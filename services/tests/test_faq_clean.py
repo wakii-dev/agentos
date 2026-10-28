@@ -24,6 +24,8 @@ import pytest
 from services.runtime.knowledge import faq_clean, faq_gen, faq_publish, faq_store
 from services.runtime.knowledge.ingest import KnowledgeIngestor
 
+from ._kb_faq_support import as_hr, file_under_hr
+
 TENANT = "fptshop"
 COLL = "policy"
 
@@ -361,6 +363,9 @@ def _ingest(conn, *, markdown=SHEET_DOC, code="HRQA-2026-001", scope_ids=None,
     result = KnowledgeIngestor(conn, TENANT).ingest_document(
         collection_name=COLL, markdown=markdown, title=title, doc_code=code,
         scope_ids=scope_ids, audience=[{"kind": "all"}])
+    # v2 R-25: a document belongs to a category with an owning department, else no one
+    # may act on its FAQ — file it the way every FAQ suite does.
+    file_under_hr(conn, int(result["document_id"]))
     conn.commit()
     return int(result["document_id"])
 
@@ -403,10 +408,10 @@ def _release(conn, faq_ids) -> None:
             if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
                 faq_approval.approve_document(
                     conn, TENANT, int(row["source_document_id"]), actor="test",
-                    roles=(stage.role,), stage_key=stage.stage_key)
+                    roles=as_hr(stage.role), stage_key=stage.stage_key)
             else:
                 faq_approval.approve(conn, TENANT, faq_id, actor="test",
-                                     roles=(stage.role,))
+                                     roles=as_hr(stage.role))
     conn.commit()
 
 

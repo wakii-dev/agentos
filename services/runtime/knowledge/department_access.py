@@ -8,7 +8,11 @@ this role decide"; this module answers the other half of D-5's rule
     may act  =  level for the category's department, read from the identity token
 
 * **Department** = ``kb_category.owner_department_slug`` of the FAQ's source document.
-  A category with no owner department is governed by the role alone.
+  Every category has one (spec v2 R-25 / D-17). There is NO "no department ⇒ by role"
+  branch any more: a write whose department is unknown is refused
+  (``DEPARTMENT_REQUIRED``, fail-closed), and the technical department ``eval`` (golden
+  category, measurement only) is refused for everyone, admin included — no token holds
+  a level there (:func:`kb_claims.grants_levels`).
 * **Level per department** = the token claims (:mod:`kb_claims`): groups
   ``kb/<department>/<author|lead>``; else the roles ``kb.author`` / ``kb.lead`` (legacy
   ``hr.*``) × the SSO ``departments`` claim. AgentOS stores NO membership (ADR-0097;
@@ -50,7 +54,14 @@ from services.runtime.migrations.kb_doc_faq_lifecycle_data import LEGACY_ROLE_EQ
 from . import faq_store
 from .approval_chain import ADMIN_ROLE, CODE_ADMIN_READ_ONLY, held_roles
 from .faq_lifecycle_store import StaleVersion, bump_row_version
-from .kb_claims import LEVEL_GROUP_LEAF, LEVEL_RANK, KbAuthority, KbClaims, resolve
+from .kb_claims import (
+    LEVEL_GROUP_LEAF,
+    LEVEL_RANK,
+    KbAuthority,
+    KbClaims,
+    grants_levels,
+    resolve,
+)
 
 if TYPE_CHECKING:
     from .approval_chain import Stage
@@ -58,6 +69,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 CODE_FORBIDDEN_DEPARTMENT = "FORBIDDEN_DEPARTMENT"
+#: The write's department is unknown (no category / category without owner, R-25).
+CODE_DEPARTMENT_REQUIRED = "DEPARTMENT_REQUIRED"
 CODE_STALE_VERSION = "STALE_VERSION"
 #: Prefix of a system approver (``approval_seed.SEED_ACTOR_PREFIX``).
 SYSTEM_ACTOR_PREFIX = "seed:"
@@ -123,7 +136,7 @@ def authority(roles: Sequence[str]) -> KbAuthority:
 
 
 def department_level(roles: Sequence[str], department: str | None) -> str | None:
-    """The highest level the token holds in ``department`` (``None`` = by role alone)."""
+    """The highest level the token holds in ``department`` (``None`` / ``eval`` ⇒ none)."""
     return authority(roles).level(department)
 
 
@@ -140,12 +153,16 @@ def scope_roles(conn: Any, tenant_id: str, *, actor: str, roles: Sequence[str],
     if is_system_actor(actor):
         return tuple(sorted(held))
     admin = ADMIN_ROLE in held
-    if department is None:   # no owner department: by role — but D-15 still holds
-        if admin and not any(LEGACY_ROLE_EQUIVALENTS.get(r, r) in LEVEL_RANK for r in held):
-            raise DepartmentDenied(
-                "Quản trị nền tảng chỉ xem và cấu hình — không thao tác FAQ / văn bản thay "
-                "Nhân viên soạn / Trưởng bộ phận.", code=CODE_ADMIN_READ_ONLY, department="")
-        return tuple(sorted(held))
+    if department is None:   # R-25: no "by role alone" branch — fail-closed
+        raise DepartmentDenied(
+            "Văn bản / FAQ này chưa thuộc danh mục có phòng ban sở hữu — không ai thao tác "
+            "được cho tới khi Quản trị gán phòng ban cho danh mục.",
+            code=CODE_DEPARTMENT_REQUIRED, department="")
+    if not grants_levels(department):   # eval: measurement only (D-17)
+        raise DepartmentDenied(
+            f"Phòng ban “{department}” là phòng ban kỹ thuật dùng để đo — không ai thao tác "
+            "trên văn bản / FAQ của phòng ban này.",
+            code=CODE_FORBIDDEN_DEPARTMENT, department=department)
     levels = authority(roles).levels_for(department)
     if not levels:
         logger.info("kb department refusal: actor=%s department=%s admin=%s",
@@ -166,6 +183,20 @@ def scope_roles(conn: Any, tenant_id: str, *, actor: str, roles: Sequence[str],
     return tuple(sorted(kept | levels))
 
 
+def scope_roles_any(conn: Any, tenant_id: str, *, actor: str,
+                    roles: Sequence[str]) -> tuple[str, ...]:
+    """The roles ``actor`` holds in ANY of the token's departments — for a READ that has
+    no department (the floor chain's ``can_act`` badges). Never an authorization: every
+    write re-checks the row's own department with :func:`scope_roles`."""
+    if is_system_actor(actor):
+        return tuple(sorted(held_roles(roles)))
+    held: set[str] = set()
+    for department in claim_departments(roles):
+        held |= set(scope_roles(conn, tenant_id, actor=actor, roles=roles,
+                                department=department))
+    return tuple(sorted(held))
+
+
 def scope_roles_for_row(conn: Any, tenant_id: str, row: dict[str, Any], *, actor: str,
                         roles: Sequence[str]) -> tuple[str, ...]:
     """:func:`scope_roles` for the department of an FAQ row from :func:`load_faq`."""
@@ -176,7 +207,7 @@ def scope_roles_for_row(conn: Any, tenant_id: str, row: dict[str, Any], *, actor
 def visible_departments(conn: Any, tenant_id: str, *, actor: str,
                         roles: Sequence[str]) -> frozenset[str] | None:
     """Departments whose worklists ``actor`` sees; ``None`` = all (platform admin —
-    reads stay open, D-15). Categories without an owner department are always seen."""
+    reads stay open, D-15). ``eval`` is never one of them (no level exists there)."""
     if ADMIN_ROLE in held_roles(roles) or is_system_actor(actor):
         return None
     return claim_departments(roles)
@@ -205,7 +236,7 @@ def level_holders(tenant_id: str, department: str, level: str, **kwargs: Any) ->
 def pending_counts(conn: Any, tenant_id: str, *,
                    departments: frozenset[str] | None = None) -> dict[int, int]:
     """Per-stage badges; ``departments`` (from ``department_access.visible_departments``)
-    narrows them to the caller's departments (categories without an owner always count)."""
+    narrows them to the caller's departments (R-25: nothing is counted for everyone)."""
     with conn.cursor() as cur:
         cur.execute(
             "SELECT f.approval_stage_id AS stage_id, count(*) AS total FROM kb_faq f "
@@ -213,7 +244,6 @@ def pending_counts(conn: Any, tenant_id: str, *,
             "LEFT JOIN kb_category c ON c.id = d.category_id "
             "WHERE f.tenant_id = %s AND f.approval_stage_id IS NOT NULL "
             "  AND f.status = ANY(%s::text[]) AND (%s::text[] IS NULL "
-            "       OR coalesce(c.owner_department_slug, '') = '' "
             "       OR c.owner_department_slug = ANY(%s::text[])) GROUP BY 1",
             (tenant_id, list(IN_CHAIN_STATUSES),
              None if departments is None else sorted(departments),
@@ -291,11 +321,11 @@ def claim(conn: Any, tenant_id: str, faq_id: int, row_version: int | None) -> in
 
 
 __all__ = [
-    "CODE_FORBIDDEN_DEPARTMENT", "CODE_STALE_VERSION", "IN_CHAIN_STATUSES", "LEVEL_RANK",
+    "CODE_DEPARTMENT_REQUIRED", "CODE_FORBIDDEN_DEPARTMENT", "CODE_STALE_VERSION", "IN_CHAIN_STATUSES", "LEVEL_RANK",
     "pending_counts", "pending_for_stage", "SYSTEM_ACTOR_PREFIX",
     "DepartmentDenied", "StaleVersion", "claim", "final_stage_only",
     "PERMISSIONS_NOTICE", "authority", "claim_departments", "department_level",
     "is_system_actor", "is_terminal", "level_holders", "load_faq", "my_permissions",
-    "owner_department", "scope_roles", "scope_roles_for_row", "token_claims",
+    "owner_department", "scope_roles", "scope_roles_any", "scope_roles_for_row", "token_claims",
     "visible_departments",
 ]

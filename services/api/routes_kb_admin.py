@@ -10,7 +10,8 @@ route carries ``require_permission``.
 ``GET      /kb/documents/{id}``            kb.admin    detail + processing detail
 ``PATCH    /kb/documents/{id}``            kb.admin    metadata/audience/archive
 ``GET      /kb/jobs/{id}``                 kb.admin    ingest job status
-``GET/POST /kb/scopes`` · ``PATCH``        kb.admin    applicability catalog
+``GET      /kb/scopes``                   kb.admin    applicability catalog
+``POST /kb/scopes`` · ``PATCH``            kb.config   writes: configuration only (R-26)
 =========================================  ==========  ==========================
 
 Source/connector routes (``/kb/sources…``, spec T-15/T-16) live in
@@ -169,13 +170,11 @@ async def upload_document(
     /kb/jobs/{job_id}`` for the id and the terminal status.
 
     ``category_id`` (R-12) is VALIDATED here — a category belonging to another
-    tenant, or archived, is rejected with 422 before the file is processed — and
-    echoed back, but the row it belongs on does not exist yet, so the caller applies
-    it with ``PATCH /kb/documents/{id}`` once the job reports ``document_id``. That
-    two-step is deliberate and documented rather than hidden: writing it at creation
-    time means plumbing the field through the ingest activity and the ingestor, which
-    is outside this task's file boundary (see the stage handoff — carrying it in the
-    payload while nothing applied it would be a silently dropped field).
+    tenant, or archived, is rejected with 422 before the file is processed — recorded
+    on the ingest job and applied to the row the activity creates
+    (``doc_lifecycle.classify_after_ingest``), then echoed back. It cannot be applied
+    afterwards (D-17). Uploading = acting as Cấp 1 of that category's department: no
+    level there ⇒ 403 FORBIDDEN_DEPARTMENT / ADMIN_READ_ONLY, none chosen ⇒ DEPARTMENT_REQUIRED.
     """
     from services.runtime.knowledge.doc_ingest import normalize_audience, normalize_scope_ids
 
@@ -218,6 +217,7 @@ async def upload_document(
         except ValueError as exc:
             raise HTTPException(422, {
                 "error": "VALIDATION_ERROR", "fields": {"category_id": str(exc)}})
+        kbup.assert_upload_department(conn, tenant_id, wanted_category, p)   # R-4/D-15 403
         await kbup.store_object(object_key, data)
         kbdb.create_ingest_job(
             conn, tenant_id, job_id, object_key=object_key, filename=filename,
@@ -231,8 +231,7 @@ async def upload_document(
         audience=[{"kind": k, "value": v} for k, v in wanted_audience],
         scope_ids=wanted_scopes, owner_contact=(owner_contact or "").strip() or None,
         supersedes_id=int(supersedes_id) if (supersedes_id or "").strip().isdigit() else None,
-        job_id=job_id,
-    )
+        job_id=job_id, category_id=wanted_category, file_sha256=kbup.file_sha256(data))
     client = await _get_temporal_client()
     await kbup.start_ingest_workflow(client, job_id, payload)
     logger.info("kb upload accepted tenant=%s job=%s key=%s", tenant_id, job_id, object_key)
@@ -369,7 +368,7 @@ async def list_scopes(
 
 @router.post("/kb/scopes")
 async def create_scope(
-    body: ScopeBody, p: Principal = Depends(require_permission("kb.admin")),
+    body: ScopeBody, p: Principal = Depends(require_permission("kb.config")),
 ) -> dict:
     with kbdb.kb_connection() as conn:
         row = kbdb.create_scope(
@@ -383,7 +382,7 @@ async def create_scope(
 @router.patch("/kb/scopes/{scope_id}")
 async def patch_scope(
     scope_id: int, body: ScopePatch,
-    p: Principal = Depends(require_permission("kb.admin")),
+    p: Principal = Depends(require_permission("kb.config")),
 ) -> dict:
     tenant_id = tenant_of(p)
     with kbdb.kb_connection() as conn:

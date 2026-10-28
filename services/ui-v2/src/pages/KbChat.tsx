@@ -13,6 +13,7 @@ import type { KbMessage, KbScopeOption } from "@/lib/kbTypes";
 import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ChatBubble } from "@/components/kb/ChatBubble";
 import { ChatComposer } from "@/components/kb/ChatComposer";
+import { ChatSwitchNotice } from "@/components/kb/ChatSwitchNotice";
 import { ConversationList } from "@/components/kb/ConversationList";
 import { ScopeBanner } from "@/components/kb/ScopeBanner";
 import { TimGreeting } from "@/components/kb/TimGreeting";
@@ -91,6 +92,8 @@ export function KbChatPage() {
           {chat.detail.isError && !chat.detail.isFetchNextPageError && (
             <ErrorNote message={detailErrorMessage(chat.detail.error)} />
           )}
+          {/* v2 R-41: chatbot đang tạm dừng ⇒ thông báo + đầu mối ngay đầu khung chat. */}
+          <ChatSwitchNotice />
           {chat.myScopes.isError && (
             <ErrorNote message="Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần." />
           )}

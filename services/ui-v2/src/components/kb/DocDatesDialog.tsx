@@ -59,6 +59,11 @@ export function DocDatesDialog({
   });
 
   const submit = () => {
+    // v2 R-28: ngày hiệu lực bắt buộc — sửa ngày được chọn quá khứ nhưng không xoá được.
+    if (!from) {
+      setError("Ngày hiệu lực bắt buộc — được chọn ngày quá khứ nhưng không để trống.");
+      return;
+    }
     const msg = validateDocDates(from, clearTo ? "" : to, today, toChanged || fromChanged);
     if (msg) {
       setError(msg);
@@ -89,7 +94,7 @@ export function DocDatesDialog({
         <p className="font-semibold">{doc.display_code ? `${doc.display_code} · ` : ""}{doc.title}</p>
         {result == null ? (
           <>
-            <Field label="Hiệu lực từ" id={fromId} hint="Được chọn ngày trong quá khứ.">
+            <Field label="Hiệu lực từ *" id={fromId} hint="Bắt buộc. Được chọn ngày trong quá khứ.">
               <TextInput id={fromId} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
             <Field label="Hết hiệu lực" id={toId} hint="Phải sau hôm nay và sau ngày hiệu lực.">

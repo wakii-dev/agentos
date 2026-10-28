@@ -16,6 +16,7 @@ import pytest
 
 from scripts import kb_reset
 from services.api._kb_db import kb_connection
+from services.runtime.migrations._kb_vocab import EVAL_DEPARTMENT
 
 from .test_kb_faq_approval import LEAVE_DOC, TENANT, _ingest, _run_gate, _walk_chain
 
@@ -56,9 +57,10 @@ def corpus() -> dict:
     _walk_chain(hr_faqs[0])                       # one released: gate log, revisions
     golden_doc = _ingest(LEAVE_DOC.replace("412", "900"), doc_code="QĐ-2026-900")
     golden_faqs = _run_gate(golden_doc)
-    cat = _q("INSERT INTO kb_category (tenant_id, slug, label, ord) VALUES (%s, %s, "
-             "'Eval golden', 999) ON CONFLICT (coalesce(tenant_id, ''), slug) DO UPDATE "
-             "SET label = EXCLUDED.label RETURNING id", (TENANT, kb_reset.GOLDEN_CATEGORY))
+    cat = _q("INSERT INTO kb_category (tenant_id, slug, label, ord, owner_department_slug) "
+             "VALUES (%s, %s, 'Eval golden', 999, %s) ON CONFLICT (coalesce(tenant_id, ''), "
+             "slug) DO UPDATE SET label = EXCLUDED.label RETURNING id",
+             (TENANT, kb_reset.GOLDEN_CATEGORY, EVAL_DEPARTMENT))  # D-17: golden → eval
     _q("UPDATE kb_document SET category_id = %s WHERE id = %s", (cat[0]["id"], golden_doc))
     _q("UPDATE kb_document SET object_key = %s WHERE id = %s",
        (f"kb/{TENANT}/u0/nghi-phep.docx", hr_doc))
@@ -107,7 +109,8 @@ def test_dry_run_counts_per_table_tenant_category_and_writes_nothing(corpus):
     assert plan.detach["kb_shorthand.source_document_id"] == 1
     assert set(plan.detach) <= {"kb_shorthand.source_document_id", "kb_faq.near_dup_of"}
     by_tenant = {(r["tenant_id"], r["category"]) for r in plan.roots}
-    assert (TENANT, "(none)") in by_tenant and (OTHER, "(none)") in by_tenant
+    # the HR document is filed under ``human-resources`` (v2 R-25, ``_kb_faq_support``)
+    assert (TENANT, "human-resources") in by_tenant and (OTHER, "(none)") in by_tenant
     assert plan.golden["documents"] == 1
     assert plan.golden["faqs"] >= len(corpus["golden_faqs"])
     assert set(plan.object_keys) == {f"kb/{TENANT}/u0/nghi-phep.docx",

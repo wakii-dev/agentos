@@ -23,6 +23,10 @@ Warning kinds (:data:`WARNING_KINDS`):
 * ``expiring_soon`` — Hiệu lực with an expiry date within ``expiry_notice_days``.
 * ``ocr_over_sla`` — Chờ duyệt OCR for more than ``ocr_sla_business_days`` business days
   (Mon–Fri; no holiday calendar), counted from ``kb_document.updated_at``.
+* ``faq_over_sla`` (spec v2 R-32) — a document whose FAQ wait in the chain (Mở → Cấp 1,
+  Chờ duyệt → Cấp 2) for more than ``faq_review_sla_business_days`` business days,
+  counted per FAQ from its last journal entry (``kb_gate_log``: a stage move or edit;
+  none ⇒ ``created_at``) — one item per document with the FAQ over SLA.
 
 Settings come from ``kb_lifecycle_setting`` (D-7): department row → tenant row → shared
 seed; a missing key without a default raises (fail-loud, never a silent constant).
@@ -50,17 +54,21 @@ WARN_EMPTY_NOT_SERVING = "empty_faq_not_serving"
 WARN_CUTOVER_OVERDUE = "cutover_overdue"
 WARN_EXPIRING = "expiring_soon"
 WARN_OCR_OVER_SLA = "ocr_over_sla"
+WARN_FAQ_OVER_SLA = "faq_over_sla"
 WARNING_KINDS = (WARN_EMPTY_SERVING, WARN_EMPTY_NOT_SERVING, WARN_CUTOVER_OVERDUE,
-                 WARN_EXPIRING, WARN_OCR_OVER_SLA)
+                 WARN_EXPIRING, WARN_OCR_OVER_SLA, WARN_FAQ_OVER_SLA)
 
 #: ``kb_lifecycle_setting`` keys read here (seeded by ``kb_doc_faq_lifecycle_data``).
 SETTING_OCR_SLA = "ocr_sla_business_days"
 SETTING_EXPIRY_NOTICE = "expiry_notice_days"
+SETTING_FAQ_SLA = "faq_review_sla_business_days"
 SETTING_TIMEZONE = "daily_job_timezone"
 
 #: Lifecycle states of BR-06 (b) — "Chờ hiệu lực / Hiệu lực".
 _SCOPE_B = (LIFECYCLE_PENDING_EFFECTIVE, LIFECYCLE_EFFECTIVE)
 _MISSING = object()
+#: FAQ waiting in the chain (``department_access.IN_CHAIN_STATUSES``).
+_PENDING_FAQ = ("candidate", "changes_requested")
 
 _DOC_COLS = (
     "d.id AS document_id, d.display_code, d.title, d.uploader_username, d.category_id, "
@@ -102,6 +110,17 @@ _LIST_SQL: dict[str, str] = {
     WARN_OCR_OVER_SLA: (
         f"SELECT {_DOC_COLS}, d.updated_at AS since {_DOC_FROM} "
         "AND d.lifecycle_status = %(ocr)s ORDER BY d.updated_at, d.id"),
+    # One row per FAQ waiting in the chain; grouped per document after the SLA filter.
+    WARN_FAQ_OVER_SLA: (
+        f"SELECT {_DOC_COLS}, f.id AS faq_id, f.display_seq, f.question, "
+        "coalesce((SELECT max(g.created_at) FROM kb_gate_log g WHERE g.tenant_id = "
+        "%(tenant)s AND g.subject_kind = 'faq' AND g.subject_id = f.id), f.created_at) "
+        "AS since FROM kb_document d JOIN kb_collection col ON col.id = d.collection_id "
+        "JOIN kb_faq f ON f.source_document_id = d.id AND f.tenant_id = %(tenant)s "
+        "LEFT JOIN kb_category c ON c.id = d.category_id "
+        "WHERE col.tenant_id = %(tenant)s AND d.lifecycle_status IS NOT NULL "
+        "AND f.approval_stage_id IS NOT NULL AND f.status = ANY(%(pending)s::text[]) "
+        "ORDER BY d.id, f.id"),
 }
 
 #: BR-06 (b) enter: set ``empty_faq_since`` once. Leave: clear it for every NON-serving
@@ -130,7 +149,7 @@ def _params(tenant_id: str, today: date) -> dict[str, Any]:
     return {"tenant": tenant_id, "today": today, "active": list(ACTIVE_FAQ_STATUSES),
             "scope_b": list(_SCOPE_B), "done": PROCESSING_DONE_STATUS,
             "terminal": list(DOC_LIFECYCLE_TERMINAL), "effective": LIFECYCLE_EFFECTIVE,
-            "ocr": LIFECYCLE_OCR_REVIEW}
+            "ocr": LIFECYCLE_OCR_REVIEW, "pending": list(_PENDING_FAQ)}
 
 
 def _rows(conn: Any, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
@@ -245,8 +264,7 @@ def _pending_faq(conn: Any, tenant_id: str, document_ids: list[int]) -> dict[int
                  "SELECT id, source_document_id, display_seq, question FROM kb_faq "
                  "WHERE tenant_id = %(tenant)s AND source_document_id = ANY(%(ids)s::bigint[]) "
                  "AND status = ANY(%(pending)s::text[]) ORDER BY source_document_id, id",
-                 {"tenant": tenant_id, "ids": document_ids,
-                  "pending": ["candidate", "changes_requested"]})
+                 {"tenant": tenant_id, "ids": document_ids, "pending": list(_PENDING_FAQ)})
     out: dict[int, list] = {}
     for r in rows:
         out.setdefault(int(r["source_document_id"]), []).append(
@@ -276,12 +294,34 @@ def list_warnings(conn: Any, tenant_id: str, today: date, *, kinds: tuple[str, .
             sla = _setting_cache(conn, tenant_id, SETTING_OCR_SLA)
             rows = [r for r in rows if business_days_between(
                 _as_date(r["since"]), today) > sla(r["department_slug"])]
+        elif kind == WARN_FAQ_OVER_SLA:
+            rows = _faq_over_sla(rows, _setting_cache(conn, tenant_id, SETTING_FAQ_SLA), today)
         elif kind == WARN_CUTOVER_OVERDUE:
             pending = _pending_faq(conn, tenant_id, [int(r["document_id"]) for r in rows])
             for r in rows:
                 r["pending_faq"] = pending.get(int(r["document_id"]), [])
         out[kind] = [{"kind": kind, **_jsonable(r)} for r in rows]
     return out
+
+
+def _faq_over_sla(rows: list[dict[str, Any]], sla: Any, today: date) -> list[dict[str, Any]]:
+    """Per-FAQ rows → one item per document holding its FAQ over the department's SLA
+    (``since`` = the oldest; ``count``; ``faq`` = id / seq / question)."""
+    docs: dict[int, dict[str, Any]] = {}
+    for r in rows:
+        waited = business_days_between(_as_date(r["since"]), today)
+        sla_days = sla(r["department_slug"])
+        if waited <= sla_days:
+            continue
+        item = docs.setdefault(int(r["document_id"]), {
+            **{k: r[k] for k in ("document_id", "display_code", "title", "uploader_username",
+                                 "category_id", "department_slug")},
+            "since": r["since"], "sla": sla_days, "count": 0, "faq": []})
+        item["since"] = min(item["since"], r["since"])
+        item["count"] += 1
+        item["faq"].append({"faq_id": int(r["faq_id"]), "display_seq": r["display_seq"],
+                            "question": r["question"]})
+    return list(docs.values())
 
 
 def counts(conn: Any, tenant_id: str, today: date, *,
@@ -311,7 +351,7 @@ def tenants(conn: Any) -> list[str]:
 
 
 __all__ = [
-    "SETTING_EXPIRY_NOTICE", "SETTING_OCR_SLA", "SETTING_TIMEZONE", "business_today", "WARNING_KINDS", "WARN_CUTOVER_OVERDUE",
+    "SETTING_EXPIRY_NOTICE", "SETTING_FAQ_SLA", "SETTING_OCR_SLA", "WARN_FAQ_OVER_SLA", "SETTING_TIMEZONE", "business_today", "WARNING_KINDS", "WARN_CUTOVER_OVERDUE",
     "WARN_EMPTY_NOT_SERVING", "WARN_EMPTY_SERVING", "WARN_EXPIRING", "WARN_OCR_OVER_SLA",
     "business_days_between", "counts", "lifecycle_setting", "list_warnings",
     "on_serving_state", "scan_empty_faq", "tenants",

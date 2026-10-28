@@ -248,10 +248,16 @@ def decided(people):
 def test_facets_are_distinct_values_in_the_callers_scope(decided):
     res = client_for(ADMIN, "platform.admin").get("/kb/quality/facets")
     assert res.status_code == 200, res.text
+    # v2 R-25: every category owns a department (the shared seed rows too), so the
+    # admin's department list is every owner department of the catalogue.
+    owners = sorted({r["d"] for r in sql(
+        "SELECT owner_department_slug AS d FROM kb_category WHERE tenant_id IS NULL "
+        "OR tenant_id = %s", (TENANT,))})
+    assert {"finance", "hr"} <= set(owners)
     assert res.json() == {"model_versions": ["gemma-4", "qwen-3"],
                           "prompt_versions": ["p-v2", "p-v3"],
                           "source_kinds": ["OCR", "TEXT"],
-                          "departments": ["finance", "hr"]}
+                          "departments": owners}
     mine = client_for(OTHER_LEAD, "kb.lead").get("/kb/quality/facets").json()
     assert mine == {"model_versions": ["qwen-3"], "prompt_versions": ["p-v2"],
                     "source_kinds": ["TEXT"], "departments": ["finance"]}

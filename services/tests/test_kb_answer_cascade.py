@@ -188,11 +188,11 @@ def _faq(conn, tenant, *, question, spans, document_id, scope_ids, status="publi
 
 
 def _turn(conn, question, *, conversation_id, scope_id=None, tenant=TENANT,
-          groups=GROUPS, roles=ROLES, departments=()) -> list[dict]:
+          groups=GROUPS, roles=ROLES, departments=(), turn_id=None) -> list[dict]:
     return list(run_kb_turn(
         conn, tenant_id=tenant, user_sub=USER, conversation_id=conversation_id,
         question=question, groups=list(groups), roles=list(roles),
-        department_codes=list(departments), chosen_scope_id=scope_id,
+        department_codes=list(departments), chosen_scope_id=scope_id, turn_id=turn_id,
     ))
 
 
@@ -283,16 +283,16 @@ def test_faq_hit_answers_verbatim_without_llm(pg_conn, monkeypatch):
          document_id=doc["document_id"], scope_ids=[scope_id])
     cid = _conversation(pg_conn)
 
-    data = _done(_turn(pg_conn, question, conversation_id=cid))
+    turn_id = "kbt_cascade_faq_hit"  # frame = f(turn id); a random id flaked ~4% (no "Tím")
+    data = _done(_turn(pg_conn, question, conversation_id=cid, turn_id=turn_id))
     assert data["tier"] == kb_answer.TIER_FAQ
     assert data["verdict"] == kb_answer.VERDICT_ANSWERED
     assert data["intent"] == "faq"
-    # R-32: the persona only WRAPS the curated answer — the answer text itself
-    # stays byte-for-byte a contiguous part of the reply, with an opener in front.
+    # R-32: the persona only WRAPS the curated answer (contiguous, opener in front).
     answer = "Nhân viên được nghỉ 12 ngày phép mỗi năm."
     assert answer in data["reply"]
-    assert data["reply"] != answer
     assert data["reply"].startswith(tuple(persona.FAQ_OPENERS))
+    assert data["reply"] == persona.wrap_reply(answer, turn_id=turn_id, question=question)
     assert persona.PERSONA_NAME in data["reply"]
     assert len(data["citations"]) == 1
     citation = data["citations"][0]

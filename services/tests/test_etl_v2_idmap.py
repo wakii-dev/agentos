@@ -35,8 +35,9 @@ from services.tests.test_etl_v2_kb_port import (  # noqa: F401 — pytest fixtur
 
 #: v3-native rows created at the SAME ids the v2 sample uses (T-9's collision case).
 _NATIVE = (
-    ("kb_category", 11, "INSERT INTO kb_category (id, tenant_id, slug, label) "
-                        "VALUES (11, 'fptshop', 'v3-native', 'v3 row')"),
+    ("kb_category", 11, "INSERT INTO kb_category (id, tenant_id, slug, label, "
+                        "owner_department_slug) VALUES (11, 'fptshop', 'v3-native', "
+                        "'v3 row', 'hr')"),
     ("kb_collection", 1, "INSERT INTO kb_collection (id, tenant_id, name) "
                          "VALUES (1, 'fptshop', 'v3 collection')"),
     ("kb_document", 11, "INSERT INTO kb_document (id, collection_id, title, status) "
@@ -123,8 +124,9 @@ def test_text_id_already_used_in_v3_gets_a_fresh_one(env):
 
 def test_same_natural_key_is_adopted_not_duplicated(env):
     with _dst(env) as conn:
-        conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label) "
-                     "VALUES (500, 'frt', 'leave-policy', 'v3 row')")
+        conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label, "
+                     "owner_department_slug) VALUES (500, 'frt', 'leave-policy', 'v3 row', "
+                     "'hr')")
         conn.commit()
     body = job.run().body
     assert body["verdict"]["ok"], body["verdict"]
@@ -267,8 +269,8 @@ def test_natural_key_taken_by_another_v3_row_later_fails_loud(env):
     with _dst(env) as conn:  # a native row now claims the migrated row's natural key
         conn.execute("UPDATE kb_category SET slug = 'renamed' WHERE id = %s",
                      (_dst_id(env, "kb_category", 11),))
-        conn.execute("INSERT INTO kb_category (tenant_id, slug, label) "
-                     "VALUES ('frt', 'leave-policy', 'v3 row')")
+        conn.execute("INSERT INTO kb_category (tenant_id, slug, label, owner_department_slug) "
+                     "VALUES ('frt', 'leave-policy', 'v3 row', 'hr')")
         conn.commit()
     with pytest.raises(IdCollisionError, match="different id"):
         job.run()

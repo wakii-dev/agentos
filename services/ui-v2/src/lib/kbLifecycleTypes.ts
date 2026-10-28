@@ -77,7 +77,9 @@ export interface KbOcrTextResult {
 
 export type KbWarningKind =
   | "empty_faq_serving" | "empty_faq_not_serving" | "cutover_overdue" | "expiring_soon"
-  | "ocr_over_sla";
+  | "ocr_over_sla"
+  /** v2 R-32 — FAQ chờ trong chuỗi duyệt quá `faq_review_sla_business_days`. */
+  | "faq_over_sla";
 
 export interface KbWarningCounts {
   /** Ngày nghiệp vụ (múi giờ cấu hình), `YYYY-MM-DD`. */
@@ -107,6 +109,12 @@ export interface KbWarningItem {
   supersedes_display_code?: string | null;
   /** Chỉ `cutover_overdue` — FAQ chưa Đã duyệt của bản mới. */
   pending_faq?: KbWarningPendingFaq[];
+  /** Chỉ `faq_over_sla` — SLA (ngày làm việc) của phòng ban. */
+  sla?: number;
+  /** Chỉ `faq_over_sla` — số FAQ của văn bản đang quá SLA (`since` = lâu nhất). */
+  count?: number;
+  /** Chỉ `faq_over_sla` — các FAQ quá SLA. */
+  faq?: KbWarningPendingFaq[];
 }
 
 export interface KbWarningList {
@@ -173,6 +181,8 @@ export interface KbQualityMetrics {
   excluded: { cancel_codes: Record<string, number>; removed_before_decision: number };
   flagged_manual_review: { code: string; count: number; faq_ids: number[] };
   gate_overridden: { ai: number; all: number };
+  /** v2 OQ-16 — phòng ban bị loại khỏi số liệu: `["eval"]` khi không lọc phòng ban, else `[]`. */
+  excluded_departments?: string[];
 }
 
 export interface KbQualityDocumentPage {
@@ -180,6 +190,8 @@ export interface KbQualityDocumentPage {
   items: KbQualityDocument[];
   limit: number;
   offset: number;
+  /** v2 OQ-16 — như `KbQualityMetrics.excluded_departments`. */
+  excluded_departments?: string[];
 }
 
 export type KbQualityPeriod = "week" | "document";
@@ -205,6 +217,8 @@ export interface KbQualityBreaches {
   period: KbQualityPeriod;
   today: string;
   items: KbQualityBreach[];
+  /** v2 OQ-16 — luôn loại `eval`. */
+  excluded_departments?: string[];
 }
 
 // ── Cấu hình vòng đời (kb.admin) ─────────────────────────────────────────────
@@ -289,19 +303,34 @@ export interface KbQualityThresholdPatch {
 
 export type KbLifecycleSettingKey =
   | "ocr_sla_business_days" | "expiry_notice_days" | "daily_job_cron" | "daily_job_timezone"
-  | "ai_quality_recipients";
+  | "ai_quality_recipients"
+  /** v2 R-32 — SLA duyệt FAQ (1..30 ngày làm việc). */
+  | "faq_review_sla_business_days"
+  /** v2 R-27 — nhãn hiển thị Cấp 1 / Cấp 2 theo phòng ban (chuỗi ≤ 60, không rỗng). */
+  | "role_label_author" | "role_label_lead";
 
 export interface KbLifecycleSetting {
   id: number;
   shared: boolean;
   department_slug: string | null;
   key: KbLifecycleSettingKey;
-  /** Số nguyên cho hai mốc ngày, chuỗi cho cron / múi giờ, danh sách tên đăng nhập cho
-   *  người nhận cảnh báo chất lượng AI. */
+  /** Số nguyên cho ba mốc ngày, chuỗi cho cron / múi giờ / hai nhãn vai, danh sách tên
+   *  đăng nhập cho người nhận cảnh báo chất lượng AI. */
   value: number | string | string[];
   created_at?: string;
   updated_at?: string;
   updated_by?: string | null;
+}
+
+/**
+ * `PUT /kb/admin/lifecycle-settings/{key}` — hàng đã lưu + giá trị nó thay thế (v2 R-27,
+ * `null` = trước đó chưa có). Giờ chạy job (`daily_job_cron` / `_timezone`) là MỘT giá trị
+ * cho cả hệ thống (`shared: true`) và đặt lại lịch Temporal ngay; lỗi ⇒ 503
+ * `SCHEDULE_UPDATE_FAILED`, giờ cũ giữ nguyên.
+ */
+export interface KbLifecycleSettingWritten extends KbLifecycleSetting {
+  /** Server v2 luôn trả; optional về KIỂU chỉ để fixture trước v2 còn biên dịch. */
+  previous_value?: number | string | string[] | null;
 }
 
 export interface KbLifecycleSettingList {

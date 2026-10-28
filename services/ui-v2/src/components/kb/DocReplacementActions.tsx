@@ -21,13 +21,17 @@ import { DOC_TEXTAREA_CLS, REASON_MAX, docWriteError } from "@/components/kb/Doc
 type Mode = "confirm" | "reject";
 
 export function DocReplacementActions({
-  doc, onChanged, buttonCls,
-}: { doc: KbLifecycleDocument; onChanged: () => void; buttonCls?: string }) {
+  doc, onChanged, buttonCls, confirmOnly = false,
+}: {
+  doc: KbLifecycleDocument; onChanged: () => void; buttonCls?: string;
+  /** Danh sách văn bản (R-49) chỉ có "Xác nhận thay thế"; từ chối ở trang chi tiết. */
+  confirmOnly?: boolean;
+}) {
   const [mode, setMode] = useState<Mode | null>(null);
   // Nút = `allowed_actions` của server (Cấp 2, bản thay thế chưa xác nhận; confirm chỉ khi "ready").
   const allowed = doc.allowed_actions ?? [];
   const canConfirm = allowed.includes("replacement_confirm");
-  const canReject = allowed.includes("replacement_reject");
+  const canReject = !confirmOnly && allowed.includes("replacement_reject");
   if (!canConfirm && !canReject) return null;
   return (
     <>

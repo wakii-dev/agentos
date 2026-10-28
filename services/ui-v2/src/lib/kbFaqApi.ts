@@ -13,7 +13,7 @@ import type {
   KbApprovalStagePatch, KbApprovalStageRow, KbConflict, KbDocumentRelease, KbExportFile,
   KbExportFormat, KbFact, KbFaq, KbFaqCancelInput, KbFaqCreated, KbFaqCreateInput, KbFaqDetail,
   KbFaqGateOverride, KbFaqListResponse, KbFaqPatchInput, KbFaqRemoveInput, KbFaqRevision,
-  KbGateBlocked, KbGateLogEntry, KbParaphraseSuggestions, KbStaleVersion, KbUnansweredFilters,
+  KbGateBlocked, KbGateLogEntry, KbGateLogOrigin, KbParaphraseSuggestions, KbStaleVersion, KbUnansweredFilters,
   KbUnansweredPage,
 } from "@/lib/kbFaqTypes";
 import { ERROR_CODE_MESSAGES } from "@/lib/kbFaqLabels";
@@ -71,7 +71,14 @@ export const kbFaqApi = {
     return r.facts ?? [];
   },
 
-  async listGateLog(params: { decision?: string; limit?: number } = {}): Promise<KbGateLogEntry[]> {
+  /**
+   * Nhật ký cổng, trong phòng ban của người xem (v2 R-37). `origin` (R-52) tách người
+   * quyết (`human`) khỏi cổng tự động (`system`): "Huỷ" = `decision=rejected&origin=human`,
+   * "Cổng chặn" = `decision=rejected&origin=system`.
+   */
+  async listGateLog(
+    params: { decision?: string; origin?: KbGateLogOrigin; limit?: number } = {},
+  ): Promise<KbGateLogEntry[]> {
     const r = await call<{ entries?: KbGateLogEntry[] }>(`/kb/gate-log${qs({ ...params })}`);
     return r.entries ?? [];
   },
@@ -161,7 +168,7 @@ export const kbFaqApi = {
 
   /**
    * Gỡ (R-8 / UC10) — một FAQ Đã duyệt rời tra cứu, lý do bắt buộc, chỉ bước cuối;
-   * `removal_code = HR_GO_LE`. Chỉ hiện khi `allowed_actions` có `remove`.
+   * `removal_code = GO_LE` (v2 R-36). Chỉ hiện khi `allowed_actions` có `remove`.
    */
   removeFaq(faqId: number, input: KbFaqRemoveInput): Promise<KbFaq> {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/remove`, {
@@ -367,6 +374,7 @@ export function saveExportFile(file: KbExportFile): void {
 export {
   faqStatusLabel, faqStatusTone, faqActionLabel, gateDecisionLabel,
   gateReasonLabel, conflictKindLabel, faqSectionLabel, faqOriginKindLabel, faqRemovalCodeLabel,
+  faqCancelByLabel, faqCancelLevelCodeLabel, gateOriginLabel,
 } from "@/lib/kbFaqLabels";
 
 /** Thân lỗi API đã bóc khỏi `{detail: …}` của FastAPI. */

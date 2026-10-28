@@ -1,4 +1,4 @@
-"""R-17 — a KB document whose source is a QMS LINK, in two honest branches.
+"""R-17 — a KB document whose source is a QMS LINK, read ONCE at upload (v2 R-33).
 
 Runs on the per-test PostgreSQL clone (``AGENTOS_DB_URL`` points at it), so the
 rows, the retrieval probe and the ingest job are all real.
@@ -10,10 +10,9 @@ Red-when-removed map (each group fails if its fix is reverted):
                       relax the policy, and ``…blocks_internal_address`` /
                       ``…rejects_redirects`` go red (this is the spec's named R-17
                       red-when-removed test).
-* ``TestLinkOnly``  — an unfetchable link becomes ``status='link_only'`` with the
-                      REASON stored, and never becomes evidence: drop the status (or
-                      make it ``ready``) and ``…is_never_retrieved`` fails even
-                      though the row has a chunk.
+* ``TestUnreadable`` — spec kb-doc-faq-lifecycle v2 R-33 (B OQ-12): an unreadable
+                      link is a 422 ``QMS_UNREADABLE`` with the REASON and the remedy,
+                      and NO row is created (the old ``link_only`` branch is gone).
 * ``TestIngest``    — a fetchable link takes the ORDINARY upload path (object key,
                       job row, workflow payload). Mint a second pipeline and the
                       key/job/payload assertions fail.
@@ -41,7 +40,7 @@ from services.runtime.activities.api_fetch import ApiFetchError
 from services.runtime.tools import http_gateway
 
 from ._isolated_app import isolated_app
-from ._kb_doc_fixtures import ADMIN, READER, TENANT, doc, hdr, scope
+from ._kb_doc_fixtures import ADMIN, READER, TENANT, UPLOADER, doc, hdr, scope, upload_category
 
 QMS_URL = "https://qms.example.invalid/documents/QD-2026-015.pdf"
 PDF_BYTES = b"%PDF-1.4 noi dung quy dinh nghi phep"
@@ -111,9 +110,19 @@ def _spy(monkeypatch, *, status=200, body=PDF_BYTES,
     return spy
 
 
+#: v2 R-28: the effective date and the document code are required on every upload door.
+REQUIRED = {"effective_from": "2026-01-01", "doc_code": "QĐ-2026-015"}
+
+
+def _required() -> dict:
+    """:data:`REQUIRED` + an ``hr`` category — where :data:`UPLOADER` may add (R-4)."""
+    return {**REQUIRED, "category_id": upload_category()}
+
+
 def _post(client, **body):
-    payload = {"url": QMS_URL, **body}
-    return client.post("/kb/documents/link", json=payload, headers=hdr(ADMIN))
+    """As a Cấp 1 of ``hr`` into an ``hr`` category (v2 R-4 / D-15)."""
+    payload = {"url": QMS_URL, **_required(), **body}
+    return client.post("/kb/documents/link", json=payload, headers=hdr(UPLOADER))
 
 
 def _documents(status: str | None = None) -> list[dict]:
@@ -137,8 +146,8 @@ class TestGateway:
         """R-17's named red-when-removed test: the SSRF guard is REAL here — no
         gateway stub — so a link-local/metadata address is refused before a byte is
         read, and the refusal is NOT quietly stored as a link-only document."""
-        res = client.post("/kb/documents/link", headers=hdr(ADMIN),
-                          json={"url": "https://169.254.169.254/latest/doc.pdf"})
+        res = client.post("/kb/documents/link", headers=hdr(UPLOADER),
+                          json={"url": "https://169.254.169.254/latest/doc.pdf", **_required()})
         assert res.status_code == 422, res.text
         assert res.json()["detail"]["error"] == "LINK_ADDRESS_BLOCKED"
         assert _documents() == [], "a blocked address must not leave a row behind"
@@ -146,7 +155,8 @@ class TestGateway:
     @pytest.mark.parametrize("url", ["https://127.0.0.1/doc.pdf",
                                      "https://10.1.2.3/qms/doc.pdf"])
     def test_private_and_loopback_are_blocked_too(self, client, url):
-        res = client.post("/kb/documents/link", headers=hdr(ADMIN), json={"url": url})
+        res = client.post("/kb/documents/link", headers=hdr(UPLOADER),
+                          json={"url": url, **_required()})
         assert res.status_code == 422
         assert res.json()["detail"]["error"] == "LINK_ADDRESS_BLOCKED"
 
@@ -160,11 +170,12 @@ class TestGateway:
         assert policy.redirect == "reject"
         assert spy.calls[0]["cap"] > 0, "the body must be byte-bounded"
 
-    def test_link_only_mode_never_fetches(self, client, monkeypatch):
+    def test_link_only_mode_is_refused_and_never_fetches(self, client, monkeypatch):
         spy = _spy(monkeypatch)
         res = _post(client, mode="link_only", scope_ids=[scope()])
-        assert res.status_code == 200, res.text
-        assert spy.calls == [], "mode=link_only must not touch the network"
+        assert res.status_code == 422, res.text
+        assert spy.calls == [], "a refused mode must not touch the network"
+        assert _documents() == []
 
     def test_an_unknown_mode_is_refused(self, client):
         res = _post(client, mode="guess")
@@ -174,166 +185,77 @@ class TestGateway:
                                      "ftp://qms.example/doc.pdf", "",
                                      "https://qms.example/a b.pdf"])
     def test_only_http_links_are_accepted(self, client, url):
-        res = client.post("/kb/documents/link", headers=hdr(ADMIN), json={"url": url})
+        res = client.post("/kb/documents/link", headers=hdr(UPLOADER),
+                          json={"url": url, **_required()})
         assert res.status_code == 422, url
         assert _documents() == []
 
 
-# ── branch (b): metadata + link, never an answer ─────────────────────────────
+# ── unreadable ⇒ 422, nothing stored (v2 R-33) ───────────────────────────────
 
 
-class TestLinkOnly:
-    def test_requested_link_only_stores_the_link_and_the_reason(self, client):
-        scope_id = scope()
-        res = _post(client, mode="link_only", title="Quy định nghỉ phép",
-                    doc_code="QĐ-2026-015", scope_ids=[scope_id],
-                    owner_contact="nhansu@example.com")
-        assert res.status_code == 200, res.text
-        body = res.json()
-        assert body["mode"] == "link_only" and body["status"] == "link_only"
-        assert body["job_id"] is None and body["document_id"]
-        assert body["external_url"] == QMS_URL
-        assert body["reason"] == kbup.LINK_REASON_CHOSEN
-        assert "chưa có nội dung" in body["reason_text"]
-        rows = _documents()
-        assert len(rows) == 1
-        assert rows[0]["status"] == "link_only"
-        assert rows[0]["external_url"] == QMS_URL
-        assert rows[0]["source_uri"] == QMS_URL
-        assert rows[0]["object_key"] is None, "there is no original file to store"
-        assert rows[0]["error_code"] == kbup.LINK_REASON_CHOSEN
+def _unreadable(res, reason: str) -> None:
+    assert res.status_code == 422, res.text
+    detail = res.json()["detail"]
+    assert (detail["error"], detail["reason"]) == ("QMS_UNREADABLE", reason)
+    assert detail["reason_text"] == kbup.LINK_REASON_TEXT[reason]
+    assert "tải tệp" in detail["message_vi"], "the remedy (upload the file) is named"
+    assert _documents() == [], "an unreadable link never leaves a row behind"
 
-    def test_the_title_defaults_to_the_link(self, client):
-        res = _post(client, mode="link_only", scope_ids=[scope()])
-        assert res.json()["document"]["title"] == "QD 2026 015"
 
-    def test_audience_and_scope_land_so_it_is_manageable(self, client):
-        scope_id = scope()
-        document = _post(client, mode="link_only",
-                         scope_ids=[scope_id]).json()["document"]
-        assert document["audience"] == [{"kind": "all", "value": ""}]
-        assert [s["id"] for s in document["scopes"]] == [scope_id]
-        assert document["chunk_count"] == 0
-
-    def test_it_shows_up_on_the_admin_screen(self, client):
-        """"không bao giờ là căn cứ, nhưng tìm thấy ở màn quản trị" — the admin list
-        read is the EXISTING endpoint + the existing ``?status=`` filter, so the row
-        is findable with no new query (and the held-work index covers it)."""
-        _post(client, mode="link_only", scope_ids=[scope()])
-        from services.api import _kb_db as kbdb
-
-        with kb_connection() as conn:
-            listed = kbdb.list_documents(conn, TENANT, status="link_only")
-            total = kbdb.count_documents(conn, TENANT, status="link_only")
-        assert total == len(listed) == 1
-        assert listed[0]["external_url"] == QMS_URL
-
-    def test_a_link_only_document_is_never_retrieved(self, client):
-        """The guarantee that matters: even WITH a chunk, a ``link_only`` row cannot
-        become evidence, because ``status='ready'`` is the retrieval predicate.
-
-        The chunk is copied from a real ingested document (same text, same
-        embedding), and audience/scope/effective-window are all open — so status is
-        the ONLY thing holding it out. Flip it to ``ready`` and this test fails,
-        which is exactly the silent-wrong R-17 must not allow."""
-        from services.runtime.knowledge.retrieve import KnowledgeRetriever
-
-        scope_id = scope()
-        ready_id = doc(scope_id=scope_id, title="Quy định gốc")
-        link_id = _post(client, mode="link_only", title="Bản trên QMS",
-                        scope_ids=[scope_id]).json()["document_id"]
-        with kb_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO kb_chunk (document_id, ord, text, embedding, "
-                    "metadata, section_path) "
-                    "SELECT %s, 0, c.text, c.embedding, c.metadata, c.section_path "
-                    "FROM kb_chunk c WHERE c.document_id = %s ORDER BY c.ord LIMIT 1",
-                    (link_id, ready_id))
-            conn.commit()
-            hits = KnowledgeRetriever(conn, TENANT).search(
-                "nghỉ phép hằng năm", groups=[], roles=[], top_n=10)
-        assert hits, "the ready document must still answer"
-        found = {h["document_id"] for h in hits}
-        assert ready_id in found
-        assert link_id not in found, "a link-only document must never be evidence"
-
+class TestUnreadable:
     @pytest.mark.parametrize("status,expected_reason", [
         (401, kbup.LINK_REASON_AUTH),
         (403, kbup.LINK_REASON_AUTH),
         (404, kbup.LINK_REASON_UNREACHABLE),
         (500, kbup.LINK_REASON_UNREACHABLE),
     ])
-    def test_an_unreachable_link_degrades_with_an_honest_reason(
+    def test_an_unreachable_link_is_422_with_an_honest_reason(
             self, client, monkeypatch, status, expected_reason):
         _spy(monkeypatch, status=status, body=b"nope")
-        body = _post(client, scope_ids=[scope()]).json()
-        assert body["mode"] == "link_only"
-        assert body["reason"] == expected_reason
-        assert _documents()[0]["error_code"] == expected_reason
+        _unreadable(_post(client, scope_ids=[scope()]), expected_reason)
 
-    def test_a_redirect_becomes_link_only_not_a_login_page(self, client, monkeypatch):
+    def test_a_redirect_is_422_not_a_login_page(self, client, monkeypatch):
         _spy(monkeypatch, error=ApiFetchError("redirect bị chặn", reason="redirect"))
-        body = _post(client, scope_ids=[scope()]).json()
-        assert body["reason"] == kbup.LINK_REASON_REDIRECT
-        assert "đăng nhập" in body["reason_text"]
-        assert _documents()[0]["status"] == "link_only"
+        res = _post(client, scope_ids=[scope()])
+        _unreadable(res, kbup.LINK_REASON_REDIRECT)
+        assert "đăng nhập" in res.json()["detail"]["reason_text"]
 
-    def test_an_oversize_link_becomes_link_only(self, client, monkeypatch):
+    def test_an_oversize_link_is_422(self, client, monkeypatch):
         _spy(monkeypatch, error=ApiFetchError("quá lớn", reason="oversize"))
-        assert _post(client, scope_ids=[scope()]).json()["reason"] == \
-            kbup.LINK_REASON_OVERSIZE
+        _unreadable(_post(client, scope_ids=[scope()]), kbup.LINK_REASON_OVERSIZE)
 
-    def test_content_kb_cannot_read_becomes_link_only(self, client, monkeypatch):
+    def test_content_kb_cannot_read_is_422(self, client, monkeypatch):
         """An extensionless URL serving an image is reached but is not a readable
-        document — the row says so instead of ingesting bytes nothing can parse.
-
-        Extensionless on purpose: classification order is (đuôi → content-type →
-        sniff), the same order the multipart upload uses, so a URL that DOES end in
-        ``.pdf`` is taken at its word and a wrong body fails loudly in ingest
-        (``status='failed'``) rather than being renamed behind the admin's back —
-        renaming by content-type is how an SSO login page served at ``/doc.pdf``
-        would get ingested as a readable HTML policy."""
+        document ("không có chữ"). Extensionless on purpose: classification order is
+        (đuôi → content-type → sniff), the same order the multipart upload uses."""
         _spy(monkeypatch, body=b"\x89PNG\r\n\x1a\n", content_type="image/png")
-        res = client.post("/kb/documents/link", headers=hdr(ADMIN), json={
-            "url": "https://qms.example.invalid/qms/open", "scope_ids": [scope()]})
-        assert res.status_code == 200, res.text
-        body = res.json()
-        assert body["reason"] == kbup.LINK_REASON_NOT_DOCUMENT
-        assert "không phải văn bản đọc được" in body["reason_text"]
-        assert _documents()[0]["status"] == "link_only"
+        res = client.post("/kb/documents/link", headers=hdr(UPLOADER), json={
+            "url": "https://qms.example.invalid/qms/open", "scope_ids": [scope()],
+            **_required()})
+        _unreadable(res, kbup.LINK_REASON_NOT_DOCUMENT)
 
     def test_an_empty_body_is_not_an_ingest(self, client, monkeypatch):
         _spy(monkeypatch, body=b"")
-        assert _post(client, scope_ids=[scope()]).json()["reason"] == \
-            kbup.LINK_REASON_UNREACHABLE
+        _unreadable(_post(client, scope_ids=[scope()]), kbup.LINK_REASON_UNREACHABLE)
 
-    def test_the_same_link_twice_is_detectable(self, client):
-        """``hash`` is the hash OF THE URL, so re-adding the same link is findable by
-        the existing duplicate check instead of silently stacking rows."""
-        from services.runtime.knowledge import doc_ingest
+    @pytest.mark.parametrize("missing,code", [("effective_from", "EFFECTIVE_FROM_REQUIRED"),
+                                              ("doc_code", "DOC_CODE_REQUIRED")])
+    def test_date_and_code_are_required_before_any_fetch(
+            self, client, monkeypatch, missing, code):
+        spy = _spy(monkeypatch)
+        res = _post(client, scope_ids=[scope()], **{missing: None})
+        assert res.status_code == 422 and res.json()["detail"]["error"] == code
+        assert spy.calls == [] and _documents() == []
 
-        scope_id = scope()
-        first = _post(client, mode="link_only", scope_ids=[scope_id]).json()
-        rows = _documents()
-        with kb_connection() as conn, conn.cursor() as cur:
-            cur.execute("SELECT collection_id FROM kb_document WHERE id = %s",
-                        (first["document_id"],))
-            collection_id = int(cur.fetchone()["collection_id"])
-        with kb_connection() as conn:
-            # ``find_duplicate`` returns ``{"id", "status", "title"}`` since v2 R-29.
-            dup = doc_ingest.find_duplicate(conn, collection_id, rows[0]["hash"])
-        assert dup is not None and dup["id"] == first["document_id"]
-        assert dup["status"] == "link_only"
-
-    def test_a_category_from_another_tenant_is_refused(self, client):
-        res = _post(client, mode="link_only", scope_ids=[scope()],
-                    category_id=987654)
+    def test_a_category_from_another_tenant_is_refused(self, client, monkeypatch):
+        _spy(monkeypatch)
+        res = _post(client, scope_ids=[scope()], category_id=987654)
         assert res.status_code == 422
         assert _documents() == []
 
     def test_a_backwards_effective_window_is_refused(self, client):
-        res = _post(client, mode="link_only", scope_ids=[scope()],
+        res = _post(client, scope_ids=[scope()],
                     effective_from="2026-05-01", effective_to="2026-01-01")
         assert res.status_code == 422
         assert _documents() == []
@@ -378,8 +300,9 @@ class TestIngest:
         """"/qms/doc?id=15" has no extension; the server's Content-Type decides, so
         the object key still gets a suffix the ingest pipeline can read."""
         _spy(monkeypatch)
-        res = client.post("/kb/documents/link", headers=hdr(ADMIN), json={
-            "url": "https://qms.example.invalid/qms/doc", "scope_ids": [scope()]})
+        res = client.post("/kb/documents/link", headers=hdr(UPLOADER), json={
+            "url": "https://qms.example.invalid/qms/doc", "scope_ids": [scope()],
+            **_required()})
         assert res.status_code == 200, res.text
         assert res.json()["mode"] == "ingest"
         assert next(iter(ingest_env.stored)).endswith(".pdf")
@@ -419,9 +342,21 @@ class TestRoutes:
         assert client.post("/kb/documents/link",
                            json={"url": QMS_URL}).status_code == 401
 
+    def test_kb_admin_without_a_level_in_the_department_is_403_before_any_fetch(
+            self, client, monkeypatch):
+        """v2 R-4: ``kb.admin`` by RBAC is not a KB level — adding a document is acting
+        as Cấp 1 of the category's department (``department_access``), checked before
+        the server fetches anything."""
+        spy = _spy(monkeypatch)
+        res = client.post("/kb/documents/link", headers=hdr(ADMIN),
+                          json={"url": QMS_URL, **_required()})
+        assert res.status_code == 403, res.text
+        assert res.json()["detail"]["error"] == "FORBIDDEN_DEPARTMENT"
+        assert spy.calls == [] and _documents() == []
+
     def test_requires_kb_admin(self, client):
         res = client.post("/kb/documents/link", headers=hdr(READER),
-                          json={"url": QMS_URL, "mode": "link_only"})
+                          json={"url": QMS_URL, **_required()})
         assert res.status_code == 403
         assert _documents() == []
 
@@ -454,5 +389,5 @@ class TestRoutes:
         with TestClient(real_app, raise_server_exceptions=False) as real:
             assert real.post("/kb/documents/link", json={"url": QMS_URL}).status_code == 401
             res = real.post("/kb/documents/link", headers=hdr(READER),
-                            json={"url": QMS_URL, "mode": "link_only"})
+                            json={"url": QMS_URL, **_required()})
             assert res.status_code == 403

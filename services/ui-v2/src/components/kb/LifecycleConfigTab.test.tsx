@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LifecycleConfigTab } from "@/components/kb/LifecycleConfigTab";
+import { CONFIG_SECTIONS, LifecycleConfigTab } from "@/components/kb/LifecycleConfigTab";
+import { CancelReasonSection } from "@/components/kb/CancelReasonSection";
+import { LifecycleSettingSection } from "@/components/kb/LifecycleSettingSection";
+import { ThresholdSection } from "@/components/kb/ThresholdSection";
 import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import { kbApi } from "@/lib/kbApi";
 import { ApiError } from "@/lib/http";
@@ -38,9 +41,13 @@ const reason = (over: Partial<KbCancelReason> = {}): KbCancelReason => ({
 });
 const forbidden = () => new ApiError(403, "Forbidden", JSON.stringify({ code: "PERMISSION_DENIED", permission: "kb.admin" }));
 
+/** Ba mục cấu hình vòng đời cùng lúc (v2: mỗi mục là một sub-tab của Cấu hình). */
+function ThreeSections() {
+  return <><CancelReasonSection /><ThresholdSection /><LifecycleSettingSection /></>;
+}
 function renderTab() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><LifecycleConfigTab /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ThreeSections /></QueryClientProvider>);
 }
 const section = (name: RegExp) => screen.findByRole("region", { name });
 
@@ -160,7 +167,7 @@ describe("Thiết lập vòng đời (D-7)", () => {
   it("SLA OCR ngoài 1–30 ⇒ lỗi; hợp lệ ⇒ PUT số nguyên", async () => {
     api.putLifecycleSetting.mockResolvedValue({ id: 9, shared: false, department_slug: null, key: "ocr_sla_business_days", value: 3 });
     renderTab();
-    const s = await section(/Thiết lập vòng đời/);
+    const s = await section(/SLA & lịch job/);
     const value = await within(s).findByLabelText("Giá trị");
     await userEvent.type(value, "45");
     await userEvent.click(within(s).getByRole("button", { name: "Lưu thiết lập" }));
@@ -174,7 +181,7 @@ describe("Thiết lập vòng đời (D-7)", () => {
 
   it("khoá cả đơn vị (cron) ⇒ ô phòng ban bị khoá, cron sai ⇒ lỗi", async () => {
     renderTab();
-    const s = await section(/Thiết lập vòng đời/);
+    const s = await section(/SLA & lịch job/);
     await userEvent.selectOptions(await within(s).findByLabelText("Thiết lập"), "daily_job_cron");
     expect((within(s).getByLabelText("Phòng ban (trống = cả đơn vị)") as HTMLInputElement).disabled).toBe(true);
     await userEvent.type(within(s).getByLabelText("Giá trị"), "5 0 * *");
@@ -194,7 +201,7 @@ describe("Người nhận cảnh báo chất lượng AI (TD-2160)", () => {
     withRecipients(["ai.lead"]);
     api.putLifecycleSetting.mockResolvedValue({ id: 4, shared: false, department_slug: null, key: "ai_quality_recipients", value: ["qa.owner"] });
     renderTab();
-    const s = await section(/Thiết lập vòng đời/);
+    const s = await section(/SLA & lịch job/);
     expect(await within(s).findByText("ai.lead")).toBeTruthy();
     await userEvent.selectOptions(within(s).getByLabelText("Thiết lập"), "ai_quality_recipients");
     expect((within(s).getByLabelText("Phòng ban (trống = cả đơn vị)") as HTMLInputElement).disabled).toBe(true);
@@ -209,7 +216,7 @@ describe("Người nhận cảnh báo chất lượng AI (TD-2160)", () => {
   it("tên sai định dạng hoặc trùng ⇒ lỗi tiếng Việt, không thêm", async () => {
     withRecipients(["ai.lead"]);
     renderTab();
-    const s = await section(/Thiết lập vòng đời/);
+    const s = await section(/SLA & lịch job/);
     await userEvent.selectOptions(await within(s).findByLabelText("Thiết lập"), "ai_quality_recipients");
     const input = within(s).getByLabelText("Người nhận (tên đăng nhập)");
     await userEvent.type(input, "ai lead");
@@ -226,27 +233,70 @@ describe("Người nhận cảnh báo chất lượng AI (TD-2160)", () => {
     caps.granted = new Set(["kb.admin"]);
     withRecipients(["ai.lead", "qa.owner"]);
     renderTab();
-    const s = await section(/Thiết lập vòng đời/);
+    const s = await section(/SLA & lịch job/);
     expect(await within(s).findByText("ai.lead, qa.owner")).toBeTruthy();
     expect(within(s).queryByRole("button", { name: "Thêm người nhận" })).toBeNull();
   });
 });
 
 describe("kb.config — chỉ quản trị nền tảng sửa cấu hình vòng đời (review pass 1)", () => {
-  it("không có kb.config ⇒ cả ba mục chỉ xem: không nút thêm/sửa/lưu trữ, không biểu mẫu", async () => {
+  // R-48: vai không có kb.config thấy biểu mẫu với ô KHOÁ + ghi chú "chỉ đọc"; không có đường gửi.
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const allDisabled = (root: HTMLElement) => {
+    const controls = within(root).getAllByRole("textbox").concat(within(root).queryAllByRole("combobox"),
+      within(root).queryAllByRole("checkbox"), within(root).getAllByRole("button"));
+    expect(controls.length).toBeGreaterThan(0);
+    for (const c of controls) expect(c.matches(":disabled")).toBe(true);
+  };
+
+  it("R-48 Mã lý do huỷ: không có kb.config ⇒ ghi chú + biểu mẫu thêm mã và nút hàng KHOÁ, không gọi API", async () => {
     caps.granted = new Set(["kb.admin"]);
     renderTab();
     const reasons = await section(/Mã lý do huỷ/);
     await within(reasons).findByText("SAI_SO");
-    expect(within(reasons).queryByRole("button", { name: /Thêm mã lý do/ })).toBeNull();
-    expect(within(reasons).queryByRole("button", { name: /Sửa mã/ })).toBeNull();
-    expect(within(reasons).getAllByRole("note")[0].textContent).toMatch(/kb\.config/);
+    expect(within(reasons).getAllByRole("note")[0].textContent).toMatch(/kb\.config.*chỉ đọc/);
+    const form = within(reasons).getByRole("form", { name: "Thêm mã lý do" });
+    expect(within(form).getByLabelText("Mã").matches(":disabled")).toBe(true);
+    expect(within(form).getByLabelText("Nhãn hiển thị").matches(":disabled")).toBe(true);
+    allDisabled(reasons);
+    fireEvent.submit(form);
+    fireEvent.click(within(reasons).getByRole("button", { name: "Lưu trữ mã SAI_SO" }));
+    fireEvent.click(within(reasons).getByRole("button", { name: "Sửa mã SAI_SO" }));
+    await settle();
+    expect(api.upsertCancelReason).not.toHaveBeenCalled();
+    expect(api.patchCancelReason).not.toHaveBeenCalled();
+    expect(within(reasons).queryByRole("form", { name: /Sửa mã/ })).toBeNull();
+  });
+
+  it("R-48 Ngưỡng cảnh báo: không có kb.config ⇒ ghi chú + biểu mẫu thêm ngưỡng và nút hàng KHOÁ, không gọi API", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    renderTab();
     const thresholds = await section(/Ngưỡng cảnh báo/);
-    expect(within(thresholds).queryByRole("button", { name: /Thêm ngưỡng/ })).toBeNull();
-    expect(within(thresholds).queryByRole("button", { name: /Tạo bản riêng/ })).toBeNull();
-    const settings = await section(/Thiết lập vòng đời/);
-    await within(settings).findByRole("note");
-    expect(within(settings).queryByRole("button", { name: /Lưu thiết lập/ })).toBeNull();
+    await within(thresholds).findByRole("form", { name: "Thêm ngưỡng" });
+    expect(within(thresholds).getByTestId("kb-config-read-only")).toBeTruthy();
+    expect(within(thresholds).getByLabelText("Ngưỡng tối đa (%)").matches(":disabled")).toBe(true);
+    allDisabled(thresholds);
+    fireEvent.submit(within(thresholds).getByRole("form", { name: "Thêm ngưỡng" }));
+    fireEvent.click(within(thresholds).getByRole("button", { name: /Tạo bản riêng của ngưỡng M1/ }));
+    await settle();
+    expect(api.upsertQualityThreshold).not.toHaveBeenCalled();
+    expect(api.patchQualityThreshold).not.toHaveBeenCalled();
+    expect(within(thresholds).queryByRole("form", { name: /Tạo bản riêng/ })).toBeNull();
+  });
+
+  it("R-48 SLA & lịch job: không có kb.config ⇒ ghi chú + biểu mẫu KHOÁ, không gọi API", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    renderTab();
+    const settings = await section(/SLA & lịch job/);
+    const form = await within(settings).findByRole("form", { name: "Lưu thiết lập" });
+    expect(within(settings).getByTestId("kb-config-read-only")).toBeTruthy();
+    expect(within(form).getByLabelText("Thiết lập").matches(":disabled")).toBe(true);
+    expect(within(form).getByLabelText("Giá trị").matches(":disabled")).toBe(true);
+    allDisabled(form);
+    fireEvent.change(within(form).getByLabelText("Giá trị"), { target: { value: "3" } });
+    fireEvent.submit(form);
+    await settle();
+    expect(api.putLifecycleSetting).not.toHaveBeenCalled();
   });
 
   it("có kb.config ⇒ hiện nút sửa", async () => {
@@ -267,5 +317,82 @@ describe("kb.config — chỉ quản trị nền tảng sửa cấu hình vòng 
     await user.type(within(reasons).getByLabelText("Nhãn hiển thị"), "Mới");
     await user.click(within(reasons).getByRole("button", { name: /Lưu mã lý do/ }));
     expect(await within(reasons).findByText(/quyền cấu hình vòng đời \(kb\.config\)/)).toBeTruthy();
+  });
+});
+
+describe("v2 R-48 / T-23 — vỏ sub-tab Cấu hình", () => {
+  const renderShell = (props: Parameters<typeof LifecycleConfigTab>[0] = {}) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(<QueryClientProvider client={client}><LifecycleConfigTab {...props} /></QueryClientProvider>);
+  };
+
+  it("sáu sub-tab đúng thứ tự R-48; Kill switch gắn trước qua `leading`", () => {
+    renderShell({ leading: [{ id: "kill-switch", label: "⏻ Kill switch", Panel: () => <p>KS panel</p> }] });
+    const tabs = within(screen.getByRole("tablist", { name: "Mục cấu hình" })).getAllByRole("tab").map((t) => t.textContent);
+    expect(tabs).toEqual(["⏻ Kill switch", "Danh mục", "Phạm vi", "Chuỗi duyệt", "Mã lý do huỷ", "Ngưỡng cảnh báo AI", "SLA & lịch job"]);
+    expect(screen.getByText("KS panel")).toBeTruthy();
+    expect(CONFIG_SECTIONS.map((c) => c.id)).toEqual(
+      ["categories", "scopes", "approval-chain", "cancel-reasons", "thresholds", "sla-schedule"]);
+  });
+
+  it("controlled: `section` chọn panel, bấm tab gọi `onSectionChange`; id lạ ⇒ sub-tab đầu", async () => {
+    const onSectionChange = vi.fn();
+    const { unmount } = renderShell({ section: "cancel-reasons", onSectionChange });
+    expect(screen.getByRole("tab", { name: "Mã lý do huỷ" }).getAttribute("aria-selected")).toBe("true");
+    expect(await section(/Mã lý do huỷ FAQ/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: "SLA & lịch job" }));
+    expect(onSectionChange).toHaveBeenCalledWith("sla-schedule");
+    unmount();
+    renderShell({ section: "khong-co" });
+    expect(screen.getByRole("tab", { name: "Danh mục" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("không có kb.config ⇒ từng sub-tab hiện ghi chú chỉ đọc", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    renderShell({ section: "thresholds" });
+    expect((await screen.findByTestId("kb-config-read-only")).textContent).toMatch(/chỉ đọc/);
+  });
+});
+
+describe("v2 R-32 — SLA & lịch job", () => {
+  beforeEach(() => {
+    api.listLifecycleSettings.mockResolvedValue({
+      settings: [
+        { id: 3, shared: true, department_slug: null, key: "faq_review_sla_business_days", value: 2 },
+        { id: 5, shared: true, department_slug: null, key: "role_label_author", value: "Nhân viên soạn" },
+      ],
+      total: 2, keys: ["ocr_sla_business_days", "faq_review_sla_business_days", "daily_job_cron", "role_label_author", "role_label_lead"],
+      tenant_wide_keys: ["daily_job_cron"],
+    });
+  });
+
+  it("có SLA duyệt FAQ (theo phòng ban); nhãn vai không sửa ở đây", async () => {
+    api.putLifecycleSetting.mockResolvedValue({ id: 9, shared: false, department_slug: "human-resources", key: "faq_review_sla_business_days", value: 3, previous_value: 2 });
+    renderTab();
+    const s = await section(/SLA & lịch job/);
+    const select = await within(s).findByLabelText("Thiết lập");
+    await within(s).findByText("2");
+    const options = within(select as HTMLElement).getAllByRole("option").map((o) => (o as HTMLOptionElement).value);
+    expect(options).toContain("faq_review_sla_business_days");
+    expect(options).not.toContain("role_label_author");
+    expect(within(s).queryByText("Nhân viên soạn")).toBeNull();
+    await userEvent.selectOptions(select, "faq_review_sla_business_days");
+    await userEvent.type(within(s).getByLabelText("Giá trị"), "3");
+    await userEvent.type(within(s).getByLabelText("Phòng ban (trống = cả đơn vị)"), "human-resources");
+    await userEvent.click(within(s).getByRole("button", { name: "Lưu thiết lập" }));
+    expect(api.putLifecycleSetting).toHaveBeenCalledWith("faq_review_sla_business_days", { value: 3, department_slug: "human-resources" });
+  });
+
+  it("đổi giờ job mà lịch lỗi (503 SCHEDULE_UPDATE_FAILED) ⇒ hiện lỗi, không báo đã lưu", async () => {
+    api.putLifecycleSetting.mockRejectedValue(new ApiError(503, "Service Unavailable", JSON.stringify({
+      detail: { error: "SCHEDULE_UPDATE_FAILED", message_vi: "Không cập nhật được lịch chạy job — giờ cũ giữ nguyên." },
+    })));
+    renderTab();
+    const s = await section(/SLA & lịch job/);
+    await userEvent.selectOptions(await within(s).findByLabelText("Thiết lập"), "daily_job_cron");
+    await userEvent.type(within(s).getByLabelText("Giá trị"), "0 6 * * *");
+    await userEvent.click(within(s).getByRole("button", { name: "Lưu thiết lập" }));
+    expect(await within(s).findByText("Không cập nhật được lịch chạy job — giờ cũ giữ nguyên.")).toBeTruthy();
+    expect(within(s).queryByRole("status")).toBeNull();
   });
 });

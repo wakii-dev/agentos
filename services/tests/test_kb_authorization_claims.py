@@ -63,7 +63,9 @@ def test_without_kb_groups_roles_apply_to_the_sso_departments():
 def test_otherwise_no_department_level(claims, caplog):
     auth = kb_claims.resolve(claims)
     assert auth.source == kb_claims.SOURCE_NONE and auth.departments() == frozenset()
-    assert auth.levels_for(None) == kb_claims.role_levels(claims)
+    # spec v2 R-25: no department ⇒ no level (the old "role alone" branch is gone)
+    assert auth.levels_for(None) == frozenset()
+    assert auth.by_role == kb_claims.role_levels(claims)
     if claims.groups:
         assert "grant nothing" in caplog.text
 
@@ -89,9 +91,13 @@ def test_department_access_refuses_a_plain_role_list_for_a_department_decision()
     with pytest.raises(TypeError, match="claims_of"):
         department_access.scope_roles(None, "fptshop", actor="u", roles=[LEAD],
                                       department="hr")
-    # no department (role alone) or a system actor needs no claims
-    assert department_access.scope_roles(None, "t", actor="u", roles=[LEAD],
-                                         department=None) == (LEAD,)
+    # spec v2 R-25: no department is refused for a person (no "role alone" branch);
+    # a system actor needs no claims
+    with pytest.raises(department_access.DepartmentDenied) as denied:
+        department_access.scope_roles(None, "t", actor="u", roles=[LEAD], department=None)
+    assert denied.value.code == "DEPARTMENT_REQUIRED"
+    assert department_access.scope_roles(None, "t", actor="seed:x", roles=[LEAD],
+                                         department="hr") == (LEAD,)
 
 
 def test_the_group_level_replaces_the_role_levels_in_that_department():

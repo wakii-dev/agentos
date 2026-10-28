@@ -177,6 +177,9 @@ def reminders_body(tenant_id: str) -> Callable[[Any, date], dict]:
                                        department=item["department_slug"])
             emit(kn.EVENT_OCR_OVER_SLA, f"{day}:{item['document_id']}",
                  document_id=item["document_id"], sla=sla)
+        for item in lists[kw.WARN_FAQ_OVER_SLA]:  # v2 R-32: every day while over SLA
+            emit(kn.EVENT_FAQ_OVER_SLA, f"{day}:{item['document_id']}",
+                 document_id=item["document_id"], sla=item["sla"], count=item["count"])
         by_department: dict[str, list[str]] = {}
         for kind in (kw.WARN_EMPTY_SERVING, kw.WARN_EMPTY_NOT_SERVING):
             for item in lists[kind]:
@@ -193,14 +196,17 @@ def reminders_body(tenant_id: str) -> Callable[[Any, date], dict]:
 
 
 def quality_body(tenant_id: str, weekly: bool) -> Callable[[Any, date], dict]:
-    """Per-document thresholds daily, weekly ones on Mondays (D-11, BR-17)."""
+    """Per-document thresholds daily, weekly ones on Mondays (D-11, BR-17). The golden
+    department (``eval``) is left out exactly as on the Dashboard (v2 OQ-16, the ONE list
+    ``read_scope.DEFAULT_EXCLUDED``) — a golden run must not page the AI team."""
     def body(conn: Any, today: date) -> dict:
-        from services.runtime.knowledge import faq_quality_metrics, kb_notify
+        from services.runtime.knowledge import faq_quality_metrics, kb_notify, read_scope
 
         out: dict[str, Any] = {"breaches": {}, "emitted": 0}
         for period in (("document", "week") if weekly else ("document",)):
-            items = faq_quality_metrics.check_thresholds(conn, tenant_id, period=period,
-                                                         today=today) or []
+            items = faq_quality_metrics.check_thresholds(
+                conn, tenant_id, period=period, today=today,
+                exclude_departments=read_scope.DEFAULT_EXCLUDED) or []
             breaches = [i for i in items if i.get("kind", "breach") == "breach"]
             gaps = [i for i in items if i.get("kind", "breach") != "breach"]
             if gaps:  # a threshold not configured / not supported is a config gap: loud
@@ -307,21 +313,26 @@ def build_lifecycle_schedule(cron: str, time_zone: str, *,
         policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP))
 
 
-def configured_schedule() -> tuple[str, str]:
-    """``(cron, time_zone)`` from ``kb_lifecycle_setting`` (shared row unless a tenant
-    row exists for the platform — the schedule is one per deployment)."""
+def schedule_from(conn: Any) -> tuple[str, str]:
+    """``(cron, time_zone)`` the schedule runs on, read on ``conn`` — the deployment's
+    shared ``kb_lifecycle_setting`` rows (the schedule is one per deployment)."""
     from services.runtime.knowledge.kb_warnings import lifecycle_setting
 
+    return (str(lifecycle_setting(conn, "", SETTING_CRON)),
+            str(lifecycle_setting(conn, "", SETTING_TIMEZONE)))
+
+
+def configured_schedule() -> tuple[str, str]:
+    """:func:`schedule_from` on a fresh connection (worker boot)."""
     with _connection() as conn:
-        return (str(lifecycle_setting(conn, "", SETTING_CRON)),
-                str(lifecycle_setting(conn, "", SETTING_TIMEZONE)))
+        return schedule_from(conn)
 
 
-async def arm_kb_lifecycle_job(client: Any) -> str:
-    """Create-or-update ``kb-lifecycle-daily`` (idempotent; called at worker boot)."""
+async def apply_lifecycle_schedule(client: Any, cron: str, zone: str) -> str:
+    """Create-or-update ``kb-lifecycle-daily`` to ``cron`` / ``zone``. Raises on any
+    Temporal error — the config write that changed the hour rolls back with it (R-32)."""
     from temporalio.client import ScheduleAlreadyRunningError, ScheduleUpdate
 
-    cron, zone = await asyncio.to_thread(configured_schedule)
     schedule = build_lifecycle_schedule(cron, zone)
     try:
         await client.create_schedule(KB_LIFECYCLE_SCHEDULE_ID, schedule)
@@ -331,8 +342,14 @@ async def arm_kb_lifecycle_job(client: Any) -> str:
     return f"{KB_LIFECYCLE_SCHEDULE_ID} ({cron} {zone})"
 
 
+async def arm_kb_lifecycle_job(client: Any) -> str:
+    """Create-or-update ``kb-lifecycle-daily`` (idempotent; called at worker boot)."""
+    cron, zone = await asyncio.to_thread(configured_schedule)
+    return await apply_lifecycle_schedule(client, cron, zone)
+
+
 __all__ = [
-    "JOB_PREFIX", "KB_LIFECYCLE_ACTIVITIES", "arm_kb_lifecycle_job",
-    "build_lifecycle_schedule", "configured_schedule", "plan", "run_named_step",
+    "JOB_PREFIX", "KB_LIFECYCLE_ACTIVITIES", "apply_lifecycle_schedule", "arm_kb_lifecycle_job",
+    "build_lifecycle_schedule", "configured_schedule", "schedule_from", "plan", "run_named_step",
     "run_step",
 ]

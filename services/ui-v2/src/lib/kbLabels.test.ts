@@ -3,11 +3,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KbRunPhase } from "@/lib/kbCardTypes";
 import {
-  CLARIFY_ESCAPE_LABEL, docHoldNote, docLifecycleLabel, isDocOnHold, REPLACEMENT_OUTCOME_LABELS,
-  runPhaseCls, unansweredReasonLabel, verdictLabel, WARNING_KIND_LABELS, warningKindLabel,
+  CLARIFY_ESCAPE_LABEL, docHoldNote, docLifecycleLabel, isDocOnHold, isPausedTurn,
+  REPLACEMENT_OUTCOME_LABELS, runPhaseCls, unansweredReasonLabel, verdictLabel, WARNING_KIND_LABELS,
+  warningKindLabel,
 } from "@/lib/kbLabels";
-import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE } from "@/lib/kbTypes";
-import { gateDecisionLabel, gateReasonLabel } from "@/lib/kbFaqLabels";
+import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, TIER_PAUSED } from "@/lib/kbTypes";
+import {
+  ERROR_CODE_MESSAGES, faqCancelByLabel, faqCancelLevelCodeLabel, gateDecisionLabel,
+  gateOriginLabel, gateReasonLabel,
+} from "@/lib/kbFaqLabels";
 
 /**
  * R-15 (`kb-quality-wave-2`): "ngoài phạm vi" KHÁC "thiếu căn cứ".
@@ -197,7 +201,7 @@ describe("nhật ký FAQ — quyết định và mã gỡ có nhãn", () => {
   it.each(["submitted", "stage_approved", "overridden"])("quyết định %s", (code) => {
     expect(gateDecisionLabel(code)).not.toBe(code);
   });
-  it.each(["CASCADE_VB_GO", "CLEAR_TAI_LAI_FILE", "HR_GO_LE"])("mã gỡ %s", (code) => {
+  it.each(["CASCADE_VB_GO", "CLEAR_TAI_LAI_FILE", "GO_LE"])("mã gỡ %s", (code) => {
     expect(gateReasonLabel(code)).not.toBe(code);
   });
 });
@@ -257,14 +261,53 @@ describe("nhãn vòng đời văn bản + cảnh báo", () => {
     expect(docLifecycleLabel("unknown_x").text).toBe("unknown_x");
   });
 
-  it("đủ 5 loại cảnh báo của API (kb_warnings.WARNING_KINDS)", () => {
+  it("đủ 6 loại cảnh báo của API (kb_warnings.WARNING_KINDS, v2 thêm faq_over_sla)", () => {
     expect(Object.keys(WARNING_KIND_LABELS).sort()).toEqual([
-      "cutover_overdue", "empty_faq_not_serving", "empty_faq_serving", "expiring_soon", "ocr_over_sla",
+      "cutover_overdue", "empty_faq_not_serving", "empty_faq_serving", "expiring_soon",
+      "faq_over_sla", "ocr_over_sla",
     ]);
     expect(warningKindLabel("lạ").text).toBe("lạ");
   });
 
   it("3 kết quả xác nhận thay thế", () => {
     expect(Object.keys(REPLACEMENT_OUTCOME_LABELS).sort()).toEqual(["cut_over", "deferred", "independent"]);
+  });
+});
+
+// spec kb-doc-faq-lifecycle v2 (T-18): từ vựng mới của API có nhãn tiếng Việt.
+describe("v2 — nhãn kill switch, huỷ bởi, nguồn nhật ký cổng, mã lỗi", () => {
+  it("verdict `paused` (frame done) và tier `paused` (hàng transcript) ⇒ “Chatbot tạm dừng”", () => {
+    expect(verdictLabel("paused")?.text).toBe("Chatbot tạm dừng");
+    expect(verdictLabel("abstained", TIER_PAUSED)?.text).toBe("Chatbot tạm dừng");
+    // Hàng transcript mở lại: `verdict NULL` + `tier="paused"` vẫn có nhãn.
+    expect(verdictLabel(null, TIER_PAUSED)?.text).toBe("Chatbot tạm dừng");
+    expect(verdictLabel(null, "paused")?.text).toBe("Chatbot tạm dừng");
+    expect(isPausedTurn(null, TIER_PAUSED)).toBe(true);
+    expect(isPausedTurn("paused", null)).toBe(true);
+    expect(isPausedTurn("abstained", null)).toBe(false);
+  });
+
+  it("cancel_by AUTHOR/LEAD và cancel_level CAP_1/CAP_2", () => {
+    expect(faqCancelByLabel("AUTHOR")).toBe("Nhân viên soạn");
+    expect(faqCancelByLabel("LEAD")).toBe("Trưởng bộ phận");
+    expect(faqCancelByLabel(null)).toBe("—");
+    expect(faqCancelLevelCodeLabel("CAP_1")).toBe("Cấp 1");
+    expect(faqCancelLevelCodeLabel("CAP_2")).toBe("Cấp 2");
+  });
+
+  it("origin của nhật ký cổng: human / system", () => {
+    expect(gateOriginLabel("human")).not.toBe("human");
+    expect(gateOriginLabel("system")).not.toBe("system");
+  });
+
+  it.each([
+    "DEPARTMENT_REQUIRED", "FORBIDDEN_DEPARTMENT", "CHAIN_FIXED", "EFFECTIVE_FROM_REQUIRED",
+    "DOC_CODE_REQUIRED", "QMS_UNREADABLE", "SCHEDULE_UPDATE_FAILED", "SOURCE_SYNC_DISABLED",
+    "RETRACT_DISABLED", "RESTORE_DISABLED", "ACKNOWLEDGE_DISABLED", "TERM_EXISTS",
+    "SYNONYM_SET_SIZE", "SYNONYM_TERM_TAKEN", "SYNONYM_SET_NOT_FOUND", "SHARED_ENTRY_READONLY",
+    "EXPANSION_REQUIRED", "DICTIONARY_FORBIDDEN", "DICTIONARY_LEAD_REQUIRED",
+    "SWITCH_NOT_INITIALISED", "INVALID_TRANSITION", "STALE_VERSION",
+  ])("mã lỗi %s có câu tiếng Việt", (code) => {
+    expect(ERROR_CODE_MESSAGES[code]?.trim()).toBeTruthy();
   });
 });

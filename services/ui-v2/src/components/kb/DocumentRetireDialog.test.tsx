@@ -5,7 +5,6 @@ import { DocumentRetireDialog } from "@/components/kb/DocumentRetireDialog";
 import { kbApi } from "@/lib/kbApi";
 import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import type { KbDocument } from "@/lib/kbTypes";
-import type { KbDocumentPatchResult } from "@/lib/kbDocTypes";
 
 // Giữ nhãn/parse lỗi thật, chỉ chặn phần gọi mạng (cùng cách các test tab Văn bản làm).
 vi.mock("@/lib/kbApi", async (importOriginal) => {
@@ -28,16 +27,14 @@ const DOC: KbDocument = {
   collection_name: "policy", audience: [{ kind: "all" }], scopes: [], chunk_count: 7,
 };
 
-function patchResult(over: Partial<KbDocumentPatchResult> = {}): KbDocumentPatchResult {
-  return { ...DOC, retracted_faq_ids: [], retract_reason: null, ...over };
-}
+const MANAGED = { ...DOC, lifecycle_status: "effective", row_version: 3 } as KbDocument;
 
-function renderDialog(mode: "archive" | "expire" = "archive", doc: KbDocument = DOC) {
+function renderDialog(doc: KbDocument = MANAGED) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <DocumentRetireDialog doc={doc} mode={mode} onClose={onClose} />
+      <DocumentRetireDialog doc={doc} onClose={onClose} />
     </QueryClientProvider>,
   );
   return { onClose };
@@ -47,74 +44,26 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("R-2 (#14) — hộp xác nhận gỡ văn bản", () => {
+describe("R-2 (#14) / UC5 — hộp xác nhận gỡ văn bản", () => {
   it("hiện “sẽ rút N câu hỏi đáp” lấy từ /dependents trước khi làm gì", async () => {
     vi.mocked(kbApi.documentDependents).mockResolvedValue({
       document_id: 41, faq_published: 2, faq_total: 5, facts: 1,
     });
     renderDialog();
-
     expect(await screen.findByText("Sẽ rút 2 câu hỏi đáp đang phục vụ nhân viên.")).toBeTruthy();
     expect(screen.getByText(/Tổng 5 câu hỏi đáp dẫn xuất · 1 dữ kiện/)).toBeTruthy();
-    // Chỉ ĐỌC khi mở hộp: chưa PATCH gì tới khi người dùng xác nhận.
-    expect(kbApi.patchDocument).not.toHaveBeenCalled();
+    expect(kbLifecycleApi.removeDocument).not.toHaveBeenCalled();
   });
 
-  it("không có FAQ đang phục vụ ⇒ nói rõ là không ảnh hưởng, không hiện “sẽ rút 0”", async () => {
+  it("không có FAQ đang phục vụ ⇒ nói rõ là không ảnh hưởng", async () => {
     vi.mocked(kbApi.documentDependents).mockResolvedValue({
       document_id: 41, faq_published: 0, faq_total: 0, facts: 0,
     });
     renderDialog();
-
     expect(await screen.findByText("Không có câu hỏi đáp nào đang phục vụ bị ảnh hưởng.")).toBeTruthy();
   });
 
-  it("xác nhận ⇒ PATCH status=archived rồi báo số THẬT backend đã rút", async () => {
-    vi.mocked(kbApi.documentDependents).mockResolvedValue({
-      document_id: 41, faq_published: 2, faq_total: 5, facts: 0,
-    });
-    vi.mocked(kbApi.patchDocument).mockResolvedValue(
-      patchResult({ status: "archived", retracted_faq_ids: [12, 15], retract_reason: "source_not_effective" }),
-    );
-    renderDialog();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Gỡ văn bản" }));
-
-    await waitFor(() => expect(kbApi.patchDocument).toHaveBeenCalledWith(41, { status: "archived" }));
-    // Số hiện ra là `retracted_faq_ids.length` của response, KHÔNG phải số đã đọc trước đó.
-    expect(await screen.findByText("Đã thực hiện — rút 2 câu hỏi đáp dẫn xuất từ văn bản này.")).toBeTruthy();
-  });
-
-  it("chế độ “ngừng hiệu lực” gửi effective_to (không archive)", async () => {
-    vi.mocked(kbApi.documentDependents).mockResolvedValue({
-      document_id: 41, faq_published: 1, faq_total: 1, facts: 0,
-    });
-    vi.mocked(kbApi.patchDocument).mockResolvedValue(patchResult({ retracted_faq_ids: [12] }));
-    renderDialog("expire");
-
-    fireEvent.click(await screen.findByRole("button", { name: "Ngừng hiệu lực hôm nay" }));
-
-    await waitFor(() => expect(kbApi.patchDocument).toHaveBeenCalledTimes(1));
-    const body = vi.mocked(kbApi.patchDocument).mock.calls[0][1];
-    expect(body.status).toBeUndefined();
-    expect(body.effective_to).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  });
-
-  it("/dependents lỗi ⇒ nói rõ là không biết trước, KHÔNG chặn thao tác", async () => {
-    vi.mocked(kbApi.documentDependents).mockRejectedValue(new Error("boom"));
-    renderDialog();
-
-    expect(await screen.findByText(/không biết trước sẽ rút bao nhiêu/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Gỡ văn bản" })).toBeTruthy();
-  });
-});
-
-// spec kb-doc-faq-lifecycle UC5: văn bản theo vòng đời KHÔNG đi PATCH (server trả 409
-// USE_LIFECYCLE_ROUTE) mà đi POST …/remove với lý do bắt buộc + row_version.
-describe("UC5 — văn bản theo vòng đời", () => {
-  const MANAGED = { ...DOC, lifecycle_status: "effective", row_version: 3 } as KbDocument;
-
-  it("gỡ cần lý do, đi removeDocument (không PATCH)", async () => {
+  it("gỡ cần lý do, đi removeDocument (không PATCH) và báo số THẬT đã rút", async () => {
     vi.mocked(kbApi.documentDependents).mockResolvedValue({
       document_id: 41, faq_published: 1, faq_total: 1, facts: 0,
     });
@@ -122,7 +71,7 @@ describe("UC5 — văn bản theo vòng đời", () => {
       result: { document_id: 41, from: "effective", to: "removed", retracted_faq: [12], serving: false, journal_id: 1 },
       document: { ...MANAGED, lifecycle_status: "removed" },
     });
-    renderDialog("archive", MANAGED);
+    renderDialog();
 
     const btn = await screen.findByRole("button", { name: "Gỡ văn bản" }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
@@ -136,12 +85,19 @@ describe("UC5 — văn bản theo vòng đời", () => {
     expect(await screen.findByText("Đã thực hiện — rút 1 câu hỏi đáp dẫn xuất từ văn bản này.")).toBeTruthy();
   });
 
-  it("“ngừng hiệu lực hôm nay” không áp — chỉ sang Sửa ngày, không có nút thực hiện", async () => {
+  it("v2: không còn “Ngừng hiệu lực” ở hộp này", async () => {
     vi.mocked(kbApi.documentDependents).mockResolvedValue({
       document_id: 41, faq_published: 0, faq_total: 0, facts: 0,
     });
-    renderDialog("expire", MANAGED);
-    expect(await screen.findByText(/Dùng “Sửa ngày”/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Ngừng hiệu lực hôm nay|Gỡ văn bản/ })).toBeNull();
+    renderDialog();
+    await screen.findByText("Không có câu hỏi đáp nào đang phục vụ bị ảnh hưởng.");
+    expect(screen.queryByText(/Ngừng hiệu lực/)).toBeNull();
+  });
+
+  it("/dependents lỗi ⇒ nói rõ là không biết trước, KHÔNG chặn thao tác", async () => {
+    vi.mocked(kbApi.documentDependents).mockRejectedValue(new Error("boom"));
+    renderDialog();
+    expect(await screen.findByText(/không biết trước sẽ rút bao nhiêu/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Gỡ văn bản" })).toBeTruthy();
   });
 });

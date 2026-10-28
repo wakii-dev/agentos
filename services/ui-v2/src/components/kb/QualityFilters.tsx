@@ -1,5 +1,6 @@
 /**
- * Bộ lọc tab "Chỉ số AI" (R-19, tài liệu nghiệp vụ §11.2: "Mọi chỉ số đều cắt được theo
+ * Bộ lọc tab "Dashboard AI" (R-19; v2 R-38, R-52: ô Phòng ban CHỈ Quản trị có — Cấp 1 /
+ * Cấp 2 cố định phòng của mình, server chốt phạm vi; tài liệu nghiệp vụ §11.2: "Mọi chỉ số đều cắt được theo
  * model, prompt, loại nguồn, đơn vị sở hữu và khoảng thời gian").
  *
  * Giá trị của ô model / prompt / loại nguồn / phòng ban = `GET /kb/quality/facets`
@@ -55,12 +56,14 @@ export function toApiFilters(d: QualityFilterDraft): KbQualityFilters {
 }
 
 export function QualityFilters({
-  value, onChange, onApply,
+  value, onChange, onApply, showDepartment = true,
 }: {
   value: QualityFilterDraft;
   onChange: (next: QualityFilterDraft) => void;
   /** Gửi bộ lọc (nút "Xem chỉ số" / Enter) — không gọi API mỗi lần gõ. */
   onApply: () => void;
+  /** v2 R-38 — `false` (vai không phải Quản trị) ⇒ không có ô Phòng ban. */
+  showDepartment?: boolean;
 }) {
   const ids = useId();
   const facets = useQuery({
@@ -76,7 +79,7 @@ export function QualityFilters({
 
   return (
     <form
-      className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Lọc chỉ số AI"
+      className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Lọc Dashboard AI"
       onSubmit={(e) => { e.preventDefault(); if (!error) onApply(); }}
     >
       <Field label="Từ ngày" id={`${ids}-from`}>
@@ -108,12 +111,14 @@ export function QualityFilters({
           {sourceKinds.map((k) => <option key={k} value={k}>{SOURCE_KIND_LABELS[k]}</option>)}
         </SelectInput>
       </Field>
-      <Field label="Phòng ban" id={`${ids}-dept`}>
-        <SelectInput id={`${ids}-dept`} value={value.department} onChange={(e) => set("department", e.target.value)}>
-          <option value="">Tất cả phòng ban được xem</option>
-          {(f?.departments ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
-        </SelectInput>
-      </Field>
+      {showDepartment && (
+        <Field label="Phòng ban" id={`${ids}-dept`}>
+          <SelectInput id={`${ids}-dept`} value={value.department} onChange={(e) => set("department", e.target.value)}>
+            <option value="">Tất cả phòng ban</option>
+            {(f?.departments ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
+          </SelectInput>
+        </Field>
+      )}
       {facets.isError && (
         <p className="text-xs text-status-err sm:col-span-3 lg:col-span-6" role="alert">
           Không tải được danh sách giá trị lọc — vẫn xem được chỉ số với “Tất cả”.

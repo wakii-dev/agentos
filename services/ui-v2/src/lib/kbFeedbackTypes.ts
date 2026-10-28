@@ -68,7 +68,39 @@ export interface KbFeedbackRow {
   feedback_reason: KbFeedbackReason | null;
   feedback_note: string | null;
   created_at: string | null;
+  /**
+   * v2 R-37 — phòng ban của lượt (danh mục của văn bản được trích đầu tiên); `null` =
+   * lượt không trích phòng ban nào. Backend đã lọc theo phòng ban của người xem.
+   */
+  department_slug?: string | null;
+  /** v2 R-39 — câu trả lời dựng từ đâu (đọc từ trích dẫn ĐÃ LƯU, không tính lại). */
+  answer_source?: KbFeedbackAnswerSource;
 }
+
+/** `answer_source.kind`: `faq` (trích dẫn đầu có `faq_id`) · `document` · `none`. */
+export type KbFeedbackSourceKind = "faq" | "document" | "none";
+
+export interface KbFeedbackAnswerSource {
+  kind: KbFeedbackSourceKind;
+  faq_id: number | null;
+  /** `VB-YYYY-NNNNN-Fnnn`; `null` khi FAQ chưa được cấp số. */
+  faq_code: string | null;
+  document_id: number | null;
+  /** Mã hiển thị văn bản `VB-…`. */
+  document_code: string | null;
+  /** Số hiệu chính thức của văn bản (theo trích dẫn). */
+  doc_code: string | null;
+}
+
+/** Nhãn nguồn câu trả lời (R-39) — mã lạ hiện nguyên trạng. */
+const ANSWER_SOURCE_LABELS: Record<string, string> = {
+  faq: "Từ FAQ",
+  document: "Từ văn bản",
+  none: "Không có nguồn",
+};
+
+export const answerSourceLabel = (kind: string | null | undefined): string =>
+  (kind ? ANSWER_SOURCE_LABELS[kind] ?? kind : "—");
 
 /**
  * MỘT TRANG `GET /kb/feedback` — phân trang **cursor only**

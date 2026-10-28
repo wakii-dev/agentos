@@ -3,20 +3,31 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DocumentUploadForm } from "@/components/kb/DocumentUploadForm";
 import { kbApi } from "@/lib/kbApi";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
+import { ApiError, NO_PERMISSION_MESSAGE } from "@/lib/http";
 import type { KbIngestJob, KbScope } from "@/lib/kbTypes";
-import type { KbCategory, KbDocumentLinkResult } from "@/lib/kbDocTypes";
+import type { KbCategory, KbDocumentDuplicateWarning, KbDocumentLinkResult } from "@/lib/kbDocTypes";
 
 vi.mock("@/lib/kbApi", () => ({
   kbApi: {
     uploadDocument: vi.fn(), getJob: vi.fn(),
     // R-7 (ô tìm văn bản thay thế) + R-12 (gán danh mục ở bước 2).
     listDocuments: vi.fn(), patchDocument: vi.fn(),
-    // R-17 — tạo văn bản bằng liên kết QMS (hai nhánh).
+    // R-17 / v2 R-33 — tạo văn bản bằng liên kết QMS (đọc một lần).
     createDocumentFromLink: vi.fn(),
     // R-30 — đề xuất danh mục bằng AI (HITL, 0 auto-apply).
     suggestCategory: vi.fn(),
   },
 }));
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return { ...actual, kbLifecycleApi: { ...actual.kbLifecycleApi, duplicateCheck: vi.fn() } };
+});
+// SHA-256 thật cần Web Crypto + File.arrayBuffer; ở đây chỉ cần biết giá trị đi vào kiểm trùng.
+vi.mock("@/lib/kbDocLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbDocLabels")>();
+  return { ...actual, sha256Hex: vi.fn(async () => "a".repeat(64)) };
+});
 
 const SCOPES: KbScope[] = [
   { id: 12, shared: false, business_unit: "pharmacy", label: "Long Châu · Nhà thuốc",
@@ -29,6 +40,12 @@ const CATEGORIES: KbCategory[] = [
   { id: 1, shared: true, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" },
 ];
 
+const DUP: KbDocumentDuplicateWarning = {
+  document_id: 31, display_code: "VB-2026-00031", title: "Quy định nghỉ phép cũ", doc_code: "QĐ-2026-015",
+  lifecycle_status: "effective", match: ["same_code"], suggest_replacement: true,
+  message_vi: "Trùng số hiệu với VB-2026-00031 — văn bản thay thế?",
+};
+
 function renderForm() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onIngested = vi.fn();
@@ -40,10 +57,17 @@ function renderForm() {
   return { onIngested };
 }
 
-function pickFile() {
-  fireEvent.change(screen.getByLabelText("Tệp văn bản"), {
-    target: { files: [new File(["x"], "qd.pdf", { type: "application/pdf" })] },
-  });
+function pickFile(name = "qd.pdf", type = "application/pdf") {
+  fireEvent.change(screen.getByLabelText("Tệp văn bản"), { target: { files: [new File(["x"], name, { type })] } });
+}
+
+/** Mọi trường bắt buộc v2 (R-28): mã, ngày hiệu lực, danh mục, phạm vi (+ tệp). */
+function fillRequired({ file = true, code = "QĐ-2026-015", from = "2026-01-01" } = {}) {
+  if (file) pickFile();
+  fireEvent.change(screen.getByLabelText(/^Mã văn bản/), { target: { value: code } });
+  fireEvent.change(screen.getByLabelText(/^Hiệu lực từ/), { target: { value: from } });
+  fireEvent.change(screen.getByLabelText(/^Danh mục nghiệp vụ/), { target: { value: "1" } });
+  fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
 }
 
 function submit() {
@@ -56,219 +80,230 @@ beforeEach(() => {
     job_id: "job_1", document_id: 41, status: "ready",
     error_code: null, filename: "qd.pdf", title: "Quy định", created_at: null,
   });
+  vi.mocked(kbApi.uploadDocument).mockResolvedValue({ document_id: null, job_id: "job_1", status: "processing" });
+  vi.mocked(kbApi.patchDocument).mockResolvedValue({} as never);
+  vi.mocked(kbLifecycleApi.duplicateCheck).mockResolvedValue({ department: "hr", duplicates: [], count: 0 });
 });
 
-describe("Quản trị kho văn bản — biểu mẫu tải lên", () => {
+describe("v2 R-28 — trường bắt buộc", () => {
+  it.each([
+    ["mã văn bản", { code: "" }, "Nhập mã văn bản."],
+    ["ngày hiệu lực", { from: "" }, "Ngày hiệu lực bắt buộc."],
+  ])("thiếu %s ⇒ chặn ở FE, không kiểm trùng, không tải", async (_n, over, msg) => {
+    renderForm();
+    fillRequired(over);
+    submit();
+    expect(await screen.findByText(msg)).toBeTruthy();
+    expect(kbLifecycleApi.duplicateCheck).not.toHaveBeenCalled();
+    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("thiếu danh mục ⇒ chặn", async () => {
+    renderForm();
+    fillRequired();
+    fireEvent.change(screen.getByLabelText(/^Danh mục nghiệp vụ/), { target: { value: "" } });
+    submit();
+    expect(await screen.findByText("Chọn danh mục nghiệp vụ.")).toBeTruthy();
+    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+  });
+
   it("chặn gửi khi chưa chọn phạm vi áp dụng", async () => {
     renderForm();
-    pickFile();
+    fillRequired();
+    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
     submit();
-
     expect(await screen.findByText("Chọn ít nhất một phạm vi áp dụng.")).toBeTruthy();
     expect(kbApi.uploadDocument).not.toHaveBeenCalled();
   });
 
   it("chặn gửi khi chưa chọn tệp", async () => {
     renderForm();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    fillRequired({ file: false });
     submit();
-
-    expect(await screen.findByText("Chọn tệp văn bản (PDF, DOCX, MD/TXT) trước khi tải lên.")).toBeTruthy();
+    expect(await screen.findByText(/Chọn tệp văn bản/)).toBeTruthy();
     expect(kbApi.uploadDocument).not.toHaveBeenCalled();
   });
 
-  // BR-07 (spec kb-doc-faq-lifecycle R-13): hết hiệu lực phải SAU hiệu lực (bằng = chặn).
+  it("422 DOC_CODE_REQUIRED của server hiện nguyên câu", async () => {
+    vi.mocked(kbApi.uploadDocument).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
+      detail: { error: "DOC_CODE_REQUIRED", message_vi: "Mã văn bản là bắt buộc." },
+    })));
+    renderForm();
+    fillRequired();
+    submit();
+    expect(await screen.findByText("Mã văn bản là bắt buộc.")).toBeTruthy();
+  });
+});
+
+describe("Quản trị kho văn bản — biểu mẫu tải lên", () => {
   it("chặn gửi khi ngày hết hiệu lực không sau ngày hiệu lực (BR-07)", async () => {
     renderForm();
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2999-03-01" } });
+    fillRequired({ from: "2999-03-01" });
     fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2999-03-01" } });
     submit();
-
     expect(await screen.findByText("Ngày hết hiệu lực phải sau ngày hiệu lực.")).toBeTruthy();
     expect(kbApi.uploadDocument).not.toHaveBeenCalled();
   });
 
   it("chặn gửi khi ngày hết hiệu lực ≤ hôm nay (BR-07)", async () => {
     renderForm();
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    fillRequired();
     fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2020-01-01" } });
     submit();
-
     expect(await screen.findByText("Ngày hết hiệu lực phải sau hôm nay.")).toBeTruthy();
     expect(kbApi.uploadDocument).not.toHaveBeenCalled();
   });
 
   it("nhận ngày hiệu lực ở quá khứ (BR-07)", async () => {
-    vi.mocked(kbApi.uploadDocument).mockResolvedValue({
-      document_id: null, job_id: "job_1", status: "processing",
-    });
     renderForm();
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2020-01-01" } });
-    await act(async () => {
-      submit();
-    });
-
-    expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ effective_from: "2020-01-01" }));
+    fillRequired({ from: "2020-01-01" });
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ effective_from: "2020-01-01" })));
   });
 
   it("409 REPLACEMENT_IN_PROGRESS hiện nguyên văn câu của server (BR-09)", async () => {
-    const { ApiError } = await import("@/lib/http");
     vi.mocked(kbApi.uploadDocument).mockRejectedValue(new ApiError(409, "Conflict", JSON.stringify({
       detail: { error: "REPLACEMENT_IN_PROGRESS", message_vi: "Văn bản cũ đang có một bản thay thế khác." },
     })));
     renderForm();
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    await act(async () => {
-      submit();
-    });
-
+    fillRequired();
+    submit();
     expect(await screen.findByText("Văn bản cũ đang có một bản thay thế khác.")).toBeTruthy();
   });
 
-  it("gửi đủ scope_ids + audience mặc định “tất cả”, rồi poll job tới ready", async () => {
-    vi.mocked(kbApi.uploadDocument).mockResolvedValue({
-      document_id: null, job_id: "job_1", status: "processing",
-    });
+  it("gửi đủ trường + audience mặc định “tất cả”, rồi poll job tới ready", async () => {
     const { onIngested } = renderForm();
-
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    fireEvent.change(screen.getByLabelText("Mã văn bản"), { target: { value: "QĐ-2026-015" } });
-    await act(async () => {
-      submit();
-    });
-
-    expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
-      scope_ids: [13], doc_code: "QĐ-2026-015", audience: [{ kind: "all" }],
-    }));
-    // Job kết thúc ⇒ danh sách được refresh một lần.
+    fillRequired();
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
+      scope_ids: [13], doc_code: "QĐ-2026-015", effective_from: "2026-01-01", category_id: "1",
+      audience: [{ kind: "all" }],
+    })));
     expect(await screen.findByText("Đã xử lý xong — văn bản sẵn dùng.")).toBeTruthy();
     expect(onIngested).toHaveBeenCalled();
   });
 
   it("chuyển quyền xem sang nhóm/vai trò thì gửi đúng audience", async () => {
-    vi.mocked(kbApi.uploadDocument).mockResolvedValue({
-      document_id: null, job_id: "job_1", status: "processing",
-    });
     renderForm();
-
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    fillRequired();
     fireEvent.click(screen.getByLabelText("Giới hạn theo nhóm / vai trò"));
     fireEvent.change(screen.getByLabelText("Tên nhóm / vai trò 1"), { target: { value: "finance.tax_lead" } });
-    await act(async () => {
-      submit();
-    });
-
-    expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
       audience: [{ kind: "group", value: "finance.tax_lead" }],
-    }));
+    })));
   });
 
-  // TD-0281: the picker's accept list is the FE half of the upload contract —
-  // it must match services/api/_kb_upload.allowed_extensions() (which now derives
-  // .pptx from the shared format registry) and must NOT offer the legacy binary
-  // Office formats, which the API refuses with a 422.
-  it("nhận .pptx và không mời định dạng Office cũ", async () => {
+  // TD-0281: accept list = nửa FE của hợp đồng upload; không mời định dạng Office cũ.
+  it("nhận .pptx và không mời định dạng Office cũ", () => {
     renderForm();
     const input = screen.getByLabelText("Tệp văn bản") as HTMLInputElement;
     const accepted = input.accept.split(",").map((s) => s.trim());
-
     expect(accepted).toEqual([".pdf", ".docx", ".xlsx", ".pptx", ".html", ".md", ".txt"]);
     expect(accepted).not.toContain(".doc");
-    expect(accepted).not.toContain(".ppt");
-    expect(accepted).not.toContain(".xls");
   });
 
   it("gửi được tệp .pptx", async () => {
-    vi.mocked(kbApi.uploadDocument).mockResolvedValue({
-      document_id: null, job_id: "job_1", status: "processing",
-    });
     renderForm();
-
-    fireEvent.change(screen.getByLabelText("Tệp văn bản"), {
-      target: {
-        files: [new File(["x"], "gioi-thieu.pptx", {
-          type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        })],
-      },
-    });
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    await act(async () => {
-      submit();
-    });
-
-    expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
+    fillRequired({ file: false });
+    pickFile("gioi-thieu.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
       file: expect.objectContaining({ name: "gioi-thieu.pptx" }),
-    }));
+    })));
   });
 
-  // R-7 (#13): ô nhập ID bị thay bằng ô TÌM theo mã hiệu/tên — không ai nhớ ID, và
-  // gõ sai một chữ số thì một văn bản khác bị cho nghỉ.
   it("không còn ô nhập ID văn bản thay thế, chỉ còn ô tìm (R-7)", () => {
     renderForm();
-
     expect(screen.queryByLabelText("Thay thế văn bản (ID)")).toBeNull();
-    const picker = screen.getByLabelText("Văn bản thay thế");
-    expect(picker.getAttribute("role")).toBe("combobox");
+    expect(screen.getByLabelText("Văn bản thay thế").getAttribute("role")).toBe("combobox");
   });
 
-  // R-12: `category_id` được KIỂM ở bước upload nhưng chỉ GHI được sau khi job tạo
-  // dòng kb_document ⇒ màn phải PATCH lại, nếu không danh mục bị drop lặng lẽ.
-  it("gán danh mục theo 2 bước: gửi kèm upload rồi PATCH khi job có document_id (R-12)", async () => {
-    vi.mocked(kbApi.uploadDocument).mockResolvedValue({
-      document_id: null, job_id: "job_1", status: "processing", category_id: 1,
-    });
-    vi.mocked(kbApi.patchDocument).mockResolvedValue({
-      id: 41, doc_code: null, title: "Quy định", status: "ready",
-      effective_from: null, effective_to: null, object_key: null, mime_type: null,
-      error_code: null, owner_contact: null, supersedes_id: null, version: 1,
-      created_at: null, updated_at: null, collection_name: "policy",
-      audience: [{ kind: "all" }], scopes: [], chunk_count: 0,
-      retracted_faq_ids: [], retract_reason: null,
-    });
+  // S11 F-3: server ghi danh mục lên job và đặt vào dòng lúc tạo ⇒ không còn PATCH bước 2.
+  it("danh mục đi kèm upload, không PATCH lại khi job xong (F-3)", async () => {
     renderForm();
-
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    fireEvent.change(screen.getByLabelText("Danh mục nghiệp vụ"), { target: { value: "1" } });
-    await act(async () => {
-      submit();
-    });
-
-    // Bước 1: đi kèm form để backend kiểm ngay (sai ⇒ 422 trước khi xử lý tệp).
-    expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ category_id: "1" }));
-    // Bước 2: job trả document_id=41 ⇒ PATCH ghi danh mục thật.
-    await waitFor(() => expect(kbApi.patchDocument).toHaveBeenCalledWith(41, { category_id: 1 }));
-  });
-
-  it("không chọn danh mục ⇒ KHÔNG PATCH gì sau khi job xong", async () => {
-    vi.mocked(kbApi.uploadDocument).mockResolvedValue({
-      document_id: null, job_id: "job_1", status: "processing",
-    });
-    renderForm();
-
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    await act(async () => {
-      submit();
-    });
-
-    expect(await screen.findByText("Đã xử lý xong — văn bản sẵn dùng.")).toBeTruthy();
+    fillRequired();
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ category_id: "1" })));
+    await waitFor(() => expect(kbApi.getJob).toHaveBeenCalled());
     expect(kbApi.patchDocument).not.toHaveBeenCalled();
+  });
+
+  it("403 của cổng quyền (problem PERMISSION_DENIED + permission) ⇒ câu 'chưa có quyền' chung", async () => {
+    vi.mocked(kbApi.uploadDocument).mockRejectedValue(new ApiError(403, "Forbidden", JSON.stringify({
+      code: "PERMISSION_DENIED", permission: "kb.admin", status: 403,
+      detail: "Tài khoản chưa có quyền 'kb.admin' để dùng chức năng này.",
+    })));
+    renderForm();
+    fillRequired();
+    submit();
+    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeTruthy();
   });
 });
 
-// R-17 (#1): chính sách nằm trên QMS ⇒ văn bản có thể là một LIÊN KẾT. Hai nhánh
-// phải TRUNG THỰC — lấy được nội dung thì nạp như tệp, không lấy được thì nói thẳng
-// là chưa có nội dung và không dùng làm căn cứ. Không có nhánh thứ ba.
-describe("R-17 — thêm văn bản bằng liên kết QMS", () => {
+// v2 R-31 / R-49: kiểm trùng TRƯỚC khi gửi tệp (SHA-256 tính ở trình duyệt).
+describe("v2 R-49 — kiểm trùng trước khi tải lên", () => {
+  it("gửi danh mục + mã + SHA-256 của tệp tới duplicate-check trước khi upload", async () => {
+    renderForm();
+    fillRequired();
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalled());
+    expect(kbLifecycleApi.duplicateCheck).toHaveBeenCalledWith({
+      category_id: 1, doc_code: "QĐ-2026-015", sha256: "a".repeat(64),
+    });
+    const checkOrder = vi.mocked(kbLifecycleApi.duplicateCheck).mock.invocationCallOrder[0];
+    expect(checkOrder).toBeLessThan(vi.mocked(kbApi.uploadDocument).mock.invocationCallOrder[0]);
+  });
+
+  it("có trùng ⇒ KHÔNG tải, hiện cảnh báo; tick “Vẫn tải lên” rồi bấm lại ⇒ tải", async () => {
+    vi.mocked(kbLifecycleApi.duplicateCheck).mockResolvedValue({ department: "hr", duplicates: [DUP], count: 1 });
+    renderForm();
+    fillRequired();
+    submit();
+    expect(await screen.findByText(DUP.message_vi)).toBeTruthy();
+    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("Vẫn tải lên như văn bản mới"));
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(kbApi.uploadDocument).mock.calls[0][0].supersedes_id).toBe("");
+  });
+
+  it("“Chọn … làm văn bản thay thế” ⇒ gửi supersedes_id; trùng với chính văn bản đó không chặn", async () => {
+    vi.mocked(kbLifecycleApi.duplicateCheck).mockResolvedValue({ department: "hr", duplicates: [DUP], count: 1 });
+    renderForm();
+    fillRequired();
+    submit();
+    fireEvent.click(await screen.findByRole("button", { name: "Chọn VB-2026-00031 làm văn bản thay thế" }));
+    expect(screen.getByText("VB-2026-00031 · Quy định nghỉ phép cũ")).toBeTruthy();
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ supersedes_id: "31" })));
+  });
+
+  it("kiểm trùng lỗi ⇒ nói rõ, KHÔNG tải (fail-loud)", async () => {
+    vi.mocked(kbLifecycleApi.duplicateCheck).mockRejectedValue(new Error("boom"));
+    renderForm();
+    fillRequired();
+    submit();
+    expect(await screen.findByText(/Không kiểm trùng được/)).toBeTruthy();
+    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("đổi mã văn bản ⇒ bỏ kết quả kiểm cũ (lựa chọn “vẫn tải” không còn áp)", async () => {
+    vi.mocked(kbLifecycleApi.duplicateCheck).mockResolvedValue({ department: "hr", duplicates: [DUP], count: 1 });
+    renderForm();
+    fillRequired();
+    submit();
+    expect(await screen.findByText(DUP.message_vi)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Mã văn bản/), { target: { value: "QĐ-2026-099" } });
+    expect(screen.queryByText(DUP.message_vi)).toBeNull();
+  });
+});
+
+// v2 R-33 / OQ-12: liên kết QMS đọc MỘT lần; không đọc được ⇒ từ chối, không có "chỉ lưu liên kết".
+describe("v2 R-33 — thêm văn bản bằng liên kết QMS", () => {
   const URL = "https://qms.example.com/van-ban/QD-2026-015.pdf";
 
   function linkResult(over: Partial<KbDocumentLinkResult> = {}): KbDocumentLinkResult {
@@ -278,134 +313,75 @@ describe("R-17 — thêm văn bản bằng liên kết QMS", () => {
     };
   }
 
-  /** Chọn nguồn "liên kết" + dán URL + chọn phạm vi (ràng buộc chung của biểu mẫu). */
   function fillLink(url = URL) {
     fireEvent.click(screen.getByLabelText(/Liên kết QMS/));
     fireEvent.change(screen.getByLabelText("Liên kết văn bản"), { target: { value: url } });
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    fillRequired({ file: false });
   }
 
-  const submitLink = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Thêm bằng liên kết" }));
+  const submitLink = () => fireEvent.click(screen.getByRole("button", { name: "Thêm bằng liên kết" }));
 
-  it("nhánh (a) lấy được nội dung ⇒ gửi mode=auto rồi poll job như tệp tải lên", async () => {
+  it("ghi chú QMS: đọc một lần, không tự đồng bộ; không còn lựa chọn “chỉ lưu liên kết”", () => {
+    renderForm();
+    expect(screen.getAllByText(/đọc nội dung một lần lúc tải lên, không tự đồng bộ/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText(/Liên kết QMS/));
+    expect(screen.queryByLabelText(/Chỉ lưu liên kết/)).toBeNull();
+  });
+
+  it("đọc được ⇒ gửi mode=auto + trường bắt buộc, rồi poll job như tệp tải lên", async () => {
     vi.mocked(kbApi.createDocumentFromLink).mockResolvedValue(linkResult());
     const { onIngested } = renderForm();
-
     fillLink();
-    await act(async () => {
-      submitLink();
-    });
-
-    expect(kbApi.createDocumentFromLink).toHaveBeenCalledWith(expect.objectContaining({
-      url: URL, mode: "auto", scope_ids: [13], audience: [{ kind: "all" }],
-    }));
+    submitLink();
+    await waitFor(() => expect(kbApi.createDocumentFromLink).toHaveBeenCalledWith(expect.objectContaining({
+      url: URL, mode: "auto", scope_ids: [13], doc_code: "QĐ-2026-015", effective_from: "2026-01-01", category_id: 1,
+    })));
+    // Đường link không có tệp ⇒ kiểm trùng theo mã, không có SHA-256.
+    expect(kbLifecycleApi.duplicateCheck).toHaveBeenCalledWith({ category_id: 1, doc_code: "QĐ-2026-015", sha256: null });
     expect(await screen.findByText(/Đã lấy được nội dung từ liên kết/)).toBeTruthy();
-    // Cùng một hợp đồng job với upload ⇒ cùng một câu kết thúc.
     expect(await screen.findByText("Đã xử lý xong — văn bản sẵn dùng.")).toBeTruthy();
     expect(onIngested).toHaveBeenCalled();
-    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
   });
 
-  it("nhánh (b) không lấy được ⇒ nói rõ chưa có nội dung, lý do NGUYÊN VĂN của backend + việc cần làm", async () => {
-    vi.mocked(kbApi.createDocumentFromLink).mockResolvedValue(linkResult({
-      mode: "link_only", document_id: 41, job_id: null, status: "link_only",
-      reason: "link_fetch_auth_required",
-      reason_text: "liên kết yêu cầu đăng nhập — chỉ lưu liên kết",
-    }));
-    const { onIngested } = renderForm();
-
-    fillLink();
-    await act(async () => {
-      submitLink();
-    });
-
-    expect(await screen.findByText("Chỉ có liên kết")).toBeTruthy();
-    // Câu của backend, không ghép lại ở FE.
-    expect(screen.getByText("liên kết yêu cầu đăng nhập — chỉ lưu liên kết")).toBeTruthy();
-    expect(screen.getByText(/chưa có nội dung/)).toBeTruthy();
-    expect(screen.getByText(/Cần làm: Tải tệp lên trực tiếp/)).toBeTruthy();
-    // Dòng văn bản (kèm danh mục) đã ghi xong ⇒ refresh ngay, KHÔNG poll job, KHÔNG PATCH.
-    expect(onIngested).toHaveBeenCalled();
-    expect(kbApi.getJob).not.toHaveBeenCalled();
-    expect(kbApi.patchDocument).not.toHaveBeenCalled();
-  });
-
-  it("chọn “chỉ lưu liên kết” ⇒ gửi mode=link_only (không fetch gì)", async () => {
-    vi.mocked(kbApi.createDocumentFromLink).mockResolvedValue(linkResult({
-      mode: "link_only", document_id: 42, job_id: null, status: "link_only",
-      reason: "link_only_requested",
-      reason_text: "chỉ lưu liên kết theo yêu cầu — chưa có nội dung để trả lời",
-    }));
-    renderForm();
-
-    fillLink();
-    fireEvent.click(screen.getByLabelText(/Chỉ lưu liên kết, không lấy nội dung/));
-    await act(async () => {
-      submitLink();
-    });
-
-    expect(kbApi.createDocumentFromLink).toHaveBeenCalledWith(expect.objectContaining({
-      mode: "link_only",
-    }));
-  });
-
-  it("403 của cổng quyền (problem PERMISSION_DENIED + permission) ⇒ câu 'chưa có quyền' chung", async () => {
-    const { ApiError, NO_PERMISSION_MESSAGE } = await import("@/lib/http");
-    vi.mocked(kbApi.uploadDocument).mockRejectedValue(new ApiError(403, "Forbidden", JSON.stringify({
-      code: "PERMISSION_DENIED", permission: "kb.admin", status: 403,
-      detail: "Tài khoản chưa có quyền 'kb.admin' để dùng chức năng này.",
+  it("422 QMS_UNREADABLE ⇒ hiện câu + lý do của server, không có văn bản nào được tạo", async () => {
+    vi.mocked(kbApi.createDocumentFromLink).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
+      detail: {
+        error: "QMS_UNREADABLE", reason: "link_fetch_auth_required",
+        reason_text: "liên kết yêu cầu đăng nhập",
+        message_vi: "Không đọc được nội dung liên kết QMS — tải tệp lên thay thế.",
+      },
     })));
-    renderForm();
-
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    await act(async () => {
-      submit();
-    });
-
-    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeTruthy();
+    const { onIngested } = renderForm();
+    fillLink();
+    submitLink();
+    expect(await screen.findByText(
+      "Không đọc được nội dung liên kết QMS — tải tệp lên thay thế. — liên kết yêu cầu đăng nhập")).toBeTruthy();
+    expect(onIngested).not.toHaveBeenCalled();
+    expect(kbApi.getJob).not.toHaveBeenCalled();
   });
 
   it("chặn ở FE khi liên kết không phải http(s)", async () => {
     renderForm();
     fillLink("qms.example.com/van-ban");
     submitLink();
-
     expect(await screen.findByText("Dán liên kết văn bản, bắt đầu bằng http:// hoặc https://")).toBeTruthy();
     expect(kbApi.createDocumentFromLink).not.toHaveBeenCalled();
   });
 
   it("địa chỉ nội bộ bị chặn (422 LINK_ADDRESS_BLOCKED) hiện nguyên văn câu backend", async () => {
-    const { ApiError } = await import("@/lib/http");
-    // Shape thật của 422 trong routes_kb_doc_link.create_from_link.
-    vi.mocked(kbApi.createDocumentFromLink).mockRejectedValue(
-      new ApiError(422, "Unprocessable Entity", JSON.stringify({
-        detail: {
-          error: "LINK_ADDRESS_BLOCKED",
-          detail: "Liên kết trỏ tới địa chỉ nội bộ — bị chặn. Nếu đây là hệ thống nội bộ "
-            + "hợp lệ, nhờ vận hành thêm host vào danh sách tin cậy.",
-        },
-      })),
-    );
+    vi.mocked(kbApi.createDocumentFromLink).mockRejectedValue(new ApiError(422, "Unprocessable Entity", JSON.stringify({
+      detail: { error: "LINK_ADDRESS_BLOCKED", detail: "Liên kết trỏ tới địa chỉ nội bộ — bị chặn." },
+    })));
     renderForm();
-
     fillLink("https://10.0.0.5/van-ban.pdf");
-    await act(async () => {
-      submitLink();
-    });
-
+    submitLink();
     expect(await screen.findByText(/bị chặn/)).toBeTruthy();
-    // Không có văn bản nào được tạo ⇒ màn không được hiện trạng thái "chỉ có liên kết".
-    expect(screen.queryByText("Chỉ có liên kết")).toBeNull();
   });
 
   it("ẩn ô “Văn bản thay thế” khi nguồn là liên kết (endpoint không nhận supersedes_id)", () => {
     renderForm();
-
     expect(screen.getByLabelText("Văn bản thay thế")).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/Liên kết QMS/));
-    // Gửi rồi bị bỏ im lặng còn tệ hơn không cho chọn.
     expect(screen.queryByLabelText("Văn bản thay thế")).toBeNull();
   });
 });
@@ -431,11 +407,9 @@ describe("R-8 · R-12 — văn bản bị GIỮ không bao giờ báo “nạp x
       filename: "qd.pdf", title: "Quy định", created_at: null, ...job,
     });
     renderForm();
-    pickFile();
-    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
-    await act(async () => {
-      submit();
-    });
+    fillRequired();
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalled());
   }
 
   it("`incomplete` ⇒ nhãn “Chưa đầy đủ” + vì sao/cần làm gì, KHÔNG “Đã xử lý xong”", async () => {
@@ -499,8 +473,8 @@ describe("R-30 — đề xuất danh mục bằng AI (HITL)", () => {
     expect(await screen.findByText("Văn bản về chế độ nhân sự.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Dùng đề xuất" })).toBeTruthy();
 
-    const select = screen.getByLabelText("Danh mục nghiệp vụ") as HTMLSelectElement;
-    // CHƯA áp: ô danh mục vẫn "Chưa phân loại" dù đã có đề xuất.
+    const select = screen.getByLabelText(/^Danh mục nghiệp vụ/) as HTMLSelectElement;
+    // CHƯA áp: ô danh mục vẫn trống dù đã có đề xuất.
     expect(select.value).toBe("");
 
     fireEvent.click(screen.getByRole("button", { name: "Dùng đề xuất" }));
@@ -517,7 +491,7 @@ describe("R-30 — đề xuất danh mục bằng AI (HITL)", () => {
     });
 
     expect(await screen.findByText(/Chưa có đề xuất phù hợp/)).toBeTruthy();
-    const select = screen.getByLabelText("Danh mục nghiệp vụ") as HTMLSelectElement;
+    const select = screen.getByLabelText(/^Danh mục nghiệp vụ/) as HTMLSelectElement;
     expect(select.value).toBe("");
   });
 

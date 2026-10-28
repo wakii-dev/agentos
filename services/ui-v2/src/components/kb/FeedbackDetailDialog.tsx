@@ -15,6 +15,8 @@ import { Badge, Button } from "@/components/ui";
 import { Linkify } from "@/components/kb/Linkify";
 import { Modal } from "@/components/sessions/Modal";
 import { CitationList } from "@/components/kb/CitationList";
+import { FeedbackAnswerSource } from "@/components/kb/FeedbackAnswerSource";
+import { departmentLabel } from "@/lib/kbQualityLabels";
 
 export function FeedbackDetailDialog({
   row, onClose,
@@ -75,6 +77,12 @@ export function FeedbackDetailDialog({
             <Linkify text={row.answer} />
           </p>
           <CitationList citations={row.citations ?? []} />
+        </section>
+
+        <section>
+          <h4 className="text-xs font-semibold uppercase text-muted">Nguồn trả lời</h4>
+          <div className="mt-1"><FeedbackAnswerSource source={row.answer_source} /></div>
+          <p className="mt-1 text-xs text-muted">Phòng ban: {departmentLabel(row.department_slug)}</p>
         </section>
 
         <p className="text-xs text-muted">

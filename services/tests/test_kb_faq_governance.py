@@ -50,7 +50,10 @@ HR_DEPT, FIN_DEPT = "hr", "finance"
 # ── helpers ──────────────────────────────────────────────────────────────────
 
 
-def _client(*roles: str, user: str = "", departments: tuple[str, ...] = ()) -> TestClient:
+def _client(*roles: str, user: str = "",
+            departments: tuple[str, ...] = ("hr",)) -> TestClient:
+    """``departments`` = the SSO claim (default ``hr``, the seeded documents' department —
+    spec v2 R-25: a token with no department holds no level anywhere)."""
     from services.api import routes_kb_faq
 
     app = FastAPI()
@@ -233,7 +236,7 @@ def test_without_kb_groups_the_role_applies_to_the_sso_departments(seeded):
     elsewhere = _approve(_client(LEAD, user="fin.x", departments=(FIN_DEPT,)),
                          seeded["faq_ids"][0])
     assert elsewhere.status_code == 403 and _error(elsewhere) == "FORBIDDEN_DEPARTMENT"
-    nowhere = _approve(_client(LEAD, user="no.dept"), seeded["faq_ids"][0])
+    nowhere = _approve(_client(LEAD, user="no.dept", departments=()), seeded["faq_ids"][0])
     assert nowhere.status_code == 403 and _error(nowhere) == "FORBIDDEN_DEPARTMENT"
     res = _approve(_client(LEAD, user="hr.sso", departments=(HR_DEPT,)), seeded["faq_ids"][0])
     assert res.status_code == 200, res.text
@@ -381,7 +384,7 @@ def test_level_two_removes_a_published_faq_with_a_reason(seeded, recompute_calls
     assert res.status_code == 200, res.text
     row = _row(faq_id)
     assert (row["status"], row["removal_code"], row["removal_note"]) == (
-        "retracted", "HR_GO_LE", "Điều khoản đã bỏ")
+        "retracted", "GO_LE", "Điều khoản đã bỏ")
     last = _journal(faq_id)[-1]
     assert (last["decision"], last["actor"], last["actor_role"]) == ("retracted", "lan", LEAD)
     assert recompute_calls[-1] == seeded["document_id"]

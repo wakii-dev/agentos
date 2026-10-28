@@ -4500,6 +4500,14 @@ paths:
         server still answers `200` with a single `done` frame (`verdict`
         `abstained`, `tier` `busy`, no conversation / message) — never a 503.
 
+        Kill switch (kb-doc-faq-lifecycle v2 R-40, D-18): while the tenant's chatbot is
+        OFF (`GET /kb/chat-switch/notice`), the KB cascade is not entered — no guard,
+        cache, retrieval or model call. The turn ends with ONE `done` frame: `verdict`
+        `paused`, `tier` `paused`, `reply` = the admin's notice, `contact` = the switch
+        contact, `message_id` null (no feedback on a paused turn), empty `citations` /
+        `scope_options` / `clarify_options`. A row that cannot be read is treated as
+        OFF (fail-closed). Nothing is logged as unanswered.
+
         Stream (`event: <name>` + `data: <json>` frames, `Cache-Control:
         no-store`, `X-Accel-Buffering: no`). Frame payloads:
         `rewrite` → `KbChatRewriteFrame`, `tool_call` → `KbChatToolCallFrame`,
@@ -4529,6 +4537,166 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/chat-switch:
+    get:
+      operationId: kb_get_chat_switch
+      summary: The tenant's chatbot kill switch — state, notice, who / when / why (v2 R-40).
+      description: |
+        Requires `kb.admin` (every KB admin screen shows the red bar from it). A tenant
+        without a row reads `state: off, seeded: false, row_version: 0` (fail-closed).
+        Never carries `tenant_id` (R-21).
+      tags: [kb-chat]
+      responses:
+        '200':
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbChatSwitchState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+
+  /kb/chat-switch/notice:
+    get:
+      operationId: kb_get_chat_switch_notice
+      summary: What an employee's chat shows while the chatbot is paused.
+      description: |
+        Requires `kb.read`. `{state, message, contact}` — no actor or reason (admin data).
+        Same fail-closed read as the answer gateway: an unreadable / missing row reads
+        `state: off` with the default notice.
+      tags: [kb-chat]
+      responses:
+        '200':
+          description: State + notice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbChatSwitchNotice'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+
+  /kb/chat-switch/off:
+    post:
+      operationId: kb_chat_switch_off
+      summary: Turn the tenant's chatbot OFF on every channel (reason + confirmation required).
+      description: |
+        Requires `kb.config`. Every KB answer channel (Portal, Cowork, eval) answers the
+        notice from the next turn. The row, its `kb_chat_switch_log` line and the
+        `audit_events` row (`kb.chat_switch.off`) commit in ONE transaction.
+        Errors body `{detail: {error, message_vi, …}}`: 422 `VALIDATION_ERROR`
+        (`fields.<name>`; `row_version` missing ⇒ `fields.row_version`); 409
+        `STALE_VERSION` (`KbStaleVersion`: `edited_by`, `updated_at`,
+        `current_row_version`), `INVALID_TRANSITION` (`state` — already off).
+      tags: [kb-chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbChatSwitchOff'
+      responses:
+        '200':
+          description: The switch after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbChatSwitchState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/chat-switch/on:
+    post:
+      operationId: kb_chat_switch_on
+      summary: Turn the tenant's chatbot back ON (optional note).
+      description: |
+        Requires `kb.config`. `row_version: 0` on a tenant without a row creates it.
+        Logged + audited (`kb.chat_switch.on`) in one transaction.
+        Errors body `{detail: {error, message_vi, …}}`: 422 `VALIDATION_ERROR`
+        (`fields.<name>`; `row_version` missing ⇒ `fields.row_version`); 409
+        `STALE_VERSION` (`KbStaleVersion`: `edited_by`, `updated_at`,
+        `current_row_version`), `INVALID_TRANSITION` (`state` — already on).
+      tags: [kb-chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbChatSwitchOn'
+      responses:
+        '200':
+          description: The switch after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbChatSwitchState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/chat-switch/message:
+    put:
+      operationId: kb_put_chat_switch_message
+      summary: Edit the pause notice and the contact (state unchanged).
+      description: |
+        Requires `kb.config`. Logged + audited (`kb.chat_switch.message`).
+        Errors body `{detail: {error, message_vi, …}}`: 422 `VALIDATION_ERROR`
+        (`fields.<name>`; `row_version` missing ⇒ `fields.row_version`); 409
+        `STALE_VERSION` (`KbStaleVersion`: `edited_by`, `updated_at`,
+        `current_row_version`), `SWITCH_NOT_INITIALISED` (the tenant has no
+        row yet — turn it on or off once first; an edit never silently enables).
+      tags: [kb-chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbChatSwitchMessage'
+      responses:
+        '200':
+          description: The switch after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbChatSwitchState'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/chat-switch/log:
+    get:
+      operationId: kb_list_chat_switch_log
+      summary: The kill-switch journal, newest first (cursor-paginated).
+      description: |
+        Requires `kb.admin`. Envelope `{entries, next_cursor, has_more}`; `limit` clamped
+        to 1..200 (default 50). Errors: 400 `INVALID_CURSOR` (a cursor this server did
+        not mint), 400 `OFFSET_PAGINATION_UNSUPPORTED` (`page` / `offset` / `per_page`).
+      tags: [kb-chat]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque `next_cursor` from a previous page.
+          schema: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: One page of the journal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbChatSwitchLogPage'
+        '400': { $ref: '#/components/responses/KbBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/chat/confirm:
@@ -4751,6 +4919,12 @@ paths:
         Errors: `422 VALIDATION_ERROR` (`value` not 1 / -1, unknown `reason`,
         malformed date), `400 OFFSET_PAGINATION_UNSUPPORTED`,
         `400 INVALID_CURSOR`.
+
+        Department scope (v2 R-37, OQ-15, D-23), applied in SQL before `limit`:
+        platform admin = every department; Cấp 1 / Cấp 2 = the departments their
+        token grants a level in, plus rows with no department; `eval` is never
+        visible to a non-admin. A row's department is the category of the first
+        cited document.
       tags: [kb-worklist]
       parameters:
         - name: value
@@ -4802,6 +4976,12 @@ paths:
         zeroes included; `no_reason` counts votes without one.
 
         Errors: `422 VALIDATION_ERROR`, `400 OFFSET_PAGINATION_UNSUPPORTED`.
+
+        Department scope (v2 R-37, OQ-15, D-23), applied in SQL before `limit`:
+        platform admin = every department; Cấp 1 / Cấp 2 = the departments their
+        token grants a level in, plus rows with no department; `eval` is never
+        visible to a non-admin. A row's department is the category of the first
+        cited document.
       tags: [kb-worklist]
       parameters:
         - name: value
@@ -4850,6 +5030,10 @@ paths:
 
         Errors: `422 VALIDATION_ERROR` (malformed date, `date_to` before
         `date_from`, `reason` longer than 120 chars).
+
+        Department scope (v2 R-37, OQ-15): same rule as `GET /kb/feedback` on the
+        row's category owner; a row with no category / no owner ("chưa phân loại")
+        is visible to every reader of the tab. `total` (and the export) are scoped too.
       tags: [kb-worklist]
       parameters:
         - name: limit
@@ -4906,6 +5090,10 @@ paths:
         `Content-Disposition: attachment; filename="kb-unanswered-YYYYMMDD.<format>"`,
         `Cache-Control: no-store`. The export is logged (tenant, actor, format,
         row count).
+
+        Department scope (v2 R-37, OQ-15): same rule as `GET /kb/feedback` on the
+        row's category owner; a row with no category / no owner ("chưa phân loại")
+        is visible to every reader of the tab. `total` (and the export) are scoped too.
       tags: [kb-worklist]
       parameters:
         - name: format
@@ -5215,7 +5403,8 @@ paths:
         journals `retracted` with `reason` as detail. No status or approval-chain check:
         any existing row is retracted. Errors: 404 `FAQ_NOT_FOUND`. Lifecycle: under a
         chain this IS `POST /kb/faq/{id}/remove` (reason mandatory); `row_version`
-        mandatory; 409 `STALE_VERSION` / `FAQ_TERMINAL`.
+        mandatory; 409 `STALE_VERSION` / `FAQ_TERMINAL`. v2 (D-16): while a chain is
+        configured this door is closed — 409 `RETRACT_DISABLED` (use `/remove`).
       tags: [kb-faq]
       requestBody:
         required: true
@@ -5251,7 +5440,8 @@ paths:
         writes a revision and journals `restored`. Body: `{row_version}` (mandatory).
         Errors: 404 `FAQ_NOT_FOUND`; 409 `INVALID_TRANSITION` (with a chain configured:
         row still waiting at a stage, or never published); 422 `VALIDATION_ERROR`
-        (source missing/not live, ungrounded answer, published rival).
+        (source missing/not live, ungrounded answer, published rival). v2 (D-16): while a
+        chain is configured this door is closed — 409 `RESTORE_DISABLED`.
       tags: [kb-faq]
       requestBody:
         required: true
@@ -5286,7 +5476,8 @@ paths:
         `source_content_hash`, clears `review_note`, sets `status=published` and journals
         `restored`. Body: `{row_version}` (mandatory). Errors: 404 `FAQ_NOT_FOUND`; 409
         `INVALID_TRANSITION` (with a chain: still pending, or never published);
-        422 `VALIDATION_ERROR` (figure no longer in the source).
+        422 `VALIDATION_ERROR` (figure no longer in the source). v2 (D-16): while a chain
+        is configured this door is closed — 409 `ACKNOWLEDGE_DISABLED`.
       tags: [kb-faq]
       requestBody:
         required: true
@@ -5355,7 +5546,7 @@ paths:
       summary: Gỡ — take one Đã duyệt FAQ out of service (final stage only, reason mandatory; R-8 / UC10).
       description: |
         Requires `kb.faq.edit`, then the final stage of the FAQ's chain in its department.
-        Sets `status=retracted`, `removal_code=HR_GO_LE`, `removal_note=reason`; terminal.
+        Sets `status=retracted`, `removal_code=GO_LE`, `removal_note=reason`; terminal.
         `row_version` mandatory (422 `VALIDATION_ERROR` when missing).
         Errors: 422 `VALIDATION_ERROR` (empty reason); 409 `NOT_PUBLISHED` / `FAQ_TERMINAL`
         / `STALE_VERSION`; 403 `FORBIDDEN_APPROVAL_STAGE` / `FINAL_STAGE_ONLY` /
@@ -5444,12 +5635,23 @@ paths:
         Requires `kb.admin`. The oversight surface (who/which role/which stage decided
         what). `decision` filters exactly (not validated — an unknown value returns an
         empty list); `limit` is clamped to 1..500.
+        v2: department scope (R-37) in SQL before `limit` — platform admin = all; Cấp 1 /
+        Cấp 2 = rows of their departments + rows with no department; `eval` never for a
+        non-admin. `origin` (R-52) splits a person's decision (`human`: the row records an
+        approval stage or an actor role) from the gate's own (`system`) — the "Huỷ" tab
+        is `decision=rejected&origin=human`, "Cổng chặn" is
+        `decision=rejected&origin=system`. Errors: 422 (FastAPI) for an unknown `origin`.
       tags: [kb-faq]
       parameters:
         - name: decision
           in: query
           required: false
           schema: { type: string }
+        - name: origin
+          in: query
+          required: false
+          description: '`human` | `system`; any other value is 422.'
+          schema: { type: string, enum: [human, system] }
         - name: limit
           in: query
           required: false
@@ -5532,6 +5734,9 @@ paths:
         category, asked for without one, is reported under `ambiguous` (never
         guessed). `warnings` carries the D-A2 "nobody can decide at this step"
         list for the caller's tenant. Read-only.
+        v2: without `category`, `can_act` / `can_edit_here` use the caller's levels in
+        ANY department of the token (display aid — every write re-checks the row's
+        department).
         Errors: 422 `VALIDATION_ERROR` when `category` is not a known slug in the
         caller's scope.
       tags: [kb-approval]
@@ -5642,6 +5847,10 @@ paths:
         whitespace collapse. 422 `VALIDATION_ERROR` with `applied: true`,
         `warnings[]` and `stage` when the write LANDED but left a step nobody can
         decide (the row stays saved).
+        v2 (D-16): when the resolved chain IS the fixed 2-level chain, a write that
+        adds / archives a step or changes its `role` / `sod_mode` is 409
+        `CHAIN_FIXED` (`{error, status, detail, message_vi}`); label / ord /
+        can_edit / granularity stay editable.
       tags: [kb-approval]
       requestBody:
         required: true
@@ -5658,6 +5867,7 @@ paths:
                 $ref: '#/components/schemas/KbApprovalStageRow'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/approval/stages/{stage_id}:
@@ -5680,6 +5890,10 @@ paths:
         override it), 422 `VALIDATION_ERROR` (bad role / granularity / status /
         sod_mode / empty label / `ord` already taken), 422 `VALIDATION_ERROR` with
         `applied: true` when the write landed but left an undecidable step.
+        v2 (D-16): when the resolved chain IS the fixed 2-level chain, a write that
+        adds / archives a step or changes its `role` / `sod_mode` is 409
+        `CHAIN_FIXED` (`{error, status, detail, message_vi}`); label / ord /
+        can_edit / granularity stay editable.
       tags: [kb-approval]
       requestBody:
         required: true
@@ -5928,6 +6142,9 @@ paths:
         carries `allowed_actions` (the caller's document buttons, computed by the rules the
         write endpoints run) and `faq_counts` (FAQ per review state, ONE grouped query
         per page).
+        v2: every row carries `processing_warning` (D-24 "Xử lý một phần") and its
+        `duplicate_warnings` are scoped to the document's department and also match the
+        uploaded file's SHA-256.
         Errors: 422 `VALIDATION_ERROR` (unknown `effective` / `lifecycle_status` value).
       tags: [kb-documents]
       parameters:
@@ -6012,10 +6229,19 @@ paths:
         created, and `KbIngestWorkflow` is started on Temporal (workflow id == job id).
         The `kb_document` row is created INSIDE the ingest activity, so the response
         carries `document_id: null` — poll `GET /kb/jobs/{job_id}` for the id and the
-        terminal status. `category_id` is validated (own-tenant or shared, active) and
-        echoed but NOT applied: apply it with `PATCH /kb/documents/{id}` once the job
-        reports `document_id`. Default title = original file name without extension.
+        terminal status. `category_id` is validated (own-tenant or shared, active),
+        recorded on the ingest job and put on the row the activity creates, then echoed.
+        v2 (R-4 / D-15 / D-17): uploading is acting as Cấp 1 of the category's owner
+        department, checked BEFORE the file is stored — no level there ⇒ 403
+        `FORBIDDEN_DEPARTMENT`; `platform.admin` without a level ⇒ 403 `ADMIN_READ_ONLY`;
+        no category ⇒ 403 `DEPARTMENT_REQUIRED` (`{error, department, detail,
+        message_vi}`). Default title = original file name without extension.
         Default audience = `[{"kind":"all"}]`.
+        v2 (R-28 / R-31): `effective_from` (YYYY-MM-DD) and `doc_code` are REQUIRED —
+        422 `EFFECTIVE_FROM_REQUIRED` / `DOC_CODE_REQUIRED` (`{error, detail,
+        message_vi}`); a `supersedes_id` in another department than `category_id` is
+        403 `FORBIDDEN_DEPARTMENT`. The uploaded file's SHA-256 is recorded for the
+        same-file duplicate check.
         Errors: 422 `VALIDATION_ERROR` (missing/attack-shaped/unsupported file name,
         empty file, bad JSON in `scope_ids`/`audience`, empty or non-integer
         `scope_ids`, scope not visible to the tenant, bad audience entry, bad date,
@@ -6178,7 +6404,9 @@ paths:
         Requires `kb.admin`, then the department level: a document not yet serving ⇒
         Cấp 1 or Cấp 2; serving ⇒ Cấp 2 only (403 `LEAD_ONLY`). Moving the effective date
         into the future while serving ⇒ Chờ hiệu lực and leaves serving (`result.transition`).
-        Errors: 422 `VALIDATION_ERROR` (expiry ≤ today / ≤ effective / nothing changed);
+        v2 (R-28): the effective date cannot be cleared (a past date is allowed).
+        Errors: 422 `VALIDATION_ERROR` (expiry ≤ today / ≤ effective / nothing changed),
+        422 `EFFECTIVE_FROM_REQUIRED`;
         403 `LEAD_ONLY` / `FORBIDDEN_LEVEL` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`;
         409 `STALE_VERSION` / `DOCUMENT_TERMINAL` / `NOT_LIFECYCLE_MANAGED`;
         404 `DOCUMENT_NOT_FOUND`.
@@ -6252,7 +6480,9 @@ paths:
         Temporal is checked BEFORE anything is cleared (503 `TEMPORAL_UNAVAILABLE`).
         Errors: 403 `LEAD_ONLY` / `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY`; 409
         `DOCUMENT_SERVING` / `INVALID_TRANSITION` / `STALE_VERSION`; 413 `FILE_TOO_LARGE`;
-        422 `VALIDATION_ERROR` (file missing on confirm, bad file name/type); 404
+        422 `VALIDATION_ERROR` (file missing on confirm, bad file name/type), 422
+        `EFFECTIVE_FROM_REQUIRED` (the document has no effective date — fix it with
+        `PATCH …/dates` first, v2 R-28); 404
         `DOCUMENT_NOT_FOUND`.
       tags: [kb-documents]
       requestBody:
@@ -6470,7 +6700,7 @@ paths:
       operationId: kb_create_scope
       summary: Create (or upsert) a scope in the caller's tenant.
       description: |
-        Requires `kb.admin`. Always written in the caller's tenant (FRT-wide scopes are
+        Requires `kb.config` (v2 R-26 — scope writes are configuration). Always written in the caller's tenant (FRT-wide scopes are
         not creatable here). Upsert on `(tenant_id, business_unit)`: an existing row for
         the same business unit has its `label`, `aliases`, `source_department_codes`
         overwritten (its `status` is not changed). `label` and `business_unit` are
@@ -6504,7 +6734,7 @@ paths:
       operationId: kb_patch_scope
       summary: Edit a scope owned by the caller's tenant.
       description: |
-        Requires `kb.admin`. Only scopes with `tenant_id` = the caller's tenant are
+        Requires `kb.config` (v2 R-26 — scope writes are configuration). Only scopes with `tenant_id` = the caller's tenant are
         writable (FRT-wide rows are read-only and answer 404). `aliases` /
         `source_department_codes` replace the stored arrays. `status` accepts
         `active` | `archived`. An empty body changes nothing and returns the scope if it
@@ -6633,25 +6863,57 @@ paths:
         '404': { $ref: '#/components/responses/KbNotFound' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
+  /kb/documents/duplicate-check:
+    post:
+      operationId: kb_duplicate_check
+      summary: R-31 — same file / same document code in the category's department, BEFORE upload.
+      description: |
+        Requires `kb.admin`. Read-only. The upload form sends the category (⇒ its owner
+        department), the document code and the file's SHA-256 (browser Web Crypto, hex);
+        matches are looked up only inside that department (v2 R-31). The upload
+        re-checks after ingest (`duplicate_warnings`).
+        Errors: 422 `VALIDATION_ERROR` (`fields.category_id` — not assignable),
+        `DEPARTMENT_REQUIRED` (the category has no owner department).
+      tags: [kb-documents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbDuplicateCheckBody'
+      responses:
+        '200':
+          description: Open documents of the department that match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbDuplicateCheckResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
   /kb/documents/link:
     post:
       operationId: kb_create_document_from_link
-      summary: Create a KB document from a link (fetch-and-ingest, or link-only).
+      summary: Create a KB document from a link — the link is fetched once and ingested (v2 R-33).
       description: |
-        Requires `kb.admin`. Two branches (R-17):
-        (a) `mode=auto` and the content is fetchable through the shared HTTP gateway
-        and is an ingestible format ⇒ the bytes take the ordinary upload path (size
-        cap, object store, ingest job row, `KbIngestWorkflow`); response
+        Requires `kb.admin`. `effective_from` / `doc_code` are checked BEFORE any fetch
+        (422 `EFFECTIVE_FROM_REQUIRED` / `DOC_CODE_REQUIRED`), then the caller's level in
+        the category's owner department (R-4 / D-15, same 403s as `POST /kb/documents`:
+        `FORBIDDEN_DEPARTMENT` / `ADMIN_READ_ONLY` / `DEPARTMENT_REQUIRED`). The content is fetched once
+        through the shared HTTP gateway; an ingestible format takes the ordinary upload
+        path (size cap, object store, ingest job row, `KbIngestWorkflow`); response
         `{mode: "ingest", document_id: null, job_id, status: "processing"}` — poll
         `GET /kb/jobs/{job_id}`.
-        (b) `mode=link_only`, or the fetch failed (unreachable, login required,
-        redirected, oversize, not a document) ⇒ a `kb_document` row with
-        `status='link_only'` and the machine `reason` stored as `error_code` is
-        created now; it is never retrievable in answers. Response carries
-        `reason`, the Vietnamese `reason_text` and the `document` row.
+        v2 (R-33): there is no link-only document any more. Content that cannot be read
+        (unreachable, login required, redirected, oversize, not a document) is 422
+        `QMS_UNREADABLE` with `reason` (`KbDocLinkUnreadableReason`), `reason_text` and
+        `message_vi`; nothing is stored. `mode` other than `auto` (incl. the old
+        `link_only`) is 422 `VALIDATION_ERROR` (`fields.mode`).
         Default audience is `[{"kind":"all"}]`. Audited as `kb.document.link`
         (payload: mode, document_id, job_id, status, reason).
-        Errors: 422 `VALIDATION_ERROR` (bad `mode`, non-http(s) URL or URL with
+        Errors: 422 `QMS_UNREADABLE`, `EFFECTIVE_FROM_REQUIRED`, `DOC_CODE_REQUIRED`;
+        422 `VALIDATION_ERROR` (bad `mode`, non-http(s) URL or URL with
         whitespace, bad date / `effective_to < effective_from`, invalid audience,
         invalid `scope_ids`, unassignable `category_id`, bad filename/format of
         fetched bytes, empty file); 422 `LINK_ADDRESS_BLOCKED` (SSRF guard refused
@@ -6667,7 +6929,7 @@ paths:
               $ref: '#/components/schemas/KbDocLinkBody'
       responses:
         '200':
-          description: Which branch was taken.
+          description: The ingest was started.
           content:
             application/json:
               schema:
@@ -6712,7 +6974,8 @@ paths:
       operationId: kb_create_category
       summary: Create — or re-word — a category for this tenant (upsert on slug).
       description: |
-        Requires `kb.admin`; setting or changing `owner_department_slug` (which department's chain decides the category) also requires `kb.config` (403 `PERMISSION_DENIED`). Upserts on `(coalesce(tenant_id,''), slug)`: re-posting a
+        Requires `kb.config` (v2 R-26 — category writes are configuration; kb.admin
+        alone gets 403 `PERMISSION_DENIED`). Upserts on `(coalesce(tenant_id,''), slug)`: re-posting a
         slug edits this tenant's row; posting a slug that exists only as a SHARED seed
         creates a tenant override. An omitted owner field is not overwritten on the
         update leg; `""` clears it. `status` defaults to `active`. Returns the stored
@@ -6721,6 +6984,10 @@ paths:
         Errors: 422 `VALIDATION_ERROR` (slug not ASCII kebab-case, empty label,
         status outside the vocabulary, owner_contact > 200 chars, owner_department_slug
         not kebab-case).
+        v2 (R-25 / D-17): a category always has an owner department — a missing, blank
+        or non-kebab-case `owner_department_slug` on a slug with no current owner is 422
+        `DEPARTMENT_REQUIRED` (`{error, detail}`); an omitted owner keeps the slug's
+        current one.
       tags: [kb-categories]
       requestBody:
         required: true
@@ -6749,12 +7016,15 @@ paths:
       operationId: kb_patch_category
       summary: Rename, reorder, archive or set the owner of a category this tenant owns.
       description: |
-        Requires `kb.admin`; setting or changing `owner_department_slug` (which department's chain decides the category) also requires `kb.config` (403 `PERMISSION_DENIED`). Only this tenant's rows are writable; `slug` is not
+        Requires `kb.config` (v2 R-26 — category writes are configuration; kb.admin
+        alone gets 403 `PERMISSION_DENIED`). Only this tenant's rows are writable; `slug` is not
         patchable. Omitted (null) fields are left alone; `""` clears an owner field.
         An empty patch returns the row unchanged when it is this tenant's. Audited as
         `kb.category.write` (payload = the row).
         Errors: 404 `CATEGORY_NOT_FOUND` (id not visible); 409 `CATEGORY_IS_SHARED`
         (shared row — POST the same slug to override); 422 `VALIDATION_ERROR`.
+        v2 (R-25): a patch that clears `owner_department_slug`, or touches a legacy own
+        row without one, is 422 `DEPARTMENT_REQUIRED`.
       tags: [kb-categories]
       requestBody:
         required: true
@@ -6845,7 +7115,7 @@ paths:
   /kb/warnings:
     get:
       operationId: kb_list_warnings
-      summary: Lifecycle warnings — documents missing FAQ, overdue cutovers, OCR over SLA, expiring soon.
+      summary: Lifecycle warnings — documents missing FAQ, overdue cutovers, OCR / FAQ review over SLA, expiring soon.
       description: |
         Requires `kb.read`; same scope as `/kb/warnings/counts`. `kind` is a comma list of
         `KbWarningKind` (empty = all); `department` narrows to one department (rows without
@@ -6876,10 +7146,15 @@ paths:
       operationId: kb_quality_metrics
       summary: FAQ quality metrics M1–M9 over FAQ first decided in [since, until) (R-19, D-11).
       description: |
-        Requires `kb.read`. Default window: the last 30 days. A platform admin aggregates
+        Requires `kb.admin` (a `kb.read`-only caller gets 403). Default window: the last 30 days. A platform admin aggregates
         every department; anyone else only their own departments (+ categories without an
         owner). Errors: 403 `FORBIDDEN_DEPARTMENT` (department outside the caller's set);
         422 `VALIDATION_ERROR` (since ≥ until, bad pattern).
+        v2 (OQ-16): without `department` the `eval` department is excluded from the
+        totals (`excluded_departments: ["eval"]`); with one, nothing is excluded
+        (`[]`). `department` outside the caller's set — `eval` included for a
+        non-admin — is 403 `FORBIDDEN_DEPARTMENT` (`{error, department,
+        message_vi}`). `/breaches` always excludes `eval`.
       tags: [kb-lifecycle]
       parameters:
         - $ref: '#/components/parameters/KbQualitySince'
@@ -6903,7 +7178,12 @@ paths:
       operationId: kb_quality_metrics_documents
       summary: M8 (+ M9) per document, worst M8 first, paged.
       description: |
-        Requires `kb.read`; same scope and filters as `/kb/quality/metrics`.
+        Requires `kb.admin`; same scope and filters as `/kb/quality/metrics`.
+        v2 (OQ-16): without `department` the `eval` department is excluded from the
+        totals (`excluded_departments: ["eval"]`); with one, nothing is excluded
+        (`[]`). `department` outside the caller's set — `eval` included for a
+        non-admin — is 403 `FORBIDDEN_DEPARTMENT` (`{error, department,
+        message_vi}`). `/breaches` always excludes `eval`.
       tags: [kb-lifecycle]
       parameters:
         - $ref: '#/components/parameters/KbQualitySince'
@@ -6939,8 +7219,13 @@ paths:
       operationId: kb_quality_breaches
       summary: The §11.3 thresholds checked now (read-only) for one period.
       description: |
-        Requires `kb.read`; department scope as `/kb/quality/metrics`. `items[].kind`:
+        Requires `kb.admin`; department scope as `/kb/quality/metrics`. `items[].kind`:
         `breach` | `not_configured` | `not_supported`. Errors: 422 (bad period / date).
+        v2 (OQ-16): without `department` the `eval` department is excluded from the
+        totals (`excluded_departments: ["eval"]`); with one, nothing is excluded
+        (`[]`). `department` outside the caller's set — `eval` included for a
+        non-admin — is 403 `FORBIDDEN_DEPARTMENT` (`{error, department,
+        message_vi}`). `/breaches` always excludes `eval`.
       tags: [kb-lifecycle]
       parameters:
         - name: period
@@ -6966,7 +7251,7 @@ paths:
       operationId: kb_quality_facets
       summary: Filter vocabulary of the quality tab (models, prompts, source kinds, departments).
       description: |
-        Requires `kb.read`; department scope as `/kb/quality/metrics`. Values come from FAQ
+        Requires `kb.admin`; department scope as `/kb/quality/metrics`. Values come from FAQ
         with a first decision (the metrics' population) in the visible departments;
         `departments` = owner departments of the tenant's / shared categories, narrowed to
         the visible set. All lists sorted.
@@ -7156,7 +7441,7 @@ paths:
   /kb/admin/lifecycle-settings:
     get:
       operationId: kb_list_lifecycle_settings
-      summary: Lifecycle settings — OCR SLA, expiry notice, daily job schedule, AI-quality recipients (D-7, D-8).
+      summary: Lifecycle settings — OCR / FAQ review SLA, expiry notice, daily job schedule, role labels, AI-quality recipients (D-7, D-8, v2 R-27 / R-32).
       description: Requires `kb.admin`.
       tags: [kb-lifecycle]
       responses:
@@ -7183,7 +7468,13 @@ paths:
         `ai_quality_recipients` array of ≤ 50 identity usernames (lower-cased, de-duplicated;
         `[]` clears; not seeded — empty ⇒ the AI-quality notice records `not_configured`);
         cron / timezone / recipients are tenant-wide (a `department_slug` ⇒ 422). Audited
-        `kb.lifecycle_setting.write`.
+        `kb.lifecycle_setting.write` (payload carries `previous_value`: old / new, v2 R-27).
+        v2: `faq_review_sla_business_days` integer 1..30; `role_label_author` /
+        `role_label_lead` non-blank string ≤ 60 chars (per department allowed).
+        `daily_job_cron` / `daily_job_timezone` are ONE value per deployment: the write
+        lands on the shared row (`shared: true`) and re-arms the `kb-lifecycle-daily`
+        Temporal Schedule in the same operation; any Temporal failure rolls the write
+        back — 503 `SCHEDULE_UPDATE_FAILED` (`{error, message_vi}`, old hour kept).
       tags: [kb-lifecycle]
       requestBody:
         required: true
@@ -7193,14 +7484,15 @@ paths:
               $ref: '#/components/schemas/KbLifecycleSettingInput'
       responses:
         '200':
-          description: The setting row.
+          description: The setting row plus the value it replaced.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/KbLifecycleSetting'
+                $ref: '#/components/schemas/KbLifecycleSettingWritten'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503': { $ref: '#/components/responses/KbServiceUnavailable' }
 
   /kb/tables:
     get:
@@ -7214,6 +7506,8 @@ paths:
         not `quarantined`; 400 `OFFSET_PAGINATION_UNSUPPORTED` when `page`, `offset`
         or `per_page` is present; 400 `INVALID_CURSOR` for a cursor this server did
         not mint.
+        v2: department scope (R-37) on the document's category owner, applied in SQL
+        (badge and list alike); a table whose section the ETL retired is left out.
       tags: [kb-worklist]
       parameters:
         - name: status
@@ -7221,6 +7515,11 @@ paths:
           required: false
           description: Only `quarantined` is served; any other value is 422.
           schema: { type: string, enum: [quarantined], default: quarantined }
+        - name: document_id
+          in: query
+          required: false
+          description: Only tables of this document (v2 R-29 "Xử lý một phần" link); < 1 is 422.
+          schema: { type: integer, minimum: 1 }
         - name: limit
           in: query
           required: false
@@ -7257,7 +7556,14 @@ paths:
         page, so a match past the first page is not missed. `limit` defaults to
         200 when 0/absent and is clamped to 1..500. `count` is the number of rows
         returned (after `q`), not a table total.
-        Errors: 422 `VALIDATION_ERROR` (`fields.status` / `fields.kind` outside the vocabulary).
+        v2 levels (R-47, ADR-0098): after the `kb.admin` gate the caller needs a dictionary
+        level from the token — the highest of Cấp 1 / Cấp 2 in ANY department (`eval`
+        ignored), `platform.admin` = Quản trị; none ⇒ 403 `DICTIONARY_FORBIDDEN`
+        (`level: null`). Shared (seed) entries are read-only for everyone.
+        Each row carries `group_id` (its synonym set) and `row_version`; the response
+        carries `my_level` (the caller's dictionary level, drives the buttons).
+        Errors: 422 `VALIDATION_ERROR` (`fields.status` / `fields.kind` outside the vocabulary);
+        403 `DICTIONARY_FORBIDDEN`.
       tags: [kb-dictionary]
       parameters:
         - name: status
@@ -7290,7 +7596,7 @@ paths:
         '422': { $ref: '#/components/responses/KbUnprocessable' }
     post:
       operationId: kb_create_shorthand
-      summary: Add or correct a term for the caller's tenant (upsert on tenant + term).
+      summary: Add a term for the caller's tenant (Cấp 1 ⇒ proposed); `kind=synonym` creates a 2-term set.
       description: |
         Requires `kb.admin`. Upsert on `(tenant, term)`: re-posting a term edits the
         tenant row, which is also how a tenant overrides a shared seed entry (the
@@ -7299,8 +7605,20 @@ paths:
         `kind='synonym'` WIDENS the retrieval query instead of replacing the word.
         Writes `source='admin'`; audited as `kb.shorthand.write`; invalidates the
         dictionary cache. Returns 200 (not 201).
-        Errors: 422 `VALIDATION_ERROR` (blank term after trim, active without
-        expansion, `status`/`kind` outside the vocabulary).
+        v2 levels (R-47, ADR-0098): after the `kb.admin` gate the caller needs a dictionary
+        level from the token — the highest of Cấp 1 / Cấp 2 in ANY department (`eval`
+        ignored), `platform.admin` = Quản trị; none ⇒ 403 `DICTIONARY_FORBIDDEN`
+        (`level: null`). Shared (seed) entries are read-only for everyone.
+        v2 rules (R-42…R-46): `status` omitted ⇒ `active` for Cấp 2 / Quản trị,
+        `proposed` for Cấp 1 (Cấp 1 asking `active` ⇒ 403 `DICTIONARY_LEAD_REQUIRED`).
+        An abbreviation has ONE meaning: a second one is 409 `TERM_EXISTS` (`term`, `id`
+        — PATCH it instead); a rejected row of the same term is reused. `kind=synonym`
+        creates the 2-term synonym set {term, expansion} and the body also carries `set`.
+        Errors: 409 `TERM_EXISTS` / `SHARED_ENTRY_READONLY` (`term`) /
+        `SYNONYM_TERM_TAKEN` (`term`, `group_id`); 422 `EXPANSION_REQUIRED` (`term`,
+        active without a meaning), `SYNONYM_SET_SIZE`, `VALIDATION_ERROR` (blank term,
+        `status`/`kind` outside the vocabulary); 403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED`.
       tags: [kb-dictionary]
       requestBody:
         required: true
@@ -7310,13 +7628,14 @@ paths:
               $ref: '#/components/schemas/KbShorthandCreate'
       responses:
         '200':
-          description: The stored tenant row (`shared` is always false).
+          description: The stored tenant row (`shared` is always false); plus `set` for `kind=synonym`.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/KbShorthandItem'
+                $ref: '#/components/schemas/KbShorthandCreated'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/shorthand/{row_id}:
@@ -7334,10 +7653,19 @@ paths:
         `active` requires a non-empty expansion (the stored one when the request
         only flips the status). Audited as `kb.shorthand.review`; invalidates the
         dictionary cache.
+        v2 levels (R-47, ADR-0098): after the `kb.admin` gate the caller needs a dictionary
+        level from the token — the highest of Cấp 1 / Cấp 2 in ANY department (`eval`
+        ignored), `platform.admin` = Quản trị; none ⇒ 403 `DICTIONARY_FORBIDDEN`
+        (`level: null`). Shared (seed) entries are read-only for everyone.
+        Cấp 2 / Quản trị only (Cấp 1 ⇒ 403 `DICTIONARY_LEAD_REQUIRED`). A synonym-set
+        member is decided with its set (a pending addition to a live set alone);
+        `kind` cannot be changed INTO `synonym` (use the set routes).
         Errors: 404 `SHORTHAND_NOT_FOUND` (row not visible to the tenant);
-        409 `SHORTHAND_SHARED_READONLY` (a shared seed row — body also carries
-        `term`; POST the same term to create a tenant override); 422
-        `VALIDATION_ERROR` (empty patch, vocabulary, active without expansion).
+        409 `SHARED_ENTRY_READONLY` (a shared seed row — body also carries `term`; a
+        shared entry cannot be overridden any more, ADR-0098) / `TERM_EXISTS` /
+        `SYNONYM_TERM_TAKEN`; 422 `EXPANSION_REQUIRED` (active — or blanking the meaning
+        of an active row — without a meaning), `VALIDATION_ERROR` (empty patch,
+        vocabulary, kind → synonym, a set member edited here).
       tags: [kb-dictionary]
       requestBody:
         required: true
@@ -7372,6 +7700,8 @@ paths:
         The body is optional; 0 means the default (`limit` 50, `lookback` 500).
         Audited as `kb.shorthand.write` when anything lands. This route mines every
         open refusal (`reasons` comes back empty).
+        v2: Cấp 2 / Quản trị only (403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED`).
       tags: [kb-dictionary]
       requestBody:
         required: false
@@ -7395,21 +7725,22 @@ paths:
       operationId: kb_import_shorthand
       summary: Bulk-import the dictionary from a CSV/XLSX file — preview (default) or apply.
       description: |
-        Requires `kb.admin`. Accepted file suffixes: .csv .tsv .txt .xlsx .xlsm
-        .xls; at most 2 MiB and 2000 data rows; a term column is mandatory
-        (Vietnamese or English headers, compared without diacritics). Only the
-        uploaded file's basename is echoed back.
-        `dry_run=true` (DEFAULT) is a pure read: each line comes back with its
-        spreadsheet line number (header = 1) and an `action` — `new`, `update`
-        (would overwrite a live expansion), `duplicate` or `error` with the reason;
-        `applied` is null. `conflict` decides `update` lines: `keep` (DEFAULT)
-        skips them, `upsert` overwrites.
-        `dry_run=false` writes the allowed lines in ONE transaction as
-        `status='active'`, `source='admin'` (audited `kb.shorthand.write`) and
-        fills `applied`. Re-importing the same file writes nothing new.
+        Requires `kb.admin`, then Cấp 2 / Quản trị (v2 R-45). Accepted file suffixes:
+        .csv .tsv .txt .xlsx .xlsm .xls; at most 2 MiB and 2000 lines. Line format v2:
+        `term = meaning` (abbreviation) or `a, b, c` (a synonym set); the pre-v2 column
+        format is still read. Only the uploaded file's basename is echoed back.
+        `dry_run=true` (DEFAULT) is a pure read: each line comes back with its line
+        number and an `action` — `new`, `overwrite`, `skip` or `error` — plus a `reason`
+        (`shared_entry`, `same_meaning`, `kept_existing`, `reuse`, or the error text);
+        `applied` is null. `mode` decides lines that change an existing entry:
+        `keep` (DEFAULT) skips them (`kept_existing`), `overwrite` applies them.
+        `dry_run=false` writes the `new` + `overwrite` lines in ONE transaction (new
+        lines ⇒ Đề xuất; an overwrite keeps the row's status) through the dictionary
+        store, one audit row per line; any refusal rolls the whole file back (the
+        409 / 422 code of the store plus `line`).
         Errors: 422 `SHORTHAND_IMPORT_FILE_INVALID` (bad name/suffix, empty, too
-        big, unreadable, no term column, too many rows); 422 `VALIDATION_ERROR`
-        (`conflict` not `keep`/`upsert`).
+        big, unreadable, too many lines); 422 `VALIDATION_ERROR` (`mode` not
+        `keep`/`overwrite`); 403 `DICTIONARY_FORBIDDEN` / `DICTIONARY_LEAD_REQUIRED`.
       tags: [kb-dictionary]
       requestBody:
         required: true
@@ -7426,6 +7757,7 @@ paths:
                 $ref: '#/components/schemas/KbShorthandImportResult'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/shorthand/synonyms/mine:
@@ -7438,13 +7770,17 @@ paths:
         (tenant-checked in SQL; an unknown id yields an empty window, not 404) —
         and asks the model (PII redacted first, corpus wrapped as data) for
         synonym pairs. Only plain-phrase pairs anchored in the window are kept;
-        each distinct term lands once as `status='proposed'`, `source='mined'`,
-        `kind='synonym'`. On every call the sample set is seeded (`source='seed'`,
+        v2 (R-44): each pair becomes a `proposed` synonym SET suggestion
+        (`KbSynonymSuggestion`: a new set, or pending members added to ONE live set);
+        a pair touching a shared entry, an abbreviation, a human-rejected term, two
+        sets or a full set is reported in `skipped` with its `reason`. On every call the sample set is seeded (`source='seed'`,
         idempotent) and the lexical refusal backlog is mined (`shorthand`, same
         shape as `POST /kb/shorthand/mine`). An unreachable model is NOT an error:
         `llm.available=false` with a `reason`. Existing terms are never touched and
         are reported in `skipped`. Review via `GET /kb/shorthand?status=proposed&kind=synonym`
         and `PATCH /kb/shorthand/{row_id}`. Body optional; `limit` 0 = 12 pairs.
+        v2: Cấp 2 / Quản trị only (403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED`).
       tags: [kb-dictionary]
       requestBody:
         required: false
@@ -7461,6 +7797,245 @@ paths:
                 $ref: '#/components/schemas/KbSynonymMineResult'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/shorthand/synonym-sets:
+    get:
+      operationId: kb_list_synonym_sets
+      summary: Synonym sets visible to the caller's tenant (own + shared), v2 R-43.
+      description: |
+        Requires `kb.admin`, then any dictionary level (else 403 `DICTIONARY_FORBIDDEN`).
+        `status` filters the set status; `q` matches ANY member term (case-insensitive);
+        `limit` 0 ⇒ 200.
+        Errors: 422 `VALIDATION_ERROR` (`fields.status`).
+      tags: [kb-dictionary]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/KbShorthandStatus' }
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: The sets plus the caller's level.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSynonymSetList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+    post:
+      operationId: kb_create_synonym_set
+      summary: A new synonym set of 2–10 terms (Cấp 1 ⇒ proposed).
+      description: |
+        Requires `kb.admin`, then any dictionary level. `status` omitted ⇒ `active` for
+        Cấp 2 / Quản trị, `proposed` for Cấp 1 (Cấp 1 asking `active` ⇒ 403
+        `DICTIONARY_LEAD_REQUIRED`). A term belongs to at most one set; a rejected row is
+        reused. Audited `kb.shorthand.write`.
+        Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+        409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+        `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+        (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+        `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+      tags: [kb-dictionary]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbSynonymSetCreate'
+      responses:
+        '200':
+          description: The created set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSynonymSet'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/shorthand/synonym-sets/{group_id}:
+    parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: kb_get_synonym_set
+      summary: One synonym set (own, else shared).
+      description: |
+        Requires `kb.admin`, then any dictionary level.
+        Errors: 404 `SYNONYM_SET_NOT_FOUND`.
+      tags: [kb-dictionary]
+      responses:
+        '200':
+          description: The set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSynonymSet'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+    put:
+      operationId: kb_put_synonym_set
+      summary: Edit a set — it becomes exactly `terms` (Cấp 2 / Quản trị).
+      description: |
+        Requires `kb.admin`, then Cấp 2 / Quản trị. A dropped member goes to Đã bỏ;
+        `row_version` (the set's, from a read) stale ⇒ 409 `STALE_VERSION`. A shared set
+        is 409 `SHARED_ENTRY_READONLY`.
+        Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+        409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+        `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+        (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+        `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+      tags: [kb-dictionary]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbSynonymSetPut'
+      responses:
+        '200':
+          description: The set as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSynonymSet'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/shorthand/synonym-sets/{group_id}/approve:
+    parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_approve_synonym_set
+      summary: Approve a set's pending members (proposed → active).
+      description: |
+        Requires `kb.admin`, then Cấp 2 / Quản trị. Body optional (`row_version` of the
+        set; stale ⇒ 409 `STALE_VERSION`). Wrong state ⇒ 409 `INVALID_TRANSITION`.
+        Answers the set as it now is (use the returned `group_id`).
+        Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+        409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+        `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+        (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+        `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+      tags: [kb-dictionary]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbSynonymSetVersion'
+      responses:
+        '200':
+          description: The set after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSynonymSet'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/shorthand/synonym-sets/{group_id}/reject:
+    parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_reject_synonym_set
+      summary: Reject the whole set (→ Đã bỏ).
+      description: |
+        Requires `kb.admin`, then Cấp 2 / Quản trị. Body optional (`row_version` of the
+        set; stale ⇒ 409 `STALE_VERSION`). Wrong state ⇒ 409 `INVALID_TRANSITION`.
+        Answers the set as it now is (use the returned `group_id`).
+        Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+        409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+        `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+        (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+        `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+      tags: [kb-dictionary]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbSynonymSetVersion'
+      responses:
+        '200':
+          description: The set after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSynonymSet'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/shorthand/synonym-sets/{group_id}/reuse:
+    parameters:
+      - name: group_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_reuse_synonym_set
+      summary: Reuse a rejected set (Đã bỏ → active).
+      description: |
+        Requires `kb.admin`, then Cấp 2 / Quản trị. Body optional (`row_version` of the
+        set; stale ⇒ 409 `STALE_VERSION`). Wrong state ⇒ 409 `INVALID_TRANSITION`.
+        Answers the set as it now is (use the returned `group_id`).
+        Errors body `{detail: {error, message_vi, …}}`: 403 `DICTIONARY_FORBIDDEN` /
+        `DICTIONARY_LEAD_REQUIRED` (`level`); 404 `SYNONYM_SET_NOT_FOUND` (`group_id`);
+        409 `SHARED_ENTRY_READONLY` (`group_id` / `term`), `SYNONYM_TERM_TAKEN` (`term`,
+        `group_id`), `TERM_EXISTS` (a term is an abbreviation), `STALE_VERSION`
+        (`row_version` = current), `INVALID_TRANSITION` (`status`); 422
+        `SYNONYM_SET_SIZE` (`size`), `VALIDATION_ERROR`.
+      tags: [kb-dictionary]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbSynonymSetVersion'
+      responses:
+        '200':
+          description: The set after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbSynonymSet'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/sources:
@@ -7508,6 +8083,9 @@ paths:
         Errors: 422 `VALIDATION_ERROR` with `fields.<config path>`,
         `fields."auth.credential_ref"`, `fields.scope_ids`, or `detail` (unknown
         `kind`, name already used in the tenant).
+        v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+        write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+        other check. Reads stay available.
       tags: [kb-sources]
       requestBody:
         required: true
@@ -7524,6 +8102,7 @@ paths:
                 $ref: '#/components/schemas/KbSource'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/sources/{source_id}:
@@ -7561,6 +8140,9 @@ paths:
         everything. An empty patch is a no-op that returns the source.
         Errors: 404 `SOURCE_NOT_FOUND`; 422 `VALIDATION_ERROR` (config fields,
         credential_ref, scope_ids, or `status` outside active/paused/archived).
+        v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+        write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+        other check. Reads stay available.
       tags: [kb-sources]
       requestBody:
         required: true
@@ -7578,6 +8160,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/sources/{source_id}/credential:
@@ -7598,6 +8181,9 @@ paths:
         `api_key_header`, `basic`).
         Errors: 404 `SOURCE_NOT_FOUND`; 422 `VALIDATION_ERROR` (`auth_kind`
         `none` or unknown, empty value).
+        v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+        write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+        other check. Reads stay available.
       tags: [kb-sources]
       requestBody:
         required: true
@@ -7615,6 +8201,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
   /kb/sources/{source_id}/runs:
@@ -7666,6 +8253,9 @@ paths:
         as `failed` with the matching error code.
         Errors: 404 `SOURCE_NOT_FOUND`; 409 `SOURCE_NOT_ACTIVE`, `SYNC_IN_PROGRESS`;
         503 `TEMPORAL_UNAVAILABLE`; 502 `SYNC_DISPATCH_FAILED`.
+        v2 (R-35): connector sync is switched OFF for every tenant (code kept) — this
+        write answers 409 `SOURCE_SYNC_DISABLED` (`{error, message_vi}`) before any
+        other check. Reads stay available.
       tags: [kb-sources]
       responses:
         '200':
@@ -7897,7 +8487,17 @@ components:
           schema:
             $ref: '#/components/schemas/KbErrorEnvelope'
     KbForbidden:
-      description: 'Authenticated but the permission check failed: the RBAC gate problem (`PermissionDeniedProblem`, `application/problem+json`), or a KB code object (e.g. `FORBIDDEN_FAQ_EDIT`, `FORBIDDEN_SOD`).'
+      description: |
+        Authenticated but the permission check failed: the RBAC gate problem
+        (`PermissionDeniedProblem`, `application/problem+json`), or a KB code object (e.g.
+        `FORBIDDEN_FAQ_EDIT`, `FORBIDDEN_SOD`). Department gate (kb-doc-faq-lifecycle v2
+        R-25 / D-17), on every FAQ / document write and every department-scoped read:
+        `DEPARTMENT_REQUIRED` (the row's category has no owner department — there is no
+        "by role alone" fallback) and `FORBIDDEN_DEPARTMENT` (a department outside the
+        caller's set; the `eval` department is refused to everyone, platform admin
+        included). Dictionary (R-47): `DICTIONARY_FORBIDDEN` (no Cấp 1 / Cấp 2 in any
+        department and not Quản trị; `level: null`) and `DICTIONARY_LEAD_REQUIRED`
+        (Cấp 1 asked for a Cấp 2 action; `level`).
       content:
         application/problem+json:
           schema:
@@ -11870,10 +12470,10 @@ components:
         reply: { type: string }
         verdict:
           type: [string, 'null']
-          description: '`answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`).'
+          description: '`answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`), `paused` (the kill switch is OFF — `reply` is the notice, `contact` the switch contact, `message_id` null; v2 R-40).'
         tier:
           type: [string, 'null']
-          description: Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn.
+          description: Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn, `paused` when the kill switch stopped it.
         intent: { type: [string, 'null'] }
         scope:
           oneOf:
@@ -11905,6 +12505,85 @@ components:
             required: [card]
             properties:
               card: { type: string }
+    # ── KB chatbot kill switch (/kb/chat-switch, v2 R-40 / D-18) ─────────
+    KbChatSwitchStateValue:
+      type: string
+      enum: ['on', 'off']
+    KbChatSwitchState:
+      type: object
+      required: [state, message, contact, reason, changed_by, changed_at, row_version, seeded]
+      properties:
+        state: { $ref: '#/components/schemas/KbChatSwitchStateValue' }
+        message: { type: string, description: The notice every channel shows while OFF. }
+        contact: { type: string, description: Who to contact (may be empty). }
+        reason: { type: [string, 'null'], description: Why it was turned off (set while OFF). }
+        changed_by: { type: [string, 'null'] }
+        changed_at: { type: [string, 'null'], format: date-time }
+        row_version: { type: integer, minimum: 0, description: '0 = no row yet (unseeded tenant).' }
+        seeded: { type: boolean, description: 'False = the tenant has no switch row (reads OFF, fail-closed).' }
+    KbChatSwitchNotice:
+      type: object
+      required: [state, message, contact]
+      properties:
+        state: { $ref: '#/components/schemas/KbChatSwitchStateValue' }
+        message: { type: string }
+        contact: { type: string }
+    KbChatSwitchOff:
+      type: object
+      required: [reason, confirm, row_version]
+      properties:
+        reason: { type: string, maxLength: 500, description: 'Mandatory, non-blank (422 `fields.reason`).' }
+        confirm: { type: boolean, description: 'Must be true — the confirmation dialog (422 `fields.confirm`).' }
+        row_version: { type: integer, minimum: 0 }
+    KbChatSwitchOn:
+      type: object
+      required: [row_version]
+      properties:
+        note: { type: [string, 'null'], maxLength: 500 }
+        row_version: { type: integer, minimum: 0 }
+    KbChatSwitchMessage:
+      type: object
+      required: [message, row_version]
+      properties:
+        message: { type: string, maxLength: 2000, description: 'Non-blank (422 `fields.message`).' }
+        contact: { type: string, maxLength: 500, default: '' }
+        row_version: { type: integer, minimum: 0 }
+    KbChatSwitchLogEntry:
+      type: object
+      required: [id, action, actor, created_at, reason, note]
+      properties:
+        id: { type: integer }
+        action: { type: string, enum: ['off', 'on', message] }
+        actor: { type: string }
+        created_at: { type: string, format: date-time }
+        reason: { type: [string, 'null'], description: Set on `off`. }
+        note: { type: [string, 'null'], description: Optional note on `on` / `message`. }
+    KbChatSwitchLogPage:
+      type: object
+      required: [entries, next_cursor, has_more]
+      properties:
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/KbChatSwitchLogEntry' }
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
+    # ── duplicate check before upload (v2 R-31) ──────────────────────────
+    KbDuplicateCheckBody:
+      type: object
+      required: [category_id]
+      properties:
+        category_id: { type: integer, minimum: 1 }
+        doc_code: { type: [string, 'null'], maxLength: 120 }
+        sha256: { type: [string, 'null'], pattern: '^[0-9a-fA-F]{64}$', description: SHA-256 of the file (hex). }
+    KbDuplicateCheckResult:
+      type: object
+      required: [department, duplicates, count]
+      properties:
+        department: { type: string, description: The category's owner department the search ran in. }
+        duplicates:
+          type: array
+          items: { $ref: '#/components/schemas/KbDocumentDuplicateWarning' }
+        count: { type: integer }
     KbChatConfirmRequest:
       type: object
       description: Body of `POST /kb/chat/confirm` (`KbConfirmBody`, extra keys forbidden).
@@ -12132,8 +12811,8 @@ components:
         citations:
           type: array
           items: { $ref: '#/components/schemas/KbChatCitation' }
-        verdict: { type: [string, 'null'] }
-        tier: { type: [string, 'null'] }
+        verdict: { type: [string, 'null'], description: 'Null on a paused assistant row (kill switch, v2 R-40).' }
+        tier: { type: [string, 'null'], description: '`paused` = the kill switch answered this turn with its notice (no feedback).' }
         intent: { type: [string, 'null'] }
         feedback:
           type: [integer, 'null']
@@ -12219,7 +12898,7 @@ components:
       description: One rated answer (`kb_feedback_store._LIST_COLUMNS`).
       required: [id, conversation_id, answer, citations, verdict, tier, intent, feedback,
                  feedback_note, feedback_reason, created_at, standalone_question, scope_id,
-                 user_sub, conversation_title, question]
+                 user_sub, conversation_title, question, department_slug, answer_source]
       properties:
         id: { type: string }
         conversation_id: { type: string }
@@ -12246,6 +12925,24 @@ components:
         question:
           type: string
           description: The employee's own question (newest user turn before the answer); `""` when none.
+        department_slug:
+          type: [string, 'null']
+          description: Owner department of the turn's category (first cited document); null = the turn cites no department (v2 R-37).
+        answer_source: { $ref: '#/components/schemas/KbFeedbackAnswerSource' }
+    KbFeedbackAnswerSource:
+      type: object
+      description: |
+        What the rated answer was built from (v2 R-39), read from the FIRST stored
+        citation, never recomputed: `faq` when it carries `faq_id`, else `document` when
+        it carries `document_id`, else `none`.
+      required: [kind, faq_id, faq_code, document_id, document_code, doc_code]
+      properties:
+        kind: { type: string, enum: [faq, document, none] }
+        faq_id: { type: [integer, 'null'] }
+        faq_code: { type: [string, 'null'], description: '`VB-YYYY-NNNNN-Fnnn`; null while the FAQ has no display number.' }
+        document_id: { type: [integer, 'null'] }
+        document_code: { type: [string, 'null'], description: '`kb_document.display_code` (`VB-…`).' }
+        doc_code: { type: [string, 'null'], description: The official document number carried by the citation. }
     KbFeedbackPage:
       type: object
       required: [feedback, next_cursor, has_more, reasons]
@@ -12285,7 +12982,8 @@ components:
       type: object
       description: One backlog row (`routes_kb_unanswered._COLUMNS`).
       required: [id, question_redacted, reason, stopped_at_tier, top_score, created_at,
-                 resolved_at, category_id, category_label]
+                 resolved_at, category_id, category_label, department_slug, created_faq_id,
+                 created_faq_code, created_faq_status]
       properties:
         id: { type: integer }
         question_redacted:
@@ -12298,6 +12996,14 @@ components:
         resolved_at: { type: [string, 'null'], format: date-time }
         category_id: { type: [integer, 'null'] }
         category_label: { type: [string, 'null'] }
+        department_slug: { type: [string, 'null'], description: 'Owner department of the category; null = "chưa phân loại" (v2 R-37).' }
+        created_faq_id: { type: [integer, 'null'], description: 'Newest FAQ created from this question (`kb_faq.source_unanswered_id`), v2 R-52.' }
+        created_faq_code: { type: [string, 'null'], description: '`VB-…-Fnnn` of that FAQ; null until it has a display number.' }
+        created_faq_status:
+          oneOf:
+            - $ref: '#/components/schemas/KbFaqStatus'
+            - type: 'null'
+          description: Raw `kb_faq.status` of that FAQ (the screen labels it).
     KbUnansweredPage:
       type: object
       required: [unanswered, count, total, limit, reasons]
@@ -12472,6 +13178,14 @@ components:
         document_lifecycle: { type: [string, 'null'], description: Source document `lifecycle_status` (detail / write rows). }
         document_uploader: { type: [string, 'null'], description: Source document uploader (detail / write rows). }
         department_slug: { type: [string, 'null'], description: Owner department of the source document's category. }
+        cancel_by:
+          type: [string, 'null']
+          enum: [AUTHOR, LEAD, null]
+          description: '"Huỷ bởi" on the wire (v2 R-36 / D-22): who cancelled — `AUTHOR` (Cấp 1) | `LEAD` (Cấp 2); null when not cancelled. List / queue rows (`faq_actions.cancel_codes`).'
+        cancel_level:
+          type: [string, 'null']
+          enum: [CAP_1, CAP_2, null]
+          description: 'The FAQ''s level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.'
     KbFaqListItem:
       allOf:
         - $ref: '#/components/schemas/KbFaq'
@@ -12672,9 +13386,9 @@ components:
       enum: [TEXT, OCR]
     KbFaqRemovalCode:
       type: string
-      enum: [HR_GO_LE, CLEAR_TAI_LAI_FILE, CASCADE_VB_GO, CASCADE_HET_HL, CASCADE_THAY_THE,
+      enum: [GO_LE, CLEAR_TAI_LAI_FILE, CASCADE_VB_GO, CASCADE_HET_HL, CASCADE_THAY_THE,
         CASCADE_TU_CHOI_THAY_THE, MIGRATED]
-      description: '`kb_faq.removal_code` (R-8, requirement doc §6.2) — data codes, kept verbatim.'
+      description: '`kb_faq.removal_code` (R-8, requirement doc §6.2) — data codes, kept verbatim. `GO_LE` = Cấp 2 removed one FAQ (v2 R-36; was `HR_GO_LE`, rewritten by the v2 migration).'
     KbFaqCancel:
       type: object
       required: [reason_code, row_version]
@@ -12906,7 +13620,9 @@ components:
         status: { type: [string, 'null'], description: Processing status after the re-ingest. }
     KbWarningKind:
       type: string
-      enum: [empty_faq_serving, empty_faq_not_serving, cutover_overdue, expiring_soon, ocr_over_sla]
+      enum: [empty_faq_serving, empty_faq_not_serving, cutover_overdue, expiring_soon, ocr_over_sla,
+        faq_over_sla]
+      description: '`faq_over_sla` (v2 R-32): a document holding FAQ that wait in the chain longer than `faq_review_sla_business_days`.'
     KbWarningCounts:
       type: object
       required: [day, counts, total]
@@ -12947,6 +13663,12 @@ components:
           type: array
           description: Only on `cutover_overdue` — FAQ not yet Đã duyệt.
           items: { $ref: '#/components/schemas/KbWarningPendingFaq' }
+        sla: { type: integer, description: 'Only on `faq_over_sla` — the department''s SLA in business days.' }
+        count: { type: integer, description: Only on `faq_over_sla` — FAQ of the document over SLA. }
+        faq:
+          type: array
+          description: Only on `faq_over_sla` — the FAQ over SLA (`since` = the oldest wait).
+          items: { $ref: '#/components/schemas/KbWarningPendingFaq' }
     KbWarningList:
       type: object
       required: [day, items, counts]
@@ -12979,7 +13701,7 @@ components:
       type: object
       description: '`faq_quality_metrics.compute` — formulas in the stage-3-G handoff / spec D-11.'
       required: [filters, decided, cancelled, published, M1, M2, M3, M3a, M4, M5, M6, M7, M8, M9,
-        excluded, flagged_manual_review, gate_overridden]
+        excluded, flagged_manual_review, gate_overridden, excluded_departments]
       properties:
         filters:
           type: object
@@ -13053,9 +13775,13 @@ components:
           properties:
             ai: { type: integer }
             all: { type: integer }
+        excluded_departments:
+          type: array
+          description: 'Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`.'
+          items: { type: string }
     KbQualityDocumentPage:
       type: object
-      required: [total, items, limit, offset]
+      required: [total, items, limit, offset, excluded_departments]
       properties:
         total: { type: integer }
         items:
@@ -13063,6 +13789,10 @@ components:
           items: { $ref: '#/components/schemas/KbQualityDocument' }
         limit: { type: integer }
         offset: { type: integer }
+        excluded_departments:
+          type: array
+          description: 'Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`.'
+          items: { type: string }
     KbQualityBreach:
       type: object
       description: |
@@ -13089,13 +13819,17 @@ components:
           additionalProperties: true
     KbQualityBreaches:
       type: object
-      required: [period, today, items]
+      required: [period, today, items, excluded_departments]
       properties:
         period: { type: string, enum: [week, document] }
         today: { type: string, format: date }
         items:
           type: array
           items: { $ref: '#/components/schemas/KbQualityBreach' }
+        excluded_departments:
+          type: array
+          description: 'Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`.'
+          items: { type: string }
     KbConfigRowStatus:
       type: string
       enum: [active, archived]
@@ -13220,7 +13954,8 @@ components:
     KbLifecycleSettingKey:
       type: string
       enum: [ocr_sla_business_days, expiry_notice_days, daily_job_cron, daily_job_timezone,
-             ai_quality_recipients]
+             ai_quality_recipients, faq_review_sla_business_days, role_label_author,
+             role_label_lead]
     KbLifecycleSetting:
       type: object
       required: [id, shared, department_slug, key, value]
@@ -13229,10 +13964,18 @@ components:
         shared: { type: boolean }
         department_slug: { type: [string, 'null'] }
         key: { $ref: '#/components/schemas/KbLifecycleSettingKey' }
-        value: { description: 'JSON value — integer for the two counts, string for cron / time zone, array of usernames for ai_quality_recipients.' }
+        value: { description: 'JSON value — integer for the three day counts, string for cron / time zone and the two role labels, array of usernames for ai_quality_recipients.' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         updated_by: { type: [string, 'null'] }
+    KbLifecycleSettingWritten:
+      description: '`PUT /kb/admin/lifecycle-settings/{key}` — the stored row plus `previous_value` (the JSON value it replaced; null = none), v2 R-27.'
+      allOf:
+        - $ref: '#/components/schemas/KbLifecycleSetting'
+        - type: object
+          required: [previous_value]
+          properties:
+            previous_value: { description: 'The replaced JSON value, or null.' }
     KbLifecycleSettingList:
       type: object
       required: [settings, total, keys, tenant_wide_keys]
@@ -13329,6 +14072,8 @@ components:
         - stage_key
         - stage_label
         - created_at
+        - department_slug
+        - origin
       properties:
         id: { type: integer }
         subject_kind:
@@ -13339,7 +14084,7 @@ components:
         section_path: { type: string }
         decision:
           type: string
-          enum: [published, rejected, retracted, restored, superseded, changes_requested, submitted, stage_approved, created, reingested, recategorized, deleted]
+          enum: [published, rejected, retracted, restored, superseded, changes_requested, submitted, stage_approved, created, reingested, recategorized, deleted, overridden]
         reason_code: { type: string }
         detail: { type: string }
         gate_version: { type: string }
@@ -13349,6 +14094,11 @@ components:
         stage_key: { type: [string, 'null'] }
         stage_label: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
+        department_slug: { type: [string, 'null'], description: 'Owner department of `coalesce(document_id, faq.source_document_id)`; null = none (v2 R-37).' }
+        origin:
+          type: string
+          enum: [human, system]
+          description: '`human` when the row records an approval stage or an actor role, else `system` (the gate''s own decision, v2 R-52).'
     KbGateLogList:
       type: object
       required: [entries]
@@ -13754,6 +14504,7 @@ components:
       description: |
         `kb_document.status` (the `kb_document_status_chk` vocabulary). Only `ready`
         is retrievable; `incomplete` / `link_only` are held out of every answer.
+        `link_only` is no longer created (v2 R-33) — it only labels pre-v2 rows.
       enum: [processing, ready, failed, superseded, archived, ocr_review, incomplete, link_only]
     KbDocumentAudienceEntry:
       type: object
@@ -13855,6 +14606,18 @@ components:
           items: { $ref: '#/components/schemas/KbDocumentAction' }
         faq_counts:
           $ref: '#/components/schemas/KbDocumentFaqCounts'
+        processing_warning:
+          oneOf:
+            - $ref: '#/components/schemas/KbDocumentProcessingWarning'
+            - type: 'null'
+          description: '"Xử lý một phần" (v2 R-29 / D-24) — NOT a status. Every document read carries it; null when nothing was left out.'
+    KbDocumentProcessingWarning:
+      type: object
+      description: Processing finished but some content was left out of answers.
+      required: [pages_unextracted, tables_quarantined]
+      properties:
+        pages_unextracted: { type: integer, minimum: 0, description: 'Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).' }
+        tables_quarantined: { type: integer, minimum: 0, description: 'Tables the ingest gate holds (`kb_table.status = quarantined`).' }
     KbDocumentAction:
       type: string
       enum: [dates, remove, reupload, replacement_confirm, replacement_reject, ocr_approve,
@@ -13980,9 +14743,9 @@ components:
           format: binary
           description: The original. Extension must be one KB can parse; max 25 MiB (lower for some formats).
         title: { type: string, default: '', description: Blank ⇒ original file name without extension. }
-        doc_code: { type: string, default: '' }
+        doc_code: { type: string, default: '', description: 'Official document number — required (blank ⇒ 422 `DOC_CODE_REQUIRED`, v2 R-28).' }
         collection_name: { type: string, default: policy }
-        effective_from: { type: string, default: '', description: YYYY-MM-DD or blank. }
+        effective_from: { type: string, default: '', description: 'YYYY-MM-DD — required (blank ⇒ 422 `EFFECTIVE_FROM_REQUIRED`, v2 R-28).' }
         effective_to: { type: string, default: '', description: 'YYYY-MM-DD or blank; must be ≥ effective_from.' }
         scope_ids:
           type: string
@@ -14212,8 +14975,8 @@ components:
           type: string
           maxLength: 20
           default: auto
-          enum: [auto, link_only]
-          description: '`auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.'
+          enum: [auto]
+          description: 'Only `auto` (fetch once, v2 R-33). Any other value — incl. the removed `link_only` — is 422 `VALIDATION_ERROR`.'
         title:
           type: string
           maxLength: 500
@@ -14227,6 +14990,7 @@ components:
           type: [string, 'null']
           maxLength: 120
           default: null
+          description: Required (null / blank ⇒ 422 `DOC_CODE_REQUIRED`, v2 R-28).
         audience:
           type: [array, 'null']
           default: null
@@ -14239,7 +15003,7 @@ components:
         effective_from:
           type: [string, 'null']
           default: null
-          description: ISO `YYYY-MM-DD`.
+          description: ISO `YYYY-MM-DD` — required (null ⇒ 422 `EFFECTIVE_FROM_REQUIRED`, v2 R-28).
         effective_to:
           type: [string, 'null']
           default: null
@@ -14252,83 +15016,42 @@ components:
           type: [integer, 'null']
           default: null
 
-    KbDocLinkAudience:
-      type: object
-      properties:
-        kind: { type: string }
-        value: { type: [string, 'null'] }
+    KbDocLinkUnreadableReason:
+      type: string
+      description: Why a link could not be read (`reason` of the 422 `QMS_UNREADABLE` body, v2 R-33).
+      enum: [link_fetch_unreachable, link_fetch_auth_required, link_fetch_redirected, link_fetch_oversize, link_fetch_not_a_document]
 
-    KbDocLinkScope:
+    KbDocLinkUnreadable:
       type: object
+      description: The `detail` of a 422 `QMS_UNREADABLE` (inside the `KbError` wrapper). Nothing was stored.
+      required: [error, reason, reason_text, message_vi]
       properties:
-        id: { type: integer }
-        label: { type: [string, 'null'] }
-
-    KbDocLinkDocument:
-      type: object
-      description: |
-        The created link-only document row (the `_kb_docs_db.get_document` projection —
-        the same columns as GET /kb/documents/{id} WITHOUT `processing`). May be `{}` if
-        the row cannot be read back.
-      properties:
-        id: { type: integer }
-        doc_code: { type: [string, 'null'] }
-        title: { type: [string, 'null'] }
-        status: { type: string }
-        effective_from: { type: [string, 'null'], format: date }
-        effective_to: { type: [string, 'null'], format: date }
-        object_key: { type: [string, 'null'] }
-        mime_type: { type: [string, 'null'] }
-        error_code:
-          type: [string, 'null']
-          description: The link-only reason.
-        owner_contact: { type: [string, 'null'] }
-        supersedes_id: { type: [integer, 'null'] }
-        version: { type: integer }
-        provenance: { type: [string, 'null'] }
-        allow_download: { type: [boolean, 'null'] }
-        external_url: { type: [string, 'null'] }
-        category_id: { type: [integer, 'null'] }
-        category_slug: { type: [string, 'null'] }
-        category_label: { type: [string, 'null'] }
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
-        collection_name: { type: string }
-        audience:
-          type: array
-          items: { $ref: '#/components/schemas/KbDocLinkAudience' }
-        scopes:
-          type: array
-          items: { $ref: '#/components/schemas/KbDocLinkScope' }
-        chunk_count: { type: integer }
+        error: { type: string, const: QMS_UNREADABLE }
+        reason: { $ref: '#/components/schemas/KbDocLinkUnreadableReason' }
+        reason_text: { type: string, description: Vietnamese explanation of `reason`. }
+        message_vi: { type: string, description: 'What to do instead (download the file and upload it).' }
 
     KbDocLinkResult:
       type: object
+      description: The started ingest (v2 R-33 — the only success shape; `reason` / `reason_text` / `document` stay null, kept for wire compatibility).
       required: [mode, document_id, job_id, status, external_url, reason, reason_text, document]
       properties:
         mode:
           type: string
-          enum: [ingest, link_only]
+          enum: [ingest]
         document_id:
-          type: [integer, 'null']
-          description: Null on the ingest branch (the row is created by the ingest activity).
+          type: 'null'
+          description: Always null — the row is created by the ingest activity; poll the job.
         job_id:
-          type: [string, 'null']
-          description: Ingest job / Temporal workflow id (`kb-ingest-…`); null on link_only.
+          type: string
+          description: Ingest job / Temporal workflow id (`kb-ingest-…`).
         status:
           type: string
-          enum: [processing, link_only]
+          enum: [processing]
         external_url: { type: string }
-        reason:
-          type: [string, 'null']
-          enum: [link_only_requested, link_fetch_unreachable, link_fetch_auth_required, link_fetch_redirected, link_fetch_oversize, link_fetch_not_a_document, null]
-        reason_text:
-          type: [string, 'null']
-          description: Vietnamese sentence to show beside a link-only row.
-        document:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/KbDocLinkDocument'
+        reason: { type: 'null' }
+        reason_text: { type: 'null' }
+        document: { type: 'null' }
 
     KbCategory:
       type: object
@@ -14470,7 +15193,7 @@ components:
       properties:
         counts:
           type: object
-          description: Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`).
+          description: Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`). v2 R-37 — every badge is scoped to the caller's departments like its list.
           additionalProperties: { type: integer }
 
     KbTableQuarantined:
@@ -14494,6 +15217,10 @@ components:
         source_hash: { type: string }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        document_id: { type: [integer, 'null'], description: Document the table was read from (v2). }
+        document_display_code: { type: [string, 'null'] }
+        document_title: { type: [string, 'null'] }
+        department_slug: { type: [string, 'null'], description: Owner department of the document's category; null = none. }
 
     KbTablePage:
       type: object
@@ -14523,7 +15250,7 @@ components:
         One `kb_shorthand` row as the store returns it (`_COLUMNS`), with
         `tenant_id` projected to `shared` (true = the SHARED seed dictionary).
       required: [id, shared, term, expansion, kind, status, source, note,
-        created_by, source_document_id, created_at, updated_at]
+        created_by, source_document_id, group_id, created_at, updated_at, row_version]
       properties:
         id: { type: integer }
         shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
@@ -14535,8 +15262,10 @@ components:
         note: { type: string }
         created_by: { type: string }
         source_document_id: { type: [integer, 'null'], description: 'Document a synonym proposal was mined from.' }
+        group_id: { type: [integer, 'null'], description: 'The synonym set the row belongs to (`/kb/shorthand/synonym-sets/{group_id}`); null for an abbreviation.' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        row_version: { type: integer, description: 'Derived from `updated_at` (µs epoch); changes on every write.' }
     KbShorthandItem:
       description: A dictionary row as the admin endpoints return it, plus `shared`.
       allOf:
@@ -14546,10 +15275,17 @@ components:
           properties:
             shared:
               type: boolean
-              description: True for a shared seed row — read-only here; PATCH answers 409.
+              description: True for a shared seed row — read-only here; PATCH answers 409 `SHARED_ENTRY_READONLY`.
+    KbShorthandCreated:
+      description: '`POST /kb/shorthand` — the stored row; `set` only when `kind=synonym` (the 2-term set it created).'
+      allOf:
+        - $ref: '#/components/schemas/KbShorthandItem'
+        - type: object
+          properties:
+            set: { $ref: '#/components/schemas/KbSynonymSet' }
     KbShorthandList:
       type: object
-      required: [shorthand, count, statuses, kinds]
+      required: [shorthand, count, statuses, kinds, my_level]
       properties:
         shorthand:
           type: array
@@ -14561,6 +15297,14 @@ components:
         kinds:
           type: array
           items: { $ref: '#/components/schemas/KbShorthandKind' }
+        my_level: { $ref: '#/components/schemas/KbDictionaryLevel' }
+    KbDictionaryLevel:
+      type: string
+      enum: [author, lead, admin]
+      description: |
+        The caller's dictionary level (v2 R-47, `dictionary_access`): `author` = Cấp 1
+        (proposes only — every write lands `proposed`), `lead` = Cấp 2 and `admin` =
+        Quản trị (add active, review, edit, reuse, bulk tools).
     KbShorthandCreate:
       type: object
       required: [term]
@@ -14568,11 +15312,11 @@ components:
         term: { type: string, minLength: 1, maxLength: 64, description: 'Stored trimmed + lower-cased; blank after trim is 422.' }
         expansion: { type: string, maxLength: 200, default: '', description: 'Required (non-empty) when `status` is `active`.' }
         status:
-          type: string
+          type: [string, 'null']
           maxLength: 20
-          default: active
-          enum: [active, proposed, rejected]
-          description: Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
+          default: null
+          enum: [active, proposed, null]
+          description: 'Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.'
         kind:
           type: string
           maxLength: 20
@@ -14622,10 +15366,10 @@ components:
           type: array
           description: Refusal reasons the scan was restricted to; empty = every open refusal.
           items: { type: string }
-    KbShorthandImportConflict:
+    KbShorthandImportMode:
       type: string
-      enum: [keep, upsert]
-      description: Policy on `update` lines — `keep` leaves live expansions, `upsert` overwrites.
+      enum: [keep, overwrite]
+      description: Policy on lines that change an existing entry — `keep` skips them, `overwrite` applies them (v2 R-45).
     KbShorthandImportForm:
       type: object
       required: [file]
@@ -14633,67 +15377,73 @@ components:
         file:
           type: string
           format: binary
-          description: CSV/TSV/TXT or XLSX/XLSM/XLS, ≤ 2 MiB, ≤ 2000 data rows.
+          description: CSV/TSV/TXT or XLSX/XLSM/XLS, ≤ 2 MiB, ≤ 2000 lines.
         dry_run:
           type: boolean
           default: true
           description: true = preview only, nothing written.
-        conflict:
+        mode:
           type: string
           default: keep
-          enum: [keep, upsert]
+          enum: [keep, overwrite]
           description: Trimmed; any other value is 422 `VALIDATION_ERROR`.
     KbShorthandImportRow:
       type: object
-      required: [line, term, expansion, kind, note, action, error]
+      required: [line, text, kind, terms, expansion, action, reason]
       properties:
-        line: { type: integer, description: 'Spreadsheet line number (header = 1).' }
-        term: { type: string }
-        expansion: { type: string }
-        kind: { $ref: '#/components/schemas/KbShorthandKind' }
-        note: { type: string }
+        line: { type: integer, description: 'Line number in the file.' }
+        text: { type: string, description: The line as read. }
+        kind:
+          oneOf:
+            - $ref: '#/components/schemas/KbShorthandKind'
+            - type: 'null'
+          description: Null on a line that could not be parsed.
+        terms:
+          type: array
+          items: { type: string }
+        expansion: { type: string, description: 'Abbreviation meaning (empty for a set).' }
         action:
           type: string
-          enum: [new, update, duplicate, error]
-        error: { type: [string, 'null'], description: 'Reason when `action` is `error`.' }
-        current_expansion: { type: string, description: 'Only on `update` lines — the live expansion that would be overwritten.' }
-        would_skip: { type: boolean, description: 'Only on `update` lines — true under `conflict=keep`.' }
+          enum: [new, overwrite, skip, error]
+        reason:
+          type: [string, 'null']
+          description: '`shared_entry` | `same_meaning` | `kept_existing` | `reuse` (a rejected row is reused), or the Vietnamese error text.'
+        code: { type: string, description: 'Rule error code on an `error` line (`TERM_EXISTS`, `SYNONYM_TERM_TAKEN`, `SYNONYM_SET_SIZE`, …).' }
+        current_expansion: { type: string, description: The meaning an abbreviation line would replace. }
+        group_id: { type: integer, description: The existing set a synonym line touches. }
+        current_terms:
+          type: array
+          items: { type: string }
+        set_status: { $ref: '#/components/schemas/KbShorthandStatus' }
+        merge_terms:
+          type: array
+          description: Terms an `overwrite` line adds to the set.
+          items: { type: string }
     KbShorthandImportSummary:
       type: object
-      required: [new, update, duplicate, error, total, conflict, would_write, would_skip]
+      required: [new, overwrite, skip, error, total, mode, would_write]
       properties:
         new: { type: integer }
-        update: { type: integer }
-        duplicate: { type: integer }
+        overwrite: { type: integer }
+        skip: { type: integer }
         error: { type: integer }
         total: { type: integer }
-        conflict: { $ref: '#/components/schemas/KbShorthandImportConflict' }
-        would_write: { type: integer }
-        would_skip: { type: integer }
+        mode: { $ref: '#/components/schemas/KbShorthandImportMode' }
+        would_write: { type: integer, description: '`new` + `overwrite`.' }
     KbShorthandImportApplied:
       type: object
-      required: [written, overwritten, skipped, errors, conflict]
+      required: [written, mode, skipped, errors]
       properties:
-        written: { type: integer, description: 'Rows that landed.' }
-        overwritten: { type: integer, description: "`update` rows this import actually changed." }
-        skipped: { type: integer, description: 'Duplicates plus the update lines the policy kept.' }
+        written: { type: integer, description: 'Lines that landed.' }
+        mode: { $ref: '#/components/schemas/KbShorthandImportMode' }
+        skipped: { type: integer }
         errors: { type: integer }
-        conflict: { $ref: '#/components/schemas/KbShorthandImportConflict' }
     KbShorthandImportResult:
       type: object
-      required: [filename, columns, summary, rows, applied, dry_run]
+      required: [filename, mode, summary, rows, applied, dry_run]
       properties:
         filename: { type: string, description: 'Sanitised basename of the upload.' }
-        columns:
-          type: object
-          description: Recognised field → original header text.
-          required: [term]
-          properties:
-            term: { type: string }
-            expansion: { type: string }
-            kind: { type: string }
-            scope: { type: string }
-            note: { type: string }
+        mode: { $ref: '#/components/schemas/KbShorthandImportMode' }
         summary: { $ref: '#/components/schemas/KbShorthandImportSummary' }
         rows:
           type: array
@@ -14709,13 +15459,104 @@ components:
       properties:
         document_id: { type: integer, minimum: 0, default: 0, description: '0 = whole ready corpus; otherwise one document (tenant-checked in SQL).' }
         limit: { type: integer, minimum: 0, maximum: 50, default: 0, description: 'Max pairs admitted; 0 = 12.' }
-    KbSynonymSkipped:
+    KbSynonymSuggestion:
       type: object
-      required: [term, expansion, reason]
+      description: One AI / sample synonym suggestion (`kb_synonym_sets.suggest_set`, v2 R-44) — never active.
+      required: [action, terms]
       properties:
+        action: { type: string, enum: [created, added_to, skipped] }
+        terms:
+          type: array
+          description: The suggested terms (for `added_to`, the members added).
+          items: { type: string }
+        group_id: { type: integer, description: The set created / added to / touched. }
+        reason:
+          type: string
+          enum: [shared_entry, term_is_abbreviation, rejected_by_human, already_in_dictionary,
+            touches_multiple_sets, set_full, set_invalid]
+          description: Only on `skipped`. `set_invalid` = the touched set has fewer than 2
+            active members (pre-v2 data) and must be repaired by a person first.
+        group_ids:
+          type: array
+          description: Only on `touches_multiple_sets`.
+          items: { type: integer }
+
+    # ── KB dictionary synonym sets (/kb/shorthand/synonym-sets, v2 R-43) ─
+    KbSynonymSetMember:
+      type: object
+      required: [id, term, status]
+      properties:
+        id: { type: [integer, 'null'], description: 'Null = a pre-v2 pair endpoint without its own row (writing the set materialises it).' }
         term: { type: string }
-        expansion: { type: string }
-        reason: { type: string, enum: [already_in_dictionary] }
+        status: { $ref: '#/components/schemas/KbShorthandStatus' }
+    KbSynonymSet:
+      type: object
+      description: |
+        One synonym set (`kb_synonym_sets.shape`): members are `kind=synonym` rows sharing
+        one `group_id` (= the smallest member id — it can CHANGE when that member leaves;
+        every write answers the set as it now is). A set holds 2–10 terms.
+      required: [group_id, shared, status, terms, members, pending_terms, row_version, updated_at]
+      properties:
+        group_id: { type: integer }
+        shared: { type: boolean, description: True for a shared (seed) set — read-only. }
+        status: { $ref: '#/components/schemas/KbShorthandStatus' }
+        terms:
+          type: array
+          items: { type: string }
+        members:
+          type: array
+          items: { $ref: '#/components/schemas/KbSynonymSetMember' }
+        pending_terms:
+          type: array
+          description: Proposed additions to a LIVE set ("đề xuất thêm vào bộ").
+          items: { type: string }
+        row_version: { type: integer, description: Send back on PUT / approve / reject / reuse (stale ⇒ 409 `STALE_VERSION`). }
+        updated_at: { type: string, format: date-time }
+    KbSynonymSetList:
+      type: object
+      required: [sets, count, my_level]
+      properties:
+        sets:
+          type: array
+          items: { $ref: '#/components/schemas/KbSynonymSet' }
+        count: { type: integer }
+        my_level: { $ref: '#/components/schemas/KbDictionaryLevel' }
+    KbSynonymSetCreate:
+      type: object
+      required: [terms]
+      properties:
+        terms:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: 2–10 distinct terms after normalisation (else 422 `SYNONYM_SET_SIZE`).
+          items: { type: string }
+        status:
+          type: [string, 'null']
+          maxLength: 20
+          enum: [active, proposed, null]
+          default: null
+          description: Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
+        note: { type: string, maxLength: 300, default: '' }
+    KbSynonymSetPut:
+      type: object
+      required: [terms]
+      properties:
+        terms:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: The set becomes exactly these terms; a dropped member goes to Đã bỏ.
+          items: { type: string }
+        status:
+          type: [string, 'null']
+          maxLength: 20
+          default: null
+        row_version: { type: [integer, 'null'], default: null, description: The set's `row_version` from a read. }
+    KbSynonymSetVersion:
+      type: object
+      properties:
+        row_version: { type: [integer, 'null'], default: null }
     KbSynonymMineResult:
       type: object
       required: [document_id, scanned, proposed, skipped, sample, shorthand, llm]
@@ -14732,15 +15573,16 @@ components:
               items: { type: integer }
         proposed:
           type: array
-          description: Synonym rows that landed as `proposed` (no `shared` flag).
-          items: { $ref: '#/components/schemas/KbShorthandRow' }
+          description: Suggestions that changed the dictionary (`created` / `added_to`), all `proposed`.
+          items: { $ref: '#/components/schemas/KbSynonymSuggestion' }
         skipped:
           type: array
-          items: { $ref: '#/components/schemas/KbSynonymSkipped' }
+          description: Pairs not written, each with its `reason`.
+          items: { $ref: '#/components/schemas/KbSynonymSuggestion' }
         sample:
           type: array
-          description: Sample-set rows newly seeded this call (empty once seeded).
-          items: { $ref: '#/components/schemas/KbShorthandRow' }
+          description: Sample sets newly suggested this call (empty once seeded / decided).
+          items: { $ref: '#/components/schemas/KbSynonymSuggestion' }
         shorthand: { $ref: '#/components/schemas/KbShorthandMineResult' }
         llm:
           type: object

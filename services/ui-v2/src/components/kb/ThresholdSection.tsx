@@ -1,6 +1,9 @@
 /**
  * Ngưỡng cảnh báo chất lượng AI (§11.3, D-7, R-19). Ngưỡng là DỮ LIỆU: đổi ở đây, job
  * ngày/tuần đọc lại — không cần release. Ngưỡng dùng chung chỉ đọc ⇒ "Tạo bản riêng".
+ *
+ * R-48: không có `kb.config` ⇒ ghi chú "chỉ đọc" + biểu mẫu "Thêm ngưỡng" và nút trên từng hàng
+ * vẫn hiện nhưng bị khoá — không có đường gửi (server vẫn 403).
  */
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +30,8 @@ export function ThresholdSection() {
   const [rowError, setRowError] = useState<{ id: number; msg: string } | null>(null);
   const [saved, setSaved, clearSaved] = useSavedNote();
   const canConfigure = useCanConfigure();
+  const locked = !canConfigure;
+  const open = (m: ThresholdMode) => { if (!locked) setMode(m); };
 
   const list = useQuery({ queryKey: QK, queryFn: () => kbLifecycleApi.listQualityThresholds(true), retry: false });
   const invalidate = () => {
@@ -62,13 +67,19 @@ export function ThresholdSection() {
   return (
     <ConfigSection
       id={`${ids}-title`} title="Ngưỡng cảnh báo chất lượng AI"
-      desc="Vượt ngưỡng khi tỷ lệ lớn hơn ngưỡng VÀ cỡ mẫu đạt tối thiểu (ví dụ: M1 > 25 % với ≥ 50 FAQ đã có quyết định trong tuần). Chỉ số không có ngưỡng đang dùng hiện “Chưa cấu hình” ở tab Chỉ số AI."
+      desc="Vượt ngưỡng khi tỷ lệ lớn hơn ngưỡng VÀ cỡ mẫu đạt tối thiểu (ví dụ: M1 > 25 % với ≥ 50 FAQ đã có quyết định trong tuần). Chỉ số không có ngưỡng đang dùng hiện “Chưa cấu hình” ở tab Dashboard AI."
     >
       {list.isError && <RefusedNote err={list.error} what="ngưỡng cảnh báo" />}
       {list.isLoading && <Spinner />}
-      {list.data && !canConfigure && <ConfigReadOnlyNote />}
+      {list.data && locked && <ConfigReadOnlyNote />}
+      {list.data && locked && (
+        <ThresholdForm
+          mode={{ kind: "new" }} departments={departments} pending={false} serverError="" locked
+          onSubmit={() => undefined} onCancel={() => undefined}
+        />
+      )}
       {list.data && canConfigure && !mode && (
-        <div><Button variant="ghost" onClick={() => setMode({ kind: "new" })}>Thêm ngưỡng</Button></div>
+        <div><Button variant="ghost" onClick={() => open({ kind: "new" })}>Thêm ngưỡng</Button></div>
       )}
       {mode && canConfigure && (
         <ThresholdForm
@@ -103,24 +114,24 @@ export function ThresholdSection() {
                     {r.shared && <span className="block text-xs">Dùng chung</span>}
                   </td>
                   <td className="px-3 py-2">
-                    {!canConfigure ? <span className="text-xs text-muted">Chỉ xem</span> : r.shared ? (
+                    {r.shared ? (
                       <Button
-                        variant="ghost" className="px-2 py-1 text-xs" disabled={ownKeys.has(keyOf(r))}
-                        onClick={() => setMode({ kind: "override", from: r })} aria-label={`Tạo bản riêng của ngưỡng ${r.metric}`}
+                        variant="ghost" className="px-2 py-1 text-xs" disabled={locked || ownKeys.has(keyOf(r))}
+                        onClick={() => open({ kind: "override", from: r })} aria-label={`Tạo bản riêng của ngưỡng ${r.metric}`}
                       >
                         Tạo bản riêng
                       </Button>
                     ) : (
                       <div className="flex flex-wrap gap-1">
                         <Button
-                          variant="ghost" className="px-2 py-1 text-xs"
-                          onClick={() => setMode({ kind: "edit", row: r })} aria-label={`Sửa ngưỡng ${r.metric}`}
+                          variant="ghost" className="px-2 py-1 text-xs" disabled={locked}
+                          onClick={() => open({ kind: "edit", row: r })} aria-label={`Sửa ngưỡng ${r.metric}`}
                         >
                           Sửa
                         </Button>
                         <Button
-                          variant="ghost" className="px-2 py-1 text-xs" disabled={archive.isPending}
-                          onClick={() => archive.mutate(r)}
+                          variant="ghost" className="px-2 py-1 text-xs" disabled={locked || archive.isPending}
+                          onClick={() => { if (!locked) archive.mutate(r); }}
                           aria-label={`${r.status === "active" ? "Lưu trữ" : "Dùng lại"} ngưỡng ${r.metric}`}
                         >
                           {r.status === "active" ? "Lưu trữ" : "Dùng lại"}

@@ -9,7 +9,8 @@
  * Nút = `allowed` (từ `allowed_actions` của hàng — server tính): `ocr_approve` ⇒ Duyệt
  * (gửi `row_version`), `ocr_edit` ⇒ Sửa chữ OCR, `ocr_reject` ⇒ Từ chối OCR (hộp xác
  * nhận). Ngày hết hiệu lực ≤ hôm nay (BR-07) ⇒ server không trao `ocr_approve`; màn nói
- * rõ lý do cho người còn thao tác được. Nơi gắn duy nhất: `DocumentLifecycleActions`.
+ * rõ lý do cho người còn thao tác được. Nơi gắn duy nhất (v2 R-30): tab "Nội dung đã trích"
+ * của trang chi tiết (`DocContentReview`) — danh sách văn bản không có nút duyệt OCR.
  */
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -64,7 +65,7 @@ export function OcrReviewActions({
           <Button variant="ghost" className={BTN} disabled={approve.isPending}
             aria-label={`Duyệt văn bản OCR: ${title}`} onClick={() => approve.mutate()}>
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Duyệt
+            Duyệt OCR
           </Button>
         )}
         {allowed.edit && (

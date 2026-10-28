@@ -82,11 +82,21 @@ describe("kbFaqApi — vòng đời FAQ (spec kb-doc-faq-lifecycle R-7/R-8/R-10b
   });
 
   it("removeFaq POST /kb/faq/{id}/remove {reason, row_version} ⇒ removal_code", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ id: 12, status: "retracted", removal_code: "HR_GO_LE" }));
+    fetchMock.mockResolvedValue(jsonResponse({ id: 12, status: "retracted", removal_code: "GO_LE" }));
     const row = await kbFaqApi.removeFaq(12, { reason: "lỗi thời", row_version: 7 });
     expect(lastCall()[0]).toBe(`${BASE}/kb/faq/12/remove`);
     expect(body()).toEqual({ reason: "lỗi thời", row_version: 7 });
-    expect(row.removal_code).toBe("HR_GO_LE");
+    expect(row.removal_code).toBe("GO_LE");
+  });
+
+  it("v2 R-52: listGateLog gửi origin (Huỷ = human, Cổng chặn = system) cùng decision", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ entries: [
+      { id: 1, decision: "rejected", origin: "system", department_slug: "hr" },
+    ] }));
+    const rows = await kbFaqApi.listGateLog({ decision: "rejected", origin: "system" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/gate-log?decision=rejected&origin=system`);
+    expect(rows[0]?.origin).toBe("system");
+    expect(rows[0]?.department_slug).toBe("hr");
   });
 
   it("mọi thao tác ghi cũ mang row_version khi có", async () => {

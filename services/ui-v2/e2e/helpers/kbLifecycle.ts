@@ -7,12 +7,13 @@
  * phòng `finance-accounting`, `admin.platform` = quản trị chỉ xem (tenant khác).
  *
  * Ở đây chỉ có thứ lane khác KHÔNG có: văn bản tổng hợp theo mốc `KBLC…`, mở một dòng
- * của cây Văn bản → FAQ, đọc trạng thái qua API (poll, KHÔNG thay assertion trên UI) và
- * chạy tay job ngày `KbLifecycleDailyWorkflow` qua Temporal của cụm kind.
+ * của danh sách Văn bản / màn chi tiết văn bản / nhóm FAQ của một văn bản (v2 R-49, R-50 —
+ * cây Văn bản → FAQ cũ đã bỏ), đọc trạng thái qua API (poll, KHÔNG thay assertion trên UI)
+ * và chạy tay job ngày `KbLifecycleDailyWorkflow` qua Temporal của cụm kind.
  */
 import { execFileSync } from "node:child_process";
 import { expect, type Browser, type Page } from "@playwright/test";
-import { api, INGEST_TIMEOUT, openTab, pickUploadScope } from "./kb";
+import { api, businessDay, fillUploadRequired, INGEST_TIMEOUT, openTab, pickUploadScope } from "./kb";
 
 export const LC_PREFIX = "KBLC";
 
@@ -20,11 +21,7 @@ export function lcMarker(): string {
   return `${LC_PREFIX}${Date.now().toString(36).toUpperCase()}`;
 }
 
-/** Ngày nghiệp vụ (Asia/Ho_Chi_Minh — múi giờ của job ngày) dạng `YYYY-MM-DD`, lệch `days`. */
-export function businessDay(days = 0): string {
-  const at = new Date(Date.now() + days * 86_400_000);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(at);
-}
+export { businessDay } from "./kb";
 
 export type UploadFile = { name: string; mimeType: string; buffer: Buffer };
 
@@ -118,6 +115,7 @@ export async function waitFaqs(page: Page, documentId: number, ok: (f: LcFaq[]) 
 
 export interface UploadInput {
   file: UploadFile; title: string; docCode: string; categorySlug: string;
+  /** Hiệu lực từ — BẮT BUỘC trên biểu mẫu v2 (R-28); thiếu ⇒ hôm nay. */
   from?: string; to?: string; replaces?: string;
 }
 
@@ -129,18 +127,14 @@ export interface UploadInput {
 export async function uploadDoc(page: Page, input: UploadInput, waitReady = true,
   findRow = true): Promise<number> {
   await openTab(page, "Văn bản");
-  const cats = await api<{ categories?: { id: number; slug: string; status: string }[] }>(
-    page, "get", "/kb/categories");
-  const cat = (cats.json?.categories ?? []).find((c) => c.slug === input.categorySlug && c.status === "active");
-  expect(cat, `danh mục ${input.categorySlug} không có trên cụm`).toBeTruthy();
   await page.getByLabel("Tệp văn bản").setInputFiles(input.file);
   await page.getByLabel("Tiêu đề").fill(input.title);
   await page.getByLabel("Mã văn bản").fill(input.docCode);
-  if (input.from) await page.locator("#kb-eff-from").fill(input.from);
+  await fillUploadRequired(page, input.categorySlug, input.from ?? businessDay(0));
   if (input.to) await page.locator("#kb-eff-to").fill(input.to);
-  await page.locator("#kb-category").selectOption(String(cat?.id));
   if (input.replaces) {
-    await page.getByLabel("Văn bản thay thế").fill(input.replaces);
+    // combobox, không getByLabel: mô tả của lựa chọn "Liên kết QMS" cũng nhắc "văn bản thay thế".
+    await page.getByRole("combobox", { name: "Văn bản thay thế" }).fill(input.replaces);
     await page.getByRole("listbox", { name: "Văn bản có thể bị thay" })
       .getByRole("option").filter({ hasText: input.replaces }).first().click();
   }
@@ -160,26 +154,58 @@ export async function uploadDoc(page: Page, input: UploadInput, waitReady = true
   return id;
 }
 
-/** Mở cây Văn bản → FAQ ở đúng văn bản (lọc theo tiêu đề) và trả locator dòng văn bản. */
-export async function openDocInTree(page: Page, title: string, id: number, expand = true) {
+/**
+ * Dòng của MỘT văn bản trên danh sách phẳng tab Văn bản (v2 R-49): lọc theo tiêu đề, trả
+ * locator `doc-row-<id>` (cột Trạng thái = `doc-status-<id>`; nút Chi tiết / Đọc nội dung
+ * để duyệt OCR / Xác nhận thay thế).
+ */
+export async function openDocRow(page: Page, title: string, id: number) {
   await openTab(page, "Văn bản");
-  // Ô tìm có debounce: chờ ĐÚNG lượt tải danh sách đã lọc, nếu không cây sẽ tải lại (và
-  // dựng lại các hàng) ngay sau thao tác đầu tiên của test — mất thông báo đang hiện.
+  // Ô tìm có debounce: chờ ĐÚNG lượt tải danh sách đã lọc, nếu không danh sách sẽ tải lại
+  // (và dựng lại các hàng) ngay sau thao tác đầu tiên của test — mất thông báo đang hiện.
   const filtered = page.waitForResponse((r) => r.url().includes("/kb/documents?")
     && r.url().includes(`q=${encodeURIComponent(title)}`));
   await page.getByLabel("Tìm văn bản").fill(title);
   await filtered;
   const row = page.getByTestId(`doc-row-${id}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
-  if (expand) {
-    const toggle = row.getByRole("button", { name: /^Mở FAQ của / });
-    if (await toggle.count()) await toggle.click();
-  }
   return row;
 }
 
+/**
+ * Màn chi tiết một văn bản (`?tab=documents&doc=<id>&doc_view=<view>`, v2 R-49 / R-30) —
+ * nơi có Sửa ngày hiệu lực / Tải lại tệp / Gỡ văn bản / Thêm FAQ vào văn bản; duyệt / từ chối
+ * OCR CHỈ ở `view="content"` (Nội dung đã trích). Trả vùng thao tác `doc-lifecycle-actions-<id>`.
+ */
+export async function openDocDetail(page: Page, id: number, view: "info" | "source" | "content" = "info") {
+  await page.goto(`/kb-admin?tab=documents&doc=${id}&doc_view=${view}`);
+  await expect(page.locator(`#kb-doc-tab-${view}`)).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+  const actions = page.getByTestId(`doc-lifecycle-actions-${id}`);
+  await expect(actions).toBeVisible({ timeout: 30_000 });
+  return actions;
+}
+
+/**
+ * Nhóm FAQ của MỘT văn bản trên tab FAQ (v2 R-50): lọc "Văn bản nguồn" theo tiêu đề, trạng thái
+ * "Mọi trạng thái" (mặc định "Còn hoạt động" = Mở + Chờ duyệt — ẩn Đã duyệt / Huỷ / Đã gỡ) và tab
+ * con "Tất cả" (mặc định là tab con theo cấp của người xem). Trả `faq-group-doc-<id>`.
+ */
+export async function openDocFaqs(page: Page, title: string, id: number) {
+  await openTab(page, "FAQ");
+  await expect(page.getByTestId("faq-filters")).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel("Văn bản nguồn").fill(title);
+  await page.getByRole("listbox", { name: "Kết quả tìm văn bản" })
+    .getByRole("option").filter({ hasText: title }).first().click();
+  await page.getByTestId("faq-filters").getByLabel("Trạng thái", { exact: true }).selectOption("");
+  await page.getByTestId("faq-sub-all").click();
+  const group = page.getByTestId(`faq-group-doc-${id}`);
+  await expect(group).toBeVisible({ timeout: 30_000 });
+  return group;
+}
+
+/** Một hàng FAQ trên tab FAQ (`FaqListRow`). */
 export function faqRow(page: Page, faqId: number) {
-  return page.getByTestId(`tree-faq-row-${faqId}`);
+  return page.getByTestId(`faq-row-${faqId}`);
 }
 
 /** Một trang đăng nhập sẵn bằng `storageState` của vai (context riêng mỗi vai). */

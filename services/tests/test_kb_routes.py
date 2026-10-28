@@ -32,8 +32,12 @@ from services.runtime.ai.llm_service import LLMService
 from services.runtime.knowledge.ingest import KnowledgeIngestor
 from services.runtime.knowledge.object_keys import kb_object_key
 
+from . import _kb_doc_fixtures
+
 #: finance.lead → roles finance.tax_lead + finance.operator ⇒ kb.admin (authoring).
 ADMIN = "finance.lead"
+#: v2 R-26: scope writes are configuration (``kb.config``) — the test-only holder.
+CONFIG = _kb_doc_fixtures.CONFIG
 #: finance.approver → kb.read only (not in the authoring group) ⇒ 403 on kb.admin.
 READER = "finance.approver"
 #: Second kb.read identity in the SAME tenant — for ownership assertions.
@@ -440,13 +444,13 @@ def test_collection_and_scope_crud(client):
     assert any(c["name"] == "policy" for c in
                client.get("/kb/collections", headers=_hdr(ADMIN)).json()["collections"])
 
-    scope = client.post("/kb/scopes", headers=_hdr(ADMIN), json={
+    scope = client.post("/kb/scopes", headers=_hdr(CONFIG), json={
         "label": "FPTShop · ICT", "business_unit": "ict",
         "aliases": ["ICT", "điện thoại"], "source_department_codes": ["FS-ICT"]})
     assert scope.status_code == 200
     scope_id = scope.json()["id"]
 
-    patched = client.patch(f"/kb/scopes/{scope_id}", headers=_hdr(ADMIN),
+    patched = client.patch(f"/kb/scopes/{scope_id}", headers=_hdr(CONFIG),
                            json={"aliases": ["ICT"], "status": "archived"})
     assert patched.status_code == 200
     assert patched.json()["aliases"] == ["ICT"]
@@ -456,7 +460,7 @@ def test_collection_and_scope_crud(client):
                client.get("/kb/scopes", headers=_hdr(ADMIN)).json()["scopes"])
     assert all(s["id"] != scope_id for s in
                client.get("/kb/scopes/mine", headers=_hdr(READER)).json()["scopes"])
-    assert client.patch("/kb/scopes/999999", headers=_hdr(ADMIN),
+    assert client.patch("/kb/scopes/999999", headers=_hdr(CONFIG),
                         json={"label": "x"}).status_code == 404
 
 
@@ -491,11 +495,18 @@ def upload_env(monkeypatch):
     return SimpleNamespace(stored=stored, temporal=temporal)
 
 
+#: spec kb-doc-faq-lifecycle v2 R-28: every upload carries an effective date + a code.
+_REQUIRED = {"effective_from": "2026-01-01", "doc_code": "QĐ-2026-001"}
+
+
 def _upload(client, *, filename="quydinh.pdf", content=b"%PDF-1.4 x", data=None):
+    """As a Cấp 1 of ``hr`` into an ``hr`` category (v2 R-4 / D-15: ``ADMIN`` holds
+    ``kb.admin`` by RBAC but no KB level, so the door would refuse it)."""
     return client.post(
-        "/kb/documents", headers=_hdr(ADMIN),
+        "/kb/documents", headers=_hdr(_kb_doc_fixtures.UPLOADER),
         files={"file": (filename, io.BytesIO(content), "application/pdf")},
-        data=data or {},
+        data={**_REQUIRED, "category_id": str(_kb_doc_fixtures.upload_category()),
+              **(data or {})},
     )
 
 

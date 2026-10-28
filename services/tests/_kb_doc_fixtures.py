@@ -18,7 +18,9 @@ from datetime import date, timedelta
 
 from services.api._kb_db import kb_connection
 from services.api.auth import make_dev_token
+from services.api.auth_seed_users import SEED_USERS
 from services.runtime.knowledge import faq_store, fact_store
+from services.runtime.knowledge.business_date import business_today
 from services.runtime.knowledge.ingest import KnowledgeIngestor
 from services.runtime.knowledge.object_keys import kb_object_key
 
@@ -30,8 +32,27 @@ READER = "finance.approver"
 OTHER_READER = "finance.auditor"
 #: platform.admin ⇒ kb.admin, but in the OTHER chain (cross-tenant assertions).
 LC_ADMIN = "admin.platform"
+#: The ``kb.config`` holder of ``fptshop`` (platform.admin). No seed user of that tenant
+#: holds it, so the suites register this TEST-ONLY dev identity (spec v2 R-26: category /
+#: scope writes are configuration). ``LC_ADMIN`` is the one of ``long_chau``.
+CONFIG = "kb.config.fptshop"
+SEED_USERS.setdefault(CONFIG, {
+    "password": "test-only", "email": "kb.config@local", "name": "KB config (test)",
+    "roles": ["platform.admin"], "groups": ["platform.admin"], "chain": "fptshop"})
+
+#: A Cấp 1 of ``hr`` in ``fptshop`` — TEST-ONLY dev identity whose token carries the group
+#: a real IdP would mint (ADR-0097). Adding a document IS acting as Cấp 1 of the category's
+#: department (spec v2 R-4 / D-15), so the upload doors refuse ``ADMIN`` (``kb.admin`` by
+#: RBAC, no KB level): the suites upload as this identity into :func:`upload_category`.
+UPLOADER = "kb.uploader.fptshop"
+SEED_USERS.setdefault(UPLOADER, {
+    "password": "test-only", "email": "kb.uploader@local", "name": "KB Cấp 1 (test)",
+    "roles": ["kb.author"], "groups": ["/kb/hr/author"], "chain": "fptshop"})
 
 TENANT = "fptshop"
+#: Owning department of every category the suites seed (R-25: required; ``hr`` is a
+#: department the lifecycle chain knows, ``kb_lifecycle_v2.HR_DEPARTMENT``).
+DEPARTMENT = "hr"
 PARENT = "frt"
 SIBLING = "long_chau"
 
@@ -42,20 +63,21 @@ Nhân viên được nghỉ 12 ngày phép mỗi năm.
 """
 
 def today() -> date:
-    """``CURRENT_DATE`` as the DATABASE sees it — the clock the SQL under test uses.
+    """The lifecycle's BUSINESS date as the DATABASE sees it — the ONE clock the code
+    under test decides on (``knowledge/business_date.business_today``, BR-08: 00:00
+    Asia/Ho_Chi_Minh, read as ``now() AT TIME ZONE <zone>`` in SQL).
 
-    Not ``date.today()``: the test Postgres runs in GMT while the developer machine
-    is UTC+7, so between local midnight and 07:00 the two disagree by a day and every
-    effective-window assertion flips. Anchoring on the DB removes a whole class of
-    "passes in the afternoon, fails at night" flake, and is also what the production
-    comparison does (``knowledge/hybrid``, ``ai/kb_answer_router``).
+    Neither ``date.today()`` (the process clock) nor ``CURRENT_DATE`` (the DB session's
+    UTC date): between 00:00 and 07:00 VN the latter is a day behind the business date,
+    so a fixture anchored on it builds "tomorrow" = the business today and every
+    effective-window assertion flips at night. Same helper as production ⇒ no hour of
+    the day where the fixture and the code disagree.
 
     A function, not a module constant: the per-test PG clone is bound by a fixture,
     so a connection at import time would read the wrong database (or none).
     """
-    with kb_connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT CURRENT_DATE AS today")
-        return cur.fetchone()["today"]
+    with kb_connection() as conn:
+        return business_today(conn)
 
 
 def yesterday() -> date:
@@ -194,24 +216,77 @@ def doc_status(document_id: int) -> str:
         return str(cur.fetchone()["status"])
 
 
+def own_department(slug: str, tenant: str, department: str = DEPARTMENT) -> None:
+    """Give this tenant's row for ``slug`` an owning department, as the ``kb.config``
+    holder does (R-25 / D-17: every category has one; the DB CHECK refuses a new row
+    without). Keeps a department the row (or the shared row it overrides) already has;
+    never overwrites one."""
+    with kb_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT owner_department_slug FROM kb_category WHERE slug = %s "
+                    "AND tenant_id IS NULL", (slug,))
+        shared = cur.fetchone()
+        owner = (shared or {}).get("owner_department_slug") or department
+        cur.execute(
+            "INSERT INTO kb_category (tenant_id, slug, label, owner_department_slug) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (coalesce(tenant_id, ''), slug) DO UPDATE "
+            "SET owner_department_slug = COALESCE(kb_category.owner_department_slug, "
+            "EXCLUDED.owner_department_slug)", (tenant, slug, slug, owner))
+        conn.commit()
+
+
+def upload_category(tenant: str = TENANT, slug: str = "kb-upload-test",
+                    department: str = DEPARTMENT) -> int:
+    """Id of this tenant's active category owned by ``department`` — where
+    :data:`UPLOADER` may add documents (R-4: a Cấp 1 adds only to its department)."""
+    own_department(slug, tenant, department)
+    with kb_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM kb_category WHERE tenant_id = %s AND slug = %s",
+                    (tenant, slug))
+        return int(cur.fetchone()["id"])
+
+
+def config_user(user: str) -> str:
+    """The ``kb.config`` holder of ``user``'s tenant (R-26)."""
+    return CONFIG if SEED_USERS[user]["chain"] == TENANT else LC_ADMIN
+
+
 def category(client, *, slug: str, label: str, user: str = ADMIN, **extra) -> dict:
+    """Create / re-word a category through ``POST /kb/categories`` as the ``kb.config``
+    holder of ``user``'s tenant (spec v2 R-26: Cấp 1 / Cấp 2 only read the catalogue).
+    Unless ``owner_department_slug`` is given, the slug's shared owner (else
+    ``DEPARTMENT``) is sent — a category without one is 422 ``DEPARTMENT_REQUIRED``."""
+    if "owner_department_slug" not in extra:
+        with kb_connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT owner_department_slug FROM kb_category WHERE slug = %s "
+                        "AND tenant_id IS NULL", (slug,))
+            shared = cur.fetchone()
+        extra["owner_department_slug"] = (shared or {}).get("owner_department_slug") \
+            or DEPARTMENT
     r = client.post("/kb/categories", json={"slug": slug, "label": label, **extra},
-                    headers=hdr(user))
+                    headers=hdr(config_user(user)))
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def upload(client, *, user: str = ADMIN, scope_id: int, **form):
+#: v2 R-28: every upload carries an effective date (past allowed) and a document code.
+UPLOAD_REQUIRED = {"effective_from": "2026-01-01", "doc_code": "QĐ-2026-015"}
+
+
+def upload(client, *, user: str = UPLOADER, scope_id: int, **form):
+    """``POST /kb/documents`` as a Cấp 1 of ``hr``; ``category_id`` defaults to
+    :func:`upload_category` (R-25: no category ⇒ 403 ``DEPARTMENT_REQUIRED``)."""
+    form.setdefault("category_id", str(upload_category()))
     return client.post(
         "/kb/documents",
         files={"file": ("quydinh.pdf", io.BytesIO(b"%PDF-1.4 noi dung"), "application/pdf")},
-        data={"scope_ids": json.dumps([scope_id]), **form}, headers=hdr(user))
+        data={"scope_ids": json.dumps([scope_id]), **UPLOAD_REQUIRED, **form},
+        headers=hdr(user))
 
 
 __all__ = [
-    "ADMIN", "BODY", "LC_ADMIN", "OTHER_READER", "PARENT", "READER",
-    "RecordingPresigner", "SIBLING", "TENANT", "category", "days_ago", "doc",
-    "doc_status", "fact_status", "faq_row", "hdr", "install_presigner",
+    "ADMIN", "BODY", "CONFIG", "DEPARTMENT", "LC_ADMIN", "config_user", "OTHER_READER", "PARENT", "READER",
+    "RecordingPresigner", "SIBLING", "TENANT", "UPLOAD_REQUIRED", "category", "days_ago", "doc",
+    "doc_status", "fact_status", "faq_row", "hdr", "install_presigner", "own_department",
     "publish_faq", "publish_fact", "scope", "section_of", "today", "tomorrow",
-    "upload", "yesterday",
+    "upload", "upload_category", "UPLOADER", "yesterday",
 ]

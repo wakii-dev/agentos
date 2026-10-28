@@ -177,7 +177,9 @@ def test_seeded_catalogues(pg_conn):
     assert not reasons["NHAY_CAM"]["counts_for_ai"]
     assert reasons["KHAC"]["requires_note"]
     settings = {r["key"]: r["value"] for r in _all(
-        pg_conn, "SELECT key, value FROM kb_lifecycle_setting WHERE tenant_id IS NULL")}
+        pg_conn, "SELECT key, value FROM kb_lifecycle_setting WHERE tenant_id IS NULL "
+                 "AND department_slug IS NULL AND key = ANY(%s)",
+        ([k for k, _ in data.SEED_LIFECYCLE_SETTINGS],))}  # v2 keys: test_kb_lifecycle_v2_schema
     assert settings == {"ocr_sla_business_days": 2, "expiry_notice_days": 7,
                         "daily_job_cron": "5 0 * * *",
                         "daily_job_timezone": "Asia/Ho_Chi_Minh"}
@@ -207,8 +209,9 @@ def _legacy_chain(conn) -> tuple[int, dict[str, int]]:
                  "WHERE tenant_id IS NULL AND stage_key = 'draft-review'")
     conn.execute("UPDATE kb_approval_stage SET status = 'active', role = 'hr.lead' "
                  "WHERE tenant_id IS NULL AND stage_key IN ('lead-review', 'director-release')")
-    cat = _scalar(conn, "INSERT INTO kb_category (tenant_id, slug, label) VALUES "
-                        "(%s, 'af-docs', 'AF') RETURNING id", (TENANT,))
+    cat = _scalar(conn, "INSERT INTO kb_category (tenant_id, slug, label, "
+                        "owner_department_slug) VALUES (%s, 'af-docs', 'AF', 'hr') "
+                        "RETURNING id", (TENANT,))
     ids = {}
     for key, role, ord_ in (("draft-review", "hr.operator", 1),
                             ("director-release", "hr.approver", 5)):

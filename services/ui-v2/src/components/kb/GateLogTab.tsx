@@ -6,14 +6,20 @@
  * cổng xuất bản/từ chối/gỡ cái gì, vì lý do gì, phiên bản cổng nào. Mâu thuẫn hiện
  * ngay bên dưới vì đó là việc cần người xử lý — hệ thống cố tình KHÔNG tự chọn bên
  * nào (không có quy tắc ưu tiên ngầm, ADR-0054).
+ *
+ * v2 R-52: tab con Tất cả · Duyệt cấp 1 · Duyệt cấp 2 · Huỷ · Gỡ · Cổng chặn · Vượt cổng là
+ * DỮ LIỆU (`GATE_LOG_TABS` → `decision` + `origin` của `GET /kb/gate-log`); "Duyệt cấp 2" chỉ
+ * lấy lần người duyệt (`origin=human`), "Huỷ" / "Cổng chặn" tách theo `origin`. v2 R-37:
+ * server lọc theo phòng ban của người xem; cột Phòng ban (null = chưa phân loại).
  */
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  conflictKindLabel, faqErrorMessage, gateDecisionLabel, gateReasonLabel, kbFaqApi,
-} from "@/lib/kbFaqApi";
+import { useQuery } from "@tanstack/react-query";
+import { faqErrorMessage, gateDecisionLabel, gateReasonLabel, kbFaqApi } from "@/lib/kbFaqApi";
 import { fmtDateTime } from "@/lib/format";
-import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { departmentLabel } from "@/lib/kbQualityLabels";
+import { GATE_LOG_TABS, gateLogRowLabel, type GateLogTabId } from "@/lib/kbFaqLabels";
+import { Badge, EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { ConflictsPanel } from "@/components/kb/GateLogConflicts";
 
 const DECISION_TONE: Record<string, string> = {
   published: "bg-status-ok-bg text-status-ok",
@@ -68,113 +74,30 @@ const DOC_REASON_LABELS: Record<string, string> = {
 const decisionLabel = (v: string): string => DOC_DECISION_LABELS[v] ?? gateDecisionLabel(v);
 const reasonLabel = (v: string): string => DOC_REASON_LABELS[v] ?? gateReasonLabel(v);
 
-const DECISION_FILTERS = [
-  { id: "", label: "Tất cả" },
-  { id: "published", label: "Xuất bản" },
-  { id: "rejected", label: "Từ chối" },
-  { id: "retracted", label: "Gỡ" },
-] as const;
-
-function ConflictsPanel() {
-  const qc = useQueryClient();
-  const [error, setError] = useState("");
-  const conflicts = useQuery({
-    queryKey: ["kb", "conflicts"],
-    queryFn: () => kbFaqApi.listConflicts(),
-  });
-
-  const resolve = useMutation({
-    mutationFn: (id: number) => kbFaqApi.resolveConflict(id),
-    onMutate: () => setError(""),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["kb", "conflicts"] }),
-    onError: (err) => setError(faqErrorMessage(err, "Không đánh dấu được mâu thuẫn.")),
-  });
-
-  if (conflicts.isLoading) return <Spinner label="Đang tải mâu thuẫn…" />;
-  if (conflicts.isError) return <ErrorNote message="Không tải được danh sách mâu thuẫn." />;
-
-  const rows = conflicts.data ?? [];
-  if (rows.length === 0) {
-    return (
-      <EmptyState
-        title="Không có mâu thuẫn nào đang mở"
-        hint="Mâu thuẫn xuất hiện khi hai nguồn đang hiệu lực nói khác nhau cùng một phạm vi, hoặc khi hai bản văn bản không xếp được thứ tự theo ngày ghi trong văn bản."
-      />
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      {error && <ErrorNote message={error} />}
-      <div className="overflow-x-auto rounded-2xl border border-line">
-        <table className="w-full min-w-[48rem] text-left text-sm">
-          <caption className="sr-only">Mâu thuẫn nội dung đang mở</caption>
-          <thead className="bg-card-2 text-xs uppercase text-muted">
-            <tr>
-              <th scope="col" className="px-4 py-3">Loại</th>
-              <th scope="col" className="px-4 py-3">Đối tượng</th>
-              <th scope="col" className="px-4 py-3">Chi tiết</th>
-              <th scope="col" className="px-4 py-3">Phạm vi</th>
-              <th scope="col" className="px-4 py-3">Thời điểm</th>
-              <th scope="col" className="px-4 py-3">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-t border-line-soft align-top">
-                <td className="px-4 py-3 text-xs text-ink">{conflictKindLabel(row.kind)}</td>
-                <td className="px-4 py-3 text-xs text-muted">
-                  <p>{row.subject_a}</p>
-                  <p>{row.subject_b}</p>
-                </td>
-                <td className="px-4 py-3 text-xs text-ink">{row.detail || row.attribute}</td>
-                <td className="px-4 py-3 text-xs text-muted">{row.scope_label || "—"}</td>
-                <td className="px-4 py-3 text-xs text-muted">{fmtDateTime(row.created_at)}</td>
-                <td className="px-4 py-3">
-                  <Button
-                    variant="ghost"
-                    className="px-2 py-1 text-xs"
-                    disabled={resolve.isPending}
-                    onClick={() => resolve.mutate(row.id)}
-                  >
-                    Đã xử lý
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-xs text-muted">
-        Đánh dấu "đã xử lý" chỉ đóng việc theo dõi — nội dung chỉ trở lại câu trả lời
-        nhanh khi văn bản nguồn được sửa và chạy lại qua cổng.
-      </p>
-    </div>
-  );
-}
 
 export function GateLogTab() {
-  const [decision, setDecision] = useState<string>("");
+  const [tabId, setTabId] = useState<GateLogTabId>("all");
+  const tab = GATE_LOG_TABS.find((t) => t.id === tabId) ?? GATE_LOG_TABS[0];
   const log = useQuery({
-    queryKey: ["kb", "gate-log", decision],
-    queryFn: () => kbFaqApi.listGateLog({ decision: decision || undefined }),
+    queryKey: ["kb", "gate-log", tab.decision ?? "", tab.origin ?? ""],
+    queryFn: () => kbFaqApi.listGateLog({ decision: tab.decision, origin: tab.origin }),
   });
 
   return (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-3">
-        <div role="tablist" aria-label="Lọc theo quyết định" className="flex gap-1">
-          {DECISION_FILTERS.map((f) => (
+        <div role="tablist" aria-label="Lọc theo quyết định" className="flex flex-wrap gap-1">
+          {GATE_LOG_TABS.map((f) => (
             <button
-              key={f.id || "all"}
+              key={f.id}
               type="button"
               role="tab"
-              aria-selected={decision === f.id}
-              onClick={() => setDecision(f.id)}
+              aria-selected={tabId === f.id}
+              onClick={() => setTabId(f.id)}
               className={
                 "rounded-xl px-3 py-1.5 text-xs font-semibold transition focus:outline-none " +
                 "focus-visible:ring-2 focus-visible:ring-accent " +
-                (decision === f.id ? "bg-gradient-ai text-on-ai" : "bg-card text-muted hover:text-ink")
+                (tabId === f.id ? "bg-gradient-ai text-on-ai" : "bg-card text-muted hover:text-ink")
               }
             >
               {f.label}
@@ -184,7 +107,7 @@ export function GateLogTab() {
 
         {log.isLoading && <Spinner label="Đang tải nhật ký cổng…" />}
         {log.isError && (
-          <ErrorNote message="Không tải được nhật ký cổng — có thể bạn thiếu quyền kb.admin." />
+          <ErrorNote message={faqErrorMessage(log.error, "Không tải được nhật ký cổng — có thể bạn thiếu quyền kb.admin.")} />
         )}
         {!log.isLoading && !log.isError && (log.data ?? []).length === 0 && (
           <EmptyState
@@ -194,12 +117,13 @@ export function GateLogTab() {
         )}
         {(log.data ?? []).length > 0 && (
           <div className="overflow-x-auto rounded-2xl border border-line">
-            <table className="w-full min-w-[52rem] text-left text-sm">
+            <table className="w-full min-w-[60rem] text-left text-sm">
               <caption className="sr-only">Nhật ký cổng xuất bản</caption>
               <thead className="bg-card-2 text-xs uppercase text-muted">
                 <tr>
                   <th scope="col" className="px-4 py-3">Quyết định</th>
                   <th scope="col" className="px-4 py-3">Đối tượng</th>
+                  <th scope="col" className="px-4 py-3">Phòng ban</th>
                   <th scope="col" className="px-4 py-3">Lý do</th>
                   <th scope="col" className="px-4 py-3">Cổng / người</th>
                   <th scope="col" className="px-4 py-3">Thời điểm</th>
@@ -210,7 +134,7 @@ export function GateLogTab() {
                   <tr key={row.id} className="border-t border-line-soft align-top">
                     <td className="px-4 py-3">
                       <Badge className={DECISION_TONE[row.decision] ?? "bg-card-2 text-muted"}>
-                        {decisionLabel(row.decision)}
+                        {gateLogRowLabel(row.decision, row.origin) ?? decisionLabel(row.decision)}
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">
@@ -220,6 +144,7 @@ export function GateLogTab() {
                       </p>
                       <p>{row.section_path || (row.document_id ? `văn bản #${row.document_id}` : "—")}</p>
                     </td>
+                    <td className="px-4 py-3 text-xs text-muted">{departmentLabel(row.department_slug)}</td>
                     <td className="px-4 py-3 text-xs text-ink">
                       <p>{reasonLabel(row.reason_code)}</p>
                       {row.detail && <p className="text-muted">{row.detail}</p>}

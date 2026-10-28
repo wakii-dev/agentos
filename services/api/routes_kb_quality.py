@@ -10,12 +10,16 @@ registered WITHOUT the ``/api`` prefix (rules §5.6). Read-only.
 ``GET /kb/quality/facets``             kb.admin  filter vocab: models, prompts, sources, depts
 =====================================  ========  ======================================
 
-Department scope (D-5 / D-15): ``platform.admin`` reads every department; anybody else
-aggregates only the departments their token gives a level in (plus categories without an
-owner department), via ``department_access.visible_departments``. Asking for a department
-outside that set answers 403 ``FORBIDDEN_DEPARTMENT`` — never an empty "0 %". Gated
-``kb.admin`` (the KB admin surface, like ``/kb/warnings`` lists of unowned rows): a plain
-``kb.read`` user must not read AI-quality figures of categories without a department.
+Department scope (v2 R-38, D-23): ``platform.admin`` reads every department and may
+filter on one (``?department=``); Cấp 1 / Cấp 2 aggregate only the departments their token
+gives a level in (plus categories without an owner department), via the ONE read-tab rule
+``knowledge.read_scope`` (``_kb_read_scope``). Asking for a department outside that set
+answers 403 ``FORBIDDEN_DEPARTMENT`` — never an empty "0 %". Gated ``kb.admin`` (the KB
+admin surface): a plain ``kb.read`` user gets 403 ``PERMISSION_DENIED``.
+
+OQ-16: a request that names no department leaves ``eval`` (golden data) out of every
+total (``read_scope.DEFAULT_EXCLUDED``, echoed as ``excluded_departments``); the admin
+reads it with ``?department=eval``. The "Vượt cổng" tile reads ``gate_overridden`` (R-52).
 """
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from . import _kb_db as kbdb
+from . import _kb_read_scope as read_scope_http
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
@@ -54,14 +59,14 @@ def _window(since: datetime | None, until: datetime | None) -> tuple[datetime, d
 
 def _scope(conn: Any, p: Principal, department: str | None) -> frozenset[str] | None:
     """Visible departments (``None`` = all); 403 on a department outside them."""
-    from services.runtime.knowledge import department_access as access
+    return read_scope_http.scope(conn, p, department)
 
-    visible = access.visible_departments(conn, tenant_of(p), actor=p.username, roles=p.kb_claims)
-    if department and visible is not None and department not in visible:
-        raise HTTPException(403, {
-            "error": access.CODE_FORBIDDEN_DEPARTMENT, "department": department,
-            "message_vi": "Anh chị chỉ xem được chỉ số của phòng ban mình là thành viên."})
-    return visible
+
+def _excluded(department: str | None) -> frozenset[str] | None:
+    """OQ-16: no department named ⇒ ``eval`` stays out of the totals."""
+    from services.runtime.knowledge.read_scope import DEFAULT_EXCLUDED
+
+    return None if department else DEFAULT_EXCLUDED
 
 
 def _filters(since: datetime | None, until: datetime | None, model_version: str | None,
@@ -92,7 +97,10 @@ async def quality_metrics(
     filters = _filters(since, until, model_version, prompt_version, source_kind, department)
     with kbdb.kb_connection() as conn:
         visible = _scope(conn, p, department)
-        return fqm.compute(conn, tenant_of(p), departments=visible, **filters)
+        excluded = _excluded(department)
+        body = fqm.compute(conn, tenant_of(p), departments=visible,
+                           exclude_departments=excluded, **filters)
+    return {**body, "excluded_departments": sorted(excluded or ())}
 
 
 @router.get("/kb/quality/metrics/documents")
@@ -112,9 +120,12 @@ async def quality_documents(
     filters = _filters(since, until, model_version, prompt_version, source_kind, department)
     with kbdb.kb_connection() as conn:
         visible = _scope(conn, p, department)
+        excluded = _excluded(department)
         page = fqm.documents(conn, tenant_of(p), departments=visible, limit=limit,
-                             offset=offset, min_decided=min_decided, **filters)
-    return {**page, "limit": limit, "offset": offset}
+                             offset=offset, min_decided=min_decided,
+                             exclude_departments=excluded, **filters)
+    return {**page, "limit": limit, "offset": offset,
+            "excluded_departments": sorted(excluded or ())}
 
 
 @router.get("/kb/quality/breaches")
@@ -131,9 +142,11 @@ async def quality_breaches(
     with kbdb.kb_connection() as conn:
         day = today or business_today(conn)  # BR-08: the lifecycle's business date
         visible = _scope(conn, p, None)
+        excluded = _excluded(None)
         items = fqm.check_thresholds(conn, tenant_of(p), period=period, today=day,
-                                     departments=visible)
-    return {"period": period, "today": day.isoformat(), "items": items}
+                                     departments=visible, exclude_departments=excluded)
+    return {"period": period, "today": day.isoformat(), "items": items,
+            "excluded_departments": sorted(excluded or ())}
 
 
 @router.get("/kb/quality/facets")

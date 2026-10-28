@@ -27,7 +27,7 @@ from .test_kb_approval_chain_category import (
     _faq as _af_faq, _stage,
 )
 from .test_kb_approval_chain_category import _client as _category_client
-from ._kb_faq_support import rv as _rv
+from ._kb_faq_support import no_chain, rv as _rv
 from .test_kb_faq_approval import _client, _faq, _walk_chain, seeded  # noqa: F401
 
 
@@ -64,8 +64,8 @@ def test_restore_cannot_publish_a_row_waiting_in_its_category_chain():
     res = _category_client(OPERATOR).post(f"/kb/faq/{faq_id}/restore",
                                           json={"row_version": _rv(faq_id)})
 
-    assert res.status_code == 409, res.text
-    assert res.json()["detail"]["error"] == "INVALID_TRANSITION"
+    assert res.status_code == 409, res.text   # v2 R-34: no restore under any chain
+    assert res.json()["detail"]["error"] == "RESTORE_DISABLED"
     with kb_connection() as conn:
         row = faq_store.get_faq(conn, TENANT, faq_id)
     assert row is not None and row["status"] == faq_store.STATUS_CANDIDATE
@@ -78,6 +78,7 @@ def test_acknowledge_clears_the_flag_and_never_republishes(seeded):  # noqa: F81
 
     faq_id = seeded["faq_ids"][0]
     _walk_chain(faq_id)
+    no_chain()   # v2 R-34: acknowledge is kept for a tenant WITHOUT a chain
     with kb_connection() as conn:
         _kb_faq_db.retract(conn, TENANT, faq_id, actor="system", reason="nguồn đổi")
         faq_store.update_faq(conn, TENANT, faq_id, needs_review=True,

@@ -3,7 +3,7 @@
  *
  * Cùng quy ước với `lib/kbApi.ts`: route KB đăng ký THẲNG trên API app không có
  * prefix `/api` (ingress strip — rules.md §5.6), nên FE gọi `<BASE=/api>` + `/kb/...`.
- * Tách file theo bề mặt (giống `kbFaqApi` / `kbSourceApi`) để màn feedback và màn
+ * Tách file theo bề mặt (giống `kbFaqApi` / `kbLifecycleApi`) để màn feedback và màn
  * FAQ không tranh một module.
  *
  * Mọi page/component gọi qua đây (rules.md §3.7: cấm raw fetch ngoài lib).

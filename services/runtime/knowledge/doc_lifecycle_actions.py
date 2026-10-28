@@ -23,6 +23,12 @@ from typing import Any, Sequence
 from services.runtime.migrations import _kb_vocab as V
 
 from . import doc_lifecycle as lc
+from .doc_lifecycle_rules import (  # noqa: F401 — re-exported (upload doors import here)
+    MissingRequired,
+    require_doc_code,
+    require_effective_from,
+    validate_dates,
+)
 from .faq_lifecycle_store import StaleVersion
 
 logger = logging.getLogger(__name__)
@@ -220,18 +226,6 @@ def rule_ocr_approve(doc: dict[str, Any], today: date) -> None:
 # ── BR-07 · UC11 dates ───────────────────────────────────────────────────────
 
 
-def validate_dates(effective_from: date | None, effective_to: date | None, *, today: date,
-                   check_expiry: bool = True) -> None:
-    """BR-07: expiry (if any) > today and > effective date. ``ValueError`` (422)."""
-    if effective_to is None:
-        return
-    if check_expiry and effective_to <= today:
-        raise ValueError("Ngày hết hiệu lực phải sau hôm nay. Cần kết thúc ngay thì "
-                         "Trưởng bộ phận gỡ văn bản.")
-    if effective_from is not None and effective_to <= effective_from:
-        raise ValueError("Ngày hết hiệu lực phải sau ngày hiệu lực.")
-
-
 def edit_dates(conn: Any, tenant_id: str, document_id: int, *, actor: str,
                roles: Sequence[str], row_version: int, effective_from: date | None = None,
                effective_to: date | None = None, clear_effective_to: bool = False,
@@ -248,6 +242,7 @@ def edit_dates(conn: Any, tenant_id: str, document_id: int, *, actor: str,
     new_from = effective_from if effective_from is not None else doc["effective_from"]
     new_to = None if clear_effective_to else (
         effective_to if effective_to is not None else doc["effective_to"])
+    require_effective_from(new_from)   # past dates allowed, never cleared (R-28)
     if (new_from, new_to) == (doc["effective_from"], doc["effective_to"]):
         raise ValueError("Ngày hiệu lực và ngày hết hiệu lực không đổi.")
     today = lc.db_today(conn)
@@ -312,6 +307,7 @@ def reupload_check(conn: Any, tenant_id: str, document_id: int, *, actor: str,
     doc, level = prepare(conn, tenant_id, document_id, actor=actor, roles=roles,
                          row_version=row_version)
     rule_reupload(doc, level)
+    require_effective_from(doc.get("effective_from"))   # R-28: set it via UC11 first
     counts = reupload_counts(conn, tenant_id, document_id)
     n, m = counts["active_faq"], counts["manual_faq"]
     return {"document": doc, **counts,
@@ -479,5 +475,5 @@ __all__ = [
     "REUPLOAD_STATES", "acting_level", "claim", "edit_dates", "ocr_approve", "ocr_check",
     "ocr_edit_ingest", "ocr_edit_prepare", "ocr_reject", "prepare", "remove",
     "require_lead", "reupload_apply", "reupload_check", "reupload_counts",
-    "validate_dates",
+    "validate_dates", "MissingRequired", "require_doc_code", "require_effective_from",
 ]

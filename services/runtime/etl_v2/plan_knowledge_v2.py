@@ -57,6 +57,10 @@ KB_PREREQ: tuple[EntitySpec, ...] = (
         unique_keys=(("tenant_id", "slug"),),
         retire=_ARCHIVE,
         watermark_column="updated_at",
+        # kb-doc-faq-lifecycle D-17: v3 refuses a category without its owning department.
+        # B: no KB data migration (wiped + re-uploaded) ⇒ a v2 category without one is
+        # skipped with its documents / FAQs / messages and reported, never invented.
+        required={"owner_department_slug": "kb_category_owner_department_chk (R-25)"},
     ),
     EntitySpec(
         entity="kb_approval_stage",

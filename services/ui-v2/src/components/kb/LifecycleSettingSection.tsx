@@ -2,15 +2,22 @@
  * Thiết lập vòng đời (D-7, D-8): SLA duyệt OCR, số ngày nhắc trước khi hết hiệu lực, giờ
  * và múi giờ job ngày, người nhận cảnh báo chất lượng AI (TD-2160 — danh sách tên đăng nhập). Giá trị dùng chung là mặc định; lưu ở đây tạo giá trị riêng của
  * đơn vị (hoặc của một phòng ban — trừ khoá chỉ cấu hình cho cả đơn vị).
+ *
+ * v2 sub-tab "SLA & lịch job" (R-32): thêm SLA duyệt FAQ (`faq_review_sla_business_days`, theo
+ * phòng ban). Đổi giờ / múi giờ job đặt lại lịch Temporal trong CÙNG thao tác; lịch lỗi ⇒ 503
+ * `SCHEDULE_UPDATE_FAILED`, giá trị cũ giữ nguyên — màn hiện câu lỗi của server, không báo
+ * "đã lưu". Nhãn vai (`role_label_*`, R-27) KHÔNG sửa ở đây mà ở sub-tab Chuỗi duyệt.
+ *
+ * R-48: không có `kb.config` ⇒ ghi chú "chỉ đọc" + biểu mẫu vẫn hiện, mọi ô bị khoá, không gửi.
  */
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import type { KbLifecycleSetting, KbLifecycleSettingKey } from "@/lib/kbLifecycleTypes";
-import { SETTING_INFO, settingLabel } from "@/lib/kbQualityLabels";
+import { isRoleLabelKey, SETTING_INFO, settingLabel } from "@/lib/kbQualityLabels";
 import { Button, Field, Spinner, TextInput } from "@/components/ui";
 import {
-  ConfigReadOnlyNote, ConfigSection, configErrorMessage, DEPT_RE, RefusedNote, SavedNote, SelectInput,
+  ConfigLock, ConfigReadOnlyNote, ConfigSection, configErrorMessage, DEPT_RE, RefusedNote, SavedNote, SelectInput,
   useCanConfigure, useDepartmentOptions, useSavedNote,
 } from "@/components/kb/LifecycleConfigShared";
 import { LifecycleRecipientsField, recipientsError } from "@/components/kb/LifecycleRecipientsField";
@@ -60,7 +67,9 @@ export function LifecycleSettingSection() {
 
   const list = useQuery({ queryKey: QK, queryFn: () => kbLifecycleApi.listLifecycleSettings(), retry: false });
   const tenantWide = (list.data?.tenant_wide_keys ?? []).includes(key);
-  const keys = list.data?.keys?.length ? list.data.keys : (Object.keys(SETTING_INFO) as KbLifecycleSettingKey[]);
+  const keys = (list.data?.keys?.length ? list.data.keys : (Object.keys(SETTING_INFO) as KbLifecycleSettingKey[]))
+    .filter((k) => !isRoleLabelKey(k));
+  const shown = (list.data?.settings ?? []).filter((s) => !isRoleLabelKey(s.key));
   const isList = SETTING_INFO[key]?.kind === "recipients";
   // Danh sách đang áp (giá trị riêng của đơn vị trước, rồi mặc định dùng chung) là điểm bắt đầu để thêm/bỏ.
   const current = (list.data?.settings ?? [])
@@ -85,6 +94,7 @@ export function LifecycleSettingSection() {
   });
 
   const submit = () => {
+    if (!canConfigure) return;
     const msg = settingError(key, value, dept, tenantWide) || (isList ? recipientsError(listValue) : "");
     if (msg) { setError(msg); return; }
     save.mutate();
@@ -92,42 +102,43 @@ export function LifecycleSettingSection() {
 
   return (
     <ConfigSection
-      id={`${ids}-title`} title="Thiết lập vòng đời"
-      desc="Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho đơn vị hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả đơn vị."
+      id={`${ids}-title`} title="SLA & lịch job"
+      desc="Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho đơn vị hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả hệ thống (múi giờ Asia/Ho_Chi_Minh) và đổi lịch chạy ngay."
     >
-      {list.isError ? <RefusedNote err={list.error} what="thiết lập vòng đời" /> : !canConfigure ? (
-        <ConfigReadOnlyNote />
-      ) : (
-        <form className="grid gap-3 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label="Lưu thiết lập">
-          <Field label="Thiết lập" id={`${ids}-key`}>
-            <SelectInput
-              id={`${ids}-key`} value={key}
-              onChange={(e) => { setKey(e.target.value as KbLifecycleSettingKey); setError(""); setRecipients(null); }}
-            >
-              {keys.map((k) => <option key={k} value={k}>{settingLabel(k)}</option>)}
-            </SelectInput>
-          </Field>
-          <Field label={isList ? "Người nhận (tên đăng nhập)" : "Giá trị"} id={`${ids}-value`} hint={SETTING_INFO[key]?.hint}>
-            {isList ? (
-              <LifecycleRecipientsField id={`${ids}-value`} value={listValue} onChange={setRecipients} />
-            ) : (
-              <TextInput id={`${ids}-value`} value={value} onChange={(e) => setValue(e.target.value)} />
-            )}
-          </Field>
-          <Field label="Phòng ban (trống = cả đơn vị)" id={`${ids}-dept`}>
-            <TextInput
-              id={`${ids}-dept`} list={`${ids}-dept-list`} value={dept} disabled={tenantWide}
-              onChange={(e) => setDept(e.target.value)}
-            />
-            <datalist id={`${ids}-dept-list`}>{departments.map((d) => <option key={d} value={d} />)}</datalist>
-          </Field>
-          <div className="flex items-end"><Button type="submit" disabled={save.isPending}>Lưu thiết lập</Button></div>
-          {error && <p className="text-sm text-status-err sm:col-span-4" role="alert">{error}</p>}
+      {list.isError ? <RefusedNote err={list.error} what="thiết lập vòng đời" /> : (
+        <form onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label="Lưu thiết lập">
+          {!canConfigure && <ConfigReadOnlyNote />}
+          <ConfigLock locked={!canConfigure} className="mt-3 grid gap-3 sm:grid-cols-4 first:mt-0">
+            <Field label="Thiết lập" id={`${ids}-key`}>
+              <SelectInput
+                id={`${ids}-key`} value={key}
+                onChange={(e) => { setKey(e.target.value as KbLifecycleSettingKey); setError(""); setRecipients(null); }}
+              >
+                {keys.map((k) => <option key={k} value={k}>{settingLabel(k)}</option>)}
+              </SelectInput>
+            </Field>
+            <Field label={isList ? "Người nhận (tên đăng nhập)" : "Giá trị"} id={`${ids}-value`} hint={SETTING_INFO[key]?.hint}>
+              {isList ? (
+                <LifecycleRecipientsField id={`${ids}-value`} value={listValue} onChange={setRecipients} />
+              ) : (
+                <TextInput id={`${ids}-value`} value={value} onChange={(e) => setValue(e.target.value)} />
+              )}
+            </Field>
+            <Field label="Phòng ban (trống = cả đơn vị)" id={`${ids}-dept`}>
+              <TextInput
+                id={`${ids}-dept`} list={`${ids}-dept-list`} value={dept} disabled={tenantWide}
+                onChange={(e) => setDept(e.target.value)}
+              />
+              <datalist id={`${ids}-dept-list`}>{departments.map((d) => <option key={d} value={d} />)}</datalist>
+            </Field>
+            <div className="flex items-end"><Button type="submit" disabled={save.isPending}>Lưu thiết lập</Button></div>
+            {error && <p className="text-sm text-status-err sm:col-span-4" role="alert">{error}</p>}
+          </ConfigLock>
         </form>
       )}
       <SavedNote message={saved} onDone={clearSaved} />
       {list.isLoading && <Spinner />}
-      {list.data && list.data.settings.length > 0 && (
+      {shown.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[36rem] text-left text-sm">
             <caption className="sr-only">Thiết lập vòng đời hiện có</caption>
@@ -137,7 +148,7 @@ export function LifecycleSettingSection() {
               </tr>
             </thead>
             <tbody>
-              {list.data.settings.map((s) => (
+              {shown.map((s) => (
                 <tr key={s.id} className="border-t border-line">
                   <td className="px-3 py-2 text-ink">{settingLabel(s.key)}</td>
                   <td className="px-3 py-2 font-medium text-ink">{settingText(s.value)}</td>

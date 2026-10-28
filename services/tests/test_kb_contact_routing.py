@@ -102,12 +102,20 @@ def _document(conn, *, tenant: str = TENANT, category_id: int | None = None,
 
 
 def _own_category(conn, slug: str, *, tenant: str = TENANT, label: str = "Thử",
-                  contact: str | None = None, department: str | None = None) -> int:
+                  contact: str | None = None, department: str = "hr") -> int:
     """The tenant's OWN row for ``slug`` — created through the admin door, so what the
-    resolver reads is what the screen writes (one path, not two)."""
+    resolver reads is what the screen writes (one path, not two). Every category owns a
+    department (R-25 / D-17: required, the DB CHECK refuses a row without one)."""
     row = catdb.create_category(conn, tenant, slug=slug, label=label,
                                 owner_contact=contact, owner_department_slug=department)
     return int(row["id"])
+
+
+#: Group-level desk on a SHARED seed row. The seed rows carry no department (the R-25
+#: CHECK is NOT VALID, so old rows are not scanned) but any UPDATE re-checks the row, so
+#: the row is given its owner in the same write — as the kb.config holder must (R-25).
+_SHARED_CONTACT = ("UPDATE kb_category SET owner_contact = %s, owner_department_slug = "
+                   "COALESCE(owner_department_slug, 'hr') WHERE id = %s")
 
 
 def _set_general(conn, contact: str | None, *, tenant: str = TENANT) -> None:
@@ -212,8 +220,7 @@ def test_the_tenant_row_outranks_the_shared_row_for_the_same_slug(conn):
     contact forever — the override has a different id."""
     shared = _shared_category_id(conn, HR_SLUG)
     with conn.cursor() as cur:
-        cur.execute("UPDATE kb_category SET owner_contact = %s WHERE id = %s",
-                    ("hr-tap-doan@example.vn", shared))
+        cur.execute(_SHARED_CONTACT, ("hr-tap-doan@example.vn", shared))
     conn.commit()
     _own_category(conn, HR_SLUG, label="Nhân sự", contact=HR_CONTACT)
 
@@ -250,8 +257,7 @@ def test_an_archived_override_falls_back_to_the_shared_desk(conn):
     employees to it."""
     shared = _shared_category_id(conn, AF_SLUG)
     with conn.cursor() as cur:
-        cur.execute("UPDATE kb_category SET owner_contact = %s WHERE id = %s",
-                    ("af-tap-doan@example.vn", shared))
+        cur.execute(_SHARED_CONTACT, ("af-tap-doan@example.vn", shared))
     conn.commit()
     own = _own_category(conn, AF_SLUG, label="Tài chính", contact=AF_CONTACT)
     catdb.update_category(conn, TENANT, own, status="archived")
@@ -497,7 +503,7 @@ def test_a_patch_that_only_renames_keeps_the_contact(conn):
     """A contact BU filled in must survive an unrelated rename — ``None`` means "not
     updated", never "clear it"."""
     created = catdb.create_category(conn, TENANT, slug=HR_SLUG, label="Nhân sự",
-                                    owner_contact=HR_CONTACT)
+                                    owner_contact=HR_CONTACT, owner_department_slug="hr")
     renamed = catdb.update_category(conn, TENANT, int(created["id"]),
                                     label="Nhân sự & Phúc lợi")
     assert renamed is not None and renamed["owner_contact"] == HR_CONTACT

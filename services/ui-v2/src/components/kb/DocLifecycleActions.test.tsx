@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { DocumentLifecycleActions } from "@/components/kb/DocLifecycleActions";
+import { DocContentReview } from "@/components/kb/DocContentReview";
 import { kbApi } from "@/lib/kbApi";
 import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import { ApiError } from "@/lib/http";
@@ -56,10 +57,27 @@ function renderActions(doc: KbLifecycleDocumentDetail, onChanged = vi.fn()) {
   return { onChanged };
 }
 
+/** v2 R-30: bộ duyệt OCR chỉ nằm ở tab "Nội dung đã trích" (`DocContentReview`). */
+function renderOcr(doc: KbLifecycleDocumentDetail, onChanged = vi.fn()) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <DocContentReview doc={doc} onChanged={onChanged} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { onChanged };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(kbApi.documentDependents).mockResolvedValue({
     document_id: 7, faq_published: 2, faq_total: 3, facts: 0,
+  });
+  vi.mocked(kbApi.documentContent).mockResolvedValue({
+    document_id: 7, sections: [{ section_id: 1, section_path: "Điều 1", ord: 1, chunk_count: 1, text: "Nghỉ 12 ngày" }],
+    count: 1, limit: 10, offset: 0, total: 1, chunk_total: 1,
   });
 });
 
@@ -81,15 +99,22 @@ describe("DocumentLifecycleActions — chỉ hiện khi văn bản theo vòng đ
     expect(screen.queryByRole("button", { name: /^Gỡ văn bản/ })).toBeNull();
   });
 
-  it("không có allowed_actions (admin chỉ đọc / phòng ban khác) ⇒ không nút; compact ⇒ không render", () => {
+  it("không có allowed_actions (admin chỉ đọc / phòng ban khác) ⇒ không nút", () => {
+    renderActions(lifecycleDoc({ allowed_actions: [] }));
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("v2: không có “Ngừng hiệu lực”; + Thêm FAQ khi server trao add_faq", () => {
+    const onAddFaq = vi.fn();
     const client = new QueryClient();
-    const { container } = render(
+    render(
       <QueryClientProvider client={client}><MemoryRouter>
-        <DocumentLifecycleActions doc={lifecycleDoc({ allowed_actions: [] })} compact />
+        <DocumentLifecycleActions doc={lifecycleDoc()} onAddFaq={onAddFaq} />
       </MemoryRouter></QueryClientProvider>,
     );
-    expect(container.querySelector("[data-testid^='doc-lifecycle-actions-']")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/Ngừng hiệu lực/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Thêm FAQ vào văn bản/ }));
+    expect(onAddFaq).toHaveBeenCalled();
   });
 
   it("Hiệu lực ⇒ Sửa ngày · Tải lại tệp · Gỡ văn bản", () => {
@@ -136,17 +161,54 @@ describe("UC5 — gỡ văn bản theo vòng đời", () => {
   });
 });
 
-describe("UC3/UC4 — duyệt OCR theo vòng đời", () => {
+describe("R-30 — thanh thao tác KHÔNG có nút duyệt / từ chối OCR", () => {
+  const OCR = lifecycleDoc({
+    lifecycle_status: "ocr_review", serving: false, allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"],
+  });
+
+  it("chỉ có “Đọc nội dung để duyệt OCR”, bấm ⇒ mở tab Nội dung đã trích", () => {
+    const onReadOcr = vi.fn();
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}><MemoryRouter>
+        <DocumentLifecycleActions doc={OCR} onReadOcr={onReadOcr} />
+      </MemoryRouter></QueryClientProvider>,
+    );
+    expect(screen.queryByRole("button", { name: /^Duyệt văn bản OCR/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Từ chối duyệt OCR/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Đọc nội dung để duyệt OCR/ }));
+    expect(onReadOcr).toHaveBeenCalled();
+  });
+
+  it("đang ở tab nội dung (không truyền onReadOcr) ⇒ không có nút đọc", () => {
+    renderActions(OCR);
+    expect(screen.queryByRole("button", { name: /Đọc nội dung để duyệt OCR/ })).toBeNull();
+  });
+});
+
+describe("UC3/UC4 — duyệt OCR ở tab Nội dung đã trích", () => {
+  it("bộ duyệt đặt cạnh chữ đã trích", async () => {
+    renderOcr(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["ocr_approve"] }));
+    expect(screen.getByTestId("doc-ocr-review")).toBeTruthy();
+    expect(await screen.findByText("Nghỉ 12 ngày")).toBeTruthy();
+  });
+
+  it("không có quyền OCR ⇒ chỉ xem chữ, không có bộ duyệt", async () => {
+    renderOcr(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: [] }));
+    expect(await screen.findByText("Nghỉ 12 ngày")).toBeTruthy();
+    expect(screen.queryByTestId("doc-ocr-review")).toBeNull();
+  });
+
   it("Duyệt gửi row_version", async () => {
     vi.mocked(kbApi.reviewOcrDocument).mockResolvedValue({} as never);
-    renderActions(lifecycleDoc({ lifecycle_status: "ocr_review", serving: false, allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
+    renderOcr(lifecycleDoc({ lifecycle_status: "ocr_review", serving: false, allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
     expect(screen.queryByRole("button", { name: /^Tải lại tệp/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Duyệt văn bản OCR/ }));
     await waitFor(() => expect(kbApi.reviewOcrDocument).toHaveBeenCalledWith(7, "ready", { row_version: 4 }));
   });
 
   it("ngày hết hiệu lực ≤ hôm nay ⇒ server không trao ocr_approve ⇒ không nút Duyệt, có lý do (BR-07)", () => {
-    renderActions(lifecycleDoc({
+    renderOcr(lifecycleDoc({
       lifecycle_status: "ocr_review", effective_to: "2020-01-01",
       allowed_actions: ["dates", "ocr_reject", "ocr_edit"],
     }));
@@ -156,7 +218,7 @@ describe("UC3/UC4 — duyệt OCR theo vòng đời", () => {
 
   it("Từ chối OCR hỏi lại (trạng thái cuối) rồi gửi archived + row_version + ghi chú", async () => {
     vi.mocked(kbApi.reviewOcrDocument).mockResolvedValue({} as never);
-    renderActions(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
+    renderOcr(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
     fireEvent.click(screen.getByRole("button", { name: /^Từ chối duyệt OCR/ }));
     expect(kbApi.reviewOcrDocument).not.toHaveBeenCalled();
     fireEvent.change(await screen.findByLabelText(/Ghi chú/), { target: { value: "Ảnh mờ" } });
@@ -171,11 +233,12 @@ describe("UC3/UC4 — duyệt OCR theo vòng đời", () => {
       document_id: 7, row_version: 6, text: "Điều 1\n\nĐiều 2", chars: 14, redaction_placeholders: 0,
     });
     vi.mocked(kbLifecycleApi.editOcrText).mockResolvedValue({ document: lifecycleDoc(), status: "processing" });
-    renderActions(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
+    renderOcr(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
     fireEvent.click(screen.getByRole("button", { name: /^Sửa chữ OCR/ }));
     const box = await screen.findByLabelText("Nội dung (Markdown)");
     await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("Điều 1\n\nĐiều 2"));
-    expect(kbApi.documentContent).not.toHaveBeenCalled();
+    // Chữ ban đầu là chữ OCR GỐC (readOcrText), không phải chữ đã trích của tab.
+    expect(kbLifecycleApi.readOcrText).toHaveBeenCalledWith(7);
     expect(screen.queryByTestId("ocr-redaction-warning")).toBeNull();
     fireEvent.change(box, { target: { value: "Điều 1 đã sửa" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu chữ OCR" }));
@@ -191,7 +254,7 @@ describe("UC3/UC4 — duyệt OCR theo vòng đời", () => {
     vi.mocked(kbLifecycleApi.editOcrText).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
       detail: { error: "OCR_TEXT_REDACTED", message_vi: "Chữ còn ô che." },
     })));
-    renderActions(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
+    renderOcr(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["dates", "ocr_approve", "ocr_reject", "ocr_edit"] }));
     fireEvent.click(screen.getByRole("button", { name: /^Sửa chữ OCR/ }));
     expect((await screen.findByTestId("ocr-redaction-warning")).textContent).toMatch(/1 ô che/);
     fireEvent.click(screen.getByRole("button", { name: "Lưu chữ OCR" }));
@@ -200,7 +263,7 @@ describe("UC3/UC4 — duyệt OCR theo vòng đời", () => {
   });
 
   it("không có ocr_edit ⇒ không có nút Sửa chữ OCR (không đọc chữ gốc)", () => {
-    renderActions(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["ocr_approve"] }));
+    renderOcr(lifecycleDoc({ lifecycle_status: "ocr_review", allowed_actions: ["ocr_approve"] }));
     expect(screen.queryByRole("button", { name: /^Sửa chữ OCR/ })).toBeNull();
     expect(kbLifecycleApi.readOcrText).not.toHaveBeenCalled();
   });

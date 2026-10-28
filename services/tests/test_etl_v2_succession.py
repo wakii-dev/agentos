@@ -106,8 +106,9 @@ def test_succession_is_generic_and_survives_retire_missing(env):
     category = _dst_id(env, "kb_category", 11)
     with _src(env) as conn:  # the category is re-created under a new id, same slug
         conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label, ord, status, "
-                     "created_at, updated_at) SELECT 12, tenant_id, slug, label, ord, "
-                     "status, created_at, now() FROM kb_category WHERE id = 11")
+                     "owner_department_slug, created_at, updated_at) SELECT 12, tenant_id, "
+                     "slug, label, ord, status, owner_department_slug, created_at, now() "
+                     "FROM kb_category WHERE id = 11")
         conn.execute("DELETE FROM kb_category WHERE id = 11")
         _repoint(conn, "category_id", 11, 12)
         conn.commit()
@@ -128,8 +129,8 @@ def _dup_category(env) -> None:
     """v2 gains a second LIVE category whose key folds onto the migrated one (frt→ho)."""
     with _src(env) as conn:
         conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label, ord, status, "
-                     "created_at, updated_at) VALUES (13, 'frt', 'leave-policy', 'dup', 30, "
-                     "'active', now(), now())")
+                     "owner_department_slug, created_at, updated_at) VALUES (13, 'frt', "
+                     "'leave-policy', 'dup', 30, 'active', 'hr', now(), now())")
         conn.commit()
 
 

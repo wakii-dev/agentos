@@ -109,18 +109,18 @@ def test_confirming_a_replacement_needs_lead_of_the_old_documents_department(peo
     assert doc(old)["lifecycle_status"] == "effective" and doc(old)["serving"] is True
 
 
-# ── D-15 where no department owns the row ────────────────────────────────────
+# ── D-15 / v2 R-25: a row no department owns is nobody's ─────────────────────
 
 
-def test_admin_without_a_level_is_read_only_even_without_an_owner_department(people):
+def test_without_an_owner_department_nobody_acts_admin_included(people):
+    """v2 R-25 replaced "no owner ⇒ governed by the role": an unowned row is refused
+    for everyone (``DEPARTMENT_REQUIRED``) until ``kb.config`` gives it a department."""
     with kb_connection() as conn:
-        with pytest.raises(access.DepartmentDenied) as err:
-            access.scope_roles(conn, TENANT, actor=ADMIN,
-                               roles=claims(ADMIN, "platform.admin"), department=None)
-        assert err.value.code == access.CODE_ADMIN_READ_ONLY
-        held = access.scope_roles(conn, TENANT, actor=LEAD,
-                                  roles=claims(LEAD, "kb.lead"), department=None)
-    assert "kb.lead" in held
+        for actor, role in ((ADMIN, "platform.admin"), (LEAD, "kb.lead")):
+            with pytest.raises(access.DepartmentDenied) as err:
+                access.scope_roles(conn, TENANT, actor=actor,
+                                   roles=claims(actor, role), department=None)
+            assert err.value.code == access.CODE_DEPARTMENT_REQUIRED, actor
 
 
 # ── UC12 / BR-15: a fresh upload that failed processing ──────────────────────
@@ -141,6 +141,9 @@ def test_a_failed_first_ingest_is_managed_and_its_uploader_may_remove_it(people,
     notices = sql("SELECT 1 FROM kb_job_run WHERE job = 'kb_notify.processing_error' "
                   "AND (detail->>'document_id')::bigint = %s", (int(row["id"]),))
     assert len(notices) == 1
+    # v2 R-25: the category (⇒ department) the upload form chose is applied to the row
+    # (``PATCH /kb/documents``) — without one nobody may act (DEPARTMENT_REQUIRED).
+    sql("UPDATE kb_document SET category_id = %s WHERE id = %s", (category_id(), row["id"]))
     out = run(actions.remove, TENANT, int(row["id"]), actor=AUTHOR, roles=["kb.author"],
               row_version=int(row["row_version"]), reason="tệp hỏng")
     assert out["to"] == "removed"

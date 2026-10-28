@@ -26,6 +26,8 @@ cascade — that is the one thing :mod:`kb_answer` owns.
                             what Tím already said this thread (persona frame, G1)
 :func:`compose`             Stage T2 — close the pool over its sections (R-2),
                             stream, verify deterministically
+:func:`kill_switch_gate`    R-40 — the tenant's kill switch, BEFORE every other
+                            stage (no model, no cache, no backlog row)
 ==========================  ===================================================
 """
 from __future__ import annotations
@@ -410,8 +412,56 @@ def _output_block_frame(turn: KbTurn) -> dict[str, Any]:
     return frame
 
 
+# ── R-40 kill switch ─────────────────────────────────────────────────────────
+
+#: ``done.tier`` / ``kb_message.tier`` of a turn the kill switch stopped (R-40).
+TIER_PAUSED = "paused"
+
+
+def kill_switch_gate(
+    turn: KbTurn, cascade: Iterator[dict[str, Any]], *, surface: str,
+) -> Iterator[dict[str, Any]]:
+    """The ONE enforcement point of the kill switch (R-40, D-18): read the tenant's
+    switch (every turn, from the DB, fail-closed) and either run ``cascade`` untouched
+    or end the turn with the editable notice + contact.
+
+    A paused turn calls no model and touches no cache; it is not a refusal (no
+    ``kb_unanswered`` row) and not an answer: the ``done`` verdict is ``paused``
+    (``kb_message.outcome`` via ``kb_turn_outcome.recording``), the assistant row keeps
+    the notice for the transcript with ``verdict`` NULL (outside every verdict
+    statistic) and ``message_id`` is withheld so no 👍/👎 can be posted on it.
+    """
+    from services.runtime.knowledge import kb_chat_switch as switch
+    from services.runtime.migrations._kb_vocab import TURN_PAUSED
+
+    state = switch.answering_state(turn.conn, turn.tenant_id)
+    if state.answering:
+        yield from cascade
+        return
+    cascade.close()  # never started: closing it runs nothing
+    switch.record_paused(surface)
+    logger.info("kb turn %s: paused by the kill switch (tenant %s, seeded=%s)",
+                turn.turn_id, turn.tenant_id, state.seeded)
+    try:
+        store.insert_message(
+            turn.conn, turn.tenant_id, turn.conversation_id, role="assistant",
+            content=state.message, verdict=None, tier=TIER_PAUSED, intent=None)
+    except Exception as exc:  # noqa: BLE001 — the notice is delivered either way
+        logger.error("kb turn %s: paused-turn transcript row lost: %s", turn.turn_id, exc)
+        try:
+            turn.conn.rollback()
+        except Exception:  # noqa: BLE001 — cleanup only
+            logger.debug("kb turn %s: rollback failed", turn.turn_id, exc_info=True)
+    yield {"event": "done", "data": {
+        "reply": state.message, "verdict": TURN_PAUSED, "tier": TIER_PAUSED,
+        "intent": None, "scope": None, "scope_options": [], "citations": [],
+        "contact": state.contact, "turn_id": turn.turn_id,
+        "conversation_id": turn.conversation_id, "message_id": None, "next_step": None,
+        "standalone_question": None, "clarify_options": []}}
+
+
 __all__ = [
-    "REASON_COMPOSER_NO_ANSWER", "REASON_REWRITE_SENTINEL", "annotate_sections",
-    "compose", "history_rows", "model_history", "prior_assistant_replies",
-    "retrieve", "rewrite_phase", "scope_phase", "t1_faq",
+    "REASON_COMPOSER_NO_ANSWER", "REASON_REWRITE_SENTINEL", "TIER_PAUSED",
+    "annotate_sections", "compose", "history_rows", "kill_switch_gate", "model_history",
+    "prior_assistant_replies", "retrieve", "rewrite_phase", "scope_phase", "t1_faq",
 ]

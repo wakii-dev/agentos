@@ -245,8 +245,9 @@ def classify_after_ingest(conn: Any, document_id: int, *, prior: str | None) -> 
     a person's upload (``kb_ingest_job.created_by``); connector / pack / test ingests
     with neither stay on the pre-lifecycle rule. ``ocr_review`` (status) ⇒ Chờ duyệt
     OCR; otherwise by date. A fresh document also gets its uploader, its display code
-    (``VB-YYYY-NNNNN``, R-21) and — when it names a document to replace — an
-    unconfirmed replacement. Returns the lifecycle written (``None`` = unmanaged).
+    (``VB-YYYY-NNNNN``, R-21), the category chosen at upload (``kb_ingest_job.category_id``
+    — the department every later action is checked against, D-17) and — when it names a
+    document to replace — an unconfirmed replacement. Returns the lifecycle written (``None`` = unmanaged).
     Called by ``doc_ingest.mark_ready`` right after the terminal status; caller commits.
     """
     from .doc_lifecycle_journal import journal_event
@@ -255,9 +256,11 @@ def classify_after_ingest(conn: Any, document_id: int, *, prior: str | None) -> 
         cur.execute(
             "SELECT d.id, d.status, d.effective_from, d.supersedes_id, d.display_code, "
             "       d.uploader_username, d.collection_id, c.tenant_id, "
-            "       j.created_by AS job_actor, j.created_by_levels AS job_levels "
+            "       j.created_by AS job_actor, j.created_by_levels AS job_levels, "
+            "       j.category_id AS job_category "
             "FROM kb_document d JOIN kb_collection c ON c.id = d.collection_id "
-            "LEFT JOIN LATERAL (SELECT j.created_by, j.created_by_levels FROM kb_ingest_job j "
+            "LEFT JOIN LATERAL (SELECT j.created_by, j.created_by_levels, j.category_id "
+            "  FROM kb_ingest_job j "
             "  WHERE j.tenant_id = c.tenant_id AND j.object_key = d.object_key "
             "    AND j.created_by <> '' ORDER BY j.created_at DESC LIMIT 1) j ON TRUE "
             "WHERE d.id = %s", (int(document_id),))
@@ -283,10 +286,11 @@ def classify_after_ingest(conn: Any, document_id: int, *, prior: str | None) -> 
             "  uploader_levels = CASE WHEN uploader_username IS NULL THEN %s::jsonb "
             "                         ELSE uploader_levels END, "
             "  replace_confirmed = CASE WHEN %s AND supersedes_id IS NOT NULL THEN FALSE "
-            "                           ELSE replace_confirmed END, updated_at = NOW() "
+            "                           ELSE replace_confirmed END, "
+            "  category_id = COALESCE(category_id, %s), updated_at = NOW() "
             "WHERE id = %s",
             (state, code, row["job_actor"], _json(row["job_levels"]), fresh,
-             int(document_id)))
+             row["job_category"], int(document_id)))
     if fresh:
         journal_event(conn, tenant_id, verb="created", document_id=int(document_id),
                       actor=str(row["job_actor"]),

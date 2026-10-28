@@ -27,23 +27,30 @@ function docLine(d: KbLifecycleDocument): string {
 }
 
 export function DocReplacementPicker({
-  value, onChange,
-}: { value: string; onChange: (id: string) => void }) {
+  value, label, onChange,
+}: {
+  value: string;
+  /** Nhãn của `value` khi nó được chọn từ NGOÀI ô (vd "Chọn … làm văn bản thay thế" ở cảnh báo trùng). */
+  label?: string;
+  onChange: (id: string, label?: string) => void;
+}) {
   const inputId = useId();
   const listId = `${inputId}-list`;
   const [term, setTerm] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [picked, setPicked] = useState<KbLifecycleDocument | null>(null);
+  const [picked, setPicked] = useState<{ id: number; line: string } | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(term.trim()), DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [term]);
 
-  // Form dọn giá trị sau khi gửi ⇒ bỏ chọn theo.
+  // Form dọn giá trị sau khi gửi ⇒ bỏ chọn theo; giá trị đặt từ ngoài ⇒ hiện nhãn đi kèm.
   useEffect(() => {
     if (!value) setPicked(null);
-  }, [value]);
+    else setPicked((cur) => (cur && String(cur.id) === value ? cur
+      : { id: Number(value), line: label || `Văn bản #${value}` }));
+  }, [value, label]);
 
   const results = useQuery({
     queryKey: ["kb", "documents", "search", debounced],
@@ -54,9 +61,10 @@ export function DocReplacementPicker({
   const open = !picked && debounced.length >= 2;
 
   const pick = (d: KbLifecycleDocument) => {
-    setPicked(d);
+    const line = docLine(d);
+    setPicked({ id: d.id, line });
     setTerm("");
-    onChange(String(d.id));
+    onChange(String(d.id), line);
   };
 
   return (
@@ -65,12 +73,12 @@ export function DocReplacementPicker({
       {picked ? (
         <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2">
           <span className="min-w-0 flex-1 truncate text-sm text-ink">
-            {docLine(picked)} <span className="text-muted">· #{picked.id}</span>
+            {picked.line} <span className="text-muted">· #{picked.id}</span>
           </span>
           <button
             type="button"
             onClick={() => { setPicked(null); onChange(""); }}
-            aria-label={`Bỏ chọn văn bản ${docLine(picked)}`}
+            aria-label={`Bỏ chọn văn bản ${picked.line}`}
             className="rounded-lg p-1 text-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <X className="h-4 w-4" aria-hidden="true" />

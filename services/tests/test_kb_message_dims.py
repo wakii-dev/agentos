@@ -111,8 +111,9 @@ def _no_answer_cache(monkeypatch):
 def _category(conn, *, slug="leave-policy", label="Chế độ nghỉ phép") -> int:
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO kb_category (tenant_id, slug, label) VALUES (%s, %s, %s) "
-            "RETURNING id", (TENANT, slug, label))
+            "INSERT INTO kb_category (tenant_id, slug, label, owner_department_slug) "
+            "VALUES (%s, %s, %s, 'hr') RETURNING id",  # R-25: department required
+            (TENANT, slug, label))
         category_id = int(cur.fetchone()["id"])
     conn.commit()
     return category_id

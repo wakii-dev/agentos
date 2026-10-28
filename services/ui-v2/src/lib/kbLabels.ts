@@ -2,7 +2,9 @@
  * Nhãn tiếng Việt + semantic token class cho kho văn bản (zero-jargon).
  * Cùng pattern với `lib/labels.ts` (text + cls, không raw palette — rules.md §3.7).
  */
-import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, type KbDocumentProcessing, type KbVerdict } from "@/lib/kbTypes";
+import {
+  TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, TIER_PAUSED, type KbDocumentProcessing, type KbVerdict,
+} from "@/lib/kbTypes";
 import type { KbEffectiveFilter } from "@/lib/kbDocTypes";
 
 export interface KbLabel {
@@ -105,6 +107,8 @@ const VERDICT: Record<string, KbLabel> = {
   // bên dưới vì `tier` có thể là null (`DONE_DEFAULTS`), và nếu không có dòng này
   // thì nhánh dự phòng in nguyên chuỗi máy đọc `infra_error` cho người dùng.
   infra_error: { text: "Hệ thống đang bận", cls: "bg-status-warn-bg text-status-warn" },
+  // v2 R-40: công tắc tạm dừng chatbot đang tắt — không phải "thiếu căn cứ".
+  paused: { text: "Chatbot tạm dừng", cls: "bg-status-warn-bg text-status-warn" },
 };
 
 /**
@@ -143,11 +147,26 @@ const TIER_VERDICT: Record<string, KbLabel> = {
     text: "Hệ thống đang bận",
     cls: "bg-status-warn-bg text-status-warn",
   },
+  // v2 R-40: hàng transcript lưu `verdict NULL` + `tier = "paused"` — nhãn đặt cả trên TIER.
+  [TIER_PAUSED]: {
+    text: "Chatbot tạm dừng",
+    cls: "bg-status-warn-bg text-status-warn",
+  },
 };
+
+/**
+ * Một lượt bị công tắc tạm dừng chặn (v2 R-40/R-41): frame `done` mang `verdict="paused"`;
+ * hàng transcript mở lại mang `verdict NULL` + `tier="paused"`.
+ */
+export function isPausedTurn(verdict: KbVerdict | null | undefined, tier: string | null | undefined): boolean {
+  return verdict === "paused" || tier === TIER_PAUSED;
+}
 
 export function verdictLabel(
   verdict: KbVerdict | null | undefined, tier?: string | null,
 ): KbLabel | null {
+  // Lượt tạm dừng có nhãn cả khi `verdict` NULL (hàng transcript mở lại).
+  if (isPausedTurn(verdict, tier)) return TIER_VERDICT[TIER_PAUSED];
   if (!verdict || verdict === "answered") return null;
   // `tier` là tham số THÊM: chỗ gọi cũ (một đối số) giữ nguyên hành vi.
   if (tier && TIER_VERDICT[tier]) return TIER_VERDICT[tier];
@@ -448,6 +467,12 @@ export const WARNING_KIND_LABELS: Record<string, { text: string; hint: string; s
     text: "Sắp hết hiệu lực",
     hint: "Văn bản sẽ hết hiệu lực trong vài ngày tới — cân nhắc tải bản thay thế.",
     since: "Hết hiệu lực ngày",
+  },
+  // v2 R-32.
+  faq_over_sla: {
+    text: "FAQ quá hạn duyệt",
+    hint: "Có FAQ chờ trong chuỗi duyệt lâu hơn số ngày làm việc cho phép của phòng ban.",
+    since: "Chờ từ",
   },
 };
 

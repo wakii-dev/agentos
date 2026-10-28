@@ -2,13 +2,15 @@
  * Phần theo-hàng của tab "Danh mục" (tách khỏi `CategoriesTab.tsx` cho gọn file,
  * **không đổi hành vi**): form sửa đầu mối của một danh mục riêng (R-30) và cụm
  * thao tác lưu trữ / dùng lại. Xem docstring đầu `CategoriesTab.tsx` cho bối cảnh
- * R-12 / R-30 / TD-0560.
+ * R-12 / R-30 / TD-0560. v2 R-25 / R-26 / R-48: chỉ Quản trị (`kb.config`) sửa được — vai khác
+ * thấy form với ô bị khoá (`locked`, không có đường gửi); mã phòng ban BẮT BUỘC — không xoá trống được (server: 422 `DEPARTMENT_REQUIRED`).
  */
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { kbApi, type KbCategoryOwnerFields, type KbCategoryWithOwner } from "@/lib/kbApi";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
 import { Button, Field, TextInput } from "@/components/ui";
+import { ConfigLock } from "@/components/kb/LifecycleConfigShared";
 
 /** Chữ hoa/tiếng Việt/khoảng trắng đều bị backend từ chối ⇒ chặn sớm cho dễ hiểu. */
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -18,11 +20,7 @@ export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * trường đã đổi — `""` gửi đi để XOÁ đầu mối, bỏ qua trường không đổi để backend
  * giữ nguyên (ngữ nghĩa `KbCategoryOwnerFields`). Không tự ghi gì khác.
  */
-export function CategoryOwnerForm({ row, canSetDepartment = true }: {
-  row: KbCategoryWithOwner;
-  /** `kb.config` — phòng ban sở hữu quyết chuỗi duyệt (review pass 1); không có ⇒ chỉ xem. */
-  canSetDepartment?: boolean;
-}) {
+export function CategoryOwnerForm({ row, locked = false }: { row: KbCategoryWithOwner; locked?: boolean }) {
   const qc = useQueryClient();
   const [contact, setContact] = useState(row.owner_contact ?? "");
   const [dept, setDept] = useState(row.owner_department_slug ?? "");
@@ -43,9 +41,14 @@ export function CategoryOwnerForm({ row, canSetDepartment = true }: {
     contact.trim() !== (row.owner_contact ?? "") || dept.trim() !== (row.owner_department_slug ?? "");
 
   const save = () => {
+    if (locked) return;
     setError("");
     const slug = dept.trim().toLowerCase();
-    if (slug && !SLUG_RE.test(slug)) {
+    if (!slug) {
+      setError("Mã phòng ban là bắt buộc — không để trống (ví dụ: human-resources).");
+      return;
+    }
+    if (!SLUG_RE.test(slug)) {
       setError("Mã phòng ban phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: tax-ops).");
       return;
     }
@@ -57,7 +60,7 @@ export function CategoryOwnerForm({ row, canSetDepartment = true }: {
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <ConfigLock locked={locked} className="flex flex-col gap-2">
       <Field
         id={`kb-cat-owner-${row.id}`}
         label="Đầu mối liên hệ"
@@ -74,13 +77,11 @@ export function CategoryOwnerForm({ row, canSetDepartment = true }: {
       <Field
         id={`kb-cat-dept-${row.id}`}
         label="Mã phòng ban"
-        hint={canSetDepartment
-          ? "Tiếng Anh, chữ thường (ví dụ: human-resources). Để trống nếu không dùng."
-          : "Chỉ quản trị nền tảng (kb.config) đổi phòng ban sở hữu."}
+        hint="Bắt buộc. Tiếng Anh, chữ thường, khớp mã phòng ban trên SSO (ví dụ: human-resources)."
       >
         <TextInput
           id={`kb-cat-dept-${row.id}`}
-          disabled={!canSetDepartment}
+          aria-required="true"
           value={dept}
           maxLength={80}
           onChange={(e) => setDept(e.target.value)}
@@ -96,11 +97,11 @@ export function CategoryOwnerForm({ row, canSetDepartment = true }: {
       >
         {patch.isPending ? "Đang lưu…" : "Lưu đầu mối"}
       </Button>
-    </div>
+    </ConfigLock>
   );
 }
 
-export function CategoryRowActions({ row }: { row: KbCategoryWithOwner }) {
+export function CategoryRowActions({ row, locked = false }: { row: KbCategoryWithOwner; locked?: boolean }) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
 
@@ -115,7 +116,7 @@ export function CategoryRowActions({ row }: { row: KbCategoryWithOwner }) {
     return (
       <div className="text-xs text-muted">
         <p>Dùng chung — chỉ đọc.</p>
-        <p>Thêm danh mục cùng slug “{row.slug}” ở biểu mẫu trên để có bản riêng của đơn vị.</p>
+        <p>Thêm danh mục cùng mã “{row.slug}” ở biểu mẫu trên để có bản riêng của đơn vị.</p>
       </div>
     );
   }
@@ -125,8 +126,8 @@ export function CategoryRowActions({ row }: { row: KbCategoryWithOwner }) {
       <Button
         variant="ghost"
         className="self-start px-2 py-1 text-xs"
-        disabled={patch.isPending}
-        onClick={() => patch.mutate({ status: row.status === "active" ? "archived" : "active" })}
+        disabled={locked || patch.isPending}
+        onClick={() => { if (!locked) patch.mutate({ status: row.status === "active" ? "archived" : "active" }); }}
         aria-label={`${row.status === "active" ? "Lưu trữ" : "Dùng lại"} danh mục ${row.label}`}
       >
         {row.status === "active" ? "Lưu trữ" : "Dùng lại"}

@@ -11,8 +11,9 @@ untouched), registered WITHOUT the ``/api`` prefix (rules §5.6).
 ``GET  /kb/admin/quality-thresholds``              kb.admin   §11.3 thresholds
 ``POST /kb/admin/quality-thresholds``              kb.config  own / override (by key)
 ``PATCH /kb/admin/quality-thresholds/{id}``        kb.config  ratio · min count · status
-``GET  /kb/admin/lifecycle-settings``              kb.admin   SLA · notice · job · AI recipients
-``PUT  /kb/admin/lifecycle-settings/{key}``        kb.config  own value (validated by key)
+``GET  /kb/admin/lifecycle-settings``              kb.admin   SLA · notice · job · labels · AI
+``PUT  /kb/admin/lifecycle-settings/{key}``        kb.config  own value (validated by key);
+                                                              job hour ⇒ schedule (R-32)
 =================================================  =========  ===========================
 
 Reads stay on ``kb.admin``; WRITES need ``kb.config`` (platform.admin only — D-15: a
@@ -24,8 +25,9 @@ Cấp 2 of which department comes from the identity provider (ADR-0097 — the f
 person what the token grants). A shared default row is read-only here (409 ``ROW_IS_SHARED``
 with the remedy: write the same key to create this unit's override). Every write is
 committed, then audited in ``audit_events`` (``kb.<catalogue>.write``) like every KB
-admin write. Envelope: ``{error, message_vi}``; 422 ``VALIDATION_ERROR``, 404 ``*_NOT_FOUND``,
-409 ``ROW_IS_SHARED``.
+admin write (a setting's audit carries ``previous_value``: old / new, R-27). Envelope:
+``{error, message_vi}``; 422 ``VALIDATION_ERROR``, 404 ``*_NOT_FOUND``, 409
+``ROW_IS_SHARED``, 503 ``SCHEDULE_UPDATE_FAILED`` (the job hour was NOT changed).
 """
 from __future__ import annotations
 
@@ -100,12 +102,19 @@ def _shared(row: dict[str, Any]) -> HTTPException:
                 if row.get(k) is not None}})
 
 
+def _audit(p: Principal, event: str, row: dict) -> dict:
+    from . import _kb_docs_db as kbdocs
+
+    kbdocs.audit_admin_write(tenant_of(p), p.username, event,
+                             {k: (str(v) if k in ("created_at", "updated_at") else v)
+                              for k, v in row.items()})
+    return row
+
+
 def _write(p: Principal, event: str, call: Callable[[Any, str], dict | None],
            *, missing: tuple[str, Any] | None = None) -> dict:
     """Run one config write in a transaction, then audit it (after the commit, the
     approval-chain write's order). ``None`` from ``call`` ⇒ 404."""
-    from . import _kb_docs_db as kbdocs
-
     tenant_id = tenant_of(p)
     try:
         with kbdb.kb_connection() as conn:
@@ -116,10 +125,7 @@ def _write(p: Principal, event: str, call: Callable[[Any, str], dict | None],
         raise unwrap_validation(exc)
     if row is None:
         raise _not_found(*(missing or ("row", "?")))
-    kbdocs.audit_admin_write(tenant_id, p.username, event,
-                             {k: (str(v) if k in ("created_at", "updated_at") else v)
-                              for k, v in row.items()})
-    return row
+    return _audit(p, event, row)
 
 
 def _read(p: Principal, call: Callable[[Any, str], Any]) -> Any:
@@ -213,11 +219,46 @@ async def list_settings(p: Principal = Depends(require_permission(ADMIN))) -> di
 async def put_setting(key: str, body: SettingBody,
                       p: Principal = Depends(require_permission(CONFIG))) -> dict:
     """This unit's value of one setting (validated by key: integers in range, a 5-field
-    cron, an IANA time zone, a list of ≤ 50 usernames for ``ai_quality_recipients``);
-    ``department_slug`` = that department only."""
-    return _write(p, "kb.lifecycle_setting.write", lambda conn, t: cfg.put_setting(
-        conn, t, key=key, value=body.value, actor=p.username,
-        department_slug_value=body.department_slug))
+    cron, an IANA time zone, ≤ 50 usernames, a role label); ``department_slug`` = that
+    department only. The job hour (``daily_job_cron`` / ``daily_job_timezone``) is the
+    deployment's one value and re-arms the Temporal Schedule in the SAME operation."""
+    if key not in cfg.SCHEDULE_SETTINGS:
+        return _write(p, "kb.lifecycle_setting.write", lambda conn, t: cfg.put_setting(
+            conn, t, key=key, value=body.value, actor=p.username,
+            department_slug_value=body.department_slug))
+    return _audit(p, "kb.lifecycle_setting.write", await _put_schedule(p, key, body))
+
+
+async def _put_schedule(p: Principal, key: str, body: SettingBody) -> dict:
+    """Write the job hour, re-arm the schedule, THEN commit: a schedule error rolls the
+    write back (old value kept) and answers 503 ``SCHEDULE_UPDATE_FAILED`` (R-32)."""
+    import logging
+
+    from services.runtime.activities.kb_lifecycle import (
+        apply_lifecycle_schedule, schedule_from,
+    )
+
+    from .app import _get_temporal_client
+
+    try:
+        with kbdb.kb_connection() as conn:
+            row = cfg.put_setting(conn, tenant_of(p), key=key, value=body.value,
+                                  actor=p.username, department_slug_value=body.department_slug)
+            cron, zone = schedule_from(conn)
+            client = await _get_temporal_client()
+            try:
+                if client is None:
+                    raise RuntimeError("Temporal client unavailable")
+                await apply_lifecycle_schedule(client, cron, zone)
+            except Exception as exc:  # noqa: BLE001 — any Temporal failure rolls back
+                logging.getLogger(__name__).error("kb-lifecycle-daily update failed: %s", exc)
+                raise HTTPException(503, {
+                    "error": "SCHEDULE_UPDATE_FAILED",
+                    "message_vi": "Không cập nhật được lịch chạy job trên Temporal — giờ "
+                                  "chạy giữ nguyên giá trị cũ. Vui lòng thử lại sau."})
+    except ValueError as exc:
+        raise unwrap_validation(exc)
+    return row
 
 
 __all__ = ["router"]

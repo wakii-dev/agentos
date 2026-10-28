@@ -37,6 +37,24 @@ def admin() -> TestClient:
     return _client("platform.admin")
 
 
+class _Schedules:
+    """Temporal double: the job hour re-arms ``kb-lifecycle-daily`` in the same write
+    (spec v2 R-32); the failure path is pinned in ``test_kb_lifecycle_v2_rules``."""
+
+    async def create_schedule(self, schedule_id, schedule):
+        return None
+
+
+@pytest.fixture(autouse=True)
+def _temporal(monkeypatch):
+    from services.api import app as app_module
+
+    async def client():
+        return _Schedules()
+
+    monkeypatch.setattr(app_module, "_get_temporal_client", client)
+
+
 def _audits(event: str) -> list[dict]:
     with kb_connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT actor, tenant_id, payload_json FROM audit_events "
@@ -253,7 +271,8 @@ def test_a_setting_override_is_what_the_daily_job_reads(admin):
         assert kb_warnings.lifecycle_setting(conn, TENANT, "expiry_notice_days",
                                               department="it") == 7
     settings = admin.get(f"{BASE}/lifecycle-settings").json()
-    # Every key but the unseeded AI-quality recipients (TD-2160) has a shared default.
+    # Every key but the unseeded AI-quality recipients (TD-2160) has a shared default —
+    # the v2 keys (FAQ review SLA, role labels) included: ``SETTING_KEYS`` lists them.
     assert {s["key"] for s in settings["settings"]} | {"ai_quality_recipients"} == set(
         settings["keys"])
     assert _audits("kb.lifecycle_setting.write")[-1]["payload_json"]["value"] == 10
@@ -297,13 +316,17 @@ def test_the_demo_seed_names_owner_departments_once_and_never_undoes_an_admin_ed
 
     with kb_connection() as conn:
         first = seed_kb_departments(conn)
-    assert set(first) == {"categories"} and first["categories"] >= 3
+    # spec v2 R-25 / T-14: the migration already owns every shared seed category (the
+    # same hr / finance-accounting mapping), so the demo seed has nothing left to name.
+    assert first == {"categories": 0}
     with kb_connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT slug, owner_department_slug AS d FROM kb_category WHERE slug IN "
                     "('human-resources', 'payroll-benefits', 'finance-accounting')")
         owners = {r["slug"]: r["d"] for r in cur.fetchall()}
-        cur.execute("SELECT count(*) AS n FROM kb_department_member")
-        assert cur.fetchone()["n"] == 0, "no membership is seeded"
+        # R-53: the membership table is not created any more (ADR-0097: no authorization
+        # data in AgentOS), so nothing can be seeded into it.
+        cur.execute("SELECT to_regclass('public.kb_department_member') IS NULL AS gone")
+        assert cur.fetchone()["gone"], "no membership table on a fresh database"
     assert owners == {"human-resources": "hr", "payroll-benefits": "hr",
                       "finance-accounting": "finance-accounting"}
     with kb_connection() as conn, conn.cursor() as cur:

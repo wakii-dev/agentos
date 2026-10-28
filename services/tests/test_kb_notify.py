@@ -68,6 +68,7 @@ EXPECTED = {
     kn.EVENT_EXPIRING_SOON: [LEAD],
     kn.EVENT_OCR_OVER_SLA: [UPLOADER],
     kn.EVENT_QUALITY_BREACH: ["ai.team1", "ai.team2"],
+    kn.EVENT_FAQ_OVER_SLA: [LEAD, UPLOADER],
 }
 
 

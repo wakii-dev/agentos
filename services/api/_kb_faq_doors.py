@@ -3,15 +3,34 @@ acknowledge — split out of :mod:`services.api._kb_faq_db` for the 500-LOC budg
 (rules.md §6.2). NOT a second path: ``_kb_faq_db`` re-exports every function here and
 stays the one module the routes call; helpers are imported from it at call time.
 
-Each door runs the department rule (D-5) and the version claim (D-12) before it writes;
-under a chain ``retract`` IS Gỡ (R-8) and ``request_changes`` is refused (D-4).
+Each door runs the department rule (D-5) and the version claim (D-12) before it writes.
+Under a chain (lifecycle) the historical doors are CLOSED (spec v2 R-34 / D-20): HTTP
+``retract`` / ``restore`` / ``acknowledge`` answer 409 ``RETRACT_DISABLED`` /
+``RESTORE_DISABLED`` / ``ACKNOWLEDGE_DISABLED`` and ``request_changes`` 409
+``SEND_BACK_DISABLED`` (D-4) — Gỡ is ``POST /kb/faq/{id}/remove``. Tenants without a
+chain keep them.
 """
 from __future__ import annotations
 
 from typing import Any, Sequence
 
 from services.runtime.knowledge import department_access as access
-from services.runtime.knowledge import faq_approval, faq_delete, faq_gate as gate, faq_store
+from services.runtime.knowledge import faq_approval, faq_gate as gate, faq_store
+
+#: v2 R-34: the historical doors refused on a lifecycle (chain) FAQ — door → 409 code.
+DISABLED_UNDER_CHAIN = {"retract": "RETRACT_DISABLED", "restore": "RESTORE_DISABLED",
+                        "acknowledge": "ACKNOWLEDGE_DISABLED"}
+_DISABLED_TEXT = {"retract": "Thu hồi kiểu cũ", "restore": "Khôi phục",
+                  "acknowledge": "“Xác nhận vẫn đúng”"}
+
+
+def _refuse_under_chain(conn: Any, tenant_id: str, row: dict[str, Any], door: str) -> None:
+    """409 when ``row`` is governed by a chain: the door does not exist in the lifecycle."""
+    if faq_approval.chain_for_row(conn, tenant_id, row):
+        raise faq_approval.ChainStateError(
+            f"{_DISABLED_TEXT[door]} không còn dùng cho FAQ theo vòng đời — FAQ Đã duyệt "
+            "chỉ sửa hoặc gỡ (Trưởng bộ phận).", code=DISABLED_UNDER_CHAIN[door],
+            status=str(row.get("status") or ""))
 
 
 def _core() -> Any:
@@ -73,14 +92,13 @@ def _assert_cleared_chain(conn: Any, tenant_id: str, row: dict[str, Any]) -> Non
 def retract(conn: Any, tenant_id: str, faq_id: int, *, actor: str, reason: str = "",
             roles: Sequence[str] | None = None,
             row_version: int | None = None) -> dict[str, Any] | None:
-    """Take an FAQ out of T1. From HTTP (``roles`` given) under a chain this IS Gỡ (R-8,
-    :func:`faq_delete.remove_faq`); internal callers / no chain: the historical retract."""
+    """Take an FAQ out of T1 (historical). From HTTP (``roles`` given) under a chain: 409
+    ``RETRACT_DISABLED`` (R-34; Gỡ is ``faq_delete.remove_faq``)."""
     row = access.load_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
-    if roles is not None and faq_approval.chain_for_row(conn, tenant_id, row):
-        return faq_delete.remove_faq(conn, tenant_id, faq_id, actor=actor, roles=roles,
-                                     reason=reason, row_version=row_version)
+    if roles is not None:
+        _refuse_under_chain(conn, tenant_id, row, "retract")
     if roles is not None:   # no chain: the department rule still holds (D-5)
         access.scope_roles_for_row(conn, tenant_id, row, actor=actor, roles=roles)
     access.claim(conn, tenant_id, int(faq_id), row_version)
@@ -108,6 +126,7 @@ def restore(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     if row is None:
         return None
     if roles is not None:
+        _refuse_under_chain(conn, tenant_id, row, "restore")
         _core()._assert_governed_write(conn, tenant_id, row, actor=actor, roles=roles)
     faq_approval.assert_not_terminal(row)
     if str(row.get("status") or "") == faq_store.STATUS_PUBLISHED:
@@ -162,6 +181,7 @@ def acknowledge(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     if row is None:
         return None
     if roles is not None:
+        _refuse_under_chain(conn, tenant_id, row, "acknowledge")
         _core()._assert_governed_write(conn, tenant_id, row, actor=actor, roles=roles)
     _assert_cleared_chain(conn, tenant_id, row)
     if not row.get("needs_review"):
@@ -194,4 +214,5 @@ def acknowledge(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     return faq_store.get_faq(conn, tenant_id, faq_id)
 
 
-__all__ = ["acknowledge", "request_changes", "restore", "retract", "submit"]
+__all__ = ["DISABLED_UNDER_CHAIN", "acknowledge", "request_changes", "restore", "retract",
+           "submit"]

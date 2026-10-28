@@ -33,6 +33,7 @@ in :mod:`_kb_faq_http`; ``PARAPHRASE_UNAVAILABLE`` (503) is the only code raised
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -351,15 +352,19 @@ async def list_facts(
 
 @router.get("/kb/gate-log")
 async def list_gate_log(
-    decision: str | None = None, limit: int = kbdb.LIST_LIMIT,
-    p: Principal = Depends(require_permission(READ)),
+    decision: str | None = None, origin: Literal["human", "system"] | None = None,
+    limit: int = kbdb.LIST_LIMIT, p: Principal = Depends(require_permission(READ)),
 ) -> dict:
-    """The publish-gate journal — the oversight surface that replaces an approval queue."""
+    """The publish-gate journal, in the reader's departments (R-37); ``origin`` splits a
+    person's decision from the gate's own (R-52 "Huỷ" vs "Cổng chặn")."""
     from services.runtime.knowledge import faq_store
+
+    from . import _kb_read_scope
 
     with kbdb.kb_connection() as conn:
         return {"entries": faq_store.list_gate_log(
-            conn, tenant_of(p), decision=decision, limit=kbdb.clamp_limit(limit))}
+            conn, tenant_of(p), decision=decision, origin=origin,
+            limit=kbdb.clamp_limit(limit), departments=_kb_read_scope.scope(conn, p))}
 
 
 @router.get("/kb/conflicts")

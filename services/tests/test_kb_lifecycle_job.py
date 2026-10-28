@@ -184,7 +184,7 @@ def contracts(monkeypatch):
               "value": 0.4, "scope": {"since": "2026-10-19", "until": "2026-10-26"}}
     gap = {"kind": "not_configured", "metric": "M3", "period": "week"}
     monkeypatch.setattr(faq_quality_metrics, "check_thresholds",
-                        lambda conn, tenant_id, *, period, today: [breach, gap]
+                        lambda conn, tenant_id, *, period, today, **_kw: [breach, gap]
                         if period == "week" else [])
     sender = _Sender()
     monkeypatch.setattr(kb_notify, "_default_send", sender)

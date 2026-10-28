@@ -4413,11 +4413,11 @@ class KbChatDoneFrame(BaseModel):
     reply: str
     verdict: str | None
     """
-    `answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`).
+    `answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`), `paused` (the kill switch is OFF — `reply` is the notice, `contact` the switch contact, `message_id` null; v2 R-40).
     """
     tier: str | None
     """
-    Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn.
+    Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn, `paused` when the kill switch stopped it.
     """
     intent: str | None
     scope: KbChatScopeOption | None
@@ -4438,6 +4438,105 @@ class KbChatDoneFrame(BaseModel):
     cards: list[Card1]
     """
     `chat_card` items (`contracts/schemas/chat-card.schema.json`) on a gateway-routed turn; empty on a KB answer.
+    """
+
+
+class KbChatSwitchStateValue(StrEnum):
+    on = 'on'
+    off = 'off'
+
+
+class KbChatSwitchState(BaseModel):
+    state: KbChatSwitchStateValue
+    message: str
+    """
+    The notice every channel shows while OFF.
+    """
+    contact: str
+    """
+    Who to contact (may be empty).
+    """
+    reason: str | None
+    """
+    Why it was turned off (set while OFF).
+    """
+    changed_by: str | None
+    changed_at: AwareDatetime | None
+    row_version: Annotated[int, Field(ge=0)]
+    """
+    0 = no row yet (unseeded tenant).
+    """
+    seeded: bool
+    """
+    False = the tenant has no switch row (reads OFF, fail-closed).
+    """
+
+
+class KbChatSwitchNotice(BaseModel):
+    state: KbChatSwitchStateValue
+    message: str
+    contact: str
+
+
+class KbChatSwitchOff(BaseModel):
+    reason: Annotated[str, Field(max_length=500)]
+    """
+    Mandatory, non-blank (422 `fields.reason`).
+    """
+    confirm: bool
+    """
+    Must be true — the confirmation dialog (422 `fields.confirm`).
+    """
+    row_version: Annotated[int, Field(ge=0)]
+
+
+class KbChatSwitchOn(BaseModel):
+    note: Annotated[str | None, Field(max_length=500)] = None
+    row_version: Annotated[int, Field(ge=0)]
+
+
+class KbChatSwitchMessage(BaseModel):
+    message: Annotated[str, Field(max_length=2000)]
+    """
+    Non-blank (422 `fields.message`).
+    """
+    contact: Annotated[str | None, Field(max_length=500)] = ''
+    row_version: Annotated[int, Field(ge=0)]
+
+
+class Action(StrEnum):
+    off = 'off'
+    on = 'on'
+    message = 'message'
+
+
+class KbChatSwitchLogEntry(BaseModel):
+    id: int
+    action: Action
+    actor: str
+    created_at: AwareDatetime
+    reason: str | None
+    """
+    Set on `off`.
+    """
+    note: str | None
+    """
+    Optional note on `on` / `message`.
+    """
+
+
+class KbChatSwitchLogPage(BaseModel):
+    entries: list[KbChatSwitchLogEntry]
+    next_cursor: str | None
+    has_more: bool
+
+
+class KbDuplicateCheckBody(BaseModel):
+    category_id: Annotated[int, Field(ge=1)]
+    doc_code: Annotated[str | None, Field(max_length=120)] = None
+    sha256: Annotated[str | None, Field(pattern='^[0-9a-fA-F]{64}$')] = None
+    """
+    SHA-256 of the file (hex).
     """
 
 
@@ -4704,7 +4803,13 @@ class KbMessage(BaseModel):
     content: str
     citations: list[KbChatCitation]
     verdict: str | None
+    """
+    Null on a paused assistant row (kill switch, v2 R-40).
+    """
     tier: str | None
+    """
+    `paused` = the kill switch answered this turn with its notice (no feedback).
+    """
     intent: str | None
     feedback: Feedback | None
     feedback_note: str | None
@@ -4775,40 +4880,35 @@ class Feedback1(IntEnum):
     integer__1 = -1
 
 
-class KbFeedbackItem(BaseModel):
-    """
-    One rated answer (`kb_feedback_store._LIST_COLUMNS`).
-    """
-
-    id: str
-    conversation_id: str
-    answer: str
-    citations: list[KbChatCitation]
-    verdict: str | None
-    tier: str | None
-    intent: str | None
-    feedback: Feedback1
-    feedback_note: str | None
-    feedback_reason: KbFeedbackReason | None
-    created_at: AwareDatetime
-    standalone_question: str | None
-    scope_id: int | None
-    user_sub: str
-    """
-    Username of the employee who asked.
-    """
-    conversation_title: str
-    question: str
-    """
-    The employee's own question (newest user turn before the answer); `""` when none.
-    """
+class Kind9(StrEnum):
+    faq = 'faq'
+    document = 'document'
+    none = 'none'
 
 
-class KbFeedbackPage(BaseModel):
-    feedback: list[KbFeedbackItem]
-    next_cursor: str | None
-    has_more: bool
-    reasons: list[KbFeedbackReason]
+class KbFeedbackAnswerSource(BaseModel):
+    """
+    What the rated answer was built from (v2 R-39), read from the FIRST stored
+    citation, never recomputed: `faq` when it carries `faq_id`, else `document` when
+    it carries `document_id`, else `none`.
+
+    """
+
+    kind: Kind9
+    faq_id: int | None
+    faq_code: str | None
+    """
+    `VB-YYYY-NNNNN-Fnnn`; null while the FAQ has no display number.
+    """
+    document_id: int | None
+    document_code: str | None
+    """
+    `kb_document.display_code` (`VB-…`).
+    """
+    doc_code: str | None
+    """
+    The official document number carried by the citation.
+    """
 
 
 class ByReason(BaseModel):
@@ -4836,45 +4936,6 @@ class KbFeedbackSummary(BaseModel):
     Count per reason; every reason present, zeroes included.
     """
     reasons: list[KbFeedbackReason]
-
-
-class KbUnansweredItem(BaseModel):
-    """
-    One backlog row (`routes_kb_unanswered._COLUMNS`).
-    """
-
-    id: int
-    question_redacted: str
-    """
-    The question with PII redacted.
-    """
-    reason: str
-    stopped_at_tier: str | None
-    top_score: float | None
-    created_at: AwareDatetime
-    resolved_at: AwareDatetime | None
-    category_id: int | None
-    category_label: str | None
-
-
-class KbUnansweredPage(BaseModel):
-    unanswered: list[KbUnansweredItem]
-    count: int
-    """
-    Rows in this page.
-    """
-    total: int
-    """
-    Rows matching the filters (what the export would contain).
-    """
-    limit: int
-    """
-    The effective (clamped) page size.
-    """
-    reasons: list[str]
-    """
-    Reason codes present for the tenant (not narrowed by the filters).
-    """
 
 
 class KbFaqStatus(StrEnum):
@@ -4917,6 +4978,26 @@ class KbFaqAction(StrEnum):
     restore = 'restore'
     acknowledge = 'acknowledge'
     request_changes = 'request_changes'
+
+
+class CancelBy(Enum):
+    """
+    "Huỷ bởi" on the wire (v2 R-36 / D-22): who cancelled — `AUTHOR` (Cấp 1) | `LEAD` (Cấp 2); null when not cancelled. List / queue rows (`faq_actions.cancel_codes`).
+    """
+
+    AUTHOR = 'AUTHOR'
+    LEAD = 'LEAD'
+    NoneType_None = None
+
+
+class CancelLevel(Enum):
+    """
+    The FAQ's level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.
+    """
+
+    CAP_1 = 'CAP_1'
+    CAP_2 = 'CAP_2'
+    NoneType_None = None
 
 
 class KbFaqRevision(BaseModel):
@@ -5038,10 +5119,10 @@ class KbFaqSourceKind(StrEnum):
 
 class KbFaqRemovalCode(StrEnum):
     """
-    `kb_faq.removal_code` (R-8, requirement doc §6.2) — data codes, kept verbatim.
+    `kb_faq.removal_code` (R-8, requirement doc §6.2) — data codes, kept verbatim. `GO_LE` = Cấp 2 removed one FAQ (v2 R-36; was `HR_GO_LE`, rewritten by the v2 migration).
     """
 
-    HR_GO_LE = 'HR_GO_LE'
+    GO_LE = 'GO_LE'
     CLEAR_TAI_LAI_FILE = 'CLEAR_TAI_LAI_FILE'
     CASCADE_VB_GO = 'CASCADE_VB_GO'
     CASCADE_HET_HL = 'CASCADE_HET_HL'
@@ -5292,11 +5373,16 @@ class KbOcrTextOriginal(BaseModel):
 
 
 class KbWarningKind(StrEnum):
+    """
+    `faq_over_sla` (v2 R-32): a document holding FAQ that wait in the chain longer than `faq_review_sla_business_days`.
+    """
+
     empty_faq_serving = 'empty_faq_serving'
     empty_faq_not_serving = 'empty_faq_not_serving'
     cutover_overdue = 'cutover_overdue'
     expiring_soon = 'expiring_soon'
     ocr_over_sla = 'ocr_over_sla'
+    faq_over_sla = 'faq_over_sla'
 
 
 class KbWarningCounts(BaseModel):
@@ -5346,6 +5432,18 @@ class KbWarningItem(BaseModel):
     pending_faq: list[KbWarningPendingFaq] | None = None
     """
     Only on `cutover_overdue` — FAQ not yet Đã duyệt.
+    """
+    sla: int | None = None
+    """
+    Only on `faq_over_sla` — the department's SLA in business days.
+    """
+    count: int | None = None
+    """
+    Only on `faq_over_sla` — FAQ of the document over SLA.
+    """
+    faq: list[KbWarningPendingFaq] | None = None
+    """
+    Only on `faq_over_sla` — the FAQ over SLA (`since` = the oldest wait).
     """
 
 
@@ -5445,6 +5543,10 @@ class KbQualityMetrics(BaseModel):
     excluded: Excluded
     flagged_manual_review: FlaggedManualReview
     gate_overridden: GateOverridden
+    excluded_departments: list[str]
+    """
+    Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`.
+    """
 
 
 class KbQualityDocumentPage(BaseModel):
@@ -5452,9 +5554,13 @@ class KbQualityDocumentPage(BaseModel):
     items: list[KbQualityDocument]
     limit: int
     offset: int
+    excluded_departments: list[str]
+    """
+    Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`.
+    """
 
 
-class Kind9(StrEnum):
+class Kind10(StrEnum):
     breach = 'breach'
     not_configured = 'not_configured'
     not_supported = 'not_supported'
@@ -5474,7 +5580,7 @@ class KbQualityBreach(BaseModel):
 
     """
 
-    kind: Kind9
+    kind: Kind10
     metric: str
     period: Period
     department: str | None = None
@@ -5495,6 +5601,10 @@ class KbQualityBreaches(BaseModel):
     period: Period
     today: date_aliased
     items: list[KbQualityBreach]
+    excluded_departments: list[str]
+    """
+    Departments left out of these numbers (v2 OQ-16): `["eval"]` when no `department` filter is given, else `[]`.
+    """
 
 
 class KbConfigRowStatus(StrEnum):
@@ -5631,6 +5741,9 @@ class KbLifecycleSettingKey(StrEnum):
     daily_job_cron = 'daily_job_cron'
     daily_job_timezone = 'daily_job_timezone'
     ai_quality_recipients = 'ai_quality_recipients'
+    faq_review_sla_business_days = 'faq_review_sla_business_days'
+    role_label_author = 'role_label_author'
+    role_label_lead = 'role_label_lead'
 
 
 class KbLifecycleSetting(BaseModel):
@@ -5640,11 +5753,22 @@ class KbLifecycleSetting(BaseModel):
     key: KbLifecycleSettingKey
     value: Any
     """
-    JSON value — integer for the two counts, string for cron / time zone, array of usernames for ai_quality_recipients.
+    JSON value — integer for the three day counts, string for cron / time zone and the two role labels, array of usernames for ai_quality_recipients.
     """
     created_at: AwareDatetime | None = None
     updated_at: AwareDatetime | None = None
     updated_by: str | None = None
+
+
+class KbLifecycleSettingWritten(KbLifecycleSetting):
+    """
+    `PUT /kb/admin/lifecycle-settings/{key}` — the stored row plus `previous_value` (the JSON value it replaced; null = none), v2 R-27.
+    """
+
+    previous_value: Any
+    """
+    The replaced JSON value, or null.
+    """
 
 
 class KbLifecycleSettingList(BaseModel):
@@ -5733,6 +5857,16 @@ class Decision4(StrEnum):
     reingested = 'reingested'
     recategorized = 'recategorized'
     deleted = 'deleted'
+    overridden = 'overridden'
+
+
+class Origin(StrEnum):
+    """
+    `human` when the row records an approval stage or an actor role, else `system` (the gate's own decision, v2 R-52).
+    """
+
+    human = 'human'
+    system = 'system'
 
 
 class KbGateLogEntry(BaseModel):
@@ -5754,13 +5888,21 @@ class KbGateLogEntry(BaseModel):
     stage_key: str | None
     stage_label: str | None
     created_at: AwareDatetime
+    department_slug: str | None
+    """
+    Owner department of `coalesce(document_id, faq.source_document_id)`; null = none (v2 R-37).
+    """
+    origin: Origin
+    """
+    `human` when the row records an approval stage or an actor role, else `system` (the gate's own decision, v2 R-52).
+    """
 
 
 class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind10(StrEnum):
+class Kind11(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -5776,7 +5918,7 @@ class Status21(StrEnum):
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind10
+    kind: Kind11
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -6124,6 +6266,7 @@ class KbDocumentStatus(StrEnum):
     """
     `kb_document.status` (the `kb_document_status_chk` vocabulary). Only `ready`
     is retrievable; `incomplete` / `link_only` are held out of every answer.
+    `link_only` is no longer created (v2 R-33) — it only labels pre-v2 rows.
 
     """
 
@@ -6137,14 +6280,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind11(StrEnum):
+class Kind12(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind11
+    kind: Kind12
     value: str
     """
     Empty string when `kind` is `all`.
@@ -6163,6 +6306,21 @@ class Provenance(Enum):
 
     ocr = 'ocr'
     NoneType_None = None
+
+
+class KbDocumentProcessingWarning(BaseModel):
+    """
+    Processing finished but some content was left out of answers.
+    """
+
+    pages_unextracted: Annotated[int, Field(ge=0)]
+    """
+    Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).
+    """
+    tables_quarantined: Annotated[int, Field(ge=0)]
+    """
+    Tables the ingest gate holds (`kb_table.status = quarantined`).
+    """
 
 
 class KbDocumentAction(StrEnum):
@@ -6281,10 +6439,13 @@ class KbUploadForm(BaseModel):
     Blank ⇒ original file name without extension.
     """
     doc_code: str | None = ''
+    """
+    Official document number — required (blank ⇒ 422 `DOC_CODE_REQUIRED`, v2 R-28).
+    """
     collection_name: str | None = 'policy'
     effective_from: str | None = ''
     """
-    YYYY-MM-DD or blank.
+    YYYY-MM-DD — required (blank ⇒ 422 `EFFECTIVE_FROM_REQUIRED`, v2 R-28).
     """
     effective_to: str | None = ''
     """
@@ -6510,11 +6671,10 @@ class KbDocDetailDependents(BaseModel):
 
 class Mode3(StrEnum):
     """
-    `auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.
+    Only `auto` (fetch once, v2 R-33). Any other value — incl. the removed `link_only` — is 422 `VALIDATION_ERROR`.
     """
 
     auto = 'auto'
-    link_only = 'link_only'
 
 
 class KbDocLinkBody(BaseModel):
@@ -6528,7 +6688,7 @@ class KbDocLinkBody(BaseModel):
     """
     mode: Mode3 | None = 'auto'
     """
-    `auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.
+    Only `auto` (fetch once, v2 R-33). Any other value — incl. the removed `link_only` — is 422 `VALIDATION_ERROR`.
     """
     title: Annotated[str | None, Field(max_length=500)] = ''
     """
@@ -6536,6 +6696,9 @@ class KbDocLinkBody(BaseModel):
     """
     collection_name: Annotated[str | None, Field(max_length=120)] = 'policy'
     doc_code: Annotated[str | None, Field(max_length=120)] = None
+    """
+    Required (null / blank ⇒ 422 `DOC_CODE_REQUIRED`, v2 R-28).
+    """
     audience: list[dict[str, Any]] | None = None
     """
     Audience entries (`{kind, value}`); null/empty ⇒ `[{"kind":"all"}]`.
@@ -6543,7 +6706,7 @@ class KbDocLinkBody(BaseModel):
     scope_ids: list[int] | None = None
     effective_from: str | None = None
     """
-    ISO `YYYY-MM-DD`.
+    ISO `YYYY-MM-DD` — required (null ⇒ 422 `EFFECTIVE_FROM_REQUIRED`, v2 R-28).
     """
     effective_to: str | None = None
     """
@@ -6553,91 +6716,62 @@ class KbDocLinkBody(BaseModel):
     category_id: int | None = None
 
 
-class KbDocLinkAudience(BaseModel):
-    kind: str | None = None
-    value: str | None = None
-
-
-class KbDocLinkScope(BaseModel):
-    id: int | None = None
-    label: str | None = None
-
-
-class KbDocLinkDocument(BaseModel):
+class KbDocLinkUnreadableReason(StrEnum):
     """
-    The created link-only document row (the `_kb_docs_db.get_document` projection —
-    the same columns as GET /kb/documents/{id} WITHOUT `processing`). May be `{}` if
-    the row cannot be read back.
-
+    Why a link could not be read (`reason` of the 422 `QMS_UNREADABLE` body, v2 R-33).
     """
 
-    id: int | None = None
-    doc_code: str | None = None
-    title: str | None = None
-    status: str | None = None
-    effective_from: date_aliased | None = None
-    effective_to: date_aliased | None = None
-    object_key: str | None = None
-    mime_type: str | None = None
-    error_code: str | None = None
-    """
-    The link-only reason.
-    """
-    owner_contact: str | None = None
-    supersedes_id: int | None = None
-    version: int | None = None
-    provenance: str | None = None
-    allow_download: bool | None = None
-    external_url: str | None = None
-    category_id: int | None = None
-    category_slug: str | None = None
-    category_label: str | None = None
-    created_at: AwareDatetime | None = None
-    updated_at: AwareDatetime | None = None
-    collection_name: str | None = None
-    audience: list[KbDocLinkAudience] | None = None
-    scopes: list[KbDocLinkScope] | None = None
-    chunk_count: int | None = None
-
-
-class Mode4(StrEnum):
-    ingest = 'ingest'
-    link_only = 'link_only'
-
-
-class Status24(StrEnum):
-    processing = 'processing'
-    link_only = 'link_only'
-
-
-class Reason3(Enum):
-    link_only_requested = 'link_only_requested'
     link_fetch_unreachable = 'link_fetch_unreachable'
     link_fetch_auth_required = 'link_fetch_auth_required'
     link_fetch_redirected = 'link_fetch_redirected'
     link_fetch_oversize = 'link_fetch_oversize'
     link_fetch_not_a_document = 'link_fetch_not_a_document'
-    NoneType_None = None
+
+
+class KbDocLinkUnreadable(BaseModel):
+    """
+    The `detail` of a 422 `QMS_UNREADABLE` (inside the `KbError` wrapper). Nothing was stored.
+    """
+
+    error: Literal['QMS_UNREADABLE']
+    reason: KbDocLinkUnreadableReason
+    reason_text: str
+    """
+    Vietnamese explanation of `reason`.
+    """
+    message_vi: str
+    """
+    What to do instead (download the file and upload it).
+    """
+
+
+class Mode4(StrEnum):
+    ingest = 'ingest'
+
+
+class Status24(StrEnum):
+    processing = 'processing'
 
 
 class KbDocLinkResult(BaseModel):
+    """
+    The started ingest (v2 R-33 — the only success shape; `reason` / `reason_text` / `document` stay null, kept for wire compatibility).
+    """
+
     mode: Mode4
-    document_id: int | None
+    document_id: None
     """
-    Null on the ingest branch (the row is created by the ingest activity).
+    Always null — the row is created by the ingest activity; poll the job.
     """
-    job_id: str | None
+    job_id: str
     """
-    Ingest job / Temporal workflow id (`kb-ingest-…`); null on link_only.
+    Ingest job / Temporal workflow id (`kb-ingest-…`).
     """
     status: Status24
     external_url: str
-    reason: Reason3 | None
-    reason_text: str | None
-    """
-    Vietnamese sentence to show beside a link-only row.
-    """
-    document: KbDocLinkDocument | None
+    reason: None
+    reason_text: None
+    document: None
 
 
 class Status25(StrEnum):
@@ -6742,7 +6876,7 @@ class KbCategorySuggestResult(BaseModel):
 class KbWorklistCounts(BaseModel):
     counts: dict[str, int]
     """
-    Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`).
+    Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`). v2 R-37 — every badge is scoped to the caller's departments like its list.
     """
 
 
@@ -6774,6 +6908,16 @@ class KbTableQuarantined(BaseModel):
     source_hash: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
+    document_id: int | None = None
+    """
+    Document the table was read from (v2).
+    """
+    document_display_code: str | None = None
+    document_title: str | None = None
+    department_slug: str | None = None
+    """
+    Owner department of the document's category; null = none.
+    """
 
 
 class KbTablePage(BaseModel):
@@ -6840,8 +6984,16 @@ class KbShorthandRow(BaseModel):
     """
     Document a synonym proposal was mined from.
     """
+    group_id: int | None
+    """
+    The synonym set the row belongs to (`/kb/shorthand/synonym-sets/{group_id}`); null for an abbreviation.
+    """
     created_at: AwareDatetime
     updated_at: AwareDatetime
+    row_version: int
+    """
+    Derived from `updated_at` (µs epoch); changes on every write.
+    """
 
 
 class KbShorthandItem(KbShorthandRow):
@@ -6851,31 +7003,34 @@ class KbShorthandItem(KbShorthandRow):
 
     shared: bool
     """
-    True for a shared seed row — read-only here; PATCH answers 409.
+    True for a shared seed row — read-only here; PATCH answers 409 `SHARED_ENTRY_READONLY`.
     """
 
 
-class KbShorthandList(BaseModel):
-    shorthand: list[KbShorthandItem]
-    count: int
+class KbDictionaryLevel(StrEnum):
     """
-    Rows in this response (after `q`), not a table total.
+    The caller's dictionary level (v2 R-47, `dictionary_access`): `author` = Cấp 1
+    (proposes only — every write lands `proposed`), `lead` = Cấp 2 and `admin` =
+    Quản trị (add active, review, edit, reuse, bulk tools).
+
     """
-    statuses: list[KbShorthandStatus]
-    kinds: list[KbShorthandKind]
+
+    author = 'author'
+    lead = 'lead'
+    admin = 'admin'
 
 
-class Status27(StrEnum):
+class Status27(Enum):
     """
-    Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
+    Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
 
     active = 'active'
     proposed = 'proposed'
-    rejected = 'rejected'
+    NoneType_None = None
 
 
-class Kind12(StrEnum):
+class Kind13(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6893,11 +7048,11 @@ class KbShorthandCreate(BaseModel):
     """
     Required (non-empty) when `status` is `active`.
     """
-    status: Status27 | None = 'active'
+    status: Status27 | None = None
     """
-    Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
+    Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
-    kind: Kind12 | None = 'abbreviation'
+    kind: Kind13 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -6911,7 +7066,7 @@ class Status28(Enum):
     NoneType_None = None
 
 
-class Kind13(Enum):
+class Kind14(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -6927,7 +7082,7 @@ class KbShorthandPatch(BaseModel):
     """
     Stored trimmed.
     """
-    kind: Kind13 | None = None
+    kind: Kind14 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -6973,108 +7128,110 @@ class KbShorthandMineResult(BaseModel):
     """
 
 
-class KbShorthandImportConflict(StrEnum):
+class KbShorthandImportMode(StrEnum):
     """
-    Policy on `update` lines — `keep` leaves live expansions, `upsert` overwrites.
+    Policy on lines that change an existing entry — `keep` skips them, `overwrite` applies them (v2 R-45).
     """
 
     keep = 'keep'
-    upsert = 'upsert'
+    overwrite = 'overwrite'
 
 
-class Conflict(StrEnum):
+class Mode5(StrEnum):
     """
     Trimmed; any other value is 422 `VALIDATION_ERROR`.
     """
 
     keep = 'keep'
-    upsert = 'upsert'
+    overwrite = 'overwrite'
 
 
 class KbShorthandImportForm(BaseModel):
     file: bytes
     """
-    CSV/TSV/TXT or XLSX/XLSM/XLS, ≤ 2 MiB, ≤ 2000 data rows.
+    CSV/TSV/TXT or XLSX/XLSM/XLS, ≤ 2 MiB, ≤ 2000 lines.
     """
     dry_run: bool | None = True
     """
     true = preview only, nothing written.
     """
-    conflict: Conflict | None = 'keep'
+    mode: Mode5 | None = 'keep'
     """
     Trimmed; any other value is 422 `VALIDATION_ERROR`.
     """
 
 
-class Action(StrEnum):
+class Action1(StrEnum):
     new = 'new'
-    update = 'update'
-    duplicate = 'duplicate'
+    overwrite = 'overwrite'
+    skip = 'skip'
     error = 'error'
 
 
 class KbShorthandImportRow(BaseModel):
     line: int
     """
-    Spreadsheet line number (header = 1).
+    Line number in the file.
     """
-    term: str
+    text: str
+    """
+    The line as read.
+    """
+    kind: KbShorthandKind | None
+    """
+    Null on a line that could not be parsed.
+    """
+    terms: list[str]
     expansion: str
-    kind: KbShorthandKind
-    note: str
-    action: Action
-    error: str | None
     """
-    Reason when `action` is `error`.
+    Abbreviation meaning (empty for a set).
+    """
+    action: Action1
+    reason: str | None
+    """
+    `shared_entry` | `same_meaning` | `kept_existing` | `reuse` (a rejected row is reused), or the Vietnamese error text.
+    """
+    code: str | None = None
+    """
+    Rule error code on an `error` line (`TERM_EXISTS`, `SYNONYM_TERM_TAKEN`, `SYNONYM_SET_SIZE`, …).
     """
     current_expansion: str | None = None
     """
-    Only on `update` lines — the live expansion that would be overwritten.
+    The meaning an abbreviation line would replace.
     """
-    would_skip: bool | None = None
+    group_id: int | None = None
     """
-    Only on `update` lines — true under `conflict=keep`.
+    The existing set a synonym line touches.
+    """
+    current_terms: list[str] | None = None
+    set_status: KbShorthandStatus | None = None
+    merge_terms: list[str] | None = None
+    """
+    Terms an `overwrite` line adds to the set.
     """
 
 
 class KbShorthandImportSummary(BaseModel):
     new: int
-    update: int
-    duplicate: int
+    overwrite: int
+    skip: int
     error: int
     total: int
-    conflict: KbShorthandImportConflict
+    mode: KbShorthandImportMode
     would_write: int
-    would_skip: int
+    """
+    `new` + `overwrite`.
+    """
 
 
 class KbShorthandImportApplied(BaseModel):
     written: int
     """
-    Rows that landed.
+    Lines that landed.
     """
-    overwritten: int
-    """
-    `update` rows this import actually changed.
-    """
+    mode: KbShorthandImportMode
     skipped: int
-    """
-    Duplicates plus the update lines the policy kept.
-    """
     errors: int
-    conflict: KbShorthandImportConflict
-
-
-class Columns(BaseModel):
-    """
-    Recognised field → original header text.
-    """
-
-    term: str
-    expansion: str | None = None
-    kind: str | None = None
-    scope: str | None = None
-    note: str | None = None
 
 
 class KbShorthandImportResult(BaseModel):
@@ -7082,10 +7239,7 @@ class KbShorthandImportResult(BaseModel):
     """
     Sanitised basename of the upload.
     """
-    columns: Columns
-    """
-    Recognised field → original header text.
-    """
+    mode: KbShorthandImportMode
     summary: KbShorthandImportSummary
     rows: list[KbShorthandImportRow]
     applied: KbShorthandImportApplied | None
@@ -7106,14 +7260,128 @@ class KbSynonymMineRequest(BaseModel):
     """
 
 
-class Reason4(StrEnum):
+class Action2(StrEnum):
+    created = 'created'
+    added_to = 'added_to'
+    skipped = 'skipped'
+
+
+class Reason3(StrEnum):
+    """
+    Only on `skipped`. `set_invalid` = the touched set has fewer than 2 active members (pre-v2 data) and must be repaired by a person first.
+    """
+
+    shared_entry = 'shared_entry'
+    term_is_abbreviation = 'term_is_abbreviation'
+    rejected_by_human = 'rejected_by_human'
     already_in_dictionary = 'already_in_dictionary'
+    touches_multiple_sets = 'touches_multiple_sets'
+    set_full = 'set_full'
+    set_invalid = 'set_invalid'
 
 
-class KbSynonymSkipped(BaseModel):
+class KbSynonymSuggestion(BaseModel):
+    """
+    One AI / sample synonym suggestion (`kb_synonym_sets.suggest_set`, v2 R-44) — never active.
+    """
+
+    action: Action2
+    terms: list[str]
+    """
+    The suggested terms (for `added_to`, the members added).
+    """
+    group_id: int | None = None
+    """
+    The set created / added to / touched.
+    """
+    reason: Reason3 | None = None
+    """
+    Only on `skipped`. `set_invalid` = the touched set has fewer than 2 active members (pre-v2 data) and must be repaired by a person first.
+    """
+    group_ids: list[int] | None = None
+    """
+    Only on `touches_multiple_sets`.
+    """
+
+
+class KbSynonymSetMember(BaseModel):
+    id: int | None
+    """
+    Null = a pre-v2 pair endpoint without its own row (writing the set materialises it).
+    """
     term: str
-    expansion: str
-    reason: Reason4
+    status: KbShorthandStatus
+
+
+class KbSynonymSet(BaseModel):
+    """
+    One synonym set (`kb_synonym_sets.shape`): members are `kind=synonym` rows sharing
+    one `group_id` (= the smallest member id — it can CHANGE when that member leaves;
+    every write answers the set as it now is). A set holds 2–10 terms.
+
+    """
+
+    group_id: int
+    shared: bool
+    """
+    True for a shared (seed) set — read-only.
+    """
+    status: KbShorthandStatus
+    terms: list[str]
+    members: list[KbSynonymSetMember]
+    pending_terms: list[str]
+    """
+    Proposed additions to a LIVE set ("đề xuất thêm vào bộ").
+    """
+    row_version: int
+    """
+    Send back on PUT / approve / reject / reuse (stale ⇒ 409 `STALE_VERSION`).
+    """
+    updated_at: AwareDatetime
+
+
+class KbSynonymSetList(BaseModel):
+    sets: list[KbSynonymSet]
+    count: int
+    my_level: KbDictionaryLevel
+
+
+class Status29(Enum):
+    """
+    Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
+    """
+
+    active = 'active'
+    proposed = 'proposed'
+    NoneType_None = None
+
+
+class KbSynonymSetCreate(BaseModel):
+    terms: Annotated[list[str], Field(max_length=50, min_length=1)]
+    """
+    2–10 distinct terms after normalisation (else 422 `SYNONYM_SET_SIZE`).
+    """
+    status: Status29 | None = None
+    """
+    Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
+    """
+    note: Annotated[str | None, Field(max_length=300)] = ''
+
+
+class KbSynonymSetPut(BaseModel):
+    terms: Annotated[list[str], Field(max_length=50, min_length=1)]
+    """
+    The set becomes exactly these terms; a dropped member goes to Đã bỏ.
+    """
+    status: Annotated[str | None, Field(max_length=20)] = None
+    row_version: int | None = None
+    """
+    The set's `row_version` from a read.
+    """
+
+
+class KbSynonymSetVersion(BaseModel):
+    row_version: int | None = None
 
 
 class Scanned(BaseModel):
@@ -7134,14 +7402,17 @@ class Llm(BaseModel):
 class KbSynonymMineResult(BaseModel):
     document_id: int | None
     scanned: Scanned
-    proposed: list[KbShorthandRow]
+    proposed: list[KbSynonymSuggestion]
     """
-    Synonym rows that landed as `proposed` (no `shared` flag).
+    Suggestions that changed the dictionary (`created` / `added_to`), all `proposed`.
     """
-    skipped: list[KbSynonymSkipped]
-    sample: list[KbShorthandRow]
+    skipped: list[KbSynonymSuggestion]
     """
-    Sample-set rows newly seeded this call (empty once seeded).
+    Pairs not written, each with its `reason`.
+    """
+    sample: list[KbSynonymSuggestion]
+    """
+    Sample sets newly suggested this call (empty once seeded / decided).
     """
     shorthand: KbShorthandMineResult
     llm: Llm
@@ -7217,7 +7488,7 @@ class KbSource(BaseModel):
     updated_at: AwareDatetime
 
 
-class Status29(StrEnum):
+class Status30(StrEnum):
     running = 'running'
     ok = 'ok'
     partial = 'partial'
@@ -7257,7 +7528,7 @@ class KbSourceSyncRun(BaseModel):
     """
     True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
-    status: Status29
+    status: Status30
     trigger: Trigger
     workflow_id: str
     since_cursor: str | None
@@ -7296,7 +7567,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind14(StrEnum):
+class Kind15(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7311,7 +7582,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind14 | None = 'connector'
+    kind: Kind15 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7329,7 +7600,7 @@ class KbSourceCreate(BaseModel):
     """
 
 
-class Status30(Enum):
+class Status31(Enum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7354,7 +7625,7 @@ class KbSourcePatch(BaseModel):
     """
     Empty string clears it.
     """
-    status: Status30 | None = None
+    status: Status31 | None = None
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7398,7 +7669,7 @@ class KbSourceRunList(BaseModel):
     source_id: int
 
 
-class Status31(StrEnum):
+class Status32(StrEnum):
     running = 'running'
 
 
@@ -7408,7 +7679,7 @@ class KbSourceSyncStarted(BaseModel):
     """
     `kb-sync-<source_id>-<run_id>`
     """
-    status: Status31
+    status: Status32
     source_id: int
 
 
@@ -7419,7 +7690,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind15(StrEnum):
+class Kind16(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -7453,7 +7724,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind15
+    kind: Kind16
     value: KbSettingValue
     source: Source7
     seed_value: KbSettingValue
@@ -7881,6 +8152,15 @@ class RunSummaryRecovery(BaseModel):
     actions: Annotated[list[RunSummaryRecoveryAction], Field(min_length=1)]
 
 
+class KbDuplicateCheckResult(BaseModel):
+    department: str
+    """
+    The category's owner department the search ran in.
+    """
+    duplicates: list[KbDocumentDuplicateWarning]
+    count: int
+
+
 class KbConversationDetail(BaseModel):
     """
     The conversation + ONE page of its messages (`_kb_chat_contract.conversation_detail`).
@@ -7930,6 +8210,102 @@ class KbMessageFeedbackResult(BaseModel):
     faq_retracted: bool
     """
     True when this vote withdrew the answering FAQ from T1.
+    """
+
+
+class KbFeedbackItem(BaseModel):
+    """
+    One rated answer (`kb_feedback_store._LIST_COLUMNS`).
+    """
+
+    id: str
+    conversation_id: str
+    answer: str
+    citations: list[KbChatCitation]
+    verdict: str | None
+    tier: str | None
+    intent: str | None
+    feedback: Feedback1
+    feedback_note: str | None
+    feedback_reason: KbFeedbackReason | None
+    created_at: AwareDatetime
+    standalone_question: str | None
+    scope_id: int | None
+    user_sub: str
+    """
+    Username of the employee who asked.
+    """
+    conversation_title: str
+    question: str
+    """
+    The employee's own question (newest user turn before the answer); `""` when none.
+    """
+    department_slug: str | None
+    """
+    Owner department of the turn's category (first cited document); null = the turn cites no department (v2 R-37).
+    """
+    answer_source: KbFeedbackAnswerSource
+
+
+class KbFeedbackPage(BaseModel):
+    feedback: list[KbFeedbackItem]
+    next_cursor: str | None
+    has_more: bool
+    reasons: list[KbFeedbackReason]
+
+
+class KbUnansweredItem(BaseModel):
+    """
+    One backlog row (`routes_kb_unanswered._COLUMNS`).
+    """
+
+    id: int
+    question_redacted: str
+    """
+    The question with PII redacted.
+    """
+    reason: str
+    stopped_at_tier: str | None
+    top_score: float | None
+    created_at: AwareDatetime
+    resolved_at: AwareDatetime | None
+    category_id: int | None
+    category_label: str | None
+    department_slug: str | None
+    """
+    Owner department of the category; null = "chưa phân loại" (v2 R-37).
+    """
+    created_faq_id: int | None
+    """
+    Newest FAQ created from this question (`kb_faq.source_unanswered_id`), v2 R-52.
+    """
+    created_faq_code: str | None
+    """
+    `VB-…-Fnnn` of that FAQ; null until it has a display number.
+    """
+    created_faq_status: KbFaqStatus | None
+    """
+    Raw `kb_faq.status` of that FAQ (the screen labels it).
+    """
+
+
+class KbUnansweredPage(BaseModel):
+    unanswered: list[KbUnansweredItem]
+    count: int
+    """
+    Rows in this page.
+    """
+    total: int
+    """
+    Rows matching the filters (what the export would contain).
+    """
+    limit: int
+    """
+    The effective (clamped) page size.
+    """
+    reasons: list[str]
+    """
+    Reason codes present for the tenant (not narrowed by the filters).
     """
 
 
@@ -8060,6 +8436,14 @@ class KbFaq(BaseModel):
     department_slug: str | None = None
     """
     Owner department of the source document's category.
+    """
+    cancel_by: CancelBy | None = None
+    """
+    "Huỷ bởi" on the wire (v2 R-36 / D-22): who cancelled — `AUTHOR` (Cấp 1) | `LEAD` (Cấp 2); null when not cancelled. List / queue rows (`faq_actions.cancel_codes`).
+    """
+    cancel_level: CancelLevel | None = None
+    """
+    The FAQ's level when cancelled — `CAP_1` (at Mở) | `CAP_2` (at Chờ duyệt); null when not cancelled.
     """
 
 
@@ -8353,6 +8737,10 @@ class KbDocument(BaseModel):
     List + detail only — document actions THIS caller may take (`doc_actions.DOC_ACTIONS`).
     """
     faq_counts: KbDocumentFaqCounts | None = None
+    processing_warning: KbDocumentProcessingWarning | None = None
+    """
+    "Xử lý một phần" (v2 R-29 / D-24) — NOT a status. Every document read carries it; null when nothing was left out.
+    """
 
 
 class KbDocumentPage(BaseModel):
@@ -8417,6 +8805,25 @@ class KbOcrReviewResult(BaseModel):
     """
     Lifecycle-managed document only — the transition (`KbDocumentTransition`).
     """
+
+
+class KbShorthandCreated(KbShorthandItem):
+    """
+    `POST /kb/shorthand` — the stored row; `set` only when `kind=synonym` (the 2-term set it created).
+    """
+
+    set: KbSynonymSet | None = None
+
+
+class KbShorthandList(BaseModel):
+    shorthand: list[KbShorthandItem]
+    count: int
+    """
+    Rows in this response (after `q`), not a table total.
+    """
+    statuses: list[KbShorthandStatus]
+    kinds: list[KbShorthandKind]
+    my_level: KbDictionaryLevel
 
 
 class RecordingParamSchema(BaseModel):

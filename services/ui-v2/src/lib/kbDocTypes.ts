@@ -58,6 +58,17 @@ export interface KbDocumentLifecycleFields {
   allowed_actions?: KbDocumentAction[];
   /** List + detail — số FAQ theo trạng thái (một truy vấn cho cả trang). */
   faq_counts?: KbDocumentFaqCounts;
+  /**
+   * v2 R-29 / D-24 — "Xử lý một phần" (KHÔNG phải trạng thái): xử lý xong nhưng còn nội
+   * dung bị bỏ ngoài câu trả lời. Mọi lần đọc văn bản đều trả; `null` = không thiếu gì.
+   */
+  processing_warning?: KbDocumentProcessingWarning | null;
+}
+
+/** v2 D-24 — số trang không đọc được + số bảng cổng nạp đang giữ (quarantine). */
+export interface KbDocumentProcessingWarning {
+  pages_unextracted: number;
+  tables_quarantined: number;
 }
 
 /** Từ vựng nút văn bản (`doc_actions.DOC_ACTIONS`) — mỗi nút = một endpoint. */
@@ -80,7 +91,9 @@ export interface KbDocumentFaqCounts {
 
 /**
  * R-22 lớp 1 — trùng tệp / trùng số hiệu với một văn bản đang mở. CHỈ là gợi ý
- * ("Văn bản thay thế?"), không bao giờ chặn; chỉ có ở `GET /kb/documents/{id}`.
+ * ("Văn bản thay thế?"), không bao giờ chặn. v2 R-31: chỉ so trong CÙNG phòng ban, và
+ * "trùng tệp" khớp cả SHA-256 của tệp đã tải; cũng là hàng của `POST
+ * /kb/documents/duplicate-check` (kiểm TRƯỚC khi tải).
  */
 export interface KbDocumentDuplicateWarning {
   document_id: number;
@@ -186,13 +199,40 @@ export interface KbDocumentPatchResult extends KbDocument {
 }
 
 /**
- * `mode` của `POST /kb/documents/link` (R-17) — từ vựng ĐÓNG
- * (`_kb_upload.LINK_MODES`, giá trị khác ⇒ 422):
- *  - `auto` — THỬ lấy nội dung qua HTTP gateway; không lấy được thì tự rơi về
- *    nhánh (b) kèm lý do máy đọc được;
- *  - `link_only` — KHÔNG fetch gì, chỉ lưu metadata + liên kết.
+ * `mode` của `POST /kb/documents/link`. v2 R-33: backend CHỈ nhận `auto` (lấy nội dung
+ * MỘT lần qua HTTP gateway); không đọc được ⇒ 422 `QMS_UNREADABLE` (`linkUnreadableOf`),
+ * không lưu gì. `link_only` (văn bản "chỉ lưu liên kết") không còn: backend trả 422
+ * `VALIDATION_ERROR` (`fields.mode`).
  */
-export type KbDocumentLinkMode = "auto" | "link_only";
+export type KbDocumentLinkMode = "auto";
+
+/** v2 R-33 — `reason` của 422 `QMS_UNREADABLE` (`_kb_upload.LINK_REASON_*`). */
+export type KbDocLinkUnreadableReason =
+  | "link_fetch_unreachable" | "link_fetch_auth_required" | "link_fetch_redirected"
+  | "link_fetch_oversize" | "link_fetch_not_a_document";
+
+/** `detail` của 422 `QMS_UNREADABLE`: vì sao + câu hướng dẫn (hiện NGUYÊN VĂN). */
+export interface KbDocLinkUnreadable {
+  error: "QMS_UNREADABLE";
+  reason: KbDocLinkUnreadableReason;
+  reason_text: string;
+  message_vi: string;
+}
+
+/** `POST /kb/documents/duplicate-check` (v2 R-31) — thứ form biết TRƯỚC khi gửi tệp. */
+export interface KbDuplicateCheckInput {
+  category_id: number;
+  doc_code?: string | null;
+  /** SHA-256 của tệp (Web Crypto, hex 64 ký tự). */
+  sha256?: string | null;
+}
+
+/** Kết quả kiểm trùng: tìm trong phòng ban sở hữu danh mục (`department`). */
+export interface KbDuplicateCheckResult {
+  department: string;
+  duplicates: KbDocumentDuplicateWarning[];
+  count: number;
+}
 
 /**
  * Body của `POST /kb/documents/link` (R-17) — cùng metadata với upload multipart,
@@ -215,19 +255,14 @@ export interface KbDocumentLinkInput {
 }
 
 /**
- * Kết quả `POST /kb/documents/link` — **hai nhánh, không có gì ở giữa**
- * (handoff stage-2-2H §2.1):
+ * Kết quả `POST /kb/documents/link`. v2 R-33: chỉ còn MỘT nhánh thành công —
+ * `mode="ingest"`, `status="processing"`, `document_id` `null` (dòng `kb_document` tạo
+ * trong activity), FE poll `GET /kb/jobs/{job_id}` y như upload; `reason` /
+ * `reason_text` / `document` luôn `null` (giữ khoá cho tương thích dây).
  *
- *  - `mode="ingest"` ⇒ lấy được nội dung, văn bản đi ĐÚNG đường ingest của upload:
- *    `document_id` còn `null` (dòng `kb_document` tạo trong activity), FE poll
- *    `GET /kb/jobs/{job_id}` y như upload;
- *  - `mode="link_only"` ⇒ KHÔNG lấy được nội dung: `document` có NGAY, `status`
- *    là `link_only` (không phải `ready` ⇒ truy xuất không bao giờ lấy nó làm căn
- *    cứ), `reason` là mã máy đọc (= `kb_document.error_code`) và `reason_text` là
- *    câu tiếng Việt **do backend trả** — hiện NGUYÊN VĂN, không ghép lại ở FE.
- *
- * Địa chỉ nội bộ (SSRF) KHÔNG phải nhánh (b): backend trả 422
- * `LINK_ADDRESS_BLOCKED` và không tạo dòng nào.
+ * Không đọc được nội dung ⇒ **422 `QMS_UNREADABLE`** (`linkUnreadableOf`), không lưu
+ * gì; địa chỉ nội bộ (SSRF) ⇒ 422 `LINK_ADDRESS_BLOCKED`. Kiểu các trường giữ rộng
+ * (`string`) tới khi `DocumentIngestOutcome` (S9) bỏ nhánh `link_only` cũ.
  */
 export interface KbDocumentLinkResult {
   mode: string;
@@ -295,6 +330,10 @@ export interface KbCategory {
   label: string;
   ord: number;
   status: string;
+  /** Đầu mối liên hệ (R-30). */
+  owner_contact?: string | null;
+  /** Phòng ban sở hữu (v2 R-25) — quyết định ai được tải văn bản vào danh mục (R-4). */
+  owner_department_slug?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 }

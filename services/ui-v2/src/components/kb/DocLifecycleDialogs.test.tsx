@@ -65,7 +65,7 @@ describe("UC11 — sửa ngày (BR-07)", () => {
       document: doc({ lifecycle_status: "pending_effective" }),
     });
     const { onChanged } = dates();
-    fireEvent.change(screen.getByLabelText("Hiệu lực từ"), { target: { value: "2999-01-01" } });
+    fireEvent.change(screen.getByLabelText(/^Hiệu lực từ/), { target: { value: "2999-01-01" } });
     expect(screen.getByText(/Văn bản sẽ rời tra cứu/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Lưu ngày" }));
     await waitFor(() => expect(kbLifecycleApi.editDates).toHaveBeenCalledWith(7, {
@@ -73,6 +73,14 @@ describe("UC11 — sửa ngày (BR-07)", () => {
     }));
     expect(await screen.findByText(/chuyển sang “Chờ hiệu lực”/)).toBeTruthy();
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("v2 R-28: xoá ngày hiệu lực bị chặn ở FE, không gọi API", async () => {
+    dates();
+    fireEvent.change(screen.getByLabelText(/^Hiệu lực từ/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ngày" }));
+    expect(await screen.findByText(/Ngày hiệu lực bắt buộc/)).toBeTruthy();
+    expect(kbLifecycleApi.editDates).not.toHaveBeenCalled();
   });
 
   it("403 LEAD_ONLY hiện nguyên câu server", async () => {

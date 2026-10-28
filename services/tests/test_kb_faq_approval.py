@@ -1,8 +1,7 @@
 """T-10 (spec kb-quality-wave-2): the FAQ approval chain R-19 · R-20 · R-23 · R-26b.
 
-Runs on the per-test PostgreSQL clone (the autouse PG isolation fixture rebinds
-``app._store``), so the chain rows seeded by ``migrations.kb_quality_wave2``, the stores
-and the HTTP surface all see ONE real database.
+Per-test PostgreSQL clone: seeded chain rows, stores and HTTP surface see ONE real DB.
+Documents are filed under ``hr`` and tokens carry it (v2 R-25, ``_kb_faq_support``).
 
 What is pinned here (each maps to the spec's red-when-removed table):
 
@@ -34,11 +33,10 @@ from services.api._kb_db import kb_connection
 from services.api.auth import Principal, current_principal
 from services.runtime.knowledge import faq_approval, faq_gen, faq_publish, faq_store
 
-from ._kb_faq_support import rv as _rv
+from ._kb_faq_support import DEPT, as_hr as _as, rv as _rv  # noqa: F401 - DEPT: suites
+from ._kb_faq_support import file_under_hr as _file_under_hr
 
 TENANT = "fptshop"
-
-
 #: Legacy HR tokens: ``hr.operator`` / ``hr.lead`` act AS ``kb.author`` / ``kb.lead``
 #: (``LEGACY_ROLE_EQUIVALENTS``, spec kb-doc-faq-lifecycle D-3); ``hr.approver`` reads.
 OPERATOR, LEAD, APPROVER = "hr.operator", "hr.lead", "hr.approver"
@@ -80,6 +78,7 @@ def _ingest(markdown: str = LEAVE_DOC, *, doc_code: str = "QĐ-2026-412") -> int
         result = KnowledgeIngestor(conn, TENANT).ingest_document(
             collection_name="policy", markdown=markdown, title="Nghỉ phép",
             doc_code=doc_code, scope_ids=[scope], audience=[{"kind": "all"}])
+        _file_under_hr(conn, int(result["document_id"]))
         conn.commit()
     return int(result["document_id"])
 
@@ -147,9 +146,9 @@ def _advance_once(faq_id: int, *, actor: str = "test", roles: tuple = ()) -> dic
         if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
             faq_approval.approve_document(
                 conn, TENANT, int(row["source_document_id"]), actor=actor,
-                roles=acting, stage_key=stage.stage_key)
+                roles=_as(*acting), stage_key=stage.stage_key)
         else:
-            faq_approval.approve(conn, TENANT, faq_id, actor=actor, roles=acting)
+            faq_approval.approve(conn, TENANT, faq_id, actor=actor, roles=_as(*acting))
         conn.commit()
     return _faq(faq_id)
 
@@ -176,7 +175,8 @@ def _client(*roles: str, tenant: str = TENANT) -> TestClient:
     app = FastAPI()
     app.include_router(routes_kb_faq.router)
     principal = Principal(username=f"test.{roles[0]}", email="t@local", name="T",
-                          roles=list(roles), groups=list(roles), tenant_id=tenant)
+                          roles=list(roles), groups=list(roles), tenant_id=tenant,
+                          departments=[DEPT])
     app.dependency_overrides[current_principal] = lambda: principal
     return TestClient(app, raise_server_exceptions=False)
 
@@ -281,17 +281,16 @@ def test_only_a_holder_of_the_step_or_a_later_one_may_push_forward(seeded):
     """R-20 + D-4: level 1 cannot decide level 2's step (a later step's holder MAY
     decide an earlier one — skip-ahead, ``test_kb_faq_governance.py``)."""
     faq_id = seeded["faq_ids"][0]
-    with kb_connection() as conn:
-        with pytest.raises(faq_approval.ChainRoleError) as exc:
-            faq_approval.approve(conn, TENANT, faq_id, actor="fin", roles=AUTHORING)
-        assert exc.value.code == "FORBIDDEN_APPROVAL_STAGE"
-        assert AUTHOR_ROLE in str(exc.value), "the message must name the role needed"
+    with kb_connection() as conn:   # v2 R-25: no level in the department ⇒ refused first
+        with pytest.raises(PermissionError) as exc:
+            faq_approval.approve(conn, TENANT, faq_id, actor="fin", roles=_as(*AUTHORING))
+        assert exc.value.code == "FORBIDDEN_DEPARTMENT"
         conn.rollback()
-    row = _advance_once(faq_id, roles=(OPERATOR,))     # level 1 → Chờ duyệt
+    row = _advance_once(faq_id, roles=_as(OPERATOR))     # level 1 → Chờ duyệt
     assert row["approval_stage_id"] == _chain()[1].id
     with kb_connection() as conn:
         with pytest.raises(faq_approval.ChainRoleError) as exc:
-            faq_approval.approve(conn, TENANT, faq_id, actor="op", roles=(OPERATOR,))
+            faq_approval.approve(conn, TENANT, faq_id, actor="op", roles=_as(OPERATOR))
         assert exc.value.code == "FORBIDDEN_APPROVAL_STAGE" and LEAD_ROLE in str(exc.value)
         conn.rollback()
     assert _faq(faq_id)["status"] == faq_store.STATUS_CANDIDATE
@@ -303,7 +302,7 @@ def test_platform_admin_reads_but_gives_no_verdict(seeded):
     with kb_connection() as conn:
         with pytest.raises(PermissionError) as exc:
             faq_approval.approve(conn, TENANT, faq_id, actor="admin",
-                                 roles=(faq_approval.ADMIN_ROLE,))
+                                 roles=_as(faq_approval.ADMIN_ROLE))
         assert exc.value.code == "ADMIN_READ_ONLY"
         conn.rollback()
     assert _faq(faq_id)["approval_stage_id"] == _chain()[0].id
@@ -320,7 +319,7 @@ def test_granularity_is_enforced_from_data_in_both_directions(seeded):
         # a per_question stage cannot be cleared with a document-wide decision …
         with pytest.raises(faq_approval.ChainStateError) as exc:
             faq_approval.approve_document(
-                conn, TENANT, seeded["document_id"], actor="op", roles=(OPERATOR,),
+                conn, TENANT, seeded["document_id"], actor="op", roles=_as(OPERATOR),
                 stage_key=chain[0].stage_key)
         assert exc.value.code == "WRONG_GRANULARITY"
         conn.rollback()
@@ -328,7 +327,7 @@ def test_granularity_is_enforced_from_data_in_both_directions(seeded):
     with kb_connection() as conn:
         # … and the per_document release cannot be given one question at a time.
         with pytest.raises(faq_approval.ChainStateError) as exc:
-            faq_approval.approve(conn, TENANT, faq_id, actor="lead", roles=(LEAD,))
+            faq_approval.approve(conn, TENANT, faq_id, actor="lead", roles=_as(LEAD))
         assert exc.value.code == "WRONG_GRANULARITY"
         conn.rollback()
     assert _faq(faq_id)["status"] == faq_store.STATUS_CANDIDATE
@@ -341,7 +340,7 @@ def test_per_document_release_moves_the_whole_set_in_one_decision(seeded):
         _advance_once(faq_id)
     with kb_connection() as conn:
         result = faq_approval.approve_document(
-            conn, TENANT, seeded["document_id"], actor="lead", roles=(LEAD,),
+            conn, TENANT, seeded["document_id"], actor="lead", roles=_as(LEAD),
             stage_key=LEAD_STEP, note="phát hành")
         conn.commit()
     assert sorted(result["published_faq_ids"]) == sorted(seeded["faq_ids"])
@@ -433,9 +432,8 @@ def test_a_role_outside_the_chain_cannot_edit_a_pending_faq(seeded):
                                     json={"row_version": _rv(seeded['faq_ids'][0]),
                                           "question": "Nghỉ phép bao nhiêu ngày?"})
     assert res.status_code == 403, res.text
-    body = res.json()["detail"]
-    assert body["error"] == "FORBIDDEN_APPROVAL_STAGE"
-    assert body["required_role"] == AUTHOR_ROLE and body["stage_key"] == AUTHOR_STEP
+    body = res.json()["detail"]   # v2 R-25: no level in ``hr`` ⇒ the department gate
+    assert body["error"] == "FORBIDDEN_DEPARTMENT" and body["department"] == DEPT
 
 
 def test_reject_needs_a_reason_code_and_leaves_the_row_unservable(seeded):
@@ -472,14 +470,13 @@ def test_a_cancelled_faq_cannot_be_resubmitted(seeded):
 
 
 def test_restore_and_acknowledge_cannot_bypass_the_chain(seeded):
-    """R-19: ``published`` has exactly ONE door. Both legacy re-admit paths say 409."""
+    """R-19: ``published`` has ONE door; under a chain the legacy re-admit paths are gone."""
     faq_id = seeded["faq_ids"][0]
     client = _client(OPERATOR)
-    for path in ("restore", "acknowledge"):
+    for path, code in (("restore", "RESTORE_DISABLED"), ("acknowledge", "ACKNOWLEDGE_DISABLED")):
         res = client.post(f"/kb/faq/{faq_id}/{path}", json={"row_version": _rv(faq_id)})
         assert res.status_code == 409, f"{path}: {res.text}"
-        assert res.json()["detail"]["error"] == "INVALID_TRANSITION"
-        assert "chờ duyệt" in res.json()["detail"]["message_vi"]
+        assert res.json()["detail"]["error"] == code
     assert _faq(faq_id)["status"] == faq_store.STATUS_CANDIDATE
 
     # A cancelled row is final — it must not be restorable either.
@@ -487,26 +484,29 @@ def test_restore_and_acknowledge_cannot_bypass_the_chain(seeded):
                 json={"row_version": _rv(faq_id), "reason_code": "KHAC", "note": "sai nguồn"})
     res = _client(LEAD).post(f"/kb/faq/{faq_id}/restore", json={"row_version": _rv(faq_id)})
     assert res.status_code == 409, res.text
-    assert res.json()["detail"]["error"] == "FAQ_TERMINAL"
+    assert res.json()["detail"]["error"] == "RESTORE_DISABLED"
 
 
 def test_a_released_faq_is_removed_by_the_final_stage_and_never_restored(seeded):
-    """Spec kb-doc-faq-lifecycle R-8 replaces #14: under a chain ``retract`` IS Gỡ —
-    level 2 only, reason mandatory, ``HR_GO_LE`` — and Đã gỡ is final (R-2)."""
+    """Spec kb-doc-faq-lifecycle R-8 replaces #14: Gỡ (``/remove``) — level 2 only, reason
+    mandatory, ``GO_LE`` — and Đã gỡ is final (R-2). The old ``/retract`` is 409 (R-34)."""
     faq_id = seeded["faq_ids"][0]
     _walk_chain(faq_id)
-    refused = _client(OPERATOR).post(f"/kb/faq/{faq_id}/retract", json={"row_version": _rv(faq_id),
-                                                                        "reason": "x"})
+    old = _client(LEAD).post(f"/kb/faq/{faq_id}/retract",
+                             json={"row_version": _rv(faq_id), "reason": "x"})
+    assert old.status_code == 409 and old.json()["detail"]["error"] == "RETRACT_DISABLED"
+    refused = _client(OPERATOR).post(f"/kb/faq/{faq_id}/remove", json={"row_version": _rv(faq_id),
+                                                                       "reason": "x"})
     assert refused.status_code == 403, refused.text
     lead = _client(LEAD)
-    assert lead.post(f"/kb/faq/{faq_id}/retract",
+    assert lead.post(f"/kb/faq/{faq_id}/remove",
                      json={"row_version": _rv(faq_id)}).status_code == 422
-    res = lead.post(f"/kb/faq/{faq_id}/retract", json={"row_version": _rv(faq_id),
-                                                       "reason": "nguồn đã đổi"})
+    res = lead.post(f"/kb/faq/{faq_id}/remove", json={"row_version": _rv(faq_id),
+                                                      "reason": "nguồn đã đổi"})
     assert res.status_code == 200, res.text
-    assert res.json()["removal_code"] == "HR_GO_LE" and res.json()["status"] == "retracted"
+    assert res.json()["removal_code"] == "GO_LE" and res.json()["status"] == "retracted"
     again = lead.post(f"/kb/faq/{faq_id}/restore", json={"row_version": _rv(faq_id)})
-    assert again.status_code == 409 and again.json()["detail"]["error"] == "FAQ_TERMINAL"
+    assert again.status_code == 409 and again.json()["detail"]["error"] == "RESTORE_DISABLED"
 
 
 # ── the HTTP surface the FE (3-B) consumes ──────────────────────────────────

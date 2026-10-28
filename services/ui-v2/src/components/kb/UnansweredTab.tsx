@@ -11,106 +11,60 @@
  *  3. **"Tạo câu hỏi đáp"** — mở form thêm FAQ điền sẵn câu hỏi + `source_unanswered_id`.
  *     FAQ mới vào chuỗi duyệt R-19 như mọi FAQ khác; dòng backlog chỉ chuyển "đã xử
  *     lý" sau bước duyệt CUỐI, không phải lúc tạo.
+ *  4. **v2 (R-37, R-52)** — server lọc theo phòng ban (Cấp 1 / Cấp 2: danh mục phòng mình +
+ *     câu chưa phân loại, OQ-15; Quản trị: mọi phòng); dòng hiện phòng ban và "Đã tạo
+ *     VB-…-Fnnn · trạng thái"; Quản trị chỉ xem thì không có nút tạo (D-15).
  *
  * Câu hỏi đã được redact PII trước khi lưu (R-08) nên hiện được trên màn quản trị.
  * Từ vựng lý do lấy từ `reasons` của chính phản hồi — `kb_unanswered.reason` không
  * có CHECK và mã rải trong các tầng cascade, một bản copy ở FE sẽ lệch.
  */
-import { useId, useState } from "react";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { Download, Plus } from "lucide-react";
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { kbApi } from "@/lib/kbApi";
-import { faqErrorMessage, kbFaqApi, saveExportFile } from "@/lib/kbFaqApi";
-import type { KbExportFormat, KbUnansweredFilters, KbUnansweredRow } from "@/lib/kbFaqTypes";
+import { faqErrorMessage, faqStatusLabel, kbFaqApi } from "@/lib/kbFaqApi";
+import type { KbUnansweredFilters, KbUnansweredRow } from "@/lib/kbFaqTypes";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import { fmtDateTime } from "@/lib/format";
 import { unansweredReasonLabel } from "@/lib/kbLabels";
-import { Button, EmptyState, ErrorNote, Spinner, TextInput } from "@/components/ui";
+import { departmentLabel, readScopeNote } from "@/lib/kbQualityLabels";
+import { Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { FaqEditDialog } from "@/components/kb/FaqEditDialog";
+import { FaqHistoryDialog } from "@/components/kb/FaqHistoryDialog";
+import { useCanConfigure } from "@/components/kb/LifecycleConfigShared";
+import { BacklogFilters, ExportButtons } from "@/components/kb/UnansweredFilters";
 
-const SELECT_CLS =
-  "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
-  "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
-
-/** Bộ lọc backlog — presentational, không tự gọi API (một chỗ quyết định query). */
-function BacklogFilters({ value, onChange, reasons, categories }: {
-  value: KbUnansweredFilters;
-  onChange: (next: KbUnansweredFilters) => void;
-  /** Từ vựng lý do do backend gửi kèm dữ liệu. */
-  reasons: string[];
-  categories: { id: number; label: string }[];
+/**
+ * Ô thao tác của một dòng (v2 R-52): FAQ đã tạo từ câu này ⇒ "Đã tạo VB-…-Fnnn · trạng
+ * thái" (bấm mở FAQ; đã xử lý ⇒ "✓ Đã xử lý"); chưa có ⇒ nút tạo — trừ Quản trị chỉ xem
+ * (`admin_read_only`, D-15: không thêm FAQ thay Cấp 1 / Cấp 2) thì "—".
+ */
+function RowAction({ row, canCreate, onCreate, onOpenFaq }: {
+  row: KbUnansweredRow; canCreate: boolean;
+  onCreate: () => void; onOpenFaq: (id: number, code: string) => void;
 }) {
-  const ids = useId();
+  if (row.created_faq_id != null) {
+    const code = row.created_faq_code || `#${row.created_faq_id}`;
+    const faqId = row.created_faq_id;
+    return (
+      <p className="text-xs text-muted">
+        {row.resolved_at ? <span className="text-status-ok">✓ Đã xử lý</span> : "Đã tạo"}{" "}
+        <button type="button" onClick={() => onOpenFaq(faqId, code)} aria-label={`Mở FAQ ${code}`}
+          className="font-semibold text-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          {code}
+        </button>
+        {row.created_faq_status && ` · ${faqStatusLabel(row.created_faq_status)}`}
+      </p>
+    );
+  }
+  if (row.resolved_at) return <span className="text-xs text-status-ok">Đã xử lý</span>;
+  if (!canCreate) return <span className="text-xs text-muted">—</span>;
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-from`} className="text-xs font-medium text-ink">Từ ngày</label>
-        <TextInput
-          id={`${ids}-from`} type="date" value={value.date_from ?? ""}
-          onChange={(e) => onChange({ ...value, date_from: e.target.value || undefined })}
-        />
-      </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-to`} className="text-xs font-medium text-ink">Đến ngày</label>
-        <TextInput
-          id={`${ids}-to`} type="date" value={value.date_to ?? ""}
-          onChange={(e) => onChange({ ...value, date_to: e.target.value || undefined })}
-        />
-      </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-reason`} className="text-xs font-medium text-ink">Lý do</label>
-        <select
-          id={`${ids}-reason`} className={SELECT_CLS} value={value.reason ?? ""}
-          onChange={(e) => onChange({ ...value, reason: e.target.value || undefined })}
-        >
-          <option value="">Mọi lý do</option>
-          {reasons.map((r) => <option key={r} value={r}>{unansweredReasonLabel(r)}</option>)}
-        </select>
-      </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${ids}-category`} className="text-xs font-medium text-ink">Danh mục</label>
-        <select
-          id={`${ids}-category`} className={SELECT_CLS} value={value.category_id ?? ""}
-          onChange={(e) =>
-            onChange({ ...value, category_id: e.target.value ? Number(e.target.value) : undefined })}
-        >
-          <option value="">Mọi danh mục</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-        </select>
-      </div>
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input
-          type="checkbox" className="h-4 w-4 accent-accent"
-          checked={!!value.include_resolved}
-          onChange={(e) => onChange({ ...value, include_resolved: e.target.checked || undefined })}
-        />
-        Kể cả câu đã xử lý
-      </label>
-    </div>
-  );
-}
-
-/** Nút xuất Excel/CSV. Lỗi quá trần (422) hiện NGUYÊN VĂN `message_vi`. */
-function ExportButtons({ filters }: { filters: KbUnansweredFilters }) {
-  const [error, setError] = useState("");
-  const run = useMutation({
-    mutationFn: async (format: KbExportFormat) =>
-      saveExportFile(await kbFaqApi.exportUnanswered(filters, format)),
-    onMutate: () => setError(""),
-    onError: (err) => setError(faqErrorMessage(err, "Không xuất được danh sách.")),
-  });
-
-  return (
-    <div className="flex flex-col items-end gap-1">
-      <div className="flex gap-2">
-        <Button variant="ghost" disabled={run.isPending} onClick={() => run.mutate("xlsx")}>
-          <Download className="h-4 w-4" aria-hidden="true" /> Xuất Excel
-        </Button>
-        <Button variant="ghost" disabled={run.isPending} onClick={() => run.mutate("csv")}>
-          <Download className="h-4 w-4" aria-hidden="true" /> Xuất CSV
-        </Button>
-      </div>
-      {error && <ErrorNote message={error} />}
-    </div>
+    <Button variant="ghost" className="px-2 py-1 text-xs" onClick={onCreate}
+      aria-label={`Tạo câu hỏi đáp cho câu chưa trả lời #${row.id}`}>
+      <Plus className="h-3 w-3" aria-hidden="true" /> Tạo câu hỏi đáp
+    </Button>
   );
 }
 
@@ -118,6 +72,13 @@ export function UnansweredTab() {
   const [filters, setFilters] = useState<KbUnansweredFilters>({});
   /** Dòng backlog đang được chuyển thành FAQ (`null` = không mở form). */
   const [creating, setCreating] = useState<KbUnansweredRow | null>(null);
+  const [faq, setFaq] = useState<{ id: number; code: string } | null>(null);
+  const isAdmin = useCanConfigure();
+  // D-15: Quản trị không là thành viên phòng ban ⇒ chỉ xem (không có nút tạo).
+  const me = useQuery({
+    queryKey: ["kb", "me", "permissions"], queryFn: () => kbLifecycleApi.myPermissions(), staleTime: 5 * 60_000,
+  });
+  const canCreate = !me.data?.admin_read_only;
 
   const backlog = useQuery({
     queryKey: ["kb", "unanswered", filters],
@@ -146,6 +107,7 @@ export function UnansweredTab() {
         <p className="text-sm text-muted">
           {total} câu khớp bộ lọc
           {rows.length < total && ` · đang xem ${rows.length} câu mới nhất`}
+          {` · ${readScopeNote(isAdmin)}`}
         </p>
         <div className="ml-auto"><ExportButtons filters={filters} /></div>
       </div>
@@ -158,6 +120,8 @@ export function UnansweredTab() {
           onClose={() => setCreating(null)}
         />
       )}
+
+      {faq && <FaqHistoryDialog faqId={faq.id} code={faq.code} onClose={() => setFaq(null)} />}
 
       {backlog.isLoading && <Spinner label="Đang tải backlog…" />}
       {backlog.isError && (
@@ -196,24 +160,18 @@ export function UnansweredTab() {
                   <td className="px-4 py-3 text-ink">{row.question_redacted}</td>
                   <td className="px-4 py-3 text-xs text-muted">{unansweredReasonLabel(row.reason)}</td>
                   {/* Nhãn danh mục do API trả — không tra lại từ GET /kb/categories. */}
-                  <td className="px-4 py-3 text-xs text-muted">{row.category_label || "—"}</td>
+                  <td className="px-4 py-3 text-xs text-muted">
+                    <p>{row.category_label || "—"}</p>
+                    <p>Phòng ban: {departmentLabel(row.department_slug)}</p>
+                  </td>
                   <td className="px-4 py-3 text-xs text-muted">
                     {row.stopped_at_tier || "—"}
                     {row.top_score != null && ` · điểm ${row.top_score.toFixed(2)}`}
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">{fmtDateTime(row.created_at)}</td>
                   <td className="px-4 py-3">
-                    {row.resolved_at ? (
-                      <span className="text-xs text-status-ok">Đã xử lý</span>
-                    ) : (
-                      <Button
-                        variant="ghost" className="px-2 py-1 text-xs"
-                        onClick={() => setCreating(row)}
-                        aria-label={`Tạo câu hỏi đáp cho câu chưa trả lời #${row.id}`}
-                      >
-                        <Plus className="h-3 w-3" aria-hidden="true" /> Tạo câu hỏi đáp
-                      </Button>
-                    )}
+                    <RowAction row={row} canCreate={canCreate} onCreate={() => setCreating(row)}
+                      onOpenFaq={(id, code) => setFaq({ id, code })} />
                   </td>
                 </tr>
               ))}

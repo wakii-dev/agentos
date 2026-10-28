@@ -395,3 +395,50 @@ describe("kbApi — cột vòng đời văn bản (spec kb-doc-faq-lifecycle R-1
     expect(out.lifecycle?.to).toBe("ocr_rejected");
   });
 });
+
+describe("kbShorthandApi — từ điển v2 (R-43…R-47, ADR-0098)", () => {
+  const body = (): unknown => JSON.parse(String(lastCall()[1].body));
+
+  it("bộ đồng nghĩa: list / get / create / put / approve-reject-reuse", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ sets: [], count: 0, my_level: "lead" }));
+    await kbShorthandApi.listSynonymSets({ status: "proposed", q: "phép" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets?status=proposed&q=ph%C3%A9p`);
+
+    await kbShorthandApi.getSynonymSet(9);
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets/9`);
+
+    await kbShorthandApi.createSynonymSet({ terms: ["phép năm", "nghỉ phép"] });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets`);
+    expect(lastCall()[1].method).toBe("POST");
+    expect(body()).toEqual({ terms: ["phép năm", "nghỉ phép"] });
+
+    await kbShorthandApi.putSynonymSet(9, { terms: ["a", "b"], row_version: 5 });
+    expect(lastCall()[1].method).toBe("PUT");
+    expect(body()).toEqual({ terms: ["a", "b"], row_version: 5 });
+
+    await kbShorthandApi.transitionSynonymSet(9, "approve", 5);
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets/9/approve`);
+    expect(body()).toEqual({ row_version: 5 });
+    await kbShorthandApi.transitionSynonymSet(9, "reuse");
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonym-sets/9/reuse`);
+    expect(body()).toEqual({});
+  });
+
+  it("importDictionary gửi form `mode` (keep | overwrite), không còn `conflict`", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ filename: "t.csv", mode: "overwrite", rows: [],
+      summary: { new: 0, overwrite: 0, skip: 0, error: 0, total: 0, mode: "overwrite", would_write: 0 },
+      applied: null, dry_run: true }));
+    await kbShorthandApi.importDictionary(new File(["ksk = khám sức khoẻ"], "t.csv"), true, "overwrite");
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/import`);
+    const form = lastCall()[1].body as FormData;
+    expect(form.get("mode")).toBe("overwrite");
+    expect(form.get("dry_run")).toBe("true");
+    expect(form.has("conflict")).toBe(false);
+  });
+
+  it("suggestSynonymSets dùng cùng endpoint synonyms/mine", async () => {
+    await kbShorthandApi.suggestSynonymSets({ document_id: 3 });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/synonyms/mine`);
+    expect(body()).toEqual({ document_id: 3 });
+  });
+});

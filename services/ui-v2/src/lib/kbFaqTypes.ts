@@ -9,7 +9,6 @@
  * (`services/api/routes_kb_faq.py` + `services/runtime/knowledge/faq_store.py`);
  * FE không tự đổi sang camelCase.
  */
-import type { KbUnanswered } from "@/lib/kbTypes";
 import type { KbFaqReviewState } from "@/lib/kbLifecycleTypes";
 
 /**
@@ -59,10 +58,15 @@ export type KbFaqAction =
 export type KbFaqOriginKind = "AI" | "LEAD" | "MANUAL_AUTHOR" | "MANUAL_LEAD";
 /** `kb_faq.source_kind` — lớp chữ của văn bản nguồn. */
 export type KbFaqSourceKind = "TEXT" | "OCR";
-/** `kb_faq.removal_code` (R-8, tài liệu yêu cầu §6.2) — mã dữ liệu giữ nguyên văn. */
+/** `kb_faq.removal_code` (R-8, tài liệu yêu cầu §6.2) — `GO_LE` = Cấp 2 gỡ một FAQ (v2 R-36). */
 export type KbFaqRemovalCode =
-  | "HR_GO_LE" | "CLEAR_TAI_LAI_FILE" | "CASCADE_VB_GO" | "CASCADE_HET_HL"
+  | "GO_LE" | "CLEAR_TAI_LAI_FILE" | "CASCADE_VB_GO" | "CASCADE_HET_HL"
   | "CASCADE_THAY_THE" | "CASCADE_TU_CHOI_THAY_THE" | "MIGRATED";
+
+/** v2 `cancel_by` (`_kb_vocab.CANCEL_BY_CODES`): Nhân viên soạn | Trưởng bộ phận. */
+export type KbFaqCancelBy = "AUTHOR" | "LEAD";
+/** v2 `cancel_level` (`_kb_vocab.CANCEL_LEVEL_CODES`). */
+export type KbFaqCancelLevel = "CAP_1" | "CAP_2";
 
 /**
  * Cột vòng đời của một hàng FAQ (spec kb-doc-faq-lifecycle, hợp đồng `KbFaq` trong
@@ -91,6 +95,10 @@ export interface KbFaqLifecycleFields {
   cancel_note?: string | null;
   cancel_revision?: number | null;
   cancel_edited_before?: boolean | null;
+  /** v2 R-36 / D-22 — "Huỷ bởi" trên dây (hàng list / hàng chờ duyệt); `null` = chưa huỷ. */
+  cancel_by?: KbFaqCancelBy | null;
+  /** v2 — FAQ ở cấp nào khi bị huỷ (Mở = `CAP_1`, Chờ duyệt = `CAP_2`). */
+  cancel_level?: KbFaqCancelLevel | null;
   removal_code?: KbFaqRemovalCode | null;
   removal_note?: string | null;
   /** `{by, reason, verdict}` khi bước cuối vượt cổng bám văn bản. */
@@ -328,7 +336,14 @@ export interface KbGateLogEntry {
   gate_version: string;
   actor: string;
   created_at: string;
+  /** v2 R-37 — phòng ban của văn bản (FAQ: văn bản nguồn); `null` = không thuộc phòng ban nào. */
+  department_slug?: string | null;
+  /** v2 R-52 — `human` = người quyết (có bước duyệt / vai), `system` = cổng tự động. */
+  origin?: KbGateLogOrigin;
 }
+
+/** `GET /kb/gate-log?origin=` — tách "Huỷ" (người) khỏi "Cổng chặn" (cổng). */
+export type KbGateLogOrigin = "human" | "system";
 
 export interface KbConflict {
   id: number;
@@ -443,56 +458,9 @@ export type {
   KbApprovalStageInput, KbApprovalStagePatch, KbApprovalQueue, KbDocumentRelease,
 } from "@/lib/kbApprovalTypes";
 
-// ── Câu chưa trả lời được (R-26a) ────────────────────────────────────────────
-
-/**
- * Một dòng backlog `GET /kb/unanswered`.
- *
- * Mở rộng `KbUnanswered` (7 trường gốc, `lib/kbTypes.ts`) bằng 2 trường R-26a thay
- * vì khai lại từ đầu — một mô tả cho một bảng. `category_label` do BACKEND resolve
- * (`kb_category.label`): FE **không** tra lại từ `GET /kb/categories`.
- */
-export interface KbUnansweredRow extends KbUnanswered {
-  category_id?: number | null;
-  category_label?: string | null;
-}
-
-/**
- * Phong bì `GET /kb/unanswered` (R-26a — các khoá ngoài `unanswered` là bổ sung).
- *
- * `total` đếm theo **đúng bộ lọc đang áp** (không phải tổng kho) nên nó là con số
- * cảnh báo trước khi xuất; `reasons` là TỪ VỰNG của ô lọc lý do — `kb_unanswered.reason`
- * không có CHECK và mã lý do rải trong các tầng của cascade, nên một bản copy trong
- * FE sẽ lệch ngày một tầng thêm mã mới.
- */
-export interface KbUnansweredPage {
-  unanswered: KbUnansweredRow[];
-  /** Số dòng của TRANG này. */
-  count: number;
-  /** Số dòng KHỚP BỘ LỌC (có thể > `count`). */
-  total: number;
-  /** `limit` backend thực sự dùng sau khi kẹp (≤ 500). */
-  limit: number;
-  reasons: string[];
-}
-
-/** Bộ lọc backlog — dùng CHUNG cho danh sách và cho lần xuất (một bộ vị từ). */
-export interface KbUnansweredFilters {
-  limit?: number;
-  include_resolved?: boolean;
-  /** `YYYY-MM-DD`, **bao gồm** cả ngày này (ngày làm việc `Asia/Ho_Chi_Minh`). */
-  date_from?: string;
-  date_to?: string;
-  /** Khớp CHÍNH XÁC một mã trong `KbUnansweredPage.reasons`. */
-  reason?: string;
-  category_id?: number;
-}
-
-/** Định dạng tệp xuất backlog (`?format=`); giá trị khác ⇒ 422. */
-export type KbExportFormat = "xlsx" | "csv";
-
-/** Tệp nhị phân đã tải về + tên tệp để lưu. */
-export interface KbExportFile {
-  blob: Blob;
-  filename: string;
-}
+// ── Câu chưa trả lời được (R-26a) — tách sang `lib/kbUnansweredTypes.ts` (rules.md §6.2
+// budget); re-export để mọi chỗ import `@/lib/kbFaqTypes` không đổi một dòng.
+export type {
+  KbExportFile, KbExportFormat, KbUnansweredCreatedFaq, KbUnansweredFilters, KbUnansweredPage,
+  KbUnansweredRow,
+} from "@/lib/kbUnansweredTypes";

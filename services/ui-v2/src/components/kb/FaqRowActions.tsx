@@ -5,24 +5,21 @@
  * **Nút đến TỪ SERVER** (`allowed_actions`, R-12 / R-25): màn render đúng tập đó, không
  * suy quyền từ `status` hay vai. `override_gate` không phải nút — nó mở lối "Vượt cổng"
  * trong hộp thoại khi cổng chặn. `request_changes` (trả về Cấp 1) và `delete` không còn
- * bề mặt: chuỗi 2 cấp không trả lại, FAQ không bị xoá (R-2, R-3).
+ * bề mặt: chuỗi 2 cấp không trả lại, FAQ không bị xoá (R-2, R-3). v2 R-34: thao tác cũ
+ * `retract` / `restore` / `acknowledge` (Thu hồi kiểu cũ · Khôi phục · Xác nhận vẫn đúng)
+ * KHÔNG có nút ở bất kỳ màn nào, kể cả khi server cũ còn gửi chúng (nghiệm thu §6 #13).
  *
  * Mọi lần ghi gửi `row_version` của hàng đang xem; 409 / 422 đi qua `FaqGateFlow`.
  */
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { faqActionLabel, faqStatusLabel, kbFaqApi } from "@/lib/kbFaqApi";
+import { faqActionLabel, faqStatusLabel } from "@/lib/kbFaqApi";
 import type { KbFaq, KbFaqAction, KbGateBlocked } from "@/lib/kbFaqTypes";
 import { faqCodeOf } from "@/lib/kbFaqLabels";
 import { Button } from "@/components/ui";
 import { FaqCancelDialog } from "@/components/kb/FaqCancelDialog";
 import { FaqGateDialog } from "@/components/kb/FaqGateDialog";
 import { FaqRemoveDialog } from "@/components/kb/FaqRemoveDialog";
-import { readWriteError, useFaqApprove, useFaqRefresh } from "@/components/kb/FaqGateFlow";
-
-/** Thao tác cũ (tenant chưa có chuỗi duyệt) — chạy thẳng, vẫn mang `row_version`. */
-type LegacyAction = "retract" | "restore" | "acknowledge";
-const LEGACY: LegacyAction[] = ["retract", "restore", "acknowledge"];
+import { useFaqApprove } from "@/components/kb/FaqGateFlow";
 
 const BTN = "px-2 py-1 text-xs";
 
@@ -38,7 +35,6 @@ export interface FaqRowActionsProps {
 export function FaqRowActions({ row, code, finalStage, onEdit }: FaqRowActionsProps) {
   // R-2 — trạng thái do server tính (`review_state`), không suy từ chuỗi duyệt ở FE.
   const state = row.review_state ?? null;
-  const refresh = useFaqRefresh();
   const actions: KbFaqAction[] = row.allowed_actions ?? [];
   const has = (a: KbFaqAction) => actions.includes(a);
   const label = code ?? faqCodeOf(row);
@@ -53,22 +49,7 @@ export function FaqRowActions({ row, code, finalStage, onEdit }: FaqRowActionsPr
     onError: (failure) => (failure.gate ? setGate(failure.gate) : setError(failure.message)),
   });
 
-  const legacy = useMutation({
-    mutationFn: (kind: LegacyAction) => {
-      switch (kind) {
-        case "retract": return kbFaqApi.retractFaq(row.id, "", row.row_version);
-        case "restore": return kbFaqApi.restoreFaq(row.id, row.row_version);
-        case "acknowledge": return kbFaqApi.acknowledgeFaq(row.id, row.row_version);
-      }
-    },
-    onSuccess: (saved) => { refresh(); done(saved); },
-    onError: (err) => {
-      const failure = readWriteError(err, "Không thực hiện được thao tác.");
-      if (failure.stale) refresh();
-      setError(failure.message);
-    },
-  });
-  const busy = approve.isPending || legacy.isPending;
+  const busy = approve.isPending;
   const reset = () => { setError(""); setNotice(""); };
 
   // Cấp 2 duyệt ở Mở = "Duyệt thẳng" (vào Đã duyệt) — biết được nhờ server trao
@@ -93,7 +74,6 @@ export function FaqRowActions({ row, code, finalStage, onEdit }: FaqRowActionsPr
         {has("edit") && onEdit && btn("edit", faqActionLabel("edit"), () => onEdit(row.id, row))}
         {has("cancel") && btn("cancel", faqActionLabel("cancel"), () => setDialog("cancel"), "danger")}
         {has("remove") && btn("remove", faqActionLabel("remove"), () => setDialog("remove"), "danger")}
-        {LEGACY.filter(has).map((k) => btn(k, faqActionLabel(k), () => legacy.mutate(k)))}
       </div>
       {error && <p className="max-w-xs text-xs text-status-err" role="alert">{error}</p>}
       {notice && <p className="max-w-xs text-xs text-status-ok" role="status">{notice}</p>}

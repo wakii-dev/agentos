@@ -55,7 +55,7 @@ class CancelBody(BaseModel):
 
 
 class RemoveBody(BaseModel):
-    """``reason`` is mandatory (R-8); stored as ``removal_note`` with ``HR_GO_LE``."""
+    """``reason`` is mandatory (R-8); stored as ``removal_note`` with ``GO_LE``."""
 
     reason: str = Field(default="", max_length=500)
     row_version: int | None = Field(default=None, ge=1)  # required: require_row_version
@@ -88,7 +88,7 @@ async def cancel_faq(faq_id: int, body: CancelBody,
 @router.post("/kb/faq/{faq_id}/remove")
 async def remove_faq(faq_id: int, body: RemoveBody,
                      p: Principal = Depends(require_faq_edit)) -> dict:
-    """Gỡ lẻ (R-8 / UC10): Đã duyệt → retracted, ``removal_code = HR_GO_LE``."""
+    """Gỡ lẻ (R-8 / UC10): Đã duyệt → retracted, ``removal_code = GO_LE``."""
     return _run("remove_faq", p, faq_id, reason=body.reason,
                 row_version=require_row_version(body.row_version))
 

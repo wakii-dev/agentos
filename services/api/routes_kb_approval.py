@@ -16,26 +16,20 @@ router tree and ``app.py`` keeps its single ``include_router``. Registered WITHO
 ``POST /kb/approval/documents/{id}/approve``       kb.faq.edit    per_document release
 =================================================  =============  =====================
 
-**Why ``kb.faq.edit`` gates every mutation and not a new ``kb.faq.approve`` key.** The
-permission answers "may this person touch FAQ at all"; WHO may approve at a given step
-is the stage's ``role`` column — DATA, enforced by :mod:`faq_approval`. A second
-permission key would duplicate that decision in a place HR cannot edit, and would drift
-the moment a stage's role changes.
+``kb.faq.edit`` gates every mutation; WHO approves at a step is the stage's ``role`` (DATA).
 
-Errors: the shared FAQ envelope (``error`` + ``message_vi``, ``faq_errors``): 409
-``NOT_IN_CHAIN`` / ``WRONG_GRANULARITY`` / ``NOTHING_PENDING`` / ``NO_CHAIN`` /
-``STAGE_NOT_FOUND`` / ``STAGE_AMBIGUOUS`` / ``FAQ_TERMINAL`` / ``STALE_VERSION``, 403 ``FORBIDDEN_APPROVAL_STAGE`` /
-``FORBIDDEN_SOD`` / ``FORBIDDEN_DEPARTMENT`` / ``ADMIN_READ_ONLY`` /
-``FINAL_STAGE_ONLY`` / ``OVERRIDE_FORBIDDEN``, 404 ``FAQ_NOT_FOUND``, 422
-``VALIDATION_ERROR`` / ``GATE_BLOCKED``.
+Errors (``error`` + ``message_vi``, ``faq_errors``): 409 ``NOT_IN_CHAIN`` /
+``WRONG_GRANULARITY`` / ``NOTHING_PENDING`` / ``NO_CHAIN`` / ``STAGE_NOT_FOUND`` /
+``STAGE_AMBIGUOUS`` / ``FAQ_TERMINAL`` / ``STALE_VERSION`` / ``CHAIN_FIXED``, 403
+``FORBIDDEN_APPROVAL_STAGE`` / ``FORBIDDEN_SOD`` / ``FORBIDDEN_DEPARTMENT`` /
+``DEPARTMENT_REQUIRED`` / ``ADMIN_READ_ONLY`` / ``FINAL_STAGE_ONLY`` /
+``OVERRIDE_FORBIDDEN``, 404 ``FAQ_NOT_FOUND``, 422 ``VALIDATION_ERROR`` / ``GATE_BLOCKED``.
 
-**The chain is scoped by business CATEGORY (R-13), and platform admins edit it here**
-(``kb.config`` — not kb.author/kb.lead, who must not reshape their own path; reads stay
-``kb.admin``; ``status='archived'`` is the soft delete;
-409 ``STAGE_IS_SHARED`` for a shared row). Every write re-checks the R-12 invariant and
-answers 422 with ``applied: true`` if it left a step nobody can decide; audited as
-``kb.approval_stage.write``. Spec kb-doc-faq-lifecycle: skip-ahead ``can_act``,
-department-scoped queues (R-4), ``row_version`` REQUIRED on every write (D-12).
+**The chain is scoped by business CATEGORY (R-13); platform admins edit it here**
+(``kb.config``; ``status='archived'`` = soft delete; 409 ``STAGE_IS_SHARED`` for a shared
+row; a lifecycle category's 2-level shape is fixed, v2 R-27). Every write re-checks R-12
+(422 + ``applied: true`` if it left a step nobody can decide); audited as
+``kb.approval_stage.write``. Skip-ahead ``can_act``, department queues (R-4), D-12.
 """
 from __future__ import annotations
 
@@ -43,6 +37,8 @@ import logging
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+
+from services.runtime.knowledge.approval_chain import ChainStateError
 
 from . import _kb_db as kbdb
 from ._kb_faq_http import (
@@ -91,14 +87,9 @@ class DocumentApprovalBody(BaseModel):
 
 
 class StageBody(BaseModel):
-    """One approval step as the admin screen sends it (R-13 (2)).
-
-    ``stage_key`` is the machine id that travels on ``?stage=`` — English ASCII
-    kebab-case (rules §13.1); ``label`` is the Vietnamese wording people read.
-    ``category`` is a ``kb_category.slug``: omit it for the SHARED floor that applies
-    to every category. ``role`` must be a role identity (``hr.lead``) — a display label
-    pasted here would create a step nobody can ever decide (R-12).
-    """
+    """One approval step (R-13 (2)): ``stage_key`` English kebab-case (``?stage=``);
+    ``category`` a ``kb_category.slug`` (omit = SHARED floor); ``role`` a role identity
+    (a display label would create a step nobody can decide, R-12)."""
 
     stage_key: str = Field(..., min_length=1, max_length=64)
     label: str = Field(..., min_length=1, max_length=200)
@@ -112,9 +103,8 @@ class StageBody(BaseModel):
 
 
 class StagePatch(BaseModel):
-    """``stage_key`` and ``category`` are absent on purpose: both identify the queue
-    people have open, so they are not patchable — archive the row and create the new
-    one. ``status='archived'`` IS the delete (soft, rules §5.3)."""
+    """``stage_key`` / ``category`` are not patchable (they identify an open queue —
+    archive and re-create); ``status='archived'`` IS the delete (soft, rules §5.3)."""
 
     label: str | None = Field(default=None, max_length=200)
     role: str | None = Field(default=None, max_length=64)
@@ -130,14 +120,8 @@ async def list_approval_stages(
     include_archived: bool = False,
     p: Principal = Depends(require_permission(READ)),
 ) -> dict:
-    """The chain AS CONFIGURED — every row this tenant can see (R-13 (2)).
-
-    Not a resolved chain: the screen shows the shared floor and the per-category rows
-    side by side, because deciding which categories get which steps is the whole point
-    of this surface. ``warnings`` is D-A2's — a step whose role lost the permission is
-    shown as broken HERE, where it can be repaired. Vocabularies ride along so the FE
-    never re-spells them.
-    """
+    """The chain AS CONFIGURED (not resolved) — every row this tenant can see (R-13 (2));
+    ``warnings`` (D-A2) shows broken steps where they are repaired; vocabularies ride along."""
     from . import _kb_approval_db as stagedb
 
     with kbdb.kb_connection() as conn:
@@ -156,17 +140,26 @@ async def create_approval_stage(
 
     Re-posting an existing ``(category, stage_key)`` edits that row; posting a SHARED
     seed's ``stage_key`` creates this tenant's override (``POST /kb/categories`` contract).
+    A lifecycle category's chain shape is fixed (409 ``CHAIN_FIXED``, D-16).
     """
+    from services.runtime.knowledge import chain_shape
+
     from . import _kb_approval_db as stagedb
 
     try:
         with kbdb.kb_connection() as conn:
+            category_id = stagedb.resolve_category(conn, tenant_of(p), body.category)
+            chain_shape.guard_create(conn, tenant_of(p), category_id=category_id,
+                                     stage_key=body.stage_key,
+                                     **chain_shape.shape_changes(body))
             row = stagedb.create_stage(
                 conn, tenant_of(p), stage_key=body.stage_key, label=body.label,
                 role=body.role, granularity=body.granularity, can_edit=body.can_edit,
                 ord_=body.ord, sod_mode=body.sod_mode, status=body.status,
-                category_id=stagedb.resolve_category(conn, tenant_of(p), body.category))
+                category_id=category_id)
             return stage_written(conn, tenant_of(p), p.username, row)
+    except ChainStateError as exc:
+        raise chain_conflict(exc)
     except ValueError as exc:
         raise unwrap_validation(exc)
 
@@ -178,16 +171,18 @@ async def patch_approval_stage(
 ) -> dict:
     """Re-word / re-point / reorder / ARCHIVE a step owned by this tenant.
 
-    A SHARED row is read-only here and answers **409 ``STAGE_IS_SHARED``** with the
-    remedy: one unit's admin must not re-point a step another unit's FAQ are waiting
-    at, so the way to change it for yourself is to ``POST`` the same ``stage_key``.
-    404 when the id is not visible at all — the two are told apart by reading the row
-    back, so a wrong id never masquerades as a permission problem.
+    A SHARED row answers **409 ``STAGE_IS_SHARED``** (remedy: ``POST`` the same
+    ``stage_key``); a fixed chain's shape **409 ``CHAIN_FIXED``**; 404 when not visible.
     """
+    from services.runtime.knowledge import chain_shape
+
     from . import _kb_approval_db as stagedb
 
     try:
         with kbdb.kb_connection() as conn:
+            chain_shape.guard_patch(conn, tenant_of(p),
+                                    stagedb.get_stage(conn, tenant_of(p), stage_id),
+                                    **chain_shape.shape_changes(body))
             row = stagedb.update_stage(
                 conn, tenant_of(p), stage_id, label=body.label, role=body.role,
                 granularity=body.granularity, can_edit=body.can_edit, ord_=body.ord,
@@ -195,6 +190,8 @@ async def patch_approval_stage(
             if row is not None:
                 return stage_written(conn, tenant_of(p), p.username, row)
             existing = stagedb.get_stage(conn, tenant_of(p), stage_id)
+    except ChainStateError as exc:
+        raise chain_conflict(exc)
     except ValueError as exc:
         raise unwrap_validation(exc)
     if existing is None:
@@ -210,11 +207,13 @@ def _visible(conn, tenant_id: str, p: Principal):
 
 
 def _scoped(conn, tenant_id: str, p: Principal, category_id) -> tuple[str, ...]:
-    """The roles the caller acts with for ``category_id``'s department; none without a
-    level there (the screen shows the steps, the buttons stay off)."""
+    """The caller's roles for ``category_id``'s department (no category = the floor: any
+    of the token's departments); none without a level (buttons off, steps shown)."""
     from services.runtime.knowledge import department_access as access
 
     try:
+        if category_id is None:
+            return access.scope_roles_any(conn, tenant_id, actor=p.username, roles=p.kb_claims)
         return access.scope_roles(conn, tenant_id, actor=p.username, roles=p.kb_claims,
                                   department=access.owner_department(conn, tenant_id,
                                                                      category_id))

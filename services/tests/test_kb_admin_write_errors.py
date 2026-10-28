@@ -17,11 +17,12 @@ from services.runtime.ai import kb_shorthand_store as store
 from ._kb_shorthand_fixtures import (  # noqa: F401 - fixtures are collected by name
     ADMIN as SH_ADMIN, TENANT, _fresh_dictionary_cache, _hdr, _put, client,
 )
-from .test_kb_approval_chain_category import ADMIN, AF_ROLE, AF_SLUG
+from .test_kb_approval_chain_category import ADMIN, AF_ROLE, AF_SLUG, _configurable
 from .test_kb_approval_chain_category import _client as _stage_client
 
 
 def test_patching_a_stage_onto_a_taken_ord_is_a_422_not_a_500():
+    _configurable()   # spec v2 D-16: only a non-lifecycle chain takes new steps
     api = _stage_client(ADMIN)
     one = api.post("/kb/approval/stages", json={
         "stage_key": "af-one", "label": "Một", "role": AF_ROLE,
@@ -44,7 +45,7 @@ def test_blanking_the_expansion_of_an_active_row_is_a_422_not_a_500(client):  # 
                        json={"expansion": "   "})
 
     assert res.status_code == 422, res.text
-    assert res.json()["detail"]["error"] == "VALIDATION_ERROR"
+    assert res.json()["detail"]["error"] == "EXPANSION_REQUIRED"   # v2 R-46 rule code
     with kb_connection() as conn:
         row = store.get_shorthand(conn, TENANT, row_id)
     assert row is not None and row["expansion"] == "khám sức khoẻ"

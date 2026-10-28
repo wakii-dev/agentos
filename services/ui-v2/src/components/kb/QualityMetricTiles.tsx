@@ -37,19 +37,35 @@ export function QualityTile({ code, ratio, breached }: { code: KbMetricCode; rat
   );
 }
 
+/** Ô "Vượt cổng" (R-10b, v2 R-52): đếm riêng, không phải một tỷ lệ M1–M9. */
+function GateOverrideTile({ counts }: { counts: KbQualityMetrics["gate_overridden"] }) {
+  return (
+    <Card>
+      <article aria-label="Vượt cổng" className="flex flex-col gap-1">
+        <p className="text-xs font-semibold uppercase text-muted">Đếm riêng</p>
+        <h4 className="text-sm font-semibold text-ink">Vượt cổng</h4>
+        <p className="text-2xl font-semibold text-ink">{counts.ai.toLocaleString("vi-VN")}</p>
+        <p className="text-xs text-muted">FAQ do AI sinh · mọi nguồn: {counts.all.toLocaleString("vi-VN")}</p>
+        <p className="mt-1 text-xs leading-5 text-muted">
+          FAQ Trưởng bộ phận duyệt bằng cách vượt cổng bám văn bản (có lý do). Số này theo dõi riêng;
+          FAQ đó vẫn có trong các tỷ lệ phía trên.
+        </p>
+      </article>
+    </Card>
+  );
+}
+
 export function QualityMetricTiles({
   metrics, breachedMetrics,
 }: { metrics: KbQualityMetrics; breachedMetrics: Set<string> }) {
   const m3a = METRIC_INFO.M3a;
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5" aria-label="Tổng quan">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Tổng quan">
         {[
           ["FAQ đã có quyết định", metrics.decided],
           ["Đã duyệt", metrics.published],
           ["Huỷ", metrics.cancelled],
-          ["Vượt cổng (FAQ AI)", metrics.gate_overridden.ai],
-          ["Vượt cổng (mọi nguồn)", metrics.gate_overridden.all],
         ].map(([label, n]) => (
           <div key={label as string} className="rounded-xl bg-card-2 px-3 py-2">
             <dt className="text-xs text-muted">{label}</dt>
@@ -58,7 +74,6 @@ export function QualityMetricTiles({
         ))}
       </dl>
       <p className="text-xs leading-5 text-muted">
-        FAQ được duyệt bằng cách vượt cổng vẫn được tính trong các chỉ số; số trên chỉ để theo dõi riêng.
         Chỉ tính FAQ do AI sinh, lần quyết định đầu tiên (M9 tính trên FAQ thêm lẻ).
       </p>
 
@@ -66,6 +81,7 @@ export function QualityMetricTiles({
         {TILE_CODES.map((code) => (
           <QualityTile key={code} code={code} ratio={metrics[code]} breached={breachedMetrics.has(code)} />
         ))}
+        <GateOverrideTile counts={metrics.gate_overridden} />
       </div>
 
       <Card>

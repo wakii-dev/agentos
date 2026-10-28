@@ -11,6 +11,7 @@ the department level (Cấp 1 / Cấp 2) and the document state decide the rest
 ``POST  /kb/documents/{id}/remove``             UC5 gỡ (Cấp 2) / UC12 người tải lên
 ``POST  /kb/documents/{id}/replacement/confirm`` UC8 xác nhận thay thế (Cấp 2)
 ``POST  /kb/documents/{id}/replacement/reject``  UC8 từ chối thay thế (Cấp 2, lý do)
+``POST  /kb/documents/duplicate-check``         R-31 kiểm trùng TRƯỚC khi tải (cùng phòng ban)
 ==============================================  ======================================
 
 Every write carries ``row_version`` (D-12). One error envelope ``{error, message_vi}``:
@@ -110,6 +111,40 @@ class VersionBody(BaseModel):
     row_version: int = Field(..., ge=1)
 
 
+class DuplicateCheckBody(BaseModel):
+    """R-31: what the upload form knows before sending the file — the category (⇒ its
+    department), the document code and the file's SHA-256 (browser Web Crypto, hex)."""
+
+    category_id: int = Field(..., ge=1)
+    doc_code: str | None = Field(default=None, max_length=120)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+
+
+@router.post("/kb/documents/duplicate-check")
+async def duplicate_check(body: DuplicateCheckBody, p: Principal = Depends(_GATE)) -> dict:
+    """BR-11 layer 1 BEFORE upload, within the category's department only (v2 R-31):
+    ``{department, duplicates: [{document_id, display_code, title, doc_code,
+    lifecycle_status, match: [same_file|same_code], suggest_replacement, message_vi}],
+    count}``. Read-only; the upload re-checks after ingest (``duplicate_warnings``)."""
+    from services.runtime.knowledge import department_access, replacement
+
+    tenant_id = tenant_of(p)
+    with kbdb.kb_connection() as conn:
+        try:
+            kbdb.assert_category_assignable(conn, tenant_id, body.category_id)
+        except ValueError as exc:
+            raise HTTPException(422, {"error": "VALIDATION_ERROR", "message_vi": str(exc),
+                                      "fields": {"category_id": str(exc)}})
+        department = department_access.owner_department(conn, tenant_id, body.category_id)
+        if department is None:
+            raise HTTPException(422, {"error": "DEPARTMENT_REQUIRED", "message_vi": (
+                "Danh mục chưa có phòng ban sở hữu — Quản trị cần gán trước khi tải.")})
+        found = replacement.duplicates(conn, tenant_id, content_hash="",
+                                       doc_code=body.doc_code, department=department,
+                                       file_sha256=body.sha256)
+    return {"department": department, "duplicates": found, "count": len(found)}
+
+
 @router.patch("/kb/documents/{document_id}/dates")
 async def edit_dates(document_id: int, body: DatesBody,
                      p: Principal = Depends(_GATE)) -> dict:
@@ -165,6 +200,7 @@ async def reupload_document(
 
     from . import _kb_upload as kbup
     from ._kb_db import create_ingest_job
+    from ._kb_upload_rules import record_file_sha256
     from ._upload_read import read_bounded
 
     tenant_id = tenant_of(p)
@@ -214,6 +250,7 @@ async def reupload_document(
                               filename=filename, title=str(row.get("title") or filename),
                               collection_name=str(row.get("collection_name") or ""),
                               created_by=p.username, uploader=p)
+            record_file_sha256(conn, tenant_id, job_id, kbup.file_sha256(data))  # R-31
             return {"result": result, "payload": payload}
     applied = doc_errors(apply)
     payload = {**applied["payload"], "job_id": job_id, "filename": filename,

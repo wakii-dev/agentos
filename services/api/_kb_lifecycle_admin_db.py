@@ -27,6 +27,9 @@ from services.runtime.migrations.kb_doc_faq_lifecycle_data import (
 )
 from services.runtime.knowledge.kb_notify import SETTING_AI_RECIPIENTS
 from services.runtime.migrations.kb_governance_wave3 import DEPARTMENT_SLUG_PATTERN
+from services.runtime.migrations.kb_lifecycle_v2 import (
+    SETTING_FAQ_REVIEW_SLA, SETTING_ROLE_LABEL_AUTHOR, SETTING_ROLE_LABEL_LEAD,
+)
 
 #: The cancel code that must ALWAYS stay usable, with its note (R-7: "Lý do khác").
 OTHER_REASON = "KHAC"
@@ -35,7 +38,19 @@ SEEDED_REASON_CODES = tuple(row[0] for row in SEED_CANCEL_REASONS)
 #: The seeded keys + ``ai_quality_recipients`` (TD-2160): who receives the AI-quality
 #: breach notice (``kb_notify``). NOT seeded — empty means Portal only, and the notice row
 #: records ``failed: ai_quality_recipients_not_configured`` (fail-loud, as before).
-SETTING_KEYS = (*(key for key, _ in SEED_LIFECYCLE_SETTINGS), SETTING_AI_RECIPIENTS)
+#: v2 (R-27 / R-32): FAQ review SLA + the per-department role labels Cấp 1 / Cấp 2.
+SETTING_KEYS = (*(key for key, _ in SEED_LIFECYCLE_SETTINGS), SETTING_AI_RECIPIENTS,
+                SETTING_FAQ_REVIEW_SLA, SETTING_ROLE_LABEL_AUTHOR, SETTING_ROLE_LABEL_LEAD)
+#: The daily job's schedule: ONE Temporal Schedule per deployment, so ONE value — the
+#: shared row (``tenant_id IS NULL``) the worker arms at boot. A write updates the
+#: schedule in the same operation (R-32, ``routes_kb_lifecycle_admin``).
+SCHEDULE_SETTINGS = ("daily_job_cron", "daily_job_timezone")
+#: Integer settings and their inclusive range.
+_INT_LIMITS = {"ocr_sla_business_days": (1, 30), "expiry_notice_days": (0, 90),
+               SETTING_FAQ_REVIEW_SLA: (1, 30)}
+#: Display labels of the two levels (R-27): short, never empty.
+ROLE_LABEL_SETTINGS = (SETTING_ROLE_LABEL_AUTHOR, SETTING_ROLE_LABEL_LEAD)
+ROLE_LABEL_MAX = 60
 #: Settings with ONE tenant-wide value — no per-department row: the daily job's schedule,
 #: and the AI-quality recipients (``kb_notify.resolve_recipients`` reads no department).
 TENANT_WIDE_SETTINGS = ("daily_job_cron", "daily_job_timezone", SETTING_AI_RECIPIENTS)
@@ -282,7 +297,12 @@ def setting_value(key: str, value: Any) -> Any:
         return str(value)
     if key == SETTING_AI_RECIPIENTS:
         return _recipients(value)
-    limits = {"ocr_sla_business_days": (1, 30), "expiry_notice_days": (0, 90)}[key]
+    if key in ROLE_LABEL_SETTINGS:
+        label = " ".join(str(value or "").split()) if isinstance(value, str) else ""
+        if not label or len(label) > ROLE_LABEL_MAX:
+            raise ValueError(f"Nhãn vai không được để trống và tối đa {ROLE_LABEL_MAX} ký tự.")
+        return label
+    limits = _INT_LIMITS[key]
     if isinstance(value, bool) or not isinstance(value, int) \
             or not limits[0] <= value <= limits[1]:
         raise ValueError(f"“{key}” phải là số nguyên từ {limits[0]} đến {limits[1]}.")
@@ -298,23 +318,32 @@ def list_settings(conn: Any, tenant_id: str) -> list[dict[str, Any]]:
 
 def put_setting(conn: Any, tenant_id: str, *, key: str, value: Any, actor: str,
                 department_slug_value: str | None = None) -> dict[str, Any]:
-    """This tenant's value of ``key`` (for one department, or all of them)."""
+    """This tenant's value of ``key`` (for one department, or all of them) — or, for a
+    :data:`SCHEDULE_SETTINGS` key, the deployment's one value (shared row). The returned
+    row carries ``previous_value`` (the value it replaced, ``None`` = none) for the audit
+    (old / new, R-27)."""
     from psycopg.types.json import Jsonb
 
     clean = setting_value(key, value)
     dept = clean_department(department_slug_value, required=False)
     if dept is not None and key in TENANT_WIDE_SETTINGS:
         raise ValueError(f"“{key}” áp dụng cho cả đơn vị — không đặt riêng theo phòng ban.")
-    return _with_scope(_one(
+    owner = None if key in SCHEDULE_SETTINGS else tenant_id
+    old = _one(conn, "SELECT value FROM kb_lifecycle_setting WHERE tenant_id IS NOT DISTINCT "
+                     "FROM %s AND department_slug IS NOT DISTINCT FROM %s AND key = %s",
+               (owner, dept, key))
+    row = _with_scope(_one(
         conn, "INSERT INTO kb_lifecycle_setting (tenant_id, department_slug, key, value, "
               "updated_by) VALUES (%s, %s, %s, %s, %s) ON CONFLICT (coalesce(tenant_id, ''),"
               " coalesce(department_slug, ''), key) DO UPDATE SET value = EXCLUDED.value, "
               f"updated_at = NOW(), updated_by = EXCLUDED.updated_by RETURNING {_SETTING_COLS}",
-        (tenant_id, dept, key, Jsonb(clean), actor)))  # type: ignore[return-value]
+        (owner, dept, key, Jsonb(clean), actor)))
+    return {**row, "previous_value": None if old is None else old["value"]}  # type: ignore
 
 
 __all__ = [
-    "ConfigConflict", "MAX_RECIPIENTS", "OTHER_REASON", "SEEDED_REASON_CODES", "SETTING_KEYS",
+    "ConfigConflict", "MAX_RECIPIENTS", "OTHER_REASON", "ROLE_LABEL_SETTINGS",
+    "SCHEDULE_SETTINGS", "SEEDED_REASON_CODES", "SETTING_KEYS",
     "TENANT_WIDE_SETTINGS", "clean_department", "get_reason", "get_threshold",
     "list_reasons", "list_settings", "list_thresholds", "put_setting", "setting_value",
     "update_reason", "update_threshold", "upsert_reason", "upsert_threshold",

@@ -13,10 +13,9 @@ later divergence be resolved silently by whichever was registered first.
 ``GET /kb/unanswered/export``   kb.admin    the SAME filtered rows as ``xlsx``/``csv``
 ==============================  ==========  =====================================
 
-**What the backlog is for** (triage #20): a question the cascade could not answer
-is a *documentation gap*, and closing it is BU work — someone has to write the
-missing policy or FAQ. Until now the tab could only be read on screen, so the
-worklist could not leave the building; the export is what makes it an assignment.
+**Department scope (v2 R-37, OQ-15).** Cấp 1 / Cấp 2 see their departments' categories
+plus "chưa phân loại" (no category / no owner, ``department_slug: null``); admin sees all.
+In SQL (``knowledge.read_scope``) for the list, its ``total`` and the export alike.
 
 **Why the SELECT lives in the API layer.** ``kb_answer_store`` is the single DOOR
 for ``kb_unanswered`` *writes* (``log_unanswered``) and keeps its own unfiltered
@@ -49,6 +48,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from . import _kb_db as kbdb
+from . import _kb_read_scope as read_scope_http
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
@@ -86,11 +86,22 @@ REASON_MAX_CHARS = 120
 
 #: Row shape of the list + the export source. ``category_label`` is resolved here
 #: so neither the screen nor the spreadsheet has to join the catalog itself.
+#: v2: ``department_slug`` (``None`` = "chưa phân loại", OQ-15) and the FAQ created
+#: from the question (R-52 "Đã tạo VB-…-Fnnn · trạng thái"; newest when several).
 _COLUMNS = (
     "u.id, u.question_redacted, u.reason, u.stopped_at_tier, u.top_score, "
-    "u.created_at, u.resolved_at, u.category_id, cat.label AS category_label"
+    "u.created_at, u.resolved_at, u.category_id, cat.label AS category_label, "
+    "nullif(cat.owner_department_slug, '') AS department_slug, "
+    "nf.id AS created_faq_id, nf.status AS created_faq_status, "
+    "nf.display_seq AS created_faq_seq, nf.document_code AS created_faq_document_code"
 )
 _FROM = "FROM kb_unanswered u LEFT JOIN kb_category cat ON cat.id = u.category_id"
+_CREATED_FAQ = (
+    " LEFT JOIN LATERAL (SELECT f.id, f.status, f.display_seq, "
+    "d.display_code AS document_code FROM kb_faq f "
+    "LEFT JOIN kb_document d ON d.id = f.source_document_id "
+    "WHERE f.tenant_id = u.tenant_id AND f.source_unanswered_id = u.id "
+    "ORDER BY f.id DESC LIMIT 1) nf ON TRUE")
 
 #: Export header → row key. Vietnamese because the file is sent to a HUMAN (the
 #: document owner), ordered the way the tab reads.
@@ -119,6 +130,7 @@ _ILLEGAL = {c: None for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)}
 def _filters(
     tenant_id: str, *, include_resolved: bool, date_from: date | None,
     date_to: date | None, reason: str | None, category_id: int | None,
+    departments: frozenset[str] | None,
 ) -> tuple[str, dict[str, Any]]:
     """``(WHERE …, params)`` shared by the page read, its ``total`` and the export.
 
@@ -130,8 +142,12 @@ def _filters(
     the catalog: an ARCHIVED category is a legitimate thing to filter by (old rows
     stay filed under it), and an id that does not exist simply matches nothing.
     """
+    from services.runtime.knowledge import read_scope
+
     clauses = [
         "u.tenant_id = %(tenant)s",
+        # v2 R-37 / OQ-15: own departments + "chưa phân loại" (no category / no owner).
+        read_scope.predicate("cat.owner_department_slug"),
         "(%(reason)s::text IS NULL OR u.reason = %(reason)s::text)",
         "(%(category)s::bigint IS NULL OR u.category_id = %(category)s::bigint)",
         # Both bounds INCLUSIVE, compared on the business calendar day.
@@ -147,6 +163,7 @@ def _filters(
         "tenant": tenant_id, "reason": needle,
         "category": int(category_id) if category_id else None,
         "date_from": date_from, "date_to": date_to, "tz": str(_TZ),
+        "depts": read_scope.bind(departments),
     }
     return " AND ".join(clauses), params
 
@@ -160,11 +177,20 @@ def _rows(conn: Any, where: str, params: dict[str, Any], *, limit: int) -> list[
     """
     with conn.cursor() as cur:
         cur.execute(
-            f"SELECT {_COLUMNS} {_FROM} WHERE {where} "
+            f"SELECT {_COLUMNS} {_FROM}{_CREATED_FAQ} WHERE {where} "
             "ORDER BY u.created_at DESC, u.id DESC LIMIT %(limit)s",
             {**params, "limit": limit},
         )
-        return [dict(r) for r in cur.fetchall()]
+        return [_with_faq_code(dict(r)) for r in cur.fetchall()]
+
+
+def _with_faq_code(row: dict[str, Any]) -> dict[str, Any]:
+    """``created_faq_code`` = ``VB-…-Fnnn`` (``None`` until numbered / no FAQ)."""
+    from services.runtime.knowledge.faq_review_state import faq_display_code
+
+    row["created_faq_code"] = faq_display_code(row.pop("created_faq_document_code", None),
+                                               row.pop("created_faq_seq", None))
+    return row
 
 
 def _total(conn: Any, where: str, params: dict[str, Any]) -> int:
@@ -237,11 +263,12 @@ async def list_unanswered(
     """
     tenant_id = tenant_of(p)
     start, end = _window(date_from, date_to)
-    where, params = _filters(
-        tenant_id, include_resolved=include_resolved, date_from=start, date_to=end,
-        reason=_checked_reason(reason), category_id=category_id)
     page = kbdb.clamp_limit(limit)
     with kbdb.kb_connection() as conn:
+        where, params = _filters(
+            tenant_id, include_resolved=include_resolved, date_from=start, date_to=end,
+            reason=_checked_reason(reason), category_id=category_id,
+            departments=read_scope_http.scope(conn, p))
         rows = _rows(conn, where, params, limit=page)
         return {"unanswered": rows, "count": len(rows),
                 "total": _total(conn, where, params), "limit": page,
@@ -341,10 +368,11 @@ async def export_unanswered(
         })
     tenant_id = tenant_of(p)
     start, end = _window(date_from, date_to)
-    where, params = _filters(
-        tenant_id, include_resolved=include_resolved, date_from=start, date_to=end,
-        reason=_checked_reason(reason), category_id=category_id)
     with kbdb.kb_connection() as conn:
+        where, params = _filters(
+            tenant_id, include_resolved=include_resolved, date_from=start, date_to=end,
+            reason=_checked_reason(reason), category_id=category_id,
+            departments=read_scope_http.scope(conn, p))
         total = _total(conn, where, params)
         if total > EXPORT_MAX_ROWS:
             raise HTTPException(422, {

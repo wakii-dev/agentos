@@ -1,9 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { DictionaryTab } from "@/components/kb/DictionaryTab";
+/**
+ * v2 R-51 (+ R-42…R-47) — tab "Từ điển": cấp theo `my_level`, thêm viết tắt / bộ 2–10 từ,
+ * mục dùng chung chỉ đọc, thao tác theo trạng thái, lỗi 409/422/403 hiện đúng lý do.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { kbShorthandApi } from "@/lib/kbShorthandApi";
-import type { KbShorthand, KbShorthandRow, KbSynonymMineResult } from "@/lib/kbShorthandTypes";
+import {
+  abbr, apiError, member, mockDictionary, renderDictionary, synSet,
+} from "@/test/dictionaryTestKit";
 
 vi.mock("@/lib/kbShorthandApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbShorthandApi")>();
@@ -11,233 +15,185 @@ vi.mock("@/lib/kbShorthandApi", async (importOriginal) => {
     ...actual,
     kbShorthandApi: {
       ...actual.kbShorthandApi,
-      listShorthand: vi.fn(), createShorthand: vi.fn(), patchShorthand: vi.fn(), mineShorthand: vi.fn(),
-      // kb-quality-wave-2: R-18 nhập hàng loạt · R-27 đề xuất đồng nghĩa từ kho.
-      importShorthand: vi.fn(), mineSynonyms: vi.fn(),
+      listShorthand: vi.fn(), listSynonymSets: vi.fn(), createShorthand: vi.fn(), createSynonymSet: vi.fn(),
+      patchShorthand: vi.fn(), putSynonymSet: vi.fn(), transitionSynonymSet: vi.fn(),
+      mineShorthand: vi.fn(), suggestSynonymSets: vi.fn(), importDictionary: vi.fn(),
     },
   };
 });
 
-function sh(over: Partial<KbShorthand> = {}): KbShorthand {
-  return {
-    id: 5, term: "ksk", expansion: "khám sức khoẻ",
-    kind: "abbreviation", status: "active", source: "manual", note: null,
-    created_by: "hr.lead", created_at: null, updated_at: null,
-    source_document_id: null, shared: false, ...over,
-  };
-}
+const table = () => screen.findByRole("table", { name: /Từ điển cách gọi/ });
 
-function renderTab(rows: KbShorthand[] = [sh()]) {
-  vi.mocked(kbShorthandApi.listShorthand).mockResolvedValue({
-    shorthand: rows, count: rows.length,
-    statuses: ["active", "proposed", "rejected"], kinds: ["abbreviation", "synonym"],
-  });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <DictionaryTab />
-    </QueryClientProvider>,
-  );
-}
+beforeEach(() => vi.clearAllMocks());
 
-function lastListParams() {
-  const calls = vi.mocked(kbShorthandApi.listShorthand).mock.calls;
-  return calls[calls.length - 1][0];
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe("R-8 (#2) — từ điển viết tắt + đồng nghĩa", () => {
-  it("hiện nhãn tiếng Việt của kind và trạng thái", async () => {
-    renderTab([
-      sh({ id: 1, term: "ksk", kind: "abbreviation", status: "active" }),
-      sh({ id: 2, term: "phép năm", kind: "synonym", status: "proposed", expansion: "" }),
-      sh({ id: 3, term: "xyz", status: "rejected" }),
-    ]);
-    const table = await screen.findByRole("table", { name: /Từ điển cách gọi/ });
-    // Nhãn trên dòng là Badge (<span>) — chữ "Viết tắt"/"Đồng nghĩa" cũng là option
-    // của ô chọn, nên lọc theo thẻ để khẳng định đúng cái nhãn.
-    const badges = (text: string) =>
-      within(table).getAllByText(text).filter((el) => el.tagName === "SPAN");
-
-    expect(badges("Viết tắt").length).toBeGreaterThan(0);
-    expect(badges("Đồng nghĩa").length).toBeGreaterThan(0);
-    expect(badges("Đang dùng").length).toBe(1);
-    expect(badges("Đề xuất").length).toBe(1);
-    expect(badges("Đã bỏ").length).toBe(1);
-    // Hàng đề xuất chưa có nghĩa ⇒ nói rõ chứ không để ô trống.
-    expect(within(table).getByText("(chưa có nghĩa)")).toBeTruthy();
+describe("R-47 — cấp từ điển quyết định nút", () => {
+  it("Cấp 1: 'Gửi đề xuất', không công cụ, không thao tác", async () => {
+    mockDictionary({ level: "author", rows: [abbr({ status: "proposed" })] });
+    renderDictionary();
+    const t = await table();
+    expect(screen.getByRole("button", { name: /Gửi đề xuất/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Thêm vào từ điển/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Nhập hàng loạt từ tệp/ })).toBeNull();
+    expect(screen.queryByLabelText("Khi trùng nghĩa đang dùng")).toBeNull();
+    expect(within(t).queryByRole("button", { name: /^Duyệt/ })).toBeNull();
   });
 
-  it("lọc theo kind đi vào query của backend", async () => {
-    renderTab();
-    await screen.findByRole("table", { name: /Từ điển cách gọi/ });
-
-    fireEvent.change(screen.getByLabelText("Lọc theo loại"), { target: { value: "synonym" } });
-
-    await waitFor(() => expect(lastListParams()?.kind).toBe("synonym"));
+  it("Cấp 2 / Quản trị: '+ Thêm vào từ điển' + công cụ", async () => {
+    mockDictionary({ level: "lead" });
+    renderDictionary();
+    await table();
+    expect(screen.getByRole("button", { name: /Thêm vào từ điển/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Nhập hàng loạt từ tệp/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Gợi ý đồng nghĩa từ kho/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Tìm từ mới từ câu chưa trả lời được/ })).toBeTruthy();
   });
 
-  it("mô tả HÀNH VI của kind đứng cạnh ô chọn (thay vs thêm)", async () => {
-    renderTab();
-
-    // Mặc định "Viết tắt" ⇒ nói là THAY từ.
-    expect(await screen.findByText(/THAY từ viết tắt trong câu hỏi/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Loại"), { target: { value: "synonym" } });
-    expect(screen.getByText(/THÊM cách gọi khác vào lúc tìm/)).toBeTruthy();
-  });
-
-  it("hàng DÙNG CHUNG chỉ đọc + hướng dẫn tạo bản riêng (409 SHORTHAND_SHARED_READONLY)", async () => {
-    renderTab([sh({ id: 7, shared: true, term: "bhxh", expansion: "bảo hiểm xã hội" })]);
-    const table = await screen.findByRole("table", { name: /Từ điển cách gọi/ });
-
-    expect(within(table).getByText("Dùng chung — chỉ đọc.")).toBeTruthy();
-    expect(within(table).getByText(/tạo bản riêng của đơn vị/)).toBeTruthy();
-    // Không có nút ghi nào trên dòng đó ⇒ người dùng không bao giờ bấm rồi nhận 409.
-    expect(within(table).queryByRole("button", { name: /^Duyệt mục từ điển/ })).toBeNull();
-    expect(within(table).queryByRole("button", { name: /^Bỏ mục từ điển/ })).toBeNull();
-  });
-
-  it("duyệt một đề xuất gửi kèm nghĩa vừa điền (HITL)", async () => {
-    vi.mocked(kbShorthandApi.patchShorthand).mockResolvedValue(sh({ status: "active" }));
-    renderTab([sh({ id: 9, term: "ksk", expansion: "", status: "proposed", source: "mined" })]);
-
-    fireEvent.change(await screen.findByLabelText("Nghĩa đầy đủ cho ksk"), {
-      target: { value: "khám sức khoẻ" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Duyệt mục từ điển ksk" }));
-
-    await waitFor(() => expect(kbShorthandApi.patchShorthand).toHaveBeenCalledWith(9, {
-      status: "active", expansion: "khám sức khoẻ",
-    }));
-  });
-
-  it("phân loại lại một mục sang kind còn lại", async () => {
-    vi.mocked(kbShorthandApi.patchShorthand).mockResolvedValue(sh({ kind: "synonym" }));
-    renderTab([sh({ id: 5, kind: "abbreviation" })]);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Chuyển ksk sang Đồng nghĩa" }));
-
-    await waitFor(() => expect(kbShorthandApi.patchShorthand).toHaveBeenCalledWith(5, { kind: "synonym" }));
-  });
-
-  it("“Tìm từ mới” báo kết quả quét, kể cả khi không có từ nào", async () => {
-    vi.mocked(kbShorthandApi.mineShorthand).mockResolvedValue({
-      scanned: 42, candidates: 2, proposed: [{ id: 11, term: "ksk", hits: 3, example: "ksk ở đâu" }],
-    });
-    renderTab();
-
-    fireEvent.click(await screen.findByRole("button", { name: /Tìm từ mới/ }));
-    expect(await screen.findByText(/thêm 1 từ vào hàng Đề xuất: ksk/)).toBeTruthy();
-
-    vi.mocked(kbShorthandApi.mineShorthand).mockResolvedValue({ scanned: 42, candidates: 0, proposed: [] });
-    fireEvent.click(screen.getByRole("button", { name: /Tìm từ mới/ }));
-    expect(await screen.findByText(/không có từ mới nào/)).toBeTruthy();
-  });
-
-  it("thêm mục mới: chặn khi thiếu nghĩa (mục đang dùng phải có nghĩa)", async () => {
-    renderTab();
-
-    fireEvent.change(await screen.findByLabelText("Từ nhân viên gõ"), { target: { value: "ksk" } });
-    fireEvent.click(screen.getByRole("button", { name: /Thêm vào từ điển/ }));
-
-    expect(await screen.findByText(/Nhập nghĩa đầy đủ/)).toBeTruthy();
-    expect(kbShorthandApi.createShorthand).not.toHaveBeenCalled();
+  it("không có cấp ⇒ 403 DICTIONARY_FORBIDDEN hiện đúng lý do, không form", async () => {
+    const err = apiError(403, { error: "DICTIONARY_FORBIDDEN", level: null });
+    vi.mocked(kbShorthandApi.listShorthand).mockRejectedValue(err);
+    vi.mocked(kbShorthandApi.listSynonymSets).mockRejectedValue(err);
+    renderDictionary();
+    expect(await screen.findByText(/chưa có cấp trong phòng ban nào/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gửi đề xuất|Thêm vào từ điển/ })).toBeNull();
   });
 });
 
-// R-27 (#21): AI chỉ ĐỀ XUẤT cặp đồng nghĩa từ kho văn bản; HR duyệt mới vào từ
-// điển (HITL). Ba kết quả khác nhau phải nói khác nhau — gộp thành "không có đề
-// xuất" là nói sai (handoff stage-2-2H §2.3).
-describe("R-27 — gợi ý đồng nghĩa từ kho văn bản", () => {
-  function mineResult(over: Partial<KbSynonymMineResult> = {}): KbSynonymMineResult {
-    return {
-      document_id: null,
-      scanned: { chunks: 12, chars: 5840, documents: [41, 42] },
-      proposed: [], skipped: [], sample: [],
-      llm: { available: true, model: "gemma4:26b-a4b", reason: null },
-      ...over,
-    };
-  }
-
-  /** Dòng của endpoint ghi theo lô: cùng projection nhưng KHÔNG có `shared`. */
-  function minedRow(over: Partial<KbShorthandRow> = {}): KbShorthandRow {
-    const base: KbShorthandRow = sh({ status: "proposed", kind: "synonym", source: "mined" });
-    return { ...base, ...over };
-  }
-
-  const clickMine = () =>
-    fireEvent.click(screen.getByRole("button", { name: /Gợi ý đồng nghĩa từ kho/ }));
-
-  it("báo số đoạn đã đọc + cặp mới + cặp đã quyết trước đó, rồi mở đúng hàng chờ duyệt", async () => {
-    vi.mocked(kbShorthandApi.mineSynonyms).mockResolvedValue(mineResult({
-      proposed: [
-        minedRow({ id: 77, term: "người lao động", expansion: "nhân viên", source_document_id: 41 }),
-        minedRow({ id: 78, term: "nhân viên", expansion: "người lao động", source_document_id: 41 }),
+describe("R-51 — danh sách một bảng cho hai loại", () => {
+  it("viết tắt → nghĩa; bộ = các từ ngang nhau; nguồn; dùng chung chỉ đọc", async () => {
+    mockDictionary({
+      rows: [
+        abbr(), abbr({ id: 2, term: "ksk", expansion: "khám sức khoẻ", shared: true, source: "seed" }),
+        member(770),
       ],
-      skipped: [{ term: "tăng lương", expansion: "lên lương", reason: "already_in_dictionary" }],
-    }));
-    renderTab();
-    await screen.findByRole("table", { name: /Từ điển cách gọi/ });
-
-    clickMine();
-
-    expect(await screen.findByText(/Đã đọc 12 đoạn trong 2 văn bản — thêm 2 cặp vào hàng Đề xuất/)).toBeTruthy();
-    expect(screen.getByText(/Bỏ qua 1 cặp anh chị đã quyết trước đó \(tăng lương ↔ lên lương\)/)).toBeTruthy();
-    expect(screen.getByText(/Đề xuất chỉ vào từ điển khi anh chị bấm Duyệt/)).toBeTruthy();
-    // Danh sách bên dưới CHÍNH LÀ màn duyệt (không dựng bề mặt thứ hai).
-    await waitFor(() => expect(lastListParams()).toEqual({ kind: "synonym", status: "proposed" }));
+      sets: [synSet()],
+    });
+    renderDictionary();
+    const t = await table();
+    expect(within(t).getByText("bảo hiểm thất nghiệp")).toBeTruthy();
+    expect(within(t).getByText("nghỉ thai sản")).toBeTruthy();
+    expect(within(t).getByText("3 từ ngang nhau")).toBeTruthy();
+    expect(within(t).getByText("Trần Thị B")).toBeTruthy(); // nguồn của bộ từ dòng thành viên
+    expect(within(t).getByText("Dùng chung")).toBeTruthy();
+    expect(within(t).getByText("Dùng chung — chỉ đọc")).toBeTruthy();
+    expect(within(t).queryByRole("button", { name: "Bỏ mục từ điển ksk" })).toBeNull();
   });
 
-  it("model chết ⇒ nói “chưa gọi được Tím” + vẫn còn cặp mẫu, KHÔNG báo “không có đề xuất”", async () => {
-    vi.mocked(kbShorthandApi.mineSynonyms).mockResolvedValue(mineResult({
-      sample: [minedRow({ id: 90, term: "lên lương", expansion: "tăng lương", source: "seed" })],
-      llm: { available: false, model: null, reason: "endpoint model không phản hồi" },
-    }));
-    renderTab();
-    await screen.findByRole("table", { name: /Từ điển cách gọi/ });
-
-    clickMine();
-
-    expect(await screen.findByText(/Chưa gọi được Tím: endpoint model không phản hồi/)).toBeTruthy();
-    expect(screen.getByText(/vẫn có 1 cặp mẫu/)).toBeTruthy();
-    expect(screen.queryByText(/không có cặp mới nào/)).toBeNull();
+  it("viết tắt chưa có nghĩa: 'Điền nghĩa'; duyệt khi rỗng ⇒ 422 EXPANSION_REQUIRED", async () => {
+    mockDictionary({ rows: [abbr({ id: 9, term: "wfh", expansion: "", status: "proposed" })], sets: [] });
+    vi.mocked(kbShorthandApi.patchShorthand).mockRejectedValue(
+      apiError(422, { error: "EXPANSION_REQUIRED", term: "wfh" }));
+    renderDictionary();
+    const t = await table();
+    expect(within(t).getByText(/chưa có nghĩa — điền trước khi duyệt/)).toBeTruthy();
+    expect(within(t).getByRole("button", { name: "Sửa nghĩa wfh" }).textContent).toBe("Điền nghĩa");
+    fireEvent.click(within(t).getByRole("button", { name: "Duyệt mục từ điển wfh" }));
+    expect(await within(t).findByText(/Cần nhập nghĩa đầy đủ/)).toBeTruthy();
+    expect(kbShorthandApi.patchShorthand).toHaveBeenCalledWith(9, { status: "active" });
   });
 
-  it("đề xuất hiện nguồn (văn bản nào) và chỉ vào từ điển qua PATCH khi người duyệt", async () => {
-    vi.mocked(kbShorthandApi.patchShorthand).mockResolvedValue(sh({ id: 77, status: "active" }));
-    renderTab([sh({
-      id: 77, term: "người lao động", expansion: "nhân viên", kind: "synonym",
-      status: "proposed", source: "mined", source_document_id: 41,
-    })]);
-    const table = await screen.findByRole("table", { name: /Từ điển cách gọi/ });
+  it("Điền nghĩa ⇒ PATCH expansion qua hộp sửa", async () => {
+    mockDictionary({ rows: [abbr({ id: 9, term: "wfh", expansion: "", status: "proposed" })], sets: [] });
+    vi.mocked(kbShorthandApi.patchShorthand).mockResolvedValue(abbr());
+    renderDictionary();
+    fireEvent.click(within(await table()).getByRole("button", { name: "Sửa nghĩa wfh" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Nghĩa đầy đủ"), { target: { value: "làm việc tại nhà" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(kbShorthandApi.patchShorthand).toHaveBeenCalledWith(9, { expansion: "làm việc tại nhà" }));
+  });
 
-    expect(within(table).getByText(/từ văn bản #41/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Duyệt mục từ điển người lao động" }));
+  it("bộ: Đề xuất ⇒ Duyệt (approve + row_version); Đã bỏ ⇒ Dùng lại", async () => {
+    mockDictionary({
+      rows: [], sets: [synSet({ status: "proposed" }), synSet({ group_id: 801, status: "rejected", terms: ["a", "b"] })],
+    });
+    vi.mocked(kbShorthandApi.transitionSynonymSet).mockResolvedValue(synSet());
+    renderDictionary();
+    const t = await table();
+    fireEvent.click(within(t).getByRole("button", { name: "Duyệt mục từ điển bộ #770" }));
+    fireEvent.click(within(t).getByRole("button", { name: "Dùng lại mục từ điển bộ #801" }));
+    await waitFor(() => {
+      expect(kbShorthandApi.transitionSynonymSet).toHaveBeenCalledWith(770, "approve", 42);
+      expect(kbShorthandApi.transitionSynonymSet).toHaveBeenCalledWith(801, "reuse", 42);
+    });
+  });
 
-    await waitFor(() => expect(kbShorthandApi.patchShorthand).toHaveBeenCalledWith(77, {
-      status: "active", expansion: "nhân viên",
+  it("sửa bộ: PUT đúng danh sách + row_version", async () => {
+    mockDictionary({ rows: [], sets: [synSet()] });
+    vi.mocked(kbShorthandApi.putSynonymSet).mockResolvedValue(synSet());
+    renderDictionary();
+    fireEvent.click(within(await table()).getByRole("button", { name: "Sửa bộ #770" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Thêm từ" }));
+    fireEvent.change(within(dialog).getByLabelText("Từ 4 trong bộ"), { target: { value: "nghỉ hộ sản" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(kbShorthandApi.putSynonymSet).toHaveBeenCalledWith(770, {
+      terms: ["nghỉ sinh", "nghỉ đẻ", "nghỉ thai sản", "nghỉ hộ sản"], row_version: 42,
     }));
   });
 });
 
-describe("R-18 — mở hộp nhập hàng loạt từ tệp", () => {
-  it("bấm “Nhập hàng loạt từ tệp” mở hộp xem trước, chưa gọi API nào", async () => {
-    renderTab();
-    await screen.findByRole("table", { name: /Từ điển cách gọi/ });
+describe("R-51 — form thêm", () => {
+  it("viết tắt: POST không kèm status; nghĩa thứ hai ⇒ 409 TERM_EXISTS", async () => {
+    mockDictionary({ level: "author" });
+    vi.mocked(kbShorthandApi.createShorthand).mockRejectedValue(apiError(409, {
+      error: "TERM_EXISTS", message_vi: "“bhtn” đã có nghĩa trong từ điển — sửa dòng đang có.", term: "bhtn", id: 737,
+    }));
+    renderDictionary();
+    await table();
+    fireEvent.change(screen.getByLabelText("Từ viết tắt"), { target: { value: "bhtn" } });
+    fireEvent.change(screen.getByLabelText("Nghĩa đầy đủ"), { target: { value: "bảo hiểm" } });
+    fireEvent.click(screen.getByRole("button", { name: /Gửi đề xuất/ }));
+    expect(await screen.findByText(/đã có nghĩa trong từ điển/)).toBeTruthy();
+    expect(kbShorthandApi.createShorthand).toHaveBeenCalledWith({
+      term: "bhtn", expansion: "bảo hiểm", kind: "abbreviation",
+    });
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: /Nhập hàng loạt từ tệp/ }));
+  it("bộ: 2–10 dòng, thêm / xoá dòng, dưới 2 từ bị chặn", async () => {
+    mockDictionary();
+    renderDictionary();
+    await table();
+    fireEvent.click(screen.getByLabelText("Bộ đồng nghĩa (nhiều từ ngang nhau)"));
+    expect(screen.getByText("Còn 7 chỗ")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Xoá từ 3" }));
+    expect((screen.getByRole("button", { name: "Xoá từ 2" }) as HTMLButtonElement).disabled).toBe(true);
+    for (let i = 0; i < 8; i += 1) fireEvent.click(screen.getByRole("button", { name: "Thêm từ" }));
+    expect((screen.getByRole("button", { name: "Thêm từ" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Từ 1 trong bộ"), { target: { value: "tăng ca" } });
+    fireEvent.click(screen.getByRole("button", { name: /Thêm vào từ điển/ }));
+    expect(await screen.findByText(/cần từ 2 đến 10 từ\. \(đang có 1 từ/)).toBeTruthy();
+    expect(kbShorthandApi.createSynonymSet).not.toHaveBeenCalled();
+  });
 
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Nhập từ điển từ tệp")).toBeTruthy();
-    expect(within(dialog).getByLabelText("Tệp danh sách")).toBeTruthy();
-    // Xem trước là một hành vi riêng — mở hộp chưa đọc tệp nào.
-    expect(kbShorthandApi.importShorthand).not.toHaveBeenCalled();
+  it("bộ trùng từ ⇒ 409 SYNONYM_TERM_TAKEN kèm nút mở bộ đang giữ", async () => {
+    mockDictionary({ rows: [], sets: [synSet(), synSet({ group_id: 771, terms: ["nghỉ ốm", "nghỉ bệnh"] })] });
+    vi.mocked(kbShorthandApi.createSynonymSet).mockRejectedValue(apiError(409, {
+      error: "SYNONYM_TERM_TAKEN", message_vi: "“nghỉ đẻ” đã thuộc một bộ đồng nghĩa — sửa bộ đang có.",
+      term: "nghỉ đẻ", group_id: 770,
+    }));
+    renderDictionary();
+    await table();
+    fireEvent.click(screen.getByLabelText("Bộ đồng nghĩa (nhiều từ ngang nhau)"));
+    fireEvent.change(screen.getByLabelText("Từ 1 trong bộ"), { target: { value: "nghỉ đẻ" } });
+    fireEvent.change(screen.getByLabelText("Từ 2 trong bộ"), { target: { value: "Nghỉ Đẻ " } });
+    fireEvent.change(screen.getByLabelText("Từ 3 trong bộ"), { target: { value: "sinh con" } });
+    fireEvent.click(screen.getByRole("button", { name: /Thêm vào từ điển/ }));
+    const link = await screen.findByRole("button", { name: "Xem bộ #770 đang giữ từ này" });
+    expect(kbShorthandApi.createSynonymSet).toHaveBeenCalledWith({ terms: ["nghỉ đẻ", "sinh con"] });
+    fireEvent.click(link);
+    expect((screen.getByLabelText("Lọc theo loại") as HTMLSelectElement).value).toBe("synonym");
+    expect((screen.getByLabelText("Tìm trong từ điển") as HTMLInputElement).value).toBe("nghỉ đẻ");
+    await waitFor(() => expect(document.querySelector("tr[data-focused]")?.textContent).toContain("#770"));
+  });
+
+  it("mục dùng chung ⇒ 409 SHARED_ENTRY_READONLY hiện đúng lý do", async () => {
+    mockDictionary();
+    vi.mocked(kbShorthandApi.createShorthand).mockRejectedValue(apiError(409, { error: "SHARED_ENTRY_READONLY", term: "ksk" }));
+    renderDictionary();
+    await table();
+    fireEvent.change(screen.getByLabelText("Từ viết tắt"), { target: { value: "ksk" } });
+    fireEvent.change(screen.getByLabelText("Nghĩa đầy đủ"), { target: { value: "khám" } });
+    fireEvent.click(screen.getByRole("button", { name: /Thêm vào từ điển/ }));
+    expect(await screen.findByText(/Mục dùng chung chỉ đọc/)).toBeTruthy();
   });
 });

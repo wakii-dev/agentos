@@ -44,6 +44,7 @@ import httpx
 from . import kb_faq_golden_data as gd
 from .kb_eval_auth import LOCAL_DEV_PASSWORD, PASSWORD_ENV, resolve_password, tls_verify_for
 from .kb_golden_run import DEFAULT_BASE, KbChatClient
+from services.runtime.migrations._kb_vocab import EVAL_DEPARTMENT
 
 #: Account with ``kb.admin`` (upload) and ``admin_flags.manage`` (read settings) on kind.
 DEFAULT_USER = "admin.platform"
@@ -130,7 +131,8 @@ async def ensure_isolation(client: EvalClient, keys: list[str]) -> dict[str, Any
     category = next((c for c in cats if c.get("slug") == EVAL_PREFIX), None)
     if category is None:
         category = await client.json("POST", "/kb/categories", json={
-            "slug": EVAL_PREFIX, "label": "Đánh giá sinh FAQ (golden)", "ord": 9000})
+            "slug": EVAL_PREFIX, "label": "Đánh giá sinh FAQ (golden)", "ord": 9000,
+            "owner_department_slug": EVAL_DEPARTMENT})  # R-25 / D-17: golden → ``eval``
     return {"scope_ids": scope_ids, "category_id": int(category["id"])}
 
 

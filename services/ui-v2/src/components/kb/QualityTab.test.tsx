@@ -25,6 +25,12 @@ vi.mock("@/lib/kbApi", async (orig) => {
   return { ...actual, kbApi: { ...actual.kbApi, listCategories: vi.fn() } };
 });
 
+const caps = vi.hoisted(() => ({ granted: new Set<string>(["kb.admin", "kb.config"]) }));
+vi.mock("@/lib/useCapability", () => ({
+  useCapabilitySet: () => ({ can: (k: string) => caps.granted.has(k), resolved: true, loading: false }),
+  useCapability: (k: string) => ({ allowed: caps.granted.has(k), resolved: true, loading: false }),
+}));
+
 const r = (n: number, d: number): KbRatio => ({ numerator: n, denominator: d, value: d ? n / d : null });
 
 function metricsFixture(over: Partial<KbQualityMetrics> = {}): KbQualityMetrics {
@@ -42,6 +48,7 @@ function metricsFixture(over: Partial<KbQualityMetrics> = {}): KbQualityMetrics 
     excluded: { cancel_codes: { LOI_OCR: 4 }, removed_before_decision: 2 },
     flagged_manual_review: { code: "KHAC", count: 2, faq_ids: [5, 6] },
     gate_overridden: { ai: 3, all: 4 },
+    excluded_departments: ["eval"],
     ...over,
   };
 }
@@ -89,7 +96,7 @@ beforeEach(() => {
     total: 1, statuses: [], seeded_codes: [], always_active: "KHAC",
   });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); caps.granted = new Set(["kb.admin", "kb.config"]); });
 
 describe("QualityTab — Chỉ số AI (R-19)", () => {
   it("hiện ô M1 với tử/mẫu và ý nghĩa; mẫu 0 hiện '—' chứ không '0 %'", async () => {
@@ -106,7 +113,9 @@ describe("QualityTab — Chỉ số AI (R-19)", () => {
 
   it("vượt cổng + KHAC xem thủ công hiện riêng; M3a tách đôi", async () => {
     renderTab();
-    expect(await screen.findByText("Vượt cổng (FAQ AI)")).toBeTruthy();
+    const tile = await screen.findByRole("article", { name: "Vượt cổng" });
+    expect(within(tile).getByText("3")).toBeTruthy();
+    expect(within(tile).getByText(/mọi nguồn: 4/)).toBeTruthy();
     expect(screen.getByText(/2 FAQ huỷ với mã “KHAC”/)).toBeTruthy();
     expect(screen.getByText("Nguyên bản AI")).toBeTruthy();
     expect(screen.getByText("Đã bị người sửa")).toBeTruthy();
@@ -144,7 +153,7 @@ describe("QualityTab — Chỉ số AI (R-19)", () => {
       detail: { error: "FORBIDDEN_DEPARTMENT", department: "hr", message_vi: "x" },
     })));
     renderTab();
-    expect(await screen.findByText(/chỉ xem được chỉ số của phòng ban mình là thành viên/)).toBeTruthy();
+    expect(await screen.findByText(/chỉ xem được số liệu của phòng ban mình/)).toBeTruthy();
   });
 
   it("lọc: chỉ gọi API khi bấm 'Xem chỉ số', gửi đúng tham số", async () => {
@@ -171,5 +180,34 @@ describe("QualityTab — Chỉ số AI (R-19)", () => {
     vi.mocked(kbLifecycleApi.qualityMetrics).mockResolvedValue(metricsFixture({ decided: 0, M9: r(0, 0) }));
     renderTab();
     expect(await screen.findByText(/Chưa có FAQ nào có quyết định/)).toBeTruthy();
+  });
+});
+
+describe("v2 R-38 / R-52 — Dashboard AI theo vai", () => {
+  it("Quản trị: có ô Phòng ban; tổng mặc định nói rõ không tính phòng eval (OQ-16)", async () => {
+    renderTab();
+    await screen.findByRole("article", { name: /M1/ });
+    expect(screen.getByLabelText("Phòng ban")).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Lọc Dashboard AI" })).toBeTruthy();
+    expect(screen.getByText(/Tổng mặc định không tính phòng ban eval/)).toBeTruthy();
+    expect(screen.getByText(/phòng ban: tất cả/)).toBeTruthy();
+  });
+
+  it("Cấp 1 / Cấp 2 (không kb.config): KHÔNG có ô Phòng ban, số liệu theo phòng mình", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    renderTab();
+    await screen.findByRole("article", { name: /M1/ });
+    expect(screen.queryByLabelText("Phòng ban")).toBeNull();
+    expect(screen.getByText(/phòng ban: theo phòng ban của anh chị/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Xem chỉ số" }));
+    expect(vi.mocked(kbLifecycleApi.qualityMetrics)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ department: undefined }));
+  });
+
+  it("lọc riêng một phòng (không còn phòng bị loại) ⇒ không có ghi chú loại trừ", async () => {
+    vi.mocked(kbLifecycleApi.qualityMetrics).mockResolvedValue(metricsFixture({ excluded_departments: [] }));
+    renderTab();
+    await screen.findByRole("article", { name: /M1/ });
+    expect(screen.queryByText(/không tính phòng ban eval/)).toBeNull();
   });
 });

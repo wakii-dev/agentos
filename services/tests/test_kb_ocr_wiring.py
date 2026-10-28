@@ -482,8 +482,13 @@ def test_job_of_a_document_awaiting_review_does_not_report_ready(
         seen = int(cur.fetchone()["row_version"])
     from services.api.auth import Principal, current_principal
 
+    from services.tests._kb_faq_support import DEPT, file_under_hr
+
+    with kb_connection() as conn:   # v2 R-25: the document's department decides who acts
+        file_under_hr(conn, document_id)
+        conn.commit()
     lead = Principal(username="hr.lead1", email="l@local", name="L", roles=["kb.lead"],
-                     groups=["kb.lead"], tenant_id=TENANT)
+                     groups=["kb.lead"], tenant_id=TENANT, departments=[DEPT])
     app.dependency_overrides[current_principal] = lambda: lead
     try:
         decided = client.post(f"/kb/documents/{document_id}/ocr-review",

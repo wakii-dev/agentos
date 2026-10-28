@@ -33,14 +33,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
+from services.tests._kb_faq_support import HR_EDITOR
+from services.tests.test_kb_faq_approval import DEPT, _as, _file_under_hr
 from services.api.app import app
 from services.api.auth import make_dev_token
 from services.runtime.knowledge import faq_approval, faq_gen, faq_publish, faq_store
 
 from ._kb_faq_support import rv as _rv
 
-#: finance.lead → authoring group ⇒ kb.admin AND kb.faq.edit.
-EDITOR = "finance.lead"
+#: Cấp 2 of hr (test-only identity, ``_kb_faq_support``) ⇒ kb.admin AND kb.faq.edit.
+EDITOR = HR_EDITOR   # v2 R-25: a level in the documents' department (hr)
 #: finance.approver → kb.read only ⇒ 403 on kb.admin and kb.faq.edit.
 READER = "finance.approver"
 TENANT = "fptshop"
@@ -87,6 +89,7 @@ def seeded() -> dict:
             collection_name="policy", markdown=LEAVE_DOC, title="Nghỉ phép",
             doc_code="QĐ-2026-311", scope_ids=[scope], audience=[{"kind": "all"}])
         doc_id = int(result["document_id"])
+        _file_under_hr(conn, doc_id)
         doc = load_document(conn, TENANT, doc_id)
         eligible = load_sections(conn, TENANT, doc_id, doc["content"])
         sections = [s for s in split_sections(doc["content"]) if int(s.ord) in eligible]
@@ -117,10 +120,10 @@ def _release(faq_ids: list[int]) -> None:
                 if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
                     faq_approval.approve_document(
                         conn, TENANT, int(row["source_document_id"]), actor="test",
-                        roles=(stage.role,), stage_key=stage.stage_key)
+                        roles=_as(stage.role), stage_key=stage.stage_key)
                 else:
                     faq_approval.approve(conn, TENANT, faq_id, actor="test",
-                                         roles=(stage.role,))
+                                         roles=_as(stage.role))
         conn.commit()
     for faq_id in faq_ids:
         with kb_connection() as conn:
@@ -165,7 +168,8 @@ def _stage_client(stage_key: str, *, username: str = "") -> TestClient:
     app_ = FastAPI()
     app_.include_router(routes_kb_faq.router)
     principal = Principal(username=username or f"test.{stage.role}", email="t@local", name="T",
-                          roles=[stage.role], groups=[stage.role], tenant_id=TENANT)
+                          roles=[stage.role], groups=[stage.role], tenant_id=TENANT,
+                          departments=[DEPT])
     app_.dependency_overrides[current_principal] = lambda: principal
     return TestClient(app_, raise_server_exceptions=False)
 

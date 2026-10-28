@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiCall } from "./api";
-import { KB_ADMIN_TAB_ID, TIM_ROLE } from "./kbDom";
+import { KB_ADMIN_TAB_ID, KB_CONFIG_SECTION_ID, TIM_ROLE } from "./kbDom";
 
 export {
-  CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_PENDING_LABEL, FAQ_SEARCH_LABEL,
+  CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_OPEN_LABEL, FAQ_PENDING_LABEL, FAQ_SEARCH_LABEL,
   KB_ADMIN_TAB_ID, OUT_OF_SCOPE_LABEL, TIM_ROLE,
 } from "./kbDom";
 
@@ -249,11 +249,16 @@ export async function newConversation(page: Page): Promise<void> {
  * Bấm một tab của màn Quản trị theo NHÃN hiển thị, qua id ổn định `#kb-tab-<id>`
  * (`kbDom.KB_ADMIN_TAB_ID`). KHÔNG theo accessible-name: R-27 gộp badge "N việc cần
  * xử lý" vào tên tab, nên khớp tên chính xác sẽ hụt đúng lúc tenant có việc tồn.
+ *
+ * v2 R-48: nhãn một sub-tab của "Cấu hình" (`kbDom.KB_CONFIG_SECTION_ID`, vd "Danh mục",
+ * "Chuỗi duyệt", "⏻ Kill switch") ⇒ mở tab Cấu hình rồi bấm `#kb-config-tab-<id>`.
  */
 export async function openAdminTab(page: Page, label: string): Promise<void> {
-  const id = KB_ADMIN_TAB_ID[label];
+  const section = KB_CONFIG_SECTION_ID[label];
+  const id = section ? KB_ADMIN_TAB_ID["Cấu hình"] : KB_ADMIN_TAB_ID[label];
   if (!id) throw new Error(`openAdminTab: nhãn tab chưa map sang id: ${label}`);
   await page.locator(`#kb-tab-${id}`).click();
+  if (section) await page.locator(`#kb-config-tab-${section}`).click();
 }
 
 /**
@@ -432,6 +437,35 @@ export async function pickAnyScope(page: Page): Promise<string | null> {
     }
   }
   return null;
+}
+
+/** Ngày nghiệp vụ (Asia/Ho_Chi_Minh — múi giờ của job ngày) dạng `YYYY-MM-DD`, lệch `days`. */
+export function businessDay(days = 0): string {
+  const at = new Date(Date.now() + days * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(at);
+}
+
+/** Danh mục nghiệp vụ seed theo phòng ban của vai e2e (hr.* ⇒ HR, finance.lead ⇒ Tài chính). */
+export const KB_CATEGORY = { hr: "human-resources", finance: "finance-accounting" } as const;
+
+/**
+ * Trường BẮT BUỘC của biểu mẫu "Thêm văn bản" v2 (spec kb-doc-faq-lifecycle R-28 / R-25) ngoài
+ * tệp / tiêu đề / mã / phạm vi: "Hiệu lực từ" (mặc định hôm nay) + "Danh mục nghiệp vụ" (chọn
+ * theo `slug`, id đọc từ `GET /kb/categories` — không hardcode id).
+ */
+export async function fillUploadRequired(page: Page, categorySlug: string, from = businessDay(0)): Promise<void> {
+  const id = await categoryIdBySlug(page, categorySlug);
+  await page.locator("#kb-eff-from").fill(from);
+  await page.locator("#kb-category").selectOption(String(id));
+}
+
+/** Id danh mục đang hoạt động theo `slug` (`GET /kb/categories`); thiếu ⇒ fail-loud. */
+export async function categoryIdBySlug(page: Page, slug: string): Promise<number> {
+  const cats = await api<{ categories?: { id: number; slug: string; status: string }[] }>(
+    page, "get", "/kb/categories");
+  const cat = (cats.json?.categories ?? []).find((c) => c.slug === slug && c.status === "active");
+  expect(cat, `danh mục ${slug} không có trên cụm`).toBeTruthy();
+  return (cat as { id: number }).id;
 }
 
 /** Biểu mẫu "Thêm văn bản" BẮT BUỘC ≥1 phạm vi — tick hộp đầu tiên của fieldset. */

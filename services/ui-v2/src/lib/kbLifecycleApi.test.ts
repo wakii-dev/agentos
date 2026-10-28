@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BASE } from "@/lib/http";
-import { isUseLifecycleRoute, kbLifecycleApi } from "@/lib/kbLifecycleApi";
+import { isUseLifecycleRoute, kbLifecycleApi, linkUnreadableOf } from "@/lib/kbLifecycleApi";
 import { faqErrorMessage, staleVersionOf } from "@/lib/kbFaqApi";
 
 /** Response giả cho `http.call` (chỉ đọc ok/status/headers/json/text). */
@@ -272,5 +272,51 @@ describe("kbLifecycleApi — đọc cho Portal (S4c-BE)", () => {
     fetchMock.mockResolvedValue(jsonResponse(facets));
     await expect(kbLifecycleApi.qualityFacets()).resolves.toEqual(facets);
     expect(lastCall()[0]).toBe(`${BASE}/kb/quality/facets`);
+  });
+});
+
+describe("kbLifecycleApi — v2 (R-27, R-31, R-33)", () => {
+  it("duplicateCheck POST /kb/documents/duplicate-check {category_id, doc_code, sha256}", async () => {
+    const sha = "a".repeat(64);
+    fetchMock.mockResolvedValue(jsonResponse({ department: "hr", count: 1, duplicates: [{
+      document_id: 3, display_code: "VB-2026-00003", title: "QĐ", doc_code: "QĐ-1",
+      lifecycle_status: "effective", match: ["same_file"], suggest_replacement: true, message_vi: "Trùng tệp",
+    }] }));
+    const out = await kbLifecycleApi.duplicateCheck({ category_id: 4, doc_code: "QĐ-1", sha256: sha });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/documents/duplicate-check`);
+    expect(lastCall()[1].method).toBe("POST");
+    expect(jsonBody()).toEqual({ category_id: 4, doc_code: "QĐ-1", sha256: sha });
+    expect(out.department).toBe("hr");
+    expect(out.duplicates[0]?.match).toEqual(["same_file"]);
+  });
+
+  it("linkUnreadableOf đọc 422 QMS_UNREADABLE (reason + reason_text); mã khác ⇒ null", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: {
+      error: "QMS_UNREADABLE", reason: "link_fetch_auth_required",
+      reason_text: "liên kết yêu cầu đăng nhập", message_vi: "Hãy tải tệp lên trực tiếp.",
+    } }, 422));
+    const err = await kbLifecycleApi.duplicateCheck({ category_id: 1 }).catch((e: unknown) => e);
+    expect(linkUnreadableOf(err)?.reason).toBe("link_fetch_auth_required");
+    expect(faqErrorMessage(err)).toBe("Hãy tải tệp lên trực tiếp.");
+
+    fetchMock.mockResolvedValue(jsonResponse({ detail: { error: "DEPARTMENT_REQUIRED" } }, 422));
+    const other = await kbLifecycleApi.duplicateCheck({ category_id: 1 }).catch((e: unknown) => e);
+    expect(linkUnreadableOf(other)).toBeNull();
+    expect(faqErrorMessage(other)).toContain("phòng ban");
+  });
+
+  it("putLifecycleSetting trả previous_value (R-27); 503 SCHEDULE_UPDATE_FAILED có câu tiếng Việt", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      id: 1, shared: false, department_slug: "hr", key: "role_label_lead", value: "HR Lead",
+      previous_value: "Trưởng bộ phận",
+    }));
+    const row = await kbLifecycleApi.putLifecycleSetting("role_label_lead", { value: "HR Lead", department_slug: "hr" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/admin/lifecycle-settings/role_label_lead`);
+    expect(row.previous_value).toBe("Trưởng bộ phận");
+
+    fetchMock.mockResolvedValue(jsonResponse({ detail: { error: "SCHEDULE_UPDATE_FAILED" } }, 503));
+    const err = await kbLifecycleApi.putLifecycleSetting("daily_job_cron", { value: "5 1 * * *" })
+      .catch((e: unknown) => e);
+    expect(faqErrorMessage(err)).toContain("giữ nguyên");
   });
 });

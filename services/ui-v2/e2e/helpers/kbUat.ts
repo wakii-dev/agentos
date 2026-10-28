@@ -118,7 +118,15 @@ export function uatQaDoc(m: string): { file: UploadFile; question: string; answe
   };
 }
 
-interface DocRow { id: number; title: string; status: string }
+interface DocRow { id: number; title: string; status: string; lifecycle_status?: string | null }
+
+/** Trạng thái vòng đời KẾT THÚC (`_kb_vocab.DOC_LIFECYCLE_TERMINAL`) — văn bản đã rời kho. */
+const LIFECYCLE_TERMINAL = ["ocr_rejected", "removed", "expired", "superseded", "replace_rejected"];
+
+/** Văn bản của lane còn "sống": vòng đời chưa kết thúc, hoặc văn bản cũ chưa `archived`. */
+export function laneDocLive(d: DocRow): boolean {
+  return d.lifecycle_status ? !LIFECYCLE_TERMINAL.includes(d.lifecycle_status) : d.status !== "archived";
+}
 
 /** Id văn bản của lane theo mốc (poll tới khi dòng văn bản xuất hiện). */
 export async function findDoc(page: Page, m: string): Promise<DocRow | null> {
@@ -128,10 +136,28 @@ export async function findDoc(page: Page, m: string): Promise<DocRow | null> {
 }
 
 /**
- * Dọn mọi văn bản lane đã tạo (kể cả lần chạy trước chết giữa chừng): xoá mềm qua đúng
- * đường của sản phẩm — `ocr_review` đi `POST …/ocr-review {decision:"archived"}` (thao
- * tác "Bỏ"), còn lại `PATCH {status:"archived"}` (thao tác "Gỡ", rút FAQ dẫn xuất theo).
- * Trả về báo cáo từng dòng; KHÔNG nuốt lỗi — dòng nào HTTP ≠ 200 nằm trong `errors`.
+ * Gỡ MỘT văn bản lane qua đúng đường của sản phẩm: văn bản vòng đời ⇒ `POST …/remove`
+ * (thao tác "Gỡ văn bản", lý do bắt buộc, `row_version` của lần đọc — v1 `PATCH {status}`
+ * trả 409 `USE_LIFECYCLE_ROUTE`); văn bản cũ `ocr_review` ⇒ `POST …/ocr-review
+ * {decision:"archived"}`; văn bản cũ khác ⇒ `PATCH {status:"archived"}`. Trả mã HTTP.
+ */
+export async function retireLaneDoc(page: Page, d: DocRow): Promise<number> {
+  if (d.lifecycle_status) {
+    const cur = await api<{ row_version: number }>(page, "get", `/kb/documents/${d.id}`);
+    const res = await api(page, "post", `/kb/documents/${d.id}/remove`,
+      { reason: "E2E dọn dữ liệu lane", row_version: cur.json.row_version });
+    return res.status;
+  }
+  const res = d.status === "ocr_review"
+    ? await api(page, "post", `/kb/documents/${d.id}/ocr-review`, { decision: "archived" })
+    : await api(page, "patch", `/kb/documents/${d.id}`, { status: "archived" });
+  return res.status;
+}
+
+/**
+ * Dọn mọi văn bản lane đã tạo (kể cả lần chạy trước chết giữa chừng) bằng
+ * {@link retireLaneDoc}. Trả về báo cáo từng dòng; KHÔNG nuốt lỗi — dòng nào HTTP ≠ 200
+ * nằm trong `errors`.
  */
 export async function archiveLaneDocs(page: Page): Promise<{ report: string[]; errors: string[] }> {
   const report: string[] = [];
@@ -139,13 +165,11 @@ export async function archiveLaneDocs(page: Page): Promise<{ report: string[]; e
   const r = await api<{ documents?: DocRow[] }>(
     page, "get", `/kb/documents?q=${UAT_PREFIX}&limit=200`);
   for (const d of r.json?.documents ?? []) {
-    if (!d.title.includes(UAT_PREFIX) || d.status === "archived") continue;
-    const res = d.status === "ocr_review"
-      ? await api(page, "post", `/kb/documents/${d.id}/ocr-review`, { decision: "archived" })
-      : await api(page, "patch", `/kb/documents/${d.id}`, { status: "archived" });
-    const line = `doc #${d.id} "${d.title}" ${d.status}→archived HTTP ${res.status}`;
+    if (!d.title.includes(UAT_PREFIX) || !laneDocLive(d)) continue;
+    const status = await retireLaneDoc(page, d);
+    const line = `doc #${d.id} "${d.title}" ${d.lifecycle_status ?? d.status}→gỡ HTTP ${status}`;
     report.push(line);
-    if (res.status !== 200) errors.push(line);
+    if (status !== 200) errors.push(line);
   }
   return { report, errors };
 }

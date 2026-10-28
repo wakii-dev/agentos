@@ -1,50 +1,24 @@
-"""R-18 — bulk dictionary import from a CSV/XLSX file (preview, then apply).
+"""Bulk dictionary import from a CSV/XLSX file — preview, then apply (R-44, ADR-0098 §6).
 
-HR already keeps the abbreviation/synonym list in a spreadsheet, and the complaint
-(#2) is having to retype it one term at a time. So the file becomes the input: this
-module turns an uploaded sheet into dictionary rows, reports what is wrong PER LINE
-before anything is written, and leaves the writing to the one store door.
+**Format v2 (one entry per line):** ``từ | nghĩa`` is an abbreviation, ``từ ; từ ; từ``
+is a synonym set (2–10 terms). A sheet still headed with the pre-v2 columns ("Thuật
+ngữ", "Nghĩa đầy đủ", "Loại") is read too: an abbreviation row is ``term | expansion``,
+a synonym row the 2-term set ``term ; expansion``.
 
-Three rules this module exists to keep:
+**Modes.** ``keep`` (the DEFAULT) skips a line that collides with a live meaning / set;
+``overwrite`` changes an abbreviation's meaning and MERGES the line's new terms into the
+ONE set it touches (still ≤ 10 terms; a line touching two sets is an error — this is the
+only merge path there is, and a human chose it). Overwrites take effect at once (a live
+row stays live); a NEW line lands in Đề xuất. A line touching a shared entry is always
+``skip`` / ``shared_entry``.
 
-1. **One reader.** The bytes are parsed by ``services.runtime.csv_io``
-   (``read_csv_robust`` / ``read_excel_robust``) — rules §6.4 forbids a second
-   ``pd.read_csv``/``read_excel`` anywhere else, because two readers disagreeing on
-   encoding/delimiter is how the same file imports differently twice.
-2. **One writer.** Nothing here touches SQL; :func:`apply_plan` hands the accepted
-   rows to ``kb_shorthand_store.write_rows`` in ONE transaction, so a failure
-   half-way cannot leave half a dictionary behind (R-18 "không ghi nửa vời") and the
-   tenant scoping / validation / cache invalidation stay in the one place that owns
-   them.
-3. **Preview before write.** :func:`build_plan` is a pure read: it classifies every
-   line as ``new`` / ``update`` / ``duplicate`` / ``error`` with the line number the
-   admin sees in Excel, so "ghi đè nghĩa đang dùng" is a visible decision rather
-   than a surprise — an imported ``active`` expansion is applied to live questions
-   the moment it lands.
+**Preview** (:func:`build_plan`) is a pure read: every line comes back with its line
+number, one of ``new`` / ``overwrite`` / ``skip`` / ``error`` and a ``reason``.
+**Apply** (:func:`apply_plan`) writes the ``new`` + ``overwrite`` lines in ONE
+transaction through the one store door (``kb_shorthand_store`` / ``kb_synonym_sets``),
+each line audited; any refusal rolls the whole file back.
 
-Imported rows are ``status='active', source='admin'``: a human uploading their own
-list IS the review (R-18 "từ mới có hiệu lực ngay lượt sau"). That is the opposite
-of the mined proposals in :mod:`kb_synonym_mining`, which no human has seen yet and
-therefore land ``proposed``.
-
-**Conflict policy is the import's own choice (R-24, B Q23 = (a)).** An ``update``
-line names a term the tenant is already using with a DIFFERENT wording. Whether
-that file wins is the admin's decision PER IMPORT, not a property of the code:
-
-* ``CONFLICT_KEEP`` (the DEFAULT) never touches an existing row, so a re-run or a
-  partially-overlapping file adds only what is new and leaves every wording the
-  assistant is using today exactly as it was. The ``update`` lines are reported as
-  SKIPPED — the preview already told the admin which live expansions they are;
-* ``CONFLICT_UPSERT`` is the deliberate "ghi đè" — the file is the source of truth
-  and its wording replaces what is there.
-
-The policy only decides what happens to ``update`` lines: ``new`` rows always land
-(the term does not exist either way) and ``duplicate``/``error`` lines are untouched
-by either policy. The store's ``ON CONFLICT … DO NOTHING`` already implements
-``keep`` (``kb_shorthand_store.CONFLICT_KEEP``); this module only PICKS it. It is a
-soft policy, not an absolute block — the hard refusal is the per-line validation
-that already runs in :func:`build_plan` (a bad row is ``error`` and is never
-written under either policy).
+One reader: the bytes are parsed by ``services.runtime.csv_io`` only (rules §6.4).
 """
 from __future__ import annotations
 
@@ -54,89 +28,88 @@ from typing import Any
 
 logger = logging.getLogger("agentos.api._kb_shorthand_import")
 
-#: What a dictionary file may be. Deliberately NOT the KB document allowlist
-#: (``_kb_upload.allowed_extensions``): that one is "what the ingest pipeline can
-#: parse into policy text", this one is "what ``csv_io`` can read as a table".
 CSV_SUFFIXES = (".csv", ".tsv", ".txt")
 SHEET_SUFFIXES = (".xlsx", ".xlsm", ".xls")
 ALLOWED_SUFFIXES = CSV_SUFFIXES + SHEET_SUFFIXES
-
-#: Bounds. A dictionary is a few hundred terms; anything larger is a wrong file and
-#: is refused BEFORE parsing, so the API pod cannot be made to parse a 600 MB export.
+#: A dictionary is a few hundred entries; anything larger is the wrong file.
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 MAX_IMPORT_ROWS = 2000
 
-#: Header aliases, compared folded (lower-case, no diacritics, collapsed spaces), so
-#: "Thuật ngữ", "THUAT NGU" and "term" are the same column. Vietnamese first: that
-#: is what HR's existing sheets are headed with.
+ABBR_SEP, SET_SEP = "|", ";"
+
+#: Pre-v2 header aliases (folded: lower-case, no diacritics).
 COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "term": ("thuat ngu", "tu viet tat", "viet tat", "term"),
     "expansion": ("nghia day du", "nghia", "dien giai", "cum tu day du", "expansion"),
     "kind": ("loai", "kieu", "kind"),
-    "scope": ("pham vi", "scope"),
-    "note": ("ghi chu", "note"),
 }
-
-#: ``loại`` values → ``kb_shorthand.kind``. An unrecognised value is a ROW ERROR,
-#: never a silent default: "viết tắt" REPLACES the word in a question while "đồng
-#: nghĩa" ADDS to it, so guessing would change what the file means.
 KIND_ALIASES: dict[str, str] = {
-    "viet tat": "abbreviation", "tu viet tat": "abbreviation",
-    "abbreviation": "abbreviation", "abbr": "abbreviation",
-    "dong nghia": "synonym", "tu dong nghia": "synonym", "synonym": "synonym",
+    "viet tat": "abbreviation", "tu viet tat": "abbreviation", "abbreviation": "abbreviation",
+    "abbr": "abbreviation", "dong nghia": "synonym", "tu dong nghia": "synonym",
+    "synonym": "synonym",
 }
 
-#: ``phạm vi`` values. Only the caller's OWN tenant can be written here — the
-#: shared dictionary is seeded by migration and is read-only through the API
-#: (``kb_shorthand_store`` writes ``WHERE tenant_id = %s`` by construction), so a
-#: row asking for "chung" is reported rather than quietly imported as a tenant row.
-SCOPE_TENANT_VALUES = ("", "rieng", "noi bo", "tenant", "don vi", "cong ty")
-SCOPE_SHARED_VALUES = ("chung", "dung chung", "toan he thong", "shared", "global")
+MODE_KEEP, MODE_OVERWRITE = "keep", "overwrite"
+MODES = (MODE_KEEP, MODE_OVERWRITE)
 
-#: Row classification (the FE shows one badge per line).
-ACTION_NEW = "new"
-ACTION_UPDATE = "update"
-ACTION_DUPLICATE = "duplicate"
-ACTION_ERROR = "error"
-ACTIONS = (ACTION_NEW, ACTION_UPDATE, ACTION_DUPLICATE, ACTION_ERROR)
-
-#: Rows that :func:`apply_plan` writes. ``duplicate`` is already in the dictionary
-#: with the same meaning (nothing to do) and ``error`` was never accepted.
-WRITABLE_ACTIONS = (ACTION_NEW, ACTION_UPDATE)
+ACTION_NEW, ACTION_OVERWRITE, ACTION_SKIP, ACTION_ERROR = "new", "overwrite", "skip", "error"
+ACTIONS = (ACTION_NEW, ACTION_OVERWRITE, ACTION_SKIP, ACTION_ERROR)
+WRITABLE_ACTIONS = (ACTION_NEW, ACTION_OVERWRITE)
+#: ``reason`` of a skip line.
+SKIP_SHARED, SKIP_SAME, SKIP_KEPT = "shared_entry", "same_meaning", "kept_existing"
 
 
 class ImportFileError(ValueError):
-    """The FILE is unusable (wrong type, too big, unreadable, no term column).
-
-    Distinct from a row error on purpose: the route answers 422 with one message
-    about the file, instead of a per-row list that would all say the same thing.
-    """
+    """The FILE is unusable (type, size, unreadable) — one 422, not a per-line list."""
 
 
 def _fold(text: Any) -> str:
-    """Folded comparison key — the Python mirror of SQL ``kb_unaccent`` (§6.4 DRY)."""
     from services.runtime.knowledge.lexical_leg import _ascii_fold
 
     return " ".join(_ascii_fold(str(text if text is not None else "")).split())
 
 
 def safe_name(raw: str | None) -> str:
-    """The uploaded file's BASENAME, traversal-free (§6.5).
-
-    The file is never written to disk — it is parsed from memory — but the name is
-    echoed back in the response and the log line, so it is reduced to a basename
-    with no separators, no ``..`` and no dot-prefix first.
-    """
+    """The uploaded file's BASENAME, traversal-free (§6.5) — it is echoed and logged."""
     name = PurePosixPath(str(raw or "").replace("\\", "/")).name.strip()
     if not name or name.startswith(".") or any(c < " " for c in name):
         raise ImportFileError(f"tên tệp không hợp lệ: {str(raw or '')!r}")
     return name
 
 
-def _frame(data: bytes, filename: str):
-    """Parse the upload into a DataFrame through ``csv_io`` — the ONLY reader."""
+def _text(value: Any) -> str:
+    text = " ".join(str(value if value is not None else "").split())
+    return "" if text.lower() in ("nan", "none", "<na>") else text
+
+
+def _read(data: bytes, suffix: str, **kwargs: Any):
+    """``csv_io`` — the ONLY reader. Any parser failure is one file error."""
     from services.runtime.csv_io import read_csv_robust, read_excel_robust
 
+    try:
+        if suffix in SHEET_SUFFIXES:
+            return read_excel_robust(data, dtype=str, max_rows=MAX_IMPORT_ROWS + 1, **kwargs)
+        return read_csv_robust(data, dtype=str, max_rows=MAX_IMPORT_ROWS + 1,
+                               on_bad_lines="skip", **kwargs)
+    except Exception as exc:  # noqa: BLE001 — any parser failure is one file error
+        logger.warning("kb shorthand import: unreadable file (%s): %s", suffix, exc)
+        raise ImportFileError(f"không đọc được tệp: {exc}") from exc
+
+
+def _columns(frame: Any) -> dict[str, str]:
+    """``{field: header}`` of a pre-v2 sheet (``{}`` when it has no term column)."""
+    found: dict[str, str] = {}
+    headers = [(str(c), _fold(c)) for c in list(frame.columns)]
+    for field, aliases in COLUMN_ALIASES.items():
+        match = next((raw for alias in aliases for raw, folded in headers
+                      if folded == alias and raw not in found.values()), None)
+        if match is not None:
+            found[field] = match
+    return found if "term" in found else {}
+
+
+def _lines(data: bytes, filename: str) -> list[tuple[int, str]]:
+    """``[(line number as the admin sees it, v2 line text)]``."""
     suffix = f".{filename.rsplit('.', 1)[-1].lower()}" if "." in filename else ""
     if suffix not in ALLOWED_SUFFIXES:
         raise ImportFileError(
@@ -144,232 +117,212 @@ def _frame(data: bytes, filename: str):
     if not data:
         raise ImportFileError("tệp rỗng")
     if len(data) > MAX_IMPORT_BYTES:
-        raise ImportFileError(
-            f"tệp {len(data)} byte vượt giới hạn {MAX_IMPORT_BYTES} byte")
-    try:
-        if suffix in SHEET_SUFFIXES:
-            return read_excel_robust(data, dtype=str, max_rows=MAX_IMPORT_ROWS + 1)
-        return read_csv_robust(data, dtype=str, max_rows=MAX_IMPORT_ROWS + 1,
-                               on_bad_lines="skip")
-    except ImportFileError:
-        raise
-    except Exception as exc:  # noqa: BLE001 — any parser failure is one file error
-        logger.warning("kb shorthand import: unreadable file %s: %s", filename, exc)
-        raise ImportFileError(f"không đọc được tệp: {exc}") from exc
-
-
-def _columns(frame: Any) -> dict[str, str]:
-    """``{field: original header}`` for the columns we recognised.
-
-    First match wins and a header is claimed once, so a sheet with both "Thuật ngữ"
-    and "Term" does not bind the same field twice. A missing ``term`` column is a
-    FILE error — without it there is nothing to import.
-    """
-    taken: set[str] = set()
-    found: dict[str, str] = {}
-    headers = [(str(c), _fold(c)) for c in list(frame.columns)]
-    for field, aliases in COLUMN_ALIASES.items():
-        for alias in aliases:
-            match = next((raw for raw, folded in headers
-                          if folded == alias and raw not in taken), None)
-            if match is not None:
-                found[field] = match
-                taken.add(match)
-                break
-    if "term" not in found:
-        raise ImportFileError(
-            "thiếu cột thuật ngữ — cần một cột tên "
-            f"{' / '.join(COLUMN_ALIASES['term'][:2])}")
-    return found
-
-
-def _cell(row: Any, columns: dict[str, str], field: str) -> str:
-    """One trimmed cell as text ("nan"/None → "")."""
-    header = columns.get(field)
-    if not header:
-        return ""
-    value = row.get(header)
-    if value is None:
-        return ""
-    text = " ".join(str(value).split())
-    return "" if text.lower() in ("nan", "none", "<na>") else text
-
-
-def _row_kind(raw: str) -> str:
-    kind = KIND_ALIASES.get(_fold(raw))
-    if kind is None:
-        raise ValueError(
-            f"cột loại không hợp lệ: {raw!r} (nhận 'viết tắt' hoặc 'đồng nghĩa')")
-    return kind
-
-
-def _check_scope(raw: str, tenant_id: str) -> None:
-    folded = _fold(raw)
-    if folded in SCOPE_TENANT_VALUES or folded == _fold(tenant_id):
-        return
-    if folded in SCOPE_SHARED_VALUES:
-        raise ValueError(
-            "phạm vi 'chung' không nhập được qua tệp — mục dùng chung do hệ thống "
-            "seed; để trống để nhập cho đơn vị của bạn")
-    raise ValueError(f"phạm vi không hợp lệ: {raw!r} (để trống = đơn vị của bạn)")
-
-
-def build_plan(
-    conn: Any, tenant_id: str, data: bytes, filename: str | None,
-    *, conflict: str | None = None,
-) -> dict[str, Any]:
-    """Classify every line of the upload. PURE READ — nothing is written.
-
-    Returns ``{filename, columns, summary, rows}`` where each row carries the
-    spreadsheet line number (header = line 1), the parsed values, its ``action``
-    and, when refused, a human ``error``. ``conflict`` is the policy the admin
-    will apply with (R-24, B Q23 = (a)); the preview reports ``would_write`` /
-    ``would_skip`` for that policy and flags each ``update`` row with ``would_skip``
-    so "số dòng sẽ bỏ qua" is visible BEFORE anything is written. Default is
-    :data:`~kb_shorthand_store.CONFLICT_KEEP`.
-    """
-    from services.runtime.ai import kb_shorthand_store as store
-
-    policy = (conflict or store.CONFLICT_KEEP).strip()
-    if policy not in store.CONFLICTS:
-        raise ValueError(f"conflict phải thuộc {store.CONFLICTS}, nhận {policy!r}")
-    name = safe_name(filename)
-    frame = _frame(data, name)
+        raise ImportFileError(f"tệp {len(data)} byte vượt giới hạn {MAX_IMPORT_BYTES} byte")
+    frame = _read(data, suffix)
     columns = _columns(frame)
-    records = frame.to_dict(orient="records")
-    if len(records) > MAX_IMPORT_ROWS:
-        raise ImportFileError(
-            f"tệp có {len(records)} dòng, vượt giới hạn {MAX_IMPORT_ROWS} dòng")
+    out: list[tuple[int, str]] = []
+    if columns:    # pre-v2 columns: header = line 1
+        for offset, rec in enumerate(frame.to_dict(orient="records")):
+            term, meaning = _text(rec.get(columns["term"])), _text(
+                rec.get(columns.get("expansion", ""), ""))
+            raw_kind = _text(rec.get(columns.get("kind", ""), ""))
+            kind = KIND_ALIASES.get(_fold(raw_kind), "abbreviation" if not raw_kind else "?")
+            if not term and not meaning:
+                continue
+            sep = f" {SET_SEP} " if kind == "synonym" else f" {ABBR_SEP} "
+            out.append((offset + 2, f"{term}{sep}{meaning}" if kind != "?"
+                        else f"?{raw_kind}"))
+    elif suffix in SHEET_SUFFIXES:
+        grid = _read(data, suffix, header=None)
+        for offset, rec in enumerate(grid.itertuples(index=False)):
+            cells = [_text(c) for c in rec if _text(c)]
+            if cells:
+                out.append((offset + 1, cells[0] if len(cells) == 1 else "\t".join(cells)))
+    else:          # v2 lines in a text file: one column, the first line read as header
+        frame = _read(data, suffix, sep="\t")
+        head = _text(frame.columns[0]) if len(frame.columns) else ""
+        if ABBR_SEP in head or SET_SEP in head:
+            out.append((1, head))
+        for offset, rec in enumerate(frame.itertuples(index=False)):
+            text = _text(rec[0]) if len(rec) else ""
+            if text:
+                out.append((offset + 2, text))
+    if len(out) > MAX_IMPORT_ROWS:
+        raise ImportFileError(f"tệp có {len(out)} dòng, vượt giới hạn {MAX_IMPORT_ROWS} dòng")
+    return out
 
-    parsed: list[dict[str, Any]] = []
-    seen: dict[str, int] = {}
-    for offset, record in enumerate(records):
-        line = offset + 2  # +1 for the header row, +1 because humans count from 1
-        term = _cell(record, columns, "term").lower()
-        entry: dict[str, Any] = {
-            "line": line, "term": term,
-            "expansion": _cell(record, columns, "expansion"),
-            "kind": store.DEFAULT_KIND, "note": _cell(record, columns, "note"),
-            "action": ACTION_ERROR, "error": None,
-        }
-        try:
-            if not term and not entry["expansion"]:
-                continue  # a blank filler line, not an error
-            if not term:
-                raise ValueError("thiếu thuật ngữ")
-            if not entry["expansion"]:
-                raise ValueError("thiếu nghĩa đầy đủ")
-            if columns.get("kind"):
-                entry["kind"] = _row_kind(_cell(record, columns, "kind"))
-            _check_scope(_cell(record, columns, "scope"), tenant_id)
-            if term in seen:
-                raise ValueError(f"trùng thuật ngữ với dòng {seen[term]}")
-            seen[term] = line
-        except ValueError as exc:
-            entry["error"] = str(exc)
-            parsed.append(entry)
-            continue
-        parsed.append(entry)
 
-    existing = store.terms_for(conn, tenant_id, [e["term"] for e in parsed])
-    for entry in parsed:
-        if entry["error"]:
-            continue
-        current = existing.get(entry["term"])
-        if current is None:
-            entry["action"] = ACTION_NEW
-        elif (str(current["expansion"]) == entry["expansion"]
-              and str(current["kind"]) == entry["kind"]
-              and str(current["status"]) == "active"):
-            entry["action"] = ACTION_DUPLICATE
+def parse_line(text: str) -> dict[str, Any]:
+    """One v2 line → ``{kind, terms, expansion}``; a malformed line raises ``ValueError``."""
+    from services.runtime.ai.kb_shorthand_store import MAX_EXPANSION_CHARS, norm_term
+    from services.runtime.ai.kb_synonym_sets import SET_MAX, SET_MIN
+
+    if text.startswith("?"):
+        raise ValueError(f"cột loại không hợp lệ: {text[1:]!r} ('viết tắt' / 'đồng nghĩa')")
+    if "\t" in text:
+        raise ValueError("mỗi dòng một ô: 'từ | nghĩa' hoặc 'từ ; từ ; từ'")
+    if ABBR_SEP in text and SET_SEP in text:
+        raise ValueError("một dòng chỉ dùng '|' (viết tắt) hoặc ';' (bộ đồng nghĩa)")
+    if ABBR_SEP in text:
+        parts = [p.strip() for p in text.split(ABBR_SEP)]
+        if len(parts) != 2 or not all(parts):
+            raise ValueError("viết tắt phải là 'từ | nghĩa' (đủ hai vế)")
+        term, meaning = norm_term(parts[0]), " ".join(parts[1].split())
+        if len(meaning) > MAX_EXPANSION_CHARS:
+            raise ValueError("nghĩa quá dài")
+        return {"kind": "abbreviation", "terms": [term], "expansion": meaning}
+    if SET_SEP in text:
+        terms = [norm_term(p) for p in text.split(SET_SEP) if p.strip()]
+        if len(set(terms)) != len(terms):
+            raise ValueError("bộ có từ lặp lại")
+        if not SET_MIN <= len(terms) <= SET_MAX:
+            raise ValueError(f"bộ đồng nghĩa cần {SET_MIN}–{SET_MAX} từ (có {len(terms)})")
+        return {"kind": "synonym", "terms": terms, "expansion": ""}
+    raise ValueError("không đúng định dạng: 'từ | nghĩa' hoặc 'từ ; từ ; từ'")
+
+
+def _classify(cur: Any, tenant_id: str, entry: dict[str, Any], held: dict[str, Any],
+              mode: str) -> None:
+    """Fill ``action`` / ``reason`` (+ ``current_expansion`` / ``group_id``) of one entry."""
+    from services.runtime.ai import kb_shorthand_store as store
+    from services.runtime.ai import kb_synonym_sets as sets
+
+    terms = entry["terms"]
+    if any(held[t].shared for t in terms):
+        entry.update(action=ACTION_SKIP, reason=SKIP_SHARED)
+        return
+    if entry["kind"] == "abbreviation":
+        h, row = held[terms[0]], held[terms[0]].row
+        if row is None or row["status"] == store.STATUS_REJECTED:
+            store.refuse_held(h)   # an edge of a set still holds it
+            entry.update(action=ACTION_NEW, reason="reuse" if row else None)
+        elif row["kind"] != store.KIND_ABBREVIATION:
+            store.refuse_held(h)
+        elif " ".join(str(row["expansion"]).split()) == entry["expansion"]:
+            entry.update(action=ACTION_SKIP, reason=SKIP_SAME)
         else:
-            entry["action"] = ACTION_UPDATE
-            entry["current_expansion"] = str(current["expansion"] or "")
-    summary = {action: sum(1 for e in parsed if e["action"] == action)
-               for action in ACTIONS}
-    summary["total"] = len(parsed)
-    # R-24 (B Q23): tell the admin — BEFORE they apply — what the chosen conflict
-    # policy will do. Under ``keep`` an ``update`` line is kept (not written), so it
-    # is counted in ``would_skip``; under ``upsert`` it is overwritten.
-    keeps_updates = policy == store.CONFLICT_KEEP
-    for entry in parsed:
-        if entry["action"] == ACTION_UPDATE:
-            entry["would_skip"] = keeps_updates
-    summary["conflict"] = policy
-    summary["would_write"] = summary[ACTION_NEW] + (
-        0 if keeps_updates else summary[ACTION_UPDATE])
-    # Lines that will NOT change a row under this policy: always the duplicates,
-    # plus the updates when the policy keeps them.
-    summary["would_skip"] = summary[ACTION_DUPLICATE] + (
-        summary[ACTION_UPDATE] if keeps_updates else 0)
-    return {"filename": name, "columns": columns, "summary": summary, "rows": parsed}
+            entry.update(action=ACTION_OVERWRITE if mode == MODE_OVERWRITE else ACTION_SKIP,
+                         reason=None if mode == MODE_OVERWRITE else SKIP_KEPT,
+                         current_expansion=str(row["expansion"] or ""))
+        return
+    groups: set[int] = set()
+    for t in terms:
+        row = held[t].row
+        if row is not None and row["status"] != store.STATUS_REJECTED:
+            if row["kind"] != store.KIND_SYNONYM:
+                store.refuse_held(held[t])
+            groups.add(int(row["group_id"] or row["id"]))
+        elif row is None and held[t].edge_group is not None:
+            groups.add(held[t].edge_group)
+    if not groups:
+        entry.update(action=ACTION_NEW, reason=None)
+        return
+    if len(groups) > 1:
+        raise store.DictionaryRuleError(store.CODE_TERM_TAKEN, "dòng nối hai bộ đồng nghĩa "
+                                        "đang có — sửa từng bộ", group_ids=sorted(groups))
+    gid = groups.pop()
+    view = sets.shape(sets.members(cur, tenant_id, gid))
+    missing = [t for t in terms if t not in view["terms"]]
+    entry.update(group_id=view["group_id"], current_terms=view["terms"],
+                 set_status=view["status"])
+    if not missing:
+        entry.update(action=ACTION_SKIP, reason=SKIP_SAME)
+    elif mode != MODE_OVERWRITE:
+        entry.update(action=ACTION_SKIP, reason=SKIP_KEPT)
+    elif len(view["terms"]) + len(missing) > sets.SET_MAX:
+        raise store.DictionaryRuleError(store.CODE_SET_SIZE, f"gộp vào bộ sẽ vượt "
+                                        f"{sets.SET_MAX} từ", group_id=view["group_id"])
+    else:
+        entry.update(action=ACTION_OVERWRITE, reason=None, merge_terms=missing)
 
 
-def apply_plan(
-    conn: Any, tenant_id: str, plan: dict[str, Any], *, created_by: str = "",
-    conflict: str | None = None,
-) -> dict[str, Any]:
-    """Write the ``new`` + ``update`` rows of ``plan`` in ONE transaction.
-
-    ``conflict`` is the import's policy on lines that would OVERWRITE a wording the
-    tenant is already using (``update`` lines) — R-24, B Q23 = (a):
-
-    * ``None`` / :data:`~kb_shorthand_store.CONFLICT_KEEP` (the DEFAULT) keeps the
-      existing wording. ``new`` lines still land; ``update`` lines are REPORTED as
-      skipped and nothing live changes — the safe default so a re-run or an
-      overlapping file never silently rewrites a live expansion;
-    * :data:`~kb_shorthand_store.CONFLICT_UPSERT` is the deliberate overwrite: the
-      file wins and its wording replaces what is there.
-
-    Either way, error lines are skipped (already reported per line) and ``duplicate``
-    lines are left alone, so re-importing the same file writes NOTHING new — R-18's
-    idempotence. Returns the plan with an ``applied`` block:
-    ``{written, skipped, overwritten, errors, conflict}`` — ``skipped`` counts every
-    ``update``/``duplicate`` line that did NOT change a row (so under ``keep`` it
-    includes the kept overwrites), ``overwritten`` counts the ``update`` rows this
-    import actually changed.
-    """
+def build_plan(conn: Any, tenant_id: str, data: bytes, filename: str | None, *,
+               mode: str | None = None) -> dict[str, Any]:
+    """Classify every line. PURE READ. ``{filename, mode, summary, rows}``."""
     from services.runtime.ai import kb_shorthand_store as store
 
-    policy = (conflict or store.CONFLICT_KEEP).strip()
-    if policy not in store.CONFLICTS:
-        raise ValueError(f"conflict phải thuộc {store.CONFLICTS}, nhận {policy!r}")
+    policy = (mode or MODE_KEEP).strip()
+    if policy not in MODES:
+        raise ValueError(f"mode phải thuộc {MODES}, nhận {policy!r}")
+    name = safe_name(filename)
+    entries: list[dict[str, Any]] = []
+    for line, text in _lines(data, name):
+        entry: dict[str, Any] = {"line": line, "text": text, "kind": None, "terms": [],
+                                 "expansion": "", "action": ACTION_ERROR, "reason": None}
+        try:
+            entry.update(parse_line(text))
+        except ValueError as exc:
+            entry["reason"] = str(exc)
+        entries.append(entry)
+    with conn.cursor() as cur:
+        held = store.holders(cur, tenant_id, [t for e in entries for t in e["terms"]])
+        claimed: dict[str, int] = {}
+        for entry in entries:
+            if entry["reason"] is not None:
+                continue
+            clash = next((t for t in entry["terms"] if t in claimed), None)
+            if clash is not None:
+                entry["reason"] = f"“{clash}” trùng với dòng {claimed[clash]}"
+                continue
+            try:
+                _classify(cur, tenant_id, entry, held, policy)
+            except store.DictionaryRuleError as exc:
+                entry.update(action=ACTION_ERROR, reason=str(exc), code=exc.code)
+                continue
+            claimed.update({t: entry["line"] for t in entry["terms"]})
+    conn.rollback()   # nothing to keep: a preview never writes
+    summary = {a: sum(1 for e in entries if e["action"] == a) for a in ACTIONS}
+    summary.update(total=len(entries), mode=policy,
+                   would_write=summary[ACTION_NEW] + summary[ACTION_OVERWRITE])
+    return {"filename": name, "mode": policy, "summary": summary, "rows": entries}
 
-    writable = [r for r in plan["rows"] if r["action"] in WRITABLE_ACTIONS]
-    landed = store.write_rows(
-        conn, tenant_id,
-        [{"term": r["term"], "expansion": r["expansion"], "kind": r["kind"],
-          "note": r["note"]} for r in writable],
-        status="active", source="admin", created_by=created_by,
-        conflict=policy)
-    # ``write_rows`` returns only the rows that LANDED. Under ``keep`` an ``update``
-    # term already exists ⇒ ``DO NOTHING`` ⇒ it is absent from ``landed``; under
-    # ``upsert`` every writable row is present. The landed terms are the source of
-    # truth for what changed — never the action counts, which only say what WOULD
-    # happen.
-    landed_terms = {str(r["term"]) for r in landed}
-    updates = plan["summary"][ACTION_UPDATE]
-    overwritten = sum(1 for r in writable
-                      if r["action"] == ACTION_UPDATE and r["term"] in landed_terms)
-    applied = {
-        "written": len(landed),
-        "overwritten": overwritten,
-        # duplicates (never written) + the update lines the policy chose to keep.
-        "skipped": plan["summary"][ACTION_DUPLICATE] + (updates - overwritten),
-        "errors": plan["summary"][ACTION_ERROR],
-        "conflict": policy,
-    }
-    logger.info("kb shorthand import tenant=%s file=%s policy=%s written=%d "
-                "overwritten=%d skipped=%d errors=%d actor=%s", tenant_id,
-                plan["filename"], policy, applied["written"], applied["overwritten"],
+
+def apply_plan(conn: Any, tenant_id: str, plan: dict[str, Any], *,
+               created_by: str = "") -> dict[str, Any]:
+    """Write the ``new`` + ``overwrite`` lines in ONE transaction (each audited). A rule
+    refusal raised here (a race since the preview) rolls back the whole file."""
+    from services.runtime.ai import kb_shorthand_store as store
+    from services.runtime.ai import kb_synonym_sets as sets
+
+    written = 0
+    with conn.cursor() as cur:
+        for e in (r for r in plan["rows"] if r["action"] in WRITABLE_ACTIONS):
+            try:
+                if e["kind"] == "abbreviation":
+                    store.put_abbreviation(
+                        cur, tenant_id, term=e["terms"][0], expansion=e["expansion"],
+                        status=store.STATUS_PROPOSED, actor=created_by, note=f"nhập tệp "
+                        f"{plan['filename']} dòng {e['line']}",
+                        overwrite=e["action"] == ACTION_OVERWRITE)
+                elif e["action"] == ACTION_NEW:
+                    sets.write_set(cur, tenant_id, e["terms"], group_id=None,
+                                   status_of=lambda _t, _r: store.STATUS_PROPOSED,
+                                   actor=created_by, action="import")
+                else:
+                    sets.write_set(cur, tenant_id, [*e["current_terms"], *e["merge_terms"]],
+                                   group_id=e["group_id"], actor=created_by,
+                                   action="import_merge",
+                                   status_of=lambda _t, r, st=e["set_status"]:
+                                   str(r["status"]) if r else st)
+            except store.DictionaryRuleError as exc:
+                exc.extra["line"] = e["line"]
+                raise
+            written += 1
+    conn.commit()
+    store.invalidate()
+    applied = {"written": written, "mode": plan["mode"],
+               "skipped": plan["summary"][ACTION_SKIP],
+               "errors": plan["summary"][ACTION_ERROR]}
+    logger.info("kb shorthand import tenant=%s file=%s mode=%s written=%d skipped=%d "
+                "errors=%d actor=%s", tenant_id, plan["filename"], plan["mode"], written,
                 applied["skipped"], applied["errors"], created_by)
     return {**plan, "applied": applied}
 
 
 __all__ = [
-    "ACTIONS", "ACTION_DUPLICATE", "ACTION_ERROR", "ACTION_NEW", "ACTION_UPDATE",
-    "ALLOWED_SUFFIXES", "COLUMN_ALIASES", "CSV_SUFFIXES", "ImportFileError",
-    "KIND_ALIASES", "MAX_IMPORT_BYTES", "MAX_IMPORT_ROWS", "SCOPE_SHARED_VALUES",
-    "SCOPE_TENANT_VALUES", "SHEET_SUFFIXES", "WRITABLE_ACTIONS", "apply_plan",
-    "build_plan", "safe_name",
+    "ACTIONS", "ACTION_ERROR", "ACTION_NEW", "ACTION_OVERWRITE", "ACTION_SKIP",
+    "ALLOWED_SUFFIXES", "COLUMN_ALIASES", "CSV_SUFFIXES", "ImportFileError", "KIND_ALIASES",
+    "MAX_IMPORT_BYTES", "MAX_IMPORT_ROWS", "MODES", "MODE_KEEP", "MODE_OVERWRITE",
+    "SHEET_SUFFIXES", "SKIP_KEPT", "SKIP_SAME", "SKIP_SHARED", "WRITABLE_ACTIONS",
+    "apply_plan", "build_plan", "parse_line", "safe_name",
 ]

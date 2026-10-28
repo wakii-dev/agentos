@@ -519,7 +519,7 @@ def _declare_general_contact(conn, contact: str = GENERAL_CONTACT) -> None:
     from services.runtime.ai.kb_contact import TENANT_DEFAULT_SLUG
 
     catdb.create_category(conn, TENANT, slug=TENANT_DEFAULT_SLUG, label="Khác",
-                          owner_contact=contact)
+                          owner_contact=contact, owner_department_slug="hr")  # R-25
 
 
 def _two_case_kb(conn) -> tuple[int, dict]:

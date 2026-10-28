@@ -25,12 +25,14 @@ from services.api.app import app
 
 from ._kb_doc_fixtures import (
     ADMIN,
+    CONFIG,
     LC_ADMIN,
     READER,
     TENANT,
     category,
     doc,
     hdr,
+    own_department,
     scope,
     upload,
 )
@@ -100,7 +102,7 @@ class TestCatalog:
                       .json()["categories"] if c["shared"])
 
         r = client.patch(f"/kb/categories/{shared['id']}", json={"label": "Đổi tên"},
-                         headers=hdr(ADMIN))
+                         headers=hdr(CONFIG))
 
         assert r.status_code == 409
         assert r.json()["detail"]["error"] == "CATEGORY_IS_SHARED"
@@ -109,16 +111,16 @@ class TestCatalog:
     def test_an_unknown_category_is_404_not_409(self, client):
         """A wrong id must not masquerade as a permission problem."""
         assert client.patch("/kb/categories/999999", json={"label": "x"},
-                            headers=hdr(ADMIN)).status_code == 404
+                            headers=hdr(CONFIG)).status_code == 404
 
     def test_renaming_reordering_and_archiving_an_own_category(self, client):
         mine = category(client, slug="internal-audit", label="Kiểm toán", ord=5)
 
         renamed = client.patch(f"/kb/categories/{mine['id']}",
                                json={"label": "Kiểm toán nội bộ", "ord": 7},
-                               headers=hdr(ADMIN))
+                               headers=hdr(CONFIG))
         archived = client.patch(f"/kb/categories/{mine['id']}",
-                                json={"status": "archived"}, headers=hdr(ADMIN))
+                                json={"status": "archived"}, headers=hdr(CONFIG))
         visible = [c["slug"] for c in client.get("/kb/categories", headers=hdr(ADMIN))
                    .json()["categories"]]
         with_archived = [c["slug"] for c in client.get(
@@ -135,7 +137,7 @@ class TestCatalog:
         (rules.md §13.1); the DB CHECK is the backstop, this is the readable error."""
         for slug in ("Nhân sự", "nhan_su", "payroll--benefits", "-payroll", "pay roll"):
             r = client.post("/kb/categories", json={"slug": slug, "label": "X"},
-                            headers=hdr(ADMIN))
+                            headers=hdr(CONFIG))
             assert r.status_code == 422, f"{slug!r} should be refused: {r.text}"
 
     def test_a_capitalised_slug_is_normalised_not_refused(self, client):
@@ -143,21 +145,25 @@ class TestCatalog:
         ASCII kebab-case, which is what the invariant is about) — refusing them would
         be pedantry at the admin's expense, while writing ``Payroll`` to the URL
         would break the invariant."""
+        own_department("payroll-ops", TENANT)  # R-25 owner set by kb.config (T-14: 422)
         r = client.post("/kb/categories", json={"slug": " Payroll-Ops ", "label": "Lương"},
-                        headers=hdr(ADMIN))
+                        headers=hdr(CONFIG))
 
         assert r.status_code == 200, r.text
         assert r.json()["slug"] == "payroll-ops"
 
     def test_an_empty_label_is_422(self, client):
         r = client.post("/kb/categories", json={"slug": "legal-ops", "label": "   "},
-                        headers=hdr(ADMIN))
+                        headers=hdr(CONFIG))
 
         assert r.status_code == 422
 
-    def test_writes_require_kb_admin(self, client):
-        assert client.post("/kb/categories", json={"slug": "x-y", "label": "X"},
-                           headers=hdr(READER)).status_code == 403
+    def test_writes_require_kb_config(self, client):
+        """v2 R-26: the catalogue is configuration — Cấp 1 / Cấp 2 (kb.admin) read it."""
+        body = {"slug": "x-y", "label": "X", "owner_department_slug": "hr"}
+        for user in (READER, ADMIN):
+            assert client.post("/kb/categories", json=body,
+                               headers=hdr(user)).status_code == 403, user
 
 
 class TestCategoryOnDocument:
@@ -196,7 +202,7 @@ class TestCategoryOnDocument:
         document_id = doc()
         mine = category(client, slug="retired-area", label="Hết dùng")
         client.patch(f"/kb/categories/{mine['id']}", json={"status": "archived"},
-                     headers=hdr(ADMIN))
+                     headers=hdr(CONFIG))
 
         r = client.patch(f"/kb/documents/{document_id}",
                          json={"category_id": mine["id"]}, headers=hdr(ADMIN))
@@ -225,8 +231,8 @@ class TestUploadCategory:
     def test_upload_validates_and_echoes_the_category(self, client):
         """Validated at accept time so a foreign/archived category fails BEFORE a
         multi-megabyte file is processed. The row does not exist yet (``document_id``
-        is null), so the caller applies it with PATCH once the job reports the id —
-        documented in the stage handoff rather than silently dropped."""
+        is null): the category is recorded on the job and put on the row the activity
+        creates (S11 F-3)."""
         own = category(client, slug="warehouse", label="Kho vận")
 
         r = upload(client, scope_id=scope(), category_id=str(own["id"]))
@@ -243,11 +249,13 @@ class TestUploadCategory:
         assert r.status_code == 422
         assert "category_id" in r.json()["detail"]["fields"]
 
-    def test_upload_without_a_category_still_works(self, client):
-        r = upload(client, scope_id=scope())
+    def test_upload_without_a_category_is_refused(self, client):
+        """v2 R-25 / D-17: no category ⇒ no owning department ⇒ nobody could ever act on
+        the row — refused at the door (403 ``DEPARTMENT_REQUIRED``), nothing stored."""
+        r = upload(client, scope_id=scope(), category_id="")
 
-        assert r.status_code == 200, r.text
-        assert r.json()["category_id"] is None
+        assert r.status_code == 403, r.text
+        assert r.json()["detail"]["error"] == "DEPARTMENT_REQUIRED"
 
 
 class TestOwnerContact:
@@ -278,7 +286,7 @@ class TestOwnerContact:
 
         r = client.patch(f"/kb/categories/{mine['id']}",
                          json={"owner_contact": "phap-che@example.invalid"},
-                         headers=hdr(ADMIN))
+                         headers=hdr(CONFIG))
 
         assert r.status_code == 200, r.text
         assert r.json()["owner_contact"] == "phap-che@example.invalid"
@@ -288,7 +296,7 @@ class TestOwnerContact:
                         owner_contact="it@example.invalid")
 
         cleared = client.patch(f"/kb/categories/{mine['id']}",
-                               json={"owner_contact": ""}, headers=hdr(ADMIN))
+                               json={"owner_contact": ""}, headers=hdr(CONFIG))
 
         assert cleared.json()["owner_contact"] is None
 
@@ -297,7 +305,7 @@ class TestOwnerContact:
                         owner_contact="ban-hang@example.invalid")
 
         renamed = client.patch(f"/kb/categories/{mine['id']}",
-                               json={"label": "Bán hàng & CSKH"}, headers=hdr(ADMIN))
+                               json={"label": "Bán hàng & CSKH"}, headers=hdr(CONFIG))
 
         assert renamed.json()["label"] == "Bán hàng & CSKH"
         assert renamed.json()["owner_contact"] == "ban-hang@example.invalid"

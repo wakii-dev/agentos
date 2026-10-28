@@ -41,6 +41,7 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+from datetime import datetime as real_datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -49,13 +50,14 @@ from prometheus_client import REGISTRY
 from services.api._kb_db import kb_connection
 from services.api.app import app
 from services.runtime.knowledge import (
-    doc_ingest, faq_gate as gate, faq_lifecycle, faq_store, faq_unservable,
+    business_date, doc_ingest, faq_gate as gate, faq_lifecycle, faq_store, faq_unservable,
     kb_reingest, source_store,
 )
 
 from ._kb_doc_fixtures import (
     ADMIN, TENANT, doc, doc_status, faq_row, hdr, publish_faq, scope, yesterday,
 )
+from ._kb_doc_fixtures import today as fixture_today
 
 GAUGE = "agentos_kb_faq_published_unservable"
 
@@ -576,19 +578,25 @@ class TestOcrReviewDecision:
 
 class TestOneClock:
     def test_the_liveness_decision_reads_the_database_clock(self, monkeypatch):
-        """ONE clock: the reconcile must judge the effective window on the DB's
-        ``CURRENT_DATE``, the same clock the drift query (``NOT_LIVE_SQL``) and the
-        serving predicate (``FAQ_SQL``) use.
+        """ONE clock: the reconcile must judge the effective window on the DATABASE's
+        BUSINESS date (``business_date.BUSINESS_DATE_SQL`` = ``now() AT TIME ZONE
+        <daily_job_timezone>``, BR-08), the same clock the drift query
+        (``NOT_LIVE_SQL``) and the serving predicate (``FAQ_SQL``) use.
 
-        Red when ``sync_for_document`` stops passing ``today=``:
-        ``faq_gate.verify_source_live`` falls back to ``date.today()`` in the API
-        process, and the two clocks disagree for the hours their timezones differ by
-        — the sweep then selects a document the reconcile calls live (restore on
-        every boot, a gauge that never reaches 0), or the reconcile retracts an FAQ
-        the serving SQL still answers from. ``_kb_db.update_document`` used to hold
-        this on its own with a ``SELECT CURRENT_DATE``; the rule now lives in
-        ``faq_lifecycle._db_today`` so every writer gets it.
+        Pinned so it is red at ANY hour, not only when the machine's zone and the DB's
+        disagree: the DB session runs at UTC-12, the business zone is UTC+14 (26 h
+        apart ⇒ ``CURRENT_DATE`` ≠ the business date all day) and the process clock is
+        pushed 2 days ahead. Red when ``sync_for_document`` stops passing ``today=``
+        (``verify_source_live`` falls back to the PROCESS clock), when ``_db_today``
+        reads the process clock, or when it goes back to ``SELECT CURRENT_DATE`` (the
+        session's date, not the business date — the 00:00–07:00 VN flip of S7).
         """
+        class _ProcessClockAhead(real_datetime):
+            @classmethod
+            def now(cls, tz=None):  # noqa: D102 — process clock 2 days off the DB
+                return real_datetime.now(tz) + timedelta(days=2)
+
+        monkeypatch.setattr(business_date, "datetime", _ProcessClockAhead)
         seen: list = []
         real = gate.verify_source_live
 
@@ -600,15 +608,59 @@ class TestOneClock:
         document_id = doc()
         _publish_grounded_faq(document_id)
         with kb_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SET TIME ZONE 'Etc/GMT+12'")          # session = UTC-12
+                cur.execute(
+                    "INSERT INTO kb_lifecycle_setting (tenant_id, department_slug, key, value)"
+                    " VALUES (NULL, NULL, %s, to_jsonb(%s::text))"
+                    " ON CONFLICT (coalesce(tenant_id, ''), coalesce(department_slug, ''), key)"
+                    " DO UPDATE SET value = EXCLUDED.value",
+                    (business_date.SETTING_TIMEZONE, "Etc/GMT-14"))  # business = UTC+14
             faq_lifecycle.sync_for_document(conn, document_id, tenant_id=TENANT)
             with conn.cursor() as cur:
-                cur.execute("SELECT CURRENT_DATE AS today")
-                db_today = cur.fetchone()["today"]
+                cur.execute(f"SELECT {business_date.BUSINESS_DATE_SQL} AS business, "
+                            "CURRENT_DATE AS session")
+                row = cur.fetchone()
             conn.rollback()
 
+        assert row["business"] != row["session"], "the pin no longer splits the clocks"
         assert seen, "the reconcile never asked whether the source is live"
-        assert all(day == db_today for day in seen), (
-            f"liveness judged on {seen} instead of the database's {db_today}")
+        assert all(day == row["business"] for day in seen), (
+            f"liveness judged on {seen} instead of the database's business date "
+            f"{row['business']} (session CURRENT_DATE {row['session']})")
+
+
+    def test_the_suites_today_is_the_business_date_not_current_date(self):
+        """The test fixtures build every effective window from ``_kb_doc_fixtures.today``;
+        it must be the SAME clock the code decides on (``business_today``), else
+        "tomorrow" in a fixture is "today" for the code for the hours the two disagree
+        (S7: 8 lifecycle tests red between 00:00 and 07:00 VN, green in the afternoon).
+
+        Hour-independent: the business zone is pinned to whichever of UTC+14 / UTC-12
+        (26 h apart ⇒ they never share a date) is NOT on the session's ``CURRENT_DATE``
+        right now. Red when ``today()`` goes back to ``SELECT CURRENT_DATE``.
+        """
+        with kb_connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT CURRENT_DATE AS session, "
+                        "(now() AT TIME ZONE 'Etc/GMT-14')::date AS east")
+            row = cur.fetchone()
+            zone = "Etc/GMT-14" if row["east"] != row["session"] else "Etc/GMT+12"
+            cur.execute(
+                "INSERT INTO kb_lifecycle_setting (tenant_id, department_slug, key, value)"
+                " VALUES (NULL, NULL, %s, to_jsonb(%s::text))"
+                " ON CONFLICT (coalesce(tenant_id, ''), coalesce(department_slug, ''), key)"
+                " DO UPDATE SET value = EXCLUDED.value",
+                (business_date.SETTING_TIMEZONE, zone))
+            conn.commit()
+        with kb_connection() as conn, conn.cursor() as cur:
+            business = business_date.business_today(conn)
+            cur.execute("SELECT CURRENT_DATE AS session")
+            session = cur.fetchone()["session"]
+
+        assert business != session, "the pin no longer splits the clocks"
+        assert fixture_today() == business, (
+            f"fixture today() {fixture_today()} is not the business date {business} "
+            f"(session CURRENT_DATE {session})")
 
 
 class TestWriterRegistryContract:

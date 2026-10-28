@@ -256,16 +256,21 @@ def _document_checks(conn: Any, tenant_id: str, row: dict[str, Any], today: date
 
 
 def check_thresholds(conn: Any, tenant_id: str, *, period: str, today: date,
-                     departments: Collection[str] | None = None) -> list[dict]:
+                     departments: Collection[str] | None = None,
+                     exclude_departments: Collection[str] | None = None) -> list[dict]:
     """Every configured threshold of ``period`` checked once (read-only).
 
     §11.3 precedence, per (metric, period): department-specific > tenant > shared. The
     tenant row already shadows the shared one in ``THRESHOLDS_SQL``; a general (no
     department) row then judges every department EXCEPT those with their own row for
-    that metric — so a department threshold can loosen as well as tighten."""
+    that metric — so a department threshold can loosen as well as tighten.
+    ``exclude_departments`` (v2 OQ-16: ``eval`` on the Dashboard) is left out of every
+    general row and its own rows are not checked."""
     if period not in PERIODS:
         raise ValueError(f"period phải là một trong {PERIODS}, nhận {period!r}.")
+    left_out = set(exclude_departments or ())
     rows = _all(conn, q.THRESHOLDS_SQL, {"t": tenant_id, "period": period})
+    rows = [r for r in rows if r["department_slug"] not in left_out]
     if departments is not None:
         rows = [r for r in rows if r["department_slug"] is None
                 or r["department_slug"] in departments]
@@ -279,7 +284,8 @@ def check_thresholds(conn: Any, tenant_id: str, *, period: str, today: date,
         if row["department_slug"]:
             own.setdefault(row["metric"], set()).add(str(row["department_slug"]))
     for row in rows:
-        exclude = None if row["department_slug"] else own.get(row["metric"])
+        exclude = (None if row["department_slug"]
+                   else (own.get(row["metric"], set()) | left_out) or None)
         if row["metric"] not in _SUPPORTED[period]:
             items.append({"kind": "not_supported", **_limit(row)})
         elif period == PERIOD_WEEK:

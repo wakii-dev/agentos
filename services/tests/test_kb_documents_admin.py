@@ -30,6 +30,7 @@ from services.runtime.knowledge import faq_store
 
 from ._kb_doc_fixtures import (
     ADMIN,
+    CONFIG,
     OTHER_READER,
     PARENT,
     READER,
@@ -591,20 +592,21 @@ class TestAdminWritesAudited:
         assert client.patch(f"/kb/documents/{document_id}", json={"title": "Tên mới"},
                             headers=hdr(ADMIN)).status_code == 200
         cat = category(client, slug="audit-cat", label="Danh mục kiểm toán")
+        # v2 R-26: category / scope writes are configuration (kb.config holder)
         assert client.patch(f"/kb/categories/{cat['id']}", json={"ord": 7},
-                            headers=hdr(ADMIN)).status_code == 200
+                            headers=hdr(CONFIG)).status_code == 200
         made = client.post("/kb/scopes", json={"label": "Phạm vi kiểm toán"},
-                           headers=hdr(ADMIN))
+                           headers=hdr(CONFIG))
         assert made.status_code == 200, made.text
         assert client.patch(f"/kb/scopes/{made.json()['id']}", json={"label": "Đổi"},
-                            headers=hdr(ADMIN)).status_code == 200
+                            headers=hdr(CONFIG)).status_code == 200
 
         patched = _audit("kb.document.patch")
         assert len(patched) == 1 and patched[0]["actor"] == ADMIN
         assert patched[0]["payload_json"]["document_id"] == document_id
         assert patched[0]["payload_json"]["fields"] == ["title"]
-        assert [r["actor"] for r in _audit("kb.category.write")] == [ADMIN, ADMIN]
-        assert [r["actor"] for r in _audit("kb.scope.write")] == [ADMIN, ADMIN]
+        assert [r["actor"] for r in _audit("kb.category.write")] == [CONFIG, CONFIG]
+        assert [r["actor"] for r in _audit("kb.scope.write")] == [CONFIG, CONFIG]
 
     def test_a_refused_patch_writes_no_audit_row(self, client):
         document_id = doc()

@@ -81,7 +81,7 @@ export default defineConfig({
       // xem. Vai HR dùng phiên `kb-uat-auth`, finance.lead / admin.platform dùng `kb-auth`.
       // Chạy tay job ngày qua Temporal của kind ⇒ lane `kb_lifecycle` trong e2e-local.sh.
       name: "kb-lifecycle",
-      testMatch: /kb-lifecycle\.spec\.ts/,
+      testMatch: /kb-lifecycle(-v2)?\.spec\.ts/,
       dependencies: ["kb-auth", "kb-uat-auth"],
       timeout: 900_000,
       use: { ...devices["Desktop Chrome"] },

@@ -1,6 +1,6 @@
 /**
  * Gỡ một FAQ Đã duyệt (spec kb-doc-faq-lifecycle R-8 / UC10) — lý do bắt buộc, mã
- * `HR_GO_LE`, rút khỏi tra cứu ngay, không khôi phục. Chỉ mở khi `allowed_actions`
+ * `GO_LE` (v2 R-36), rút khỏi tra cứu ngay, không khôi phục. Chỉ mở khi `allowed_actions`
  * có `remove` (bước cuối).
  */
 import { useId, useState } from "react";
@@ -60,7 +60,7 @@ export function FaqRemoveDialog({ row, code, onClose }: {
             placeholder="Ví dụ: nội dung đã thay đổi theo thông báo mới." />
         </div>
         <p className="rounded-xl bg-card-2 px-3 py-2 text-xs text-muted">
-          FAQ rút khỏi tra cứu ngay, ghi mã HR_GO_LE. Không khôi phục.
+          FAQ rút khỏi tra cứu ngay, ghi mã GO_LE. Không khôi phục.
         </p>
         {error && <ErrorNote message={error} />}
       </div>

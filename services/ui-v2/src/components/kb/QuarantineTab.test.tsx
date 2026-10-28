@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { kbQuarantineSearch } from "@/lib/kbDocLabels";
 import { QuarantineTab } from "@/components/kb/QuarantineTab";
 import { kbWorklistApi } from "@/lib/kbWorklistApi";
 import type { KbQuarantinePage, KbQuarantinedTable } from "@/lib/kbWorklistApi";
@@ -26,11 +28,19 @@ function page(over: Partial<KbQuarantinePage> = {}): KbQuarantinePage {
   return { items: [tbl()], next_cursor: null, has_more: false, ...over };
 }
 
-function renderTab() {
+function Where() {
+  const loc = useLocation();
+  return <output data-testid="where">{loc.search}</output>;
+}
+
+function renderTab(search = "?tab=quarantine") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <QuarantineTab />
+      <MemoryRouter initialEntries={[`/kb/admin${search}`]}>
+        <QuarantineTab />
+        <Where />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -77,7 +87,7 @@ describe("QuarantineTab — R-27 (b) hàng chờ bảng bị giữ", () => {
 
     await waitFor(() => expect(screen.getByText("Trang 2")).toBeTruthy());
     // Trang kế xin đúng con trỏ server trả — FE không tự dựng.
-    expect(vi.mocked(kbWorklistApi.quarantine)).toHaveBeenLastCalledWith({ cursor: "cur2" });
+    expect(vi.mocked(kbWorklistApi.quarantine)).toHaveBeenLastCalledWith({ cursor: "cur2", document_id: undefined });
   });
 
   it("lỗi tải ⇒ ErrorNote nhắc quyền kb.admin", async () => {
@@ -85,5 +95,44 @@ describe("QuarantineTab — R-27 (b) hàng chờ bảng bị giữ", () => {
     renderTab();
 
     expect(await screen.findByText(/thiếu quyền kb\.admin/)).toBeTruthy();
+  });
+});
+
+describe("v2 R-29 / R-37 / R-52 — văn bản chứa bảng + lọc theo văn bản", () => {
+  it("mỗi dòng link ngược sang văn bản (tab Văn bản ?doc=) + tên + phòng ban", async () => {
+    vi.mocked(kbWorklistApi.quarantine).mockResolvedValue(page({
+      items: [tbl({ document_id: 15, document_display_code: "VB-2026-00015", document_title: "Quy định nghỉ phép", department_slug: "human-resources" }),
+        tbl({ id: 43, document_id: null, department_slug: null })],
+    }));
+    renderTab();
+    const table = await screen.findByRole("table", { name: /bị giữ/i });
+
+    const link = within(table).getByRole("link", { name: "VB-2026-00015" });
+    expect(link.getAttribute("href")).toContain("tab=documents&doc=15");
+    expect(within(table).getByText("Quy định nghỉ phép")).toBeTruthy();
+    expect(within(table).getByText("Phòng ban: human-resources")).toBeTruthy();
+    expect(within(table).getByText("Phòng ban: Chưa phân loại")).toBeTruthy();
+  });
+
+  it("?document_id= ⇒ gửi xuống API + dải đang lọc; 'Bỏ lọc' bỏ tham số, giữ tab", async () => {
+    vi.mocked(kbWorklistApi.quarantine).mockResolvedValue(page({
+      items: [tbl({ document_id: 15, document_display_code: "VB-2026-00015" })],
+    }));
+    renderTab(kbQuarantineSearch(15));
+
+    expect(await screen.findByText(/Đang xem bảng bị giữ của văn bản VB-2026-00015/)).toBeTruthy();
+    expect(vi.mocked(kbWorklistApi.quarantine)).toHaveBeenCalledWith({ cursor: undefined, document_id: 15 });
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ lọc" }));
+
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("?tab=quarantine"));
+    await waitFor(() => expect(vi.mocked(kbWorklistApi.quarantine)).toHaveBeenLastCalledWith({ cursor: undefined, document_id: undefined }));
+  });
+
+  it("document_id lạ ⇒ không lọc (không gửi giá trị server sẽ 422)", async () => {
+    vi.mocked(kbWorklistApi.quarantine).mockResolvedValue(page());
+    renderTab("?tab=quarantine&document_id=abc");
+    await screen.findByRole("table", { name: /bị giữ/i });
+    expect(vi.mocked(kbWorklistApi.quarantine)).toHaveBeenCalledWith({ cursor: undefined, document_id: undefined });
+    expect(screen.queryByRole("button", { name: "Bỏ lọc" })).toBeNull();
   });
 });

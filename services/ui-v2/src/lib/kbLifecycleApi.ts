@@ -11,12 +11,15 @@
  * Thông điệp lỗi: `faqErrorMessage` (cùng phong bì `{detail: {error, message_vi}}`).
  */
 import { call, qs } from "@/lib/http";
-import { faqErrorCode } from "@/lib/kbFaqApi";
+import { faqErrorBody, faqErrorCode } from "@/lib/kbFaqApi";
+import type {
+  KbDocLinkUnreadable, KbDuplicateCheckInput, KbDuplicateCheckResult,
+} from "@/lib/kbDocTypes";
 import type {
   KbCancelReason, KbCancelReasonInput, KbCancelReasonList, KbCancelReasonPatch,
   KbDocumentDatesInput, KbDocumentDatesResult, KbDocumentReuploadResult,
-  KbDocumentTransitionResult, KbFaqHistory, KbLifecycleSetting, KbLifecycleSettingInput,
-  KbLifecycleSettingKey, KbLifecycleSettingList, KbMyPermissions, KbOcrTextOriginal, KbOcrTextResult,
+  KbDocumentTransitionResult, KbFaqHistory, KbLifecycleSettingInput,
+  KbLifecycleSettingKey, KbLifecycleSettingList, KbLifecycleSettingWritten, KbMyPermissions, KbOcrTextOriginal, KbOcrTextResult,
   KbQualityBreaches, KbQualityFacets,
   KbQualityDocumentPage, KbQualityFilters, KbQualityMetrics, KbQualityPeriod,
   KbQualityThreshold, KbQualityThresholdInput, KbQualityThresholdList, KbQualityThresholdPatch,
@@ -109,6 +112,14 @@ export const kbLifecycleApi = {
     return call(`/kb/faq/${encodeURIComponent(String(faqId))}/history`);
   },
 
+  /**
+   * v2 R-31 — kiểm trùng TRƯỚC khi tải: cùng tệp (SHA-256) / cùng số hiệu, CHỈ trong phòng
+   * ban sở hữu danh mục. Chỉ đọc; danh mục chưa có phòng ban ⇒ 422 `DEPARTMENT_REQUIRED`.
+   */
+  duplicateCheck(input: KbDuplicateCheckInput): Promise<KbDuplicateCheckResult> {
+    return call(`/kb/documents/duplicate-check`, { method: "POST", body: input });
+  },
+
   // ── Cảnh báo (kb.read) ──────────────────────────────────────────────────────
 
   /** Số đếm theo loại cảnh báo trong phòng ban của người xem (badge). */
@@ -194,8 +205,13 @@ export const kbLifecycleApi = {
     return call(`/kb/admin/lifecycle-settings`);
   },
 
-  /** Giá trị riêng của đơn vị cho một khoá (kiểm theo khoá ở server — sai ⇒ 422). */
-  putLifecycleSetting(key: KbLifecycleSettingKey, input: KbLifecycleSettingInput): Promise<KbLifecycleSetting> {
+  /**
+   * Giá trị riêng của đơn vị cho một khoá (kiểm theo khoá ở server — sai ⇒ 422). Kết quả
+   * kèm `previous_value` (v2 R-27); giờ chạy job lỗi lịch ⇒ 503 `SCHEDULE_UPDATE_FAILED`.
+   */
+  putLifecycleSetting(
+    key: KbLifecycleSettingKey, input: KbLifecycleSettingInput,
+  ): Promise<KbLifecycleSettingWritten> {
     return call(`/kb/admin/lifecycle-settings/${encodeURIComponent(key)}`, { method: "PUT", body: input });
   },
 };
@@ -206,4 +222,13 @@ export const kbLifecycleApi = {
  */
 export function isUseLifecycleRoute(err: unknown): boolean {
   return faqErrorCode(err) === "USE_LIFECYCLE_ROUTE";
+}
+
+/**
+ * v2 R-33 — `POST /kb/documents/link` không đọc được nội dung ⇒ 422 `QMS_UNREADABLE`
+ * (`reason` + `reason_text` + `message_vi`, không lưu gì). Lỗi khác ⇒ `null`.
+ */
+export function linkUnreadableOf(err: unknown): KbDocLinkUnreadable | null {
+  const body = faqErrorBody<KbDocLinkUnreadable>(err);
+  return body?.error === "QMS_UNREADABLE" ? body : null;
 }

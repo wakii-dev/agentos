@@ -5,7 +5,7 @@
  */
 import { Loader2, ShieldAlert, UserRound } from "lucide-react";
 import { cn } from "@/lib/format";
-import { progressLabel, TIM, verdictLabel } from "@/lib/kbLabels";
+import { isPausedTurn, progressLabel, TIM, verdictLabel } from "@/lib/kbLabels";
 import type {
   KbChatCard, KbCitation, KbClarifyOption, KbProgress, KbScopeOption, KbVerdict,
 } from "@/lib/kbTypes";
@@ -59,8 +59,12 @@ export function ChatBubble({
   onPickScope, onPickSection, citationsOpenable = true, cards, onPickIntent,
 }: ChatBubbleProps) {
   const isUser = role === "user";
+  // v2 R-40/R-41: lượt bị công tắc tạm dừng chặn — frame `done` mang `verdict="paused"`,
+  // hàng mở lại mang `verdict NULL` + `tier="paused"`. Cả hai: nhãn "Chatbot tạm dừng",
+  // KHÔNG có 👍/👎 (không phải câu trả lời để đánh giá — OQ-20, TD-2169).
+  const paused = isPausedTurn(verdict, tier);
   const badge = verdictLabel(verdict, tier);
-  const refused = !!verdict && verdict !== "answered";
+  const refused = paused || (!!verdict && verdict !== "answered");
 
   if (isUser) {
     return (
@@ -142,7 +146,7 @@ export function ChatBubble({
 
       <CitationList citations={citations ?? []} openable={citationsOpenable} />
 
-      {messageId && !streaming && <FeedbackButtons messageId={messageId} value={feedback ?? null} />}
+      {messageId && !streaming && !paused && <FeedbackButtons messageId={messageId} value={feedback ?? null} />}
     </div>
   );
 }

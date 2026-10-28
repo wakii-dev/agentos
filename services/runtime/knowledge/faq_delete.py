@@ -17,7 +17,7 @@ and its journal stay; nothing is hard-deleted; the recorded attributes never cha
   ``cancel_edited_before`` (content differs from its first version; NULL for a
   hand-added FAQ, where the question does not apply).
 * :func:`remove_faq` — R-8 / UC10. Final stage only, ``published`` only:
-  ``status = 'retracted'`` + ``removal_code = HR_GO_LE`` + the mandatory reason. The
+  ``status = 'retracted'`` + ``removal_code = GO_LE`` + the mandatory reason. The
   cascade codes are written by the document events (other stages), never here.
 
 Both: department access + owner-lock (:mod:`department_access`), the row version claimed

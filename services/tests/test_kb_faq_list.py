@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
+from services.tests.test_kb_faq_approval import DEPT, _as, _file_under_hr
 from services.api.app import app
 from services.api.auth import make_dev_token
 from services.runtime.knowledge import faq_gen, faq_publish, faq_store
@@ -74,10 +75,10 @@ def _release(conn, faq_ids) -> None:
             if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
                 faq_approval.approve_document(
                     conn, TENANT, int(row["source_document_id"]), actor="test",
-                    roles=(stage.role,), stage_key=stage.stage_key)
+                    roles=_as(stage.role), stage_key=stage.stage_key)
             else:
                 faq_approval.approve(conn, TENANT, faq_id, actor="test",
-                                     roles=(stage.role,))
+                                     roles=_as(stage.role))
     conn.commit()
 
 
@@ -93,6 +94,7 @@ def _seed_published() -> list[int]:
             collection_name="policy", markdown=LEAVE_DOC, title="Nghỉ phép",
             doc_code="QĐ-2026-015", scope_ids=[scope], audience=[{"kind": "all"}])
         doc_id = int(result["document_id"])
+        _file_under_hr(conn, doc_id)
         doc = load_document(conn, TENANT, doc_id)
         eligible = load_sections(conn, TENANT, doc_id, doc["content"])
         sections = [s for s in split_sections(doc["content"]) if int(s.ord) in eligible]
@@ -122,7 +124,7 @@ def _lead_list(**params) -> dict:
     app_ = FastAPI()
     app_.include_router(routes_kb_faq.router)
     principal = Principal(username="t.lead", email="t@local", name="T", roles=["kb.lead"],
-                          groups=["kb.lead"], tenant_id=TENANT)
+                          groups=["kb.lead"], tenant_id=TENANT, departments=[DEPT])
     app_.dependency_overrides[current_principal] = lambda: principal
     res = TestClient(app_, raise_server_exceptions=False).get("/kb/faq", params=params)
     assert res.status_code == 200, res.text
@@ -215,9 +217,10 @@ def test_reader_gets_no_actions_even_though_the_row_is_visible(client):
                                      is_editor=False) == []
 
 
-def test_a_removed_row_offers_nothing_and_a_pre_lifecycle_retraction_offers_restore(client):
+def test_a_removed_row_and_a_pre_lifecycle_retraction_offer_nothing_under_a_chain(client):
     """Gỡ is final (R-2): no button at all. A retraction from BEFORE the lifecycle (no
-    removal code) may still be re-admitted by level 2 through ``restore`` (re-gated)."""
+    removal code) is not re-admitted either: under a chain ``restore`` / ``retract`` are
+    gone (v2 R-34 / D-20) — the doors answer 409."""
     from services.api import _kb_faq_db
 
     faq_ids = _seed_published()
@@ -229,29 +232,29 @@ def test_a_removed_row_offers_nothing_and_a_pre_lifecycle_retraction_offers_rest
         version = department_access.load_faq(conn, TENANT, removed)["row_version"]
     res = client.post(f"/kb/faq/{removed}/retract", headers=_hdr(EDITOR),
                       json={"reason": "x", "row_version": version})
-    assert res.status_code == 403, "an editor without a chain level may not remove"
+    assert res.status_code == 409 and res.json()["detail"]["error"] == "RETRACT_DISABLED"
     with kb_connection() as conn:
         from services.runtime.knowledge import faq_delete
 
-        faq_delete.remove_faq(conn, TENANT, removed, actor="t.lead", roles=("kb.lead",),
+        faq_delete.remove_faq(conn, TENANT, removed, actor="t.lead", roles=_as("kb.lead"),
                               reason="hết áp dụng")
         _kb_faq_db.retract(conn, TENANT, soft, actor="system", reason="nguồn đổi")
         conn.commit()
     listed = _lead_list()
     assert _row(listed, removed)["status"] == "retracted"
     assert _row(listed, removed)["allowed_actions"] == []
-    assert _row(listed, soft)["allowed_actions"] == ["restore"]
+    assert _row(listed, soft)["allowed_actions"] == []
 
 
-def test_needs_review_row_offers_acknowledge(client):
+def test_needs_review_row_never_offers_acknowledge_under_a_chain(client):
     faq_ids = _seed_published()
     faq_id = faq_ids[0]
     with kb_connection() as conn:
         faq_store.update_faq(conn, TENANT, faq_id, origin="manual", needs_review=True,
                              needs_review_reason="source_changed")
         conn.commit()
-    row = _row(_lead_list(), faq_id)
-    assert "acknowledge" in set(row["allowed_actions"])
+    row = _row(_lead_list(), faq_id)   # v2 R-34: edit / remove, never "xác nhận vẫn đúng"
+    assert set(row["allowed_actions"]) == {"edit", "override_gate", "remove"}
     assert "acknowledge" not in _row(_list(client, EDITOR), faq_id)["allowed_actions"]
 
 
@@ -275,7 +278,7 @@ def test_pending_row_actions_follow_the_stage_role(client):
         chain = faq_approval.load_chain(conn, TENANT)
         assert chain, "R-19 shared chain must be seeded"
         faq_store.update_faq(conn, TENANT, faq_id, status="retracted")
-        faq_approval.submit(conn, TENANT, faq_id, actor="test", roles=[chain[0].role])
+        faq_approval.submit(conn, TENANT, faq_id, actor="test", roles=_as(chain[0].role))
         conn.commit()
         row = faq_store.get_faq(conn, TENANT, faq_id)
     stage = faq_approval.pending_stage(chain, row)

@@ -37,6 +37,19 @@ describe("UC8 — chọn văn bản cũ khi tải lên", () => {
     const blocked = await screen.findByText(/Bị thay thế — không chọn được/, {}, { timeout: 2000 });
     expect((blocked.closest("button") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByText("QĐ-1 · Văn bản 1"));
-    expect(onChange).toHaveBeenCalledWith("1");
+    expect(onChange).toHaveBeenCalledWith("1", "QĐ-1 · Văn bản 1");
+  });
+
+  it("giá trị đặt từ ngoài (cảnh báo trùng) hiện nhãn đi kèm, bỏ chọn được", () => {
+    const onChange = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <DocReplacementPicker value="7" label="VB-2026-00007 · Quy định cũ" onChange={onChange} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("VB-2026-00007 · Quy định cũ")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Bỏ chọn văn bản/ }));
+    expect(onChange).toHaveBeenCalledWith("");
   });
 });

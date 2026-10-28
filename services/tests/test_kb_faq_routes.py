@@ -15,6 +15,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
+from services.tests._kb_faq_support import HR_EDITOR, no_chain
+from services.tests.test_kb_faq_approval import DEPT, _as, _file_under_hr
 from services.runtime.ai import kb_citation_compact as compact
 from services.api.app import app
 from services.api.auth import make_dev_token
@@ -46,8 +48,8 @@ def client():
     return TestClient(app, raise_server_exceptions=False)
 
 
-def _lead() -> TestClient:
-    """The final-stage holder (``kb.lead``) on the real FAQ router."""
+def _lead(role: str = "kb.lead") -> TestClient:
+    """The final-stage holder (``kb.lead``; or ``role``) of ``hr`` on the real FAQ router."""
     from fastapi import FastAPI
 
     from services.api import routes_kb_faq
@@ -55,8 +57,8 @@ def _lead() -> TestClient:
 
     app_ = FastAPI()
     app_.include_router(routes_kb_faq.router)
-    principal = Principal(username=LEAD_USER, email="t@local", name="T", roles=["kb.lead"],
-                          groups=["kb.lead"], tenant_id=TENANT)
+    principal = Principal(username=LEAD_USER, email="t@local", name="T", roles=[role],
+                          groups=[role], tenant_id=TENANT, departments=[DEPT])
     app_.dependency_overrides[current_principal] = lambda: principal
     return TestClient(app_, raise_server_exceptions=False)
 
@@ -123,6 +125,7 @@ def _seed_derived() -> tuple[int, int, list[int]]:
             collection_name="policy", markdown=LEAVE_DOC, title="Nghỉ phép",
             doc_code="QĐ-2026-015", scope_ids=[scope], audience=[{"kind": "all"}])
         doc_id = int(result["document_id"])
+        _file_under_hr(conn, doc_id)
         doc = load_document(conn, TENANT, doc_id)
         eligible = load_sections(conn, TENANT, doc_id, doc["content"])
         sections = [s for s in split_sections(doc["content"]) if int(s.ord) in eligible]
@@ -155,10 +158,10 @@ def _release(conn, faq_ids) -> None:
             if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
                 faq_approval.approve_document(
                     conn, TENANT, int(row["source_document_id"]), actor="test",
-                    roles=(stage.role,), stage_key=stage.stage_key)
+                    roles=_as(stage.role), stage_key=stage.stage_key)
             else:
                 faq_approval.approve(conn, TENANT, faq_id, actor="test",
-                                     roles=(stage.role,))
+                                     roles=_as(stage.role))
     conn.commit()
 
 # ── auth: deny by default ───────────────────────────────────────────────────
@@ -298,7 +301,7 @@ def test_the_approval_queue_rows_carry_the_same_label(client):
         # real "gỡ rồi gửi duyệt lại" path; the acting role comes from the CHAIN.
         faq_store.update_faq(conn, TENANT, faq_ids[0], status="retracted")
         faq_approval.submit(conn, TENANT, faq_ids[0], actor="test",
-                            roles=[chain[0].role])
+                            roles=_as(chain[0].role))
         conn.commit()
         rows = faq_approval.pending_for_stage(conn, TENANT, chain[0])
     queued = next(r for r in rows if r["id"] == faq_ids[0])
@@ -308,7 +311,9 @@ def test_the_approval_queue_rows_carry_the_same_label(client):
 
 def test_gate_log_and_conflicts_are_readable(client):
     _seed_derived()
-    log = client.get("/kb/gate-log", headers=_hdr(EDITOR))
+    # v2 R-37: the journal is read in the reader's departments — the document is filed
+    # under ``hr``, so its Cấp 2 reads it (``finance.lead`` holds no level there).
+    log = client.get("/kb/gate-log", headers=_hdr(HR_EDITOR))
     assert log.status_code == 200
     entries = log.json()["entries"]
     assert entries and all(e["subject_kind"] in ("faq", "fact") for e in entries)
@@ -368,7 +373,7 @@ def test_manual_create_requires_a_source_document(client):
 
 def test_manual_create_grounds_its_figures(client):
     _scope, doc_id, _faq_ids = _seed_derived()
-    ok = client.post("/kb/faq", headers=_hdr(EDITOR), json={
+    ok = _lead("kb.author").post("/kb/faq", json={   # v2 R-25: Cấp 1 of hr
         "question": "Một năm được nghỉ phép mấy ngày?",
         "answer": "Bạn được nghỉ 12 ngày phép mỗi năm.",
         "source_document_id": doc_id,
@@ -383,7 +388,7 @@ def test_manual_create_grounds_its_figures(client):
     assert row["has_embedding"] is True
     assert row["answer_spans"] == [], "a manual answer is not a set of verified spans"
 
-    bad = client.post("/kb/faq", headers=_hdr(EDITOR), json={
+    bad = _lead("kb.author").post("/kb/faq", json={
         "question": "Nghỉ phép bao nhiêu?",
         "answer": "Bạn được nghỉ 99 ngày phép.",
         "source_document_id": doc_id,
@@ -396,30 +401,32 @@ def test_manual_create_grounds_its_figures(client):
 
 
 def test_retract_then_restore_round_trip(client):
-    """A pre-lifecycle retraction comes back through ``restore`` (the gate re-runs); a
-    Gỡ through the HTTP door is FINAL — restore answers 409 ``FAQ_TERMINAL`` (R-2)."""
+    """A pre-lifecycle retraction comes back through ``restore`` (the gate re-runs) — in
+    a tenant WITHOUT a chain: under one these doors are 409 (v2 R-34, ``no_chain``)."""
     _scope, _doc, faq_ids = _seed_derived()
     faq_id = faq_ids[0]
+    no_chain()
     _soft_retract(faq_id)
     back = _lead().post(f"/kb/faq/{faq_id}/restore", json={"row_version": _rv(faq_id)})
     assert back.status_code == 200, back.text
     assert back.json()["status"] == "published"
     assert back.json()["has_embedding"] is True
     decisions = [e["decision"] for e in
-                 client.get("/kb/gate-log", headers=_hdr(EDITOR)).json()["entries"]]
+                 client.get("/kb/gate-log", headers=_hdr(HR_EDITOR)).json()["entries"]]
     assert "retracted" in decisions and "restored" in decisions
 
     out = _lead().post(f"/kb/faq/{faq_id}/retract",
                        json={"reason": "sai ngữ cảnh", "row_version": _rv(faq_id)})
     assert out.status_code == 200 and out.json()["status"] == "retracted"
     again = _lead().post(f"/kb/faq/{faq_id}/restore", json={"row_version": _rv(faq_id)})
-    assert again.status_code == 409 and again.json()["detail"]["error"] == "FAQ_TERMINAL"
+    assert again.status_code == 200 and again.json()["status"] == "published"
 
 
 def test_restore_is_blocked_while_the_source_is_not_live(client):
-    """Restore re-runs the gate — it is not a status flip."""
+    """Restore re-runs the gate — it is not a status flip (no-chain tenant, R-34)."""
     _scope, doc_id, faq_ids = _seed_derived()
     faq_id = faq_ids[0]
+    no_chain()
     _soft_retract(faq_id)
     with kb_connection() as conn:
         with conn.cursor() as cur:
@@ -434,6 +441,7 @@ def test_restore_is_blocked_while_the_source_is_not_live(client):
 def test_acknowledge_clears_needs_review(client):
     _scope, _doc, faq_ids = _seed_derived()
     faq_id = faq_ids[0]
+    no_chain()   # v2 R-34: the door is kept for a tenant without a chain
     with kb_connection() as conn:
         faq_store.update_faq(conn, TENANT, faq_id, origin="manual", needs_review=True,
                              needs_review_reason="source_changed")
@@ -447,6 +455,7 @@ def test_acknowledge_clears_needs_review(client):
 def test_acknowledge_refuses_when_the_answer_no_longer_matches_the_source(client):
     _scope, _doc, faq_ids = _seed_derived()
     faq_id = faq_ids[0]
+    no_chain()
     with kb_connection() as conn:
         faq_store.update_faq(conn, TENANT, faq_id, origin="manual", needs_review=True,
                              answer="Nhân viên được nghỉ 77 ngày phép.",

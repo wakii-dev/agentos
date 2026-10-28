@@ -27,7 +27,6 @@ from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
 from services.api.app import app
-from services.api.auth import make_dev_token
 from services.runtime.ai import kb_query_norm, kb_shorthand_store as store
 from services.runtime.ai.kb_query_norm import (
     SHORTHAND,
@@ -37,8 +36,7 @@ from services.runtime.ai.kb_query_norm import (
 )
 from services.runtime.migrations import kb_shorthand as migration
 
-ADMIN = "finance.lead"
-READER = "finance.approver"
+from ._kb_shorthand_fixtures import ADMIN, READER, _hdr  # noqa: E402
 TENANT = "fptshop"
 
 #: The pairs B asked for (both directions — an employee may type either side).
@@ -60,10 +58,6 @@ def _fresh_dictionary_cache():
     kb_query_norm.invalidate_cache()
     yield
     kb_query_norm.invalidate_cache()
-
-
-def _hdr(username: str) -> dict:
-    return {"Authorization": f"Bearer {make_dev_token(username)}"}
 
 
 def _rows(where: str = "", params: tuple = ()) -> list[dict]:
@@ -119,8 +113,8 @@ class TestKindVocabulary:
     def test_an_unknown_kind_is_rejected_by_the_store(self):
         with kb_connection() as conn:
             with pytest.raises(ValueError, match="kind"):
-                store.create_shorthand(conn, TENANT, term="zz", expansion="y",
-                                       kind="nonsense")
+                store.propose_rows(conn, TENANT, [{"term": "zz"}], source="mined",
+                                   kind="nonsense")
 
 
 class TestSeed:
@@ -338,16 +332,15 @@ class TestRoutes:
             "term": "xx", "expansion": "yy", "kind": "nonsense"})
         assert res.status_code == 422
 
-    def test_patch_reclassifies_a_term(self, client):
+    def test_patch_cannot_turn_a_term_into_a_synonym(self, client):
+        """ADR-0098 §2: a synonym is a SET of 2–10 terms, created as one — a single
+        row re-kinded into a "synonym" would be a set of one meaning nothing."""
         row_id = _put("ốm đau", "nghỉ bệnh", kind=store.KIND_ABBREVIATION,
                       tenant=TENANT)
         res = client.patch(f"/kb/shorthand/{row_id}", headers=_hdr(ADMIN),
                            json={"kind": "synonym"})
-        assert res.status_code == 200
-        assert res.json()["kind"] == "synonym"
-        kb_query_norm.invalidate_cache()
-        assert expand_query("chế độ ốm đau", tenant_id=TENANT) == \
-            "chế độ ốm đau nghỉ bệnh"
+        assert res.status_code == 422
+        assert "synonym-sets" in res.json()["detail"]["detail"]
 
     def test_patch_rejects_an_unknown_kind(self, client):
         row_id = _put("ốm đau", "nghỉ bệnh", tenant=TENANT)

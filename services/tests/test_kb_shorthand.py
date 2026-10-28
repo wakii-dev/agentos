@@ -23,6 +23,7 @@ import pytest
 
 from services.api._kb_db import kb_connection
 from services.runtime.ai import kb_query_norm, kb_shorthand_store as store
+from services.runtime.ai import kb_shorthand_mining as miner
 from services.runtime.ai.kb_query_norm import SHORTHAND, SYNONYMS, normalize_query
 from services.runtime.migrations import kb_shorthand as migration
 
@@ -133,13 +134,11 @@ class TestNormalizeFromDb:
 
     def test_admin_edit_is_visible_without_waiting_for_the_ttl(self):
         """The write path invalidates the cache, so no TTL wait (and no stale read)."""
-        assert normalize_query("hỏi về ksk") == "hỏi về khám sức khoẻ"
+        assert normalize_query("hỏi về xkd", tenant_id=TENANT) == "hỏi về xkd"
         with kb_connection() as conn:
-            row = [r for r in store.list_shorthand(conn, TENANT) if r["term"] == "ksk"][0]
-            store.create_shorthand(conn, TENANT, term="ksk", expansion="khám sức khỏe",
+            store.create_shorthand(conn, TENANT, term="xkd", expansion="xuất kho đi",
                                    status="active", created_by="t")
-        assert row["tenant_id"] is None  # the seed row stayed shared
-        assert normalize_query("hỏi về ksk", tenant_id=TENANT) == "hỏi về khám sức khỏe"
+        assert normalize_query("hỏi về xkd", tenant_id=TENANT) == "hỏi về xuất kho đi"
 
 
 class TestDegrade:
@@ -185,7 +184,7 @@ class TestMining:
         _ingest()
         _log_unanswered("cho em hoi che do tnld the nao")
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT, created_by="tester")
+            result = miner.mine_proposals(conn, TENANT, created_by="tester")
         terms = {p["term"] for p in result["proposed"]}
         assert "tnld" in terms
         row = [r for r in _rows("WHERE term = 'tnld'")][0]
@@ -200,14 +199,14 @@ class TestMining:
         _ingest()
         _log_unanswered("cho em hoi che do tnld the nao")
         with kb_connection() as conn:
-            store.mine_proposals(conn, TENANT)
+            miner.mine_proposals(conn, TENANT)
         assert normalize_query("che do tnld", tenant_id=TENANT) == "che do tnld"
 
     def test_does_not_propose_words_the_corpus_knows(self):
         _ingest()
         _log_unanswered("nghi phep nam duoc may ngay")
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         terms = {p["term"] for p in result["proposed"]}
         assert "nghi" not in terms and "phep" not in terms and "ngay" not in terms
 
@@ -216,7 +215,7 @@ class TestMining:
         _put("tnld", "", status="rejected", tenant=TENANT)
         _log_unanswered("che do tnld va ksk ra sao")
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         terms = {p["term"] for p in result["proposed"]}
         assert "tnld" not in terms, "a rejected decision must stick"
         assert "ksk" not in terms, "an active shared term is already known"
@@ -225,7 +224,7 @@ class TestMining:
         _ingest()
         _log_unanswered("che do tnld the nao", tenant=OTHER_TENANT)
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         assert result["scanned"] == 0 and result["proposed"] == []
 
     def test_resolved_backlog_rows_are_not_mined(self):
@@ -235,15 +234,15 @@ class TestMining:
             with conn.cursor() as cur:
                 cur.execute("UPDATE kb_unanswered SET resolved_at = NOW()")
             conn.commit()
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         assert result["scanned"] == 0
 
     def test_rerun_is_idempotent(self):
         _ingest()
         _log_unanswered("che do tnld the nao")
         with kb_connection() as conn:
-            first = store.mine_proposals(conn, TENANT)
-            second = store.mine_proposals(conn, TENANT)
+            first = miner.mine_proposals(conn, TENANT)
+            second = miner.mine_proposals(conn, TENANT)
         assert [p["term"] for p in first["proposed"]] == ["tnld"]
         assert second["proposed"] == []  # already there ⇒ nothing new
 
@@ -251,7 +250,7 @@ class TestMining:
         _ingest()
         _log_unanswered("tnld thi sao nao")
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         terms = {p["term"] for p in result["proposed"]}
         assert "thi" not in terms and "sao" not in terms and "nao" not in terms
 
@@ -259,7 +258,7 @@ class TestMining:
         _ingest()
         _log_unanswered("phep nam 2026 con 123456 ngay")
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         assert all(not p["term"].isdigit() for p in result["proposed"])
 
     def test_masking_artefacts_are_not_proposed(self):
@@ -269,7 +268,7 @@ class TestMining:
         _ingest()
         _log_unanswered("[REDACTED] cho em hoi che do tnld")
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         terms = {p["term"] for p in result["proposed"]}
         assert "redacted" not in terms
         assert "tnld" in terms, "the real wording gap is still proposed"
@@ -281,7 +280,7 @@ class TestMining:
         _ingest()
         _log_unanswered("GOLDEN_CANARY_LEAK_9F3A tai Shop/Nha thuoc tnld")
         with kb_connection() as conn:
-            result = store.mine_proposals(conn, TENANT)
+            result = miner.mine_proposals(conn, TENANT)
         terms = {p["term"] for p in result["proposed"]}
         assert all(t.isalpha() and t.isascii() for t in terms), terms
         assert "9f3a" not in terms and "shop/nha" not in terms
@@ -310,7 +309,9 @@ class TestRoutes:
         row = next(r for r in body["shorthand"] if r["term"] == "ksk")
         assert set(row) == {"id", "term", "expansion", "kind", "status",
                             "source", "note", "created_by", "source_document_id",
-                            "created_at", "updated_at", "shared"}
+                            "group_id", "created_at", "updated_at", "row_version",
+                            "shared"}
+        assert body["my_level"] == "lead"
         assert row["shared"] is True and row["status"] == "active"
         assert row["kind"] == store.KIND_ABBREVIATION
         assert row["source_document_id"] is None, "a seeded term has no source doc"
@@ -370,7 +371,7 @@ class TestRoutes:
         res = client.patch(f"/kb/shorthand/{shared['id']}", headers=_hdr(ADMIN),
                            json={"status": "rejected"})
         assert res.status_code == 409
-        assert res.json()["detail"]["error"] == "SHORTHAND_SHARED_READONLY"
+        assert res.json()["detail"]["error"] == "SHARED_ENTRY_READONLY"
         # …and it really did not change.
         assert _rows("WHERE id = %s", (shared["id"],))[0]["status"] == "active"
 

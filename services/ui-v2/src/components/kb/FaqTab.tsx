@@ -1,166 +1,149 @@
 /**
- * Tab "FAQ" — danh sách PHẲNG để rà / duyệt FAQ theo bộ lọc (spec R-24, R-28 + wave-4
- * R-25 + kb-doc-faq-lifecycle R-2, R-20). Cây Văn bản → FAQ ở tab "Văn bản"; hai màn
- * dùng CHUNG mảnh hiển thị (`DocTreeFaqBits`), nút (`FaqRowActions`) và hộp thoại.
+ * Tab "FAQ" v2 (spec kb-doc-faq-lifecycle **R-50**, R-27, R-34; mockup §7):
+ *  - bộ lọc ở trên (`FaqFilters`);
+ *  - tab con Cấp 1 / Cấp 2 / Tất cả có số đếm, nhãn vai theo phòng ban (`FaqSubTabs`);
+ *  - nhóm theo văn bản gốc, "+ Thêm FAQ vào văn bản này", thu gọn / mở (`FaqGroupTable`);
+ *  - "Cách hỏi cùng ý" 3 câu + "+n câu nữa"; giữ duyệt nhanh trên danh sách.
  *
- * **Nút của một hàng đến TỪ SERVER** (`allowed_actions`): màn render đúng tập đó, không
- * suy quyền từ `status`. Không còn nút xoá (R-2) hay "Yêu cầu chỉnh sửa" (R-3).
+ * Bỏ khỏi tab: hàng chờ theo bước kiểu cũ (`FaqApprovalBar` — tab con thay), dải "FAQ sửa
+ * tay chờ xem lại" (cơ chế "nguồn đổi → chờ xem lại" đã bỏ, R-34), trạng thái cũ trong ô lọc.
+ *
+ * **Nút của một hàng đến TỪ SERVER** (`allowed_actions`): màn render đúng tập đó. Số đếm
+ * tab con và danh sách dùng CHUNG một tập hàng đã lọc, nên không lệch nhau.
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { faqErrorMessage, faqSectionLabel, kbFaqApi, type KbFaqFilters } from "@/lib/kbFaqApi";
+import { faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
 import { kbApi } from "@/lib/kbApi";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import type { KbFaq } from "@/lib/kbFaqTypes";
-import { faqCodeOf } from "@/lib/kbFaqLabels";
-import { fmtDateTime } from "@/lib/format";
-import { Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
-import { Linkify } from "@/components/kb/Linkify";
+import {
+  DEFAULT_FAQ_STATE_FILTER, FAQ_PAGE_LIMIT, type FaqViewFilters, groupByDocument, inSubTab, matchesViewFilters,
+  overSlaIds, serverFaqFilters,
+} from "@/lib/kbFaqFilters";
+import { type FaqSubTab, roleLabelsFor } from "@/lib/kbFaqLabels";
+import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { FaqEditDialog } from "@/components/kb/FaqEditDialog";
-import { FaqApprovalBar } from "@/components/kb/FaqApprovalBar";
 import { FaqFilters } from "@/components/kb/FaqFilters";
-import { FaqRowActions } from "@/components/kb/FaqRowActions";
 import { FaqHistoryDialog } from "@/components/kb/FaqHistoryDialog";
-import { FaqRowFlags, FaqRowOutcome, FaqStateBadge } from "@/components/kb/DocTreeFaqBits";
+import { FaqSubTabs } from "@/components/kb/FaqSubTabs";
+import { FaqGroupTable } from "@/components/kb/FaqGroupTable";
 
-/** Từ vựng dự phòng khi backend chưa gửi `statuses` (bản trước R-6). */
-const FALLBACK_STATUSES = [
-  "candidate", "published", "rejected", "changes_requested", "retracted", "archived",
-];
-
-/**
- * Trạng thái mà một FAQ ĐỊNH phục vụ, nên thiếu embedding là điều đáng báo "chưa
- * nhúng". Chỉ là GỢI Ý HIỂN THỊ (không phải suy quyền — quyền ở `allowed_actions`):
- * tách thành hằng tập để tránh so sánh trạng thái bằng literal rải trong JSX.
- */
-const SERVING_STATUSES = ["published"];
+type Editing = { id: number | null; row?: KbFaq; documentId?: number };
 
 export function FaqTab() {
-  const [filters, setFilters] = useState<KbFaqFilters>({});
-  /** `null` = thêm mới; một id = sửa (kèm `allowed_actions` của hàng nếu có). */
-  const [editing, setEditing] = useState<{ id: number | null; row?: KbFaq } | undefined>(undefined);
+  const [filters, setFilters] = useState<FaqViewFilters>({ state: DEFAULT_FAQ_STATE_FILTER });
+  const [picked, setPicked] = useState<FaqSubTab | null>(null);
+  const [editing, setEditing] = useState<Editing | undefined>(undefined);
   const [history, setHistory] = useState<{ id: number; code: string } | null>(null);
 
+  const server = serverFaqFilters(filters);
   const list = useQuery({
-    queryKey: ["kb", "faq", "list", filters],
-    queryFn: () => kbFaqApi.listFaq(filters),
+    queryKey: ["kb", "faq", "list", server],
+    queryFn: () => kbFaqApi.listFaq(server),
   });
-  const categories = useQuery({
-    queryKey: ["kb", "categories"],
-    queryFn: () => kbApi.listCategories(),
+  const categories = useQuery({ queryKey: ["kb", "categories"], queryFn: () => kbApi.listCategories() });
+  const perms = useQuery({ queryKey: ["kb", "me", "permissions"], queryFn: () => kbLifecycleApi.myPermissions() });
+  const settings = useQuery({
+    queryKey: ["kb", "lifecycle-config", "settings"],
+    queryFn: () => kbLifecycleApi.listLifecycleSettings(), retry: false,
+  });
+  const reasons = useQuery({
+    queryKey: ["kb", "admin", "cancel-reasons"],
+    queryFn: () => kbLifecycleApi.listCancelReasons(), staleTime: 60_000,
+  });
+  // R-32 — chỉ đọc khi người dùng bật lọc "Quá hạn duyệt".
+  const overSla = useQuery({
+    queryKey: ["kb", "warnings", "list", "faq_over_sla"],
+    queryFn: () => kbLifecycleApi.listWarnings({ kind: ["faq_over_sla"] }),
+    enabled: !!filters.over_sla,
   });
 
-  const rows = useMemo(() => list.data?.faq ?? [], [list.data]);
-  const needsReview = rows.filter((r) => r.needs_review).length;
-  const statuses = list.data?.statuses ?? FALLBACK_STATUSES;
-  const edit = (id: number, row?: KbFaq) => setEditing({ id, row: row ?? rows.find((r) => r.id === id) });
+  const departments = useMemo(
+    () => [...new Set((perms.data?.departments ?? []).map((d) => d.department))],
+    [perms.data],
+  );
+  const viewerLabels = roleLabelsFor(settings.data?.settings, departments.length === 1 ? departments[0] : null);
+  const labelsFor = (department: string | null) => roleLabelsFor(settings.data?.settings, department);
+  const levels = (perms.data?.departments ?? []).map((d) => d.level);
+  // Mặc định: tab con của việc người xem làm (Cấp 2 → c2, Cấp 1 → c1); Quản trị → Tất cả.
+  const defaultSub: FaqSubTab = levels.includes("lead") ? "c2" : levels.includes("author") ? "c1" : "all";
+  const sub = picked ?? defaultSub;
+  const readOnly = perms.data?.admin_read_only === true;
+
+  const filtered = useMemo(() => {
+    const slaIds = overSlaIds(overSla.data?.items);
+    return (list.data?.faq ?? []).filter((r) => matchesViewFilters(r, filters, slaIds));
+  }, [list.data, filters, overSla.data]);
+  const counts = useMemo(() => ({
+    c1: filtered.filter((r) => inSubTab("c1", r)).length,
+    c2: filtered.filter((r) => inSubTab("c2", r)).length,
+    all: filtered.length,
+  }), [filtered]);
+  const groups = useMemo(() => groupByDocument(filtered.filter((r) => inSubTab(sub, r))), [filtered, sub]);
+
+  const edit = (id: number, row?: KbFaq) => setEditing({ id, row: row ?? filtered.find((r) => r.id === id) });
+  const waitingSla = !!filters.over_sla && overSla.isLoading;
 
   return (
     <div className="flex flex-col gap-4">
-      {/* R-19 — hàng chờ phê duyệt theo từng bước; tự ẩn khi tenant chưa có chuỗi.
-          Dùng lại ĐÚNG form sửa của tab này. */}
-      <FaqApprovalBar onEdit={edit} />
-
-      <FaqFilters
-        value={filters}
-        onChange={setFilters}
-        statuses={statuses}
-        categories={(categories.data?.categories ?? []).filter((c) => c.status === "active")}
-      />
-
-      <div className="flex">
-        <Button className="ml-auto" onClick={() => setEditing({ id: null })}>
-          <Plus className="h-4 w-4" aria-hidden="true" /> Thêm FAQ
-        </Button>
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
+        <FaqFilters
+          value={filters}
+          onChange={setFilters}
+          categories={(categories.data?.categories ?? []).filter((c) => c.status === "active")}
+          cancelReasons={(reasons.data?.reasons ?? []).filter((r) => r.status === "active")}
+          roleLabels={viewerLabels}
+        />
+        <div className="flex">
+          {readOnly ? (
+            <Badge className="ml-auto bg-line-soft text-muted">Chỉ xem</Badge>
+          ) : (
+            <Button className="ml-auto" onClick={() => setEditing({ id: null })}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Thêm FAQ
+            </Button>
+          )}
+        </div>
       </div>
 
-      {needsReview > 0 && (
-        <ErrorNote
-          message={`${needsReview} FAQ sửa tay đang chờ xem lại vì mục văn bản nguồn đã thay đổi — các FAQ này tạm không được dùng để trả lời nhanh.`}
-        />
+      <FaqSubTabs value={sub} onChange={setPicked} counts={counts} labels={viewerLabels} />
+      {(list.data?.faq.length ?? 0) >= FAQ_PAGE_LIMIT && (
+        <p className="text-xs text-status-warn" role="status" data-testid="faq-list-capped">
+          Đang xem {FAQ_PAGE_LIMIT} FAQ cập nhật gần nhất — số đếm và nhóm chỉ tính trên chúng. Thu hẹp
+          bằng từ khoá, văn bản hoặc danh mục để xem đủ.
+        </p>
       )}
 
       {editing !== undefined && (
         <FaqEditDialog faqId={editing.id} allowedActions={editing.row?.allowed_actions}
-          onClose={() => setEditing(undefined)} />
+          defaultDocumentId={editing.documentId} onClose={() => setEditing(undefined)} />
       )}
       {history && (
         <FaqHistoryDialog faqId={history.id} code={history.code} onClose={() => setHistory(null)} />
       )}
 
-      {list.isLoading && <Spinner label="Đang tải FAQ…" />}
+      {(list.isLoading || waitingSla) && <Spinner label="Đang tải FAQ…" />}
       {list.isError && (
         <ErrorNote message={faqErrorMessage(list.error, "Không tải được danh sách FAQ — có thể bạn thiếu quyền kb.admin.")} />
       )}
-
-      {!list.isLoading && !list.isError && rows.length === 0 && (
-        <EmptyState
-          title="Không có FAQ nào khớp"
-          hint="FAQ được sinh tự động sau khi nạp văn bản và chỉ xuất bản khi qua đủ 5 điều kiện của cổng. Bạn cũng có thể thêm thủ công."
-        />
+      {overSla.isError && (
+        <ErrorNote message={faqErrorMessage(overSla.error, "Không tải được danh sách FAQ quá hạn duyệt.")} />
       )}
 
-      {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-line" data-testid="faq-table">
-          <table className="w-full min-w-[60rem] text-left text-sm">
-            <caption className="sr-only">Danh sách FAQ của kho văn bản</caption>
-            <thead className="bg-card-2 text-xs uppercase text-muted">
-              <tr>
-                <th scope="col" className="px-4 py-3">Câu hỏi / đáp án</th>
-                <th scope="col" className="px-4 py-3">Nguồn</th>
-                <th scope="col" className="px-4 py-3">Trạng thái</th>
-                <th scope="col" className="px-4 py-3">Cập nhật</th>
-                <th scope="col" className="px-4 py-3">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const code = faqCodeOf(row);
-                return (
-                  <tr key={row.id} className="border-t border-line-soft align-top"
-                    data-testid={`faq-row-${row.id}`}>
-                    <td className="px-4 py-3">
-                      <button type="button" onClick={() => setHistory({ id: row.id, code })}
-                        className="text-left font-medium text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                        aria-label={`Xem chi tiết và lịch sử ${code}`} data-testid={`faq-history-${row.id}`}>
-                        {row.question}
-                      </button>
-                      <p className="font-mono text-xs text-muted">{code}</p>
-                      <p className="mt-1 line-clamp-2 text-xs text-muted">
-                        {/* R-14: URL trong đáp án FAQ phải bấm được. */}
-                        <Linkify text={row.answer} />
-                      </p>
-                      <FaqRowOutcome row={row} />
-                      {row.reject_reason && !row.cancel_reason_code && (
-                        <p className="mt-1 text-xs text-status-err">{row.reject_reason}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted">
-                      <p>{row.doc_code || row.document_title || "—"}</p>
-                      <p>{faqSectionLabel(row.section_label, row.section_path) || "—"}</p>
-                      {row.category_label && <p className="mt-1 text-ink">{row.category_label}</p>}
-                    </td>
-                    <td className="px-4 py-3" data-testid={`faq-status-${row.id}`}>
-                      <FaqStateBadge row={row} />
-                      <div className="mt-1"><FaqRowFlags row={row} /></div>
-                      {!row.has_embedding && SERVING_STATUSES.includes(row.status) && (
-                        <p className="text-xs text-muted">chưa nhúng</p>
-                      )}
-                      {row.unhelpful_total > 0 && (
-                        <p className="text-xs text-status-warn">{row.unhelpful_total} 👎</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted">{fmtDateTime(row.updated_at)}</td>
-                    <td className="px-4 py-3">
-                      <FaqRowActions row={row} code={code} onEdit={edit} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div role="tabpanel" aria-labelledby={`faq-sub-${sub}`}>
+        {!list.isLoading && !list.isError && !waitingSla && groups.length === 0 && (
+          <EmptyState
+            title="Không có FAQ nào trong hàng chờ này khớp bộ lọc"
+            hint="FAQ được AI sinh sau khi văn bản xử lý xong, rồi qua duyệt Cấp 1 / Cấp 2. Bạn cũng có thể thêm FAQ lẻ."
+          />
+        )}
+        {groups.length > 0 && (
+          <FaqGroupTable groups={groups} labelsFor={labelsFor} canAdd={!readOnly}
+            onAdd={(documentId) => setEditing({ id: null, documentId })}
+            onEdit={edit} onHistory={(id, code) => setHistory({ id, code })} />
+        )}
+      </div>
     </div>
   );
 }

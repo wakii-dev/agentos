@@ -9,17 +9,24 @@
  *
  *     bash scripts/e2e-local.sh --only kb_lifecycle
  *
+ * v2 (R-48..R-50): văn bản là danh sách phẳng + màn chi tiết (`?doc=`), FAQ là tab FAQ nhóm
+ * theo văn bản (tab con "Tất cả"); OCR chỉ duyệt ở "Nội dung đã trích"; cảnh báo là chip
+ * "Cần xử lý · n" của tab Văn bản; cấu hình nằm trong tab "Cấu hình".
+ *
  * Thao tác (duyệt, huỷ, gỡ, sửa, thêm, tải lại, sửa ngày, thay thế, OCR) đi qua UI; API
  * chỉ dùng để poll việc bất đồng bộ (ingest, sinh FAQ, job) và đọc lại bằng chứng (mã gỡ,
  * cờ vượt cổng). Chỉ dùng văn bản TỔNG HỢP mang mốc `KBLC…` (không dữ liệu công ty).
  */
 import { expect, test, type Page } from "@playwright/test";
-import { api, askAndWait, AUTH_STATE, CITATION_OPEN_ORIGINAL, openTab, pickAnyScope } from "./helpers/kb";
+import {
+  api, askAndWait, AUTH_STATE, categoryIdBySlug, CITATION_OPEN_ORIGINAL, openTab, pickAnyScope,
+} from "./helpers/kb";
 import { HR_AUTH_STATE, ocrUnavailableReason, scannedPolicyPdf } from "./helpers/kbUat";
 import { KB_MY_PERMISSIONS_TESTID } from "./helpers/kbDom";
 import {
-  businessDay, docByTitle, faqRow, faqsOf, getDoc, getFaq, lcDoc, lcMarker, openDocInTree,
-  pageAs, runDailyJob, uploadDoc, waitDoc, waitFaqs, type LcFaq,
+  businessDay, docByTitle, faqRow, faqsOf, getDoc, getFaq, lcDoc, lcMarker, openDocDetail,
+  openDocFaqs, openDocRow, pageAs, runDailyJob, uploadDoc, waitDoc, waitFaqs, type LcFaq,
+  type UploadFile,
 } from "./helpers/kbLifecycle";
 
 const HR = "human-resources";
@@ -64,13 +71,15 @@ test("UC1 · văn bản text hiệu lực → AI FAQ Mở → Cấp 1 duyệt �
   expect(docA.lifecycle_status).toBe("effective");
   expect(docA.serving, "chưa có FAQ Đã duyệt ⇒ chưa tra cứu (R-5 §3.1)").toBe(false);
 
-  // Cấp 2 mở cây TRƯỚC khi Cấp 1 duyệt ⇒ phiên của Cấp 2 đang xem bản cũ (R-17).
-  await openDocInTree(lead, S.title("A"), S.a);
+  // Cấp 2 mở tab FAQ TRƯỚC khi Cấp 1 duyệt ⇒ phiên của Cấp 2 đang xem bản cũ (R-17).
+  await openDocFaqs(lead, S.title("A"), S.a);
   await expect(faqRow(lead, S.aFaq).getByRole("button", { name: `Duyệt thẳng FAQ #${S.aFaq}` }))
     .toBeVisible({ timeout: 30_000 });
 
-  const opRow = await openDocInTree(op, S.title("A"), S.a);
-  await expect(opRow.getByText("Chưa tra cứu")).toBeVisible();
+  const opRow = await openDocRow(op, S.title("A"), S.a);
+  await expect(op.getByTestId(`doc-status-${S.a}`).getByText("Chưa tra cứu")).toBeVisible();
+  await expect(opRow).toBeVisible();
+  await openDocFaqs(op, S.title("A"), S.a);
   await faqRow(op, S.aFaq).getByRole("button", { name: `Duyệt FAQ #${S.aFaq}` }).click();
   await expect(async () => expect((await getFaq(op, S.aFaq)).review_state).toBe("pending"))
     .toPass({ timeout: 30_000 });
@@ -80,15 +89,16 @@ test("UC1 · văn bản text hiệu lực → AI FAQ Mở → Cấp 1 duyệt �
   await expect(faqRow(lead, S.aFaq).getByRole("alert")).toContainText(/Đã được .+ xử lý/, { timeout: 30_000 });
   expect((await getFaq(lead, S.aFaq)).review_state, "409 không được đổi trạng thái").toBe("pending");
 
-  const leadRow = await openDocInTree(lead, S.title("A"), S.a);
+  await openDocFaqs(lead, S.title("A"), S.a);
   await faqRow(lead, S.aFaq).getByRole("button", { name: `Duyệt FAQ #${S.aFaq}` }).click();
   await expect(async () => expect((await getFaq(lead, S.aFaq)).review_state).toBe("approved"))
     .toPass({ timeout: 30_000 });
   await waitDoc(lead, S.a, (d) => d.serving, "A phải vào tra cứu khi mọi FAQ Đã duyệt");
-  await lead.reload();
-  await openDocInTree(lead, S.title("A"), S.a, false);
-  await expect(leadRow.getByText("● Đang tra cứu")).toBeVisible({ timeout: 30_000 });
-  await expect(leadRow.getByText("1 FAQ phục vụ")).toBeVisible();
+  // v2 R-49: "● Đang tra cứu" và "n FAQ" là 2 dòng riêng của cột Trạng thái.
+  await openDocRow(lead, S.title("A"), S.a);
+  const status = lead.getByTestId(`doc-status-${S.a}`);
+  await expect(status.getByText("● Đang tra cứu")).toBeVisible({ timeout: 30_000 });
+  await expect(status.getByText("1 FAQ", { exact: true })).toBeVisible();
 
   // Chatbot trả lời từ FAQ vừa duyệt, có căn cứ.
   await lead.goto("/kb-chat");
@@ -111,8 +121,9 @@ test("UC2 · ngày hiệu lực tương lai: Chờ hiệu lực, FAQ duyệt xon
   await op.context().close();
 
   const lead = await pageAs(browser, HR_AUTH_STATE.lead);
-  const row = await openDocInTree(lead, S.title("B"), S.b);
-  await expect(row.getByText("Chờ hiệu lực")).toBeVisible();
+  await openDocRow(lead, S.title("B"), S.b);
+  await expect(lead.getByTestId(`doc-status-${S.b}`).getByText("Chờ hiệu lực")).toBeVisible();
+  await openDocFaqs(lead, S.title("B"), S.b);
   for (const f of faqs) {
     // Cấp 2 duyệt thay ở Mở (D-4 skip-ahead) ⇒ vào thẳng Đã duyệt.
     await faqRow(lead, f.id).getByRole("button", { name: `Duyệt thẳng FAQ #${f.id}` }).click();
@@ -126,8 +137,8 @@ test("UC2 · ngày hiệu lực tương lai: Chờ hiệu lực, FAQ duyệt xon
 
 test("UC13 · thêm lẻ: Cấp 1 → Chờ duyệt, Cấp 2 → Đã duyệt; R-7 huỷ có mã lý do", async ({ browser }) => {
   const addFaq = async (page: Page, question: string, answer: string) => {
-    const row = await openDocInTree(page, S.title("B"), S.b, false);
-    await row.getByRole("button", { name: /^Thêm FAQ vào / }).click();
+    const actions = await openDocDetail(page, S.b);
+    await actions.getByRole("button", { name: `Thêm FAQ vào văn bản: ${S.title("B")}` }).click();
     const dialog = page.getByRole("dialog", { name: "Thêm FAQ", exact: true });
     await expect(dialog.getByLabel("Văn bản gốc", { exact: true })).toHaveValue(String(S.b), { timeout: 30_000 });
     await dialog.getByLabel("Câu hỏi", { exact: true }).fill(question);
@@ -155,7 +166,7 @@ test("UC13 · thêm lẻ: Cấp 1 → Chờ duyệt, Cấp 2 → Đã duyệt; R
   expect(byLead?.review_state, "Cấp 2 thêm ⇒ Đã duyệt (R-9)").toBe("approved");
 
   // Cấp 2 huỷ FAQ Cấp 1 vừa thêm: bắt buộc mã lý do; KHAC bắt buộc ghi chú.
-  await openDocInTree(lead, S.title("B"), S.b);
+  await openDocFaqs(lead, S.title("B"), S.b);
   await faqRow(lead, byAuthor!.id).getByRole("button", { name: `Huỷ FAQ #${byAuthor!.id}` }).click();
   const dialog = lead.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "Huỷ FAQ" });
@@ -174,14 +185,14 @@ test("UC13 · thêm lẻ: Cấp 1 → Chờ duyệt, Cấp 2 → Đã duyệt; R
 test("UC6 · tải lại tệp: xem trước 'Sẽ gỡ N FAQ, trong đó M thủ công' → xác nhận → FAQ mới", async ({ browser }) => {
   // Tải lại file là việc của Cấp 2 (rule_reupload): Cấp 1 không có nút.
   const author = await pageAs(browser, HR_AUTH_STATE.operator);
-  const authorRow = await openDocInTree(author, S.title("B"), S.b, false);
-  await expect(authorRow.getByRole("button", { name: `Tải lại tệp: ${S.title("B")}` })).toHaveCount(0);
+  const authorActions = await openDocDetail(author, S.b);
+  await expect(authorActions.getByRole("button", { name: `Tải lại tệp: ${S.title("B")}` })).toHaveCount(0);
   await author.context().close();
   const op = await pageAs(browser, HR_AUTH_STATE.lead);
   const before = (await faqsOf(op, S.b)).filter((f) => ["candidate", "published"].includes(f.status));
   const manual = before.filter((f) => (f.origin_kind ?? "").startsWith("MANUAL")).length;
-  const row = await openDocInTree(op, S.title("B"), S.b, false);
-  await row.getByRole("button", { name: `Tải lại tệp: ${S.title("B")}` }).click();
+  const actions = await openDocDetail(op, S.b);
+  await actions.getByRole("button", { name: `Tải lại tệp: ${S.title("B")}` }).click();
   const dialog = op.getByRole("dialog", { name: "Tải lại tệp văn bản" });
   await dialog.getByRole("button", { name: "Xem trước ảnh hưởng" }).click();
   await expect(dialog.getByRole("status")).toContainText(
@@ -201,8 +212,8 @@ test("UC6 · tải lại tệp: xem trước 'Sẽ gỡ N FAQ, trong đó M th�
 test("UC11 · sửa ngày: về hôm nay ⇒ Hiệu lực + tra cứu; dời sang tương lai ⇒ rời tra cứu", async ({ browser }) => {
   const lead = await pageAs(browser, HR_AUTH_STATE.lead);
   const editDates = async (from: string, leaves: boolean) => {
-    const row = await openDocInTree(lead, S.title("B"), S.b, false);
-    await row.getByRole("button", { name: `Sửa ngày hiệu lực: ${S.title("B")}` }).click();
+    const actions = await openDocDetail(lead, S.b);
+    await actions.getByRole("button", { name: `Sửa ngày hiệu lực: ${S.title("B")}` }).click();
     const dialog = lead.getByRole("dialog", { name: "Sửa ngày hiệu lực" });
     await dialog.getByLabel("Hiệu lực từ").fill(from);
     if (leaves) await expect(dialog.getByText(/Văn bản sẽ rời tra cứu/)).toBeVisible();
@@ -212,7 +223,7 @@ test("UC11 · sửa ngày: về hôm nay ⇒ Hiệu lực + tra cứu; dời san
   await editDates(businessDay(0), false);
   await waitDoc(lead, S.b, (d) => d.lifecycle_status === "effective", "B phải về Hiệu lực");
   for (const f of only(await faqsOf(lead, S.b)).filter((x) => x.review_state === "open")) {
-    await openDocInTree(lead, S.title("B"), S.b);
+    await openDocFaqs(lead, S.title("B"), S.b);
     await faqRow(lead, f.id).getByRole("button", { name: `Duyệt thẳng FAQ #${f.id}` }).click();
     await expect(async () => expect((await getFaq(lead, f.id)).review_state).toBe("approved"))
       .toPass({ timeout: 30_000 });
@@ -228,8 +239,8 @@ test("UC11 · sửa ngày: về hôm nay ⇒ Hiệu lực + tra cứu; dời san
 test("UC5 · gỡ văn bản (lý do bắt buộc) ⇒ Đã gỡ, FAQ CASCADE_VB_GO", async ({ browser }) => {
   const lead = await pageAs(browser, HR_AUTH_STATE.lead);
   const active = only(await faqsOf(lead, S.b)).filter((f) => f.status !== "rejected");
-  const row = await openDocInTree(lead, S.title("B"), S.b, false);
-  await row.getByRole("button", { name: `Gỡ văn bản: ${S.title("B")}` }).click();
+  const actions = await openDocDetail(lead, S.b);
+  await actions.getByRole("button", { name: `Gỡ văn bản: ${S.title("B")}` }).click();
   const dialog = lead.getByRole("dialog", { name: "Gỡ văn bản" });
   const go = dialog.getByRole("button", { name: "Gỡ văn bản" });
   await expect(go).toBeDisabled();
@@ -247,7 +258,7 @@ test("UC9 · Cấp 2 sửa FAQ Đã duyệt: áp dụng ngay; lệch số ⇒ c�
   const lead = await pageAs(browser, HR_AUTH_STATE.lead);
   const before = await getFaq(lead, S.aFaq);
   const edit = async (answer: string) => {
-    await openDocInTree(lead, S.title("A"), S.a);
+    await openDocFaqs(lead, S.title("A"), S.a);
     await faqRow(lead, S.aFaq).getByRole("button", { name: `Sửa FAQ #${S.aFaq}` }).click();
     const dialog = lead.getByRole("dialog", { name: `Sửa FAQ #${S.aFaq}` });
     await dialog.getByLabel("Đáp án").fill(answer);
@@ -277,9 +288,9 @@ test("UC9 · Cấp 2 sửa FAQ Đã duyệt: áp dụng ngay; lệch số ⇒ c�
   await lead.context().close();
 });
 
-test("UC10 · gỡ lẻ FAQ Đã duyệt ⇒ HR_GO_LE; văn bản vẫn tra cứu với 0 FAQ ⇒ tab Cảnh báo", async ({ browser }) => {
+test("UC10 · gỡ lẻ FAQ Đã duyệt ⇒ GO_LE; văn bản vẫn tra cứu với 0 FAQ ⇒ chip Cần xử lý", async ({ browser }) => {
   const lead = await pageAs(browser, HR_AUTH_STATE.lead);
-  await openDocInTree(lead, S.title("A"), S.a);
+  await openDocFaqs(lead, S.title("A"), S.a);
   await faqRow(lead, S.aFaq).getByRole("button", { name: `Gỡ FAQ #${S.aFaq}` }).click();
   const dialog = lead.getByRole("dialog");
   await dialog.getByLabel(/Lý do gỡ/).fill("E2E: nội dung đổi theo thông báo mới");
@@ -287,21 +298,21 @@ test("UC10 · gỡ lẻ FAQ Đã duyệt ⇒ HR_GO_LE; văn bản vẫn tra cứ
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   const removed = await getFaq(lead, S.aFaq);
   expect(removed.review_state).toBe("removed");
-  expect(removed.removal_code).toBe("HR_GO_LE");
+  expect(removed.removal_code).toBe("GO_LE");
   const a = await getDoc(lead, S.a);
   expect(a.serving, "gỡ FAQ cuối không làm văn bản rời tra cứu (R-5 §3.2)").toBe(true);
 
-  // BR-06(a): Cảnh báo "Đang tra cứu nhưng 0 FAQ" — số đếm + liên kết mở đúng văn bản.
+  // BR-06(a): "Đang tra cứu nhưng 0 FAQ" — v2 R-48: chip "Cần xử lý · n" của tab Văn bản
+  // (n = số văn bản khác nhau trong /kb/warnings) mở danh sách cảnh báo; liên kết mở đúng văn bản.
   const listed = await api<{ items?: { document_id: number; kind: string }[]; counts?: unknown }>(
     lead, "get", "/kb/warnings?kind=empty_faq_serving");
   expect((listed.json?.items ?? []).some((i) => i.document_id === S.a),
     `A phải nằm trong cảnh báo BR-06(a): ${JSON.stringify(listed.json).slice(0, 600)}`).toBe(true);
-  await openTab(lead, "Cảnh báo");
-  const chip = lead.getByRole("group", { name: "Lọc theo loại cảnh báo" })
-    .getByRole("button", { name: /Đang tra cứu nhưng 0 FAQ/ });
+  await openTab(lead, "Văn bản");
+  const chip = lead.getByTestId("doc-needs-action");
   await expect(chip).toBeVisible({ timeout: 30_000 });
-  // Số đếm là `counts` của server (chip hiện trước khi dữ liệu về ⇒ chờ số ≥ 1).
-  await expect(chip).toHaveText(/FAQ\s*[1-9]\d*$/, { timeout: 30_000 });
+  // Số đếm đến từ server (chip hiện "…" trước khi dữ liệu về ⇒ chờ số ≥ 1).
+  await expect(chip).toHaveText(/Cần xử lý · [1-9]\d*$/, { timeout: 30_000 });
   await chip.click();
   const list = lead.getByRole("list", { name: "Danh sách cảnh báo" });
   await list.getByRole("button", { name: `Mở văn bản: ${S.title("A")}` }).click();
@@ -313,7 +324,7 @@ test("UC7 + UC8 · job ngày: hết hiệu lực + cutover hoãn; chạy lại l
   const op = await pageAs(browser, HR_AUTH_STATE.operator);
   const lead = await pageAs(browser, HR_AUTH_STATE.lead);
   const approveAll = async (docId: number, title: string) => {
-    await openDocInTree(lead, title, docId);
+    await openDocFaqs(lead, title, docId);
     for (const f of only(await faqsOf(lead, docId)).filter((x) => x.review_state === "open")) {
       await faqRow(lead, f.id).getByRole("button", { name: `Duyệt thẳng FAQ #${f.id}` }).click();
       await expect(async () => expect((await getFaq(lead, f.id)).review_state).toBe("approved"))
@@ -333,11 +344,10 @@ test("UC7 + UC8 · job ngày: hết hiệu lực + cutover hoãn; chạy lại l
   S.e = await uploadDoc(op, { file: lcDoc(S.title("E"), 34000).file, title: S.title("E"),
     docCode: `QD-${S.m}-E`, categorySlug: HR, from: businessDay(1), replaces: S.title("D") });
   await waitFaqs(op, S.e, (r) => only(r).length > 0, "AI chưa sinh FAQ cho E");
-  const eRow = await openDocInTree(lead, S.title("E"), S.e, false);
-  await expect(eRow.getByText("Chờ Cấp 2 xác nhận thay thế")).toBeVisible();
+  await openDocRow(lead, S.title("E"), S.e);
+  await expect(lead.getByTestId(`doc-warning-${S.e}`)).toContainText("xác nhận thay thế");
   await approveAll(S.e, S.title("E"));
-  await lead.reload();
-  const eRow2 = await openDocInTree(lead, S.title("E"), S.e, false);
+  const eRow2 = await openDocRow(lead, S.title("E"), S.e);
   await eRow2.getByRole("button", { name: `Xác nhận thay thế văn bản: ${S.title("E")}` }).click();
   const dialog = lead.getByRole("dialog", { name: "Xác nhận văn bản thay thế" });
   await dialog.getByRole("button", { name: "Xác nhận thay thế" }).click();
@@ -367,12 +377,10 @@ test("UC7 + UC8 · job ngày: hết hiệu lực + cutover hoãn; chạy lại l
   const first = await snapshot();
   runDailyJob(businessDay(1));
   expect(await snapshot(), "job lần 2 phải idempotent").toBe(first);
-  // Trạng thái cuối bị ẩn mặc định trên cây ⇒ bỏ ẩn để thấy C / D.
-  await openTab(lead, "Văn bản");
-  await lead.getByLabel("Ẩn văn bản ở trạng thái cuối").uncheck();
-  await lead.getByLabel("Tìm văn bản").fill(S.m);
-  await expect(lead.getByTestId(`doc-row-${S.c}`).getByText("Hết hiệu lực")).toBeVisible({ timeout: 30_000 });
-  await expect(lead.getByTestId(`doc-row-${S.d}`).getByText("Bị thay thế")).toBeVisible();
+  // Danh sách phẳng v2 hiện cả văn bản ở trạng thái cuối (không còn ô "ẩn trạng thái cuối").
+  await openDocRow(lead, S.m, S.c);
+  await expect(lead.getByTestId(`doc-status-${S.c}`).getByText("Hết hiệu lực")).toBeVisible({ timeout: 30_000 });
+  await expect(lead.getByTestId(`doc-status-${S.d}`).getByText("Bị thay thế")).toBeVisible();
   await op.context().close();
   await lead.context().close();
 });
@@ -395,11 +403,17 @@ test("UC3 / UC4 / UC12 · bản scan: OCR duyệt / từ chối; không OCR đư
   }
   if (ids.length === 2) {
     await waitDoc(op, ids[0], (d) => d.lifecycle_status === "ocr_review", "bản scan phải vào Chờ duyệt OCR");
-    const r1 = await openDocInTree(lead, S.title("OCR1"), ids[0], false);
-    await r1.getByRole("button", { name: `Duyệt văn bản OCR: ${S.title("OCR1")}` }).click();
+    // v2 R-30: duyệt / từ chối OCR CHỈ ở "Nội dung đã trích"; danh sách chỉ có nút đọc nội dung.
+    const r1 = await openDocRow(lead, S.title("OCR1"), ids[0]);
+    await expect(r1.getByRole("button", { name: `Duyệt văn bản OCR: ${S.title("OCR1")}` })).toHaveCount(0);
+    await r1.getByRole("button", { name: `Đọc nội dung để duyệt OCR: ${S.title("OCR1")}` }).click();
+    await expect(lead.getByTestId("doc-ocr-review")).toBeVisible({ timeout: 30_000 });
+    await lead.getByTestId("doc-ocr-review")
+      .getByRole("button", { name: `Duyệt văn bản OCR: ${S.title("OCR1")}` }).click();
     await waitDoc(lead, ids[0], (d) => d.lifecycle_status === "effective", "UC3: duyệt OCR ⇒ Hiệu lực");
-    const r2 = await openDocInTree(lead, S.title("OCR2"), ids[1], false);
-    await r2.getByRole("button", { name: `Từ chối duyệt OCR: ${S.title("OCR2")}` }).click();
+    await openDocDetail(lead, ids[1], "content");
+    await lead.getByTestId("doc-ocr-review")
+      .getByRole("button", { name: `Từ chối duyệt OCR: ${S.title("OCR2")}` }).click();
     await lead.getByRole("dialog").getByRole("button", { name: "Từ chối OCR", exact: true }).click();
     await waitDoc(lead, ids[1], (d) => d.lifecycle_status === "ocr_rejected", "UC4: từ chối OCR là trạng thái cuối");
   } else {
@@ -425,7 +439,7 @@ test("R-4 · phòng ban khác: Cấp 2 hr không thấy nút trên văn bản fi
   const seen = await docByTitle(hr, S.title("F"));
   if (seen) {
     expect(seen.allowed_actions ?? [], "Cấp 2 hr không có thao tác trên văn bản finance").toEqual([]);
-    await openDocInTree(hr, S.title("F"), S.f);
+    await openDocFaqs(hr, S.title("F"), S.f);
     await expect(hr.getByTestId(`faq-action-approve-${S.fFaq}`)).toHaveCount(0);
   }
   const res = await api<{ detail?: unknown }>(hr, "post", `/kb/approval/faq/${S.fFaq}/approve`,
@@ -434,37 +448,52 @@ test("R-4 · phòng ban khác: Cấp 2 hr không thấy nút trên văn bản fi
   expect(JSON.stringify(res.json)).toContain("FORBIDDEN_DEPARTMENT");
   await hr.context().close();
 
-  await openDocInTree(fin, S.title("F"), S.f);
+  await openDocFaqs(fin, S.title("F"), S.f);
   await faqRow(fin, S.fFaq).getByRole("button", { name: `Duyệt thẳng FAQ #${S.fFaq}` }).click();
   await waitDoc(fin, S.f, (d) => d.serving, "F vào tra cứu sau khi Cấp 2 finance duyệt");
   await fin.context().close();
 });
 
-test("R-4 / D-15 · platform.admin chỉ xem + cấu hình: không nút thao tác, API ⇒ 403 ADMIN_READ_ONLY", async ({ browser }) => {
+test("R-4 · Cấp 1 chỉ tải vào danh mục phòng mình: ô danh mục không có Tài chính, API ⇒ 403 FORBIDDEN_DEPARTMENT", async ({ browser }) => {
+  const op = await pageAs(browser, HR_AUTH_STATE.operator);
+  await openTab(op, "Văn bản");
+  const picker = op.locator("#kb-category");
+  // Chờ danh mục phòng mình hiện (danh mục + quyền đã nạp) rồi mới khẳng định phòng khác vắng.
+  await expect(picker.locator(`option[value="${await categoryIdBySlug(op, HR)}"]`))
+    .toHaveCount(1, { timeout: 30_000 });
+  const finId = await categoryIdBySlug(op, FIN);
+  await expect(picker.locator(`option[value="${finId}"]`), "danh mục phòng khác không được chọn").toHaveCount(0);
+  const res = await postUploadViaApi(op, lcDoc(S.title("X"), 12000).file, S.title("X"), `QD-${S.m}-X`, finId);
+  expect(res.status, JSON.stringify(res.json)).toBe(403);
+  expect(JSON.stringify(res.json)).toContain("FORBIDDEN_DEPARTMENT");
+  expect(await docByTitle(op, S.title("X")), "không văn bản nào được tạo").toBeFalsy();
+  await op.context().close();
+});
+
+test("R-4 / D-15 · platform.admin chỉ xem + cấu hình: không biểu mẫu tải lên, API tải lên ⇒ 403 ADMIN_READ_ONLY", async ({ browser }) => {
   const admin = await pageAs(browser, AUTH_STATE.admin);
   await openTab(admin, "Văn bản");
   await expect(admin.getByTestId(KB_MY_PERMISSIONS_TESTID))
     .toContainText("Quản trị: chỉ xem + cấu hình", { timeout: 30_000 });
-  const g = await uploadDoc(admin, { file: lcDoc(S.title("G"), 11000).file, title: S.title("G"),
-    docCode: `QD-${S.m}-G`, categorySlug: HR, from: businessDay(0) });
-  const faqs = only(await waitFaqs(admin, g, (r) => only(r).length > 0, "AI chưa sinh FAQ cho G"));
-  for (const f of faqs) {
-    expect(f.allowed_actions ?? [], "admin không có thao tác FAQ").toEqual([]);
-  }
-  await openDocInTree(admin, S.title("G"), g);
-  await expect(faqRow(admin, faqs[0].id).locator('[data-testid^="faq-action-"]')).toHaveCount(0);
-  const res = await api(admin, "post", `/kb/approval/faq/${faqs[0].id}/approve`,
-    { note: "", row_version: faqs[0].row_version });
-  expect(res.status).toBe(403);
+  // v2 (D-15 + R-48): màn Văn bản của Quản trị không có biểu mẫu tải lên — và server chặn
+  // cùng luật (department_access, OQ-S11-1): tải lên = thao tác Cấp 1 của phòng ban.
+  await expect(admin.getByLabel("Tệp văn bản")).toHaveCount(0);
+  const res = await postUploadViaApi(admin, lcDoc(S.title("G"), 11000).file, S.title("G"), `QD-${S.m}-G`,
+    await categoryIdBySlug(admin, HR));
+  expect(res.status, JSON.stringify(res.json)).toBe(403);
   expect(JSON.stringify(res.json)).toContain("ADMIN_READ_ONLY");
-  await openTab(admin, "Cấu hình vòng đời");
-  await expect(admin.getByText("Mã lý do huỷ FAQ")).toBeVisible({ timeout: 30_000 });
+  expect(await docByTitle(admin, S.title("G")), "không văn bản nào được tạo").toBeFalsy();
+  // Thao tác FAQ của admin ⇒ 403 ADMIN_READ_ONLY: pytest (test_kb_faq_governance, T-2) — tenant
+  // của admin.platform trên kind không có Cấp 1 nào để tạo văn bản cho bước này.
+  // v2 R-48: Cấu hình → sub-tab "Mã lý do huỷ" (admin có kb.config ⇒ không có ghi chú chỉ đọc).
+  await openTab(admin, "Mã lý do huỷ");
+  await expect(admin.getByRole("heading", { name: "Mã lý do huỷ FAQ" })).toBeVisible({ timeout: 30_000 });
   await admin.context().close();
 });
 
-test("R-19 · Chỉ số AI hiện số sau các quyết định", async ({ browser }) => {
+test("R-19 · Dashboard AI hiện số sau các quyết định", async ({ browser }) => {
   const lead = await pageAs(browser, HR_AUTH_STATE.lead);
-  await openTab(lead, "Chỉ số AI");
+  await openTab(lead, "Dashboard AI");
   await lead.getByRole("button", { name: "Xem chỉ số" }).click();
   const overview = lead.getByRole("definition").first();
   await expect(overview).toBeVisible({ timeout: 30_000 });
@@ -474,6 +503,24 @@ test("R-19 · Chỉ số AI hiện số sau các quyết định", async ({ brow
   await expect(lead.getByRole("article", { name: /^M1 / })).toBeVisible();
   await lead.context().close();
 });
+
+/** `POST /kb/documents` (multipart) bằng phiên của trang — trả status + body (không chờ job). */
+async function postUploadViaApi(page: Page, file: UploadFile, title: string, docCode: string,
+  categoryId: number): Promise<{ status: number; json: unknown }> {
+  const scope = await api<{ scopes?: { id: number }[] }>(page, "get", "/kb/scopes");
+  return page.evaluate(async (a) => {
+    const csrf = document.cookie.split("; ").map((x) => x.split("="))
+      .find(([n]) => n === "__Host-agentos_csrf" || n === "agentos_csrf")?.[1];
+    const f = new FormData();
+    f.append("file", new Blob([a.body], { type: a.mime }), a.name);
+    for (const [k, v] of Object.entries(a.fields)) f.append(k, v);
+    const r = await fetch("/bff/api/kb/documents", { method: "POST", credentials: "include", body: f,
+      headers: csrf ? { "X-CSRF-Token": decodeURIComponent(csrf) } : {} });
+    return { status: r.status, json: await r.json() as unknown };
+  }, { body: file.buffer.toString("utf-8"), mime: file.mimeType, name: file.name, fields: {
+    title, doc_code: docCode, effective_from: businessDay(0), category_id: String(categoryId),
+    scope_ids: JSON.stringify([(scope.json.scopes ?? [])[0]?.id]) } });
+}
 
 test.afterAll(async ({ browser }) => {
   // Dọn: gỡ văn bản còn mở của lane (đường Gỡ có lý do của sản phẩm).

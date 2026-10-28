@@ -40,8 +40,10 @@ EXPECTED: dict[tuple[str, str], list[str]] = {
     ("lead", "cho_duyet"): _L2_PENDING,
     ("author", "da_duyet"): [],
     ("lead", "da_duyet"): _L2_PUBLISHED,
-    ("lead", "needs_review"): [*_L2_PUBLISHED, "acknowledge"],
-    ("lead", "pre_retracted"): ["restore"],  # a pre-lifecycle retraction (no code)
+    # spec v2 R-34 / D-20: under a chain the historical doors (restore, acknowledge…)
+    # are never offered and answer 409 — a lifecycle FAQ is edited or removed.
+    ("lead", "needs_review"): _L2_PUBLISHED,
+    ("lead", "pre_retracted"): [],           # a pre-lifecycle retraction (no code)
 }
 STATES = ("mo", "mo_locked", "cho_duyet", "da_duyet", "needs_review", "pre_retracted",
           "huy", "da_go")

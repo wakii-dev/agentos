@@ -51,8 +51,9 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
-from services.runtime.knowledge import faq_approval, table_verify, tenant_scope
+from services.runtime.knowledge import faq_approval, read_scope, table_verify, tenant_scope
 from services.runtime.knowledge.doc_ingest import OCR_REVIEW_STATUS
+from services.runtime.knowledge.kb_acl_predicates import row_active
 
 logger = logging.getLogger("agentos.api.kb.worklist")
 
@@ -74,7 +75,7 @@ def _clamp(limit: Any) -> int:
 # ── per-tab counters (each: count(conn, tenant_id) -> int, tenant-scoped in SQL) ──
 
 
-def _count_faq_pending(conn: Any, tenant_id: str) -> int:
+def _count_faq_pending(conn: Any, tenant_id: str, depts: frozenset[str] | None) -> int:
     """FAQ waiting on SOMEBODY in the approval chain — the 'faq' tab badge.
 
     ``faq_approval.pending_counts`` is per-STAGE (the bars inside the tab); the tab
@@ -82,34 +83,36 @@ def _count_faq_pending(conn: Any, tenant_id: str) -> int:
     here keeps ONE source of the in-chain predicate (``IN_CHAIN_STATUSES``) and does
     not add a second SQL dialect of it.
     """
-    return sum(faq_approval.pending_counts(conn, tenant_id).values())
+    return sum(faq_approval.pending_counts(conn, tenant_id, departments=depts).values())
 
 
-def _count_unanswered_open(conn: Any, tenant_id: str) -> int:
-    """Backlog questions nobody has turned into an FAQ yet — the 'unanswered' tab."""
+def _count_unanswered_open(conn: Any, tenant_id: str, depts: frozenset[str] | None) -> int:
+    """Backlog questions nobody has turned into an FAQ yet — the 'unanswered' tab
+    (same department rule as ``GET /kb/unanswered``, v2 R-37 / OQ-15)."""
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT count(*) AS n FROM kb_unanswered "
-            "WHERE tenant_id = %s AND resolved_at IS NULL",
-            (tenant_id,))
+            "SELECT count(*) AS n FROM kb_unanswered u "
+            "LEFT JOIN kb_category cat ON cat.id = u.category_id "
+            "WHERE u.tenant_id = %(tenant)s AND u.resolved_at IS NULL AND "
+            f"{read_scope.predicate('cat.owner_department_slug')}",
+            {"tenant": tenant_id, "depts": read_scope.bind(depts)})
         return _scalar(cur.fetchone())
 
 
-def _count_feedback_negative(conn: Any, tenant_id: str) -> int:
+def _count_feedback_negative(conn: Any, tenant_id: str, depts: frozenset[str] | None) -> int:
     """👎 on an assistant answer — the 'feedback' tab badge.
 
     ``kb_message.feedback = -1`` (the vote vocabulary owned by
-    ``kb_feedback_store.set_feedback``); a 👍 is not a worklist item.
+    ``kb_feedback_store.set_feedback``); a 👍 is not a worklist item. Counted through
+    the review list's own summary, so badge and list share one department rule.
     """
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT count(*) AS n FROM kb_message "
-            "WHERE tenant_id = %s AND feedback = -1",
-            (tenant_id,))
-        return _scalar(cur.fetchone())
+    from services.runtime.ai.kb_feedback_store import summarize_feedback
+
+    return int(summarize_feedback(conn, tenant_id, value=-1, departments=depts)["down"])
 
 
-def _count_documents_ocr_review(conn: Any, tenant_id: str) -> int:
+def _count_documents_ocr_review(conn: Any, tenant_id: str,
+                                depts: frozenset[str] | None) -> int:
     """Scanned PDFs whose OCR text awaits a human release — the 'documents' tab.
 
     ``doc_ingest.OCR_REVIEW_STATUS`` is the single state a document parks on when it
@@ -119,23 +122,24 @@ def _count_documents_ocr_review(conn: Any, tenant_id: str) -> int:
         cur.execute(
             "SELECT count(*) AS n FROM kb_document d "
             "JOIN kb_collection c ON c.id = d.collection_id "
-            "WHERE c.tenant_id = %s AND d.status = %s",
-            (tenant_id, OCR_REVIEW_STATUS))
+            "LEFT JOIN kb_category cat ON cat.id = d.category_id "
+            "WHERE c.tenant_id = %(tenant)s AND d.status = %(status)s AND "
+            f"{read_scope.predicate('cat.owner_department_slug')}",
+            {"tenant": tenant_id, "status": OCR_REVIEW_STATUS,
+             "depts": read_scope.bind(depts)})
         return _scalar(cur.fetchone())
 
 
-def _count_tables_quarantined(conn: Any, tenant_id: str) -> int:
+def _count_tables_quarantined(conn: Any, tenant_id: str,
+                              depts: frozenset[str] | None) -> int:
     """Tables the deterministic gate held — the 'quarantine' tab badge.
 
-    Parent-tenant read (``visible_tenants``), the same scope ``quarantine_page``
-    lists under, so the badge and the list it opens can never disagree.
+    Same FROM / WHERE as ``quarantine_page`` (parent-tenant read, department scope),
+    so the badge and the list it opens can never disagree.
     """
     with conn.cursor() as cur:
-        cur.execute(
-            "SELECT count(*) AS n FROM kb_table "
-            "WHERE tenant_id = ANY(%s::text[]) AND status = %s",
-            (tenant_scope.visible_tenants(conn, tenant_id),
-             table_verify.STATUS_QUARANTINED))
+        cur.execute(f"SELECT count(*) AS n {_QUARANTINE_FROM} WHERE {_QUARANTINE_WHERE}",
+                    _quarantine_params(conn, tenant_id, depts, None))
         return _scalar(cur.fetchone())
 
 
@@ -144,7 +148,7 @@ def _count_tables_quarantined(conn: Any, tenant_id: str) -> int:
 #: with a genuine "needs a human" signal appear; the rest render no badge
 #: (``counts[t.id] ?? 0`` on the FE). Keys are the English kebab ids from
 #: ``KbAdmin.tsx`` TABS (+ the new ``quarantine`` tab, S3-C).
-_TAB_SIGNALS: dict[str, Callable[[Any, str], int]] = {
+_TAB_SIGNALS: dict[str, Callable[[Any, str, frozenset[str] | None], int]] = {
     "faq": _count_faq_pending,
     "unanswered": _count_unanswered_open,
     "feedback": _count_feedback_negative,
@@ -153,8 +157,10 @@ _TAB_SIGNALS: dict[str, Callable[[Any, str], int]] = {
 }
 
 
-def tab_counts(conn: Any, tenant_id: str) -> dict[str, int]:
-    """``{tab_id: n}`` for every tab that has a worklist signal right now.
+def tab_counts(conn: Any, tenant_id: str, *,
+               departments: frozenset[str] | None = None) -> dict[str, int]:
+    """``{tab_id: n}`` for every tab that has a worklist signal right now, within the
+    reader's ``departments`` (``knowledge.read_scope``; ``None`` = all — v2 R-37).
 
     ONE request answers the whole tab strip (R-27). Each counter runs inside its own
     SAVEPOINT: a counter that raises is rolled back to the savepoint, logged, and its
@@ -167,7 +173,7 @@ def tab_counts(conn: Any, tenant_id: str) -> dict[str, int]:
         with conn.cursor() as cur:
             cur.execute("SAVEPOINT kb_worklist_tab")
         try:
-            counts[tab_id] = counter(conn, tenant_id)
+            counts[tab_id] = counter(conn, tenant_id, departments)
         except Exception:  # noqa: BLE001 — one tab's failure must not blank the strip
             with conn.cursor() as cur:
                 cur.execute("ROLLBACK TO SAVEPOINT kb_worklist_tab")
@@ -186,12 +192,34 @@ def tab_counts(conn: Any, tenant_id: str) -> dict[str, int]:
 _QUARANTINE_COLUMNS = (
     "t.id, t.tenant_id, t.section_id, t.table_key, t.title, t.measure, t.unit, "
     "t.row_count, t.status, t.quarantine_reason, t.source_hash, "
-    "t.created_at, t.updated_at"
+    "t.created_at, t.updated_at, s.document_id, d.display_code AS document_display_code, "
+    "d.title AS document_title, nullif(cat.owner_department_slug, '') AS department_slug"
 )
+#: v2 R-37 / R-52: table → section → document → category (owner department); the
+#: document travels so the row links back and ``?document_id=`` filters the list. A table
+#: whose section the ETL retired is retired content, not work: it is left out (badge and
+#: list alike) instead of losing its department and widening to every reader.
+_QUARANTINE_FROM = (
+    "FROM kb_table t LEFT JOIN kb_section s ON s.id = t.section_id "
+    "LEFT JOIN kb_document d ON d.id = s.document_id "
+    "LEFT JOIN kb_category cat ON cat.id = d.category_id")
+_QUARANTINE_WHERE = (
+    f"(t.section_id IS NULL OR {row_active('s')}) "
+    "AND t.tenant_id = ANY(%(tenants)s::text[]) AND t.status = %(status)s "
+    "AND (%(document_id)s::bigint IS NULL OR s.document_id = %(document_id)s::bigint) "
+    f"AND {read_scope.predicate('cat.owner_department_slug')}")
+
+
+def _quarantine_params(conn: Any, tenant_id: str, depts: frozenset[str] | None,
+                       document_id: int | None) -> dict[str, Any]:
+    return {"tenants": tenant_scope.visible_tenants(conn, tenant_id),
+            "status": table_verify.STATUS_QUARANTINED, "depts": read_scope.bind(depts),
+            "document_id": int(document_id) if document_id is not None else None}
 
 
 def quarantine_page(
     conn: Any, tenant_id: str, *, limit: int = LIST_LIMIT, cursor: str | None = None,
+    departments: frozenset[str] | None = None, document_id: int | None = None,
 ) -> dict[str, Any]:
     """One page of quarantined tables this reader may see, newest first.
 
@@ -221,16 +249,14 @@ def quarantine_page(
     keyset = (" AND (t.created_at, t.id) < (%(after_ts)s, %(after_id)s::bigint)"
               if after else "")
     params: dict[str, Any] = {
-        "tenants": tenant_scope.visible_tenants(conn, tenant_id),
-        "status": table_verify.STATUS_QUARANTINED,
+        **_quarantine_params(conn, tenant_id, departments, document_id),
         "after_ts": after[0] if after else None,
         "after_id": after_id,
         "limit": page + 1,
     }
     with conn.cursor() as cur:
         cur.execute(
-            f"SELECT {_QUARANTINE_COLUMNS} FROM kb_table t "
-            "WHERE t.tenant_id = ANY(%(tenants)s::text[]) AND t.status = %(status)s"
+            f"SELECT {_QUARANTINE_COLUMNS} {_QUARANTINE_FROM} WHERE {_QUARANTINE_WHERE}"
             f"{keyset} "
             "ORDER BY t.created_at DESC, t.id DESC LIMIT %(limit)s",
             params,

@@ -17,9 +17,13 @@ AgentOS config. The claim contract (``docs/integrations/kb-authorization-claims.
    SSO ``departments`` claim.
 3. otherwise **none**.
 
-A category without an owner department is governed by the role alone; the "role levels"
-of a token are its level roles plus every level a ``kb/*`` group grants (``auth_claims``
+Every category has an owner department (spec v2 R-25 / D-17); the "role levels" of a
+token are its level roles plus every level a ``kb/*`` group grants (``auth_claims``
 derives the matching role from such a group, so a groups-only IdP passes the RBAC gate).
+
+The technical department ``eval`` (``_kb_vocab.EVAL_DEPARTMENT``, the golden category —
+measurement only) grants NOTHING: a ``kb/eval/*`` group or an ``eval`` SSO department is
+dropped here, so no token ever holds a level there (D-17).
 
 :class:`KbClaims` carries the token claims THROUGH the existing ``roles`` parameters of the
 KB write / read paths: it iterates as the role strings (every role-only consumer such as
@@ -39,6 +43,7 @@ from services.runtime.migrations.kb_doc_faq_lifecycle_data import (
     ROLE_AUTHOR,
     ROLE_LEAD,
 )
+from services.runtime.migrations._kb_vocab import EVAL_DEPARTMENT
 from services.runtime.migrations.kb_governance_wave3 import DEPARTMENT_SLUG_PATTERN
 
 logger = logging.getLogger(__name__)
@@ -86,12 +91,17 @@ def claims_of(principal: Any) -> KbClaims:
                     departments=getattr(principal, "departments", ()) or ())
 
 
+def grants_levels(department: str) -> bool:
+    """Whether a level may exist in ``department`` — every department but ``eval``."""
+    return department != EVAL_DEPARTMENT
+
+
 def parse_kb_group(group: Any) -> tuple[str, str] | None:
     """``(department, level role)`` of a ``kb/<department>/<author|lead>`` entry (leading
-    ``/`` optional), else ``None``."""
+    ``/`` optional), else ``None`` (also for ``kb/eval/*``: eval grants nothing)."""
     parts = str(group or "").strip().removeprefix("/").split("/")
     if (len(parts) == 3 and parts[0] == KB_GROUP_ROOT and _SLUG.match(parts[1])
-            and parts[2] in GROUP_LEVELS):
+            and grants_levels(parts[1]) and parts[2] in GROUP_LEVELS):
         return parts[1], GROUP_LEVELS[parts[2]]
     return None
 
@@ -120,16 +130,17 @@ def highest(levels: Iterable[str]) -> str | None:
 
 @dataclass(frozen=True)
 class KbAuthority:
-    """What a token may do in the KB lifecycle: per-department levels + the levels it
-    holds by role alone (categories without an owner department)."""
+    """What a token may do in the KB lifecycle: per-department levels + the level roles
+    it holds (``by_role`` — RBAC gate / the uploader snapshot, never a department grant)."""
 
     source: str
     levels: Mapping[str, frozenset[str]] = field(default_factory=dict)
     by_role: frozenset[str] = frozenset()
 
     def levels_for(self, department: str | None) -> frozenset[str]:
-        if department is None:
-            return self.by_role
+        """Levels in ``department``; ``None`` (no department) or ``eval`` ⇒ none (R-25)."""
+        if department is None or not grants_levels(department):
+            return frozenset()
         return self.levels.get(department, frozenset())
 
     def level(self, department: str | None) -> str | None:
@@ -157,9 +168,9 @@ def resolve(claims: KbClaims) -> KbAuthority:
         granted = frozenset().union(*by_group.values())
         return KbAuthority(SOURCE_GROUPS, {d: frozenset(v) for d, v in by_group.items()},
                            roles | granted)
-    if roles and claims.departments:
-        return KbAuthority(SOURCE_ROLES_DEPARTMENTS,
-                           {d: roles for d in claims.departments}, roles)
+    departments = [d for d in claims.departments if grants_levels(d)]
+    if roles and departments:
+        return KbAuthority(SOURCE_ROLES_DEPARTMENTS, {d: roles for d in departments}, roles)
     return KbAuthority(SOURCE_NONE, {}, roles)
 
 
@@ -196,6 +207,6 @@ def snapshot_level(snapshot: Any, department: str | None) -> str | None:
 __all__ = [
     "GROUP_LEVELS", "KB_GROUP_ROOT", "LEVEL_GROUP_LEAF", "LEVEL_RANK", "SOURCE_GROUPS",
     "SOURCE_NONE", "SOURCE_ROLES_DEPARTMENTS", "KbAuthority", "KbClaims", "claims_of",
-    "derived_level_roles", "group_path", "highest", "is_kb_group", "level_snapshot",
+    "derived_level_roles", "grants_levels", "group_path", "highest", "is_kb_group", "level_snapshot",
     "parse_kb_group", "resolve", "role_levels", "snapshot_level",
 ]

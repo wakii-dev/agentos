@@ -12,6 +12,13 @@ Mounted as a SUB-ROUTER of ``routes_kb_admin`` (one ``kb.admin`` surface, and
 ``GET       /kb/sources/{id}/runs``        kb.admin    sync report history
 =========================================  ==========  ==========================
 
+**Source sync is OFF for every tenant** (spec kb-doc-faq-lifecycle v2 R-35 / D-21, B
+OQ-11): every WRITE here (create, edit, credential, "sync now") answers **409
+``SOURCE_SYNC_DISABLED``** before touching anything, and nothing else starts
+``KbSyncSourceWorkflow`` (no schedule exists), so no sync can run. Reads stay for
+history. The connector code is kept on purpose — turning it back on is a code change +
+ADR, not a flag (D-21).
+
 Two contracts worth stating out loud:
 
 * **the config never holds a secret.** ``auth.credential_ref`` is a vault KEY, and
@@ -37,6 +44,17 @@ from .auth import Principal, require_permission, tenant_of
 logger = logging.getLogger("agentos.api.routes_kb_sources")
 
 router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
+
+#: 409 code of every source write while sync is off (R-35).
+CODE_SOURCE_SYNC_DISABLED = "SOURCE_SYNC_DISABLED"
+
+
+def refuse_source_write() -> None:
+    """409 ``SOURCE_SYNC_DISABLED`` — the first statement of every write route (R-35)."""
+    raise HTTPException(409, {
+        "error": CODE_SOURCE_SYNC_DISABLED,
+        "message_vi": "Đồng bộ nguồn đã tắt cho mọi đơn vị — văn bản chỉ vào KB bằng tải "
+                      "tệp hoặc liên kết QMS (đọc một lần lúc tải lên)."})
 
 
 class SourceBody(BaseModel):
@@ -127,6 +145,7 @@ async def create_source(
 ) -> dict:
     """Create a source. The config is schema-validated HERE so a typo is a 422 now,
     not an empty sync run hours later (ADR-0055 §1)."""
+    refuse_source_write()
     from services.runtime.knowledge import source_store
 
     tenant_id = tenant_of(p)
@@ -165,6 +184,7 @@ async def patch_source(
     source_id: int, body: SourcePatch,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
+    refuse_source_write()
     from services.runtime.knowledge import source_store
 
     tenant_id = tenant_of(p)
@@ -201,6 +221,7 @@ async def set_credential(
     — the same contract as the fetch-op credential endpoint
     (``routes_teams_specs.set_fetch_secret``), on the same vault.
     """
+    refuse_source_write()
     from services.runtime.knowledge import source_store
     from services.runtime.knowledge.connectors.base import ConnectorError
     from services.runtime.knowledge.connectors.credentials import put_source_secret
@@ -236,6 +257,7 @@ async def sync_now(
     concurrent run (409), and it is the report the screen polls even if the
     workflow has not been scheduled yet.
     """
+    refuse_source_write()
     from services.runtime.kb_sync_workflow import KB_SYNC_WORKFLOW
     from services.runtime.knowledge import source_store
 
@@ -322,4 +344,4 @@ async def list_runs(
     return {"runs": runs, "source_id": source_id}
 
 
-__all__ = ["router"]
+__all__ = ["CODE_SOURCE_SYNC_DISABLED", "refuse_source_write", "router"]

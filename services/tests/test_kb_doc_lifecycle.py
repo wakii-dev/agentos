@@ -79,10 +79,13 @@ def people():
 
 
 def ingest(*, uploader: str | None = AUTHOR, doc_code: str | None = None,
-           effective_from=None, effective_to=None, supersedes_id: int | None = None,
+           effective_from=..., effective_to=None, supersedes_id: int | None = None,
            ocr: bool = False, body: str | None = None, object_key: str | None = None,
            slug: str = CATEGORY) -> int:
-    """Upload door: a recorded ingest job (who uploaded) + the real ingestor."""
+    """Upload door: a recorded ingest job (who uploaded) + the real ingestor. The effective
+    date defaults to 30 days ago (v2 R-28: every lifecycle document carries one)."""
+    if effective_from is ...:
+        effective_from = today() - timedelta(days=30)
     n = next(_SEQ)
     key = object_key or kb_object_key(TENANT, f"lc{n:06d}", "vanban.pdf")
     if uploader:
@@ -405,15 +408,19 @@ def test_upload_dates_br07(people, monkeypatch):
 
     from services.api import _kb_upload as kbup
 
-    kbup.validate_lifecycle_upload(TENANT, None, today() - timedelta(days=400), None, None)
+    kbup.validate_lifecycle_upload(TENANT, None, today() - timedelta(days=400), None, None,
+                                   doc_code="QĐ-1")
     sql("INSERT INTO kb_ingest_job (id, tenant_id, object_key, created_by) "
         "VALUES ('kb-ingest-bad', %s, 'k', 'u')", (TENANT,))
     for frm, to in ((None, today()), (today() + timedelta(days=9),
                                       today() + timedelta(days=9))):
         with pytest.raises(HTTPException) as err:
-            kbup.validate_lifecycle_upload(TENANT, "kb-ingest-bad", frm, to, None)
+            kbup.validate_lifecycle_upload(TENANT, "kb-ingest-bad", frm, to, None,
+                                           doc_code="QĐ-1")
         assert err.value.status_code == 422
     job = sql("SELECT status, error_code FROM kb_ingest_job WHERE id = 'kb-ingest-bad'")[0]
+    # the last refusal (expiry not after the effective date) is a plain VALIDATION_ERROR;
+    # the first (no effective date, v2 R-28) is EFFECTIVE_FROM_REQUIRED
     assert (job["status"], job["error_code"]) == ("failed", "VALIDATION_ERROR")
 
 

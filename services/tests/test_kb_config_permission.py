@@ -21,6 +21,8 @@ from services.api.app import app
 from services.api.auth import make_dev_token
 from services.api.permissions import PERMISSIONS
 
+from ._kb_doc_fixtures import CONFIG, own_department
+
 KB_ADMIN_ONLY = "finance.lead"      # kb.admin, NOT kb.config
 PLATFORM = "admin.platform"         # platform.admin ⇒ kb.config
 
@@ -35,6 +37,11 @@ CONFIG_WRITES = [
     ("put", "/kb/admin/lifecycle-settings/expiry_notice_days", "/kb/admin/lifecycle-settings"),
     ("put", "/kb/admin/lifecycle-settings/ai_quality_recipients",
      "/kb/admin/lifecycle-settings"),
+    # spec v2 R-26: the category + scope catalogues are configuration too
+    ("post", "/kb/categories", "/kb/categories"),
+    ("patch", "/kb/categories/1", "/kb/categories"),
+    ("post", "/kb/scopes", "/kb/scopes"),
+    ("patch", "/kb/scopes/1", "/kb/scopes"),
 ]
 
 
@@ -88,24 +95,19 @@ class TestCategoryOwnerDepartment:
         assert res.status_code == 403, res.text
         assert res.json().get("permission") == "kb.config"
 
-    def test_kb_admin_cannot_repoint_an_existing_category(self, client):
-        made = client.post("/kb/categories", headers=_hdr(KB_ADMIN_ONLY),
+    def test_kb_admin_cannot_write_an_existing_category_at_all(self, client):
+        """v2 R-26: not even a label / contact / same-owner repost — Cấp 1 / Cấp 2 read."""
+        own_department("cfg-two", "fptshop", "finance-accounting")  # R-25: owned
+        made = client.post("/kb/categories", headers=_hdr(CONFIG),
                            json={"slug": "cfg-two", "label": "Cfg 2"})
         assert made.status_code == 200, made.text
-        res = client.patch(f"/kb/categories/{made.json()['id']}", headers=_hdr(KB_ADMIN_ONLY),
-                           json={"owner_department_slug": "hr"})
-        assert res.status_code == 403, res.text
-
-    def test_kb_admin_keeps_label_and_contact_writes_and_same_owner_reposts(self, client):
-        made = client.post("/kb/categories", headers=_hdr(KB_ADMIN_ONLY),
-                           json={"slug": "cfg-three", "label": "Cfg 3",
-                                 "owner_contact": "ops@example.invalid"})
-        assert made.status_code == 200, made.text
-        renamed = client.patch(f"/kb/categories/{made.json()['id']}",
-                               headers=_hdr(KB_ADMIN_ONLY),
-                               json={"label": "Cfg ba", "owner_department_slug": ""})
-        assert renamed.status_code == 200, renamed.text   # "" on an unowned row = no change
-        assert renamed.json()["label"] == "Cfg ba"
+        for body in ({"owner_department_slug": "hr"}, {"label": "Cfg hai"},
+                     {"owner_department_slug": "finance-accounting"}):
+            res = client.patch(f"/kb/categories/{made.json()['id']}",
+                               headers=_hdr(KB_ADMIN_ONLY), json=body)
+            assert res.status_code == 403, (body, res.text)
+        assert client.post("/kb/categories", headers=_hdr(KB_ADMIN_ONLY), json={
+            "slug": "cfg-two", "label": "Cfg 2"}).status_code == 403
 
     def test_platform_admin_sets_the_owner_department(self, client):
         res = client.post("/kb/categories", headers=_hdr(PLATFORM),
@@ -118,7 +120,7 @@ class TestCategoryOwnerDepartment:
 def test_rewording_a_shared_category_keeps_its_owner_department(client):
     """Review pass 2: POSTing a SHARED slug without ``owner_department_slug`` creates this
     tenant's override row. Born without the owner, that row would re-route the slug's new
-    documents to "no department" — an owner change made without ``kb.config``."""
+    documents to "no department" (v2: a 422 ``DEPARTMENT_REQUIRED``)."""
     from services.api._kb_db import kb_connection
 
     with kb_connection() as conn, conn.cursor() as cur:
@@ -129,7 +131,7 @@ def test_rewording_a_shared_category_keeps_its_owner_department(client):
                     "AND slug = 'cfg-shared-owned'")
         shared_id = cur.fetchone()["id"]
         conn.commit()
-    res = client.post("/kb/categories", headers=_hdr(KB_ADMIN_ONLY),
+    res = client.post("/kb/categories", headers=_hdr(CONFIG),
                       json={"slug": "cfg-shared-owned", "label": "Re-worded"})
     assert res.status_code == 200, res.text
     assert res.json()["id"] != shared_id                # the tenant override

@@ -49,7 +49,7 @@ function BreachRow({ b }: { b: KbQualityBreach }) {
         </p>
       )}
       {b.kind === "not_configured" && (
-        <p className="text-xs text-muted">Chưa có ngưỡng đang dùng — thêm ở tab “Cấu hình vòng đời”.</p>
+        <p className="text-xs text-muted">Chưa có ngưỡng đang dùng — thêm ở Cấu hình → Ngưỡng cảnh báo AI.</p>
       )}
     </li>
   );

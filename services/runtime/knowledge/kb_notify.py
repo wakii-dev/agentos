@@ -37,6 +37,8 @@ from typing import Any, Callable, Iterator
 from prometheus_client import Counter
 from psycopg.rows import dict_row
 
+from services.runtime.migrations._kb_vocab import EVAL_DEPARTMENT
+
 logger = logging.getLogger(__name__)
 
 JOB_PREFIX = "kb_notify."
@@ -56,6 +58,7 @@ EVENT_CUTOVER_OVERDUE = "cutover_overdue"            # cutover hoãn quá hạn
 EVENT_EXPIRING_SOON = "expiring_soon"                # sắp hết hiệu lực
 EVENT_OCR_OVER_SLA = "ocr_over_sla"                  # chờ duyệt OCR quá SLA
 EVENT_QUALITY_BREACH = "quality_breach"              # chỉ số AI vượt ngưỡng (BR-17)
+EVENT_FAQ_OVER_SLA = "faq_over_sla"                  # FAQ chờ duyệt quá SLA (v2 R-32)
 
 #: Who receives each event (BR-15). ``uploader`` = ``kb_document.uploader_username``;
 #: ``lead`` = ``kb.lead`` holders of the document's (or payload's) department, from the
@@ -73,6 +76,7 @@ RECIPIENTS: dict[str, tuple[str, ...]] = {
     EVENT_EXPIRING_SOON: ("lead",),
     EVENT_OCR_OVER_SLA: ("uploader",),
     EVENT_QUALITY_BREACH: ("ai_team",),
+    EVENT_FAQ_OVER_SLA: ("uploader", "lead"),
 }
 EVENT_KINDS = tuple(RECIPIENTS)
 
@@ -102,6 +106,8 @@ _TEMPLATES: dict[str, str] = {
         "Văn bản {doc} đang chờ duyệt OCR quá {sla} ngày làm việc.",
     EVENT_QUALITY_BREACH:
         "Chỉ số chất lượng FAQ do AI sinh vượt ngưỡng: {breaches}.",
+    EVENT_FAQ_OVER_SLA:
+        "Văn bản {doc} có {count} FAQ chờ duyệt quá {sla} ngày làm việc.",
 }
 if set(_TEMPLATES) != set(RECIPIENTS):  # drift ⇒ fail at import
     raise RuntimeError("kb_notify templates and recipients drifted")
@@ -130,9 +136,14 @@ def _rows(conn: Any, sql: str, params: Any) -> list[dict[str, Any]]:
 def emit(conn: Any, tenant_id: str, event: str, *, document_id: int | None = None,
          dedupe_key: str | None = None, **payload: Any) -> int | None:
     """Enqueue one notification. Returns the outbox row id, ``None`` when
-    ``dedupe_key`` was already enqueued for this event. Unknown event ⇒ ``ValueError``."""
+    ``dedupe_key`` was already enqueued for this event, or when it concerns the technical
+    department ``eval`` (D-17: no notifications). Unknown event ⇒ ``ValueError``."""
     if event not in RECIPIENTS:
         raise ValueError(f"unknown kb notify event {event!r}")
+    if EVAL_DEPARTMENT in (payload.get("department_slug"),
+                           _document(conn, tenant_id, document_id).get("department_slug")):
+        _count(event, "suppressed_eval")   # golden category: measured, never notified
+        return None
     job = JOB_PREFIX + event
     if dedupe_key and _rows(conn, "SELECT 1 FROM kb_job_run WHERE tenant_id = %s AND job = %s "
                                   "AND detail->>'dedupe_key' = %s LIMIT 1",
@@ -400,7 +411,8 @@ __all__ = [
     "EVENT_AI_NO_FAQ", "EVENT_CUTOVER_OVERDUE", "EVENT_EMPTY_FAQ_DIGEST",
     "EVENT_EMPTY_FAQ_SERVING", "EVENT_EXPIRING_SOON", "EVENT_FAQ_CHANGED_BY_LEAD",
     "EVENT_FAQ_WAITING_AUTHOR", "EVENT_FAQ_WAITING_LEAD", "EVENT_KINDS",
-    "EVENT_OCR_OVER_SLA", "EVENT_PROCESSING_ERROR", "EVENT_QUALITY_BREACH", "JOB_PREFIX",
+    "EVENT_FAQ_OVER_SLA", "EVENT_OCR_OVER_SLA", "EVENT_PROCESSING_ERROR", "EVENT_QUALITY_BREACH",
+    "JOB_PREFIX",
     "KB_NOTIFY_TOTAL", "RECIPIENTS", "SETTING_AI_RECIPIENTS", "deliver_pending",
     "department_leads", "emit", "flush", "flush_emitted", "render", "resolve_recipients",
 ]

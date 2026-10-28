@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from . import _kb_read_scope as read_scope_http
 from . import _kb_worklist_db as wl
 from ._kb_chat_contract import cursor_errors, forbid_offset_params
 from ._kb_db import kb_connection
@@ -58,21 +59,24 @@ async def worklist_counts(
     (degrade-to-resolvable), never a wrong number and never a blanked strip.
     """
     with kb_connection() as conn:
-        return {"counts": wl.tab_counts(conn, tenant_of(p))}
+        return {"counts": wl.tab_counts(conn, tenant_of(p),
+                                        departments=read_scope_http.scope(conn, p))}
 
 
 @router.get("/kb/tables")
 async def list_tables(
     request: Request, status: str = "quarantined", limit: int = wl.LIST_LIMIT,
-    cursor: str | None = None,
+    cursor: str | None = None, document_id: int | None = Query(default=None, ge=1),
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
     """The quarantine worklist — tables the ingest gate held (R-27 (b)).
 
     Auth: ``kb.admin``. Query: ``?status=quarantined`` (the only served view today;
     an unknown status is 422), ``?cursor=<opaque>&limit=<default 50, max 200>``.
-    Response: the api-contract §3 envelope ``{items, next_cursor, has_more}`` (AD-2).
-    Parent-tenant scoped in SQL, newest first. ``?page=``/``?offset=``/``?per_page=``
+    Response: the api-contract §3 envelope ``{items, next_cursor, has_more}`` (AD-2);
+    each item names its ``document_id`` / ``document_display_code`` / ``document_title``
+    / ``department_slug`` (v2 R-52 link back), ``?document_id=`` narrows to one document.
+    Parent-tenant + department scoped in SQL (v2 R-37), newest first. ``?page=``/``?offset=``/``?per_page=``
     → 400; a forged cursor → 400.
     """
     # ``status`` is a filter, not free text: only the known table-status vocabulary
@@ -89,7 +93,9 @@ async def list_tables(
             "fields": {"status": "chỉ hỗ trợ status=quarantined ở worklist này"}})
     forbid_offset_params(request)
     with cursor_errors(), kb_connection() as conn:
-        return wl.quarantine_page(conn, tenant_of(p), limit=limit, cursor=cursor)
+        return wl.quarantine_page(conn, tenant_of(p), limit=limit, cursor=cursor,
+                                  departments=read_scope_http.scope(conn, p),
+                                  document_id=document_id)
 
 
 __all__ = ["router"]

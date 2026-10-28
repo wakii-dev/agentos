@@ -2,10 +2,13 @@
  * Biểu mẫu mã lý do huỷ (D-7): thêm mã riêng, tạo bản riêng của một mã dùng chung (POST
  * cùng `code`), hoặc sửa bản riêng (PATCH — `code` không đổi được). Mã "luôn hoạt động"
  * (`KHAC`) luôn bắt buộc ghi chú — server cũng chặn (422).
+ *
+ * `locked` (R-48, vai không có `kb.config`): biểu mẫu vẫn hiện, mọi ô + nút bị khoá, không gửi.
  */
 import { useId, useState } from "react";
 import type { KbCancelReason } from "@/lib/kbLifecycleTypes";
 import { Button, Field, TextInput } from "@/components/ui";
+import { ConfigLock } from "@/components/kb/LifecycleConfigShared";
 
 /** Mã: chữ HOA không dấu + gạch dưới (LOI_OCR, KHONG_CO_TRONG_VB). */
 const CODE_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -42,9 +45,10 @@ export function cancelReasonError(d: CancelReasonDraft, alwaysActive: string): s
 }
 
 export function CancelReasonForm({
-  mode, alwaysActive, pending, serverError, onSubmit, onCancel,
+  mode, alwaysActive, pending, serverError, onSubmit, onCancel, locked = false,
 }: {
   mode: CancelReasonMode;
+  locked?: boolean;
   alwaysActive: string;
   pending: boolean;
   serverError: string;
@@ -63,46 +67,49 @@ export function CancelReasonForm({
       aria-label={title} className="flex flex-col gap-3 rounded-xl border border-line bg-card-2 p-4"
       onSubmit={(e) => {
         e.preventDefault();
+        if (locked) return;
         const msg = cancelReasonError(d, alwaysActive);
         setError(msg);
         if (!msg) onSubmit(d);
       }}
     >
       <p className="text-sm font-semibold text-ink">{title}</p>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Mã" id={`${ids}-code`}>
-          <TextInput
-            id={`${ids}-code`} value={d.code} readOnly={mode.kind !== "new"}
-            onChange={(e) => set("code", e.target.value.toUpperCase())}
-          />
-        </Field>
-        <Field label="Nhãn hiển thị" id={`${ids}-label`}>
-          <TextInput id={`${ids}-label`} value={d.label} onChange={(e) => set("label", e.target.value)} />
-        </Field>
-        <Field label="Thứ tự" id={`${ids}-ord`}>
-          <TextInput id={`${ids}-ord`} inputMode="numeric" value={d.ord} onChange={(e) => set("ord", e.target.value)} placeholder="100" />
-        </Field>
-      </div>
-      <div className="flex flex-wrap gap-4 text-sm text-ink">
-        {([
-          ["counts_for_ai", "Tính vào đánh giá AI (M1–M6, M8)"],
-          ["ocr_only", "Chỉ dùng cho văn bản OCR"],
-          ["requires_note", "Bắt buộc ghi chú"],
-        ] as const).map(([k, label]) => (
-          <label key={k} className="inline-flex items-center gap-2">
-            <input
-              type="checkbox" checked={d[k]} onChange={(e) => set(k, e.target.checked)}
-              disabled={k === "requires_note" && d.code.trim() === alwaysActive}
+      <ConfigLock locked={locked} className="flex flex-col gap-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Mã" id={`${ids}-code`}>
+            <TextInput
+              id={`${ids}-code`} value={d.code} readOnly={mode.kind !== "new"}
+              onChange={(e) => set("code", e.target.value.toUpperCase())}
             />
-            {label}
-          </label>
-        ))}
-      </div>
-      {(error || serverError) && <p className="text-sm text-status-err" role="alert">{error || serverError}</p>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>Lưu mã lý do</Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Đóng</Button>
-      </div>
+          </Field>
+          <Field label="Nhãn hiển thị" id={`${ids}-label`}>
+            <TextInput id={`${ids}-label`} value={d.label} onChange={(e) => set("label", e.target.value)} />
+          </Field>
+          <Field label="Thứ tự" id={`${ids}-ord`}>
+            <TextInput id={`${ids}-ord`} inputMode="numeric" value={d.ord} onChange={(e) => set("ord", e.target.value)} placeholder="100" />
+          </Field>
+        </div>
+        <div className="flex flex-wrap gap-4 text-sm text-ink">
+          {([
+            ["counts_for_ai", "Tính vào đánh giá AI (M1–M6, M8)"],
+            ["ocr_only", "Chỉ dùng cho văn bản OCR"],
+            ["requires_note", "Bắt buộc ghi chú"],
+          ] as const).map(([k, label]) => (
+            <label key={k} className="inline-flex items-center gap-2">
+              <input
+                type="checkbox" checked={d[k]} onChange={(e) => set(k, e.target.checked)}
+                disabled={k === "requires_note" && d.code.trim() === alwaysActive}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        {(error || serverError) && <p className="text-sm text-status-err" role="alert">{error || serverError}</p>}
+        <div className="flex gap-2">
+          <Button type="submit" disabled={pending}>Lưu mã lý do</Button>
+          <Button type="button" variant="ghost" onClick={onCancel}>Đóng</Button>
+        </div>
+      </ConfigLock>
     </form>
   );
 }

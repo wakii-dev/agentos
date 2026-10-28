@@ -42,15 +42,22 @@ _OPEN_DOC = (
     " OR (d.lifecycle_status IS NULL AND d.status NOT IN ('archived', 'superseded', "
     "     'failed', 'link_only')))")
 
+#: Same file = same parsed text (``kb_document.hash``) or same uploaded bytes (the
+#: ``kb_ingest_job.file_sha256`` the upload recorded, v2 R-31 — what the browser's
+#: pre-upload check can compute). Only within ``%(dept)s`` (v2 R-31; NULL = unscoped).
+_SAME_FILE = (
+    "((%(hash)s <> '' AND d.hash = %(hash)s) OR (%(sha)s <> '' AND EXISTS (SELECT 1 FROM "
+    "kb_ingest_job j WHERE j.document_id = d.id AND j.tenant_id = %(tenant)s "
+    "AND j.file_sha256 = %(sha)s)))")
+_SAME_CODE = "(%(code)s <> '' AND lower(btrim(d.doc_code)) = lower(btrim(%(code)s)))"
 _DUPLICATE_SQL = (
     "SELECT d.id, d.display_code, d.title, d.doc_code, d.lifecycle_status, d.status, "
-    "       (d.hash = %(hash)s) AS same_file, "
-    "       (%(code)s <> '' AND lower(btrim(d.doc_code)) = lower(btrim(%(code)s))) "
-    "         AS same_code "
+    f"       {_SAME_FILE} AS same_file, {_SAME_CODE} AS same_code "
     "FROM kb_document d JOIN kb_collection c ON c.id = d.collection_id "
+    "LEFT JOIN kb_category cat ON cat.id = d.category_id "
     "WHERE c.tenant_id = %(tenant)s AND d.id <> ALL(%(exclude)s::bigint[]) AND "
-    + _OPEN_DOC + " AND (d.hash = %(hash)s OR (%(code)s <> '' AND "
-    "lower(btrim(d.doc_code)) = lower(btrim(%(code)s)))) ORDER BY d.id LIMIT 20")
+    "(%(dept)s::text IS NULL OR cat.owner_department_slug = %(dept)s) AND "
+    + _OPEN_DOC + f" AND ({_SAME_FILE} OR {_SAME_CODE}) ORDER BY d.id LIMIT 20")
 
 _IN_PROGRESS_SQL = (
     "SELECT d.id FROM kb_document d JOIN kb_collection c ON c.id = d.collection_id "
@@ -75,12 +82,16 @@ def _terminal() -> list[str]:
 
 
 def duplicates(conn: Any, tenant_id: str, *, content_hash: str, doc_code: str | None,
-               exclude_ids: Sequence[int] = ()) -> list[dict[str, Any]]:
-    """BR-11 layer 1: open documents with the same file (content hash) or the same doc
-    code, the replaced one excluded. A warning list — never a refusal (R-22)."""
+               exclude_ids: Sequence[int] = (), department: str | None = None,
+               file_sha256: str | None = None) -> list[dict[str, Any]]:
+    """BR-11 layer 1: open documents with the same file (content hash or uploaded-file
+    SHA-256) or the same doc code, the replaced one excluded, IN ``department`` only
+    (v2 R-31: another department's document is never a duplicate). A warning list —
+    never a refusal (R-22)."""
     with conn.cursor() as cur:
         cur.execute(_DUPLICATE_SQL, {
             "tenant": tenant_id, "hash": content_hash or "", "code": (doc_code or "").strip(),
+            "sha": (file_sha256 or "").strip().lower(), "dept": department,
             "exclude": [int(i) for i in exclude_ids if i] or [0], "terminal": _terminal()})
         rows = [dict(r) for r in cur.fetchall()]
     return [{"document_id": int(r["id"]), "display_code": r["display_code"],
@@ -98,15 +109,20 @@ def duplicates(conn: Any, tenant_id: str, *, content_hash: str, doc_code: str | 
 def warnings_for(conn: Any, tenant_id: str, document_id: int) -> list[dict[str, Any]]:
     """Layer-1 warnings of an uploaded document (shown on its detail, R-22)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT d.hash, d.doc_code, d.supersedes_id, d.lifecycle_status "
+        cur.execute("SELECT d.hash, d.doc_code, d.supersedes_id, d.lifecycle_status, "
+                    "NULLIF(cat.owner_department_slug, '') AS department, "
+                    "(SELECT j.file_sha256 FROM kb_ingest_job j WHERE j.document_id = d.id "
+                    " ORDER BY j.created_at DESC LIMIT 1) AS file_sha256 "
                     "FROM kb_document d JOIN kb_collection c ON c.id = d.collection_id "
+                    "LEFT JOIN kb_category cat ON cat.id = d.category_id "
                     "WHERE d.id = %s AND c.tenant_id = %s", (int(document_id), tenant_id))
         row = cur.fetchone()
     if row is None or row["lifecycle_status"] is None or lc.is_terminal(
             row["lifecycle_status"]):
         return []
     return duplicates(conn, tenant_id, content_hash=str(row["hash"] or ""),
-                      doc_code=row["doc_code"],
+                      doc_code=row["doc_code"], department=row["department"],
+                      file_sha256=row["file_sha256"],
                       exclude_ids=[int(document_id), int(row["supersedes_id"] or 0)])
 
 
@@ -134,13 +150,24 @@ def propose(conn: Any, tenant_id: str, document_id: int) -> list[int]:
 
 
 def validate_target(conn: Any, tenant_id: str, old_id: int, *,
-                    exclude_ids: Sequence[int] = ()) -> dict[str, Any]:
-    """BR-09 at upload: the old document is in this tenant, Chờ hiệu lực / Hiệu lực, and
-    has no other replacement in progress. :class:`doc_lifecycle.InvalidTransition`."""
+                    exclude_ids: Sequence[int] = (),
+                    department: str | None = None) -> dict[str, Any]:
+    """BR-09 at upload: the old document is in this tenant, in ``department`` (the new
+    one's, when known — v2 R-31: 403 ``FORBIDDEN_DEPARTMENT`` otherwise), Chờ hiệu lực /
+    Hiệu lực, and has no other replacement in progress.
+    :class:`doc_lifecycle.InvalidTransition` / ``department_access.DepartmentDenied``."""
+    from . import department_access as access
+
     old = lc.load(conn, tenant_id, int(old_id))
     if old is None:
         raise lc.InvalidTransition("REPLACE_TARGET_NOT_FOUND",
                                    f"Không tìm thấy văn bản cũ #{old_id}.")
+    old_department = access.owner_department(conn, tenant_id, old.get("category_id"))
+    if department is not None and old_department != department:
+        raise access.DepartmentDenied(
+            f"Văn bản cũ #{old_id} thuộc phòng ban “{old_department or '—'}”, không cùng "
+            f"phòng ban “{department}” của văn bản mới — chỉ thay thế trong cùng phòng ban.",
+            code=access.CODE_FORBIDDEN_DEPARTMENT, department=old_department or "")
     if old["lifecycle_status"] not in lc.ACTIVE_STATES:
         raise lc.InvalidTransition(
             "REPLACE_TARGET_STATE",

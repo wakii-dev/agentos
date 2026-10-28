@@ -11,10 +11,23 @@ from services.api.auth import make_dev_token
 from services.runtime.ai import kb_query_norm
 from services.runtime.knowledge.ingest import KnowledgeIngestor
 
-ADMIN = "finance.lead"
-READER = "finance.approver"
+#: Dictionary levels come from the token (ADR-0097, spec v2 R-47): these test identities
+#: are minted by :func:`_hdr` with the groups a real IdP would put in the token.
+ADMIN = "dict.lead"          # Cấp 2 (kb/hr/lead) — may add, review and run the tools
+AUTHOR = "dict.author"       # Cấp 1 (kb/hr/author) — proposals only
+PLATFORM = "dict.root"       # platform.admin — same dictionary rights as Cấp 2
+NO_LEVEL = "finance.lead"    # holds kb.admin by RBAC but no KB level ⇒ 403
+READER = "finance.approver"  # no kb.admin at all ⇒ 403
 TENANT = "fptshop"
 OTHER_TENANT = "long_chau"
+
+TEST_USERS: dict[str, dict] = {
+    ADMIN: {"roles": ["kb.lead"], "groups": ["/kb/hr/lead"], "chain": TENANT},
+    AUTHOR: {"roles": ["kb.author"], "groups": ["/kb/hr/author"], "chain": TENANT},
+    PLATFORM: {"roles": ["platform.admin"], "groups": [], "chain": TENANT},
+    "dict.eval": {"roles": ["kb.lead"], "groups": ["/kb/eval/lead"], "chain": TENANT},
+    "dict.other": {"roles": ["kb.lead"], "groups": ["/kb/hr/lead"], "chain": OTHER_TENANT},
+}
 
 LEAVE_DOC = """Quyết định QĐ-2026-015 về chế độ nghỉ phép năm.
 
@@ -41,7 +54,22 @@ def _fresh_dictionary_cache():
 
 
 def _hdr(username: str) -> dict:
-    return {"Authorization": f"Bearer {make_dev_token(username)}"}
+    """A dev bearer token: a seed user, or a :data:`TEST_USERS` identity signed the same
+    way (the API reads roles / groups / chain from the verified claims)."""
+    if username not in TEST_USERS:
+        return {"Authorization": f"Bearer {make_dev_token(username)}"}
+    import time
+
+    import jwt
+
+    from services.api.config import JWT_DEV_SECRET, KEYCLOAK_AUDIENCE
+
+    user, now = TEST_USERS[username], int(time.time())
+    claims = {"iss": "agentos-dev", "aud": KEYCLOAK_AUDIENCE, "sub": username,
+              "preferred_username": username, "email": f"{username}@local", "name": username,
+              "roles": user["roles"], "groups": user["groups"], "chain": user["chain"],
+              "departments": [], "iat": now, "exp": now + 3600}
+    return {"Authorization": f"Bearer {jwt.encode(claims, JWT_DEV_SECRET, algorithm='HS256')}"}
 
 
 def _rows(where: str = "", params: tuple = ()) -> list[dict]:

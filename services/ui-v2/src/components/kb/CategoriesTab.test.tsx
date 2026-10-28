@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CategoriesTab } from "@/components/kb/CategoriesTab";
 import { kbApi, type KbCategoryWithOwner } from "@/lib/kbApi";
+import { ApiError } from "@/lib/http";
 
 vi.mock("@/lib/kbApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbApi")>();
@@ -64,7 +65,7 @@ describe("R-12 (#12) — danh mục nghiệp vụ là dữ liệu", () => {
     const table = await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
 
     expect(within(table).getByText("Dùng chung — chỉ đọc.")).toBeTruthy();
-    expect(within(table).getByText(/cùng slug “human-resources”/)).toBeTruthy();
+    expect(within(table).getByText(/cùng mã “human-resources”/)).toBeTruthy();
     expect(within(table).queryByRole("button", { name: /^Lưu trữ danh mục/ })).toBeNull();
   });
 
@@ -104,10 +105,11 @@ describe("R-12 (#12) — danh mục nghiệp vụ là dữ liệu", () => {
     fireEvent.change(await screen.findByLabelText("Mã danh mục"), { target: { value: " Payroll-Ops " } });
     fireEvent.change(screen.getByLabelText("Nhãn tiếng Việt"), { target: { value: "Vận hành lương" } });
     fireEvent.change(screen.getByLabelText("Thứ tự"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("Mã phòng ban"), { target: { value: "human-resources" } });
     fireEvent.click(screen.getByRole("button", { name: /Lưu danh mục/ }));
 
     await waitFor(() => expect(kbApi.createCategory).toHaveBeenCalledWith({
-      slug: "payroll-ops", label: "Vận hành lương", ord: 20,
+      slug: "payroll-ops", label: "Vận hành lương", ord: 20, owner_department_slug: "human-resources",
     }));
   });
 });
@@ -160,7 +162,7 @@ describe("R-30 (TD-0560) — bề mặt nhập đầu mối của danh mục", (
 
   it("xoá đầu mối = gửi chuỗi rỗng (không bỏ qua trường)", async () => {
     vi.mocked(kbApi.patchCategory).mockResolvedValue({ ...OWN, owner_contact: null });
-    renderTab([{ ...OWN, owner_contact: "cu@fpt.com", owner_department_slug: null }]);
+    renderTab([{ ...OWN, owner_contact: "cu@fpt.com", owner_department_slug: "human-resources" }]);
     const table = await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
 
     fireEvent.change(within(table).getByLabelText("Đầu mối liên hệ"), { target: { value: "" } });
@@ -178,22 +180,91 @@ describe("R-30 (TD-0560) — bề mặt nhập đầu mối của danh mục", (
   });
 });
 
-describe("Phòng ban sở hữu danh mục cần kb.config (review pass 1)", () => {
-  it("chỉ kb.admin ⇒ ô mã phòng ban (tạo mới + từng hàng) bị khoá, đầu mối liên hệ vẫn sửa được", async () => {
-    caps.granted = new Set(["kb.admin"]);
-    renderTab();
-    await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
+describe("v2 R-25 — mã phòng ban bắt buộc", () => {
+  it("bảng có cột Mã phòng ban; hàng thiếu mã được đánh dấu cần bổ sung", async () => {
+    renderTab([{ ...OWN, owner_department_slug: "human-resources" }, { ...OWN, id: 12, slug: "old", owner_department_slug: null }]);
+    const table = await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
 
-    expect((document.getElementById("kb-cat-new-dept") as HTMLInputElement).disabled).toBe(true);
-    expect((document.getElementById(`kb-cat-dept-${OWN.id}`) as HTMLInputElement).disabled).toBe(true);
-    expect((document.getElementById(`kb-cat-owner-${OWN.id}`) as HTMLInputElement).disabled).toBe(false);
+    expect(within(table).getByRole("columnheader", { name: "Mã phòng ban" })).toBeTruthy();
+    expect(within(table).getAllByText("Chưa có — cần bổ sung")).toHaveLength(1);
   });
 
-  it("có kb.config ⇒ ô mã phòng ban mở", async () => {
+  it("tạo mới thiếu mã phòng ban ⇒ chặn trước khi gọi API", async () => {
+    renderTab([SHARED]);
+
+    fireEvent.change(await screen.findByLabelText("Mã danh mục"), { target: { value: "tax-ops" } });
+    fireEvent.change(screen.getByLabelText("Nhãn tiếng Việt"), { target: { value: "Thuế" } });
+    fireEvent.click(screen.getByRole("button", { name: /Lưu danh mục/ }));
+
+    expect(await screen.findByText(/Nhập mã phòng ban sở hữu danh mục — bắt buộc/)).toBeTruthy();
+    expect(kbApi.createCategory).not.toHaveBeenCalled();
+  });
+
+  it("server trả 422 DEPARTMENT_REQUIRED ⇒ hiện câu của server", async () => {
+    vi.mocked(kbApi.createCategory).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
+      detail: { error: "DEPARTMENT_REQUIRED", detail: "Danh mục phải có mã phòng ban sở hữu." },
+    })));
+    renderTab([SHARED]);
+
+    fireEvent.change(await screen.findByLabelText("Mã danh mục"), { target: { value: "tax-ops" } });
+    fireEvent.change(screen.getByLabelText("Nhãn tiếng Việt"), { target: { value: "Thuế" } });
+    fireEvent.change(screen.getByLabelText("Mã phòng ban"), { target: { value: "unknown-dept" } });
+    fireEvent.click(screen.getByRole("button", { name: /Lưu danh mục/ }));
+
+    expect(await screen.findByText("Danh mục phải có mã phòng ban sở hữu.")).toBeTruthy();
+  });
+
+  it("xoá trống mã phòng ban của hàng ⇒ chặn, không PATCH", async () => {
+    renderTab([{ ...OWN, owner_department_slug: "human-resources" }]);
+    const table = await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
+
+    fireEvent.change(within(table).getByLabelText("Mã phòng ban"), { target: { value: "" } });
+    fireEvent.click(within(table).getByRole("button", { name: "Lưu đầu mối danh mục Vận hành lương" }));
+
+    expect(await within(table).findByText(/Mã phòng ban là bắt buộc/)).toBeTruthy();
+    expect(kbApi.patchCategory).not.toHaveBeenCalled();
+  });
+});
+
+describe("v2 R-26 — chỉ Quản trị (kb.config) ghi danh mục", () => {
+  it("R-48: không có kb.config ⇒ ghi chú chỉ đọc; biểu mẫu, ô sửa, nút lưu trữ HIỆN nhưng KHOÁ, không gọi API", async () => {
+    caps.granted = new Set(["kb.admin"]);
+    renderTab([SHARED, { ...OWN, owner_contact: "hr@fpt.com", owner_department_slug: "human-resources" }]);
+    const table = await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
+
+    expect(screen.getByRole("note").textContent).toMatch(/chế độ chỉ đọc/);
+    const createInputs = ["Mã danh mục", "Nhãn tiếng Việt", "Thứ tự"].map((l) => screen.getByLabelText(l));
+    createInputs.push(document.getElementById("kb-cat-new-dept") as HTMLElement);
+    for (const el of createInputs) expect(el.matches(":disabled")).toBe(true);
+    const saveNew = screen.getByRole("button", { name: /Lưu danh mục/ });
+    expect(saveNew.matches(":disabled")).toBe(true);
+
+    const ownerInput = document.getElementById(`kb-cat-owner-${OWN.id}`) as HTMLInputElement;
+    expect(ownerInput.value).toBe("hr@fpt.com");
+    expect(ownerInput.matches(":disabled")).toBe(true);
+    expect((document.getElementById(`kb-cat-dept-${OWN.id}`) as HTMLElement).matches(":disabled")).toBe(true);
+    const archive = within(table).getByRole("button", { name: "Lưu trữ danh mục Vận hành lương" });
+    expect(archive.matches(":disabled")).toBe(true);
+    expect(within(table).getByText("Dùng chung — chỉ đọc.")).toBeTruthy();
+
+    // Không có đường gửi: kể cả khi dữ liệu hợp lệ và sự kiện vẫn được bắn (fireEvent bỏ qua `disabled`).
+    fireEvent.change(screen.getByLabelText("Mã danh mục"), { target: { value: "tax-ops" } });
+    fireEvent.change(screen.getByLabelText("Nhãn tiếng Việt"), { target: { value: "Thuế" } });
+    fireEvent.change(document.getElementById("kb-cat-new-dept") as HTMLElement, { target: { value: "finance" } });
+    fireEvent.change(ownerInput, { target: { value: "tax@fpt.com" } });
+    fireEvent.submit(saveNew.closest("form") as HTMLFormElement);
+    fireEvent.click(within(table).getByRole("button", { name: /Lưu đầu mối/ }));
+    fireEvent.click(archive);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(kbApi.createCategory).not.toHaveBeenCalled();
+    expect(kbApi.patchCategory).not.toHaveBeenCalled();
+  });
+
+  it("có kb.config ⇒ biểu mẫu tạo + ô sửa trên hàng riêng", async () => {
     renderTab();
     await screen.findByRole("table", { name: /Danh mục nghiệp vụ/ });
 
-    expect((document.getElementById("kb-cat-new-dept") as HTMLInputElement).disabled).toBe(false);
-    expect((document.getElementById(`kb-cat-dept-${OWN.id}`) as HTMLInputElement).disabled).toBe(false);
+    expect(document.getElementById("kb-cat-new-dept")).toBeTruthy();
+    expect(document.getElementById(`kb-cat-dept-${OWN.id}`)).toBeTruthy();
   });
 });

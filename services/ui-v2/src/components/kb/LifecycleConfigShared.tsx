@@ -13,6 +13,7 @@ import { isPermissionDenied } from "@/lib/http";
 import { useCapability } from "@/lib/useCapability";
 import { Card } from "@/components/ui";
 import { cn } from "@/lib/format";
+import { CONFIG_READ_ONLY_TEXT } from "@/lib/kbQualityLabels";
 
 export const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
@@ -73,12 +74,29 @@ export function useCanConfigure(): boolean {
   return useCapability(CONFIG_PERMISSION).allowed;
 }
 
-/** Câu "chỉ xem" khi người dùng không có `kb.config`. */
+/** Câu "chỉ đọc" khi người dùng không có `kb.config` (v2 R-48: mọi sub-tab Cấu hình). */
 export function ConfigReadOnlyNote() {
   return (
-    <p className="rounded-xl bg-card-2 px-3 py-2 text-sm text-muted" role="note">
-      Chỉ xem — sửa cấu hình này cần quyền cấu hình vòng đời (kb.config) của quản trị nền tảng.
+    <p className="rounded-xl bg-card-2 px-3 py-2 text-sm text-muted" role="note" data-testid="kb-config-read-only">
+      {CONFIG_READ_ONLY_TEXT}
     </p>
+  );
+}
+
+/**
+ * v2 R-48: vai không có `kb.config` vẫn THẤY biểu mẫu cấu hình nhưng mọi ô bị khoá. Một
+ * `<fieldset disabled>` khoá cùng lúc mọi input / select / button con (chuẩn HTML) — ô mới
+ * thêm vào biểu mẫu tự bị khoá, không phải nhớ gắn `disabled` từng ô. Nơi dùng vẫn chặn hàm
+ * submit khi `locked` (không có đường gửi nào), server vẫn trả 403.
+ */
+export function ConfigLock({ locked, className, children }: {
+  locked: boolean; className?: string; children: ReactNode;
+}) {
+  return (
+    <fieldset disabled={locked} className={cn("m-0 min-w-0 border-0 p-0", className)}
+      data-testid={locked ? "kb-config-locked" : undefined}>
+      {children}
+    </fieldset>
   );
 }
 

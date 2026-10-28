@@ -13,6 +13,17 @@ screens keep ONE router tree and ``app.py`` needs no edit.
 and the answer they were given, so this is the authoring group's oversight
 surface, not something the asker's own permission opens.
 
+**Department scope (v2 R-37, D-23).** Cấp 1 / Cấp 2 read the turns whose answer
+cites a document of their department (the turn's stored category, else the first
+cited document's); a turn that cites nothing has no department and stays visible to
+every reader (``knowledge.read_scope``). Admin reads all. Filtered in SQL before the
+page is cut, in the list AND the summary, so the counts describe the same rows.
+
+**Nguồn trả lời (v2 R-39).** Each row carries ``answer_source`` =
+``{kind: faq|document|none, faq_id, faq_code ("VB-…-Fnnn"), document_id,
+document_code ("VB-…"), doc_code (the official number)}``, read from the stored
+citations — never recomputed.
+
 **Tenant scoping is the SQL's** (:mod:`kb_feedback_store`), from ``tenant_of(p)``
 — the verified identity's chain. There is no tenant query parameter to forge, so
 one chain's admin cannot page into another's conversations.
@@ -30,6 +41,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from . import _kb_db as kbdb
+from . import _kb_read_scope as read_scope_http
 from ._kb_chat_contract import cursor_errors, forbid_offset_params
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
@@ -91,7 +103,8 @@ async def list_feedback(
     ``from``/``to`` are ``YYYY-MM-DD``; ``to`` includes the whole day named. Each
     row carries ``question`` (what the employee typed), ``answer``,
     ``citations``, ``verdict``/``tier``, ``conversation_id`` + ``user_sub`` (so the
-    admin can open the thread) and ``feedback``/``feedback_reason``/``feedback_note``.
+    admin can open the thread), ``feedback``/``feedback_reason``/``feedback_note``,
+    ``department_slug`` (``None`` = no cited department) and ``answer_source`` (R-39).
     """
     from services.runtime.ai import kb_feedback_store as store
 
@@ -99,7 +112,7 @@ async def list_feedback(
     with cursor_errors(), kbdb.kb_connection() as conn:
         page = store.list_feedback(
             conn, tenant_of(p), limit=(limit if limit is not None else store.LIST_LIMIT),
-            cursor=cursor, **filters)
+            cursor=cursor, departments=read_scope_http.scope(conn, p), **filters)
     return {**page, "reasons": list(_reasons())}
 
 
@@ -119,7 +132,8 @@ async def feedback_summary(
 
     filters = _filters(request, value, reason, date_from, date_to)
     with kbdb.kb_connection() as conn:
-        summary = store.summarize_feedback(conn, tenant_of(p), **filters)
+        summary = store.summarize_feedback(
+            conn, tenant_of(p), departments=read_scope_http.scope(conn, p), **filters)
     return {**summary, "reasons": list(_reasons())}
 
 

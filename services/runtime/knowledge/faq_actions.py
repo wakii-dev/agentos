@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Sequence
 
+from services.runtime.migrations._kb_vocab import CANCEL_BY_CODES, CANCEL_LEVEL_CODES
+
 #: R-6 review states. ``changes_requested`` = "Yêu cầu chỉnh sửa" (historical, only
 #: without a chain — D-4 removes send-back from every chain).
 STATUS_CANDIDATE = "candidate"
@@ -37,7 +39,8 @@ REQUEST_CHANGES_FROM: tuple[str, ...] = (
 #: (Gỡ, R-8) · ``override_gate`` = the caller may resend ``approve`` / ``edit`` with
 #: ``override_gate`` + reason when the grounding gate refuses (D-14, final stage only) ·
 #: ``retract`` / ``request_changes`` / ``restore`` / ``acknowledge`` the historical
-#: doors (``retract`` + ``request_changes`` only where no chain is configured).
+#: doors — ONLY where no chain is configured (spec v2 R-34 / D-20: a lifecycle FAQ
+#: never offers them; their routes answer 409).
 FAQ_ACTIONS: tuple[str, ...] = (
     "edit", "approve", "cancel", "remove", "override_gate", "retract", "restore",
     "acknowledge", "request_changes",
@@ -113,14 +116,17 @@ def allowed_actions(row: dict[str, Any], chain: Sequence[Any], roles: Sequence[s
         return actions
     if not may_act(chain[-1], roles):
         return []
-    released = bool(row.get("published_at"))
     if status == STATUS_PUBLISHED:
         actions += ["edit", "override_gate", "remove"]
-    elif released:
-        actions.append("restore")
-    if bool(row.get("needs_review")) and released:
-        actions.append("acknowledge")
     return actions
+
+
+def cancel_codes(row: dict[str, Any]) -> dict[str, str | None]:
+    """``huy_boi`` on the wire (v2 R-36 / D-22, ONE mapping — ``_kb_vocab``): who
+    cancelled (``cancel_by`` = AUTHOR | LEAD) and the FAQ's level when cancelled
+    (``cancel_level`` = CAP_1 | CAP_2); ``None`` when not cancelled. The DB keeps 1 / 2."""
+    return {"cancel_by": CANCEL_BY_CODES.get(row.get("cancel_by_level")),  # type: ignore
+            "cancel_level": CANCEL_LEVEL_CODES.get(row.get("cancel_stage"))}  # type: ignore
 
 
 def actions_for_rows(conn: Any, tenant_id: str, rows: list[dict[str, Any]], *, actor: str,
@@ -160,6 +166,7 @@ def actions_for_rows(conn: Any, tenant_id: str, rows: list[dict[str, Any]], *, a
             except access.DepartmentDenied:
                 scopes[dept] = None
         chain = chains[cat]
+        row.update(cancel_codes(row))
         row["review_state"] = review_state(row, chain)
         row["display_code"] = faq_display_code(row.get("document_display_code"),
                                                row.get("display_seq"))
@@ -182,5 +189,5 @@ def actions_for_rows(conn: Any, tenant_id: str, rows: list[dict[str, Any]], *, a
 __all__ = [
     "FAQ_ACTIONS", "REQUEST_CHANGES_FROM",
     "STATUS_CANDIDATE", "STATUS_CHANGES_REQUESTED", "STATUS_PUBLISHED",
-    "actions_for_rows", "allowed_actions",
+    "actions_for_rows", "allowed_actions", "cancel_codes",
 ]

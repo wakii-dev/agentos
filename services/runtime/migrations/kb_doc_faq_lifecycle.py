@@ -21,11 +21,10 @@ defaulted and every CHECK admits an old-shape row. Requirement → object:
 * **R-21** ``kb_document.display_code`` (``VB-YYYY-NNNNN``) + ``kb_faq.display_seq``
   (``<VB>-Fnnn``), numbers handed out by ``kb_display_seq`` and never reused.
 * **D-7 / D-8** ``kb_cancel_reason``, ``kb_quality_threshold``, ``kb_lifecycle_setting``,
-  ``kb_job_run``. **DEPRECATED (ADR-0097, T-12):** ``kb_department_member`` is still
-  created (an existing DB keeps its rows; nothing is dropped in this change) but NOTHING
-  reads or writes it — department + level come from the identity token
-  (``knowledge.kb_claims``). Dropping it is a follow-up (TECHDEBT proposal in the T-12
-  handoff); ``test_kb_lifecycle_admin`` asserts it stays unused.
+  ``kb_job_run``. **REMOVED (ADR-0097, T-12; v2 R-53):** ``kb_department_member`` is
+  no longer created nor probed — department + level come from the identity token
+  (``knowledge.kb_claims``). An existing DB keeps the table and its rows (no DROP,
+  rules §5.3); nothing reads or writes it (``test_kb_lifecycle_admin``).
 * **T-12** ``kb_document.uploader_levels`` / ``kb_ingest_job.created_by_levels``.
 
 Shape follows ``kb_quality_wave2``: two halves (the standalone tables always apply; the
@@ -44,7 +43,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ._kb_rbac_converge import KB_LEVEL_ROLES
 from ._kb_vocab import (
     APPROVAL_LEVELS,
     DOC_LIFECYCLE_STATUSES,
@@ -67,8 +65,6 @@ from .knowledge_policy_kb import _check, _in
 
 logger = logging.getLogger(__name__)
 
-#: The two approval levels (D-5) — also the CHECK of the DEPRECATED membership table.
-DEPARTMENT_MEMBER_ROLES = KB_LEVEL_ROLES
 #: Soft-delete vocabulary shared by every catalogue table of this module (§5.3).
 ROW_STATUSES = ("active", "archived")
 #: ``kb_job_run.outcome`` (D-8): one row per run, ``running`` until it finishes.
@@ -119,8 +115,8 @@ _NEW_COLUMNS: tuple[tuple[str, str], ...] = (
 _EXPECTED_COLUMNS = tuple((t, c.split()[0]) for t, c in _NEW_COLUMNS)
 
 #: Tables this module creates (all need no KB-layer table).
-_NEW_TABLES = ("kb_department_member", "kb_cancel_reason", "kb_quality_threshold",
-               "kb_lifecycle_setting", "kb_job_run", "kb_display_seq")
+_NEW_TABLES = ("kb_cancel_reason", "kb_quality_threshold", "kb_lifecycle_setting",
+               "kb_job_run", "kb_display_seq")
 #: Tables the KB half alters. Absent ⇒ pgvector unavailable ⇒ half skipped.
 _KB_TABLES = ("kb_document", "kb_faq", "kb_collection", "kb_gate_log", "kb_ingest_job")
 
@@ -155,32 +151,10 @@ _AUDIT_COLS = ("created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), "
 
 
 def _standalone_ddl() -> list[str]:
-    """The six new tables (D-5 / D-7 / D-8 / R-21). ``updated_by = 'seed'`` marks a row
+    """The five new tables (D-7 / D-8 / R-21). ``updated_by = 'seed'`` marks a row
     no admin has touched (the ``rbac_permissions`` provenance convention); the Portal
     admin screens (T-9) write the actor and an ``audit_events`` row."""
     return [
-        # DEPRECATED by ADR-0097 (T-12): unread / unwritten — kept only so an existing
-        # DB is not dropped in this change. Authorization comes from the identity token.
-        "CREATE TABLE IF NOT EXISTS kb_department_member ("
-        " id BIGSERIAL PRIMARY KEY, tenant_id TEXT NOT NULL,"
-        " department_slug TEXT NOT NULL, username TEXT NOT NULL, kb_role TEXT NOT NULL,"
-        f" status TEXT NOT NULL DEFAULT 'active', {_AUDIT_COLS},"
-        " created_by TEXT NOT NULL DEFAULT '')",
-        _check("kb_department_member", "kb_department_member_slug_chk",
-               f"department_slug ~ '{DEPARTMENT_SLUG_PATTERN}'"),
-        _check("kb_department_member", "kb_department_member_username_chk",
-               "btrim(username) <> ''"),
-        _check("kb_department_member", "kb_department_member_role_chk",
-               f"kb_role IN ({_in(DEPARTMENT_MEMBER_ROLES)})"),
-        _check("kb_department_member", "kb_department_member_status_chk",
-               f"status IN ({_in(ROW_STATUSES)})"),
-        # One ACTIVE membership per person per department; history stays archived.
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_kb_department_member_active "
-        "ON kb_department_member (tenant_id, department_slug, lower(username)) "
-        "WHERE status = 'active'",
-        "CREATE INDEX IF NOT EXISTS idx_kb_department_member_user "
-        "ON kb_department_member (tenant_id, lower(username)) WHERE status = 'active'",
-        *_rls("kb_department_member", shared=False),
         # D-7 / R-7: cancel reasons as DATA (tenant NULL = the shared default set).
         "CREATE TABLE IF NOT EXISTS kb_cancel_reason ("
         " id BIGSERIAL PRIMARY KEY, tenant_id TEXT, code TEXT NOT NULL,"
@@ -421,6 +395,6 @@ def apply_postgres(conn: Any) -> None:
         logger.info("kb_doc_faq_lifecycle: 2-level chain converged: %s", detail)
 
 
-__all__ = ["DEPARTMENT_MEMBER_ROLES", "DISPLAY_SEQ_SCOPES", "JOB_OUTCOMES",
+__all__ = ["DISPLAY_SEQ_SCOPES", "JOB_OUTCOMES",
            "NOTE_MAX_CHARS", "ROW_STATUSES", "THRESHOLD_PERIODS", "apply_postgres",
            "schema_complete"]

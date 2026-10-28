@@ -9,7 +9,10 @@
  */
 import { withoutCellCoords } from "@/lib/kbCellCoords";
 import { fmtDateTime } from "@/lib/format";
-import type { KbDepartmentLevel, KbFaqReviewState } from "@/lib/kbLifecycleTypes";
+import type { KbFaqCancelBy, KbGateLogOrigin } from "@/lib/kbFaqTypes";
+import type {
+  KbDepartmentLevel, KbFaqReviewState, KbLifecycleSetting,
+} from "@/lib/kbLifecycleTypes";
 
 /**
  * Nhãn trạng thái FAQ theo R-6 (#9) — chữ người duyệt dùng, không phải chữ của
@@ -114,7 +117,8 @@ const FAQ_ORIGIN_KIND_LABELS: Record<string, string> = {
 
 /** `kb_faq.removal_code` (R-8, §6.2) → vì sao FAQ rời tra cứu. */
 const FAQ_REMOVAL_CODE_LABELS: Record<string, string> = {
-  HR_GO_LE: "Trưởng bộ phận gỡ",
+  // v2 R-36: `GO_LE` (mọi phòng ban); mã cũ `HR_GO_LE` đã được migration v2 ghi lại.
+  GO_LE: "Trưởng bộ phận gỡ",
   CLEAR_TAI_LAI_FILE: "Gỡ do tải lại tệp",
   CASCADE_VB_GO: "Văn bản bị gỡ",
   CASCADE_HET_HL: "Văn bản hết hiệu lực",
@@ -217,6 +221,30 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   ROW_IS_SHARED: "Giá trị mặc định dùng chung không sửa trực tiếp — tạo giá trị riêng cùng mã để ghi đè.",
   MEMBER_ALREADY_ACTIVE: "Người này đang có một vai khác còn hiệu lực trong phòng ban.",
   BACKLOG_EXPORT_TOO_LARGE: "Số câu khớp bộ lọc vượt giới hạn mỗi lần xuất — hãy thu hẹp khoảng ngày rồi xuất lại.",
+  // ── spec kb-doc-faq-lifecycle v2 (R-25…R-47). Backend kèm `message_vi` cho hầu hết
+  // các mã này; đây là lưới cuối khi phong bì bị proxy/ingress làm mất.
+  DEPARTMENT_REQUIRED: "Danh mục chưa có phòng ban sở hữu — Quản trị cần gán phòng ban trước.",
+  CHAIN_FIXED: "Chuỗi duyệt 2 cấp là cố định — chỉ đổi được tên bước, không thêm/bớt bước hay đổi vai.",
+  EFFECTIVE_FROM_REQUIRED: "Ngày hiệu lực là bắt buộc.",
+  DOC_CODE_REQUIRED: "Số hiệu văn bản là bắt buộc.",
+  QMS_UNREADABLE: "Không đọc được nội dung từ liên kết — hãy tải tệp về rồi tải lên trực tiếp.",
+  SCHEDULE_UPDATE_FAILED: "Không cập nhật được lịch chạy job — giờ chạy giữ nguyên giá trị cũ, vui lòng thử lại sau.",
+  SOURCE_SYNC_DISABLED: "Đồng bộ nguồn tự động đang tắt — hãy tải văn bản lên trực tiếp.",
+  RETRACT_DISABLED: "Chuỗi duyệt đang bật: dùng thao tác “Gỡ” (kèm lý do) thay cho rút FAQ.",
+  RESTORE_DISABLED: "Chuỗi duyệt đang bật: FAQ đã huỷ hoặc đã gỡ không khôi phục được.",
+  ACKNOWLEDGE_DISABLED: "Chuỗi duyệt đang bật: FAQ cần xem lại phải được sửa và duyệt lại.",
+  LIFECYCLE_DOC_IMMUTABLE: "Văn bản theo vòng đời không nạp lại hay sinh lại FAQ được — hãy tải lại tệp.",
+  TERM_EXISTS: "Từ này đã có nghĩa trong từ điển — sửa mục đang có thay vì thêm mới.",
+  SYNONYM_SET_SIZE: "Một bộ đồng nghĩa cần từ 2 đến 10 từ.",
+  SYNONYM_TERM_TAKEN: "Từ này đã thuộc một bộ đồng nghĩa khác.",
+  SYNONYM_SET_NOT_FOUND: "Không tìm thấy bộ đồng nghĩa này.",
+  SHARED_ENTRY_READONLY: "Mục dùng chung chỉ đọc — không sửa hay ghi đè được.",
+  EXPANSION_REQUIRED: "Cần nhập nghĩa đầy đủ trước khi cho từ có hiệu lực.",
+  DICTIONARY_FORBIDDEN: "Anh chị chưa có cấp trong phòng ban nào nên chưa dùng được từ điển.",
+  DICTIONARY_LEAD_REQUIRED: "Nhân viên soạn chỉ gửi đề xuất — Trưởng bộ phận duyệt và sửa từ điển.",
+  SHORTHAND_IMPORT_FILE_INVALID: "Tệp từ điển không đọc được (sai loại, quá lớn hoặc quá nhiều dòng).",
+  SWITCH_NOT_INITIALISED: "Đơn vị chưa có công tắc chatbot — hãy Bật hoặc Tắt một lần trước khi sửa thông báo.",
+  INVALID_CURSOR: "Trang dữ liệu đã cũ — hãy tải lại danh sách.",
 };
 
 // ── spec kb-doc-faq-lifecycle (R-1, R-2, R-7, R-17, R-21) ────────────────────
@@ -272,6 +300,33 @@ export const docLifecycleLabel = (v: string | null | undefined): string =>
 export const docLifecycleTone = (v: string | null | undefined): string =>
   (v ? DOC_LIFECYCLE_TONE[v] ?? "bg-line-soft text-muted" : "bg-line-soft text-muted");
 
+/** v2 R-36 / D-22 — `cancel_by` trên dây: AI huỷ (thay cho số `cancel_by_level`). */
+const FAQ_CANCEL_BY_LABELS: Record<string, string> = {
+  AUTHOR: "Nhân viên soạn",
+  LEAD: "Trưởng bộ phận",
+};
+
+/** v2 R-36 / D-22 — `cancel_level`: FAQ đang ở cấp nào khi bị huỷ. */
+const FAQ_CANCEL_LEVEL_LABELS: Record<string, string> = {
+  CAP_1: "Cấp 1",
+  CAP_2: "Cấp 2",
+};
+
+/** Mã lạ hiện nguyên trạng; `null` (chưa huỷ) ⇒ "—". */
+export const faqCancelByLabel = (v: string | null | undefined): string =>
+  (v ? FAQ_CANCEL_BY_LABELS[v] ?? v : "—");
+export const faqCancelLevelCodeLabel = (v: string | null | undefined): string =>
+  (v ? FAQ_CANCEL_LEVEL_LABELS[v] ?? v : "—");
+
+/** v2 R-52 — `origin` của dòng nhật ký cổng: người quyết hay cổng tự động. */
+const GATE_ORIGIN_LABELS: Record<string, string> = {
+  human: "Người duyệt",
+  system: "Hệ thống (cổng tự động)",
+};
+
+export const gateOriginLabel = (v: string | null | undefined): string =>
+  (v ? GATE_ORIGIN_LABELS[v] ?? v : "—");
+
 /** `cancel_by_level` (R-7): ai huỷ. */
 export const faqCancelLevelLabel = (level: number | null | undefined): string =>
   (level === 2 ? "Trưởng bộ phận (Cấp 2)" : level === 1 ? "Nhân viên soạn (Cấp 1)" : "—");
@@ -295,4 +350,94 @@ export function staleVersionText(by: string | null | undefined, at: string | nul
   const who = (by || "").trim() || "người khác";
   const when = at ? fmtDateTime(at) : "";
   return `Đã được ${who} xử lý${when ? ` lúc ${when}` : ""}. Màn đã tải lại bản mới nhất — xem lại rồi thao tác tiếp.`;
+}
+
+// ── Tab FAQ v2 — tab con (R-50) + nhãn vai theo phòng ban (R-27) ─────────────
+
+export type FaqSubTab = "c1" | "c2" | "all";
+export const FAQ_SUB_TABS: readonly FaqSubTab[] = ["c1", "c2", "all"];
+
+export interface FaqRoleLabels { author: string; lead: string }
+
+const DEFAULT_ROLE_LABELS: FaqRoleLabels = {
+  author: faqCancelByLabel("AUTHOR"),
+  lead: faqCancelByLabel("LEAD"),
+};
+
+/**
+ * Nhãn Cấp 1 / Cấp 2 của MỘT phòng ban: dòng riêng của phòng → dòng dùng chung → mặc
+ * định ("Nhân viên soạn" / "Trưởng bộ phận"). `department` rỗng ⇒ dòng dùng chung.
+ */
+export function roleLabelsFor(
+  settings: readonly KbLifecycleSetting[] | undefined, department?: string | null,
+): FaqRoleLabels {
+  const pick = (key: "role_label_author" | "role_label_lead", fallback: string): string => {
+    const rows = (settings ?? []).filter((s) => s.key === key && typeof s.value === "string");
+    const own = department ? rows.find((s) => s.department_slug === department) : undefined;
+    const shared = rows.find((s) => !s.department_slug);
+    const value = (own ?? shared)?.value;
+    return typeof value === "string" && value.trim() ? value.trim() : fallback;
+  };
+  return {
+    author: pick("role_label_author", DEFAULT_ROLE_LABELS.author),
+    lead: pick("role_label_lead", DEFAULT_ROLE_LABELS.lead),
+  };
+}
+
+/** "Huỷ bởi" hiển thị theo nhãn vai của phòng ban. */
+export function cancelByText(by: KbFaqCancelBy | null | undefined, labels: FaqRoleLabels): string {
+  if (by === "AUTHOR") return labels.author;
+  if (by === "LEAD") return labels.lead;
+  return faqCancelByLabel(by);
+}
+
+/** Nhãn + mô tả của 3 tab con (mockup §7), theo nhãn vai. */
+export function subTabText(sub: FaqSubTab, labels: FaqRoleLabels): { label: string; desc: string } {
+  switch (sub) {
+    case "c1": return {
+      label: `Cấp 1 · ${labels.author} duyệt từng câu`,
+      desc: `FAQ do AI sinh đang Mở, chờ ${labels.author} duyệt / sửa / huỷ. ${labels.lead} cũng thao tác được ở đây (duyệt thì vào thẳng Đã duyệt).`,
+    };
+    case "c2": return {
+      label: `Cấp 2 · ${labels.lead} duyệt từng câu`,
+      desc: `FAQ Chờ duyệt (${labels.author} đã duyệt hoặc đã thêm lẻ), và FAQ Mở chỉ ${labels.lead} được thao tác.`,
+    };
+    default: return { label: "Tất cả FAQ", desc: "Mọi FAQ theo bộ lọc phía trên, nhóm theo văn bản gốc." };
+  }
+}
+
+// ── Nhật ký cổng — tab con (R-52, v2 Autonomous Decisions, handoff S7-F) ─────────
+
+export type GateLogTabId =
+  | "all" | "stage-1" | "stage-2" | "cancel" | "removed" | "gate-blocked" | "override";
+
+export interface GateLogTab {
+  id: GateLogTabId;
+  label: string;
+  decision?: string;
+  origin?: KbGateLogOrigin;
+}
+
+/**
+ * Tab con → tham số `GET /kb/gate-log`. "Duyệt cấp 2" chỉ lấy lần NGƯỜI duyệt
+ * (`origin=human`) — không lẫn lần cổng tự đăng khi danh mục không có chuỗi duyệt.
+ */
+export const GATE_LOG_TABS: readonly GateLogTab[] = [
+  { id: "all", label: "Tất cả" },
+  { id: "stage-1", label: "Duyệt cấp 1", decision: "stage_approved" },
+  { id: "stage-2", label: "Duyệt cấp 2", decision: "published", origin: "human" },
+  { id: "cancel", label: "Huỷ", decision: "rejected", origin: "human" },
+  { id: "removed", label: "Gỡ", decision: "retracted" },
+  { id: "gate-blocked", label: "Cổng chặn", decision: "rejected", origin: "system" },
+  { id: "override", label: "Vượt cổng", decision: "overridden" },
+];
+
+/**
+ * Nhãn quyết định của MỘT dòng nhật ký theo đúng tab con chứa nó (vd `rejected` + `human` ⇒
+ * "Huỷ", `rejected` + `system` ⇒ "Cổng chặn"); không thuộc tab con nào ⇒ `null` (nơi gọi
+ * dùng nhãn quyết định chung).
+ */
+export function gateLogRowLabel(decision: string, origin: string | null | undefined): string | null {
+  const hit = GATE_LOG_TABS.find((t) => t.decision === decision && (!t.origin || t.origin === origin));
+  return hit ? hit.label : null;
 }

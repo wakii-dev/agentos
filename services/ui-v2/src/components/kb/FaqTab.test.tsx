@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FaqTab } from "@/components/kb/FaqTab";
 import { kbApi } from "@/lib/kbApi";
 import { kbFaqApi } from "@/lib/kbFaqApi";
-import type { KbFaq, KbFaqAction } from "@/lib/kbFaqTypes";
+import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
+import type { KbFaq } from "@/lib/kbFaqTypes";
+import type { KbMyPermissions } from "@/lib/kbLifecycleTypes";
 
 // Giữ nhãn + parse lỗi thật (đó chính là thứ test này đo), chỉ chặn phần gọi mạng.
 vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
@@ -13,10 +15,8 @@ vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
     ...actual,
     kbFaqApi: {
       ...actual.kbFaqApi,
-      listFaq: vi.fn(), requestChanges: vi.fn(), restoreFaq: vi.fn(), listApprovalStages: vi.fn(),
-      retractFaq: vi.fn(), acknowledgeFaq: vi.fn(), approveFaq: vi.fn(),
-      getFaq: vi.fn(),
-      approvalChain: vi.fn(), approvalQueue: vi.fn(),
+      listFaq: vi.fn(), restoreFaq: vi.fn(), retractFaq: vi.fn(), acknowledgeFaq: vi.fn(),
+      approveFaq: vi.fn(), getFaq: vi.fn(), approvalChain: vi.fn(),
     },
   };
 });
@@ -24,45 +24,51 @@ vi.mock("@/lib/kbApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbApi")>();
   return { ...actual, kbApi: { ...actual.kbApi, listCategories: vi.fn(), listDocuments: vi.fn() } };
 });
+vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
+  return {
+    ...actual,
+    kbLifecycleApi: {
+      ...actual.kbLifecycleApi,
+      myPermissions: vi.fn(), listLifecycleSettings: vi.fn(), listCancelReasons: vi.fn(),
+      listWarnings: vi.fn(),
+    },
+  };
+});
 
+// Mặc định Chờ duyệt: lọt bộ lọc mặc định "Còn hoạt động" (= Mở + Chờ duyệt, R-50).
 function faq(over: Partial<KbFaq> = {}): KbFaq {
   return {
     id: 12, question: "Nghỉ phép năm được mấy ngày?", answer: "12 ngày mỗi năm.",
     answer_spans: [], paraphrases: [], section_path: "Điều 5", source_document_id: 7,
-    section_id: 9, origin: "generated", status: "published", needs_review: false,
+    section_id: 9, origin: "generated", status: "candidate", needs_review: false,
     needs_review_reason: null, effective_from: null, effective_to: null,
     published_by: "gate:v3", published_at: null, reject_reason: null, retract_reason: null,
     revision: 1, edited_by: null, edited_at: null, created_at: "2026-10-01T00:00:00Z",
     updated_at: "2026-10-10T00:00:00Z", has_embedding: true, doc_code: "QĐ-2026-311",
     document_title: "Quy định nghỉ phép", document_status: "ready", scope_ids: [3],
-    unhelpful_total: 0, allowed_actions: ["edit"], ...over,
+    unhelpful_total: 0, allowed_actions: ["edit"], review_state: "pending",
+    document_display_code: "VB-2026-00012", department_slug: "hr", row_version: 1, ...over,
   };
 }
 
-const ALL_ACTIONS: KbFaqAction[] = [
-  "edit", "approve", "request_changes", "retract", "restore", "acknowledge",
-];
+function perms(over: Partial<KbMyPermissions> = {}): KbMyPermissions {
+  return { source: "groups", departments: [], admin_read_only: false, notice: "", ...over };
+}
 
-function renderTab(rows: KbFaq[], statuses?: string[], actions: KbFaqAction[] = ALL_ACTIONS) {
+function renderTab(rows: KbFaq[]) {
   vi.mocked(kbFaqApi.listFaq).mockResolvedValue({
     faq: rows, retract_threshold: 3, retract_window_days: 30,
-    statuses: statuses ?? [
-      "candidate", "published", "rejected", "retracted", "archived", "changes_requested",
-    ],
-    actions,
+    statuses: ["candidate", "published", "rejected", "retracted", "archived", "changes_requested"],
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <FaqTab />
-    </QueryClientProvider>,
-  );
+  render(<QueryClientProvider client={client}><FaqTab /></QueryClientProvider>);
 }
+
+const table = () => screen.findByRole("table", { name: /Danh sách FAQ/ });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Mặc định: tenant CHƯA cấu hình chuỗi duyệt ⇒ hàng chờ R-19 ẩn, nên các test
-  // của màn FAQ cũ đo đúng thứ chúng đo trước đây (không đổi hành vi).
   vi.mocked(kbFaqApi.approvalChain).mockResolvedValue({
     stages: [], final_stage_key: "", granularities: ["per_question", "per_document"],
   });
@@ -70,248 +76,309 @@ beforeEach(() => {
     categories: [{ id: 1, shared: true, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" }],
     count: 1, statuses: ["active", "archived"],
   });
+  vi.mocked(kbApi.listDocuments).mockResolvedValue({ documents: [] } as never);
+  vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue(perms());
+  vi.mocked(kbLifecycleApi.listLifecycleSettings).mockResolvedValue({
+    settings: [
+      { id: 1, shared: true, department_slug: null, key: "role_label_author", value: "Nhân viên soạn" },
+      { id: 2, shared: true, department_slug: null, key: "role_label_lead", value: "Trưởng bộ phận" },
+      { id: 3, shared: false, department_slug: "hr", key: "role_label_author", value: "NV" },
+      { id: 4, shared: false, department_slug: "hr", key: "role_label_lead", value: "HR Lead" },
+    ],
+    total: 4, keys: ["role_label_author", "role_label_lead"], tenant_wide_keys: [],
+  });
+  vi.mocked(kbLifecycleApi.listCancelReasons).mockResolvedValue({
+    reasons: [{ id: 1, shared: true, code: "SAI_SO_LIEU", label: "Sai số liệu", counts_for_ai: true,
+      ocr_only: false, requires_note: false, ord: 1, status: "active" }],
+  } as never);
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+describe("R-50 — tab con Cấp 1 / Cấp 2 / Tất cả", () => {
+  const rows = [
+    // Cấp 1: AI sinh, Mở, văn bản chưa tra cứu.
+    faq({ id: 1, review_state: "open", status: "candidate", origin_kind: "AI", document_serving: false }),
+    // Cấp 2: Chờ duyệt.
+    faq({ id: 2, review_state: "pending", status: "candidate", origin_kind: "MANUAL_AUTHOR" }),
+    // Cấp 2: Mở nhưng văn bản đang tra cứu (owner-lock D-4).
+    faq({ id: 3, review_state: "open", status: "candidate", origin_kind: "AI", document_serving: true }),
+    // Cấp 2: Mở, nguồn LEAD.
+    faq({ id: 4, review_state: "open", status: "candidate", origin_kind: "LEAD" }),
+    // Không hàng chờ nào: Đã duyệt; Mở nhưng văn bản đã gỡ.
+    faq({ id: 5, review_state: "approved" }),
+    faq({ id: 6, review_state: "open", status: "candidate", origin_kind: "AI", document_lifecycle: "removed" }),
+  ];
 
-describe("R-2 — nhãn 5 trạng thái FAQ (Huỷ, không còn “Từ chối”)", () => {
-  it("nhãn = review_state của server (Mở · Đã duyệt · Huỷ · Đã gỡ), mã = display_code", async () => {
-    renderTab([
-      faq({ id: 1, status: "candidate", approval_stage_id: null, review_state: "open",
-        display_code: "VB-2026-00012-F001" }),
-      faq({ id: 2, status: "published", review_state: "approved" }),
-      faq({ id: 3, status: "rejected", cancel_reason_code: "SAI_SO_LIEU", review_state: "cancelled" }),
-      faq({ id: 5, status: "retracted", removal_code: "HR_GO_LE", review_state: "removed" }),
-    ]);
-    const table = await screen.findByRole("table", { name: /Danh sách FAQ/ });
-
-    expect(within(table).getByText("Mở")).toBeTruthy();
-    expect(within(table).getByText("Đã duyệt")).toBeTruthy();
-    expect(within(table).getByText("Huỷ")).toBeTruthy();
-    expect(within(table).getByText("Đã gỡ")).toBeTruthy();
-    expect(within(table).queryByText("Từ chối")).toBeNull();
-    // Thông tin huỷ / gỡ hiện ngay trên dòng.
-    expect(within(table).getByText("SAI_SO_LIEU")).toBeTruthy();
-    expect(within(table).getByText(/Trưởng bộ phận gỡ/)).toBeTruthy();
-    expect(within(table).getByText("VB-2026-00012-F001")).toBeTruthy();
-    expect(within(table).queryByText("#2")).toBeNull();
+  it("số đếm mỗi tab con khớp luật hàng chờ trên cùng dữ liệu", async () => {
+    renderTab(rows);
+    await table();
+    expect(screen.getByTestId("faq-sub-count-c1").textContent).toBe("1");
+    expect(screen.getByTestId("faq-sub-count-c2").textContent).toBe("3");
+    // Mặc định "Còn hoạt động" (Mở + Chờ duyệt) ⇒ Tất cả không gồm hàng Đã duyệt (#5).
+    expect(screen.getByTestId("faq-sub-count-all").textContent).toBe("5");
+    // "Mọi trạng thái" ⇒ Tất cả = 6; số Cấp 1 / Cấp 2 không đổi (chỉ chứa Mở / Chờ duyệt).
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "" } });
+    expect(screen.getByTestId("faq-sub-count-all").textContent).toBe("6");
+    expect(screen.getByTestId("faq-sub-count-c1").textContent).toBe("1");
+    expect(screen.getByTestId("faq-sub-count-c2").textContent).toBe("3");
   });
 
-  it("ô lọc trạng thái đọc từ vựng của backend, KHÔNG hardcode", async () => {
-    // Backend chỉ trả 2 trạng thái ⇒ ô lọc chỉ có 2 (cộng “Mọi trạng thái”).
-    renderTab([faq()], ["published", "rejected"]);
-    const select = await screen.findByLabelText("Trạng thái");
+  it("chọn tab con ⇒ chỉ hiện hàng của nó; Tất cả là mặc định khi người xem không có cấp", async () => {
+    renderTab(rows);
+    await table();
+    expect(screen.getByTestId("faq-sub-all").getAttribute("aria-selected")).toBe("true");
 
-    await waitFor(() => {
-      const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
-      expect(options).toEqual(["Mọi trạng thái", "Đã duyệt", "Huỷ"]);
+    fireEvent.click(screen.getByTestId("faq-sub-c1"));
+    expect(screen.getByTestId("faq-row-1")).toBeTruthy();
+    expect(screen.queryByTestId("faq-row-2")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("faq-sub-c2"));
+    for (const id of [2, 3, 4]) expect(screen.getByTestId(`faq-row-${id}`)).toBeTruthy();
+    expect(screen.queryByTestId("faq-row-1")).toBeNull();
+    expect(screen.queryByTestId("faq-row-5")).toBeNull();
+  });
+
+  it("nhãn vai theo phòng ban của người xem (role_label_*) và tab con mặc định theo cấp", async () => {
+    vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue(
+      perms({ departments: [{ department: "hr", level: "lead" }] }));
+    renderTab(rows);
+    await table();
+    await waitFor(() => expect(screen.getByTestId("faq-sub-c1").textContent).toContain("Cấp 1 · NV duyệt từng câu"));
+    expect(screen.getByTestId("faq-sub-c2").textContent).toContain("Cấp 2 · HR Lead duyệt từng câu");
+    expect(screen.getByTestId("faq-sub-c2").getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("R-50 — nhóm theo văn bản gốc", () => {
+  const rows = [
+    faq({ id: 1, source_document_id: 7, document_serving: true }),
+    faq({ id: 2, source_document_id: 7 , document_serving: true }),
+    faq({ id: 3, source_document_id: 8, document_display_code: "VB-2026-00020",
+      document_title: "Quy chế lương", document_serving: false }),
+  ];
+
+  it("dòng nhóm có mã, tên, badge tra cứu, số FAQ; thu gọn / mở", async () => {
+    renderTab(rows);
+    await table();
+    const g7 = screen.getByTestId("faq-group-doc-7");
+    expect(within(g7).getByText("VB-2026-00012")).toBeTruthy();
+    expect(within(g7).getByText("Quy định nghỉ phép")).toBeTruthy();
+    expect(within(g7).getByText("● Đang tra cứu")).toBeTruthy();
+    expect(within(g7).getByText("2 FAQ")).toBeTruthy();
+    expect(within(screen.getByTestId("faq-group-doc-8")).getByText("Chưa tra cứu")).toBeTruthy();
+
+    const toggle = within(g7).getByRole("button", { name: "Thu gọn VB-2026-00012" });
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId("faq-row-1")).toBeNull();
+    expect(screen.getByTestId("faq-row-3")).toBeTruthy();
+    fireEvent.click(within(g7).getByRole("button", { name: "Mở VB-2026-00012" }));
+    expect(screen.getByTestId("faq-row-1")).toBeTruthy();
+  });
+
+  it("“+ Thêm FAQ vào văn bản này” mở form thêm với đúng văn bản", async () => {
+    renderTab(rows);
+    await table();
+    fireEvent.click(within(screen.getByTestId("faq-group-doc-8"))
+      .getByRole("button", { name: /Thêm FAQ vào văn bản VB-2026-00020/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Thêm FAQ" });
+    expect((within(dialog).getByLabelText("Văn bản gốc") as HTMLSelectElement).value).toBe("8");
+  });
+
+  it("Quản trị chỉ xem ⇒ không có nút thêm, có nhãn “Chỉ xem”", async () => {
+    vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue(perms({ admin_read_only: true }));
+    renderTab(rows);
+    await table();
+    expect(await screen.findByText("Chỉ xem")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Thêm FAQ/ })).toBeNull();
+  });
+});
+
+describe("R-50 — “Cách hỏi cùng ý” 3 câu + “+n câu nữa”", () => {
+  it("hiện 3 câu, mở thêm, thu gọn", async () => {
+    renderTab([faq({ paraphrases: ["c1", "c2", "c3", "c4", "c5"] })]);
+    const box = await screen.findByTestId("faq-paraphrases-12");
+    expect(within(box).getByText("Cách hỏi cùng ý (5)")).toBeTruthy();
+    expect(within(box).getAllByRole("listitem")).toHaveLength(3);
+    fireEvent.click(within(box).getByRole("button", { name: "+ 2 câu nữa" }));
+    expect(within(box).getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.click(within(box).getByRole("button", { name: "Thu gọn" }));
+    expect(within(box).getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("không có câu nào ⇒ nói rõ", async () => {
+    renderTab([faq()]);
+    expect(within(await table()).getByText("Chưa khai báo cách hỏi cùng ý.")).toBeTruthy();
+  });
+});
+
+describe("R-2 / R-36 — trạng thái, huỷ (người huỷ + cấp), gỡ GO_LE", () => {
+  it("nhãn 5 trạng thái; huỷ hiện nhãn vai của phòng ban + cấp + mã; gỡ GO_LE", async () => {
+    renderTab([
+      faq({ id: 1, status: "candidate", review_state: "open", display_code: "VB-2026-00012-F001" }),
+      faq({ id: 3, status: "rejected", review_state: "cancelled", cancel_reason_code: "SAI_SO_LIEU",
+        cancel_by: "LEAD", cancel_level: "CAP_2", cancel_note: "lệch bảng" }),
+      faq({ id: 5, status: "retracted", review_state: "removed", removal_code: "GO_LE" }),
+    ]);
+    fireEvent.change(await screen.findByLabelText("Trạng thái"), { target: { value: "" } });
+    const t = await table();
+    expect(within(t).getByText("VB-2026-00012-F001")).toBeTruthy();
+    expect(within(screen.getByTestId("faq-status-1")).getByText("Mở")).toBeTruthy();
+    expect(within(screen.getByTestId("faq-status-3")).getByText("Huỷ")).toBeTruthy();
+    expect(within(screen.getByTestId("faq-status-5")).getByText("Đã gỡ")).toBeTruthy();
+    const cancel = screen.getByTestId("faq-cancel-3");
+    await waitFor(() => expect(cancel.textContent).toContain("Huỷ bởi HR Lead (Cấp 2)"));
+    expect(cancel.textContent).toContain("SAI_SO_LIEU");
+    expect(within(t).getByText("GO_LE")).toBeTruthy();
+    expect(within(t).getByText(/Trưởng bộ phận gỡ/)).toBeTruthy();
+  });
+
+  it("ô trạng thái: Còn hoạt động (mặc định) · 5 trạng thái — không còn trạng thái cũ", async () => {
+    renderTab([faq()]);
+    const select = await screen.findByLabelText("Trạng thái") as HTMLSelectElement;
+    expect(select.value).toBe("active");
+    const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(options).toEqual([
+      "Còn hoạt động", "Mọi trạng thái", "Mở", "Chờ duyệt", "Đã duyệt", "Huỷ", "Đã gỡ",
+    ]);
+  });
+
+  it("R-50: “Còn hoạt động” = Mở + Chờ duyệt — ẩn Đã duyệt / Huỷ / Đã gỡ; “Mọi trạng thái” hiện lại", async () => {
+    renderTab([
+      faq({ id: 1, review_state: "open", status: "candidate" }),
+      faq({ id: 2, review_state: "approved" }),
+      faq({ id: 3, review_state: "cancelled", status: "rejected" }),
+      faq({ id: 4, review_state: "pending" }),
+      faq({ id: 5, review_state: "removed", status: "retracted" }),
+    ]);
+    await table();
+    const shown = () => screen.queryAllByTestId(/^faq-row-/).map((r) => r.getAttribute("data-testid")).sort();
+    expect(shown()).toEqual(["faq-row-1", "faq-row-4"]);
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "" } });
+    expect(shown()).toEqual(["faq-row-1", "faq-row-2", "faq-row-3", "faq-row-4", "faq-row-5"]);
+  });
+});
+
+describe("R-50 — bộ lọc mới", () => {
+  const rows = [
+    faq({ id: 1, origin_kind: "AI", gate_override: { reason: "OCR đọc sai số" } }),
+    faq({ id: 2, origin_kind: "MANUAL_LEAD", display_code: "VB-2026-00012-F002" }),
+    faq({ id: 3, review_state: "cancelled", status: "rejected", cancel_by: "AUTHOR",
+      cancel_reason_code: "SAI_SO_LIEU" }),
+    faq({ id: 4, review_state: "cancelled", status: "rejected", cancel_by: "LEAD", cancel_reason_code: "KHAC" }),
+  ];
+  const visible = () => screen.queryAllByTestId(/^faq-row-/).map((r) => r.getAttribute("data-testid"));
+
+  it("đã vượt cổng · nguồn sinh · người huỷ · mã lý do huỷ", async () => {
+    renderTab(rows);
+    await table();
+    fireEvent.click(screen.getByLabelText("Đã vượt cổng"));
+    expect(visible()).toEqual(["faq-row-1"]);
+    expect(screen.getByText("Đã vượt cổng bám văn bản — OCR đọc sai số")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Đã vượt cổng"));
+
+    fireEvent.change(screen.getByLabelText("Nguồn sinh"), { target: { value: "MANUAL_LEAD" } });
+    expect(visible()).toEqual(["faq-row-2"]);
+    fireEvent.change(screen.getByLabelText("Nguồn sinh"), { target: { value: "" } });
+
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Người huỷ"), { target: { value: "AUTHOR" } });
+    expect(visible()).toEqual(["faq-row-3"]);
+    fireEvent.change(screen.getByLabelText("Người huỷ"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Mã lý do huỷ"), { target: { value: "SAI_SO_LIEU" } });
+    expect(visible()).toEqual(["faq-row-3"]);
+  });
+
+  it("quá hạn duyệt ⇒ đọc cảnh báo faq_over_sla, chỉ giữ FAQ trong đó", async () => {
+    vi.mocked(kbLifecycleApi.listWarnings).mockResolvedValue({
+      day: "2026-10-28", counts: { faq_over_sla: 1 },
+      items: [{ kind: "faq_over_sla", document_id: 7, display_code: "VB-2026-00012", title: "x",
+        uploader_username: null, category_id: 1, department_slug: "hr", since: null, sla: 2, count: 1,
+        faq: [{ faq_id: 2, display_seq: 2, question: "q" }] }],
     });
+    renderTab(rows);
+    await table();
+    fireEvent.click(screen.getByLabelText("Quá hạn duyệt (SLA)"));
+    await waitFor(() => expect(visible()).toEqual(["faq-row-2"]));
+    expect(kbLifecycleApi.listWarnings).toHaveBeenCalledWith({ kind: ["faq_over_sla"] });
   });
 
-  it("Mở / Chờ duyệt do SERVER tính (review_state); null ⇒ nhãn thô, không đoán", async () => {
-    vi.mocked(kbFaqApi.approvalQueue).mockResolvedValue({ stage: undefined as never, faq: [], total: 0 });
-    renderTab([
-      faq({ id: 1, status: "candidate", approval_stage_id: 1, review_state: "open" }),
-      faq({ id: 2, status: "candidate", approval_stage_id: 2, review_state: "pending" }),
-      // Chuỗi mơ hồ ⇒ server trả null ⇒ nhãn thô của status, không đoán.
-      faq({ id: 3, status: "candidate", approval_stage_id: 9, review_state: null }),
-    ]);
-    expect(within(await screen.findByTestId("faq-status-1")).getByText("Mở")).toBeTruthy();
-    expect(within(screen.getByTestId("faq-status-2")).getByText("Chờ duyệt")).toBeTruthy();
-    expect(within(screen.getByTestId("faq-status-3")).queryByText("Mở")).toBeNull();
+  it("mã VB-… lọc trên mã hiển thị (không gửi q); từ khoá gửi q cho server", async () => {
+    renderTab(rows);
+    await table();
+    fireEvent.change(screen.getByTestId("faq-search"), { target: { value: "VB-2026-00012-F002" } });
+    await waitFor(() => expect(visible()).toEqual(["faq-row-2"]));
+    expect(vi.mocked(kbFaqApi.listFaq).mock.calls.every(([f]) => f?.q === undefined)).toBe(true);
+
+    fireEvent.change(screen.getByTestId("faq-search"), { target: { value: "nghỉ phép" } });
+    await waitFor(() => expect(kbFaqApi.listFaq).toHaveBeenCalledWith(
+      expect.objectContaining({ q: "nghỉ phép", limit: 500 })));
   });
 });
 
-/**
- * R-25 (wave-4) — các nút của một hàng đến TỪ `allowed_actions` của server. FE
- * render đúng tập đó và KHÔNG suy quyền từ `status`.
- */
-describe("R-25 — nút của hàng FAQ render từ allowed_actions của server", () => {
-  it("chỉ hiện đúng các nút server cho phép, không thêm nút theo status", async () => {
-    // Hàng `published` nhưng server CHỈ cho `edit` ⇒ không có "Gỡ" dù status=published.
-    renderTab([faq({ status: "published", allowed_actions: ["edit"] })]);
-    const table = await screen.findByRole("table", { name: /Danh sách FAQ/ });
-
-    expect(within(table).getByRole("button", { name: "Sửa FAQ #12" })).toBeTruthy();
-    expect(within(table).queryByRole("button", { name: "Gỡ FAQ #12" })).toBeNull();
-    expect(within(table).queryByRole("button", { name: "Yêu cầu chỉnh sửa FAQ #12" })).toBeNull();
+describe("R-34 / R-50 — duyệt nhanh trên danh sách, không còn nút cũ", () => {
+  it("không có Khôi phục / Thu hồi kiểu cũ / Xác nhận vẫn đúng / Xoá, kể cả khi server cũ gửi", async () => {
+    renderTab([faq({ allowed_actions: ["edit", "retract", "restore", "acknowledge", "delete", "request_changes"] })]);
+    const t = await table();
+    expect(within(t).getAllByTestId(/^faq-action-/).map((b) => b.getAttribute("data-testid")))
+      .toEqual(["faq-action-edit-12"]);
+    expect(screen.queryByText(/Khôi phục|Xác nhận vẫn đúng|Yêu cầu chỉnh sửa/)).toBeNull();
   });
 
-  it("tập rỗng (người chỉ-đọc / backend cũ không gửi khoá) ⇒ không nút nào", async () => {
-    renderTab([faq({ allowed_actions: [] }), faq({ id: 13, allowed_actions: undefined })]);
-    const table = await screen.findByRole("table", { name: /Danh sách FAQ/ });
-
-    expect(within(table).queryAllByTestId(/^faq-action-/)).toHaveLength(0);
-  });
-
-  it("“Gỡ” (không có chuỗi) gọi retract kèm `row_version` của hàng", async () => {
-    vi.mocked(kbFaqApi.retractFaq).mockResolvedValue(faq());
-    renderTab([faq({ status: "published", row_version: 4, allowed_actions: ["retract"] })]);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Gỡ FAQ #12" }));
-
-    await waitFor(() => expect(kbFaqApi.retractFaq).toHaveBeenCalledWith(12, "", 4));
-  });
-
-  it("“Duyệt” ngoài chuỗi ⇒ restore (chạy lại cổng); trong chuỗi ⇒ approve", async () => {
-    vi.mocked(kbFaqApi.restoreFaq).mockResolvedValue(faq({ status: "published" }));
-    // Ngoài chuỗi: approval_stage_id = null.
-    renderTab([faq({ id: 12, status: "candidate", approval_stage_id: null, row_version: 2,
-      allowed_actions: ["approve"] })]);
-    fireEvent.click(await screen.findByRole("button", { name: "Duyệt FAQ #12" }));
-    await waitFor(() => expect(kbFaqApi.restoreFaq).toHaveBeenCalledWith(12, 2));
-
+  it("Cấp 2 ở Mở ⇒ “Duyệt thẳng”, gửi row_version của hàng", async () => {
     vi.mocked(kbFaqApi.approveFaq).mockResolvedValue(faq({ status: "published" }));
-    renderTab([faq({ id: 20, status: "candidate", approval_stage_id: 3, row_version: 7,
-      allowed_actions: ["approve"] })]);
-    fireEvent.click(await screen.findByRole("button", { name: "Duyệt FAQ #20" }));
+    renderTab([faq({ id: 20, status: "candidate", review_state: "open", approval_stage_id: 3,
+      row_version: 7, allowed_actions: ["approve", "override_gate", "cancel"] })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Duyệt thẳng FAQ #20" }));
     await waitFor(() => expect(kbFaqApi.approveFaq).toHaveBeenCalledWith(20, "", 7, {}));
+    expect(screen.getByRole("button", { name: "Huỷ FAQ #20" })).toBeTruthy();
   });
-});
 
-/** R-2 — không còn đường "xoá" FAQ nào ở UI (D-13). */
-describe("R-2 — không còn nút xoá FAQ", () => {
-  it("kể cả khi backend cũ còn gửi `delete` ⇒ không có nút Xoá", async () => {
-    renderTab([faq({ status: "published", allowed_actions: ["edit", "delete"] })]);
-    const table = await screen.findByRole("table", { name: /Danh sách FAQ/ });
-
-    expect(within(table).queryByRole("button", { name: /Xoá/ })).toBeNull();
-  });
-});
-
-describe("#10 — báo lỗi lưu FAQ theo đúng nguyên nhân", () => {
-  it("thiếu quyền kb.faq.edit ⇒ nói “chưa có quyền”, không nói “dữ liệu lỗi”", async () => {
+  it("BR-19 — 409 STALE_VERSION ⇒ “Đã được X xử lý lúc …” và tải lại danh sách", async () => {
     const { ApiError } = await import("@/lib/http");
-    // Shape thật của 403 FORBIDDEN_FAQ_EDIT (_kb_faq_http.require_faq_edit).
-    vi.mocked(kbFaqApi.restoreFaq).mockRejectedValue(new ApiError(403, "Forbidden", JSON.stringify({
-      detail: {
-        error: "FORBIDDEN_FAQ_EDIT", required_permission: "kb.faq.edit",
-        message_vi: "Anh chị chưa có quyền sửa FAQ (kb.faq.edit) — liên hệ quản trị nền tảng để được cấp quyền.",
-      },
+    vi.mocked(kbFaqApi.approveFaq).mockRejectedValue(new ApiError(409, "Conflict", JSON.stringify({
+      detail: { error: "STALE_VERSION", edited_by: "hr.lead", updated_at: "2026-10-28T03:00:00Z" },
     })));
-    renderTab([faq({ status: "candidate", approval_stage_id: null, allowed_actions: ["approve"] })]);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Duyệt FAQ #12" }));
-
-    expect(await screen.findByText(/chưa có quyền sửa FAQ/)).toBeTruthy();
+    renderTab([faq({ id: 21, status: "candidate", review_state: "pending", approval_stage_id: 4,
+      allowed_actions: ["approve"] })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Duyệt FAQ #21" }));
+    expect(await screen.findByText(/Đã được hr\.lead xử lý/)).toBeTruthy();
+    await waitFor(() => expect(vi.mocked(kbFaqApi.listFaq).mock.calls.length).toBeGreaterThan(1));
   });
 
-  it("cổng từ chối khi duyệt (422) ⇒ hiện NGUYÊN VĂN lý do, không che", async () => {
+  it("cổng từ chối ⇒ hiện NGUYÊN VĂN lý do", async () => {
     const { ApiError } = await import("@/lib/http");
     vi.mocked(kbFaqApi.restoreFaq).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
-      detail: {
-        error: "VALIDATION_ERROR",
-        message_vi: "Số “12 ngày” không còn trong mục văn bản nguồn.",
-      },
+      detail: { error: "VALIDATION_ERROR", message_vi: "Số “12 ngày” không còn trong mục văn bản nguồn." },
     })));
-    renderTab([faq({ status: "candidate", approval_stage_id: null, allowed_actions: ["approve"] })]);
-
+    renderTab([faq({ status: "candidate", review_state: "open", approval_stage_id: null,
+      allowed_actions: ["approve"] })]);
     fireEvent.click(await screen.findByRole("button", { name: "Duyệt FAQ #12" }));
-
     expect(await screen.findByText("Số “12 ngày” không còn trong mục văn bản nguồn.")).toBeTruthy();
   });
-});
 
-describe("R-19 — hàng chờ phê duyệt nằm TRONG tab FAQ, dùng lại hộp thoại có sẵn", () => {
-  /** Một bước duyệt + một câu đang chờ ở bước đó. */
-  function withChain() {
-    vi.mocked(kbFaqApi.approvalChain).mockResolvedValue({
-      stages: [{
-        id: 1, stage_key: "hr_staff", label: "HR soạn", role: "hr.operator",
-        granularity: "per_question", ord: 1, can_edit: true, shared: true,
-        pending_total: 1, can_act: true, can_edit_here: true, is_final: false,
-      }],
-      final_stage_key: "hr_staff", granularities: ["per_question", "per_document"],
-    });
-    vi.mocked(kbFaqApi.approvalQueue).mockResolvedValue({
-      stage: {
-        id: 1, stage_key: "hr_staff", label: "HR soạn", role: "hr.operator",
-        granularity: "per_question", ord: 1, can_edit: true, shared: true,
-        pending_total: 1, can_act: true, can_edit_here: true, is_final: false,
-      },
-      faq: [faq({ id: 99, status: "candidate", allowed_actions: ["approve", "edit", "cancel"] })],
-      total: 1,
-    });
-  }
-
-  it("chưa cấu hình chuỗi ⇒ tab FAQ không có hàng chờ (màn cũ không đổi)", async () => {
-    renderTab([faq()]);
-
-    await screen.findByRole("table", { name: /Danh sách FAQ/ });
-    expect(screen.queryByText("Hàng chờ phê duyệt")).toBeNull();
-    expect(screen.queryByRole("tab")).toBeNull();
-  });
-
-  it("có chuỗi ⇒ hiện hàng chờ theo bước, lấy nhãn bước từ API", async () => {
-    withChain();
-    renderTab([]);
-
-    expect(await screen.findByText("Hàng chờ phê duyệt")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /HR soạn/ })).toBeTruthy();
-  });
-
-  it("“Sửa” ở hàng chờ mở ĐÚNG form sửa FAQ của tab này (không bề mặt thứ hai)", async () => {
-    withChain();
-    vi.mocked(kbFaqApi.getFaq).mockResolvedValue({
-      ...faq({ id: 99 }), revisions: [], source_section_path: "Điều 5",
-      source_section_text: "12 ngày mỗi năm.", unhelpful_in_window: 0,
-      retract_threshold: 3, retract_window_days: 30,
-    });
-    renderTab([]);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Sửa FAQ #99" }));
-
-    await waitFor(() => expect(kbFaqApi.getFaq).toHaveBeenCalledWith(99));
-    // CI 19/10: form sửa là Card nằm dưới hàng chờ dài ⇒ bấm "Sửa" không thấy gì.
-    // Phải là hộp thoại phủ (aria-modal), không phụ thuộc chỗ nó được gắn vào trang.
-    const dialog = await screen.findByRole("dialog", { name: "Sửa FAQ #99" });
-    expect(dialog.getAttribute("aria-modal")).toBe("true");
-  });
-
-  it("hàng chờ không còn “Yêu cầu chỉnh sửa” (chuỗi 2 cấp không trả về Cấp 1)", async () => {
-    withChain();
-    renderTab([]);
-
-    await screen.findByRole("button", { name: "Sửa FAQ #99" });
-    expect(screen.queryByRole("button", { name: /Yêu cầu chỉnh sửa/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Huỷ FAQ #99" })).toBeTruthy();
+  it("không còn dải “FAQ sửa tay chờ xem lại” (R-34)", async () => {
+    renderTab([faq({ needs_review: true })]);
+    await table();
+    expect(screen.queryByText(/chờ xem lại/)).toBeNull();
   });
 });
 
-/**
- * R-5 — cột "Nguồn" hiện NHÃN MỤC của backend, không phải thang mục thô.
- *
- * `section_label` do `kb_citation_compact.section_label` dựng (qua
- * `faq_store.with_section_label`), tức ĐÚNG luật mà chip trích dẫn trong chat
- * dùng. Gỡ `faqSectionLabel` khỏi cột này ⇒ "· dòng 154" hiện lại ở màn quản trị
- * và một mục bị gọi bằng hai tên ở hai màn. FE **không** tự cắt chuỗi (§13.1).
- */
-describe("R-5 — cột Nguồn của tab FAQ đọc nhãn mục từ API", () => {
-  const table = () => screen.findByRole("table", { name: /Danh sách FAQ/ });
-
-  it("hiện `section_label`, KHÔNG hiện toạ độ ô của thang mục thô", async () => {
-    renderTab([faq({
-      section_path: "Bảng phụ cấp › Bảng phụ cấp · dòng 154",
-      section_label: "Bảng phụ cấp",
-    })]);
-
+describe("R-5 — nhãn mục nguồn đọc từ API", () => {
+  it("hiện `section_label`, không hiện toạ độ ô", async () => {
+    renderTab([faq({ section_path: "Bảng phụ cấp › Bảng phụ cấp · dòng 154", section_label: "Bảng phụ cấp" })]);
     expect(within(await table()).getByText("Bảng phụ cấp")).toBeTruthy();
     expect(within(await table()).queryByText(/dòng 154/)).toBeNull();
   });
+});
 
-  it("nhãn RỖNG (cả thang mục chỉ là địa chỉ ô) ⇒ “—”, KHÔNG rơi về thang mục thô", async () => {
-    renderTab([faq({ section_path: "dòng 154", section_label: "" })]);
-
-    expect(within(await table()).queryByText(/dòng 154/)).toBeNull();
-    expect(within(await table()).getByText("—")).toBeTruthy();
+describe("Trần 500 dòng của danh sách FAQ (review S12)", () => {
+  it("đủ trần ⇒ nói rõ số đếm chỉ tính trên trang đã tải; dưới trần ⇒ không", async () => {
+    renderTab(Array.from({ length: 500 }, (_, i) => faq({ id: i + 1 })));
+    expect(await screen.findByTestId("faq-list-capped")).toBeTruthy();
   });
 
-  it("THIẾU khoá (backend trước đợt này) ⇒ rơi về `section_path` nhưng vẫn sạch toạ độ", async () => {
-    renderTab([faq({ section_path: "Bảng phụ cấp · dòng 154", section_label: undefined })]);
-
-    expect(within(await table()).getByText("Bảng phụ cấp")).toBeTruthy();
-    expect(within(await table()).queryByText(/dòng 154/)).toBeNull();
+  it("dưới trần ⇒ không có ghi chú", async () => {
+    renderTab([faq({ id: 1 })]);
+    await table();
+    expect(screen.queryByTestId("faq-list-capped")).toBeNull();
   });
 });
