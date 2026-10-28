@@ -87,22 +87,22 @@
   "WF-W1-03#1": {
    "skill": "Quét ticket sắp/quá Due date",
    "tools": {
-    "jira-confluence": [
+    "jira": [
      "jira_search"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "jira_search đã trả duedate/assignee; get_issue từng ticket thừa"
+   "note": "jira_search đã trả duedate/assignee; get_issue từng ticket thừa · aegis (spec ams-w1-03-sla-remind R-1): jira.jira_search, trả thêm assignee_name/assignee_email."
   },
   "WF-W1-03#2": {
    "skill": "Nhắc assignee (comment + FPTChat)",
    "tools": {
-    "jira-confluence": [
+    "jira-write": [
      "jira_add_comment"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Jira đúng; nhánh FPTChat đi kênh notify nền tảng (ngoài catalog MCP)"
+   "note": "Jira đúng; nhánh FPTChat đi kênh notify nền tảng (ngoài catalog MCP) · aegis (spec ams-w1-03-sla-remind R-1): jira-write.jira_add_comment sau 1 lần duyệt; notify_send chế độ digest gửi theo assignee_email."
   },
   "WF-W1-04#1": {
    "skill": "Đọc kết quả xử lý của team dự án",

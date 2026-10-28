@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WF-W1-03 nhắc SLA qua aegis + FPTChat cho assignee — spec ams-w1-03-sla-remind</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 11.5px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 7px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WF-W1-03 nhắc SLA: aegis Jira, @mention và FPTChat cho assignee</h1>
+  <div class="sub">Spec slug <code>ams-w1-03-sla-remind</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-10-27 · Nhánh <code>feat/dieppnn/ams-w1-03-sla-remind</code> (tách từ <code>ci</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-27</td><td>Bản nháp đầu. <span class="gate">Chờ <code>approve spec ams-w1-03-sla-remind</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Việc của W1-03 (bước 7 quy trình AMS):</b> trong giờ làm việc, quét ticket AMS chưa xong đã/sắp quá hạn, nhắc đúng người xử lý trên Jira và qua FPTChat. Theo plan onboarding (<code>docs/project/factory-onboarding-plan.html</code>) W1-03 chạy ngày 2026-10-29, chỉ cần Jira.</p>
+    <p><b>Hiện trạng (đã kiểm 2026-10-27):</b></p>
+    <ul>
+      <li>W1-03 vẫn bản <code>1.0.0</code>, gọi server cũ <code>jira-confluence</code> (CI đang mock); W1-01/02 đã lên aegis (<code>jira</code> đọc L0, <code>jira-write</code> ghi L3, PAT chủ worker — AD-W2-10).</li>
+      <li>JQL <code>duedate &lt;= "4h"</code>: Jira <code>duedate</code> chỉ có ngày. Quét thật trên <code>reqs.frt.vn</code> ra <b>612 ticket mở đã quá hạn</b> (có từ 2022) ⇒ chạy nguyên trạng là spam.</li>
+      <li>Bước <code>notify_send</code> bỏ qua mọi input, chỉ gửi <b>tóm tắt lượt chạy cho owner</b> (<code>activities/notify_send.py::_prepare</code>) — không tới assignee.</li>
+      <li>Comment không @mention. aegis <code>jira_search</code> ban đầu chỉ trả <code>assignee</code> = tên hiển thị; đã thêm <code>assignee_name</code> + <code>assignee_email</code> (MR aegis <code>kong-routes</code>, deliver CI 2026-10-27, đã đọc lại Nacos: có cả 2 trường).</li>
+      <li>Ghi qua <code>jira-write</code> là L3 ⇒ gate bắt buộc có bước duyệt có guard phía trước (<code>mcp_policy.requires_approval</code>, <code>mcp_gate</code>), kiểm lúc seed/kích hoạt.</li>
+    </ul>
+    <p><b>Thành phần harness:</b> Tool (aegis skill), Governance (duyệt L3, policy người nhận), Orchestration (for_each). Thay đổi engine duy nhất: <code>notify_send</code> thêm chế độ gửi gộp theo người nhận — generic, không riêng AMS.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>W1-03 gọi Jira qua aegis: đọc <code>mcp_jira_jira_search</code>, ghi <code>mcp_jira_write_jira_add_comment</code>; PAT chủ worker như W1-01/02.</td><td>Pack W1-03 <code>1.1.0</code> không còn tham chiếu <code>jira-confluence</code>; seed về <code>tested</code> tới khi chủ gắn PAT cho <code>jira</code> + <code>jira-write</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Phạm vi quét (B 2026-10-27): project của tenant, chưa Done, có assignee, hạn trong khoảng <b>30 ngày trước → hết hôm nay</b>.</td><td>JQL <code>project in (${tenant.ams_projects}) AND statusCategory != Done AND assignee is not EMPTY AND duedate &gt;= -30d AND duedate &lt;= endOfDay() ORDER BY duedate ASC</code>, <code>max_results</code> 50; Jira thật nhận JQL (đã thử phần <code>endOfDay()</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Mỗi lượt có ticket phải qua <b>1 bước duyệt</b> (B 2026-10-27, phương án A) trước mọi ghi Jira và FPTChat.</td><td>1 approval/lượt cho cả for_each; 0 ticket ⇒ không đòi duyệt, không ghi; golden <code>writes_before_approval = 0</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Comment nhắc @mention đúng assignee.</td><td>Body bắt đầu <code>[~${item.assignee_name}]</code>; ticket không có assignee bị loại ngay ở JQL (<code>assignee is not EMPTY</code>) — Jira Server luôn có username khi có assignee (Autonomous Decision, Review Pass 1).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>FPTChat tới <b>từng assignee</b>, <b>gộp</b> 1 tin/người liệt kê ticket của họ (B 2026-10-27).</td><td>N assignee ⇒ N tin, mỗi tin chỉ chứa ticket của người đó; email ngoài domain cho phép bị từ chối + audit; không gửi lại khi Temporal retry.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Gửi theo dữ liệu là năng lực <b>generic</b> của <code>notify_send</code>, chế độ cũ (tóm tắt cho owner) không đổi.</td><td>Test cũ <code>test_teach_rec_notify*.py</code> xanh nguyên trạng; chế độ mới có test riêng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Golden W1-03 phủ: có ticket / 0 ticket / 2 assignee / thiếu username / chưa duyệt.</td><td><code>test_s1_w1_pack.py::test_golden_passes_offline[wf_ams_w1_03]</code> strict 1.0; <code>_broken</code> exit ≠ 0.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng W1-03 1.1.0</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">s01 jira_search</span><span class="d">aegis <code>jira</code> L0 · JQL R-2</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">s02 approval</span><span class="d">guard <code>total &gt; 0</code> · 1 lần/lượt</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s03 add_comment</span><span class="d"><code>jira-write</code> L3 · for_each · <code>[~assignee_name]</code></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s04 notify_send</span><span class="d">chế độ <code>digest</code>: 1 tin/assignee_email</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
+
+    <h3>Pack (generator, không sửa tay bản finished)</h3>
+    <ul>
+      <li>Nguồn sửa: <code>packs/drafts/</code> + <code>packs/authoring/ams-w1-ticket-coordination.json</code>, rồi <code>scripts/pack_from_template.py --finish</code>; binding <code>docs/specs/_tools/dwf-tool-bindings.json</code> <code>WF-W1-03#1</code> → <code>jira:[jira_search]</code>, <code>#2</code> → <code>jira-write:[jira_add_comment]</code>. Khuôn: commit W1-02 1.1.0 (<code>cdcdd910</code>).</li>
+      <li>Bỏ <code>allow_tools</code> của <code>jira-confluence</code> mà chỉ W1-03 dùng; W1-04 vẫn dùng <code>jira-confluence</code> (ngoài scope) nên server giữ nguyên.</li>
+      <li>Approval <code>approver_role</code> giữ như W1-04 (<code>platform.admin</code>, tạm tới AM-01). Ghi Jira và notify cùng điều kiện <code>s01_jira_search.total &gt; 0</code>.</li>
+      <li>Comment: <code>[~${item.assignee_name}] Nhắc hạn xử lý: ticket ${item.key} đến hạn ${item.duedate}. Nhờ anh/chị cập nhật tiến độ trên ticket.</code></li>
+    </ul>
+
+    <h3><code>notify_send</code> chế độ digest (generic)</h3>
+    <pre>{"type": "activity", "activity": "notify_send",
+ "inputs": {"items": "${s01_jira_search.issues}"},          // đã resolve bởi engine
+ "config": {"channel": "fptchat",
+            "digest": {"recipient_field": "assignee_email",
+                       "title": "Nhắc hạn xử lý ticket AMS ({count} ticket)",
+                       "line":  "• {key} — {summary} (hạn {duedate})",
+                       "max_recipients": 50}}}</pre>
+    <ul>
+      <li>Không có <code>config.digest</code> ⇒ đường cũ y nguyên (R-6).</li>
+      <li>Gom <code>items</code> theo <code>recipient_field</code> (lower-case, bỏ rỗng); mỗi nhóm 1 tin = <code>title</code> + các <code>line</code> (format chỉ bằng khoá của item, khoá thiếu ⇒ <code>—</code>, không eval) + link lượt chạy.</li>
+      <li>Người nhận từ dữ liệu = "extra": qua <code>notify_recipient_policy</code> (domain) và <code>extras_approved</code> (approval có guard phía trên) — đúng luật hiện có, không nới.</li>
+      <li>Chống gửi trùng theo người: khoá ledger <code>notify_sends(run_id, step_id)</code> với <code>step_id = &lt;step&gt;#&lt;sha256(email)[:12]&gt;</code> — không lưu email thô.</li>
+      <li>Fail-loud: <code>items</code> không phải list, quá <code>max_recipients</code>, <code>recipient_field</code> thiếu ⇒ lỗi rõ; 0 nhóm ⇒ <code>skipped</code> (không phải lỗi). Một người bị policy từ chối ⇒ audit, các người khác vẫn gửi.</li>
+      <li>Kiểm ở lint/install: <code>config.digest</code> sai shape ⇒ finding (cùng chỗ kiểm <code>for_each</code>).</li>
+    </ul>
+
+    <h3>Mock + thư viện</h3>
+    <ul>
+      <li><code>tools/mcp_mock/fixtures/jira.json</code> <code>jira_search</code>: khai <code>assignee_name</code>, <code>assignee_email</code>; fixture có 2 assignee giả (<code>@example.com</code> được policy CI cho phép trong test).</li>
+      <li><code>library-atlassian-aegis.json</code> mission/description <code>mcp_jira_jira_search</code> nêu 2 trường mới; không đổi version skill (thêm trường, không phá).</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Gom nhóm nằm trong <code>notify_send</code> (digest) thay vì thêm hàm <code>list</code> cho <code>aggregate</code>: một chỗ thay đổi, không thêm skill thư viện mới.</li>
+      <li>Approval guard <code>total &gt; 0</code> (không phải <code>True</code>) để giờ không có ticket thì không bắt AMS duyệt rỗng.</li>
+      <li>R-4/R-7 "thiếu username": dựa vào JQL <code>assignee is not EMPTY</code> (mock không chạy JQL nên golden không có ca riêng); không thêm lọc item vào <code>for_each</code> (feature engine ngoài scope). Kiểm thật ở T-7.</li>
+      <li>Digest khi không có danh sách domain của tenant: policy lấy domain của owner lượt chạy (giống đường tóm tắt). Trên CI owner là <code>factory.admin@test.agentos.local</code> ⇒ phải đặt <code>notify.recipient_domains = ["fpt.com"]</code> cho tenant qua <code>PUT /admin/notify-recipient-domains</code> trước T-7 (dữ liệu quản trị, không đổi code).</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p class="muted">Không thêm thư viện. Jira Server 10.3.5 (<code>reqs.frt.vn</code>, theo ADR-013 aegis): cú pháp mention <code>[~username]</code>, JQL <code>endOfDay()</code>, ngày tương đối <code>-30d</code> — <code>endOfDay()</code> đã thử thật, <code>-30d</code> và mention sẽ kiểm ở T-7.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><code>notify_send</code> chế độ digest + lint shape + test (đơn vị, PG)</td><td>M</td><td>—</td><td>✅ <code>test_notify_send_digest.py</code> 12 test xanh (gồm test fallback owner, Pass 1)</td></tr>
+      <tr><td>T-2</td><td>Mock <code>jira.json</code> + mô tả thư viện aegis; test mock/catalog xanh</td><td>M</td><td>—</td><td>✅ <code>test_mcp_mock_contract/catalog</code> xanh</td></tr>
+      <tr><td>T-3</td><td>Pack W1-03 1.1.0 (drafts/authoring/bindings → <code>--finish</code>); lint 0 finding</td><td>M</td><td>T-1, T-2</td><td>✅ pack 1.1.0; <code>assert_mcp_gate</code> OK; lint digest 0 finding trên 8 workflow có notify_send</td></tr>
+      <tr><td>T-4</td><td>Golden <code>wf_ams_w1_03</code> + <code>_broken</code> (R-7); <code>test_s1_w1_pack</code>, <code>test_s1_w1_seed</code> xanh</td><td>M</td><td>T-3</td><td>✅ <code>test_s1_w1_pack</code> xanh (466 passed cả bộ); <code>test_s1_w1_seed</code> đỏ sẵn TD-2193; thiếu ca "thiếu username" (OQ Pass 1)</td></tr>
+      <tr><td>T-5</td><td>Tracker + TECHDEBT (TD-2190…2197, DiepPNN tự commit TECHDEBT)</td><td>M</td><td>T-3</td><td>✅ <code>tracker.md</code> + <code>tracker.html</code> 1 dòng; ledger ghi, chưa commit</td></tr>
+      <tr><td>T-6</td><td>Senior review + scan secret; commit từng phần (không push)</td><td>M</td><td>T-1…T-5</td><td>✅ Review Pass 1 (P1 policy domain đã vá + test); scan sạch; 3 commit</td></tr>
+      <tr><td>T-7</td><td>E2E CI sau khi DiepPNN push/merge: gắn PAT thật, chạy 1 lượt trên ticket test, kiểm mention + FPTChat</td><td>DiepPNN + M</td><td>T-6</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1/R-3/R-4: <code>pytest services/tests/test_s1_w1_pack.py services/tests/test_s1_w1_seed.py</code> (PG); gate L3 không báo <code>ERR_MCP_APPROVAL_REQUIRED</code>.</li>
+      <li>R-5/R-6: test mới cho digest (2 người ⇒ 2 lần <code>send_text</code>, retry không gửi lại, domain lạ bị từ chối) + <code>test_teach_rec_notify*.py</code> nguyên trạng.</li>
+      <li>R-7: golden offline strict 1.0; <code>_broken</code> exit 1.</li>
+      <li>E2E (T-7): CI <code>ci-agentos.frt.vn</code>, 1 lượt chạy tay → duyệt → kiểm comment có mention trên ticket test và tin FPTChat tới assignee.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Phạm vi quét</td><td>Quá hạn ≤ 30 ngày, tới hết hôm nay</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-2</td><td>Duyệt L3</td><td>Phương án A (1 duyệt/lượt). Duyệt tự động cho các lượt sau ⇒ TD-2190</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-3</td><td>FPTChat</td><td>Gộp 1 tin/assignee</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-4</td><td>PAT trên CI</td><td>PAT của DiepPNN lúc chạy song song, sau xoay sang PAT bot (vận hành, không đổi code)</td><td>2026-10-27</td></tr>
+      <tr><td>OQ-5</td><td>Ticket ngoài phạm vi (&gt; 30 ngày, không assignee) có cần báo lead không?</td><td>— (ngoài scope, hỏi AMS)</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-w1-02-aegis.html</code> (AD-W2-10 PAT chủ worker)</li>
+      <li><code>docs/project/factory-onboarding-plan.html</code>; ADR-0095 (hệ thống nội bộ qua aegis); ADR-0053 (L3 cần duyệt)</li>
+      <li><code>services/runtime/activities/notify_send.py</code>, <code>notify_recipient_policy.py</code>, <code>step_for_each.py</code>, <code>tools/mcp_gate.py</code></li>
+      <li>aegis <code>kong-routes/apis/jira/tools.yaml</code> (jira_search thêm assignee_name/assignee_email)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa chạy</h3>
+    <p class="muted">Chạy sau implement (T-6).</p>
+  </section>
+</div>
+</body>
+</html>

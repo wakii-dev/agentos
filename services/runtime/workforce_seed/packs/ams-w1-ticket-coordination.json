@@ -48,8 +48,7 @@
     {
       "allow_tools": [
         "jira_add_comment",
-        "jira_get_issue",
-        "jira_search"
+        "jira_get_issue"
       ],
       "delegation_level": "L2",
       "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
@@ -2263,7 +2262,7 @@
       "data_classes": [
         "ticket_metadata"
       ],
-      "data_purpose": "Theo dõi hạn xử lý ticket AMS và nhắc người được giao.",
+      "data_purpose": "Theo dõi hạn xử lý ticket AMS (mã, tóm tắt, hạn, người được giao) và nhắc người được giao qua comment Jira và tin nhắn FPTChat.",
       "definition": {
         "domain": "ams",
         "name": "Theo dõi SLA & nhắc assignee (bước 7)",
@@ -2272,10 +2271,11 @@
             "depends_on": [],
             "id": "s01_jira_search",
             "params": {
-              "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND duedate <= \"4h\" ORDER BY duedate ASC"
+              "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND assignee is not EMPTY AND duedate >= -30d AND duedate <= endOfDay() ORDER BY duedate ASC",
+              "max_results": 50
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_search",
+              "skill_id": "mcp_jira_jira_search",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1",
@@ -2283,21 +2283,37 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "platform.admin",
             "depends_on": [
               "s01_jira_search"
+            ],
+            "guard": "s01_jira_search.total > 0",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "AMS xác nhận nhắc hạn các ticket trước khi comment + nhắn FPTChat"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
+            "title": "AMS xác nhận nhắc hạn",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
             ],
             "for_each": {
               "max_items": 50,
               "on_item_error": "continue",
               "over": "${s01_jira_search.issues}"
             },
-            "id": "s02a_jira_add_comment",
+            "guard": "s01_jira_search.total > 0",
+            "id": "s03_jira_add_comment",
             "params": {
-              "comment_body": "Nhắc hạn xử lý: ticket ${item.key} sắp/quá Due date (${item.duedate}). Nhờ anh/chị cập nhật tiến độ trên ticket.",
+              "comment_body": "[~${item.assignee_name}] Nhắc hạn xử lý: ticket ${item.key} đến hạn ${item.duedate}. Nhờ anh/chị cập nhật tiến độ trên ticket.",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.1",
@@ -2308,16 +2324,21 @@
             "activity": "notify_send",
             "config": {
               "channel": "fptchat",
-              "recipients": [
-                "owner"
-              ]
+              "digest": {
+                "line": "• {key} — {summary} (hạn {duedate})",
+                "max_recipients": 50,
+                "recipient_field": "assignee_email",
+                "title": "Nhắc hạn xử lý: anh/chị có {count} ticket AMS đến hạn hoặc quá hạn"
+              }
             },
             "depends_on": [
-              "s02a_jira_add_comment"
+              "s03_jira_add_comment"
             ],
             "guard": "s01_jira_search.total > 0",
-            "id": "s02b_notify",
-            "inputs": {},
+            "id": "s04_notify",
+            "inputs": {
+              "items": "${s01_jira_search.issues}"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.2",
             "title": "Nhắc assignee (comment + FPTChat) (2.2)",
             "type": "activity"
@@ -2361,7 +2382,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "data_classes": [
