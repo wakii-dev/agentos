@@ -368,7 +368,7 @@
         ],
         "credential_system": "jira",
         "display_name": "Jira",
-        "token_strategy": "runner_pat",
+        "token_strategy": "skill_owner_secret",
         "transport": "aegis"
       },
       "jira-write": {
@@ -377,7 +377,7 @@
           "X-Jira-Token"
         ],
         "credential_system": "jira",
-        "token_strategy": "runner_pat",
+        "token_strategy": "skill_owner_secret",
         "transport": "aegis"
       }
     },
@@ -905,14 +905,216 @@
           }
         },
         "s07a_project_key": {
-          "guard": "s03_evaluator.verdict.blocked == 0"
+          "guard": "s03_evaluator.verdict.blocked == 0",
+          "inputs": {
+            "rows": [
+              {
+                "key": "${ticket.key}",
+                "use_case_code": "${s02_detect.extraction.data.use_case || ''}",
+                "text": "${s01a_jira_get_issue.summary} ${s01a_jira_get_issue.description}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "project_key",
+                "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
+              },
+              {
+                "as": "kw_0",
+                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)thanh\\\\ toán\\\\ online', '(?i)chuyển\\\\ khoản', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)ghi\\\\ nhận\\\\ tiền', '(?i)isPayment'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_1",
+                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)chuyển\\\\ khoản\\\\ \\\\+\\\\ voucher', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)voucher\\\\ used/unused'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_2",
+                "expr": "sum([1 for k in ['(?i)Đơn\\\\ hàng\\\\ của\\\\ bạn\\\\ có\\\\ đính\\\\ kèm\\\\ danh\\\\ sách\\\\ voucher', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_3",
+                "expr": "sum([1 for k in ['(?i)đã\\\\ được\\\\ ghi\\\\ nhận\\\\ thanh\\\\ toán\\\\ bằng\\\\ Phương\\\\ thức\\\\ đã\\\\ chọn', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)isPayment'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_4",
+                "expr": "sum([1 for k in ['(?i)voucher\\\\ ORCA', '(?i)không\\\\ nhận\\\\ voucher', '(?i)đủ\\\\ điều\\\\ kiện', '(?i)PTT', '(?i)tin\\\\ nhắn'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_5",
+                "expr": "sum([1 for k in ['(?i)Pay_Core\\\\.0090x', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)isPayment'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_6",
+                "expr": "sum([1 for k in ['(?i)Thanh\\\\ toán\\\\ không\\\\ thành\\\\ công!\\\\ Vui\\\\ lòng\\\\ thử\\\\ lại', '(?i)hoàn\\\\ tất\\\\ đơn'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_7",
+                "expr": "sum([1 for k in ['(?i)Fsell', '(?i)hoàn\\\\ điểm', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm', '(?i)Outbound'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_8",
+                "expr": "sum([1 for k in ['(?i)Fsell', '(?i)điểm\\\\ bị\\\\ book', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_9",
+                "expr": "sum([1 for k in ['(?i)không\\\\ map\\\\ tiền', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)RSA\\\\ Ecom'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_10",
+                "expr": "sum([1 for k in ['(?i)kiểm\\\\ tra\\\\ đơn\\\\ hàng', '(?i)log\\\\ thao\\\\ tác', '(?i)thời\\\\ gian\\\\ tạo/hoàn\\\\ tất', '(?i)khuyến\\\\ mãi', '(?i)hoá\\\\ đơn\\\\ điện\\\\ tử'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_11",
+                "expr": "sum([1 for k in ['(?i)INC', '(?i)điểm\\\\ thưởng', '(?i)incentive\\\\ nhân\\\\ viên'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_12",
+                "expr": "sum([1 for k in ['(?i)SMS', '(?i)ZNS', '(?i)OTP', '(?i)không\\\\ nhận\\\\ tin\\\\ nhắn'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_13",
+                "expr": "sum([1 for k in ['(?i)thiếu\\\\ phiếu\\\\ thu', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ', '(?i)COD', '(?i)chuyển\\\\ khoản', '(?i)thẻ', '(?i)ví\\\\ điện\\\\ tử', '(?i)voucher'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_14",
+                "expr": "sum([1 for k in ['(?i)phiếu\\\\ thu', '(?i)phiếu\\\\ chi', '(?i)Bravo', '(?i)không\\\\ đẩy', '(?i)báo\\\\ cáo\\\\ quỹ', '(?i)Vaccine'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_15",
+                "expr": "sum([1 for k in ['(?i)thu\\\\ hộ', '(?i)thẻ\\\\ nạp', '(?i)topup', '(?i)nộp\\\\ tiền\\\\ ngân\\\\ hàng', '(?i)Đang\\\\ xử\\\\ lý', '(?i)SIM/eSIM\\\\ du\\\\ lịch', '(?i)chưa\\\\ trả\\\\ kết\\\\ quả'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_16",
+                "expr": "sum([1 for k in ['(?i)double\\\\ phiếu\\\\ thu', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_17",
+                "expr": "sum([1 for k in ['(?i)double\\\\ phiếu\\\\ chi', '(?i)trả\\\\ hàng', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_18",
+                "expr": "sum([1 for k in ['(?i)huỷ\\\\ cọc', '(?i)không\\\\ chi\\\\ tiền', '(?i)AR'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_19",
+                "expr": "sum([1 for k in ['(?i)boltech', '(?i)bảo\\\\ hành', '(?i)trả\\\\ hàng', '(?i)Hủy\\\\ hợp\\\\ đồng\\\\ boltech\\\\ thất\\\\ bại'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_20",
+                "expr": "sum([1 for k in ['(?i)lệch\\\\ trạng\\\\ thái\\\\ đơn', '(?i)RSA', '(?i)POS'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_21",
+                "expr": "sum([1 for k in ['(?i)mã\\\\ TCQG', '(?i)tiêm\\\\ chủng\\\\ quốc\\\\ gia', '(?i)cập\\\\ nhật\\\\ profile', '(?i)gỡ\\\\ mã'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_22",
+                "expr": "sum([1 for k in ['(?i)inactive\\\\ khách\\\\ hàng', '(?i)gộp\\\\ mã\\\\ KH'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_23",
+                "expr": "sum([1 for k in ['(?i)ẩn\\\\ lịch\\\\ sử\\\\ mua\\\\ hàng', '(?i)xoá\\\\ lịch\\\\ sử', '(?i)khiếu\\\\ nại', '(?i)SĐT'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_24",
+                "expr": "sum([1 for k in ['(?i)xoá\\\\ tài\\\\ khoản\\\\ gia\\\\ đình', '(?i)family', '(?i)huỷ\\\\ tài\\\\ khoản'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_25",
+                "expr": "sum([1 for k in ['(?i)Lỗi\\\\ đẩy\\\\ tiêm\\\\ TCQG', '(?i)đẩy\\\\ mũi\\\\ tiêm', '(?i)cổng\\\\ TCQG'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_26",
+                "expr": "sum([1 for k in ['(?i)kiểm\\\\ tra\\\\ thông\\\\ tin\\\\ KH', '(?i)mã\\\\ LCV', '(?i)lịch\\\\ sử\\\\ tiêm', '(?i)lịch\\\\ hẹn\\\\ tiêm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_27",
+                "expr": "sum([1 for k in ['(?i)lịch\\\\ nhắc\\\\ hẹn', '(?i)ZNS', '(?i)SMS', '(?i)cuộc\\\\ gọi'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_28",
+                "expr": "sum([1 for k in ['(?i)account\\\\ tiêm\\\\ chủng\\\\ quốc\\\\ gia', '(?i)account\\\\ shop', '(?i)TCQG'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_29",
+                "expr": "sum([1 for k in ['(?i)cập\\\\ nhật\\\\ mũi\\\\ tiêm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_30",
+                "expr": "sum([1 for k in ['(?i)xoá\\\\ lịch\\\\ sử\\\\ mũi\\\\ tiêm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_31",
+                "expr": "sum([1 for k in ['(?i)Yêu\\\\ cầu\\\\ không\\\\ hợp\\\\ lệ', '(?i)đồng\\\\ bộ\\\\ mũi\\\\ tiêm', '(?i)cổng\\\\ TCQG'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_32",
+                "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ Manager\\\\ phê\\\\ duyệt', '(?i)phân\\\\ quyền', '(?i)FIM'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_33",
+                "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ đơn\\\\ vị\\\\ phê\\\\ duyệt', '(?i)group\\\\ mail\\\\ FLC@'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_34",
+                "expr": "sum([1 for k in ['(?i)tạo\\\\ shop', '(?i)tạo\\\\ kho', '(?i)DSMS', '(?i)mã\\\\ shop', '(?i)KSNH'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_35",
+                "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ IAM', '(?i)role', '(?i)permission'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_36",
+                "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ Confluence', '(?i)Jira', '(?i)tailieu', '(?i)space', '(?i)project'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_37",
+                "expr": "sum([1 for k in ['(?i)NCC', '(?i)PO', '(?i)phân\\\\ quyền\\\\ nhãn', '(?i)Outside', '(?i)MRP'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_38",
+                "expr": "sum([1 for k in ['(?i)thay\\\\ đổi\\\\ khu\\\\ vực', '(?i)tỉnh\\\\ thành', '(?i)shop', '(?i)DSMS'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_39",
+                "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ ICT', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_40",
+                "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ Vaccine', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_41",
+                "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ Nhà\\\\ thuốc', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_scores",
+                "expr": "[['INC-03.1', col['kw_0']], ['INC-03.2', col['kw_1']], ['INC-07.1', col['kw_2']], ['INC-08.1', col['kw_3']], ['INC-10.1', col['kw_4']], ['INC-11.1', col['kw_5']], ['INC-14.1', col['kw_6']], ['INC-15.1', col['kw_7']], ['INC-15.2', col['kw_8']], ['INC-20.1', col['kw_9']], ['SR-02.1', col['kw_10']], ['SR-03.1', col['kw_11']], ['SR-13.1', col['kw_12']], ['INC-01.1', col['kw_13']], ['INC-05.1', col['kw_14']], ['INC-12.1', col['kw_15']], ['INC-16.1', col['kw_16']], ['INC-16.2', col['kw_17']], ['INC-19.1', col['kw_18']], ['INC-09.1', col['kw_19']], ['INC-18.1', col['kw_20']], ['SR-01.1', col['kw_21']], ['SR-01.2', col['kw_22']], ['SR-04.1', col['kw_23']], ['SR-04.2', col['kw_24']], ['SR-11.1', col['kw_25']], ['SR-14.1', col['kw_26']], ['SR-15.1', col['kw_27']], ['SR-16.1', col['kw_28']], ['SR-18.1', col['kw_29']], ['SR-18.2', col['kw_30']], ['SR-19.1', col['kw_31']], ['INC-17.1', col['kw_32']], ['INC-17.2', col['kw_33']], ['SR-05.1', col['kw_34']], ['SR-09.1', col['kw_35']], ['SR-10.1', col['kw_36']], ['SR-12.1', col['kw_37']], ['SR-17.1', col['kw_38']], ['SR-06.1', col['kw_39']], ['SR-07.1', col['kw_40']], ['SR-08.1', col['kw_41']]]"
+              },
+              {
+                "as": "kw_top",
+                "expr": "max([p[1] for p in col['kw_scores']])"
+              },
+              {
+                "as": "kw_hits",
+                "expr": "[p[0] for p in col['kw_scores'] if p[1] == col['kw_top']]"
+              },
+              {
+                "as": "use_case",
+                "expr": "col['use_case_code'] or (col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else '')"
+              }
+            ]
+          }
         },
         "s07b_route": {
           "guard": "s03_evaluator.verdict.blocked == 0",
           "inputs": {
             "rows": [
               {
-                "use_case": "${s02_detect.extraction.data.use_case || ''}"
+                "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}"
               }
             ]
           }
@@ -927,7 +1129,7 @@
               },
               {
                 "when": "not s07b_route.rows_mapped.0.workflow_id",
-                "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (ticket không ghi mã use case) — AMS chọn quy trình và chạy tay."
+                "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (không ghi mã use case, từ khoá không chỉ ra đúng một quy trình) — AMS chọn quy trình và chạy tay."
               }
             ]
           },
@@ -968,9 +1170,16 @@
       "triggers": [
         {
           "kind": "chat"
+        },
+        {
+          "interval_s": 180,
+          "kind": "ticket",
+          "query": "project in (${tenant.ams_projects}) AND statusCategory = \"To Do\" ORDER BY created ASC",
+          "server": "jira",
+          "tool": "jira_search"
         }
       ],
-      "version": "1.3.0",
+      "version": "1.4.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
