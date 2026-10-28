@@ -1,11 +1,12 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.0.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool>; tool contract = tools/mcp_mock/fixtures/<server>.json (platform labels: read L0, write L3).",
-    "jira_get_project_role has no definition on purpose (it lists every member of a role — data minimisation, NĐ 13/2023).",
+    "1.1.0 (spec ams-w1-01-aegis T-1): + mcp_jira_jira_search (read, for WF-W1-01) and mcp_jira_write_jira_update_issue (write, for WF-W1-01). jira_update_issue answers an open object ({} — no declared output to miss).",
+    "1.2.0 (spec mcp-aegis-jira-confluence R-21): + mcp_jira_jira_get_project_role (spec mcp-aegis-jira-confluence R-21) is bound ONLY to read a grant back after the workflow itself made it (it lists every member of a role — data minimisation, NĐ 13/2023 — so it is never used to look people up before a grant); it declares a follow-up (entry_by_name, library-table 1.6.0): every usage keeps the row whose name is the employee code just granted, deterministically.",
     "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
   ],
@@ -129,6 +130,81 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira.jira_get_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_jira_search",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira",
+      "tools": [
+        "jira_search"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "jql",
+          "description": "Câu JQL",
+          "required": true
+        },
+        {
+          "name": "max_results",
+          "description": "Số issue tối đa (mặc định Jira: 50)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_jira_search",
+        "name": "Tìm issue Jira bằng JQL (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tìm issue Jira bằng câu JQL qua aegis — chỉ đọc; trả danh sách issue (mã, tiêu đề, trạng thái, ưu tiên, người xử lý, người tạo, hạn, lần sửa cuối).",
+        "inputs": [
+          {
+            "name": "jql",
+            "type": "string",
+            "required": true,
+            "description": "Câu JQL"
+          },
+          {
+            "name": "max_results",
+            "type": "integer",
+            "required": false,
+            "description": "Số issue tối đa (mặc định Jira: 50)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "issues",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_search",
+            "kind": "fetch",
+            "description": "Tìm issue Jira bằng câu JQL qua aegis — chỉ đọc; trả danh sách issue (mã, tiêu đề, trạng thái, ưu tiên, người xử lý, người tạo, hạn, lần sửa cuối).",
+            "params": {
+              "source": "mcp",
+              "server": "jira",
+              "tool": "jira_search",
+              "idempotency": "none",
+              "arguments": {
+                "jql": "${jql}",
+                "max_results": "${max_results}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira.jira_search"
         }
       }
     },
@@ -280,6 +356,102 @@
       }
     },
     {
+      "skill_id": "mcp_jira_jira_get_project_role",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira",
+      "tools": [
+        "jira_get_project_role"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "project_key",
+          "description": "Mã project, ví dụ AMS",
+          "required": true
+        },
+        {
+          "name": "role_id",
+          "description": "Id vai trò (dãy số ở cuối liên kết vai trò)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_jira_get_project_role",
+        "name": "Đọc lại ai đang giữ một vai trò của project Jira (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách người/group đang giữ ĐÚNG một vai trò của project Jira qua aegis — chỉ đọc; dùng duy nhất để xác nhận sau khi vừa cấp vai trò đó (R-21), không dùng để tra người trước khi cấp (tối thiểu hoá dữ liệu).",
+        "inputs": [
+          {
+            "name": "project_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã project, ví dụ AMS"
+          },
+          {
+            "name": "role_id",
+            "type": "string",
+            "required": true,
+            "description": "Id vai trò (dãy số ở cuối liên kết vai trò)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "actors",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_project_role",
+            "kind": "fetch",
+            "description": "Đọc danh sách người/group đang giữ ĐÚNG một vai trò của project Jira qua aegis — chỉ đọc; dùng duy nhất để xác nhận sau khi vừa cấp vai trò đó (R-21), không dùng để tra người trước khi cấp (tối thiểu hoá dữ liệu).",
+            "params": {
+              "source": "mcp",
+              "server": "jira",
+              "tool": "jira_get_project_role",
+              "idempotency": "none",
+              "arguments": {
+                "project_key": "${project_key}",
+                "role_id": "${role_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira.jira_get_project_role",
+          "follow_up": {
+            "id": "role_actor_by_name",
+            "reason": "Công cụ trả mọi người/group đang giữ vai trò; bước xác nhận chỉ cần biết ĐÚNG mã nhân viên vừa cấp có trong đó không — lọc tất định theo tên, không đoán.",
+            "steps": [
+              {
+                "definition": "entry_by_name",
+                "suffix": "role_actor",
+                "title": "Kiểm mã nhân viên có trong vai trò vừa cấp",
+                "inputs": {
+                  "entries": "${@self.actors}"
+                },
+                "author_inputs": [
+                  "name"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "skill_id": "mcp_confluence_confluence_get_user_groups",
       "version": "1.0.0",
       "status": "published",
@@ -409,6 +581,76 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-write.jira_add_comment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_write_jira_update_issue",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-write",
+      "tools": [
+        "jira_update_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue",
+          "required": true
+        },
+        {
+          "name": "fields",
+          "description": "Object {id trường: giá trị mới}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_write_jira_update_issue",
+        "name": "Sửa trường issue Jira (aegis)",
+        "skill_type": "action",
+        "mission": "Sửa các trường của một ticket Jira qua aegis — ghi, cần duyệt; hệ thống không trả nội dung.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue"
+          },
+          {
+            "name": "fields",
+            "type": "object",
+            "required": true,
+            "description": "Object {id trường: giá trị mới}"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "result",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_update_issue",
+            "kind": "tool_call",
+            "description": "Sửa các trường của một ticket Jira qua aegis — ghi, cần duyệt; hệ thống không trả nội dung.",
+            "params": {
+              "server": "jira-write",
+              "tool": "jira_update_issue",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "fields": "${fields}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-write.jira_update_issue"
         }
       }
     },

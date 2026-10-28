@@ -170,7 +170,28 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print("[seed_worker_pack] " + json.dumps(summary, ensure_ascii=False))
+    _record_sync_state(store, pack, args)
     return 0
+
+
+def _record_sync_state(store, pack: dict, args: argparse.Namespace) -> None:
+    """Spec pack-sync-after-deploy R-8: record the SAME fingerprint the boot pack sync
+    compares (``pack_sync.record_manual_install``), so the next boot does not re-install
+    this pack. A ``--tenant`` override installs one tenant only — not the pack's whole
+    deployment — so it records nothing. A failed record never fails the install."""
+    if args.tenant:
+        print("[seed_worker_pack] sync state: not recorded (--tenant installs one tenant)")
+        return
+    from services.runtime.workforce_seed.pack_sync import record_manual_install
+
+    actor = args.maintainer_sub or args.owner_sub or "manual"
+    try:
+        status = record_manual_install(store, pack, actor=actor)
+    except Exception as exc:  # noqa: BLE001 - the install landed; say loud, keep exit 0
+        print(f"[seed_worker_pack] WARNING: installed, but the sync state was not recorded "
+              f"(the next boot may re-install it): {exc}", file=sys.stderr)
+        return
+    print(f"[seed_worker_pack] sync state: {pack['pack_id']} → {status}")
 
 
 if __name__ == "__main__":

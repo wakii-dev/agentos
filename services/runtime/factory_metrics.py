@@ -1,12 +1,14 @@
 """Digital-worker factory metrics (factory spec R-17 / T-7).
 
-Harness component (rules.md §0): **Observability**. Two counters, bounded labels only:
+Harness component (rules.md §0): **Observability**. Counters, bounded labels only:
 
 * ``agentos_factory_runs_total{worker,workflow,trigger,outcome}`` — every run door
   (chat, schedule, ticket, handoff) counts ``started`` / ``refused``; the run engine
   counts ``succeeded`` / ``failed`` at the end.
 * ``agentos_factory_suggestions_total{workflow,decision}`` — what a person did with a
   suggest-mode proposal (``accepted`` / ``edited`` / ``rejected``).
+* ``agentos_pack_sync_total{pack,outcome}`` — each shipped pack per pack-sync pass
+  (spec pack-sync-after-deploy R-4).
 
 Label hygiene (R-12 / §6.7): a label is a registry id or a closed enum, never a person,
 a credential id, a PAT or free text. Anything outside the id alphabet or the enum
@@ -77,7 +79,26 @@ def record_suggestion(*, workflow: object, decision: object) -> None:
         return
 
 
+#: Pack sync after deploy (spec pack-sync-after-deploy R-4): one count per pack per pass.
+PACK_SYNC_OUTCOMES: tuple[str, ...] = ("synced", "pending_publish", "waiting_library",
+                                       "failed", "skipped")
+PACK_SYNC = Counter(
+    "agentos_pack_sync_total",
+    "Shipped packs by outcome of the boot pack-sync pass (or the manual seed CLI)",
+    ["pack", "outcome"],
+)
+
+
+def record_pack_sync(*, pack: object, outcome: object) -> None:
+    """Count one pack outcome (``pack`` is a pack id — a registry id). Never raises."""
+    try:
+        PACK_SYNC.labels(_id_label(pack), _enum(outcome, PACK_SYNC_OUTCOMES)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
 __all__ = [
-    "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "RUN_OUTCOMES", "TRIGGERS",
-    "record_run", "record_suggestion", "run_labels",
+    "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "PACK_SYNC", "PACK_SYNC_OUTCOMES",
+    "RUN_OUTCOMES", "TRIGGERS", "record_pack_sync", "record_run", "record_suggestion",
+    "run_labels",
 ]

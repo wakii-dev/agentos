@@ -9,7 +9,9 @@
       "Approver roles are pilot placeholders held by B (R-18): finance.approver = trưởng bộ phận / owner hệ thống / AMS xác nhận; platform.admin = người cập nhật tài liệu phân quyền (ams.* roles do not exist in the realm — OQ-W67-2). Every L3 write (FIM ticket, DSMS shop/warehouses, Jira/Confluence/Tailieu group) runs only after an approval whose guard is 'True'. No evidence attachment (generator G-a); the result goes back to WF-W1-04.",
       "Input names come from the generator config workflow_inputs.phrases (S3i-gen closed W6 IR-1); labels/notes are authored here.",
       "SR-10.1 1.2.0 (spec mcp-aegis-jira-confluence R-1/R-4): Jira/Confluence through the five aegis servers (ADR-0095) with each person's own PAT — read + comment = the runner (runner_pat), grants after the AMS approval = the approver (approver_pat); one connection per system (credential_system jira | confluence). Jira grant by PROJECT ROLE (role id looked up by name, jira_list_project_roles → entry_link_id), Confluence by group, Tailieu stays doc-library. A target account missing on a requested system ⇒ no grant, no comment, run 'Dừng có lý do'. jira-confluence stays for every other workflow.",
-      "SR-10.1 1.3.x (spec mcp-aegis-jira-confluence R-5/R-6/R-13/R-15/R-16): the AMS approval's guard = 'account found on every requested system (aegis 404 of a user lookup = absent, x-agentos-absent-on) and, for Jira, the role found' — false ⇒ the approval is SKIPPED (no phiếu, no grant) and the run stops 'Dừng có lý do' naming the account or the role (+ the roles the project has); every grant's guard is 'X and <that guard>' (mcp_gate: implied). Group is required only with a Space (required_with); an empty or unknown Jira role stops before the approval listing the project's roles. The approval card shows who, which system/project/role/space/group and the groups they already have. 1.3.1 = the approval card names an empty field ('không yêu cầu') instead of quoting it (1.3.0 was published on kind only). 1.3.2 = the Confluence account test reads the contract's presence field (s02d.found, x-agentos-presence) instead of a non-empty group list, so an existing account with no group is no longer read as missing."
+      "SR-10.1 1.3.x (spec mcp-aegis-jira-confluence R-5/R-6/R-13/R-15/R-16): the AMS approval's guard = 'account found on every requested system (aegis 404 of a user lookup = absent, x-agentos-absent-on) and, for Jira, the role found' — false ⇒ the approval is SKIPPED (no phiếu, no grant) and the run stops 'Dừng có lý do' naming the account or the role (+ the roles the project has); every grant's guard is 'X and <that guard>' (mcp_gate: implied). Group is required only with a Space (required_with); an empty or unknown Jira role stops before the approval listing the project's roles. The approval card shows who, which system/project/role/space/group and the groups they already have. 1.3.1 = the approval card names an empty field ('không yêu cầu') instead of quoting it (1.3.0 was published on kind only). 1.3.2 = the Confluence account test reads the contract's presence field (s02d.found, x-agentos-presence) instead of a non-empty group list, so an existing account with no group is no longer read as missing.",
+      "SR-10.1 1.6.0 (spec mcp-aegis-jira-confluence R-19/R-20, owner 2026-10-27 after the CI test): Jira can be granted by GROUP (jira-admin.jira_add_user_to_group — broad, a group already permissioned on many projects) AND/OR by PROJECT ROLE (unchanged); either, both or neither on one form, both ⇒ one approval, both writes after it. The approval's guard adds 'something is requested' (jira_group or jira_project or space_key or doc_group) and 'not already in the requested Jira group' — a pointless or duplicate request stops 'Dừng có lý do' with NO phiếu; every write's guard is 'X and <that guard>' (mcp_gate: implied).",
+      "SR-10.1 1.6.0 (spec mcp-aegis-jira-confluence R-21, owner 2026-10-27): after the writes the workflow READS BACK every grant with the aegis read tools (generated from the bindings row SR-10.1#4: jira.jira_get_project_role + its library follow-up entry_by_name, jira.jira_get_user_access, confluence.confluence_get_user_groups), each guarded like the write it checks. The ticket comment runs only when every requested grant was seen; a grant that was accepted but is not visible ends the run 'Dừng có lý do' per system (cases on the comment step), with no ticket or the same read-back is required for a no-ticket run to end 'Hoàn thành' (unless). Tailieu is not read back (not connected). The read-backs use the runner's PAT (the pack sets the PAT per SERVER: jira/confluence = runner_pat)."
     ],
     "pack_version": "1.1.0",
     "requested_by": "khoipd",
@@ -506,13 +508,22 @@
           "note": "Chỉ khi ticket xin quyền Confluence: có space ⇒ add 'Group cần add (Confluence)'."
         },
         {
+          "name": "jira_group",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 255,
+          "label": "Group Jira cần add",
+          "note": "Cấp quyền Jira theo GROUP (rộng: group đã được phân quyền vào nhiều project, vd group DX vào mọi project nội bộ). Tên group đúng như trên Jira. Người đó đã thuộc group ⇒ dừng trước duyệt, không thêm trùng. Có thể dùng cùng hoặc thay cho 'Project Jira cần cấp quyền' (spec mcp-aegis-jira-confluence R-19)."
+        },
+        {
           "name": "jira_project",
           "type": "string",
           "required": false,
           "advanced": false,
           "max_length": 32,
           "label": "Project Jira cần cấp quyền",
-          "note": "Mã project Jira (vd TADS) — chỉ khi ticket xin quyền Jira. Khác 'Project Jira' của chính ticket."
+          "note": "Cấp quyền Jira theo TỪNG PROJECT (đi cùng 'Vai trò trong project Jira'): mã project Jira (vd TADS) — khác 'Project Jira' của chính ticket. Cần rộng hơn một project thì dùng 'Group Jira cần add'."
         },
         {
           "name": "jira_role",
@@ -561,7 +572,7 @@
           "guard": "issue_key"
         },
         "s02a_jira_get_user_access": {
-          "guard": "jira_project",
+          "guard": "(jira_group or jira_project)",
           "params": {
             "username": "${username}"
           }
@@ -592,43 +603,75 @@
         },
         "s03_approval": {
           "approver_role": "finance.approver",
-          "guard": "(not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
+          "guard": "(jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
           "payload": {
             "title": "Cấp quyền Jira/Confluence/Tailieu cho mã nhân viên ${username}",
             "summary": "Người được cấp: mã nhân viên ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'}. Ticket ${issue_key || 'không có (AMS chủ động cấp)'}: ${access_request}.",
-            "why": "Hệ thống sẽ cấp — Jira: project ${jira_project || 'không yêu cầu'}, vai trò ${jira_role || '—'}; Confluence: space ${space_key || 'không yêu cầu'}, group ${group || '—'}; Tailieu: group ${doc_group || 'không yêu cầu'}. Nhóm người này đang có — Jira: ${s02a_jira_get_user_access.groups || '—'}; Confluence: ${s02d_confluence_get_user_groups.items || '—'}. Phiếu chỉ hiện khi tài khoản đã có trên hệ thống được yêu cầu (và vai trò Jira có trong project)."
+            "why": "Hệ thống sẽ cấp — Jira theo group: ${jira_group || 'không yêu cầu'}; Jira theo project: ${jira_project || 'không yêu cầu'}, vai trò ${jira_role || '—'}; Confluence: space ${space_key || 'không yêu cầu'}, group ${group || '—'}; Tailieu: group ${doc_group || 'không yêu cầu'}. Nhóm người này đang có — Jira: ${s02a_jira_get_user_access.groups || '—'}; Confluence: ${s02d_confluence_get_user_groups.items || '—'}. Phiếu chỉ hiện khi yêu cầu nêu ít nhất một hệ thống, tài khoản đã có trên hệ thống được yêu cầu, vai trò Jira có trong project và người đó chưa thuộc group Jira được xin."
           }
         },
         "s04a_jira_add_user_to_project_role": {
-          "guard": "jira_project and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
+          "guard": "jira_project and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
           "params": {
             "project_key": "${jira_project}",
             "role_id": "${s02c_role_id.matched.0.id}",
             "username": "${username}"
           }
         },
-        "s04b_confluence_add_user_to_group": {
-          "guard": "space_key and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
+        "s04b_jira_add_user_to_group": {
+          "guard": "jira_group and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
+          "params": {
+            "group": "${jira_group}",
+            "username": "${username}"
+          }
+        },
+        "s04c_confluence_add_user_to_group": {
+          "guard": "space_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
           "params": {
             "username": "${username}",
             "group": "${group}"
           }
         },
-        "s04c_grant_user_access": {
-          "guard": "doc_group and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
+        "s04d_grant_user_access": {
+          "guard": "doc_group and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
           "params": {
             "username": "${username}",
             "group": "${doc_group}"
           }
         },
+        "s04e_jira_get_project_role": {
+          "guard": "jira_project and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
+          "params": {
+            "project_key": "${jira_project}",
+            "role_id": "${s02c_role_id.matched.0.id}"
+          }
+        },
+        "s04f_role_actor": {
+          "guard": "jira_project and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
+          "inputs": {
+            "name": "${username}"
+          }
+        },
+        "s04g_jira_get_user_access": {
+          "guard": "jira_group and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s04h_confluence_get_user_groups": {
+          "guard": "space_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups)",
+          "params": {
+            "username": "${username}"
+          }
+        },
         "s05a_jira_add_comment": {
-          "guard": "issue_key and (jira_project or space_key or doc_group) and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
+          "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups) and (not jira_project or s04f_role_actor.matched.0.name) and (not jira_group or jira_group in s04g_jira_get_user_access.groups) and (not space_key or group in s04h_confluence_get_user_groups.items)",
           "degrade_when_skipped": {
-            "reason": "Chưa cấp quyền nào: yêu cầu chưa nêu project Jira, space Confluence hay group Tailieu.",
-            "unless": "not issue_key and (jira_project or space_key or doc_group) and (not jira_project or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id)",
+            "reason": "Chưa cấp quyền nào: yêu cầu chưa nêu group Jira, project Jira, space Confluence hay group Tailieu.",
+            "unless": "not issue_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or s02a_jira_get_user_access.name) and (not space_key or s02d_confluence_get_user_groups.found) and (not jira_project or s02c_role_id.matched.0.id) and (not jira_group or not s02a_jira_get_user_access.name or jira_group not in s02a_jira_get_user_access.groups) and (not jira_project or s04f_role_actor.matched.0.name) and (not jira_group or jira_group in s04g_jira_get_user_access.groups) and (not space_key or group in s04h_confluence_get_user_groups.items)",
             "cases": [
               {
-                "when": "jira_project and not s02a_jira_get_user_access.name",
+                "when": "(jira_group or jira_project) and not s02a_jira_get_user_access.name",
                 "reason": "Không tìm thấy tài khoản ${username} trên Jira. Người này cần đăng nhập Jira một lần rồi gửi lại yêu cầu."
               },
               {
@@ -642,19 +685,35 @@
               {
                 "when": "jira_project and s02a_jira_get_user_access.name and not jira_role",
                 "reason": "Chưa nêu vai trò cần cấp trong project ${jira_project}. Các vai trò có sẵn: ${s02b_jira_list_project_roles.items.*.key}."
+              },
+              {
+                "when": "jira_group and s02a_jira_get_user_access.name and jira_group in s02a_jira_get_user_access.groups",
+                "reason": "Tài khoản ${username} đã thuộc group Jira '${jira_group}'."
+              },
+              {
+                "when": "jira_project and s04e_jira_get_project_role.name and not s04f_role_actor.matched.0.name",
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy vai trò '${jira_role}' của project ${jira_project} trên Jira; nhờ AMS kiểm trực tiếp."
+              },
+              {
+                "when": "jira_group and s04g_jira_get_user_access.found and jira_group not in s04g_jira_get_user_access.groups",
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group}' trên Jira; nhờ AMS kiểm trực tiếp."
+              },
+              {
+                "when": "space_key and s04h_confluence_get_user_groups.found and group not in s04h_confluence_get_user_groups.items",
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${group}' trên Confluence; nhờ AMS kiểm trực tiếp."
               }
             ]
           },
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: project ${jira_project?}, vai trò '${s04a_jira_add_user_to_project_role.name?}'; Confluence: space ${space_key?}; Tailieu: group '${doc_group?}', mã audit ${s04c_grant_user_access.audit_ref?}."
+            "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group?}', project ${jira_project?}, vai trò '${s04a_jira_add_user_to_project_role.name?}'; Confluence: space ${space_key?}; Tailieu: group '${doc_group?}', mã audit ${s04d_grant_user_access.audit_ref?}."
           }
         },
         "s05b_handoff": {
           "omit": true
         }
       },
-      "version": "1.4.0"
+      "version": "1.6.0"
     },
     "wf_ams_sr_12_1": {
       "status": "published",

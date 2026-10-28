@@ -117,14 +117,40 @@ def test_sr10_grants_the_jira_role_whose_id_was_looked_up_by_name(tmp_path):
     assert _writes(record, "confluence-admin") == []
 
 
+def test_sr10_adds_the_person_to_the_requested_jira_group(tmp_path):
+    """R-19: Jira by GROUP — the form's group and employee code reach the one group write;
+    no project role is granted (that path is for a project, and it was not asked)."""
+    code, record = _one_case(tmp_path, "sr10_jira_group")
+    assert code == 0
+    (grant,) = _writes(record, "jira-admin")
+    assert grant["tool"] == "jira-admin.jira_add_user_to_group"
+    assert grant["arguments"] == {"group": "dx-members", "username": "90002"}
+    assert _writes(record, "confluence-admin") == []
+
+
+def test_sr10_group_and_project_role_on_one_form_are_both_granted_after_one_approval(tmp_path):
+    """R-19: both Jira methods on one form ⇒ ONE phiếu, then both writes (group + role)."""
+    code, record = _one_case(tmp_path, "sr10_jira_group_and_project_role")
+    assert code == 0
+    assert sorted((w["tool"], tuple(sorted(w["arguments"].items())))
+                  for w in _writes(record, "jira-admin")) == [
+        ("jira-admin.jira_add_user_to_group", (("group", "dx-members"), ("username", "90001"))),
+        ("jira-admin.jira_add_user_to_project_role",
+         (("project_key", "TADS"), ("role_id", "10001"), ("username", "90001")))]
+
+
 @pytest.mark.parametrize(("case_id", "says"), [
     ("sr10_target_account_missing", "Không tìm thấy tài khoản 90099 trên Jira."),
     ("sr10_jira_role_missing", "Project TADS không có vai trò 'Testers'. Các vai trò có sẵn: "
                                "Administrators, Developers, Users."),
+    ("sr10_already_in_jira_group", "Tài khoản 90002 đã thuộc group Jira 'tads-members'."),
+    ("sr10_nothing_requested", "Chưa cấp quyền nào: yêu cầu chưa nêu group Jira, project Jira, "
+                               "space Confluence hay group Tailieu."),
 ])
 def test_sr10_a_failed_precondition_stops_before_the_approval_and_says_why(
         tmp_path, case_id, says):
-    """R-5 / R-16: the aegis 404 (absent account) or an unknown role makes the approval's
+    """R-5 / R-16 / R-19 / R-20: the aegis 404 (absent account), an unknown role, a person
+    already in the requested Jira group or a request naming no system makes the approval's
     guard false — no phiếu, no grant, no comment, the run says which precondition failed."""
     code, record = _one_case(tmp_path, case_id)
     assert code == 0
@@ -133,3 +159,90 @@ def test_sr10_a_failed_precondition_stops_before_the_approval_and_says_why(
     assert record.get("decided") in (None, [])  # nobody was asked to approve
     for server in ("jira-admin", "confluence-admin", "doc-library", "jira-write"):
         assert _writes(record, server) == [], server  # no grant, no comment
+
+
+# ── R-21: every grant is read back; "Hoàn thành" means the grant was SEEN ─────
+
+
+def _step(record, step_id: str) -> dict:
+    return next(s for s in record["run"]["steps"] if s["step_id"] == step_id)
+
+
+def test_sr10_a_grant_is_confirmed_by_an_independent_read_back_before_the_comment(tmp_path):
+    """The happy path: after the approval the group write goes out, then the SAME run reads
+    the account back (the mock reflects its own writes, as the system would) and the
+    read-back output — visible in the run log — carries the group before the comment runs."""
+    code, record = _one_case(tmp_path, "sr10_jira_group")
+    assert code == 0 and record["run"]["status"] == "succeeded"
+    (grant,) = _writes(record, "jira-admin")
+    assert grant["reflected"] is True
+    seen = _step(record, "s04g_jira_get_user_access")
+    assert seen["status"] == "succeeded" and "dx-members" in seen["outputs"]["groups"]
+    assert _step(record, "s04e_jira_get_project_role")["status"] == "skipped"  # not asked
+    assert _step(record, "s05a_jira_add_comment")["status"] == "succeeded"
+
+
+def test_sr10_the_role_read_back_keeps_the_actor_named_by_the_employee_code(tmp_path):
+    code, record = _one_case(tmp_path, "sr10_jira_project_role")
+    assert code == 0 and record["run"]["status"] == "succeeded"
+    role = _step(record, "s04e_jira_get_project_role")["outputs"]
+    assert "90002" in [a["name"] for a in role["actors"]]  # the mock's reflected grant
+    actor = _step(record, "s04f_role_actor")["outputs"]["matched"]
+    assert [a["name"] for a in actor] == ["90002"]  # deterministic: by name, never a guess
+
+
+@pytest.mark.parametrize(("case_id", "says", "writes"), [
+    ("sr10_jira_group_granted_but_not_seen",
+     ["Đã gửi lệnh cấp quyền nhưng chưa thấy group 'dx-members' trên Jira; nhờ AMS kiểm "
+      "trực tiếp."],
+     {"jira-admin": ["jira-admin.jira_add_user_to_group"], "confluence-admin": []}),
+    ("sr10_role_and_confluence_granted_but_not_seen",
+     ["Đã gửi lệnh cấp quyền nhưng chưa thấy vai trò 'Developers' của project TADS trên Jira; "
+      "nhờ AMS kiểm trực tiếp.",
+      "Đã gửi lệnh cấp quyền nhưng chưa thấy group 'nhom-mau-xem' trên Confluence; nhờ AMS "
+      "kiểm trực tiếp."],
+     {"jira-admin": ["jira-admin.jira_add_user_to_project_role"],
+      "confluence-admin": ["confluence-admin.confluence_add_user_to_group"]}),
+])
+def test_sr10_a_grant_that_is_not_seen_on_read_back_stops_the_run_without_a_comment(
+        tmp_path, case_id, says, writes):
+    """R-21: the mock ACCEPTS the write (mode ``not_reflected``: answered, counted, ledgered)
+    but a later read of the same run does not show it ⇒ the run ends 'Dừng có lý do' with one
+    sentence per system, and the ticket gets no "đã phân quyền" comment."""
+    code, record = _one_case(tmp_path, case_id)
+    assert code == 0
+    assert record["run"]["status"] == "degraded"
+    assert record["run"]["error"] == " · ".join(says)
+    assert len(record["decided"]) == 1  # the AMS did approve; the grant went out
+    for server, tools in writes.items():
+        got = _writes(record, server)
+        assert [w["tool"] for w in got] == tools, server
+        assert all(w["reflected"] is False for w in got)
+    assert _writes(record, "jira-write") == []  # no comment
+    assert _step(record, "s05a_jira_add_comment")["status"] == "skipped"
+
+
+def test_sr10_a_role_with_no_member_after_the_grant_is_not_seen_not_a_failed_run(
+        tmp_path, monkeypatch):
+    """R-21 (review Pass 4, P1): a role that lists NO actor on read-back (an empty role whose
+    grant is not visible — ``actors: []``) must end 'Dừng có lý do' with the role sentence.
+    The follow-up ``entry_by_name`` gets a 0-column table from ``[]``; the filter keeps
+    nothing (per-row parity, ``_conditions_vectorised``) instead of failing the run."""
+    import tools.mcp_mock as mock
+
+    real = mock.load_fixture
+
+    def no_actors(key):
+        data = real(key)
+        if key == "jira":
+            role = next(t for t in data["tools"] if t["name"] == "jira_get_project_role")
+            role["fixtures"]["default"]["actors"] = []
+        return data
+    monkeypatch.setattr(mock, "load_fixture", no_actors)
+    _, record = _one_case(tmp_path, "sr10_role_and_confluence_granted_but_not_seen")
+    assert record["run"]["status"] == "degraded"
+    assert record["run"]["error"].startswith(
+        "Đã gửi lệnh cấp quyền nhưng chưa thấy vai trò 'Developers' của project TADS trên "
+        "Jira; nhờ AMS kiểm trực tiếp.")
+    assert _step(record, "s04f_role_actor")["outputs"]["matched"] == []
+    assert _writes(record, "jira-write") == []  # no "đã phân quyền" comment

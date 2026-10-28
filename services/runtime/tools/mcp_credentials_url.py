@@ -11,7 +11,9 @@ resolves once, pins the IP, refuses redirects and re-checks loopback/link-local/
 on every call. This module closes what a literal URL alone can express:
 
 * scheme ``https`` only — except an in-cluster service name (``*.svc.cluster.local``),
-  which is how the gateway and the kind mocks are addressed and which may be ``http``;
+  which is how the gateway and the kind mocks are addressed and which may be ``http``,
+  and a host under an operator-configured internal suffix
+  (``AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES``, e.g. ``.frt.local`` on CI — ADR-0097);
 * no ``user:pass@`` in the URL (a credential in the URL leaks into every log line);
 * a literal IP host (v4, v6, IPv4-mapped v6) must not be loopback, private,
   link-local (incl. ``169.254.169.254``), reserved, multicast or unspecified —
@@ -58,6 +60,15 @@ def _literal_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | No
         return None
 
 
+def _http_allowed(host: str) -> bool:
+    """``http`` is allowed for an in-cluster Service name, or a host under a configured
+    internal suffix (ADR-0097). A host equal to the bare suffix never matches."""
+    from services.api.config_integrations import get_mcp_http_internal_suffixes
+
+    return any(host.endswith(s) for s in (CLUSTER_LOCAL_SUFFIX,
+                                          *get_mcp_http_internal_suffixes()))
+
+
 def assert_safe_mcp_base_url(url: str) -> str:
     """Return the stripped URL, or raise :class:`UnsafeMcpUrl`."""
     from ..activities.api_fetch import _ip_is_blocked
@@ -72,8 +83,7 @@ def assert_safe_mcp_base_url(url: str) -> str:
     if parts.username or parts.password:
         raise UnsafeMcpUrl("invalid_base_url",
                            "Địa chỉ không được kèm tài khoản/mật khẩu.")
-    cluster_local = host.endswith(CLUSTER_LOCAL_SUFFIX)
-    if parts.scheme != "https" and not cluster_local:
+    if parts.scheme != "https" and not _http_allowed(host):
         raise UnsafeMcpUrl("insecure_scheme",
                            "Máy chủ ngoài cụm phải dùng https.")
     if host in _BLOCKED_NAMES or host.endswith(".localhost"):

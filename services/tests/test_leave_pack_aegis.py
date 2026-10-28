@@ -1,4 +1,4 @@
-"""The SHIPPED ``hr-leave-request`` pack (1.3.0, spec leave-request-aegis): the leave
+"""The SHIPPED ``hr-leave-request`` pack (1.3.1, spec leave-request-aegis): the leave
 process runs on the Inside tools behind aegis, the write is L2 non-destructive (ADR-0096)
 and the tool contract carries the date format and the leave-type source as data.
 
@@ -46,7 +46,7 @@ def _rows(store) -> dict[str, dict]:
 def test_the_pack_only_installs_the_two_aegis_leave_servers():
     """Read and write live on separate aegis servers (granted separately on the Console)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.0"
+    assert pack["pack_version"] == "1.3.1"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert set(servers) == {READS, WRITES}
     assert all(s["transport"] == "aegis" and s["token_strategy"] == "user"
@@ -126,3 +126,16 @@ def test_the_hub_sends_the_pack_dates_in_insides_format_and_they_pass_the_schema
                              "endDate": "2026-11-04", "reasonOff": "việc gia đình"}, schema)
     assert (sent["startDate"], sent["endDate"]) == ("03/11/2026", "04/11/2026")
     _validate(sent, schema, what="Tham số đầu vào")  # no raise
+
+
+def test_install_makes_the_pack_tools_reachable_from_chat(store, monkeypatch):
+    """A pack writes catalog rows, so it fires the admin post-write hook for the tenant
+    it installed into. RED when the loader skips it: on CI ``lc-leave`` was synced but
+    "cho em xem các loại phép" never offered ``action:mcp:lc-leave.getLeaveTypes``."""
+    from services.runtime.ai import mcp_tool_examples
+
+    calls: list[str] = []
+    monkeypatch.setattr(mcp_tool_examples, "refresh_tool_examples_safely",
+                        lambda *, tenant_id, connection: calls.append(tenant_id))
+    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    assert calls == [TENANT]

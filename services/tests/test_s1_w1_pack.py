@@ -166,6 +166,8 @@ MODEL: dict[str, dict] = {
                   "requested_scope": "chuoi-mau",
                   "approval_confirmation": "Trưởng bộ phận đã đồng ý"},
     "TADS-9104": {},
+    # spec ams-w1-01-aegis R-6: keyword but no use-case code ⇒ no route, stop with reason
+    "TADS-9106": {"use_case_keyword": "không hoàn tất", "order_code": "DH-MAU-0106"},
     "FADS-9105": {"use_case": "SR-06.1", "use_case_keyword": "xuất data",
                   "export_purpose": "đối chiếu doanh số", "export_period": "tháng 09/2026"},
 }

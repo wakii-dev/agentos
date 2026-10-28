@@ -32,13 +32,17 @@ async def refresh_aegis_servers(
     conn, servers: list[dict[str, Any]], *, tenant_id: str, token: str, actor: str,
 ) -> RefreshReport:
     """Refresh each server in ``servers``. A server whose ``tools/list`` fails is
-    reported in ``per_server_errors`` and the others still refresh."""
+    reported in ``per_server_errors`` and the others still refresh. Each is dialled where
+    the hub dials it at call time (``aegis_endpoint``, R-14): the deployment's aegis base
+    wins over the row, which pack sync rewrites only when the pack itself changes."""
     from . import mcp_wire
+    from .mcp_aegis_result import aegis_endpoint
     from .mcp_client_hub import MCP_TIMEOUT_DEFAULT_S, McpCallError
 
     report = RefreshReport(tenant_id=tenant_id)
     for server in servers:
-        server_key, base_url = server["server_key"], server["base_url"]
+        server_key = server["server_key"]
+        base_url = aegis_endpoint(server_key, server["base_url"])
         try:
             tools = await mcp_wire.list_tools(base_url, token=token,
                                               timeout_s=MCP_TIMEOUT_DEFAULT_S)

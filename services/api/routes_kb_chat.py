@@ -30,6 +30,7 @@ from typing import Any, Literal
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -43,7 +44,7 @@ from ._intent_chat import parse_intent_label, portal_turn
 from ._kb_db import kb_connection
 from ._kb_turn_conn import kb_turn_connection
 from ._kb_response import KbJSONResponse
-from .auth import Principal, require_permission, tenant_of
+from .auth import Principal, bearer, require_permission, tenant_of
 from .rate_limit_redis import quota_guard
 from services.runtime.knowledge import metrics as kb_metrics
 
@@ -89,6 +90,7 @@ class FeedbackBody(BaseModel):
 
 def _prepare_turn(
     conn: Any, p: Principal, tenant_id: str, body: ChatBody, turn_id: str,
+    principal_token: str | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Resolve/create the conversation and build the cascade generator (sync)."""
     from services.runtime.ai import kb_answer_store as store
@@ -103,7 +105,8 @@ def _prepare_turn(
     # Spec R-1: the ONE Intent Gateway first; ``None`` ⇒ the KB cascade, unchanged.
     routed = portal_turn(conn, p, tenant_id, text=message, turn_id=turn_id,
                          conversation_id=body.conversation_id,
-                         chosen_label=parse_intent_label(body.intent_label))
+                         chosen_label=parse_intent_label(body.intent_label),
+                         principal_token=principal_token)
     if routed is not None:
         return (frame for frame in routed)  # a generator: the stream closes it
     if body.conversation_id:
@@ -124,6 +127,7 @@ def _prepare_turn(
 @router.post("/kb/chat")
 async def kb_chat(
     body: ChatBody, request: Request,
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     p: Principal = Depends(require_permission("kb.read")),
     _q: Principal = Depends(quota_guard),
 ) -> StreamingResponse:
@@ -165,7 +169,11 @@ async def kb_chat(
     cm = kb_turn_connection()
     conn = cm.__enter__()
     try:
-        events = await asyncio.to_thread(_prepare_turn, conn, p, tenant_id, body, turn_id)
+        # The person's own bearer: a slot whose choices come from a read tool
+        # (`x-agentos-options-from`) is loaded AS them (spec leave-request-aegis R-4).
+        token = getattr(creds, "credentials", None)
+        events = await asyncio.to_thread(_prepare_turn, conn, p, tenant_id, body, turn_id,
+                                         token)
     except BaseException:
         # A validation / ownership HTTPException (422/404) is a client outcome, not a
         # stream error — do NOT count it on the R-4 error metric. Just release the

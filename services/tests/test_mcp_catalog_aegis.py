@@ -188,6 +188,22 @@ class TestRefreshCatalogAegis:
         assert "mcp:gw.op" in report.upserted  # gateway names are <server>_<tool>
 
     @pytest.mark.asyncio
+    async def test_refresh_dials_the_deployment_aegis_base_not_a_stale_row(
+            self, pg_conn, monkeypatch):
+        """R-14: refresh dials where the hub calls — the env base wins over the row's URL
+        (a row seeded under an older base, e.g. https, must not break the refresh)."""
+        from services.runtime.tools.mcp_catalog_aegis import refresh_aegis_servers
+
+        monkeypatch.setenv("AGENTOS_MCP_AEGIS_BASE_URL", "http://aegis.test/")
+        servers = [{"server_key": "lc", "base_url": "https://aegis.test/mcp/lc"}]
+        with patch("services.runtime.tools.mcp_wire.list_tools",
+                   new_callable=AsyncMock) as mock_list:
+            mock_list.return_value = []
+            await refresh_aegis_servers(pg_conn, servers, tenant_id="t9", token="tk",
+                                        actor="test")
+        assert mock_list.call_args.args[0] == "http://aegis.test/mcp/lc"
+
+    @pytest.mark.asyncio
     async def test_refresh_catalog_empty_aegis_tools_disables_nothing(self, pg_conn):
         """Empty tools/list from aegis server disables no tools."""
         from services.runtime.tools.mcp_catalog_sync import refresh_catalog

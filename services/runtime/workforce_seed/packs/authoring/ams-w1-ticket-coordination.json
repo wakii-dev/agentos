@@ -328,6 +328,27 @@
         "version": "1.0.0"
       }
     ],
+    "mcp_servers": {
+      "jira": {
+        "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "display_name": "Jira",
+        "token_strategy": "runner_pat",
+        "transport": "aegis"
+      },
+      "jira-write": {
+        "base_url": "http://mcp-mock-jira-write.agentos.svc.cluster.local:8000/mcp/jira-write",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "token_strategy": "runner_pat",
+        "transport": "aegis"
+      }
+    },
     "tenant_params": {
       "fptshop": {
         "ams_projects": "FADS"
@@ -384,25 +405,14 @@
             "issue_key": "${ticket.key}"
           }
         },
-        "s01b_jira_get_attachment": {
-          "for_each": {
-            "as": "attachment",
-            "max_items": 10,
-            "over": "${s01a_jira_get_issue.attachments}"
-          },
+        "s01b_jira_search": {
           "params": {
-            "attachment_id": "${attachment.id}",
-            "issue_key": "${ticket.key}"
-          }
-        },
-        "s01c_jira_search": {
-          "params": {
-            "jql": "reporter = \"${ticket.reporter}\" AND statusCategory != Done ORDER BY created DESC"
+            "jql": "reporter = \"${s01a_jira_get_issue.reporter}\" AND statusCategory != Done ORDER BY created DESC"
           }
         },
         "s02_detect": {
           "inputs": {
-            "document": "${s01a_jira_get_issue.fields.summary}\n${s01a_jira_get_issue.fields.description}"
+            "document": "${s01a_jira_get_issue.summary}\n${s01a_jira_get_issue.description}"
           },
           "params": {
             "fields": [
@@ -857,26 +867,39 @@
         "s06_jira_update_issue": {
           "params": {
             "fields": {
-              "summary": "[${s02_detect.extraction.data.use_case_keyword}] ${s01a_jira_get_issue.fields.summary}"
+              "summary": "[${s02_detect.extraction.data.use_case_keyword}] ${s01a_jira_get_issue.summary}"
             },
             "issue_key": "${ticket.key}"
           }
         },
-        "s07a_route": {
+        "s07a_project_key": {
+          "guard": "s03_evaluator.verdict.blocked == 0"
+        },
+        "s07b_route": {
           "guard": "s03_evaluator.verdict.blocked == 0",
           "inputs": {
             "rows": [
               {
-                "use_case": "${s02_detect.extraction.data.use_case}"
+                "use_case": "${s02_detect.extraction.data.use_case || ''}"
               }
             ]
           }
         },
-        "s07b_action": {
+        "s07c_action": {
           "degrade_when_skipped": {
-            "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case."
+            "reason": "Chưa chuyển sang quy trình xử lý.",
+            "cases": [
+              {
+                "when": "s03_evaluator.verdict.blocked > 0",
+                "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case."
+              },
+              {
+                "when": "not s07b_route.rows_mapped.0.workflow_id",
+                "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (ticket không ghi mã use case) — AMS chọn quy trình và chạy tay."
+              }
+            ]
           },
-          "guard": "s03_evaluator.verdict.blocked == 0",
+          "guard": "s03_evaluator.verdict.blocked == 0 and s07b_route.rows_mapped.0.workflow_id",
           "params": {
             "allowed_targets": [
               "wf_ams_inc_01_1",
@@ -889,14 +912,13 @@
               "wf_ams_sr_09_1"
             ],
             "handoff_inputs": {
-              "attachment_id": "${s01a_jira_get_issue.attachments.0.id?}",
               "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
               "issue_key": "${ticket.key}",
-              "issue_type": "${s01a_jira_get_issue.fields.issue_type}",
+              "issue_type": "${s01a_jira_get_issue.issuetype}",
               "order_code": "${s02_detect.extraction.data.order_code?}",
               "payment_method": "${s02_detect.extraction.data.payment_method?}",
               "period": "${s02_detect.extraction.data.export_period?}",
-              "project_key": "${s01a_jira_get_issue.fields.project_key}",
+              "project_key": "${s07a_project_key.rows_derived.0.project_key}",
               "requester_email": "${s02_detect.extraction.data.requester_email?}",
               "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
               "role": "${s02_detect.extraction.data.requested_role?}",
@@ -913,16 +935,9 @@
       "triggers": [
         {
           "kind": "chat"
-        },
-        {
-          "interval_s": 180,
-          "kind": "ticket",
-          "query": "project in (${tenant.ams_projects}) AND statusCategory = \"To Do\" ORDER BY created ASC",
-          "server": "jira-confluence",
-          "tool": "jira_search"
         }
       ],
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

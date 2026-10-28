@@ -82,18 +82,23 @@ export interface MockStats {
 
 /**
  * `GET /__stats` của một Deployment mock (`mcp-mock-<server>`) — gọi TỪ pod worker vì mock
- * chỉ là ClusterIP, không có Ingress (infra/kind/mcp-mocks.yaml). `reset` xoá sổ trước ca.
+ * chỉ là ClusterIP, không có Ingress (infra/kind/mcp-mocks.yaml). `reset` xoá sổ trước ca;
+ * `/__fixture` + `body` đặt một tool vào chế độ fixture có tên (`{"<server>.<tool>": "<mode>"}`,
+ * tools/mcp_mock/fixtures — tên lạ bị mock từ chối 422, lệnh này ném lỗi).
  */
-export function mockControl(server: string, path: "/__stats" | "/__reset"): MockStats {
+export function mockControl(server: string, path: "/__stats" | "/__reset" | "/__fixture",
+  body?: Record<string, string>): MockStats {
   if (!/^[a-z0-9-]+$/.test(server)) throw new Error(`tên máy chủ mock lạ: ${server}`);
   const url = `http://mcp-mock-${server}.agentos.svc.cluster.local:8000${path}`;
-  const method = path === "/__reset" ? "POST" : "GET";
+  const method = path === "/__stats" ? "GET" : "POST";
+  const payload = JSON.stringify(body ?? {});
   const code = "import sys,urllib.request as u;"
-    + "r=u.Request(sys.argv[1],data=(b'{}' if sys.argv[2]=='POST' else None),method=sys.argv[2]);"
+    + "r=u.Request(sys.argv[1],data=(sys.argv[3].encode() if sys.argv[2]=='POST' else None),"
+    + "method=sys.argv[2],headers={'Content-Type':'application/json'});"
     + "print(u.urlopen(r,timeout=10).read().decode())";
   const out = execFileSync("kubectl", [
     "--context", "kind-agentos", "exec", "-n", "agentos", "deploy/agentos-worker", "-c", "worker",
-    "--", "python", "-c", code, url, method,
+    "--", "python", "-c", code, url, method, payload,
   ], { stdio: "pipe" }).toString();
   return JSON.parse(out) as MockStats;
 }

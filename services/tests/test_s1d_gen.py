@@ -170,11 +170,19 @@ def test_g_g_the_dispatcher_routes_through_the_generated_table(library):
                  text="Chuyển sang workflow use case tương ứng")]
     flow = _flow(routes=(("INC-01.1", "wf_ams_inc_01_1"), ("SR-09.1", "wf_ams_sr_09_1")))
     pack, _ = _build(rows, library, flow)
-    route, handoff = _steps(pack, "wf_ams_w1_01")
-    assert (route["id"], route["skill_ref"]["skill_id"]) == ("s07a_route", "table_lookup")
+    derive, route, handoff = _steps(pack, "wf_ams_w1_01")
+    # config ``dispatch.derive`` (spec ams-w1-01-aegis OQ-1): the project key every target
+    # needs, from the ticket key — before the route, tất định (no read returns it)
+    spec = load_config()["dispatch"]["derive"]
+    assert (derive["id"], derive["skill_ref"]["skill_id"]) == ("s07a_project_key",
+                                                              "column_derive")
+    assert derive["inputs"] == {"rows": [spec["row"]]}
+    assert derive["params"] == {"derivations": spec["derivations"], "column_formats": {}}
+    assert route["depends_on"] == ["s07a_project_key"]
+    assert (route["id"], route["skill_ref"]["skill_id"]) == ("s07b_route", "table_lookup")
     assert route["inputs"] == {"reference": "${table.ams_use_case_routes}"}
     assert route["params"] == {"left_on": ["use_case"], "right_on": ["use_case"]}
-    assert handoff["params"]["target_workflow"] == "${s07a_route.rows_mapped.0.workflow_id}"
+    assert handoff["params"]["target_workflow"] == "${s07b_route.rows_mapped.0.workflow_id}"
     assert handoff["params"]["allowed_targets"] == "TODO_AUTHOR"  # the author's choice
     assert pack["tables"] == [{
         "name": "ams_use_case_routes", "version": "1.0.0",

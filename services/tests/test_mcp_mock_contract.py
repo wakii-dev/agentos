@@ -479,7 +479,8 @@ def test_a_write_returns_an_audit_ref_in_its_output_when_the_contract_declares_i
     assert first.replayed is False
     assert state.stats()["writes"] == [{"tool": "iam.grant_permission",
                                         "audit_ref": first.audit_ref, "idempotency_key": True,
-                                        "run_id": "", "arguments": args}]  # D-4: no run
+                                        "run_id": "", "arguments": args,
+                                        "reflected": True}]  # D-4: no run; R-21: default mode
 
 
 def test_a_replayed_write_has_the_same_answer_and_no_second_side_effect(mock_pkg):
@@ -786,3 +787,4 @@ def test_aegis_grants_are_recorded_as_writes(mock_pkg):
     mock_pkg.run_call(reader, "jira", "jira_get_issue", {"issue_key": "TADS-9001"},
                       idempotency_key=None)
     assert reader.stats()["writes"] == []
+

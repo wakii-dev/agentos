@@ -1,7 +1,7 @@
 {
   "server_key": "jira",
   "display_name": "Jira — đọc (aegis, mock)",
-  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'jira' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Jira-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer.",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'jira' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Jira-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer. R-21 (spec mcp-aegis-jira-confluence, 2026-10-27): a READ tool declares `reflects` — the writes of the SAME platform run (X-AgentOS-Run) it shows afterwards, across servers (a grant made on jira-admin / confluence-admin is seen by the next read of jira / confluence in that run, so a verifying workflow can confirm it); a WRITE tool declares `unreflected_modes` — fixture modes under which the write is accepted (answered, counted, ledgered) but NEVER visible to a later read: the 'written but not visible' branch. Nothing is reflected across runs or without a run.",
   "credential_headers": [
     "X-Jira-Token"
   ],
@@ -134,6 +134,10 @@
     },
     {
       "name": "jira_get_issue",
+      "records": {
+        "by_argument": "issue_key",
+        "field": "key"
+      },
       "description": "Đọc một issue Jira theo mã (ví dụ AMS-123): tiêu đề, mô tả, trạng thái, người xử lý, các comment, danh sách file đính kèm (chỉ tên và id) và issue liên kết.",
       "effects": "read",
       "delegation_level": "L0",
@@ -661,7 +665,18 @@
         "90099": {
           "$tool_error": "call failed, status: 404, response: {\"errorMessages\":[\"The user named '90099' does not exist\"],\"errors\":{}}"
         }
-      }
+      },
+      "reflects": [
+        {
+          "write": "jira-admin.jira_add_user_to_group",
+          "match": {
+            "username": "username"
+          },
+          "append": {
+            "groups": "${group}"
+          }
+        }
+      ]
     },
     {
       "name": "jira_list_project_roles",
@@ -814,7 +829,23 @@
             }
           ]
         }
-      }
+      },
+      "reflects": [
+        {
+          "write": "jira-admin.jira_add_user_to_project_role",
+          "match": {
+            "project_key": "project_key",
+            "role_id": "role_id"
+          },
+          "append": {
+            "actors": {
+              "type": "atlassian-user-role-actor",
+              "name": "${username}",
+              "display_name": null
+            }
+          }
+        }
+      ]
     }
   ],
   "wire": {

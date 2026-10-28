@@ -254,3 +254,22 @@ def test_a_gateway_fault_degrades_to_the_kb_cascade(client, kb_stub, monkeypatch
     monkeypatch.setattr(gateway, "gateway_turn", _boom)
     done = _ask(client, "chạy quy trình gì đó")
     assert done["tier"] == "T2" and kb_stub == ["chạy quy trình gì đó"]
+
+
+def test_the_persons_bearer_reaches_the_gateway(client, kb_stub, monkeypatch):
+    """A slot whose choices come from a read tool is loaded AS the person (R-4): the
+    Portal turn must hand its bearer to the gateway. RED when ``/kb/chat`` drops it —
+    on CI the leave-type list then failed with ``auth`` and the turn asked for every
+    field again."""
+    from services.runtime.intent import gateway
+
+    seen: list[str | None] = []
+
+    def _capture(*a, **k):
+        seen.append(k.get("principal_token"))
+        raise RuntimeError("stop after capture")  # degrades to the KB cascade
+
+    monkeypatch.setattr(gateway, "gateway_turn", _capture)
+    headers = _hdr()
+    _done(client.post("/kb/chat", headers=headers, json={"message": "cho em xem các loại phép"}))
+    assert seen == [headers["Authorization"].split(" ", 1)[1]]
