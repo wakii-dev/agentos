@@ -8,7 +8,7 @@ Proved: the dry run counts and writes nothing; ``--apply`` removes everything bu
 golden category in one transaction, leaves no orphan (FK graph + soft references),
 detaches curated shorthand instead of deleting it, audits per tenant, deletes the
 MinIO originals after the commit (failures reported); a second run is a no-op; the
-``--tenant`` filter; a new un-declared soft link fails the completeness test.
+``--tenant`` and ``--department`` filters; a new un-declared soft link fails the completeness test.
 """
 from __future__ import annotations
 
@@ -176,6 +176,37 @@ def test_the_tenant_filter_wipes_only_that_tenant(corpus):
     assert _count("kb_document", "id = %s", (corpus["other_doc"],)) == 0
     assert _count("kb_document", "id = %s", (corpus["hr_doc"],)) == 1
     assert _count("kb_faq", "id = ANY(%s)", (corpus["hr_faqs"],)) == len(corpus["hr_faqs"])
+
+
+def _hr_category(doc_id: int) -> None:
+    cat = _q("INSERT INTO kb_category (tenant_id, slug, label, ord, owner_department_slug) "
+             "VALUES (%s, 'hr-policy', 'Chính sách HR', 1, 'hr') ON CONFLICT (coalesce("
+             "tenant_id, ''), slug) DO UPDATE SET label = EXCLUDED.label RETURNING id", (TENANT,))
+    _q("UPDATE kb_document SET category_id = %s WHERE id = %s", (cat[0]["id"], doc_id))
+
+
+def test_the_department_filter_wipes_only_that_department(corpus):
+    _hr_category(corpus["hr_doc"])                # other_doc stays uncategorized
+    plan, _failed, _deleted = _run(tenants=None, do_apply=True, departments=["hr"])
+    assert plan.departments == ["hr"]
+    assert _count("kb_document", "id = %s", (corpus["hr_doc"],)) == 0
+    assert _count("kb_faq", "id = ANY(%s)", (corpus["hr_faqs"],)) == 0
+    assert _count("kb_document", "id = ANY(%s)",
+                  ([corpus["other_doc"], corpus["golden_doc"]],)) == 2
+
+
+def test_the_uncategorized_flag_adds_documents_without_a_category(corpus, monkeypatch, capsys):
+    import services.api.config as config
+    from services.api.app import get_store
+
+    _hr_category(corpus["hr_doc"])
+    monkeypatch.setattr(config, "get_db_url", lambda: get_store().dsn)
+    monkeypatch.setattr(kb_reset, "delete_objects", lambda keys, deleter=None: [])
+    assert kb_reset.main(["--department", "hr", "--uncategorized", "--apply"]) == 0
+    assert "phòng ban: (none), hr" in capsys.readouterr().out
+    assert _count("kb_document", "id = ANY(%s)", ([corpus["hr_doc"], corpus["other_doc"]],)) == 0
+    assert _count("kb_document", "id = %s", (corpus["golden_doc"],)) == 1
+    assert _count("kb_faq", "id = ANY(%s)", (corpus["golden_faqs"],)) == len(corpus["golden_faqs"])
 
 
 def test_object_failures_are_reported_after_the_commit(corpus):
