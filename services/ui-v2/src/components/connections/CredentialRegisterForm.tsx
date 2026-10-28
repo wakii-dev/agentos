@@ -48,13 +48,16 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
   const [agreed, setAgreed] = useState(false);
   const [alsoOthers, setAlsoOthers] = useState(false);
   const others = (data.tenants ?? []).filter((t) => t !== data.tenant_id);
-  const serverName = servers.find((s) => s.server_key === server)?.display_name ?? server;
+  const chosen = servers.find((s) => s.server_key === server);
+  const serverName = chosen?.display_name ?? server;
+  // TD-2089: mỗi hệ thống mang văn bản của đúng loại kết nối (chủ sở hữu / mã cá nhân).
+  const consent = chosen?.consent;
 
   const save = useMutation({
     mutationFn: async () => {
       const body = {
         server_key: server, secret, label: label.trim(), expires_at: endOfDayIso(expiry),
-        consent_text_version: data.consent.version,
+        consent_text_version: consent?.version ?? "",
       };
       const tenant = foreignTenant(data);
       const row = await mcpCredentialsApi.register(tenant ? { ...body, tenant } : body);
@@ -76,7 +79,7 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (secret.trim() && agreed && server) save.mutate();
+    if (secret.trim() && agreed && server && consent) save.mutate();
   };
 
   return (
@@ -99,9 +102,11 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
             onChange={(e) => setExpiry(e.target.value)} />
         </Field>
       </div>
-      <CheckboxField id="cred-consent" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
-        label={data.consent.text.replace("{server}", serverName)}
-        hint={`Văn bản ủy quyền phiên bản ${data.consent.version}.`} />
+      {consent && (
+        <CheckboxField id="cred-consent" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
+          label={consent.text.replaceAll("{server}", serverName)}
+          hint={`Văn bản ủy quyền phiên bản ${consent.version}.`} />
+      )}
       {others.length > 0 && (
         <CheckboxField id="cred-also-others" checked={alsoOthers} onChange={(e) => setAlsoOthers(e.target.checked)}
           label={`Đăng ký cùng mã cho cả đơn vị ${others.join(", ")}`}

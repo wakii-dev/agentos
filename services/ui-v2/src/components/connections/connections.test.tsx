@@ -40,10 +40,15 @@ const CRED: McpCredential = {
   rotation_reminded_at: null, created_by: "finance.lead", created_at: "2026-10-24T00:00:00+00:00",
   updated_at: "2026-10-24T00:00:00+00:00", revoked_at: null, revoked_by: null,
 };
+const OWNER_CONSENT = { version: "mcp-owner-consent-v1", text: "Tôi cho phép nhân viên số dùng mã để gọi {server}." };
+const PERSONAL_CONSENT = {
+  version: "mcp-personal-pat-consent-v1",
+  text: "Tôi cho phép AgentOS dùng mã cá nhân để gọi {server} khi tôi chạy hoặc duyệt; chỉ làm điều tôi được phép trên {server}.",
+};
 const MINE: MyCredentials = {
   tenant_id: "fptshop", tenants: ["fptshop"], items: [CRED], max_days: 365,
-  servers: [{ server_key: "jira-confluence", display_name: "Jira", enabled: true }],
-  consent: { version: "mcp-owner-consent-v1", text: "Tôi cho phép nhân viên số dùng mã để gọi {server}." },
+  servers: [{ server_key: "jira-confluence", display_name: "Jira", enabled: true, consent: OWNER_CONSENT }],
+  consent: OWNER_CONSENT,
 };
 const READINESS: WorkflowReadiness = {
   workflow_id: "wf_1", workflow_name: "Tra ticket", worker_id: "wk_1", owner_sub: "finance.lead",
@@ -87,12 +92,34 @@ describe("Kết nối của tôi", () => {
     expect(document.body.textContent).not.toContain(PAT);
   });
 
+  it("TD-2089: mã cá nhân hiện và gửi văn bản ủy quyền mã cá nhân của đúng hệ thống đã chọn", async () => {
+    api.listMine.mockResolvedValue({
+      ...MINE,
+      servers: [
+        { server_key: "jira-confluence", display_name: "Jira", enabled: true, consent: OWNER_CONSENT },
+        { server_key: "aegis", display_name: "Aegis", enabled: true, consent: PERSONAL_CONSENT },
+      ],
+    });
+    api.register.mockResolvedValue({ ...CRED, id: "mcpc_3", consent_text_version: PERSONAL_CONSENT.version });
+    wrap(<MyConnectionsPage />);
+    fireEvent.change(await screen.findByLabelText("Hệ thống"), { target: { value: "aegis" } });
+    fireEvent.change(screen.getByLabelText("Mã truy cập cá nhân (PAT)"), { target: { value: PAT } });
+    const consent = screen.getByLabelText(/AgentOS dùng mã cá nhân để gọi Aegis/);
+    expect(consent.closest("div")?.textContent ?? "").toContain("được phép trên Aegis");
+    expect(screen.queryByLabelText(/nhân viên số dùng mã/)).toBeNull();
+    fireEvent.click(consent);
+    fireEvent.click(screen.getByRole("button", { name: "Lưu kết nối" }));
+    await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1));
+    expect(api.register.mock.calls[0][0]).toMatchObject({
+      server_key: "aegis", consent_text_version: "mcp-personal-pat-consent-v1" });
+  });
+
   it("?system= (nút 'Đăng ký PAT …' của việc chờ) chọn sẵn hệ thống đó và đưa con trỏ vào ô PAT", async () => {
     api.listMine.mockResolvedValue({
       ...MINE,
       servers: [
-        { server_key: "jira", display_name: "Jira", enabled: true, credential_system: "jira" },
-        { server_key: "confluence", display_name: "Confluence", enabled: true, credential_system: "confluence" },
+        { server_key: "jira", display_name: "Jira", enabled: true, credential_system: "jira", consent: OWNER_CONSENT },
+        { server_key: "confluence", display_name: "Confluence", enabled: true, credential_system: "confluence", consent: OWNER_CONSENT },
       ],
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -30,6 +30,7 @@ from pydantic import BaseModel
 from .auth import Principal, current_principal
 from .error_models import ValidationIssue
 from .errors import canonical_errors, safe_issue_code, workflow_problem
+from ._activate_device_readiness import device_readiness_contract_issues
 from ._intake_activate_sample_gate import sample_data_contract_issues
 from ._teams_contract import (
     _contract_issues_for_session,
@@ -74,6 +75,8 @@ async def validate_contract(session_id: str, p: Principal = Depends(current_prin
     )
     issues += await asyncio.to_thread(
         sample_data_contract_issues, sess, tenant_id, session_id, definition)
+    issues += await asyncio.to_thread(
+        device_readiness_contract_issues, sess, tenant_id, session_id, source_store)
     return {"ok": True, "data": _summarize_contract_issues(issues, definition)}
 
 
@@ -186,6 +189,9 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
     # always on (NOT the opt-in publish gate); blocks via the contract gate below.
     contract_issues += await asyncio.to_thread(
         sample_data_contract_issues, sess, tenant_id, session_id, contract_definition)
+    # TD-1925: a machine step must replay a real, test-passed recording (as a real run needs).
+    contract_issues += await asyncio.to_thread(
+        device_readiness_contract_issues, sess, tenant_id, session_id, source_store)
 
     from ._dataset_read_access import raw_dataset_grant
     dataset_grant = raw_dataset_grant(p, contract_definition)

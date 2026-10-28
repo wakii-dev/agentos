@@ -32,10 +32,12 @@ What it adds, and why:
   ``kb_entity``) and a registry key (FK ``kb_attribute_registry``) on the existing
   flat facts, so a published fact can carry WHO it is about and WHICH checked
   attribute it is (``attribute`` raw is kept for history/lineage).
-* **``kb_scope.parent_id``** — the parent/child tree (TD-0263). B 2026-10-11 chose
-  **option B**: this is for lookup/display ONLY; retrieval is NOT widened to
-  ancestors. The 2-level backfill links each BU scope to its tenant's whole-company
-  scope; it is idempotent (only fills ``parent_id IS NULL``) and changes no answer.
+* **``kb_scope.parent_id``** — the parent/child tree (TD-0263). The 2-level backfill
+  links each BU scope to its tenant's whole-company scope; it is idempotent (only
+  fills ``parent_id IS NULL``). Retrieval reads it as the ancestor chain
+  (``kb_topic_closure.retrieval_scope_ids``, R-3 / TD-0476; B 2026-10-28 chose
+  TD-0263 option A, which also appends the FRT-wide roots) — the 2026-10-11 "display
+  only" choice is superseded.
 
 RLS: ``kb_entity`` + ``kb_relation`` carry a direct ``tenant_id`` → one uniform
 per-tenant policy, ENABLED not FORCED (same posture as the other KB tables). The two

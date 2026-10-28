@@ -14,18 +14,32 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from ..runtime.tools.mcp_credentials import PERSONAL_PAT_CONSENT_VERSION
 from .errors import workflow_problem
 
 logger = logging.getLogger("agentos.api.mcp_credentials_view")
 
 #: Version of the consent sentence the owner accepts before a PAT is stored (R-6). The
 #: Portal sends the version it SHOWED; a different one is refused (stale screen).
+#: This one is for a PAT a digital worker presents on its owner's behalf
+#: (``skill_owner_secret``, bound per usage).
 CONSENT_TEXT_VERSION = "mcp-owner-consent-v1"
 CONSENT_TEXT = (
     "Tôi cho phép nhân viên số của tôi dùng mã truy cập này để gọi hệ thống {server} "
     "thay tôi, chỉ trong các bước tôi gắn kết nối. Tôi có thể thu hồi bất cứ lúc nào; "
     "mọi lượt dùng đều được ghi nhật ký."
 )
+#: The personal-PAT consent (TD-2089, wording approved by B 2026-10-28): a PAT presented
+#: as the person who runs or approves a step (``runner_pat`` / ``approver_pat``, R-11).
+PERSONAL_CONSENT_TEXT_VERSION = PERSONAL_PAT_CONSENT_VERSION  # the writer owns the value
+PERSONAL_CONSENT_TEXT = (
+    "Tôi cho phép AgentOS dùng mã truy cập cá nhân này để gọi hệ thống {server} thay mặt "
+    "tôi, chỉ khi tôi chạy hoặc duyệt một bước quy trình. AgentOS chỉ làm được những gì "
+    "chính tôi được phép làm trên {server}, và không dùng mã này cho người khác. Tôi có "
+    "thể thu hồi bất cứ lúc nào; mọi lượt dùng đều được ghi nhật ký."
+)
+OWNER_CONSENT = {"version": CONSENT_TEXT_VERSION, "text": CONSENT_TEXT}
+PERSONAL_CONSENT = {"version": PERSONAL_CONSENT_TEXT_VERSION, "text": PERSONAL_CONSENT_TEXT}
 
 _PHASE = {"scope": "mcp_credentials", "phase": "connections",
           "phase_label": "Kết nối của tôi", "phase_label_en": "My connections"}
@@ -121,6 +135,7 @@ def registrable_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
                     f"FROM {TABLE_SERVERS} WHERE tenant_id = %s AND server_key = ANY(%s) "
                     "ORDER BY length(server_key), server_key", (tenant_id, keys))
         rows = [dict(r) for r in cur.fetchall()]
+    consents = _consents(conn, tenant_id, rows)
     out: dict[str, dict[str, Any]] = {}
     seen: set[str] = set()
     for r in rows:
@@ -131,8 +146,50 @@ def registrable_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
         out[r["server_key"]] = {"server_key": r["server_key"],
                                 "display_name": r["display_name"] or r["server_key"],
                                 "enabled": bool(r["enabled"]), "zone": r["zone"],
-                                "credential_system": system}
+                                "credential_system": system,
+                                "consent": consents[r["server_key"]]}
     return dict(sorted(out.items()))
+
+
+def _consents(conn, tenant_id: str, rows: list[dict]) -> dict[str, dict[str, str]]:
+    """``{server_key: consent}`` for PAT-taking server rows (TD-2089): the owner consent
+    when any usage reaches the server — or another server of its ``credential_system``,
+    which shares the one PAT (R-12) — with ``skill_owner_secret``; else the personal-PAT
+    consent (only ``runner_pat`` / ``approver_pat`` reach it). A system reached both
+    ways keeps the owner text, i.e. today's behaviour for it."""
+    from ..runtime.tools.mcp_credentials_resolve import owner_secret_server_keys
+
+    owner = owner_secret_server_keys(conn, tenant_id)
+    owner_systems = {r["credential_system"] for r in rows
+                     if r.get("credential_system") and r["server_key"] in owner}
+    return {r["server_key"]: dict(OWNER_CONSENT if r["server_key"] in owner
+                                  or r.get("credential_system") in owner_systems
+                                  else PERSONAL_CONSENT) for r in rows}
+
+
+def server_consent(conn, tenant_id: str, server_key: str) -> dict[str, str]:
+    """The consent a PAT for ``server_key`` must carry — the one GET showed for it. A
+    server that takes no PAT gets the owner text (the writer refuses it anyway)."""
+    from ..runtime.tools.mcp_credentials_resolve import pat_server_keys
+    from ..runtime.tools.mcp_schema_ddl import TABLE_SERVERS
+
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT server_key, credential_system FROM {TABLE_SERVERS} "
+                    "WHERE tenant_id = %s AND server_key = ANY(%s)",
+                    (tenant_id, sorted(pat_server_keys(conn, tenant_id))))
+        rows = [dict(r) for r in cur.fetchall()]
+    return _consents(conn, tenant_id, rows).get(server_key, dict(OWNER_CONSENT))
+
+
+def check_consent(conn, tenant_id: str, fields: dict[str, Any]) -> str:
+    """The accepted consent version for ``fields["server_key"]`` (from
+    :func:`secret_fields`), or a ``consent_required`` 422 when the Portal sent another
+    one (stale screen, or the other credential kind's text)."""
+    expected = server_consent(conn, tenant_id, fields["server_key"])["version"]
+    if fields["consent"] != expected:
+        raise input_problem("consent_required",
+                            "Hãy đọc và đồng ý văn bản ủy quyền đang hiển thị.")
+    return expected
 
 
 async def registered(row: dict) -> dict[str, Any]:
@@ -281,14 +338,18 @@ def secret_fields(body: Any, *, need_server: bool) -> dict[str, Any]:
         server_key = body.get("server_key")
         if not isinstance(server_key, str) or not server_key.strip():
             raise input_problem("server_key", "Chọn hệ thống cần kết nối.")
-        if body.get("consent_text_version") != CONSENT_TEXT_VERSION:
+        version = body.get("consent_text_version")
+        if version not in (CONSENT_TEXT_VERSION, PERSONAL_CONSENT_TEXT_VERSION):
             raise input_problem("consent_required",
                                 "Hãy đọc và đồng ý văn bản ủy quyền đang hiển thị.")
         label, tenant = body.get("label") or "", body.get("tenant")
         if tenant is not None and not isinstance(tenant, str):
             raise input_problem("tenant", "Đơn vị không hợp lệ.")
+        # which of the two versions this server needs is checked by the route once the
+        # acting tenant is known (:func:`check_consent`)
         out.update(server_key=server_key.strip(), tenant=tenant or None,
-                   label=label if isinstance(label, str) else "")
+                   label=label if isinstance(label, str) else "",
+                   consent=version)
     return out
 
 
@@ -299,7 +360,8 @@ def bind_candidates(conn, wf: dict, servers: dict) -> list[dict]:
 
     rows = list_credentials(conn, tenant_id=wf["tenant_id"], owner_sub=wf.get("owner"))
     return [credential_out(r) for r in rows
-            if r["status"] == "active" and r["server_key"] in servers]
+            if r["status"] == "active" and r["server_key"] in servers
+            and r.get("consent_text_version") != PERSONAL_CONSENT_TEXT_VERSION]
 
 
 def resync_after_binding(store, workflow_ids) -> None:
@@ -317,6 +379,11 @@ def resync_after_binding(store, workflow_ids) -> None:
 __all__ = [
     "CONSENT_TEXT",
     "CONSENT_TEXT_VERSION",
+    "OWNER_CONSENT",
+    "PERSONAL_CONSENT",
+    "PERSONAL_CONSENT_TEXT",
+    "PERSONAL_CONSENT_TEXT_VERSION",
+    "check_consent",
     "credential_out",
     "bind_candidates",
     "credential_workflows",
@@ -328,6 +395,7 @@ __all__ = [
     "registrable_servers",
     "resync_after_binding",
     "secret_fields",
+    "server_consent",
     "unavailable_problem",
     "worker_row",
     "worker_workflows",

@@ -2729,6 +2729,22 @@ class McpCredential(BaseModel):
     revoked_by: str | None
 
 
+class Consent(BaseModel):
+    """
+    Only on `GET /mcp/credentials` (TD-2089): the consent a PAT for this server must
+    be registered with — `mcp-owner-consent-v1` when a usage reaches the server (or
+    its credential system) with `skill_owner_secret`, else `mcp-personal-pat-consent-v1`
+    (`runner_pat` / `approver_pat`). `POST /mcp/credentials` accepts only this version.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    version: str
+    text: str
+
+
 class McpOwnerSecretServer(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2736,9 +2752,21 @@ class McpOwnerSecretServer(BaseModel):
     server_key: str
     display_name: str
     enabled: bool
+    consent: Consent | None = None
+    """
+    Only on `GET /mcp/credentials` (TD-2089): the consent a PAT for this server must
+    be registered with — `mcp-owner-consent-v1` when a usage reaches the server (or
+    its credential system) with `skill_owner_secret`, else `mcp-personal-pat-consent-v1`
+    (`runner_pat` / `approver_pat`). `POST /mcp/credentials` accepts only this version.
+
+    """
 
 
-class Consent(BaseModel):
+class Consent1(BaseModel):
+    """
+    The owner (`skill_owner_secret`) text; the per-server `servers[].consent` is authoritative.
+    """
+
     model_config = ConfigDict(
         extra='forbid',
     )
@@ -2761,7 +2789,10 @@ class McpMyCredentials(BaseModel):
     items: list[McpCredential]
     servers: list[McpOwnerSecretServer]
     max_days: Annotated[int, Field(ge=1)]
-    consent: Consent
+    consent: Consent1
+    """
+    The owner (`skill_owner_secret`) text; the per-server `servers[].consent` is authoritative.
+    """
 
 
 class McpCredentialRegisterRequest(BaseModel):

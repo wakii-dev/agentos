@@ -104,7 +104,7 @@ async def list_my_credentials(
     return {"tenant_id": tenant_id, "tenants": tenants,
             "items": [view.credential_out(r) for r in rows],
             "servers": list(servers.values()), "max_days": MAX_CREDENTIAL_DAYS,
-            "consent": {"version": view.CONSENT_TEXT_VERSION, "text": view.CONSENT_TEXT}}
+            "consent": dict(view.OWNER_CONSENT)}  # per server: servers[].consent
 
 
 @router.post("/mcp/credentials", status_code=201)
@@ -123,7 +123,7 @@ async def register_my_credential(
                 conn, _vault(), tenant_id=tenant_id, owner_sub=p.username,
                 server_key=fields["server_key"], secret=fields["secret"],
                 expires_at=fields["expires_at"], label=fields["label"],
-                consent_text_version=view.CONSENT_TEXT_VERSION, actor=p.username,
+                consent_text_version=view.check_consent(conn, tenant_id, fields), actor=p.username,
                 acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc

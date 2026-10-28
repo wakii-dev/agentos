@@ -4,8 +4,10 @@ Pure (no DB, no model, no clock): the same scores, settings and turn always give
 same :class:`Resolution`. Three outcomes the gateway acts on, plus one request:
 
 * ``route``    — one label is confidently best and separated;
-* ``fallback`` — hand the turn to the KB cascade. ONLY for the question family (R-8:
-  "không còn đường dưới tau ⇒ KB cho họ việc/trạng thái"); the cascade's own evidence
+* ``fallback`` — hand the turn to the KB cascade. ONLY when the turn is not in the
+  task/status family (R-8, amended 2026-10-28 by B, TD-2128: a turn Stage A cannot
+  place that is out-of-scope chatter, an injection probe or a general question goes to
+  the cascade, never to "Anh chị muốn làm việc nào ạ?"); the cascade's own evidence
   gate (``kb_evidence_admit``) still refuses an answer it cannot ground;
 * ``clarify``  — ask with chips: the top options of the best family + the KB chip;
 * ``t1``       — ask Stage B (the decision model) to pick among the shortlist. Only
@@ -111,6 +113,28 @@ def asks_for_work(question: str) -> bool:
     from .mood import asks_to_do
 
     return asks_to_do(question)
+
+
+def work_turn(best: Scored, question: str) -> bool:
+    """R-8 (amended 2026-10-28, TD-2128): the turn ITSELF is in the task/status family.
+
+    Read only when Stage A could not place the turn (below ``tau_route``, or inside
+    ``margin_clarify`` with the tier off) — the one place where the label family alone
+    is not evidence: an out-of-scope or injection turn always lands NEAR some label.
+    Deterministic, no new marker set: a request (:func:`asks_for_work`) or a progress
+    question (:func:`.mood.asks_status`) is work whatever Stage A found; otherwise the
+    turn is work only when its best label is a task/status one AND the turn is not
+    phrased as a question (:func:`.grounding.is_question`) — an unregistered command
+    ("đặt phòng họp …") is still ASKED. No text to read ⇒ the label family decides.
+    """
+    from .grounding import is_question
+    from .mood import asks_status
+
+    if not question:
+        return best.family in (FAMILY_TASK, FAMILY_STATUS)
+    if asks_for_work(question) or asks_status(question):
+        return True
+    return best.family in (FAMILY_TASK, FAMILY_STATUS) and not is_question(question)
 
 
 def twin_ref(label: str) -> str | None:
@@ -302,15 +326,21 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
     if best.best < settings.tau_route:
         if best.family == FAMILY_QUESTION:
             return out(DECISION_FALLBACK, FALLBACK_LABEL, "below_tau_route")
+        if not work_turn(best, question):
+            # R-8 (amended, TD-2128): not a task/status turn ⇒ the cascade, whose
+            # evidence gate refuses what it cannot ground.
+            return _to_kb(scored, settings, out, "below_tau_route")
         # R-8: a task/status turn the corpus cannot place is ASKED, not sent to KB.
         return clarify(f"below_tau_{best.family}")
     if margin < settings.margin_clarify:
         if tier_enabled:
             return out(DECISION_T1, best.label, "ambiguous")
         second = rival
-        if best.family == FAMILY_QUESTION and second.family == FAMILY_QUESTION:
-            # two question labels (KB scopes / end-turn) — the cascade decides; never
-            # a canned end-turn reply on a coin flip.
+        if (best.family == FAMILY_QUESTION and second.family == FAMILY_QUESTION) \
+                or not work_turn(best, question):
+            # two question labels (KB scopes / end-turn), or a turn that is not in the
+            # task/status family (R-8 amended, TD-2128) — the cascade decides; never a
+            # canned end-turn reply or a "which work?" card on a coin flip.
             return _to_kb(scored, settings, out, "ambiguous_question")
         return clarify("ambiguous")
     if best.label in END_TURN_LABELS and best.best < settings.tau_short_circuit:
@@ -338,5 +368,5 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
 __all__ = [
     "CLARIFY_CHIPS", "DECISION_CLARIFY", "DECISION_FALLBACK", "DECISION_ROUTE",
     "DECISION_T1", "Resolution", "chips_for", "effectful_chips", "effectful_rival",
-    "resolve",
+    "resolve", "work_turn",
 ]

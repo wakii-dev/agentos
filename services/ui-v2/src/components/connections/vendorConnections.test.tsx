@@ -128,8 +128,10 @@ describe("vendor connections", () => {
   it("the personal-token form never offers an external vendor", () => {
     const mine: MyCredentials = {
       tenant_id: "fptshop", tenants: ["fptshop"], items: [], max_days: 365,
-      servers: [{ server_key: "jira-confluence", display_name: "Jira", enabled: true, zone: "internal" },
-        { server_key: "meta-pages", display_name: "Facebook Page", enabled: true, zone: "external" }],
+      servers: [{ server_key: "jira-confluence", display_name: "Jira", enabled: true, zone: "internal",
+        consent: { version: "v1", text: "{server}" } },
+        { server_key: "meta-pages", display_name: "Facebook Page", enabled: true, zone: "external",
+          consent: { version: "v1", text: "{server}" } }],
       consent: { version: "v1", text: "{server}" },
     };
     wrap(<CredentialRegisterForm data={mine} onDone={() => {}} />);

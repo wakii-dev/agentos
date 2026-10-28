@@ -258,6 +258,19 @@ async def scenario_teach(ctx: dict, report: L.Report) -> None:
     if "N" in ctx["chosen"]:
         await scenario_negative(ctx, report)
 
+    # TD-1925: activate needs a fresh passing "Chạy thử bước này" of the machine step — the
+    # test stops before the submit (write recording), so nothing is created on PPX.
+    machine = L.Machine(display_name=f"{PREFIX}may")
+    machine.link(http, s, username=USER)
+    await machine.connect()
+    ctx["machine"] = machine
+    tested = await L.step_test(http, s, machine, teach_session_id=sid, step_key=act_id,
+                               recording_id=ctx["recording_id"],
+                               sample={"full_name": "Nguyễn Văn E2E", "department": "IT"})
+    report.record("T-3 chạy thử bước PPX trên máy ⇒ đạt, dừng trước nút gửi",
+                  tested.get("verdict") == "pass",
+                  f"verdict={tested.get('verdict')} reason={tested.get('fail_reason')}")
+
     answer = activate(ctx, sid, "run")
     body = answer.json() if answer.headers.get("content-type", "").startswith(
         "application/json") else {}
@@ -320,10 +333,7 @@ async def scenario_negative(ctx: dict, report: L.Report) -> None:
 async def scenario_run(ctx: dict, report: L.Report) -> None:
     L.step("R — chạy trên mock: đọc → chờ duyệt → máy điền PPX → ghi Inside → báo → golden")
     http, s = ctx["http"], ctx["token"]
-    machine = L.Machine(display_name=f"{PREFIX}may")
-    machine.link(http, s, username=USER)
-    await machine.connect()
-    ctx["machine"] = machine
+    machine = ctx["machine"]   # linked in T (the step test ran on it)
     started = R.must(http.post("/runs", headers=s.headers, json={
         "workflow_id": ctx["workflow_id"], "inputs": GOLDEN["run_inputs"]}), "POST /runs")
     run_id = str(started.get("run_id") or started.get("id")

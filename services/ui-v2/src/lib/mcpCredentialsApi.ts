@@ -61,15 +61,28 @@ export interface OwnerSecretServer {
   credential_system?: string | null;
 }
 
+/** Văn bản ủy quyền (phiên bản + câu có `{server}`) người dùng đồng ý trước khi lưu mã. */
+export interface Consent { version: string; text: string }
+
+/**
+ * Hệ thống ở "Kết nối của tôi" kèm văn bản ủy quyền của ĐÚNG loại kết nối (TD-2089):
+ * mã chủ sở hữu gắn cho nhân viên số (`mcp-owner-consent-v1`) hoặc mã cá nhân dùng khi chính
+ * mình chạy/duyệt bước (`mcp-personal-pat-consent-v1`). Server chỉ nhận phiên bản này.
+ */
+export interface RegistrableServer extends OwnerSecretServer {
+  consent: Consent;
+}
+
 export interface MyCredentials {
   /** Đơn vị của danh sách này. */
   tenant_id: string;
   /** Các đơn vị bạn được quản kết nối: đơn vị của bạn trước, rồi đơn vị của các bản nhân viên số dùng chung bạn sở hữu. */
   tenants: string[];
   items: McpCredential[];
-  servers: OwnerSecretServer[];
+  servers: RegistrableServer[];
   max_days: number;
-  consent: { version: string; text: string };
+  /** Văn bản của mã chủ sở hữu; văn bản dùng khi đăng ký là `servers[].consent`. */
+  consent: Consent;
 }
 
 export interface CredentialRegister {
