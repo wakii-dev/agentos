@@ -436,7 +436,7 @@ async function act(
         // the recording deliberately kept no password, so a person must act.
         return { status: "login_required", system: await siteName(session) };
       }
-      // TD-2192: clear → type → read back → verify; a wrong value fails the step.
+      // TD-2211: clear → type → read back → verify; a wrong value fails the step.
       const refused = await fillInput(session, step.seq, selectors, value, () => click(session, box));
       return refused === null ? null : { status: "failed", reason: refused };
     }

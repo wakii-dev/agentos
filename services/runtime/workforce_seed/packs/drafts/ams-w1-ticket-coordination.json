@@ -34,8 +34,7 @@
     {
       "allow_tools": [
         "jira_add_comment",
-        "jira_get_issue",
-        "jira_search"
+        "jira_get_issue"
       ],
       "delegation_level": "L2",
       "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
@@ -744,10 +743,11 @@
             "depends_on": [],
             "id": "s01_jira_search",
             "params": {
-              "jql": "TODO_AUTHOR"
+              "jql": "TODO_AUTHOR",
+              "max_results": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_search",
+              "skill_id": "mcp_jira_jira_search",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1",
@@ -755,16 +755,31 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "TODO_AUTHOR",
             "depends_on": [
               "s01_jira_search"
             ],
-            "id": "s02a_jira_add_comment",
+            "guard": "True",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "AMS xác nhận nhắc hạn các ticket trước khi comment + nhắn FPTChat"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
+            "title": "AMS xác nhận nhắc hạn",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
+            ],
+            "id": "s03_jira_add_comment",
             "params": {
               "comment_body": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.1",
@@ -774,15 +789,12 @@
           {
             "activity": "notify_send",
             "config": {
-              "channel": "fptchat",
-              "recipients": [
-                "owner"
-              ]
+              "channel": "fptchat"
             },
             "depends_on": [
-              "s02a_jira_add_comment"
+              "s03_jira_add_comment"
             ],
-            "id": "s02b_notify",
+            "id": "s04_notify",
             "inputs": {},
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.2",
             "title": "Nhắc assignee (comment + FPTChat) (2.2)",

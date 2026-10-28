@@ -1,9 +1,9 @@
-# debt-2026-10-28 — extension input read-back (TD-2192) — done
+# debt-2026-10-28 — extension input read-back (TD-2211) — done
 
 Branch `fix/extension-input-readback` (off `origin/ci` @ 1db0be82), worktree
 `tmp/wt-extension-input-readback`. Nothing committed (the orchestrator commits).
 
-## TD-2192 — MV3 replayer types into an input without clearing or reading it back (P1)
+## TD-2211 — MV3 replayer types into an input without clearing or reading it back (P1)
 
 **Verdict:** fixed in code + unit tests. A real-browser check is still needed (see the end).
 
@@ -88,5 +88,5 @@ All files are within budget (.ts ≤ 500, tests ≤ 800).
 
 ## Proposed ledger text
 
-- **TD-2192** → `Done (fix/extension-input-readback: src/input-fill.ts + src/dates.ts — clear → type → read back → verify for every input step; date semantic compare ported from dates.py; fail loud step_<seq>_date_readback_mismatch / input_readback_mismatch; 330/330 extension vitest, red-when-reverted 5/11; real-browser check of Ant pickers pending)`.
+- **TD-2211** → `Done (fix/extension-input-readback: src/input-fill.ts + src/dates.ts — clear → type → read back → verify for every input step; date semantic compare ported from dates.py; fail loud step_<seq>_date_readback_mismatch / input_readback_mismatch; 330/330 extension vitest, red-when-reverted 5/11; real-browser check of Ant pickers pending)`.
 - **New P2 (proposed):** extension `fillInput` does not carry the winning date format to the next date field (`prefer_fmt` in `services/runtime/replay/dates.py`). A linked range picker may reset "from" when "to" is first typed in the wrong format. That case now fails loud rather than silently, but it is a false failure. Fix: return the winning format from `fillInput` and pass it through `runLoop` to the next `input` step.

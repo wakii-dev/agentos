@@ -103,7 +103,8 @@
           "size_bytes": 96,
           "encoding": "text",
           "text": "Mô tả lỗi mẫu: đơn hàng mẫu chưa hoàn tất, nhờ AMS kiểm tra (mẫu).",
-          "truncated": false
+          "truncated": false,
+          "base64": null
         }
       }
     }

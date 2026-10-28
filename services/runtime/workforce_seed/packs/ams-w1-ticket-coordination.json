@@ -48,8 +48,7 @@
     {
       "allow_tools": [
         "jira_add_comment",
-        "jira_get_issue",
-        "jira_search"
+        "jira_get_issue"
       ],
       "delegation_level": "L2",
       "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
@@ -326,13 +325,13 @@
       "name": "ams_assignee_by_pl",
       "rows": [
         {
-          "assignee": "",
-          "assignee_role": "Dev phụ trách Shipment – TADS; Dev phụ trách RSA Offline – TADS; Dev phụ trách Payment – TADS",
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách Shipment, RSA Offline, Payment – TADS",
           "pl": "PL1.1",
           "project": "TADS"
         },
         {
-          "assignee": "trungtm7",
+          "assignee": "DungDV18",
           "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
           "pl": "PL1.2",
           "project": "TADS"
@@ -344,8 +343,8 @@
           "project": "TADS"
         },
         {
-          "assignee": "",
-          "assignee_role": "Dev phụ trách Promotion – TADS; Dev phụ trách Callcenter, BApp/PTT – TADS",
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách Promotion, Callcenter, BApp/PTT – TADS",
           "pl": "PL2.2",
           "project": "TADS"
         },
@@ -356,13 +355,13 @@
           "project": "TADS"
         },
         {
-          "assignee": "",
+          "assignee": "AnNTV1",
           "assignee_role": "Dev phụ trách ESM/EHO – TADS",
           "pl": "PL5.1",
           "project": "TADS"
         },
         {
-          "assignee": "",
+          "assignee": "AnNTV1",
           "assignee_role": "Dev phụ trách IMS (tồn kho) – TADS",
           "pl": "PL5.2",
           "project": "TADS"
@@ -374,8 +373,8 @@
           "project": "TADS"
         },
         {
-          "assignee": "",
-          "assignee_role": "Dev phụ trách RWA – TADS; Dev phụ trách POMS MRP – TADS",
+          "assignee": "TaiMT3",
+          "assignee_role": "Dev phụ trách RWA, POMS MRP – TADS",
           "pl": "WMS",
           "project": "TADS"
         },
@@ -400,12 +399,12 @@
         {
           "assignee": "",
           "assignee_role": "Phụ trách Report/BI/MRP cũ (Goric) – TADS",
-          "pl": "Goric",
+          "pl": "GORIC",
           "project": "TADS"
         },
         {
-          "assignee": "",
-          "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion – FADS; Dev phụ trách Callcenter – FADS",
+          "assignee": "VanLTB8",
+          "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion, Callcenter – FADS",
           "pl": "ICT1",
           "project": "FADS"
         },
@@ -422,7 +421,7 @@
           "project": "FADS"
         },
         {
-          "assignee": "",
+          "assignee": "VanLTB8",
           "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
           "pl": "ICT5",
           "project": "FADS"
@@ -448,7 +447,7 @@
         {
           "assignee": "linhnh15",
           "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
-          "pl": "Hệ thống khác",
+          "pl": "PL8. Hệ thống khác",
           "project": "FADS"
         },
         {
@@ -460,7 +459,7 @@
         {
           "assignee": "",
           "assignee_role": "Phụ trách Data vaccine/Report (Goric) – VADS",
-          "pl": "Goric",
+          "pl": "GORIC",
           "project": "VADS"
         },
         {
@@ -478,23 +477,23 @@
         {
           "assignee": "",
           "assignee_role": "Phụ trách Bravo, BCQ, giá vốn (Goric) – LADS",
-          "pl": "Goric",
+          "pl": "GORIC",
           "project": "LADS"
         },
         {
           "assignee": "",
           "assignee_role": "Dev phụ trách LC247 trên app KHLC – ADS247",
-          "pl": "PL 247.1",
+          "pl": "247.1",
           "project": "ADS247"
         },
         {
           "assignee": "",
           "assignee_role": "Dev phụ trách Portal LC247 – ADS247",
-          "pl": "PL 247.2",
+          "pl": "247.2",
           "project": "ADS247"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "columns": [
@@ -575,7 +574,7 @@
           "tenant": "long_chau"
         },
         {
-          "pl": "Groric",
+          "pl": "GORIC",
           "project": "TADS",
           "tenant": "long_chau"
         },
@@ -585,7 +584,7 @@
           "tenant": "fptshop"
         },
         {
-          "pl": "Hệ thống khác",
+          "pl": "PL8. Hệ thống khác",
           "project": "FADS",
           "tenant": "fptshop"
         },
@@ -625,7 +624,7 @@
           "tenant": "long_chau"
         },
         {
-          "pl": "Goric",
+          "pl": "GORIC",
           "project": "VADS",
           "tenant": "long_chau"
         },
@@ -635,22 +634,22 @@
           "tenant": "long_chau"
         },
         {
-          "pl": "Goric",
+          "pl": "GORIC",
           "project": "LADS",
           "tenant": "long_chau"
         },
         {
-          "pl": "PL 247.1",
+          "pl": "247.1",
           "project": "ADS247",
           "tenant": "long_chau"
         },
         {
-          "pl": "PL 247.2",
+          "pl": "247.2",
           "project": "ADS247",
           "tenant": "long_chau"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -681,7 +680,7 @@
           "project": "TADS"
         },
         {
-          "chain": "",
+          "chain": "Digital Space",
           "pl": "PL2.1",
           "project": "TADS"
         },
@@ -732,7 +731,7 @@
         },
         {
           "chain": "",
-          "pl": "Groric",
+          "pl": "GORIC",
           "project": "TADS"
         },
         {
@@ -742,7 +741,7 @@
         },
         {
           "chain": "",
-          "pl": "Hệ thống khác",
+          "pl": "PL8. Hệ thống khác",
           "project": "FADS"
         },
         {
@@ -776,13 +775,13 @@
           "project": "FADS"
         },
         {
-          "chain": "",
+          "chain": "Digital Space",
           "pl": "Vaccine",
           "project": "VADS"
         },
         {
           "chain": "",
-          "pl": "Goric",
+          "pl": "GORIC",
           "project": "VADS"
         },
         {
@@ -792,21 +791,21 @@
         },
         {
           "chain": "",
-          "pl": "Goric",
+          "pl": "GORIC",
           "project": "LADS"
         },
         {
-          "chain": "",
-          "pl": "PL 247.1",
+          "chain": "Digital Space",
+          "pl": "247.1",
           "project": "ADS247"
         },
         {
-          "chain": "",
-          "pl": "PL 247.2",
+          "chain": "Digital Space",
+          "pl": "247.2",
           "project": "ADS247"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ],
   "worker": {
@@ -1982,7 +1981,7 @@
                 },
                 {
                   "as": "train_days",
-                  "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium'] else 0"
+                  "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
                 },
                 {
                   "as": "due_date_rule",
@@ -2160,7 +2159,7 @@
             "depends_on": [
               "s06b_jira_update_issue"
             ],
-            "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -2177,7 +2176,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02a_jira_get_issue.status == '0. OPEN'",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -2196,12 +2195,12 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open) — giữ nguyên trạng thái.",
-                  "when": "s02a_jira_get_issue.status != '0. OPEN'"
+                  "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
+                  "when": "s02a_jira_get_issue.status not in ['0. OPEN', '8. Re-Open']"
                 },
                 {
                   "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
-                  "when": "s02a_jira_get_issue.status == '0. OPEN' and not s07b_transition.matched.0.id"
+                  "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s07b_transition.matched.0.id"
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira."
@@ -2209,7 +2208,7 @@
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02a_jira_get_issue.status == '0. OPEN' and s07b_transition.matched.0.id",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${issue_key}",
@@ -2263,7 +2262,7 @@
       "data_classes": [
         "ticket_metadata"
       ],
-      "data_purpose": "Theo dõi hạn xử lý ticket AMS và nhắc người được giao.",
+      "data_purpose": "Theo dõi hạn xử lý ticket AMS (mã, tóm tắt, hạn, người được giao) và nhắc người được giao qua comment Jira và tin nhắn FPTChat.",
       "definition": {
         "domain": "ams",
         "name": "Theo dõi SLA & nhắc assignee (bước 7)",
@@ -2272,10 +2271,11 @@
             "depends_on": [],
             "id": "s01_jira_search",
             "params": {
-              "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND duedate <= \"4h\" ORDER BY duedate ASC"
+              "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND assignee is not EMPTY AND duedate >= -30d AND duedate <= endOfDay() ORDER BY duedate ASC",
+              "max_results": 50
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_search",
+              "skill_id": "mcp_jira_jira_search",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1",
@@ -2283,21 +2283,37 @@
             "type": "ai_generated"
           },
           {
+            "approver_role": "platform.admin",
             "depends_on": [
               "s01_jira_search"
+            ],
+            "guard": "s01_jira_search.total > 0",
+            "id": "s02_approval",
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "AMS xác nhận nhắc hạn các ticket trước khi comment + nhắn FPTChat"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
+            "title": "AMS xác nhận nhắc hạn",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "s02_approval"
             ],
             "for_each": {
               "max_items": 50,
               "on_item_error": "continue",
               "over": "${s01_jira_search.issues}"
             },
-            "id": "s02a_jira_add_comment",
+            "guard": "s01_jira_search.total > 0",
+            "id": "s03_jira_add_comment",
             "params": {
-              "comment_body": "Nhắc hạn xử lý: ticket ${item.key} sắp/quá Due date (${item.duedate}). Nhờ anh/chị cập nhật tiến độ trên ticket.",
+              "comment_body": "[~${item.assignee_name}] Nhắc hạn xử lý: ticket ${item.key} đến hạn ${item.duedate}. Nhờ anh/chị cập nhật tiến độ trên ticket.",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.1",
@@ -2308,16 +2324,21 @@
             "activity": "notify_send",
             "config": {
               "channel": "fptchat",
-              "recipients": [
-                "owner"
-              ]
+              "digest": {
+                "line": "• {key} — {summary} (hạn {duedate})",
+                "max_recipients": 50,
+                "recipient_field": "assignee_email",
+                "title": "Nhắc hạn xử lý: anh/chị có {count} ticket AMS đến hạn hoặc quá hạn"
+              }
             },
             "depends_on": [
-              "s02a_jira_add_comment"
+              "s03_jira_add_comment"
             ],
             "guard": "s01_jira_search.total > 0",
-            "id": "s02b_notify",
-            "inputs": {},
+            "id": "s04_notify",
+            "inputs": {
+              "items": "${s01_jira_search.issues}"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.2",
             "title": "Nhắc assignee (comment + FPTChat) (2.2)",
             "type": "activity"
@@ -2361,7 +2382,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "data_classes": [

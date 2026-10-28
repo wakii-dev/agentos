@@ -301,8 +301,10 @@ def _duplicate(store: Any, *, run_id: str, step_id: str, tenant_id: str, channel
 # ── the activity ─────────────────────────────────────────────────────────────
 
 @register(ACTIVITY)
-async def notify_send(ctx: dict, *, _step_config: dict | None = None, **_: Any) -> dict:
-    """Send the run summary of this run to the step's recipients, once."""
+async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: Any) -> dict:
+    """Send the run summary of this run to the step's recipients, once — or, with
+    ``config.digest``, one message per recipient taken from ``inputs.items``
+    (``notify_digest``)."""
     from services.notifications.service import count_send, send_text
 
     run_id = str(ctx.get("run_id") or "")
@@ -323,6 +325,10 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **_: Any) 
                             **keys)
     if not run:
         raise ValueError(f"NOTIFY_RUN_NOT_FOUND: no run {run_id!r} for step {step_id!r}")
+    if "digest" in config:
+        from .notify_digest import run_digest
+        return await run_digest(ctx, store=store, run=run, config=config, channel=channel,
+                                items=kwargs.get("items"))
     tenant_id = str(run.get("tenant_id") or "")
     ledger = {**keys, "tenant_id": tenant_id, "channel": channel}
 
