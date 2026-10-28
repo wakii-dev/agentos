@@ -374,6 +374,7 @@ pub async fn approvals_review(
         .ok_or_else(|| IpcError::Host(format!("window_missing:{APPROVAL_WINDOW}")))?;
     app.emit_to(APPROVAL_WINDOW, REVIEW_EVENT, row)
         .map_err(|e| IpcError::Host(format!("emit:{e}")))?;
+    approval_window::showing(approval_window::Shown::Approval); // TD-1936
     window
         .show()
         .and_then(|()| window.set_focus())
@@ -472,6 +473,10 @@ pub struct DecisionRequest {
     pub status: String,
     pub comment: Option<String>,
 }
+
+/// The decision window outlives its ✕ (TD-1936).
+#[path = "approval_window.rs"]
+pub mod approval_window;
 
 #[cfg(test)]
 mod tests {

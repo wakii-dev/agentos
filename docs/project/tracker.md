@@ -182,6 +182,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-28 | **Nợ — publish theo tenant + cửa sổ duyệt Cowork (TD-2057, TD-1936)**: `POST /workflows/{id}/publish?tenant=` dùng chung luật `_acting_tenant` với route credential (giữ cổng publish_wide, audit `acting_tenant`); ✕ cửa sổ duyệt chỉ ẩn, không làm hỏng các lần xin quyền sau | pytest 77 pass · cargo 522/522 · kind: admin.platform publish `wf_ams_inc_02_1.fptshop?tenant=fptshop` 200 |
 | 2026-10-28 | **Nợ — replay kiểm lại giá trị đã nhập (TD-0237, TD-2192)**: worker (`replay/dates.py`) và tiện ích Chrome (`input-fill.ts`) xoá ô, gõ, đọc lại và so; ô ngày giữ ngày mặc định ⇒ dừng bước có mã lỗi thay vì tải sai khoảng ngày | pytest 50 pass · extension 330/330 · kind device1/device2/device_recon pass |
 | 2026-10-28 | **Nợ — chặn chuỗi sai lúc kích hoạt (TD-0205, TD-0207)**: kích hoạt luôn kiểm khoá nối trùng + phép tính trên cột chữ bằng mẫu đã lưu (không phụ thuộc cổng publish); mã mới JOIN_KEY_NOT_UNIQUE / DERIVE_TEXT_ARITHMETIC / SOURCE_SAMPLE_UNVERIFIED | pytest 69 pass · handoff `debt-2026-10-28-intake-activate-validation-done.md` |
 | 2026-10-28 | **KB — `kb_reset` theo phòng ban**: thêm `--department <slug>` (lặp được) + `--uncategorized` để CI chỉ xoá KB của HR (danh mục `hr` + kho cũ chưa có danh mục), giữ phòng ban khác (B chốt khi deploy !81); runbook B2 sửa đường dẫn `/app` của image CI | `fix/kb-reset-department`; `test_kb_reset.py` 15 pass |

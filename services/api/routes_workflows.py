@@ -30,11 +30,9 @@ from services.runtime.run_param_check import recording_steps_loader as _recordin
 from services.runtime.text_utils import slugify_vi
 
 from ._dataset_read_access import stamp_raw_dataset_grant
-from ._lifecycle_permissions import has_lifecycle_permission, require_lifecycle_permission
+from ._lifecycle_permissions import require_lifecycle_permission
 from ._workflow_owner import assign_workflow_owner  # noqa: F401 — O-3 shared-verb identity (test_workflow_owner_assign)
-from ._workflows_lifecycle_state import needs_approver
 from .auth import Principal, tenant_of
-from .errors import canonical_errors
 logger = logging.getLogger("agentos.api.routes_workflows")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 def _get_store():
@@ -391,69 +389,6 @@ async def create_workflow(
     return {"id": wf_id, "name": body.name, "status": "draft"}
 
 
-@router.post("/{wf_id}/publish")
-@canonical_errors("WORKFLOW_NOT_FOUND", "PERMISSION_DENIED", "RESOURCE_CONFLICT")
-async def publish_workflow(
-    wf_id: str,
-    p: Principal = Depends(require_lifecycle_permission("workflow.publish")),
-) -> dict:
-    """Publish the live definition as the next immutable version.
-
-    Numbering + the quality gate go through ``workflow_versions.publish_version``
-    (the ONE insert path, T-26) — this route used to INSERT with a hardcoded
-    ``'1.0.0'``, so publishing twice re-used the same number and "activate" was
-    never vN+1 (pin handoff IR-1). ``require_gate`` stays False until the trial
-    task can MINT a signature: a present signature is always verified, an absent
-    one is not yet mandatory.
-    """
-    from services.runtime.workflow_versions import (
-        PublishRefused, publish_version, refresh_published_examples, set_published)
-    from services.runtime.migrations.workflow_owner_backfill import missing_owner_reason  # O-7
-    from .errors import workflow_problem
-    store = _get_store()
-    wf = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"])
-    if not wf:
-        raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy quy trình {wf_id}",
-            detail_en=f"Workflow {wf_id} not found",
-            resolution="Kiểm tra lại mã quy trình hoặc tải lại danh sách quy trình.",
-            resolution_en="Check the workflow ID or reload the workflow list.",
-            scope="workflow", resource_id=wf_id,
-        )
-    # Department scope or wider is an approval decision (SDD §1.4), via the RBAC matrix.
-    if needs_approver(wf.get("visibility")) and \
-            not has_lifecycle_permission(p, "workflow.publish_wide"):
-        raise workflow_problem("PERMISSION_DENIED", scope="workflow", resource_id=wf_id, detail=(
-            f"Publish ở phạm vi {wf.get('visibility')} cần người duyệt (quyền workflow.publish_wide)"))
-    if _no_owner := missing_owner_reason(wf):
-        raise workflow_problem("VALIDATION_ERROR", scope="workflow", resource_id=wf_id, detail=_no_owner)
-    definition = stamp_raw_dataset_grant(p, wf.get("definition", wf.get("definition_json", {})))
-    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-    try:
-        with store._conn() as c:
-            with c.cursor() as cur:
-                out = publish_version(
-                    cur, wf_id, definition, published_by=p.username,
-                    tenant_id=wf.get("tenant_id") or tenant_of(p))
-                published = set_published(  # registry R-2: the ONE door to 'published'
-                    cur, wf_id, tenant_id=wf.get("tenant_id"), version_id=out["version_id"],
-                    version=out["version"], definition=definition, actor=p.username,
-                    source="route_publish", published_at=now)
-    except PublishRefused as exc:
-        raise workflow_problem(
-            "RESOURCE_CONFLICT", scope="workflow", resource_id=wf_id,
-            # the reason code AND the sentence that names the skill + system (B-gate IR-3)
-            detail=f"Publish bị từ chối ({exc.reason}): {exc}") from exc
-    refresh_published_examples(published, store._conn)
-    store.audit(event_type="workflow.published", actor=p.username,
-                tenant_id=wf.get("tenant_id") or "",
-                payload={"workflow_id": wf_id, "version_id": out["version_id"],
-                         "version": out["version"],
-                         "definition_hash": out["definition_hash"]})
-    return {"id": wf_id, "status": "published", "version_id": out["version_id"],
-            "version": out["version"]}
-
 def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
     """404 unless the workflow exists AND belongs to ``tenant_id``.
 
@@ -491,6 +426,10 @@ from ._workflows_lifecycle_routes import (  # noqa: E402
 )
 
 router.include_router(_lifecycle_router)
+
+# TD-2057: POST /{wf_id}/publish lives in ``_workflows_publish`` (X1 ``?tenant=``).
+from ._workflows_publish import router as _publish_router, publish_workflow  # noqa: E402,F401
+router.include_router(_publish_router)
 
 # TD-0555: PUT /{wf_id} lives in ``_workflows_update`` (owner bound AFTER the gate).
 from ._workflows_update import (  # noqa: E402

@@ -5697,6 +5697,12 @@ export interface paths {
          *     (an approver). The version number is assigned by the server as vN+1 — it
          *     is never supplied by the caller and never reused, so `version_id` always
          *     identifies exactly one definition.
+         *
+         *     `tenant` (TD-2057, X1): publish the instance of an HO-shared worker family in
+         *     that tenant. Allowed to the owner of the family (same rule as the owner
+         *     credential routes) or a platform admin; anyone else gets 404. The publish gate
+         *     above is unchanged, and the `workflow.published` audit row carries
+         *     `acting_tenant` (the caller's home tenant).
          */
         post: operations["publish_workflow"];
         delete?: never;
@@ -19676,7 +19682,14 @@ export interface operations {
     };
     publish_workflow: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
+                 *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
+                 *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
+                 */
+                tenant?: components["parameters"]["HoSharedTenant"];
+            };
             header?: never;
             path: {
                 /**

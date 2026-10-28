@@ -302,35 +302,6 @@ def bind_candidates(conn, wf: dict, servers: dict) -> list[dict]:
             if r["status"] == "active" and r["server_key"] in servers]
 
 
-def acting_tenant(conn, *, user: str, home: str, requested: str | None,
-                  can_admin: bool, worker_id: str | None = None) -> str:
-    """The tenant an owner-surface request acts in (X1, HO-shared workers).
-
-    No ``tenant`` (or the caller's own) ⇒ the home tenant, the ordinary path. Another
-    tenant ⇒ only for ``mcp.credential.admin``, or for the owner of an HO-shared worker
-    family acting on an instance of THAT family
-    (``mcp_credentials_shared.may_act_in_tenant``). Anything else is a 404 — it never
-    confirms that the tenant or the worker exists."""
-    from fastapi import HTTPException
-
-    from ..runtime.tools.mcp_credentials_shared import may_act_in_tenant
-    from ._admin_helpers import normalize_tenant_slug_or_problem
-
-    if not requested or requested == home:
-        return home
-    target = normalize_tenant_slug_or_problem(requested)
-    if can_admin or may_act_in_tenant(conn, owner_sub=user, home_tenant=home,
-                                      target_tenant=target, worker_id=worker_id):
-        return target
-    raise HTTPException(404, "not found")
-
-
-def acting_payload(home: str, target: str) -> str | None:
-    """``acting_tenant`` for the writers' audit rows: the caller's home tenant when the
-    write lands in another tenant, ``None`` (no extra field) on the ordinary path."""
-    return home if target != home else None
-
-
 def resync_after_binding(store, workflow_ids) -> None:
     """After a bind / bulk bind / unbind COMMIT: re-arm (or disarm) the workflows'
     triggers now, through the ONE arming path (``triggers.arming.resync_triggers`` —
@@ -347,8 +318,6 @@ __all__ = [
     "CONSENT_TEXT",
     "CONSENT_TEXT_VERSION",
     "credential_out",
-    "acting_payload",
-    "acting_tenant",
     "bind_candidates",
     "credential_workflows",
     "input_problem",
