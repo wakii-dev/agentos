@@ -4,6 +4,8 @@
  * attached / detached and which CDP commands went out are observed at the API
  * call, not inferred. Shared by the recording and the replay-pause suites.
  */
+import type { FakeField } from "./fake-cdp";
+
 type Listener<T extends unknown[]> = (...args: T) => void;
 
 export type FakeChrome = {
@@ -20,7 +22,9 @@ export type FakeChrome = {
   /** Answers any command first when set; `undefined` falls through to the defaults below. */
   command?: (method: string, params?: Record<string, unknown>) => Record<string, unknown> | undefined;
   /** Answers `Runtime.evaluate` when set; otherwise the recorder's "installed". */
-  evaluate?: (expression: string) => unknown;
+  evaluate?: (expression: string, field: FakeField) => unknown;
+  /** The field `Input.insertText` writes to (TD-2192), as in `fakeCdp`. */
+  field: FakeField;
   /** `debugger.sendCommand` calls. */
   commands: Array<{ tabId?: number; method: string; params?: object }>;
   /** Tabs that `tabs.get` finds. */
@@ -77,6 +81,7 @@ export function installFakeChrome(): FakeChrome {
   };
   const fake: FakeChrome = {
     posted: [],
+    field: { value: "" },
     created: [],
     focused: [],
     attachedTabs: [],
@@ -179,7 +184,10 @@ export function installFakeChrome(): FakeChrome {
         }
         if (method === "Runtime.evaluate") {
           const expression = String((params as { expression?: string } | undefined)?.expression ?? "");
-          return { result: { value: fake.evaluate ? fake.evaluate(expression) : "installed" } };
+          return { result: { value: fake.evaluate ? fake.evaluate(expression, fake.field) : "installed" } };
+        }
+        if (method === "Input.insertText") {
+          fake.field.value += String((params as { text?: string } | undefined)?.text ?? "");
         }
         if (method === "Page.captureScreenshot" && fake.screenshot !== undefined) {
           return { data: fake.screenshot };

@@ -40,12 +40,12 @@ import { type CdpSession, CdpError, evaluate, sleep, waitForEvent } from "./cdp"
 import { saveArtifact } from "./artifact";
 import type { CaptureDescriptor, ChunkSink } from "./capture-native";
 import type { CompletedDownload, DownloadWatcher } from "./downloads";
+import { fillInput } from "./input-fill";
 import { readElementText, resolverSource } from "./locate";
 import { type PageActivity, waitActionable, watchPageActivity } from "./actionable";
 import { type AccountCheck, type AccountMismatch, runAccountChecks } from "./account-check";
 import { detectLogin, siteName } from "./login";
 import {
-  type Selector,
   type Step,
   StepError,
   isCaptureOnly,
@@ -436,10 +436,9 @@ async function act(
         // the recording deliberately kept no password, so a person must act.
         return { status: "login_required", system: await siteName(session) };
       }
-      await click(session, box);
-      await session.send("Input.insertText", { text: value });
-      await fireChange(session, selectors);
-      return null;
+      // TD-2192: clear → type → read back → verify; a wrong value fails the step.
+      const refused = await fillInput(session, step.seq, selectors, value, () => click(session, box));
+      return refused === null ? null : { status: "failed", reason: refused };
     }
     case "select": {
       const value = resolveValue(step.value, params);
@@ -465,18 +464,6 @@ async function click(session: CdpSession, box: { x: number; y: number }): Promis
   const common = { x: box.x, y: box.y, button: "left", clickCount: 1 };
   await session.send("Input.dispatchMouseEvent", { type: "mousePressed", buttons: 1, ...common });
   await session.send("Input.dispatchMouseEvent", { type: "mouseReleased", buttons: 0, ...common });
-}
-
-async function fireChange(session: CdpSession, selectors: readonly Selector[]): Promise<void> {
-  await evaluate<boolean>(
-    session,
-    `${resolverSource(selectors)}((node) => {
-      if (!node) { return false; }
-      node.dispatchEvent(new Event("input", { bubbles: true }));
-      node.dispatchEvent(new Event("change", { bubbles: true }));
-      return true;
-    })`,
-  );
 }
 
 /** A short, content-free description of a failure. */
