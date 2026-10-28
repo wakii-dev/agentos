@@ -176,18 +176,6 @@ def test_resolve_path_matches_dotted_keys_greedily():
     assert resolve_path(view, "outputs.a.c") == (False, None)
 
 
-def test_a_digit_segment_indexes_a_row_like_the_run_ref():
-    """spec ams-w1-02-aegis: ``outputs.s.rows.0.col`` reads row 0 of a list or of a
-    serialised frame, as ``${s.rows.0.col}`` does at run time (``refs.walk_path``)."""
-    frame = {"__kind__": "agentos.frame_envelope/v1", "columns": ["due"],
-             "records": [{"due": "2026-10-28"}]}
-    view = {"outputs": {"a": {"rows": frame}, "b": {"matched": [{"id": "161"}]}}}
-    assert resolve_path(view, "outputs.a.rows.0.due") == (True, "2026-10-28")
-    assert resolve_path(view, "outputs.b.matched.0.id") == (True, "161")
-    assert resolve_path(view, "outputs.b.matched.1.id") == (False, None)
-    assert resolve_path(view, "outputs.a.rows") == (True, frame)  # the whole frame still
-
-
 def test_a_tool_never_called_counts_zero_but_other_gaps_stay_missing():
     view = {"calls": {}, "outputs": {}}
     assert resolve_view(view, "calls.ssc.ticket_create") == (True, 0)

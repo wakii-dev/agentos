@@ -241,7 +241,6 @@ WF-W1-01#6  tools: { "jira-write": ["jira_update_issue"] }</pre>
       <tr><td>T-6</td><td>Cập nhật <code>test_s1_w1_pack.py</code> (lint sạch, structure, golden offline) + <code>test_s1_w1_seed.py</code> (ghim <code>SERVER</code> — pack giờ có 3 server; publish gate W1-01 cần credential jira+jira-write).</td><td>M</td><td>T-5</td><td>✅</td></tr>
       <tr><td>T-7</td><td>E2E kind (R-9): <code>deploy-fast.sh api worker</code> + apply mock → chạy W1-01 qua chat với PAT mock → duyệt → kiểm 0 ghi trước duyệt.</td><td>M</td><td>T-6</td><td>⬜</td></tr>
       <tr><td>T-8</td><td>Đồng bộ tracker + README module (§1.10). Senior review loop (§8). Scan bảo mật (§9).</td><td>M</td><td>T-7</td><td>⬜</td></tr>
-      <tr><td>T-9</td><td>W1-01 1.5.0: server <code>jira-files</code> + <code>s01c_jira_get_attachment</code> đọc tệp đính kèm đầu tiên khi là văn bản; nội dung nối vào <code>s02_detect.document</code> + text chấm từ khoá <code>s07a</code>; ảnh/PDF ⇒ degrade có lý do, không có tệp ⇒ bỏ qua (<code>unless</code>). Verify nhận diện: <code>project_key</code> từ tiền tố bất kỳ, không phụ thuộc danh sách project (ca golden QADS)</td><td>M</td><td>—</td><td>✅ golden 9 ca</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. DAG: T-1‖T-2 (song song, khác file) → T-3 → T-4 → T-5 → T-6 → T-7 → T-8.</p>
   </section>

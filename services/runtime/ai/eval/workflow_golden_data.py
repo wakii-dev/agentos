@@ -392,20 +392,10 @@ def build_view(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def resolve_path(view: Any, path: str) -> tuple[bool, Any]:
-    """``(found, value)`` for a dotted path; dotted KEYS are matched greedily. An all-digit
-    segment on a list — or on a serialised frame (its ``records``) — is a 0-based row index,
-    the same rule as the run's own ``${a.rows.0.col}`` (``refs.walk_path``)."""
+    """``(found, value)`` for a dotted path; dotted KEYS are matched greedily."""
     parts = path.split(".")
     node = view
     while parts:
-        if isinstance(node, dict) and node.get("__kind__") == FRAME_KIND and parts[0].isdigit():
-            node = node.get("records") or []
-        if isinstance(node, list) and parts[0].isdigit():
-            i = int(parts[0])
-            if i >= len(node):
-                return False, None
-            node, parts = node[i], parts[1:]
-            continue
         if not isinstance(node, dict):
             return False, None
         for cut in range(len(parts), 0, -1):
