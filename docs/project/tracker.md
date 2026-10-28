@@ -265,6 +265,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-28 | **Sửa nạp pack trên CI**: `mcp_jira_jira_search@1.0.0` bị sửa chữ mô tả mà không tăng bản (bc192652) ⇒ pack sync CI từ chối `library-atlassian-aegis` ("already installed with a DIFFERENT definition"), W1 + W6 (SR-10.1 1.9.4) kẹt `waiting_library`. Trả 2 dòng mô tả về đúng bản đã phát hành (mock/catalog giữ nguyên); khoảng hở guard ghi TD-2251 | nhánh `fix/aegis-library-jira-search-published`; log api CI 22:40 |
 | 2026-10-28 | **RAI Cowork 0.1.21** (nâng version để phát hành qua feed CI, Mac + Windows): mang TD-1936 (✕ cửa sổ duyệt chỉ ẩn) và TD-2211 (tiện ích Chrome xoá ô, gõ, đọc lại và kiểm giá trị đã nhập); kèm sửa 381 dòng tracker bị mã hoá hai lần từ commit `c7b96467` | MR !88 |
 | 2026-10-28 | **E2E theo cổng kích hoạt mới (TD-1925)**: lane `device_recon`, `mcp_onboarding`, `intent_chat` chạy thử bước máy (helper `step_test` dùng chung) trước khi kích hoạt; kịch bản không ghi thao tác nay mong đợi `DEVICE_STEP_NOT_RECORDED` lúc kích hoạt | kind: device_recon 25/25 · mcp_onboarding 51/51 · mcp_credentials 6/6 · factory 14/14 · device1 48/48 |
 | 2026-10-28 | **Nợ — review đợt TD-1925 + KB**: chặn gắn PAT cá nhân (đồng ý "chỉ khi tôi chạy/duyệt") vào nhân viên số (P1, mã `consent_scope`), Portal không gợi ý PAT cá nhân khi gắn cho worker; 4 mục mới TD-2205…TD-2208 | pytest 80 + 153 + 31 pass, đỏ khi gỡ |
