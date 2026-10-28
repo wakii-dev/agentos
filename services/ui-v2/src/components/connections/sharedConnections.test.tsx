@@ -39,7 +39,7 @@ const cred = (tenant: string, id: string): McpCredential => ({
 });
 const mine = (tenant: string, items: McpCredential[]): MyCredentials => ({
   tenant_id: tenant, tenants: ["fptshop", "long_chau"], items, max_days: 365,
-  servers: [{ server_key: "jira", display_name: "Jira", enabled: true }],
+  servers: [{ server_key: "jira", display_name: "Jira", enabled: true, consent: { version: "v1", text: "Tôi cho phép gọi {server}." } }],
   consent: { version: "v1", text: "Tôi cho phép gọi {server}." },
 });
 const worker = (id: string, tenant: string): WorkerReadiness => ({

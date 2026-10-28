@@ -1,0 +1,109 @@
+"""TD-2089 — the consent a PAT carries depends on how the PAT is used (B 2026-10-28).
+
+* ``skill_owner_secret`` (a digital worker presents its OWNER's PAT, bound per usage)
+  ⇒ ``mcp-owner-consent-v1`` — unchanged;
+* ``runner_pat`` / ``approver_pat`` (AgentOS presents the PAT of the person who runs or
+  approves a step, R-11) ⇒ ``mcp-personal-pat-consent-v1``, B's wording.
+
+Both sides of the boundary: ``GET /mcp/credentials`` shows each server's consent
+(``servers[].consent``) and ``POST /mcp/credentials`` accepts ONLY that version for that
+server. Real PostgreSQL clone, real writers, the in-memory vault double.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from services.api import _mcp_credentials_view as view
+from services.api import app as app_mod
+from services.api import routes_sessions
+from services.tests import _mcp_credentials_support as sup
+
+PERSON = "finance.lead"   # fptshop, mcp.credential.manage
+PERSONAL = "mcp-personal-pat-consent-v1"
+OWNER_V = "mcp-owner-consent-v1"
+RUNNER_ONLY, MIXED_RUNNER = "lone", "tracker-write"
+
+
+def _hdr(username: str) -> dict:
+    from services.api.auth import make_dev_token
+    return {"Authorization": f"Bearer {make_dev_token(username)}"}
+
+
+def _add_server(cur, key: str, strategy: str, system: str | None) -> None:
+    cur.execute(
+        "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, base_url, "
+        " token_strategy, delegation_level, timeout_s, credential_headers, credential_system) "
+        "VALUES (%s, %s, %s, %s, 'http://tracker.svc.cluster.local:8000', %s, 'L0', 30, "
+        " %s::jsonb, %s)",
+        (f"mcps_{key}", sup.TENANT, key, key.title(), strategy,
+         json.dumps({sup.HEADER: "secret"}), system))
+
+
+@pytest.fixture
+def env(monkeypatch, pg_store, pg_conn):
+    """``tracker`` (skill_owner_secret) shares system ``tracker`` with ``tracker-write``
+    (runner_pat) — a mixed system; ``lone`` is reached by runner_pat only."""
+    from services.tests.conftest import TestSessionVault
+
+    sup.seed(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("UPDATE mcp_servers SET credential_system = 'tracker' "
+                    "WHERE tenant_id = %s AND server_key = %s", (sup.TENANT, sup.SERVER))
+        _add_server(cur, MIXED_RUNNER, "runner_pat", "tracker")
+        _add_server(cur, RUNNER_ONLY, "runner_pat", None)
+    pg_conn.commit()
+    monkeypatch.setattr(app_mod, "_store", pg_store)
+    monkeypatch.setattr(routes_sessions, "_vault_instance", TestSessionVault())
+    return TestClient(app_mod.app, raise_server_exceptions=False), pg_conn
+
+
+def _register(client, server: str, version: str | None):
+    return client.post("/mcp/credentials", headers=_hdr(PERSON), json={
+        "server_key": server, "secret": sup.PAT, "label": "", "consent_text_version": version,
+        "expires_at": sup.future(30).isoformat()})
+
+
+def test_the_personal_text_is_the_b_approved_wording():
+    assert view.PERSONAL_CONSENT_TEXT_VERSION == PERSONAL
+    assert view.PERSONAL_CONSENT_TEXT == (
+        "Tôi cho phép AgentOS dùng mã truy cập cá nhân này để gọi hệ thống {server} thay mặt "
+        "tôi, chỉ khi tôi chạy hoặc duyệt một bước quy trình. AgentOS chỉ làm được những gì "
+        "chính tôi được phép làm trên {server}, và không dùng mã này cho người khác. Tôi có "
+        "thể thu hồi bất cứ lúc nào; mọi lượt dùng đều được ghi nhật ký.")
+    assert view.CONSENT_TEXT_VERSION == OWNER_V  # skill_owner_secret keeps its text
+
+
+def test_each_server_shows_the_consent_of_its_credential_kind(env):
+    client, _ = env
+    body = client.get("/mcp/credentials", headers=_hdr(PERSON)).json()
+    by = {s["server_key"]: s["consent"] for s in body["servers"]}
+    assert sorted(by) == [RUNNER_ONLY, sup.SERVER]          # one entry per system (R-12)
+    assert by[RUNNER_ONLY]["version"] == PERSONAL           # runner_pat only
+    assert by[RUNNER_ONLY]["text"] == view.PERSONAL_CONSENT_TEXT
+    assert by[sup.SERVER]["version"] == OWNER_V             # system reached by owner secret
+
+
+def test_a_personal_pat_is_stored_with_the_personal_consent(env):
+    client, _ = env
+    resp = _register(client, RUNNER_ONLY, PERSONAL)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["consent_text_version"] == PERSONAL
+
+
+@pytest.mark.parametrize(("server", "version"), [
+    (RUNNER_ONLY, OWNER_V),        # the owner text for a personal PAT
+    (sup.SERVER, PERSONAL),        # the personal text for an owner-secret system
+    (MIXED_RUNNER, PERSONAL),      # same system as an owner-secret server ⇒ owner text
+    (RUNNER_ONLY, "stale-v0"),
+])
+def test_a_consent_of_the_other_kind_is_refused(env, server, version):
+    client, conn = env
+    resp = _register(client, server, version)
+    assert resp.status_code == 422, resp.text
+    assert sup.PAT not in resp.text
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) AS n FROM mcp_credentials")
+        assert cur.fetchone()["n"] == 0

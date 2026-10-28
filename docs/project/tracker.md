@@ -182,6 +182,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-28 | **Nợ — chat KB + quyền (TD-2128, TD-0263, TD-2089)**: sửa R-8 (B duyệt) — lượt không phải việc đi KB thay vì thẻ hỏi lại; KB đã chọn BU lấy thêm văn bản toàn FRT; câu đồng ý riêng cho PAT cá nhân `mcp-personal-pat-consent-v1`; 5 mục mới TD-2200…TD-2204 | pytest 138 pass · KB golden kind: excl_qa_sheet 0,7126→0,8506, từ chối đúng 62→74/87, leak 0 |
 | 2026-10-28 | **Nợ — kích hoạt nhất quán với chạy thật (TD-1925)**: kích hoạt + /validate chặn bước thiết bị chưa có bản ghi thật hoặc chưa chạy thử đạt (DEVICE_STEP_NOT_RECORDED / DEVICE_STEP_NOT_TESTED); trial, kích hoạt, Portal dùng một quy tắc, bước gửi biểu mẫu nay mở được cổng sau khi chạy thử đạt; TD-0382 đã khảo sát, chờ B duyệt bước xoá dữ liệu | pytest 9 + 10 pass · vitest 6/6 |
 | 2026-10-28 | **Nợ — senior review đợt 2026-10-28**: cổng kích hoạt bỏ qua nguồn ghi từ portal không có mẫu (P1 chặn nhầm); publish chéo tenant từ chối workflow đọc dataset thô thay vì publish "xanh" mà lịch chạy bị từ chối (P2); 3 mục P3 vào sổ (TD-2197…TD-2199) | pytest 16 + 102 + 55 pass, đỏ khi gỡ |
 | 2026-10-28 | **Sổ nợ — đóng mục đã xong trên `ci`**: TD-1216 (MR !18), TD-2118 (MR !84), TD-1418 (lane 55/55) chuyển Done kèm bằng chứng; phần còn lại của TD-1216 thành TD-2194 | rà P1 bằng code 2026-10-28 |

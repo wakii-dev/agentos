@@ -150,6 +150,12 @@ def retrieval_scope_ids(
       chain, never a hang — again the tree helper's own guarantee, pinned here
       because this is the call site that would hang.
 
+    TD-0263 option A (B 2026-10-28): the chain ends with the visible FRT-wide row(s)
+    (``tenant_id IS NULL``, no business unit — :func:`frt_wide_scope_ids`), which apply
+    to every employee of every tenant but are tree ROOTS (``parent_id`` links a BU to
+    its tenant only). This widens the POOL, not precedence: the resolver still
+    elects no scope by depth, every chain document stays a candidate.
+
     What this deliberately does NOT change: the answer-cache key, which stays the
     asker's OWN ``requested.scope.id`` (see :func:`kb_answer_cache.cache_scope_id`).
     """
@@ -161,8 +167,21 @@ def retrieval_scope_ids(
     if not rows:
         # No catalogue ⇒ no proof of containment ⇒ today's single-scope filter.
         return [own]
-    chain = scope_tree.ancestor_chain(own, {int(s.id): s for s in rows})
-    return [int(s) for s in chain] or [own]
+    chain = [int(s) for s in scope_tree.ancestor_chain(own, {int(s.id): s for s in rows})]
+    chain = chain or [own]
+    return chain + [sid for sid in frt_wide_scope_ids(rows) if sid not in chain]
+
+
+def frt_wide_scope_ids(rows: Sequence[Any]) -> list[int]:
+    """Ids of the visible FRT-wide rows: ``tenant_id`` NULL and no business unit.
+
+    ``rows`` is the catalogue :func:`kb_scope.list_visible_scopes` returned, which
+    already admits ``tenant_id IS NULL`` for every tenant — so nothing outside the
+    asker's visible set can be added here.
+    """
+    return [int(s.id) for s in rows
+            if getattr(s, "tenant_id", None) is None
+            and getattr(s, "business_unit", None) is None]
 
 
 # ── R-2: multi-FAQ pinning ───────────────────────────────────────────────────
@@ -290,6 +309,6 @@ def close(
 
 
 __all__ = [
-    "SIBLING_SCORE", "close", "pinned_pool", "remember_visible",
+    "SIBLING_SCORE", "close", "frt_wide_scope_ids", "pinned_pool", "remember_visible",
     "retrieval_scope_ids",
 ]

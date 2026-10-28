@@ -71,7 +71,7 @@ beforeEach(() => {
   vi.mocked(mcpCredentialsApi.listMine).mockResolvedValue({
     tenant_id: "fptshop", tenants: ["fptshop"], items: [], max_days: 365,
     consent: { version: "v1", text: "{server}" },
-    servers: [{ server_key: "jira", display_name: "Jira", enabled: true, credential_system: "jira" }],
+    servers: [{ server_key: "jira", display_name: "Jira", enabled: true, credential_system: "jira", consent: { version: "v1", text: "{server}" } }],
   } satisfies MyCredentials);
   vi.mocked(humanTasksApi.listPending).mockResolvedValue([OTP_TASK]);
   vi.mocked(humanTasksApi.complete).mockResolvedValue({ ok: true, task_id: "ht_1" });

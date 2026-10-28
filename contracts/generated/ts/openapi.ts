@@ -4276,7 +4276,8 @@ export interface paths {
         /**
          * Register a personal access token for a `skill_owner_secret` server.
          * @description Requires `mcp.credential.manage`. Stored in the vault; the consent version
-         *     must be the one `GET /mcp/credentials` returned. The body is validated by
+         *     must be the one `GET /mcp/credentials` returned for that server
+         *     (`servers[].consent.version`). The body is validated by
          *     the route so a 422 never echoes the token.
          */
         post: operations["register_my_mcp_credential"];
@@ -9996,6 +9997,7 @@ export interface components {
         /** @enum {string} */
         McpEnvironment: "ci" | "uat" | "prod";
         McpMyCredentials: {
+            /** @description The owner (`skill_owner_secret`) text; the per-server `servers[].consent` is authoritative. */
             consent: {
                 text: string;
                 version: string;
@@ -10009,6 +10011,16 @@ export interface components {
             tenants: string[];
         };
         McpOwnerSecretServer: {
+            /**
+             * @description Only on `GET /mcp/credentials` (TD-2089): the consent a PAT for this server must
+             *     be registered with — `mcp-owner-consent-v1` when a usage reaches the server (or
+             *     its credential system) with `skill_owner_secret`, else `mcp-personal-pat-consent-v1`
+             *     (`runner_pat` / `approver_pat`). `POST /mcp/credentials` accepts only this version.
+             */
+            consent?: {
+                text: string;
+                version: string;
+            };
             display_name: string;
             enabled: boolean;
             server_key: string;
