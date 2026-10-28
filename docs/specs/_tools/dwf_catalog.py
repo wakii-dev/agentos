@@ -119,6 +119,12 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("jira_list_project_roles", R, "L0", "project_key", "items[{key: tên vai trò, value: liên kết …/role/<id>}]"),
         ("jira_search", R, "L0", "jql, max_results?", "total, issues[{key, summary, status, priority, assignee, reporter, updated, duedate}]"),
         ("jira_get_project_role", R, "L0", "project_key, role_id", "id, name, actors[{type, name, display_name}] — chỉ đọc lại sau khi cấp (R-21)"),
+        # spec ams-w1-02-aegis T-1 (WF-W1-02 Open → Confirm, id lấy theo tên bước)
+        ("jira_get_transitions", R, "L0", "issue_key", "items[{id, name, to}]"),
+        ("jira_get_edit_fields", R, "L0", "issue_key", "items[{id, name, schema_type, allowed_values[{id, value}]}]"),  # WF-W1-02 PL/Chuỗi/Monitor
+    ]),
+    ("jira-files", "Jira (aegis, đọc tệp đính kèm)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [  # WF-W1-01 đọc tệp văn bản, ≤1MB
+        ("jira_get_attachment", R, "L0", "attachment_id", "attachment_id, filename, mime_type, size_bytes, encoding (text|base64), text|base64, truncated"),
     ]),
     ("confluence", "Confluence (aegis, đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
@@ -126,6 +132,7 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     ("jira-write", "Jira (aegis, ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
         ("jira_add_comment", W, "L3", "issue_key, comment_body", "id, created"),
         ("jira_update_issue", W, "L3", "issue_key, fields{id trường: giá trị}", "(trống — 204)"),
+        ("jira_transition", W, "L3", "issue_key, transition_id", "(trống — 204)"),
     ]),
     ("jira-admin", "Jira (aegis, quản trị quyền)", "cả hai", "approver_pat (PAT Jira của người duyệt — BYOT)", [
         ("jira_add_user_to_project_role", W, "L3", "project_key, role_id, username", "id, name, actors[]"),

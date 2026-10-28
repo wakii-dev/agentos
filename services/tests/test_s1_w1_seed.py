@@ -98,11 +98,10 @@ def _owner() -> str:
 def test_installs_in_both_tenants_and_stays_tested(db):
     _install(db)
     for tenant in TENANTS:
-        # spec ams-w1-01-aegis OQ-4: W1-01 calls only the aegis servers, whose token is the
-        # RUNNER's own PAT (runner_pat, checked per run — awaiting_login when missing), so no
-        # owner credential gates its publish; W1-02..04 still need the owner's binding.
-        assert _status(db, f"wf_ams_w1_01.{tenant}") == "published"
-        for n in range(2, 5):
+        # KhoiPD onboarding plan, step "D chiều" (spec ams-w1-02-aegis AD-W2-10): every W1
+        # workflow runs on the OWNER's PAT (skill_owner_secret, aegis too), so none
+        # publishes until the owner binds it — the aegis W1-01/02 included.
+        for n in range(1, 5):
             assert _status(db, f"wf_ams_w1_0{n}.{tenant}") == "tested"
     with db._conn() as conn:
         row = db._fetchone(conn, "SELECT owner_sub FROM workers WHERE worker_id = %s",
@@ -113,7 +112,7 @@ def test_installs_in_both_tenants_and_stays_tested(db):
 def test_reinstall_is_idempotent(db):
     _install(db)
     assert _seed_cli()(["--pack", str(PACK)]) == 0
-    assert _status(db, "wf_ams_w1_02.fptshop") == "tested"
+    assert _status(db, "wf_ams_w1_03.fptshop") == "tested"
 
 
 def test_publish_is_refused_until_bound_then_publishes(db, vault):
@@ -145,3 +144,28 @@ def test_publish_is_refused_until_bound_then_publishes(db, vault):
     _publish(db, wf, tenant)
     assert _status(db, wf) == "published"
     assert _status(db, "wf_ams_w1_04.fptshop") == "tested"  # other tenant: no binding
+
+
+def test_the_aegis_workflow_publishes_once_the_owner_binds_both_jira_servers(db, vault):
+    """KhoiPD plan, step "D chiều" (spec ams-w1-02-aegis AD-W2-10): W1-02 reads ``jira`` and
+    writes ``jira-write`` (aegis) on the OWNER's PAT — refused until the owner binds a
+    credential for each server, then it publishes."""
+    from services.runtime.tools import mcp_credentials as mc
+    from services.runtime.workflow_versions import PublishRefused
+
+    _install(db)
+    wf, tenant = "wf_ams_w1_02.long_chau", "long_chau"
+    with pytest.raises(PublishRefused) as exc:
+        _publish(db, wf, tenant)
+    assert exc.value.reason == "mcp_credential"
+    with db._conn() as conn:
+        for server in ("jira", "jira-write"):
+            cred = mc.register_credential(
+                conn, vault, tenant_id=tenant, owner_sub=_owner(), server_key=server,
+                secret=PAT, expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+                consent_text_version="consent-v1", actor=_owner())
+            mc.bind_credential_for_server(
+                conn, vault, tenant_id=tenant, worker_id="wk_ams_w1.long_chau",
+                server_key=server, credential_id=cred["id"], actor=_owner())
+    _publish(db, wf, tenant)
+    assert _status(db, wf) == "published"

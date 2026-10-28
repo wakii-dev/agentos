@@ -26,8 +26,9 @@ from tools.mcp_mock import multi
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "infra" / "kind" / "mcp-mocks.yaml"
-ATLASSIAN = ("jira", "jira-write", "jira-admin", "confluence", "confluence-admin")
-PAT = {"jira": "X-Jira-Token", "jira-write": "X-Jira-Token", "jira-admin": "X-Jira-Token",
+ATLASSIAN = ("jira", "jira-write", "jira-files", "jira-admin", "confluence", "confluence-admin")
+PAT = {"jira": "X-Jira-Token", "jira-write": "X-Jira-Token", "jira-files": "X-Jira-Token",
+       "jira-admin": "X-Jira-Token",
        "confluence": "X-Confluence-Token", "confluence-admin": "X-Confluence-Token"}
 
 

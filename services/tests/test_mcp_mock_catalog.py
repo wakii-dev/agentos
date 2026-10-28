@@ -105,14 +105,14 @@ def test_every_bound_tool_has_a_fixture(server_key, tool):
 #: lane's own tools (spec mcp-enablement T-8), and the tools aegis also offers on the
 #: Jira/Confluence servers that no workflow uses yet (the fixtures mirror aegis's full
 #: tools/list, spec mcp-aegis-jira-confluence R-2). Exact set — a new uncatalogued tool is red.
-#: ``jira_get_project_role`` left this set with R-21 (SR-10.1 reads a grant back).
+#: ``jira_get_project_role`` left this set with R-21 (SR-10.1 reads a grant back);
+#: ``jira_get_transitions`` with ams-w1-02-aegis (WF-W1-02 Open → Confirm).
 NOT_IN_CATALOG = {("inside", "new_hires"), ("inside", "onboarding_update"),
-                  *(("jira", t) for t in ("jira_get_transitions", "jira_list_create_fields",
-                                          "jira_list_issue_types")),
+                  *(("jira", t) for t in ("jira_list_create_fields", "jira_list_issue_types")),
                   ("confluence", "confluence_get_page"), ("confluence", "confluence_search"),
                   # jira.jira_search + jira-write.jira_update_issue are catalogued since
                   # WF-W1-01 binds them (spec ams-w1-01-aegis R-1)
-                  *(("jira-write", t) for t in ("jira_create_issue", "jira_transition"))}
+                  ("jira-write", "jira_create_issue")}
 
 
 def _catalog_annotations(effects: str, level: str) -> dict[str, bool]:
@@ -292,5 +292,5 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
     assert outside == {"lc-leave", "lc-leave-request", "jira", "confluence", "jira-write",
-                       "jira-admin", "confluence-admin"}
+                       "jira-files", "jira-admin", "confluence-admin"}
     assert not any(mcp_mock.wire_config(k)["annotations"] for k in outside)

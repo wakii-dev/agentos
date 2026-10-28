@@ -714,7 +714,16 @@
       "extractor": [
         "document_text_extract",
         "document_ocr_fields"
-      ]
+      ],
+      "transform": {
+        "_comment": "spec ams-w1-02-aegis D-1: a transform row whose binding only reads (WF-W1-02#2 reads the ticket for created/priority) keeps its formula after the read.",
+        "definitions": [
+          "column_derive"
+        ],
+        "teams": [
+          "ams"
+        ]
+      }
     }
   },
   "split_writes": {

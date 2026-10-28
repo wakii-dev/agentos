@@ -589,7 +589,8 @@ AEGIS_ATLASSIAN = {
         "jira_search": ["jql"], "jira_get_issue": ["issue_key"],
         "jira_list_issue_types": ["project_key"],
         "jira_list_create_fields": ["project_key", "issue_type_id"],
-        "jira_get_transitions": ["issue_key"], "jira_get_user_access": ["username"],
+        "jira_get_transitions": ["issue_key"], "jira_get_edit_fields": ["issue_key"],
+        "jira_get_user_access": ["username"],
         "jira_list_project_roles": ["project_key"],
         "jira_get_project_role": ["project_key", "role_id"]}),
     "confluence": ("X-Confluence-Token", {
@@ -600,6 +601,7 @@ AEGIS_ATLASSIAN = {
         "jira_create_issue": ["project_key", "issue_type", "summary"],
         "jira_update_issue": ["issue_key", "fields"],
         "jira_transition": ["issue_key", "transition_id"]}),
+    "jira-files": ("X-Jira-Token", {"jira_get_attachment": ["attachment_id"]}),
     "jira-admin": ("X-Jira-Token", {
         "jira_add_user_to_project_role": ["project_key", "role_id", "username"],
         "jira_add_user_to_group": ["group", "username"]}),
