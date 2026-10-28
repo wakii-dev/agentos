@@ -182,6 +182,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-28 | **Sổ nợ — đóng mục đã xong trên `ci`**: TD-1216 (MR !18), TD-2118 (MR !84), TD-1418 (lane 55/55) chuyển Done kèm bằng chứng; phần còn lại của TD-1216 thành TD-2194 | rà P1 bằng code 2026-10-28 |
 | 2026-10-28 | **Nợ — publish theo tenant + cửa sổ duyệt Cowork (TD-2057, TD-1936)**: `POST /workflows/{id}/publish?tenant=` dùng chung luật `_acting_tenant` với route credential (giữ cổng publish_wide, audit `acting_tenant`); ✕ cửa sổ duyệt chỉ ẩn, không làm hỏng các lần xin quyền sau | pytest 77 pass · cargo 522/522 · kind: admin.platform publish `wf_ams_inc_02_1.fptshop?tenant=fptshop` 200 |
 | 2026-10-28 | **Nợ — replay kiểm lại giá trị đã nhập (TD-0237, TD-2192)**: worker (`replay/dates.py`) và tiện ích Chrome (`input-fill.ts`) xoá ô, gõ, đọc lại và so; ô ngày giữ ngày mặc định ⇒ dừng bước có mã lỗi thay vì tải sai khoảng ngày | pytest 50 pass · extension 330/330 · kind device1/device2/device_recon pass |
 | 2026-10-28 | **Nợ — chặn chuỗi sai lúc kích hoạt (TD-0205, TD-0207)**: kích hoạt luôn kiểm khoá nối trùng + phép tính trên cột chữ bằng mẫu đã lưu (không phụ thuộc cổng publish); mã mới JOIN_KEY_NOT_UNIQUE / DERIVE_TEXT_ARITHMETIC / SOURCE_SAMPLE_UNVERIFIED | pytest 69 pass · handoff `debt-2026-10-28-intake-activate-validation-done.md` |
