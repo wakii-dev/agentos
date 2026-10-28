@@ -1,6 +1,6 @@
 # ADR-0098 — Từ điển KB v2: viết tắt 1-1, bộ đồng nghĩa không có từ chuẩn (mỗi từ thuộc tối đa một bộ đang dùng), mục dùng chung chỉ đọc
 
-**Status:** Accepted (B, 2026-10-27, cùng `approve spec kb-doc-faq-lifecycle` v2)
+**Status:** Accepted (B, 2026-10-27, cùng `approve spec kb-doc-faq-lifecycle` v2) · Responsible AI Checklist ký 2026-10-28 (khoipd)
 **Date:** 2026-10-27
 **Decider:** B (Builder), 2026-10-27, theo yêu cầu v2 của team HR (`Workflow-VanBan-FAQ_v2.html` BR-23, §10.5; ghi chú bàn giao mockup §4.2, tiêu chí nghiệm thu §6 #8–#11). B đồng ý sửa ADR-0078 (spec `kb-doc-faq-lifecycle` OQ-10).
 **BMAD Delegation Level:** L3 (đổi luật dữ liệu đồng nghĩa ảnh hưởng mọi câu hỏi đi qua chuẩn hoá truy vấn; bỏ quyền ghi đè của tenant)
@@ -84,6 +84,22 @@ Spec `kb-doc-faq-lifecycle` v2: T-13 (migration: dọn ghi đè cũ), T-16 (`kb_
 ## Responsible AI Checklist
 
 L3 ⇒ A ký Responsible AI Checklist (`docs/governance/responsible-ai-checklist.md`) trước merge MR `kb-doc-faq-lifecycle` (ghi lại người ký và ngày khi ký). Rủi ro phải nêu: (1) Cấp 2 một phòng sửa từ điển chung ảnh hưởng mọi phòng; (2) chế độ Ghi đè có hiệu lực ngay; (3) đề xuất AI luôn qua người duyệt; (4) golden KB chạy lại sau khi bật luật mới (spec T-26).
+
+**Đã ký 2026-10-28** — khoipd (KhoiPD@fpt.com), A + B, CTO, đại diện BOD. Thẩm quyền: B trong chat 2026-10-25 (nguyên văn) *"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu"*; lệnh ký trong chat 2026-10-28: *"approve ADR"*. Ký sau khi MR !81 đã merge và deploy CI (B merge trước, ký sau; ghi lại đúng thứ tự).
+
+| Rủi ro | Cách giữ | Bằng chứng |
+|---|---|---|
+| (1) Cấp 2 một phòng sửa từ điển chung, ảnh hưởng mọi phòng | Mục dùng chung (seed) chỉ đọc với mọi vai; ghi của tenant có audit từng dòng | spec R-42, R-47; `test_kb_shorthand_v2.py` (ma trận quyền, mục dùng chung chỉ đọc) |
+| (2) Chế độ Ghi đè có hiệu lực ngay | Xem trước bắt buộc, mặc định Giữ, nhật ký từng dòng | spec R-44; nghiệm thu §6 #10 (Playwright T-25, `kb_lifecycle` 27/27 ×2) |
+| (3) Đề xuất AI phải qua người duyệt | Máy chỉ ghi `status='proposed'`; CHECK `kb_shorthand_active_expansion_chk` là lưới cuối | ADR này mục 7; spec R-45, R-46; `test_kb_synonym_mining.py`, nghiệm thu §6 #11 |
+| (4) Golden KB sau khi bật luật mới | T-26 chạy qua ingress: không-qua-intent 0,9674 trung bình (T-10 trong ±1 điểm), 0 leak | spec T-26 ✅ 2026-10-28 |
+
+## Decision record
+
+| Date | Status | By | Note |
+|---|---|---|---|
+| 2026-10-27 | Accepted | B | Cùng `approve spec kb-doc-faq-lifecycle` v2 (OQ-10). |
+| 2026-10-28 | RAI signed | khoipd | Ký Responsible AI Checklist (L3) theo thẩm quyền nêu trên; không đổi nội dung quyết định. |
 
 ## References
 

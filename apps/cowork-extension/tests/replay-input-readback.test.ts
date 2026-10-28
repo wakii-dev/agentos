@@ -1,5 +1,5 @@
 /**
- * An `input` step is clear → type → read back → verify (TD-2192): a date
+ * An `input` step is clear → type → read back → verify (TD-2211): a date
  * picker that keeps its pre-filled default, or a field that appends, fails
  * the step loudly instead of letting the replay go on with the wrong value.
  */

@@ -23,7 +23,7 @@ export type FakeChrome = {
   command?: (method: string, params?: Record<string, unknown>) => Record<string, unknown> | undefined;
   /** Answers `Runtime.evaluate` when set; otherwise the recorder's "installed". */
   evaluate?: (expression: string, field: FakeField) => unknown;
-  /** The field `Input.insertText` writes to (TD-2192), as in `fakeCdp`. */
+  /** The field `Input.insertText` writes to (TD-2211), as in `fakeCdp`. */
   field: FakeField;
   /** `debugger.sendCommand` calls. */
   commands: Array<{ tabId?: number; method: string; params?: object }>;

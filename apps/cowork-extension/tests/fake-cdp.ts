@@ -10,7 +10,7 @@
 import type { CdpEvent, CdpListener, CdpSession } from "../src/cdp";
 
 /**
- * The one text field a replay types into (TD-2192): `Input.insertText` appends
+ * The one text field a replay types into (TD-2211): `Input.insertText` appends
  * to `value` — as Chrome inserts at the caret — and the `input-fill` clear and
  * read-back probes act on it through [`page`].
  */
@@ -95,7 +95,7 @@ export function page(options: {
   /** The actionability probe's answer for a found element that is not actionable. */
   blocked?: "hidden" | "disabled" | "unstable";
   /**
-   * The typed-into field (TD-2192). Default: a plain input — clear empties
+   * The typed-into field (TD-2211). Default: a plain input — clear empties
    * it, the read-back shows what it holds. `keeps` models a picker that
    * ignores clear and typing and keeps showing that value; `shows` re-renders
    * what it holds (a picker displaying a date in its own format).

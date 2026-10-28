@@ -1,5 +1,5 @@
 /**
- * Reading a date out of what a field shows (TD-2192) — the extension's port of
+ * Reading a date out of what a field shows (TD-2211) — the extension's port of
  * the server replayer's `services/runtime/replay/dates.py` (TD-0237), so both
  * replayers decide "is this the requested date?" the same way: semantically,
  * not textually. A picker may show the typed date in its own format (typed
