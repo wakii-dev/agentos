@@ -97,6 +97,17 @@ def full_validate(
         return result
     build_sample_fixtures, run_chained_preview, compute_golden_diff = engine
 
+    # TD-0207: a derive doing arithmetic on a column the REAL input holds as text would die
+    # mid-chain — refuse it before running, naming the column + the convert step.
+    from services.api._intake_derive_operand_types import (
+        text_arithmetic_derives, text_arithmetic_issues,
+    )
+
+    text_math = text_arithmetic_derives(definition, input_frames)
+    if text_math:
+        issues.extend(text_arithmetic_issues(text_math))
+        return result
+
     # Run the SAME chained per-op engine as the sample dry-run, but on the FULL frames.
     try:
         fixtures, _matched = build_sample_fixtures(definition, input_frames)
