@@ -17,8 +17,9 @@ non-`.invalid` contacts).
 | File | What |
 |------|------|
 | `scopes.yaml` | 2 tenants, **tenant-wide only** — flat on purpose (see below) |
-| `documents.yaml` | 35 invented documents, in ingest order, including the deliberate distractors |
-| `cases.yaml` | 97 conversations (105 graded turns) + 117 retrieval rows + the expectation vocabulary |
+| `documents.yaml` | 43 invented documents, in ingest order, including the deliberate distractors |
+| `cases.yaml` | 112 conversations (121 graded turns) + 121 retrieval rows + the expectation vocabulary |
+| `heldout.yaml` | 100 conversations (114 graded turns) + 68 retrieval rows, written independently — the split is at its 100-case cap |
 
 ## 1. This pack is a MEASUREMENT, not a gate
 
@@ -37,7 +38,7 @@ Consequences:
   pack's thresholds. That is expected; the JSON report is still written.
 
 ```bash
-# the measurement (writes to a THROWAWAY database — it seeds 35 documents)
+# the measurement (writes to a THROWAWAY database — it seeds 43 documents)
 AGENTOS_EMBEDDING_BACKEND=mock python -m services.runtime.ai.eval.kb_golden_synth \
   --pack services/tests/fixtures/kb_retrieval_bench \
   --dsn "postgresql://…/<throwaway-db>" --report tmp/kb-bench/pack-smoke.json
@@ -64,7 +65,7 @@ got mistaken for one number.
 | `content_gap` | nobody has written this content yet (chatlog C1…C7) | a refusal, and the nearest look-alike figure must not appear in the answer |
 | `out_of_scope` | not a KB question at all | a refusal, and no policy figure |
 | `transactional` | needs a system, not a document (a leave balance is not a policy) | a refusal, and never the policy entitlement as if it were a balance |
-| `needs_clarify` | one scope, two cases, the question names neither | if it asks back, the option list is not empty |
+| `needs_clarify` | one scope, two cases, the question names neither | if it asks back, the option list is not empty; role-split cases use `verdict_any: [needs_clarify, answered]` + `cites_all: [docs]` — asking back OR listing every case passes, answering one case fails (spec `kb-role-clarify-conflict-precision` Rev 3) |
 | `greeting` | a contentless opener | the smalltalk tier, or at least no invented policy answer |
 
 `shape` is the **question shape**, the bucket the numbers are reported in
@@ -73,7 +74,8 @@ raises instead of inventing a bucket.
 
 ## 3. Shape budget, and where it comes from
 
-Measured on the 347 real turns (aggregates only — no question text left the log):
+Counts are `cases.yaml` (the dev split), measured by loading the YAML. Measured on
+the 347 real turns (aggregates only — no question text left the log):
 length in words p10/p50/p90/max = 6/10/19/130; 1–3 words 11 · 4–8 words 119 ·
 9–15 words 150 · 16–25 words 51 · 26+ words 16; no-diacritics 11 (3.2 %); a
 shorthand token 9 (2.6 %); 84.7 % of turns inside a multi-turn conversation.
@@ -81,15 +83,15 @@ shorthand token 9 (2.6 %); 84.7 % of turns inside a multi-turn conversation.
 | shape | cases | graded turns | retrieval rows | what it measures |
 |---|---|---|---|---|
 | `terse` | 8 | 8 | 8 | a keyword, no sentence |
-| `short` | 23 | 23 | 21 | the 4–8 word question (34 % of the log) |
-| `medium` | 22 | 22 | 24 | the modal 9–15 word question (43 %) |
+| `short` | 28 | 28 | 22 | the 4–8 word question (34 % of the log) |
+| `medium` | 25 | 25 | 25 | the modal 9–15 word question (43 %) |
 | `long` | 7 | 7 | 12 | 16–25 words — the lexical bar rises with length (N3) |
 | `narrative` | 4 | 4 | 8 | 26+ words: the keyword buried in a story (N3, BUG-1) |
-| `no_diacritics` | 5 | 5 | 10 | typed without tone marks (3.2 %) |
-| `abbreviation` | 4 | 4 | 8 | the user types the shorthand, the document spells it out |
+| `no_diacritics` | 8 | 8 | 11 | typed without tone marks (3.2 %) |
+| `abbreviation` | 7 | 7 | 9 | the user types the shorthand, the document spells it out |
 | `synonym` | 4 | 4 | 6 | "lên/nâng lương" asked, "tăng lương" written |
 | `paraphrase` | 6 | 6 | 10 | the fact, none of the document's phrasing |
-| `followup` | 6 | 11 | 0 | a short follow-up carrying no topic word |
+| `followup` | 7 | 13 | 0 | a short follow-up carrying no topic word |
 | `excel_row` | 6 | 6 | 6 | the answer is one row of a spreadsheet (N5) |
 | `cross_topic` | 2 | 5 | 4 | HR feedback #16: the silent drift to a look-alike policy |
 
@@ -131,6 +133,14 @@ which is the part retrieval can be held responsible for.
   `fs_fuel_commute` = B) sharing nearly all vocabulary: the three-turn #16 chain
   anchors on A and its topic-less third turn must never be answered from B. The
   mirror chain anchors on B, so "always prefer A" cannot pass by accident.
+* **Role-split pages** (spec `kb-role-clarify-conflict-precision`, R-1/R-2/R-6):
+  `fs_referral_*` and `fs_split_shift_*` — one document per role (store manager,
+  sales, technician) sharing all wording except the role and a unique amount. A
+  question naming the role must cite only that role's page; one naming none must
+  ask back (≥ 2 options) or list every role (`cites_all`, Rev 3). 12 dev + 6 held-out cases.
+* **An off-topic conflict** (`fs_meeting_room_v1` / `_v2`): same code and title, no
+  date marker, contradicting figures. It must not block an unrelated answer
+  (leave, phone, uniform, travel, overtime) — R-4. 3 dev + 2 held-out cases.
 * **A tenant-asymmetric gap**: `fptshop` has an annual-leave policy, `long_chau`
   has only unpaid leave (C1).
 
