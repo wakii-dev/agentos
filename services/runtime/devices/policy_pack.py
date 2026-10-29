@@ -288,6 +288,58 @@ def scope_pack(
     return _decode_policy(record, scope_kind=scope_kind, scope_ref=scope_ref)
 
 
+def _lock_scope(store: Any, connection: Any, *, tenant_id: str, scope_kind: str,
+                scope_ref: str) -> None:
+    """Serialise every writer of one scope (publish, renewal, retire) until the
+    caller's transaction ends, so none acts on a version another has replaced."""
+    store._exec(connection, "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                (f"edge_policy_pack:{tenant_id}:{scope_kind}:{scope_ref}",))
+
+
+def _next_version(
+    store: Any, connection: Any, *, tenant_id: str, scope_kind: str, scope_ref: str,
+) -> int:
+    """``MAX(version) + 1`` for one scope (retired rows count: the host would read a
+    reused number as a rollback), taken under :func:`_lock_scope`."""
+    _lock_scope(store, connection, tenant_id=tenant_id, scope_kind=scope_kind,
+                scope_ref=scope_ref)
+    current = store._fetchone(
+        connection,
+        "SELECT COALESCE(MAX(version), 0) AS version FROM edge_policy_packs "
+        "WHERE tenant_id = ? AND scope_kind = ? AND scope_ref = ?",
+        (tenant_id, scope_kind, scope_ref),
+    )
+    return int(dict(current or {}).get("version") or 0) + 1
+
+
+def _store_signed(
+    store: Any, connection: Any, *, tenant_id: str, scope_kind: str,
+    scope_ref: str, signed: dict, created_by: str,
+) -> None:
+    """Retire the scope's active pack and insert ``signed`` as the new one.
+
+    The ONE write path for a new version — :func:`publish` (``'server'``) and
+    :mod:`.policy_renewal` (``'renewal'``). Caller's transaction.
+    """
+    store._exec(
+        connection,
+        "UPDATE edge_policy_packs SET status = 'retired' "
+        "WHERE tenant_id = ? AND scope_kind = ? AND scope_ref = ? "
+        "  AND status = 'active'",
+        (tenant_id, scope_kind, scope_ref),
+    )
+    store._exec(
+        connection,
+        "INSERT INTO edge_policy_packs "
+        "(pack_id, tenant_id, scope_kind, scope_ref, version, policy, "
+        " signature, signing_kid, status, created_by) "
+        "VALUES (?,?,?,?,?,?,?,?, 'active', ?)",
+        (f"epp_{uuid4().hex[:12]}", tenant_id, scope_kind, scope_ref,
+         int(signed["policy_version"]), store._json(signed),
+         signed["signature"]["sig"], signed["signature"]["kid"], created_by),
+    )
+
+
 def publish(
     store: Any,
     connection: Any,
@@ -329,13 +381,8 @@ def publish(
     if not scope_ref:
         raise DevicePolicyError("scope_ref không được rỗng.")
 
-    current = store._fetchone(
-        connection,
-        "SELECT COALESCE(MAX(version), 0) AS version FROM edge_policy_packs "
-        "WHERE tenant_id = ? AND scope_kind = ? AND scope_ref = ?",
-        (tenant_id, scope_kind, scope_ref),
-    )
-    next_version = int(dict(current or {}).get("version") or 0) + 1
+    next_version = _next_version(store, connection, tenant_id=tenant_id,
+                                 scope_kind=scope_kind, scope_ref=scope_ref)
 
     if grants is None or read_origins is None:
         previous = scope_pack(store, connection, tenant_id=tenant_id,
@@ -355,23 +402,8 @@ def publish(
         capabilities=capabilities, user_sub=user_sub, device_id=device_id,
         grants=grants, origins=origins, apps=apps, read_origins=read_origins))
 
-    store._exec(
-        connection,
-        "UPDATE edge_policy_packs SET status = 'retired' "
-        "WHERE tenant_id = ? AND scope_kind = ? AND scope_ref = ? "
-        "  AND status = 'active'",
-        (tenant_id, scope_kind, scope_ref),
-    )
-    store._exec(
-        connection,
-        "INSERT INTO edge_policy_packs "
-        "(pack_id, tenant_id, scope_kind, scope_ref, version, policy, "
-        " signature, signing_kid, status, created_by) "
-        "VALUES (?,?,?,?,?,?,?,?, 'active', 'server')",
-        (f"epp_{uuid4().hex[:12]}", tenant_id, scope_kind, scope_ref,
-         next_version, store._json(signed), signed["signature"]["sig"],
-         signed["signature"]["kid"]),
-    )
+    _store_signed(store, connection, tenant_id=tenant_id, scope_kind=scope_kind,
+                  scope_ref=scope_ref, signed=signed, created_by="server")
     logger.info("policy pack published scope=%s/%s version=%s", scope_kind,
                 scope_ref, next_version)
     return signed
@@ -387,6 +419,19 @@ def active_pack(
     a merge would have to re-implement "the stricter rule wins" on this side as
     well as in the host, and two implementations of a precedence rule is how a
     machine ends up with a looser policy than anybody intended.
+    """
+    found = in_force(store, connection, tenant_id=tenant_id, device_id=device_id,
+                     user_sub=user_sub)
+    return found[2] if found else None
+
+
+def in_force(
+    store: Any, connection: Any, *, tenant_id: str, device_id: str,
+    user_sub: str | None = None,
+) -> tuple[str, str, dict | None] | None:
+    """``(scope_kind, scope_ref, pack)`` in force — THE device → user → tenant walk
+    (the renewal needs WHICH scope). An unreadable row gives ``pack=None`` and still
+    stops the walk: falling through could hand the machine a LOOSER pack.
     """
     for scope_kind, scope_ref in (
         (SCOPE_DEVICE, device_id),
@@ -404,10 +449,8 @@ def active_pack(
         )
         if record is None:
             continue
-        # A row that exists but cannot be read stops the walk: falling through to
-        # the next scope could hand the machine a LOOSER pack than the one that
-        # was meant to be in force.
-        return _decode_policy(record, scope_kind=scope_kind, scope_ref=scope_ref)
+        return scope_kind, scope_ref, _decode_policy(
+            record, scope_kind=scope_kind, scope_ref=scope_ref)
     return None
 
 
@@ -418,8 +461,11 @@ def retire_for_device(
 
     Part of revocation: a retired pack is not handed out again, so a machine
     that somehow reconnects gets ``null`` — which denies every job — instead of
-    the policy it held before it was retired.
+    the policy it held before it was retired. Under the scope lock, so a renewal
+    in flight is either retired here too or finds nothing left to renew.
     """
+    _lock_scope(store, connection, tenant_id=tenant_id, scope_kind=SCOPE_DEVICE,
+                scope_ref=device_id)
     cursor = store._exec(
         connection,
         "UPDATE edge_policy_packs SET status = 'retired' "
@@ -443,6 +489,7 @@ __all__ = [
     "active_pack",
     "build_pack",
     "canonical_json",
+    "in_force",
     "publish",
     "retire_for_device",
     "scope_pack",

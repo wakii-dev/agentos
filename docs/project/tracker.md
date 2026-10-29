@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-29** · Tích hợp: `ci` (đã merge tới MR !84, kiểm `glab mr list` 2026-10-28) · Đang mở: MR !53 `feat/dieppnn/cowork-device-grant-runtime-params` (spec Cowork) · MR !93 `fix/debt-intent-guard-eval` (dọn nợ intent · guard · golden KB)
+> Cập nhật lần cuối: **2026-10-29** · Tích hợp: `ci` (đã merge tới MR !93, kiểm `glab mr list` 2026-10-29) · Đang mở: MR !53 `feat/dieppnn/cowork-device-grant-runtime-params` (spec Cowork) · nhánh `fix/edge-policy-pack-renewal` (gói chính sách tự ký lại)
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
 > Cập nhật lần cuối: **2026-10-28** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
@@ -265,6 +265,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-29 | **Gói chính sách máy tự ký lại** (spec `edge-policy-pack-renewal`, B duyệt 2026-10-29): sự cố RAI Cowork Windows `policy_invalid:expired` — CI có 6/6 gói `active` hết hạn vì gói chỉ được ký lúc ghép máy (TTL 24 giờ). Server nay ký lại khi phát gói (hello + presence) lúc còn dưới ½ TTL: giữ nguyên luật, version +1, khoá theo phạm vi dùng chung với `publish`/thu hồi; lỗi ký thì rollback + metric `agentos_edge_policy_renewed_total`. Review Pass 2 vá 2 P1 (đua với `publish` và thu hồi). Test PG 193 pass; E2E kind gói hết hạn → v+1 sau 2,8 s; device1/device2/device_recon PASS. Nợ TD-2264…TD-2269 | `docs/_handoff/edge-policy-pack-renewal-stage-2-done.md` |
 | 2026-10-28 | **Dọn nợ intent · guard · golden KB**: TD-2200 (dấu yêu cầu đọc theo mặt chữ, bỏ nhầm "hồ sơ"→"hộ"), TD-2205 (lời than có "không"/"chưa" không còn đi KB), TD-2201 một phần (16 ví dụ `out_of_scope` dạng dữ liệu; 2/4 câu golden, còn lại TD-2252), TD-2202 (policy `jailbreak` phủ thẻ vai trò giả; R-7 model thật held-out 99.0%/0%, golden 97.6%/0%), TD-2204 (thẻ hỏi lại không tính strict), TD-1201 (golden chạy qua BFF `--transport bff`); nợ mới TD-2252..TD-2263; đồng bộ dòng 0.1.21 sang MR !90 | nhánh `fix/debt-intent-guard-eval` · handoff `docs/_handoff/debt-2026-10-28-intent-guard-eval-done.md` |
 | 2026-10-28 | **Sửa nạp pack trên CI**: `mcp_jira_jira_search@1.0.0` bị sửa chữ mô tả mà không tăng bản (bc192652) ⇒ pack sync CI từ chối `library-atlassian-aegis` ("already installed with a DIFFERENT definition"), W1 + W6 (SR-10.1 1.9.4) kẹt `waiting_library`. Trả 2 dòng mô tả về đúng bản đã phát hành (mock/catalog giữ nguyên); khoảng hở guard ghi TD-2251 | nhánh `fix/aegis-library-jira-search-published`; log api CI 22:40 |
 | 2026-10-28 | **RAI Cowork 0.1.21** (nâng version để phát hành qua feed CI, Mac + Windows): mang TD-1936 (✕ cửa sổ duyệt chỉ ẩn) và TD-2211 (tiện ích Chrome xoá ô, gõ, đọc lại và kiểm giá trị đã nhập); kèm sửa 381 dòng tracker bị mã hoá hai lần từ commit `c7b96467` | MR !90 (macOS + Windows lên feed CI 2026-10-28, sha256 Windows 4211f056…b092) |
