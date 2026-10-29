@@ -48,7 +48,12 @@ import hashlib
 #: only serve what was stored, and 2 of the 79 live v3 entries open with exactly
 #: such a line. Without the rotation the fix would hold for a fresh compose and be
 #: silently undone on every cache hit for the whole TTL.
-ANSWER_SCHEMA_VERSION = 4        # verified-answer cache (+ reverse index); was v3
+#: v5 (kb-role-clarify-conflict-precision R-1/R-3): a question naming a case is now
+#: answered from THAT case only, and an unnamed multi-document case is asked back.
+#: v4 entries hold answers composed from the whole pool (CI 2026-10-29: "nhân viên
+#: bán thuốc" answered from the TVDVKH document) and a replay runs no verifier, so
+#: without the rotation the fix would be silently undone on every hit for the TTL.
+ANSWER_SCHEMA_VERSION = 5        # verified-answer cache (+ reverse index); was v4
 GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no schema tag)
 #: v3 (kb-harness-wave-3 Stage 5 fix round 2): a stored rewrite is now the
 #: frame-REPAIRED resolved question (:mod:`kb_rewrite_standalone`) produced by a

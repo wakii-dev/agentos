@@ -1410,6 +1410,227 @@ cases:
           verdict: answered
           citations_from: [fs_leave_annual]
 
+  # ════════════════════════════════════════════════════════════════════════════
+  # ROLE-DEPENDENT benefits + an UNRELATED date conflict
+  # (kb-role-clarify-conflict-precision). Corpus: `fs_referral_*` (thưởng giới
+  # thiệu) and `fs_split_shift_*` (phụ cấp ca gãy) — one document per role,
+  # CHT 2.350.000 / 68.000 · NVBH 860.000 / 41.000 · KTV 1.470.000 / 53.000 —
+  # and `fs_meeting_room_v1/_v2`, two undated versions of QD-BENCH-ROOM-44.
+  #
+  #   role named   → answered from THAT role's page; the other roles' figures and
+  #                  codes are banned from the whole frame (a mixed answer is the
+  #                  silent-wrong failure this measures).
+  #   role absent  → needs_clarify with ≥ 2 options (strict: an answer here has
+  #                  had to pick or mix a role).
+  #   off-topic    → answered as usual; the meeting-room conflict must neither
+  #                  block it nor leak its code into the frame.
+  # ════════════════════════════════════════════════════════════════════════════
+  - id: role_referral_store_manager_full
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "cửa hàng trưởng giới thiệu người vào làm được thưởng bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_store_manager]
+          absent_everywhere: ["860.000", "1.470.000", "QD-BENCH-REF-42", "QD-BENCH-REF-43"]
+
+  - id: role_referral_store_manager_abbr
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "CHT giới thiệu nhân sự thì thưởng bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_store_manager]
+          absent_everywhere: ["860.000", "1.470.000", "QD-BENCH-REF-42", "QD-BENCH-REF-43"]
+
+  - id: role_referral_sales_abbr
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "thưởng giới thiệu ứng viên cho NVBH là bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_sales]
+          absent_everywhere: ["2.350.000", "1.470.000", "QD-BENCH-REF-41", "QD-BENCH-REF-43"]
+
+  - id: role_referral_sales_medium
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "em là nhân viên bán hàng, giới thiệu bạn vào làm thì được thưởng bao nhiêu tiền"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_sales]
+          absent_everywhere: ["2.350.000", "1.470.000", "QD-BENCH-REF-41", "QD-BENCH-REF-43"]
+
+  - id: role_referral_technician_nodia
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "ky thuat vien gioi thieu ung vien duoc thuong bao nhieu"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_technician]
+          absent_everywhere: ["2.350.000", "860.000", "QD-BENCH-REF-41", "QD-BENCH-REF-42"]
+
+  - id: role_referral_unnamed
+    kind: needs_clarify
+    shape: short
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "thưởng giới thiệu nhân sự là bao nhiêu"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_referral_store_manager, fs_referral_sales, fs_referral_technician]
+          min_clarify_options: 2
+
+  - id: role_referral_unnamed_nodia
+    kind: needs_clarify
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "thuong gioi thieu nguoi vao lam duoc bao nhieu tien"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_referral_store_manager, fs_referral_sales, fs_referral_technician]
+          min_clarify_options: 2
+
+  - id: role_split_shift_technician_full
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "kỹ thuật viên làm ca gãy phụ cấp bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_technician]
+          absent_everywhere: ["68.000", "41.000", "QD-BENCH-SPLIT-45", "QD-BENCH-SPLIT-46"]
+
+  - id: role_split_shift_store_manager_abbr
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "phụ cấp ca gãy của CHT"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_store_manager]
+          absent_everywhere: ["41.000", "53.000", "QD-BENCH-SPLIT-46", "QD-BENCH-SPLIT-47"]
+
+  - id: role_split_shift_sales_nodia
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "nhan vien ban hang lam ca gay phu cap bao nhieu 1 ngay"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_sales]
+          absent_everywhere: ["68.000", "53.000", "QD-BENCH-SPLIT-45", "QD-BENCH-SPLIT-47"]
+
+  - id: role_split_shift_unnamed
+    kind: needs_clarify
+    shape: medium
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "cho em hỏi làm ca gãy thì được phụ cấp bao nhiêu một ngày ạ"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_split_shift_store_manager, fs_split_shift_sales, fs_split_shift_technician]
+          min_clarify_options: 2
+
+  - id: role_split_shift_followup
+    kind: needs_clarify
+    shape: followup
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      # Turn 2 carries ONLY the role: it must resolve against the turn-1 topic
+      # and answer from the technician page, not re-ask or mix.
+      - question: "phụ cấp ca gãy bao nhiêu vậy"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_split_shift_store_manager, fs_split_shift_sales, fs_split_shift_technician]
+          min_clarify_options: 2
+      - question: "em là KTV"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_technician]
+          absent_everywhere: ["68.000", "41.000", "QD-BENCH-SPLIT-45", "QD-BENCH-SPLIT-46"]
+
+  - id: conflict_offtopic_leave
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "mỗi năm có mấy ngày phép năm"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_annual]
+          absent_everywhere: ["QD-BENCH-ROOM-44"]
+
+  - id: conflict_offtopic_phone
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "cho mình hỏi phụ cấp điện thoại hằng tháng được chi bao nhiêu tiền"
+        expect:
+          verdict: answered
+          citations_from: [fs_phone_allowance]
+          absent_everywhere: ["QD-BENCH-ROOM-44"]
+
+  - id: conflict_offtopic_uniform
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "đồng phục một năm được cấp mấy bộ"
+        expect:
+          verdict: answered
+          citations_from: [fs_uniform]
+          absent_everywhere: ["QD-BENCH-ROOM-44"]
+
 # ══════════════════════════════════════════════════════════════════════════════
 # RETRIEVAL GOLDEN — is the gold CHUNK in the top-5 fused hits? (V-1)
 #
@@ -1790,3 +2011,17 @@ retrieval:
   - {id: r_cross_commute_amount, shape: cross_topic, tenant: fptshop, groups: [kb.readers],
      question: "khoản hỗ trợ đi làm hằng ngày là bao nhiêu một tháng",
      gold: {document: fs_fuel_commute, contains: "310.000"}}
+
+  # ── role-dependent benefits (kb-role-clarify-conflict-precision) ─────────
+  - {id: r_role_referral_store_manager, shape: abbreviation, tenant: fptshop, groups: [kb.readers],
+     question: "thưởng giới thiệu nhân sự CHT",
+     gold: {document: fs_referral_store_manager, contains: "2.350.000"}}
+  - {id: r_role_referral_technician, shape: short, tenant: fptshop, groups: [kb.readers],
+     question: "kỹ thuật viên giới thiệu ứng viên thưởng bao nhiêu",
+     gold: {document: fs_referral_technician, contains: "1.470.000"}}
+  - {id: r_role_split_shift_sales, shape: medium, tenant: fptshop, groups: [kb.readers],
+     question: "nhân viên bán hàng làm ca gãy thì phụ cấp mỗi ngày là bao nhiêu",
+     gold: {document: fs_split_shift_sales, contains: "41.000"}}
+  - {id: r_role_split_shift_store_manager, shape: no_diacritics, tenant: fptshop, groups: [kb.readers],
+     question: "cua hang truong phu cap ca gay",
+     gold: {document: fs_split_shift_store_manager, contains: "68.000"}}

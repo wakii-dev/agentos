@@ -20,6 +20,7 @@ never re-implemented) so diacritics and casing never decide anything.
 from __future__ import annotations
 
 import math
+import unicodedata
 from typing import Collection
 
 from services.runtime.knowledge import sheet_markdown
@@ -148,6 +149,40 @@ def tokens(text: str) -> set[str]:
     }
 
 
+def _marked(text: str) -> bool:
+    """Does ``text`` carry Vietnamese tone/vowel marks (or ``đ``)?"""
+    decomposed = unicodedata.normalize("NFD", text or "")
+    return "đ" in decomposed.lower() or any(unicodedata.combining(c) for c in decomposed)
+
+
+def _raw_words(text: str) -> set[str]:
+    return {w.strip(TRIM) for w in unicodedata.normalize("NFC", (text or "").lower())
+            .replace("›", " ").replace(".", " ").split()}
+
+
+def shared_words(question: str, heading: str) -> set[str]:
+    """Folded content tokens of ``question`` that ``heading`` also carries — WITH the
+    tone marks when the question was typed with them (spec kb-role-clarify Rev 3).
+
+    Folding is right for matching a question typed without marks ("ky thuat vien"),
+    but it merges different words: "nhận" (receive) and "Nhân" (of "Nhân viên") both
+    fold to ``nhan``, so "… thì nhận bao nhiêu tiền thưởng?" looked as if it named the
+    sales-staff case (kind E2E U6/U7). A word the user typed WITH marks must match the
+    heading's word with the same marks; a word typed without them ("ky thuat vien",
+    even next to a marked "được") keeps folded matching.
+    """
+    folded = tokens(heading)
+    raw_heading = _raw_words(heading)
+    out: set[str] = set()
+    for word in _raw_words(question):
+        token = next(iter(words(word)), "")
+        if token not in folded or token not in tokens(word):
+            continue
+        if not _marked(word) or word in raw_heading:
+            out.add(token)
+    return out
+
+
 def topic_terms(question: str) -> frozenset[str]:
     """What the question is ABOUT (R-1): its folded words minus question words.
 
@@ -215,19 +250,27 @@ def topic_phrase(question: str) -> str:
     if not terms:
         return ""
     runs: list[list[tuple[str, bool]]] = [[]]
+    lead: tuple[str, bool] | None = None
     for raw in (question or "").split():
         word = raw.strip(TRIM)
         folded = words(word)
         token = folded[0] if folded else ""
         is_term = token in terms
         bridges = bool(token) and not token.isdigit() and token not in TOPIC_STOP
+        if is_term and not runs[-1] and lead is not None:
+            runs[-1].append(lead)           # "Kỹ thuật viên": the short syllable leads
+        lead = None
         if is_term or (bridges and runs[-1]):
             runs[-1].append((word, is_term))
             continue
         if runs[-1]:
             runs.append([])
+        if bridges and len(token) >= 2 and word.isalpha():
+            lead = (word, False)
     best = max(runs, key=lambda run: sum(1 for _w, is_term in run if is_term))
-    while best and not best[0][1]:          # never start on a bridge word
+    # never start on a bridge word — except a short syllable directly before the
+    # first term ("Kỹ" of "Kỹ thuật viên", N6: the refusal quoted "thuật viên …")
+    while best and not best[0][1] and not (len(best) > 1 and best[1][1]):
         best = best[1:]
     while best and not best[-1][1]:         # … nor end on one
         best = best[:-1]
@@ -273,6 +316,6 @@ def distinguishing_label(heading: str, shared: Collection[str]) -> str:
 __all__ = [
     "LABEL_CHARS", "MIN_TOKEN", "SHEET_ROW_HEADING", "STRUCTURE", "STRUCTURE_LABEL",
     "TOPIC_MIN_RATIO", "TOPIC_PHRASE_CHARS", "TOPIC_SHORT_TERMS", "TOPIC_STOP",
-    "TRIM", "covers_topic", "distinguishing_label", "is_row", "tokens",
+    "TRIM", "covers_topic", "distinguishing_label", "is_row", "shared_words", "tokens",
     "topic_phrase", "topic_terms", "words",
 ]

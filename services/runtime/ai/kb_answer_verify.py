@@ -8,7 +8,8 @@ cited id is in the retrieved set of THIS turn (an invented or stale id fails);
 tool result of this turn (R-8), compared through the one claim vocabulary in
 :mod:`kb_number_grounding`; (4) no redaction sentinel survived (a leftover
 «NAME_1» means unredact could not restore a masked value, so the text is unsafe
-to show or persist); (5) every content sentence carries a marker (R-6 / T-5).
+to show or persist); (5) every content sentence carries a marker (R-6 / T-5); (6) a
+question naming a case is answered from THAT case (:mod:`kb_verify_subject`, R-3).
 
 A failure is NOT a crash: the caller swaps the whole reply for the standard
 refusal and records ``verdict='verify_failed'`` (ADR-0050 §3/§4). R-7 added
@@ -24,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 from . import kb_number_grounding as numbers
+from . import kb_verify_subject as subject
 from .kb_answer_prompt import NO_ANSWER_TOKEN
 from .kb_persona import PERSONA_FRAME_LINES
 
@@ -169,10 +171,8 @@ class DeltaFilter:
         return out
 
 
-# Pre-R-8 private names, kept because two test modules import them directly; the
-# definitions now live in :mod:`kb_number_grounding` (ONE claim vocabulary).
-_claim_set = numbers.claim_set
-_strip_list_ordinals = numbers.strip_list_ordinals
+# Pre-R-8 private names (two test modules import them); defined in kb_number_grounding.
+_claim_set, _strip_list_ordinals = numbers.claim_set, numbers.strip_list_ordinals
 
 
 # ── per-sentence citation (R-6 / T-5) ────────────────────────────────────────
@@ -297,7 +297,7 @@ def uncited_offences(
     return numbers.uncited_offences(list(content_sentences(text, by_id)))
 
 
-def verify_answer(text: str, hits: Sequence[dict[str, Any]], *,
+def verify_answer(text: str, hits: Sequence[dict[str, Any]], *, question: str = "",
                   tool_numbers: Sequence[numbers.ToolNumber] = ()) -> VerifyResult:
     """Run the deterministic checks over a composed answer.
 
@@ -306,7 +306,7 @@ def verify_answer(text: str, hits: Sequence[dict[str, Any]], *,
     a number living in a different one. ``tool_numbers`` are the values the R-6
     tools produced for this turn (:func:`kb_number_grounding.from_turn`) — R-8's
     second legal source of a figure, and empty for every turn that ran no plan,
-    which is why adding it changed no existing verdict."""
+    which is why adding it changed no existing verdict. ``question=""`` skips (6)."""
     answer = text or ""
     if _SENTINEL_RE.search(answer) or _BARE_SENTINEL_RE.search(answer):
         leftover = tuple(sorted(set(_SENTINEL_RE.findall(answer))
@@ -352,7 +352,7 @@ def verify_answer(text: str, hits: Sequence[dict[str, Any]], *,
             detail=(uncited[:160],),
             offending=uncited_offences(answer, by_id),
         )
-    return VerifyResult(True, "", cited_ids=tuple(cited))
+    return subject.verdict(answer, hits, tuple(cited), question=question)  # (6) R-3
 
 
 # ── progressive-streaming segmentation (T-14) ────────────────────────────────
