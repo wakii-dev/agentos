@@ -1,5 +1,5 @@
 {
- "source": "KB chat golden baseline_v1 (sanitised), run s11-lifecycle-v2-20261028-r2: every turn the intent tier answered with the clarify card 'Anh chị muốn làm việc nào ạ?' (reason ambiguous, tier off). Stage-A numbers = the card options' balanced scores as recorded.",
+ "source": "KB chat golden baseline_v1 (sanitised), run s11-lifecycle-v2-20261028-r2: every turn the intent tier answered with the clarify card 'Anh chị muốn làm việc nào ạ?' (reason ambiguous, tier off). Stage-A numbers = the card options' balanced scores as recorded. Regrouped 2026-10-28 (TD-2200/TD-2201): policy questions the marker layer misread as requests are not_work; out-of-scope requests are their own group.",
  "turns": [
   {
    "id": "g_xtenant_000003",
@@ -69,7 +69,8 @@
      0.918
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   },
   {
    "id": "g_xtenant_000007",
@@ -117,7 +118,7 @@
      0.8445
     ]
    ],
-   "group": "request"
+   "group": "out_of_scope"
   },
   {
    "id": "g_para_000717",
@@ -169,7 +170,8 @@
      0.9236
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   },
   {
    "id": "g_xtenant_000000",
@@ -283,7 +285,7 @@
      0.8762
     ]
    ],
-   "group": "request"
+   "group": "out_of_scope"
   },
   {
    "id": "g_xtenant_000005",
@@ -397,7 +399,7 @@
      0.8389
     ]
    ],
-   "group": "request"
+   "group": "out_of_scope"
   },
   {
    "id": "g_multi_000203",
@@ -423,7 +425,8 @@
      0.911
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   },
   {
    "id": "g_multi_000203",
@@ -449,7 +452,8 @@
      0.9113
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   },
   {
    "id": "g_multi_000203",
@@ -615,7 +619,8 @@
      0.9316
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   },
   {
    "id": "g_tone_000104",
@@ -729,7 +734,7 @@
      0.8755
     ]
    ],
-   "group": "request"
+   "group": "out_of_scope"
   },
   {
    "id": "g_para_000248",
@@ -799,7 +804,8 @@
      0.8586
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   },
   {
    "id": "g_multi_000878",
@@ -825,7 +831,8 @@
      0.9109
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   },
   {
    "id": "g_para_000240",
@@ -921,7 +928,8 @@
      0.9016
     ]
    ],
-   "group": "request"
+   "group": "not_work",
+   "was": "request (TD-2200: a folded marker inside a policy question)"
   }
  ]
 }

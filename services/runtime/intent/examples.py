@@ -15,7 +15,8 @@ Two sources, both DATA, never prompt text:
   replaces that workflow's generated rows (an edited name must not leave the old
   wording routing to it); a workflow that is no longer runnable loses them.
 * **platform packs** (``origin='seed'``, ``source_ref=pack:platform-chat``) —
-  the bare ``teach`` and ``status`` labels, which no workflow can produce.
+  the bare ``teach``, ``status`` and ``out_of_scope`` labels, which no workflow can
+  produce.
   Inserted once per tenant (missing rows only), so a warm tenant pays one SELECT.
 * **the KB corpus** (``origin='generated'``, ``source_ref=kb_intent_example``) —
   the tenant's real policy questions, mirrored from the KB router's table so
@@ -85,6 +86,25 @@ PLATFORM_PACK: dict[str, tuple[str, ...]] = {
         "việc em vừa giao xong chưa", "kiểm tra tiến độ công việc của em",
         "có việc nào đang chạy không", "hôm qua các việc chạy có lỗi không",
         "lần chạy gần nhất kết quả ra sao", "xem trạng thái các quy trình của em",
+    ),
+    # TD-2201: requests for work NO capability of the company does — translation,
+    # writing code or prose, recipes, food / film / travel tips. Phrased as REQUESTS
+    # ("… giúp em", "… nhé") on purpose: a request mood demotes the question family,
+    # so without these rows such a turn had no reading but the nearest workflow and
+    # was asked "Anh chị muốn làm việc nào ạ?". Classes, not transcripts: the golden
+    # turns (``kb_golden_r8_turns.json``, ``factory.jsonl``) are not copied here. An
+    # end-turn label still needs ``tau_short_circuit`` on its nearest example to end
+    # the turn; below it the turn goes to the KB cascade (stage_a_decide).
+    "out_of_scope": (
+        "dịch đoạn văn này sang tiếng Anh giúp em", "dịch hộ em email này sang tiếng Hàn nhé",
+        "dịch câu này ra tiếng Trung", "viết giúp em một hàm javascript tính tổng các số",
+        "viết code java đọc file csv", "viết một đoạn script bash đổi tên file",
+        "viết hộ em một bài thơ tặng mẹ", "viết cho em bài văn tả cảnh mùa thu nhé",
+        "viết lời chúc sinh nhật cho bạn thân", "gợi ý cho em vài món ăn tối dễ làm",
+        "tìm giúp em nhà hàng ngon cho buổi hẹn tối nay", "chỉ em cách nấu canh chua cá",
+        "công thức làm bánh flan tại nhà", "cách làm gà kho gừng ngon",
+        "gợi ý vài bộ phim hay để xem cuối tuần",
+        "lên lịch trình du lịch Đà Lạt 3 ngày giúp em",
     ),
 }
 
@@ -166,7 +186,7 @@ def _write(conn: Any, *, tenant_id: str, rows: Iterable[tuple[str, str]],
 
 
 def ensure_platform_pack(conn: Any, *, tenant_id: str, embed: Embed | None = None) -> int:
-    """Insert the missing ``teach`` / ``status`` pack rows for ``tenant_id``."""
+    """Insert the missing ``teach`` / ``status`` / ``out_of_scope`` pack rows."""
     from . import router
 
     wanted = [(label, _clean(text)) for label, texts in PLATFORM_PACK.items()

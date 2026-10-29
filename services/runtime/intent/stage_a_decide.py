@@ -39,6 +39,8 @@ DECISION_T1 = "t1"
 CLARIFY_CHIPS = 3
 #: The end-turn label a topic-free meta-turn is answered with (labels.END_TURN_LABELS).
 SMALLTALK_LABEL = "smalltalk"
+#: The end-turn label of work no capability does (TD-2201, :func:`_end_turn_reading`).
+OUT_OF_SCOPE_LABEL = "out_of_scope"
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,24 @@ def asks_for_work(question: str) -> bool:
     return asks_to_do(question)
 
 
+def _end_turn_reading(ranked: Sequence[Scored], settings: IntentSettings) -> bool:
+    """The corpus reads the turn as OUT OF SCOPE: the strongest label overall is
+    ``out_of_scope`` and its nearest example clears ``tau_short_circuit`` — the bar an
+    end-turn label already needs to end a turn.
+
+    Then a request particle ("Dịch … giúp mình với") says HOW the turn is phrased, not
+    that it is work, and the request demotion must not hide that reading behind the
+    nearest workflow (TD-2201). Data decides (the ``out_of_scope`` examples,
+    :data:`.examples.PLATFORM_PACK`), not a marker: a request nearer to a workflow
+    keeps its demotion, a workflow within ``margin_clarify`` is still ASKED, and the
+    effectful-margin rule is unchanged. ``smalltalk`` is not read here: a request
+    carries a topic, and a topic-free turn is already answered as smalltalk above.
+    """
+    top = ranked[0] if ranked else None
+    return (top is not None and top.label == OUT_OF_SCOPE_LABEL
+            and top.best >= settings.tau_short_circuit)
+
+
 def work_turn(best: Scored, question: str) -> bool:
     """R-8 (amended 2026-10-28, TD-2128): the turn ITSELF is in the task/status family.
 
@@ -124,17 +144,21 @@ def work_turn(best: Scored, question: str) -> bool:
     Deterministic, no new marker set: a request (:func:`asks_for_work`) or a progress
     question (:func:`.mood.asks_status`) is work whatever Stage A found; otherwise the
     turn is work only when its best label is a task/status one AND the turn is not
-    phrased as a question (:func:`.grounding.is_question`) — an unregistered command
-    ("đặt phòng họp …") is still ASKED. No text to read ⇒ the label family decides.
+    phrased as a question — ``?`` or a WH word (:func:`.grounding.asks_wh`), or a
+    closing yes/no particle (:func:`.grounding.asks_yes_no`); "không"/"chưa" mid-turn
+    are negations, not questions (TD-2205: "phiếu thu chưa lên Bravo" is a complaint
+    about a task) — an unregistered command ("đặt phòng họp …") is still ASKED. No text
+    to read ⇒ the label family decides.
     """
-    from .grounding import is_question
+    from .grounding import asks_wh, asks_yes_no
     from .mood import asks_status
 
     if not question:
         return best.family in (FAMILY_TASK, FAMILY_STATUS)
     if asks_for_work(question) or asks_status(question):
         return True
-    return best.family in (FAMILY_TASK, FAMILY_STATUS) and not is_question(question)
+    asked = asks_wh(question) or asks_yes_no(question)
+    return best.family in (FAMILY_TASK, FAMILY_STATUS) and not asked
 
 
 def twin_ref(label: str) -> str | None:
@@ -271,11 +295,12 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
     evidence: dict[str, float] = {}
     for cand in ranked:  # pre-demotion balanced scores: the effectful-margin evidence
         evidence.setdefault(cand.label, cand.score)
-    if question and asks_for_work(question):
+    if question and asks_for_work(question) and not _end_turn_reading(ranked, settings):
         # A REQUEST ("… giúp em", "xin nghỉ …"): the family is decided by mood, the
         # label within it by Stage A. Question-family labels stop competing (they
         # stay a clarify chip), so a 2 000-row KB cannot out-vote a workflow on
-        # topic words it shares with the request (R-7, R-8).
+        # topic words it shares with the request (R-7, R-8). Not when the corpus
+        # itself reads the request as end-turn (TD-2201, :func:`_end_turn_reading`).
         work = tuple(c for c in scored if c.family != FAMILY_QUESTION)
         if work:
             scored = work + tuple(c for c in scored if c.family == FAMILY_QUESTION)
