@@ -1,4 +1,6 @@
 import { Card } from "@/components/ui";
+import { inputTypeLabel } from "@/lib/labels";
+import { hasOptionsSource } from "@/components/runs/runFormModel";
 import type { StepBrief, WorkflowInput } from "@/lib/types";
 
 export function WorkflowInputSummary({ inputs }: { inputs: WorkflowInput[] }) {
@@ -13,7 +15,7 @@ export function WorkflowInputSummary({ inputs }: { inputs: WorkflowInput[] }) {
           {inputs.map((input) => (
             <div key={input.name} className="rounded-xl border border-line bg-card-2/55 px-4 py-3">
               <div className="font-medium text-ink">{input.label || input.name}</div>
-              <div className="mt-1 text-xs text-muted">{input.type || "Dữ liệu"}{input.required ? " · Bắt buộc" : " · Không bắt buộc"}</div>
+              <div className="mt-1 text-xs text-muted">{inputTypeLabel(input.type, { hasChoices: hasOptionsSource(input) })}{input.required ? " · Bắt buộc" : " · Không bắt buộc"}</div>
             </div>
           ))}
         </div>

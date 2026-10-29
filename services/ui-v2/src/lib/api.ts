@@ -21,7 +21,7 @@ import type {
   RecordingParamsResponse, RecordingStartResponse, RecordingStep, RecordingStreamTicket,
   FullValidateResult,
   RunBrief, RunDetail, SampleColumnsResponse, SchedulePreview, SessionItem, SessionRemediation,
-  StartSessionResponse, TestRunStart, TestRunStatus, User, WorkflowDetail, WorkflowListItem,
+  StartSessionResponse, TestRunStart, TestRunStatus, User, WorkflowDetail, WorkflowInputOptions, WorkflowListItem,
 } from "@/lib/types";
 
 export interface ListParams { page?: number; page_size?: number; q?: string }
@@ -150,6 +150,10 @@ export const api = {
   },
   getWorkflow(id: string): Promise<WorkflowDetail> {
     return call(`/v2/workflows/${encodeURIComponent(id)}`);
+  },
+  /** Lựa chọn nạp từ hệ thống nguồn cho input có `x-agentos-options-from` (R-1). */
+  workflowInputOptions(id: string): Promise<WorkflowInputOptions> {
+    return call(`/v2/workflows/${encodeURIComponent(id)}/input-options`);
   },
   // v2_run_workflow forward raw start_run (không reshape) → đọc run_id||id phòng thủ.
   runWorkflow(id: string, inputs: Record<string, unknown> = {}): Promise<{ run_id?: string; id?: string } & Record<string, unknown>> {

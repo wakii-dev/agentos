@@ -19,11 +19,14 @@ Spec ``access-request-chat-self-service``:
 """
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Any, Iterable, Mapping
 
 from .chat_card_schema import CARD_FORM, validate_card
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date
+
+logger = logging.getLogger("agentos.runtime.ai.chat_card_form")
 
 #: Hard cap so one odd definition cannot produce an unrenderable card.
 MAX_FIELDS = 24
@@ -82,6 +85,12 @@ def _build_field(
     values = spec.get("values") or spec.get("enum")
     if isinstance(values, list) and values:
         field["values"] = [str(v) for v in values]
+        hints = spec.get("value_hints")  # beside ``values`` (slot_options.with_choices)
+        if isinstance(hints, list) and len(hints) == len(values):
+            field["value_hints"] = [str(h) if h is not None else None for h in hints]
+        elif hints is not None:
+            logger.debug("form field %s: value_hints ignored (not a list as long as "
+                         "values)", name)
     return field
 
 

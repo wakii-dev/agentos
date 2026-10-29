@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   fieldLabel,
+  inputTypeLabel,
   PARKED_RUN_STATUSES,
   WAITING_RUN_STATUSES,
   isWaitingRunStatus,
@@ -132,5 +133,33 @@ describe("fieldLabel — nhãn ô nhập, không bao giờ 'undefined'", () => {
     expect(fieldLabel({ name: "otp" })).toBe("otp");
     expect(fieldLabel({ label: 3, name: null })).toBe("");
     expect(fieldLabel({})).toBe("");
+  });
+});
+
+describe("inputTypeLabel — kiểu input quy trình bằng tiếng Việt", () => {
+  it.each([
+    ["", "Chữ"], ["text", "Chữ"], ["string", "Chữ"], ["number", "Số"], ["integer", "Số nguyên"],
+    ["date", "Ngày"], ["datetime", "Ngày giờ"], ["enum", "Danh sách chọn"], ["boolean", "Có/Không"],
+    ["file", "Tệp"], ["file[]", "Nhiều tệp"], ["table", "Bảng dữ liệu"], ["array", "Danh sách"],
+    ["object", "Đối tượng"],
+  ])("%s → %s", (type, text) => {
+    expect(inputTypeLabel(type)).toBe(text);
+  });
+
+  it("không phân biệt hoa thường, bỏ khoảng trắng; vắng ⇒ Chữ", () => {
+    expect(inputTypeLabel("  DATE ")).toBe("Ngày");
+    expect(inputTypeLabel("File[]")).toBe("Nhiều tệp");
+    expect(inputTypeLabel(null)).toBe("Chữ");
+    expect(inputTypeLabel(undefined)).toBe("Chữ");
+  });
+
+  it("kiểu lạ ⇒ Dữ liệu (không in chuỗi máy)", () => {
+    expect(inputTypeLabel("uuid")).toBe("Dữ liệu");
+  });
+
+  it("có nguồn lựa chọn ⇒ Danh sách chọn bất kể type", () => {
+    expect(inputTypeLabel("string", { hasChoices: true })).toBe("Danh sách chọn");
+    expect(inputTypeLabel(undefined, { hasChoices: true })).toBe("Danh sách chọn");
+    expect(inputTypeLabel("number", { hasChoices: false })).toBe("Số");
   });
 });

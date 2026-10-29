@@ -9,7 +9,7 @@
  * Kiểm phía form = `checkParamValue` (bản phản chiếu validator server); server vẫn là
  * nguồn sự thật và lỗi `422 param_invalid{key, reason}` được đặt về đúng ô.
  */
-import type { WorkflowInput } from "@/lib/types";
+import type { InputChoice, WorkflowInput, WorkflowInputOptions } from "@/lib/types";
 import type { RecordingParamType } from "@/lib/recordingStepsApi";
 import { checkParamValue, relativeLabel, type ValueRule } from "@/components/recording/paramRules";
 
@@ -60,7 +60,63 @@ export function initialValues(inputs: WorkflowInput[]): Record<string, RunFieldV
   return out;
 }
 
+/** Ô có nguồn lựa chọn ngoài (`x-agentos-options-from`, R-1) — vẽ dropdown nạp từ server. */
+export function hasOptionsSource(input: WorkflowInput): boolean {
+  return input["x-agentos-options-from"] != null;
+}
+
+/** Trạng thái danh sách lựa chọn của MỘT ô: đang nạp / lỗi (câu tiếng Việt) / đã có. */
+export type FieldChoices = { choices: InputChoice[]; error: string | null; loading: boolean };
+
+export const NO_CHOICES_MESSAGE = "Chưa có danh sách để chọn.";
+export const MISSING_OPTIONS_MESSAGE = "Máy chủ không trả danh sách cho ô này.";
+
+/**
+ * Lựa chọn tĩnh đã nạp sẵn của ô (`input.choices` — thẻ form chat), hoặc `null` khi ô không
+ * có. Ô `enum` thuần (`values`) không đi đường này — nhánh select dựng từ `enum_values`.
+ */
+export function staticChoices(input: WorkflowInput): FieldChoices | null {
+  return Array.isArray(input.choices) ? { choices: input.choices, error: null, loading: false } : null;
+}
+
+/**
+ * Danh sách cho một ô có nguồn, từ kết quả `GET /v2/workflows/{id}/input-options` (R-3):
+ * đang nạp ⇒ `loading`; request lỗi ⇒ `error` chung; ô vắng trong `options` ⇒ lỗi (server
+ * phải trả mọi ô có nguồn — không âm thầm coi là rỗng); còn lại ⇒ đúng entry của ô.
+ */
+export function fieldChoices(
+  input: WorkflowInput, state: { data?: WorkflowInputOptions; error: string | null; loading: boolean },
+): FieldChoices {
+  if (state.loading) return { choices: [], error: null, loading: true };
+  if (state.error) return { choices: [], error: state.error, loading: false };
+  const entry = state.data?.options[input.name];
+  if (!entry) return { choices: [], error: MISSING_OPTIONS_MESSAGE, loading: false };
+  return { choices: entry.choices, error: entry.error, loading: false };
+}
+
+/** Danh sách dùng được để chọn (không nạp dở, không lỗi, có ít nhất một lựa chọn). */
+export function choicesReady(state: FieldChoices): boolean {
+  return !state.loading && state.error === null && state.choices.length > 0;
+}
+
 type Checked = { ok: true; value: unknown } | { ok: false; message: string };
+
+/**
+ * Kiểm ô có danh sách lựa chọn (nguồn ngoài hoặc tĩnh): giá trị phải nằm trong `choices` đã
+ * nạp. Chưa có danh sách ⇒ ô bắt buộc (hoặc đã có giá trị) báo "chưa có danh sách", không
+ * tự chấp nhận chữ tự do. `null` ⇒ ô không thuộc nhóm này.
+ */
+function choiceValue(input: WorkflowInput, raw: RunFieldValue | undefined, loaded?: FieldChoices): Checked | null {
+  const state = loaded ?? staticChoices(input) ?? (hasOptionsSource(input) ? { choices: [], error: null, loading: false } : null);
+  if (!state) return null;
+  const required = !!input.required;
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (state.choices.length === 0) {
+    return required || text ? { ok: false, message: NO_CHOICES_MESSAGE } : { ok: true, value: null };
+  }
+  const check = checkParamValue({ type: "enum", required, enum_values: state.choices.map((c) => c.value) }, raw);
+  return check.ok ? { ok: true, value: check.value } : { ok: false, message: check.message };
+}
 
 /**
  * A declared `array` / `object` input (pack workflows: W6 `sku`, W1-02 `labels`, W1-01 /
@@ -91,8 +147,13 @@ function structuredValue(input: WorkflowInput, raw: RunFieldValue | undefined): 
   return { ok: false, message: "Cần là một đối tượng JSON, ví dụ {\"key\": \"…\"}." };
 }
 
-/** Lỗi của một ô (chữ tiếng Việt) hoặc `null`. */
-export function fieldError(input: WorkflowInput, raw: RunFieldValue | undefined): string | null {
+/**
+ * Lỗi của một ô (chữ tiếng Việt) hoặc `null`. `choices` = danh sách đã nạp của ô có nguồn
+ * (trang chạy truyền vào); vắng ⇒ dùng lựa chọn tĩnh của ô (thẻ chat).
+ */
+export function fieldError(input: WorkflowInput, raw: RunFieldValue | undefined, choices?: FieldChoices): string | null {
+  const chosen = choiceValue(input, raw, choices);
+  if (chosen) return chosen.ok ? null : chosen.message;
   const structured = structuredValue(input, raw);
   if (structured) return structured.ok ? null : structured.message;
   const check = checkParamValue(ruleOf(input), raw);

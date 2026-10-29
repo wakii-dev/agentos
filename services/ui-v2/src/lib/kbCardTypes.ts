@@ -100,6 +100,8 @@ export interface KbFormField {
   max_length?: number | null;
   /** Lựa chọn của ô `enum`. */
   values?: string[];
+  /** Gợi ý theo từng lựa chọn, song song `values` (cùng độ dài; vắng ⇒ không hint) — R-2. */
+  value_hints?: (string | null)[];
 }
 
 /**

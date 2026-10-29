@@ -7,7 +7,10 @@ Red when reverted:
   * a source that fails (tool error / policy) leaves the slot missing with a reason,
     drops any caller value for it, and is never read from the text (no guessed code);
   * one source is called once per turn even when two slots share it;
-  * the form offers the loaded labels; the confirm card shows the label of the code.
+  * the form offers the loaded labels; the confirm card shows the label of the code;
+  * a choice's hint (spec run-form-options-datepicker R-2) rides in ``value_hints``
+    beside ``values`` (same length, ``None`` = no hint) up to the form field — and no
+    ``value_hints`` exists when no choice has a hint.
 Synthetic data only.
 """
 from __future__ import annotations
@@ -21,25 +24,29 @@ from services.runtime.intent import slot_options
 from services.runtime.intent.slots import fill_deterministic, spec_from_input
 from services.runtime.tools import mcp_options
 from services.runtime.tools.mcp_client_hub import McpCallError
-from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY
+from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY, Choice
 
 SOURCE = {"server": "hr-svc", "tool": "listTypes", "items": "/types",
           "value": "code", "label": "name"}
-PAIRS = [("ODY", "Phép năm"), ("SCK", "Nghỉ ốm")]
+PAIRS = [Choice("ODY", "Phép năm"), Choice("SCK", "Nghỉ ốm")]
+HINTED = [Choice("ODY", "Phép năm", "tối đa 12 ngày"), Choice("SCK", "Nghỉ ốm")]
 SPECS = (spec_from_input({"name": "kind", "label": "Loại", OPTIONS_FROM_KEY: SOURCE}),
          spec_from_input({"name": "note", "type": "string", "required": False}))
 
 
-@pytest.fixture
-def calls(monkeypatch):
+def _fake_load(monkeypatch, choices):
     seen: list = []
 
     async def fake(conn, **kw):
         seen.append(kw)
-        return list(PAIRS)
+        return list(choices)
 
     monkeypatch.setattr(mcp_options, "load_options", fake)
     return seen
+
+@pytest.fixture
+def calls(monkeypatch):
+    return _fake_load(monkeypatch, PAIRS)
 
 
 def _prepare(given=None, specs=SPECS):
@@ -91,6 +98,21 @@ def test_a_failed_source_leaves_the_slot_missing_with_a_reason(monkeypatch, exc)
     assert slot_options.question(plan).endswith(reason)
 
 
+@pytest.mark.parametrize("exc, expected", [
+    (McpCallError("Hệ thống X cần đăng nhập SSO.", reason="sso_required"),
+     "Hệ thống X cần đăng nhập SSO."),
+    (McpCallError("timeout", reason="http"),
+     "Em chưa lấy được danh sách «Loại» từ hệ thống (timeout), anh chị thử lại sau giúp em."),
+    (mcp_options.OptionsSourceError("kết quả không có '/types'."),
+     "Em chưa lấy được danh sách «Loại» từ hệ thống (kết quả không có '/types'.), "
+     "anh chị thử lại sau giúp em."),
+])
+def test_the_failure_sentence_is_one_wording_for_chat_and_run_form(exc, expected):
+    """``api/_run_form_options`` shows the SAME sentence (one helper, rules §6.4): the
+    hub's SSO sentence whole, every other failure named + "thử lại sau"."""
+    assert slot_options.load_failure_reason(exc, "Loại") == expected
+
+
 def test_one_source_is_called_once_per_turn(calls):
     twin = spec_from_input({"name": "kind2", OPTIONS_FROM_KEY: SOURCE})
     _prepare(specs=(*SPECS, twin))
@@ -115,3 +137,52 @@ def test_the_form_offers_labels_and_the_card_shows_the_label(calls):
     assert slot_options.shown_params(plan) == {"kind": "Phép năm"}
     card = chat_cards.confirm_from_plan(plan, definition=definition)
     assert card["rows"][0] == {"label": "Loại", "value": "Phép năm"}
+
+# ── hints beside the labels (run-form-options-datepicker R-2) ────────────────
+
+DEFINITION = {"inputs": [{"name": "kind", "label": "Loại", OPTIONS_FROM_KEY: SOURCE},
+                         {"name": "note", "type": "string", "required": False}]}
+
+def _plan(refs, given=None):
+    return SimpleNamespace(params=given or {}, context_refs=refs, missing=("kind",),
+                           plan_hash="h", target="workflow:wf", turn_id="t")
+
+def test_hints_ride_beside_the_labels_up_to_the_form_field(monkeypatch):
+    from services.runtime.ai.chat_card_form import missing_form
+
+    _fake_load(monkeypatch, HINTED)
+    specs, _, refs = _prepare()
+    assert refs[slot_options.CHOICE_HINTS_KEY] == {"kind": {"Phép năm": "tối đa 12 ngày"}}
+    assert specs[0].labels == ("Phép năm", "Nghỉ ốm")  # the label is never the hint
+    shown = slot_options.with_choices(DEFINITION, _plan(refs))
+    assert shown["inputs"][0]["values"] == ["Phép năm", "Nghỉ ốm"]
+    assert shown["inputs"][0]["value_hints"] == ["tối đa 12 ngày", None]
+    assert "value_hints" not in shown["inputs"][1]
+    card = missing_form(DEFINITION, _plan(refs), title="t", text="", today=date(2026, 10, 29))
+    field = card["fields"][0]
+    assert field["values"] == ["Phép năm", "Nghỉ ốm"]
+    assert field["value_hints"] == ["tối đa 12 ngày", None]
+
+def test_no_hint_means_no_value_hints(calls):
+    _, _, refs = _prepare()
+    assert slot_options.CHOICE_HINTS_KEY not in refs
+    shown = slot_options.with_choices(DEFINITION, _plan(refs))
+    assert "value_hints" not in shown["inputs"][0]
+
+def test_a_hinted_label_still_maps_to_its_value(monkeypatch):
+    _fake_load(monkeypatch, HINTED)
+    _, given, _ = _prepare({"kind": "phép năm"})
+    assert given == {"kind": "ODY"}
+
+@pytest.mark.parametrize("hints,expected", [
+    ([3, None], ["3", None]),
+    (["chỉ một"], None),  # not as long as values ⇒ ignored
+    ("tối đa", None),
+])
+def test_the_form_field_copies_value_hints_only_beside_values(hints, expected):
+    from services.runtime.ai.chat_card_form import _build_field
+
+    spec = {"name": "kind", "values": ["A", "B"], "value_hints": hints}
+    field = _build_field(spec, params={}, text="", today=date(2026, 10, 29))
+    assert field.get("value_hints") == expected
+    assert field["values"] == ["A", "B"]

@@ -39,6 +39,12 @@ export interface FormField {
   readonly max_length?: number;
   /** Allowed values, for `type: "enum"`. */
   readonly values?: readonly string[];
+  /**
+   * Display-only hint per entry of `values`, same length (spec
+   * run-form-options-datepicker R-2, e.g. "tối đa 12 ngày"). `null` = no hint
+   * for that entry; absent = no hints at all. Never part of the submitted value.
+   */
+  readonly value_hints?: readonly (string | null)[];
   /** `"derived"` when the value was computed by code (a date, a count). */
   readonly source?: string;
   readonly note?: string;

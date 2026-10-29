@@ -7,7 +7,9 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
 import type { WorkflowDetail, WorkflowInput } from "@/lib/types";
 
-vi.mock("@/lib/api", () => ({ api: { getWorkflow: vi.fn(), uploadRunFile: vi.fn(), runWorkflow: vi.fn() } }));
+vi.mock("@/lib/api", () => ({
+  api: { getWorkflow: vi.fn(), uploadRunFile: vi.fn(), runWorkflow: vi.fn(), workflowInputOptions: vi.fn() },
+}));
 
 function workflow(inputs: WorkflowInput[]): WorkflowDetail {
   return { id: "wf_1", name: "Quy trình", description: "", domain: "", status: "active",
@@ -39,10 +41,12 @@ beforeEach(() => {
 });
 
 describe("form chạy có kiểu (R-5)", () => {
-  it("dựng ô theo KIỂU: date/datetime picker, select enum, ô số, công tắc", async () => {
+  it("dựng ô theo KIỂU: date = DatePicker (dd/MM/yyyy + nút Mở lịch), datetime native, select enum, ô số, công tắc", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(TYPED));
     renderRun();
-    expect((await screen.findByLabelText("Từ ngày") as HTMLInputElement).type).toBe("date");
+    expect((await screen.findByLabelText("Từ ngày") as HTMLInputElement).placeholder).toBe("dd/mm/yyyy");
+    expect(screen.getByRole("button", { name: "Mở lịch" })).toBeTruthy();
+    expect(api.workflowInputOptions).not.toHaveBeenCalled(); // không ô nào có nguồn ⇒ không gọi
     expect((screen.getByLabelText("Thời điểm") as HTMLInputElement).type).toBe("datetime-local");
     expect(screen.getByLabelText("Chi nhánh").tagName).toBe("SELECT");
     expect((screen.getByLabelText("Số dòng tối đa") as HTMLInputElement).type).toBe("number");
@@ -102,11 +106,86 @@ describe("form chạy có kiểu (R-5)", () => {
     })));
     renderRun();
     fireEvent.change(await screen.findByLabelText("Chi nhánh"), { target: { value: "HN" } });
-    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-10-01" } });
+    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "01/10/2026" } });
     fireEvent.click(screen.getByRole("button", { name: "Chạy" }));
+    await waitFor(() => expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", { branch: "HN", date_from: "2026-10-01", include_void: false }));
     const field = screen.getByLabelText("Từ ngày");
     await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
     expect(screen.getByText("Sai định dạng.")).toBeTruthy();
     expect(screen.queryByText(/Không khởi chạy được/)).toBeNull();
+  });
+});
+
+/** Ô có nguồn lựa chọn ngoài (spec run-form-options-datepicker R-1…R-3). */
+const SOURCED: WorkflowInput[] = [
+  { name: "leave_type", label: "Loại phép", type: "string", required: true,
+    "x-agentos-options-from": { server: "lc-leave", tool: "getLeaveTypes" } },
+  { name: "note", label: "Ghi chú", type: "text", required: false },
+];
+
+describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
+  it("nạp danh sách qua api.workflowInputOptions ⇒ dropdown nhãn · hint; gửi run với value của lựa chọn", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
+      choices: [{ value: "ODY", label: "Phép năm", hint: "tối đa 12 ngày" }, { value: "SIC", label: "Nghỉ ốm", hint: null }],
+      error: null } } });
+    renderRun();
+    const select = await screen.findByLabelText("Loại phép") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    await waitFor(() => expect(select.disabled).toBe(false));
+    expect(api.workflowInputOptions).toHaveBeenCalledWith("wf_1");
+    expect(screen.getByRole("option", { name: "Phép năm · tối đa 12 ngày" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Nghỉ ốm" })).toBeTruthy();
+    const run = screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement;
+    expect(run.disabled).toBe(false);
+    fireEvent.change(select, { target: { value: "ODY" } });
+    fireEvent.click(run);
+    expect(await screen.findByText("Run started")).toBeTruthy();
+    expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", { leave_type: "ODY" });
+  });
+
+  it("đang nạp ⇒ select khoá 'Đang lấy danh sách…' và Chạy khoá (fail-closed)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockReturnValue(new Promise(() => {}));
+    renderRun();
+    const select = await screen.findByLabelText("Loại phép") as HTMLSelectElement;
+    await waitFor(() => expect(select.disabled).toBe(true));
+    expect(screen.getByRole("option", { name: "Đang lấy danh sách…" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("ô lỗi từ server ⇒ câu lỗi + Thử lại nạp lại; Chạy khoá tới khi có danh sách; KHÔNG rơi về ô chữ", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions)
+      .mockResolvedValueOnce({ options: { leave_type: { choices: [], error: "Em chưa lấy được danh sách «Loại phép»." } } })
+      .mockResolvedValueOnce({ options: { leave_type: { choices: [{ value: "ODY", label: "Phép năm", hint: null }], error: null } } });
+    renderRun();
+    expect(await screen.findByText("Em chưa lấy được danh sách «Loại phép».")).toBeTruthy();
+    const select = screen.getByLabelText("Loại phép") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(select.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /Thử lại lấy danh sách Loại phép/ }));
+    expect(await screen.findByRole("option", { name: "Phép năm" })).toBeTruthy();
+    expect(api.workflowInputOptions).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it("request lỗi (vd 403) ⇒ câu lỗi chung ở ô + Chạy khoá", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockRejectedValue(new ApiError(502, "Bad Gateway", ""));
+    renderRun();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(/502|Bad Gateway/)).toBeNull();
+  });
+
+  it("server quên trả ô có nguồn ⇒ báo lỗi ở ô, không coi là danh sách rỗng hợp lệ", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: {} });
+    renderRun();
+    expect(await screen.findByText("Máy chủ không trả danh sách cho ô này.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

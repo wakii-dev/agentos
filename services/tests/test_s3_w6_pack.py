@@ -628,7 +628,7 @@ def test_sr10_the_approver_edits_the_oq8_inputs_with_choices_from_the_system():
         if raw.get("search") == "space_key":
             args = {"space_key": "MAUSPACE"}
         out = mocks.run(raw["server"], raw["tool"], args, key=None)
-        picked[name] = [v for v, _ in pick(out, parse_source(raw, default_server=None))]
+        picked[name] = [c.value for c in pick(out, parse_source(raw, default_server=None))]
     assert "bo-longchau" in picked["jira_group"] and all("bo" in g for g in picked["jira_group"])
     assert picked["space_key"] == ["MAUSPACE"]
     assert "nhom-mau-xem" in picked["group"]
