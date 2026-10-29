@@ -87,7 +87,29 @@ export interface WorkflowInput {
   label?: string;
   type?: string;
   required?: boolean;
+  /**
+   * Nguồn lựa chọn ngoài (tool đọc MCP, spec run-form-options-datepicker R-1). Có khoá này ⇒
+   * ô là dropdown nạp qua `GET /v2/workflows/{id}/input-options`; FE không đọc bên trong.
+   */
+  "x-agentos-options-from"?: unknown;
+  /**
+   * Lựa chọn ĐÃ nạp sẵn (thẻ form chat: `values` + `value_hints` do server dựng). Vẽ qua
+   * cùng nhánh select với ô có nguồn, không gọi API.
+   */
+  choices?: InputChoice[];
   [k: string]: unknown;
+}
+
+/** Một lựa chọn của ô form: `value` gửi lên run, `label` hiện, `hint` chỉ hiển thị (R-2). */
+export interface InputChoice {
+  value: string;
+  label: string;
+  hint: string | null;
+}
+
+/** `GET /v2/workflows/{id}/input-options` — chỉ input có `x-agentos-options-from` xuất hiện. */
+export interface WorkflowInputOptions {
+  options: Record<string, { choices: InputChoice[]; error: string | null }>;
 }
 
 export interface WorkflowDetail {

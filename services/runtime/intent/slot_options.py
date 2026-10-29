@@ -14,9 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from .slots import SlotSpec
+
+if TYPE_CHECKING:
+    from services.runtime.tools.mcp_options import Choice
 
 logger = logging.getLogger("agentos.runtime.intent.slot_options")
 
@@ -25,6 +28,9 @@ logger = logging.getLogger("agentos.runtime.intent.slot_options")
 #: mapped to its value here; the confirm card shows the label of the value it sends).
 REASONS_KEY = "slot_reasons"
 CHOICES_KEY = "slot_choices"
+#: ``{slot: {label: hint}}`` of the loaded choices that carry a hint (spec
+#: run-form-options-datepicker R-2) — display only; absent when no choice has one.
+CHOICE_HINTS_KEY = "slot_choice_hints"
 
 QUESTION = "Em cần thêm thông tin để chạy việc này."
 
@@ -70,7 +76,7 @@ def workflow_worker(conn: Any, label: str, *, tenant_id: str) -> str | None:
 
 def _load(conn: Any, raw: Mapping[str, Any], *, label: str, tenant_id: str,
           principal_token: str | None, principal_sub: str | None,
-          cache: dict[Any, Any]) -> list[tuple[str, str]]:
+          cache: dict[Any, Any]) -> list[Choice]:
     from services.runtime.tools.mcp_options import load_options, parse_source
 
     source = parse_source(raw, default_server=_default_server(label))
@@ -81,6 +87,18 @@ def _load(conn: Any, raw: Mapping[str, Any], *, label: str, tenant_id: str,
             conn, tenant_id=tenant_id, source=source, principal_token=principal_token,
             principal_sub=principal_sub, worker_id=cache["worker"]))
     return cache[source]
+
+
+def load_failure_reason(exc: Exception, title: str) -> str:
+    """The Vietnamese sentence shown for an input whose choices could not be loaded —
+    ONE wording for the chat turn and the run form (``api/_run_form_options``). A
+    password sign-in will not fix itself on retry: the hub's own sentence already
+    names the system and the SSO button (``mcp_requester_identity``), so it is kept
+    whole; every other failure names the input and asks to retry later."""
+    if getattr(exc, "reason", "") == "sso_required":
+        return str(exc)
+    return (f"Em chưa lấy được danh sách «{title}» từ hệ thống ({exc}), "
+            f"anh chị thử lại sau giúp em.")
 
 
 def prepare(
@@ -99,6 +117,7 @@ def prepare(
     values = {k: v for k, v in dict(given or {}).items() if v is not None}
     reasons: dict[str, str] = {}
     choices: dict[str, list[list[str]]] = {}
+    hints: dict[str, dict[str, str]] = {}
     cache: dict[Any, Any] = {}
     for spec in specs:
         if spec.options_from is None:
@@ -106,7 +125,7 @@ def prepare(
             continue
         title = spec.description or spec.name
         try:
-            pairs = _load(conn, spec.options_from, label=label, tenant_id=tenant_id,
+            loaded_choices = _load(conn, spec.options_from, label=label, tenant_id=tenant_id,
                           principal_token=principal_token, principal_sub=principal_sub,
                           cache=cache)
         except (OptionsSourceError, McpCallError) as exc:
@@ -115,15 +134,14 @@ def prepare(
             count(INTENT_SLOT_FILL, source="options", outcome="load_failed")
             out.append(spec)
             values.pop(spec.name, None)  # cannot be checked ⇒ never forwarded
-            # A password sign-in will not fix itself on retry: the hub's sentence
-            # already names the system and the SSO button (mcp_requester_identity).
-            reasons[spec.name] = (str(exc) if getattr(exc, "reason", "") == "sso_required"
-                                  else f"Em chưa lấy được danh sách «{title}» từ hệ thống "
-                                       f"({exc}), anh chị thử lại sau giúp em.")
+            reasons[spec.name] = load_failure_reason(exc, title)
             continue
-        loaded = spec.with_options(pairs)
+        loaded = spec.with_options([(c.value, c.label) for c in loaded_choices])
         out.append(loaded)
-        choices[spec.name] = [[v, lbl] for v, lbl in pairs]
+        choices[spec.name] = [[c.value, c.label] for c in loaded_choices]
+        hinted = {c.label: c.hint for c in loaded_choices if c.hint is not None}
+        if hinted:
+            hints[spec.name] = hinted
         if spec.name in values:
             picked = loaded.choice_for(values[spec.name])
             if picked is None:
@@ -137,6 +155,8 @@ def prepare(
         refs[REASONS_KEY] = reasons
     if choices:
         refs[CHOICES_KEY] = choices
+    if hints:
+        refs[CHOICE_HINTS_KEY] = hints
     return tuple(out), values, refs
 
 
@@ -151,16 +171,28 @@ def _loaded(plan: Any) -> dict[str, list[list[str]]]:
     return dict((getattr(plan, "context_refs", None) or {}).get(CHOICES_KEY) or {})
 
 
+def _offered(pairs: Sequence[Sequence[str]], hints: Mapping[str, Any]) -> dict[str, Any]:
+    """``values`` (the labels) + ``value_hints`` (same length, ``None`` = no hint) — the
+    latter only when at least one choice has a hint (an old client reads ``values``)."""
+    labels = [lbl for _, lbl in pairs]
+    out: dict[str, Any] = {"values": labels}
+    if any(lbl in hints for lbl in labels):
+        out["value_hints"] = [hints.get(lbl) for lbl in labels]
+    return out
+
 def with_choices(definition: Mapping[str, Any], plan: Any) -> dict[str, Any]:
     """``definition`` whose inputs offer the loaded labels (the form's picker): the
-    person picks a label, the next turn maps it back to its value (:func:`prepare`)."""
+    person picks a label, the next turn maps it back to its value (:func:`prepare`).
+    A hint rides beside each label in ``value_hints`` — never inside the label, so the
+    label the person sends back still names its choice."""
     loaded = _loaded(plan)
     if not loaded:
         return dict(definition)
+    hints = dict((getattr(plan, "context_refs", None) or {}).get(CHOICE_HINTS_KEY) or {})
     inputs = []
     for item in definition.get("inputs") or ():
         name = (item.get("name") or item.get("key")) if isinstance(item, Mapping) else None
-        inputs.append({**item, "values": [lbl for _, lbl in loaded[name]]}
+        inputs.append({**item, **_offered(loaded[name], dict(hints.get(name) or {}))}
                       if name in loaded else item)
     return {**definition, "inputs": inputs}
 
@@ -177,5 +209,5 @@ def shown_params(plan: Any) -> dict[str, Any]:
     return params
 
 
-__all__ = ["CHOICES_KEY", "QUESTION", "REASONS_KEY", "prepare", "question",
-           "shown_params", "with_choices", "workflow_worker"]
+__all__ = ["CHOICE_HINTS_KEY", "CHOICES_KEY", "QUESTION", "REASONS_KEY", "load_failure_reason",
+           "prepare", "question", "shown_params", "with_choices", "workflow_worker"]

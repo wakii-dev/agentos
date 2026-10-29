@@ -62,6 +62,33 @@ const WORKFLOW_STATUS: Record<string, string> = {
   archived: "Đã lưu trữ",
   inactive: "Tạm dừng",
 };
+const INPUT_TYPE: Record<string, string> = {
+  "": "Chữ",
+  text: "Chữ",
+  string: "Chữ",
+  number: "Số",
+  integer: "Số nguyên",
+  date: "Ngày",
+  datetime: "Ngày giờ",
+  enum: "Danh sách chọn",
+  boolean: "Có/Không",
+  file: "Tệp",
+  "file[]": "Nhiều tệp",
+  table: "Bảng dữ liệu",
+  array: "Danh sách",
+  object: "Đối tượng",
+};
+
+/**
+ * Nhãn kiểu dữ liệu của một input quy trình (spec run-form-options-datepicker R-5) — một
+ * bảng dùng chung cho trang chi tiết và form chạy, không in chuỗi máy (`file[]`). Có nguồn
+ * lựa chọn (`hasChoices`) ⇒ "Danh sách chọn" bất kể `type`; kiểu lạ ⇒ "Dữ liệu".
+ */
+export function inputTypeLabel(type: string | null | undefined, opts?: { hasChoices?: boolean }): string {
+  if (opts?.hasChoices === true) return "Danh sách chọn";
+  return INPUT_TYPE[(type ?? "").trim().toLowerCase()] ?? "Dữ liệu";
+}
+
 /**
  * Câu cho thẻ "Tóm tắt kết quả" khi quy trình không có bảng số (vd phân quyền Jira /
  * Confluence — spec mcp-aegis-jira-confluence R-13): trạng thái + số bước đã xong, đếm từ

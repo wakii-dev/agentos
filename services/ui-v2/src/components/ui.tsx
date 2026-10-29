@@ -116,3 +116,5 @@ export function ErrorNote({ message }: { message: string }) {
     </div>
   );
 }
+
+export { DatePicker, type DatePickerProps } from "./DatePicker";

@@ -8,7 +8,7 @@
  * người dùng; server kiểm lại mọi giá trị theo hợp đồng đầu vào (`value_problems`, slot).
  */
 import type { KbChatForm, KbFormCard, KbFormField } from "@/lib/kbTypes";
-import type { WorkflowInput } from "@/lib/types";
+import type { InputChoice, WorkflowInput } from "@/lib/types";
 import { typedRunPayload, type RunFieldValue } from "@/components/runs/runFormModel";
 
 /** Câu dưới ô server đã suy ra mà không kèm `note` riêng. */
@@ -23,14 +23,28 @@ export function isFileField(field: KbFormField): boolean {
   return field.type === "file";
 }
 
+/**
+ * `values` + `value_hints` của thẻ → lựa chọn tĩnh đã nạp (R-2). Chat gửi NHÃN làm giá trị
+ * nên `value === label`; `value_hints` lệch độ dài ⇒ bỏ hint (vẫn vẽ danh sách), không có
+ * `value_hints` ⇒ `null` (ô `enum` thuần, nhánh `enum_values` như cũ).
+ */
+export function fieldChoices(field: KbFormField): InputChoice[] | null {
+  const values = field.values ?? [];
+  const hints = field.value_hints;
+  if (values.length === 0 || !Array.isArray(hints)) return null;
+  return values.map((v, i) => ({ value: v, label: v, hint: hints.length === values.length ? hints[i] ?? null : null }));
+}
+
 /** Ô của thẻ → `WorkflowInput` mà `TypedRunField`/`typedRunPayload` hiểu (không đoán theo tên). */
 export function fieldInput(field: KbFormField): WorkflowInput {
+  const choices = fieldChoices(field);
   return {
     name: field.name,
     label: field.label,
     type: field.type,
     required: field.required,
     ...(field.values?.length ? { values: field.values } : {}),
+    ...(choices ? { choices } : {}),
     ...(field.min != null ? { min: field.min } : {}),
     ...(field.max != null ? { max: field.max } : {}),
   };

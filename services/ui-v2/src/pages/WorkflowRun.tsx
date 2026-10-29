@@ -9,12 +9,15 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, Card, ErrorNote, Field, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
+import { inputTypeLabel } from "@/lib/labels";
 import { formatApiError } from "@/lib/teachErrors";
 import { codedFieldErrors } from "@/lib/recordingStepsApi";
 import type { WorkflowInput } from "@/lib/types";
 import { acceptedFileTypes, isFileInput, isMultiFileInput, missingRequired } from "@/pages/workflowRunInputs";
 import { TypedRunField } from "@/components/runs/TypedRunField";
-import { fieldError, initialValues, typedRunPayload, type RunFieldValue } from "@/components/runs/runFormModel";
+import {
+  choicesReady, fieldChoices, fieldError, hasOptionsSource, initialValues, typedRunPayload, type RunFieldValue,
+} from "@/components/runs/runFormModel";
 import { PARAM_REASON_LABELS } from "@/components/recording/paramRules";
 
 /** Lỗi `422` có tên của server → `{ô: câu}`; ô không khớp khoá nào ⇒ bỏ (hiện ở lỗi chung). */
@@ -38,6 +41,17 @@ export function WorkflowRunPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const uploadGeneration = useRef<Record<string, number>>({});
   const { data, isLoading, error } = useQuery({ queryKey: ["workflow", id], queryFn: () => api.getWorkflow(id) });
+  // Lựa chọn nạp từ hệ thống nguồn (R-1/R-3): chỉ gọi khi có ô khai `x-agentos-options-from`;
+  // không retry ngầm — lỗi hiện ở ô kèm nút Thử lại (= refetch), ô bắt buộc chặn Chạy.
+  const needsOptions = !!data && data.inputs.some(hasOptionsSource);
+  const optionsQuery = useQuery({
+    queryKey: ["workflow-input-options", id], queryFn: () => api.workflowInputOptions(id), retry: false, enabled: needsOptions,
+  });
+  const optionsState = {
+    data: optionsQuery.data,
+    error: optionsQuery.error ? formatApiError(optionsQuery.error, "Không lấy được danh sách lựa chọn.") : null,
+    loading: optionsQuery.isFetching,
+  };
   const values = inputs ?? (data ? initialValues(data.inputs) : {});
   const run = useMutation({
     mutationFn: (payload: Record<string, unknown>) => api.runWorkflow(id, payload),
@@ -48,7 +62,8 @@ export function WorkflowRunPage() {
   });
 
   function submit(definitions: WorkflowInput[]): void {
-    const { payload, errors } = typedRunPayload(definitions, values, uploads, isFileInput);
+    const { payload, errors } = typedRunPayload(definitions, values, uploads, isFileInput,
+      (input) => (hasOptionsSource(input) ? fieldChoices(input, optionsState) : undefined));
     setSubmitErrors(errors);
     if (Object.keys(errors).length === 0) run.mutate(payload);
   }
@@ -93,6 +108,11 @@ export function WorkflowRunPage() {
   if (isLoading) return <Spinner />;
   if (error || !data) return <ErrorNote message="Không tải được quy trình." />;
   const serverErrors = run.isError ? serverFieldErrors(run.error, data.inputs) : {};
+  const optionsFor = (input: WorkflowInput) => hasOptionsSource(input)
+    ? { ...fieldChoices(input, optionsState), onRetry: () => void optionsQuery.refetch() } : undefined;
+  // Fail-closed (quyết định B OQ-6): còn ô bắt buộc có nguồn mà danh sách chưa sẵn ⇒ không cho Chạy.
+  const optionsBlocking = data.inputs.some((input) => hasOptionsSource(input) && !!input.required
+    && !choicesReady(fieldChoices(input, optionsState)));
 
   return (
     <div className="ao-rise">
@@ -109,7 +129,7 @@ export function WorkflowRunPage() {
         ) : (
           <div className="mt-5 grid gap-4">
             {data.inputs.map((input: WorkflowInput) => isFileInput(input) ? (
-              <Field key={input.name} id={`run-${input.name}`} label={input.label || input.name} hint={input.type}>
+              <Field key={input.name} id={`run-${input.name}`} label={input.label || input.name} hint={inputTypeLabel(input.type)}>
                 <div className="space-y-1">
                   <input
                     id={`run-${input.name}`}
@@ -134,8 +154,9 @@ export function WorkflowRunPage() {
                 input={input}
                 value={values[input.name]}
                 disabled={run.isPending}
+                options={optionsFor(input)}
                 error={serverErrors[input.name] ?? submitErrors[input.name]
-                  ?? (touched[input.name] ? fieldError(input, values[input.name]) : null)}
+                  ?? (touched[input.name] ? fieldError(input, values[input.name], optionsFor(input)) : null)}
                 onChange={(next) => {
                   setInputs({ ...values, [input.name]: next });
                   if (run.isError) run.reset();
@@ -151,7 +172,7 @@ export function WorkflowRunPage() {
           <div className="mt-4"><ErrorNote message={formatApiError(run.error, "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.")} /></div>
         )}
         <div className="mt-6 flex justify-end">
-          <Button onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || missingRequired(data.inputs.filter(isFileInput), {}, uploads)}>
+          <Button onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter(isFileInput), {}, uploads)}>
             {run.isPending ? "Đang khởi chạy…" : "Chạy"}
           </Button>
         </div>

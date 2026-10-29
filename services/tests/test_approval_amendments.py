@@ -248,7 +248,7 @@ def test_choices_are_loaded_as_the_approver_with_server_side_search(client, stor
     assert r.json()["has_more"] is False
     r = client.get(f"/approvals/{appr}/options/role", params={"q": "bo", "limit": 1},
                    headers=_bearer("finance.approver"))
-    assert r.json()["items"] == [{"value": "bo-longchau", "label": "bo-longchau"}]
+    assert r.json()["items"] == [{"value": "bo-longchau", "label": "bo-longchau", "hint": None}]
     assert r.json()["has_more"] is True
     call = tools.seen[0]
     assert call["arguments"] == {"query": "bo"}

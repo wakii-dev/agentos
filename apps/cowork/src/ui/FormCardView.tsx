@@ -1,7 +1,7 @@
 /** The typed `form` card (plan §2.4) on the ui-v2 primitives. */
 import { useState } from "react";
 
-import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
+import { Button, DatePicker, ErrorNote, Field, TextInput } from "@/components/ui";
 
 import type { FormCard } from "../cards";
 import { type FormField, type FormValues, allFields, validateValues } from "../form";
@@ -95,10 +95,24 @@ function Control({ field, value, onChange }: {
     return <FileControl field={field} value={value} onChange={onChange} />;
   }
   if (field.type === "enum") {
+    // `value_hints` is display-only (R-2): the option VALUE stays the bare label.
+    const hints = field.value_hints ?? [];
     return (
       <select {...common} className={CONTROL} value={value} onChange={(e) => onChange(e.target.value)}>
-        {(field.values ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+        {(field.values ?? []).map((option, i) => (
+          <option key={option} value={option}>{hints[i] ? `${option} · ${hints[i]}` : option}</option>
+        ))}
       </select>
+    );
+  }
+  if (field.type === "date") {
+    // Design-system DatePicker (R-4): shows dd/MM/yyyy, emits ISO. The hidden
+    // input keeps `name`/`data-testid` carrying the ISO value, as the file field does.
+    return (
+      <>
+        <input type="hidden" name={field.name} value={value} data-testid={`field-${field.name}`} />
+        <DatePicker id={common.id} value={value} onChange={onChange} required={field.required} />
+      </>
     );
   }
   if (field.type === "text" && (field.max_length ?? 0) > 120) {
@@ -109,7 +123,7 @@ function Control({ field, value, onChange }: {
   }
   return (
     <TextInput {...common}
-      type={field.type === "integer" ? "number" : field.type === "date" ? "date" : "text"}
+      type={field.type === "integer" ? "number" : "text"}
       step={field.type === "integer" ? 1 : undefined}
       min={field.min} max={field.max} maxLength={field.max_length}
       value={value} onChange={(e) => onChange(e.target.value)} />

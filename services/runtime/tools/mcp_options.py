@@ -15,13 +15,18 @@ The contract is DATA on a tool ``input_schema`` property or a workflow input ite
 ``jira_list_groups`` → ``{"groups": ["bo-fptshop", …]}``): each text is its own value and
 label (access-request-chat-self-service T-8 — group lists are plain names on the wire).
 
+It may add ``"hint": {"field": "<item field>", "format": "… {value} …"}`` (spec
+run-form-options-datepicker R-2): a note shown beside a choice's label (display only —
+never matched, never sent). An item without the field has no hint; the format holds
+exactly one ``{value}`` and nothing else is interpolated.
+
 ``server`` may be omitted on a tool property (= the tool's own server). Knows no use
 case (rules §3.2). The one call door is :func:`.mcp_client_hub.call_tool`.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Mapping
+from typing import Any, Awaitable, Callable, Mapping, NamedTuple
 
 #: The schema keyword (an ``x-agentos-*`` contract key: kept across a catalog refresh,
 #: ``mcp_contract_keys.merge_contract_keys``).
@@ -34,6 +39,8 @@ MAX_OPTIONS = 100
 _FIELDS = ("tool", "items", "value", "label")
 #: ``value`` / ``label`` of a list whose items are the texts themselves.
 ITSELF = "."
+#: The one placeholder of a ``hint.format``.
+HINT_PLACEHOLDER = "{value}"
 
 
 class OptionsSourceError(ValueError):
@@ -42,12 +49,54 @@ class OptionsSourceError(ValueError):
 
 
 @dataclass(frozen=True)
+class OptionsHint:
+    """``hint`` of a source: the item ``field`` read into ``format``'s ``{value}``."""
+
+    field: str
+    format: str
+
+    def render(self, item: Any) -> str | None:
+        """The hint of one item, ``None`` when it lacks the field (never an error)."""
+        if not isinstance(item, Mapping):
+            return None
+        raw = item.get(self.field)
+        if isinstance(raw, bool) or not isinstance(raw, (str, int, float)) \
+                or not str(raw).strip():
+            return None
+        return self.format.replace(HINT_PLACEHOLDER, str(raw).strip())
+
+@dataclass(frozen=True)
 class OptionsSource:
     server: str
     tool: str
     items: str
     value: str
     label: str
+    hint: OptionsHint | None = None
+
+class Choice(NamedTuple):
+    """One loaded choice: the ``value`` sent, the ``label`` shown, an optional ``hint``."""
+
+    value: str
+    label: str
+    hint: str | None = None
+
+def _parse_hint(raw: Any) -> OptionsHint | None:
+    if raw is None:
+        return None
+    where = f"{OPTIONS_FROM_KEY}.hint"
+    if not isinstance(raw, Mapping):
+        raise OptionsSourceError(f"{where} phải là một đối tượng.")
+    missing = [k for k in ("field", "format")
+               if not isinstance(raw.get(k), str) or not raw.get(k).strip()]
+    if missing:
+        raise OptionsSourceError(f"{where} thiếu {', '.join(missing)}.")
+    fmt = str(raw["format"])
+    if fmt.count(HINT_PLACEHOLDER) != 1:
+        raise OptionsSourceError(
+            f"{where}.format phải chứa đúng một {HINT_PLACEHOLDER} "
+            f"(đang có {fmt.count(HINT_PLACEHOLDER)}).")
+    return OptionsHint(str(raw["field"]).strip(), fmt)
 
 
 def parse_source(raw: Any, *, default_server: str | None) -> OptionsSource:
@@ -64,7 +113,7 @@ def parse_source(raw: Any, *, default_server: str | None) -> OptionsSource:
     if not server:
         raise OptionsSourceError(f"{OPTIONS_FROM_KEY} thiếu server.")
     return OptionsSource(server, str(raw["tool"]), items, str(raw["value"]),
-                         str(raw["label"]))
+                         str(raw["label"]), _parse_hint(raw.get("hint")))
 
 
 def source_tool_problem(effects: str, level: str) -> str | None:
@@ -101,8 +150,9 @@ def _scalar(item: Mapping[str, Any], key: str) -> str:
     return str(value).strip()
 
 
-def pick(output: Any, source: OptionsSource) -> list[tuple[str, str]]:
-    """``[(value, label)]`` in the system's order. Pure; fails loud on any mismatch."""
+def pick(output: Any, source: OptionsSource) -> list[Choice]:
+    """``[Choice(value, label, hint)]`` in the system's order. Pure; fails loud on any
+    mismatch of value/label (a missing hint field is only no hint)."""
     from services.runtime.intent.slot_values import fold
 
     rows = _pointer(output, source.items)
@@ -111,7 +161,7 @@ def pick(output: Any, source: OptionsSource) -> list[tuple[str, str]]:
         raise OptionsSourceError(f"{source.items!r} trong kết quả không phải danh sách.")
     if len(rows) > MAX_OPTIONS:
         raise OptionsSourceError(f"có {len(rows)} lựa chọn, vượt giới hạn {MAX_OPTIONS}.")
-    pairs: list[tuple[str, str]] = []
+    pairs: list[Choice] = []
     values: set[str] = set()
     labels: set[str] = set()
     texts = source.value == ITSELF and source.label == ITSELF
@@ -126,7 +176,8 @@ def pick(output: Any, source: OptionsSource) -> list[tuple[str, str]]:
             raise OptionsSourceError(f"lựa chọn «{label}» bị trùng.")
         values.add(value)
         labels.add(fold(label))
-        pairs.append((value, label))
+        hint = source.hint.render(row) if source.hint is not None else None
+        pairs.append(Choice(value, label, hint))
     if not pairs:
         raise OptionsSourceError("hệ thống không trả về lựa chọn nào.")
     return pairs
@@ -173,7 +224,7 @@ async def load_options(
     principal_sub: str | None = None, worker_id: str | None = None, vault: Any = None,
     resolve: Callable[..., Any] | None = None,
     call: Callable[..., Awaitable[Any]] | None = None,
-) -> list[tuple[str, str]]:
+) -> list[Choice]:
     """Call the source tool as the requesting person (:func:`call_read`) and return its
     choices. Raises :class:`OptionsSourceError` (policy / output) or ``McpCallError``."""
     # No arguments: a source is a plain list. A tool that needs one fails the hub's own
@@ -185,5 +236,6 @@ async def load_options(
     return pick(outcome.output, source)
 
 
-__all__ = ["ITSELF", "MAX_OPTIONS", "OPTIONS_FROM_KEY", "OptionsSource", "OptionsSourceError",
-           "call_read", "load_options", "parse_source", "pick", "source_tool_problem"]
+__all__ = ["HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS", "OPTIONS_FROM_KEY", "Choice",
+           "OptionsHint", "OptionsSource", "OptionsSourceError", "call_read", "load_options",
+           "parse_source", "pick", "source_tool_problem"]

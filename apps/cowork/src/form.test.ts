@@ -144,3 +144,24 @@ describe("validateValues", () => {
     expect(problems).toHaveLength(3);
   });
 });
+
+describe("value_hints (spec run-form-options-datepicker R-2)", () => {
+  const withHints = {
+    name: "leave_type", type: "enum" as const, label: "Loại phép", required: true,
+    values: ["Phép năm", "Phép ốm", "Không lương"],
+    value_hints: ["tối đa 12 ngày", null, null],
+  };
+
+  it("is optional: a field with or without hints is still a form field", () => {
+    expect(isFormField(withHints)).toBe(true);
+    const { value_hints: _omitted, ...bare } = withHints;
+    expect(isFormField(bare)).toBe(true);
+  });
+
+  it("never changes what is submitted: the value stays the bare label", () => {
+    expect(validateValues([withHints], { leave_type: "Phép năm" })).toEqual([]);
+    expect(validateValues([withHints], { leave_type: "Phép năm · tối đa 12 ngày" })).toEqual([
+      "Loại phép không nằm trong danh sách cho phép.",
+    ]);
+  });
+});

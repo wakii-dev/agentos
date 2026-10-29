@@ -223,3 +223,9 @@ KB_CHAT_SWITCH_ERRORS = Counter(  # owner: knowledge/kb_chat_switch (R-40, D-18)
     "KB turns paused FAIL-CLOSED because the switch was unreadable or missing",
     ["reason"],
 )
+RUN_FORM_OPTIONS = Counter(  # owner: api/_run_form_options (run-form-options-datepicker R-3)
+    "agentos_run_form_options_total",
+    "Run-form inputs whose choices were read from a tool (loaded | failed), or requests "
+    "of a form that declares no source (no_source)",
+    ["outcome"],
+)

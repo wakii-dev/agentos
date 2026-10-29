@@ -1,6 +1,7 @@
-"""The SHIPPED ``hr-leave-request`` pack (1.3.1, spec leave-request-aegis): the leave
-process runs on the Inside tools behind aegis, the write is L2 non-destructive (ADR-0096)
-and the tool contract carries the date format and the leave-type source as data.
+"""The SHIPPED ``hr-leave-request`` pack (1.3.2, specs leave-request-aegis and
+run-form-options-datepicker): the leave process runs on the Inside tools behind aegis, the
+write is L2 non-destructive (ADR-0096) and the tool contract carries the date format and
+the leave-type source (with its max-days hint) as data.
 
 Real PostgreSQL, synthetic pack data. The loader tests that only need a rich template
 read the frozen 1.2.0 copy (``_legacy_leave_pack``); this file is about the shipped one.
@@ -18,6 +19,8 @@ from services.runtime.workforce_seed.loader import published_definition
 TENANT = "fptshop"
 PACK_ID = "hr-leave-request"
 READS, WRITES = "lc-leave", "lc-leave-request"  # aegis kong-routes f59d436
+#: 1.3.2 (run-form-options-datepicker R-6): the max-days note beside each leave type.
+LEAVE_TYPE_HINT = {"field": "maxLeaveDays", "format": "tối đa {value} ngày"}
 
 
 @pytest.fixture
@@ -46,7 +49,8 @@ def _rows(store) -> dict[str, dict]:
 def test_the_pack_only_installs_the_two_aegis_leave_servers():
     """Read and write live on separate aegis servers (granted separately on the Console)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.1"
+    assert pack["pack_version"] == "1.3.2"
+    assert pack["workflow"]["version"] == "1.3.2"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert set(servers) == {READS, WRITES}
     assert all(s["transport"] == "aegis" and s["token_strategy"] == "user"
@@ -69,7 +73,7 @@ def test_install_twice_is_idempotent_and_labels_the_write_l2_non_destructive(sto
     assert props["endDate"]["x-agentos-date-format"] == "dd/MM/yyyy"
     assert props["leaveTypeCode"]["x-agentos-options-from"] == {
         "server": READS, "tool": "getLeaveTypes", "items": "/leaves",
-        "value": "leaveTypeCode", "label": "leaveTypeName"}
+        "value": "leaveTypeCode", "label": "leaveTypeName", "hint": LEAVE_TYPE_HINT}
     assert {n: (r["effects"], r["delegation_level"]) for n, r in rows.items()
             if n != "createLeaveRequest"} == {
         n: ("read", "L0") for n in ("getLeaveTypes", "getLeaveRequests",
@@ -92,6 +96,7 @@ def test_the_published_process_submits_then_reads_back_with_no_approval_step():
     assert steps["list_leaves"]["depends_on"] == ["create_leave"]
     inputs = {i["name"]: i for i in definition["inputs"]}
     assert inputs["leave_type"]["x-agentos-options-from"]["tool"] == "getLeaveTypes"
+    assert inputs["leave_type"]["x-agentos-options-from"]["hint"] == LEAVE_TYPE_HINT
     assert "values" not in inputs["leave_type"]
 
 

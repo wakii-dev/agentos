@@ -1,11 +1,18 @@
 {
   "pack_id": "hr-leave-request",
-  "pack_version": "1.3.1",
+  "pack_version": "1.3.2",
   "tenant_id": "long_chau",
   "_comment": [
     "DATA, not code. rules.md §3.2 forbids a production file or function named after a use case,",
     "so 'Xin nghỉ phép' exists ONLY here (a pack) and in test fixtures. The loader that installs it",
     "(services/runtime/workforce_seed/loader.py::seed_worker_pack) knows nothing about leave.",
+    "",
+    "1.3.2 (spec run-form-options-datepicker R-6): the leave-type source (run input leave_type",
+    "  AND createLeaveRequest.leaveTypeCode) adds x-agentos-options-from.hint = the item's",
+    "  maxLeaveDays rendered as 'tối đa {value} ngày' beside each choice (display only — never",
+    "  matched, never sent; tools/mcp_options.py::_parse_hint). No step or tool changes. Both",
+    "  pack_version and workflow.version bump because a published definition is immutable: the",
+    "  loader refuses a changed definition under the same version (the 1.3.1 lesson, d443b435).",
     "",
     "1.3.0 (spec leave-request-aegis, ADR-0096): the process runs on the REAL Inside leave tools",
     "  behind aegis (servers lc-leave (reads) + lc-leave-request (write), as aegis kong-routes f59d436 offers them). The mock servers inside/ssc, the balance check and",
@@ -276,7 +283,11 @@
                   "items": "/leaves",
                   "value": "leaveTypeCode",
                   "label": "leaveTypeName",
-                  "server": "lc-leave"
+                  "server": "lc-leave",
+                  "hint": {
+                    "field": "maxLeaveDays",
+                    "format": "tối đa {value} ngày"
+                  }
                 }
               },
               "startDate": {
@@ -405,7 +416,7 @@
     "name": "Xin nghỉ phép",
     "description": "Nộp đơn nghỉ phép vào Inside rồi hiện lại danh sách đơn.",
     "domain": "hr",
-    "version": "1.3.1",
+    "version": "1.3.2",
     "visibility": "tenant",
     "status": "published",
     "owner_role": "finance.lead",
@@ -426,7 +437,11 @@
             "tool": "getLeaveTypes",
             "items": "/leaves",
             "value": "leaveTypeCode",
-            "label": "leaveTypeName"
+            "label": "leaveTypeName",
+            "hint": {
+              "field": "maxLeaveDays",
+              "format": "tối đa {value} ngày"
+            }
           }
         },
         {
