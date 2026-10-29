@@ -276,6 +276,16 @@
       <li><strong>Ledger P3:</strong> TD-2271 (hai bảng nhãn kiểu), TD-2272 (<code>isFetching</code> chớp khi remount), TD-2273 (submit không kiểm ∈ choices), TD-2274 (v2 gọi thẳng <code>get_workflow</code> bỏ qua lifecycle permission — khuôn sẵn có), TD-2275 (DatePicker blur/touched), TD-2276 (axe).</li>
       <li><strong>Kết quả:</strong> pytest thuần 59 pass · ruff sạch · guardrails 0 BLOCK · vitest Portal 121 pass (54 sau patch) · tsc/eslint sạch · Cowork vitest 24 pass. <strong>VERDICT: CHƯA SẴN SÀNG</strong> — 0 P0–P1 trong code; chờ contracts-gen + R-7 + PG/E2E trên CI.</li>
     </ul>
+  
+    <h3>Pass 2 — 2026-10-30 (review độc lập, model Fable, chỉ đọc)</h3>
+    <p><strong>Verdict trước sửa:</strong> CHƯA MERGE. Finding chính:</p>
+    <ul>
+      <li><strong>P1 — Cowork không hiện dropdown Loại phép với pack thật.</strong> Lỗi: input khai <code>string</code> ⇒ field thẻ chat <code>text</code> + <code>values</code>; Cowork chỉ vẽ select khi <code>enum</code>. Gốc: <code>chat_card_form._build_field</code> giữ kiểu khai báo dù ô có danh sách. Vì sao lần trước không bắt: test Cowork dựng sẵn field <code>enum</code>. Sửa (một chỗ, server): ô có <code>values</code> và kiểu <code>text</code> ⇒ gửi <code>enum</code>; test <code>test_chat_card_form_hints.py</code> đỏ khi gỡ.</li>
+      <li><strong>P2 — submit không kiểm giá trị ∈ danh sách đã nạp.</strong> Sửa: <code>typedRunPayload(…, choicesOf)</code> dùng cùng <code>choiceValue</code> với <code>fieldError</code>; <code>WorkflowRun</code> truyền danh sách đã nạp; test <code>runFormModel.test.ts</code>. TD-2273 Done.</li>
+      <li><strong>P1 — contract chưa regen (TD-2270).</strong> Kiểm thêm: contract trên <code>ci</code> vốn đã thiếu kiểu <code>file</code> trước MR này ⇒ lệch có sẵn, không gãy runtime. B quyết merge (2026-10-30); TD-2270 giữ Open, làm trên máy có toolchain.</li>
+      <li>P2 route v2 bỏ <code>require_lifecycle_permission</code> = khuôn sẵn có (TD-2274). P3 còn lại gộp TD-2277.</li>
+    </ul>
+    <p>Đã xác nhận đúng: auth/tenant, token người dùng, cache 1 lần/nguồn, lỗi cô lập theo ô, mọi nơi gọi <code>load_options</code>/<code>pick</code>, trace mã "ODY" tới <code>createLeaveRequest.leaveTypeCode</code>, ISO ↔ dd/MM/yyyy, token design system, alias Cowork. Không chạy test local (máy yếu, B) — CI chạy.</p>
   </section>
 </div>
 </body>

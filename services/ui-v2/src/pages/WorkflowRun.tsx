@@ -62,7 +62,8 @@ export function WorkflowRunPage() {
   });
 
   function submit(definitions: WorkflowInput[]): void {
-    const { payload, errors } = typedRunPayload(definitions, values, uploads, isFileInput);
+    const { payload, errors } = typedRunPayload(definitions, values, uploads, isFileInput,
+      (input) => (hasOptionsSource(input) ? fieldChoices(input, optionsState) : undefined));
     setSubmitErrors(errors);
     if (Object.keys(errors).length === 0) run.mutate(payload);
   }

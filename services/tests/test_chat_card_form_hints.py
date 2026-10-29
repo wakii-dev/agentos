@@ -30,6 +30,24 @@ def test_value_hints_ride_beside_values_in_the_same_order():
     validate_card(card)  # the published card schema admits the key
 
 
+def test_a_string_input_that_offers_choices_is_sent_as_an_enum_picker():
+    """A pack input sourced by ``x-agentos-options-from`` is declared ``string``; once its
+    choices are loaded the field must be an ``enum`` — Cowork draws a picker for ``enum``
+    only, so a ``text`` field with ``values`` was a free text box (review MR !95)."""
+    card = _card([{"name": "kind", "type": "string", "label": "Loại", "required": True,
+                   "values": ["A", "B"], "value_hints": ["tối đa 12 ngày", None]}])
+    assert _field(card, "kind")["type"] == "enum"
+    validate_card(card)
+
+
+def test_a_typed_input_with_values_keeps_its_type_and_one_without_values_stays_text():
+    card = _card([{"name": "n", "type": "integer", "label": "Số", "required": True,
+                   "values": [1, 2]},
+                  {"name": "free", "type": "string", "label": "Chữ", "required": True}])
+    assert _field(card, "n")["type"] == "integer"
+    assert _field(card, "free")["type"] == "text"
+
+
 def test_without_hints_the_field_has_no_value_hints_key():
     card = _card([{"name": "kind", "type": "string", "label": "Loại", "required": True,
                    "values": ["A", "B"]}])

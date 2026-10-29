@@ -182,6 +182,8 @@ export function fieldHint(input: WorkflowInput): string | undefined {
 export function typedRunPayload(
   inputs: WorkflowInput[], values: Record<string, RunFieldValue>, uploads: Record<string, string | string[]>,
   isFile: (input: WorkflowInput) => boolean,
+  /** Danh sách đã nạp của ô có nguồn (trang chạy); vắng ⇒ lựa chọn tĩnh của ô (thẻ chat). */
+  choicesOf?: (input: WorkflowInput) => FieldChoices | undefined,
 ): { payload: Record<string, unknown>; errors: Record<string, string> } {
   const payload: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
@@ -190,7 +192,10 @@ export function typedRunPayload(
       if (uploads[input.name] !== undefined) payload[input.name] = uploads[input.name];
       continue;
     }
-    const check = structuredValue(input, values[input.name])
+    // Ô có danh sách: giá trị gửi đi PHẢI là một lựa chọn đã nạp (Validation), không chỉ
+    // là thứ select đang hiện — cùng luật `fieldError` dùng (review độc lập MR !95).
+    const check = choiceValue(input, values[input.name], choicesOf?.(input))
+      ?? structuredValue(input, values[input.name])
       ?? checkParamValue(ruleOf(input), values[input.name]);
     if (!check.ok) errors[input.name] = check.message;
     else if (check.value !== null) payload[input.name] = check.value;
