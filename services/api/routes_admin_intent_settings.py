@@ -8,7 +8,10 @@
 
 Settings: ``intent.card_language_mode`` (enum ``vi|en|bilingual``),
 ``intent.effectful_margin`` (float, bounded), ``intent.decision_enabled`` and
-``intent.slot_model_fill`` (bool, default off — spec capability-registry T-21 / T-11). Data lives in
+``intent.slot_model_fill`` (bool, default off — spec capability-registry T-21 / T-11), and one
+``intent.derive_hosts.<name>`` row (str: host list, default none) per ``hosts_config`` name a
+published workflow declares or a value is stored for (spec access-request-chat-self-service
+T-17; any valid ``<name>`` is writable, e.g. before its workflow is published). Data lives in
 ``runtime.intent_admin_settings`` (per-tenant ``tenant_config`` rows); this module is only
 auth + error mapping + audit — the same shape as ``routes_admin_teach_lesson_settings``.
 Unknown key ⇒ 400 ``UNKNOWN_FLAG``; wrong type / out of range / not a mode ⇒ 422
@@ -91,10 +94,12 @@ async def set_intent_setting(
         raise workflow_problem(
             "VALIDATION_ERROR",
             detail=f"Giá trị không hợp lệ: {exc}.", detail_en=f"Invalid value: {exc}.",
-            resolution="Chọn một giá trị trong danh sách hoặc nhập số trong khoảng cho phép "
+            resolution="Chọn một giá trị trong danh sách, nhập số trong khoảng cho phép, hoặc "
+                       "nhập tên máy chủ dạng host hay host:port cách nhau bởi dấu phẩy, "
                        "rồi lưu lại. Chưa có gì được lưu.",
-            resolution_en="Pick a listed value or enter a number within the allowed range "
-                          "and save again. Nothing was saved.",
+            resolution_en="Pick a listed value, enter a number within the allowed range, or "
+                          "enter host names (host or host:port, comma separated), and save "
+                          "again. Nothing was saved.",
             step_name="Đặt cấu hình", step_name_en="Set setting",
             step_task="Giá trị phải đúng kiểu và nằm trong khoảng cho phép.",
             step_task_en="The value must have the right type and be within range.",

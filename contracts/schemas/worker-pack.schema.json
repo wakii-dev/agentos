@@ -594,7 +594,7 @@
     },
     "WorkerPackForEach": {
       "title": "WorkerPackForEach",
-      "description": "Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.",
+      "description": "Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list (or a list read from a SKIPPED step) ⇒ count 0; `gather` adds flat lists to the result.",
       "type": "object",
       "required": [
         "over"
@@ -626,6 +626,18 @@
           ],
           "default": "fail",
           "description": "`fail`: run every item, then fail the step when any failed; `continue`: keep a partial result."
+        },
+        "gather": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_*]+(\\.[A-Za-z0-9_*]+)*$"
+          },
+          "description": "Fan-in: `{name: path}` — one flat, distinct list per name walked on every succeeded item's result (`*` projects a list), e.g. `{\"groups\": \"actors.*.group\"}`; a name may not be a result key (items, count, succeeded, failed, skipped, report)."
         }
       }
     },

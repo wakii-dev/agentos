@@ -253,7 +253,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.2",
       "status": "published"
     },
     "wf_ams_inc_05_1": {
@@ -402,7 +402,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.2",
       "status": "published"
     },
     "wf_ams_inc_12_1": {
@@ -658,7 +658,7 @@
           }
         }
       },
-      "version": "1.0.0",
+      "version": "1.0.2",
       "status": "published"
     },
     "wf_ams_inc_13_1": {
@@ -917,7 +917,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.2",
       "status": "published"
     },
     "wf_ams_inc_16_2": {
@@ -1070,7 +1070,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.2",
       "status": "published"
     },
     "wf_ams_inc_19_1": {
@@ -1203,7 +1203,7 @@
           }
         }
       },
-      "version": "1.0.0",
+      "version": "1.0.2",
       "status": "published"
     }
   }

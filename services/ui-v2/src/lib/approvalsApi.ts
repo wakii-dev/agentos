@@ -189,6 +189,8 @@ export interface ApprovalDecisionBody {
   comment?: string;
   reason_category?: string;
   reason_note?: string;
+  /** Ô người duyệt đã sửa (R-10) — chỉ khi Đồng ý; hợp đồng ở `lib/approvalAmendments.ts`. */
+  amendments?: Record<string, string>;
 }
 
 /**

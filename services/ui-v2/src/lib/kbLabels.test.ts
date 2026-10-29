@@ -4,8 +4,8 @@ import { join } from "node:path";
 import type { KbRunPhase } from "@/lib/kbCardTypes";
 import {
   CLARIFY_ESCAPE_LABEL, docHoldNote, docLifecycleLabel, isDocOnHold, isPausedTurn,
-  REPLACEMENT_OUTCOME_LABELS, runPhaseCls, unansweredReasonLabel, verdictLabel, WARNING_KIND_LABELS,
-  warningKindLabel,
+  REPLACEMENT_OUTCOME_LABELS, runPhaseCls, TIER_INTENT, unansweredReasonLabel, verdictLabel,
+  WARNING_KIND_LABELS, warningKindLabel,
 } from "@/lib/kbLabels";
 import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, TIER_PAUSED } from "@/lib/kbTypes";
 import {
@@ -78,6 +78,12 @@ describe("verdictLabel — hành vi cũ không đổi (tham số tier là THÊM)
     expect(verdictLabel("answered", TIER_OUT_OF_SCOPE)).toBeNull();
     expect(verdictLabel(null)).toBeNull();
     expect(verdictLabel(undefined)).toBeNull();
+  });
+
+  it("lượt Cổng ý định (tier intent) ⇒ KHÔNG nhãn — tin bị giữ / chưa có quyền không phải 'thiếu căn cứ'", () => {
+    expect(verdictLabel("abstained", TIER_INTENT)).toBeNull();
+    expect(verdictLabel("answered", TIER_INTENT)).toBeNull();
+    expect(TIER_INTENT).toBe("intent");
   });
 
   it("tier lạ ⇒ rơi về nhãn theo verdict, không hiện chuỗi tier thô", () => {

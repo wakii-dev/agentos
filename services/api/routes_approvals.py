@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 
@@ -34,7 +34,8 @@ async def list_approvals(status: str | None = None, p: Principal = Depends(curre
     # comes ONLY from the verified identity (fail-closed via tenant_of).
     tenant = None if p.is_admin else tenant_of(p)
     rows = _get_store().list_approvals(status=status, tenant_id=tenant)
-    return _only_assigned(rows, p)
+    from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
+    return with_editable_inputs(_get_store(), _only_assigned(rows, p))
 
 
 def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
@@ -66,6 +67,18 @@ class ApprovalDecision(BaseModel):
     comment: str | None = None
     reason_category: str | None = None
     reason_note: str | None = None
+    # access-request-chat-self-service R-10: {input: new value}, only inputs the approval
+    # step declares in ``editable_inputs``; refused with ``rejected`` (422).
+    amendments: dict[str, str] | None = None
+
+    @field_validator("amendments")
+    @classmethod
+    def _bounded(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        from ..runtime.approval_amendments import MAX_AMENDMENTS
+
+        if value is not None and len(value) > MAX_AMENDMENTS:
+            raise ValueError(f"at most {MAX_AMENDMENTS} amendments")
+        return value
 
 
 def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str) -> None:
@@ -128,12 +141,8 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
         extensions={"reason": decision.via, "worker_id": decision.worker_id})
 
 
-@router.post("/approvals/{approval_id}/decide")
-async def decide(approval_id: str, body: ApprovalDecision,
-    p: Principal = Depends(require_permission("approvals.decide")),
-    creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
-    from .app import _deliver_approval_signal
-    store = _get_store()
+def _decidable(store, approval_id: str, p: Principal) -> dict:
+    """The approval, after every gate a decider must pass (tenant, O-4, TD-0465)."""
     appr = store.get_approval(approval_id)
     if not appr:
         raise HTTPException(404, "approval not found")
@@ -150,6 +159,29 @@ async def decide(approval_id: str, body: ApprovalDecision,
         # the coarser, identity-level answer; both are 403 and both are fail-closed.
         _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id)
         _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id)
+    return appr
+
+
+@router.get("/approvals/{approval_id}/options/{input_name}")
+async def options(approval_id: str, input_name: str, q: str = "",
+                  limit: int = Query(20, ge=1, le=100),
+                  p: Principal = Depends(require_permission("approvals.decide")),
+                  creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
+    """R-10: choices of one editable input, loaded AS THE APPROVER (``q`` = search)."""
+    from ._approval_options import choices
+    store = _get_store()
+    appr = _decidable(store, approval_id, p)
+    return await choices(store, appr, input_name, query=q, limit=limit,
+                         token=getattr(creds, "credentials", None), sub=str(p.username))
+
+
+@router.post("/approvals/{approval_id}/decide")
+async def decide(approval_id: str, body: ApprovalDecision,
+    p: Principal = Depends(require_permission("approvals.decide")),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
+    from .app import _deliver_approval_signal
+    store = _get_store()
+    appr = _decidable(store, approval_id, p)
     combined_comment = body.comment
     if body.reason_category or body.reason_note:
         prefix = f"[{body.reason_category}] " if body.reason_category else ""
@@ -166,10 +198,12 @@ async def decide(approval_id: str, body: ApprovalDecision,
     # confirms terminal with the store before resuming, so a duplicate signal is a
     # safe no-op) and return success, instead of wedging the operator with a 409.
     already_terminal = appr.get("status") in ("approved", "rejected")
-    if already_terminal:
+    if already_terminal:  # a re-delivery: ``amendments`` are ignored (R-10)
         return await _deliver_approval_signal(
             approval_id, appr, appr.get("status"), p.username, combined_comment,
             body.reason_category, body.reason_note)
+    if body.amendments:  # R-10: validated + recorded BEFORE the decision is written
+        await _take_amendments(store, appr, body, p, creds)
 
     result = store.decide_approval(approval_id, body.status, decided_by=p.username, comment=combined_comment)
     if result is None:
@@ -196,6 +230,16 @@ async def decide(approval_id: str, body: ApprovalDecision,
     return await _deliver_approval_signal(
         approval_id, appr, result.get("status"), p.username, combined_comment,
         body.reason_category, body.reason_note, result=result)
+
+
+async def _take_amendments(store, appr: dict, body: ApprovalDecision, p: Principal,
+                           creds) -> None:
+    from ._approval_options import refused, take_amendments
+
+    if body.status != "approved" or not appr.get("run_id"):
+        raise refused({k: "Chỉ sửa được khi duyệt." for k in body.amendments or {}})
+    await take_amendments(store, appr, body.amendments or {}, actor=str(p.username),
+                          token=getattr(creds, "credentials", None))
 
 
 def _vault_approver_bearer(store, run_id: str, approval_id: str, creds, actor: str) -> None:

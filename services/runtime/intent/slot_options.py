@@ -51,6 +51,23 @@ def _run(coro: Any) -> Any:
         return pool.submit(asyncio.run, coro).result()
 
 
+def workflow_worker(conn: Any, label: str, *, tenant_id: str) -> str | None:
+    """The digital worker that owns a workflow target (``workflow:<id>``), else
+    ``None``. A read made for that workflow before its run exists is made for THIS worker
+    (the vault binds a person's PAT to the worker that reads it — ``mcp_person_pat``)."""
+    from .labels import ref_of, split
+
+    if conn is None or split(label)[0] != "run_workflow":
+        return None
+    with conn.cursor() as cur:
+        cur.execute("SELECT worker_id FROM workflows WHERE id = %s AND tenant_id = %s",
+                    (ref_of(label), tenant_id))
+        row = cur.fetchone()
+    worker = (row or {}).get("worker_id") if isinstance(row, Mapping) else (
+        row[0] if row else None)
+    return str(worker) if worker else None
+
+
 def _load(conn: Any, raw: Mapping[str, Any], *, label: str, tenant_id: str,
           principal_token: str | None, principal_sub: str | None,
           cache: dict[Any, Any]) -> list[tuple[str, str]]:
@@ -58,9 +75,11 @@ def _load(conn: Any, raw: Mapping[str, Any], *, label: str, tenant_id: str,
 
     source = parse_source(raw, default_server=_default_server(label))
     if source not in cache:  # one call per source per turn
+        if "worker" not in cache:
+            cache["worker"] = workflow_worker(conn, label, tenant_id=tenant_id)
         cache[source] = _run(load_options(
             conn, tenant_id=tenant_id, source=source, principal_token=principal_token,
-            principal_sub=principal_sub))
+            principal_sub=principal_sub, worker_id=cache["worker"]))
     return cache[source]
 
 
@@ -159,4 +178,4 @@ def shown_params(plan: Any) -> dict[str, Any]:
 
 
 __all__ = ["CHOICES_KEY", "QUESTION", "REASONS_KEY", "prepare", "question",
-           "shown_params", "with_choices"]
+           "shown_params", "with_choices", "workflow_worker"]

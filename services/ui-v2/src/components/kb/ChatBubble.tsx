@@ -7,7 +7,8 @@ import { Loader2, ShieldAlert, UserRound } from "lucide-react";
 import { cn } from "@/lib/format";
 import { isPausedTurn, progressLabel, TIM, verdictLabel } from "@/lib/kbLabels";
 import type {
-  KbChatCard, KbCitation, KbClarifyOption, KbProgress, KbScopeOption, KbVerdict,
+  KbChatCard, KbChatForm, KbCitation, KbClarifyOption, KbConfirmCard, KbNextStepOption,
+  KbProgress, KbScopeOption, KbVerdict,
 } from "@/lib/kbTypes";
 import { Badge } from "@/components/ui";
 import { Linkify } from "@/components/kb/Linkify";
@@ -51,12 +52,21 @@ export interface ChatBubbleProps {
   /** Thẻ của Cổng ý định (xác nhận chạy / tình hình chạy / Dạy việc / hỏi lại). */
   cards?: KbChatCard[] | null;
   onPickIntent?: (label: string) => void;
+  /** Gửi thẻ form trong chat (access-request-chat-self-service R-1). */
+  onSubmitForm?: (title: string, form: KbChatForm) => void;
+  /** "Đồng ý"/"Thôi" trên thẻ xác nhận chạy — theo dõi lượt chạy trong hội thoại (R-8/R-12). */
+  onConfirm?: (card: KbConfirmCard, decision: "approve" | "cancel") => void;
+  /** Chip "Em đăng nhập rồi, kiểm lại" trên tin về lượt chạy (R-8). */
+  onRecheck?: (option: KbNextStepOption) => void;
+  /** Khoá nút trên thẻ (vd một lượt khác đang chạy) — mặc định theo `streaming`. */
+  cardsDisabled?: boolean;
 }
 
 export function ChatBubble({
   role, text, streaming, toolNote, progress, verdict, tier, citations, scope, scopeOptions,
   standaloneQuestion, clarifyOptions, contact, messageId, feedback,
   onPickScope, onPickSection, citationsOpenable = true, cards, onPickIntent,
+  onSubmitForm, onConfirm, onRecheck, cardsDisabled,
 }: ChatBubbleProps) {
   const isUser = role === "user";
   // v2 R-40/R-41: lượt bị công tắc tạm dừng chặn — frame `done` mang `verdict="paused"`,
@@ -142,7 +152,8 @@ export function ChatBubble({
         />
       )}
 
-      <IntentCards cards={cards} onPickIntent={onPickIntent} disabled={streaming} />
+      <IntentCards cards={cards} onPickIntent={onPickIntent} onSubmitForm={onSubmitForm}
+        onConfirm={onConfirm} onRecheck={onRecheck} disabled={cardsDisabled ?? streaming} />
 
       <CitationList citations={citations ?? []} openable={citationsOpenable} />
 

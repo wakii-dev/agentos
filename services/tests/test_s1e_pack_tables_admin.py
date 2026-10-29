@@ -233,3 +233,45 @@ def test_a_tenant_scope_workflow_needs_the_wide_publish_permission(client, seede
     resp = _republish(client, user="builder.longchau")  # workflow.publish, not publish_wide
     assert resp.status_code == 403 and "workflow.publish_wide" in resp.text
     assert _state(seeded)["bound"] == "1.0.0"
+
+
+# ── TD-2219 / R-14: re-installing the pack keeps a NEWER current version ─────────
+
+def _current_version(store) -> str:
+    with store._conn() as c:
+        row = store._fetchone(c, "SELECT w.version, wv.version AS current FROM workflows w "
+                                 "JOIN workflow_versions wv ON wv.id = w.current_version_id "
+                                 "WHERE w.id = %s", (_WF,))
+    assert row["version"] == row["current"]  # the row and its pointer never disagree
+    return row["current"]
+
+
+def _has_version(store, version: str) -> bool:
+    with store._conn() as c:
+        return store._fetchone(c, "SELECT 1 FROM workflow_versions WHERE workflow_id = %s "
+                                  "AND version = %s", (_WF, version)) is not None
+
+
+def test_reinstalling_the_pack_keeps_a_republished_newer_version(client, seeded):
+    assert _post(client, _EDITED).status_code == 200
+    assert _republish(client).json()["status"] == "published"
+    republished = _state(seeded)
+    assert (republished["status"], republished["bound"], _current_version(seeded)) == (
+        "published", "1.0.1", "1.1.0")
+    # the pack sync re-installs the SAME pack (1.0.0): no revert to 1.0.0 / tested / old rows
+    seed_worker_pack(seeded, _worker(), owner_sub=_OWNER)
+    assert _state(seeded) == republished and _current_version(seeded) == "1.1.0"
+    # … also when the pack declares the workflow 'published' (the seed never publishes 1.0.0)
+    declared = _worker()
+    declared["workflows"][0]["status"] = "published"
+    summary = seed_worker_pack(seeded, declared, owner_sub=_OWNER)
+    assert _state(seeded) == republished and _current_version(seeded) == "1.1.0"
+    assert summary["instances"][0]["published"] == [_WF]
+    # an older pack version not seen before is recorded in workflow_versions only
+    seed_worker_pack(seeded, _worker("1.0.5"), owner_sub=_OWNER)
+    assert _has_version(seeded, "1.0.5")
+    assert {**_state(seeded), "versions": 0} == {**republished, "versions": 0}
+    assert _current_version(seeded) == "1.1.0"
+    # a pack version NEWER than the current one still moves the workflow forward
+    seed_worker_pack(seeded, _worker("1.2.0"), owner_sub=_OWNER)
+    assert (_current_version(seeded), _state(seeded)["bound"]) == ("1.2.0", "1.0.1")

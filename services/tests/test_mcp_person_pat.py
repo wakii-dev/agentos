@@ -475,3 +475,48 @@ def test_decide_door_vaults_the_approvers_bearer(pg_store, db, vault, monkeypatc
     assert load_approver_token(vault, tenant_id=TENANT, run_id=RUN, approval_id="appr_t1",
                                worker_id=WORKER) == "approver-jwt"
     assert load_user_token(vault, tenant_id=TENANT, run_id=RUN, worker_id=WORKER) is None
+
+
+# ── T-20 (access-request-chat-self-service): reads made before / beside a run ─────────
+
+@pytest.mark.asyncio
+async def test_a_choices_source_presents_the_persons_pat_via_the_runtime_vault(
+        db, vault, wire, monkeypatch):
+    """The approval card / chat choices door (``mcp_options.load_options``) gives the hub
+    the RUNTIME vault and the worker the read is made for. Red when either is dropped:
+    the hub refuses "Không có kết nối dữ liệu/vault…" (vault) or "Không xác định được
+    nhân viên số…" (worker) before any byte reaches the system."""
+    from services.runtime import session_vault
+    from services.runtime.tools.mcp_options import OptionsSourceError, load_options, parse_source
+
+    _register(db, vault, REQUESTER, PAT_RUNNER)
+    monkeypatch.setattr(session_vault, "runtime_vault", lambda: vault)
+    source = parse_source({"server": SERVER, "tool": "search", "items": "/items",
+                           "value": "id", "label": "name"}, default_server=None)
+    with pytest.raises(OptionsSourceError, match="không trả về"):  # the stub lists nothing
+        await load_options(db, tenant_id=TENANT, source=source, principal_token="runner-jwt",
+                           principal_sub=REQUESTER, worker_id=WORKER)
+    assert wire[0][0][HEADER] == PAT_RUNNER  # the person's own PAT reached the system
+
+
+@pytest.mark.asyncio
+async def test_a_link_read_in_chat_goes_through_the_same_read_door(db, vault, wire, monkeypatch):
+    """``slot_derive.call_read_tool`` is the same door: runtime vault + worker ⇒ the
+    requester's PAT (red when it calls the hub without them again)."""
+    from services.runtime import session_vault
+    from services.runtime.intent.slot_derive import ToolStep, call_read_tool
+
+    _register(db, vault, REQUESTER, PAT_RUNNER)
+    monkeypatch.setattr(session_vault, "runtime_vault", lambda: vault)
+    output = await call_read_tool(db, ToolStep(SERVER, "search", (), "/items"), {},
+                                  tenant_id=TENANT, principal_token="runner-jwt",
+                                  principal_sub=REQUESTER, worker_id=WORKER)
+    assert output == {"items": []} and wire[0][0][HEADER] == PAT_RUNNER
+
+
+def test_a_chat_read_is_made_for_the_workers_own_workflow(db):
+    from services.runtime.intent.slot_options import workflow_worker
+
+    assert workflow_worker(db, f"workflow:{WORKFLOW}", tenant_id=TENANT) == WORKER
+    assert workflow_worker(db, "workflow:wf_nope", tenant_id=TENANT) is None
+    assert workflow_worker(db, f"workflow:{WORKFLOW}", tenant_id="other") is None

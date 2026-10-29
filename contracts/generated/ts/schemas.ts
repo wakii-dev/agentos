@@ -3713,7 +3713,7 @@ export interface WorkerPackDegrade {
   ];
 }
 /**
- * Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.
+ * Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list (or a list read from a SKIPPED step) ⇒ count 0; `gather` adds flat lists to the result.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackForEach".
@@ -3732,6 +3732,12 @@ export interface WorkerPackForEach {
    * `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
    */
   on_item_error?: "fail" | "continue";
+  /**
+   * Fan-in: `{name: path}` — one flat, distinct list per name walked on every succeeded item's result (`*` projects a list), e.g. `{"groups": "actors.*.group"}`; a name may not be a result key (items, count, succeeded, failed, skipped, report).
+   */
+  gather?: {
+    [k: string]: string;
+  };
 }
 /**
  * Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader.

@@ -2669,9 +2669,15 @@ class OnItemError1(StrEnum):
     continue_ = 'continue'
 
 
+GatherAdditionalProperty = TypeAliasType(
+    "GatherAdditionalProperty",
+    Annotated[str, Field(pattern='^[A-Za-z0-9_*]+(\\.[A-Za-z0-9_*]+)*$')],
+)
+
+
 class WorkerPackForEach(BaseModel):
     """
-    Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list ⇒ count 0.
+    Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list (or a list read from a SKIPPED step) ⇒ count 0; `gather` adds flat lists to the result.
     """
 
     model_config = ConfigDict(
@@ -2689,6 +2695,13 @@ class WorkerPackForEach(BaseModel):
     on_item_error: OnItemError1 | None = 'fail'
     """
     `fail`: run every item, then fail the step when any failed; `continue`: keep a partial result.
+    """
+    gather: Annotated[
+        dict[constr(pattern=r'^[a-z][a-z0-9_]{0,31}$'), GatherAdditionalProperty] | None,
+        Field(min_length=1),
+    ] = None
+    """
+    Fan-in: `{name: path}` — one flat, distinct list per name walked on every succeeded item's result (`*` projects a list), e.g. `{"groups": "actors.*.group"}`; a name may not be a result key (items, count, succeeded, failed, skipped, report).
     """
 
 

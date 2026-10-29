@@ -19,7 +19,8 @@ Shape (``step["for_each"]``)::
     {"over": "${<step>.<list field>}",  # a full-match ref; must resolve to a list
      "as": "item",                       # binding of the current item (``${item.key}``)
      "max_items": 50,                    # bound: more items ⇒ fail loud, never truncate
-     "on_item_error": "fail"}            # "fail" (default) | "continue"
+     "on_item_error": "fail",            # "fail" (default) | "continue"
+     "gather": {"groups": "actors.*.group"}}  # optional fan-in (below)
 
 Run: items run IN ORDER, one at a time (deterministic command order on Temporal). Child
 ``i`` is the step with id ``<id>[i]`` (same spelling as ``map_step``) and, for an
@@ -32,8 +33,16 @@ result is::
     {"items": [<child result> | None], "count": n, "succeeded": k, "failed": f,
      "skipped": s, "report": [{"index", "status", "error"?}]}
 
-An empty list is a success with ``count = 0`` (nothing due is a normal outcome); a
-non-list fails loud. ``on_item_error = "fail"`` runs every item, THEN fails the step
+``gather`` (optional, ``{<name>: <path>}``) adds ONE flat list per name to that result:
+``<path>`` (a ``${ref}`` path, ``*`` projects a list) walked on every succeeded item's
+result, list values concatenated, in item order, distinct and non-empty (the ``*`` rule of
+``refs.walk_path``) — e.g. the groups of every role read per item, which a guard can test
+(``x in <step>.groups``) where it cannot project a list itself. Always present (``[]``
+when nothing was gathered). A name may not shadow a result key above.
+
+An empty list is a success with ``count = 0`` (nothing due is a normal outcome), and so is
+a list read from a step the run SKIPPED (its guard said it had no job — access-request-chat-
+self-service T-8); any other non-list fails loud. ``on_item_error = "fail"`` runs every item, THEN fails the step
 when any item failed (the report names them); ``"continue"`` keeps a partial result.
 Stdlib only — imported by ``workflow.py`` inside the Temporal sandbox.
 """
@@ -43,11 +52,19 @@ import copy
 import re
 from typing import Any, Awaitable, Callable
 
+from .refs import FRAME_ENVELOPE_KIND, walk_path
+
 FOR_EACH_KEY = "for_each"
 #: ``workflow.patched`` id of step-level ``for_each`` on the Temporal engine (S1c-fix
 #: D-1). A history recorded before it ran such a step ONCE (the key was ignored), so an
 #: un-patched replay keeps that path.
 FOR_EACH_PATCH = "step-for-each-v1"
+#: ``workflow.patched`` id of the PARENT step's ``run_steps`` row on Temporal (review P1-1:
+#: the dev executor wrote it, Temporal did not, so readers that rebuild a run from rows
+#: never saw ``${<id>.groups}``). A history recorded before it has no such activity.
+PARENT_ROW_PATCH = "for-each-parent-row-v1"
+#: ``activities.step_row.ACTIVITY_NAME`` (named, not imported: workflow sandbox).
+PARENT_ROW_ACTIVITY = "record_step_row"
 DEFAULT_AS = "item"
 DEFAULT_MAX_ITEMS = 50
 #: Hard ceiling of ``max_items`` (same order as ``map_step.MAX_ROWS``) — a run is not a
@@ -58,6 +75,9 @@ ON_ITEM_ERROR = ("fail", "continue")
 NOT_ITERABLE_TYPES = frozenset({"approval", "governance_gate"})
 
 _AS_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+_PATH_RE = re.compile(r"^[A-Za-z0-9_*]+(\.[A-Za-z0-9_*]+)*$")
+#: Keys of the step result a ``gather`` name may not shadow.
+RESULT_KEYS = frozenset({"items", "count", "succeeded", "failed", "skipped", "report"})
 _FULL_REF_RE = re.compile(r"^\$\{([^}]+)\}$")
 
 
@@ -76,7 +96,7 @@ def config_problems(step: dict) -> list[str]:
     if not isinstance(cfg, dict):
         return [f"{where} must be an object {{over, as?, max_items?, on_item_error?}}"]
     out = []
-    unknown = sorted(set(cfg) - {"over", "as", "max_items", "on_item_error"})
+    unknown = sorted(set(cfg) - {"over", "as", "max_items", "on_item_error", "gather"})
     if unknown:
         out.append(f"{where}: unknown key(s) {unknown}")
     over = cfg.get("over")
@@ -90,8 +110,37 @@ def config_problems(step: dict) -> list[str]:
         out.append(f"{where}.max_items must be an integer 1–{MAX_ITEMS_CEILING}")
     if cfg.get("on_item_error", "fail") not in ON_ITEM_ERROR:
         out.append(f"{where}.on_item_error must be one of {ON_ITEM_ERROR}")
+    out += _gather_problems(cfg.get("gather"), where)
     if step.get("type") in NOT_ITERABLE_TYPES:
         out.append(f"{where}: a {step.get('type')} step runs once, never per item")
+    return out
+
+
+def _gather_problems(gather: Any, where: str) -> list[str]:
+    if gather is None:
+        return []
+    if not isinstance(gather, dict) or not gather:
+        return [f"{where}.gather must be an object {{name: path}}"]
+    return [f"{where}.gather {name!r}: name must match {_AS_RE.pattern} (not a result key) "
+            f"and path be a dotted ${{ref}} path" for name, path in gather.items()
+            if not _AS_RE.match(str(name)) or name in RESULT_KEYS
+            or not (isinstance(path, str) and _PATH_RE.match(path))]
+
+
+def gathered(results: list[tuple[str, Any, str | None]], gather: dict | None) -> dict:
+    """``{name: flat list}`` of ``gather`` over the succeeded items (module doc)."""
+    out: dict[str, list] = {}
+    for name, path in (gather or {}).items():
+        flat: list = []
+        for status, result, _ in results:
+            if status != "succeeded":
+                continue
+            value = walk_path(result, str(path).split("."))
+            for v in (value if isinstance(value, list) else [value]):
+                if v is not None and not (isinstance(v, str) and not v.strip()) \
+                        and v not in flat:
+                    flat.append(v)
+        out[name] = flat
     return out
 
 
@@ -115,15 +164,35 @@ def child_step(step: dict, index: int) -> dict:
     return child
 
 
+def _skipped_source(over: str, vars_: dict) -> bool:
+    """``over`` reads a step whose guard SKIPPED it (blackboard ``{"skipped": True}`` —
+    the marker both engines write). Both engines resolve ``over`` before any guard (the
+    step's guard is evaluated per item), so without this a list-producing step that had
+    no job on the run (e.g. a project read when no project was asked) would fail every
+    run that does not need the loop. Only a skipped producer counts: a ref that is simply
+    missing, or a value that is not a list, still fails loud."""
+    match = _FULL_REF_RE.match(over or "")
+    root = match.group(1).strip().split(".", 1)[0] if match else ""
+    entry = vars_.get(root) if root else None
+    return isinstance(entry, dict) and entry.get("skipped") is True
+
+
 def resolve_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]) -> list:
-    """The list to iterate (fail loud on a non-list or more than ``max_items``)."""
+    """The list to iterate (fail loud on a non-list or more than ``max_items``); a list
+    read from a SKIPPED step is empty (:func:`_skipped_source`)."""
     problems = config_problems(step)
     if problems:
         raise ForEachError("; ".join(problems))
     cfg = step[FOR_EACH_KEY]
     items = resolve(cfg["over"], vars_)
+    if items is None and _skipped_source(cfg["over"], vars_):
+        return []  # the step that makes the list had no job on this run: nothing is due
     if hasattr(items, "to_dict") and hasattr(items, "columns"):  # in-process table
         items = items.to_dict(orient="records")
+    elif isinstance(items, dict) and items.get("__kind__") == FRAME_ENVELOPE_KIND:
+        # a table step's output crossed the activity boundary as a frame envelope (column
+        # lineage / 0 rows, perf.table_transport): its rows, as walk_path reads them
+        items = list(items.get("records") or [])
     if not isinstance(items, (list, tuple)):
         raise ForEachError(f"step {step['id']!r} for_each.over {cfg['over']} resolved to "
                            f"{type(items).__name__}, not a list")
@@ -134,7 +203,7 @@ def resolve_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]) 
     return list(items)
 
 
-def collect(results: list[tuple[str, Any, str | None]]) -> dict:
+def collect(results: list[tuple[str, Any, str | None]], gather: dict | None = None) -> dict:
     """``[(status, result, error)]`` in item order → the step result (module doc)."""
     report = []
     for i, (status, _result, error) in enumerate(results):
@@ -149,6 +218,7 @@ def collect(results: list[tuple[str, Any, str | None]]) -> dict:
         "failed": sum(1 for s, _, _ in results if s == "failed"),
         "skipped": sum(1 for s, _, _ in results if s == "skipped"),
         "report": report,
+        **gathered(results, gather),
     }
 
 
@@ -177,10 +247,10 @@ async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]
             results.append(("failed", None, f"{type(exc).__name__}: {exc}"))
             continue
         if control not in (None, "continue"):
-            return collect(results), control
+            return collect(results, step[FOR_EACH_KEY].get("gather")), control
         skipped = isinstance(result, dict) and result.get("skipped") is True
         results.append(("skipped" if skipped else "succeeded", result, None))
-    out = collect(results)
+    out = collect(results, step[FOR_EACH_KEY].get("gather"))
     if out["failed"] and (step[FOR_EACH_KEY].get("on_item_error", "fail") == "fail"):
         bad = [r for r in out["report"] if r["status"] == "failed"]
         raise ForEachError(f"step {step['id']!r}: {out['failed']}/{out['count']} item(s) "
@@ -195,11 +265,28 @@ def _merge(step_id: str, result: dict, vars_: dict) -> None:
         vars_.setdefault(key, value)
 
 
+async def _record_parent_row(step: dict, run_id: Any, status: str,
+                             result: dict | None = None, error: str | None = None) -> None:
+    """The parent step's ``run_steps`` row, as the dev executor writes it (succeeded +
+    the collected result incl. ``gather``, or failed + the error) — one activity, only on
+    a run recorded after :data:`PARENT_ROW_PATCH` (replay-safe)."""
+    from datetime import timedelta
+
+    from temporalio import workflow
+
+    if not workflow.patched(PARENT_ROW_PATCH):
+        return
+    await workflow.execute_activity(
+        PARENT_ROW_ACTIVITY,
+        args=[run_id, str(step["id"]), str(step.get("type") or ""), status, result, error],
+        start_to_close_timeout=timedelta(seconds=30))
+
+
 async def run_on_temporal(host: Any, step: dict, vars_: dict, outputs: dict, *,
                           resolve: Callable[[Any, dict], Any], **dispatch: Any) -> str:
     """``RunWorkflow._execute_step`` for a ``for_each`` step; returns its control signal.
     A :class:`ForEachError` is terminal (non-retryable): retrying the workflow task
-    would resolve the same list again."""
+    would resolve the same list again. The parent's own row: :func:`_record_parent_row`."""
     async def child(c: dict, scope: dict) -> tuple[Any, Any]:
         scratch: dict = {}
         control = await host._execute_step(c, scope, scratch, **dispatch)
@@ -210,7 +297,9 @@ async def run_on_temporal(host: Any, step: dict, vars_: dict, outputs: dict, *,
     except ForEachError as exc:
         from temporalio.exceptions import ApplicationError
 
+        await _record_parent_row(step, dispatch.get("run_id"), "failed", error=str(exc))
         raise ApplicationError(str(exc), type="FOR_EACH", non_retryable=True) from exc
+    await _record_parent_row(step, dispatch.get("run_id"), "succeeded", result)
     _merge(str(step["id"]), result, vars_)
     outputs[str(step["id"])] = result
     return control or "continue"
@@ -235,7 +324,8 @@ async def run_in_process(executor: Any, wf: Any, step: Any, ctx: Any) -> dict:
 
 __all__ = [
     "DEFAULT_AS", "DEFAULT_MAX_ITEMS", "FOR_EACH_KEY", "FOR_EACH_PATCH", "ForEachError", "MAX_ITEMS_CEILING",
-    "NOT_ITERABLE_TYPES", "ON_ITEM_ERROR", "child_id", "child_step", "collect",
-    "config_problems", "item_var", "resolve_items", "run_in_process", "run_items",
+    "NOT_ITERABLE_TYPES", "ON_ITEM_ERROR", "PARENT_ROW_ACTIVITY", "PARENT_ROW_PATCH",
+    "child_id", "child_step", "collect",
+    "config_problems", "gathered", "item_var", "resolve_items", "run_in_process", "run_items",
     "run_on_temporal",
 ]

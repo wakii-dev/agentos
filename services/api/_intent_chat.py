@@ -15,6 +15,10 @@ uses, and only then:
 * ``teach`` ⇒ opens a teach session and links to it.
 * ``status`` / ``status:<id>`` ⇒ the caller's latest runs as ``run_status`` cards.
 * a clarify outcome ⇒ a ``clarify`` card whose options post back ``intent_label``.
+* a run that still needs inputs ⇒ the typed ``form`` card IN the chat, asking only
+  what is missing (the SAME builder Cowork uses, ``chat_cards.missing_form``), plus a
+  secondary link to the full run form; ``ChatBody.form`` posts it back into this same
+  gateway path (spec access-request-chat-self-service R-1/R-2).
 
 The non-KB reply goes out as ONE ``done`` frame carrying ``cards`` (validated
 ``chat_card`` union, the same builders Cowork uses). It is NOT written to the KB
@@ -54,6 +58,8 @@ ROUTE_PERMISSION = "intent.route"
 TIER_INTENT = "intent"
 #: Portal path of a workflow (run form, history).
 WORKFLOW_PATH = "/workflows/{workflow_id}"
+#: Label of the secondary link to the workflow's full run form (R-1).
+FULL_FORM_LABEL = "Mở biểu mẫu đầy đủ"
 #: Name of a teach session opened from chat (shown in "Bản nháp đang dở").
 _TEACH_NAME_CHARS = 80
 
@@ -134,34 +140,57 @@ def _clarify(outcome: Any, *, allowed: Any) -> tuple[str, list[dict]] | None:
     return outcome.question, [card]
 
 
-def _missing_inputs(plan: Any, *, conn: Any, tenant_id: str) -> tuple[str, list[dict]]:
-    """A run that needs inputs: the Portal sends the person to the workflow page
-    (its run form owns typed inputs) instead of inventing a second form."""
+def _missing_inputs(
+    plan: Any, *, conn: Any, tenant_id: str, text: str = "",
+    submitted: dict | None = None, problems: dict | None = None,
+    turn_id: str | None = None,
+) -> tuple[str, list[dict]]:
+    """A run that cannot start yet ⇒ the in-chat form (R-1) + the full-form link.
+
+    The form asks only what is missing (R-2: ``chat_cards.missing_form``, the one rule
+    Cowork applies too) plus, after a submission, the person's own values and the
+    refused ones with their reason. No renderable field ⇒ only the link, as before.
+    """
     from services.runtime.ai import chat_cards as cards
     from services.runtime.ai.surface_cowork import definition_of
     from services.runtime.intent.labels import ref_of
+    from services.runtime.intent.slots import tenant_today
 
     context = definition_of(conn, plan.target, tenant_id)
     name = str(context.get("name") or plan.target)
     path = WORKFLOW_PATH.format(workflow_id=ref_of(plan.target))
-    link = cards.next_steps([{"id": path, "kind": "link",
-                              "label": f"Mở «{name}» để nhập thông tin"}])
-    # the run form's own wording: each missing key as its declared ``label`` (else the name)
-    labels = {str(i.get("name")): str(i.get("label") or i.get("name"))
-              for i in (context.get("definition") or {}).get("inputs") or []
-              if isinstance(i, dict) and i.get("name")}
-    asked = ", ".join(labels.get(str(k), str(k)) for k in plan.missing)
-    text = (f"Để chạy «{name}», em cần thêm: {asked}. "
-            "Anh chị mở quy trình để nhập rồi chạy giúp em nhé.")
-    return text, [link] if link else []
+    definition = context.get("definition") or {}
+    form = cards.missing_form(definition, plan, title=name, text=text,
+                              today=tenant_today(tenant_id), submitted=submitted,
+                              problems=problems, turn_id=turn_id) if definition else None
+    link = cards.next_steps([{"id": path, "kind": "link", "label": (
+        FULL_FORM_LABEL if form else f"Mở «{name}» để nhập thông tin")}])
+    links = [link] if link else []
+    if form is None:
+        # the run form's own wording: each missing key as its declared ``label``
+        labels = {str(i.get("name")): str(i.get("label") or i.get("name"))
+                  for i in definition.get("inputs") or []
+                  if isinstance(i, dict) and i.get("name")}
+        asked = ", ".join(labels.get(str(k), str(k)) for k in plan.missing)
+        return (f"Để chạy «{name}», em cần thêm: {asked}. "
+                "Anh chị mở quy trình để nhập rồi chạy giúp em nhé."), links
+    asked = ", ".join(str(f["label"]) for f in form["fields"])
+    notes = " ".join(str(f["note"]) for f in form["fields"]
+                     if f.get("note") and f.get("source") != "derived")
+    reply = (f"Để chạy «{name}», em cần thêm: {asked}. Anh chị điền ngay bên dưới "
+             f"rồi bấm «{form['submit_label']}» giúp em nhé. {notes}").strip()
+    return reply, [form, *links]
 
 
 def portal_turn(
     conn: Any, principal: Principal, tenant_id: str, *, text: str,
     turn_id: str, conversation_id: str | None, chosen_label: str | None = None,
-    principal_token: str | None = None,
+    principal_token: str | None = None, form: dict | None = None,
 ) -> list[dict[str, Any]] | None:
     """Route one Portal turn. ``None`` ⇒ run the KB cascade exactly as before.
+
+    ``form`` = a submitted form card ``{of_turn, form_id, values}`` (``ChatBody.form``);
+    its ``form_id`` is the label, re-checked by the gateway like any pinned label.
 
     A gateway FAULT (not a decision) degrades to the KB cascade — the direction
     that can never cause an effect, and the gateway's own fallback target — and is
@@ -174,7 +203,7 @@ def portal_turn(
     try:
         routed = _route(conn, principal, tenant_id, text=text, turn_id=turn_id,
                         conversation_id=conversation_id, chosen_label=chosen_label,
-                        principal_token=principal_token)
+                        principal_token=principal_token, form=form)
     except Exception as exc:  # noqa: BLE001 — degrade to the KB cascade, metered
         logger.error("kb chat %s: intent gateway failed, answering from KB: %s",
                      turn_id, exc)
@@ -191,23 +220,49 @@ def portal_turn(
 def _route(
     conn: Any, principal: Principal, tenant_id: str, *, text: str,
     turn_id: str, conversation_id: str | None, chosen_label: str | None,
-    principal_token: str | None = None,
+    principal_token: str | None = None, form: dict | None = None,
 ) -> list[dict[str, Any]] | None:
     from services.runtime.ai import chat_cards as cards
     from services.runtime.ai import chat_confirm
-    from services.runtime.ai.surface_cowork import park_confirmation
+    from services.runtime.ai.surface_cowork import (
+        REFUSAL_INPUT, definition_of, guard_form_values, park_confirmation, prior_turn_text,
+    )
     from services.runtime.intent.chat_kinds import READ_KINDS, reply_for_plan
     from services.runtime.intent.context import allowed_labels
     from services.runtime.intent.gateway import (
         OUTCOME_BLOCKED, OUTCOME_CLARIFY, gateway_turn,
     )
 
+    submitted: dict = dict((form or {}).get("values") or {})
+    problems: dict = {}
+    if form is not None:
+        chosen_label = str(form["form_id"])
+        definition = definition_of(conn, chosen_label, tenant_id).get("definition") or {}
+        refusal = guard_form_values(  # R-1: a form value never reaches a plan unjudged
+            conn, values=submitted, fields=definition.get("inputs") or (),
+            tenant_id=tenant_id, turn_id=turn_id, surface="kb_chat")
+        if refusal:
+            return [_done(reply=refusal, cards=[cards.held("guard_blocked", refusal)],
+                          turn_id=turn_id, intent=chosen_label,
+                          conversation_id=conversation_id, verdict="abstained")]
+        problems = cards.value_problems(definition, submitted)
+        text = prior_turn_text(conn, tenant_id=tenant_id, turn_id=form.get("of_turn"),
+                               principal_sub=principal.username) or text
     allowed = allowed_labels(conn, principal, tenant_id=tenant_id)
     outcome = gateway_turn(
         conn, principal=principal, surface="kb_chat", text=text,
         tenant_id=tenant_id, turn_id=turn_id, chosen_label=chosen_label,
+        inputs={k: v for k, v in submitted.items() if k not in problems} or None,
         allowed=allowed, principal_token=principal_token)
     plan = outcome.plan
+    if outcome.outcome == OUTCOME_BLOCKED and plan is None and form is not None:
+        # a submitted form is no question for the KB: refuse on the card's own turn
+        copy = (REFUSAL_INPUT if outcome.reason != "target_not_allowed"
+                else "Em chưa được phép làm việc này giúp anh chị.")
+        return [_done(reply=copy, cards=[cards.held(
+            "policy_denied" if outcome.reason == "target_not_allowed" else "guard_blocked",
+            copy)], turn_id=turn_id, intent=chosen_label or "",
+            conversation_id=conversation_id, verdict="abstained")]
     if outcome.outcome == OUTCOME_BLOCKED and plan is None:
         return None  # guard refusal: the KB cascade owns the copy + guard_event
     if plan is not None and plan.kind == "kb_answer" and outcome.outcome != OUTCOME_BLOCKED:
@@ -221,10 +276,13 @@ def _route(
     if outcome.outcome == OUTCOME_BLOCKED:
         copy = "Em chưa được phép làm việc này giúp anh chị."
         return frame(copy, [cards.held("policy_denied", copy)], "abstained")
+    asks = bool(problems) or (  # a refused value is asked again, never dropped
+        outcome.outcome == OUTCOME_CLARIFY and outcome.reason == "missing_params")
+    if asks and plan is not None and plan.kind == "run_workflow":
+        return frame(*_missing_inputs(plan, conn=conn, tenant_id=tenant_id, text=text,
+                                      submitted=submitted if form else None,
+                                      problems=problems, turn_id=outcome.turn_id))
     if outcome.outcome == OUTCOME_CLARIFY:
-        if outcome.reason == "missing_params" and plan is not None \
-                and plan.kind == "run_workflow":
-            return frame(*_missing_inputs(plan, conn=conn, tenant_id=tenant_id))
         clarified = _clarify(outcome, allowed=allowed)
         return frame(*clarified) if clarified else None
     if plan.kind in READ_KINDS:
@@ -246,6 +304,6 @@ def _route(
 
 
 __all__ = [
-    "ROUTE_PERMISSION", "TIER_INTENT", "parse_intent_label", "portal_turn",
+    "FULL_FORM_LABEL", "ROUTE_PERMISSION", "TIER_INTENT", "parse_intent_label", "portal_turn",
     "teach_opener",
 ]

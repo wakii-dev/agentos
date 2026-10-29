@@ -377,7 +377,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
                 run_id=run_id, usage_id=usage_id, egress=egress,
-            )
+                keep_items=inputs.get("keep_items"))  # minimised AT THE HUB (R-6, OQ-13)
         except McpCallError as exc:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",

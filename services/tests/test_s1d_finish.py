@@ -153,15 +153,23 @@ def test_an_overlay_authors_how_a_generated_server_is_reached(library):
     overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{stem}.json"))
     jira = {s["server_key"]: s for s in _finish(stem, overlay, library)["mcp_servers"]}["jira"]
     assert (jira["token_strategy"], jira["transport"], jira["credential_system"],
-            jira["display_name"]) == ("runner_pat", "aegis", "jira", "Jira")
+            jira["display_name"]) == ("skill_owner_secret", "aegis", "jira", "Jira")  # ADR-0099
+    # the steps' tools (generated) + the reads the authored data makes on the same server
+    # (T-8: the approval card's group picker reads jira_list_groups) — never authored here
     assert jira["allow_tools"] == ["jira_get_issue", "jira_get_project_role",
-                                   "jira_get_user_access",
-                                   "jira_list_project_roles"]  # generated, not authored
+                                   "jira_get_user_access", "jira_list_groups",
+                                   "jira_list_project_roles"]
+    assert jira["delegation_level"] == "L0"
     for mutate, match in (
             (lambda o: o["pack"]["mcp_servers"].update(iam2={"display_name": "x"}),
              "no deployed step calls"),
             (lambda o: o["pack"]["mcp_servers"]["jira"].update(allow_tools=["x"]),
-             "not an authored value")):
+             "not an authored value"),
+            (lambda o: o["workflows"]["wf_ams_sr_10_1"]["steps"]["s03_approval"][
+                "editable_inputs"].append({"name": "doc_group", "x-agentos-options-from": {
+                    "server": "iam2", "tool": "t", "items": "/x", "value": ".",
+                    "label": "."}}),
+             "authored reads on server")):
         bad = copy.deepcopy(overlay)
         mutate(bad)
         with pytest.raises(fin.FinishError, match=match):

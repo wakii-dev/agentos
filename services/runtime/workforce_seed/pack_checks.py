@@ -6,6 +6,7 @@ Knows no use case (rules §3.2).
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..specs.run_terminal import CASES_KEY as DEGRADE_CASES_KEY
@@ -184,12 +185,62 @@ def _option_sources(definition: dict, tools: dict[tuple[str, str], dict]):
                 yield f"{server}.{tool} input {name!r}", prop[OPTIONS_FROM_KEY], server
 
 
+def check_input_flags(definition: dict) -> None:
+    """``handoff_only`` on a ``definition.inputs`` item is a bool (spec
+    access-request-chat-self-service R-3): chat drops only an input flagged ``true``, so a
+    ``"true"`` / ``1`` would silently put a hand-off-only field back on the form."""
+    from ..intent.slots import HANDOFF_ONLY_KEY
+
+    for item in definition.get("inputs") or []:
+        if isinstance(item, dict) and HANDOFF_ONLY_KEY in item \
+                and not isinstance(item[HANDOFF_ONLY_KEY], bool):
+            raise ValueError(f"input {item.get('name')!r}: {HANDOFF_ONLY_KEY} must be true "
+                             f"or false, got {item[HANDOFF_ONLY_KEY]!r}")
+
+
+def _read_source_problem(decl: dict) -> str | None:
+    """Why a declared tool may NOT be read with no approval (``None`` = it may) — the
+    ONE rule ``mcp_options.source_tool_problem`` applies at call time too."""
+    from ..tools.mcp_catalog_levels import derived_level, is_destructive
+    from ..tools.mcp_options import source_tool_problem
+
+    effects = str(decl.get("effects") or "write")
+    level = derived_level(effects, declared=decl.get("delegation_level"),
+                          destructive=is_destructive(decl.get("annotations")))
+    return source_tool_problem(effects, level)
+
+
+def check_derive_declarations(definition: dict, tools: dict[tuple[str, str], dict]) -> None:
+    """``x-agentos-derive`` on a ``definition.inputs`` item parses (``intent.slot_derive``)
+    and every ``from_tool`` step is a tool THIS pack declares, a read at a no-approval
+    level (spec access-request-chat-self-service, Design boundary "Đầu vào workflow ↔
+    gateway": a malformed declaration refuses the pack instead of being found per turn)."""
+    from ..intent.slot_derive import DERIVE_KEY, DeriveSpecError, parse
+
+    for item in definition.get("inputs") or []:
+        if not isinstance(item, dict) or DERIVE_KEY not in item:
+            continue
+        where = f"input {item.get('name')!r}"
+        try:
+            derive = parse(item[DERIVE_KEY])
+        except DeriveSpecError as exc:
+            raise ValueError(f"{where}: {exc}") from exc
+        for step in derive.steps:
+            decl = tools.get((step.server, step.tool))
+            if decl is None:
+                raise ValueError(f"{where}: {DERIVE_KEY} reads {step.server}.{step.tool} "
+                                 "which this pack does not declare")
+            problem = _read_source_problem(decl)
+            if problem:
+                raise ValueError(f"{where}: {DERIVE_KEY} tool {step.server}.{step.tool} "
+                                 f"{problem} — a link is read only by a no-approval read")
+
+
 def check_option_sources(definition: dict, tools: dict[tuple[str, str], dict]) -> None:
     """Each choices source is a tool THIS pack declares, a read whose level needs no
     approval (the ONE rule ``mcp_options.source_tool_problem`` also applies at call
     time) — a write as a source would run with no approval while a form is drawn."""
-    from ..tools.mcp_catalog_levels import derived_level, is_destructive
-    from ..tools.mcp_options import OptionsSourceError, parse_source, source_tool_problem
+    from ..tools.mcp_options import OptionsSourceError, parse_source
 
     for where, raw, default_server in _option_sources(definition, tools):
         try:
@@ -200,15 +251,116 @@ def check_option_sources(definition: dict, tools: dict[tuple[str, str], dict]) -
         if decl is None:
             raise ValueError(f"{where}: choices from {source.server}.{source.tool} which "
                              "this pack does not declare")
-        effects = str(decl.get("effects") or "write")
-        level = derived_level(effects, declared=decl.get("delegation_level"),
-                              destructive=is_destructive(decl.get("annotations")))
-        problem = source_tool_problem(effects, level)
+        problem = _read_source_problem(decl)
         if problem:
             raise ValueError(f"{where}: choices source {source.server}.{source.tool} "
                              f"{problem} — a source must be a read at a no-approval level")
 
 
-__all__ = ["TENANT_SCOPE_KEY", "check_degrade_declaration", "check_option_sources",
-           "check_skill_steps", "check_tenant_scoped_triggers", "check_ticket_triggers",
-           "poll_arguments", "scope_arguments", "tenant_scope_problem"]
+#: ``${…}`` of a step value (the template form the engine renders).
+_TEMPLATE_RE = re.compile(r"\$\{([^}]*)\}")
+#: Step keys whose ``${…}`` templates read the blackboard (+ the approval payload).
+_TEMPLATE_KEYS = ("params", "inputs", "for_each", "payload")
+
+
+def mcp_result_keys(step: dict, decl: dict | None) -> frozenset[str] | None:
+    """The keys the RESULT of an MCP usage step has, as what runs produces it — ``None``
+    when that cannot be told (no declaration, or a contract that declares no
+    ``properties``: not judged).
+
+    * ``for_each`` ⇒ the collected result (``step_for_each.RESULT_KEYS``) + its ``gather``
+      names — the items are not flattened onto the step;
+    * else the contract's top-level properties (the tool's output is flattened onto the
+      step, ``activities.mcp_call._result``), its presence field (``mcp_aegis_result``,
+      set by ``mcp_wire.contract_view``), the activity's envelope
+      (:data:`..tools.mcp_gate.MCP_RESULT_ENVELOPE`) and, for the external zone, the
+      provenance label beside the vendor data (``mcp_provenance``, R-7)."""
+    from ..step_for_each import FOR_EACH_KEY, RESULT_KEYS
+
+    each = step.get(FOR_EACH_KEY)
+    if isinstance(each, dict):
+        return RESULT_KEYS | frozenset(str(k) for k in (each.get("gather") or {}))
+    schema = (decl or {}).get("output_schema")
+    if not isinstance(schema, dict) or not isinstance(schema.get("properties"), dict):
+        return None
+    from ..tools.mcp_aegis_result import PRESENCE_KEY
+    from ..tools.mcp_gate import MCP_RESULT_ENVELOPE
+    from ..tools.mcp_provenance import PROVENANCE_KEY, VENDOR_KEY
+    from .pack_tools import contract_zone
+
+    keys = set(schema["properties"]) | MCP_RESULT_ENVELOPE
+    if isinstance(schema.get(PRESENCE_KEY), str):
+        keys.add(schema[PRESENCE_KEY])
+    if contract_zone(str((step.get("inputs") or {}).get("server") or "")) == "external":
+        keys |= {PROVENANCE_KEY, VENDOR_KEY}
+    return frozenset(keys)
+
+
+def _step_reads(step: dict) -> list[tuple[str, str]]:
+    """``(where, dotted name)`` of every name a step reads: its ``guard``, its degrade
+    ``unless`` / case ``when`` / case ``reason``, and the ``${…}`` of its params, inputs,
+    for_each and approval payload."""
+    from ..specs.guard_algebra import referenced_names
+
+    exprs: list[tuple[str, str]] = [("guard", str(step.get("guard") or ""))]
+    declared = step.get(DEGRADE_DECLARE_KEY)
+    if isinstance(declared, dict):
+        exprs.append((f"{DEGRADE_DECLARE_KEY}.{DEGRADE_UNLESS_KEY}",
+                      str(declared.get(DEGRADE_UNLESS_KEY) or "")))
+        for i, case in enumerate(declared.get(DEGRADE_CASES_KEY) or []):
+            if isinstance(case, dict):
+                exprs.append((f"{DEGRADE_DECLARE_KEY}.{DEGRADE_CASES_KEY}[{i}].when",
+                              str(case.get("when") or "")))
+                exprs += [(f"{DEGRADE_DECLARE_KEY}.{DEGRADE_CASES_KEY}[{i}].reason", inner)
+                          for inner in _TEMPLATE_RE.findall(str(case.get("reason") or ""))]
+    for key in _TEMPLATE_KEYS:
+        exprs += [(key, inner) for inner in _templates(step.get(key))]
+    return [(where, name) for where, text in exprs for name in referenced_names(text)]
+
+
+def _templates(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return _TEMPLATE_RE.findall(value)
+    if isinstance(value, dict):
+        return [t for item in value.values() for t in _templates(item)]
+    if isinstance(value, list):
+        return [t for item in value for t in _templates(item)]
+    return []
+
+
+def check_result_refs(definition: dict, tools: dict[tuple[str, str], dict]) -> None:
+    """Every ``<step>.<key>`` a step reads, where ``<step>`` is an MCP usage, names a key
+    that step's result HAS (:func:`mcp_result_keys`) — judged on the declaration the pack
+    resolves (tenant catalog row first, contract file second: exactly what runs).
+
+    A key the contract does not declare is never in the result, so the guard is always
+    false and the step is skipped SILENTLY (access-request-chat-self-service T-20: a
+    catalog row older than its contract lacked the presence key ``found``). Fail loud at
+    install instead, naming step, expression, key and tool. Knows no use case."""
+    from ..tools.mcp_gate import MCP_ACTIVITY
+
+    steps = [s for s in definition.get("steps") or [] if isinstance(s, dict)]
+    usages = {}
+    for step in steps:
+        if step.get("activity") == MCP_ACTIVITY:
+            inputs = step.get("inputs") or {}
+            ref = (str(inputs.get("server") or ""), str(inputs.get("tool") or ""))
+            usages[str(step.get("id"))] = (ref, mcp_result_keys(step, tools.get(ref)))
+    for step in steps:
+        for where, name in _step_reads(step):
+            root, _, rest = name.partition(".")
+            key = rest.split(".", 1)[0]
+            if not key or root not in usages or usages[root][1] is None:
+                continue
+            (server, tool), keys = usages[root]
+            if key not in keys:
+                raise ValueError(
+                    f"step {step.get('id')!r} {where} reads {root}.{key}, but {server}.{tool} "
+                    f"does not declare {key!r} in its output contract (declares "
+                    f"{sorted(keys)}) — the expression would never see it (silent skip)")
+
+
+__all__ = ["TENANT_SCOPE_KEY", "check_degrade_declaration", "check_derive_declarations",
+           "check_input_flags", "check_result_refs", "mcp_result_keys",
+           "check_option_sources", "check_skill_steps", "check_tenant_scoped_triggers",
+           "check_ticket_triggers", "poll_arguments", "scope_arguments", "tenant_scope_problem"]

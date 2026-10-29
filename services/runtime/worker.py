@@ -40,6 +40,7 @@ def _with_run_summary(set_run_status: Any) -> Any:
     """
     from temporalio import activity
 
+    from .ai import kb_run_message  # access-request-chat-self-service R-12
     from .run_summary import SUMMARY_STATUSES
 
     @activity.defn(name="set_run_status")
@@ -47,9 +48,10 @@ def _with_run_summary(set_run_status: Any) -> Any:
         run_id: str, status: str, outputs: dict | None = None, error: str | None = None,
     ) -> dict:
         result = await set_run_status(run_id, status, outputs, error)
-        if status in SUMMARY_STATUSES:
-            future = asyncio.get_running_loop().run_in_executor(
-                None, _finalize_run_summary, run_id)
+        hooks = ([_finalize_run_summary] if status in SUMMARY_STATUSES else []) + (
+            [kb_run_message.run_end_hook] if status in kb_run_message.RESULT_STATUSES else [])
+        for hook in hooks:  # + the run's result back into the chat it came from (R-12)
+            future = asyncio.get_running_loop().run_in_executor(None, hook, run_id)
             _SUMMARY_FUTURES.add(future)
             future.add_done_callback(_SUMMARY_FUTURES.discard)
         return result
@@ -292,6 +294,7 @@ async def main() -> None:
     # Digital-worker factory T-5/T-6: ticket-trigger poll workflow + the activities that
     # mint spawned runs (ticket, handoff) exactly once and mark them dispatched.
     from .activities.handoff import start_handoff_run
+    from .activities.step_row import record_step_row_activity  # for_each parent row (P1-1)
     from .triggers.spawn import mark_spawns_dispatched
     from .triggers.ticket_poll import poll_ticket_trigger
     from .triggers.workflows import TRIGGER_WORKFLOWS
@@ -343,12 +346,9 @@ async def main() -> None:
     max_acts = get_worker_max_concurrent_activities()
     max_wf_tasks = get_worker_max_concurrent_workflow_tasks()
 
-    # TD-0278: the SDK default is `timedelta()` — on shutdown, outstanding
-    # activities are cancelled IMMEDIATELY, which is what made an HPA scale-down
-    # kill a running KB ingest (parse + chunk + embed) and force a full retry.
-    # With a graceful window the worker first NOTIFIES activities, waits, and only
-    # then cancels. Config-driven so an operator can tune it per environment
-    # alongside the pod's terminationGracePeriodSeconds (chart default 330s).
+    # TD-0278: the SDK default `timedelta()` cancels outstanding activities IMMEDIATELY on
+    # shutdown (an HPA scale-down killed a running KB ingest). A graceful window NOTIFIES, waits,
+    # then cancels; config-driven, tuned with terminationGracePeriodSeconds (chart default 330s).
     grace = timedelta(seconds=get_worker_graceful_shutdown_timeout_s())
 
     # Task-queue split (Hazard-4): when enabled, a SECOND worker also serves the
@@ -388,7 +388,7 @@ async def main() -> None:
             emit_pre_action_audit,
             poll_ticket_trigger,
             mark_spawns_dispatched,
-            start_handoff_run,
+            start_handoff_run, record_step_row_activity,
             *DAILY_JOB_ACTIVITIES,
             *COVERAGE_ACTIVITIES,
             *REEVAL_ACTIVITIES,

@@ -148,7 +148,25 @@ class _Host:
         return "continue"
 
 
-def test_temporal_adapter_dispatches_each_child_and_binds_the_collected_result():
+@pytest.fixture()
+def parent_rows(monkeypatch):
+    """The workflow seams ``run_on_temporal`` uses for the parent row (P1-1): a NEW run
+    (``patched`` → True unless the test flips ``rows["patched"]``) whose activities are
+    recorded instead of scheduled."""
+    from temporalio import workflow
+
+    rows: dict = {"patched": True, "calls": []}
+
+    async def execute_activity(name, *, args, **kw):
+        rows["calls"].append((name, args))
+
+    monkeypatch.setattr(workflow, "patched", lambda pid: pid == fe.PARENT_ROW_PATCH
+                        and rows["patched"])
+    monkeypatch.setattr(workflow, "execute_activity", execute_activity)
+    return rows
+
+
+def test_temporal_adapter_dispatches_each_child_and_binds_the_collected_result(parent_rows):
     host, vars_, outputs = _Host(), {"s01": {"issues": ISSUES[:2]}}, {}
     ctl = asyncio.run(fe.run_on_temporal(host, STEP, vars_, outputs, resolve=_resolve,
                                          run_id="r1", inputs={}, guard=None,
@@ -162,13 +180,40 @@ def test_temporal_adapter_dispatches_each_child_and_binds_the_collected_result()
     assert "s02_comment[0]" not in vars_  # children live on the item copy only
 
 
-def test_temporal_adapter_maps_a_for_each_error_to_a_terminal_application_error():
+def test_temporal_adapter_maps_a_for_each_error_to_a_terminal_application_error(parent_rows):
     from temporalio.exceptions import ApplicationError
 
     with pytest.raises(ApplicationError) as exc:
         asyncio.run(fe.run_on_temporal(_Host(), STEP, {"s01": {"issues": "x"}}, {},
-                                       resolve=_resolve))
+                                       resolve=_resolve, run_id="r1"))
     assert exc.value.non_retryable and exc.value.type == "FOR_EACH"
+    # the parent row records the failure, as the dev executor's _run_step does
+    [(name, args)] = parent_rows["calls"]
+    assert name == fe.PARENT_ROW_ACTIVITY
+    assert args[:4] == ["r1", "s02_comment", "activity", "failed"] and args[4] is None
+    assert "not a list" in args[5]
+
+
+def test_temporal_adapter_records_the_parent_row_with_the_gathered_result(parent_rows):
+    """Review P1-1: the parent's run_steps row carries the collected result incl.
+    ``gather`` (dev-executor shape). RED when ``_record_parent_row`` is removed."""
+    step = {**STEP, "for_each": {**STEP["for_each"], "gather": {"ids": "comment_id"}}}
+    outputs: dict = {}
+    asyncio.run(fe.run_on_temporal(_Host(), step, {"s01": {"issues": ISSUES[:2]}}, outputs,
+                                   resolve=_resolve, run_id="r1"))
+    [(name, args)] = parent_rows["calls"]
+    assert name == "record_step_row" and args[:4] == ["r1", "s02_comment", "activity",
+                                                      "succeeded"]
+    assert args[4] == outputs["s02_comment"] and args[5] is None
+    assert args[4]["ids"] == ["s02_comment[0]", "s02_comment[1]"]
+
+
+def test_a_run_recorded_before_the_parent_row_patch_schedules_no_activity(parent_rows):
+    parent_rows["patched"] = False  # replaying an older history: same commands as then
+    outputs: dict = {}
+    asyncio.run(fe.run_on_temporal(_Host(), STEP, {"s01": {"issues": ISSUES[:1]}}, outputs,
+                                   resolve=_resolve, run_id="r1"))
+    assert parent_rows["calls"] == [] and outputs["s02_comment"]["count"] == 1
 
 
 def test_the_temporal_dispatcher_routes_a_for_each_step(monkeypatch):

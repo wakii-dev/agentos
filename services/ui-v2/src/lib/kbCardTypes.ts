@@ -77,26 +77,109 @@ export interface KbHeldCard {
   text: string;
 }
 
-export type KbChatCard =
-  | KbConfirmCard | KbRunStatusCard | KbNextStepsCard | KbIntentClarifyCard | KbHeldCard;
+/** Kiểu ô của thẻ form (`chat_card_schema.FIELD_TYPES`). */
+export type KbFormFieldType =
+  | "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
 
-/** Body `POST /kb/chat/confirm` (routes_kb_chat_intent.KbConfirmBody). */
+/**
+ * Một ô của thẻ form — khớp `chat_cards._build_field` (spec access-request-chat-self-service
+ * R-1, bảng biên "Thẻ form server ↔ Portal FE"). `name/type/label/required/value/source`
+ * luôn có; phần còn lại tuỳ ô. `note` = câu của server (vd lý do giá trị lần trước bị bác).
+ */
+export interface KbFormField {
+  name: string;
+  type: KbFormFieldType;
+  label: string;
+  required: boolean;
+  value: string | number | boolean | null;
+  /** `derived` = server suy ra (vd từ link đã dán), `user` = người dùng đã gõ, `default` = khai báo. */
+  source: "derived" | "user" | "default";
+  note?: string | null;
+  min?: number | null;
+  max?: number | null;
+  max_length?: number | null;
+  /** Lựa chọn của ô `enum`. */
+  values?: string[];
+}
+
+/**
+ * Thẻ form trong chat (R-1/R-2): chỉ các ô còn thiếu. `form_id` = nhãn ý định
+ * (`workflow:<id>`); gửi lại qua `KbChatRequest.form`. Trên Portal `advanced` luôn rỗng
+ * (server gọi với `only=`), nhưng vẫn khai để khớp hợp đồng chung với Cowork.
+ */
+export interface KbFormCard {
+  card: "form";
+  form_id: string;
+  turn_id: string;
+  plan_hash: string;
+  title: string;
+  submit_label: string;
+  fields: KbFormField[];
+  advanced: KbFormField[];
+}
+
+/**
+ * Phiếu duyệt của lượt chạy đang chờ (`chat_card_schema` CARD_APPROVAL) — chỉ có trong
+ * thẻ của tin về lượt chạy khi lượt chạy dừng chờ người duyệt (R-8/R-12).
+ */
+export interface KbApprovalCard {
+  card: "approval";
+  approval_id: string;
+  run_id: string;
+  state: "pending" | "approved" | "rejected";
+  approver_role: string;
+  approver_display: string;
+  manager_source: "keycloak" | "hrm" | "user_override";
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  comment: string | null;
+}
+
+export type KbChatCard =
+  | KbConfirmCard | KbRunStatusCard | KbNextStepsCard | KbIntentClarifyCard | KbHeldCard
+  | KbFormCard | KbApprovalCard;
+
+/** `KbChatRequest.form` — giá trị của một thẻ form (routes_kb_chat.KbFormBody, ≤ 32 ô). */
+export interface KbChatForm {
+  /** `turn_id` của thẻ đang trả lời. */
+  of_turn: string;
+  form_id: string;
+  values: Record<string, unknown>;
+}
+
+/**
+ * Body `POST /kb/chat/confirm` (routes_kb_chat_intent.KbConfirmBody). Portal luôn gửi
+ * `follow: true` (access-request-chat-self-service R-8/R-12): câu trả lời là stream SSE
+ * cùng từ vựng `/kb/chat` — `card` (thẻ `run_status` mỗi lần lượt chạy đổi), `done`
+ * (tin về lượt chạy đã ghi vào hội thoại), `error`.
+ */
 export interface KbConfirmRequest {
   turn_id: string;
   plan_hash: string;
   decision: "approve" | "cancel";
+  follow: boolean;
+  /** Hội thoại đang mở (phải của chính người gọi, nếu không ⇒ 404); `null` ⇒ server mở mới. */
+  conversation_id: string | null;
 }
 
-/** `POST /kb/chat/confirm` → `data`. */
-export interface KbConfirmResult {
-  cancelled: boolean;
-  run_id: string | null;
-  workflow_id: string | null;
-  run_path: string | null;
-  card: KbRunStatusCard | null;
-  /**
-   * Câu trả lời trích kết quả hệ thống khi việc là MỘT công cụ MCP và chạy xong kịp
-   * (mcp-enablement R-7) — đã qua guard đầu ra ở server. Vắng/`null` ⇒ chỉ có thẻ lượt chạy.
-   */
-  reply?: string | null;
+/**
+ * Body `POST /kb/chat/recheck` (KbRecheckBody) — nút `recheck:<run_id>` "Em đăng nhập
+ * rồi, kiểm lại" (R-8): chạy lại đúng yêu cầu của lượt chạy cũ, trả cùng stream như confirm.
+ */
+export interface KbRecheckRequest {
+  chip_id: string;
+  conversation_id?: string | null;
+}
+
+/**
+ * `kb_message.next_step` của tin về lượt chạy (`kb_run_message.envelope`, R-12): thẻ mà
+ * lượt đang chạy đã hiện (thẻ `run_status` cuối, phiếu duyệt, chip kiểm lại). `null` với
+ * mọi câu trả lời KB.
+ */
+export interface KbRunNextStep {
+  run_id: string;
+  kind: "run_follow" | "run_result";
+  phase: KbRunPhase;
+  cards: KbChatCard[];
 }

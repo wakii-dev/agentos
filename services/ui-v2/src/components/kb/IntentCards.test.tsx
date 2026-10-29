@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { IntentCards, confirmIdempotencyKey } from "@/components/kb/IntentCards";
-import { kbApi } from "@/lib/kbApi";
-import type { KbChatCard, KbConfirmCard } from "@/lib/kbTypes";
-
-vi.mock("@/lib/kbApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/kbApi")>();
-  return { ...actual, kbApi: { ...actual.kbApi, confirmPlan: vi.fn() } };
-});
+import type {
+  KbApprovalCard, KbChatCard, KbConfirmCard, KbFormCard, KbRunStatusCard,
+} from "@/lib/kbTypes";
+import formFixture from "@/lib/__fixtures__/kb-form-card.json";
+import { CONNECTION_GUIDE } from "@/components/kb/IntentConnectionGuide";
+import { recheckIdempotencyKey } from "@/components/kb/IntentRunCards";
 
 const CONFIRM: KbConfirmCard = {
   card: "confirm", turn_id: "turn_a1", plan_hash: "sha256:" + "ab".repeat(32),
@@ -17,12 +16,16 @@ const CONFIRM: KbConfirmCard = {
   rows: [{ label: "Kỳ", value: "10/2026" }], confirm_label: "Đồng ý", cancel_label: "Thôi",
 };
 
-function renderCards(cards: KbChatCard[], onPickIntent = vi.fn()) {
+function renderCards(
+  cards: KbChatCard[], onPickIntent = vi.fn(), onSubmitForm = vi.fn(),
+  more: { onConfirm?: ReturnType<typeof vi.fn>; onRecheck?: ReturnType<typeof vi.fn> } = {},
+) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <IntentCards cards={cards} onPickIntent={onPickIntent} />
+        <IntentCards cards={cards} onPickIntent={onPickIntent} onSubmitForm={onSubmitForm}
+          onConfirm={more.onConfirm} onRecheck={more.onRecheck} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -32,41 +35,18 @@ function renderCards(cards: KbChatCard[], onPickIntent = vi.fn()) {
 describe("Thẻ Cổng ý định trên Tím Portal (R-1)", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("Đồng ý gửi đúng turn + plan_hash + khoá chống trùng của thẻ, rồi hiện lượt chạy", async () => {
-    vi.mocked(kbApi.confirmPlan).mockResolvedValue({
-      cancelled: false, run_id: "run_1", workflow_id: "wf_1", run_path: "/runs/run_1",
-      card: {
-        card: "run_status", run_id: "run_1", workflow_id: "wf_1", phase: "pending",
-        step_index: 0, steps_total: 4, step_id: null,
-        status_text: "Đã nhận việc, đang xếp lịch chạy…", degraded_reason: null, artifacts: [],
-      },
-    });
-    renderCards([CONFIRM]);
+  it("Đồng ý / Thôi ⇒ `onConfirm` nhận đúng thẻ + quyết định (hook theo dõi lượt chạy)", () => {
+    const onConfirm = vi.fn();
+    renderCards([CONFIRM], vi.fn(), vi.fn(), { onConfirm });
     expect(screen.getByText("Kỳ")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Đồng ý/ }));
-    await waitFor(() => expect(screen.getByText("Đã nhận việc, đang xếp lịch chạy…")).toBeTruthy());
-    expect(kbApi.confirmPlan).toHaveBeenCalledWith(
-      { turn_id: "turn_a1", plan_hash: CONFIRM.plan_hash, decision: "approve" },
-      confirmIdempotencyKey(CONFIRM),
-    );
-    const link = screen.getByRole("link", { name: /Xem lượt chạy/ });
-    expect(link.getAttribute("href")).toBe("/runs/run_1");
+    fireEvent.click(screen.getByRole("button", { name: "Thôi" }));
+    expect(onConfirm.mock.calls).toEqual([[CONFIRM, "approve"], [CONFIRM, "cancel"]]);
   });
 
-  it("việc là công cụ hệ thống: hiện câu trả lời trích kết quả thay câu 'đã gửi việc' (R-7)", async () => {
-    vi.mocked(kbApi.confirmPlan).mockResolvedValue({
-      cancelled: false, run_id: "run_2", workflow_id: "wf_eph_1", run_path: "/runs/run_2",
-      reply: "Dạ, kết quả từ hệ thống (inside.leave_balance):\n• balance_days: 7",
-      card: {
-        card: "run_status", run_id: "run_2", workflow_id: "wf_eph_1", phase: "succeeded",
-        step_index: 1, steps_total: 1, step_id: "tool_read",
-        status_text: "Đã xong", degraded_reason: null, artifacts: [],
-      },
-    });
+  it("không có `onConfirm` (bề mặt không chạy được) ⇒ nút bị khoá", () => {
     renderCards([CONFIRM]);
-    fireEvent.click(screen.getByRole("button", { name: /Đồng ý/ }));
-    await waitFor(() => expect(screen.getByText(/balance_days: 7/)).toBeTruthy());
-    expect(screen.queryByText(/Đã gửi việc/)).toBeNull();
+    expect((screen.getByRole("button", { name: /Đồng ý/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("khoá chống trùng cố định theo thẻ — bấm lại cùng thẻ không chạy hai lần", () => {
@@ -121,5 +101,97 @@ describe("Thẻ Cổng ý định trên Tím Portal (R-1)", () => {
       </MemoryRouter>,
     );
     expect(container.querySelector("[data-card]")).toBeNull();
+  });
+});
+
+describe("Thẻ form + giữ lại + kết nối (access-request-chat-self-service R-1/R-15/R-17)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const AWAITING_LOGIN: KbRunStatusCard = {
+    card: "run_status", run_id: "run_9", workflow_id: "wf_ams_sr_10_1", phase: "awaiting_login",
+    step_index: 1, steps_total: 9, step_id: "s02a", status_text: "Chờ đăng nhập",
+    degraded_reason: null, artifacts: [],
+  };
+
+  it("`done.cards` = [form, link 'Mở biểu mẫu đầy đủ'] ⇒ vẽ cả thẻ form lẫn link phụ", () => {
+    const onSubmitForm = vi.fn();
+    renderCards([
+      formFixture as KbFormCard,
+      { card: "next_steps", turn_id: null,
+        options: [{ id: "/workflows/wf_ams_sr_10_1", label: "Mở biểu mẫu đầy đủ", kind: "link" }] },
+    ], vi.fn(), onSubmitForm);
+    fireEvent.change(screen.getByLabelText(/^Tên đăng nhập/), { target: { value: "31184" } });
+    fireEvent.click(screen.getByRole("button", { name: /Tiếp tục/ }));
+    expect(onSubmitForm).toHaveBeenCalledWith("Phân quyền Jira/Confluence", {
+      of_turn: "kbt_0123456789ab", form_id: "workflow:wf_ams_sr_10_1", values: { username: "31184" },
+    });
+    expect(screen.getByRole("link", { name: /Mở biểu mẫu đầy đủ/ }).getAttribute("href"))
+      .toBe("/workflows/wf_ams_sr_10_1");
+  });
+
+  it("lượt chạy chờ đăng ký kết nối (awaiting_login) ⇒ thẻ hướng dẫn 3 bước + link Kết nối của tôi", () => {
+    renderCards([AWAITING_LOGIN]);
+    expect(screen.getByText(CONNECTION_GUIDE.title)).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("link", { name: /Mở Kết nối của tôi/ }).getAttribute("href"))
+      .toBe("/my-connections");
+    expect(screen.getByRole("link", { name: /Xem lượt chạy/ })).toBeTruthy();
+  });
+
+  it("link next_steps tới /my-connections ⇒ thẻ hướng dẫn thay vì chip trơn", () => {
+    renderCards([{ card: "next_steps", turn_id: null, options: [
+      { id: "/my-connections", label: "Kết nối của tôi", kind: "link" },
+      { id: "/runs", label: "Danh sách lượt chạy", kind: "link" },
+    ] }]);
+    expect(screen.getByText(CONNECTION_GUIDE.title)).toBeTruthy();
+    expect(screen.getByText("Danh sách lượt chạy")).toBeTruthy();
+  });
+
+  it("lượt chạy bình thường không hiện hướng dẫn kết nối", () => {
+    renderCards([{ ...AWAITING_LOGIN, phase: "running", status_text: "Đang chạy" }]);
+    expect(screen.queryByText(CONNECTION_GUIDE.title)).toBeNull();
+  });
+});
+
+describe("Tin về lượt chạy (access-request-chat-self-service R-8/R-12)", () => {
+  const APPROVAL: KbApprovalCard = {
+    card: "approval", approval_id: "apr_1", run_id: "run_1", state: "pending",
+    approver_role: "line_manager", approver_display: "Nguyễn Văn Duyệt", manager_source: "hrm",
+    requested_at: "2026-10-28T09:00:00+07:00", decided_by: null, decided_at: null, comment: null,
+  };
+  const RECHECK = { card: "next_steps" as const, turn_id: null, options: [
+    { id: "recheck:run_1", label: "Em đăng nhập rồi, kiểm lại", kind: "chip" as const },
+  ] };
+
+  it("phiếu duyệt đang chờ: trạng thái + người duyệt", () => {
+    renderCards([APPROVAL]);
+    expect(screen.getByText("Chờ duyệt")).toBeTruthy();
+    expect(screen.getByText("Nguyễn Văn Duyệt")).toBeTruthy();
+  });
+
+  it("chip `recheck:<run_id>` ⇒ nút bấm gọi `onRecheck` với đúng lựa chọn", () => {
+    const onRecheck = vi.fn();
+    renderCards([RECHECK], vi.fn(), vi.fn(), { onRecheck });
+    fireEvent.click(screen.getByRole("button", { name: /Em đăng nhập rồi, kiểm lại/ }));
+    expect(onRecheck).toHaveBeenCalledWith(RECHECK.options[0]);
+  });
+
+  it("không có `onRecheck`, hoặc chip không đúng dạng `recheck:<run_id>` ⇒ không vẽ", () => {
+    renderCards([RECHECK]);
+    expect(screen.queryByRole("button", { name: /kiểm lại/ })).toBeNull();
+  });
+
+  it("chip lạ (id sai dạng) bị bỏ qua dù có `onRecheck`", () => {
+    renderCards([{ card: "next_steps", turn_id: null, options: [
+      { id: "recheck:../x", label: "Sai dạng", kind: "chip" },
+      { id: "workflow:wf_1", label: "Chip khác", kind: "chip" },
+    ] }], vi.fn(), vi.fn(), { onRecheck: vi.fn() });
+    expect(screen.queryByText("Sai dạng")).toBeNull();
+    expect(screen.queryByText("Chip khác")).toBeNull();
+  });
+
+  it("khoá chống trùng theo chip, ≤ 128 ký tự", () => {
+    expect(recheckIdempotencyKey("recheck:run_1")).toBe("kb-recheck:run_1");
+    expect(recheckIdempotencyKey(`recheck:${"a".repeat(119)}`).length).toBe(128);
   });
 });

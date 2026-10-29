@@ -57,14 +57,14 @@ const FORM: Record<string, string> = {
   [TICKET]: "TADS-9001",
   "Project Jira": "TADS",
   "Loại ticket": "Support Request",
-  "Mã nhân viên (tên đăng nhập Jira/Confluence)": "90001",
+  "Tài khoản Jira/Confluence (FRT: mã số, vd 31184 · FSO: username, vd DatNM11)": "90001",
   "Link/space/project cần phân quyền": "Jira project TADS (Developers) + Confluence space MAUSPACE",
   "Group cần add (Confluence)": "tads-space-readers",
   "Space Confluence cần phân quyền": "MAUSPACE",
   "Project Jira cần cấp quyền": "TADS",
   "Vai trò trong project Jira (vd: Users, Developers)": "Developers",
 };
-const USER = "Mã nhân viên (tên đăng nhập Jira/Confluence)";
+const USER = "Tài khoản Jira/Confluence (FRT: mã số, vd 31184 · FSO: username, vd DatNM11)";
 const ROLE = "Vai trò trong project Jira (vd: Users, Developers)";
 const JIRA_PROJECT = "Project Jira cần cấp quyền";
 const JIRA_GROUP = "Group Jira cần add";
@@ -82,8 +82,7 @@ const GROUP_ONLY: Record<string, string> = { ...NOTHING_ASKED, [JIRA_GROUP]: "dx
 const CHAT = "phân quyền Confluence space cho user mới";
 const PAT_MISSING = "chưa đăng ký PAT Jira";
 const NOT_FOUND = "Không tìm thấy tài khoản 90099 trên Jira. Người này cần đăng nhập Jira một lần rồi gửi lại yêu cầu.";
-const NO_ROLE = "Project TADS không có vai trò 'Testers'. Các vai trò có sẵn: Administrators, Developers, Users.";
-const ALREADY_IN = "Tài khoản 90001 đã thuộc group Jira 'tads-members'.";
+const NO_ROLE = "Project TADS không có vai trò 'Testers'. Các vai trò có sẵn: Administrators, Developers, Project Developers, Users.";
 const NOTHING = "Chưa cấp quyền nào: yêu cầu chưa nêu group Jira, project Jira, space Confluence hay group Tailieu.";
 /** R-21: the grant was sent but the read-back did not see it (pack `cases[].reason`, group path). */
 const NOT_SEEN = "Đã gửi lệnh cấp quyền nhưng chưa thấy group 'dx-members' trên Jira; nhờ AMS kiểm trực tiếp.";
@@ -363,15 +362,15 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     }
   });
 
-  test("vế âm: đã thuộc group Jira được xin ⇒ không phiếu duyệt, câu báo nêu group", async () => {
+  // SR-10.1 1.9.0 (spec access-request-chat-self-service R-9): đã có quyền ⇒ Hoàn thành, không phiếu.
+  test("đã thuộc group Jira được xin ⇒ không phiếu duyệt, Hoàn thành (đã có quyền)", async () => {
     const runId = await runFromMenu(runner, { ...GROUP_ONLY, [JIRA_GROUP]: "tads-members" });
     expect(await waitStatus(runner, runId, (s) => !["running", "queued", "pending"].includes(s)))
-      .toBe("degraded");
+      .toBe("succeeded");
     expect(await pendingApprovals(approver, runId)).toBe(0);
     await runner.goto(`/runs/${runId}`);
-    await expect(runner.getByText("Dừng có lý do").first()).toBeVisible();
-    await expect(runner.getByRole("status").filter({ hasText: ALREADY_IN })).toBeVisible();
-    await shot(runner, "10b-run-stopped-already-in-group");
+    await expect(runner.getByText("Hoàn thành").first()).toBeVisible();
+    await shot(runner, "10b-run-already-in-group");
     expect(writes(runId)).toEqual({ role: 0, jiraGroup: 0, group: 0, comment: 0 });
   });
 

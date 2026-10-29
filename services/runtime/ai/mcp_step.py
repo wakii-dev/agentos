@@ -8,7 +8,8 @@ policy intersection, idempotency ledger, redaction and audit stay exactly as the
 The two sides (ADR-0073, op-family stays 1:1)
 ---------------------------------------------
 * read  — a ``fetch`` skill whose op is ``{"kind": "fetch", "params": {"source": "mcp",
-  "server", "tool", "arguments"?, "idempotency"?}}`` (OQ-6: L0);
+  "server", "tool", "arguments"?, "idempotency"?, "keep_items"?}}`` (OQ-6: L0;
+  ``keep_items`` = the answer items the read may keep, ``tools/mcp_keep_items``);
 * write — an ``action`` skill whose op is ``{"kind": "tool_call", "params": {"server",
   "tool", "arguments"?}}`` (effective level ``max(tool, L3)``, approval required —
   ``tools/mcp_gate`` proves it on every activate path).
@@ -45,6 +46,8 @@ from typing import Any
 
 from ..skill_types import skill_type_for_op
 from ..tools.mcp_gate import MCP_ACTIVITY, MCP_OP_EFFECTS, MCP_ORIGIN_KEY
+from ..tools.mcp_keep_items import KEEP_ITEMS_KEY
+from ..tools.mcp_keep_items import problems as keep_items_problems
 
 #: Default ledger class per side: a read is ledgered per call, a write de-duplicated
 #: per (run, step) — the ``mcp_server_tools`` CHECK forbids a write without it.
@@ -58,7 +61,7 @@ _RUNTIME_REF = re.compile(r"\{\{\s*runtime\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 #: must never become values a run form — i.e. a user — can supply.
 _MCP_INPUT_KEYS = ("step_id", "server", "tool", "idempotency", "arguments", "run_id",
                    "tenant_id", "_tenant_id", "worker_id", "principal_token",
-                   "delegation_level", "usage_id")
+                   "delegation_level", "usage_id", "keep_items")
 
 
 class McpStepError(ValueError):
@@ -123,6 +126,20 @@ def _required_name(params: dict, key: str, where: str) -> str:
     return value.strip()
 
 
+def _keep_items(params: dict, effects: str, where: str) -> dict | None:
+    """The read op's declared ``keep_items`` (``tools/mcp_keep_items``), checked here so a
+    bad one fails the build, never the call. A write keeps what the system answered."""
+    keep = params.get(KEEP_ITEMS_KEY)
+    if keep is None:
+        return None
+    if effects != "read":
+        raise McpStepError(f"{where}: keep_items applies to a READ tool op only")
+    issues = keep_items_problems(keep)
+    if issues:
+        raise McpStepError(f"{where}: " + "; ".join(issues))
+    return keep
+
+
 def compile_mcp_step(step: dict) -> dict:
     """The ``mcp_call`` step for an ``ai_generated`` step whose skill runs an MCP op;
     any other step is returned unchanged (same object)."""
@@ -154,6 +171,7 @@ def compile_mcp_step(step: dict) -> dict:
     idempotency = params.get("idempotency") or _DEFAULT_IDEMPOTENCY[effects]
     if effects == "write" and idempotency != "run_step":
         raise McpStepError(f"{where}: a write tool call must use idempotency 'run_step'")
+    keep = _keep_items(params, effects, where)
     compiled = {k: v for k, v in step.items() if k not in ("type", "config", "inputs")}
     compiled.update({
         "type": "activity",
@@ -168,6 +186,9 @@ def compile_mcp_step(step: dict) -> dict:
             # tool has since become a write (review Pass 2).
             "compiled_effects": effects,
             "arguments": bind_runtime_refs(arguments),
+            # Items of the answer the read keeps (data minimisation, applied AT THE HUB
+            # before the ledger/audit/step output — tools/mcp_keep_items).
+            **({KEEP_ITEMS_KEY: keep} if keep is not None else {}),
         },
         "outputs": [str(o["name"]) for o in (spec.get("outputs") or [])
                     if isinstance(o, dict) and o.get("name")],

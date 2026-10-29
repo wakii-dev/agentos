@@ -11,6 +11,10 @@ The contract is DATA on a tool ``input_schema`` property or a workflow input ite
                                "items": "/<json pointer to the array>",
                                "value": "<field sent>", "label": "<field shown>"}
 
+``value`` and ``label`` both :data:`ITSELF` (``"."``) read a list of TEXTS (e.g. aegis
+``jira_list_groups`` → ``{"groups": ["bo-fptshop", …]}``): each text is its own value and
+label (access-request-chat-self-service T-8 — group lists are plain names on the wire).
+
 ``server`` may be omitted on a tool property (= the tool's own server). Knows no use
 case (rules §3.2). The one call door is :func:`.mcp_client_hub.call_tool`.
 """
@@ -28,6 +32,8 @@ OPTIONS_FROM_KEY = "x-agentos-options-from"
 MAX_OPTIONS = 100
 
 _FIELDS = ("tool", "items", "value", "label")
+#: ``value`` / ``label`` of a list whose items are the texts themselves.
+ITSELF = "."
 
 
 class OptionsSourceError(ValueError):
@@ -108,10 +114,14 @@ def pick(output: Any, source: OptionsSource) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
     values: set[str] = set()
     labels: set[str] = set()
+    texts = source.value == ITSELF and source.label == ITSELF
     for row in rows:
-        if not isinstance(row, Mapping):
+        if texts:  # a list of texts: the text is the value and the label
+            value = label = _scalar({ITSELF: row}, ITSELF)
+        elif not isinstance(row, Mapping):
             raise OptionsSourceError("một mục của kết quả không phải đối tượng.")
-        value, label = _scalar(row, source.value), _scalar(row, source.label)
+        else:
+            value, label = _scalar(row, source.value), _scalar(row, source.label)
         if value in values or fold(label) in labels:  # a label must name ONE code
             raise OptionsSourceError(f"lựa chọn «{label}» bị trùng.")
         values.add(value)
@@ -122,35 +132,58 @@ def pick(output: Any, source: OptionsSource) -> list[tuple[str, str]]:
     return pairs
 
 
-async def load_options(
-    conn: Any, *, tenant_id: str, source: OptionsSource, principal_token: str | None,
-    principal_sub: str | None = None, resolve: Callable[..., Any] | None = None,
+async def call_read(
+    conn: Any, *, tenant_id: str, server: str, tool: str, arguments: dict[str, Any],
+    principal_token: str | None, principal_sub: str | None = None,
+    worker_id: str | None = None, vault: Any = None, resolve: Callable[..., Any] | None = None,
     call: Callable[..., Awaitable[Any]] | None = None,
-) -> list[tuple[str, str]]:
-    """Call the source tool as the requesting person and return its choices.
+) -> Any:
+    """ONE no-approval READ made before or beside a run (a choices source, a link read):
+    refused BEFORE any call when the tenant's policy says the tool is not a no-approval
+    read (:func:`source_tool_problem`), else one hub call as the person.
 
-    Refused BEFORE any call when the tenant's policy says the tool is not a
-    no-approval read (:func:`source_tool_problem`). Raises :class:`OptionsSourceError`
-    (policy / output) or ``McpCallError`` (the hub's own call failure)."""
+    The hub's identity doors need what the tool activity gives them: the runtime vault
+    (a person PAT / owner secret is read through it — ``None`` made every ``runner_pat``
+    source fail "không có vault", T-20) and the digital worker the read is made for (the
+    vault's service read is bound to a worker). Returns the hub outcome; raises
+    :class:`OptionsSourceError` (policy) or ``McpCallError`` (the hub's own refusal)."""
     from .mcp_client_hub import call_tool
     from .mcp_policy import McpPolicyDenied, resolve_tool_policy
 
     try:
         policy = (resolve or resolve_tool_policy)(
-            conn, tenant_id=tenant_id, server_key=source.server, tool_name=source.tool)
+            conn, tenant_id=tenant_id, server_key=server, tool_name=tool)
     except McpPolicyDenied as exc:
         raise OptionsSourceError(str(exc)) from exc
     problem = source_tool_problem(policy.effects, policy.delegation_level)
     if problem:
-        raise OptionsSourceError(f"{source.server}.{source.tool} {problem}.")
+        raise OptionsSourceError(f"{server}.{tool} {problem}.")
+    if vault is None:
+        from ..session_vault import runtime_vault
+
+        vault = runtime_vault()
+    return await (call or call_tool)(
+        conn, tenant_id=tenant_id, server_key=server, tool_name=tool,
+        arguments=arguments, principal_token=principal_token, principal_sub=principal_sub,
+        worker_id=worker_id, vault=vault, compiled_effects="read")
+
+
+async def load_options(
+    conn: Any, *, tenant_id: str, source: OptionsSource, principal_token: str | None,
+    principal_sub: str | None = None, worker_id: str | None = None, vault: Any = None,
+    resolve: Callable[..., Any] | None = None,
+    call: Callable[..., Awaitable[Any]] | None = None,
+) -> list[tuple[str, str]]:
+    """Call the source tool as the requesting person (:func:`call_read`) and return its
+    choices. Raises :class:`OptionsSourceError` (policy / output) or ``McpCallError``."""
     # No arguments: a source is a plain list. A tool that needs one fails the hub's own
     # input-schema check (fail-loud), never a call with an invented value.
-    outcome = await (call or call_tool)(
-        conn, tenant_id=tenant_id, server_key=source.server, tool_name=source.tool,
-        arguments={}, principal_token=principal_token, principal_sub=principal_sub,
-        compiled_effects="read")
+    outcome = await call_read(
+        conn, tenant_id=tenant_id, server=source.server, tool=source.tool, arguments={},
+        principal_token=principal_token, principal_sub=principal_sub, worker_id=worker_id,
+        vault=vault, resolve=resolve, call=call)
     return pick(outcome.output, source)
 
 
-__all__ = ["MAX_OPTIONS", "OPTIONS_FROM_KEY", "OptionsSource", "OptionsSourceError",
-           "load_options", "parse_source", "pick", "source_tool_problem"]
+__all__ = ["ITSELF", "MAX_OPTIONS", "OPTIONS_FROM_KEY", "OptionsSource", "OptionsSourceError",
+           "call_read", "load_options", "parse_source", "pick", "source_tool_problem"]

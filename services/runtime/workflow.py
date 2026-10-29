@@ -51,6 +51,10 @@ with workflow.unsafe.imports_passed_through():
     from .specs.run_terminal import DEGRADE_PATCH, terminal_run_status  # F-2 writer
     from .specs.text_render import resolve_display  # an approval card's text
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
+    from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
+    from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
+        AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, dependent_steps,
+        recheck_problem)
 
 logger = logging.getLogger("agentos.workflow")
 
@@ -506,10 +510,17 @@ async def approval_is_terminal(approval_id: str) -> dict:
     partial approve. Returns ``{terminal, status}``."""
     from .store import Store
 
-    appr = Store().get_approval(approval_id)
+    store = Store()
+    appr = store.get_approval(approval_id)
     if not appr:
         return {"terminal": False, "status": "unknown"}
-    return {"terminal": bool(appr.get("terminal")), "status": appr.get("status")}
+    out = {"terminal": bool(appr.get("terminal")), "status": appr.get("status")}
+    if out["terminal"] and out["status"] == "approved":  # R-10: what the approver changed
+        from .approval_amendments import amended_values, rows_for
+        amended = amended_values(rows_for(store, approval_id=approval_id))
+        if amended:
+            out[AMENDMENTS_KEY] = amended
+    return out
 
 
 @activity.defn(name="set_run_status")
@@ -1121,6 +1132,7 @@ class RunWorkflow(FrontierSchedulerMixin):
         self._approved: dict[str, bool] = {}
         self._approval_payload: dict[str, dict] = {}
         self._signal_seq: dict[str, int] = {}
+        self._amendments: dict[str, dict] = {}  # R-10: approval_id → {input: new value}
 
     @workflow.signal
     def approve(self, payload: dict) -> None:
@@ -1154,8 +1166,58 @@ class RunWorkflow(FrontierSchedulerMixin):
                 start_to_close_timeout=timedelta(seconds=30),
             )
             if res.get("terminal"):
+                self._amendments[appr_id] = dict(res.get(AMENDMENTS_KEY) or {})
                 return res.get("status") or "approved"
             # Partial approve (k<N): re-arm and keep awaiting the next signal.
+
+    async def _settle_amendments(self, step: dict, appr_id: str, decision: dict,
+                                 vars_: dict, outputs: dict, *, role: str, summary: str,
+                                 **kw: Any) -> tuple[str, dict, str | None]:
+        """Spec access-request-chat-self-service R-10: overlay what the approver changed
+        on the run's inputs, run again the pre-approval steps that read it
+        (``approval_amendments.dependent_steps``), re-check the approval guard; a guard
+        now cleanly false re-opens the card with the reason (no write runs) until it
+        passes or is rejected. Returns ``(approval_id, decision, control or None)``.
+        New commands only for an amended approval, under :data:`AMEND_PATCH`."""
+        if not workflow.patched(AMEND_PATCH):
+            return appr_id, decision, None
+        steps = getattr(self, "_def_steps", [])
+        changed: set[str] = set()
+        while decision.get("status") == "approved":
+            amended = self._amendments.get(appr_id) or {}
+            if not amended and not changed:
+                break
+            vars_.update(amended)
+            kw["inputs"].update(amended)
+            changed |= set(amended)
+            for dep in dependent_steps(steps, step["id"], amended):
+                vars_.pop(dep["id"], None)
+                outputs.pop(dep["id"], None)
+                ctl = await self._execute_step(dep, vars_, outputs, **kw)
+                if ctl not in (None, "continue"):
+                    return appr_id, decision, ctl
+            problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
+            if problem is None:
+                break
+            payload = strip_authored(resolve_display(step.get("payload", {}), vars_, _resolve))
+            payload[PROBLEM_KEY] = problem
+            if workflow.patched("external-egress-bindings-v1"):  # same as the first card
+                payload[CANDIDATES_KEY] = egress_candidates(steps, step["id"], vars_, _resolve)
+            # amount None: a re-opened card is never policy-auto-approved (quorum applies).
+            rec = await workflow.execute_activity(
+                "record_governed_approval_step",
+                args=[kw["run_id"], step["id"], role, summary, False, None, payload],
+                start_to_close_timeout=timedelta(seconds=30))
+            appr_id = rec["approval_id"]
+            await workflow.execute_activity(
+                "set_run_status", args=[kw["run_id"], "awaiting_approval"],
+                start_to_close_timeout=timedelta(seconds=30))
+            status = await self._await_terminal(appr_id)
+            await workflow.execute_activity(
+                "set_run_status", args=[kw["run_id"], "running"],
+                start_to_close_timeout=timedelta(seconds=30))
+            decision = {**self._approval_payload.get(appr_id, {}), "status": status}
+        return appr_id, decision, None
 
     async def _pre_action_gate(
         self,
@@ -1316,6 +1378,14 @@ class RunWorkflow(FrontierSchedulerMixin):
                         **self._approval_payload.get(appr_id, {}),
                     }
                     decision["status"] = terminal_status
+                    if step.get(EDITABLE_KEY):  # R-10: amended values are re-checked first
+                        appr_id, decision, ctl = await self._settle_amendments(
+                            step, appr_id, decision, vars_, outputs, role=role,
+                            summary=summary, run_id=run_id, inputs=inputs, guard=guard,
+                            fail_loud_refs=fail_loud_refs, route_fetch=route_fetch,
+                            fetch_task_queue=fetch_task_queue)
+                        if ctl is not None:
+                            return ctl
                 branch = approval_branch(decision, has_on_approve=bool(step.get("on_approve")))
                 if branch == APPROVAL_DISPATCH:
                     on = step["on_approve"]

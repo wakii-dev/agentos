@@ -1,0 +1,205 @@
+"""Approval card amendments, API side (spec access-request-chat-self-service R-10).
+
+Harness components: **Governance** (only the inputs the approval step declares in
+``editable_inputs``; the gates of ``routes_approvals`` run first) + **Validation** (a
+new value passes the workflow's own input contract — ``runtime/approval_amendments``,
+which calls the ONE value check ``chat_card_form.value_problems``; a fixed ``values``/``enum`` list still refuses
+anything outside it) + **Context**
+(the card's pickers list the system's own choices, fetched AS THE APPROVER: their
+bearer, read tools only — the rule ``tools/mcp_options.source_tool_problem`` applies
+inside ``load_options``).
+
+A choices source is ``x-agentos-options-from`` on the ``editable_inputs`` entry, else on
+the workflow input. It may add ``"search": "<tool argument>"``: the search text is sent
+to that argument (server-side search); without it the loaded list is filtered here.
+
+A choices list is a SUGGESTION (owner decision, spec R-11 / T-22): the approver may
+set a value the system did not list, or set one while the list cannot be loaded — the
+value is then accepted on its own contract and the trail flags it (``outside_choices``,
+``choices_unavailable``). The run's re-check and the write's own read-back stay the real
+validation (a value the system does not know fails there, loudly).
+
+Generic for every workflow; knows no use case (rules §3.2).
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any, Mapping
+
+from fastapi import HTTPException
+
+from services.runtime.tools.mcp_options import MAX_OPTIONS
+
+SEARCH_KEY = "search"
+MAX_QUERY_LEN = 100
+DEFAULT_LIMIT = 20
+
+
+def _definition(store: Any, run: Mapping[str, Any]) -> dict:
+    """The definition THIS run executes (its pinned version, else the live row)."""
+    from services.runtime.workflow_versions.runtime_load import definition_for_activity
+
+    defn, _source = definition_for_activity(
+        store, str(run.get("workflow_id") or ""), run_id=str(run.get("run_id") or ""))
+    return defn or {}
+
+
+def _context(store: Any, appr: Mapping[str, Any]) -> tuple[dict, dict]:
+    run = store.get_run(str(appr.get("run_id") or "")) or {}
+    if not run:
+        raise HTTPException(404, "run not found")
+    return run, _definition(store, run)
+
+
+def _source_of(entry: Mapping[str, Any], spec: Mapping[str, Any]) -> Any:
+    from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY
+
+    return entry.get(OPTIONS_FROM_KEY) or spec.get(OPTIONS_FROM_KEY)
+
+
+def refused(fields: dict[str, str]) -> Exception:
+    from .errors import workflow_problem
+
+    return workflow_problem(
+        "VALIDATION_ERROR",
+        detail="Giá trị sửa trên phiếu chưa hợp lệ — xem lý do ở từng ô.",
+        detail_en="Some amended values are not valid — see each field.",
+        resolution="Sửa lại các ô được đánh dấu rồi gửi lại.",
+        resolution_en="Fix the marked fields and send again.",
+        scope="approvals", phase="approval",
+        extensions={"fields": fields, "reason": "amendment_refused"})
+
+
+def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The card's editable fields (chat form field shape + ``has_options``), prefilled
+    with the values the run uses NOW (the request + earlier amendments)."""
+    from services.runtime.ai.chat_card_form import _build_field
+    from services.runtime.approval_amendments import editable_inputs, effective_inputs
+
+    from services.runtime.approval_amendments import SUGGESTED_KEY, suggested_values
+
+    run, definition = _context(store, appr)
+    allowed = editable_inputs(definition, str(appr["step_id"]))
+    current = effective_inputs(store, run) if allowed else {}
+    board = None  # the run's blackboard, read only when an entry declares suggestions
+    fields = []
+    for _name, (entry, spec) in allowed.items():
+        field = _build_field(spec, params=current, text="", today=date.today())
+        field["has_options"] = _source_of(entry, spec) is not None
+        if entry.get(SUGGESTED_KEY) is not None:  # R-11: the run's own candidates
+            if board is None:
+                from services.runtime.ai.chat_run_followup import blackboard
+
+                board = {**blackboard(definition, run, store.list_steps(
+                    str(run.get("run_id") or "")))[0], **current}
+            suggested = suggested_values(entry, board)
+            if suggested is not None:
+                field["suggested"] = suggested
+        fields.append(field)
+    return fields
+
+
+def with_editable_inputs(store: Any, rows: list[dict]) -> list[dict]:
+    """``GET /approvals`` rows: a PENDING row of a run gets ``editable_inputs`` (only
+    when its step declares some — every other row is returned unchanged)."""
+    for row in rows:
+        if row.get("status") == "pending" and row.get("step_id") and (
+                row.get("run_id") and store.get_run(str(row["run_id"]))):
+            fields = editable_fields(store, row)
+            if fields:
+                row["editable_inputs"] = fields
+    return rows
+
+
+async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
+                        token: str | None, sub: str,
+                        worker_id: str | None = None) -> list[tuple[str, str]]:
+    from services.runtime.intent.slot_values import fold
+    from services.runtime.tools.mcp_client_hub import call_tool
+    from services.runtime.tools.mcp_options import load_options, parse_source
+
+    source = parse_source(raw, default_server=None)
+    search = raw.get(SEARCH_KEY) if isinstance(raw.get(SEARCH_KEY), str) else ""
+    arguments = {search: query} if (search and query) else {}
+
+    async def _call(conn: Any, **kw: Any) -> Any:  # same door, the search argument added
+        return await call_tool(conn, **{**kw, "arguments": arguments})
+
+    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        pairs = await load_options(conn, tenant_id=tenant_id, source=source,
+                                   principal_token=token, principal_sub=sub,
+                                   worker_id=worker_id, call=_call)
+    if query and not search:
+        needle = fold(query)
+        pairs = [(v, lb) for v, lb in pairs if needle in fold(v) or needle in fold(lb)]
+    return pairs
+
+
+async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
+                  token: str | None, sub: str, limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
+    """``{items:[{value,label}], has_more, reason}`` for one editable input (at most
+    ``limit`` items). A source that cannot be loaded gives no items and the reason
+    (never a 500)."""
+    from services.runtime.approval_amendments import editable_inputs
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.runtime.tools.mcp_options import OptionsSourceError
+
+    run, definition = _context(store, appr)
+    allowed = editable_inputs(definition, str(appr["step_id"]))
+    if name not in allowed:
+        raise refused({name: "Ô này không sửa được trên phiếu duyệt."})
+    query = (query or "").strip()[:MAX_QUERY_LEN]
+    entry, spec = allowed[name]
+    raw = _source_of(entry, spec)
+    reason = None
+    if raw is None:  # a fixed list on the input (or none)
+        from services.runtime.intent.slot_values import fold
+        values = [str(v) for v in (spec.get("values") or spec.get("enum") or [])]
+        pairs = [(v, v) for v in values if not query or fold(query) in fold(v)]
+    else:
+        from services.runtime.workers.membership import worker_of_run
+
+        # read as the approver, for the run's own worker (the vault binds a PAT to it)
+        worker = worker_of_run(store, str(run.get("run_id") or "")) or None
+        try:
+            pairs = await _tool_choices(store, raw, tenant_id=str(run.get("tenant_id") or ""),
+                                        query=query, token=token, sub=sub, worker_id=worker)
+        except (OptionsSourceError, McpCallError) as exc:
+            pairs, reason = [], f"Không tải được danh sách: {exc}"
+    return {"items": [{"value": v, "label": lb} for v, lb in pairs[:limit]],
+            "has_more": len(pairs) > limit, "reason": reason}
+
+
+async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mapping[str, Any],
+                          *, actor: str, token: str | None) -> list[str]:
+    """Validate the approver's changes and record them (append-only) BEFORE the
+    decision is written. Raises the 422 problem (``fields``) — nothing recorded — when
+    any value is refused. Returns the changed input names."""
+    from services.runtime.approval_amendments import (
+        amendment_problems, editable_inputs, effective_inputs, record)
+
+    run, definition = _context(store, appr)
+    step_id = str(appr["step_id"])
+    changes, problems = amendment_problems(
+        definition, step_id, amendments, current=effective_inputs(store, run))
+    if problems:
+        raise refused(problems)
+    allowed = editable_inputs(definition, step_id)
+    flags: dict[str, dict[str, bool]] = {}
+    for name, (_old, new) in changes.items():
+        if not new or name not in allowed or _source_of(*allowed[name]) is None:
+            continue
+        # The list only suggests (R-11): a value outside it, or a list that cannot be
+        # loaded, is accepted on the input's own contract (checked above) and flagged.
+        found = await choices(store, appr, name, query=new, token=token, sub=actor,
+                              limit=MAX_OPTIONS)
+        if found["reason"]:
+            flags[name] = {"outside_choices": True, "choices_unavailable": True}
+        elif new not in {o["value"] for o in found["items"]}:
+            flags[name] = {"outside_choices": True}
+    record(store, approval=appr, run=run, changes=changes, actor=actor, flags=flags)
+    return list(changes)
+
+
+__all__ = ["DEFAULT_LIMIT", "MAX_QUERY_LEN", "SEARCH_KEY", "choices", "editable_fields",
+           "refused", "take_amendments", "with_editable_inputs"]

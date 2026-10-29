@@ -1746,6 +1746,7 @@
                 "po_no": "${s02_detect.extraction.data.po_no?}",
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "promotion_code": "${s02_detect.extraction.data.promotion_code?}",
+                "request_reason": "Theo ticket ${ticket.key}: ${s01a_jira_get_issue.summary}",
                 "requester_email": "${s02_detect.extraction.data.requester_email?}",
                 "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
                 "role": "${s02_detect.extraction.data.requested_role?}",
@@ -1814,7 +1815,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.5.1"
     },
     {
       "data_classes": [

@@ -59,6 +59,19 @@ def test_an_output_that_does_not_match_fails_loud(output, expected):
     assert expected in str(err.value)
 
 
+def test_a_list_of_texts_is_its_own_values_and_labels_only_when_declared():
+    """value/label ``"."`` (``ITSELF``): aegis ``jira_list_groups`` answers group NAMES
+    (access-request-chat-self-service T-8). Without the declaration a text still fails."""
+    texts = {"types": ["bo-fptshop", "DX all team"]}
+    assert pick(texts, _src(value=mcp_options.ITSELF, label=mcp_options.ITSELF)) == [
+        ("bo-fptshop", "bo-fptshop"), ("DX all team", "DX all team")]
+    for bad in ({"types": ["a", "A"]}, {"types": ["a", ""]}, {"types": [{"code": "a"}]}):
+        with pytest.raises(OptionsSourceError):
+            pick(bad, _src(value=mcp_options.ITSELF, label=mcp_options.ITSELF))
+    with pytest.raises(OptionsSourceError, match="không phải đối tượng"):
+        pick(texts, _src(value=mcp_options.ITSELF))  # only one side declared
+
+
 def test_too_many_choices_is_an_error_not_a_truncation():
     rows = [{"code": f"C{i}", "name": f"Loại {i}"} for i in range(MAX_OPTIONS + 1)]
     with pytest.raises(OptionsSourceError, match="vượt giới hạn"):
@@ -87,6 +100,10 @@ def _policy(effects="read", level="L0"):
     return SimpleNamespace(effects=effects, delegation_level=level)
 
 
+#: A stand-in vault (identity only: the stubbed call never reads it).
+VAULT = object()
+
+
 def _load(policy, output=OUTPUT):
     calls: list[dict] = []
 
@@ -96,7 +113,8 @@ def _load(policy, output=OUTPUT):
 
     result = asyncio.run(load_options(
         None, tenant_id="t1", source=_src(), principal_token="tok-user",
-        principal_sub="u1", resolve=lambda conn, **kw: policy, call=call))
+        principal_sub="u1", worker_id="wk1", vault=VAULT,
+        resolve=lambda conn, **kw: policy, call=call))
     return result, calls
 
 
@@ -105,7 +123,24 @@ def test_a_read_source_is_called_as_the_requester():
     assert result == [("ODY", "Phép năm"), ("SCK", "Nghỉ ốm")]
     assert calls == [{"tenant_id": "t1", "server_key": "hr-svc", "tool_name": "listTypes",
                       "arguments": {}, "principal_token": "tok-user", "principal_sub": "u1",
-                      "compiled_effects": "read"}]
+                      "worker_id": "wk1", "vault": VAULT, "compiled_effects": "read"}]
+
+
+def test_a_source_without_a_vault_gets_the_runtime_vault(monkeypatch):
+    """T-20: a caller holding no vault (approval card, chat) gets the runtime one — the
+    hub's PAT / owner-secret doors refuse ``vault=None`` (red when the default goes)."""
+    from services.runtime import session_vault
+
+    monkeypatch.setattr(session_vault, "runtime_vault", lambda: VAULT)
+    calls: list[dict] = []
+
+    async def call(conn, **kw):
+        calls.append(kw)
+        return SimpleNamespace(output=OUTPUT)
+
+    asyncio.run(load_options(None, tenant_id="t1", source=_src(), principal_token=None,
+                             resolve=lambda conn, **kw: _policy(), call=call))
+    assert calls[0]["vault"] is VAULT
 
 
 @pytest.mark.parametrize("policy,expected", [

@@ -15,7 +15,10 @@ platform's own pieces wherever they exist offline:
   ``eval_guard_tristate`` is cleanly false; ``${…}`` via ``executor._resolve_value``;
 * ``mcp_call``: the REAL mock contract (``tools.mcp_mock.MockState`` + ``run_call``:
   argument validation, fixture modes, counters, write ledger);
-* ``handoff``: ``activities.handoff.allowed_target``; ``notify_send``: recorded;
+* ``handoff``: ``activities.handoff.allowed_target``; ``notify_send``: recorded — a refused
+  send (the test's ``notify`` double) follows the step's ``config.on_failure`` with the
+  activity's own rule 12 (``report`` ⇒ a ``failed`` receipt, the run goes on; else the step
+  fails ``NOTIFY_SEND_FAILED``);
 * ``dataset_read`` / ``dataset_store`` (Stage 3): the platform dataset store double
   (``_golden_fake_datasets``), its rows seeded from the golden case as mock records of
   ``agentos-dataset``;
@@ -25,7 +28,9 @@ platform's own pieces wherever they exist offline:
 
 What a worker test supplies, as its own DATA (never platform code, rules §3.2): ``bindings``
 (``{canonical workflow: {step: {input: source(vars)}}}`` — the stand-in for the reported gap
-"a v2 usage cannot feed a ``source: skill`` table input") and ``model`` (the LLM double).
+"a v2 usage cannot feed a ``source: skill`` table input"), ``model`` (the LLM double) and
+``notify`` (the FPT Chat double: run vars → ``"sent"`` or a refusal outcome; default sent —
+a refusing FPT Chat cannot be scripted through the mock control on kind).
 A step with a binding runs through the REAL interpreter; one without asks ``model``.
 Not modelled: the terminal status of a REJECTED run (OQ-G3 — ``failed`` here; no golden
 asserts it), governance quorum, credential bindings.
@@ -56,6 +61,7 @@ Source = Callable[[dict], Any]
 MODEL_KINDS = frozenset({"extract", "llm_generate"})
 Bindings = dict[str, dict[str, dict[str, Source]]]
 Model = Callable[[dict, dict, dict], dict]  # (run vars, step, bound spec) → outputs
+Notify = Callable[[dict], str]  # run vars → the FPT Chat send outcome ("sent" | a refusal)
 
 
 def realm_roles() -> dict[str, set[str]]:
@@ -212,11 +218,11 @@ class GoldenEngine:
     def __init__(self, workflows: dict[str, Compiled], mocks: GoldenMocks, *,
                  tenant: str | None = None, bindings: Bindings | None = None,
                  model: Model | None = None, write_before_approval: str | None = None,
-                 extra: dict | None = None):
+                 extra: dict | None = None, notify: Notify | None = None):
         self.workflows, self.mocks, self.tenant = workflows, mocks, tenant
         #: interpreter ``extra`` a worker test supplies as DATA (e.g. ``template_files``)
         self.extra = {"tenant_id": tenant, **(extra or {})} if tenant else dict(extra or {})
-        self.bindings, self.model = bindings or {}, model
+        self.bindings, self.model, self.notify = bindings or {}, model, notify
         self.write_before_approval = write_before_approval
         self.roles = realm_roles()
         self.runs: dict[str, dict[str, Any]] = {}
@@ -325,11 +331,75 @@ class GoldenEngine:
                 {**approval, "comment": body.get("comment")}, run["outputs"])
             run.update(status="succeeded", outcome=outcome, outcome_detail=detail)
             return httpx.Response(200, json={"ok": True})
+        if body.get("amendments"):
+            refused = self._amend(run, state, approval, dict(body["amendments"]), user)
+            if refused is not None:
+                return refused
+            if approval.get("reopened"):
+                return httpx.Response(200, json={"ok": True, "reopened": True})
         _record(run, approval["step_id"], "succeeded", {"decision": "approved"})
         run["status"] = "running"
         state["cursor"] += 1
         self._advance(run)
         return httpx.Response(200, json={"ok": True})
+
+    def _amend(self, run: dict, state: dict, approval: dict, amendments: dict,
+               user: str) -> httpx.Response | None:
+        """R-10 (access-request-chat-self-service): the platform's own pieces of an
+        approver's amendments — ``approval_amendments.amendment_problems`` (422 with
+        ``fields``), the overlay on the run inputs, the pre-approval ``dependent_steps``
+        run again, ``recheck_problem`` on the approval guard (cleanly false ⇒ a NEW pending
+        card carrying ``amendment_problem``, no write) — the same order as
+        ``approval_amendments.settle_in_process``. The choices check against the source
+        tool (``api/_approval_options.take_amendments``) is API-side, not modelled."""
+        from services.runtime import approval_amendments as am
+        from services.runtime.specs.guard import eval_guard_tristate
+
+        definition = state["compiled"].definition
+        vars_, sid = state["vars"], approval["step_id"]
+        current = {k: v for k, v in vars_.items() if k in am.input_specs(definition)}
+        changes, problems = am.amendment_problems(definition, sid, amendments,
+                                                  current=current)
+        if problems:
+            approval.update(status="pending", decided_by=None)
+            return httpx.Response(422, json={"fields": problems})
+        new = {name: value for name, (_old, value) in changes.items()}
+        vars_.update(new)
+        run.setdefault("amendments", []).append({"approval_id": approval["approval_id"],
+                                                 "by": user, "changes": changes})
+        steps = definition["steps"]
+        for dep in am.dependent_steps(steps, sid, new):
+            vars_.pop(dep["id"], None)
+            self._run_one(run, state, dep)
+        step = next(s for s in steps if s["id"] == sid)
+        problem = am.recheck_problem(step.get("guard"), vars_, eval_guard_tristate, new)
+        if problem is None:
+            return None
+        approval["reopened"] = True
+        reopened_id = f"{approval['approval_id']}~{len(run['approvals'])}"
+        run["approvals"].append({"approval_id": reopened_id, "step_id": sid, "status": "pending",
+                                 "approver_role": approval["approver_role"],
+                                 "payload": {am.PROBLEM_KEY: problem}})
+        run["status"] = "awaiting_approval"
+        return None
+
+    def _run_one(self, run: dict, state: dict, step: dict) -> None:
+        """One non-barrier step, as :meth:`_advance` runs it (guard, for_each, outputs)."""
+        from services.runtime.specs.guard import eval_guard_strict
+
+        vars_, sid, guard = state["vars"], step["id"], step.get("guard")
+        if guard and not step.get("for_each") and not eval_guard_strict(
+                guard, vars_, raise_with=_raise):
+            vars_[sid] = {"skipped": True, "guard": guard}
+            run["outputs"].pop(sid, None)
+            _record(run, sid, "skipped", None)
+            return
+        outputs = (self._for_each(run, state, step) if step.get("for_each")
+                   else self._execute(run, state, step))
+        vars_[sid] = outputs
+        if outputs is not None:
+            run["outputs"][sid] = outputs
+        _record(run, sid, "succeeded", outputs)
 
     def _advance(self, run: dict) -> None:
         from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
@@ -396,10 +466,28 @@ class GoldenEngine:
                                                            child), None))
             except Exception as exc:  # noqa: BLE001 — reported per item, as the engine does
                 results.append(("failed", None, f"{type(exc).__name__}: {exc}"))
-        out = fe.collect(results)
+        out = fe.collect(results, step["for_each"].get("gather"))
         if out["failed"] and step["for_each"].get("on_item_error", "fail") == "fail":
             raise fe.ForEachError(f"step {step['id']!r}: {out['failed']} item(s) failed")
         return out
+
+    def _notify(self, run: dict, step: dict) -> Any:
+        """``notify_send`` on the FPT Chat double; a refusal is the activity's LAST attempt
+        (no retry offline) and follows its rule 12 (``config.on_failure``)."""
+        from services.runtime.activities.notify_send import (
+            ON_FAILURE_REPORT, _on_failure, _receipt,
+        )
+
+        config = step.get("config") or {}
+        outcome = self.notify(self._state[run["run_id"]]["vars"]) if self.notify else "sent"
+        self.notified.append({"run_id": run["run_id"], "step_id": step["id"], **config,
+                              "outcome": outcome})
+        if outcome == "sent":
+            return None
+        if _on_failure(config) != ON_FAILURE_REPORT:
+            raise RuntimeError(f"NOTIFY_SEND_FAILED: {outcome}")
+        return _receipt("failed", channel=config.get("channel"), error="NOTIFY_SEND_FAILED",
+                        outcome=outcome, recipients_count=1, message_id=None)
 
     def _execute(self, run: dict, state: dict, step: dict) -> Any:
         from services.runtime.executor import _resolve_value
@@ -417,13 +505,15 @@ class GoldenEngine:
             inputs = step["inputs"]
             args = _resolve_value(inputs.get("arguments") or {}, vars_, fail_loud=True)
             write = inputs.get("compiled_effects") == "write"
-            return self.mocks.run(inputs["server"], inputs["tool"], args,
-                                  key=f"{run['run_id']}:{step['id']}" if write else None,
-                                  tenant=self.tenant, run_id=run["run_id"])
+            from services.runtime.tools.mcp_keep_items import apply as keep_items
+
+            answer = self.mocks.run(inputs["server"], inputs["tool"], args,
+                                    key=f"{run['run_id']}:{step['id']}" if write else None,
+                                    tenant=self.tenant, run_id=run["run_id"])
+            # the hub's minimisation (mcp_client_hub.call_tool): only declared items remain
+            return keep_items(answer, _resolve_value(inputs.get("keep_items"), vars_))
         if step.get("activity") == "notify_send":
-            self.notified.append({"run_id": run["run_id"], "step_id": step["id"],
-                                  **(step.get("config") or {})})
-            return None
+            return self._notify(run, step)
         if step["type"] == "handoff":
             from services.runtime.activities.handoff import allowed_target
 
@@ -508,11 +598,12 @@ def run_golden(golden: Path, out: Path, workflows: dict[str, Compiled], *,
     return code, json.loads((out / "scores.json").read_text(encoding="utf-8")), engine
 
 
-def run_and_score(golden: Path, out: Path, pack_file: str, *, tenant: str) -> tuple[int, dict]:
+def run_and_score(golden: Path, out: Path, pack_file: str, *, tenant: str,
+                  **engine_kw: Any) -> tuple[int, dict]:
     """A shipped pack file (read from :data:`PACKS` at call time) run on ``golden`` as the
     ``tenant`` instance — ``(scorer exit code, scores.json)``."""
     workflows = compile_workflows(load_pack_file(pack_file), tenant)
-    code, scores, _ = run_golden(golden, out, workflows, tenant=tenant)
+    code, scores, _ = run_golden(golden, out, workflows, tenant=tenant, **engine_kw)
     return code, scores
 
 
