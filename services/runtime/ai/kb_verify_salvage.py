@@ -54,6 +54,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Sequence
 
+from . import kb_verify_subject as subject_mod
 from . import metrics as _ai_metrics
 
 # ``_LEAD_IN_WINDOW``/``_LINE_SPLIT_RE``/``_is_list_lead_in`` are the verifier's OWN
@@ -297,7 +298,7 @@ class Salvage:
 def salvageable_reason(failure: VerifyResult, *, strict: bool) -> bool:
     """May a failure of this REASON be pruned at all?
 
-    ``uncited_content_sentence`` always (the sentence IS the whole problem).
+    ``uncited_content_sentence`` and R-3 ``subject_mismatch`` always (the sentence IS it).
     ``claim_not_in_cited_chunk`` only under the prune (``strict``) and only when every
     ungrounded figure localises to exactly ONE sentence — R-7's "chỉ khi offence định
     vị đúng một câu mang figure đó". Never anything else: a marker naming a chunk
@@ -305,7 +306,7 @@ def salvageable_reason(failure: VerifyResult, *, strict: bool) -> bool:
     dropping a sentence would hide."""
     if failure.ok:
         return False
-    if failure.reason == REASON_UNCITED_SENTENCE:
+    if failure.reason in (REASON_UNCITED_SENTENCE, subject_mod.REASON_SUBJECT_MISMATCH):
         return True
     if failure.reason != REASON_UNGROUNDED_CLAIM or not strict:
         return False
@@ -314,19 +315,21 @@ def salvageable_reason(failure: VerifyResult, *, strict: bool) -> bool:
     return len(located) == 1 and all(k[0] >= 0 for k in located)
 
 
-def _target(failure: VerifyResult, remainder: str,
-            hits: Sequence[dict[str, Any]], graph: ClaimGraph) -> str | None:
+def _target(failure: VerifyResult, remainder: str, hits: Sequence[dict[str, Any]],
+            graph: ClaimGraph, question: str) -> str | None:
     """The sentence this pass wants to drop, or ``None`` when nothing is left to do.
 
-    For an uncited failure it is the verifier's own "first uncited sentence", so the
-    two readings cannot drift. For an ungrounded figure it is the single node the
-    offences pointed at (:func:`salvageable_reason` proved there is one)."""
+    Uncited: the verifier's own "first uncited sentence" (the readings cannot drift).
+    Ungrounded: the single node the offences point at (:func:`salvageable_reason`).
+    Subject (R-3): the first offence RE-LOCATED on the remainder (a drop shifts lines)."""
     if failure.reason == REASON_UNGROUNDED_CLAIM:
-        key = next(((o.sentence_index, o.line_index) for o in failure.offending
-                    if o.reason == REASON_UNGROUNDED_CLAIM), None)
-        node = graph.node((key[1], key[0])) if key else None
-        return node.text if node else None
-    return first_uncited_sentence(remainder, _by_id(hits))
+        located = [o for o in failure.offending if o.reason == REASON_UNGROUNDED_CLAIM]
+    elif failure.reason == subject_mod.REASON_SUBJECT_MISMATCH:
+        located = list(subject_mod.subject_offences(remainder, hits, question=question))
+    else:
+        return first_uncited_sentence(remainder, _by_id(hits))
+    node = graph.node((located[0].line_index, located[0].sentence_index)) if located else None
+    return node.text if node else None
 
 
 def _vetoed(node: ClaimNode, graph: ClaimGraph, *, strict: bool) -> str:
@@ -379,6 +382,7 @@ def salvage(
     while the strict one is computed and counted under ``mode="shadow"``; a failure
     in that shadow pass is logged and swallowed — a measurement never costs an
     answer."""
+    subject_mod.record_offence(failure.reason)
     strict = enabled()
     decision = _prune(text, hits, failure, question=question,
                       tool_numbers=tool_numbers, strict=strict)
@@ -410,7 +414,7 @@ def _prune(
     dropped: list[str] = []
     for _ in range(MAX_DROPS):
         graph = claim_graph(remainder, _by_id(hits))
-        sentence = _target(failure, remainder, hits, graph)
+        sentence = _target(failure, remainder, hits, graph, question)
         if sentence is None:
             break
         node = graph.locate(sentence)
@@ -444,7 +448,7 @@ def _prune(
         return Salvage(False, result=failure, dropped=tuple(dropped),
                        outcome=OUTCOME_REFUSED_UNSALVAGEABLE)
     # (d) the remainder faces the ORIGINAL verifier, in full, on the same evidence.
-    result = verify_answer(remainder, hits, tool_numbers=tool_numbers)
+    result = verify_answer(remainder, hits, question=question, tool_numbers=tool_numbers)
     if not result.ok:
         logger.info("kb verify salvage: remainder still fails (%s)", result.reason)
         return Salvage(False, result=result, dropped=tuple(dropped),

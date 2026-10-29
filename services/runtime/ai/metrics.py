@@ -179,10 +179,25 @@ KB_SALVAGE_OUTCOME = Counter(  # owner: ai/kb_verify_salvage (claim prune, R-7)
     "Claim-graph prune decisions over a failed KB verification (R-7)",
     ["outcome", "mode"],
 )
+KB_CLARIFY = Counter(  # owner: ai/kb_clarify (kb-role-clarify R-6)
+    "agentos_kb_clarify_total",
+    "R-31 branch decisions: asked back (same_document | cross_document) or narrowed",
+    ["kind"],
+)
+KB_CONFLICT_GATE = Counter(  # owner: knowledge/conflict_gate (kb-role-clarify R-4/R-6)
+    "agentos_kb_conflict_gate_total",
+    "Conflict-gate verdicts per turn (blocked | not_in_evidence | clear)",
+    ["outcome"],
+)
 KB_SHORTHAND_SOURCE = Counter(  # owner: ai/kb_query_norm
     "agentos_kb_shorthand_source_total",
     "KB query normalisations by dictionary source (db | fallback)",
     ["source"],
+)
+KB_VERIFY_OFFENCE = Counter(  # owner: ai/kb_verify_subject (kb-role-clarify R-6)
+    "agentos_kb_verify_offence_total",
+    "Whole-answer verification failures, by the reason that decided them",
+    ["code"],
 )
 KB_TURN_OUTCOME = Counter(  # owner: ai/kb_turn_outcome
     "agentos_kb_turn_outcome_total",

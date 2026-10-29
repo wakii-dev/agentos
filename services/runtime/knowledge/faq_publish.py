@@ -26,7 +26,7 @@ import re
 from typing import Any, Sequence
 
 from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_regen,
-               faq_provenance, faq_revise, faq_store)
+               faq_provenance, faq_revise, faq_store, fact_conflict_rules as fcr)
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
@@ -402,7 +402,7 @@ def _gate_one_fact(
     rivals = fact_store.published_fact_rivals(
         conn, tenant_id, attribute=proposal.attribute, scope_ids=scope_ids,
         exclude_id=int(existing["id"]) if existing else None)
-    disagreeing = [r for r in rivals if _norm(r.get("value")) != _norm(proposal.value)]
+    disagreeing = fcr.conflicting_rivals(conn, tenant_id, int(doc["id"]), proposal.value, rivals)
     if disagreeing:
         for rival in disagreeing:
             report.conflict_ids.append(record_value_conflict(

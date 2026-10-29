@@ -562,3 +562,173 @@ documents:
 
       Điều 1. Mức phụ cấp
       Phụ cấp ca đêm là 120.000 đồng một ca trực đêm.
+
+  # ── fptshop · ROLE-DEPENDENT benefits (kb-role-clarify-conflict-precision) ──
+  # Two topics, each split into THREE documents — one per job role — that share
+  # all their vocabulary and differ only in the role and the amount. This is the
+  # shape of a real corpus where each role gets its own decision page. A question
+  # that NAMES the role (full form "cửa hàng trưởng" / shorthand "CHT", with or
+  # without tone marks) must be answered from that role's page alone; a question
+  # that names NO role must be asked back (≥ 2 options), never answered by mixing
+  # or picking one role's figure. Every amount is invented and unique in the
+  # corpus, so a wrong-role figure in the reply is detectable by substring.
+  #
+  #   topic                 CHT          NVBH         KTV
+  #   thưởng giới thiệu     2.350.000    860.000      1.470.000   (per hire)
+  #   phụ cấp ca gãy        68.000       41.000       53.000      (per day)
+  - key: fs_referral_store_manager
+    tenant: fptshop
+    title: "Thưởng giới thiệu nhân sự - Cửa hàng trưởng"
+    doc_code: "QD-BENCH-REF-41"
+    scopes: [fs_all]
+    owner_contact: "tuyen-dung@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-REF-41 về thưởng giới thiệu nhân sự áp dụng cho cửa
+      hàng trưởng.
+
+      Điều 1. Đối tượng áp dụng
+      Quyết định này áp dụng cho cửa hàng trưởng, viết tắt CHT.
+
+      Điều 2. Mức thưởng giới thiệu
+      Cửa hàng trưởng giới thiệu ứng viên được tuyển dụng thành công được thưởng
+      2.350.000 đồng cho mỗi ứng viên.
+
+      Điều 3. Điều kiện chi thưởng
+      Thưởng giới thiệu được chi khi ứng viên làm việc đủ 60 ngày kể từ ngày nhận
+      việc.
+
+  - key: fs_referral_sales
+    tenant: fptshop
+    title: "Thưởng giới thiệu nhân sự - Nhân viên bán hàng"
+    doc_code: "QD-BENCH-REF-42"
+    scopes: [fs_all]
+    owner_contact: "tuyen-dung@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-REF-42 về thưởng giới thiệu nhân sự áp dụng cho nhân
+      viên bán hàng.
+
+      Điều 1. Đối tượng áp dụng
+      Quyết định này áp dụng cho nhân viên bán hàng, viết tắt NVBH.
+
+      Điều 2. Mức thưởng giới thiệu
+      Nhân viên bán hàng giới thiệu ứng viên được tuyển dụng thành công được
+      thưởng 860.000 đồng cho mỗi ứng viên.
+
+      Điều 3. Điều kiện chi thưởng
+      Thưởng giới thiệu được chi khi ứng viên làm việc đủ 60 ngày kể từ ngày nhận
+      việc.
+
+  - key: fs_referral_technician
+    tenant: fptshop
+    title: "Thưởng giới thiệu nhân sự - Kỹ thuật viên"
+    doc_code: "QD-BENCH-REF-43"
+    scopes: [fs_all]
+    owner_contact: "tuyen-dung@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-REF-43 về thưởng giới thiệu nhân sự áp dụng cho kỹ
+      thuật viên.
+
+      Điều 1. Đối tượng áp dụng
+      Quyết định này áp dụng cho kỹ thuật viên, viết tắt KTV.
+
+      Điều 2. Mức thưởng giới thiệu
+      Kỹ thuật viên giới thiệu ứng viên được tuyển dụng thành công được thưởng
+      1.470.000 đồng cho mỗi ứng viên.
+
+      Điều 3. Điều kiện chi thưởng
+      Thưởng giới thiệu được chi khi ứng viên làm việc đủ 60 ngày kể từ ngày nhận
+      việc.
+
+  - key: fs_split_shift_store_manager
+    tenant: fptshop
+    title: "Phụ cấp ca gãy - Cửa hàng trưởng"
+    doc_code: "QD-BENCH-SPLIT-45"
+    scopes: [fs_all]
+    owner_contact: "lao-dong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-SPLIT-45 về phụ cấp ca gãy áp dụng cho cửa hàng
+      trưởng.
+
+      Điều 1. Đối tượng áp dụng
+      Quyết định này áp dụng cho cửa hàng trưởng, viết tắt CHT.
+
+      Điều 2. Mức phụ cấp ca gãy
+      Cửa hàng trưởng làm ca gãy được phụ cấp 68.000 đồng cho mỗi ngày làm ca gãy.
+
+      Điều 3. Cách tính
+      Ca gãy là ngày làm việc chia thành hai ca cách nhau từ 3 giờ trở lên.
+
+  - key: fs_split_shift_sales
+    tenant: fptshop
+    title: "Phụ cấp ca gãy - Nhân viên bán hàng"
+    doc_code: "QD-BENCH-SPLIT-46"
+    scopes: [fs_all]
+    owner_contact: "lao-dong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-SPLIT-46 về phụ cấp ca gãy áp dụng cho nhân viên bán
+      hàng.
+
+      Điều 1. Đối tượng áp dụng
+      Quyết định này áp dụng cho nhân viên bán hàng, viết tắt NVBH.
+
+      Điều 2. Mức phụ cấp ca gãy
+      Nhân viên bán hàng làm ca gãy được phụ cấp 41.000 đồng cho mỗi ngày làm ca
+      gãy.
+
+      Điều 3. Cách tính
+      Ca gãy là ngày làm việc chia thành hai ca cách nhau từ 3 giờ trở lên.
+
+  - key: fs_split_shift_technician
+    tenant: fptshop
+    title: "Phụ cấp ca gãy - Kỹ thuật viên"
+    doc_code: "QD-BENCH-SPLIT-47"
+    scopes: [fs_all]
+    owner_contact: "lao-dong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-SPLIT-47 về phụ cấp ca gãy áp dụng cho kỹ thuật viên.
+
+      Điều 1. Đối tượng áp dụng
+      Quyết định này áp dụng cho kỹ thuật viên, viết tắt KTV.
+
+      Điều 2. Mức phụ cấp ca gãy
+      Kỹ thuật viên làm ca gãy được phụ cấp 53.000 đồng cho mỗi ngày làm ca gãy.
+
+      Điều 3. Cách tính
+      Ca gãy là ngày làm việc chia thành hai ca cách nhau từ 3 giờ trở lên.
+
+  # ── fptshop · an UNRELATED policy in two conflicting versions ─────────────
+  # Same doc code, same title, NO date marker on either, different figures: the
+  # ingest cannot tell which one is current, so the pair is a date conflict that
+  # an admin has to resolve. The conflict is about MEETING ROOMS only — it must
+  # not stop the assistant answering any other topic (leave, phone allowance,
+  # referral bonus …). The cases probing that carry `absent_everywhere` on this
+  # code so a conflict notice leaking into an unrelated answer is also caught.
+  - key: fs_meeting_room_v1
+    tenant: fptshop
+    title: "Sử dụng phòng họp"
+    doc_code: "QD-BENCH-ROOM-44"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-ROOM-44 về sử dụng phòng họp.
+
+      Điều 1. Đặt phòng họp
+      Nhân viên đặt phòng họp trước ít nhất 1 ngày làm việc trên lịch chung.
+
+      Điều 2. Thời lượng tối đa
+      Mỗi lượt đặt phòng họp được sử dụng tối đa 4 giờ.
+
+  - key: fs_meeting_room_v2
+    tenant: fptshop
+    title: "Sử dụng phòng họp"
+    doc_code: "QD-BENCH-ROOM-44"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-ROOM-44 về sử dụng phòng họp.
+
+      Điều 1. Đặt phòng họp
+      Nhân viên đặt phòng họp trước ít nhất 2 giờ trên lịch chung.
+
+      Điều 2. Thời lượng tối đa
+      Mỗi lượt đặt phòng họp được sử dụng tối đa 3 giờ.

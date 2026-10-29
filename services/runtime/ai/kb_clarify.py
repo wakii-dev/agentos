@@ -46,6 +46,14 @@ a word, and nothing checked that the section was about annual leave at all. The
 right behaviour for that turn is to say the KB has nothing on the topic (R-5
 copy, :func:`topic_phrase`), not to make the employee pick from search results.
 
+Spec ``kb-role-clarify-conflict-precision`` (CI 2026-10-29) moved the case logic
+into :mod:`kb_branch` (one definition) and changed two things. A case heading is
+now ``document title › section heading``, so cases living in DIFFERENT documents
+("Thưởng FriendSell nhân viên bán thuốc" vs "… tư vấn dịch vụ khách hàng") are
+asked back too (R-2). And a question that NAMES a case no longer just stops the
+ask-back: :func:`decide` narrows the evidence to that case (R-1), because the
+composer otherwise answered "nhân viên bán thuốc" from the TVDVKH document.
+
 How the OPTIONS read (R-3): the button is the case's **distinguishing words**
 ("nhân sự chính thức"), i.e. the heading minus everything it shares with the
 other cases, with the document title as the secondary note —
@@ -64,8 +72,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
+from . import kb_branch as branch_mod
 from . import kb_persona as persona
-from . import kb_scope as scope_mod
+from . import metrics as ai_metrics
 from .kb_clarify_terms import (
     LABEL_CHARS,
     SHEET_ROW_HEADING,
@@ -87,9 +96,9 @@ MAX_CLARIFY = 5
 #: ``kb_message.verdict`` values that count as "the bot asked again".
 ASK_BACK_VERDICTS = ("needs_scope", "needs_clarify")
 
-#: Condition 2/3 thresholds.
-MIN_SECTIONS = 2
-SCORE_RATIO = 0.9
+#: Condition 2/3 thresholds — owned by :mod:`kb_branch` (one definition), re-exported.
+MIN_SECTIONS = branch_mod.MIN_SECTIONS
+SCORE_RATIO = branch_mod.SCORE_RATIO
 
 #: Closed option lists stay readable; sections beyond this are dropped (the user
 #: can always ask more precisely). The R-4 escape option is appended ON TOP of
@@ -140,41 +149,6 @@ class ClarifyOption:
         }
 
 
-@dataclass
-class _Section:
-    """Accumulated evidence for one section (internal)."""
-
-    section_id: int
-    score: float
-    path: str
-    document_title: str
-    text: str
-    first_chunk_id: int
-    first_line: str
-
-    @property
-    def heading(self) -> str:
-        """The human heading of the section — "Điều 4. Phụ cấp … chính thức".
-
-        ``section_path`` is only the structural ladder ("Điều 4"), which carries
-        no case information; the readable heading is the FIRST LINE of the
-        section's first chunk (``structure.split_sections`` keeps the marker line
-        inside the body). It is used only when it demonstrably IS that line —
-        i.e. it opens with the path's last label — so body prose can never be
-        mistaken for a heading.
-        """
-        line = self.first_line.lstrip("#").strip()
-        last = self.path.split("›")[-1].strip()
-        if line and last and scope_mod.fold(line).startswith(scope_mod.fold(last)):
-            return line[:LABEL_CHARS]
-        return self.path[:LABEL_CHARS]
-
-    @property
-    def is_row(self) -> bool:
-        """R-2 — this "section" is one data row of an ingested spreadsheet."""
-        return is_spreadsheet_row(self.heading)
-
-
 #: Alias kept because the label rule is part of THIS module's contract (R-3)
 #: even though the string work lives in the sibling split.
 _distinguishing_label = distinguishing_label
@@ -200,49 +174,6 @@ def is_escape(section_id: Any) -> bool:
         return False
 
 
-def _group(hits: Sequence[dict[str, Any]]) -> list[_Section] | None:
-    """Labelled sections, best-score first.
-
-    ``None`` means "never ask back" (condition 1): a hit without a ``section_id``
-    cannot be offered as a choice, and offering only SOME of the evidence would
-    hide a case from the user. Sections with an empty ``section_path`` (a flat
-    document's preamble) stay in the evidence set but are not CANDIDATES — a
-    button needs a label, and an unlabelled block is not a "case".
-    """
-    acc: dict[int, _Section] = {}
-    for hit in hits or ():
-        raw = hit.get("section_id")
-        if raw is None:
-            return None
-        try:
-            section_id = int(raw)
-            chunk_id = int(hit.get("chunk_id") or 0)
-            score = float(hit.get("score") or 0.0)
-        except (TypeError, ValueError):
-            return None
-        path = str(hit.get("section_path") or "").strip()
-        if not path:
-            continue
-        text = str(hit.get("text") or "")
-        first_line = text.splitlines()[0].strip() if text.strip() else ""
-        found = acc.get(section_id)
-        if found is None:
-            acc[section_id] = _Section(
-                section_id, score, path, str(hit.get("title") or "").strip(),
-                text, chunk_id, first_line,
-            )
-            continue
-        found.text = f"{found.text}\n{text}"
-        found.score = max(found.score, score)
-        if chunk_id and chunk_id < found.first_chunk_id:
-            found.first_chunk_id, found.first_line = chunk_id, first_line
-    return sorted(acc.values(), key=lambda s: (-s.score, s.section_id))
-
-
-def _normalised(text: str) -> str:
-    return " ".join(scope_mod.fold(text).split())
-
-
 def detect(
     hits: Sequence[dict[str, Any]], *, question: str,
 ) -> tuple[ClarifyOption, ...]:
@@ -266,55 +197,59 @@ def detect(
     thereby create an ambiguity that did not exist. Every new condition can only
     ever NARROW when the assistant asks back (spec §Design, Autonomous Decisions).
     """
-    sections = _group(hits)
-    if sections is None or len(sections) < MIN_SECTIONS:
+    found = branch_mod.branches(
+        hits, question=question, covers=covers_topic, row=is_spreadsheet_row)
+    if found is None:
         return ()
-    top = sections[0]
-    if top.score <= 0:
-        return ()
-    if top.is_row:
-        # R-2: the BEST evidence is a grid row. Whatever the lower-ranked prose
-        # sections are, this turn is not a choice between cases — answer or refuse.
-        return ()
-    terms = topic_terms(question)
-    if not covers_topic(top.text, terms):
-        return ()  # R-1 — including "no topic words at all" (see covers_topic)
-    asked = _tokens(question)
-    top_terms = _tokens(top.heading)
-    rivals: list[_Section] = []
-    for section in sections[1:]:
-        if section.is_row:
-            continue  # R-2
-        if section.score < SCORE_RATIO * top.score:
-            continue
-        if _normalised(section.text) == _normalised(top.text):
-            continue
-        if not covers_topic(section.text, terms):
-            continue  # R-1
-        terms_rival = _tokens(section.heading)
-        only_top, only_rival = top_terms - terms_rival, terms_rival - top_terms
-        if not only_top or not only_rival:
-            continue
-        if (only_top | only_rival) & asked:
-            return ()  # the question already names the distinguishing case
-        rivals.append(section)
-    if not rivals:
-        return ()
-    chosen = [top, *rivals][:MAX_OPTIONS]
-    # R-3: what the cases have in COMMON is not a choice — strip it from every
-    # label so the button reads as the case ("nhân sự chính thức"), not as a
-    # search result ("Điều 4. Phụ cấp trực cuối tuần cho …").
-    shared = set.intersection(*(_tokens(s.heading) for s in chosen))
+    if branch_mod.named_branch(found, question=question) is not None:
+        return ()  # the question already names a case — :func:`decide` narrows to it
+    chosen = branch_mod.option_cases(found, cap=MAX_OPTIONS)  # one per document (TD-2272)
+    # R-3: what the cases have in COMMON is not a choice — the button reads as the
+    # case ("nhân sự chính thức", "Nhân viên bán hàng"), not as a search result.
     options = [
-        ClarifyOption(
-            s.section_id,
-            _distinguishing_label(s.heading, shared) or s.heading or s.document_title,
-            s.document_title,
-        )
-        for s in chosen
+        ClarifyOption(s.section_id, label, s.document_title)
+        for s, label in zip(chosen, branch_mod.option_labels(chosen))
     ]
     options.append(escape_option())  # R-4 — never a dead end
     return tuple(options)
+
+
+@dataclass(frozen=True)
+class Clarification:
+    """What the R-31 step decides for one turn (spec kb-role-clarify R-1/R-2).
+
+    Exactly one of three: ``narrowed`` is set (the question NAMES a case — answer
+    from that case's evidence only); ``options`` is set (ask back); neither (no
+    ambiguity — answer from the pool as is).
+    """
+
+    options: tuple[ClarifyOption, ...] = ()
+    narrowed: tuple[dict[str, Any], ...] | None = None
+
+
+def decide(hits: Sequence[dict[str, Any]], *, question: str) -> Clarification:
+    """R-1 + R-31: narrow to the case the question names, else ask back.
+
+    The named case is looked for WITHOUT the score-tie condition (the user said
+    which case; ranking does not overrule that — :mod:`kb_branch`); the ask-back
+    keeps every :func:`detect` condition. Calls :func:`detect` through this
+    module's namespace, so the cascade seam tests patch keeps working.
+    """
+    narrowed = branch_mod.narrow_named(
+        hits, question=question, covers=covers_topic, row=is_spreadsheet_row)
+    # The ask-back runs on what is KEPT: a question can "name" several cases at once
+    # (their shared words set them apart from an off-topic candidate), and those
+    # cases are still a choice — narrowing alone would answer from all of them.
+    options = tuple(detect(hits if narrowed is None else narrowed, question=question))
+    if may_ask(options):  # R-6: counted exactly when the cascade will ask back
+        cross = len({o.document_title for o in real_options(options)}) > 1
+        ai_metrics.KB_CLARIFY.labels(
+            kind="cross_document" if cross else "same_document").inc()
+        return Clarification(options=options)
+    if narrowed is not None:
+        ai_metrics.KB_CLARIFY.labels(kind="narrowed").inc()
+        return Clarification(narrowed=tuple(narrowed))
+    return Clarification(options=options)
 
 
 def real_options(
@@ -494,7 +429,7 @@ __all__ = [
     "MAX_OPTIONS", "MIN_REAL_OPTIONS", "MIN_SECTIONS", "SCORE_RATIO",
     "SHEET_ROW_HEADING", "TOPIC_MIN_RATIO", "TOPIC_PHRASE_CHARS",
     "TOPIC_SHORT_TERMS",
-    "ClarifyOption", "covers_topic", "detect", "escape_option", "exhausted",
+    "Clarification", "ClarifyOption", "covers_topic", "decide", "detect", "escape_option", "exhausted",
     "is_escape", "is_spreadsheet_row", "may_ask", "options_from_rows",
     "real_options", "restrict", "topic_phrase", "topic_terms", "topics",
 ]

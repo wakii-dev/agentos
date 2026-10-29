@@ -42,6 +42,7 @@ from . import kb_answer_store as store
 from . import kb_answer_cache as cache_mod
 from . import kb_answer_progressive
 from . import kb_anaphora as anaphora
+from . import kb_branch_family as branch_family
 from . import kb_contact
 from . import kb_display
 from . import kb_faq_evidence as faq_evidence
@@ -214,9 +215,8 @@ def t1_faq(
     (``FaqHit.matched_text``, R-5 — :func:`kb_faq_evidence.is_near_exact`).
     """
     resolved = formulations_mod.resolved_question(turn)
-    faq = faq_grounding.faq_for_turn(
-        turn, query_vector,
-        scope_ids=closure.retrieval_scope_ids(turn, requested, visible=visible))
+    scope_ids = closure.retrieval_scope_ids(turn, requested, visible=visible)
+    faq = faq_grounding.faq_for_turn(turn, query_vector, scope_ids=scope_ids)
     if faq is None or not faq.answer.strip():
         return None
     # TD-0342: T1 matched the employee's OWN wording, not the rewrite.
@@ -232,6 +232,10 @@ def t1_faq(
         # the answer and becomes the GROUNDS for one — ``remember`` parks it (with
         # up to MAX_PINNED_FAQ-1 others) for :func:`retrieve` to pin.
         faq_evidence.remember(turn, faq)
+        return None
+    # R-8 (spec kb-role-clarify Rev 3): an FAQ of ONE case of a split rule answers only
+    # a question naming that case; otherwise retrieval + the branch step decide (U1).
+    if not branch_family.faq_case_ok(turn, faq, scope_ids=scope_ids):
         return None
     # Reuse the SAME grouping protocol as retrieval candidates: the FAQ is one
     # pseudo-candidate carrying its applicability scopes.

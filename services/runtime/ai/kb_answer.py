@@ -36,14 +36,12 @@ latency observation, because ADR-0048 requires the cost saving to be a measured
 fact rather than an estimate. Refusals additionally land in ``kb_unanswered``
 with the REDACTED question (ADR-0050 §5).
 
-Streaming + verification (ADR-0050 §4, OQ-8): deltas go out immediately, and the
-``done`` frame carries the verdict. When the verdict is not ``answered`` the FE
-MUST replace the streamed text with ``done.data.reply``.
+Streaming + verification (ADR-0050 §4, OQ-8): deltas go out immediately, the ``done``
+frame carries the verdict; not ``answered`` ⇒ the FE MUST show ``done.data.reply``.
 
-Frame assembly + persistence live in :mod:`kb_answer_frames`; prompts/copy in
-:mod:`kb_answer_prompt`; the verifier in :mod:`kb_answer_verify`; the R-31 ask-back
-in :mod:`kb_clarify`; the R-31 table detector + planner wiring in
-:mod:`kb_table_detect`.
+Frames/persistence: :mod:`kb_answer_frames`; copy: :mod:`kb_answer_prompt`; verifier:
+:mod:`kb_answer_verify`; R-31 ask-back: :mod:`kb_clarify` (cases: :mod:`kb_branch`,
+families: :mod:`kb_branch_family`); R-31 table detector + planner: :mod:`kb_table_detect`.
 """
 from __future__ import annotations
 
@@ -59,6 +57,8 @@ from . import kb_answer_router as router
 from . import kb_answer_cache as cache_mod
 from . import kb_answer_stages as stages
 from . import kb_answer_store as store
+from . import kb_branch
+from . import kb_branch_family as family
 from . import kb_clarify as clarify
 from . import kb_contact
 from . import kb_evidence_admit as admit
@@ -305,8 +305,8 @@ def _turn_body(
     hits = stages.annotate_sections(turn, gated.hits)
 
     if section_id is not None:
-        # The user answered an R-31 ask-back: keep ONLY that section's evidence.
-        hits = clarify.restrict(hits, section_id)
+        # R-31 pick: that case's evidence only (a section; a family member's document)
+        hits = family.pick_evidence(turn, hits, section_id, requested=requested)
         if not hits:
             yield refuse(turn, tier=TIER_GATE, verdict=VERDICT_ABSTAINED,
                          body=copy.REFUSAL_NO_EVIDENCE,
@@ -349,14 +349,24 @@ def _turn_body(
                      resolution=resolution, contact=contact, top_score=top_score)
         return
 
-    # ── R-25: the evidence is flagged as self-contradictory — refuse, never pick
-    # a side. The conflict rows were filed deterministically at ingest/publish
-    # time (``supersede`` / ``faq_publish``); this is the half that ENFORCES them,
-    # and it runs after the evidence gate so an unanswerable question does not pay
-    # for the query. ──
+    # ── R-31 + R-1/R-2/R-9: with every sibling case of the family in view, a NAMED
+    # case narrows; unnamed cases ask back — before the conflict gate judges the rest ──
+    if section_id is None:
+        hits, branched = family.branch_step(
+            turn, hits, requested=requested, resolution=resolution)
+        if branched.narrowed is not None:
+            hits = list(branched.narrowed)
+        elif clarify.may_ask(branched.options):  # R-7 — never an empty choice
+            contact = kb_contact.resolve_contact(turn.conn, turn.tenant_id)
+            yield needs_clarify_frame(turn, resolution, branched.options, contact=contact)
+            return
+
+    # ── R-25: flagged self-contradictory evidence (``supersede`` / ``faq_publish``)
+    # ⇒ refuse, never pick a side; R-4: only a document the turn is BASED on blocks ──
     conflicts = conflict_gate.blocking_conflicts(
-        turn.conn, turn.tenant_id,
-        document_ids=[h.get("document_id") for h in hits])
+        turn.conn, turn.tenant_id, document_ids=[h.get("document_id") for h in hits],
+        evidence_document_ids=kb_branch.evidence_document_ids(
+            hits, question=turn.search_question))
     if conflicts:
         # R-14 / TD-0560: contact from the documents IN CONFLICT — the explicit
         # basis the refusal names (order kept), never the un-cited retrieval pool.
@@ -368,15 +378,6 @@ def _turn_body(
                      body=copy.REFUSAL_CONFLICT, reason=REASON_OPEN_CONFLICT,
                      resolution=resolution, contact=contact, top_score=top_score)
         return
-
-    # ── T1: several CASES inside one scope (R-31) — ask before composing, so no
-    # LLM call is spent on a question we are not sure we understand ──
-    if section_id is None:
-        options = clarify.detect(hits, question=turn.search_question)
-        if clarify.may_ask(options):  # R-7 — never a choice with nothing to choose
-            contact = kb_contact.resolve_contact(turn.conn, turn.tenant_id)
-            yield needs_clarify_frame(turn, resolution, options, contact=contact)
-            return
 
     # ── R-31: deterministic table detector → bounded planner. BEFORE the composer
     # so ``setattr(turn, TURN_ATTR, plan)`` is in place when the verifier reads

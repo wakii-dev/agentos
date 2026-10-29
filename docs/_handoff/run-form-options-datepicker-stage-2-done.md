@@ -12,7 +12,7 @@
 Backend thuần không PG (orchestrator): `test_chat_card_form_hints.py` + `test_mcp_options.py` + `test_intent_slot_options.py` ⇒ 56 pass; `test_chat_cards_schema.py` + `test_s3_w6_pack.py` + `test_leave_pack_aegis.py` ⇒ 151 pass, 4 error = fixture `pg_store` (CI).
 Guardrails: `chat_card_schema.py` 501→500 LOC (rút comment); không BLOCK. Secret-scan diff: CLEAN.
 
-Lệch spec đã ghi: OQ-5 (Cowork dùng chung DatePicker, không port). Nợ: TD-2270 (contract `chat-card.schema.json` + generated chưa regen — cần toolchain `cargo-typify`).
+Lệch spec đã ghi: OQ-5 (Cowork dùng chung DatePicker, không port). Nợ: TD-2281 (contract `chat-card.schema.json` + generated chưa regen — cần toolchain `cargo-typify`).
 File NGOÀI việc này đang có trong working tree (không đụng, không đưa vào MR): `docs/devops-deployment/ci-factory-config-diffs/*.yaml`, `docs/_handoff/local-fresh-bootstrap-e2e-2026-10-19.md`, `docs/integrations/README.md`, `docs/integrations/inside-hr-api-requests.md`.
 
 ## Stage 3 (đang chạy)
