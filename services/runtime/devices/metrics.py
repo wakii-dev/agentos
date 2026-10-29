@@ -1,6 +1,6 @@
 """Prometheus series for the run-less machine jobs (spec teach-recorded-workflow-e2e
-D-17 / R-18). Default registry, so both the API (`/metrics`) and the worker expose
-whichever process recorded the event. Label values are bounded vocabularies only —
+D-17 / R-18) and the policy-pack renewal (spec edge-policy-pack-renewal R-6).
+Default registry, so both the API (`/metrics`) and the worker expose whichever process recorded the event. Label values are bounded vocabularies only —
 never an id, an origin or a person."""
 from __future__ import annotations
 
@@ -21,6 +21,11 @@ DEVICE_SESSION_PROBE_TOTAL = Counter(
     "agentos_device_session_probe_total",
     "Machine login checks (pre-firing or manual), by result",
     ["result", "profile_mode"],  # result: ok|login_required|offline|error
+)
+EDGE_POLICY_RENEWED_TOTAL = Counter(
+    "agentos_edge_policy_renewed_total",
+    "Policy packs re-signed before expiry at hand-out time, by scope and outcome",
+    ["scope_kind", "outcome"],  # scope_kind: device|user|tenant; outcome: renewed|error
 )
 
 #: Bounded `fail_reason` label values; anything else is counted as `other`.
@@ -43,4 +48,15 @@ def record_probe(result: str, profile_mode: str) -> None:
     DEVICE_SESSION_PROBE_TOTAL.labels(result=result, profile_mode=profile_mode).inc()
 
 
-__all__ = ["record_probe", "record_test_replay"]
+#: Bounded label values for `EDGE_POLICY_RENEWED_TOTAL`; anything else is `other`.
+_SCOPE_KINDS = frozenset({"device", "user", "tenant"})
+_RENEW_OUTCOMES = frozenset({"renewed", "error"})
+
+
+def record_policy_renewal(scope_kind: str, outcome: str) -> None:
+    EDGE_POLICY_RENEWED_TOTAL.labels(
+        scope_kind=scope_kind if scope_kind in _SCOPE_KINDS else "other",
+        outcome=outcome if outcome in _RENEW_OUTCOMES else "other").inc()
+
+
+__all__ = ["record_policy_renewal", "record_probe", "record_test_replay"]

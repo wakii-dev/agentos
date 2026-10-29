@@ -35,6 +35,7 @@ from ..runtime.devices import (
     denylist as denylist_module,
     jobs as jobs_module,
     policy_pack as policy_module,
+    policy_renewal,
     registry as registry_module,
     runless_results,
     write_approvals_store as write_store,
@@ -179,12 +180,17 @@ async def device_auth_material(
         with store._conn() as connection:
             material = registry_module.device_auth_material(
                 store, connection, device_id=device_id)
-            pack = policy_module.active_pack(
-                store, connection, tenant_id=material.get("tenant_id") or "",
-                device_id=device_id, user_sub=material.get("user_sub"))
             denied = denylist_module.is_denied(
                 store, connection,
                 credential_kid=material.get("credential_kid") or "")
+            pack = None
+            if not denied:
+                # Only an active machine whose credential is not denylisted may
+                # cause a re-signing (R-4); any other row reads the pack as before.
+                read = policy_renewal.fresh_pack if material.get("status") == "active" \
+                    else policy_module.active_pack
+                pack = read(store, connection, tenant_id=material.get("tenant_id") or "",
+                            device_id=device_id, user_sub=material.get("user_sub"))
             marks = seq_module.seq_marks(store, connection, device_id=device_id)
     except devices.DeviceRegistryError as exc:
         # Not an HTTP 404 with a body the caller could probe: the gateway only
@@ -220,10 +226,15 @@ async def device_presence(
         if active:
             # The version in force NOW, so the gateway can push a fresh
             # `policy_pack` frame the beat after it changes (A3/B-1) instead of
-            # waiting for the socket to drop.
+            # waiting for the socket to drop. A pack close to expiry is re-signed
+            # here, so a connected machine never sees it expire (R-1) — unless its
+            # credential is denylisted, which must never earn a new pack (R-4).
             material = registry_module.device_auth_material(
                 store, connection, device_id=device_id)
-            pack = policy_module.active_pack(
+            read = policy_module.active_pack if denylist_module.is_denied(
+                store, connection, credential_kid=material.get("credential_kid") or "",
+            ) else policy_renewal.fresh_pack
+            pack = read(
                 store, connection, tenant_id=material.get("tenant_id") or "",
                 device_id=device_id, user_sub=material.get("user_sub"))
             policy_version = (pack or {}).get("policy_version")
