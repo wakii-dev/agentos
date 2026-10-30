@@ -43,6 +43,7 @@ os.environ.setdefault("LLM_PROVIDER_HEAVY", "anthropic")
 # ``from services.tests.conftest import TestSessionVault`` imports keep working.
 from ._session_vault_double import TestSessionVault  # noqa: E402
 from ._object_store_fixture import object_store  # noqa: E402,F401 — in-memory MinIO seam (TD-0495)
+from ._env_isolation import pytest_runtest_protocol  # noqa: E402,F401 — env reset per test (#1578)
 # Monkey-patch SessionVault at import time so tests don't need PostgreSQL
 import services.runtime.session_vault as _sv_mod
 _sv_mod.SessionVault = TestSessionVault  # type: ignore[misc]
