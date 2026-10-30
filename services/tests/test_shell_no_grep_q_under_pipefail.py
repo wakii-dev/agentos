@@ -2,7 +2,7 @@
 
 ``grep -q`` exits at the first match; a producer still writing (kubectl, kind, curl, …)
 then dies of SIGPIPE, and ``pipefail`` turns a FOUND match into a failure — a
-timing-dependent false negative (``local-ca.sh`` reported "kube context kind-agentos not
+timing-dependent false negative (``local-ca.sh`` reported "kube context <ctx> not
 found" for a context that existed, 2026-10-23). Use ``grep >/dev/null …`` instead: grep
 reads the whole stream, so the producer always finishes.
 """

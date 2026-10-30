@@ -26,10 +26,11 @@
 #
 # ONE image serves them all; `args: --server <key|all|a,b,c>` picks the fixture(s). No env config.
 #
-# Apply (after building + loading the image):
-#   docker build -f tools/mcp_mock/Dockerfile -t mcp-mock:dev .
-#   kind load docker-image mcp-mock:dev --name agentos
-#   kubectl --context kind-agentos apply -f infra/kind/mcp-mocks.yaml
+# Applied by infra/helm/bootstrap/install-all.sh (step 10d) on the dev EKS cluster: it builds
+# tools/mcp_mock/Dockerfile in-cluster (eks_build_push → ECR frt/agentos/mcp-mock:<tag>),
+# swaps `image: mcp-mock:dev` for that ECR image and `imagePullPolicy: Never` for
+# IfNotPresent, then patches the EKS node placement in. The placeholders below are what it
+# rewrites — never apply this file by hand unchanged (the pod would not start).
 #
 # Register them with the platform (writes mcp_servers / mcp_server_tools):
 #   .venv/bin/python scripts/seed_worker_pack.py \
@@ -80,7 +81,7 @@ spec:
       containers:
         - name: mcp-mock
           image: mcp-mock:dev
-          imagePullPolicy: Never # kind-loaded; never pulled
+          imagePullPolicy: Never # rewritten to IfNotPresent by install-all.sh
           args: ["--server", "inside", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }

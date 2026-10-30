@@ -19,9 +19,7 @@
 #   scripts/sso-smoke.sh --help
 #
 #   --idp <alias>  IdP alias (repeatable). Default: frt-identity frt-identity-lc — the
-#                  company IdPs of the realm (spec v3-sso-login R-2; the local kind realm
-#                  carries the same aliases, backed by the simulated IdP of
-#                  infra/keycloak/provision-idp-sim.py).
+#                  company IdPs of the realm (spec v3-sso-login R-2).
 #   --insecure     skip TLS verification — ONLY for *.test / *.localhost / localhost /
 #                  127.0.0.1 hosts (refused for the base otherwise; never applied to a
 #                  non-local hop).

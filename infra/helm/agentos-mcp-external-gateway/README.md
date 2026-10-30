@@ -87,15 +87,14 @@ A10/P3/P4 of `docs/_handoff/mcp-external-gateway-spike.md` must be BLOCKED.
 
 The kind sandbox that `install-all.sh` (steps 10e/10f) and `deploy-fast.sh mcp-external-gateway`
 used to install this zone on was removed 2026-10-30 (GitLab #1579); on dev EKS the zone is not
-deployed yet (spec dev-env-eks, TD-2310). Until it is, only the manual path below applies.
-
-By hand (same as `values-local.yaml` header):
+deployed yet (spec dev-env-eks, TD-2310 = GitLab #1550). Until it is, only the manual path
+below applies — a sketch for the port (images built in-cluster, `pullPolicy` overridden),
+not a tested command:
 
 ```bash
-curl -sk --resolve agentos.test:8443:127.0.0.1 \
-  https://agentos.test:8443/auth/realms/agentos/protocol/openid-connect/certs > jwks.json
+curl -s "$DEV_EKS_OIDC_ISSUER/protocol/openid-connect/certs" > jwks.json   # the CI realm
 helm dependency build infra/helm/agentos-mcp-external-gateway
-helm --kube-context kind-agentos upgrade --install agentos-mcp-external-gateway \
+helm --kube-context eks-agentos-dev upgrade --install agentos-mcp-external-gateway \
   infra/helm/agentos-mcp-external-gateway -n agentos-external --create-namespace \
   -f infra/helm/agentos-mcp-external-gateway/values.yaml \
   -f infra/helm/agentos-mcp-external-gateway/values-local.yaml \

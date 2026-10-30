@@ -3,7 +3,7 @@
 # (build context = repo root, so the tools/ package is copied in.)
 #
 # ONE image serves every mock: `--server <key>` (one fixture) or `--server all` (every
-# fixture under /<key>/…), chosen at start (see infra/kind/mcp-mocks.yaml). No env-var
+# fixture under /<key>/…), chosen at start (see infra/eks/mcp-mocks.yaml). No env-var
 # config, so there is nothing to drift.
 # Base registry: harbor by default; the in-cluster EKS builder passes
 # BASE_REGISTRY=docker.io/library (scripts/lib/eks-builder.sh, spec dev-env-eks T-10).

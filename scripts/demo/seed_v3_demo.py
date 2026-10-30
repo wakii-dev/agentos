@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""seed_v3_demo.py — prepare the LOCAL kind cluster for the team demo.
+"""seed_v3_demo.py — prepare the dev EKS env for the team demo.
 
 What it prepares, and nothing else (`docs/demo/agentos-v3-local-demo.md` is the
 script the demo follows; this file only makes its preconditions true):
@@ -20,12 +20,13 @@ script the demo follows; this file only makes its preconditions true):
    not from here. Reporting them keeps the demo from starting on a cluster where
    step 1 of the script cannot work.
 
-**API ONLY, through the ingress.** Every call is an ordinary
-``https://agentos.test:8443/api/...`` request with a real Keycloak token from the
-same ROPC door the Portal login uses — no DB connection, no ``kubectl exec``, no
-dev-auth. A seeder that writes straight to Postgres can create rows the API would
-have refused, and then the demo "works" on data the product cannot produce
-(rules.md §5.8). The transport is the one ``scripts/e2e/teach_byot_e2e.py`` uses.
+**API ONLY, through the ingress.** Every call is an ordinary ``https://<env host>/api/...``
+request (dialled through the local ingress port-forward, ``Host`` kept) with a real token
+from the env's realm — no DB connection, no ``kubectl exec``, no dev-auth. A seeder that
+writes straight to Postgres can create rows the API would have refused, and then the demo
+"works" on data the product cannot produce (rules.md §5.8). Target, accounts and tokens
+come from the ONE E2E resolver (``scripts/e2e/e2e_target.py``, set by
+``scripts/lib/e2e-target.sh``); the kind sandbox it used to target was removed (GitLab #1588).
 
 **SYNTHETIC DATA ONLY.** No customer file, no real person, no real amount. Names
 are ``*Demo*``-marked so a human can tell at a glance what this script owns.
@@ -35,10 +36,11 @@ when their bytes differ, the digital employee is looked up by name before it is
 created, and every roster row is checked before it is granted (the API is
 idempotent too — re-posting a live assignment answers 200 instead of 201).
 
-USAGE
-    .venv/bin/python scripts/demo/seed_v3_demo.py              # seed (idempotent)
-    .venv/bin/python scripts/demo/seed_v3_demo.py --dry-run    # plan only, 0 writes
-    .venv/bin/python scripts/demo/seed_v3_demo.py --check      # read-only verdict
+USAGE (the resolver env + the ingress port-forward come from scripts/lib/e2e-target.sh)
+    bash -c '. scripts/lib/e2e-target.sh && e2e_target_init &&
+             e2e_pf_start tmp/seed-demo-pf.log &&
+             .venv/bin/python scripts/demo/seed_v3_demo.py [--dry-run | --check]; e2e_pf_stop'
+    (no flag = seed, idempotent · --dry-run = plan only, 0 writes · --check = read-only verdict)
 
 Exit codes: 0 everything in place · 1 cluster/auth problem · 2 a seed step failed.
 """
@@ -48,28 +50,27 @@ import argparse
 import difflib
 import json
 import socket
-import ssl
 import sys
 import time
 import urllib.parse
 from pathlib import Path
 from typing import Any
 
-# ── target: the kind cluster's ingress, exactly where a browser lands ────────
-HOST = "agentos.test"
-PORT = 8443
-BASE = "/api"
-#: LOCAL dev credential of the kind realm `agentos`, same roster as
-#: `infra/keycloak/seed-local-users.py` (DEFAULT_PASSWORD) and documented in
-#: `infra/keycloak/README.md` §(a). It unlocks nothing outside this sandbox.
-DEMO_PASSWORD = "demo"
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "e2e"))
+import e2e_target as T  # noqa: E402 — the ONE target/accounts resolver (spec dev-env-eks T-5)
+
+# ── target: the env's ingress, exactly where a browser lands ─────────────────
+HOST = T.HOST
+#: The socket goes to the local ingress port-forward; URLs and ``Host`` keep HOST.
+PORT = T.DIAL_PORT
+BASE = "/api"
 SAMPLES_DIR = REPO_ROOT / "docs" / "demo" / "samples"
 
 # ── what the demo needs to exist ─────────────────────────────────────────────
-#: The owner account. It must be the one that CREATES the worker: ownership, not
-#: a permission, is what opens the member list (`routes_worker_members._can_manage`).
+#: The owner persona (its realm login comes from the resolver's accounts file). It must be
+#: the one that CREATES the worker: ownership, not a permission, is what opens the member
+#: list (`routes_worker_members._can_manage`).
 OWNER = "finance.lead"
 #: Unique display name (the roster rejects a duplicate case-insensitively, which is
 #: exactly what makes "create if absent" safe to re-run).
@@ -111,12 +112,10 @@ SAMPLES: dict[str, str] = {
 }
 
 # ── sandbox guard: AgentOps v2 is LIVE on this machine, never a target ───────
-if "agentops" in HOST:
-    sys.exit("refusing to run against an agentops (v2) target")
+T.assert_sandbox()
 
-# `agentos.test` is deliberately NOT in /etc/hosts (the bootstrap needs no sudo),
-# so pin just that name to the loopback the kind node publishes 8443 on — the same
-# thing `curl --resolve agentos.test:8443:127.0.0.1` does.
+# The env has no public entry point yet: pin just its host to the loopback port-forward —
+# the same thing `curl --connect-to <host>:443:127.0.0.1:<dial>` does.
 _real_getaddrinfo = socket.getaddrinfo
 
 
@@ -127,7 +126,7 @@ def _pin_host_to_loopback(host: str, port: Any, *a: Any, **k: Any):
 
 
 socket.getaddrinfo = _pin_host_to_loopback  # type: ignore[assignment]
-_TLS = ssl._create_unverified_context()  # noqa: S323 - self-signed local ingress
+_TLS = T.insecure_tls()  # the sandbox ingress serves a non-public certificate
 
 
 # ── reporting ────────────────────────────────────────────────────────────────
@@ -172,13 +171,12 @@ def api(method: str, path: str, token: str | None = None, body: Any = None,
     (HTTP 0) and retried three times. One encoder, applied at the only place
     that builds a request line, closes that class of bug rather than this case.
 
-    Transport errors are retried twice: this cluster's CNI drops pod DNS under
-    load (restart ``ds/kindnet``), and a blip there is not a verdict about the
-    seed. A status code — including a 4xx — is returned as-is on the first try.
+    Transport errors are retried twice: a port-forward or ingress blip is not a verdict
+    about the seed. A status code — including a 4xx — is returned as-is on the first try.
     """
     import http.client
 
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "Host": HOST}   # route on the public name
     if token:
         headers["Authorization"] = f"Bearer {token}"
     payload = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
@@ -206,16 +204,23 @@ def api(method: str, path: str, token: str | None = None, body: Any = None,
     return last
 
 
-def login(username: str) -> str | None:
-    """Token for ``username`` through ``POST /auth/login`` (the Portal's own door)."""
-    status, data = api("POST", "/auth/login",
-                       body={"username": username, "password": DEMO_PASSWORD}, timeout=40)
-    token = data.get("access_token") if isinstance(data, dict) else None
-    if not token:
-        bad(f"đăng nhập {username} thất bại (HTTP {status}) — cụm chưa seed user? "
-            f"chạy: python3 infra/keycloak/seed-local-users.py --apply")
+def login(persona: str) -> str | None:
+    """A real token for ``persona`` from the env's realm (``e2e_target.mint_token``)."""
+    try:
+        return T.mint_token(persona, timeout=40)
+    except SystemExit as exc:            # the resolver fails loud; report it as a seed problem
+        bad(f"đăng nhập {persona} thất bại: {exc} — kiểm E2E_PASSWORD_FILE")
         return None
-    return str(token)
+
+
+def realm_login(persona: str) -> str:
+    """The realm login name behind ``persona`` — what a roster row stores (``member_ref``).
+    A persona the accounts file does not list keeps its own name (it cannot be on the
+    roster through this script either)."""
+    try:
+        return T.username(persona)
+    except SystemExit:
+        return persona
 
 
 def problem(data: Any) -> str:
@@ -305,7 +310,8 @@ def ensure_roster(token: str, worker_id: str, *, apply: bool) -> None:
         return
     live = {(str(m.get("member_kind")), str(m.get("member_ref")), str(m.get("role")))
             for m in data.get("members") or [] if not m.get("revoked_at")}
-    for member_ref, role in DEMO_ROSTER:
+    for persona, role in DEMO_ROSTER:
+        member_ref = realm_login(persona)
         if ("user", member_ref, role) in live:
             ok(f"{member_ref} đã được giao vai trò '{role}'")
             continue
@@ -334,7 +340,7 @@ def verify_roster(token: str, worker_id: str) -> None:
         ok(f"roster sống = {len(rows)}/{want}: {shown}")
     else:
         bad(f"roster sống = {len(rows)}, cần {want} (has_roster={data.get('has_roster')}): {shown}")
-    if any(str(m.get("member_ref")) == "finance.auditor" for m in rows):
+    if any(str(m.get("member_ref")) == realm_login("finance.auditor") for m in rows):
         bad("finance.auditor LẠI có trong roster — vế âm của demo phân quyền mất")
     else:
         ok("finance.auditor KHÔNG có trong roster (đúng — dùng làm vế âm khi demo)")
@@ -379,21 +385,20 @@ def main(argv: list[str] | None = None) -> int:
     apply = not (args.dry_run or args.check)
     mode = "check" if args.check else ("dry-run" if args.dry_run else "apply")
 
-    log(f"đích: https://{HOST}:{PORT}{BASE} (ingress cụm kind-agentos) · chế độ: {mode}")
+    log(f"đích: {T.ORIGIN}{BASE} (dev EKS, qua 127.0.0.1:{PORT}) · chế độ: {mode}")
 
     status, data = api("GET", "/healthz", timeout=20)
     if status != 200 or (isinstance(data, dict) and data.get("status") != "ok"):
         log(f"✗ ingress không khoẻ (HTTP {status}: {str(data)[:120]})")
-        log("  cụm chưa chạy? → bash infra/helm/bootstrap/install-all.sh")
-        log("  login/ingress treo 504? → kubectl --context kind-agentos "
-            "delete pod -n kube-system -l app=kindnet")
+        log("  port-forward ingress chưa chạy? → xem USAGE (e2e_pf_start)")
+        log("  cụm chưa dựng? → bash infra/helm/bootstrap/install-all.sh")
         return 1
     ok("ingress /api/healthz = ok")
 
     token = login(OWNER)
     if not token:
         return 1
-    ok(f"đăng nhập thật qua Keycloak realm agentos: {OWNER} (token không in ra)")
+    ok(f"đăng nhập thật qua realm của môi trường: {OWNER} (token không in ra)")
 
     if not args.check:
         seed_samples(apply=apply)

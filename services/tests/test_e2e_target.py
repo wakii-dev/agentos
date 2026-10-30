@@ -1,9 +1,9 @@
 """Spec dev-env-eks T-5: ONE resolver for where the E2E lanes run and who logs in.
 
 ``scripts/e2e/e2e_target.py`` (Python lanes) and its shell twin ``scripts/lib/e2e-target.sh``
-must keep the kind sandbox byte-identical (agentos.test:8443, password ``demo``) and map the
-dev EKS public host onto the local ingress port-forward without changing URLs; an accounts
-file maps demo personas to realm accounts and fails loud on anything it does not know.
+target the dev EKS env only (the kind sandbox was removed, GitLab #1579 / #1588): they map its
+public host onto the local ingress port-forward without changing URLs; an accounts file maps
+demo personas to realm accounts and fails loud on anything it does not know.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ ISSUER = "https://realm.example.test/realms/dev"
 
 def _load(monkeypatch, **env: str):
     for key in ("E2E_TARGET", "E2E_HOST", "E2E_PORT", "E2E_DIAL_PORT", "E2E_S3_DIAL_PORT",
-                "E2E_PASSWORD_FILE", "E2E_OIDC_ISSUER", "E2E_OIDC_CLIENT_FILE"):
+                "E2E_KCTX", "E2E_PASSWORD_FILE", "E2E_OIDC_ISSUER", "E2E_OIDC_CLIENT_FILE"):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
@@ -39,18 +39,26 @@ def _secret(tmp_path: Path, name: str, data: object, mode: int = 0o600) -> Path:
     return path
 
 
-def test_kind_defaults_are_unchanged(monkeypatch):
-    t = _load(monkeypatch)
-    assert (t.TARGET, t.HOST, t.PORT, t.DIAL_PORT, t.S3_DIAL_PORT) == \
-        ("kind", "agentos.test", 8443, 8443, 8080)
-    assert t.ORIGIN == "https://agentos.test:8443"
-    assert t.DIAL == "https://127.0.0.1:8443"
-    assert t.account("finance.lead") == ("finance.lead", "demo")
-    url, form, headers, verify = t.token_request("finance.lead")
-    assert url == "https://127.0.0.1:8443/auth/realms/agentos/protocol/openid-connect/token"
-    assert form["client_id"] == "agentos-web" and headers == {"Host": "agentos.test"}
-    assert verify is False
+def test_eks_is_the_default_target(monkeypatch):
+    t = _load(monkeypatch, E2E_HOST="dev-agentos.example.vn")
+    assert (t.TARGET, t.KCTX, t.PORT, t.DIAL_PORT, t.S3_DIAL_PORT) == \
+        ("eks", "eks-agentos-dev", 443, 9443, 9080)
     t.assert_sandbox()
+
+
+def test_removed_kind_target_and_context_are_refused(monkeypatch):
+    with pytest.raises(SystemExit, match="must be eks"):
+        _load(monkeypatch, E2E_TARGET="kind")
+    with pytest.raises(SystemExit, match="not the v3 sandbox context"):
+        _load(monkeypatch, E2E_KCTX="kind-agentos")
+
+
+def test_no_host_and_no_accounts_file_fail_loud(monkeypatch):
+    t = _load(monkeypatch)                                  # no E2E_HOST: no kind fallback
+    with pytest.raises(SystemExit, match="E2E_HOST is required"):
+        t.assert_sandbox()
+    with pytest.raises(SystemExit, match="E2E_PASSWORD_FILE is required"):
+        t.account("finance.lead")                           # no "demo" fallback either
 
 
 def test_eks_keeps_public_url_and_dials_the_port_forward(monkeypatch):

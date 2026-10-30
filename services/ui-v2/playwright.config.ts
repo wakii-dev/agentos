@@ -4,7 +4,7 @@ import { hostResolverArgs } from "./e2e/helpers/target";
 /**
  * E2E cho UI-V2 — lane KB "Hỏi đáp quy định" (spec kb-policy-chatbot T-9).
  *
- * Chạy trên CLUSTER THẬT (kind), KHÔNG mock: `rules.md §5.2` cấm E2E qua
+ * Chạy trên CLUSTER THẬT (dev EKS, qua `scripts/e2e-local.sh`), KHÔNG mock: `rules.md §5.2` cấm E2E qua
  * `uvicorn`/`vitest` đơn lẻ vì bỏ qua ingress + SSE + Temporal + MinIO + auth —
  * đúng kiểu false-pass đã để lọt lỗi route `/api/*`. Mặc định trỏ vào
  * port-forward của `svc/agentos-ui-v2`:
@@ -20,10 +20,10 @@ import { hostResolverArgs } from "./e2e/helpers/target";
  */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8088";
 const CI = !!process.env.CI;
-// Through the REAL ingress (rules §5.8): pin the ingress host for Chromium only — kind
-// `agentos.test` → loopback; dev EKS → the local ingress port-forward (E2E_HOST_RESOLVER_RULES,
-// set by scripts/e2e-local.sh --target eks). One resolver: e2e/helpers/target.ts.
-const INGRESS_PIN = hostResolverArgs(BASE_URL);
+// Through the REAL ingress (rules §5.8): pin the ingress host for Chromium only — the dev EKS
+// public host → the local ingress port-forward (E2E_HOST_RESOLVER_RULES, set by
+// scripts/e2e-local.sh). One resolver: e2e/helpers/target.ts.
+const INGRESS_PIN = hostResolverArgs();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -90,15 +90,6 @@ export default defineConfig({
       // v2 parity screens (spec v3-v2-parity R-7) — same login states as kb.
       name: "parity",
       testMatch: /parity\.spec\.ts/,
-      dependencies: ["kb-auth"],
-      use: { ...devices["Desktop Chrome"] },
-    },
-    {
-      // SSO công ty qua BFF (spec v3-sso-login T-7) — IdP giả lập `idp-sim`
-      // trên Keycloak local (`infra/keycloak/provision-idp-sim.py --apply`).
-      // Dùng phiên admin của kb-auth để đặt allow-list qua API admin thật.
-      name: "sso",
-      testMatch: /sso\.spec\.ts/,
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },

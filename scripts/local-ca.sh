@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# local-ca.sh — local CA + ingress certificate for the AgentOS v3 kind sandbox.
+# local-ca.sh — local CA + ingress certificate for the AgentOS v3 sandbox (dev EKS; the kind
+# sandbox it was written for was removed, GitLab #1579/#1588).
 #
 # WHY (spec cowork-windows R-8, Reviewer Pass 2 #3)
 #   The kind ingress used ingress-nginx's built-in self-signed "fake" certificate, which
@@ -17,7 +18,7 @@
 #
 # USAGE
 #   scripts/local-ca.sh generate   # files only: CA (reused) + leaf + local-ca.cer
-#   scripts/local-ca.sh apply      # generate + TLS secret in agentos-infra on kind-agentos
+#   scripts/local-ca.sh apply      # generate + TLS secret in agentos-infra on eks-agentos-dev
 #
 #   LOCAL_CA_DIR   where the CA lives (default ~/.agentos/local-ca; must be OUTSIDE the
 #                  repo). Point it at a temp dir to test `generate` in isolation.
@@ -26,16 +27,16 @@
 #                  started with --default-ssl-certificate (install-all.sh sets this
 #                  because it runs `helm upgrade` with the flag right after).
 #
-# SAFETY: every kubectl call pins --context (kind-agentos, or an allowlisted sandbox); any
+# SAFETY: every kubectl call pins --context (an allowlisted sandbox: eks-agentos-dev); any
 # target containing "agentops" (AgentOps v2, live on this machine) is refused. Private
 # keys are never printed. bash 3.2-safe (macOS /bin/bash).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CA_DIR="${LOCAL_CA_DIR:-$HOME/.agentos/local-ca}"
-# kind-agentos by default; install-all.sh --target eks passes LOCAL_CA_CONTEXT=eks-agentos-dev.
-# Only contexts in scripts/lib/sandbox-targets.sh are accepted (spec dev-env-eks).
-KCTX="${LOCAL_CA_CONTEXT:-kind-agentos}"
+# install-all.sh passes LOCAL_CA_CONTEXT=eks-agentos-dev (also the default). Only contexts
+# in scripts/lib/sandbox-targets.sh are accepted (spec dev-env-eks).
+KCTX="${LOCAL_CA_CONTEXT:-eks-agentos-dev}"
 # shellcheck source=lib/sandbox-targets.sh
 . "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
 SECRET_NS="agentos-infra"

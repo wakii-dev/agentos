@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""provision-rai-cowork.py — the ``rai-cowork`` OIDC client in the kind realm.
+"""provision-rai-cowork.py — the ``rai-cowork`` OIDC client in an in-cluster realm ``agentos``.
+
+dev EKS (the only sandbox, rule G13) runs NO in-cluster Keycloak — its auth is the CI
+realm ``ain-dev`` (spec dev-env-eks R-9) — so the default port-forward fails loud there;
+what this local-realm tool becomes is tracked in GitLab #1594.
 
 T-5 (plan ``docs/_handoff/v3-golden2-leave.md`` §2.9, ADR-0059 §1). RAI Cowork is a
 PUBLIC native client: it logs in with Authorization Code + PKCE (S256) in the
@@ -10,8 +14,8 @@ STRUCTURE AND GUARDS ARE CLONED FROM ``infra/keycloak/seed-local-users.py`` on
 purpose (same sandbox, same failure modes); read its header for the rationale.
 
 HARD GUARDS, fail-closed before any write (AgentOps v2 is LIVE on this machine):
-(1) kube context must be exactly ``kind-agentos`` and resolve to cluster
-``kind-agentos``; (2) no target name (context / namespace / realm) may contain the
+(1) kube context must be allowlisted (``_sandbox_targets.py``: ``eks-agentos-dev``) and
+resolve to its cluster; (2) no target name (context / namespace / realm) may contain the
 token ``agentops`` (v2); (3) the Keycloak URL must provably belong to this sandbox
 — this script's OWN port-forward to ``svc/keycloak -n agentos-infra`` (default) or
 an explicit ``--url`` on ``*.agentos-infra.svc.cluster.local`` / ``agentos.test``.
@@ -50,7 +54,7 @@ from _client_scopes import resolve_scopes, sync_client_scopes
 import _sandbox_targets  # noqa: E402  sibling: the ONE context allowlist (spec dev-env-eks)
 
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
-KUBE_CONTEXT = "kind-agentos"
+KUBE_CONTEXT = "eks-agentos-dev"
 INFRA_NS = "agentos-infra"
 KC_SERVICE = "svc/keycloak"
 KC_SECRET = "keycloak"
@@ -88,7 +92,7 @@ def fail(msg: str) -> "None":
 
 # ── 1. Guards ───────────────────────────────────────────────────────────────
 def assert_target_sandbox(context: str, namespace: str, realm: str) -> None:
-    """Refuse to run anywhere but an AgentOS v3 sandbox (kind or dev EKS, _sandbox_targets)."""
+    """Refuse to run anywhere but the AgentOS v3 sandbox (dev EKS, _sandbox_targets)."""
     for label, value in (("context", context), ("namespace", namespace), ("realm", realm)):
         if BANNED_TOKEN in value:
             fail("refusing: %s=%r contains %r (AgentOps v2 is live — never write to it)"
@@ -446,7 +450,7 @@ def verify(kc: KC, realm: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Provision the rai-cowork OIDC client in the kind realm 'agentos'.")
+        description="Provision the rai-cowork OIDC client in the in-cluster realm 'agentos'.")
     add = parser.add_argument
     add("--realm", default=_env("KC_REALM", DEFAULT_REALM))
     add("--context", default=_env("KUBE_CONTEXT", KUBE_CONTEXT))

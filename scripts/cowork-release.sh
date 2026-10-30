@@ -4,7 +4,8 @@
 # The release CHANNEL (apps/cowork/release-channels/<channel>.json, spec
 # cowork-windows R-4) decides the feed URL and the updater public key; neither
 # lives in tauri.conf.json any more. The feed is the Tauri v2 updater "static
-# JSON file" contract, per platform, hosted for `local` on the kind cluster:
+# JSON file" contract, per platform, hosted for `local` on the former kind cluster
+# (removed, GitLab #1579 — see CHANNELS below for what `local` can still do):
 #   https://agentos.test:8443/cowork/updates/darwin-aarch64/latest.json ← manifest
 #   https://agentos.test:8443/cowork/updates/latest.json   ← legacy manifest for
 #                                   clients <= 0.1.17 (endpoint compiled in)
@@ -14,7 +15,8 @@
 # in the object store, never on a node filesystem (rules §5.1).
 #
 # USAGE
-#   ./scripts/cowork-release.sh                       # build current version, publish
+#   ./scripts/cowork-release.sh                       # build + publish — REFUSED for `local` now
+#                                                     # (kind removed): add --dry-run; see CHANNELS
 #   ./scripts/cowork-release.sh --channel local       # the default; ci/uat/prod: see below
 #   ./scripts/cowork-release.sh --bump patch          # 0.1.0 → 0.1.1, then publish
 #   ./scripts/cowork-release.sh --version 0.3.0       # set an exact version
@@ -57,7 +59,10 @@
 # tauri-plugin-updater 2.14.0 (src/updater.rs) `ReleaseManifestPlatform` and the
 # release struct derive `Deserialize` without `deny_unknown_fields`.
 #
-# CHANNELS: only `local` publishes from this machine (kind MinIO). ci/uat/prod
+# CHANNELS: only `local` ever published from this machine — into the kind cluster's MinIO,
+# and its channel file still names that cluster (agentos.test). Kind is gone (GitLab
+# #1579/#1588) and no dev-EKS Cowork channel exists yet (GitLab #1594), so a
+# `local` upload is REFUSED before the build; `--dry-run` / `--out-dir` still work. ci/uat/prod
 # feeds are written by the release pipeline only (spec OQ-3, D-1); for them the
 # script refuses a channel whose updater key is null (AD-1, D-3) or whose hosts
 # are placeholders (OQ-9), needs the key CONTENT in TAURI_SIGNING_PRIVATE_KEY
@@ -101,7 +106,7 @@ CARGO_FILE="$TAURI_DIR/Cargo.toml"
 BUNDLE_DIR="$TAURI_DIR/target/release/bundle/macos"
 DMG_DIR="$TAURI_DIR/target/release/bundle/dmg"
 
-KCTX="${KUBE_CONTEXT:-kind-agentos}"
+KCTX="${KUBE_CONTEXT:-eks-agentos-dev}"   # the only v3 sandbox (scripts/lib/sandbox-targets.sh)
 INFRA_NS="${INFRA_NAMESPACE:-agentos-infra}"
 BUCKET="${COWORK_RELEASE_BUCKET:-cowork-releases}"
 PREFIX="updates"
@@ -154,7 +159,7 @@ assert_v3_target() {
   case "${KCTX}|${INFRA_NS}|${BUCKET}" in
     *agentops*) die "refusing to run: a target contains 'agentops' (v2) → ${KCTX}|${INFRA_NS}|${BUCKET}" ;;
   esac
-  [ "$KCTX" = "kind-agentos" ] || die "kube context must be 'kind-agentos', got '$KCTX'"
+  [ "$KCTX" = "eks-agentos-dev" ] || die "kube context must be 'eks-agentos-dev', got '$KCTX'"
 }
 
 assert_host() {
@@ -638,7 +643,7 @@ publish() {
   build_manifest "$version" "$SIG_PATH" "$ARTIFACT_KEY" "$NOTES" "$manifest"
   if [ -n "$OUT_DIR" ]; then stage_feed "$manifest"; fi
 
-  # Decided before touching the cluster: a dry run reads nothing from kind.
+  # Decided before touching the cluster: a dry run reads nothing from it.
   if [ "$DRY_RUN" = 1 ]; then
     warn "--dry-run: nothing uploaded. $PLATFORM_KEY/latest.json would be:"
     sed 's/^/     /' "$manifest"
@@ -753,6 +758,10 @@ fi
 
 assert_repo
 assert_v3_target
+# Refused BEFORE a long build (see CHANNELS in the header): the `local` feed lived on kind.
+if [ "$CHANNEL" = "local" ] && [ "$DRY_RUN" = 0 ]; then
+  die "channel local publishes to the removed kind cluster (agentos.test) and there is no dev-EKS Cowork channel yet (GitLab #1594) — use --dry-run [--out-dir DIR]"
+fi
 if [ -n "$WIN_ARTIFACT" ]; then assert_windows_tools; else assert_host; fi
 
 CURRENT="$(read_conf_version)"

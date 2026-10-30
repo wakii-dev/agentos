@@ -125,8 +125,9 @@ externalSecrets:
   externalSecretName: agentos-worker-secret
 secrets:
   # ─── PLACEHOLDERS ONLY — NEVER commit a real secret value here ───────────────
-  # LOCAL: real values come from the gitignored secret.yaml override (-f
-  #   secret.yaml via deploy.sh / deploy-fast.sh). See secret.yaml.example.
+  # LOCAL: real values come from a gitignored override passed with -f (on dev EKS:
+  #   tmp/dev-eks/secrets/agentos-<svc>.secret.yaml, deploy-fast.sh --helm).
+  #   See secret.yaml.example.
   # PROD: this block is NOT rendered (externalSecrets.useExternalSecrets=true);
   #   templates/externalsecret.yaml syncs the SAME {release}-secret from Vault.
   #

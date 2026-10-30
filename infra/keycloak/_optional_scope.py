@@ -22,8 +22,9 @@ Keycloak's built-in scopes (``roles`` ⇒ no ``realm_access.roles`` ⇒ every RB
 
 Targets: a remote realm (``--url`` / ``KC_URL``; master-admin creds via env
 ``KC_ADMIN_USER``/``KC_ADMIN_PASS`` or stdin — never on the CLI, never printed; default realm
-ain-dev, any other needs ``--allow-realm <same>``) or the kind sandbox (no URL: port-forward +
-the cluster's admin Secret, refuses anything but ``kind-agentos``). GET/POST/PUT only.
+ain-dev, any other needs ``--allow-realm <same>``) or an in-cluster Keycloak (no URL: port-forward
++ the cluster's admin Secret, allowlisted sandbox only — ``eks-agentos-dev``, which runs no
+Keycloak today, so use ``--url`` with the CI realm there). GET/POST/PUT only.
 """
 from __future__ import annotations
 
@@ -207,12 +208,12 @@ def _kind_module():
 def parse_args(description: str, argv=None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=description)
     ap.add_argument("--url", default=ain._env("KC_URL"),
-                    help="Keycloak base URL (env KC_URL); omit for the kind sandbox")
-    ap.add_argument("--realm", default="", help="default: ain-dev (remote) / agentos (kind)")
+                    help="Keycloak base URL (env KC_URL); omit for an in-cluster Keycloak")
+    ap.add_argument("--realm", default="", help="default: ain-dev (remote) / agentos (in-cluster)")
     ap.add_argument("--allow-realm", default="",
                     help="required (same value) for a remote realm other than ain-dev")
-    ap.add_argument("--context", default="kind-agentos", help="kind only")
-    ap.add_argument("--namespace", default="agentos-infra", help="kind only")
+    ap.add_argument("--context", default="eks-agentos-dev", help="in-cluster mode only")
+    ap.add_argument("--namespace", default="agentos-infra", help="in-cluster mode only")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--plan", "--dry-run", dest="plan", action="store_true",
                       help="GET only (the default)")

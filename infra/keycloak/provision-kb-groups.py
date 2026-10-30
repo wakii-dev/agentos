@@ -23,14 +23,15 @@ Two targets, one reconcile (the ``provision_ain_realm.KC`` reporter):
   ``KC_ADMIN_USER``/``KC_ADMIN_PASS`` or stdin ``user\\npass`` — never on the CLI, never
   printed. Realm defaults to ain-dev; any other realm also needs ``--allow-realm <same>``.
   No default assignments — pass ``--assign`` explicitly for each test user.
-* **kind** (no URL): port-forward into ``kind-agentos`` (the sandbox guard of
-  ``provision-rai-cowork.py``). Without ``--assign`` it applies :data:`KIND_PRESET`
-  (the seed users of ``infra/keycloak/realm-export.json``; ``install-all.sh`` step 7b2).
+* **in-cluster Keycloak** (no URL): port-forward into the allowlisted sandbox context (the
+  guard of ``provision-rai-cowork.py``; ``eks-agentos-dev``, which runs no Keycloak today —
+  use the remote mode with the CI realm there). Without ``--assign`` it applies
+  :data:`KIND_PRESET` (the seed users of ``infra/keycloak/realm-export.json``).
 
     KC_URL=https://<keycloak> python3 provision-kb-groups.py \\
         --assign hr.operator=kb/hr/author --assign hr.lead=kb/hr/lead  < creds   # plan
     KC_URL=https://<keycloak> python3 provision-kb-groups.py --apply --assign ...  < creds
-    python3 provision-kb-groups.py --apply                     # kind, realm agentos
+    python3 provision-kb-groups.py --apply                     # in-cluster, realm agentos
 
 Exit 1 on any failure.
 """
@@ -191,16 +192,16 @@ def _kind_module():
 def parse_args(argv=None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", default=ain._env("KC_URL"),
-                    help="Keycloak base URL (env KC_URL); omit for the kind sandbox")
-    ap.add_argument("--realm", default="", help="default: ain-dev (remote) / agentos (kind)")
+                    help="Keycloak base URL (env KC_URL); omit for an in-cluster Keycloak")
+    ap.add_argument("--realm", default="", help="default: ain-dev (remote) / agentos (in-cluster)")
     ap.add_argument("--allow-realm", default="",
                     help="required (same value) for a remote realm other than ain-dev")
     ap.add_argument("--group", action="append", default=[],
                     help="kb/<department>/<author|lead> to create (repeatable)")
     ap.add_argument("--assign", action="append", default=[],
                     help="<username>=kb/<department>/<level> (repeatable); kind default: preset")
-    ap.add_argument("--context", default="kind-agentos", help="kind only")
-    ap.add_argument("--namespace", default="agentos-infra", help="kind only")
+    ap.add_argument("--context", default="eks-agentos-dev", help="in-cluster mode only")
+    ap.add_argument("--namespace", default="agentos-infra", help="in-cluster mode only")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--plan", "--dry-run", dest="plan", action="store_true",
                       help="GET only (the default)")

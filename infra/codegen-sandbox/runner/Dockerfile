@@ -5,8 +5,9 @@
 # isolation self-check before executing anything (see harness.py). Built slim +
 # non-root; carries pandas so generated data logic can run.
 #
-# Build:  docker build -t agentos-codegen-runner:dev infra/codegen-sandbox/runner
-# Load :  kind load docker-image agentos-codegen-runner:dev --name agentos
+# Build:  not wired on dev EKS yet (no build step / ECR repo for it). When it is, build it
+#         in-cluster with scripts/lib/eks-builder.sh (eks_build_push, rule G13) — never on
+#         the laptop and never with a local cluster load.
 FROM python:3.12-slim
 
 # Deterministic, no bytecode writes, no pip cache.

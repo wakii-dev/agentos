@@ -1,7 +1,7 @@
 """Helpers of the `external` E2E lane (spec mcp-external-gateway T-12) — kubectl plumbing only.
 
-Every cluster call is pinned to ``--context kind-agentos`` and to the two namespaces of this
-platform (``agentos``, ``agentos-external``) plus a throw-away probe namespace check; nothing
+Every cluster call is pinned to the target's context (``e2e_target.KCTX``) and to the two
+namespaces of this platform (``agentos``, ``agentos-external``) plus a throw-away probe namespace check; nothing
 here names v2. No helper prints a token: the in-pod runner gets its request on stdin and
 answers metadata only (``external_e2e_inpod.py``).
 """

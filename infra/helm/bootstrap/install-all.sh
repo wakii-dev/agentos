@@ -456,7 +456,7 @@ if [ -n "$COWORK_DEPLOY" ]; then
 fi
 
 # 10d. MCP: mock company systems + the ONE MCP gateway (spec mcp-enablement R-11)
-# The mocks (infra/kind/mcp-mocks.yaml — the manifest kept its historical path) stand in
+# The mocks (infra/eks/mcp-mocks.yaml) stand in
 # for Inside / SSC; agentgateway (infra/helm/agentos-mcp-gateway, upstream chart pinned
 # v1.6.0) is the only MCP endpoint AgentOS calls: JWT strict against the CI realm, per-tool
 # CEL RBAC, caller-token passthrough, OTel traces. ClusterIP only — no Ingress for either.
@@ -467,8 +467,8 @@ ecr_tag_exists mcp-mock "$EKS_TAG" || eks_build_push "$REPO_ROOT/tools/mcp_mock/
   "$MOCK_IMG" "$REPO_ROOT/tmp/dev-eks/build-mcp-mock.log" \
   || die "mcp-mock build/push failed (tmp/dev-eks/build-mcp-mock.log)"
 sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" -e "s#imagePullPolicy: Never#imagePullPolicy: IfNotPresent#" \
-  "$REPO_ROOT/infra/kind/mcp-mocks.yaml" | kc apply -f -
-for d in $(sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" "$REPO_ROOT/infra/kind/mcp-mocks.yaml" | kc get -f - -o name | grep '^deployment'); do
+  "$REPO_ROOT/infra/eks/mcp-mocks.yaml" | kc apply -f -
+for d in $(sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" "$REPO_ROOT/infra/eks/mcp-mocks.yaml" | kc get -f - -o name | grep '^deployment'); do
   kc patch "$d" -n "$APP_NS" --type merge -p "{\"spec\":{\"template\":{\"spec\":$EKS_POD_SCHEDULING}}}" >/dev/null
 done
 dev_eks_host_values mcp-gateway "$HOST_VALUES_DIR/agentos-mcp-gateway.yaml"

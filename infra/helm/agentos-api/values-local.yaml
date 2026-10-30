@@ -90,7 +90,7 @@ env:
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentos.test:8443"
   # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
   # Same reason as the origin above, and it is load-bearing rather than tidy.
-  # `infra/kind/cluster.yaml` maps containerPort 80 → hostPort **8080** (v2 keeps
+  # The former kind cluster (removed, GitLab #1579) mapped containerPort 80 → hostPort **8080** (v2 keeps
   # 80/443), and the MinIO ingress deliberately does NOT rewrite the upstream
   # Host header because SigV4 signs `host` — so the port must be in the URL that
   # gets signed. Without `:8080` the presigned URL resolves to v2's ingress on
@@ -111,8 +111,9 @@ env:
   # a developer cluster must not message real people. The base chart keeps the real URL.
   AGENTOS_FPTCHAT_BASE_URL: "http://fptchat-stub.agentos.svc.cluster.local:8000/bot-external-api/ext-bot"
   # ── Keycloak issuer: the PUBLIC one (OQ-2, B 2026-10-17) ───────────────────
-  # Keycloak is now reachable from the browser at https://agentos.test:8443/auth
-  # (infra/k8s/local/keycloak-ingress.yaml), and the realm's `frontendUrl` makes it
+  # Keycloak was reachable from the browser at https://agentos.test:8443/auth on kind
+  # (its keycloak ingress was removed with kind, GitLab #1588; dev EKS overrides the issuer
+  # with the CI realm through the generated host values), and the realm's `frontendUrl` makes it
   # stamp that base into `iss` on EVERY path — Cowork's PKCE login, this api's own
   # ROPC /auth/login, the BFF. So the issuer the api VERIFIES against must be the
   # public string, not the in-cluster one the committed values.yaml defaults to.
@@ -145,10 +146,8 @@ env:
   # ── LLM tiers → self-hosted open-weight models (ADR-0057) ──────────────────
   # Endpoint = the company H100 vLLM (B 2026-10-21; same as CI env.ci, no FPT Cloud),
   # reached via the networkPolicy.extraEgress rule at the bottom of this file. No API key.
-  # NOTE: infra/kind/host-ollama.yaml (the selector-less Service that reaches a
-  # developer's local ollama) lives in `namespace: agentos` (TD-0455), i.e.
-  # http://host-ollama.agentos.svc.cluster.local:11434/v1 — only relevant if you point
-  # a tier back at local ollama; the tiers below name the H100 endpoint.
+  # (The kind-only host-ollama Service that reached a developer's local ollama was removed
+  # with kind, GitLab #1588; the tiers below name the H100 endpoint.)
   LLM_PROVIDER_LIGHT: "openai_compat"
   LLM_BASE_URL_LIGHT: "http://10.206.137.95:8090/v1"
   LLM_MODEL_LIGHT: "google/gemma-4-26B-A4B-it"
@@ -230,7 +229,7 @@ env:
   # 'bge-reranker-v2-m3' is not allowed for this API key"), so every turn degraded to RRF.
   # Local now stays ON THE MACHINE: HF text-embeddings-inference serving
   # BAAI/bge-reranker-base on host :8081, reached through the selector-less Service in
-  # infra/kind/host-reranker.yaml (apply it once + `docker start tei-reranker`) and the
+  # the former kind-only host-reranker manifest (removed, GitLab #1588) and the
   # 192.168.65.254/32:8081 egress rule at the bottom of this file. No API key is sent to TEI.
   # TEI serves at the root (adapter appends /rerank) and ignores the model field — the
   # MODEL key documents what the container serves; keep it in sync with that docker run.
@@ -266,7 +265,7 @@ networkPolicy:
           port: 8000
     # Local only (mcp-aegis-inside R-4): the catalog refresh lists a transport='aegis'
     # server's tools DIRECTLY (not through the gateway). The kind mocks of those servers
-    # carry `mcp-transport: aegis` (infra/kind/mcp-mocks.yaml); without this rule every
+    # carry `mcp-transport: aegis` (infra/eks/mcp-mocks.yaml); without this rule every
     # refresh of a tenant with an aegis server waits for the dial timeout (E2E-4c).
     - to:
         - podSelector:
@@ -297,7 +296,7 @@ networkPolicy:
       ports:
         - protocol: TCP
           port: 11434
-    # Dev-machine reranker (infra/kind/host-reranker.yaml, TEI on host :8081) on the same
+    # Dev-machine reranker (former kind host-reranker Service, TEI on host :8081) on the same
     # Docker Desktop gateway. Without this rule the Service resolves but every rerank call
     # times out — which degrades to RRF instead of failing ("rerank did nothing").
     - to:

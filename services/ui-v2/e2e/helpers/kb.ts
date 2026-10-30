@@ -22,8 +22,8 @@ export {
  * `demo`, giống mặc định của lane v1 (`services/ui/e2e/auth.setup.ts`). Cho ghi
  * đè bằng env để chạy trên realm khác mà không sửa code.
  */
-// Tài khoản thật sau mỗi persona: MỘT chỗ `helpers/target.ts::account` (kind: tên = persona,
-// mật khẩu `E2E_PASS` || `demo`; EKS: file E2E_PASSWORD_FILE — spec dev-env-eks T-5).
+// Tài khoản thật sau mỗi persona: MỘT chỗ `helpers/target.ts::account` (file
+// E2E_PASSWORD_FILE do `scripts/e2e-local.sh` đặt — spec dev-env-eks T-5).
 export const USERS = {
   /** kb.admin + kb.faq.edit (tenant fptshop). */
   lead: account("finance.lead"),

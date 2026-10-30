@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # kb-uat-ready.sh — "ready for HR UAT" gate (spec kb-faq-admin-restore R-12 / T-15).
 #
-#   bash scripts/kb-uat-ready.sh --target kind|ci --commit <merge-sha> [options]
+#   bash scripts/kb-uat-ready.sh --target ci --commit <merge-sha> [options]
+#   (the `kind` target was removed with the kind sandbox, GitLab #1588)
 #
 # Four checks, each printed as PASS / FAIL / NOT_CHECKABLE. Exit 0 only when ALL
 # four PASS. NOT_CHECKABLE is never a pass: "could not measure" fails the gate.
 #
 #   1 images     api / worker / ui-v2 / bff run an image that CONTAINS --commit
 #                (commit read from the image tag or the OCI revision label, then
-#                `git merge-base --is-ancestor`; a tag with no commit, e.g. `:dev`
-#                on kind, is NOT_CHECKABLE — the build is not traceable).
+#                `git merge-base --is-ancestor`; a tag with no commit, e.g. `:dev`,
+#                is NOT_CHECKABLE — the build is not traceable).
 #   2 status     kb_document status distribution in v3 == v2 over the migrated rows
 #                (reuses etl_v2.reconcile.status_distribution; operator exports
 #                AGENTOS_DB_URL = v3 and AGENTOS_ETL_SOURCE_DB_URL = v2, read-only).
@@ -40,18 +41,17 @@ LANE_GREP='W4-(W1|W2|W3|D1) '
 
 usage() {
   cat <<'EOF'
-Usage: bash scripts/kb-uat-ready.sh --target kind|ci --commit SHA [options]
+Usage: bash scripts/kb-uat-ready.sh --target ci --commit SHA [options]
 
 Required
-  --target kind|ci          kind: context kind-agentos, https://agentos.test:8443
-                            ci:   KUBECONFIG exported by the operator, https://ci-agentos.frt.vn
+  --target ci               KUBECONFIG exported by the operator, https://ci-agentos.frt.vn
   --commit SHA              merge commit the running images must contain
 
 Options
   --release-evidence DIR    dir holding kb_release_check summary.json (check 3)
   --faq-golden-run DIR      scored FAQ golden run the summary must have graded (check 3)
   --base-url URL            override the target ingress origin (no /api suffix)
-  --context NAME            kube context (kind default kind-agentos; ci default = current)
+  --context NAME            kube context (default = current context of KUBECONFIG)
   --namespace NS            app namespace (default agentos)
   --skip-lane               do not run the Playwright subset (check 4 = NOT_CHECKABLE)
   -h, --help                this help
@@ -83,13 +83,12 @@ while [ $# -gt 0 ]; do
 done
 
 case "$TARGET" in
-  kind) KCTX="${KCTX:-kind-agentos}"; BASE_URL="${BASE_URL:-https://agentos.test:8443}" ;;
   ci)
     BASE_URL="${BASE_URL:-https://ci-agentos.frt.vn}"
     if [ -z "${KUBECONFIG:-}" ]; then
       echo "--target ci needs KUBECONFIG exported by the operator" >&2; exit 2
     fi ;;
-  *) echo "--target must be kind or ci (see --help)" >&2; exit 2 ;;
+  *) echo "--target must be ci (kind was removed, GitLab #1588; see --help)" >&2; exit 2 ;;
 esac
 [ -n "$COMMIT" ] || { echo "--commit SHA is required (see --help)" >&2; exit 2; }
 BASE_URL="${BASE_URL%/}"
@@ -124,12 +123,7 @@ check_images() {
     local want upd rdy; want="$(printf '%s' "$spec" | cut -f2)"
     upd="$(printf '%s' "$spec" | cut -f3)"; rdy="$(printf '%s' "$spec" | cut -f4)"
     ready=1; { [ "${upd:-0}" = "${want:-0}" ] && [ "${rdy:-0}" = "${want:-0}" ]; } || ready=0
-    rev=""
-    # The revision label is only readable where the image is local (kind builds).
-    if [ "$TARGET" = kind ] && command -v docker >/dev/null 2>&1; then
-      rev="$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || true)"
-      [ "$rev" = "<no value>" ] && rev=""
-    fi
+    rev=""   # the OCI revision label was only readable for local (kind) images
     lines+="$svc	$image	$rev	$ready"$'\n'
   done
   local out code=0

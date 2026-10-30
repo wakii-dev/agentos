@@ -90,7 +90,7 @@ test test-services:
 # Runs every lane through the REAL ingress (https://$DEV_EKS_HOST via a local ingress
 # port-forward; --in-cluster runs them as a Job), logs each lane under
 # tmp/e2e-local/<ts>/ and prints one summary table. Exits non-zero if any lane fails.
-#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · kb_uat · kb_lifecycle · intent_chat
+#   e2e-local        golden2 · device1 · device2 · device_recon · parity · teach · kb · kb_admin · kb_uat · kb_lifecycle · intent_chat
 #                    · mcp_admin · mcp_onboarding
 #   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `kb_uat` + `kb_lifecycle` + `intent_chat` (the long lanes)
 #                    · teach_recorded · teach_recorded_generic
@@ -120,8 +120,8 @@ e2e-device-recon:
 e2e-intent-chat:
 	bash scripts/e2e-local.sh --only intent_chat
 
-# e2e-sso: removed with the kind path (#1579) — it needs a LOCAL Keycloak with the simulated
-# IdP; the lane is not ported to EKS (scripts/e2e-local.sh --list shows [not on eks]).
+# e2e-sso: removed with the kind path (#1579); the lane itself (sso.spec.ts + the simulated
+# IdP provisioner) was deleted in #1588 — dev EKS logs in through the CI realm.
 
 # KbAdmin 11 tabs + KB quality wave 2 ported from v2 (spec kb-v2-port T-17 / T-21).
 # Needs realm users hr.operator / hr.lead / hr.approver (infra/keycloak/seed-local-users.py).

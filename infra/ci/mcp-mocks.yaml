@@ -1,10 +1,10 @@
 # mcp-mocks (CI) — mock MCP servers for the company systems, cluster CI, namespace agentos.
 #
-# CI variant of infra/kind/mcp-mocks.yaml (spec mcp-enabler T-2, factory E2E). Same three
+# CI variant of infra/eks/mcp-mocks.yaml (spec mcp-enabler T-2, factory E2E). Same three
 # Deployments, same Service names and ports, so the gateway targets and the workflow
 # goldens (http://mcp-mock.agentos.svc.cluster.local:8000/<server_key>/…) are identical on
-# kind and on CI. Differences from kind: harbor image + pull secret, pull policy, no
-# `kind load`, labels in the app.kubernetes.io/* scheme, no service-account token.
+# dev EKS and on CI. Differences from the dev EKS manifest: harbor image + pull secret, pull
+# policy, labels in the app.kubernetes.io/* scheme, no service-account token.
 #
 #   mcp-mock          ONE Deployment, `--server all`: every tools/mcp_mock/fixtures/*.json
 #                     under /<server_key>/mcp (+ /<server_key>/__stats, /__fixture, /__reset,

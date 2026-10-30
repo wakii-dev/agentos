@@ -7,7 +7,7 @@ refresh of every tenant with an aegis server waited for the dial timeout (~90 s)
 Portal/BFF call behind it failed (``mcp_admin`` + ``mcp_onboarding`` lanes).
 
 Boundary checked: pack ``servers[].base_url`` (transport aegis) → the kind mock Service of
-that host (``infra/kind/mcp-mocks.yaml``) → its pods' labels + port → an egress rule of the
+that host (``infra/eks/mcp-mocks.yaml``) → its pods' labels + port → an egress rule of the
 rendered api NetworkPolicy (``values.yaml`` + ``values-local.yaml``).
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 CHART = ROOT / "infra" / "helm" / "agentos-api"
-MOCKS = ROOT / "infra" / "kind" / "mcp-mocks.yaml"
+MOCKS = ROOT / "infra" / "eks" / "mcp-mocks.yaml"
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
 

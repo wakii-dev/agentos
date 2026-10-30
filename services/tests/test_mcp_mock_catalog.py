@@ -36,10 +36,10 @@ from tools import mcp_mock
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = ROOT / "docs" / "specs" / "_tools"
 BINDINGS = TOOLS_DIR / "dwf-tool-bindings.json"
-MANIFEST = ROOT / "infra" / "kind" / "mcp-mocks.yaml"
+MANIFEST = ROOT / "infra" / "eks" / "mcp-mocks.yaml"
 GATEWAY_LOCAL = ROOT / "infra" / "helm" / "agentos-mcp-gateway" / "values-local.yaml"
 
-#: The one all-servers mock Service (infra/kind/mcp-mocks.yaml).
+#: The one all-servers mock Service (infra/eks/mcp-mocks.yaml).
 ALL_MOCK_HOST = "http://mcp-mock.agentos.svc.cluster.local:8000"
 #: Servers that keep their Golden-2 Deployment + target until golden2 moves (spec Design).
 LEGACY_TARGETS = {"inside": "http://mcp-mock-inside.agentos.svc.cluster.local:8000/mcp",

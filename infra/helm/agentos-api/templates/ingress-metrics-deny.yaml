@@ -9,7 +9,7 @@
 # is the enforcement.
 #
 # HOW, without snippet annotations (disabled since ingress-nginx 1.9 /
-# CVE-2021-25742, and left disabled in infra/helm/bootstrap/values/ingress.values.yaml):
+# CVE-2021-25742, and left disabled in infra/helm/bootstrap/values/ingress.values.eks.yaml):
 #   * `denylist-source-range: 0.0.0.0/0` renders `deny` inside THIS ingress's
 #     location blocks only — per-ingress annotations override the global setting
 #     (ingress-nginx annotations.md, "Denylist source range").

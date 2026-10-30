@@ -18,9 +18,10 @@
 #       port-forward on 127.0.0.1:9443/9080, every client keeps https://$DEV_EKS_HOST (curl
 #       --connect-to, Chromium host-resolver-rules, python dial — scripts/lib/e2e-target.sh);
 #       accounts from E2E_PASSWORD_FILE (default tmp/dev-eks/secrets/e2e-users.json), tokens
-#       from the CI realm. Not ported to EKS (always skipped): sso (simulated IdP on a local
-#       Keycloak), teach_byot (direct DB DSN), external (zone not deployed there);
-#       kb_lifecycle uses the realm's own kb/* groups (no provisioning).
+#       from the CI realm. kb_lifecycle uses the realm's own kb/* groups (no provisioning).
+#       Removed with kind (GitLab #1588): sso (simulated IdP on a local Keycloak), teach_byot
+#       (kind DB DSN + local-realm probe accounts); external is not wired until its zone is
+#       installed on EKS (TD-2310, GitLab #1550 — scripts/e2e/external_e2e.py).
 #   bash scripts/e2e-local.sh --in-cluster --quick   # same lanes, run by a Job INSIDE the
 #       cluster (2–5 ms/request instead of 0.5–0.8 s through the tunnel); image from
 #       `scripts/deploy-fast.sh e2e`; run dir copied back to tmp/e2e-local/<run>/.
@@ -30,13 +31,10 @@
 # them fail on each other instead of on the product):
 #
 #   golden2     scripts/golden2-leave.sh                  Golden 2 "Xin nghỉ phép"
-#   teach_byot  scripts/e2e/teach_byot_e2e.py             O-3…O-7 API outcomes
 #   device1     scripts/e2e/device_e2e.py                 device/Cowork API outcomes
 #   device2     scripts/e2e/device_browser_e2e.sh         extension in a real browser
 #   device_recon scripts/e2e/device_recon_e2e.py          3+1 machine downloads → union → reconcile
 #   parity      playwright --project=parity               v2 parity screens
-#   sso         playwright --project=sso                  company SSO via the BFF against the
-#                                                         simulated IdP (provision-idp-sim.py)
 #   teach       playwright --project=teach                Dạy việc — REAL MODEL, ~8 min
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
@@ -66,11 +64,6 @@
 #                                                         with a ticket trigger on the mock Jira →
 #                                                         owner PAT bind → publish → poll → approval
 #                                                         → L2 notify, acting as the owner + golden
-#   external    scripts/e2e/external_e2e.py               external MCP zone (mcp-external-gateway T-12):
-#               (+ playwright --project=external,         vendor profiles → "Kết nối" (Portal + API) →
-#                invoked by the driver)                   refresh → read/approved reply/DM through the
-#                                                         external gateway on the in-zone vendor mock +
-#                                                         the §Verification security checks (R-2…R-12)
 #   sheet_row_enrich scripts/e2e/sheet_row_enrich_e2e.py  Cowork: drop a sheet of links in chat →
 #                                                         plan → allow the site → each row's page
 #                                                         read in a real Chromium → updated copy
@@ -126,8 +119,6 @@ else
   e2e_target_init
 fi
 KCTX="$E2E_KCTX"
-# Lanes not ported to the dev EKS env (see the header) — always skipped.
-EKS_UNSUPPORTED="sso teach_byot external"
 # 3s per the brief: a healthy ingress answers /healthz in well under 300ms, so
 # anything slower is the stall this script is here to heal, not normal latency.
 HEALTH_TIMEOUT="${E2E_HEALTH_TIMEOUT:-3}"
@@ -185,10 +176,10 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich external"
+LANES_ALL="golden2 device1 device2 device_recon parity teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
-LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings external"
+LANES_QUICK="golden2 device1 device2 device_recon parity mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -197,13 +188,11 @@ pw_run() { # pw_run <project>
 }
 
 lane_golden2()    { bash "$REPO_ROOT/scripts/golden2-leave.sh"; }
-lane_teach_byot() { "$PY" "$REPO_ROOT/scripts/e2e/teach_byot_e2e.py"; }
 lane_device1()    { "$PY" "$REPO_ROOT/scripts/e2e/device_e2e.py"; }
 lane_device2()    { bash "$REPO_ROOT/scripts/e2e/device_browser_e2e.sh"; }
 lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
 lane_intent_chat()  { "$PY" -u "$REPO_ROOT/scripts/e2e/intent_chat_e2e.py"; }
 lane_factory()      { "$PY" -u "$REPO_ROOT/scripts/e2e/factory_e2e.py"; }
-lane_external()     { "$PY" -u "$REPO_ROOT/scripts/e2e/external_e2e.py"; }
 # The driver seeds an UNPUBLISHED personal workflow (factory pack, no trigger) owned by
 # finance.lead; the Portal half registers a PAT, sees publish refused, binds, publishes.
 lane_mcp_credentials() {
@@ -216,41 +205,6 @@ lane_intent_settings() { pw_run intent-settings; }
 lane_reference_tables() { pw_run reference-tables; }
 lane_factory_admin() { pw_run factory-admin; }
 lane_parity()     { pw_run parity; }
-# The simulated company IdP is dev infra the lane needs; the provisioner is
-# idempotent and refuses any non-local Keycloak, so (re)applying it first makes a
-# fresh cluster pass without a manual step.
-#
-# The spec also reads Keycloak's OWN session count (spec v3-identity-access-layer R-6a:
-# "logout ⇒ 0 sessions"), so the lane hands Playwright an admin port-forward to
-# svc/keycloak and the kind admin password from Secret `keycloak` — as env only, never
-# printed, never on argv. The forward is this lane's own and dies with it.
-lane_sso() {
-  "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply &&
-    "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply || return 1
-  local port pid i=1 rc kc_pass
-  port="$("$PY" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-  # `kubectl` directly (not `kc`): `$!` must be kubectl itself (a backgrounded function's
-  # subshell would orphan it).
-  kubectl --context "$KCTX" port-forward -n "$INFRA_NS" svc/keycloak "$port:80" \
-    >"$LOG_DIR/sso-keycloak-forward.log" 2>&1 &
-  pid=$!
-  until tcp_open "$port"; do
-    if [ "$i" -gt 20 ] || ! kill -0 "$pid" 2>/dev/null; then
-      echo "keycloak admin port-forward never came up — $LOG_DIR/sso-keycloak-forward.log" >&2
-      kill "$pid" >/dev/null 2>&1; return 1
-    fi
-    sleep 1; i=$((i + 1))
-  done
-  kc_pass="$(kc get secret keycloak -n "$INFRA_NS" -o jsonpath='{.data.admin-password}' | base64 -d)"
-  if [ -z "$kc_pass" ]; then
-    echo "Secret keycloak/admin-password unreadable in ns $INFRA_NS" >&2
-    kill "$pid" >/dev/null 2>&1; return 1
-  fi
-  E2E_KC_ADMIN_URL="http://127.0.0.1:$port" E2E_KC_ADMIN_PASSWORD="$kc_pass" pw_run sso
-  rc=$?
-  kill "$pid" >/dev/null 2>&1; wait "$pid" >/dev/null 2>&1
-  return "$rc"
-}
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
 lane_kb_admin()   { pw_run kb-admin; }
@@ -333,7 +287,6 @@ has_pw_project() { # has_pw_project <name> → 0 when playwright.config.ts decla
 lane_desc() {
   case "$1" in
     golden2)    echo "Golden 2 · Xin nghỉ phép (scripts/golden2-leave.sh)" ;;
-    teach_byot) echo "Dạy việc + BYOT O-3…O-7 (API, qua ingress)" ;;
     device1)    echo "Device/Cowork outcomes (API)" ;;
     device2)    echo "Extension replay in a real browser (headed)" ;;
     device_recon) echo "3+1 machine downloads → union → reconcile (API)" ;;
@@ -344,14 +297,12 @@ lane_desc() {
     intent_settings) echo "Playwright · Định tuyến ý định: lưu khoảng cách → kiểm toán" ;;
     reference_tables) echo "Playwright · Bảng tra cứu: sửa ô → phiên bản mới + kiểm toán" ;;
     factory_admin) echo "Playwright · Địa chỉ hệ thống theo môi trường + Kết nối theo đơn vị (X1)" ;;
-    external)   echo "Vùng MCP ngoài: hồ sơ hãng → Kết nối → đọc / trả lời công khai / tin trực tiếp đã duyệt + kiểm bảo mật (API + Playwright)" ;;
     factory)    echo "Nhà máy nhân viên số: gói v2 + trigger ticket + PAT chủ + duyệt + golden (API)" ;;
     mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;
     sheet_row_enrich) echo "Cowork: file link → kế hoạch → cho phép trang → đọc từng dòng (Chromium thật) → bản sao" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
-    sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;
     kb_admin)   echo "Playwright · KbAdmin 11 tabs + KB quality w2 (REAL MODEL)" ;;
@@ -387,9 +338,8 @@ while [ $# -gt 0 ]; do
     --skip=*) SKIP="${1#--skip=}" ;;
     --list)
       for l in $LANES_ALL; do
-        printf '  %-11s %s%s%s\n' "$l" "$(lane_desc "$l")" \
-          "$(in_list "$l" "$LANES_QUICK" || printf '  [full run only]')" \
-          "$(in_list "$l" "$EKS_UNSUPPORTED" && printf '  [not on eks]')"
+        printf '  %-11s %s%s\n' "$l" "$(lane_desc "$l")" \
+          "$(in_list "$l" "$LANES_QUICK" || printf '  [full run only]')"
       done
       exit 0 ;;
     -h|--help) usage ;;
@@ -428,16 +378,6 @@ for pair in kb:kb kb_admin:kb-admin kb_uat:kb-uat kb_lifecycle:kb-lifecycle mcp_
     KEPT=""; for l in $SELECTED; do [ "$l" = "$lane" ] || KEPT="$KEPT $l"; done; SELECTED="$KEPT"
   fi
 done
-KEPT=""
-for l in $SELECTED; do
-  if in_list "$l" "$EKS_UNSUPPORTED"; then
-    [ -z "$ONLY" ] || { err "lane $l is not ported to EKS (see --help)"; exit 2; }
-    warn "lane $l is not ported to EKS — skipped"
-  else
-    KEPT="$KEPT $l"
-  fi
-done
-SELECTED="$KEPT"
 SELECTED="$(printf '%s' "$SELECTED" | tr -s ' ' | sed 's/^ //;s/ $//')"
 [ -n "$SELECTED" ] || { err "no lanes selected"; exit 2; }
 
@@ -505,14 +445,12 @@ heal_cluster() {
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 need_playwright() {
-  in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
+  in_list parity "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
     || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list kb_lifecycle "$SELECTED" \
     || in_list mcp_admin "$SELECTED" \
     || in_list mcp_onboarding "$SELECTED" \
     || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED"
 }
-
-tcp_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 preflight() {
   local missing=0 notready
@@ -568,7 +506,7 @@ lane_checks() { # lane_checks <log> → "N/M" or "-"
   # 1. device lanes: "48/48 checks passed"
   hit="$(printf '%s\n' "$plain" | grep -oE '[0-9]+/[0-9]+ checks passed' | tail -1 | awk '{print $1}')"
   [ -n "$hit" ] && { printf '%s' "$hit"; return; }
-  # 2. golden2 / teach_byot: one "[id] PASS|FAIL …" line per assertion
+  # 2. golden2: one "[id] PASS|FAIL …" line per assertion
   p="$(printf '%s\n' "$plain" | grep -cE '^\[[^]]+\] PASS ')"
   f="$(printf '%s\n' "$plain" | grep -cE '^\[[^]]+\] FAIL ')"
   if [ "$((p + f))" -gt 0 ]; then printf '%s/%s' "$p" "$((p + f))"; return; fi

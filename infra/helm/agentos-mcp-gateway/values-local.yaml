@@ -1,14 +1,11 @@
-# agentos-mcp-gateway — kind overlay (cluster `agentos`, context kind-agentos).
+# agentos-mcp-gateway — local overlay, inherited by dev EKS (context eks-agentos-dev).
 #
-# Install (also done by infra/helm/bootstrap/install-all.sh, step 10d):
-#   helm dependency build infra/helm/agentos-mcp-gateway
-#   helm --kube-context kind-agentos upgrade --install agentos-mcp-gateway \
-#     infra/helm/agentos-mcp-gateway -n agentos \
-#     -f infra/helm/agentos-mcp-gateway/values.yaml \
-#     -f infra/helm/agentos-mcp-gateway/values-local.yaml
+# Installed by infra/helm/bootstrap/install-all.sh (step 10d), which layers
+# values.yaml + values-local.yaml + values-dev-eks.yaml + the generated host values
+# (tmp/dev-eks/host-values/agentos-mcp-gateway.yaml) — run install-all, not helm by hand.
 #
 # AgentOS reaches it at http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp
-# (AGENTOS_MCP_GATEWAY_URL). Targets are the in-cluster mocks (infra/kind/mcp-mocks.yaml):
+# (AGENTOS_MCP_GATEWAY_URL). Targets are the in-cluster mocks (infra/eks/mcp-mocks.yaml):
 # inside/ssc → their Golden-2 Deployments; every other system → the shared `mcp-mock`
 # (`--server all`) at /<server_key>/mcp (spec mcp-enabler T-2). Target list pinned by
 # services/tests/test_mcp_mock_catalog.py (one target per tools/mcp_mock/fixtures/*.json).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""teach_recorded_e2e.py — teach a process with recorded steps, end to end, on kind-agentos.
+"""teach_recorded_e2e.py — teach a process with recorded steps, end to end, on dev EKS.
 
 Spec ``docs/specs/teach-recorded-workflow-e2e.html`` §Verification (T-11). The shape under
 test is generic (rules §3.2, R-17): *a recorded download run once per row of a list, each

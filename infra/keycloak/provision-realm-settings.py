@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""provision-realm-settings.py — realm-level settings of the LIVE kind realm.
+"""provision-realm-settings.py — realm-level settings of an in-cluster realm ``agentos``.
+
+dev EKS (the only sandbox, rule G13) runs NO in-cluster Keycloak — its auth is the CI
+realm ``ain-dev`` (spec dev-env-eks R-9) — so the default port-forward fails loud there;
+what this local-realm tool becomes is tracked in GitLab #1594.
 
 Closes **OQ-2** (B decision 2026-10-17): Keycloak must be reachable from the browser
 at ``https://agentos.test:8443/auth`` AND every token must carry the SAME issuer on
@@ -37,8 +41,8 @@ USAGE  python3 infra/keycloak/provision-realm-settings.py [--dry-run | --apply]
 
 HARD GUARDS, fail-closed before any write — cloned from
 ``infra/keycloak/seed-local-users.py`` (same sandbox, same failure modes; read its
-header for the rationale): kube context must be exactly ``kind-agentos`` on cluster
-``kind-agentos``; no target name may contain ``agentops`` (v2 is LIVE on this
+header for the rationale): kube context must be allowlisted (``_sandbox_targets.py``:
+``eks-agentos-dev``) and resolve to its cluster; no target name may contain ``agentops`` (v2 is LIVE on this
 machine); the Keycloak URL must provably belong to this sandbox — this script's OWN
 port-forward, or an explicit ``--url`` on ``*.agentos-infra.svc.cluster.local`` /
 ``agentos.test``. The admin password comes from ``KC_ADMIN_PASS`` or the cluster
@@ -60,7 +64,7 @@ import urllib.request
 import _sandbox_targets  # noqa: E402  sibling: the ONE context allowlist (spec dev-env-eks)
 
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
-KUBE_CONTEXT = "kind-agentos"
+KUBE_CONTEXT = "eks-agentos-dev"
 INFRA_NS = "agentos-infra"
 KC_SERVICE = "svc/keycloak"
 KC_SECRET = "keycloak"              # Secret holding `admin-password`
@@ -107,7 +111,7 @@ def fail(msg: str) -> "None":
 
 # ── 1. Guards ───────────────────────────────────────────────────────────────
 def assert_target_sandbox(context: str, namespace: str, realm: str) -> None:
-    """Refuse to run anywhere but an AgentOS v3 sandbox (kind or dev EKS, _sandbox_targets)."""
+    """Refuse to run anywhere but the AgentOS v3 sandbox (dev EKS, _sandbox_targets)."""
     for label, value in (("context", context), ("namespace", namespace), ("realm", realm)):
         if BANNED_TOKEN in value:
             fail("refusing: %s=%r contains %r (AgentOps v2 is live — never write into it)"
@@ -365,7 +369,7 @@ def verify(kc: KC, realm: str, desired: dict, public_base: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Reconcile realm-level settings (frontendUrl + session lifespans) of "
-                    "the LIVE kind realm 'agentos' with the realm template.")
+                    "the in-cluster realm 'agentos' with the realm template.")
     add = parser.add_argument
     add("--realm", default=_env("KC_REALM", DEFAULT_REALM))
     add("--context", default=_env("KUBE_CONTEXT", KUBE_CONTEXT))

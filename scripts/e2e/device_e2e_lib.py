@@ -54,17 +54,14 @@ import e2e_target as T
 # ── The sandbox, and the guards that keep this off AgentOps v2 ───────────────
 
 # Target, host mapping and accounts: ONE resolver (`e2e_target`, spec dev-env-eks T-5);
-# its defaults are the kind sandbox (agentos.test:8443, password `demo`).
+# the target is the dev EKS env (the kind sandbox was removed, GitLab #1588).
 INGRESS_HOST = T.HOST
-#: Local port the socket goes to (kind: the ingress hostPort; EKS: the ingress port-forward).
+#: Local port the socket goes to (the ingress port-forward on 127.0.0.1).
 INGRESS_PORT = T.DIAL_PORT
 BASE = T.ORIGIN
-#: Where the socket actually goes. `agentos.test` deliberately has **no** hosts
-#: entry (the bootstrap needs no `sudo`), so this is the `curl --resolve
-#: agentos.test:8443:127.0.0.1` equivalent: connect to loopback, keep
-#: `Host: agentos.test` so the ingress routes on it exactly as it would for a
-#: browser. Verified equivalent by hand:
-#:   curl -sk -H 'Host: agentos.test' https://127.0.0.1:8443/api/healthz → {"status":"ok"}
+#: Where the socket actually goes: the `curl --connect-to <host>:443:127.0.0.1:<dial>`
+#: equivalent — connect to the local ingress port-forward, keep `Host: <public host>` so the
+#: ingress routes on it exactly as it would for a browser.
 DIAL = T.DIAL
 API = f"{DIAL}/api"
 REALM = "agentos"
@@ -139,8 +136,8 @@ def step(title: str) -> None:
 # ── Real identity ────────────────────────────────────────────────────────────
 
 def login(persona: str) -> str:
-    """A real token for demo persona ``persona`` (`e2e_target.token_request`: the local realm
-    through the ingress on kind, the CI realm on EKS). No dev-auth anywhere."""
+    """A real token for demo persona ``persona`` (`e2e_target.token_request`: the CI realm).
+    No dev-auth anywhere."""
     url, form, headers, verify = T.token_request(persona)
     with httpx.Client(verify=True if verify else _ssl_context(), timeout=30.0) as http:
         answer = http.post(url, data=form, headers=headers)
@@ -148,8 +145,7 @@ def login(persona: str) -> str:
         raise SystemExit(
             f"Keycloak refused {persona} ({form['username']}): {answer.status_code} "
             f"{answer.text[:300]}\n"
-            f"kind: seed the local roster (python3 infra/keycloak/seed-local-users.py --apply); "
-            f"eks: check E2E_PASSWORD_FILE")
+            f"check the persona in E2E_PASSWORD_FILE")
     return str(answer.json()["access_token"])
 
 

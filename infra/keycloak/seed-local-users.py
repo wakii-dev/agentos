@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""seed-local-users.py — LOCAL-ONLY demo users for the kind realm ``agentos``.
+"""seed-local-users.py — LOCAL-ONLY demo users for an in-cluster realm ``agentos``.
+Dev EKS has no in-cluster Keycloak (CI realm, dev-env-eks R-9): fails loud there — GitLab #1594.
 
-TD-0424. The realm template ships ``users: []`` on purpose, so a fresh kind cluster
+TD-0424. The realm template ships ``users: []`` on purpose, so a fresh in-cluster realm
 cannot log in; this CLONES v2's demo roster into the LOCAL sandbox (B 2026-10-15).
 Rationale, account table and gotchas: ``infra/keycloak/README.md`` §(a-v3).
 
@@ -16,7 +17,8 @@ TENANT (TD-0628): each user joins exactly one ``/chains/<chain>`` group (its ``c
 attribute); human tokens get their tenant ONLY from that group (``_chain_groups.py``).
 
 HARD GUARDS, fail-closed before any write (v2 is LIVE on this machine): context must
-be exactly ``kind-agentos`` on cluster ``kind-agentos``; no context/namespace/realm may
+be allowlisted (``_sandbox_targets.py``: ``eks-agentos-dev``) and resolve to its cluster; no
+context/namespace/realm may
 contain ``agentops``; the Keycloak URL must be this script's OWN port-forward to
 ``svc/keycloak -n agentos-infra`` or an explicit ``--url`` on
 ``*.agentos-infra.svc.cluster.local`` / ``agentos.test`` (loopback is REFUSED). Admin
@@ -43,7 +45,7 @@ import _sandbox_targets  # noqa: E402  sibling: the ONE context allowlist (spec 
 from _seed_passwords import load_password_file  # noqa: E402  sibling (spec dev-env-eks)
 
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
-KUBE_CONTEXT = "kind-agentos"
+KUBE_CONTEXT = "eks-agentos-dev"
 INFRA_NS = "agentos-infra"
 KC_SERVICE = "svc/keycloak"
 KC_SECRET = "keycloak"              # Secret holding `admin-password`
@@ -81,7 +83,7 @@ def fail(msg: str) -> "None":
 
 # ── 1. Guards ───────────────────────────────────────────────────────────────
 def assert_target_sandbox(context: str, namespace: str, realm: str) -> None:
-    """Refuse to run anywhere but an AgentOS v3 sandbox (kind or dev EKS, _sandbox_targets)."""
+    """Refuse to run anywhere but the AgentOS v3 sandbox (dev EKS, _sandbox_targets)."""
     for label, value in (("context", context), ("namespace", namespace), ("realm", realm)):
         if BANNED_TOKEN in value:
             fail("refusing: %s=%r contains %r (AgentOS v2 is live — never seed into it)"
@@ -422,7 +424,7 @@ def verify(kc: KC, realm: str, specs: list) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Seed LOCAL demo users into the kind realm 'agentos'.")
+    parser = argparse.ArgumentParser(description="Seed LOCAL demo users into the in-cluster realm 'agentos'.")
     add = parser.add_argument
     add("--realm", default=_env("KC_REALM", DEFAULT_REALM))
     add("--context", default=_env("KUBE_CONTEXT", KUBE_CONTEXT))

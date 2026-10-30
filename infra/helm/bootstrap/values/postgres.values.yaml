@@ -3,14 +3,15 @@
 # ADR-0069 §1: v3 shares NO database with AgentOps v2. v2 keeps its PG in
 # ho-agentops-infra on its own cluster; this one only ever holds AgentOS data.
 #
-# Image = Bitnami PG 16.4 + pgvector v0.8.7, built locally from
-# infra/postgres/pgvector.Dockerfile and `kind load`ed by install-all.sh
-# (never published, hence pullPolicy IfNotPresent + allowInsecureImages).
+# Base image = Bitnami PG 16.4 + pgvector v0.8.7 (infra/postgres/pgvector.Dockerfile). On dev
+# EKS — the only target since kind was removed (GitLab #1579/#1588) — postgres.values.eks.yaml
+# overrides the tag (PG 17) and install-all.sh the registry/repository (ECR, built in-cluster);
+# not on a public registry, hence pullPolicy IfNotPresent + allowInsecureImages.
 global:
   security:
     # Relaxes ONLY the chart's image-ORIGIN check (it otherwise refuses a
     # non-Bitnami repository); it disables no authentication and no TLS.
-    # Scope: this local kind bootstrap. Drop it once the pgvector image is
+    # Scope: the dev bootstrap. Drop it once the pgvector image is
     # published to the FRT registry and pinned by @sha256.
     allowInsecureImages: true
 

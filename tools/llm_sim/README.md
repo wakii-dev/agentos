@@ -54,15 +54,10 @@ It detects the three real call shapes from the prompt (no `feature` field on the
 
 ## Run
 
-```bash
-# local
-docker build -f tools/llm_sim/Dockerfile -t llm-sim:dev .
-docker run --rm -p 8000:8000 -e SIM_TOKENS_PER_SEC=120 llm-sim:dev
-# in kind
-kind load docker-image llm-sim:dev --name ho-agentops
-kubectl apply -f infra/kind/llm-sim.yaml
-```
+In-cluster on the dev EKS env only (rule G13: no local Docker / local cluster). Build it with
+the in-cluster BuildKit and apply `infra/eks/llm-sim.yaml` — the exact steps are in that
+manifest's header.
 
-Failure injection (runbook `docs/runbook/perf-test.md`): `kubectl set env
-deploy/llm-sim -n ho-agentops SIM_SLOW_MODE=1` (slow) / `kubectl scale deploy/llm-sim
--n ho-agentops --replicas=0` (down).
+Failure injection (runbook `docs/runbook/perf-test.md`): `kubectl --context eks-agentos-dev
+set env deploy/llm-sim -n agentos SIM_SLOW_MODE=1` (slow) / `kubectl --context eks-agentos-dev
+scale deploy/llm-sim -n agentos --replicas=0` (down).

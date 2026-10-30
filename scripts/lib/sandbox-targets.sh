@@ -6,10 +6,6 @@
 # services/tests/test_sandbox_targets.py). Sourced by infra/helm/bootstrap/install-all.sh,
 # scripts/deploy-fast.sh and scripts/local-ca.sh. bash 3.2-safe (macOS /bin/bash).
 #
-#   kind-agentos     the former local kind sandbox     → cluster exactly `kind-agentos`
-#                    (removed 2026-10-30, GitLab #1579: install-all / deploy-fast /
-#                    e2e-local / test-eks no longer target it; legacy one-off scripts and the
-#                    Python twin's realm provisioners still name it — GitLab #1588)
 #   eks-agentos-dev  the AWS EKS dev cluster (own      → cluster entry ending in
 #                    kubeconfig ~/.kube/agentos-eks-dev.yaml)  `cluster/han1a-nonprod-agentos-eks`
 #                    (the kubeconfig names it by ARN; the account id is not repeated here)
@@ -17,8 +13,10 @@
 # Anything else — and every name containing `agentops` (AgentOps v2 is LIVE on this
 # machine) — is refused. A context is checked by name AND by the cluster it resolves to,
 # so `kubectl config use-context` or a hijacked context entry cannot redirect a script.
+# The dev EKS cluster is the ONLY target (rule G13); the local kind sandbox was removed
+# (GitLab #1579 / #1588).
 
-SANDBOX_CONTEXTS="kind-agentos eks-agentos-dev"
+SANDBOX_CONTEXTS="eks-agentos-dev"
 
 # kubectl for these targets: read-only verbs retry transient transport errors (kube_run).
 # shellcheck source=./kube-retry.sh
@@ -27,7 +25,6 @@ SANDBOX_CONTEXTS="kind-agentos eks-agentos-dev"
 # sandbox_expected_cluster <context> → shell glob the context's cluster must match.
 sandbox_expected_cluster() {
   case "$1" in
-    kind-agentos)    echo "kind-agentos" ;;
     eks-agentos-dev) echo "*:cluster/han1a-nonprod-agentos-eks" ;;
     *) return 1 ;;
   esac

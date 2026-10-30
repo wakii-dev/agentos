@@ -83,7 +83,7 @@ export interface MockStats {
 
 /**
  * `GET /__stats` của một Deployment mock (`mcp-mock-<server>`) — gọi TỪ pod worker vì mock
- * chỉ là ClusterIP, không có Ingress (infra/kind/mcp-mocks.yaml). `reset` xoá sổ trước ca;
+ * chỉ là ClusterIP, không có Ingress (infra/eks/mcp-mocks.yaml). `reset` xoá sổ trước ca;
  * `/__fixture` + `body` đặt một tool vào chế độ fixture có tên (`{"<server>.<tool>": "<mode>"}`,
  * tools/mcp_mock/fixtures — tên lạ bị mock từ chối 422, lệnh này ném lỗi).
  */
