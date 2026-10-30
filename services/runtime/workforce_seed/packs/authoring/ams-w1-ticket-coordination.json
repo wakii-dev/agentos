@@ -1732,7 +1732,7 @@
       "data_classes": [
         "ticket_content"
       ],
-      "data_purpose": "Soạn và ghi phản hồi kết quả xử lý ticket cho requester.",
+      "data_purpose": "Đọc ticket (tiêu đề, mô tả, comment kết quả xử lý), soạn và ghi phản hồi cho requester, rồi chuyển ticket tới 3. Testing.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_04.jsonl",
       "inputs": [
         {
@@ -1769,10 +1769,16 @@
         },
         "s02_narrative": {
           "inputs": {
-            "context": "${s01_jira_get_issue.fields}"
+            "context": {
+              "issue_key": "${issue_key}",
+              "summary": "${s01_jira_get_issue.summary}",
+              "description": "${s01_jira_get_issue.description}",
+              "status": "${s01_jira_get_issue.status}",
+              "comments": "${s01_jira_get_issue.comments}"
+            }
           },
           "params": {
-            "instruction": "Soạn phản hồi cho requester từ kết quả xử lý của team dự án trên ticket: kết quả, nguyên nhân nếu có, việc requester cần làm tiếp."
+            "instruction": "Soạn phản hồi cho requester từ kết quả xử lý trên ticket (mô tả và các comment của team dự án / AMS): kết quả, nguyên nhân nếu có, việc requester cần làm tiếp. Chỉ dùng thông tin có trong ticket; chưa có kết quả thì nói rõ là chưa có kết quả, không suy đoán."
           }
         },
         "s03_approval": {
@@ -1783,9 +1789,71 @@
             "comment_body": "${s02_narrative.text}",
             "issue_key": "${issue_key}"
           }
+        },
+        "s05a_jira_get_transitions": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05b_transition": {
+          "inputs": {
+            "name": "1. Confirm"
+          }
+        },
+        "s05c_jira_transition": {
+          "guard": "s05b_transition.matched.0.id",
+          "params": {
+            "issue_key": "${issue_key}",
+            "transition_id": "${s05b_transition.matched.0.id}"
+          }
+        },
+        "s06a_jira_get_transitions": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s06b_transition": {
+          "inputs": {
+            "name": "2. In Progress"
+          }
+        },
+        "s06c_jira_transition": {
+          "guard": "s06b_transition.matched.0.id",
+          "params": {
+            "issue_key": "${issue_key}",
+            "transition_id": "${s06b_transition.matched.0.id}"
+          }
+        },
+        "s07a_jira_get_transitions": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s07b_transition": {
+          "inputs": {
+            "name": "3. Testing"
+          }
+        },
+        "s07c_jira_transition": {
+          "guard": "s07b_transition.matched.0.id",
+          "params": {
+            "issue_key": "${issue_key}",
+            "transition_id": "${s07b_transition.matched.0.id}"
+          },
+          "degrade_when_skipped": {
+            "reason": "Chưa chuyển được ticket tới 3. Testing — AMS chuyển trạng thái trên Jira.",
+            "unless": "s01_jira_get_issue.status in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed']",
+            "cases": [
+              {
+                "when": "s01_jira_get_issue.status not in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed'] and not s07b_transition.matched.0.id",
+                "reason": "Ticket (trạng thái lúc đọc: ${s01_jira_get_issue.status}) không có bước chuyển '3. Testing' sau các vòng chuyển — AMS chuyển trạng thái trên Jira."
+              }
+            ]
+          }
         }
       },
-      "status": "published"
+      "status": "published",
+      "version": "1.1.0"
     }
   }
 }
