@@ -27,7 +27,6 @@ column names / null·0 values here are TEST fixtures only.
 """
 from __future__ import annotations
 
-import json
 
 import pytest
 
@@ -437,34 +436,11 @@ class TestBuildHardBlocks:
 # ── activate end-to-end (propose/analysis lane funnels through build_workflow_definition) ──
 
 
-class _FakeConn:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-
-class _RecordingStore:
-    def __init__(self):
-        self.calls: list[tuple[str, tuple]] = []
-
-    def _conn(self):
-        return _FakeConn()
-
-    def _exec(self, conn, sql, params=()):
-        self.calls.append((sql, params))
-        return None
-
-    def _json(self, val):
-        return json.dumps(val if val is not None else {})
-
-    def _now(self):
-        return "2026-01-01T00:00:00+00:00"
-
-
 def _activate(monkeypatch, session, graph):
+    # THE shared store double: it models the publish door's ``conn.cursor()`` (a private
+    # copy here drifted when the door landed — GitLab #1599).
     from services.runtime.ai import activate_flow
+    from services.tests.test_activate_flow import _RecordingStore
 
     class _SessStore:
         def get(self, sid):
