@@ -335,7 +335,8 @@ def gateway_turn(
         conn, fields, label=label, tenant_id=tenant_id, text=redacted, given=inputs,
         principal_token=principal_token, principal_sub=sub)
     filled = derived.settle(slots.fill(fields, redacted, tenant_id=tenant_id,
-                                       given=derived.given, model_fill=settings.slot_model_fill))
+                                       given=derived.given, model_fill=settings.slot_model_fill,
+                                       conn=conn, surface=surface, turn_id=turn))
     effects, level = effect_and_level(label, kind=kind_of(label))
     plan = compile_plan(
         label=label, turn_id=turn, label_source=label_source,

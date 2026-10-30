@@ -350,6 +350,7 @@ def get_df_dual_write() -> bool:
 # resolves the original owner (TD-0109). Enforced generically by
 # services/tests/_reexport_guard.py (shared with the services.time_utils clock),
 # exercised via test_config_owner_split_4p.
+# A getter added to a carved owner LATER is re-exported too (same pinned contract).
 from .config_integrations import (  # noqa: E402,F401  (re-export — pre-split import path)
     IDP_ALIAS_PATTERN,
     get_bi_base_url,
@@ -365,8 +366,10 @@ from .config_integrations import (  # noqa: E402,F401  (re-export — pre-split 
     get_keycloak_idp_aliases,
     get_longchau_bi_url,
     get_longchau_bi_url_for_tenant,
+    get_mcp_aegis_base_url, get_mcp_ca_bundle, get_mcp_external_gateway_url,
     get_mcp_gateway_url,
-    get_mcp_transport,
+    get_mcp_http_internal_suffixes, get_mcp_transport,
+    get_platform_environment, get_portal_public_url,
 )
 from .config_environments import (  # noqa: E402,F401  (re-export — pre-split import path)
     CI_ENVIRONMENTS,
@@ -381,6 +384,7 @@ from .config_environments import (  # noqa: E402,F401  (re-export — pre-split 
     resolve_dev_auth,
 )
 from .config_llm import (  # noqa: E402,F401  (re-export — pre-split import path)
+    endpoint_is_internal, tier_is_self_hosted,
     get_decision_tier_config,
     get_image_fetch_timeout_s,
     get_image_host_allowlist,

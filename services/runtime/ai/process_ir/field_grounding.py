@@ -23,7 +23,8 @@ and classifies it (D-34, :class:`.enums.LeafKind`):
   right or wrong is decided by the skill test on the sample rows + the teacher's lock.
 
 Labels (``name`` of a source / step, a param ``label``) are display copy, not data the run
-uses — not gated. Ids, letters, ``review`` and ``evidence`` are platform-owned. Any OTHER key
+uses — not gated. Ids, letters, ``review``, ``evidence`` and the platform-composed members
+(``template``, ``page_reader``, the run-file map) are platform-owned. Any OTHER key
 is classified **value** (fail-closed: an unknown leaf needs evidence; a test pins that every
 schema property is classified explicitly).
 
@@ -50,6 +51,7 @@ from .enums import GroundingAudit, GroundingBy, IrEditSource, LeafKind, LessonEr
     PendingReason, RouteKind
 from .governance import _channel_in
 from .metrics import record_ungrounded_field
+from .prompts import PLATFORM_COMPOSED_FIELDS
 from .validate import QUESTIONS, SECTIONS, locate, nfc, question, turn_parts
 
 CODE = "ir_field_ungrounded"
@@ -68,8 +70,13 @@ STRUCTURE_KEYS = frozenset({"kind", "acquire", "how", "key_normalize", "cmp", "t
                             "account_check", "file_kind", "required_columns",
                             "schema_version"})
 LABEL_KEYS = frozenset({"label"})
+#: Members only the PLATFORM composes (``prompts.PLATFORM_COMPOSED_FIELDS``, page_read_plan):
+#: never offered to a model, so never a model leaf — the subtree is not walked. ``column``
+#: stays a REF: the same name is a model-authored column reference elsewhere.
+PLATFORM_COMPOSED_KEYS = frozenset(
+    f for fields in PLATFORM_COMPOSED_FIELDS.values() for f in fields) - REF_KEYS
 #: Platform-owned members — never a model leaf.
-SKIP_KEYS = frozenset({"id", "letter", "review", "evidence"})
+SKIP_KEYS = frozenset({"id", "letter", "review", "evidence"}) | PLATFORM_COMPOSED_KEYS
 _ELEMENT_REF_KEYS = frozenset({"inputs", "input", "after", "before_step"})
 _EXCLUDED_ROUTES = frozenset({RouteKind.GENERAL.value, RouteKind.AMBIGUOUS.value})
 

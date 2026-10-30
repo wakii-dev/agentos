@@ -31,7 +31,8 @@ def _registered_workflows() -> list[type]:
     from services.runtime.workflow import RunWorkflow, ScheduledRunWorkflow
 
     extra = []
-    for name in ("RESOLUTION_WORKFLOWS", "KB_INGEST_WORKFLOWS", "KB_LIFECYCLE_WORKFLOWS"):
+    for name in ("RESOLUTION_WORKFLOWS", "KB_INGEST_WORKFLOWS", "KB_LIFECYCLE_WORKFLOWS",
+                 "VENDOR_OAUTH_WORKFLOWS"):
         extra += list(_import_list(name))
     return [RunWorkflow, ScheduledRunWorkflow, *extra, *KB_SYNC_WORKFLOWS,
             *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS,
@@ -54,7 +55,7 @@ def test_the_list_covers_every_workflow_group_the_worker_registers():
     assert groups == {"RunWorkflow", "ScheduledRunWorkflow", "RESOLUTION_WORKFLOWS",
                       "KB_INGEST_WORKFLOWS", "KB_SYNC_WORKFLOWS", "KB_DERIVE_WORKFLOWS",
                       "TRIGGER_WORKFLOWS", "COVERAGE_WORKFLOWS", "REEVAL_WORKFLOWS",
-                      "KB_LIFECYCLE_WORKFLOWS"}, (
+                      "KB_LIFECYCLE_WORKFLOWS", "VENDOR_OAUTH_WORKFLOWS"}, (
         "worker registers a new workflow group — add it to _registered_workflows")
 
 

@@ -34,13 +34,13 @@ import copy
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any, Callable, Mapping, Sequence
 
 from jsonschema import Draft202012Validator
 
 from services.notifications.channels import CHANNEL_PHRASES
 
+from services.time_utils import utc_now_iso
 from .._text_provenance import instruction_text
 from ..job_analyzer import _ensure_policy_registered
 from ..llm_service import LLMService
@@ -444,7 +444,7 @@ def answer_v2(session: dict[str, Any], *, element_id: str | None, text: str, ten
     attempt = answers_so_far(state, eid) + 1
     record: dict[str, Any] = {"element_id": eid, "question_id": question.get("id"),
                               "attempt": attempt,
-                              "at": datetime.now(timezone.utc).isoformat()}
+                              "at": utc_now_iso()}
     new_state = dict(state)
     if attempt > MAX_ANSWERS:  # R-9: the 4th answer records the gap; the node stays pending
         record.update(outcome="gap", ops=[])
