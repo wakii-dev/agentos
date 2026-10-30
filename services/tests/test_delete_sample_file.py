@@ -230,6 +230,25 @@ class TestDeleteSampleFileLegacyShape:
         assert result["ok"] is True
         assert result["slot"] is None  # legacy slot cleared
 
+    def test_single_file_legacy_shape_keeps_on_other_filename(
+        self, client, auth_headers, flag_on,
+    ):
+        # A legacy single-file slot names its file → only THAT filename clears it.
+        from services.api._intake_routes_helpers import _INTAKE_SPEC_KEY
+        from services.api.teams_session_store import get_teams_session_store
+
+        sid = _new_session(client, auth_headers)
+        _seed_legacy_slot(sid, "intake:old", ["c1"])
+        store = get_teams_session_store()
+        spec = store.get(sid)[_INTAKE_SPEC_KEY]
+        spec["sample_columns"]["intake:old"]["filename"] = "kept.csv"
+        store.update(sid, **{_INTAKE_SPEC_KEY: spec})
+
+        other = _delete_sample(client, auth_headers, sid, "intake:old", "other.csv")
+        assert other["slot"] == {"filename": "kept.csv", "columns": ["c1"]}
+        own = _delete_sample(client, auth_headers, sid, "intake:old", "kept.csv")
+        assert own["slot"] is None
+
     def test_legacy_shape_clears_on_clear_all(self, client, auth_headers, flag_on):
         sid = _new_session(client, auth_headers)
         _seed_legacy_slot(sid, "intake:old", ["legacy_col_1"])

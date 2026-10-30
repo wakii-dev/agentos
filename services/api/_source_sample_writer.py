@@ -186,7 +186,12 @@ def remove_source_sample(
                     }
                 else:
                     sample_map.pop(slot_id, None)
-            elif slot.get("filename") == filename:
+            elif not slot.get("filename") or slot.get("filename") == filename:
+                # Legacy shapes (TD-0005): no ``files[]``. A single-file slot
+                # (``{filename, columns}``) clears only on ITS filename; a columns-only
+                # projection names no file at all, so no delete could ever target it —
+                # it has no durable bytes behind it, so any delete on the slot clears
+                # it instead of a silent no-op (GitLab #1599).
                 sample_map.pop(slot_id, None)
         next_spec = {
             **spec, "sample_columns": sample_map,
