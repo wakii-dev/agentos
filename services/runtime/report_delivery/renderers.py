@@ -133,7 +133,9 @@ def _template_bytes(
 
     ``mode = "fill"`` (default, R-9/R-13) replaces the target sheet's data block;
     ``mode = "update_by_key"`` (cowork-sheet-row-enrich H7) updates the cells of the rows the
-    frame names and reports every row × field it considered into ``diff``."""
+    frame names and reports every row × field it considered into ``diff``; ``mode = "marker"``
+    (hr-12-bhxh-decrease-resigned R-6) writes at the template's ``{{field}}`` row, patching
+    only that sheet's XML."""
     if loader is None:
         raise ValueError("report template needs the input workbook, which this path does not provide")
     frame = _neutralize_csv_injection(_presentation_frame(report, language))
@@ -148,6 +150,13 @@ def _template_bytes(
         )
         if diff is not None:
             diff.extend(filled.diff)
+    elif template.get("mode") == "marker":
+        from .template_marker import fill_marker_template
+
+        filled = fill_marker_template(
+            frame, loader(template), sheet=template.get("sheet"),
+            sheet_pattern=template.get("sheet_pattern"), label=label,
+        )
     else:
         from .template_writer import fill_template_sheet
 

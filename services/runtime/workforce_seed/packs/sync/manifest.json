@@ -57,7 +57,8 @@
     "hr-h5-labor-contract-review",
     "hr-h7-employee-support",
     "hr-h8-hr-analytics",
-    "hr-leave-request"
+    "hr-leave-request",
+    "hr-bhxh-decrease"
   ],
   "excluded": [
     "device-sample"

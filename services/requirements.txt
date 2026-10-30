@@ -31,6 +31,11 @@ jsonschema>=4.25
 # (RunWorkflow validation crash). 2.3.x is the last known-good line. See TD-0001.
 pandas>=2.2,<3
 openpyxl>=3.1
+# Safe XML parsing (XXE / entity expansion / DTD refused) for the report template
+# `marker` mode, which reads and patches worksheet XML directly instead of re-saving
+# with openpyxl (spec hr-12-bhxh-decrease-resigned R-6). `pip index versions defusedxml`
+# 2026-10-30 shows 0.7.1 as the latest (Context7 not available: unverified).
+defusedxml>=0.7.1
 # Columnar Parquet engine — REQUIRED by perf.table_transport's pass-by-reference
 # spill (df.to_parquet/read_parquet engine="pyarrow"), the 516MB-report OOM fix.
 # Present transitively today, but the spill HARD-fails without it, so pin it

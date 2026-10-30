@@ -135,6 +135,68 @@
           "match": "operations/0/params/deliverables/0/template/input"
         }
       ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.1.0",
+      "params": {
+        "template_input": "form_template",
+        "sheet": "Mau",
+        "filename": "bieu-mau.xlsx",
+        "mode": "marker"
+      },
+      "templates": {
+        "form_template": {
+          "sheet": "Mau",
+          "header": [
+            "{{ma_nv}}",
+            "{{ghi_chu}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_nv": "NV-MOCK-0001",
+            "ghi_chu": ""
+          },
+          {
+            "ma_nv": "NV-MOCK-0002",
+            "ghi_chu": "Thiếu mã nhân viên"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bieu-mau.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "mode": "replace"
+          },
+          "match": "operations/0/params/deliverables/0/template/mode"
+        },
+        {
+          "params": {
+            "template_input": "",
+            "sheet": "Mau",
+            "filename": "x.xlsx"
+          },
+          "match": "operations/0/params/deliverables/0/template/input"
+        }
+      ]
     }
   ]
 }

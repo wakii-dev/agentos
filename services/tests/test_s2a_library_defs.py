@@ -3,7 +3,8 @@
 Pilot (B): WF-HR-02 (H4 C&B file checks) · WF-HR-08 + WF-HR-12 (H6 BHXH). HR is an HO
 shared service ⇒ every definition installs in BOTH tenants. Generic only (rules §3.2):
 
-* **MCP** (3) — ``mcp_<family>_<tool>`` read definitions, trialled on the generic mock;
+* **MCP** (4) — ``mcp_<family>_<tool>`` read definitions, trialled on the generic mock
+  (+ ``mcp_inside_list_resigned_employees``, spec hr-12-bhxh-decrease-resigned R-1);
 * **generic** (7) — uploaded file intake, row rule check, row duplicate flag, document
   field reading with a deterministic per-field confidence (< 0.95 on a required field ⇒
   a person), result file, template columns, template file a PERSON submits (R-11).
@@ -38,7 +39,8 @@ MAINTAINER = "maint.sub-s2a"
 #: pack → the S2a definitions it ships (extended packs keep their earlier entries).
 S2A_DEFS = {
     "library-payroll": ("mcp_payroll_list_payroll_rows",),
-    "library-inside": ("mcp_inside_list_leave_records", "mcp_inside_list_employee_changes"),
+    "library-inside": ("mcp_inside_list_leave_records", "mcp_inside_list_employee_changes",
+                       "mcp_inside_list_resigned_employees"),
     "library-report": ("table_report_file", "template_report_fill"),
     "library-rules": ("row_rule_check",),
     "library-reconcile": ("row_duplicate_flag",),
@@ -154,6 +156,118 @@ def test_a_human_submit_step_is_never_a_worker_write():
         assert "tool_call" not in kinds and "workflow_call" not in kinds, skill_id
 
 
+# ── hr-12 T-12: the two generic additions (row reasons, template mode) ──────
+
+
+def _version(skill_id: str, version: str) -> dict:
+    pack_id = next(p for p, ids in S2A_DEFS.items() if skill_id in ids)
+    return next(e for e in load_pack(pack_id)["skills"]
+                if e["skill_id"] == skill_id and e["version"] == version)
+
+
+def _generator_library():
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from _pack_from_template_library import _pick, load_library
+
+    return _pick, load_library(PACK_DIR)
+
+
+def test_row_rule_check_1_2_0_adds_row_reasons_and_keeps_earlier_versions():
+    from services.runtime.skills.versioning import infer_bump
+
+    old, new = _version("row_rule_check", "1.1.0"), _version("row_rule_check", "1.2.0")
+    assert infer_bump(old["spec"], new["spec"]) == "minor"
+    assert new["spec"]["provenance"] == old["spec"]["provenance"]
+    assert new["spec"]["operations"][0] == old["spec"]["operations"][0]  # exceptions as-is
+    assert [o["name"] for o in new["spec"]["outputs"]] == ["exceptions", "checked"]
+    checked = new["spec"]["operations"][1]["params"]
+    assert (checked["emit"], checked["reason_column"]) == ("rows", "${reason_column}")
+    assert {p["name"]: p["required"] for p in new["parameters"]} == \
+        {"checks": True, "reason_column": False}
+    for e in (old, _version("row_rule_check", "1.0.0")):  # immutable earlier versions
+        assert [op["id"] for op in e["spec"]["operations"]] == ["exceptions"]
+        assert "reason_column" not in json.dumps(e)
+    assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
+
+
+def test_row_rule_check_1_2_0_without_reason_column_matches_1_1_0():
+    """Parameter absent ⇒ ``exceptions`` identical to 1.1.0 and ``checked`` = the input."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.specs.interpreter import Interpreter
+
+    case = case_for(_version("row_rule_check", "1.2.0"))
+    params = {"checks": case["params"]["checks"]}
+
+    def run(version: str) -> dict:
+        spec = bind_usage(_version("row_rule_check", version), params)
+        assert all("reason_column" not in op["params"] for op in spec["operations"])
+        rows = pd.DataFrame(case["inputs"]["rows"])
+        return asyncio.run(Interpreter().run_skill_spec(
+            spec, {"rows": rows}, extra={"run_id": "t", "step_id": "t"})).outputs
+
+    new, old = run("1.2.0"), run("1.1.0")
+    pd.testing.assert_frame_equal(new["exceptions"], old["exceptions"])
+    pd.testing.assert_frame_equal(new["checked"], pd.DataFrame(case["inputs"]["rows"]))
+
+
+def test_template_report_fill_1_1_0_has_its_own_key_so_wf_hr_08_stays_on_1_0_0():
+    old, new = _version("template_report_fill", "1.0.0"), _version("template_report_fill", "1.1.0")
+    assert old["spec"]["provenance"] == {"library_key": "report:lập báo cáo theo"}
+    assert new["spec"]["provenance"] == {"library_key": "report:điền mẫu theo ô"}
+    template = new["spec"]["operations"][0]["params"]["deliverables"][0]["template"]
+    assert template["mode"] == "${mode}"
+    assert "mode" not in json.dumps(old["spec"]["operations"])
+    pick, library = _generator_library()
+    by_key = lambda k: pick([d for d in library if k in d.keys])  # noqa: E731
+    assert (by_key("report:lập báo cáo theo").version,
+            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.1.0")
+    assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
+
+
+def test_template_report_fill_1_1_0_without_mode_is_the_1_0_0_fill():
+    from services.runtime.skills.contract_trial import bind_usage
+
+    params = case_for(_version("template_report_fill", "1.0.0"))["params"]
+    new = bind_usage(_version("template_report_fill", "1.1.0"), params)
+    old = bind_usage(_version("template_report_fill", "1.0.0"), params)
+    assert new["operations"][0]["params"] == old["operations"][0]["params"]
+
+
+def test_the_marker_case_writes_at_the_marker_row():
+    """The 1.1.0 case runs ``mode: marker`` for real: the ``{{field}}`` row becomes record 1
+    (a fill run would keep the marker row as a header and write below it)."""
+    import asyncio
+    import io
+
+    from openpyxl import load_workbook
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.skills.contract_trial_cases import _frame_inputs, _workbooks
+    from services.runtime.specs.interpreter import Interpreter
+
+    e = _version("template_report_fill", "1.1.0")
+    case = case_for(e)
+
+    def sheet(mode: str) -> list[tuple]:
+        spec = bind_usage(e, {**case["params"], "mode": mode})
+        extra = {"run_id": "t", "step_id": "t", "trial": True, "_llm_simulated": [],
+                 "template_files": _workbooks(case["templates"]), "ref_objects": {}}
+        report = asyncio.run(Interpreter().run_skill_spec(
+            spec, _frame_inputs(case["inputs"]), extra=extra)).outputs["report"]
+        book = load_workbook(io.BytesIO(report.deliveries[0].content))
+        return list(book["Mau"].iter_rows(values_only=True))
+
+    data = [("NV-MOCK-0001", None), ("NV-MOCK-0002", "Thiếu mã nhân viên")]
+    assert sheet("marker") == data
+    assert sheet("fill") == [("{{ma_nv}}", "{{ghi_chu}}"), *data]
+
+
 # ── pilot mapping (checked-in drafts, regenerated by scripts/pack_from_template.py) ──
 
 
@@ -245,9 +359,10 @@ def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
     # S2-H4: row_rule_check@1.1.0 (optional rule-table input) is the current version; the
     # S2a 1.0.0 rows are pinned unchanged.
     # Wave L (WL-gen, hr IR-1): alias patch versions 1.0.1 of four S2a definitions.
-    newer = {"row_rule_check": "1.1.0", "document_ocr_fields": "1.0.1",
+    # hr-12 T-12: row_rule_check@1.2.0 (reason_column) + template_report_fill@1.1.0 (mode).
+    newer = {"row_rule_check": "1.2.0", "document_ocr_fields": "1.0.1",
              "row_duplicate_flag": "1.0.1", "table_report_file": "1.0.1",
-             "template_columns_select": "1.0.1"}
+             "template_columns_select": "1.0.1", "template_report_fill": "1.1.0"}
     later = {r["id"] for r in _rows(db) if r["version"] != "1.0.0"}
     assert later == {library_row_id(i, t) for i in newer for t in TENANTS}
     rows = [r for r in _rows(db) if r["version"] == "1.0.0"]
