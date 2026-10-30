@@ -11,8 +11,10 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# media-types = /etc/mime.types: stdlib mimetypes needs it to type .xlsx/.docx/.xlsm
+# (python slim ships none ⇒ octet-stream, #1575).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential libpq-dev curl tini \
+        build-essential libpq-dev curl tini media-types \
     && rm -rf /var/lib/apt/lists/*
 
 # Install from services/requirements.txt (single source of truth) so the worker
