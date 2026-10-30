@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 import time
@@ -44,12 +45,24 @@ PREFIX, BASE_NAME = WF["id"], WF["name"]
 WF["id"] = f"{PREFIX}_{int(time.time())}"
 WF["name"] = f"{WF['name']} {WF['id'][-6:]}"
 PACK["intent_labels"] = [f"workflow:{WF['id']}"]
+OWNER, APPROVER, ADMIN = (L.user(n) for n in ("finance.lead", "finance.approver", "admin.platform"))
+# The worker (and so every workflow the pack installs) belongs to the lane's OWN owner: the
+# realm login the target maps "finance.lead" to (kind: finance.lead; EKS: e2e.finance.lead),
+# never a name baked into the fixture (#1567: bind 404 / teardown 403 on EKS). The worker id
+# carries that owner because the seed keeps an existing worker's owner (writers.py COALESCE)
+# — a row left by another owner must not be silently reused with the wrong owner. The
+# display name follows: names are unique per tenant (uq_workers_tenant_display_name_ci).
+PACK["worker"]["owner_sub"] = OWNER
+_OWNER_SLUG = re.sub(r"[^a-z0-9]+", "_", OWNER.lower()).strip("_")
+PACK["worker"]["worker_id"] = f"{PACK['worker']['worker_id']}_{_OWNER_SLUG}"
+# a third persona word (workers/persona_name.py: "An " + 1..3 capitalised words)
+_OWNER_WORD = "".join(w[:1].upper() + w[1:] for w in re.split(r"[^A-Za-z0-9]+", OWNER) if w)
+PACK["worker"]["display_name"] = f"{PACK['worker']['display_name']} {_OWNER_WORD}"
 WF_ID, WORKER = WF["id"], PACK["worker"]["worker_id"]
 TENANT, SERVER = "fptshop", "jira-confluence"
 TRIGGER_KEY = f"{WF_ID}#ticket0"
 SCHEDULE = f"tpoll:{TENANT}:{TRIGGER_KEY}"
 LIBRARY = ("mcp_jira_confluence_jira_get_issue", "mcp_jira_confluence_jira_add_comment")
-OWNER, APPROVER, ADMIN = (L.user(n) for n in ("finance.lead", "finance.approver", "admin.platform"))
 LABEL = "e2e-factory"
 FAKE_PAT = "e2e-fake-jira-pat-not-a-secret"  # noqa: S105 — obviously fake mock value
 MOCK = f"http://mcp-mock.agentos.svc.cluster.local:8000/{SERVER}"
