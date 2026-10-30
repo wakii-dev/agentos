@@ -12,9 +12,11 @@ import subprocess
 import time
 from pathlib import Path
 
+import e2e_target as _T
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-KCTX = ["kubectl", "--context", "kind-agentos"]
+KCTX = ["kubectl", "--context", _T.KCTX]   # the target's context (e2e_target)
 EXT_NS = "agentos-external"
 MOCK = "http://vendor-mock.agentos-external.svc.cluster.local:8000"
 INPOD = (HERE / "external_e2e_inpod.py").read_text(encoding="utf-8")

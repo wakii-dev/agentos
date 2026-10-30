@@ -13,11 +13,12 @@
  * bằng form `/login` thật như `auth.setup.ts`, với CHỦ MÁY (`E2E_WC_USER`) — quyết định là
  * sự đồng ý của chính chủ máy, không phải người duyệt quy trình.
  */
+import { account } from "./helpers/target";
 import { expect, test, type Page } from "@playwright/test";
 
 const ACTION = process.env.E2E_WC_ACTION ?? "";
 const USER = process.env.E2E_WC_USER ?? "";
-const PASSWORD = process.env.E2E_WC_PASSWORD ?? "demo";
+const PASSWORD = process.env.E2E_WC_PASSWORD ?? (USER ? account(USER).password : "");
 /** `<tên quy trình> · <tên bước>` — tiêu đề thẻ (WriteConfirmationsSection / standingTitle). */
 const TITLE = process.env.E2E_WC_TITLE ?? "";
 const ORIGIN = process.env.E2E_WC_ORIGIN ?? "";

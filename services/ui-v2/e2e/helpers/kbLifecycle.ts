@@ -14,6 +14,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { api, businessDay, fillUploadRequired, INGEST_TIMEOUT, openTab, pickUploadScope } from "./kb";
+import { kubeContext } from "./target";
 
 export const LC_PREFIX = "KBLC";
 
@@ -216,7 +217,7 @@ export async function pageAs(browser: Browser, storageState: string): Promise<Pa
   return page;
 }
 
-const KCTX = "kind-agentos";
+const KCTX = kubeContext();
 
 /**
  * Chạy tay MỘT lượt job ngày (D-8) trên Temporal của cụm kind, với ngày nghiệp vụ `day`

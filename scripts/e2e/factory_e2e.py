@@ -49,12 +49,11 @@ TENANT, SERVER = "fptshop", "jira-confluence"
 TRIGGER_KEY = f"{WF_ID}#ticket0"
 SCHEDULE = f"tpoll:{TENANT}:{TRIGGER_KEY}"
 LIBRARY = ("mcp_jira_confluence_jira_get_issue", "mcp_jira_confluence_jira_add_comment")
-OWNER, APPROVER, ADMIN = "finance.lead", "finance.approver", "admin.platform"
-PASSWORD = "demo"  # the seeded local demo realm (device_e2e_lib uses the same)
+OWNER, APPROVER, ADMIN = (L.user(n) for n in ("finance.lead", "finance.approver", "admin.platform"))
 LABEL = "e2e-factory"
 FAKE_PAT = "e2e-fake-jira-pat-not-a-secret"  # noqa: S105 — obviously fake mock value
 MOCK = f"http://mcp-mock.agentos.svc.cluster.local:8000/{SERVER}"
-KCTX = ["kubectl", "--context", "kind-agentos"]
+KCTX = ["kubectl", "--context", L.T.KCTX]
 
 _TESTED = """
 import sys
@@ -348,8 +347,8 @@ def main() -> int:
         return 0
     L._assert_sandbox()
     report = L.Report()
-    ctx: dict = {"http": L._client(), "owner": L.Session(OWNER, PASSWORD),
-                 "approver": L.Session(APPROVER, PASSWORD), "admin": L.Session(ADMIN, PASSWORD)}
+    ctx: dict = {"http": L._client(), "owner": L.Session(OWNER),
+                 "approver": L.Session(APPROVER), "admin": L.Session(ADMIN)}
     ctx["published"] = T.Published(ctx["http"], ctx["owner"], reason=f"{LABEL} lane artefact")
     try:
         for name, scenario in SCENARIOS:

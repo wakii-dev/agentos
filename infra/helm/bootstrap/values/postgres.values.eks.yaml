@@ -1,0 +1,32 @@
+# PostgreSQL overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks R-1).
+# Layered AFTER postgres.values.yaml; passwords come from a third, generated file
+# (install-all.sh, tmp/dev-eks/secrets/, never committed) — the dev-cred pair in the
+# base file is NOT used on EKS.
+global:
+  defaultStorageClass: gp2       # the only class here, and not marked default
+# Image = agentos/postgresql-pgvector:17.6-pgvector0.8.7 — the kind Dockerfile
+# (infra/postgres/pgvector.Dockerfile) on the PG 17 base: EKS holds the CI data mirror
+# (spec dev-env-eks R-10) and CI runs PostgreSQL 17.5, so the major must match (kind stays
+# on 16.4). Pushed linux/amd64 to the dev-EKS registry under frt/agentos/ by install-all.sh,
+# which also sets image.registry/repository on the command line (the registry host carries
+# the account id — never in the repo). A major change needs a FRESH data dir (re-create
+# procedure: docs/_handoff/dev-env-eks-stage-4-data.md).
+image:
+  tag: 17.6-pgvector0.8.7
+primary:
+  nodeSelector:
+    karpenter.sh/nodepool: eks-agentos
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: agentos
+      effect: NoSchedule
+  persistence:
+    storageClass: gp2
+    size: 8Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi

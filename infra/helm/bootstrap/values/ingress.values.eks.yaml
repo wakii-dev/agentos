@@ -1,0 +1,52 @@
+# ingress-nginx for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks R-1/R-4).
+# STANDALONE on EKS (install-all.sh --target eks passes this file INSTEAD of
+# ingress.values.yaml): the kind file binds hostPort 80/443 on a control-plane node,
+# which has no meaning here.
+#
+# Why ingress-nginx and not the cluster's ALB class: every app ingress relies on
+# nginx regex rewrite (`rewrite-target: /$2`, rules §5.6) which ALB cannot express.
+# Exposure: a Service type LoadBalancer reconciled by aws-load-balancer-controller as
+# an NLB (scheme from DEV_EKS_LB_SCHEME), TCP pass-through (TLS terminates in the controller with the
+# local-CA certificate, same as kind). install-all.sh sets
+# controller.service.loadBalancerSourceRanges from DEV_EKS_ALLOW_CIDRS and refuses an
+# internet-facing NLB without it (R-4).
+controller:
+  replicaCount: 1
+  service:
+    type: LoadBalancer
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: external
+      # install-all.sh sets it from DEV_EKS_LB_SCHEME. Default internal: public access is
+      # meant to come ONLY through Cloudflare (B 2026-10-29); internet-facing + an
+      # allowlist is for the interim Mac test and must flip before the domain goes live.
+      service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+      # The cluster lives in a Local Zone (ap-southeast-1-han-1a): AWS refuses a security
+      # group on a Local Zone NLB ("Security groups are not supported for Local Zone Network
+      # Load Balancers", verified 2026-10-29). Without an NLB SG the allowlist is enforced on
+      # the TARGET side: the controller writes loadBalancerSourceRanges into the pod-ENI
+      # security group — which needs the client IP preserved (off by default for ip targets;
+      # the controller ignores source ranges without it).
+      service.beta.kubernetes.io/aws-load-balancer-disable-nlb-sg: "true"
+      service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: preserve_client_ip.enabled=true
+  # Every node of this cluster is tainted; AgentOS owns the Karpenter NodePool eks-agentos.
+  nodeSelector:
+    karpenter.sh/nodepool: eks-agentos
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: agentos
+      effect: NoSchedule
+  admissionWebhooks:
+    enabled: false
+  watchIngressWithoutClass: true
+  ingressClassResource:
+    default: false   # the cluster already has the `alb` class; nginx is selected by name
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  # Same reason as kind: snippet annotations stay disabled (CVE-2021-25742).
+  allowSnippetAnnotations: false

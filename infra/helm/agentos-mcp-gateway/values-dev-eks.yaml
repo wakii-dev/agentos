@@ -1,0 +1,12 @@
+# agentos-mcp-gateway overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks).
+# Passed AFTER values.yaml AND values-local.yaml. Upstream agentgateway image (public,
+# pinned by the subchart) — no image of ours to push.
+agentgateway-standalone:
+  nodeSelector:
+    karpenter.sh/nodepool: eks-agentos
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: agentos
+      effect: NoSchedule
+  # jwtAuth.issuer is generated per run from DEV_EKS_HOST (dev_eks_host_values).

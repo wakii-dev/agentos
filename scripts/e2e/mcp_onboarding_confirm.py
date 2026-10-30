@@ -106,7 +106,7 @@ def playwright(ctx: dict, action: str, **env: str) -> tuple[bool, str]:
         cwd=UI_DIR, capture_output=True, text=True, timeout=300,
         env={**os.environ, "PATH": path, "PLAYWRIGHT_BASE_URL": PW_BASE_URL,
              "E2E_WC_ACTION": action, "E2E_WC_USER": ctx["user"],
-             "E2E_WC_PASSWORD": ctx["password"], "E2E_WC_TITLE": title(ctx), **env})
+             "E2E_WC_TITLE": title(ctx), **env})
     tail = (out.stdout + out.stderr).strip().splitlines()
     passed = out.returncode == 0 and any(" passed" in line for line in tail[-5:])
     return passed, " | ".join(tail[-4:])[:400]

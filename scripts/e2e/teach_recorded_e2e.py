@@ -57,8 +57,7 @@ from mock_sites import sites as MOCK  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 TENANT = "fptshop"
-USER = os.environ.get("E2E_TREC_USER", "e2e-api-peer")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-PASSWORD = os.environ.get("E2E_TREC_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+USER = L.user(os.environ.get("E2E_TREC_USER", "e2e-api-peer"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 PORTS = {"einvoice": (18601, 18602), "warehouse": (18611, 18612)}
 #: tenant_config switches the lane turns on for itself and restores afterwards (DATA, not
 #: flags): FPT Chat channel on (its base URL is the in-cluster stub — values-local), the
@@ -147,9 +146,9 @@ async def main() -> int:
     secrets = [a["password"] for a in variant["portal"]["accounts"]] + [
         variant["portal"]["captcha"], variant["report"]["account"]["password"],
         variant["report"]["captcha"]]
-    ctx: dict = {"http": L._client(), "token": L.Session(USER, PASSWORD), "report": report,
+    ctx: dict = {"http": L._client(), "token": L.Session(USER), "report": report,
                  "variant": variant, "restore": {}, "secrets": secrets, "t0": time.time(),
-                 "user": USER, "password": PASSWORD, "tenant": TENANT, "repo": REPO}
+                 "user": USER, "tenant": TENANT, "repo": REPO}
     prefix = variant["prefix"]
     ctx["published"] = T.Published(ctx["http"], ctx["token"], reason=f"{prefix}lane artefact")
     swept, errors = T.retire_leftovers(ctx["http"], ctx["token"], USER, q=prefix,

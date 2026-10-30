@@ -1,0 +1,18 @@
+# Temporal overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks R-1).
+# Layered AFTER temporal.values.yaml; the DB password of role `temporal` comes from the
+# generated file in tmp/dev-eks/secrets/. No PVC of its own (it stores in PG).
+server:
+  nodeSelector: &sel
+    karpenter.sh/nodepool: eks-agentos
+  tolerations: &tol
+    - key: dedicated
+      operator: Equal
+      value: agentos
+      effect: NoSchedule
+web:
+  nodeSelector: *sel
+  tolerations: *tol
+# admintools' selector/tolerations also apply to the schema + namespace setup Jobs.
+admintools:
+  nodeSelector: *sel
+  tolerations: *tol

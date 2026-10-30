@@ -35,8 +35,8 @@ import external_e2e_security as SEC  # noqa: E402
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "external"
 PROFILES = X.ROOT / "services" / "runtime" / "workforce_seed" / "vendor_profiles"
-TENANT, OWNER, APPROVER, ADMIN, PASSWORD = ("fptshop", "finance.lead", "finance.approver",
-                                            "admin.platform", "demo")
+TENANT = "fptshop"
+OWNER, APPROVER, ADMIN = (L.user(n) for n in ("finance.lead", "finance.approver", "admin.platform"))
 VENDORS = {"acme-social": PROFILES / "synthetic" / "acme-social.json",
            "zalo-oa": PROFILES / "zalo-oa.json"}
 #: extra callback parameters a vendor sends back (zalo-oa names the OA in the redirect)
@@ -156,7 +156,7 @@ def scenario_portal(ctx: dict, report: L.Report) -> None:
     L.step("U — \"Kết nối\" hãng trên Portal (Playwright project external)")
     ui = X.ROOT / "services" / "ui-v2"
     env = dict(os.environ)  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-    env.setdefault("PLAYWRIGHT_BASE_URL", "https://agentos.test:8443")
+    env.setdefault("PLAYWRIGHT_BASE_URL", L.BASE)
     env["E2E_EXT_VENDOR"] = "acme-social"
     node = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"
     if node.is_dir():
@@ -329,8 +329,8 @@ SCENARIOS = [("S", scenario_setup), ("U", scenario_portal), ("C", scenario_conne
 def main() -> int:
     L._assert_sandbox()
     report = L.Report()
-    ctx: dict = {"http": L._client(), "owner": L.Session(OWNER, PASSWORD),
-                 "approver": L.Session(APPROVER, PASSWORD), "admin": L.Session(ADMIN, PASSWORD),
+    ctx: dict = {"http": L._client(), "owner": L.Session(OWNER),
+                 "approver": L.Session(APPROVER), "admin": L.Session(ADMIN),
                  "connections": {}, "bound": {}, "runs": [], "codes": [], "responses": [],
                  "started": time.time(), "stamp": int(time.time()), "wf": {}, "tenant": TENANT, "owner_sub": OWNER,
                  "approver_sub": APPROVER, "worker": WORKER, "helpers": sys.modules[__name__]}

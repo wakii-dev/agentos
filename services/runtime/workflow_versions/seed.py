@@ -116,7 +116,7 @@ def seed_one_template(cur, data: dict, *, template_name: str = "",
     definition = data if definition is None else definition
     baked_hash = definition_hash(definition)
     tenant_id = tenant_id or seed_tenant_for(wf_id, data.get("domain", ""))
-    base_version = data.get("version") or "1.0.0"
+    base_version = version_label(data)
 
     cur.execute(
         "SELECT definition_json, created_by, tenant_id FROM workflows WHERE id=%s", (wf_id,)
@@ -214,6 +214,16 @@ def _refresh_created(store: Any, workflow_ids: list[str]) -> None:
     refresh_published_examples(
         [Published(workflow_id=w, tenant_id=t, version_id=None) for w, t in rows],
         store._conn)
+
+
+def version_label(data: dict) -> str:
+    """The template's version as the TEXT label ``workflow_versions.version`` stores.
+
+    A template may carry ``"version": 2`` (a JSON number): bound as-is, psycopg sends a
+    smallint and PG rejects ``text = smallint`` — the API then crash-loops on a fresh DB
+    (first seen on the dev-EKS bootstrap, spec dev-env-eks). Normalised once, here."""
+    raw = data.get("version")
+    return "1.0.0" if raw is None or raw == "" else str(raw)
 
 
 def _free_version(cur, wf_id: str, wanted: str) -> str:

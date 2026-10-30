@@ -1,0 +1,68 @@
+# agentos-api overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks R-1/R-2).
+# Passed AFTER values.yaml AND values-local.yaml (spec dev-env-eks Autonomous Decisions).
+#
+# Image: pushed by `scripts/deploy-fast.sh --target eks` to
+#   <registry>/frt/agentos/agentos-api:dev-<gitsha>  (prefix DEV_EKS_ECR_PREFIX)
+# which sets image.repository/tag on the command line (the registry host carries the AWS
+# account id, so it is never written into the repo). The placeholders below make a helm
+# run WITHOUT deploy-fast fail loud (ErrImagePull) instead of starting a stale image.
+image:
+  repository: REPLACE-ME-REGISTRY/frt/agentos/agentos-api
+  tag: REPLACE-ME-TAG
+  pullPolicy: IfNotPresent   # tags are immutable per commit (dev-<gitsha>)
+
+# Every node is tainted; AgentOS owns the Karpenter NodePool eks-agentos.
+nodeSelector:
+  karpenter.sh/nodepool: eks-agentos
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: agentos
+    effect: NoSchedule
+
+# ── Layering on EKS: values.yaml → values-local.yaml (shared sandbox wiring: in-cluster
+# service names are identical) → THIS file. Only what differs from kind is below.
+env:
+  # Host- and realm-derived values (portal, CORS, S3, edge; CI-realm issuer/JWKS/token URL)
+  # are NOT here: generated per run
+  # from DEV_EKS_HOST (scripts/lib/dev-eks.sh::dev_eks_host_values).
+  # LLM tiers: inherited from values-local.yaml (the company H100, same as kind) — DevOps
+  # opened VPC -> H100 on 2026-10-30 (spec dev-env-eks OQ-2; probed from an EKS pod:
+  # /v1/models lists gemma-4-26b, gemma-4-e4b, bge-m3, bge-reranker-v2-m3).
+  # Rerank stays OFF here: kind points at a reranker on the dev machine, which does not
+  # exist on EKS; the H100 reranker needs the TEI adapter that sends `model`
+  # (kb-learning-loop) — switch it on once that is on ci (TD-2313).
+  AGENTOS_RERANK_BACKEND: null
+  AGENTOS_RERANK_BASE_URL: null
+  AGENTOS_RERANK_MODEL: null
+  AGENTOS_RERANK_TIMEOUT_S: null
+networkPolicy:
+  # values-local.yaml's list minus the Docker Desktop host blocks (kind-only); H100 kept.
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 10.206.137.95/32
+      ports:
+        - protocol: TCP
+          port: 8090
+    - to:
+        - podSelector:
+            matchLabels:
+              app: fptchat-stub
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              mcp-transport: aegis
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - protocol: TCP
+          port: 443

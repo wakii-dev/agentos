@@ -67,10 +67,9 @@ WORKER_ID = "wk_device_sample_v1"   # a tenant worker any runs.trigger holder ma
 #: finance.tax_lead, NO other linked machine (``replay_web`` is a default capability, so
 #: a real Cowork paired to the same person would lease the job too — see device_recon).
 #: Its role passes the gateway's Inside read AND onboarding-write rules.
-USER = os.environ.get("E2E_ONB_USER", "e2e-api-peer")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-PASSWORD = os.environ.get("E2E_ONB_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-APPROVER = os.environ.get("E2E_ONB_APPROVER", "finance.approver")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-ADMIN = os.environ.get("E2E_ONB_ADMIN", "admin.platform")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+USER = L.user(os.environ.get("E2E_ONB_USER", "e2e-api-peer"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+APPROVER = L.user(os.environ.get("E2E_ONB_APPROVER", "finance.approver"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+ADMIN = L.user(os.environ.get("E2E_ONB_ADMIN", "admin.platform"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 NEW_TOOLS = ("new_hires", "onboarding_update")
 APPROVAL_ERROR = "ERR_MCP_APPROVAL_REQUIRED"
 
@@ -105,7 +104,7 @@ def mock(server: str, path: str, method: str = "GET") -> dict:
     and only the worker may egress to them (same reason as golden2-leave.sh)."""
     url = f"http://mcp-mock-{server}.agentos.svc.cluster.local:8000{path}"
     out = subprocess.run(
-        ["kubectl", "--context", "kind-agentos", "exec", "deploy/agentos-worker", "-n",
+        ["kubectl", "--context", L.T.KCTX, "exec", "deploy/agentos-worker", "-n",
          "agentos", "-c", "worker", "--", "python", "-c", _MOCK_PY, url, method],
         capture_output=True, text=True, timeout=60)
     if out.returncode != 0:
@@ -348,7 +347,7 @@ async def scenario_run(ctx: dict, report: L.Report) -> None:
                   status == "awaiting_approval" and calls == {"inside.new_hires": 1},
                   f"status={status} calls={calls}")
 
-    approver = L.Session(APPROVER, PASSWORD)
+    approver = L.Session(APPROVER)
     pending = R.must(http.get("/approvals?status=pending", headers=approver.headers),
                      "approvals")
     rows = pending if isinstance(pending, list) else pending.get("items", [])
@@ -448,11 +447,11 @@ async def main() -> int:
     print(f"{L.DIM}ingress {L.BASE} · realm {L.REALM} · user {USER} · "
           f"approver {APPROVER} · admin {ADMIN}{L.RESET}")
     report = L.Report()
-    ctx: dict = {"http": L._client(), "token": L.Session(USER, PASSWORD),
-                 "admin": L.Session(ADMIN, PASSWORD), "report": report, "report_data": {},
+    ctx: dict = {"http": L._client(), "token": L.Session(USER),
+                 "admin": L.Session(ADMIN), "report": report, "report_data": {},
                  "chosen": set(args.only) if args.only else {"N", "R", "X", "S", "I", "V"},
-                 "user": USER, "password": PASSWORD,
-                 "approver": L.Session(APPROVER, PASSWORD), "mock": mock, "golden": GOLDEN,
+                 "user": USER,
+                 "approver": L.Session(APPROVER), "mock": mock, "golden": GOLDEN,
                  "fixtures": {"recording": fixture("recording.json")}, "evidence": {}}
     ctx["published"] = T.Published(ctx["http"], ctx["token"], reason=f"{PREFIX}lane artefact")
     swept, errors = T.retire_leftovers(ctx["http"], ctx["token"], USER, q=PREFIX,

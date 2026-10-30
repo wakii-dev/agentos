@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiCall } from "./api";
+import { account } from "./target";
 import { KB_ADMIN_TAB_ID, KB_CONFIG_SECTION_ID, TIM_ROLE } from "./kbDom";
 
 export {
@@ -21,20 +22,20 @@ export {
  * `demo`, giống mặc định của lane v1 (`services/ui/e2e/auth.setup.ts`). Cho ghi
  * đè bằng env để chạy trên realm khác mà không sửa code.
  */
-const SEED_PASSWORD = process.env.E2E_PASS || "demo";
-
+// Tài khoản thật sau mỗi persona: MỘT chỗ `helpers/target.ts::account` (kind: tên = persona,
+// mật khẩu `E2E_PASS` || `demo`; EKS: file E2E_PASSWORD_FILE — spec dev-env-eks T-5).
 export const USERS = {
   /** kb.admin + kb.faq.edit (tenant fptshop). */
-  lead: { username: "finance.lead", password: SEED_PASSWORD },
+  lead: account("finance.lead"),
   /** CHỈ kb.read — dùng để chứng minh surface quản trị bị chặn. */
-  auditor: { username: "finance.auditor", password: SEED_PASSWORD },
+  auditor: account("finance.auditor"),
   /**
    * platform.admin (tenant long_chau) — tài khoản DUY NHẤT có `guard.admin`
    * (an toàn nội dung). Guard chạy TRƯỚC khi giải phạm vi/truy hồi, nên một câu
    * bị chặn của chính admin ghi `guard_event` trong tenant long_chau của họ ⇒
    * nhật ký tenant-scoped xem được ngay (không phụ thuộc tenant khác).
    */
-  admin: { username: "admin.platform", password: SEED_PASSWORD },
+  admin: account("admin.platform"),
 } as const;
 
 export const AUTH_STATE = {
@@ -291,7 +292,7 @@ export async function waitForFaqPublished(page: Page, marker: string): Promise<v
 /** Vai của lane quản trị: cùng seed Keycloak với lane `kb` (mật khẩu `demo`). */
 export const W4_USERS = {
   /** kb.admin + kb.faq.edit (tenant fptshop). E2E_LEAD_USER: tài khoản khác (vd CI). */
-  lead: { username: process.env.E2E_LEAD_USER || USERS.lead.username, password: SEED_PASSWORD },
+  lead: process.env.E2E_LEAD_USER ? account(process.env.E2E_LEAD_USER) : USERS.lead,
   /** CHỈ kb.read — chứng minh surface quản trị bị chặn. */
   auditor: USERS.auditor,
 } as const;
@@ -302,9 +303,9 @@ export const W4_USERS = {
  * theo văn bản. Tenant `fptshop`. Lane yêu cầu 3 user này tồn tại trên realm `agentos`.
  */
 export const HR_USERS = {
-  operator: { username: "hr.operator", password: SEED_PASSWORD },
-  lead: { username: "hr.lead", password: SEED_PASSWORD },
-  approver: { username: "hr.approver", password: SEED_PASSWORD },
+  operator: account("hr.operator"),
+  lead: account("hr.lead"),
+  approver: account("hr.approver"),
 } as const;
 
 /**

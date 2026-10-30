@@ -18,10 +18,11 @@
  * Không có env ⇒ bỏ qua (project không chạy độc lập: dữ liệu do driver dựng). Đăng nhập bằng
  * form `/login` thật như `mcp-write-confirm.spec.ts`.
  */
+import { account } from "./helpers/target";
 import { expect, test, type Page } from "@playwright/test";
 
 const USER = process.env.E2E_TR_USER ?? "";
-const PASSWORD = process.env.E2E_TR_PASSWORD ?? "demo";
+const PASSWORD = process.env.E2E_TR_PASSWORD ?? (USER ? account(USER).password : "");
 const SESSION = process.env.E2E_TR_SESSION ?? "";
 const STEPS = JSON.parse(process.env.E2E_TR_STEPS ?? "[]") as number[];
 const PARAMS = JSON.parse(process.env.E2E_TR_PARAMS ?? "[]") as string[];

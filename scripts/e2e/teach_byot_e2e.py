@@ -46,20 +46,24 @@ from pathlib import Path
 from typing import Any, Callable
 
 # ── target ───────────────────────────────────────────────────────────────────
-HOST = "agentos.test"
-PORT = 8443
+# Host + accounts from the ONE resolver (e2e_target; kind defaults). This lane reads the
+# kind DB through DSN_FILE, so scripts/e2e-local.sh runs it on kind only.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import e2e_target as T  # noqa: E402
+
+HOST = T.HOST
+PORT = T.PORT
 BASE = "/api"
 DSN_FILE = Path.home() / ".agentos" / "v3-local-dsn"
-PASSWORD = os.environ.get("E2E_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 
 # Sandbox guard: AgentOps v2 is LIVE on this machine and must never be a target.
 if "agentops" in (os.environ.get("E2E_HOST") or HOST):  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
     sys.exit("refusing to run against an agentops (v2) target")
 
 # ── principals (realm agentos; roles verified via GET /auth/me) ──────────────
-LEAD = "finance.lead"            # finance.tax_lead + finance.operator → runs.trigger
+LEAD = T.username("finance.lead")          # finance.tax_lead + finance.operator → runs.trigger
 PEER = "e2e-api-peer"            # finance.tax_lead  → runs.trigger, NOT on the roster
-APPROVER = "finance.approver"    # finance.approver  → the ASSIGNED approver (O-4)
+APPROVER = T.username("finance.approver")  # finance.approver  → the ASSIGNED approver (O-4)
 APPROVER2 = "e2e-api-approver"   # finance.approver  → must be refused (O-4)
 ADMIN = "e2e-api-admin"          # platform.admin    → grants roster + licences
 
@@ -163,7 +167,7 @@ def api(method: str, path: str, token: str | None = None, body: Any = None,
 def login(user: str) -> str:
     """Token for ``user``. Fatal if unobtainable: an anonymous run proves nothing."""
     status, data = api("POST", "/auth/login",
-                       body={"username": user, "password": PASSWORD}, timeout=40)
+                       body=T.account(user)._asdict(), timeout=40)
     token = (data or {}).get("access_token") if isinstance(data, dict) else None
     if not token:
         sys.exit(f"[fatal] login failed for {user} (status={status})")

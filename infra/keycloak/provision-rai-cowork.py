@@ -47,9 +47,10 @@ import urllib.request
 from _chain_groups import CHAIN_GROUPS_MAPPER  # sibling modules (script dir on sys.path)
 from _client_scopes import resolve_scopes, sync_client_scopes
 
+import _sandbox_targets  # noqa: E402  sibling: the ONE context allowlist (spec dev-env-eks)
+
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
 KUBE_CONTEXT = "kind-agentos"
-KUBE_CLUSTER = "kind-agentos"
 INFRA_NS = "agentos-infra"
 KC_SERVICE = "svc/keycloak"
 KC_SECRET = "keycloak"
@@ -87,28 +88,18 @@ def fail(msg: str) -> "None":
 
 # ── 1. Guards ───────────────────────────────────────────────────────────────
 def assert_target_sandbox(context: str, namespace: str, realm: str) -> None:
-    """Refuse to run anywhere but the AgentOS v3 kind sandbox."""
+    """Refuse to run anywhere but an AgentOS v3 sandbox (kind or dev EKS, _sandbox_targets)."""
     for label, value in (("context", context), ("namespace", namespace), ("realm", realm)):
         if BANNED_TOKEN in value:
             fail("refusing: %s=%r contains %r (AgentOps v2 is live — never write to it)"
                  % (label, value, BANNED_TOKEN))
-    if context != KUBE_CONTEXT:
-        fail("refusing: kube context must be %r, got %r" % (KUBE_CONTEXT, context))
     if realm in ("master", "ho-agentops"):
         fail("refusing: realm %r is not a v3 sandbox realm" % realm)
-    cluster = subprocess.run(
-        ["kubectl", "config", "view", "-o",
-         'jsonpath={.contexts[?(@.name=="%s")].context.cluster}' % context],
-        capture_output=True, text=True)
-    if cluster.returncode != 0:
-        fail("kubectl config view failed: " + cluster.stderr.strip())
-    if not cluster.stdout.strip():
-        fail("kube context %r does not exist on this machine" % context)
-    if cluster.stdout.strip() != KUBE_CLUSTER:
-        fail("context %s points at cluster %r, expected %r"
-             % (context, cluster.stdout.strip(), KUBE_CLUSTER))
+    reason = _sandbox_targets.context_error(context)
+    if reason:
+        fail("refusing: " + reason)
     log("guard OK — context=%s cluster=%s ns=%s realm=%s"
-        % (context, KUBE_CLUSTER, namespace, realm))
+        % (context, _sandbox_targets.expected_cluster(context), namespace, realm))
 
 
 def assert_url_in_sandbox(url: str) -> None:

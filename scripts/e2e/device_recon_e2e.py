@@ -53,8 +53,7 @@ WORKER_ID = "wk_device_sample_v1"   # a tenant worker any runs.trigger holder ma
 #: A user with NO other linked machine: ``replay_web`` is a default capability, so a
 #: real Cowork app paired to the same person (e.g. finance.lead's own Mac on this
 #: machine) would lease these jobs too and refuse them (``allowlist_miss``).
-USER = os.environ.get("E2E_RECON_USER", "e2e-api-peer")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-PASSWORD = os.environ.get("E2E_RECON_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+USER = L.user(os.environ.get("E2E_RECON_USER", "e2e-api-peer"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 TENANT = "fptshop"
 #: Hand-computed from the fixtures (tolerance 1 000 on ``tien_thue``, key
 #: ``so_hoa_don`` trimmed/upper-cased): HD-001…006 match (006 differs by 500, inside
@@ -389,7 +388,7 @@ async def main() -> int:
     L._assert_sandbox()
     print(f"{L.DIM}ingress {L.BASE} · realm {L.REALM} · user {USER}{L.RESET}")
     report = L.Report()
-    ctx: dict = {"http": L._client(), "token": L.Session(USER, PASSWORD)}
+    ctx: dict = {"http": L._client(), "token": L.Session(USER)}
     ctx["published"] = T.Published(ctx["http"], ctx["token"], reason=f"{PREFIX}lane artefact")
     # TD-0613: retire what a CRASHED earlier run of this lane left published.
     swept, errors = T.retire_leftovers(ctx["http"], ctx["token"], USER, q=PREFIX,

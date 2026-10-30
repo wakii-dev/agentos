@@ -139,3 +139,5 @@ networkPolicy:
   # Matches the `app:` label on the Redis pod (infra/k8s/local/redis.yaml).
   redisPodLabel: "redis"
   redisPort: 6379
+  # Extra egress rules (list of NetworkPolicyEgressRule) for an off-cluster Keycloak.
+  extraEgress: []

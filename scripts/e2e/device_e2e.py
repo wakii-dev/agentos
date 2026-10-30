@@ -286,7 +286,7 @@ async def scenario_outside_grant(ctx: dict, report: L.Report) -> None:
 async def scenario_other_person(ctx: dict, report: L.Report) -> None:
     L.step("O-6 — máy của người khác: 404; credential máy A trên máy B: 401")
     http, machine = ctx["http"], ctx["machine"]
-    other = L.Session(L.OTHER, L.OTHER_PASSWORD)
+    other = L.Session(L.OTHER)
 
     seen = http.get(f"/devices/{machine.device_id}", headers=other.headers)
     report.record("O-6 người khác GET /devices/{id} ⇒ 404 (không phải 403)",
@@ -539,7 +539,7 @@ async def main() -> int:
           f"user {L.OWNER}{L.RESET}")
 
     report = L.Report()
-    ctx: dict = {"http": L._client(), "token": L.Session(L.OWNER, L.OWNER_PASSWORD)}
+    ctx: dict = {"http": L._client(), "token": L.Session(L.OWNER)}
     ctx["runs"] = runs.RunLedger(ctx["http"], ctx["token"])
     # An interrupted earlier run leaves its job queued for this user, and the
     # outbox leases oldest-first to any of the user's machines: settle those runs

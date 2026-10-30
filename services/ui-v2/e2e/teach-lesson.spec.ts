@@ -12,10 +12,11 @@
  *
  * Không có env ⇒ bỏ qua. Đăng nhập bằng form `/login` thật như `teach-recorded.spec.ts`.
  */
+import { account } from "./helpers/target";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 const USER = process.env.E2E_TL_USER ?? "";
-const PASSWORD = process.env.E2E_TL_PASSWORD ?? "demo";
+const PASSWORD = process.env.E2E_TL_PASSWORD ?? (USER ? account(USER).password : "");
 const SESSION = process.env.E2E_TL_SESSION ?? "";
 const PHASE = process.env.E2E_TL_PHASE ?? "";
 const LOCK = process.env.E2E_TL_LOCK === "1";
