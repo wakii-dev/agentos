@@ -16,120 +16,101 @@
 
 ## Quick start · Khởi động nhanh
 
-AgentOS v3 runs on its **own** kind cluster named `agentos` — completely separate
-from AgentOps v2 (cluster `ho-agentops`), which keeps host ports 80/443. This one
-listens on **8080/8443**, so both can run side by side on one machine.
+The **only** dev/E2E environment is the shared AWS EKS cluster (rule G13): context
+**`eks-agentos-dev`** from its own kubeconfig `~/.kube/agentos-eks-dev.yaml`, namespaces
+`agentos` / `agentos-infra`, auth = the CI realm (spec `dev-env-eks`). Images are built by the
+**in-cluster BuildKit** and the backend suite runs as a **Job with its own PG** — this machine
+needs only the docker CLI + buildx plugin as clients, no daemon, no local cluster. The local kind
+cluster and the `agentos-test-pg` container were removed 2026-10-30 (GitLab #1579).
 
-AgentOS v3 chạy trên cluster kind **riêng** tên `agentos` — tách hoàn toàn khỏi
-AgentOps v2 (cluster `ho-agentops`, giữ cổng 80/443). Cluster này dùng
-**8080/8443** nên hai hệ chạy song song được trên cùng một máy.
-
-```bash
-bash infra/helm/bootstrap/install-all.sh     # idempotent: cluster + infra + apps
-
-kubectl --context kind-agentos get pods -n agentos         # api · ui-v2 · worker(+browser) · bff · edge-gateway
-kubectl --context kind-agentos get pods -n agentos-infra   # Postgres(pgvector) · Keycloak · Temporal · MinIO · Redis · OTel
-```
-
-Reach it **without editing `/etc/hosts`** (the bootstrap deliberately needs no `sudo`):
-
-Truy cập **không cần sửa `/etc/hosts`** (bootstrap cố ý không dùng `sudo`):
+Môi trường dev/E2E **duy nhất** là cụm AWS EKS dùng chung (luật G13): context
+**`eks-agentos-dev`** (kubeconfig riêng `~/.kube/agentos-eks-dev.yaml`), namespace `agentos` /
+`agentos-infra`, xác thực qua realm CI. Image build bằng BuildKit **trong cụm**, pytest backend
+chạy như **Job có PG riêng** — máy dev chỉ cần docker CLI + plugin buildx, không daemon, không
+cụm local. Cụm kind và container `agentos-test-pg` đã gỡ ngày 2026-10-30 (GitLab #1579).
 
 ```bash
-curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz   # {"status":"ok"}
-curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/              # portal
-curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/bff/healthz   # BFF
+bash infra/helm/bootstrap/install-all.sh --target eks     # idempotent: infra + apps
+KUBECONFIG=~/.kube/agentos-eks-dev.yaml kubectl --context eks-agentos-dev get pods -n agentos
 ```
 
-For a browser, add the hosts entry yourself: `127.0.0.1 agentos.test`, then open
-**https://agentos.test:8443** (self-signed cert → accept the warning).
+Reach it through an ingress port-forward until the public route is mapped (Cloudflare):
 
-Muốn mở bằng browser thì tự thêm `127.0.0.1 agentos.test` vào `/etc/hosts`, rồi vào
-**https://agentos.test:8443** (chứng chỉ tự ký → bấm chấp nhận).
+Truy cập qua port-forward ingress cho tới khi DevOps map tên miền (Cloudflare):
+
+```bash
+kubectl --context eks-agentos-dev port-forward -n ingress-nginx svc/ingress-nginx-controller 18443:443 &
+curl -sk --connect-to dev-agentos.frt.vn:443:127.0.0.1:18443 https://dev-agentos.frt.vn/api/healthz
+```
 
 > `/api/metrics` and `/bff/metrics` return **403 at the ingress** by design — metrics
-> are unauthenticated for in-cluster scrapers only. The realm `agentos` itself ships **no
-> seed users** (it is also the prod artifact; real identity comes from the v2→v3 ETL,
-> ADR-0069 §4). For a local demo login run `python3 infra/keycloak/seed-local-users.py --apply`
-> (7 synthetic users), then `.venv/bin/python scripts/demo/seed_v3_demo.py` for demo data —
-> accounts + walkthrough: `docs/demo/agentos-v3-local-demo.html`.
+> are unauthenticated for in-cluster scrapers only. Accounts come from the CI realm
+> (`DEV_EKS_OIDC_ISSUER`); E2E accounts from `tmp/dev-eks/secrets/e2e-users.json` (0600,
+> never committed).
 >
-> `/api/metrics` và `/bff/metrics` **403 ở ingress** (có chủ đích). Realm `agentos`
-> tự nó **không ship user mẫu** (cũng là artifact prod; danh tính thật đến từ ETL v2→v3,
-> ADR-0069 §4). Muốn đăng nhập demo local: chạy `python3 infra/keycloak/seed-local-users.py --apply`
-> (7 user tổng hợp) rồi `.venv/bin/python scripts/demo/seed_v3_demo.py` — tài khoản + kịch bản:
-> `docs/demo/agentos-v3-local-demo.html`.
+> `/api/metrics` và `/bff/metrics` **403 ở ingress** (có chủ đích). Tài khoản lấy từ realm CI;
+> tài khoản E2E ở `tmp/dev-eks/secrets/e2e-users.json` (0600, không commit).
 
-### Lighter loop (no kind) · Vòng lặp nhẹ (không kind)
+### Process-only loop · Vòng lặp chỉ chạy tiến trình
 
 ```bash
-make infra-up      # Postgres/Keycloak/Temporal/MinIO via docker compose
-make api-up        # FastAPI on :8080
-make ui-up         # Vite dev server on :5173
+make ui-up         # Vite dev server on :5173 (no infra on this machine — G13)
 make help          # all targets
 ```
 
 ### Redeploy a change · Triển khai thay đổi
 
 ```bash
-./scripts/deploy-fast.sh                      # all 5 services in parallel
+./scripts/deploy-fast.sh                      # all 5 services: in-cluster build + push + roll
 ./scripts/deploy-fast.sh api ui-v2            # rebuild image + roll pods
 ./scripts/deploy-fast.sh --helm bff           # when values/templates changed
-FAST_NO_BUILD=1 ./scripts/deploy-fast.sh api  # just restart pods
+FAST_NO_BUILD=1 ./scripts/deploy-fast.sh api  # this commit's pushed tag + restart pods
 ```
 
 Targets: `api · ui-v2 · worker · bff · edge-gateway · all` (`worker` rolls the
-Temporal worker **and** the browser pool). The script refuses to run against any
-cluster/namespace/context whose name contains `agentops` — v2 is never a target.
+Temporal worker **and** the browser pool), plus `e2e` (the in-cluster E2E runner image). The
+script refuses any context other than `eks-agentos-dev` and anything named `agentops`.
 
-Mục tiêu: `api · ui-v2 · worker · bff · edge-gateway · all`. Script **từ chối chạy**
-nếu cluster/namespace/context có chữ `agentops` — không bao giờ chạm v2.
+Mục tiêu: `api · ui-v2 · worker · bff · edge-gateway · all` (+ `e2e`). Script **từ chối chạy**
+với context khác `eks-agentos-dev` hoặc tên có chữ `agentops` — không bao giờ chạm v2.
 
 ---
 
 ## Tests · Kiểm thử
 
 ```bash
-# Backend — PostgreSQL only, there is no SQLite path. Point the harness at the
-# agentos cluster's Postgres (AGENTOPS_TEST_PG_URL keeps its v2 name on purpose:
-# ADR-0069 §6 carve-out #2 — it is the harness's variable, not app config).
-kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &
-AGENTOPS_TEST_PG_URL=postgresql://agentos:agentos@127.0.0.1:5433/agentos \
-  .venv/bin/python -m pytest services -x -ra
-# Full suite → go through the kubectl port-forward above. The local `agentos-test-pg`
-# container's published port (127.0.0.1:5434) is for single-file / chunked runs only:
-# a full run through it gets thousands of phantom `server closed the connection
-# unexpectedly` errors from the Docker publish path (TD-0435), not real failures.
-# Bộ đầy đủ → qua port-forward ở trên; cổng 5434 chỉ cho chạy từng file / chia chunk.
+# Backend — PostgreSQL only, no SQLite path: a Job on dev EKS (in-cluster image build + an
+# ephemeral PG sidecar); results in tmp/test-eks/<run>/ (pytest.log, junit.xml).
+DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh            # services -n 8
+DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests -k kb -n 4
+#   (DEV_EKS_TEST_IMAGE_REPO until DevOps creates frt/agentos/agentos-test; also `make test-eks ARGS=…`)
 
 cd services/ui-v2 && npm run check:fe && npm run test   # portal: lint + types + vitest
 cd services/bff   && npm run check                      # BFF: tsc + eslint + vitest
 cd services/edge-gateway && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-cd services/ui-v2 && npm run e2e:kb                     # KB golden E2E (playwright)
 ```
 
-### One command for every local E2E lane · Một lệnh chạy hết E2E local
+### One command for every E2E lane · Một lệnh chạy hết E2E
 
 ```bash
-make e2e-local-quick    # golden2 · teach_byot · device1 · device2 · parity   (~10 min)
-make e2e-local          # the same + the real-model Playwright lanes (teach, kb)
-
+make e2e-local-quick                              # the quick lanes on dev EKS
+make e2e-local                                    # + the real-model lanes (teach, kb, …)
+bash scripts/e2e-local.sh --in-cluster --quick    # same lanes as a Job inside the cluster
+                                                  # (image: ./scripts/deploy-fast.sh e2e)
 bash scripts/e2e-local.sh --list                  # what each lane covers
 bash scripts/e2e-local.sh --only golden2,parity   # or --skip device2 (needs a GUI)
 ```
 
-Runs every lane **sequentially through the real ingress** (`https://agentos.test:8443`,
-rules §5.8), pre-flights the cluster (pods Ready · `/api/healthz` + `/bff/healthz` 200 in
-<3s · the Postgres port-forward `teach_byot_e2e.py` needs), and applies the known kind
-heal runbook (kindnet → coredns + BFF, TD-0575) when the ingress stalls — a lane that
-died on infrastructure is retried **once** after a heal and marked as such, a lane that
-failed an assertion is never retried. Per-lane logs land in `tmp/e2e-local/<ts>/`, the run
-ends with a `lane | PASS/FAIL | checks | time | log` table, and exits non-zero on any FAIL.
+Runs every lane **sequentially through the real ingress** (`https://$DEV_EKS_HOST` through a
+local ingress port-forward, or in-cluster), pre-flights the env (pods Ready · `/api/healthz` +
+`/bff/healthz` 200 in <3s), re-opens the port-forward once when the ingress stops answering — a
+lane that died on infrastructure is retried **once** after that and marked as such, a lane that
+failed an assertion is never retried. Per-lane logs land in `tmp/e2e-local/<ts>/`, the run ends
+with a `lane | PASS/FAIL | checks | time | log` table, and exits non-zero on any FAIL.
 
-Chạy tuần tự **qua ingress thật**, tự kiểm tra cụm trước, tự chữa sự cố kindnet đã biết
-(TD-0575); lane chết vì hạ tầng được chạy lại **đúng 1 lần** sau khi chữa (ghi rõ), lane
-sai do sản phẩm **không** bao giờ retry. Log từng lane ở `tmp/e2e-local/<ts>/`, cuối có
-bảng tổng kết, có FAIL thì exit ≠ 0.
+Chạy tuần tự **qua ingress thật**, tự kiểm tra môi trường trước; lane chết vì hạ tầng được chạy
+lại **đúng 1 lần** (ghi rõ), lane sai do sản phẩm **không** bao giờ retry. Log từng lane ở
+`tmp/e2e-local/<ts>/`, cuối có bảng tổng kết, có FAIL thì exit ≠ 0.
 
 ---
 

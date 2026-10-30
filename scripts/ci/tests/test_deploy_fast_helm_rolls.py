@@ -1,18 +1,24 @@
-"""`deploy-fast.sh --helm` contracts, run against stub docker/kind/kubectl/helm on PATH.
+"""`deploy-fast.sh --helm` contracts, run against stub docker/kubectl/helm on PATH.
 
-TD-0454: `--helm` must roll the pods after `helm upgrade` (a fixed `:dev` tag with
-pullPolicy Never leaves the Deployment spec unchanged, so helm "succeeds" without
-restarting a pod).
+The script has ONE target since GitLab #1579 (dev EKS; the kind path is gone), so the stubs
+play the EKS side: registry auth handed in as a file (the CI shape, no AWS CLI), the context
+resolving to the dev cluster, `--no-build` against a tag the registry "has".
 
-TD-1630: `--helm` must REFUSE a chart that renders its Secret from values.yaml
-placeholders when the gitignored secret.yaml is missing (a git worktree): the
+TD-0454: `--helm --no-build` must roll the pods after `helm upgrade` (an unchanged tag rolls
+nothing by itself, and a changed Secret has no checksum annotation).
+
+TD-1630: `--helm` must REFUSE a chart that renders its Secret from values.yaml placeholders
+when its real-values file (tmp/dev-eks/secrets/agentos-<svc>.secret.yaml) is missing: the
 upgrade would overwrite the live Secret with `REPLACE-ME…` values.
 
-The script is copied into a throwaway repo layout (script + the real charts'
-values.yaml) so the test controls which secret.yaml exists; no cluster is touched.
+#1579: any `--target` other than eks is refused before anything runs.
+
+The script + its libs are copied into a throwaway git repo (the image tag is the commit) so
+the test controls which files exist; no cluster, registry or daemon is touched.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -24,12 +30,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts/deploy-fast.sh"
 CHARTS = ("api", "worker", "bff")
+REGISTRY = "registry.example.test"
 
 STUB = """#!/usr/bin/env bash
 echo "$(basename "$0") $*" >> "$STUB_LOG"
 case "$(basename "$0") $*" in
-  "kind get clusters"*) echo agentos ;;
-  kubectl*"config view"*) echo kind-agentos ;;
+  kubectl*"config view"*) echo "arn:aws:eks:region:000000000000:cluster/han1a-nonprod-agentos-eks" ;;
 esac
 exit 0
 """
@@ -37,26 +43,45 @@ exit 0
 
 def _fake_repo(tmp_path: Path, with_secret: tuple[str, ...]) -> Path:
     repo = tmp_path / "repo"
-    (repo / "scripts").mkdir(parents=True)
+    shutil.copytree(ROOT / "scripts/lib", repo / "scripts/lib")
     shutil.copy2(SCRIPT, repo / "scripts/deploy-fast.sh")
     (repo / ".dockerignore").write_text("", encoding="utf-8")
+    secrets = repo / "tmp/dev-eks/secrets"
+    secrets.mkdir(parents=True)
     for svc in CHARTS:
         chart = repo / f"infra/helm/agentos-{svc}"
         chart.mkdir(parents=True)
         shutil.copy2(ROOT / f"infra/helm/agentos-{svc}/values.yaml", chart / "values.yaml")
         if svc in with_secret:
             # Existence is all the script checks; never real values in a test.
-            (chart / "secret.yaml").write_text("secrets: {}\n", encoding="utf-8")
+            (secrets / f"agentos-{svc}.secret.yaml").write_text("secrets: {}\n", encoding="utf-8")
+    client = secrets / "oidc-bff-client.json"   # stub client of the env's realm (not a credential)
+    client.write_text(json.dumps({"client_id": "stub-client", "client_secret": "stub"}))
+    client.chmod(0o600)
+    (tmp_path / "auth.json").write_text(json.dumps({"auths": {REGISTRY: {"auth": "c3R1Yg=="}}}))
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.test"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    (repo / ".gitignore").write_text("tmp/\n", encoding="utf-8")
+    subprocess.run([*git, "add", "-A"], check=True)
+    # plumbing, not `git commit`: a throwaway fixture needs a HEAD (the image tag), no hooks
+    tree = subprocess.run([*git, "write-tree"], check=True, capture_output=True, text=True).stdout.strip()
+    sha = subprocess.run([*git, "commit-tree", tree, "-m", "fixture"], check=True,
+                         capture_output=True, text=True).stdout.strip()
+    subprocess.run([*git, "update-ref", "HEAD", sha], check=True)
     return repo
 
 
 def _stub_bin(tmp_path: Path) -> Path:
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    for name in ("docker", "kind", "kubectl", "helm"):
+    for name in ("docker", "kubectl", "helm"):
         exe = bindir / name
         exe.write_text(STUB, encoding="utf-8")
         exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    plug = tmp_path / "plugins"
+    plug.mkdir()
+    (plug / "docker-buildx").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (plug / "docker-buildx").chmod(0o755)
     return bindir
 
 
@@ -71,8 +96,14 @@ def _run(
         "PATH": f"{_stub_bin(tmp_path)}:{os.environ['PATH']}",
         "STUB_LOG": str(log),
         "HEARTBEAT_INTERVAL": "60",
+        "TMPDIR": str(tmp_path),
+        "DOCKER_CLI_PLUGIN_DIR": str(tmp_path / "plugins"),
+        "DEV_EKS_KUBECONFIG": str(tmp_path / "kubeconfig"),
+        "DEV_EKS_REGISTRY": REGISTRY,
+        "DEV_EKS_REGISTRY_AUTH_FILE": str(tmp_path / "auth.json"),
     }
-    for key in ("KUBE_CONTEXT", "KIND_CLUSTER_NAME", "APP_NAMESPACE"):
+    for key in ("KUBE_CONTEXT", "KIND_CLUSTER_NAME", "APP_NAMESPACE", "DEV_EKS_OIDC_CLIENT_FILE",
+                "DEV_EKS_HOST", "DEV_EKS_OIDC_ISSUER"):
         env.pop(key, None)
     out = subprocess.run(
         ["bash", str(repo / "scripts/deploy-fast.sh"), *args], cwd=repo, env=env,
@@ -87,12 +118,16 @@ def test_helm_path_upgrades_then_rolls_the_deployment(tmp_path: Path) -> None:
     upgrade = [i for i, c in enumerate(calls) if c.startswith("helm ") and " upgrade " in c]
     restart = [
         i for i, c in enumerate(calls)
-        if c.startswith("kubectl --context kind-agentos rollout restart deployment/agentos-api")
+        if c.startswith("kubectl --context eks-agentos-dev rollout restart deployment/agentos-api")
     ]
     assert upgrade, calls
     assert restart, calls
     assert restart[0] > upgrade[0]
-    assert any("/infra/helm/agentos-api/secret.yaml" in c for c in calls if c.startswith("helm ")), calls
+    helm = next(c for c in calls if c.startswith("helm ") and " upgrade " in c)
+    assert "--kube-context eks-agentos-dev" in helm
+    assert "/tmp/dev-eks/secrets/agentos-api.secret.yaml" in helm
+    assert "/infra/helm/agentos-api/values-dev-eks.yaml" in helm
+    assert f"image.repository={REGISTRY}/frt/agentos/agentos-api" in helm
 
 
 def test_helm_path_rolls_both_worker_deployments(tmp_path: Path) -> None:
@@ -105,14 +140,14 @@ def test_helm_path_rolls_both_worker_deployments(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("svc", ["api", "worker"])
-def test_helm_refuses_a_placeholder_chart_without_secret_yaml(tmp_path: Path, svc: str) -> None:
+def test_helm_refuses_a_placeholder_chart_without_its_secret_file(tmp_path: Path, svc: str) -> None:
     out, calls = _run(tmp_path, "--helm", "--no-build", svc, with_secret=())
     assert out.returncode != 0, out.stdout + out.stderr
     assert f"[{svc}] refusing --helm: missing" in out.stderr
-    assert f"infra/helm/agentos-{svc}/secret.yaml" in out.stderr
+    assert f"tmp/dev-eks/secrets/agentos-{svc}.secret.yaml" in out.stderr
     # Refused before ANY cluster write: no helm call, no rollout.
     assert not [c for c in calls if c.startswith("helm ")], calls
-    assert not [c for c in calls if " rollout " in c], calls
+    assert not [c for c in calls if " rollout " in c or " set image " in c], calls
 
 
 def test_helm_names_every_missing_service(tmp_path: Path) -> None:
@@ -129,7 +164,23 @@ def test_helm_allows_a_chart_that_keeps_live_keys_itself(tmp_path: Path) -> None
     assert any(c.startswith("helm ") and " upgrade " in c for c in calls), calls
 
 
-def test_plain_restart_never_needs_secret_yaml(tmp_path: Path) -> None:
+def test_plain_rollout_never_needs_a_secret_file(tmp_path: Path) -> None:
     out, calls = _run(tmp_path, "--no-build", "api", with_secret=())
     assert out.returncode == 0, out.stdout + out.stderr
     assert not [c for c in calls if c.startswith("helm ")], calls
+    assert any("set image deployment/agentos-api" in c for c in calls), calls
+
+
+@pytest.mark.parametrize("args", [("--target", "kind"), ("--target=kind",)])
+def test_any_target_but_eks_is_refused(tmp_path: Path, args: tuple[str, ...]) -> None:
+    out, calls = _run(tmp_path, *args, "--no-build", "api")
+    assert out.returncode != 0
+    assert "the only target is eks" in out.stderr
+    assert not calls, calls
+
+
+def test_explicit_target_eks_still_works(tmp_path: Path) -> None:
+    # scripts/ci/deploy-eks.sh calls `deploy-fast.sh --target eks …`.
+    out, calls = _run(tmp_path, "--target", "eks", "--no-build", "api", with_secret=())
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert any("set image deployment/agentos-api" in c for c in calls), calls

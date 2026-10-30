@@ -8,14 +8,17 @@
 # `kubectl set env` or the perf overlay wins over the file) and exits non-zero if any
 # LLM_BASE_URL_* of the api or worker points at the simulator, or if none is set.
 #
-# Usage:  bash scripts/assert-real-llm.sh            # api + worker on kind-agentos
+# Usage:  bash scripts/assert-real-llm.sh            # api + worker on dev EKS
 #         ASSERT_LLM_DEPLOYS="agentos-api" bash scripts/assert-real-llm.sh
 # Exit:   0 real model · 1 simulator / no LLM env · 2 cannot read the pod env
-# Read-only: only `kubectl exec … env`. Context is pinned to kind-agentos and the
+# Read-only: only `kubectl exec … env`. Context is pinned to eks-agentos-dev (the one dev env,
+# G13; kind removed — GitLab #1579), checked against scripts/lib/sandbox-targets.sh, and the
 # script refuses any v2 (`*agentops*`) coordinate.
 set -uo pipefail
 
-KCTX="${KUBE_CONTEXT:-kind-agentos}"
+KCTX="eks-agentos-dev"
+KUBECONFIG="${DEV_EKS_KUBECONFIG:-$HOME/.kube/agentos-eks-dev.yaml}"
+export KUBECONFIG
 APP_NS="${APP_NAMESPACE:-agentos}"
 DEPLOYS="${ASSERT_LLM_DEPLOYS:-agentos-api agentos-worker}"
 SIM_PATTERN="${ASSERT_LLM_SIM_PATTERN:-llm-sim}"
@@ -23,10 +26,9 @@ SIM_PATTERN="${ASSERT_LLM_SIM_PATTERN:-llm-sim}"
 case "${KCTX}|${APP_NS}|${DEPLOYS}" in
   *agentops*) echo "[assert-real-llm] refusing: v2 (agentops) coordinate in ${KCTX}|${APP_NS}|${DEPLOYS}" >&2; exit 2 ;;
 esac
-if [ "$KCTX" != "kind-agentos" ]; then
-  echo "[assert-real-llm] refusing: context must be kind-agentos, got '$KCTX'" >&2
-  exit 2
-fi
+# shellcheck source=lib/sandbox-targets.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/sandbox-targets.sh"
+( assert_sandbox_context "$KCTX" "$APP_NS" ) || exit 2
 
 bad=0
 for dep in $DEPLOYS; do

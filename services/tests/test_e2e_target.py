@@ -126,22 +126,28 @@ def test_eks_token_request_targets_the_realm_with_the_env_client(monkeypatch, tm
     assert headers == {} and verify is True        # the realm's public cert IS verified
 
 
-def test_shell_twin_kind_and_eks_mapping():
+def test_shell_twin_eks_mapping_is_the_default():
     def run(target: str, extra: str = "") -> dict[str, str]:
-        script = (f'{extra} E2E_TARGET={target}; . "$0"; e2e_target_init; '
+        script = (f'{extra} {target} . "$0"; e2e_target_init; '
                   'printf "%s\\n" "$E2E_ORIGIN" "$E2E_DIAL_PORT" "${E2E_CURL_MAP[*]}" '
                   '"${E2E_HOST_RESOLVER_RULES:-}"')
         out = subprocess.run(["bash", "-c", script, str(SHELL_LIB)], capture_output=True,
                              text=True, check=True).stdout.splitlines()
         return dict(zip(("origin", "dial", "curl", "rules"), out))
 
-    kind = run("kind")
-    assert kind == {"origin": "https://agentos.test:8443", "dial": "8443",
-                    "curl": "--resolve agentos.test:8443:127.0.0.1", "rules": ""}
-    eks = run("eks", 'export DEV_EKS_HOST=dev-agentos.example.vn E2E_PASSWORD_FILE="$0";')
+    env = 'export DEV_EKS_HOST=dev-agentos.example.vn E2E_PASSWORD_FILE="$0";'
+    eks = run("E2E_TARGET=eks;", env)
+    # #1579: eks is the only target, so it is also what an unset E2E_TARGET resolves to
+    assert run("unset E2E_TARGET;", env) == eks
     assert eks["origin"] == "https://dev-agentos.example.vn" and eks["dial"] == "9443"
     assert "--connect-to dev-agentos.example.vn:443:127.0.0.1:9443" in eks["curl"]
     assert eks["rules"].startswith("MAP dev-agentos.example.vn:443 127.0.0.1:9443")
+
+
+def test_shell_twin_refuses_the_removed_kind_target():
+    proc = subprocess.run(["bash", "-c", 'E2E_TARGET=kind; . "$0"; e2e_target_init',
+                           str(SHELL_LIB)], capture_output=True, text=True)
+    assert proc.returncode != 0 and "must be eks" in proc.stderr
 
 
 def test_shell_twin_refuses_reserved_ports():
