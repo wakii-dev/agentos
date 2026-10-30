@@ -13,7 +13,10 @@ is ``infra/eks/byot-mock-portal.yaml``. Two entry points:
   create Deployments (``scripts/lib/e2e-incluster.sh``), so a missing / stale portal fails
   loud with the ``--apply`` command, never a silently different site.
 
-    python3 scripts/e2e/teach_byot_portal.py --apply      (E2E_* env as for any lane)
+    python3 scripts/e2e/teach_byot_portal.py --apply [--dry-run]
+
+Applied by ``infra/helm/bootstrap/install-all.sh`` (step 10d, after the mcp-mock image it
+runs on), so a fresh dev EKS needs no manual step.
 """
 from __future__ import annotations
 
@@ -60,24 +63,30 @@ def work_url(date_from: str, date_to: str) -> str:
     return f"{BASE_URL}{CONFIG['work_path']}?from={date_from}&to={date_to}"
 
 
-def apply() -> None:
+def apply(*, dry_run: bool = False) -> None:
+    """Idempotent apply. ``dry_run`` = every write as ``--dry-run=server`` (the API server
+    validates + admits the objects, nothing is persisted, no rollout is awaited)."""
     sha = source_sha()
+    dry = ["--dry-run=server"] if dry_run else []
     files = [f"--from-file={n}={SRC_DIR / n}" for n in SOURCES]
     cm = _run("create", "configmap", CM, *files, "--dry-run=client", "-o", "json").stdout
     obj = json.loads(cm)
     obj.setdefault("metadata", {}).setdefault("annotations", {})[SHA_KEY] = sha
-    _run("apply", "-f", "-", stdin=json.dumps(obj))
+    _run("apply", *dry, "-f", "-", stdin=json.dumps(obj))
     pod = json.loads(_run("get", "deploy/mcp-mock", "-o", "json").stdout)["spec"]["template"]["spec"]
     manifest = (MANIFEST.read_text(encoding="utf-8")
                 .replace("image: mcp-mock:dev", f"image: {pod['containers'][0]['image']}")
                 .replace("imagePullPolicy: Never", "imagePullPolicy: IfNotPresent"))
-    _run("apply", "-f", "-", stdin=manifest)
+    _run("apply", *dry, "-f", "-", stdin=manifest)
+    if dry_run and _run("get", f"deploy/{NAME}", check=False).returncode != 0:
+        return  # nothing to patch yet on a fresh cluster; the apply above was validated
     # The pod template carries the source hash: a changed source rolls the pod.
     patch = {"spec": {"template": {"metadata": {"annotations": {SHA_KEY: sha}},
                                    "spec": {k: pod[k] for k in ("nodeSelector", "tolerations")
                                             if pod.get(k)}}}}
-    _run("patch", f"deploy/{NAME}", "--type", "merge", "-p", json.dumps(patch))
-    _run("rollout", "status", f"deploy/{NAME}", "--timeout=180s")
+    _run("patch", f"deploy/{NAME}", *dry, "--type", "merge", "-p", json.dumps(patch))
+    if not dry_run:
+        _run("rollout", "status", f"deploy/{NAME}", "--timeout=180s")
 
 
 def verify() -> str:
@@ -164,9 +173,14 @@ def login() -> dict[str, str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--apply", action="store_true", help="(re)apply the portal")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="with --apply: server-side dry run, nothing persisted")
     args = parser.parse_args()
     if args.apply:
-        apply()
+        apply(dry_run=args.dry_run)
+        if args.dry_run:
+            print(f"{NAME}: server dry-run OK (sources {source_sha()[:12]})")
+            return 0
     why = verify()
     print(why or f"{NAME} ready ({BASE_URL}, sources {source_sha()[:12]})")
     return 1 if why else 0

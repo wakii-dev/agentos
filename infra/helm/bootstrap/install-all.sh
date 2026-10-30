@@ -471,6 +471,12 @@ sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" -e "s#imagePullPolicy: Never#im
 for d in $(sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" "$REPO_ROOT/infra/eks/mcp-mocks.yaml" | kc get -f - -o name | grep '^deployment'); do
   kc patch "$d" -n "$APP_NS" --type merge -p "{\"spec\":{\"template\":{\"spec\":$EKS_POD_SCHEDULING}}}" >/dev/null
 done
+# The teach_byot lane's own login portal (GitLab #1601, infra/eks/byot-mock-portal.yaml) runs
+# on that same mcp-mock image + placement: ONE apply path, shared with the lane's verify (the
+# sources' sha on the pod template), so the lane never sees a portal built from other files.
+say "Apply the teach_byot mock portal (byot-mock-portal, ClusterIP only)"
+E2E_KCTX="$KCTX" python3 "$REPO_ROOT/scripts/e2e/teach_byot_portal.py" --apply \
+  || die "byot-mock-portal apply failed (python3 scripts/e2e/teach_byot_portal.py --apply)"
 dev_eks_host_values mcp-gateway "$HOST_VALUES_DIR/agentos-mcp-gateway.yaml"
 MCPGW_EXTRA=(-f "$MCPGW_CHART/values-dev-eks.yaml" -f "$HOST_VALUES_DIR/agentos-mcp-gateway.yaml")
 say "helm upgrade --install agentos-mcp-gateway (agentgateway v1.6.0)"

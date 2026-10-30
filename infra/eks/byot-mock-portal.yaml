@@ -9,7 +9,7 @@
 # replays. Reachable from agentos-worker (its NetworkPolicy allows ns agentos) and the pool.
 #
 # Runs on the mcp-mock image (python 3.12, stdlib only) — no new image. Applied by
-#   python3 scripts/e2e/teach_byot_portal.py --apply
+#   infra/helm/bootstrap/install-all.sh (step 10d) → python3 scripts/e2e/teach_byot_portal.py --apply
 # (ConfigMap from the scripts, this manifest with mcp-mock's ECR image + node placement swapped
 # in, rollout). The in-cluster E2E runner cannot create Deployments (scripts/lib/e2e-incluster.sh
 # RBAC), so the lane only VERIFIES it (present, ready, pod-template sha == the checked-in sources)
