@@ -64,6 +64,7 @@ export BUILDX_CONFIG="$WORK/buildx"            # buildx instance state: per job,
 "$REPO_ROOT/scripts/deploy-fast.sh" --target eks ${EKS_DEPLOY_TARGETS:-all}
 
 say "smoke: api /healthz through the API server's service proxy"
-"${K[@]}" get --raw '/api/v1/namespaces/agentos/services/agentos-api:http/proxy/healthz' \
-  | grep -q '"ok"' || die "api /healthz is not ok after rollout"
+HEALTH="$("${K[@]}" get --raw '/api/v1/namespaces/agentos/services/agentos-api:http/proxy/healthz')" \
+  || die "api /healthz did not answer after rollout"
+case "$HEALTH" in *'"ok"'*) ;; *) die "api /healthz is not ok after rollout" ;; esac
 say "deployed $(git -C "$REPO_ROOT" rev-parse --short=12 HEAD) to dev EKS"
