@@ -238,7 +238,8 @@ else
   ok "[G] No contracts/ changes staged — codegen drift check skipped."
 fi
 
-# ── H. Status board in sync (rules §1 step 10) ───────────────────────────────
+# ── H. Generated pages ship with their source (rules G1.10). Work status lives in
+#    GitLab Issues (G10/P8); the issue reference is checked by .githooks/commit-msg.
 bold "[H] status board sync (scripts/check-status-sync.sh)"
 if ! bash scripts/check-status-sync.sh; then
   FAIL=1
