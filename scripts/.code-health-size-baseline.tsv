@@ -1,7 +1,6 @@
 # repo-relative path	budget	legacy ceiling (LOC)
 services/api/config.py	500	1178
 services/api/config_flags.py	500	507
-services/api/routes_admin_users.py	400	407
 services/api/routes_skill_type_proposals.py	400	477
 services/api/routes_domains.py	400	490
 services/api/routes_recording.py	400	825
