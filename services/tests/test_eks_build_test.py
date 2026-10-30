@@ -122,6 +122,32 @@ def test_builder_is_rootless_on_the_app_pool_with_a_gp2_cache(tmp_path):
     assert c["securityContext"]["allowPrivilegeEscalation"] is False
 
 
+def test_builder_reserves_one_cpu_and_bursts_without_a_cpu_limit(tmp_path):
+    """#1582: measured ~0 CPU idle / ≤3.7 CPU building — reserve 1, never cap CPU."""
+    opts = _bash("eks_builder_driver_opts", tmp_path).stdout.splitlines()[0].split(",")
+    assert "requests.cpu=1" in opts
+    assert not [o for o in opts if o.startswith("limits.cpu")]
+    assert "requests.memory=6Gi" in opts and "limits.memory=12Gi" in opts
+
+
+def _inspect(opts_line: str, kubeconfig: str) -> str:
+    """`docker buildx inspect` as it prints a kubernetes-driver node (key="value" options)."""
+    kv = " ".join('%s="%s"' % tuple(o.split("=", 1)) for o in opts_line.split(","))
+    return (f"Endpoint: kubernetes:///agentos-eks?kubeconfig={kubeconfig.replace('/', '%2F')}\n"
+            f"Driver Options: {kv}\n")
+
+
+def test_a_builder_with_other_driver_options_is_stale(tmp_path):
+    """#1582: a request change must recreate the builder (the old check only looked at the
+    kubeconfig + image, so a right-sized request would never reach the StatefulSet)."""
+    kcfg = str(tmp_path / "kubeconfig")
+    opts = _bash("eks_builder_driver_opts", tmp_path).stdout.splitlines()[0]
+    current, old = _inspect(opts, kcfg), _inspect(opts.replace("requests.cpu=1", "requests.cpu=3"), kcfg)
+    for have, want_rc in ((current, 0), (old, 1), (_inspect(opts, "/other"), 1), ("", 1)):
+        res = _bash('eks_builder_matches "$HAVE"', tmp_path, KUBECONFIG=kcfg, HAVE=have)
+        assert res.returncode == want_rc, (have, res.stderr)
+
+
 def _job(tmp_path: Path, *args: str) -> dict:
     target = tmp_path / "job.json"
     res = _bash(f'test_eks_job "{target}" agentos-test-x reg/test:t reg/pg:17 6 900 '
