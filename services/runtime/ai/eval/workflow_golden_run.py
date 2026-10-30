@@ -41,7 +41,7 @@ import json
 import subprocess
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -52,6 +52,7 @@ from services.api.config_tunables import get_kb_eval_auth_env
 from .kb_eval_auth import (
     PASSWORD_ENV,
     is_local_dev_host,
+    load_password_file,
     local_ingress_transport,
     login_with_retry,
     resolve_password,
@@ -114,14 +115,22 @@ class KubectlExecMockControl:
 class PlatformClient:
     """``/auth/login`` + run/approval calls; counts every 5xx it sees for the case."""
 
-    def __init__(self, http: httpx.AsyncClient, base_url: str, password: str):
+    def __init__(self, http: httpx.AsyncClient, base_url: str,
+                 password: str | Mapping[str, str]):
+        """``password``: one for every account, or ``{username: password}``
+        (``--password-file``: a shared sandbox where each account has its own)."""
         self._http, self._base, self._password = http, base_url.rstrip("/"), password
         self._tokens: dict[str, str] = {}
         self.http_5xx: list[str] = []
 
     async def _login(self, username: str) -> str:
+        password = self._password
+        if not isinstance(password, str):
+            if username not in password:
+                raise RuntimeError(f"--password-file has no account {username!r}")
+            password = password[username]
         response = await login_with_retry(self._http.post, f"{self._base}/auth/login",
-                                          {"username": username, "password": self._password})
+                                          {"username": username, "password": password})
         self._note(response, "POST /auth/login")
         response.raise_for_status()
         body = response.json()
@@ -334,18 +343,21 @@ def done_ids(results_path: Path) -> set[str]:
 
 
 async def execute(golden: GoldenSet, cases: list[dict[str, Any]], *, base_url: str,
-                  password: str, mocks: MockControl, users: dict[str, str],
+                  password: str | Mapping[str, str], mocks: MockControl,
+                  users: dict[str, str],
                   results_path: Path, case_timeout_s: float, poll_s: float,
                   max_minutes: float, http: httpx.AsyncClient | None = None,
                   sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
                   clock: Callable[[], float] = time.monotonic,
-                  workflow_id: str | None = None, tenant: str | None = None) -> dict[str, Any]:
+                  workflow_id: str | None = None, tenant: str | None = None,
+                  insecure_tls: bool = False) -> dict[str, Any]:
     started = clock()
     budget_s = max_minutes * 60 if max_minutes > 0 else 0
     owned = http is None
     if http is None:  # a local self-signed ingress is dialled on loopback (no hosts entry)
         transport = local_ingress_transport() if is_local_dev_host(base_url) else None
-        http = httpx.AsyncClient(verify=tls_verify_for(base_url), timeout=60.0,
+        http = httpx.AsyncClient(verify=tls_verify_for(base_url) and not insecure_tls,
+                                 timeout=60.0,
                                  transport=transport)
     completed, stopped = 0, False
     try:
@@ -386,6 +398,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--password", default=None,
                         help=f"prefer {PASSWORD_ENV} (argv is ps-readable); 'demo' is "
                              "defaulted for a LOCAL dev host only (R-11)")
+    parser.add_argument("--password-file", type=Path, default=None,
+                        help="owner-only {user: password} file — a shared sandbox where "
+                             "each account has its own password (dev EKS E2E_PASSWORD_FILE)")
+    parser.add_argument("--insecure-tls", action="store_true",
+                        help="sandbox E2E only: the ingress serves a non-public certificate "
+                             "(dev EKS until the Cloudflare edge — e2e_target.insecure_tls)")
     parser.add_argument("--user-for", action="append", default=[], type=_parse_user_for,
                         metavar="ROLE=USERNAME", help="override a golden role's account")
     parser.add_argument("--limit", type=int, default=None)
@@ -408,7 +426,9 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
          http: httpx.AsyncClient | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:  # BEFORE any side effect: no invented password against a shared host
-        password = resolve_password(args.base_url, args.password, get_kb_eval_auth_env())
+        password: str | dict[str, str] = (
+            load_password_file(args.password_file) if args.password_file
+            else resolve_password(args.base_url, args.password, get_kb_eval_auth_env()))
         golden = load_golden(Path(args.golden))
         workflow_id = target_workflow_id(golden.config, args.tenant)
     except (ValueError, OSError) as exc:  # GoldenError is a ValueError
@@ -442,7 +462,7 @@ def main(argv: list[str] | None = None, *, mocks: MockControl | None = None,
             golden, pending, base_url=args.base_url, password=password, mocks=mocks,
             users=users, results_path=results_path, case_timeout_s=args.case_timeout,
             poll_s=args.poll_s, max_minutes=args.max_minutes, http=http,
-            workflow_id=workflow_id, tenant=args.tenant))
+            workflow_id=workflow_id, tenant=args.tenant, insecure_tls=args.insecure_tls))
     summary.update({"golden_file": str(golden.path), "golden_sha256": golden.sha256,
                     "workflow_id": workflow_id, "base_url": args.base_url,
                     "users": users, "limit": args.limit})

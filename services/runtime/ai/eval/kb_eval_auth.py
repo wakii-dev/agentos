@@ -23,7 +23,10 @@ process environment.
 """
 from __future__ import annotations
 
+import json
+import stat
 from collections.abc import Mapping
+from pathlib import Path
 from urllib.parse import urlparse
 
 #: Hosts whose certificate is the local self-signed kind ingress cert. The ONE
@@ -73,6 +76,38 @@ def resolve_password(base_url: str, cli_password: str | None,
         f"no password for non-local host {base_url!r}: pass --password, or set "
         f"{PASSWORD_ENV} (preferred — argv is readable via ps). The 'demo' "
         f"default applies to local dev hosts only.")
+
+
+def load_password_file(path: Path) -> dict[str, str]:
+    """``{username: password}`` from an owner-only accounts file — the shared-sandbox
+    counterpart of :data:`PASSWORD_ENV`, where every realm account has its OWN password
+    (dev EKS: ``E2E_PASSWORD_FILE``). Accepted shapes (the E2E account file's):
+    ``{"<username>": "<password>"}`` or
+    ``{"users": {"<persona>": {"username": "...", "password": "..."}}}`` (``username``
+    defaults to the persona key). Group/other-readable, unparsable or any other shape
+    raises ``ValueError``; no value is ever put in a message."""
+    mode = stat.S_IMODE(path.stat().st_mode)
+    if mode & 0o077:
+        raise ValueError(f"password file {path} is readable by group/other — chmod 600 it")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise ValueError(f"password file {path} is not valid JSON") from None
+    out: dict[str, str] = {}
+    if isinstance(data, dict) and isinstance(data.get("users"), dict):
+        for name, entry in data["users"].items():
+            user = entry.get("username", name) if isinstance(entry, dict) else None
+            secret = entry.get("password") if isinstance(entry, dict) else None
+            if not (isinstance(user, str) and user.strip()
+                    and isinstance(secret, str) and secret):
+                raise ValueError(f"password file users[{name!r}] needs username + password")
+            out[user.strip()] = secret
+        return out
+    if isinstance(data, dict) and data and all(
+            isinstance(k, str) and isinstance(v, str) and v for k, v in data.items()):
+        return dict(data)
+    raise ValueError(f"password file {path}: expected {{user: password}} or "
+                     "{users: {name: {username, password}}}")
 
 
 #: Login attempts against the ingress before a run gives up. One 502/503/504 from a
