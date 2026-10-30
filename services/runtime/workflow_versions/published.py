@@ -61,20 +61,41 @@ PrePublishHook = Callable[[Any, PublishContext], None]
 _HOOKS: dict[str, PrePublishHook] = {}
 
 
-def register_pre_publish_hook(name: str, hook: PrePublishHook) -> None:
+#: Refusal reasons the owner resolves by acting ON the persisted workflow row (e.g. binding
+#: an owner credential, keyed by ``workflow_id``). A door that creates the row (teach
+#: activation) keeps it at ``tested`` on such a refusal instead of rolling it back —
+#: rolling back would leave nothing to resolve against (GitLab #1585, G0 inv. 4).
+_ROW_RESOLVABLE: set[str] = set()
+
+
+def register_pre_publish_hook(name: str, hook: PrePublishHook, *,
+                              resolved_on_row: bool = False) -> None:
     """Register a gate every publish must pass (idempotent by ``name``).
 
     The registration point for Stage 0B's ``mcp_credential_gate.assert_bindings_ready``
     — this module holds NO gate logic of its own. Hooks run in registration order,
-    inside the caller's transaction, with the caller's cursor.
+    inside the caller's transaction, with the caller's cursor. ``resolved_on_row``:
+    the hook's refusal reason (= its ``name``, by convention) is resolved on the
+    persisted row — see :func:`is_row_resolvable`.
     """
     if not name or not callable(hook):
         raise ValueError("a pre-publish hook needs a name and a callable")
     _HOOKS[name] = hook
+    if resolved_on_row:
+        _ROW_RESOLVABLE.add(name)
+    else:
+        _ROW_RESOLVABLE.discard(name)
 
 
 def unregister_pre_publish_hook(name: str) -> None:
     _HOOKS.pop(name, None)
+    _ROW_RESOLVABLE.discard(name)
+
+
+def is_row_resolvable(exc: PublishRefused) -> bool:
+    """Whether ``exc`` is resolved by acting on the (kept, ``tested``) workflow row."""
+    _load_default_hooks()
+    return exc.reason in _ROW_RESOLVABLE
 
 
 #: Post-commit hooks: ``hook(published: list[Published], connection)``; run by
@@ -210,6 +231,6 @@ def refresh_published_examples(published: Published | Iterable[Published],
 __all__ = [
     "PUBLISHED", "PrePublishHook", "PublishContext", "Published",
     "pre_publish_hooks", "refresh_published_examples", "register_post_publish_hook",
-    "register_pre_publish_hook", "set_published", "unregister_post_publish_hook",
-    "unregister_pre_publish_hook",
+    "is_row_resolvable", "register_pre_publish_hook", "set_published",
+    "unregister_post_publish_hook", "unregister_pre_publish_hook",
 ]

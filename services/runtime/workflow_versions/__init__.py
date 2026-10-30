@@ -23,6 +23,7 @@ from .publish import PublishRefused, assert_gate, existing_versions, next_versio
 from .published import (
     PublishContext,
     Published,
+    is_row_resolvable,
     refresh_published_examples,
     register_pre_publish_hook,
     set_published,
@@ -63,6 +64,7 @@ __all__ = [
     "definition_hash",
     "ensure_pin",
     "existing_versions",
+    "is_row_resolvable",
     "latest",
     "load_pinned_definition",
     "next_version",

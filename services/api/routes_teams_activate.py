@@ -391,7 +391,8 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
             step_task_en="Configure and activate the workflow.", resource_id=session_id,
         )
 
-    store.update(session_id, activation=result["data"], status="activated", phase="activate")
+    store.update(session_id, activation=result["data"], activation_pending=None,
+                 status="activated", phase="activate")
     _emit_sse(session_id, "phase_complete", {"phase": "activate", "session_id": session_id})
     _record_audit(tenant_id, session_id, p, "activate", "activate", after_state=result["data"])
 

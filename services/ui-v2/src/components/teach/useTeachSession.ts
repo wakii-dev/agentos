@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useReducer, useRef, type Dispatch } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDraftVersionStale, teachApi, teachErrorMessage } from "@/lib/teachApi";
+import { heldActivationOf, teachActivationApi } from "@/lib/teachActivationApi";
 import { formDraftSaveError, useTeachFormDraft } from "@/components/teach/useTeachFormDraft";
 import { useTeachEvents } from "@/components/teach/useTeachEvents";
 import {
@@ -96,6 +97,8 @@ export interface UseTeachSession {
   uploadSamples: (files: File[]) => void;
   runTrial: () => void;
   activate: (input: ActivateInput) => void;
+  /** Phát hành quy trình đang giữ ở `tested` sau khi gắn kết nối (#1585). */
+  publishHeld: () => void;
   /** Gọi khi đóng biểu mẫu wizard → nạp lại bản nháp để hội thoại thấy thay đổi. */
   refreshDraft: () => void;
   /**
@@ -334,6 +337,13 @@ export function useTeachSession(options: {
           });
           return;
         }
+        // #1585: quy trình đã được giữ ở `tested` (thiếu kết nối của chủ sở hữu) ⇒ gắn rồi phát hành.
+        const held = heldActivationOf(error, input.schedule_mode);
+        if (held) {
+          dispatch({ type: "ACTIVATE_HELD", held });
+          refreshDraft();
+          return;
+        }
         dispatch({
           type: "ACTIVATE_FAILED",
           message: teachErrorMessage(error, "Không kích hoạt được. Kiểm tra thông tin rồi thử lại."),
@@ -341,6 +351,25 @@ export function useTeachSession(options: {
       }
     })();
   }, [activeSessionId, state, formDraft, refreshDraft, onActivated]);
+
+  /** Phát hành quy trình đang giữ (sau khi gắn kết nối) — cửa phát hành duy nhất của server. */
+  const publishHeld = useCallback(() => {
+    const held = state.held;
+    if (!held || state.activating) return;
+    dispatch({ type: "ACTIVATE_STARTED" });
+    void (async () => {
+      try {
+        await teachActivationApi.publishHeld(held);
+        refreshDraft();
+        onActivated(held.workflowId);
+      } catch (error) {
+        dispatch({
+          type: "ACTIVATE_FAILED",
+          message: teachErrorMessage(error, "Chưa phát hành được — kiểm tra kết nối của từng bước rồi thử lại."),
+        });
+      }
+    })();
+  }, [state.held, state.activating, refreshDraft, onActivated]);
 
   return {
     state,
@@ -355,6 +384,7 @@ export function useTeachSession(options: {
     uploadSamples,
     runTrial,
     activate,
+    publishHeld,
     refreshDraft,
     patchDraft,
   };

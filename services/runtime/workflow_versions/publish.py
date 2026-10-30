@@ -37,8 +37,15 @@ class PublishRefused(Exception):
     điệp cho người dùng; KHÔNG bao giờ hạ thành cảnh báo rồi publish.
     """
 
-    def __init__(self, reason: str, message: str = ""):
+    def __init__(self, reason: str, message: str = "", *,
+                 missing: list[dict] | None = None):
         self.reason = reason
+        #: Machine list of what is not ready (``mcp_credential``: the resolver's
+        #: ``[{usage_id, server_key, skill_id, reason, message}]``; no secret in it).
+        self.missing: list[dict] = list(missing or [])
+        #: Set by a door that KEPT the row at ``tested`` because the refusal is resolved
+        #: on that row (``published.is_row_resolvable``, GitLab #1585) — ``""`` otherwise.
+        self.workflow_id: str = ""
         super().__init__(message or f"publish refused: {reason}")
 
 
