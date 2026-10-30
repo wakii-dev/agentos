@@ -589,13 +589,13 @@ register_skill_type(
     },
 )
 
-# ── R-9/R-10 facets — set INLINE at each register_skill_type() call site above ─────
-# ``execution_mode`` + ``category`` are now REQUIRED register_skill_type kwargs (single
-# source of truth at registration); there is no post-hoc side-dict mutation. The
-# only remaining post-registration overlay is the R-7 English (Tổ/Team) labels,
-# which live in ``skill_type_seed._EN_LABELS`` (their own SoT) and are layered onto
-# the live registry's ``display_name_en`` so it is the real EN label, not just the
-# VN fallback.
+# Split-out registrars (size guardrail) are called HERE — the ONE registration point, so
+# importing this module alone yields the full registry (#1606: no import side effect of
+# another package). Only post-registration overlay: R-7 EN labels (``_apply_en_labels``).
+from .dataset_sink_skill_type import register_dataset_sink  # noqa: E402
+from .dataset_source_skill_type import register_dataset_source  # noqa: E402
+register_dataset_sink(register_skill_type, DelegationLevel.L3)
+register_dataset_source(register_skill_type, DelegationLevel.L3)
 
 
 def _apply_en_labels() -> None:

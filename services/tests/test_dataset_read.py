@@ -311,7 +311,6 @@ async def test_read_fails_closed_without_immutable_as_of():
 
 
 def test_dataset_source_skill_type_is_ingest_l3():
-    import services.runtime.activities  # noqa: F401 - registers activity skill_types
     from services.runtime.skill_types import DelegationLevel, get_skill_type
     skill_type = get_skill_type("dataset_source")
     assert skill_type["category"] == "ingest"
