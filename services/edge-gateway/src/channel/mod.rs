@@ -143,7 +143,10 @@ pub mod close_code {
     pub const NOT_ACTIVE: u16 = 4003;
     /// The token was missing, expired or not for this machine's owner.
     pub const UNAUTHORIZED: u16 = 4401;
-    /// The handshake did not complete in time.
+    /// A timeout: the handshake did not complete in time, or an attached
+    /// machine went silent for longer than [`super::HEARTBEAT_TIMEOUT`]. The
+    /// close REASON (`auth_timeout` / `heartbeat_timeout`) says which; the device
+    /// side treats both as "reconnect" (only 4001/4003 are terminal).
     pub const AUTH_TIMEOUT_CODE: u16 = 4408;
     /// The server is going away (drain, or an internal fault).
     pub const GOING_AWAY: u16 = 1001;
@@ -158,6 +161,11 @@ pub mod outcome {
     pub const NOT_OWNER: &str = "not_owner";
     pub const BAD_SIGNATURE: &str = "bad_signature";
     pub const AUTH_TIMEOUT: &str = "auth_timeout";
+    /// An attached machine sent nothing (no frame, no WebSocket ping) for longer
+    /// than the heartbeat window. NOT `auth_timeout`: that one means the
+    /// handshake never finished, and reporting a dead attached socket under it
+    /// sent triage after the credential path (#1567).
+    pub const HEARTBEAT_TIMEOUT: &str = "heartbeat_timeout";
     pub const CORE_UNAVAILABLE: &str = "core_unavailable";
     pub const PROTOCOL: &str = "protocol";
 }
@@ -189,6 +197,8 @@ pub enum ChannelError {
     Core(#[from] CoreError),
     #[error("the handshake did not complete in time")]
     Timeout,
+    #[error("the machine sent nothing for longer than the heartbeat window")]
+    Silent,
     #[error("protocol error: {0}")]
     Protocol(String),
 }
@@ -208,6 +218,7 @@ impl ChannelError {
             Self::NotActive | Self::UnknownDevice => (close_code::NOT_ACTIVE, outcome::NOT_ACTIVE),
             Self::Core(_) => (close_code::GOING_AWAY, outcome::CORE_UNAVAILABLE),
             Self::Timeout => (close_code::AUTH_TIMEOUT_CODE, outcome::AUTH_TIMEOUT),
+            Self::Silent => (close_code::AUTH_TIMEOUT_CODE, outcome::HEARTBEAT_TIMEOUT),
             Self::Protocol(_) => (close_code::GOING_AWAY, outcome::PROTOCOL),
         }
     }
@@ -360,6 +371,11 @@ mod tests {
                 ChannelError::Timeout,
                 close_code::AUTH_TIMEOUT_CODE,
                 outcome::AUTH_TIMEOUT,
+            ),
+            (
+                ChannelError::Silent,
+                close_code::AUTH_TIMEOUT_CODE,
+                outcome::HEARTBEAT_TIMEOUT,
             ),
         ];
         for (error, code, label) in cases {

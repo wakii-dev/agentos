@@ -6,6 +6,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_STATE } from "./helpers/kb";
+import { apiCall } from "./helpers/api";
 
 const SCREENS: Array<{ path: string; heading: RegExp; as: keyof typeof AUTH_STATE }> = [
   { path: "/workforce", heading: /Nhân viên số/, as: "lead" },
@@ -51,12 +52,27 @@ for (const screen of SCREENS) {
   });
 }
 
+interface WorkerPage {
+  items: Array<{ worker_id: string; display_name: string }>;
+}
+
+// The list must show THIS environment's digital workers — the ones the core returns for the
+// caller — not names that only a local seed or a one-off v2 import created (#1567: the CI
+// mirror has its own department workers and no `wk_fs_*` big-bang rows). The expectation is
+// read from the same `GET /workers` page the screen renders (same limit, no filter), so a
+// card that is dropped, renamed or empty on the screen fails whatever data is loaded.
 test.describe("nhân viên số sau big-bang", () => {
   test.use({ storageState: AUTH_STATE.lead });
-  test("danh sách có nhân viên số theo bộ phận, không còn persona từng bước", async ({ page }) => {
+  test("danh sách hiện đúng nhân viên số của phạm vi, không còn persona từng bước", async ({ page }) => {
     await open(page, "/workforce");
-    await expect(page.getByText("An Đối Soát").first()).toBeVisible();
-    await expect(page.getByText("An Công").first()).toBeVisible();
+    const listed = await apiCall<WorkerPage>(page, "/workers?limit=50");
+    expect(listed.status, listed.text).toBe(200);
+    const names = [...new Set((listed.body?.items ?? [])
+      .map((w) => w.display_name.trim()).filter(Boolean))];
+    expect(names.length, "core trả về 0 nhân viên số có tên cho finance.lead").toBeGreaterThan(0);
+    for (const name of names) {
+      await expect(page.getByRole("heading", { level: 2, name, exact: true }).first()).toBeVisible();
+    }
     // A v2 per-step persona must not survive as a worker.
     await expect(page.getByText("An Bảo")).toHaveCount(0);
   });

@@ -107,7 +107,7 @@ class _GatewayDouble:
 
 
 class _ObjectStoreDouble:
-    """Stands in for the shared S3 gateway (page-image write + presign)."""
+    """Stands in for the shared S3 gateway (page-image write; the model gets a data: URI, #1120)."""
 
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
@@ -125,7 +125,6 @@ class _ObjectStoreDouble:
 def ocr_store(monkeypatch) -> _ObjectStoreDouble:
     double = _ObjectStoreDouble()
     monkeypatch.setattr(pdf_ocr, "_s3_client", lambda: double)
-    monkeypatch.setattr(pdf_ocr, "_s3_presign_client", lambda: double)
     return double
 
 
