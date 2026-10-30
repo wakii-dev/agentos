@@ -17,7 +17,6 @@ services/runtime/ai/directive_engine.py	500	603
 services/runtime/ai/intake_builder.py	500	630
 services/runtime/ai/intake_mapper.py	500	532
 services/runtime/ai/intake_schema.py	500	569
-services/runtime/ai/intake_schema_defs.py	500	624
 services/runtime/ai/platform_context.py	500	501
 services/runtime/ai/spec_inputs.py	500	1460
 services/runtime/ai/spec_workflow.py	500	1051
@@ -45,4 +44,3 @@ apps/cowork/src-tauri/src/http.rs	500	551
 apps/cowork/src-tauri/src/jobs.rs	500	706
 apps/cowork/src-tauri/src/lib.rs	500	520
 apps/cowork/src-tauri/src/runtime.rs	500	692
-apps/cowork/src/ipc.ts	500	517

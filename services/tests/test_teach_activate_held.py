@@ -10,7 +10,10 @@ Real PostgreSQL. Red when reverted:
     no ``workflow_id`` in the 409 (``test_route_*``), the refusal raises instead of being
     returned (``test_real_gate_*``);
   * ``mcp_credential_gate`` registered without ``resolved_on_row`` ⇒ refusal not held;
-  * ``missing=`` dropped from the hook's ``PublishRefused`` ⇒ empty ``missing``.
+  * ``missing=`` dropped from the hook's ``PublishRefused`` ⇒ empty ``missing``;
+  * ``activate_flow`` not stamping ``workflows.owner_sub`` = the teacher (#1597) ⇒ a
+    workflow held on an OWNERLESS worker has no owner ⇒ the connection view 404s for the
+    teacher and no binding can ever be made (``test_route_ownerless_worker_*``).
 """
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ from ._mcp_credentials_support import (  # noqa: F401 - pytest fixtures
     vault,
 )
 from .test_routes_teach import (  # noqa: F401 - pytest fixtures
+    OWNER,
     _env,
     _published_count,
     _seed_session,
@@ -149,3 +153,27 @@ def test_route_keeps_a_tested_owned_workflow_and_the_409_names_it(
     pub = client.post(f"/workflows/{wf_id}/publish", headers=auth_headers)
     assert pub.status_code == 200, pub.text
     assert _workflow_row(wf_id)["status"] == "published"
+
+
+def test_route_ownerless_worker_held_workflow_is_resolvable_by_the_teacher(
+        client, auth_headers, credential_gate):
+    """#1597: owner = COALESCE(worker owner, workflow owner). A worker with no owner used to
+    leave the held row with NO owner ⇒ nobody (but an admin) could open its connections
+    and every binding read ``owner_changed`` — a dead end at ``tested``. The teacher now
+    owns the row, so the 409's resolution ("bind a connection") is actionable by them."""
+    from services.api.app import _store
+
+    sid, worker_id = _seed_session(), _seed_worker(display_name="An Vô Chủ")
+    with _store._conn() as c:
+        _store._exec(c, "UPDATE workers SET owner_sub = NULL WHERE worker_id = %s",
+                     (worker_id,))
+    r = client.post(f"/teach/{sid}/activate",
+                    json={"workflow_name": "WF vô chủ", "schedule_mode": "manual",
+                          "worker_id": worker_id}, headers=auth_headers)
+    assert r.status_code == 409, r.text
+    wf_id = r.json()["workflow_id"]
+    assert _workflow_row(wf_id)["status"] == "tested"
+
+    view = client.get(f"/mcp/credentials/workflows/{wf_id}", headers=auth_headers)
+    assert view.status_code == 200, view.text
+    assert view.json()["owner_sub"] == OWNER

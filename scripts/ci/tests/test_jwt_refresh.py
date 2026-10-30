@@ -5,6 +5,7 @@ with a chosen `exp`, and pins that golden2-leave.sh asks for a fresh token per c
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -60,7 +61,29 @@ def test_cache_file_is_private(tmp_path: Path) -> None:
 
 
 def test_golden2_asks_for_a_fresh_token_per_call() -> None:
+    """Every authenticated call takes its token from `tok <persona>` at call time.
+
+    golden2 now drives personas (REQ = password branch, SSO = company sign-in) through
+    helpers that take the persona and call `tok` themselves, so the invariant is pinned
+    on the call sites, not on a count of one spelling: no token is ever held in a
+    variable across calls, and every request helper is handed `"$(tok …)"`.
+    """
     src = GOLDEN2.read_text(encoding="utf-8")
     assert 'scripts/lib/jwt-refresh.sh"' in src
-    assert "$TOKEN_REQ" not in src and "$TOKEN_APP" not in src
-    assert src.count("$(tok REQ)") >= 10 and src.count("$(tok APP)") >= 3
+    assert re.search(r"^tok\(\) \{", src, re.M), "golden2 must define tok()"
+    tok_body = src[src.index("tok() {"):src.index("\n}\n", src.index("tok() {"))]
+    assert "jwt_token" in tok_body, "tok() must go through jwt_token (re-login near expiry)"
+    assert not re.search(r"\$\{?TOKEN", src), "a token held in a variable goes stale"
+    calls = [
+        line for line in src.splitlines()
+        if re.match(r"\s*(?:code=\"\$\()?(chat|confirm_code) ", line.strip())
+    ]
+    assert len(calls) >= 8, calls
+    stale = [line for line in calls if '"$(tok ' not in line]
+    assert stale == [], f"request helpers must be handed $(tok …): {stale}"
+    for persona in ("REQ", "SSO"):
+        assert f"$(tok {persona})" in src, f"persona {persona} never asks tok for a token"
+    bearer = [line for line in src.splitlines() if "Authorization: Bearer" in line]
+    assert all(
+        "$(tok " in line or "Bearer $token" in line or "Bearer $1" in line for line in bearer
+    ), bearer

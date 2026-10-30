@@ -39,6 +39,7 @@ from typing import Any, Callable, Mapping, Sequence
 from prometheus_client import Counter
 
 from . import chat_cards as cards
+from .chat_answered_turn import answered_turn_text, prior_turn_text  # noqa: F401 — re-export
 from .guard import check_input, check_output
 from services.runtime.migrations._kb_vocab import TURN_PAUSED
 
@@ -208,25 +209,6 @@ def workflow_context(conn: Any, workflow_id: str, tenant_id: str) -> dict[str, A
             "definition": definition if isinstance(definition, dict) else {}}
 
 
-def prior_turn_text(conn: Any, *, tenant_id: str, principal_sub: str, turn_id: str | None) -> str:
-    """The (redacted) text of the person's OWN earlier turn — the sentence a form answers.
-
-    A form asks only what is missing (access-request-chat-self-service R-2): the gateway
-    re-derives the rest from that turn's ``intent_event`` text (``""`` if none); form values win.
-    """
-    from services.runtime.intent.schema_ddl import TABLE_EVENT
-
-    if conn is None or not turn_id:
-        return ""
-    with conn.cursor() as cur:
-        cur.execute(
-            f"SELECT text_redacted FROM {TABLE_EVENT} WHERE tenant_id = %s AND turn_id = %s"
-            " AND principal_sub = %s ORDER BY id DESC LIMIT 1",
-            (tenant_id, str(turn_id), principal_sub))
-        row = cur.fetchone()
-    return str((row or {}).get("text_redacted") or "")
-
-
 def _kb_answer(
     conn: Any, *, principal: Any, tenant_id: str, question: str, turn_id: str,
     cowork_conversation_id: str | None = None,
@@ -293,7 +275,8 @@ def run_turn(
 ) -> TurnResult:
     """One Cowork turn → the text and cards the stream should emit.
 
-    ``of_turn`` = the turn a form answers; its sentence is re-read (:func:`prior_turn_text`).
+    ``of_turn`` = the turn a chip / form answers; its sentence is re-read
+    (:func:`chat_answered_turn.answered_turn_text`).
 
     ``label`` is the intent label a chip or a form posted back (``None`` for a
     free-text turn); it is validated by the gateway against the caller's own
@@ -348,8 +331,10 @@ def run_turn(
             return TurnResult(turn, cards=(
                 cards.held("guard_blocked", refusal),))
         problems = cards.value_problems(definition, submitted)
-        text = text or prior_turn_text(conn, tenant_id=tenant_id, turn_id=of_turn,
-                                       principal_sub=str(getattr(principal, "username", "")))
+    # A chip or a form answers ``of_turn``: slot filling reads ITS sentence (#1595).
+    text = text or answered_turn_text(
+        conn, kind=kind, label=label, tenant_id=tenant_id, turn_id=of_turn,
+        principal_sub=str(getattr(principal, "username", "")))
 
     outcome = route_turn(
         conn, principal=principal, text=text or allowed.title_of(label or ""),
