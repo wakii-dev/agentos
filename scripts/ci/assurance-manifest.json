@@ -13,6 +13,7 @@
     "proto-drift-check",
     "security-test",
     "domain-pack-check",
+    "mcps-template-tests",
     "assurance-selftest"
   ],
   "evidence_order": [
@@ -237,7 +238,8 @@
       ],
       "required_jobs": [
         "conformance-gate",
-        "security-test"
+        "security-test",
+        "mcps-template-tests"
       ],
       "required_evidence": []
     },
