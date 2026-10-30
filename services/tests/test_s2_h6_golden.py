@@ -143,7 +143,7 @@ class Gateway:
 
 
 class _PageStore:
-    """The KB page-image write + presign seam of ``pdf_ocr`` (https host allowlisted)."""
+    """The KB page-image write seam of ``pdf_ocr`` (the model gets the page as a data: URI, #1120)."""
 
     def __init__(self):
         self.objects: dict[str, bytes] = {}
@@ -170,7 +170,6 @@ def platform(object_store, monkeypatch):  # noqa: F811 — the object_store fixt
     monkeypatch.setenv("LLM_BASE_URL_VISION", "http://vision.test/v1")
     pages = _PageStore()
     monkeypatch.setattr(pdf_ocr, "_s3_client", lambda: pages)
-    monkeypatch.setattr(pdf_ocr, "_s3_presign_client", lambda: pages)
     monkeypatch.setattr(llm_service, "LLMService", Gateway)
     Gateway.calls = []
     return SimpleNamespace(objects=object_store, pages=pages, gateway=Gateway)
