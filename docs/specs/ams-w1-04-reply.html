@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WF-W1-04 phản hồi requester — spec ams-w1-04-reply</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 11.5px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 7px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WF-W1-04 phản hồi requester: aegis Jira, đọc comment, chuyển tới 3. TESTING</h1>
+  <div class="sub">Spec slug <code>ams-w1-04-reply</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-10-28 · Nhánh <code>feat/dieppnn/ams-w1-04-reply</code> (tách từ <code>ci</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-28</td><td>T-1…T-4 làm xong (kiểm không PG; pytest PG + review ở T-5). Mock: <code>jira_get_transitions</code> chọn theo <code>issue_key</code> + <code>reflects</code> sau chuyển; vòng 3. Testing không khớp ⇒ dừng có lý do (trừ ticket đã ở Testing/Closed). Handoff <code>docs/_handoff/ams-w1-04-reply-stage-1-done.md</code>.</td></tr>
+      <tr><td>2026-10-28</td><td>Bản nháp đầu. <span class="gate">Chờ <code>approve spec ams-w1-04-reply</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Việc của W1-04 (bước 8 quy trình AMS):</b> ticket đã có kết quả (AMS tự xử lý, hoặc flow điều tra W2/W4/W5 kết luận "không phải lỗi" và handoff <code>issue_key</code>) ⇒ đọc ticket, soạn phản hồi cho requester, AMS duyệt, comment lên ticket.</p>
+    <p><b>Hiện trạng trên <code>ci</code> (đã đọc 2026-10-28):</b> W1-04 <code>1.0.0</code>, 4 bước:</p>
+    <ul>
+      <li><code>s01</code> <code>mcp_jira_confluence_jira_get_issue</code> và <code>s04</code> <code>mcp_jira_confluence_jira_add_comment</code> — server cũ <code>jira-confluence</code> (CI đang mock). W1-01/02/03 đã lên aegis (<code>jira</code> L0 / <code>jira-write</code> L3, PAT chủ worker).</li>
+      <li><code>s02_narrative</code> (<code>text_draft</code>) chỉ nhận <code>${s01_jira_get_issue.fields}</code> — không thấy mô tả/comment, nơi team dự án và flow điều tra ghi kết quả ⇒ dễ soạn thiếu/bịa (lỗi grounding).</li>
+      <li>Không chuyển trạng thái ticket.</li>
+    </ul>
+    <p><b>Nghiệp vụ AMS</b> (<code>review/DW-AMS/AMS_W1_CauHoi_Bo_Sung.xlsx</code>, ThanhNTQ2 2026-10-27):</p>
+    <ul>
+      <li><b>Q10:</b> AMS đủ thông tin, không cần dự án ⇒ <code>Open → Confirm → In Progress → Testing</code>.</li>
+      <li><b>Sơ đồ workflow</b> (DiepPNN gửi 2026-10-28): <code>0. OPEN → 1. CONFIRM → 2. IN PROGRESS → 3. TESTING → 9. CLOSED</code>; <code>3. TESTING → 8. RE-OPEN → 1. CONFIRM / 2. IN PROGRESS</code>.</li>
+      <li><b>Q9:</b> ticket không ở trạng thái đầu thì đi tiếp từ trạng thái hiện tại.</li>
+      <li><b>DiepPNN 2026-10-28:</b> mọi lần W1-04 trả lời (kể cả nhận handoff từ W2/W4/W5) đều chuyển tới <code>3. TESTING</code>.</li>
+      <li>AM-01: chưa có role AMS ⇒ người duyệt giữ tạm <code>platform.admin</code>. Không có mẫu câu phản hồi chuẩn.</li>
+    </ul>
+    <p><b>Thành phần harness:</b> Tool (aegis), Context (grounding bằng mô tả + comment), Governance (1 duyệt trước mọi ghi L3). Không đổi engine; chuỗi chuyển trạng thái dùng lại khuôn W1-02 (<code>jira_get_transitions</code> → <code>entry_by_name</code> → <code>jira_transition</code>).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>W1-04 đọc/ghi Jira qua aegis như W1-01/02/03.</td><td>Pack W1-04 <code>1.1.0</code> không còn <code>jira-confluence</code>; server <code>jira-confluence</code> bỏ khỏi pack W1 nếu không còn flow nào dùng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Phản hồi soạn từ tiêu đề, mô tả và comment của ticket.</td><td>Bước soạn nhận <code>summary</code>, <code>description</code>, <code>comments</code> (tác giả, ngày, nội dung); golden có ca kết quả nằm trong comment.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>1 bước duyệt trước mọi ghi (comment + chuyển trạng thái).</td><td>Golden <code>writes_before_approval = 0</code>; từ chối ⇒ 0 ghi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Sau khi comment, ticket được đẩy tới <code>3. TESTING</code> từ trạng thái hiện tại theo sơ đồ.</td><td>OPEN / RE-OPEN ⇒ 3 lần chuyển; CONFIRM ⇒ 2; IN PROGRESS ⇒ 1; TESTING / CLOSED ⇒ 0 (chỉ comment). Không có bước chuyển đúng tên ⇒ bỏ qua có lý do, không đoán.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Golden W1-04 phủ các ca R-2…R-4 + handoff từ W2.</td><td><code>test_s1_w1_pack.py::test_golden_passes_offline[wf_ams_w1_04]</code> strict 1.0; <code>_broken</code> exit ≠ 0; <code>test_a_write_before_approval_fails_the_gate</code> trỏ đúng server mới.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng W1-04 1.1.0</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">s01 jira_get_issue</span><span class="d">aegis <code>jira</code> L0</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s02 soạn</span><span class="d"><code>text_draft</code> · tiêu đề + mô tả + comment</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">s03 duyệt</span><span class="d">1 lần · <code>platform.admin</code></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s04 comment</span><span class="d"><code>jira-write</code> L3</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">s05–s07 tới 3. TESTING</span><span class="d">3 vòng: đọc bước chuyển → chọn theo tên → chuyển</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
+
+    <h3>Chuyển trạng thái: 3 vòng cố định, không bảng theo trạng thái</h3>
+    <p>Mỗi vòng k ∈ {CONFIRM, IN PROGRESS, TESTING}: <code>mcp_jira_jira_get_transitions</code> (đọc lại sau lần chuyển trước) → <code>entry_by_name</code> tìm bước chuyển tên đích (so <strong>đúng bằng</strong> tên — <code>entry_by_name</code> 1.0.0 so <code>==</code>, như W1-02 <code>1. Confirm</code>; so không phân biệt hoa thường cần đổi skill thư viện, ghi nợ, kiểm tên thật ở T-6) → <code>mcp_jira_write_jira_transition</code> chỉ khi khớp (guard có id). Vì sơ đồ chỉ đi tới, vòng nào ticket đã qua thì không có bước chuyển đích ⇒ bỏ qua; từ TESTING/CLOSED cả 3 vòng bỏ qua. Ví dụ IN PROGRESS: vòng CONFIRM, IN PROGRESS không khớp, vòng TESTING khớp ⇒ 1 lần chuyển. Khớp R-4 mà không cần bảng ánh xạ trạng thái.</p>
+    <p>Tên đích lấy theo sơ đồ (<code>1. Confirm</code>, <code>2. In Progress</code>, <code>3. Testing</code>); tên bước chuyển thật trên Jira kiểm ở T-6 (W1-02 đã chạy thật với <code>1. Confirm</code>). Lệch tên ⇒ vòng đó bỏ qua, lý do hiện trong nhật ký lượt chạy (không silent-wrong).</p>
+
+    <h3>Grounding bước soạn</h3>
+    <ul>
+      <li><code>inputs.context</code> = <code>{summary, description, status, comments}</code> từ <code>s01</code> (aegis trả <code>comments[]</code> = tác giả, ngày, nội dung — đã thấy trên <code>kong-routes/apis/jira/tools.yaml</code>).</li>
+      <li><code>instruction</code> giữ nghĩa cũ, thêm: "chỉ dùng thông tin có trong ticket; thiếu kết quả thì nói rõ là chưa có kết quả, không suy đoán". Độ tin cậy thật đến từ bước duyệt (người đọc lại trước khi gửi).</li>
+    </ul>
+
+    <h3>Pack (generator, không sửa tay bản finished)</h3>
+    <ul>
+      <li>Sửa <code>packs/drafts/</code> + <code>packs/authoring/ams-w1-ticket-coordination.json</code>, sinh bản finished bằng <code>_dwf_finish_support._finished()</code> (như W1-03, TD-2188); binding <code>dwf-tool-bindings.json</code> <code>WF-W1-04#*</code> → <code>jira</code> / <code>jira-write</code>.</li>
+      <li>Guard của các bước ghi theo luật <code>mcp_gate._enforces</code> (giống W1-02).</li>
+      <li>Mock <code>jira.json</code>: ticket mẫu có comment kết quả và bộ <code>jira_get_transitions</code> theo từng trạng thái (đã có sẵn <code>1. Confirm</code> id 161 từ W1-02; thêm In Progress / Testing).</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>3 vòng cố định thay vì bảng "trạng thái hiện tại → đường đi": ít dữ liệu cấu hình, tự đúng với RE-OPEN, không cần sửa khi thêm project cùng sơ đồ.</li>
+      <li>Vòng không khớp ⇒ bước chuyển bị bỏ qua (guard <code>sXXb_transition.matched.0.id</code>), không làm hỏng lượt. Chỉ vòng 3. Testing khai <code>degrade_when_skipped</code>: lượt kết thúc “dừng có lý do” khi ticket không tới được 3. Testing, <code>unless</code> trạng thái lúc đọc đã là 3. Testing / 9. Closed (so cả hai kiểu chữ hoa vì tên trạng thái thật chưa kiểm — T-6).</li>
+      <li>Bước duyệt giữ <code>guard: "True"</code> ⇒ <code>mcp_gate._enforces</code> nhận cho mọi bước ghi phía sau (comment + 3 lần chuyển), không cần lặp guard.</li>
+      <li>Comment trước, chuyển trạng thái sau: chuyển lỗi giữa chừng thì requester vẫn nhận được trả lời.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p class="muted">Không thêm thư viện. Tên bước chuyển Jira kiểm thật ở T-6.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Mock <code>jira.json</code>: <code>jira_get_issue</code> có comment; <code>jira_get_transitions</code> theo trạng thái (OPEN, CONFIRM, IN PROGRESS, TESTING)</td><td>M</td><td>—</td><td>✅ <code>jira.json</code>: <code>fixture_by_argument=issue_key</code> + 3 override (CONFIRM TADS-9412, IN PROGRESS TADS-9413, TESTING TADS-9414; mặc định = OPEN, 161) + <code>reflects</code> 2. In Progress (171) / 3. Testing (181) sau <code>jira-write.jira_transition</code> cùng lượt; ticket có comment kết quả = record seed trong golden. <code>validate_fixture</code> + <code>check_reflect_targets</code> + jsonschema OK</td></tr>
+      <tr><td>T-2</td><td>Pack W1-04 1.1.0 (drafts/authoring/bindings → finished); lint 0 finding; <code>assert_mcp_gate</code> OK</td><td>M</td><td>T-1</td><td>✅ drafts/authoring/bindings → finished bằng <code>_dwf_finish_support._finished()</code>; 13 bước (s01…s07c); <code>jira-confluence</code> bỏ khỏi pack W1. <code>pack_lint</code> 0 finding; shape draft = finished; <code>assert_mcp_gate</code> OK (4 bước ghi L3 sau duyệt <code>guard: True</code>)</td></tr>
+      <tr><td>T-3</td><td>Golden <code>wf_ams_w1_04</code> + <code>_broken</code>; sửa <code>test_a_write_before_approval_fails_the_gate</code> theo server mới</td><td>M</td><td>T-2</td><td>✅ golden 7 ca strict 1.0, unapproved_writes 0; <code>_broken</code> rc 1; rogue <code>jira-write.jira_update_issue</code> ⇒ rc 1 (chạy hàm của test, không pytest). Sửa thêm <code>test_s1_w1_seed.py</code> (W1-04 gắn PAT cho <code>jira</code> + <code>jira-write</code>)</td></tr>
+      <tr><td>T-4</td><td>Tracker + TECHDEBT (DiepPNN tự commit TECHDEBT)</td><td>M</td><td>T-2</td><td>✅ tracker.md/.html Nhật ký; dòng nợ đề xuất trong handoff (DiepPNN tự ghi TECHDEBT)</td></tr>
+      <tr><td>T-5</td><td>Senior review + scan; commit từng phần (không push)</td><td>M</td><td>T-1…T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>E2E CI sau khi merge: chạy tay 1 ticket test ở OPEN và 1 ở IN PROGRESS, duyệt, kiểm comment + ticket về 3. TESTING</td><td>DiepPNN + M</td><td>T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Golden offline: (a) OPEN, kết quả trong comment, duyệt ⇒ 1 comment + 3 chuyển; (b) IN PROGRESS ⇒ 1 chuyển; (c) TESTING ⇒ 0 chuyển; (d) từ chối ⇒ 0 ghi; (e) handoff từ W2 (<code>issue_key</code>) như (a).</li>
+      <li><code>pytest services/tests/test_s1_w1_pack.py services/tests/test_mcp_mock_contract.py services/tests/test_mcp_mock_catalog.py</code> (PG).</li>
+      <li>T-6 trên CI như §Tasks.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Trả lời xong chuyển trạng thái nào?</td><td>Tới <code>3. TESTING</code> (AMS Q10 + sơ đồ)</td><td>2026-10-28</td></tr>
+      <tr><td>OQ-2</td><td>Ticket nhận từ W2/W4/W5 có chuyển Testing không?</td><td>Có, cùng luật (DiepPNN)</td><td>2026-10-28</td></tr>
+      <tr><td>OQ-3</td><td>Mẫu câu phản hồi chuẩn</td><td>Không có; giữ instruction</td><td>2026-10-28</td></tr>
+      <tr><td>OQ-4</td><td>Thêm ≥3 ticket thật cho golden (AMS Q5)</td><td>— (chờ AMS)</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-w1-02-aegis.html</code> (khuôn chuyển trạng thái), <code>docs/specs/ams-w1-03-sla-remind.html</code></li>
+      <li><code>review/DW-AMS/AMS_W1_CauHoi_Bo_Sung.xlsx</code> Q9, Q10, Q-W1-11/12; AM-01, AM-04</li>
+      <li>ADR-0095, ADR-0053</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa chạy</h3>
+    <p class="muted">Chạy sau implement (T-5).</p>
+  </section>
+</div>
+</body>
+</html>
