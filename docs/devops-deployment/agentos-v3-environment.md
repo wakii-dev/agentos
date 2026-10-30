@@ -362,6 +362,7 @@ Chart **cố tình không ship default** cho `light`/`standard`/`vision`/`decisi
 | `error-contract-check` | test | `python:3.12-slim` | — | so với baseline `docs/reports/error-contract-inventory.json` |
 | `conformance-gate` | test | `python:3.12-slim` | **pgvector pg16** | 4 test: SoT guard, config SoT, RBAC reconciliation, RBAC matrix |
 | `assurance-selftest` | test | `python:3.12-slim` (+git) | — | `GIT_DEPTH: 0`; test của chính tầng gate |
+| `mcps-template-tests` | test | `python:3.12-slim` | — | `connectors/agentos-mcps-template/run-tests.sh`: mỗi hệ thống một venv + pytest riêng; **cần egress PyPI** (#1600) |
 | `proto-drift-check` | test | `node:20-alpine` | — | baseline SHA-256 của `docs/prototypes/*.html` |
 | `domain-pack-check` | test | `node:20-alpine` | — | — |
 | `security-test` | security-test | `python:3.12-slim` | **pgvector pg16** | `pytest -m security` |
@@ -370,6 +371,8 @@ Chart **cố tình không ship default** cho `light`/`standard`/`vision`/`decisi
 | `perf-gate` | e2e | `grafana/k6:latest` | — | **chỉ tag release/RC hoặc scheduled**; ngưỡng: `http_req_duration p95 < 500ms`, `http_req_failed < 1%` |
 | `pages` | deploy | `python:3.12-alpine` | — | nhánh default hoặc pipeline `web` |
 | `keycloak-provision` | deploy | `alpine:3.20` | — | **manual**, chỉ nhánh default; cần biến CI/CD (xem §7.4) |
+| `close-merged-issues` | deploy | `python:3.12-alpine` | — | **mỗi push vào `ci`** (không cần `RUN_CI`); runner tag `agentos`; đóng issue `Closes #n` của mọi MR merge từ lần chạy thành công trước; biến `GITLAB_ISSUE_TOKEN` (#1572, #1591) |
+| `deploy-eks` | deploy | `python:3.12-bookworm` (shell executor bỏ qua) | — | **mỗi push vào `ci`**; runner tag `agentos`; build trong EKS → ECR → rollout ns `agentos`; biến `EKS_API_SERVER`/`EKS_CA_B64`/`EKS_DEPLOY_TOKEN`; `resource_group: eks-dev` (spec `ci-deploy-eks`, #1570, #1593) |
 
 **Khoảng trống phải biết:** **không có job Playwright E2E** cho `services/ui-v2` (lane `npm run e2e:kb` tồn tại nhưng chưa có job — nợ **TD-0411**). Các job Playwright cũ đã bị xoá cùng cây FE legacy. **Đừng coi việc thiếu job này là gate E2E đã xanh.**
 
