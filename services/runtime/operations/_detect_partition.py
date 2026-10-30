@@ -103,6 +103,18 @@ def partition(df: pd.DataFrame, checks: list[dict[str, Any]], emit: str, expr,
             "exceptions": int(any_hit.sum()),
             "blocked": int(block.sum()),
             "by_check": {str(c["id"]): int(m.sum()) for c, m in fired},
+            # Human-readable reasons of the checks that actually fired (count > 0), in
+            # declaration order, de-duplicated. A template can surface WHY to a person
+            # without dumping the raw by_check map (§0 Context: ground the message in the
+            # verdict, don't leak the counter dict). Empty when nothing fired.
+            "reasons": list(dict.fromkeys(
+                str(c.get("reason") or c.get("id"))
+                for c, m in fired if int(m.sum()) > 0)),
+            # The same reasons joined for direct use in a message template (the embedded
+            # ${...} resolver stringifies a list as its Python repr — unusable in prose).
+            "reasons_text": "; ".join(dict.fromkeys(
+                str(c.get("reason") or c.get("id"))
+                for c, m in fired if int(m.sum()) > 0)),
         }
     rows = df[any_hit].copy()
     for col, key, default in (("check_id", "id", ""), ("reason", "reason", ""),

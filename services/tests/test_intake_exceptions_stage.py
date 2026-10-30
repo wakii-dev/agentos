@@ -57,6 +57,13 @@ def test_summary_is_the_reconciliation_table():
     assert partition(_frame(), CHECKS, "summary", ExprEngine()) == {
         "total": 5, "valid": 2, "exceptions": 4, "blocked": 3,
         "by_check": {"E1": 1, "E3": 1, "E5": 1, "V4": 1},
+        # Human-readable reasons of the checks that fired (count > 0), declaration order.
+        "reasons": ["Mail không có trong Danh bạ",
+                    "Khung giờ không đọc được hoặc giờ kết thúc ≤ giờ bắt đầu",
+                    "Nhân viên đã nghỉ việc", "Vượt ngưỡng giờ"],
+        "reasons_text": ("Mail không có trong Danh bạ; Khung giờ không đọc được "
+                         "hoặc giờ kết thúc ≤ giờ bắt đầu; Nhân viên đã nghỉ việc; "
+                         "Vượt ngưỡng giờ"),
     }
 
 

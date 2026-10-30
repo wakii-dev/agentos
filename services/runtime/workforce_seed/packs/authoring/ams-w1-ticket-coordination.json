@@ -1068,7 +1068,7 @@
         "s05_jira_add_comment": {
           "guard": "s03_evaluator.verdict.blocked > 0",
           "params": {
-            "comment_body": "AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý, nhờ anh/chị bổ sung các thông tin còn thiếu: ${s03_evaluator.verdict.by_check}.",
+            "comment_body": "AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.",
             "issue_key": "${ticket.key}"
           }
         },
