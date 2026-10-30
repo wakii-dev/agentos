@@ -183,7 +183,7 @@ async def scenario_teach(ctx: dict, report: L.Report) -> None:
     http, s = ctx["http"], ctx["token"]
     sid = teach_session(ctx, "T-1")
     ctx["session"] = sid
-    ctx["worker_id"] = H.lane_worker(ctx, USER.username)
+    ctx["worker_id"] = H.lane_worker(ctx, USER)
     cards = R.must(http.post(f"/teach/{sid}/propose", headers=s.headers),
                    "propose")["data"]["skills"]
     ids = [c["id"] for c in cards]
@@ -460,7 +460,8 @@ async def main() -> int:
             try:
                 await scenario(ctx, report)
             except Exception as exc:  # noqa: BLE001 — one scenario must not hide the rest
-                report.record(f"{name} chạy tới cuối", False, f"{type(exc).__name__}: {exc}")
+                report.record(f"{name} chạy tới cuối", False,
+                              f"{type(exc).__name__}: {exc} @ {H.where(exc)}")
                 if name in {"A", "T"}:
                     break
     finally:

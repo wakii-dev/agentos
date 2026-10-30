@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import traceback
 
 import device_e2e_lib as L
 import device_recon_e2e as R
@@ -25,6 +26,14 @@ PREFIX = "e2e-onb-"
 LANE_WORKER = "An Nhận Việc"
 #: Obviously fake, test-only PAT (the mocks never check it); never printed.
 FAKE_PAT = "e2e-fake-onboarding-pat-not-a-secret"  # noqa: S105 — obviously fake mock value
+
+
+def where(exc: BaseException) -> str:
+    """``file:line in func`` of the innermost frames — an unexpected exception is
+    reported with WHERE it happened (the lane log has no traceback)."""
+    frames = traceback.extract_tb(exc.__traceback__)[-3:]
+    return " ← ".join(f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno} in {f.name}"
+                      for f in reversed(frames)) or "?"
 
 
 def lane_worker(ctx: dict, username: str) -> str:
