@@ -10,6 +10,12 @@
 #   ./scripts/deploy-fast.sh mcp-external-gateway # external MCP zone (ns agentos-external; always
 #                                                 # a helm upgrade: its values are rendered data)
 #   FAST_NO_BUILD=1 ./scripts/deploy-fast.sh      # skip docker build (just restart pods)
+#   ./scripts/deploy-fast.sh --target eks api     # AWS EKS dev cluster (spec dev-env-eks R-2):
+#       buildx linux/amd64 --push to ECR agentos/<svc>:dev-<gitsha>, then `kubectl set image`
+#       (+ --helm: values.yaml + values-local.yaml + values-dev-eks.yaml + host values from
+#       DEV_EKS_HOST). Context eks-agentos-dev from its own
+#       kubeconfig (DEV_EKS_KUBECONFIG, default ~/.kube/agentos-eks-dev.yaml); AWS profile
+#       DEV_EKS_AWS_PROFILE (default agentos-dev). Default target stays kind.
 #
 # What it does differently from a plain helm upgrade:
 #   1. BuildKit on (cache reuse across rebuilds, parallel layer fetching).
@@ -32,10 +38,33 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/sandbox-targets.sh
+. "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
+
+# --target is read BEFORE the guard: it decides which context the guard must accept.
+TARGET="kind"
+_prev=""
+for _a in "$@"; do
+  case "$_a" in --target=*) TARGET="${_a#--target=}" ;; esac
+  [ "$_prev" = "--target" ] && TARGET="$_a"
+  _prev="$_a"
+done
+case "$TARGET" in
+  kind|eks) ;;
+  *) printf '\033[1;31m ✗\033[0m --target must be kind or eks, got %s\n' "$TARGET" >&2; exit 1 ;;
+esac
 CLUSTER_NAME="${KIND_CLUSTER_NAME:-agentos}"
 APP_NS="${APP_NAMESPACE:-agentos}"
 EXT_NS="agentos-external"   # spec mcp-external-gateway: the external MCP zone's own namespace
 KCTX="${KUBE_CONTEXT:-kind-agentos}"
+if [ "$TARGET" = "eks" ]; then
+  KCTX="eks-agentos-dev"
+  KUBECONFIG="${DEV_EKS_KUBECONFIG:-$HOME/.kube/agentos-eks-dev.yaml}"
+  export KUBECONFIG
+  # shellcheck source=lib/dev-eks.sh
+  . "$REPO_ROOT/scripts/lib/dev-eks.sh"
+  dev_eks_check_host
+fi
 IMAGE_PREFIX="agentos"
 NO_BUILD="${FAST_NO_BUILD:-0}"
 USE_HELM=0
@@ -65,8 +94,12 @@ assert_v3_target() {
       err "  This script only deploys AgentOS v3 (cluster/ns 'agentos')."
       exit 1 ;;
   esac
-  if [ "$KCTX" != "kind-agentos" ]; then
+  # Allowlist = scripts/lib/sandbox-targets.sh; each target accepts exactly its own context.
+  if [ "$TARGET" = "kind" ] && [ "$KCTX" != "kind-agentos" ]; then
     err "refusing to run: kube context must be 'kind-agentos', got '$KCTX'."; exit 1
+  fi
+  if [ "$TARGET" = "eks" ] && [ "$KCTX" != "eks-agentos-dev" ]; then
+    err "refusing to run: --target eks needs context 'eks-agentos-dev', got '$KCTX'."; exit 1
   fi
   if [ "$CLUSTER_NAME" != "agentos" ]; then
     err "refusing to run: kind cluster must be 'agentos', got '$CLUSTER_NAME'."; exit 1
@@ -76,6 +109,11 @@ assert_v3_target() {
   fi
   if [ "$EXT_NS" != "agentos-external" ]; then
     err "refusing to run: external zone namespace must be 'agentos-external', got '$EXT_NS'."; exit 1
+  fi
+  if [ "$TARGET" = "eks" ]; then
+    # Strict on EKS: the context must exist and resolve to the dev cluster.
+    assert_sandbox_context "$KCTX" "$APP_NS"
+    return 0
   fi
   local ctx_cluster
   ctx_cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}" 2>/dev/null || true)"
@@ -108,8 +146,12 @@ ALL_TARGETS=(api ui-v2 worker bff edge-gateway)
 # Not in `all`: the external MCP zone is its own release/namespace and is redeployed on purpose.
 EXTRA_TARGETS=(mcp-external-gateway)
 TARGETS=()
+_skip_next=0
 for arg in "$@"; do
+  if [ "$_skip_next" -eq 1 ]; then _skip_next=0; continue; fi
   case "$arg" in
+    --target)    _skip_next=1 ;;   # value already read above
+    --target=*)  ;;
     --helm)      USE_HELM=1 ;;
     --no-build)  NO_BUILD=1 ;;
     api|ui-v2|worker|bff|edge-gateway|mcp-external-gateway|all) TARGETS+=("$arg") ;;
@@ -118,6 +160,10 @@ for arg in "$@"; do
 done
 if [ ${#TARGETS[@]} -eq 0 ] || [[ " ${TARGETS[*]} " == *" all "* ]]; then
   TARGETS=("${ALL_TARGETS[@]}")
+fi
+if [ "$TARGET" = "eks" ] && [[ " ${TARGETS[*]} " == *" mcp-external-gateway "* ]]; then
+  err "mcp-external-gateway is not wired for --target eks yet (spec dev-env-eks T-4 covers api ui-v2 worker bff edge-gateway)"
+  exit 1
 fi
 
 # ─── HARD GUARD: --helm never renders placeholder secrets (TD-1630) ─────────
@@ -132,13 +178,22 @@ fi
 chart_needs_secret_file() {
   grep -Eq '^[[:space:]]*[A-Za-z0-9_]+:[[:space:]]*"?REPLACE-ME' "$1/values.yaml" 2>/dev/null
 }
+# The chart's real-values file: the gitignored chart-local secret.yaml on kind; on dev EKS
+# a file of ITS OWN under tmp/dev-eks/secrets/ (gitignored) — kind values never go to EKS.
+secret_file_for() {   # $1 = service
+  if [ "$TARGET" = "eks" ]; then
+    echo "$REPO_ROOT/tmp/dev-eks/secrets/${IMAGE_PREFIX}-$1.secret.yaml"
+  else
+    echo "$REPO_ROOT/infra/helm/${IMAGE_PREFIX}-$1/secret.yaml"
+  fi
+}
 assert_helm_secrets() {
   [ "$USE_HELM" -eq 1 ] || return 0
   local svc chart missing=0
   for svc in "${TARGETS[@]}"; do
     chart="$REPO_ROOT/infra/helm/${IMAGE_PREFIX}-${svc}"
-    if chart_needs_secret_file "$chart" && [ ! -f "$chart/secret.yaml" ]; then
-      err "[$svc] refusing --helm: missing $chart/secret.yaml"
+    if chart_needs_secret_file "$chart" && [ ! -f "$(secret_file_for "$svc")" ]; then
+      err "[$svc] refusing --helm: missing $(secret_file_for "$svc")"
       missing=1
     fi
   done
@@ -153,6 +208,17 @@ assert_helm_secrets
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 preflight() {
+  if [ "$TARGET" = "eks" ]; then
+    command -v docker  >/dev/null || { err "docker not in PATH"; exit 1; }
+    docker buildx version >/dev/null 2>&1 || { err "docker buildx not available"; exit 1; }
+    command -v aws     >/dev/null || { err "aws CLI not in PATH (spec dev-env-eks T-1)"; exit 1; }
+    command -v git     >/dev/null || { err "git not in PATH (image tag = commit)"; exit 1; }
+    command -v kubectl >/dev/null || { err "kubectl not in PATH"; exit 1; }
+    kc get ns "$APP_NS" >/dev/null 2>&1 || {
+      err "namespace '$APP_NS' not found on $KCTX — run: bash infra/helm/bootstrap/install-all.sh --target eks"; exit 1; }
+    [ -f "$REPO_ROOT/.dockerignore" ] || warn ".dockerignore missing — images will include node_modules, target/ and caches."
+    return 0
+  fi
   command -v docker  >/dev/null || { err "docker not in PATH"; exit 1; }
   command -v kind    >/dev/null || { err "kind not in PATH"; exit 1; }
   command -v kubectl >/dev/null || { err "kubectl not in PATH"; exit 1; }
@@ -239,6 +305,28 @@ build_image() {
   ok "[$svc] built in $(( $(date +%s) - t0 ))s"
 }
 
+# ─── dev EKS: registry, build+push, image ref (spec dev-env-eks T-3) ─────────
+# Registry host from the AWS API (scripts/lib/dev-eks.sh — never in the repo: it
+# carries the account id); repositories <prefix>/agentos-<svc> (DevOps prefix frt/agentos).
+EKS_TAG=""
+eks_image() { echo "$(ecr_repo "${IMAGE_PREFIX}-$1"):$EKS_TAG"; }
+
+build_push_eks() {
+  local svc=$1 img
+  local dockerfile="$REPO_ROOT/infra/docker/${svc}.Dockerfile"
+  [ -f "$dockerfile" ] || { err "missing Dockerfile: $dockerfile"; return 1; }
+  img="$(eks_image "$svc")"
+  say "[$svc] buildx linux/amd64 --push → $DEV_EKS_ECR_PREFIX/${IMAGE_PREFIX}-$svc:$EKS_TAG"
+  local t0; t0=$(date +%s)
+  docker buildx build --platform linux/amd64 --push -t "$img" -f "$dockerfile" "$REPO_ROOT" \
+    --progress=plain >"/tmp/agentos-build-$svc.log" 2>&1 || {
+    err "[$svc] build/push failed; tail of log:"
+    tail -20 "/tmp/agentos-build-$svc.log" >&2
+    return 1
+  }
+  ok "[$svc] built + pushed in $(( $(date +%s) - t0 ))s"
+}
+
 # ─── load image into kind ────────────────────────────────────────────────────
 kind_load() {
   local svc=$1
@@ -302,15 +390,28 @@ rollout() {
     local chart="$REPO_ROOT/infra/helm/${IMAGE_PREFIX}-${svc}"
     # The chart's gitignored secret.yaml (real values). assert_helm_secrets has
     # already refused the run if a chart that needs it lacks it (TD-1630).
-    local SECRET_ARGS=()
-    if [ -f "$chart/secret.yaml" ]; then
-      SECRET_ARGS=(-f "$chart/secret.yaml")
-      say "[$svc] loading secrets from secret.yaml (gitignored)"
+    local SECRET_ARGS=() secret_file
+    secret_file="$(secret_file_for "$svc")"
+    if [ -f "$secret_file" ]; then
+      SECRET_ARGS=(-f "$secret_file")
+      say "[$svc] loading secrets from $(basename "$secret_file") (gitignored)"
     fi
     # LOCAL overlay: kind-only sizing/flags. Passed AFTER values.yaml so it wins;
     # a prod release never passes this file.
     local LOCAL_ARGS=()
-    if [ -f "$chart/values-local.yaml" ]; then
+    if [ "$TARGET" = "eks" ]; then
+      # EKS: values-dev-eks.yaml instead of the kind-only values-local.yaml, + the image ref.
+      # Same layering as install-all.sh --target eks: values-local → values-dev-eks → host.
+      local host_values="$REPO_ROOT/tmp/dev-eks/host-values/${IMAGE_PREFIX}-$svc.yaml"
+      mkdir -p "$(dirname "$host_values")"
+      dev_eks_host_values "$svc" "$host_values"
+      # --force-conflicts: helm reclaims .image from an earlier `kubectl set image` (SSA).
+      LOCAL_ARGS=(--force-conflicts -f "$chart/values-local.yaml" -f "$chart/values-dev-eks.yaml" -f "$host_values"
+                  --set "image.repository=$(ecr_repo "${IMAGE_PREFIX}-$svc")" --set-string "image.tag=$EKS_TAG")
+      [ "$svc" = "worker" ] && LOCAL_ARGS+=(--set "browserWorker.image.repository=$(ecr_repo "${IMAGE_PREFIX}-worker")"
+                                            --set-string "browserWorker.image.tag=$EKS_TAG")
+      say "[$svc] applying values-local + values-dev-eks + host $DEV_EKS_HOST"
+    elif [ -f "$chart/values-local.yaml" ]; then
       LOCAL_ARGS=(-f "$chart/values-local.yaml")
       say "[$svc] applying values-local.yaml (kind-only overrides)"
     fi
@@ -333,10 +434,21 @@ rollout() {
   fi
 
   # Fast path: rollout restart + status (skips re-templating).
-  say "[$svc] kubectl rollout restart (timeout ${DEPLOY_TIMEOUT}s)"
   ROLLOUT_T0=$(date +%s)
+  if [ "$TARGET" = "eks" ]; then
+    # A new tag per commit: point every container (incl. init containers, which run the
+    # same image) at it — that change itself rolls the pods; no restart needed.
+    say "[$svc] kubectl set image → ${IMAGE_PREFIX}-$svc:$EKS_TAG (timeout ${DEPLOY_TIMEOUT}s)"
+    heartbeat_start "$svc"
+    local d
+    for d in "${deps[@]}"; do
+      kc set image "$d" -n "$APP_NS" "*=$(eks_image "$svc")" >/dev/null
+    done
+  else
+  say "[$svc] kubectl rollout restart (timeout ${DEPLOY_TIMEOUT}s)"
   heartbeat_start "$svc"
   kc rollout restart "${deps[@]}" -n "$APP_NS" >/dev/null
+  fi
   for d in "${deps[@]}"; do
     if ! kc rollout status "$d" -n "$APP_NS" --timeout="${DEPLOY_TIMEOUT}s" >/dev/null; then
       heartbeat_stop
@@ -358,6 +470,11 @@ deploy_one() {
     rollout_external || return 1
     return 0
   fi
+  if [ "$TARGET" = "eks" ]; then
+    if [ "$NO_BUILD" -ne 1 ]; then build_push_eks "$svc" || return 1; fi
+    rollout "$svc" || return 1
+    return 0
+  fi
   if [ "$NO_BUILD" -ne 1 ]; then
     build_image "$svc" || return 1
     kind_load "$svc"   || return 1
@@ -367,7 +484,14 @@ deploy_one() {
 
 # ─── main ────────────────────────────────────────────────────────────────────
 preflight
+if [ "$TARGET" = "eks" ]; then
+  ecr_login
+  EKS_TAG="$(ecr_git_tag "$REPO_ROOT")"
+  ok "registry resolved; tag $EKS_TAG"
+  say "target: dev EKS ns=$APP_NS context=$KCTX images=$DEV_EKS_ECR_PREFIX/${IMAGE_PREFIX}-<svc>:$EKS_TAG"
+else
 say "target: cluster=$CLUSTER_NAME ns=$APP_NS context=$KCTX images=${IMAGE_PREFIX}-*:dev"
+fi
 
 T_TOTAL_START=$(date +%s)
 PIDS=()
@@ -394,4 +518,9 @@ if [[ " ${TARGETS[*]} " == *" mcp-external-gateway "* ]]; then
   kc get pods -n "$EXT_NS" --no-headers | grep -v Terminating || true
 fi
 say "Verify through the ingress (no /etc/hosts edit needed):"
+if [ "$TARGET" = "eks" ]; then
+  echo "  kubectl --context $KCTX port-forward -n ingress-nginx svc/ingress-nginx-controller 18443:443 &"
+  echo "  curl -sk --connect-to $DEV_EKS_HOST:443:127.0.0.1:18443 https://$DEV_EKS_HOST/api/healthz"
+else
 echo "  curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz"
+fi

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Môi trường dev AgentOS trên AWS EKS</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Môi trường dev AgentOS trên AWS EKS (thay kind trên Mac)</h1>
+  <div class="sub">Spec slug <code>dev-env-eks</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-29</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-29</td><td><b>T-3/T-4 (M, stage 1):</b> <code>install-all.sh --target eks</code> + <code>deploy-fast.sh --target eks</code> + overlay <code>values/*.values.eks.yaml</code> và <code>agentos-*/values-dev-eks.yaml</code>; allowlist context dùng chung (<code>scripts/lib/sandbox-targets.sh</code> ⇄ <code>infra/keycloak/_sandbox_targets.py</code>); ECR mở (prefix <code>frt/agentos/</code>, DevOps) ⇒ build <code>linux/amd64</code> + push image riêng, kể cả pgvector. B bổ sung giữa chừng: host là MỘT biến <code>DEV_EKS_HOST</code> (dự kiến <code>dev-agentos.frt.vn</code>), user mẫu có mật khẩu ngẫu nhiên riêng, truy cập công khai CHỈ qua Cloudflare. <b>NLB không tạo được trong Local Zone han-1a</b> (xem OQ-10). Chi tiết: <code>docs/_handoff/dev-env-eks-stage-1-done.md</code>.</td></tr>
+    <tr><td>2026-10-29</td><td><b>B duyệt qua chat:</b> "OK vụ k8s … cần cài aws cli thì cài luôn đi" — các OQ theo đề xuất của M. T-1 xong (AWS CLI 2.39.1, profile <code>agentos-dev</code> assume role, kubeconfig riêng <code>~/.kube/agentos-eks-dev.yaml</code> context <code>eks-agentos-dev</code>, exec-credential, 0 token tĩnh; context mặc định của Mac không đổi). T-2 xong: Internet ra ngoài được (PyPI/npm 200, Docker Hub/GHCR/Quay tới được), <b>endpoint H100 nội bộ KHÔNG tới được từ VPC</b> (timeout). Chặn: OQ-1 (ECR) + OQ-2 (đường mạng tới H100) cần DevOps. <span class="lock">APPROVED</span></td></tr>
+    <tr><td>2026-10-29</td><td>Bản nháp đầu, sau khi B yêu cầu "thay k8s local bằng AWS để không tốn resource máy Mac". Đã kiểm quyền (chỉ đọc) trên cluster được cấp. <span class="gate">CHỜ DUYỆT</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Hiện mọi E2E "prod-like" (rules §1 bước 7, §5.8) chạy trên kind <code>agentos</code> ngay trên Mac của B: Postgres, Keycloak, Temporal, MinIO, Redis, OTel, ingress-nginx + 7 deployment app; build image bằng Docker Desktop rồi <code>kind load</code>. Máy Mac còn chạy song song v2 (<code>ho-agentops</code>) và container PG test (5434), nên tốn CPU/RAM/disk.</p>
+    <h3>Đã kiểm trên AWS (2026-10-29, chỉ đọc, qua boto3 + Kubernetes API)</h3>
+    <table>
+      <tr><th>Hạng mục</th><th>Kết quả</th></tr>
+      <tr><td>Danh tính</td><td>IAM user, assume được role quản trị cluster (<code>…-agentos-eks-admin-role</code>)</td></tr>
+      <tr><td>Cluster</td><td><code>han1a-nonprod-agentos-eks</code>, ap-southeast-1, EKS 1.35, ACTIVE; endpoint public (0.0.0.0/0) + private; auth <code>API_AND_CONFIG_MAP</code></td></tr>
+      <tr><td>Quyền Kubernetes</td><td>role = cluster-admin (SelfSubjectAccessReview <code>*/*</code> allowed)</td></tr>
+      <tr><td>Node</td><td>6 node x86_64 (2× m7i.xlarge, 3× c7i.xlarge, 1× m7i.large) ≈ 22 vCPU / 62 GiB; Karpenter có sẵn</td></tr>
+      <tr><td>Add-on có sẵn</td><td>Istio (có <code>istio-egress</code>), external-secrets, GuardDuty, ingress class <code>alb</code>, storage class <code>gp2</code></td></tr>
+      <tr><td>Thiếu quyền</td><td>ECR (describe repositories bị từ chối), EKS nodegroup API — tức chưa có registry để đẩy image</td></tr>
+      <tr><td>Trạng thái</td><td>Chưa có namespace <code>agentos</code> / <code>agentos-infra</code> — cluster trống</td></tr>
+    </table>
+    <h3>Ràng buộc phát hiện được</h3>
+    <ul>
+      <li><b>Kiến trúc CPU:</b> node là x86_64, Mac là arm64 ⇒ image phải build <code>linux/amd64</code> (buildx giả lập trên Mac thì chậm) hoặc build ngay trên cluster.</li>
+      <li><b>LLM:</b> overlay kind trỏ mọi tier về endpoint H100 của công ty ở địa chỉ IP nội bộ. Từ VPC AWS có tới được không là chưa biết (OQ-2).</li>
+      <li><b>Ingress:</b> chart dùng annotation <code>nginx.ingress.kubernetes.io/rewrite-target</code> (strip <code>/api</code>, §5.6). ALB không làm regex rewrite ⇒ giữ ingress-nginx, đặt sau một NLB.</li>
+      <li><b>Lộ ra Internet:</b> realm local seed user mẫu password <code>demo</code> — không được mở public.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><b>Cùng một bộ cài, hai đích.</b> <code>install-all.sh</code> chạy được trên EKS với cờ đích (<code>--target eks</code>): bỏ bước tạo kind / <code>kind load</code>, dùng storage class <code>gp2</code>, ingress-nginx sau NLB. Chart app + values gốc không đổi; khác biệt nằm trong một overlay <code>values-dev-eks.yaml</code> mỗi chart.</td><td>Cài từ cluster trống hai lần liền không lỗi (idempotent); mọi pod Running; <code>/api/healthz</code> 200 qua NLB.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>Deploy nhanh lên EKS.</b> <code>deploy-fast.sh</code> có đích EKS: build image <code>linux/amd64</code>, đẩy lên registry (OQ-1), <code>rollout restart</code>. Guard an toàn giữ nguyên tinh thần: chỉ chấp nhận đúng context dev-EKS đã khai hoặc <code>kind-agentos</code>; từ chối mọi context CI/v2 (<code>*agentops*</code>).</td><td>Đổi một dòng code api → pod mới chạy image mới trong ≤ 10 phút; context sai ⇒ exit 1.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>E2E chạy y như trên kind.</b> <code>e2e-local.sh</code> nhận host qua biến (mặc định <code>agentos.test:8443</code> như cũ); lane <code>golden2 · teach_byot · device1 · device2 · device_recon · parity · kb</code> chạy từ Mac tới EKS qua ingress thật.</td><td><code>make e2e-local-quick</code> trên EKS cho cùng kết quả với kind (cùng danh sách lane xanh/đỏ có sẵn).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>Không lộ ra Internet.</b> Ingress dev chỉ cho truy cập từ dải IP được khai (OQ-3); không đặt bản ghi DNS công khai cho môi trường có user mẫu.</td><td>Gọi từ IP ngoài danh sách ⇒ không kết nối được; từ Mac của B ⇒ 200.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><b>Bí mật không vào repo, không vào transcript.</b> Thông tin AWS chỉ nằm trong <code>~/.aws</code> (profile riêng) hoặc file <code>.env.ci</code> hiện có; secret của chart vẫn qua <code>secret.yaml</code> gitignored; kubeconfig dùng exec-credential, không token tĩnh.</td><td>secret-scan sạch; <code>git grep</code> không thấy access key; kubeconfig không chứa token.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><b>Dữ liệu chỉ tổng hợp.</b> Môi trường dev EKS chỉ chứa dữ liệu seed/synthetic (như kind); không nạp tài liệu HR thật hay dump CI.</td><td>Seed + E2E dùng fixture synthetic; ghi trong runbook.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><b>Tắt được để tiết kiệm.</b> Một lệnh scale toàn bộ app + infra về 0 và bật lại, dữ liệu PVC còn nguyên.</td><td><code>scripts/dev-eks.sh down|up</code> chạy được; sau <code>up</code> E2E quick xanh như trước.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-8</td><td><b>Tài liệu + guard đồng bộ.</b> CLAUDE.md (bảng v2→v3), rules §5 ghi đích EKS là môi trường prod-like dev mặc định; kind vẫn là phương án dự phòng.</td><td>Docs cập nhật cùng commit; tracker có dòng Nhật ký.</td><td><span class="pill p2">Should</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau khi chuyển</h3>
+    <div class="diagram">
+      <div class="flabel">Build &amp; deploy (từ Mac)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">deploy-fast.sh --target eks</span><span class="d">guard context dev-EKS</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Build linux/amd64</span><span class="d">buildx trên Mac, hoặc build trong cluster (OQ-4)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Registry</span><span class="d">ECR mới hoặc Harbor công ty (OQ-1)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">EKS rollout restart</span><span class="d">ns agentos</span></div>
+      </div>
+      <div class="flabel">Truy cập + E2E</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Mac (Playwright, Cowork, M7)</span><span class="d">IP trong allowlist</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">NLB (allowlist IP)</span><span class="d">TLS self-signed như kind</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">ingress-nginx</span><span class="d">giữ rewrite /api</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">agentos-* + agentos-infra</span><span class="d">PG/Keycloak/Temporal/MinIO/Redis trên PVC gp2</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">LLM tiers</span><span class="d">H100 công ty nếu VPC tới được (OQ-2)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Quyết định thiết kế</h3>
+    <table>
+      <tr><th>Chủ đề</th><th>Chọn</th><th>Vì sao / phương án bỏ</th></tr>
+      <tr><td>Hạ tầng dữ liệu</td><td>Giữ chart bootstrap hiện tại (PG, Keycloak, Temporal, MinIO, Redis) trong cluster</td><td>Giống kind ⇒ một đường cài; RDS/S3/ElastiCache là thay đổi kiến trúc dev, ngoài phạm vi.</td></tr>
+      <tr><td>Ingress</td><td>ingress-nginx, Service <code>LoadBalancer</code> (NLB) + <code>loadBalancerSourceRanges</code></td><td>ALB không hỗ trợ regex rewrite mà chart đang dùng (§5.6).</td></tr>
+      <tr><td>Tên miền / TLS</td><td>Giữ <code>agentos.test</code> + cert self-signed, máy client resolve tới NLB (như <code>--resolve</code> hiện nay)</td><td>Không đụng DNS công ty; issuer Keycloak giữ nguyên. Đổi sang tên thật = OQ-5.</td></tr>
+      <tr><td>Kubeconfig</td><td>Context <code>eks-agentos-dev</code>, exec-credential qua AWS CLI profile riêng</td><td>Không token tĩnh (R-5). Cần cài AWS CLI (OQ-6).</td></tr>
+      <tr><td>Guard</td><td>Mở rộng guard của <code>deploy-fast.sh</code>/<code>e2e-local.sh</code> thành danh sách context cho phép</td><td>Giữ an toàn hiện có: không bao giờ trỏ vào CI hay v2.</td></tr>
+      <tr><td>Test PG (pytest)</td><td>Giữ container 5434 trên Mac</td><td>Nhẹ; chuyển lên cluster làm test chậm và phụ thuộc mạng.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>Xếp lịch pod:</b> mọi node của cluster đều có taint (<code>dedicated=system|edge|egress</code>); DevOps đã có sẵn NodePool Karpenter <code>eks-agentos</code> (taint <code>dedicated=agentos</code>, c7i/m7i 8–16 vCPU, trần 128 vCPU, zone <code>ap-southeast-1-han-1a</code>). Overlay <code>values-dev-eks.yaml</code> của mọi chart (app + infra) thêm <code>nodeSelector karpenter.sh/nodepool: eks-agentos</code> + toleration tương ứng.</li>
+      <li><b>Kubeconfig riêng file</b> (<code>KUBECONFIG=~/.kube/agentos-eks-dev.yaml</code>), không ghi vào <code>~/.kube/config</code> để context mặc định (kind/v2) không bị đổi. Script deploy/e2e chọn file + context qua biến.</li>
+      <li><b>Profile AWS</b> <code>agentos-dev-base</code> (key, file 0600) + <code>agentos-dev</code> (assume role); key chỉ nằm trong <code>~/.aws</code>.</li>
+      <li><b>Một allowlist context, hai bản sinh đôi:</b> <code>scripts/lib/sandbox-targets.sh</code> (install-all, deploy-fast, local-ca) và <code>infra/keycloak/_sandbox_targets.py</code> (seed/provision realm) chỉ nhận <code>kind-agentos</code> (cluster đúng <code>kind-agentos</code>) và <code>eks-agentos-dev</code> (cluster entry kết thúc <code>:cluster/han1a-nonprod-agentos-eks</code> — không ghi account id); mọi tên chứa <code>agentops</code> bị từ chối. Test giữ hai bản bằng nhau: <code>services/tests/test_sandbox_targets.py</code>.</li>
+      <li><b>Image:</b> registry lấy từ <code>aws ecr get-authorization-token</code> mỗi lần chạy (không vào repo), repo <code>${DEV_EKS_ECR_PREFIX:-frt/agentos}/agentos-&lt;svc&gt;</code>, tag <code>dev-&lt;sha12&gt;</code> (cây bẩn: <code>dev-&lt;sha12&gt;-dirty-&lt;epoch&gt;</code> để không bao giờ trùng tag của commit). Build trên Mac bằng <code>docker buildx --platform linux/amd64 --push</code> (OQ-4). pgvector: đẩy <b>chính image kind</b> <code>postgresql-pgvector:16.4-pgvector0.8.7</code> (từ <code>infra/postgres/pgvector.Dockerfile</code>) ⇒ kind và EKS giống hệt; phương án image công khai <code>pgvector/pgvector</code> bị loại vì layout không phải Bitnami (chart vỡ).</li>
+      <li><b>Lớp values trên EKS:</b> <code>values.yaml</code> → <code>values-local.yaml</code> (wiring sandbox dùng chung: tên service in-cluster giống kind) → <code>values-dev-eks.yaml</code> (image, nodeSelector/toleration, LLM tier = <code>null</code>, networkPolicy bỏ IP host kind) → file host sinh mỗi lần từ <code>DEV_EKS_HOST</code> → file secret sinh ra. Template app thêm <code>nodeSelector</code>/<code>tolerations</code> tuỳ chọn (rỗng ⇒ render kind giống hệt byte-for-byte, đã kiểm bằng <code>helm template</code> diff).</li>
+      <li><b>Bí mật env:</b> sinh MỚI một lần (<code>openssl rand</code>, Fernet, Ed25519), nguồn thật là Secret <code>agentos-infra/agentos-dev-eks-bootstrap</code> (PVC giữ mật khẩu lúc init ⇒ chạy lại phải dùng lại, không sinh lại); bản làm việc là file 0600 dưới <code>tmp/dev-eks/secrets/</code>; không in ra. psql superuser chạy trong pod với mật khẩu đọc từ file secret của chart (không đi qua script).</li>
+      <li><b>User mẫu:</b> trên EKS <code>seed-local-users.py --password-file tmp/dev-eks/secrets/demo-users.json</code> — mỗi user một mật khẩu ngẫu nhiên mạnh, file 0600 là bản duy nhất; <code>provision-bff-client.py</code> đọc cùng file qua <code>SEED_PASSWORD_FILE</code>. kind giữ <code>demo</code>.</li>
+      <li><b>Host:</b> <code>DEV_EKS_HOST</code> (mặc định <code>agentos.test</code>) quyết định host ingress, Keycloak public base/issuer, redirect URI, origin BFF, URL app; đổi = một giá trị + chạy lại. NLB phục vụ 443 nên issuer không có <code>:8443</code> (OQ-5).</li>
+      <li><b>Lối vào:</b> <code>DEV_EKS_LB_SCHEME</code> = <code>internal</code> (mặc định) | <code>internet-facing</code> (cần <code>DEV_EKS_ALLOW_CIDRS</code>, chỉ để thử tạm) | <code>none</code> (ClusterIP — cho Cloudflare Tunnel / port-forward). NLB không lên được ⇒ script dừng và in lý do của controller (không để <code>&lt;pending&gt;</code> âm thầm). Môi trường hiện chạy <code>none</code> vì OQ-10.</li>
+    </ul>
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Ghi chú</th></tr>
+      <tr><td>EKS</td><td>1.35 (đã đọc từ cluster)</td><td>Chart ingress-nginx, Temporal, Keycloak… sẽ kiểm tương thích 1.35 bằng Context7 + <code>helm search repo --versions</code> trước khi code.</td></tr>
+      <tr><td>AWS CLI v2 / boto3</td><td>2.39.1 (T-1)</td><td>—</td></tr>
+      <tr><td>Chart infra</td><td>bitnami/postgresql 18.6.6, bitnami/keycloak 25.2.0, bitnami/minio 17.0.21, temporal 1.7.0, opentelemetry-collector 0.178.0, ingress-nginx 4.15.1 (helm search repo 2026-10-29)</td><td>Cùng phiên bản kind đang resolve. ingress-nginx: dự án công bố ngừng (retirement) 3/2026 — giữ vì chart app dùng regex rewrite; ghi nợ chuyển Gateway API.</td></tr>
+      <tr><td>pgvector</td><td>0.8.7 trên Bitnami PG 16.4.0-debian-12-r0 (image riêng)</td><td><code>pgvector/pgvector:0.8.7-pg16-bookworm</code> có thật (registry API) nhưng không dùng — layout không phải Bitnami.</td></tr>
+      <tr><td>aws-load-balancer-controller</td><td>v2.17.0 (trong cluster)</td><td>Context7: <code>aws-load-balancer-disable-nlb-sg</code>, <code>preserve_client_ip</code> cho ip target, <code>loadBalancerSourceRanges</code>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Profile AWS local + kubeconfig context <code>eks-agentos-dev</code> (exec-credential), kiểm truy cập (R-5)</td><td>M</td><td>OQ-6</td><td>✅ 2026-10-29</td></tr>
+    <tr><td>T-2</td><td>Kiểm mạng từ pod trong VPC: tới endpoint H100, Keycloak/registry công ty, Internet ra ngoài qua istio-egress (chỉ đọc, pod tạm) (OQ-2)</td><td>M</td><td>T-1</td><td>✅ 2026-10-29 — Internet OK, H100 không tới được (OQ-2)</td></tr>
+    <tr><td>T-3</td><td>Registry + build <code>linux/amd64</code> trong <code>deploy-fast.sh --target eks</code>, guard context (R-2)</td><td>M</td><td>OQ-1, OQ-4</td><td>✅ 2026-10-29 — <code>deploy-fast --target eks api</code> 148 s (build+push 106 s, rollout 42 s), <code>--helm bff</code> 20 s; guard từ chối context v2/sai đích (handoff stage 1)</td></tr>
+    <tr><td>T-4</td><td><code>install-all.sh --target eks</code> + overlay <code>values-dev-eks.yaml</code> (gp2, NLB + allowlist, image registry) (R-1, R-4)</td><td>M</td><td>T-1, T-3</td><td>🔄 2026-10-29 — infra + app chạy trên EKS, chạy lại 2 lần liền exit 0; healthz/Portal/OIDC 200 + đăng nhập BFF qua ingress-nginx (port-forward). Còn thiếu: lối vào ngoài cluster (NLB bị Local Zone chặn — OQ-10, chờ Cloudflare Tunnel) + vùng MCP ngoài (TD-2310)</td></tr>
+    <tr><td>T-5</td><td><code>e2e-local.sh</code> nhận host/đích; chạy lại lane quick + kb trên EKS, so với kind (R-3)</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+    <tr><td>T-6</td><td><code>scripts/dev-eks.sh up|down</code> (R-7)</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+    <tr><td>T-7</td><td>Docs: CLAUDE.md, rules §5, runbook <code>docs/devops-deployment/dev-env-eks.md</code>, tracker (R-8)</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+    <tr><td>T-8</td><td>Review senior, secret-scan, MR</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Cài lại 2 lần từ trống (idempotent), pod Running, healthz 200 qua NLB.</li>
+    <li>So với kind: <code>make e2e-local-quick</code> + lane <code>kb</code> — cùng danh sách lane xanh/đỏ có sẵn.</li>
+    <li>Allowlist: thử từ IP ngoài danh sách ⇒ không kết nối.</li>
+    <li>Guard: context CI/v2 ⇒ <code>deploy-fast.sh</code> exit 1.</li>
+    <li>Thời gian deploy một service (kind vs EKS) ghi vào bảng.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất của M</th><th>Decision</th></tr>
+    <tr><td>OQ-1</td><td>Registry để đẩy image? Role hiện bị từ chối ECR.</td><td>Xin DevOps cấp quyền ECR (tạo repo <code>agentos/*</code> + push/pull cho role) — gần cluster, không qua Internet. Phương án khác: Harbor công ty nếu cluster pull được.</td><td>—</td></tr>
+    <tr><td>OQ-2</td><td>LLM: pod trong VPC AWS có gọi được endpoint H100 nội bộ không? Nếu không: dùng gì cho dev?</td><td>Em kiểm ở T-2. Không tới được thì cần DevOps mở đường VPC↔mạng công ty; tạm thời lane cần model thật (teach, kb, golden) chưa chạy trên EKS, lane khác vẫn chạy (guard/stub).</td><td>—</td></tr>
+    <tr><td>OQ-3</td><td>Cho truy cập từ đâu? Mac của anh (IP public văn phòng/nhà?), máy test M7?</td><td>Allowlist IP public văn phòng + IP hiện tại của Mac; M7 nếu cần lane device thật.</td><td>—</td></tr>
+    <tr><td>OQ-4</td><td>Build image ở đâu?</td><td>Trên Mac bằng buildx <code>linux/amd64</code> trước (đơn giản); nếu quá chậm thì chuyển sang build trong cluster (BuildKit pod).</td><td>—</td></tr>
+    <tr><td>OQ-5</td><td>Giữ <code>agentos.test</code> (resolve tay) hay xin tên miền nội bộ + cert?</td><td>Giữ <code>agentos.test</code> để không đụng DNS/issuer; đổi sau nếu cả team dùng.</td><td>—</td></tr>
+    <tr><td>OQ-6</td><td>Cho em cài AWS CLI v2 qua Homebrew và tạo profile <code>~/.aws</code> riêng từ file thông tin anh gửi?</td><td>Có — cần cho kubeconfig exec-credential; key không ra khỏi <code>~/.aws</code>.</td><td>—</td></tr>
+    <tr><td>OQ-7</td><td>Sau khi EKS chạy ổn: gỡ kind <code>agentos</code> trên Mac hay giữ làm dự phòng? (v2 <code>ho-agentops</code> không đụng tới.)</td><td>Giữ 1–2 tuần rồi gỡ; v2 để nguyên.</td><td>—</td></tr>
+    <tr><td>OQ-8</td><td>Chi phí: 6 node đang chạy sẵn — cluster dùng riêng cho AgentOS dev hay dùng chung? Có cần tắt ngoài giờ?</td><td>Có <code>dev-eks.sh down</code> (R-7); lịch tắt tự động để sau.</td><td>—</td></tr>
+    <tr><td>OQ-10</td><td>Lối vào: AWS từ chối NLB trong Local Zone <code>ap-southeast-1-han-1a</code> — <i>"Security groups are not supported for Local Zone Network Load Balancers"</i>, tắt SG thì <i>"The following Availability Zones ap-southeast-1-han-1a cannot be associated with a load balancer"</i>; <code>internal</code> thì <i>"subnets in multiple locales"</i>. Cluster có sẵn mẫu DevOps: ALB nội bộ (class <code>alb</code>) → <code>istio-internal-gateway</code> cho <code>*.ict.frt.local</code>.</td><td>Theo quyết định B (chỉ qua Cloudflare): Cloudflare Tunnel (<code>cloudflared</code> trong cluster) → <code>ingress-nginx</code> ClusterIP, không cần LB (<code>DEV_EKS_LB_SCHEME=none</code>, đang dùng). Cần DevOps: token tunnel + DNS <code>dev-agentos.frt.vn</code>. Phương án khác: ALB Ingress → ingress-nginx (cần ACM cert cho HTTPS).</td><td>—</td></tr>
+    <tr><td>OQ-9</td><td>Bảo mật: thông tin là access key dài hạn của IAM user có quyền admin cluster. Đổi sang SSO/key ngắn hạn sau?</td><td>Dùng tạm cho dev; ghi nợ đề nghị DevOps chuyển IAM Identity Center + xoay key.</td><td>—</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>infra/helm/bootstrap/install-all.sh</code>, <code>infra/helm/bootstrap/values/*.yaml</code>, <code>infra/helm/values-hyperscaler-aws.yaml</code></li>
+    <li><code>scripts/deploy-fast.sh</code>, <code>scripts/e2e-local.sh</code></li>
+    <li>rules §5 (hạ tầng &amp; deploy), §9 (bảo mật)</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><p class="muted">Chưa có pass nào.</p></section>
+</div>
+</body>
+</html>

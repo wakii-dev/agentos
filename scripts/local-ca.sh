@@ -26,14 +26,18 @@
 #                  started with --default-ssl-certificate (install-all.sh sets this
 #                  because it runs `helm upgrade` with the flag right after).
 #
-# SAFETY: every kubectl call pins --context kind-agentos (cluster kind-agentos); any
+# SAFETY: every kubectl call pins --context (kind-agentos, or an allowlisted sandbox); any
 # target containing "agentops" (AgentOps v2, live on this machine) is refused. Private
 # keys are never printed. bash 3.2-safe (macOS /bin/bash).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CA_DIR="${LOCAL_CA_DIR:-$HOME/.agentos/local-ca}"
-KCTX="kind-agentos"
+# kind-agentos by default; install-all.sh --target eks passes LOCAL_CA_CONTEXT=eks-agentos-dev.
+# Only contexts in scripts/lib/sandbox-targets.sh are accepted (spec dev-env-eks).
+KCTX="${LOCAL_CA_CONTEXT:-kind-agentos}"
+# shellcheck source=lib/sandbox-targets.sh
+. "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
 SECRET_NS="agentos-infra"
 # Must equal the controller.extraArgs.default-ssl-certificate value in
 # infra/helm/bootstrap/install-all.sh (step 4).
@@ -158,13 +162,7 @@ EOF
 kc() { kubectl --context "$KCTX" "$@"; }
 
 assert_target_cluster() {
-  case "$KCTX$SECRET_NS$INGRESS_NS" in
-    *agentops*) die "refusing: a target name contains 'agentops' (v2)" ;;
-  esac
-  kubectl config get-contexts -o name | grep >/dev/null -x "$KCTX" || die "kube context $KCTX not found"
-  local cluster
-  cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}")"
-  [ "$cluster" = "kind-agentos" ] || die "context $KCTX points at cluster '$cluster', expected kind-agentos"
+  assert_sandbox_context "$KCTX" "$SECRET_NS" "$INGRESS_NS"
 }
 
 apply_secret() {

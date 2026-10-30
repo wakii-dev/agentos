@@ -19,6 +19,16 @@ spec:
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      {{- /* Optional pod placement, empty by default (renders nothing). Only the dev-EKS
+           overlay values-dev-eks.yaml sets it: tainted Karpenter NodePool, spec dev-env-eks. */}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       # TD-0278: the kubelet SIGTERMs the pod, waits this long, then SIGKILLs.
       # The default (30s) killed activities mid-flight on an HPA scale-down /
       # rollout. MUST stay ABOVE the worker's own graceful_shutdown_timeout

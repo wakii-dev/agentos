@@ -39,9 +39,11 @@ import urllib.request
 
 from _chain_groups import (HUMAN_CLIENTS, chain_of, ensure_chain_groups,  # sibling module
                            ensure_groups_mapper, sync_user_chain, user_chain_paths)
+import _sandbox_targets  # noqa: E402  sibling: the ONE context allowlist (spec dev-env-eks)
+from _seed_passwords import load_password_file  # noqa: E402  sibling (spec dev-env-eks)
+
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
 KUBE_CONTEXT = "kind-agentos"
-KUBE_CLUSTER = "kind-agentos"
 INFRA_NS = "agentos-infra"
 KC_SERVICE = "svc/keycloak"
 KC_SECRET = "keycloak"              # Secret holding `admin-password`
@@ -79,29 +81,18 @@ def fail(msg: str) -> "None":
 
 # ── 1. Guards ───────────────────────────────────────────────────────────────
 def assert_target_sandbox(context: str, namespace: str, realm: str) -> None:
-    """Refuse to run anywhere but the AgentOS v3 kind sandbox."""
+    """Refuse to run anywhere but an AgentOS v3 sandbox (kind or dev EKS, _sandbox_targets)."""
     for label, value in (("context", context), ("namespace", namespace), ("realm", realm)):
         if BANNED_TOKEN in value:
             fail("refusing: %s=%r contains %r (AgentOS v2 is live — never seed into it)"
                  % (label, value, BANNED_TOKEN))
-    if context != KUBE_CONTEXT:
-        fail("refusing: kube context must be %r, got %r" % (KUBE_CONTEXT, context))
     if realm in ("master", "ho-agentops"):
         fail("refusing: realm %r is not a v3 sandbox realm" % realm)
-    # ONE kubectl probe covers both failure modes: an unknown context yields an
-    # empty cluster name, a hijacked one yields the wrong cluster.
-    cluster = subprocess.run(
-        ["kubectl", "config", "view", "-o",
-         'jsonpath={.contexts[?(@.name=="%s")].context.cluster}' % context],
-        capture_output=True, text=True)
-    if cluster.returncode != 0:
-        fail("kubectl config view failed: " + cluster.stderr.strip())
-    if not cluster.stdout.strip():
-        fail("kube context %r does not exist on this machine" % context)
-    if cluster.stdout.strip() != KUBE_CLUSTER:
-        fail("context %s points at cluster %r, expected %r"
-             % (context, cluster.stdout.strip(), KUBE_CLUSTER))
-    log("guard OK — context=%s cluster=%s ns=%s realm=%s" % (context, KUBE_CLUSTER, namespace, realm))
+    reason = _sandbox_targets.context_error(context)
+    if reason:
+        fail("refusing: " + reason)
+    log("guard OK — context=%s cluster=%s ns=%s realm=%s"
+        % (context, _sandbox_targets.expected_cluster(context), namespace, realm))
 
 
 def assert_url_in_sandbox(url: str) -> None:
@@ -444,6 +435,10 @@ def main() -> None:
     add("--port", type=int, default=int(_env("KC_FORWARD_PORT", "0") or 0))
     add("--password", default=_env("SEED_PASSWORD", DEFAULT_PASSWORD),
         help="LOCAL dev password for every seeded user (default: demo)")
+    add("--password-file", default=_env("SEED_PASSWORD_FILE"),
+        help="per-user passwords, JSON {username: password} (0600). Users missing from it "
+             "get a NEW strong random password written back; overrides --password. Used "
+             "for any env reachable beyond this machine (spec dev-env-eks).")
     add("--dry-run", action="store_true")
     add("--apply", action="store_true")
     args = parser.parse_args()
@@ -480,9 +475,12 @@ def main() -> None:
         if unmapped and args.apply:
             fail("client(s) %s lack the full-path groups mapper -> 403 NO_TENANT" % unmapped)
         counts = {"create": 0, "update": 0}
+        per_user = (load_password_file(args.password_file, [s["username"] for s in specs],
+                                       args.apply) if args.password_file else {})
         for spec in specs:
             counts[upsert_user(kc, args.realm, spec, roles, groups,
-                               args.password, args.apply, chain_ids)] += 1
+                               per_user.get(spec["username"], args.password),
+                               args.apply, chain_ids)] += 1
         if not args.apply:
             log("DRY-RUN — %d to create, %d to update. Nothing written."
                 % (counts["create"], counts["update"]))

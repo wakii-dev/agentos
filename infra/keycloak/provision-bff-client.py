@@ -54,6 +54,9 @@ APP_NS, BFF_DEPLOY = "agentos", "agentos-bff"
 SECRET_NAME, SECRET_KEY = "agentos-bff-secret", "AGENTOS_BFF_OIDC_CLIENT_SECRET"
 #: Seeded LOCAL dev user (seed-local-users.py, password `demo`) for the live grant check.
 CHECK_USER, CHECK_PASSWORD = "finance.lead", "demo"
+#: An env seeded with per-user passwords (seed-local-users.py --password-file) points
+#: here via SEED_PASSWORD_FILE; the check user's password is then read from that file.
+CHECK_PASSWORD_FILE_ENV = "SEED_PASSWORD_FILE"
 
 
 def _kubectl(context: str, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
@@ -140,6 +143,21 @@ def upsert_client(kc, realm: str, desired: dict, secret: str, apply: bool) -> st
     return uuid
 
 
+def _check_password() -> str:
+    """The check user's password: the per-env file when the env has one, else the dev default."""
+    path = _kc._env(CHECK_PASSWORD_FILE_ENV)
+    if not path:
+        return CHECK_PASSWORD
+    try:
+        with open(path, encoding="utf-8") as fh:
+            value = json.load(fh).get(CHECK_USER)
+    except (OSError, ValueError, AttributeError) as exc:
+        _kc.fail("%s=%s unreadable (%s)" % (CHECK_PASSWORD_FILE_ENV, path, type(exc).__name__))
+    if not value:
+        _kc.fail("%s has no password for %s — run seed-local-users.py first" % (path, CHECK_USER))
+    return value
+
+
 def verify(base: str, realm: str, context: str, secret: str) -> None:
     """Fail loud unless the BFF is wired to this client and the grant really works."""
     out = _kubectl(context, "get", "deploy", "-n", APP_NS, BFF_DEPLOY, "-o", "json")
@@ -152,7 +170,7 @@ def verify(base: str, realm: str, context: str, secret: str) -> None:
                  "`./scripts/deploy-fast.sh --helm bff`" % (env.get("AGENTOS_BFF_OIDC_CLIENT_ID"), CLIENT))
     form = urllib.parse.urlencode({"grant_type": "password", "client_id": CLIENT,
                                    "client_secret": secret, "username": CHECK_USER,
-                                   "password": CHECK_PASSWORD, "scope": "openid"}).encode()
+                                   "password": _check_password(), "scope": "openid"}).encode()
     url = "%s/realms/%s/protocol/openid-connect/token" % (base.rstrip("/"), realm)
     try:
         with urllib.request.urlopen(url, data=form, timeout=20) as resp:

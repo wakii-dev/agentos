@@ -1,0 +1,27 @@
+# PostgreSQL overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks R-1).
+# Layered AFTER postgres.values.yaml; passwords come from a third, generated file
+# (install-all.sh, tmp/dev-eks/secrets/, never committed) — the dev-cred pair in the
+# base file is NOT used on EKS.
+global:
+  defaultStorageClass: gp2       # the only class here, and not marked default
+# Image = the SAME agentos/postgresql-pgvector:16.4-pgvector0.8.7 as kind (built from
+# infra/postgres/pgvector.Dockerfile), pushed linux/amd64 to the dev-EKS registry under
+# frt/agentos/ by install-all.sh, which also sets image.registry/repository on the command
+# line (the registry host carries the account id — never in the repo). Tag: postgres.values.yaml.
+primary:
+  nodeSelector:
+    karpenter.sh/nodepool: eks-agentos
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: agentos
+      effect: NoSchedule
+  persistence:
+    storageClass: gp2
+    size: 8Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi

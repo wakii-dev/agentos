@@ -40,6 +40,16 @@ spec:
         app: {{ .Release.Name }}
         component: migrate
     spec:
+      {{- /* Optional pod placement, empty by default (renders nothing). Only the dev-EKS
+           overlay values-dev-eks.yaml sets it: tainted Karpenter NodePool, spec dev-env-eks. */}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       restartPolicy: Never
       securityContext:
         runAsNonRoot: true
