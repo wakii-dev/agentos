@@ -155,20 +155,32 @@ def _parent(db) -> dict:
     return body
 
 
+def _upstream(db, *, use_case: str, found: dict) -> dict:
+    """W1-01's upstream results AS THE INSTALLED STEPS NAME THEM (by role, #1604 — never a
+    positional id): the issue read (aegis contract: flat ``issuetype`` + ``attachments``),
+    the extraction (``found``), the project key derived from the ticket key, and the route
+    lookup (use case → ``use_case`` id)."""
+    from services.tests.test_s1c_data_support import step_id
+
+    steps = definition(db, f"wf_ams_w1_01.{TENANT}")["steps"]
+    return {
+        step_id(steps, "jira_get_issue"): {"key": "TADS-1", "issuetype": "Incident",
+                                           "summary": "Ticket mẫu",
+                                           "attachments": [{"id": "att-1"}]},
+        step_id(steps, "detect"): {"extraction": {"data": found}},
+        step_id(steps, "project_key"): {"rows_derived": [{"project_key": "VADS"}]},
+        step_id(steps, "route"): {"rows_mapped": [{"workflow_id": use_case}]}}
+
+
 def _run(db, tmp_path, body: dict, *, use_case: str, subject: str, found: dict) -> dict:
-    """W1-01's upstream results as the hand-off reads them: the ticket, the issue read,
-    the extraction (``found``) and the route lookup (use case → ``use_case`` id)."""
+    """W1-01's upstream results as the hand-off reads them: the ticket + :func:`_upstream`."""
     from services.runtime import parse_workflow
     from services.runtime.executor import Executor
 
     async def go() -> str:
         return await Executor(db, tmp_path).run_sync(parse_workflow(body), {
             "chain": TENANT, "_on_behalf_of": subject, "ticket": {"key": "TADS-1"},
-            "s01a_jira_get_issue": {"fields": {"project_key": "VADS",
-                                               "issue_type": "Incident"},
-                                    "attachments": [{"id": "att-1"}]},
-            "s02_detect": {"extraction": {"data": found}},
-            "s07a_route": {"rows_mapped": [{"workflow_id": use_case}]}},
+            **_upstream(db, use_case=use_case, found=found)},
             initiator=subject)
 
     return db.get_run(asyncio.run(go()))

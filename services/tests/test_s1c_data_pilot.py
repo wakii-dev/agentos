@@ -16,15 +16,18 @@ import json
 import pytest
 
 from services.runtime.workforce_seed import PackValidationError, seed_worker_pack
-from services.tests.test_s1c_data_support import MockMcp, ModelDouble, bound_pilot
+from services.tests.test_s1c_data_support import (
+    MockMcp, ModelDouble, bound_pilot, step_id, step_of, workflow_steps,
+)
+from services.tests.test_s1c_route_support import PACKS, libraries_of
 
 TENANT = "long_chau"  # W1 runs in both tenants; the W3 pilots only here (G-c)
 MAINTAINER = "maint.sub-s1c-data"
-LIBRARIES = ("library-jira-confluence", "library-text", "library-rules", "library-table",
-             "library-workflow", "library-rsa", "library-fund-report", "library-mail",
-             "library-reconcile")
 W1 = "ams-w1-ticket-coordination"
 W3 = "ams-w3-finance-reconciliation"
+#: The library packs the pilots' steps reference, read from the pack files (#1604: a fixed
+#: list went stale when W1 moved to the aegis Jira library and install refused it).
+LIBRARIES = tuple(libraries_of((W1, W3)))
 #: the ticket envelope every ticket-started use-case workflow takes (generator G-b)
 ENVELOPE = {"issue_key": "VADS-9301", "payment_method": "COD", "project_key": "VADS",
             "issue_type": "Incident"}
@@ -142,6 +145,22 @@ def _out(step: dict) -> dict:
                 else v) for k, v in out.items()}
 
 
+def _w1(wf_id: str, role: str, table: str | None = None) -> str:
+    """A shipped W1 step id by ROLE (#1604: never a positional id)."""
+    return step_id(workflow_steps(bound_pilot(W1), wf_id), role, table=table)
+
+
+def _tool_key(wf_id: str, role: str) -> str:
+    """``<server>.<tool>`` the W1 step of ``role`` calls — from its library definition, so
+    a server move (jira-confluence → aegis jira) needs no test edit."""
+    ref = step_of(bound_pilot(W1), wf_id, role)["skill_ref"]
+    for path in PACKS.glob("library-*.json"):
+        for e in json.loads(path.read_text(encoding="utf-8")).get("skills") or []:
+            if (e["skill_id"], e["version"]) == (ref["skill_id"], ref["version"]):
+                return f"{e['mcp_server']}.{e['tools'][0]}"
+    raise AssertionError(f"no library defines {ref}")
+
+
 def test_w1_02_lookup_derive_lookup_draft_get_real_rows_and_a_pack_table(db, engine, tmp_path):
     seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
     run, steps, definition = _run(db, tmp_path, f"wf_ams_w1_02.{TENANT}", {
@@ -149,27 +168,27 @@ def test_w1_02_lookup_derive_lookup_draft_get_real_rows_and_a_pack_table(db, eng
         "pl": "PL1.2", "labels": [], "transition_name": "Chuyển team dự án",
         "duedate": "2026-10-30"})
     assert run["status"] == "succeeded", run.get("error")
-    assert engine["approvals"]  # s05_approval asked; the draft got the data BEFORE it
-    # (the in-process executor ends a run at an approval with no on_approve — handoff
-    # finding F-1, pre-existing; the Temporal engine continues to the Jira writes)
-    mapped = _out(steps["s01_mapping"])["rows_mapped"]
+    assert engine["approvals"]  # the AMS confirmation asked; the draft got the data BEFORE it
+    assignees = _w1("wf_ams_w1_02", "mapping", "ams_assignee_by_pl")
+    mapped = _out(steps[assignees])["rows_mapped"]
     assert mapped == [{"project_key": "TADS", "pl": "PL1.2", "issue_key": "TADS-9101",
-                       "duedate": "2026-10-30", "project": "TADS",
+                       "project": "TADS", "assignee": "DungDV18",
                        "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
                        "_join_status": "both"}]
-    assert _out(steps["s02_transform"])["rows_derived"][0]["due_date_proposed"] == "2026-10-30"
-    assert _out(steps["s03_mapping"])["rows_mapped"][0]["tenant"] == "long_chau"
+    derived = _out(steps[_w1("wf_ams_w1_02", "transform")])["rows_derived"][0]
+    assert derived["due_date"] == "2026-10-30"  # the ticket's own due date wins over the rule
+    tenants = _w1("wf_ams_w1_02", "mapping", "ams_pl_tenant")
+    assert _out(steps[tenants])["rows_mapped"][0]["tenant"] == "long_chau"
     prompt = engine["model"].prompts[-1]
     assert "TADS-9101" in prompt and "Dev phụ trách RSA Ecom, CTV" in prompt
     # the table was read BY NAME from pack_tables at install; provenance in the definition
-    s01 = next(s for s in definition["steps"] if s["id"] == "s01_mapping")
-    assert s01["config"]["tables"][0]["name"] == "ams_assignee_by_pl"
+    lookup = next(s for s in definition["steps"] if s["id"] == assignees)
+    assert lookup["config"]["tables"][0]["name"] == "ams_assignee_by_pl"
     with db._conn() as conn:
         rows = db._fetchall(conn, "SELECT name, version FROM pack_tables WHERE tenant_id=%s "
                                   "ORDER BY name", (TENANT,))
-    assert [(r["name"], r["version"]) for r in rows] == [("ams_assignee_by_pl", "1.0.0"),
-                                                         ("ams_pl_tenant", "1.0.0"),
-                                                         ("ams_use_case_routes", "1.0.0")]
+    shipped = {t["name"]: t["version"] for t in bound_pilot(W1)["tables"]}
+    assert [(r["name"], r["version"]) for r in rows] == sorted(shipped.items())
 
 
 def test_w1_02_an_unknown_pl_is_flagged_not_dropped(db, engine, tmp_path):
@@ -177,40 +196,67 @@ def test_w1_02_an_unknown_pl_is_flagged_not_dropped(db, engine, tmp_path):
     _run_, steps, _ = _run(db, tmp_path, f"wf_ams_w1_02.{TENANT}", {
         "issue_key": "TADS-9102", "project_key": "TADS", "issue_type": "Incident",
         "pl": "PL9.9", "labels": [], "transition_name": "x"})
-    row = _out(steps["s01_mapping"])["rows_mapped"][0]
+    row = _out(steps[_w1("wf_ams_w1_02", "mapping", "ams_assignee_by_pl")])["rows_mapped"][0]
     assert row["_join_status"] == "left_only" and row["assignee_role"] is None
 
 
-def test_w1_01_attachments_per_item_then_extract_then_rule(db, engine, tmp_path):
+#: A synthetic ticket on the aegis read contract (validated against the tool's output
+#: schema by ``MockMcp``): the order code in its text, a TEXT attachment W1-01 reads.
+W1_01_ISSUE = {"key": "AMS-101", "summary": "Đơn hàng mẫu DH-MAU-0001 chưa hoàn tất",
+               "issuetype": "Incident", "status": "Open", "priority": "High",
+               "assignee": None, "reporter": "nv.mau02",
+               "created": "2026-10-20T09:15:00.000+0700",
+               "updated": "2026-10-20T09:15:00.000+0700", "duedate": None, "labels": [],
+               "description": "Nhờ AMS kiểm tra đơn hàng mẫu (mẫu).", "comments": [],
+               "attachments": [{"id": "9001", "filename": "mo-ta-mau.txt",
+                                "mime_type": "text/plain", "size": 64}],
+               "links": []}
+#: The same ticket as W1-02 reads it: still OPEN, so the hand-over runs its transition.
+W1_02_ISSUE = {**W1_01_ISSUE, "key": "TADS-9101", "status": "0. OPEN", "attachments": []}
+W1_01_ATTACHMENT = {"attachment_id": "9001", "filename": "mo-ta-mau.txt",
+                    "mime_type": "text/plain", "size_bytes": 64, "encoding": "text",
+                    "text": "Khách báo lỗi thanh toán cho đơn mẫu (mẫu).", "truncated": False,
+                    "base64": None}
+
+
+def test_w1_01_attachment_text_then_extract_then_rule(db, engine, tmp_path):
     engine["decision"] = "rejected"  # stop at the AMS confirmation, before any write
+    wf = "wf_ams_w1_01"
+    engine["use"](MockMcp(outputs={_tool_key(wf, "jira_get_issue"): W1_01_ISSUE,
+                                   _tool_key(wf, "jira_get_attachment"): W1_01_ATTACHMENT}))
     seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
-    run, steps, _ = _run(db, tmp_path, f"wf_ams_w1_01.{TENANT}", {
+    run, steps, _ = _run(db, tmp_path, f"{wf}.{TENANT}", {
         "ticket": {"key": "AMS-101", "reporter": "nv.mau02"}})
     assert run["status"] == "succeeded", run.get("error")
     assert not [c for c in engine["mcp"].calls if c["key"]]  # rejected ⇒ no write
-    attach = _out(steps["s01b_jira_get_attachment"])
-    assert attach["count"] == 1 and attach["items"][0]["attachment_id"] == "9001"
-    assert steps["s01b_jira_get_attachment[0]"]["status"] == "succeeded"
-    data = _out(steps["s02_detect"])["extraction"]["data"]
+    attach = steps[_w1(wf, "jira_get_attachment")]
+    assert attach["status"] == "succeeded"  # a text attachment is read, not skipped
+    assert _out(attach)["text"] == W1_01_ATTACHMENT["text"]
+    data = _out(steps[_w1(wf, "detect")])["extraction"]["data"]
     assert data["order_code"] == "DH-MAU-0001"  # grounded in the real issue text
-    verdict = _out(steps["s03_evaluator"])["verdict"]
+    assert data["use_case_keyword"] == "thanh toán"  # grounded in the ATTACHMENT text
+    verdict = _out(steps[_w1(wf, "evaluator")])["verdict"]
     assert verdict["total"] == 1  # the rule table ran on the extracted row
 
 
 def test_w1_03_reminds_every_due_ticket_once_with_its_own_key(db, engine, tmp_path):
     issues = [{"key": f"VADS-{n}", "summary": "Ticket mẫu", "status": "Open",
-               "duedate": "2026-10-25"} for n in (11, 12, 13)]
-    mcp = engine["use"](MockMcp(outputs={"jira-confluence.jira_search":
+               "priority": "Medium", "assignee": "Nhân viên Mẫu", "assignee_name": f"nv.mau{n}",
+               "assignee_email": f"nv.mau{n}@example.com", "reporter": "Trưởng nhóm Mẫu",
+               "updated": "2026-10-20T09:15:00.000+0700", "duedate": "2026-10-25"}
+              for n in (11, 12, 13)]
+    mcp = engine["use"](MockMcp(outputs={_tool_key("wf_ams_w1_03", "jira_search"):
                                          {"issues": issues, "total": 3}}))
     seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
     run, steps, _ = _run(db, tmp_path, f"wf_ams_w1_03.{TENANT}", {})
     assert run["status"] == "succeeded", run.get("error")
     comments = [c for c in mcp.calls if c["tool"] == "jira_add_comment"]
     assert [c["arguments"]["issue_key"] for c in comments] == ["VADS-11", "VADS-12", "VADS-13"]
-    assert all("Due date (2026-10-25)" in c["arguments"]["comment_body"] for c in comments)
+    assert all("đến hạn 2026-10-25" in c["arguments"]["comment_body"] for c in comments)
     assert len({c["key"] for c in comments}) == 3  # one idempotency key per item
-    assert {c["usage_id"] for c in comments} == {"s02a_jira_add_comment"}  # credential usage
-    assert _out(steps["s02a_jira_add_comment"])["succeeded"] == 3
+    remind = _w1("wf_ams_w1_03", "jira_add_comment")
+    assert {c["usage_id"] for c in comments} == {remind}  # credential usage
+    assert _out(steps[remind])["succeeded"] == 3
 
 
 def test_w3_inc_01_1_compare_rule_lookup_rule_on_real_mock_data(db, engine, tmp_path):
@@ -247,23 +293,21 @@ def test_w3_inc_13_1_rule_reads_the_real_mismatch_list(db, engine, tmp_path):
 # ── install refuses what would fail at run time ──────────────────────────────
 
 
-def _w1_02(pack):
-    return next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")
-
-
 def _step(wf, sid):
     return next(s for s in wf["definition"]["steps"] if s["id"] == sid)
 
 
 @pytest.mark.parametrize(("inputs", "match"), [
-    ({"rows": "${s01_mapping.rows_mapped}", "bogus": 1}, "input 'bogus' is not declared"),
+    ({"rows": "${@lookup.rows_mapped}", "bogus": 1}, "input 'bogus' is not declared"),
     ({"rows": "${issue_key}"}, "table expected"),
     ({"derivations": []}, "is a parameter"),
     ({}, "required input(s) ['rows']"),
 ])
 def test_install_refuses_a_wrong_binding(db, inputs, match):
     pack = bound_pilot(W1)
-    _step(_w1_02(pack), "s02_transform")["inputs"] = inputs
+    lookup = _w1("wf_ams_w1_02", "mapping", "ams_assignee_by_pl")
+    step_of(pack, "wf_ams_w1_02", "transform")["inputs"] = json.loads(
+        json.dumps(inputs).replace("@lookup", lookup))
     with pytest.raises(PackValidationError) as exc:
         seed_worker_pack(db, pack, tenant_id=TENANT)
     assert match in str(exc.value)
@@ -271,7 +315,8 @@ def test_install_refuses_a_wrong_binding(db, inputs, match):
 
 def test_install_refuses_an_unknown_table_and_a_person_in_a_table(db):
     pack = bound_pilot(W1)
-    _step(_w1_02(pack), "s01_mapping")["inputs"]["reference"] = "${table.nope}"
+    step_of(pack, "wf_ams_w1_02", "mapping", table="ams_assignee_by_pl")["inputs"][
+        "reference"] = "${table.nope}"
     with pytest.raises(PackValidationError, match="table 'nope' is not installed"):
         seed_worker_pack(db, pack, tenant_id=TENANT)
     pack = bound_pilot(W1)
@@ -280,19 +325,30 @@ def test_install_refuses_an_unknown_table_and_a_person_in_a_table(db):
         seed_worker_pack(db, pack, tenant_id=TENANT)
 
 
+def _bump(version: str, part: int) -> str:
+    """``version`` with component ``part`` (0 major … 2 patch) +1 and the rest reset."""
+    nums = [int(n) for n in version.split(".")]
+    nums[part] += 1
+    return ".".join(str(n) if i <= part else "0" for i, n in enumerate(nums))
+
+
 def test_a_changed_table_needs_a_new_version(db):
+    """Versions RELATIVE to the shipped ones (#1604: the pack moved on, fixed numbers went
+    stale): same table version + other rows ⇒ refused; a newer one installs; an older
+    one than installed ⇒ refused."""
     seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
     pack = bound_pilot(W1)
-    pack["pack_version"] = "0.1.1"
+    shipped = _table(pack, "ams_pl_tenant")["version"]
+    pack["pack_version"] = _bump(pack["pack_version"], 2)
     _table(pack, "ams_pl_tenant")["rows"][0]["tenant"] = "fptshop"
     with pytest.raises(PackValidationError, match="DIFFERENT rows"):
         seed_worker_pack(db, copy.deepcopy(pack), tenant_id=TENANT)
-    _table(pack, "ams_pl_tenant")["version"] = "1.1.0"
+    _table(pack, "ams_pl_tenant")["version"] = _bump(shipped, 1)
     for wf in pack["workflows"]:  # the bound rows change the definition → new version
-        wf["version"] = "1.0.1"
+        wf["version"] = _bump(wf["version"], 2)
     seed_worker_pack(db, copy.deepcopy(pack), tenant_id=TENANT)  # new version installs
-    _table(pack, "ams_pl_tenant")["version"] = "1.0.1"
-    pack["pack_version"] = "0.1.2"
+    _table(pack, "ams_pl_tenant")["version"] = _bump(shipped, 2)  # newer than shipped,
+    pack["pack_version"] = _bump(pack["pack_version"], 2)       # older than installed
     with pytest.raises(PackValidationError, match="only moves forward"):
         seed_worker_pack(db, pack, tenant_id=TENANT)
 

@@ -131,16 +131,17 @@ def test_an_overlay_may_not_carry_structure(library, mutate, match):
 
 
 def test_an_omitted_last_step_is_dropped_and_nothing_else_moves(library):
-    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
-    base = _finish(PILOTS[0], copy.deepcopy(overlay), library)
-    overlay["workflows"]["wf_ams_w1_04"]["steps"]["s04_jira_add_comment"] = {"omit": True}
-    done = _finish(PILOTS[0], overlay, library)
-
     def ids(pack):
         return {w["id"]: [s["id"] for s in w["definition"]["steps"]] for w in pack["workflows"]}
 
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
+    base = _finish(PILOTS[0], copy.deepcopy(overlay), library)
+    last = ids(base)["wf_ams_w1_04"][-1]  # the workflow's LAST step, whatever its id (#1604)
+    overlay["workflows"]["wf_ams_w1_04"]["steps"][last] = {"omit": True}
+    done = _finish(PILOTS[0], overlay, library)
+
     want = ids(base)
-    want["wf_ams_w1_04"] = [i for i in want["wf_ams_w1_04"] if i != "s04_jira_add_comment"]
+    want["wf_ams_w1_04"] = want["wf_ams_w1_04"][:-1]
     assert ids(done) == want
 
 

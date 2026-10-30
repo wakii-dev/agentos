@@ -15,7 +15,8 @@ the config tables only (rules §3.2 — no use case, no team in code):
 * **evidence** (G-a) — an attachment part (config ``evidence.attach_keys``) only after
   a step that produces an evidence file (an output named in ``evidence.producer_outputs``,
   or a NEW part whose outputs are still to be designed);
-* **comparison** (W3 G-2) — a workflow whose leading read rows span ≥ 2 systems and
+* **comparison** (W3 G-2) — a workflow whose leading read rows span ≥ 2 systems (servers
+  of one system — ``compare.server_systems`` — count once) and
   ask for a match (a ``reconcile`` row, or a step condition with a configured word)
   gets ONE comparison part (config ``compare.definition``) after its last read row;
   when the read phase has ≥ 3 TABLE sources (parts whose definition outputs a table /
@@ -210,8 +211,14 @@ def produces_evidence(status: str, d, new_status: str, flow: Flow) -> bool:
 # ── workflow rules (comparison, hand-back, dispatch) ─────────────────────────
 
 
-def _family(key: str) -> str | None:
-    return key[4:].split(".", 1)[0] if key.startswith("mcp:") else None
+def _system(key: str, server_systems: dict) -> str | None:
+    """The upstream SYSTEM an ``mcp:<server>.<tool>`` key reads: one system may be served
+    by several MCP servers (read / files / write / admin — config
+    ``compare.server_systems``); an unlisted server is its own system."""
+    if not key.startswith("mcp:"):
+        return None
+    server = key[4:].split(".", 1)[0]
+    return server_systems.get(server, server)
 
 
 def compare_row(flow: Flow, wf: str, rows: list[dict], keys_of) -> int | None:
@@ -226,7 +233,8 @@ def compare_row(flow: Flow, wf: str, rows: list[dict], keys_of) -> int | None:
         if r["type"] not in read_types:
             break
         phase.append(r)
-    systems = {f for r in phase for f in map(_family, keys_of(r)) if f}
+    server_systems = spec.get("server_systems") or {}
+    systems = {f for r in phase for k in keys_of(r) if (f := _system(k, server_systems))}
     if len(systems) < 2:
         return None
     words = [_norm(w) for w in spec.get("condition_words") or []]
