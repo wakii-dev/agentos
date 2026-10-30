@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CI deploy to EKS</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Merge vào <code>ci</code> → tự deploy lên dev EKS</h1>
+  <div class="sub">Spec slug <code>ci-deploy-eks</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-30 · Issue #1570 · Blocked by #1568</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-30</td><td>Bản nháp: pipeline + RBAC + token ECR từ External Secrets. B duyệt spec cùng ngày.</td></tr>
+    <tr><td>2026-10-30 (Rev 2)</td><td>Sau #1568: thêm 2 chế độ chung vào đường build — <code>DEV_EKS_REGISTRY_AUTH_FILE</code> (quyền ECR từ file, không AWS CLI) và <code>EKS_BUILDER_USE_EXISTING=1</code> (chỉ dùng builder có sẵn). Workflow dùng chung rule push-vào-<code>ci</code> của #1572.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>EKS dev là môi trường dev/E2E duy nhất (G13). Hiện deploy chạy tay từ máy dev bằng <code>deploy-fast.sh --target eks</code>. B muốn merge MR vào <code>ci</code> là GitLab tự deploy lên EKS.</p>
+    <p>Đã kiểm 2026-10-30:</p>
+    <ul>
+      <li>GitLab 18.11 EE có 2 instance runner online (tag <code>goric</code>, <code>catalyst</code>; không chạy job không tag).</li>
+      <li>EKS <b>không</b> gọi được git2 (10.205.147.231:443 timeout) ⇒ GitLab Agent (cluster kéo) chưa dùng được; chọn mô hình runner đẩy.</li>
+      <li>API EKS mở public (<code>endpointPublicAccess=true</code>).</li>
+      <li>Pod chỉ nhận role node, role này không đẩy được ECR. Role của External Secrets controller <b>đẩy được</b> <code>frt/agentos/*</code> (mở phiên upload: 202; repo khác: 404).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>Push lên <code>ci</code> (merge MR) tạo pipeline chỉ gồm job <code>deploy-eks</code>.</td><td>Pipeline sau merge có đúng 1 job; job khác vẫn chỉ chạy khi <code>RUN_CI=true</code>/MR/schedule như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Build image trong cluster (BuildKit #1568), đẩy ECR <code>frt/agentos/agentos-&lt;svc&gt;:dev-&lt;sha12&gt;</code>, rollout ns <code>agentos</code> qua <code>deploy-fast.sh --target eks</code>.</td><td>Sau job: mọi deployment chạy image <code>dev-&lt;sha12&gt;</code> của commit merge; <code>/healthz</code> ok.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>GitLab không giữ key AWS; chỉ giữ token SA quyền tối thiểu.</td><td>Biến CI: <code>EKS_API_SERVER</code>, <code>EKS_CA_B64</code>, <code>EKS_DEPLOY_TOKEN</code> (masked + protected). SA không tạo/xoá được workload, không đọc secret nào ngoài <code>ecr-push</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Deploy tuần tự, không chen nhau; lỗi thì đỏ rõ.</td><td><code>resource_group: eks-dev</code>; build/rollout/healthz lỗi ⇒ job fail kèm lý do.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">Merge MR → ci</span><span class="d">GitLab push pipeline</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">deploy-eks</span><span class="d">runner <code>goric</code>, docker CLI + kubectl, token SA</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">BuildKit trong EKS</span><span class="d">ns agentos-build · auth ECR từ Secret <code>ecr-push</code></span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">ECR frt/agentos</span><span class="d">dev-&lt;sha12&gt;</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Rollout ns agentos</span><span class="d">deploy-fast · /healthz qua service proxy</span></div>
+    </div><div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div></div>
+
+    <h3>Thành phần (file)</h3>
+    <table>
+      <tr><th>File</th><th>Vai trò</th></tr>
+      <tr><td><code>.gitlab-ci.yml</code></td><td>Thêm 1 nhánh <code>workflow:rules</code> (push lên <code>ci</code>) + job <code>deploy-eks</code> (stage deploy, tag <code>goric</code>, <code>resource_group: eks-dev</code>).</td></tr>
+      <tr><td><code>scripts/ci/deploy-eks.sh</code></td><td>Dựng kubeconfig 1 context <code>eks-agentos-dev</code> từ biến CI (token qua file, không argv); lấy <code>DOCKER_CONFIG</code> từ Secret <code>ecr-push</code>; gọi đường chuẩn <code>deploy-fast.sh --target eks</code>; smoke <code>/healthz</code>.</td></tr>
+      <tr><td><code>infra/eks/ci-deployer.yaml</code></td><td><code>ECRAuthorizationToken</code> + <code>ExternalSecret</code> → Secret <code>ecr-push</code> (dockerconfigjson, refresh 6h); SA <code>gitlab-deployer</code> + token; Role build (dùng builder có sẵn, đọc <code>ecr-push</code>), Role rollout (patch deployments, xem pods, proxy <code>agentos-api:http</code>), ClusterRole get 2 namespace.</td></tr>
+      <tr><td><code>scripts/lib/dev-eks.sh</code> (+ <code>eks-builder.sh</code> của #1568)</td><td><b>Mới:</b> chế độ CI khi có <code>DEV_EKS_REGISTRY</code>: <code>ecr_login</code> không gọi AWS CLI; giữ <code>DOCKER_CONFIG</code> có sẵn; <code>ecr_tag_exists</code> qua <code>docker buildx imagetools inspect</code>; preflight không đòi <code>aws</code>. Làm sau khi #1568 merge (cùng file).</td></tr>
+      <tr><td><code>install-all.sh --target eks</code></td><td><b>Mới:</b> <code>dev_eks_ci_deployer</code> apply <code>ci-deployer.yaml</code> (idempotent).</td></tr>
+      <tr><td><code>.kiro/steering/rules.md</code> P8.1</td><td>Ghi ngoại lệ: CI vẫn opt-in, trừ <code>deploy-eks</code> trên push <code>ci</code>.</td></tr>
+    </table>
+
+    <h3>Quyết định</h3>
+    <ul>
+      <li><b>Runner đẩy, không GitLab Agent:</b> EKS không tới được git2. Khi DevOps mở đường VPC → git2:443 có thể chuyển sang agent (pull), bỏ token khỏi GitLab.</li>
+      <li><b>Token ECR từ ESO controller role</b> (DevOps đã cấp quyền <code>frt/agentos</code>) thay cho Pod Identity riêng — không cần IAM mới.</li>
+      <li><b>Chỉ đổi code, không <code>--helm</code></b> trong CI: values/template đổi vẫn chạy <code>--helm</code> từ máy dev (cần secret values không nằm ở GitLab). Ghi OQ-2.</li>
+      <li>Biến <code>EKS_DEPLOY_TOKEN</code> protected ⇒ chỉ nhánh protected (<code>ci</code>) đọc được; MR từ nhánh feature không lấy được token.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Kiểm</th><th>Status</th></tr>
+      <tr><td>docker CLI image</td><td><code>docker:29.9.2-cli</code></td><td>Docker Hub tag mới nhất 29.9.2 (2026-10-30)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>kubectl</td><td>v1.35.10 (+ sha256)</td><td><code>dl.k8s.io/release/stable-1.35.txt</code>; cluster v1.35.9</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>External Secrets</td><td>v2.5.0, <code>external-secrets.io/v1</code>, generator <code>v1alpha1</code></td><td>CRD có trên cluster; thử sync thật 2026-10-30</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>BuildKit</td><td><code>moby/buildkit:v0.34.1-rootless</code></td><td>theo #1568</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Job <code>deploy-eks</code> + workflow rule (glab ci lint xanh)</td><td>M</td><td>—</td><td>✅ lint xanh</td></tr>
+    <tr><td>T-2</td><td><code>scripts/ci/deploy-eks.sh</code></td><td>M</td><td>—</td><td>✅ mô phỏng CI chạy thật (api build 26 s, rollout, healthz 200)</td></tr>
+    <tr><td>T-3</td><td><code>infra/eks/ci-deployer.yaml</code> + apply trong install-all</td><td>M</td><td>—</td><td>✅ đã apply; <code>auth can-i</code> đúng bảng R-3</td></tr>
+    <tr><td>T-4</td><td>Chế độ CI trong <code>dev-eks.sh</code>/<code>eks-builder.sh</code>/<code>deploy-fast.sh</code></td><td>M</td><td>#1568</td><td>✅</td></tr>
+    <tr><td>T-5</td><td>Tạo biến CI (masked + protected) từ token SA, không in giá trị</td><td>M</td><td>T-3</td><td>✅</td></tr>
+    <tr><td>T-6</td><td>P8.1 + CLAUDE.md ghi ngoại lệ</td><td>M</td><td>—</td><td>✅</td></tr>
+    <tr><td>T-7</td><td>Chạy thật: merge → pipeline → image mới trên EKS</td><td>M</td><td>T-1..T-6</td><td>🔄 kiểm ở pipeline sau merge MR này</td></tr>
+  </table><p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1: <code>glab ci lint</code> hợp lệ; sau merge, pipeline có đúng 1 job <code>deploy-eks</code>.</li>
+    <li>R-2: <code>kubectl --context eks-agentos-dev -n agentos get deploy -o jsonpath='{..image}'</code> = <code>dev-&lt;sha12 merge&gt;</code>; healthz ok; quick E2E in-cluster không thêm red so với #1567.</li>
+    <li>R-3: <code>kubectl auth can-i --as=system:serviceaccount:agentos-build:gitlab-deployer</code>: <code>create deployments</code> = no, <code>get secret ecr-push</code> = yes, <code>get secret minio -n agentos-infra</code> = no.</li>
+    <li>R-4: hai merge liên tiếp ⇒ job thứ hai chờ (<code>resource_group</code>).</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Runner <code>goric</code> hay <code>catalyst</code> có docker executor + ra Internet (Docker Hub, dl.k8s.io, API EKS)? Chọn <code>goric</code>; nếu fail thì đổi tag (thử ở T-7).</td><td>—</td><td>—</td></tr>
+    <tr><td>OQ-2</td><td>Đổi values/template (<code>--helm</code>) có cần tự động hoá không? Hiện vẫn chạy tay vì secret values không ở GitLab.</td><td>—</td><td>—</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/dev-env-eks.html</code> · issue #1568 (build trong cluster) · rules G13, P3.1, P8.1</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — chưa chạy</h3><p class="muted">—</p></section>
+</div>
+</body>
+</html>

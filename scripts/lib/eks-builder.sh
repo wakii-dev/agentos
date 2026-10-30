@@ -11,6 +11,8 @@
 #   EKS_BUILDER_NS          namespace of the builder (default agentos-build)
 #   EKS_BUILDKIT_IMAGE      rootless BuildKit image (default moby/buildkit:v0.34.1-rootless)
 #   EKS_BUILDER_CACHE_SIZE  gp2 PVC holding the BuildKit cache (default 80Gi)
+#   EKS_BUILDER_USE_EXISTING=1  only USE the builder install-all already created (no ns/claim/Job
+#                           writes) — for least-privilege callers such as the CI deployer
 #   EKS_BASE_REGISTRY       BASE_REGISTRY build arg of the Dockerfiles (default
 #                           docker.io/library: harbor.frt.vn is not reachable from the VPC)
 #
@@ -25,6 +27,7 @@ EKS_BUILDER_NS="${EKS_BUILDER_NS:-agentos-build}"
 EKS_BUILDKIT_IMAGE="${EKS_BUILDKIT_IMAGE:-moby/buildkit:v0.34.1-rootless}"
 EKS_BUILDER_CACHE_SIZE="${EKS_BUILDER_CACHE_SIZE:-80Gi}"
 EKS_BASE_REGISTRY="${EKS_BASE_REGISTRY:-docker.io/library}"
+EKS_BUILDER_USE_EXISTING="${EKS_BUILDER_USE_EXISTING:-0}"
 EKS_BUILDER_UID=1000              # the rootless image's user (owner of the cache volume)
 EKS_DOCKER_CONFIG=""
 export BUILDX_CONFIG="${BUILDX_CONFIG:-$HOME/.docker/buildx}"
@@ -114,23 +117,28 @@ eks_builder_ensure() {
   local ctx="$1" work owner want have
   [ -n "${KUBECONFIG:-}" ] || _ekb_die "eks_builder_ensure: KUBECONFIG must name the dev-EKS kubeconfig"
   docker buildx version >/dev/null 2>&1 || _ekb_die "docker buildx (CLI plugin) not available — no daemon is needed, only the client"
-  work="$(mktemp -d)"
-  eks_builder_manifests "$work/base.yaml"
-  _ekb_write "$ctx" apply -f "$work/base.yaml" || { rm -rf "$work"; _ekb_die "cannot apply ns/claim of the builder"; }
-  owner="$(kube_run "$ctx" get pvc "$(eks_builder_pvc_name)" -n "$EKS_BUILDER_NS" \
-    -o jsonpath='{.metadata.annotations.agentos\.frt\.vn/buildkit-owner}' 2>/dev/null)"
-  if [ "$owner" != "$EKS_BUILDER_UID" ]; then
-    _ekb_say "builder cache claim: first use — handing it to uid $EKS_BUILDER_UID"
-    eks_builder_owner_job "$work/owner.yaml"
-    _ekb_write "$ctx" delete job buildkitd-volume-owner -n "$EKS_BUILDER_NS" --ignore-not-found
-    _ekb_write "$ctx" apply -f "$work/owner.yaml" || { rm -rf "$work"; _ekb_die "cannot start the cache-owner Job"; }
-    kube_run "$ctx" wait --for=condition=complete job/buildkitd-volume-owner -n "$EKS_BUILDER_NS" --timeout=600s >/dev/null \
-      || { rm -rf "$work"; _ekb_die "cache-owner Job did not complete (kubectl --context $ctx describe job buildkitd-volume-owner -n $EKS_BUILDER_NS)"; }
-    _ekb_write "$ctx" annotate pvc "$(eks_builder_pvc_name)" -n "$EKS_BUILDER_NS" --overwrite \
-      "agentos.frt.vn/buildkit-owner=$EKS_BUILDER_UID"
-    _ekb_write "$ctx" delete job buildkitd-volume-owner -n "$EKS_BUILDER_NS" --ignore-not-found --wait=false
+  if [ "$EKS_BUILDER_USE_EXISTING" = 1 ]; then
+    kube_run "$ctx" get statefulset "${EKS_BUILDER_NAME}0" -n "$EKS_BUILDER_NS" >/dev/null 2>&1 \
+      || _ekb_die "EKS_BUILDER_USE_EXISTING=1 but statefulset ${EKS_BUILDER_NAME}0 is missing in ns $EKS_BUILDER_NS — run install-all.sh --target eks once"
+  else
+    work="$(mktemp -d)"
+    eks_builder_manifests "$work/base.yaml"
+    _ekb_write "$ctx" apply -f "$work/base.yaml" || { rm -rf "$work"; _ekb_die "cannot apply ns/claim of the builder"; }
+    owner="$(kube_run "$ctx" get pvc "$(eks_builder_pvc_name)" -n "$EKS_BUILDER_NS" \
+      -o jsonpath='{.metadata.annotations.agentos\.frt\.vn/buildkit-owner}' 2>/dev/null)"
+    if [ "$owner" != "$EKS_BUILDER_UID" ]; then
+      _ekb_say "builder cache claim: first use — handing it to uid $EKS_BUILDER_UID"
+      eks_builder_owner_job "$work/owner.yaml"
+      _ekb_write "$ctx" delete job buildkitd-volume-owner -n "$EKS_BUILDER_NS" --ignore-not-found
+      _ekb_write "$ctx" apply -f "$work/owner.yaml" || { rm -rf "$work"; _ekb_die "cannot start the cache-owner Job"; }
+      kube_run "$ctx" wait --for=condition=complete job/buildkitd-volume-owner -n "$EKS_BUILDER_NS" --timeout=600s >/dev/null \
+        || { rm -rf "$work"; _ekb_die "cache-owner Job did not complete (kubectl --context $ctx describe job buildkitd-volume-owner -n $EKS_BUILDER_NS)"; }
+      _ekb_write "$ctx" annotate pvc "$(eks_builder_pvc_name)" -n "$EKS_BUILDER_NS" --overwrite \
+        "agentos.frt.vn/buildkit-owner=$EKS_BUILDER_UID"
+      _ekb_write "$ctx" delete job buildkitd-volume-owner -n "$EKS_BUILDER_NS" --ignore-not-found --wait=false
+    fi
+    rm -rf "$work"
   fi
-  rm -rf "$work"
   # The instance records the kubeconfig path + image: a stale one (other kubeconfig, other
   # BuildKit version) is recreated; the cache claim survives (StatefulSet claims are kept).
   want="kubeconfig=$(printf '%s' "$KUBECONFIG" | sed 's#/#%2F#g')"
@@ -155,7 +163,7 @@ eks_builder_ensure() {
 _ekb_plugin_dir() {
   local d
   for d in "${DOCKER_CLI_PLUGIN_DIR:-}" "$HOME/.docker/cli-plugins" /usr/local/lib/docker/cli-plugins \
-           /opt/homebrew/lib/docker/cli-plugins /usr/libexec/docker/cli-plugins /usr/lib/docker/cli-plugins \
+           /opt/homebrew/lib/docker/cli-plugins /usr/local/libexec/docker/cli-plugins /usr/libexec/docker/cli-plugins /usr/lib/docker/cli-plugins \
            /Applications/Docker.app/Contents/Resources/cli-plugins; do
     [ -n "$d" ] && [ -x "$d/docker-buildx" ] && { echo "$d"; return 0; }
   done
@@ -173,6 +181,20 @@ eks_docker_config() {
     -exec rm -rf {} + 2>/dev/null
   dir="$(mktemp -d "${TMPDIR:-/tmp}/agentos-docker-config.XXXXXX")" || _ekb_die "mktemp failed"
   chmod 700 "$dir"
+  if [ -n "${DEV_EKS_REGISTRY_AUTH_FILE:-}" ]; then   # auth handed in (CI): copy only this registry's entry
+    python3 -I - "$reg" "$plug" "$DEV_EKS_REGISTRY_AUTH_FILE" "$dir/config.json" <<'PY' \
+      || { rm -rf "$dir"; _ekb_die "registry auth file has no entry for $reg"; }
+import json, os, sys
+reg, plug, src, out = sys.argv[1:5]
+auth = json.load(open(src)).get("auths", {}).get(reg)
+if not auth:
+    sys.exit(1)
+fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w") as fh:
+    json.dump({"auths": {reg: auth}, "cliPluginsExtraDirs": [plug]}, fh)
+PY
+    EKS_DOCKER_CONFIG="$dir"; export DOCKER_CONFIG="$dir"; return 0
+  fi
   aws ecr get-login-password --profile "$DEV_EKS_AWS_PROFILE" --region "$DEV_EKS_AWS_REGION" 2>/dev/null \
     | python3 -I -c '
 import base64, json, os, sys

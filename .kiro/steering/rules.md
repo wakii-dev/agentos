@@ -725,7 +725,7 @@ helm --kube-context <ctx> rollback agentos-api <REVISION> -n agentos      # khi 
 
 ### P8.1 Nhánh & commit
 
-- **`ci` là nhánh tích hợp** (thứ được deploy). **`ci` local PULL-ONLY** — không commit / push / sửa `ci` (hay `main`). Nhánh `feat/<n>-<slug>` / `fix/<n>-<slug>` tách từ `ci` (`<n>` = số issue GitLab), MR vào `ci`, review rồi merge. `origin` là remote duy nhất. CI opt-in (`RUN_CI=true`, không tự tạo) — ngoại lệ: push vào `ci` tự tạo pipeline chỉ gồm job hậu-merge (`close-merged-issues`).
+- **`ci` là nhánh tích hợp** (thứ được deploy). **`ci` local PULL-ONLY** — không commit / push / sửa `ci` (hay `main`). Nhánh `feat/<n>-<slug>` / `fix/<n>-<slug>` tách từ `ci` (`<n>` = số issue GitLab), MR vào `ci`, review rồi merge. `origin` là remote duy nhất. CI opt-in (`RUN_CI=true`, không tự tạo) — ngoại lệ: push vào `ci` tự tạo pipeline chỉ gồm job hậu-merge — `close-merged-issues` và `deploy-eks` (build trong EKS, rollout ns `agentos`; spec `ci-deploy-eks`, `scripts/ci/deploy-eks.sh`, quyền `infra/eks/ci-deployer.yaml`, biến CI `EKS_API_SERVER`/`EKS_CA_B64`/`EKS_DEPLOY_TOKEN` protected). Đổi values/template (`--helm`) vẫn chạy từ máy dev.
 - **Commit CHỈ sau khi user đã test và xác nhận thành công.** Một đơn vị có phạm vi mỗi commit; conventional commit (`feat(scope): …`), 3–5 dòng. **Author = git identity của chính developer; KHÔNG `Co-Authored-By` / dòng attribution AI.** Push chỉ khi được yêu cầu, luôn hỏi trước.
 - Cưỡng chế cho Claude Code: `.claude/settings.json` + `.claude/hooks/git-guard.sh` (local, gitignored) — tắt attribution; chặn `--no-verify` / `-c core.hooksPath=…`, trailer AI, commit khi đang ở `ci`/`main`, push tới `ci`/`main`.
 

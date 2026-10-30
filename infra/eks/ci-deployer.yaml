@@ -1,0 +1,145 @@
+# CI → dev EKS deployer (spec ci-deploy-eks, issue #1570). Applied by
+# install-all.sh --target eks (dev_eks_ci_deployer); idempotent, kubectl apply only.
+#
+# What the GitLab job `deploy-eks` gets — and nothing more:
+#   • ns agentos-build: USE the in-cluster BuildKit builder (#1568, scripts/lib/eks-builder.sh)
+#     and READ the ECR push credential `ecr-push`. Creating/recreating the builder stays with
+#     install-all.sh (an admin run), so the CI identity cannot create workloads there.
+#   • ns agentos: roll deployments to a new image and watch the rollout; read pod status.
+# No cluster-wide rights except `get` on the two namespaces (deploy-fast preflight).
+#
+# ECR push identity: the External Secrets controller role is allowed to push to frt/agentos/*
+# (verified 2026-10-30: blob upload 202 on frt/agentos/agentos-{api,worker}, 404 elsewhere).
+# Its ECRAuthorizationToken generator mints a 12-hour token; refreshed every 6h so a job never
+# sees one older than 6h. GitLab therefore holds NO AWS key — only this SA's token.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentos-build
+---
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: ECRAuthorizationToken
+metadata:
+  name: ecr-push
+  namespace: agentos-build
+spec:
+  region: ap-southeast-1
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ecr-push
+  namespace: agentos-build
+spec:
+  refreshInterval: 6h
+  target:
+    name: ecr-push
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        # Registry host without scheme (the account id stays in the cluster, never in the repo).
+        registry: '{{ .proxy_endpoint | replace "https://" "" }}'
+        .dockerconfigjson: >-
+          {"auths":{"{{ .proxy_endpoint | replace "https://" "" }}":{"auth":"{{ printf "%s:%s" .username .password | b64enc }}"}}}
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: ECRAuthorizationToken
+          name: ecr-push
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gitlab-deployer
+  namespace: agentos-build
+---
+# Long-lived token for the GitLab CI variable EKS_DEPLOY_TOKEN (masked + protected).
+# Rotate: delete this Secret, re-apply, update the variable (spec ci-deploy-eks §Design).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: gitlab-deployer-token
+  namespace: agentos-build
+  annotations:
+    kubernetes.io/service-account.name: gitlab-deployer
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitlab-deployer-build
+  namespace: agentos-build
+rules:
+  # Use the existing buildx kubernetes-driver builder (buildx dials buildctl through exec).
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [statefulsets, deployments]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [ecr-push]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-deployer-build
+  namespace: agentos-build
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: gitlab-deployer-build}
+subjects:
+  - {kind: ServiceAccount, name: gitlab-deployer, namespace: agentos-build}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitlab-deployer-rollout
+  namespace: agentos
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  # Smoke check after rollout: GET /healthz through the API server's service proxy.
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: ["agentos-api:http"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-deployer-rollout
+  namespace: agentos
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: gitlab-deployer-rollout}
+subjects:
+  - {kind: ServiceAccount, name: gitlab-deployer, namespace: agentos-build}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agentos-gitlab-deployer-ns
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [agentos, agentos-build]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agentos-gitlab-deployer-ns
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: agentos-gitlab-deployer-ns}
+subjects:
+  - {kind: ServiceAccount, name: gitlab-deployer, namespace: agentos-build}

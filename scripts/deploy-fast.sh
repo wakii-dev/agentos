@@ -223,7 +223,8 @@ preflight() {
   if [ "$TARGET" = "eks" ]; then
     # docker = the CLI + buildx plugin only (clients of the in-cluster builder, T-10).
     command -v docker  >/dev/null || { err "docker CLI not in PATH"; exit 1; }
-    command -v aws     >/dev/null || { err "aws CLI not in PATH (spec dev-env-eks T-1)"; exit 1; }
+    [ -n "${DEV_EKS_REGISTRY_AUTH_FILE:-}" ] || command -v aws >/dev/null \
+      || { err "aws CLI not in PATH (spec dev-env-eks T-1)"; exit 1; }
     command -v git     >/dev/null || { err "git not in PATH (image tag = commit)"; exit 1; }
     command -v kubectl >/dev/null || { err "kubectl not in PATH"; exit 1; }
     kc get ns "$APP_NS" >/dev/null 2>&1 || {
