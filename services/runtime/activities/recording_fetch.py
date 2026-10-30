@@ -48,6 +48,19 @@ def _recording_dynamic_params(ctx: dict, dynamic_params: dict | None) -> dict[st
     return params
 
 
+def _run_values_over_defaults(ctx: dict, defaults: dict | None) -> dict:
+    """The op's DSL ``dynamic_params`` are DEFAULTS: a value the user supplied for this
+    run (non-blank scalar run input, or the run's ``date_range``) wins; a blank or absent
+    run value leaves the default in place (owner decision ported from v2 4b49bf85 —
+    "replay uses the dates the user entered"). The recording's saved param schema is
+    applied AFTER this by ``_resolved_recording_params`` and stays authoritative."""
+    run_values = {
+        key: value for key, value in _recording_dynamic_params(ctx, {}).items()
+        if value.strip()
+    }
+    return {**dict(defaults or {}), **run_values}
+
+
 def _resolved_recording_params(store, recording_id: str, tenant_id: str, supplied: dict | None):
     """Resolve the recording's saved param config over the run's values.
 
@@ -287,18 +300,23 @@ async def resolve_browser_recording_fetch_data(
             store,
             rec_id,
             _resolve_run_chain(ctx),
-            _recording_dynamic_params(ctx, (op.get("params") or {}).get("dynamic_params")),
+            _run_values_over_defaults(ctx, (op.get("params") or {}).get("dynamic_params")),
         )
+        # #1619: ONE value = the replay request. ``_build_recording_job`` derives the job's
+        # params with this same pure function (idempotent here — every run key is already
+        # set), so the cache key, the replay and the receipt below all see exactly what is
+        # sent; the receipt can never claim a period the replay did not request.
+        replay_params = _recording_dynamic_params(ctx, configured_params)
         # ci replay-dedup cache — but keyed by (recording, resolved params): two ops sharing a
         # recording_id yet differing params MUST NOT reuse each other's replay (that would be a
         # silent-wrong parameter bleed). Same recording + same params → reuse the fetched evidence.
-        cache_key = (rec_id, repr(sorted((configured_params or {}).items())))
+        cache_key = (rec_id, repr(sorted(replay_params.items())))
         if cache_key not in replays:
             replays[cache_key] = await fetch_via_recording(
                 ctx,
                 session_key=session_key,
                 recording_id=rec_id,
-                dynamic_params=configured_params,
+                dynamic_params=replay_params,
             )
         result = replays[cache_key]
         # ``_handle`` returns the EvidenceBundle under ``evidence`` (``ok``/``mode``/
@@ -339,7 +357,7 @@ async def resolve_browser_recording_fetch_data(
         fetch_receipts[op_id] = build_recording_receipt(
             recording_id=rec_id,
             param_keys=recording_param_keys(raw_steps),
-            dynamic_params=_recording_dynamic_params(ctx, {}),
+            dynamic_params=replay_params,  # what was SENT (coverage checks it vs requested)
             reference_at=reference_at, has_date_control=recording_has_date_control(raw_steps),
             requested_params=_recording_dynamic_params(ctx, {}),
         )
