@@ -4969,6 +4969,209 @@ class KbFeedbackSummary(BaseModel):
     reasons: list[KbFeedbackReason]
 
 
+class Group(BaseModel):
+    code: str
+    label: str
+
+
+class Count(BaseModel):
+    day: date_aliased
+    group: str | None
+    count: int
+
+
+class KbUnansweredGroups(BaseModel):
+    days: int
+    since: date_aliased
+    until: date_aliased
+    version: str
+    """
+    Rules version.
+    """
+    groups: list[Group]
+    counts: list[Count]
+    totals: dict[str, int]
+    """
+    Rows per group over the window; `undiagnosed` = group null.
+    """
+
+
+class KbUnansweredDiagnosis(BaseModel):
+    id: int
+    reason: str
+    stopped_at_tier: str | None
+    created_at: AwareDatetime
+    diagnosis: dict[str, Any] | None
+    """
+    TurnTrace v1 + `row` + `backends.rerank_status` (redaction-safe).
+    """
+    diagnosis_group: str | None
+    diagnosis_version: str | None
+
+
+class KbRegressionExpectedKind(StrEnum):
+    answer_from_document = 'answer_from_document'
+    ask_back = 'ask_back'
+    refuse_correctly = 'refuse_correctly'
+
+
+class KbRegressionCaseCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    unanswered_id: Annotated[int, Field(ge=1)]
+    expected_kind: KbRegressionExpectedKind
+    expected_document_id: Annotated[int | None, Field(ge=1)] = None
+
+
+class KbRegressionCaseUpdate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    expected_kind: KbRegressionExpectedKind
+    expected_document_id: Annotated[int | None, Field(ge=1)] = None
+
+
+class Status20(StrEnum):
+    active = 'active'
+    retired = 'retired'
+
+
+class KbRegressionCase(BaseModel):
+    id: int
+    question_redacted: str
+    """
+    Redacted only (OQ-2).
+    """
+    expected_kind: KbRegressionExpectedKind
+    expected_document_id: int | None
+    expected_document_title: str | None
+    source_unanswered_id: int | None
+    source_group: str | None
+    """
+    Cause group of the backlog row when marked (R-2).
+    """
+    category_id: int | None
+    status: Status20
+    created_by: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    retired_by: str | None
+    retired_at: AwareDatetime | None
+
+
+class KbRegressionCaseEnvelope(BaseModel):
+    case: KbRegressionCase
+
+
+class KbRegressionCasePage(BaseModel):
+    cases: list[KbRegressionCase]
+    has_more: bool
+    next_cursor: str | None
+
+
+class Trigger(StrEnum):
+    nightly = 'nightly'
+    manual = 'manual'
+
+
+class Status21(StrEnum):
+    queued = 'queued'
+    running = 'running'
+    completed = 'completed'
+    stopped = 'stopped'
+    failed = 'failed'
+
+
+class KbRegressionRun(BaseModel):
+    id: int
+    trigger: Trigger
+    day: date_aliased | None
+    status: Status21
+    case_cap: int
+    case_count: int
+    passed: int
+    failed: int
+    errored: int
+    stop_reason: str | None
+    """
+    e.g. kill_switch, time_budget, dispatch_failed, an exception name.
+    """
+    requested_by: str
+    created_at: AwareDatetime
+    started_at: AwareDatetime | None
+    finished_at: AwareDatetime | None
+    pass_rate: float | None = None
+    """
+    Only on the list rows.
+    """
+
+
+class KbRegressionRunList(BaseModel):
+    runs: list[KbRegressionRun]
+
+
+class KbRegressionRunQueued(BaseModel):
+    run: KbRegressionRun
+    workflow_id: str
+
+
+class Outcome(StrEnum):
+    pass_ = 'pass'
+    fail = 'fail'
+    error = 'error'
+
+
+class KbRegressionResult(BaseModel):
+    case_id: int
+    expected_kind: KbRegressionExpectedKind
+    outcome: Outcome
+    passed: bool
+    verdict: str | None
+    tier: str | None
+    cited_document_ids: list[int]
+    reason: str
+    """
+    Deterministic reason identifier.
+    """
+    diagnosis_group: str | None
+    latency_ms: int | None
+    question_redacted: str
+    expected_document_id: int | None
+
+
+class KbRegressionGroupStat(BaseModel):
+    total: int
+    passed: int
+    pass_rate: float | None
+
+
+class Groups(BaseModel):
+    pass_rate: float | None = None
+    previous_pass_rate: float | None = None
+
+
+class Delta(BaseModel):
+    pass_rate: float | None
+    previous_pass_rate: float | None
+    turned_green: list[int]
+    turned_red: list[int]
+    compared_cases: int
+    groups: dict[str, Groups]
+
+
+class KbRegressionRunReport(BaseModel):
+    run: KbRegressionRun
+    results: list[KbRegressionResult]
+    groups: dict[str, KbRegressionGroupStat]
+    """
+    Cause group (or `undiagnosed`) → stats.
+    """
+    pass_rate: float | None
+    previous_run_id: int | None
+    delta: Delta | None
+
+
 class KbFaqStatus(StrEnum):
     """
     `kb_faq.status` as admitted by `kb_faq_status_chk` (`_kb_vocab.FAQ_STATUSES_WITH_DELETE`).
@@ -5315,14 +5518,14 @@ class KbDocumentReuploadResult(BaseModel):
     result: Result2 | None = None
 
 
-class Outcome(StrEnum):
+class Outcome1(StrEnum):
     cut_over = 'cut_over'
     deferred = 'deferred'
     independent = 'independent'
 
 
 class Result3(BaseModel):
-    outcome: Outcome
+    outcome: Outcome1
     old_id: int | None
     new_id: int
     new_serving: bool
@@ -5825,7 +6028,7 @@ class ValueType(StrEnum):
     text = 'text'
 
 
-class Status20(StrEnum):
+class Status22(StrEnum):
     candidate = 'candidate'
     published = 'published'
     rejected = 'rejected'
@@ -5845,7 +6048,7 @@ class KbFact(BaseModel):
     value_type: ValueType
     section_id: int | None
     evidence_span: str
-    status: Status20
+    status: Status22
     published_by: str | None
     published_at: AwareDatetime | None
     reject_reason: str | None
@@ -5942,7 +6145,7 @@ class Kind11(StrEnum):
     doc_date = 'doc_date'
 
 
-class Status21(StrEnum):
+class Status23(StrEnum):
     open = 'open'
     resolved = 'resolved'
 
@@ -5957,7 +6160,7 @@ class KbConflict(BaseModel):
     subject_a: str
     subject_b: str
     detail: str
-    status: Status21
+    status: Status23
     scope_id: int | None
     scope_label: str | None
     resolved_by: str | None
@@ -5973,6 +6176,122 @@ class KbConflictResolved(BaseModel):
     ok: Literal[True]
     conflict_id: int
     status: Literal['resolved']
+
+
+class KbConflictReconcileCounts(BaseModel):
+    open_fact_conflicts: int
+    fake: int
+    real_left_open: int
+    closed: int
+    restored_facts: int
+    rolled_back: int
+    failed: int
+
+
+class KbConflictReconcileSkip(BaseModel):
+    reason: str
+    subject: str | None = None
+    fact_id: int | None = None
+
+
+class Outcome2(StrEnum):
+    closed = 'closed'
+    rolled_back_new_keyed_conflict = 'rolled_back_new_keyed_conflict'
+    conflict_not_open = 'conflict_not_open'
+    no_longer_fake = 'no_longer_fake'
+    failed = 'failed'
+
+
+class KbConflictReconcileItem(BaseModel):
+    conflict_id: int
+    attribute: str
+    subject_a: str | None = None
+    subject_b: str | None = None
+    fake_reason: str
+    """
+    junk_attribute · unmapped_attribute · different_subject · same_value_normalised ('' when no longer fake).
+    """
+    outcome: Outcome2
+    restored_fact_ids: list[int]
+    skipped: list[KbConflictReconcileSkip]
+    error: str | None = None
+
+
+class Outcome3(StrEnum):
+    ok = 'ok'
+    partial = 'partial'
+
+
+class KbConflictReconcileApplied(BaseModel):
+    apply_id: int
+    applied_at: AwareDatetime
+    actor: str | None = None
+    outcome: Outcome3
+    counts: KbConflictReconcileCounts
+
+
+class Mode3(StrEnum):
+    dry_run = 'dry_run'
+    apply = 'apply'
+
+
+class KbConflictReconcileReport(BaseModel):
+    """
+    Fields shared by a plan and an apply report.
+    """
+
+    tenant: str
+    rules_version: str
+    gate_version: str
+    mode: Mode3
+    actor: str
+    counts: KbConflictReconcileCounts
+    outcomes: dict[str, int]
+    by_fake_reason: dict[str, int]
+    skipped: dict[str, int]
+    real_conflict_ids: list[int]
+    conflict_ids: list[int]
+    items: list[KbConflictReconcileItem]
+    items_truncated: bool
+    rescan_before: dict[str, Any]
+    rescan_after: dict[str, Any]
+
+
+class Trigger1(StrEnum):
+    manual = 'manual'
+    schedule = 'schedule'
+
+
+class KbConflictReconcilePlan(KbConflictReconcileReport):
+    plan_id: int
+    created_at: AwareDatetime
+    outcome: Outcome3
+    trigger: Trigger1
+    current_rules_version: str
+    stale: bool
+    """
+    Not the latest plan, or the rules changed since — cannot be applied.
+    """
+    applied: KbConflictReconcileApplied | None
+
+
+class KbConflictReconcileLatest(BaseModel):
+    plan: KbConflictReconcilePlan | None
+    current_rules_version: str
+
+
+class KbConflictReconcilePlanEnvelope(BaseModel):
+    plan: KbConflictReconcilePlan
+
+
+class Result4(KbConflictReconcileReport):
+    plan_id: int
+    apply_id: int
+    already_applied: bool
+
+
+class KbConflictReconcileApplyEnvelope(BaseModel):
+    result: Result4
 
 
 class KbApprovalGranularity(StrEnum):
@@ -6517,7 +6836,7 @@ class KbUploadAccepted(BaseModel):
     """
 
 
-class Status22(StrEnum):
+class Status24(StrEnum):
     processing = 'processing'
     ready = 'ready'
     failed = 'failed'
@@ -6531,7 +6850,7 @@ class KbJob(BaseModel):
 
     job_id: str
     document_id: int | None
-    status: Status22
+    status: Status24
     error_code: str | None
     filename: str
     title: str
@@ -6547,7 +6866,7 @@ class KbJob(BaseModel):
     """
 
 
-class Status23(StrEnum):
+class Status25(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -6571,7 +6890,7 @@ class KbScope(BaseModel):
     label: str
     aliases: list[str]
     source_department_codes: list[str]
-    status: Status23
+    status: Status25
 
 
 class KbScopeListItem(KbScope):
@@ -6700,7 +7019,7 @@ class KbDocDetailDependents(BaseModel):
     """
 
 
-class Mode3(StrEnum):
+class Mode4(StrEnum):
     """
     Only `auto` (fetch once, v2 R-33). Any other value — incl. the removed `link_only` — is 422 `VALIDATION_ERROR`.
     """
@@ -6717,7 +7036,7 @@ class KbDocLinkBody(BaseModel):
     """
     http(s) URL without whitespace (else 422).
     """
-    mode: Mode3 | None = 'auto'
+    mode: Mode4 | None = 'auto'
     """
     Only `auto` (fetch once, v2 R-33). Any other value — incl. the removed `link_only` — is 422 `VALIDATION_ERROR`.
     """
@@ -6776,11 +7095,11 @@ class KbDocLinkUnreadable(BaseModel):
     """
 
 
-class Mode4(StrEnum):
+class Mode5(StrEnum):
     ingest = 'ingest'
 
 
-class Status24(StrEnum):
+class Status26(StrEnum):
     processing = 'processing'
 
 
@@ -6789,7 +7108,7 @@ class KbDocLinkResult(BaseModel):
     The started ingest (v2 R-33 — the only success shape; `reason` / `reason_text` / `document` stay null, kept for wire compatibility).
     """
 
-    mode: Mode4
+    mode: Mode5
     document_id: None
     """
     Always null — the row is created by the ingest activity; poll the job.
@@ -6798,14 +7117,14 @@ class KbDocLinkResult(BaseModel):
     """
     Ingest job / Temporal workflow id (`kb-ingest-…`).
     """
-    status: Status24
+    status: Status26
     external_url: str
     reason: None
     reason_text: None
     document: None
 
 
-class Status25(StrEnum):
+class Status27(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -6822,7 +7141,7 @@ class KbCategory(BaseModel):
     """
     label: str
     ord: int
-    status: Status25
+    status: Status27
     owner_contact: str | None
     owner_department_slug: str | None
     created_at: AwareDatetime
@@ -6911,7 +7230,7 @@ class KbWorklistCounts(BaseModel):
     """
 
 
-class Status26(StrEnum):
+class Status28(StrEnum):
     quarantined = 'quarantined'
 
 
@@ -6934,7 +7253,7 @@ class KbTableQuarantined(BaseModel):
     measure: str | None
     unit: str | None
     row_count: int
-    status: Status26
+    status: Status28
     quarantine_reason: QuarantineReason
     source_hash: str
     created_at: AwareDatetime
@@ -7051,7 +7370,7 @@ class KbDictionaryLevel(StrEnum):
     admin = 'admin'
 
 
-class Status27(Enum):
+class Status29(Enum):
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
@@ -7079,7 +7398,7 @@ class KbShorthandCreate(BaseModel):
     """
     Required (non-empty) when `status` is `active`.
     """
-    status: Status27 | None = None
+    status: Status29 | None = None
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
@@ -7090,7 +7409,7 @@ class KbShorthandCreate(BaseModel):
     note: Annotated[str | None, Field(max_length=300)] = ''
 
 
-class Status28(Enum):
+class Status30(Enum):
     active = 'active'
     proposed = 'proposed'
     rejected = 'rejected'
@@ -7108,7 +7427,7 @@ class KbShorthandPatch(BaseModel):
     At least one field must be non-null (422 otherwise).
     """
 
-    status: Status28 | None = None
+    status: Status30 | None = None
     expansion: Annotated[str | None, Field(max_length=200)] = None
     """
     Stored trimmed.
@@ -7168,7 +7487,7 @@ class KbShorthandImportMode(StrEnum):
     overwrite = 'overwrite'
 
 
-class Mode5(StrEnum):
+class Mode6(StrEnum):
     """
     Trimmed; any other value is 422 `VALIDATION_ERROR`.
     """
@@ -7186,7 +7505,7 @@ class KbShorthandImportForm(BaseModel):
     """
     true = preview only, nothing written.
     """
-    mode: Mode5 | None = 'keep'
+    mode: Mode6 | None = 'keep'
     """
     Trimmed; any other value is 422 `VALIDATION_ERROR`.
     """
@@ -7377,7 +7696,7 @@ class KbSynonymSetList(BaseModel):
     my_level: KbDictionaryLevel
 
 
-class Status29(Enum):
+class Status31(Enum):
     """
     Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
     """
@@ -7392,7 +7711,7 @@ class KbSynonymSetCreate(BaseModel):
     """
     2–10 distinct terms after normalisation (else 422 `SYNONYM_SET_SIZE`).
     """
-    status: Status29 | None = None
+    status: Status31 | None = None
     """
     Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
     """
@@ -7519,14 +7838,14 @@ class KbSource(BaseModel):
     updated_at: AwareDatetime
 
 
-class Status30(StrEnum):
+class Status32(StrEnum):
     running = 'running'
     ok = 'ok'
     partial = 'partial'
     failed = 'failed'
 
 
-class Trigger(StrEnum):
+class Trigger2(StrEnum):
     manual = 'manual'
     schedule = 'schedule'
     webhook = 'webhook'
@@ -7559,8 +7878,8 @@ class KbSourceSyncRun(BaseModel):
     """
     True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
-    status: Status30
-    trigger: Trigger
+    status: Status32
+    trigger: Trigger2
     workflow_id: str
     since_cursor: str | None
     next_cursor: str | None
@@ -7631,7 +7950,7 @@ class KbSourceCreate(BaseModel):
     """
 
 
-class Status31(Enum):
+class Status33(Enum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7656,7 +7975,7 @@ class KbSourcePatch(BaseModel):
     """
     Empty string clears it.
     """
-    status: Status31 | None = None
+    status: Status33 | None = None
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7700,7 +8019,7 @@ class KbSourceRunList(BaseModel):
     source_id: int
 
 
-class Status32(StrEnum):
+class Status34(StrEnum):
     running = 'running'
 
 
@@ -7710,7 +8029,7 @@ class KbSourceSyncStarted(BaseModel):
     """
     `kb-sync-<source_id>-<run_id>`
     """
-    status: Status32
+    status: Status34
     source_id: int
 
 
@@ -8317,6 +8636,14 @@ class KbUnansweredItem(BaseModel):
     created_faq_status: KbFaqStatus | None
     """
     Raw `kb_faq.status` of that FAQ (the screen labels it).
+    """
+    diagnosis_group: str | None
+    """
+    Diagnosed cause group (kb-learning-loop R-2); null = not diagnosed.
+    """
+    diagnosis_version: str | None
+    """
+    `<trace version>/<rules version>` the group was computed with.
     """
 
 

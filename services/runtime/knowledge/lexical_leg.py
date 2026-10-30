@@ -26,12 +26,9 @@ silently became a support verdict. A passage that satisfies the rule can still b
 absent from the leg because twenty chunks with denser term covers came first, and
 it was then discarded as *unsupported*.
 
-Measured on the live corpus (2026-10-13, 801 chunks, tenant fptshop): for "nhân
-viên bình thường thì nhận lương ngày nào?" the passage that answers it ("Công ty
-chi trả lương vào ngày 15 hàng tháng") matched 3 of the question's 6 lexemes and
-was **vector rank 1**, yet its cover density put it 56th of 120 lexical
-candidates ⇒ no ``fts_rank`` ⇒ dropped, and the turn answered from the "nhân viên
-thôi việc" passage instead (TD-0330). 7 of 7 ways of asking failed the same way.
+Measured 2026-10-13 (TD-0330): a pay-date passage matching 3 of 6 lexemes was
+vector rank 1 but 56th of 120 by cover density ⇒ no ``fts_rank`` ⇒ dropped; 7 of 7
+ways of asking failed the same way. The ORDER is :mod:`lexical_rank`'s (R-8).
 
 Design invariants (pinned by tests):
 
@@ -54,6 +51,8 @@ Design invariants (pinned by tests):
 from __future__ import annotations
 
 import unicodedata
+
+from .lexical_rank import LENGTH_FLOOR_CHARS, normalised_rank_sql
 
 #: Lexical-support probe (TD-0329 / TD-0330) kill-switch. Module constant, NOT
 #: config — a property of the retrieval design, flipped in code with a test
@@ -410,8 +409,10 @@ def supported_sql(
 SUPPORTED = supported_sql()
 
 
-def leg_sql(select_cols: str, filters: str, *, rule: str | None = None) -> str:
-    """The lexical leg: ``top_k`` chunks satisfying :data:`SUPPORTED`, by density.
+def leg_sql(select_cols: str, filters: str, *, rule: str | None = None,
+            floor: int = LENGTH_FLOOR_CHARS) -> str:
+    """The lexical leg: ``top_k`` chunks satisfying :data:`SUPPORTED`, by density
+    per unit length (R-8, :mod:`lexical_rank`; ``floor=0`` = pre-R-8).
 
     Entity-aware expansion (T-7) is the same OR-semantics rewrite over terms
     resolved in Python (entity canonical/aliases + supersede-chain neighbours). It
@@ -420,25 +421,24 @@ def leg_sql(select_cols: str, filters: str, *, rule: str | None = None) -> str:
     query grows). A chunk therefore matches when it satisfies the rule OR contains
     an expansion term; ``filters`` still gates both. When ``exp_qtext`` is ``''``
     the OR branch is dead and the rank addend is 0, so the statement is
-    byte-identical to pre-T-7 retrieval (proven by test).
-
-    ``rule`` defaults to :data:`SUPPORTED`; passing one built by
-    :func:`supported_sql` with other tunables is how a test asks for the pre-R-3
-    behaviour of this very statement.
-    """
+    byte-identical to pre-T-7 retrieval (by test). ``rule`` defaults to
+    :data:`SUPPORTED`; one built by :func:`supported_sql` with other tunables is how
+    a test asks for the pre-R-3 behaviour of this very statement."""
     exp = or_tsquery("exp_qtext")
     supported = SUPPORTED if rule is None else rule
+    rank = normalised_rank_sql(or_tsquery("qtext"), floor=floor)
+    exp_rank = normalised_rank_sql(exp, floor=floor)
     return f"""
     SELECT {select_cols},
-           ts_rank_cd(c.tsv, {or_tsquery('qtext')}) AS leg_score
+           {rank} AS leg_score
     {filters}
       AND (
             {supported}
          OR (%(exp_qtext)s <> '' AND c.tsv @@ {exp})
       )
-    ORDER BY (ts_rank_cd(c.tsv, {or_tsquery('qtext')})
-              + CASE WHEN %(exp_qtext)s <> '' THEN ts_rank_cd(c.tsv, {exp})
-                     ELSE 0 END) DESC,
+    ORDER BY ({rank}
+              + CASE WHEN %(exp_qtext)s <> ''
+                     THEN {exp_rank} ELSE 0 END) DESC,
              c.id
     LIMIT %(top_k)s
 """
@@ -453,13 +453,14 @@ def probe_sql(select_cols: str, filters: str, *, rule: str | None = None) -> str
     escape hatch as in :func:`leg_sql`.
     """
     supported = SUPPORTED if rule is None else rule
+    rank = normalised_rank_sql(or_tsquery("qtext"))
     return f"""
     SELECT {select_cols},
-           ts_rank_cd(c.tsv, {or_tsquery('qtext')}) AS leg_score
+           {rank} AS leg_score
     {filters}
       AND c.id = ANY(%(support_ids)s::bigint[])
       AND {supported}
-    ORDER BY ts_rank_cd(c.tsv, {or_tsquery('qtext')}) DESC, c.id
+    ORDER BY {rank} DESC, c.id
 """
 
 
@@ -492,9 +493,8 @@ def ids_to_probe(
 
 
 __all__ = [
-    "MATCHED", "MAX_SHOULD_MATCH", "MIN_SHOULD_MATCH", "PROBE_ENABLED",
-    "QUERY_LEXEMES", "SUPPORTED", "UBIQUITOUS_SYLLABLES", "bar_denominator_sql",
-    "fts_query_text", "ids_to_probe", "leg_sql", "or_tsquery", "probe_sql",
-    "scope_identifier_sql", "support_rank", "supported_sql",
-    "topicality_floor_sql",
+    "MATCHED", "MAX_SHOULD_MATCH", "MIN_SHOULD_MATCH", "PROBE_ENABLED", "QUERY_LEXEMES",
+    "SUPPORTED", "UBIQUITOUS_SYLLABLES", "bar_denominator_sql", "fts_query_text",
+    "ids_to_probe", "leg_sql", "or_tsquery", "probe_sql", "scope_identifier_sql",
+    "support_rank", "supported_sql", "topicality_floor_sql",
 ]

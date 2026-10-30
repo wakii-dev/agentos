@@ -203,6 +203,7 @@ class KnowledgeRetriever:
             scope_ids=scope_ids, collection_name=collection_name,
             top_k=top_k, top_n=top_n,
             lexical_expansion=lexical_expansion_for(query, tenant_id=self.tenant_id),
+            embed=_embed_query,  # R-8: unaccented question → re-spelt vector search
         )
 
     def _backend(self):

@@ -313,8 +313,13 @@ def find_faq(
     scope_ids: Sequence[int] | None = None,
     question_text: str = "",
     for_grounding: bool = False,
+    turn: Any = None,
 ) -> FaqHit | None:
     """Nearest published FAQ at or above :data:`TAU_FAQ`, or ``None``.
+
+    ``turn`` (optional) receives the top-k candidates (ids + similarity only) on its
+    :class:`~services.runtime.ai.kb_turn_trace.TurnTrace` — the "FAQ gần nhất" of a
+    refused turn's diagnosis (spec ``kb-learning-loop`` R-1). It never changes the result.
 
     ``for_grounding=True`` asks the SAME question of the SAME statement for a
     DIFFERENT decision: may this FAQ GROUND an answer (the D-4 evidence pin) rather
@@ -344,6 +349,10 @@ def find_faq(
             "top_k": FAQ_TOP_K,
         })
         rows = [dict(r) for r in cur.fetchall()]
+    if turn is not None:
+        from . import kb_turn_trace
+
+        kb_turn_trace.note_faq_candidates(turn, rows, k=FAQ_TOP_K)
     if not rows:
         return None
     row = rows[0]
@@ -383,6 +392,7 @@ def find_faq_for_turn(
     groups: Sequence[str], roles: Sequence[str],
     scope_ids: Sequence[int] | None = None,
     for_grounding: bool = False,
+    turn: Any = None,
 ) -> FaqHit | None:
     """First QUESTION FORMULATION that passes the T1 gate, in priority order.
 
@@ -412,7 +422,7 @@ def find_faq_for_turn(
         vec = vector if vector is not None else embed_question(text)
         hit = find_faq(conn, tenant_id, vec, groups=groups, roles=roles,
                        scope_ids=scope_ids, question_text=text,
-                       for_grounding=for_grounding)
+                       for_grounding=for_grounding, turn=turn)
         if hit is not None:
             return replace(hit, matched_question=text)
     return None

@@ -11,6 +11,7 @@
  * DỮ LIỆU (`GATE_LOG_TABS` → `decision` + `origin` của `GET /kb/gate-log`); "Duyệt cấp 2" chỉ
  * lấy lần người duyệt (`origin=human`), "Huỷ" / "Cổng chặn" tách theo `origin`. v2 R-37:
  * server lọc theo phòng ban của người xem; cột Phòng ban (null = chưa phân loại).
+ * kb-learning-loop R-4: thẻ "Xét lại cờ mâu thuẫn theo luật mới" đứng trên danh sách mâu thuẫn.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -20,6 +21,7 @@ import { departmentLabel } from "@/lib/kbQualityLabels";
 import { GATE_LOG_TABS, gateLogRowLabel, type GateLogTabId } from "@/lib/kbFaqLabels";
 import { Badge, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { ConflictsPanel } from "@/components/kb/GateLogConflicts";
+import { ConflictReconcilePanel } from "@/components/kb/ConflictReconcilePanel";
 
 const DECISION_TONE: Record<string, string> = {
   published: "bg-status-ok-bg text-status-ok",
@@ -164,6 +166,8 @@ export function GateLogTab() {
 
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-semibold text-ink">Mâu thuẫn cần xử lý</h3>
+        {/* kb-learning-loop R-4: xét lại cờ khi luật cổng đổi (dry-run → người duyệt áp dụng). */}
+        <ConflictReconcilePanel />
         <ConflictsPanel />
       </section>
     </div>

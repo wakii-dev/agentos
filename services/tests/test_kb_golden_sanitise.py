@@ -105,6 +105,10 @@ def test_turn_whose_key_fact_is_pii_drops_the_conversation_and_is_counted():
 
 def test_residual_identifier_fails_closed(monkeypatch):
     monkeypatch.setattr(S, "_apply_extra", lambda text, _map: text)  # extra rules off
+    # The redactor's own phone rule (kb-learning-loop R-9b) would mask the number first,
+    # leaving nothing residual; switch it off so the residual scan is what must catch it.
+    monkeypatch.setattr("services.runtime.ai.redactor.find_pattern_identities",
+                        lambda *a, **k: [])
     with pytest.raises(S.SanitiseError):
         S.sanitise_rows([_conv("Gọi +84 912 345 678")])
 

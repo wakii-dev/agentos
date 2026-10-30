@@ -418,6 +418,13 @@ say "Provision the external MCP gateway audience scope in realm '$KC_REALM'"
 python3 "$REPO_ROOT/infra/keycloak/provision-mcp-external-scope.py" --apply \
   --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
+# 10g. The KB regression-replay identity (spec kb-learning-loop R-3): OPTIONAL client scope
+# `kb-regression-replay` on the runtime clients — the nightly replay asks /kb/chat with it, a
+# default runtime token never carries it. Same reconcile as 10f; verifies the `scope` claim.
+say "Provision the KB regression-replay scope in realm '$KC_REALM'"
+python3 "$REPO_ROOT/infra/keycloak/provision-kb-replay-scope.py" --apply \
+  --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
 # 11. Done — verify without touching /etc/hosts
 say "READY. Verify (no sudo, no /etc/hosts edit needed):"
 cat <<EOF

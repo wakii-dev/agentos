@@ -33,6 +33,7 @@ cascade — that is the one thing :mod:`kb_answer` owns.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -52,6 +53,7 @@ from . import kb_persona
 from . import kb_rewrite as rewrite_mod
 from . import kb_scope as scope_mod
 from . import kb_topic_closure as closure
+from . import kb_turn_trace as trace_mod
 from .kb_answer_frames import (
     TIER_COMPOSER,
     TIER_FAQ,
@@ -216,7 +218,12 @@ def t1_faq(
     """
     resolved = formulations_mod.resolved_question(turn)
     scope_ids = closure.retrieval_scope_ids(turn, requested, visible=visible)
+    trace = trace_mod.trace_of(turn)  # T-1: what T1 saw, ids/scores only
+    if trace.scope is not None:
+        trace.scope["retrieval_scope_ids"] = list(scope_ids) if scope_ids else None
     faq = faq_grounding.faq_for_turn(turn, query_vector, scope_ids=scope_ids)
+    trace.note_faq(faq, tau=router.TAU_FAQ)
+    trace.faq["pinned_ids"] = [f.id for f in faq_evidence.pinned_faqs(turn)]
     if faq is None or not faq.answer.strip():
         return None
     # TD-0342: T1 matched the employee's OWN wording, not the rewrite.
@@ -224,14 +231,16 @@ def t1_faq(
     if own_wording:
         logger.info("kb turn %s: T1 answered from the employee's own wording, "
                     "not the rewrite", turn.turn_id)
-    if not faq_evidence.is_near_exact(
-            faq.matched_question or resolved,
-            faq.matched_text or faq.question):
+    near_exact = faq_evidence.is_near_exact(
+        faq.matched_question or resolved, faq.matched_text or faq.question)
+    trace.note_faq(faq, tau=router.TAU_FAQ, near_exact=near_exact, own_wording=own_wording)
+    if not near_exact:
         # D-4: the FAQ is RELATED, not the question that was asked, and there is no
         # verifier after T1 (the silent-wrong risk of TD-0323). So it stops being
         # the answer and becomes the GROUNDS for one — ``remember`` parks it (with
         # up to MAX_PINNED_FAQ-1 others) for :func:`retrieve` to pin.
         faq_evidence.remember(turn, faq)
+        trace.faq["pinned_ids"] = [f.id for f in faq_evidence.pinned_faqs(turn)]
         return None
     # R-8 (spec kb-role-clarify Rev 3): an FAQ of ONE case of a split rule answers only
     # a question naming that case; otherwise retrieval + the branch step decide (U1).
@@ -248,6 +257,7 @@ def t1_faq(
     if resolution.status == scope_mod.STATUS_NEEDS_SCOPE:
         return needs_scope_frame(turn, resolution)
     turn.intent = router.INTENT_FAQ
+    trace.faq["served"] = True
     if own_wording:  # TD-0342: "Mình hiểu câu hỏi là …" must show what was ANSWERED
         turn.standalone_question = turn.clean_question
     return emit_done(
@@ -371,9 +381,18 @@ def compose(
     already run on the UN-closed pool, which is what makes "chỉ thêm · không
     reorder · không nới downstream" provable rather than asserted.
     """
-    hits = closure.close(turn.conn, turn.tenant_id, hits)
+    trace = trace_mod.trace_of(turn)
+    with trace.stage(trace_mod.STAGE_COMPOSE):
+        hits = closure.close(turn.conn, turn.tenant_id, hits)
+    started = time.perf_counter()
     outcome = yield from kb_answer_progressive.stream_compose(
         turn, hits, resolution=resolution, mock=mock)
+    # Wall time of the streamed compose (model + verify + guard; includes frame reads).
+    trace.timings_ms["compose_stream"] = round((time.perf_counter() - started) * 1e3, 2)
+    trace.note_compose(outcome)
+    trace.stop(trace_mod.STAGE_COMPOSE, outcome.reason or outcome.kind)
+    if outcome.kind in (cache_mod.NO_ANSWER, cache_mod.VERIFY_FAILED):  # → kb_unanswered
+        trace.note_redaction(turn.redacted_question)
 
     if outcome.kind == cache_mod.ANSWERED:
         if cache_eligible:

@@ -26,6 +26,10 @@ export interface KbUnansweredRow extends KbUnanswered {
   created_faq_code?: string | null;
   /** `kb_faq.status` thô của FAQ đó — màn dịch qua `faqStatusLabel`. */
   created_faq_status?: KbFaqStatus | null;
+  /** kb-learning-loop R-2 — nhóm nguyên nhân đã chẩn đoán; `null` = dòng cũ chưa chẩn đoán. */
+  diagnosis_group?: string | null;
+  /** `<trace version>/<rules version>` dùng khi phân nhóm. */
+  diagnosis_version?: string | null;
 }
 
 /** Ba trường "đã tạo FAQ" của một dòng backlog (v2 R-52), gom để màn đọc một lần. */
@@ -62,6 +66,8 @@ export interface KbUnansweredFilters {
   /** Khớp CHÍNH XÁC một mã trong `KbUnansweredPage.reasons`. */
   reason?: string;
   category_id?: number;
+  /** kb-learning-loop R-2 — mã nhóm của bộ luật (`GET /kb/unanswered/groups`); lạ ⇒ 422. */
+  group?: string;
 }
 
 /** Định dạng tệp xuất backlog (`?format=`); giá trị khác ⇒ 422. */

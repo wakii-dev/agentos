@@ -1,0 +1,38 @@
+{
+  "_comment": "Grouping rules for kb_unanswered.diagnosis (spec kb-learning-loop R-2). Tracked DATA, reviewed like code: the classifier (kb_unanswered_groups.classify) is a pure evaluator of these rules, ordered, FIRST MATCH WINS; the last rule has no condition and is the fallback. Bump 'version' on ANY change: it is stored on every row (diagnosis_version) so a row classified by an older rule set can be told apart. Features are computed by kb_unanswered_groups.features() from the diagnosis (ids/scores/enums only). Conditions: a scalar or bool means equality; an object uses one of in / not_in / lt / gte / contains (list feature) / present. A missing (null) feature fails lt/gte. weak_vector 0.85 was calibrated on the 114-question RCA of 2026-10-29 (no independent held-out yet): it is the only tuned number; every other rule is a structural reading of the trace. 2026-10-29.2 (stage 3): cov_* features = evidence coverage of the question's topic words (diagnosis.coverage, counts only); ONE new rule, few_terms 2 (a question naming at most one topic word that the composer declined is vague). Picked on the hash TUNE split only; the other coverage rules tried (high coverage -> composer_declined, low top-k coverage -> retrieval_ranking, low pool coverage -> content_gap) did not raise tune and lowered or did not move holdout, so they are NOT here (handoff kb-learning-loop-stage-3-diag2).",
+  "version": "2026-10-29.2",
+  "groups": [
+    {"code": "conflict_block", "label_vi": "Cờ mâu thuẫn chặn nhầm"},
+    {"code": "conflict_real", "label_vi": "Mâu thuẫn thật giữa tài liệu"},
+    {"code": "retrieval_ranking", "label_vi": "Truy hồi / xếp hạng"},
+    {"code": "no_diacritics", "label_vi": "Câu hỏi không dấu"},
+    {"code": "followup_gate", "label_vi": "Cổng câu nối tiếp"},
+    {"code": "redaction_masked_term", "label_vi": "Ẩn thông tin che mất từ khoá"},
+    {"code": "verifier_reject", "label_vi": "Bộ kiểm chứng bác câu trả lời"},
+    {"code": "composer_declined", "label_vi": "Có căn cứ nhưng không soạn được"},
+    {"code": "content_gap", "label_vi": "Thiếu nội dung"},
+    {"code": "vague", "label_vi": "Câu hỏi mơ hồ"},
+    {"code": "rerank_down", "label_vi": "Bộ xếp hạng lại không hoạt động"},
+    {"code": "other", "label_vi": "Khác"}
+  ],
+  "thresholds": {"weak_vector": 0.85, "few_terms": 2},
+  "rules": [
+    {"group": "conflict_real", "when": {"reason": "kb_conflict_open", "conflict_on_top_evidence": true}},
+    {"group": "conflict_block", "when": {"reason": "kb_conflict_open"}},
+    {"group": "followup_gate", "when": {"reason": "followup_off_topic"}},
+    {"group": "redaction_masked_term", "when": {"reason": "redaction_sentinel_leftover"}},
+    {"group": "verifier_reject", "when": {"verdict": "verify_failed"}},
+    {"group": "redaction_masked_term", "when": {"placeholder_kinds": {"contains": "NAME"}}},
+    {"group": "no_diacritics", "when": {"unaccented": true}},
+    {"group": "vague", "when": {"reason": {"in": ["ask_back_limit", "rewrite_invalid", "rewrite_unsure", "needs_scope", "needs_clarify"]}}},
+    {"group": "rerank_down", "when": {"rerank": {"in": ["degraded", "misconfigured"]}, "reason": {"in": ["no_retrieval_hits", "evidence_below_threshold", "section_no_evidence", "no_lexical_support"]}}},
+    {"group": "content_gap", "when": {"reason": "no_retrieval_hits"}},
+    {"group": "retrieval_ranking", "when": {"reason": {"in": ["evidence_below_threshold", "section_no_evidence", "no_lexical_support"]}, "best_vector": {"gte": "weak_vector"}}},
+    {"group": "content_gap", "when": {"reason": {"in": ["evidence_below_threshold", "section_no_evidence", "no_lexical_support"]}}},
+    {"group": "composer_declined", "when": {"reason": "composer_no_answer", "faq_pinned": true}},
+    {"group": "vague", "when": {"reason": "composer_no_answer", "cov_terms": {"lt": "few_terms"}}},
+    {"group": "vague", "when": {"reason": "composer_no_answer", "best_vector": {"lt": "weak_vector"}}},
+    {"group": "content_gap", "when": {"reason": "composer_no_answer"}},
+    {"group": "other", "when": {}}
+  ]
+}

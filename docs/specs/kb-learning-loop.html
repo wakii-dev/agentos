@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KB tự học từ câu chưa trả lời được</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>KB tự học từ câu chưa trả lời được (learning loop) + sửa nhóm lỗi đã đo</h1>
+  <div class="sub">Spec slug <code>kb-learning-loop</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-29</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-29</td><td><b>Bổ sung R-9b (bảo mật, cùng thành phần với R-9).</b> Bộ held-out PII độc lập (120 ca) cho thấy lỗi có sẵn trên <code>ci</code> d27b281e: tầng regex của redactor không có mẫu email/điện thoại, NER bỏ sót SĐT VN có dấu cách/chấm, mã nhân viên, STK, tên viết hoa toàn bộ — chế độ NER lọt 14/46 chuỗi PII thật + 6/33 ở ca hỗn hợp. R-9 không làm lọt thêm (cùng số), giữ được 14/25 cụm từ vựng (trước 1/25).</td></tr>
+    <tr><td>2026-10-29</td><td><b>B duyệt qua chat:</b> "Duyệt theo đề xuất" — OQ-1 kb.admin tenant; OQ-2 giữ trong DB theo tenant, không vào repo; OQ-3 tối đa 300 ca/tenant/đêm, cấu hình Portal; OQ-4 R-7 + R-9 song song với T-1. <span class="lock">APPROVED</span></td></tr>
+    <tr><td>2026-10-29</td><td>Bản nháp đầu. B: <i>"phải chuyển thành code trong dự án mình để sau này không lặp lại … mình improve bằng chính việc user test, mỗi ngày học thêm 1 cái mới … nếu kiến trúc giới hạn thì phải refactor cả kiến trúc"</i>. <span class="gate">CHỜ DUYỆT</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Ngày 2026-10-29, việc tìm nguyên nhân các câu Tím không trả lời được trên CI phải làm <b>bằng tay</b>: export <code>kb_unanswered</code>/<code>kb_message</code> bằng script trong pod, replay 236 câu qua BFF, chạy một script chẩn đoán đọc-only dựng lại cascade, một agent đọc từng câu để phân nhóm, rồi một script khác đóng 101 cờ giả và khôi phục 61 dữ kiện. Mọi bước đó là năng lực mà nền tảng phải tự có (harness: Observability + Validation + Governance), không phải việc của người vận hành.</p>
+    <h3>Số đo hiện tại (CI, long_chau, sau MR !96)</h3>
+    <table>
+      <tr><th>Phép đo</th><th>Giá trị</th></tr>
+      <tr><td>Lượt lịch sử không trả lời (long_chau)</td><td>921: 23,7% nay đã trả lời, 46,1% từ chối đúng, 278 vẫn lỗi</td></tr>
+      <tr><td>Replay 114 câu còn lỗi sau MR !96</td><td>11 trả lời + 12 hỏi lại; 91 còn lỗi</td></tr>
+      <tr><td>Golden CI 60 hội thoại</td><td>strict 86,59% (trước 84,15%), 0 rò rỉ; <code>excl_qa_sheet</code> 87,5% (trước 91,67%)</td></tr>
+    </table>
+    <h3>Nhóm nguyên nhân còn lại (báo cáo RCA 2026-10-29, file local <code>tmp/kb-unanswered-20261029/rca-report.md</code>)</h3>
+    <table>
+      <tr><th>Nhóm</th><th>Câu</th><th>Tầng · file</th><th>Vì sao thiết kế cho phép</th></tr>
+      <tr><td>Reranker chết âm thầm</td><td>mọi lượt</td><td><code>knowledge/rerank_adapters.py</code> (TEI không gửi <code>model</code>), env <code>AGENTOS_RERANK_*</code> sai</td><td>Lỗi chỉ thành log warning + metric degraded; không có cổng sức khoẻ nào chặn/báo.</td></tr>
+      <tr><td>Xếp hạng từ khoá thiên khối bảng dài</td><td>13 (+ hỗ trợ nhóm khác)</td><td><code>knowledge/lexical_leg.py</code>, <code>_hybrid_fuse.py</code></td><td><code>ts_rank_cd</code> không chuẩn hoá độ dài; flowchart chiếm top 1–3 ở 84/114 câu.</td></tr>
+      <tr><td>Câu không dấu</td><td>9</td><td>nhánh vector + lexical</td><td>Chỉ reranker so không dấu.</td></tr>
+      <tr><td>Cổng follow-up chỉ xét đoạn đầu</td><td>6</td><td><code>ai/kb_followup_topic.py</code></td><td>Kiểm chủ đề trên top-1 thay vì tập đã nhận.</td></tr>
+      <tr><td>Redaction che chữ của câu hỏi</td><td>10</td><td><code>ai/redactor.py</code></td><td>"≥ 2 chữ viết hoa liên tiếp = tên người" — địa danh, tên chương trình thành <code>«NAME_1»</code> trong khi tài liệu giữ nguyên chữ.</td></tr>
+      <tr><td>Bộ kiểm bác</td><td>14</td><td><code>ai/kb_answer_verify.py</code>, <code>kb_verify_salvage.py</code></td><td>Câu dẫn không marker không cắt được; số trong bảng không thấy trong chunk trích.</td></tr>
+      <tr><td>Composer từ chối dù có đáp án</td><td>9</td><td><code>ai/kb_answer_prompt.py</code> hợp đồng "trả lời đủ hoặc token từ chối"</td><td>Không có lối trả lời một phần / tra bảng.</td></tr>
+      <tr><td>Thiếu nội dung</td><td>18</td><td>dữ liệu</td><td>Không có kênh tự động đưa lỗ hổng nội dung về cho HR.</td></tr>
+      <tr><td>Câu mơ hồ</td><td>21</td><td><code>ai/kb_clarify.py</code></td><td>Từ chối thay vì hỏi lại chủ đề.</td></tr>
+    </table>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td colspan="4"><b>A. Vòng tự học (năng lực nền tảng)</b></td></tr>
+    <tr><td>R-1</td><td><b>Mỗi lượt không trả lời có chẩn đoán có cấu trúc.</b> Cascade mang một <code>TurnTrace</code> (stage dừng, lý do, top hit id/điểm/cờ lexical-vector, FAQ gần nhất + sim, cờ mâu thuẫn, placeholder redaction có trong câu hỏi, trạng thái reranker/embedding) và ghi vào <code>kb_unanswered.diagnosis</code> (JSONB, đã redact) ngay lúc ghi dòng. Không chạy lại pipeline, không gọi LLM.</td><td>Mọi dòng <code>kb_unanswered</code> mới có <code>diagnosis</code> hợp lệ theo JSON Schema; test đỏ khi gỡ.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>Tự phân nhóm nguyên nhân</b> bằng luật deterministic trên <code>diagnosis</code> (bộ nhóm như bảng Context, mở rộng được bằng dữ liệu) — hiển thị trên tab "Câu chưa trả lời": đếm theo nhóm, theo ngày, mở từng câu xem trace.</td><td>Phân nhóm lại 114 câu RCA cho kết quả khớp ≥ 85% nhãn của báo cáo tay; UI có cột nhóm + bộ lọc.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>Câu thật thành ca hồi quy.</b> Quản trị KB đánh dấu một câu chưa trả lời là "ca kiểm" (kèm kỳ vọng: trả lời từ văn bản X / hỏi lại / từ chối đúng). Bộ ca lưu DB theo tenant (đã redact, không vào repo). Job hằng đêm replay qua cửa thật (BFF → core) và báo pass/fail theo nhóm, so với lần trước.</td><td>Job chạy trên kind + CI; báo cáo so sánh lần trước; một ca từng đỏ chuyển xanh sau bản sửa được ghi nhận.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>Luật đổi thì dữ liệu cũ được xét lại.</b> Khi <code>gate_version</code> đổi (deploy), job chạy lại phân loại cờ mâu thuẫn bằng ĐÚNG predicate của gate, sinh báo cáo dry-run trên tab Bảng/Nhật ký cổng; quản trị bấm áp dụng (HITL) ⇒ đóng cờ giả + khôi phục dữ kiện, có nhật ký, chặn việc khôi phục tạo mâu thuẫn mới theo khoá registry. (Đưa script 2026-10-29 vào code.)</td><td>Tái hiện số liệu CI hôm nay trên fixture; áp dụng 2 lần idempotent; test đỏ khi gỡ bước chặn khoá registry.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><b>Lỗ hổng nội dung về tay chủ tài liệu.</b> Nhóm "thiếu nội dung" và "dòng Q&amp;A sai" được tổng hợp thành danh sách theo danh mục/phòng ban chủ quản trên Portal (thay file feedback làm tay).</td><td>Danh sách hiện đúng các câu nhóm C của tenant; lọc theo phòng ban.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-6</td><td><b>Sức khoẻ thành phần phải lộ ra.</b> Reranker/embedding/LLM tier degraded liên tục ⇒ cảnh báo trên Dashboard AI + healthz chi tiết; không còn "chết âm thầm".</td><td>Cấu hình rerank sai trên kind ⇒ dashboard đỏ trong ≤ 5 phút.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td colspan="4"><b>B. Sửa các nhóm đã đo (mỗi nhóm có ca hồi quy từ R-3)</b></td></tr>
+    <tr><td>R-7</td><td><b>Reranker chạy được với gateway nhiều model:</b> provider TEI gửi <code>model</code> khi được cấu hình; kiểm cấu hình lúc khởi động (gọi thử, fail-loud ra R-6). DevOps sửa <code>env.ci</code>: backend <code>tei</code>, base URL không kèm <code>/rerank</code>.</td><td>Trên CI: metric rerank degraded = 0; replay nhóm B cải thiện.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8</td><td><b>Truy xuất:</b> điểm từ khoá chuẩn hoá theo độ dài; truy vấn và tài liệu so cả dạng bỏ dấu ở nhánh lexical và vector; chunker giữ câu dẫn "…:" đi liền danh sách/bảng của nó; cổng follow-up xét mọi đoạn đã nhận.</td><td>Ca nhóm B/H/không dấu trên bench + replay đạt ≥ 70%; golden không giảm.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9</td><td><b>Redaction không che chữ có trong kho của chính tenant:</b> cụm viết hoa xuất hiện nguyên văn trong văn bản đang tra cứu của tenant không bị coi là tên người (từ vựng tenant là dữ liệu, cập nhật khi ingest). PII thật vẫn bị che (fail-closed).</td><td>10 câu nhóm F trả lời được; bộ test PII hiện có vẫn xanh; held-out PII mới do agent độc lập viết.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9b</td><td><b>Che đủ PII trên bộ held-out độc lập.</b> Bộ nhận diện deterministic (regex, dữ liệu cấu hình được) cho SĐT VN mọi định dạng, email mọi TLD, STK theo ngữ cảnh, mã nhân viên, CCCD/CMND/MST/hộ chiếu, tên viết hoa toàn bộ / không dấu; NER là lớp thứ hai, không phải lớp duy nhất.</td><td>Test cố định chấm <code>fixtures/redaction_heldout</code>: <b>0 chuỗi must_mask bị lọt</b> (cả hai chế độ regex và NER); số must_keep giữ được không thấp hơn sau R-9; test PII hiện có vẫn xanh.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-10</td><td><b>Bộ kiểm + composer:</b> câu dẫn không marker được gắn vào câu có marker ngay sau hoặc được bỏ; số trong bảng đối chiếu theo hàng/cột của bảng trích; hợp đồng composer cho phép trả lời một phần có trích dẫn + nói rõ phần thiếu.</td><td>Nhóm E + A trên replay ≥ 60% trả lời đúng; 0 rò rỉ; verifier vẫn chặn số bịa (test đỏ khi gỡ).</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-11</td><td><b>Câu mơ hồ ⇒ hỏi lại chủ đề</b> thay vì từ chối khi các ứng viên rải nhiều văn bản.</td><td>Nhóm D: ≥ 50% chuyển sang hỏi lại có lựa chọn.</td><td><span class="pill p2">Should</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Vòng tự học</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Lượt hỏi</span><span class="d">cascade mang TurnTrace</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">kb_unanswered.diagnosis</span><span class="d">R-1, đã redact</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Phân nhóm</span><span class="d">luật dữ liệu, R-2</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Ca hồi quy</span><span class="d">quản trị đánh dấu, R-3</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Replay đêm</span><span class="d">cửa thật, so lần trước</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Bản sửa tầng chung</span><span class="d">R-7..R-11, MR có ca đỏ→xanh</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Deploy đổi gate_version</span><span class="d"></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Xét lại cờ (dry-run)</span><span class="d">R-4, cùng predicate gate</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Quản trị duyệt</span><span class="d">HITL, nhật ký</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Đóng cờ giả + khôi phục</span><span class="d">chặn mâu thuẫn mới</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+    <h3>Refactor kiến trúc cần thiết</h3>
+    <ul>
+      <li><b>Cascade thành pipeline có trace.</b> <code>kb_answer.py</code> đang 500/500 dòng, các stage trả kết quả rời rạc nên không ai biết "vì sao dừng" ngoài một chuỗi reason. Tách thành chuỗi stage có hợp đồng chung (<code>Stage(turn, trace) → Decision</code>), <code>TurnTrace</code> là một SoT duy nhất cho chẩn đoán, metric và <code>kb_unanswered</code>. Đây là điều kiện cho R-1/R-2 và làm các sửa R-7..R-11 có chỗ đặt rõ ràng.</li>
+      <li><b>Luật gate có phiên bản + xét lại.</b> Mọi luật publish (fact/FAQ/conflict) khai <code>gate_version</code>; job R-4 là đường duy nhất để áp luật mới lên dữ liệu cũ (thay script tay).</li>
+      <li><b>Từ vựng tenant là dữ liệu dùng chung</b> cho redaction (R-9) và bỏ dấu/viết tắt (đã có <code>kb_shorthand</code>).</li>
+    </ul>
+    <h3>Technology verification</h3>
+    <p class="muted">Chưa thêm thư viện mới.</p>
+    <ul>
+      <li><b>R-8 · PostgreSQL FTS.</b> Bản PG: image kind <code>agentos/postgresql-pgvector:16.4-pgvector0.8.7</code> (<code>infra/helm/bootstrap/values/postgres.values.yaml</code>), container test 16.14. Context7 <code>/websites/postgresql/16</code> §12.3.3: <code>ts_rank_cd([weights,] vector, query [, normalization integer])</code>, bit mask, <code>0</code> = bỏ qua độ dài (mặc định), <code>1</code> = ÷ 1 + log độ dài, <code>2</code> = ÷ độ dài, <code>4</code> = ÷ khoảng cách điều hoà (chỉ <code>ts_rank_cd</code>), <code>8</code>/<code>16</code> = ÷ số từ duy nhất / 1 + log, <code>32</code> = rank/(rank+1); nhiều bit áp theo thứ tự. Bit 2 được đo, rồi thay bằng biểu thức tương đương có sàn độ dài (xem Autonomous Decisions). <code>unaccent</code>: đã có từ migration <code>knowledge_policy_kb</code> (<code>kb_unaccent</code> IMMUTABLE; <code>kb_chunk.tsv</code> GENERATED trên <code>kb_unaccent(section_path || text)</code>, câu hỏi qua <code>kb_unaccent</code> trong <code>lexical_leg.or_tsquery</code>) ⇒ không cần migration mới.</li>
+    </ul>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>T-1 · hình dạng pipeline.</b> Không dựng lớp <code>Stage</code>/<code>Decision</code> riêng: cascade là generator phát frame giữa chừng (<code>rewrite</code>, <code>tool_call</code>, delta) và có test ghim nguồn <code>kb_answer._turn_body</code>; một giao diện class sẽ đổi ngữ nghĩa generator. Hợp đồng stage = <code>with trace.stage(NAME)</code> (thứ tự + thời gian) + mọi lối ra gọi <code>trace.stop(stage, reason)</code> TRƯỚC cửa frame. Phần sau retrieval tách sang <code>ai/kb_answer_evidence.py</code> (budget 500).</li>
+      <li><b>T-1 · nơi giữ trace.</b> <code>turn.trace</code> là thuộc tính gắn lên <code>KbTurn</code> qua <code>kb_turn_trace.trace_of(turn)</code> (cùng kiểu <code>_INFRA_ATTR</code>), vì <code>kb_answer_frames.py</code> nằm ngoài phạm vi T-1 và ở sát budget.</li>
+      <li><b>T-1 · câu hỏi trong trace.</b> Không lưu chữ, kể cả dạng chuẩn hoá: chỉ độ dài, số từ, 12 ký tự đầu SHA-256 (gom câu trùng). Câu đã redact vẫn nằm ở cột <code>kb_unanswered.question_redacted</code>. <code>to_dict()</code> lọc lại mọi lá: chuỗi chỉ qua nếu là định danh ASCII ≤ 64 ký tự, còn lại thành <code>&lt;dropped&gt;</code>.</li>
+      <li><b>T-1 · FAQ top-3.</b> Các dòng FAQ gần nhất được đọc trong <code>kb_answer_router.find_faq</code> (ngoài phạm vi T-1) nên <code>faq.nearest</code> để <code>null</code>; đã có hook <code>kb_turn_trace.note_faq_candidates(turn, rows)</code> cho stage sau nối vào. Không thêm truy vấn thứ hai (sẽ đổi hành vi + độ trễ).</li>
+      <li><b>T-1 · trạng thái reranker.</b> Suy ra từ hit (<code>semantic_rerank_score</code> có mặt ⇒ <code>applied</code>; ≥ 2 hit mà không có ⇒ <code>not_applied</code> = tắt hoặc degraded; &lt; 2 ⇒ <code>skipped</code>), không đọc thêm cấu hình mỗi lượt. Phân biệt tắt/degraded thuộc R-6.</li>
+      <li><b>R-9b · một bộ luật.</b> Bộ nhận diện mới nằm ở <code>ai/redactor_patterns.py</code>, từ vựng nghiệp vụ (tiền tố mã NV, từ khoá ngữ cảnh STK/CMND/MST/hộ chiếu, chữ đệm, cặp chặn) ở <code>ai/redactor_patterns.json</code> (thiếu/hỏng ⇒ raise). <code>redactor._find_identities</code> gọi nó nên lượt che và <code>assert_no_leak</code> dùng chung. Hai bộ nhận diện cùng nhận một số (MST 10 số trùng dáng SĐT) ⇒ <code>resolve_overlaps</code> giữ span rộng nhất, ghép token một lần. Để <code>redactor.py</code> không vượt 500 dòng, allowlist địa danh/tôn giáo (<code>_fold_ascii</code>, <code>_PLACE_RELIGION_ALLOW</code>, <code>_is_place_or_religion</code>) chuyển sang <code>redactor_entities.py</code>, <code>redactor</code> re-export.</li>
+      <li><b>R-9b · SĐT.</b> Di động <code>0[35789]</code> + 8 số, bàn <code>02</code> + 9 số, <code>+84</code> thay số 0, mọi kiểu tách (cách/chấm/gạch, <code>(0xx)</code>). Số không có mã vùng ("3999 0000") và tổng đài 1900 không che. Category <code>PHONE_NUMBER</code>/<code>EMAIL_ADDRESS</code> trùng tên NER để luật link khai báo (T-16) áp như cũ.</li>
+      <li><b>R-9b · số theo ngữ cảnh.</b> STK/CMND/MST/hộ chiếu chỉ che khi từ khoá đứng trước trong cùng mệnh đề (≤ 48 ký tự): mã sản phẩm dạng chữ+7 số, số tiền (nhóm nghìn, có đơn vị) không bị che.</li>
+      <li><b>R-9b · tên.</b> CHỮ HOA: chuỗi 2–5 từ bắt đầu bằng họ, mọi từ đúng âm tiết Việt, và dòng đó có chữ thường (tiêu đề in hoa cả dòng không bị che). Chữ thường: họ + chữ đệm (<code>văn</code>/<code>thị</code>) + 1–2 tên; cặp chặn so có dấu ("văn thư" chặn, "văn thử" không), gõ không dấu thì không chặn (che — hướng an toàn). Rủi ro còn lại: tên chữ thường không có chữ đệm ("trần minh tuấn") và tên in hoa trong dòng in hoa vẫn lọt lớp regex.</li>
+      <li><b>R-10 · câu dẫn.</b> Câu không marker được <em>mượn</em> marker của đơn vị nó giới thiệu (<code>ai/kb_verify_leadin.py::inherits_citation</code>) chỉ khi đủ 4 điều: (1) dáng hướng tới trước — câu cuối dòng mà dòng sau mở mục liệt kê/hàng bảng, hoặc có cụm "như sau/sau đây/dưới đây"; (2) đơn vị sau có trích dẫn; (3) mọi con số trong câu là số mục hoặc nằm trong CHÍNH chunk đơn vị đó trích (chặt hơn phép hợp của kiểm 3); (4) ≤ 24 từ và không có từ phủ định/loại trừ. Không đủ ⇒ vẫn là câu thiếu trích dẫn, và salvage được phép bỏ nó khi nó không phải mệnh đề điều kiện và mọi câu "dựa" vào nó chỉ là mục của khối (không chỉ trỏ, không điều kiện) — luật (c) không còn chặn câu dẫn. Lý do không nới kiểm: câu mượn marker chịu đúng ràng buộc của câu tự có marker đó.</li>
+      <li><b>R-10 · số trong bảng.</b> Chỉ đọc lại các số mà kiểm 3 đã bác (<code>ai/kb_verify_table.py</code>): số phải BẰNG giá trị một ô của bảng trong chunk mà chính câu đó (hoặc dòng của nó) trích — ô được ghép lại dấu ngắt <code>&lt;br&gt;</code> và nhóm nghìn bằng dấu phẩy/khoảng trắng ≥ 2 nhóm (một nhóm "1,500" mơ hồ ⇒ không ghép) — và câu phải gọi đúng tên hàng (nhãn chỉ xuất hiện ở một hàng; hàng workbook = tiêu đề hàng), cộng tên cột khi hàng có nhiều số. Số bịa, sai hàng, sai cột vẫn bị bác. Chưa áp kiểm hàng/cột lên các số kiểm 3 đã nhận (sẽ siết các câu đang qua — cần đo golden trước, ghi handoff).</li>
+      <li><b>R-10 · hợp đồng trả lời một phần (đổi prompt).</b> Thêm đúng MỘT luật vào <code>BASE_RULES</code>: trả lời phần có căn cứ rồi kết bằng một dòng <code>[[THIEU: &lt;phần còn thiếu&gt;]]</code> (định dạng sinh từ <code>kb_answer_partial.GAP_TAG</code>). Đây là ĐỊNH NGHĨA hợp đồng, không phải "nhắc model cho đúng": code gỡ marker trước khi kiểm (phần thân qua verifier y nguyên, cả lúc stream lẫn cuối), cụm thiếu chỉ được hiện khi không có số, marker, sentinel, từ phủ định, ≤ 12 từ và mọi từ nội dung lấy từ câu hỏi; không đạt ⇒ câu chung. Câu người dùng đọc là copy của <code>kb_persona.partial_gap_line</code>. Thân không còn câu nội dung ⇒ vẫn là no-answer (giữ dòng backlog). Chưa ghi lượt trả lời một phần vào kênh lỗ hổng nội dung (R-5) — ngoài file của T-8, ghi handoff.</li>
+      <li><b>R-11 · câu mơ hồ.</b> Không tạo đường hỏi lại thứ hai: <code>kb_clarify.vague_topics</code> trả đúng các lựa chọn của <code>topics</code> (#19, giữ nguyên cổng chủ đề), thêm 2 điều kiện: câu hỏi có 1–2 từ chủ đề và hai văn bản đứng đầu hoà điểm (trong <code>SCORE_RATIO</code>). Gọi ở điểm rẽ nhánh (<code>kb_answer_evidence</code>, stage <code>branch</code>), sau nhánh trường hợp (câu hỏi hẹp hơn luôn thắng), trước cổng mâu thuẫn; dùng chung lệnh <code>resolve_contact</code> của nhánh. Câu không có từ chủ đề nào ("Hỗ trợ") vẫn từ chối như cũ — hỏi lại khi không biết chủ đề là hỏi lại mẹo (sự cố 2026-10-15).</li>
+      <li><b>R-10 · tách file.</b> <code>kb_answer_verify.py</code> và <code>kb_verify_salvage.py</code> ở 500: ngữ pháp marker/tách câu chuyển sang <code>kb_verify_text.py</code>, từ vựng câu dẫn sang <code>kb_verify_leadin.py</code>, từ vựng điều kiện sang <code>kb_verify_conditions.py</code> — chuyển nguyên văn, re-export tên cũ.</li>
+          <li><b>R-8 · thứ tự lexical.</b> Mật độ cover theo ký tự, có sàn: <code>ts_rank_cd(tsv, q) / GREATEST(100, char_length(text))</code> (<code>knowledge/lexical_rank.py</code>, hằng số module; PG không có bit "sàn" nên viết bằng biểu thức — ngữ nghĩa bit 2 tính theo ký tự). Đo trên bench (recall@5 dev/held-out, chỉ đổi lexical): bit 0 = 93/124 · 42/68; bit 1 = 96 · 45; pivot ở ngân sách chunk = 93 · 44; bit 2 = 106 · 51 nhưng thưởng chunk ngắn (câu mở đầu một dòng của văn bản đứng đầu leg — <code>test_kb_ingest_retrieve</code> đỏ). Với mọi sửa R-8 (lượt đạt · recall · rò, gộp 2 split): sàn 1 = 153 · 157 · 54; <b>sàn 100 = 156 · 158 · 52</b>; sàn 150 = 157 · 152 · 50 ⇒ chọn 100. Fusion là theo hạng (RRF + 1 suất champion mỗi leg) nên khi chunk dài không còn đứng đầu leg lexical thì nó cũng mất suất champion — không thêm luật thứ hai ở <code>_hybrid_fuse</code>.</li>
+      <li><b>R-8 · không dấu.</b> Leg lexical đã gấp dấu hai phía (không cần migration). Leg vector: câu hỏi không dấu được <em>khôi phục dấu</em> từ chính các đoạn leg lexical đã tìm (bigram trước, rồi từ đơn hay gặp nhất; <code>knowledge/query_reaccent.py</code>), embed lần hai và <b>hợp</b> hai kết quả (giữ similarity cao nhất mỗi chunk). Không chọn "embed bản bỏ dấu": câu không dấu vốn đã bỏ dấu, câu có dấu bỏ dấu chỉ xấu hơn. Không chọn "embed bỏ dấu cả kho": nhân đôi index + re-embed mọi lần ingest cho ~3% lượt. Chỉ chạy khi có embedder (<code>KnowledgeRetriever.search</code> truyền <code>embed</code>) và câu hoàn toàn không dấu; thêm 1 embed + 1 truy vấn vector, metric <code>path=hybrid_vector_reaccent</code>. Bench mock-vector không đo được lợi ích (vector là nhiễu băm) — phải đo trên lane embedding thật.</li>
+      <li><b>R-8 · câu dẫn.</b> Luật cú pháp, áp mọi văn bản: dòng cuối kết thúc bằng ":" (<code>structure.lead_in_line</code>) không bao giờ kết thúc một chunk — nó sang chunk của danh sách/bảng nó dẫn; trong lúc danh sách/bảng còn tiếp, mỗi chunk sau mở bằng câu dẫn thay cho phần overlap. Ở cấp Điều: đầu Điều kết thúc bằng câu dẫn được xử như đầu Điều trống (dẫn vào Khoản đầu) và câu dẫn mở mọi chunk Khoản sau. Section/<code>ord</code> không đổi ⇒ FAQ binding không xê dịch. Dữ liệu cũ cần chunk lại bằng <code>python -m services.runtime.knowledge.kb_reingest --dry-run</code> rồi <code>--apply</code> (chưa chạy trên cluster nào).</li>
+      <li><b>R-8 · cổng follow-up.</b> <code>kb_followup_topic.on_topic</code> xét mọi đoạn đã nhận (địa chỉ <code>section_path</code> tính cùng chữ). Có đoạn của văn bản đang neo xác nhận ⇒ trả lời trong văn bản đó. Ngược lại các đoạn xác nhận được đưa lên đầu (không bỏ đoạn nào). Nếu đoạn điểm cao nhất không xác nhận mà các đoạn xác nhận thuộc ≥ 2 văn bản ⇒ từ chối như cũ (từ ngữ khớp nhiều văn bản, không đoạn nào dẫn đầu = đoán; bảo vệ #16). Sửa 1 lời gọi trong <code>kb_evidence_admit.candidates</code> (ngoài danh sách file được giao — báo orchestrator).</li>
+      <li><b>R-2 · độ phủ bằng chứng (stage 3).</b> Trace có thêm mục <code>coverage</code>, tính ở bước admission (<code>kb_answer_evidence.coverage</code>, nơi duy nhất câu hỏi gặp đoạn trích). Mục này chỉ chứa số: số từ chủ đề của câu hỏi (<code>kb_clarify_terms.topic_terms</code>, dùng lại bộ tách từ, không thêm tokenizer thứ hai), số từ có trong 3 đoạn đầu và trong cả pool, tỉ lệ phủ của đoạn tốt nhất, số văn bản, khoảng cách điểm top-1/top-2, cờ bảng (hàng sheet hoặc bảng <code>|</code>). <code>note_coverage</code> chỉ nhận khoá trong <code>COVERAGE_KEYS</code> và chỉ nhận số/bool; schema đặt <code>additionalProperties: false</code>. <code>TRACE_VERSION</code> giữ 1 vì thay đổi chỉ thêm. Luật <code>2026-10-29.2</code> thêm ĐÚNG MỘT luật: <code>composer_no_answer</code> + <code>cov_terms &lt; few_terms (2)</code> ⇒ <code>vague</code>. Các luật khác (phủ cao ⇒ declined, phủ top-k thấp ⇒ ranking, phủ pool thấp ⇒ gap, nhiều văn bản ⇒ vague) đã được thử trên tập tune (chia cố định theo hash, 71/43) nhưng không tăng tune và làm giảm holdout (variant đầy đủ: 69,0 % / 67,4 %), nên KHÔNG đưa vào. <b>R-2 vẫn chưa đạt</b>: 86/114 = 75,4 % (tune 73,2 %, holdout 79,1 %). Xem <code>docs/_handoff/kb-learning-loop-stage-3-diag2.md</code>; OQ cho B.</li>
+      <li><b>UI · vị trí trong IA (stage 3 UI).</b> Không thêm mục nav và không thêm tab vào dải 9 tab của <code>/kb-admin</code> (R-48 của kb-doc-faq-lifecycle chốt 9 tab). Mọi màn nằm trong "Quản trị kho văn bản", cùng quyền <code>kb.admin</code> (OQ-1): (1) tab <b>Câu chưa trả lời được</b> có 3 mục con trên <code>?view=</code> — <code>list</code> (backlog + cột/lọc nhóm R-2, bảng nhóm × ngày, "Chẩn đoán" R-1, "Đánh dấu ca kiểm" R-3), <code>gaps</code> (R-5: cùng danh sách, nhóm cố định <code>content_gap</code>; Cấp 1/2 thấy phòng mình do server chốt, Quản trị có ô Phòng ban thu hẹp danh mục), <code>regression</code> (R-3: bộ ca, lần chạy, báo cáo, "Chạy ngay"); vì ba mục dùng chung nguồn (dòng backlog) nên đặt chung một tab thay vì tab mới. (2) Tab <b>Nhật ký cổng</b>: thẻ "Xét lại cờ mâu thuẫn theo luật mới" (R-4) ngay trên "Mâu thuẫn cần xử lý"; "Áp dụng" qua hộp xác nhận, kế hoạch cũ/409 ⇒ mời lập lại. (3) Tab <b>Dashboard AI</b>: thẻ "Sức khoẻ thành phần tra cứu" (R-6) ở đầu, hỏi lại 60 s, "Kiểm tra lại" = <code>refresh=true</code>. (4) <code>/admin/settings</code> → Kho văn bản: nhãn cho <code>kb.regression.max_cases_per_night</code>. Biểu đồ nhóm × ngày là thanh CSS bằng token (khuôn <code>QualityReasonBars</code>, không thêm thư viện). Hạn chế: backend chưa có <code>?department=</code> trên <code>/kb/unanswered</code> nên lọc phòng ban của Quản trị chỉ thu hẹp danh mục (xem handoff stage-3-ui).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Refactor cascade → stage pipeline + <code>TurnTrace</code>; hành vi không đổi (golden + test hiện có xanh)</td><td>M</td><td>—</td><td>✅ stage-1-trace; test_kb_turn_trace</td></tr>
+    <tr><td>T-2</td><td>Migration <code>kb_unanswered.diagnosis</code> + ghi trace (R-1); luật phân nhóm (R-2) + tab UI</td><td>M</td><td>T-1</td><td>🔄 code ✅ (test_kb_unanswered_diagnosis, UI nhóm); R-2 khớp 75,4% &lt; 85% — chờ B chọn hướng</td></tr>
+    <tr><td>T-3</td><td>Bộ ca hồi quy theo tenant + job replay đêm (R-3); nạp 114 câu RCA làm bộ đầu cho long_chau</td><td>M</td><td>T-2</td><td>🔄 code ✅ + replay thật trên kind pass 1/1; nạp 114 câu RCA làm ca long_chau sau deploy CI</td></tr>
+    <tr><td>T-4</td><td>Job xét lại cờ theo <code>gate_version</code> + màn duyệt (R-4)</td><td>M</td><td>—</td><td>✅ backend + màn duyệt (Nhật ký cổng); test_kb_conflict_reconcile</td></tr>
+    <tr><td>T-5</td><td>Sức khoẻ thành phần (R-6) + reranker TEI <code>model</code> (R-7) + ghi chú <code>env.ci</code> cho DevOps</td><td>M</td><td>—</td><td>🔄 TEI model + health API/thẻ ✅; còn startup probe + healthz chi tiết (TD-2302), tier LLM (TD-2298); env.ci chờ DevOps</td></tr>
+    <tr><td>T-6</td><td>Truy xuất (R-8)</td><td>M</td><td>T-1</td><td>✅ bench recall@5 held-out 42→51/68; test_kb_retrieval_r8; re-chunk văn bản cũ trên CI sau deploy</td></tr>
+    <tr><td>T-7</td><td>Redaction theo từ vựng tenant (R-9) + held-out PII độc lập</td><td>M</td><td>—</td><td>✅ R-9 + R-9b: held-out 0 lọt PII cả 2 chế độ; test_redaction_heldout</td></tr>
+    <tr><td>T-8</td><td>Bộ kiểm/composer (R-10), hỏi lại chủ đề (R-11)</td><td>M</td><td>T-1</td><td>✅ test_kb_verify_leadin / answer_partial / clarify_vague</td></tr>
+    <tr><td>T-9</td><td>Lỗ hổng nội dung về chủ tài liệu (R-5)</td><td>M</td><td>T-2</td><td>🔄 màn Lỗ hổng nội dung ✅; thiếu lọc phòng ban cho quản trị (TD-2296), nhóm dòng Q&amp;A sai (TD-2297)</td></tr>
+    <tr><td>T-10</td><td>E2E kind, replay CI 236 câu + golden, review senior, scan, docs (user guide VN/EN cho tab), MR</td><td>M</td><td>T-1..T-9</td><td>🔄 E2E kind ✅ (kb 11/15 = TD-2262 có sẵn; kb_admin/kb_lifecycle xanh khi chạy lại, TD-2306/2299), review Pass 1 ✅; chờ commit → deploy CI → replay 236 câu + golden</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Replay 236 câu long_chau trên CI trước/sau, theo nhóm; golden 60 ≥ 86,59% strict, 0 rò rỉ, so <code>kb_golden_report --compare</code>.</li>
+    <li>Bench <code>kb_retrieval_bench</code> + held-out mới cho redaction, không dấu, follow-up.</li>
+    <li>Job R-3/R-4 chạy trên kind qua cửa thật; idempotent.</li>
+    <li>Mỗi R có test đỏ khi gỡ bản sửa.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất của M</th><th>Decision</th></tr>
+    <tr><td>OQ-1</td><td>Ai được đánh dấu "ca kiểm" và duyệt áp dụng xét lại cờ?</td><td>Quản trị KB của tenant (<code>kb.admin</code>).</td><td>Theo đề xuất (B 2026-10-29)</td></tr>
+    <tr><td>OQ-2</td><td>Bộ ca hồi quy chứa câu thật của nhân viên (đã redact): giữ bao lâu?</td><td>Giữ tới khi quản trị gỡ; không xuất ra ngoài tenant; không vào repo.</td><td>Theo đề xuất</td></tr>
+    <tr><td>OQ-3</td><td>Replay đêm gọi model thật mỗi đêm (tốn GPU): giới hạn số ca?</td><td>Tối đa 300 ca/tenant/đêm, cấu hình trên Portal.</td><td>Theo đề xuất</td></tr>
+    <tr><td>OQ-4</td><td>Thứ tự làm: refactor T-1 trước (an toàn hơn, chậm hơn 1–2 ngày) hay sửa nhanh R-7/R-9 trước?</td><td>R-7 (reranker) + R-9 (redaction) song song với T-1 vì không đụng cascade; còn lại sau T-1.</td><td>Theo đề xuất</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li>Báo cáo RCA local <code>tmp/kb-unanswered-20261029/rca-report.md</code>; replay <code>replay*.jsonl</code>; dry-run/apply đóng cờ <code>close-fake-*.json</code></li>
+    <li>Spec <code>kb-role-clarify-conflict-precision</code> (MR !96), golden run <code>ci-mr96-20261029-lc</code></li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-29</h3>
+    <p>Senior review toàn nhánh (chưa commit) so với <code>ci</code> d27b281e. Thứ tự: bảo mật → PII → đúng/sai → biên → §13.</p>
+    <table>
+      <tr><th>Sev</th><th>Chỗ</th><th>Vấn đề</th><th>Xử lý</th></tr>
+      <tr><td>P1</td><td><code>ai/redactor_patterns.py::_prefixes</code></td><td>Lỗi: chuỗi số cách nhau dài (50k ký tự <code>"1 1 1 …"</code>) tốn ~10,8 s (bậc hai: mỗi tiền tố nhóm dựng lại từ đầu). Gốc: tầng regex R-9b, mọi câu hỏi và đoạn trích đều qua. Vì sao chưa bắt: test chỉ có câu ngắn.</td><td>Dừng ở số chữ số dài nhất mà luật nào cũng so (12 / <code>max_digits</code>) — tương đương ngữ nghĩa; 0,01 s. Test <code>TestLinearCost</code> (đỏ khi gỡ).</td></tr>
+      <tr><td>P2</td><td><code>redactor_patterns.resolve_overlaps</code></td><td>Kiểm chồng lấn từng cặp: 8 000 phát hiện tốn ~1,1 s.</td><td>Quét bằng <code>bisect</code> trên các span đã giữ; test tương đương với luật cặp đôi trên 200 bộ ngẫu nhiên + test thời gian.</td></tr>
+      <tr><td>P1</td><td><code>kb_regression_store.run_report</code> · <code>GET /kb/regression/runs/{id}</code></td><td>Danh sách ca theo phòng ban, nhưng báo cáo một lần chạy trả câu hỏi (đã redact) của mọi phòng ban cho người giữ <code>kb.admin</code> cấp phòng ban (Cấp 1/2).</td><td>Kết quả, nhóm, delta dùng cùng predicate <code>read_scope</code> với danh sách ca; bộ đếm của run vẫn là tổng tenant. Test <code>test_a_run_report_is_department_scoped_like_the_case_list</code>.</td></tr>
+      <tr><td>P2</td><td>test</td><td>Cửa replay chưa có test âm: token người có scope, token service không có chain, scope gần giống, token replay gõ cửa khác.</td><td>Thêm <code>test_the_replay_door_is_not_reachable_without_a_service_token</code>.</td></tr>
+      <tr><td>P2</td><td><code>test_kb_regression_cases::test_zero_cap…</code></td><td>Đỏ theo thứ tự chạy (<code>-n 4</code>): đọc setting qua store đã bind bởi test trước.</td><td>Test đọc/ghi cùng store; lớp lỗi ghi sổ TD-2304.</td></tr>
+      <tr><td>P3</td><td>nhiều</td><td>Run kẹt <code>running</code>; chạy ngay không nguyên tử; <code>azp</code> chưa đối chiếu; chưa có probe lúc khởi động/healthz (R-6/R-7); bước replay giữ connection 2,5 h; route <code>/kb/chat/recheck</code> thiếu trong contract (đỏ sẵn).</td><td>Ghi sổ TD-2299…TD-2305.</td></tr>
+    </table>
+    <p><b>Bảo mật cửa replay:</b> đạt. Chỉ principal service (client <code>agentos-runtime*</code>) có scope đúng tên <code>kb-regression-replay</code> và <code>chain</code> mới thành <code>kb-replay:&lt;tenant&gt;</code>, không role/group/phòng ban (chỉ audience toàn tenant); tenant lấy từ claim <code>chain</code> của token service, thiếu ⇒ đi cổng <code>kb.read</code> (403). IdP không mang được tiền tố <code>kb-replay:</code> (401). Scope chỉ đọc ở <code>/kb/chat</code>; cửa khác vẫn RBAC thường (403). <b>PII:</b> từ vựng tenant / gazetteer lỗi ⇒ <code>None</code>/rỗng ⇒ che nhiều hơn; trace chỉ giữ số/id/mã (lá chuỗi lọc lại); ca hồi quy lưu câu đã redact lại lần nữa, lỗi ⇒ từ chối (503).</p>
+    <p>Test: 256 file KB/redact/auth <code>-n 4</code>: 6622 pass, 6 đỏ — 3 đỏ sẵn trên <code>ci</code> (worktree sạch: guard_surfaces[intent] TD-2064/2168, openapi_route_coverage ×2 TD-2305), 1 đỏ sẵn TD-2289, 2 phụ thuộc thứ tự (TD-2304; một đã sửa). Sau vá: 176 pass trên các file liên quan. Còn mở cho B: R-2 75,4% &lt; 85%, R-6 healthz/probe khởi động, R-5 "dòng Q&amp;A sai", §Tasks còn ⬜ dù code đã có (orchestrator đồng bộ).</p>
+  </section>
+</div>
+</body>
+</html>

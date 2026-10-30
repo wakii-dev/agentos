@@ -10,6 +10,10 @@ tool result of this turn (R-8), compared through the one claim vocabulary in
 «NAME_1» means unredact could not restore a masked value, so the text is unsafe
 to show or persist); (5) every content sentence carries a marker (R-6 / T-5); (6) a
 question naming a case is answered from THAT case (:mod:`kb_verify_subject`, R-3).
+R-10 (``kb-learning-loop``) sharpened two READINGS, not the rules: a framing lead-in
+borrows the marker of the unit it introduces (:mod:`kb_verify_leadin`), and a figure
+the raw text of a table hides is read by row/column of the cited table
+(:mod:`kb_verify_table`) — still a cell of a cited chunk, or rejected.
 
 A failure is NOT a crash: the caller swaps the whole reply for the standard
 refusal and records ``verdict='verify_failed'`` (ADR-0050 §3/§4). R-7 added
@@ -25,16 +29,23 @@ from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 from . import kb_number_grounding as numbers
+from . import kb_verify_leadin as leadin
 from . import kb_verify_subject as subject
+from . import kb_verify_table as table
 from .kb_answer_prompt import NO_ANSWER_TOKEN
 from .kb_persona import PERSONA_FRAME_LINES
 
-#: ``[c:812]`` — the prompt contract's citation syntax. Drifting whitespace AND a
-#: comma-separated id list (``[c:1481, 1480]``) are tolerated: normalisation, not
-#: relaxation — the ids get PARSED (checked against this turn's hits) and the marker
-#: RECOGNISED, so :func:`strip_markers` drops it before claim extraction (else its
-#: chunk ids are read as policy figures — 2 of 6 golden fails).
-CITATION_RE = re.compile(r"\[\s*c\s*:\s*(\d+(?:\s*,\s*\d+)*)\s*\]")
+# The marker + segmentation grammar lives in :mod:`kb_verify_text` (500-LOC budget,
+# R-10); re-exported under the names every consumer imports from the verifier.
+from .kb_verify_text import (  # noqa: F401 — re-exported
+    CITATION_RE,
+    HAS_WORDS_RE as _HAS_WORDS_RE,
+    LINE_SPLIT_RE as _LINE_SPLIT_RE,
+    SENTENCE_SPLIT_RE as _SENTENCE_SPLIT_RE,
+    parse_markers,
+    split_sentences,
+    strip_markers,
+)
 
 #: Redaction sentinel grammar from :mod:`services.runtime.ai.redactor` («NAME_1»).
 #: Checked independently of ``stream_unredact``'s own gate: this one also catches a
@@ -77,17 +88,6 @@ class VerifyResult:
     offending: tuple[Offence, ...] = ()
 
 
-def parse_markers(text: str) -> list[int]:
-    """Cited ids, first-appearance order, de-duplicated (one marker may name several)."""
-    out: list[int] = []
-    for raw in CITATION_RE.findall(text or ""):
-        for part in raw.split(","):
-            value = int(part.strip())
-            if value not in out:
-                out.append(value)
-    return out
-
-
 _MD_EMPHASIS_RE = re.compile(r"(\*\*|__)(.+?)\1", re.S)
 _MD_HEADING_RE = re.compile(r"^#{1,6}\s+", re.M)
 
@@ -99,20 +99,6 @@ def to_display_text(text: str) -> str:
     so the verifier still sees exactly what the model wrote."""
     plain = _MD_HEADING_RE.sub("", strip_markers(text))
     return _MD_EMPHASIS_RE.sub(r"\2", plain)
-
-
-def strip_markers(text: str) -> str:
-    """Remove the markers from the text shown to the user.
-
-    Citations travel as structured ``done.data.citations[]``, so the prose stays
-    clean. Spacing left by a removed marker is collapsed, and a space before
-    sentence punctuation is repaired.
-    """
-    stripped = CITATION_RE.sub("", text or "")
-    stripped = re.sub(r"[ \t]{2,}", " ", stripped)
-    stripped = re.sub(r"[ \t]+([.,;:!?)\]])", r"\1", stripped)
-    stripped = re.sub(r"[ \t]+\n", "\n", stripped)
-    return stripped.strip()
 
 
 # ── streaming preview filter ─────────────────────────────────────────────────
@@ -177,73 +163,12 @@ _claim_set, _strip_list_ordinals = numbers.claim_set, numbers.strip_list_ordinal
 
 # ── per-sentence citation (R-6 / T-5) ────────────────────────────────────────
 
-#: Split a line into sentences at a terminal . ! ? followed by whitespace. A
-#: grouped number ("1.500.000") has NO space after its inner dots, so it is never
-#: split there; a decimal mid-number is likewise safe.
-#: Not after a one-letter abbreviation ("liên hệ P. Nhân sự", "TP. HCM" is 2+).
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])(?<![\s(][A-ZĐ]\.)\s+")
-#: Paragraph/line boundaries — the persona opener and closer arrive as their own
-#: lines (``kb_persona.faq_reply`` joins parts with a blank line).
-_LINE_SPLIT_RE = re.compile(r"\n+")
-#: A fragment is a CONTENT sentence (must be cited) only when it has a real word —
-#: an alphabetic run of ≥2 letters. A bare number, a lone ``[c:id]`` marker, a
-#: bullet dash or punctuation is not a standalone claim needing its own citation.
-_HAS_WORDS_RE = re.compile(r"[^\W\d_]{2,}", re.UNICODE)
-
-
-def split_sentences(text: str) -> list[str]:
-    """Sentences of ``text`` (terminal .!? + space; grouped numbers never split).
-
-    Shared with the mock composer double so it cites exactly what the verifier
-    now requires (DRY)."""
-    return [s for s in _SENTENCE_SPLIT_RE.split(text or "") if s.strip()]
-
-
-#: Trailing decoration a lead-in may carry after its colon ("…như sau nè: ✨").
-_TRAILING_DECOR_RE = re.compile(r"[\s\u2600-\u27BF\U0001F300-\U0001FAFF\uFE0F]+$")
-
-
-#: How many following lines a lead-in may introduce.
-_LEAD_IN_WINDOW = 8
-_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+•]|\d{1,2}[.)]|[a-zđ][.)])\s+", re.IGNORECASE)
-
-
-def _is_list_lead_in(line: str, following: list[str],
-                     by_id: dict[int, dict[str, Any]] | None = None) -> bool:
-    """A line that only INTRODUCES the cited list after it ("…theo 2 cách sau:").
-
-    Exempt from its own marker only when all hold, so the carve-out cannot launder
-    a fact: it ends with a colon (decoration aside); the block that follows (list
-    items, or the next line when there are none) carries a citation; and every
-    figure it states is either the COUNT of those items ("2 cách", "03 trường hợp")
-    or — when ``by_id`` is given — PROVEN to appear in the chunks THAT BLOCK cites
-    (stricter attribution, not relaxation: check 3 already proved every figure is in
-    the union of cited chunks). Measured 2026-10-11: 142/150 per-sentence rejections
-    were this shape; count-only then refused the "one of N" idiom (3 of 6 fails).
-    """
-    head = _TRAILING_DECOR_RE.sub("", line.strip())
-    if not head.endswith(":"):
-        return False
-    # The introduced block: list items when the model uses them, otherwise the
-    # next few lines (bold headings, tables, "Tết: …" rows) up to the next lead-in.
-    block: list[str] = []
-    for ln in following[:_LEAD_IN_WINDOW]:
-        if block and _TRAILING_DECOR_RE.sub("", ln.strip()).endswith(":") \
-                and not _LIST_ITEM_RE.match(ln):
-            break
-        block.append(ln)
-    if not block or not any(CITATION_RE.search(ln) for ln in block):
-        return False
-    items = sum(1 for ln in block if _LIST_ITEM_RE.match(ln))
-    allowed = {str(items), f"{items:02d}"} if items else set()
-    figures = _claim_set(strip_markers(head))  # a marker id is never a figure
-    if figures <= allowed:
-        return True
-    if by_id is None:
-        return False
-    ids = {cid for ln in block for cid in parse_markers(ln)} & set(by_id)
-    grounded = _claim_set(" \n ".join(str(by_id[c].get("text") or "") for c in ids))
-    return figures <= (allowed | grounded)
+# The lead-in vocabulary moved to :mod:`kb_verify_leadin` (R-10); old private names
+# kept for the salvage's claim graph and the streaming segmentation below.
+_TRAILING_DECOR_RE = leadin.TRAILING_DECOR_RE
+_LEAD_IN_WINDOW = leadin.LEAD_IN_WINDOW
+_LIST_ITEM_RE = leadin.LIST_ITEM_RE
+_is_list_lead_in = leadin.is_list_lead_in
 
 
 def content_sentences(
@@ -275,8 +200,9 @@ def content_sentences(
                 continue  # "… [c:1]. Cụ thể như sau:" — lead-in closing a cited line
             nxt = sentences[i + 1].lstrip() if i + 1 < len(sentences) else ""
             cited = bool(CITATION_RE.search(s)) or bool(
-                nxt.startswith("[") and CITATION_RE.match(nxt))
-            yield idx, i, s, cited
+                nxt.startswith("[") and CITATION_RE.match(nxt)) or leadin.inherits_citation(
+                s, rest_of_line=sentences[i + 1:], following=lines[idx + 1:], by_id=by_id)
+            yield idx, i, s, cited  # R-10: a framing lead-in borrows its unit's marker
 
 
 def first_uncited_sentence(text: str,
@@ -334,6 +260,9 @@ def verify_answer(text: str, hits: Sequence[dict[str, Any]], *, question: str = 
     # chunk id would be read as a claim about the policy. R-8 owns the comparison.
     ungrounded = numbers.ungrounded_numbers(strip_markers(answer), source,
                                             tool_numbers=tool_numbers)
+    # R-10: a figure the raw text hides (a wrapped or comma-grouped table cell) is
+    # re-read by row/column of the cited table — grounded only if it IS that cell.
+    ungrounded = table.still_ungrounded(answer, ungrounded, by_id) if ungrounded else ()
     if ungrounded:
         return VerifyResult(
             False, REASON_UNGROUNDED_CLAIM, cited_ids=tuple(cited),

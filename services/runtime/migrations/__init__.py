@@ -149,6 +149,9 @@ from .kb_retire_status import apply_postgres as _apply_kb_retire_status_postgres
 from .kb_sod_self_edit import apply_postgres as _apply_kb_sod_self_edit_postgres
 from .kb_doc_faq_lifecycle import apply_postgres as _apply_kb_doc_faq_lifecycle_postgres
 from .kb_lifecycle_v2 import apply_postgres as _apply_kb_lifecycle_v2_postgres
+from .kb_tenant_vocabulary import apply_postgres as _apply_kb_tenant_vocabulary_postgres
+from .kb_unanswered_diagnosis import apply_postgres as _apply_kb_unanswered_diagnosis_postgres
+from .kb_regression import apply_postgres as _apply_kb_regression_postgres
 # Post-migrate schema canary (500-LOC split; re-exported here so tests can monkeypatch it).
 from ._schema_assert import (  # noqa: F401  (package surface)
     FORBIDDEN_COLUMNS,
@@ -446,14 +449,12 @@ def _apply_all(conn) -> None:
     _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target
     # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
     _apply_device_layer_postgres(conn)
-    # v3-teach-byot O-7: every published workflow has an owning digital worker
-    # (registered, not one-shot: seeds can land ownerless rows; idempotent no-op).
+    # v3-teach-byot O-7: every published workflow has an owning worker (seeds may not).
     _apply_workflow_owner_backfill_postgres(conn)
     # TD-1207/TD-1208: no workforce/lifecycle row is tenant '' or 'ho' — backfill from
     # the parent row (else head office), DROP DEFAULT + CHECK. AFTER every seed above.
     _apply_tenant_id_not_blank_postgres(conn)
-    # Stored worker names the persona rule refuses → normalised (original kept in
-    # config_json), AFTER every worker seed/backfill above (registry would skip them).
+    # Persona-refused worker names → normalised, AFTER every worker seed/backfill above.
     _apply_worker_persona_name_repair(conn)
     # ── kb-v2-port T-2 (R-26): the v2 KB schema waves, in v2 order ───────────
     # Each module's docstring carries its object inventory; only ORDERING lives here.
@@ -464,8 +465,7 @@ def _apply_all(conn) -> None:
     # (``_kb_vocab.FINAL_CHECKS``) and the per-chain approval keys are created final.
     # AFTER the KB layer (FKs to kb_document/kb_faq/kb_section/…), rbac_permissions
     # (wave 2 converges kb.* rows) and tenants.
-    #   * kb_shorthand — chat-shorthand dictionary as DATA (+ shared seed).
-    _apply_kb_shorthand_postgres(conn)
+    _apply_kb_shorthand_postgres(conn)  # chat-shorthand dictionary as DATA (+ seed)
     #   * kb_feedback_wave — kb_category (+ seed), Δ columns on kb_document/kb_faq/
     #     kb_message, kb_shorthand.kind; ONE writer of kb_faq(_revision)_status_chk and
     #     kb_gate_log_decision_chk (final vocabularies).
@@ -488,13 +488,13 @@ def _apply_all(conn) -> None:
     #     writer admitted their verbs; fail loud otherwise.
     _apply_kb_governance_wave4_postgres(conn)
     _apply_kb_faq_delete_wave4_postgres(conn)
-    #   * kb_shorthand_group — kb_shorthand.group_id + per-tenant synonym components.
-    _apply_kb_shorthand_group_postgres(conn)
-    #   * kb_category_wave4 — kb_category_suggestion (HITL verdict counter).
-    _apply_kb_category_wave4_postgres(conn)
-    #   * kb_chunk_status — kb_chunk.status soft-retire (AD-S4-3, ETL --retire-missing).
-    _apply_kb_chunk_status_postgres(conn)
+    _apply_kb_shorthand_group_postgres(conn)  # kb_shorthand.group_id + synonym components
+    _apply_kb_category_wave4_postgres(conn)  # kb_category_suggestion (HITL verdict counter)
+    _apply_kb_chunk_status_postgres(conn)  # kb_chunk.status soft-retire (AD-S4-3)
     _apply_kb_retire_status_postgres(conn)  # soft-retire section/audience/… (AD-S4-5)
     _apply_kb_sod_self_edit_postgres(conn)  # sod_mode admits no_self_edit (R-9)
+    _apply_kb_tenant_vocabulary_postgres(conn)  # kb-learning-loop R-9: redaction vocab
+    _apply_kb_unanswered_diagnosis_postgres(conn)  # kb-learning-loop R-1/R-2: diagnosis
+    _apply_kb_regression_postgres(conn)  # kb-learning-loop R-3: regression cases + runs
     _apply_kb_doc_faq_lifecycle_postgres(conn)  # kb-doc-faq-lifecycle T-1 (reads all)
     _apply_kb_lifecycle_v2_postgres(conn)  # kb-doc-faq-lifecycle v2 T-13; LAST

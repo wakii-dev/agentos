@@ -62,6 +62,8 @@ _ALLOWED = {
     "services/runtime/ai/kb_answer_store.py": {"kb_chunk"},   # ids from filtered retrieval
     "services/runtime/knowledge/citations.py": {"kb_chunk"},  # audit of past runs
     "services/runtime/knowledge/fact_normalize.py": {"kb_section"},  # dry-run report
+    # R-4 reconcile: must SEE a retired section to report "section_retired", not restore
+    "services/runtime/knowledge/fact_conflict_reconcile.py": {"kb_section"},
     "services/runtime/knowledge/fact_store.py": {"kb_section"},   # retract: all sections
     "services/runtime/knowledge/faq_publish.py": {"kb_section"},  # retract cascade
     "services/runtime/knowledge/kb_reingest.py": {"kb_chunk", "kb_section"},  # counts

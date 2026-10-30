@@ -40,6 +40,14 @@ def include_tail_routers(app) -> None:
     app.include_router(routes_guard.router)
     app.include_router(routes_runs_reconciliation.router)
     app.include_router(routes_runs_questions.router)
+    # spec kb-learning-loop R-4: conflict re-evaluation (here for the app.py LOC budget).
+    from . import routes_kb_conflict_reconcile
+
+    app.include_router(routes_kb_conflict_reconcile.router)
+    # spec kb-learning-loop R-3: regression cases + nightly replay runs.
+    from . import routes_kb_regression
+
+    app.include_router(routes_kb_regression.router)
     # Engine routes backing the compose-only Portal-v2 recording facade.
     app.include_router(routes_recording_columns.router)
     app.include_router(routes_recording_params.router)

@@ -317,10 +317,10 @@ def restrict_to(
     return kept
 
 
-def pool_confirms_topic(
-    hits: Sequence[dict[str, Any]], question: str,
-) -> bool:
-    """Is the pool's BEST candidate on the question's own topic?
+def on_topic(
+    hits: Sequence[dict[str, Any]], question: str, found: Anchor | None = None,
+) -> list[dict[str, Any]]:
+    """The admitted pool a NON-binding follow-up may answer from — ``[]`` = refuse.
 
     This is the second half of R-4's decision. Once :func:`binds` has said the
     thread no longer owns the turn, there are two very different reasons why:
@@ -330,24 +330,57 @@ def pool_confirms_topic(
       sao") ⇒ there is nothing to anchor to AND nothing to answer from, so the
       turn must say so rather than answer from whatever ranked first.
 
+    **Over the admitted set, not the top passage** (spec ``kb-learning-loop`` R-8,
+    RCA 2026-10-29 group H). Before R-8 only the single top passage was asked, which
+    made the verdict a RANKING verdict: with the reranker off on CI the top passage
+    was routinely an oversized noise chunk, and 6 self-contained questions whose
+    answer sat lower in the admitted pool were refused as off-topic. Now every
+    admitted passage is asked (its address ``section_path`` counts, the same text
+    the lexical ``tsv`` is built over), and the answer is held to what confirmed:
+
+    * a confirming passage of the thread's OWN document ⇒ the thread's document
+      (:func:`restrict_to`) — the question is answerable on the settled subject, so
+      a look-alike policy ranked above it cannot take the turn (the #16 hazard);
+    * the best-scored passage confirms (the pre-R-8 rule), or every confirming
+      passage is from ONE document ⇒ the confirming passages LEAD, in pool order,
+      and the rest follow: nothing is dropped, but the composer no longer opens on
+      a passage that is not about the question. Pure reordering of evidence already
+      admitted — it never adds a passage and never widens the ACL;
+    * confirming passages from SEVERAL documents, none of them the best-scored ⇒
+      refuse. The question's words then fit more than one document and nothing
+      ranks one first — typically a qualifier follow-up ("khối văn phòng thì thế
+      nào") that two look-alike policies both mention (#16); picking one is a guess.
+
     Reuses the wave-1 topic gate (:func:`kb_clarify.covers_topic`) rather than a
     second word list, including its posture that a question with NO topic words
     confirms nothing — "fail toward not guessing". No demonstrative/anaphora list
     is needed or wanted: a hand-curated one would be exactly the brittle per-case
-    rule rules.md §13 forbids, and the wave-1 list is tuned for a different job
-    (it deliberately keeps "cái"/"kia" as potential subjects).
+    rule rules.md §13 forbids.
     """
     from .kb_clarify_terms import covers_topic, topic_terms  # owner module (T-13)
 
     terms = topic_terms(question or "")
-    if not terms:
-        return False
     pool = list(hits or ())
-    if not pool:
-        return False
+    if not terms or not pool:
+        return []
+    confirming = [hit for hit in pool if covers_topic(
+        f"{hit.get('section_path') or ''}\n{hit.get('text') or ''}", terms)]
+    if not confirming:
+        return []
+    if found is not None and any(found.holds(hit) for hit in confirming):
+        return restrict_to(pool, found)
     scores = relevance(pool)
     top = pool[scores.index(max(scores))]  # first maximum = the pool's own order
-    return covers_topic(str(top.get("text") or ""), terms)
+    documents = {hit.get("document_id") for hit in confirming}
+    if not any(hit is top for hit in confirming) and len(documents) > 1:
+        return []  # the words fit several documents and none leads: a guess
+    ids = {id(hit) for hit in confirming}
+    return confirming + [hit for hit in pool if id(hit) not in ids]
+
+
+def pool_confirms_topic(hits: Sequence[dict[str, Any]], question: str) -> bool:
+    """Does ANY admitted candidate cover the question's own topic? (:func:`on_topic`)"""
+    return bool(on_topic(hits, question))
 
 
 # ── R-9 · one question, one outcome ──────────────────────────────────────────
@@ -431,5 +464,6 @@ def pinned(turn: Any) -> Any | None:
 __all__ = [
     "ANCHOR_SCORE_RATIO", "Anchor", "MIN_ANCHORED_PASSAGES", "anchor",
     "anchor_from_rows", "binds",
-    "pinned", "pinned_question", "pool_confirms_topic", "relevance", "restrict_to",
+    "on_topic", "pinned", "pinned_question", "pool_confirms_topic", "relevance",
+    "restrict_to",
 ]

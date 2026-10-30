@@ -7,20 +7,23 @@ import { useMutation } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { faqErrorMessage, kbFaqApi, saveExportFile } from "@/lib/kbFaqApi";
 import type { KbExportFormat, KbUnansweredFilters } from "@/lib/kbFaqTypes";
+import type { KbUnansweredGroupDef } from "@/lib/kbLearningTypes";
 import { unansweredReasonLabel } from "@/lib/kbLabels";
 import { Button, ErrorNote, TextInput } from "@/components/ui";
 
-const SELECT_CLS =
+export const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
   "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
 
 /** Bộ lọc backlog — presentational, không tự gọi API (một chỗ quyết định query). */
-export function BacklogFilters({ value, onChange, reasons, categories }: {
+export function BacklogFilters({ value, onChange, reasons, categories, groups }: {
   value: KbUnansweredFilters;
   onChange: (next: KbUnansweredFilters) => void;
   /** Từ vựng lý do do backend gửi kèm dữ liệu. */
   reasons: string[];
   categories: { id: number; label: string }[];
+  /** kb-learning-loop R-2 — từ vựng nhóm của bộ luật; bỏ trống ⇒ không có ô lọc nhóm (nhóm cố định). */
+  groups?: readonly KbUnansweredGroupDef[];
 }) {
   const ids = useId();
   return (
@@ -49,6 +52,18 @@ export function BacklogFilters({ value, onChange, reasons, categories }: {
           {reasons.map((r) => <option key={r} value={r}>{unansweredReasonLabel(r)}</option>)}
         </select>
       </div>
+      {groups && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${ids}-group`} className="text-xs font-medium text-ink">Nhóm nguyên nhân</label>
+          <select
+            id={`${ids}-group`} className={SELECT_CLS} value={value.group ?? ""}
+            onChange={(e) => onChange({ ...value, group: e.target.value || undefined })}
+          >
+            <option value="">Mọi nhóm</option>
+            {groups.map((g) => <option key={g.code} value={g.code}>{g.label}</option>)}
+          </select>
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${ids}-category`} className="text-xs font-medium text-ink">Danh mục</label>
         <select

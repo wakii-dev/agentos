@@ -29,6 +29,7 @@ from .structure import (
     Section,
     _vn_marker,
     chunk_section_text,
+    lead_in_line,
 )
 
 #: Token ceiling for keeping a whole Điều (article) in ONE chunk (R-8), measured with
@@ -108,13 +109,21 @@ def _span_bodies(
         return [("\n".join(texts), span[0])]
     out: list[tuple[str, Section]] = []
     carry = ""
+    lead_in = ""
     for section, text in zip(span, texts):
         body = f"{carry}\n{text}" if carry else text
-        if len(span) > 1 and section is span[0] and _is_bare_heading(section):
+        if len(span) > 1 and section is span[0] and (
+                _is_bare_heading(section) or lead_in_line(section.text)):
             # Over budget: split by Khoản as before, but the Điều heading leads the
-            # first Khoản instead of becoming a chunk of its own.
+            # first Khoản instead of becoming a chunk of its own. R-8: so does a
+            # head that ENDS with a lead-in ("… cần tuân thủ:"), and that lead-in
+            # then opens every further Khoản chunk too — the clauses are its list
+            # and rarely repeat its topic.
             carry = body
+            lead_in = lead_in_line(section.text)
             continue
+        if not carry and lead_in:
+            body = f"{lead_in}\n{text}"
         carry = ""
         out.extend((piece, section) for piece
                    in chunk_section_text(body, budget=budget, overlap=overlap))

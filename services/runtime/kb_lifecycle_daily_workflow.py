@@ -29,9 +29,13 @@ KB_LIFECYCLE_WORKFLOW = "KbLifecycleDailyWorkflow"
 KB_LIFECYCLE_SCHEDULE_ID = "kb-lifecycle-daily"
 
 PLAN_ACTIVITY = "kb_lifecycle_plan"
+REGRESSION_REPLAY_ACTIVITY = "kb_lifecycle_regression_replay"
 #: Order matters (BR-08): dates first (effective / expired), then due cutovers, then the
 #: BR-06 scan on the resulting state, then reminders + quality checks enqueue messages,
-#: and the last step delivers them.
+#: and the next step delivers them. Then a dry-run conflict re-evaluation when the gate
+#: rules changed (spec kb-learning-loop R-4) — it sends nothing and applies nothing.
+#: Last, the regression replay (R-3): it asks the chatbot, so it runs on the day's
+#: final state and never delays the steps that change data.
 STEP_ACTIVITIES = (
     "kb_lifecycle_apply_dates",
     "kb_lifecycle_cutovers",
@@ -39,6 +43,8 @@ STEP_ACTIVITIES = (
     "kb_lifecycle_reminders",
     "kb_lifecycle_quality",
     "kb_lifecycle_notify",
+    "kb_lifecycle_conflict_reconcile",
+    REGRESSION_REPLAY_ACTIVITY,
 )
 
 STEP_TIMEOUT = timedelta(minutes=10)
@@ -52,6 +58,9 @@ STEP_RETRY = RetryPolicy(
     non_retryable_error_types=["ValueError", "KeyError", "LookupError",
                                "NotImplementedError", "PermissionError"],
 )
+#: The replay asks up to 300 questions, sequentially, through the chat door: its own
+#: budget (the step stops itself at ``kb_regression_replay.TIME_BUDGET_S`` = 2.5 h).
+STEP_TIMEOUTS = {REGRESSION_REPLAY_ACTIVITY: timedelta(hours=3)}
 
 
 @workflow.defn(name=KB_LIFECYCLE_WORKFLOW)
@@ -64,13 +73,20 @@ class KbLifecycleDailyWorkflow:
             PLAN_ACTIVITY, payload or {}, start_to_close_timeout=STEP_TIMEOUT,
             retry_policy=STEP_RETRY)
         results: dict[str, Any] = {}
+        payload = payload or {}
+        # A Portal "chạy ngay" of the regression replay (R-3) runs ONE step for ONE
+        # tenant on its queued run; the schedule's empty payload runs every step.
+        only = payload.get("steps") or STEP_ACTIVITIES
         for tenant_id in plan["tenants"]:
             args = {"tenant_id": tenant_id, "day": plan["day"], "weekly": plan["weekly"]}
+            if payload.get("regression_run_id"):
+                args["regression_run_id"] = int(payload["regression_run_id"])
             steps: dict[str, Any] = {}
-            for name in STEP_ACTIVITIES:
+            for name in (s for s in STEP_ACTIVITIES if s in only):
                 try:
                     steps[name] = await workflow.execute_activity(
-                        name, args, start_to_close_timeout=STEP_TIMEOUT,
+                        name, args,
+                        start_to_close_timeout=STEP_TIMEOUTS.get(name, STEP_TIMEOUT),
                         retry_policy=STEP_RETRY)
                 except ActivityError as exc:
                     cause = type(exc.cause).__name__ if exc.cause else type(exc).__name__
@@ -84,5 +100,5 @@ class KbLifecycleDailyWorkflow:
 KB_LIFECYCLE_WORKFLOWS = [KbLifecycleDailyWorkflow]
 
 __all__ = ["KB_LIFECYCLE_SCHEDULE_ID", "KB_LIFECYCLE_WORKFLOW", "KB_LIFECYCLE_WORKFLOWS",
-           "KbLifecycleDailyWorkflow", "PLAN_ACTIVITY", "STEP_ACTIVITIES", "STEP_RETRY",
-           "STEP_TIMEOUT"]
+           "KbLifecycleDailyWorkflow", "PLAN_ACTIVITY", "REGRESSION_REPLAY_ACTIVITY",
+           "STEP_ACTIVITIES", "STEP_RETRY", "STEP_TIMEOUT", "STEP_TIMEOUTS"]
