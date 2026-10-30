@@ -466,8 +466,8 @@ def activate_workflow(
         store._exec(
             conn,
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
-            "definition_json, status, created_by, created_at, updated_at, published_at, tenant_id, activated_by_session) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "definition_json, status, created_by, created_at, updated_at, published_at, tenant_id, activated_by_session, "
+            "owner_sub) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 workflow_id,
                 name,
@@ -489,6 +489,9 @@ def activate_workflow(
                 ts,
                 tenant_id or None,
                 session_id or None,
+                # #1597: the teacher OWNS the row (as POST /workflows, R-22) — the owner-
+                # credential path falls back to it when the worker has no owner (G0 inv. 4).
+                created_by or "",  # NOT NULL DEFAULT ''
             ),
         )
         store._exec(conn,  # TD-1207: version + schedule inherit the workflow's tenant (never '')
