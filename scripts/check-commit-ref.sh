@@ -7,16 +7,25 @@
 # Same rule as the global Claude hook ~/.claude/hooks/commit-ref-guard.sh.
 #
 # Passes: no forge `origin` (a local-path clone) · merge / rebase / cherry-pick / revert in
-# progress · fixup!/squash!/amend! messages · "Merge …" messages.
-# Skip once: AGENTOS_STATUS_SKIP="<reason>" git commit …  — the reason is printed.
+# progress · fixup!/squash!/amend! messages · "Merge …" messages · `commit --amend` that keeps
+# HEAD's message unchanged (the message is already in history).
+# Never counted: lines starting with "#" (git strips them as comments → write "Refs #12", not a
+# bare "#12" line) and everything below the `commit -v` scissors line (the diff).
+# Skip once: AGENTOS_STATUS_SKIP="<reason>" (or COMMIT_REF_SKIP, same as the global Claude hook)
+# git commit …  — the reason is printed and appended to <git-dir>/agentos-skips.log.
 #
 # bash 3.2 safe.
 set -u
 MSG_FILE="${1:-}"
 [ -n "$MSG_FILE" ] && [ -f "$MSG_FILE" ] || { echo "  [ref] no message file — skipped"; exit 0; }
 
-if [ -n "${AGENTOS_STATUS_SKIP:-}" ]; then
-  echo "  [ref] issue reference skipped: ${AGENTOS_STATUS_SKIP}"
+GIT_DIR_ABS="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
+SKIP_REASON="${AGENTOS_STATUS_SKIP:-${COMMIT_REF_SKIP:-}}"
+if [ -n "$SKIP_REASON" ]; then
+  echo "  [ref] issue reference skipped: ${SKIP_REASON}"
+  printf '%s\tcommit-ref\t%s\t%s\n' "$(date +%Y-%m-%dT%H:%M:%S)" \
+    "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" "$SKIP_REASON" \
+    >> "$GIT_DIR_ABS/agentos-skips.log" 2>/dev/null || true
   exit 0
 fi
 
@@ -25,24 +34,30 @@ if ! printf '%s' "$ORIGIN" | grep -qE '^(https?|ssh|git)://|^[A-Za-z0-9._-]+@[A-
   exit 0   # no forge remote → nothing to reference
 fi
 
-GIT_DIR_ABS="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
 for f in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD; do
   [ -e "$GIT_DIR_ABS/$f" ] && exit 0
 done
 
-# git comment lines ("# Please enter…") never count; a message line "#12 fix" does.
-BODY="$(grep -v '^# ' "$MSG_FILE" | grep -v '^#$' || true)"
+# Only text git keeps counts: stop at the `commit -v` scissors line, drop "#"-comment lines.
+BODY="$(sed '/^# -\{1,\} >8 -\{1,\}$/,$d' "$MSG_FILE" | grep -v '^#' || true)"
 FIRST="$(printf '%s\n' "$BODY" | sed -n '/[^[:space:]]/{p;q;}')"
 case "$FIRST" in
   "Merge "*|"fixup! "*|"squash! "*|"amend! "*) exit 0 ;;
 esac
+
+# `commit --amend --no-edit`: the message is HEAD's, already accepted (or older than this hook).
+if ps -o args= -p "$PPID" 2>/dev/null | grep -q -- '--amend' \
+  && [ "$(printf '%s\n' "$BODY" | sed '/[^[:space:]]/,$!d')" = \
+       "$(git log -1 --format=%B HEAD 2>/dev/null | grep -v '^#' | sed '/[^[:space:]]/,$!d')" ]; then
+  exit 0
+fi
 
 REF='(^|[^&[:alnum:]_])#[0-9]+([^0-9]|$)|[[:alnum:]_.-]+/[[:alnum:]_.-]+#[0-9]+|(^|[^[:alnum:]_])TD-[0-9]{4}([^0-9]|$)'
 if printf '%s\n' "$BODY" | grep -qE "$REF"; then
   exit 0
 fi
 BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-if printf '%s' "$BRANCH" | grep -qE '(^|/)[0-9]+-|(^|[^[:alnum:]])TD-[0-9]{4}([^0-9]|$)'; then
+if printf '%s' "$BRANCH" | grep -qE '(^|/)[0-9]+-[A-Za-z]|(^|[^[:alnum:]])TD-[0-9]{4}([^0-9]|$)'; then
   exit 0
 fi
 

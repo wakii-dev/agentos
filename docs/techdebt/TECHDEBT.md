@@ -1,6 +1,6 @@
 # TECHDEBT — Sổ nợ kỹ thuật (append-only)
 
-> **🧊 ĐÓNG BĂNG 2026-10-30 — chỉ còn là LỊCH SỬ.** Nợ/việc sống ở **GitLab Issues** của project `frt-public-projects/aix-bo/agentos` (rules G10 + P8). Toàn bộ 1.446 dòng TD đã chuyển thành issue, tiêu đề giữ `TD-NNNN ·` (bảng ánh xạ `docs/techdebt/td-issue-map.json`, đối soát `scripts/gitlab/td_to_issues.py --verify`). **KHÔNG thêm/sửa dòng ở đây nữa** — mở issue `kind::tech-debt` thay vào. Dòng mới từ các MR mở trước ngày này (!97, !98) được chuyển khi merge bằng cùng script.
+> **🧊 ĐÓNG BĂNG 2026-10-30 — chỉ còn là LỊCH SỬ.** Nợ/việc sống ở **GitLab Issues** của project `frt-public-projects/aix-bo/agentos` (rules G10 + P8). Toàn bộ 1.467 dòng TD (kể cả 19 dòng từ !97 đã merge) đã chuyển thành issue, tiêu đề giữ `TD-NNNN ·` (bảng ánh xạ `docs/techdebt/td-issue-map.json`, đối soát `scripts/gitlab/td_to_issues.py --verify`). **KHÔNG thêm/sửa dòng ở đây nữa** — mở issue `kind::tech-debt` thay vào. Dòng mới từ các MR mở trước ngày này (!97, !98) được chuyển khi merge bằng cùng script.
 
 
 > Nguồn DUY NHẤT của nợ kỹ thuật đang mở (rule: `.kiro/steering/techdebt.md`).

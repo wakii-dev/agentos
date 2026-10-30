@@ -8,7 +8,7 @@
 
 **🏛 System architecture & overview (consolidated, current): [`docs/agentops-platform-architecture.html`](docs/agentops-platform-architecture.html)** — kiến trúc + tổng quan toàn dự án, cập nhật theo code, có doc-map tới các spec/ADR chi tiết.
 
-**📋 Project status (tasks · bugs · open questions · changelog): [`docs/project/tracker.html`](docs/project/tracker.html)** (nguồn: [`tracker.md`](docs/project/tracker.md)) · [sơ đồ kiến trúc tô màu](docs/project/architecture-status.html) — bảng theo dõi dự án, cập nhật mỗi commit đổi trạng thái.
+**📋 Project status (tasks · bugs · tech-debt · open questions): GitLab Issues of `frt-public-projects/aix-bo/agentos`** (labels `kind::`/`P1-3`/`status::`/`area::`, milestone = spec slug — rules G10 + P8.2; every commit names its issue, hook `.githooks/commit-msg`). [`docs/project/tracker.html`](docs/project/tracker.html) / [`TECHDEBT.md`](docs/techdebt/TECHDEBT.md) are frozen history (2026-10-30) · [sơ đồ kiến trúc tô màu](docs/project/architecture-status.html).
 
 **🗺 System architecture (interactive diagram): [`docs/architecture/agentops-system-architecture.html`](docs/architecture/agentops-system-architecture.html)** — sơ đồ toàn hệ thống bấm được (58 thành phần → đường dẫn code, 9 luồng chạy, Harness L3 theo 7 thành phần).
 

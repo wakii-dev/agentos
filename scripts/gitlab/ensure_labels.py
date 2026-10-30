@@ -32,6 +32,12 @@ _TRANSIENT = (
     "connection reset", "connection refused", "EOF", "no such host", "TLS handshake",
     "broken pipe", "network is unreachable", "temporary failure",
 )
+# A write (POST/PUT) is retried ONLY when the request provably never took effect — a timeout,
+# reset, EOF or 5xx may have created the issue already, and a blind retry would duplicate it.
+_TRANSIENT_WRITE = (
+    "HTTP 429", "connection refused", "no such host", "TLS handshake",
+    "network is unreachable", "temporary failure",
+)
 
 
 class GitLabError(RuntimeError):
@@ -81,7 +87,8 @@ class GitLab:
                     time.sleep(self.write_pause)
                 return json.loads(out) if out.strip() else None
             last = (err or out).strip()[:300]
-            if not any(t.lower() in last.lower() for t in _TRANSIENT) or attempt == self.retries:
+            retryable = _TRANSIENT_WRITE if write else _TRANSIENT
+            if not any(t.lower() in last.lower() for t in retryable) or attempt == self.retries:
                 break
             time.sleep(random.uniform(0, self.base_delay * (2 ** attempt)))  # full jitter
         raise GitLabError(f"{cmd[2]} {cmd[3]} failed: {last}")

@@ -154,12 +154,12 @@
       <tr><th>ID</th><th>Việc</th><th>Phụ thuộc</th><th>Trạng thái</th></tr>
       <tr><td>T-1</td><td>Viết lại <code>.kiro/steering/rules.md</code> = G0–G12 + P1–P8 (bảng đối chiếu trong handoff); xoá/đổi <code>rules.en.md</code> cho khớp</td><td>—</td><td>✅ 2026-10-30 — rules.md 974→746 dòng, G0–G13 diff 0 (trừ dòng tiêu đề PROJECT), handoff stage-1-rules</td></tr>
       <tr><td>T-2</td><td>Tạo label + milestone trên GitLab (R-2)</td><td>—</td><td>✅ 2026-10-30 — 39 label + 2 milestone, ensure_labels idempotent (--check exit 0)</td></tr>
-      <tr><td>T-3</td><td>Script chuyển TD + tracker → issues, dry-run rồi chạy thật, bảng ánh xạ, đối soát</td><td>T-2</td><td>⬜</td></tr>
-      <tr><td>T-4</td><td>Đóng băng TECHDEBT.md/tracker.md; đổi hook [H] + test hook</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Script chuyển TD + tracker → issues, dry-run rồi chạy thật, bảng ánh xạ, đối soát</td><td>T-2</td><td>✅ 2026-10-30 — 1.543 issue (1.467 TD + 76 TRK), <code>td-issue-map.json</code> 1.543 khoá, 0 iid trùng; <code>td_to_issues.py --verify</code> (review Pass 1): missing 0 · extra 0 · state_mismatch 0 · duplicate 0</td></tr>
+      <tr><td>T-4</td><td>Đóng băng TECHDEBT.md/tracker.md; đổi hook [H] + test hook</td><td>T-3</td><td>✅ 2026-10-30 — banner đóng băng ở TECHDEBT.md + tracker.md; [H] chỉ còn ghép trang sinh ra; <code>.githooks/commit-msg</code> → <code>scripts/check-commit-ref.sh</code>; ma trận hook 16/16 trong clone tạm (review Pass 1)</td></tr>
       <tr><td>T-5</td><td>Sửa global <code>~/.kiro/steering/rules.md</code> phần tracker (R-5a)</td><td>T-1</td><td>✅ 2026-10-30 — global G1.10/G10 vốn đã issue-first; giữ nguyên</td></tr>
-      <tr><td>T-6</td><td>G13 hạ tầng một đầu mối EKS vào global ngay (R-5b) + P3 repo (R-6); CLAUDE.md (R-7) chuyển lệnh sang EKS khi dev-env-eks xong</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>G13 hạ tầng một đầu mối EKS vào global ngay (R-5b) + P3 repo (R-6); CLAUDE.md (R-7) chuyển lệnh sang EKS khi dev-env-eks xong</td><td>T-1</td><td>🟡 G13 trong global ✅ (diff G0–G13 = 0) · P3.1 EKS ✅ · CLAUDE.md đã ghi EKS là đường chính nhưng lệnh <code>--target eks</code> chỉ có khi MR !98 merge ⇒ chờ !98</td></tr>
       <tr><td>T-8</td><td>Hook global infra-guard + commit-ref (R-8a/b) + bảng test lệnh; pha 2 bật khi build trên EKS xong</td><td>T-5, T-6</td><td>✅ 2026-10-30 — infra-guard selftest 47/47, commit-ref 23/23, test clone 10/10; pha 2 bật bằng ~/.claude/infra-guard.phase2</td></tr>
-      <tr><td>T-7</td><td>Review (G8), scan, commit, MR</td><td>T-1…T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Review (G8), scan, commit, MR</td><td>T-1…T-5</td><td>🟡 Review Pass 1 xong (0 P0–P2 còn lại), scan CLEAN; còn commit + MR (chờ B test/duyệt)</td></tr>
     </table>
   </section>
 
@@ -196,7 +196,20 @@
 
   <h2>Reviewer Log</h2>
   <section class="card">
-    <p class="muted">Chưa có pass nào.</p>
+    <h3>Pass 1 — 2026-10-30</h3>
+    <p>Senior review (G8) toàn diff nhánh <code>docs/rules-global-gitlab</code> so với <code>origin/ci</code>. Kiểm: diff G0–G13 với global = 0; P1–P8 grep mọi path/symbol/lệnh (có hết; <code>scripts/lib/dev-eks.sh</code>, lệnh <code>--target eks</code> chỉ có trên MR !98; <code>.claude/*</code> là file local gitignored); 20 luật cũ mẫu (§1.11 port đo được, INV-1/INV-2, guard/redact/persona, PG-only, env.ci, strip <code>/api</code>, budget + allowlist + csv_io, ngưỡng R-7, Phụ lục A, RAI) đều có chỗ trong P.</p>
+    <table><thead><tr><th>Sev</th><th>Chỗ</th><th>Phát hiện</th><th>Sửa</th></tr></thead><tbody>
+      <tr><td>P1</td><td><code>scripts/check-commit-ref.sh</code></td><td>Dòng <code>#12</code> đầu dòng được tính là tham chiếu nhưng git (cleanup=strip, mở editor) xoá nó ⇒ commit lọt không có issue.</td><td>Bỏ mọi dòng bắt đầu bằng <code>#</code>; thông báo hướng dẫn <code>Refs #12</code>.</td></tr>
+      <tr><td>P1</td><td>idem</td><td><code>commit -v</code>: diff dưới dòng kéo (scissors) chứa <code>TD-NNNN</code>/<code>#n</code> ⇒ qua sai.</td><td>Cắt ở dòng scissors.</td></tr>
+      <tr><td>P2</td><td>idem</td><td><code>--amend --no-edit</code> trên commit cũ chưa có ref bị chặn (yêu cầu: phải qua).</td><td>Qua khi tiến trình cha là <code>--amend</code> VÀ message y hệt HEAD; đổi message vẫn bị kiểm.</td></tr>
+      <tr><td>P2</td><td><code>scripts/gitlab/ensure_labels.py</code></td><td>POST/PUT được retry cả khi timeout/5xx/EOF (có thể đã tạo) ⇒ issue trùng.</td><td>Ghi chỉ retry lỗi chắc chắn chưa gửi (429, refused, DNS, TLS…); đọc vẫn retry đầy đủ.</td></tr>
+      <tr><td>P2</td><td><code>scripts/gitlab/td_to_issues.py</code></td><td>Crash giữa "tạo" và "đóng" ⇒ chạy lại bỏ qua issue đã có, không bao giờ đóng; trùng tiêu đề bị che bởi <code>setdefault</code>.</td><td><code>apply</code> đóng nốt issue Done còn mở; <code>index_issues</code> báo duplicate, <code>--verify</code> fail + <code>--apply</code> từ chối khi có trùng.</td></tr>
+      <tr><td>P2</td><td>rules.md P8.2 / P2.3</td><td>P8.2 chỉ liệt 14/27 area và còn ghi "[H] vẫn đòi tracker.md tới khi T-3/T-4 xong" (sai so với code); P2.3 trỏ P8.3.</td><td>Liệt đủ 27 area + SoT <code>labels.json</code>; mô tả đúng hook commit-msg, skip, log; trỏ P8.2.</td></tr>
+      <tr><td>P3</td><td><code>check-commit-ref.sh</code></td><td>Skip chỉ in, không ghi; nhánh <code>release/2026-10-30</code> được tính là ref.</td><td>Ghi <code>&lt;git-dir&gt;/agentos-skips.log</code>, nhận cả <code>COMMIT_REF_SKIP</code>; regex nhánh <code>&lt;n&gt;-&lt;chữ&gt;</code>.</td></tr>
+      <tr><td>P3</td><td>README.md, TECHDEBT.md banner, P3.1/P5.5/P7</td><td>README còn bảo cập nhật tracker mỗi commit; banner ghi 1.446 dòng (thực 1.467); <code>dev-eks.sh</code> không ghi "MR !98"; danh sách surface guard thiếu.</td><td>Sửa cả bốn.</td></tr>
+    </tbody></table>
+    <p>Báo cho B (không sửa ở đây): hook global <code>~/.claude/hooks/commit-ref-guard.sh</code> cùng regex nhánh lỏng (<code>(^|/)\d+-</code> khớp <code>release/2026-…</code>) — sửa ở global. P3 ngoài phạm vi: <code>td-issue-map.json</code> lưu URL đầy đủ có host GitLab nội bộ (đã là origin của repo, mức INFO).</p>
+    <p>Bằng chứng: <code>test_gitlab_td_migration.py</code> 35 passed (PG :5434, 3 test mới) · ruff check sạch · ma trận commit-msg 16/16 + amend đổi message bị chặn + chạy dưới <code>/bin/bash</code> 3.2 · <code>td_to_issues.py --verify</code> 0/0/0/0 · <code>ensure_labels.py --check</code> exit 0 · global selftest infra-guard 47/47, commit-ref 23/23 · <code>secret-scan.sh</code> trên file đổi: BLOCK 0 WARN 0. <strong>Verdict: SẴN SÀNG commit</strong> sau khi B test; còn T-6 chờ MR !98.</p>
   </section>
 
 </div>

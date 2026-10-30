@@ -206,3 +206,59 @@ def test_gitlab_client_refuses_paths_outside_the_project():
     with pytest.raises(el.GitLabError):
         gl._path("projects/999/issues")
     assert gl._path("labels") == "projects/frt-public-projects%2Faix-bo%2Fagentos/labels"
+
+
+# ── review pass 1: duplicates, crash-resume close, no blind write retry ─────
+
+def test_index_issues_reports_duplicate_title_prefixes():
+    issues = [{"title": "TD-0001 · a", "iid": 1}, {"title": "TD-0001 · a (lặp)", "iid": 2},
+              {"title": "TRK · S3-T-30 · x", "iid": 3}, {"title": "khác", "iid": 4}]
+    found, dupes = td.index_issues(issues)
+    assert found["TD-0001"]["iid"] == 1 and "TRK-S3-T-30" in found and dupes == ["TD-0001"]
+    rows, _ = td.parse_ledger(_row("TD-0001"))
+    items = [td.td_item(rows[0], AMAP, TODAY)]
+    assert td.verify(items, {"TD-0001": {"state": "opened"}}, dupes) == 1
+
+
+class _FakeGL:
+    def __init__(self):
+        self.calls = []
+
+    def list_all(self, sub, params=""):
+        return [{"title": "backlog", "id": 7}]
+
+    def call(self, method, sub, body=None):
+        self.calls.append((method, sub))
+        return {"iid": 99, "web_url": "u"}
+
+
+def test_apply_finishes_close_of_an_issue_left_open_by_a_crash(monkeypatch, tmp_path):
+    monkeypatch.setattr(td, "ISSUE_MAP", tmp_path / "map.json")
+    monkeypatch.setattr(td.subprocess, "run", lambda *a, **k: type("P", (), {"stdout": '{"id": 5}'}))
+    rows, _ = td.parse_ledger(_row("TD-0001", status="Done (x)"))
+    items = [td.td_item(rows[0], AMAP, TODAY)]
+    gl = _FakeGL()
+    have = {"TD-0001": {"iid": 12, "web_url": "u", "state": "opened"}}
+    td.apply(gl, items, have)
+    assert ("PUT", "issues/12") in gl.calls and not any(c == ("POST", "issues") for c in gl.calls)
+    gl2 = _FakeGL()
+    td.apply(gl2, items, {"TD-0001": {"iid": 12, "web_url": "u", "state": "closed"}})
+    assert gl2.calls == []                                   # already closed: no write
+
+
+def test_write_is_not_retried_on_an_ambiguous_failure(monkeypatch):
+    attempts = []
+
+    def fake_run(cmd, **kw):
+        attempts.append(cmd)
+        return type("P", (), {"stdout": "", "stderr": "HTTP 504 gateway timeout", "returncode": 1})
+    monkeypatch.setattr(el.subprocess, "run", fake_run)
+    monkeypatch.setattr(el.time, "sleep", lambda s: None)
+    gl = el.GitLab(retries=3)
+    with pytest.raises(el.GitLabError):
+        gl.call("POST", "issues", {"title": "x"})
+    assert len(attempts) == 1                                 # a 504 may have created it
+    attempts.clear()
+    with pytest.raises(el.GitLabError):
+        gl.call("GET", "issues")
+    assert len(attempts) == 4                                 # reads retry

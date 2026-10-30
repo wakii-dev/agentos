@@ -328,14 +328,23 @@ def secret_scan(items: list[Item]) -> set[str]:
 
 # ── GitLab side ──────────────────────────────────────────────────────────────
 
-def existing_issues(gl: GitLab) -> dict[str, dict]:
+def index_issues(issues: list[dict]) -> tuple[dict[str, dict], list[str]]:
+    """Key -> first issue with that title prefix, plus keys seen more than once (duplicates)."""
     found: dict[str, dict] = {}
-    for iss in gl.list_all("issues", "state=all"):
+    dupes: list[str] = []
+    for iss in issues:
         m = TD_TITLE_RE.match(iss["title"]) or TRK_TITLE_RE.match(iss["title"])
         if m:
             key = m.group(1) if m.re is TD_TITLE_RE else f"TRK-{m.group(1)}"
-            found.setdefault(key, iss)
-    return found
+            if key in found:
+                dupes.append(key)
+            else:
+                found[key] = iss
+    return found, sorted(set(dupes))
+
+
+def existing_issues(gl: GitLab) -> tuple[dict[str, dict], list[str]]:
+    return index_issues(gl.list_all("issues", "state=all"))
 
 
 def apply(gl: GitLab, items: list[Item], have: dict[str, dict]) -> dict:
@@ -347,9 +356,14 @@ def apply(gl: GitLab, items: list[Item], have: dict[str, dict]) -> dict:
     # the authenticated glab user, never a bot or shared token. G10: every issue has an assignee.
     me = json.loads(subprocess.run(["glab", "api", "user"], capture_output=True, text=True,
                                    check=True).stdout)["id"]
-    created = 0
+    created = closed_late = 0
     for it in items:
         if it.key in have:
+            # Re-run after a crash between "create" and "close": finish the close (idempotent).
+            if it.closed and have[it.key]["state"] != "closed":
+                gl.call("POST", f"issues/{have[it.key]['iid']}/notes", {"body": it.close_note})
+                gl.call("PUT", f"issues/{have[it.key]['iid']}", {"state_event": "close"})
+                closed_late += 1
             continue
         iss = gl.call("POST", "issues", {"title": it.title, "description": it.body,
                                          "labels": ",".join(it.labels),
@@ -365,19 +379,21 @@ def apply(gl: GitLab, items: list[Item], have: dict[str, dict]) -> dict:
     ordered = dict(sorted(mapping.items()))
     ISSUE_MAP.write_text(json.dumps(ordered, ensure_ascii=False, indent=1) + "\n",
                          encoding="utf-8")
-    print(f"created={created} skipped_existing={len(items) - created}; map -> {ISSUE_MAP}")
+    print(f"created={created} closed_existing={closed_late} "
+          f"skipped_existing={len(items) - created}; map -> {ISSUE_MAP}")
     return ordered
 
 
-def verify(items: list[Item], have: dict[str, dict]) -> int:
+def verify(items: list[Item], have: dict[str, dict], dupes: list[str] = ()) -> int:
     want = {it.key: it for it in items}
     missing = sorted(k for k in want if k not in have)
     extra = sorted(k for k in have if k not in want)
     mismatch = sorted(k for k in want if k in have and
                       (have[k]["state"] == "closed") != want[k].closed)
-    for name, keys in (("missing", missing), ("extra", extra), ("state_mismatch", mismatch)):
+    for name, keys in (("missing", missing), ("extra", extra), ("state_mismatch", mismatch),
+                       ("duplicate", list(dupes))):
         print(f"{name}={len(keys)} {keys[:20]}")
-    return 1 if (missing or extra or mismatch) else 0
+    return 1 if (missing or extra or mismatch or dupes) else 0
 
 
 # ── report ───────────────────────────────────────────────────────────────────
@@ -435,10 +451,13 @@ def main(argv: list[str] | None = None) -> int:
     items, report = build(today)
     try:
         if args.verify:
-            return verify(items, existing_issues(GitLab()))
+            return verify(items, *existing_issues(GitLab()))
         blocked = secret_scan(items)
         sendable = [it for it in items if it.key not in blocked]
-        have = {} if args.offline else existing_issues(GitLab())
+        have, dupes = ({}, []) if args.offline else existing_issues(GitLab())
+        if dupes and args.apply:
+            print(f"refusing --apply: duplicate issues on GitLab {dupes[:20]}", file=sys.stderr)
+            return 1
         print(json.dumps({**report, "secret_scan_blocked": sorted(blocked),
                           "already_on_gitlab": len([i for i in sendable if i.key in have]),
                           "to_create": len([i for i in sendable if i.key not in have]),
