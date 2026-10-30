@@ -2247,6 +2247,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/chat/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the caller's own ended run's request again and follow it in the chat.
+         * @description The `recheck:<run_id>` chip ("Em đăng nhập rồi, kiểm lại"): the same workflow, the
+         *     same inputs, the same person, started through the canonical confirm door and
+         *     streamed like `POST /kb/chat/confirm` with `follow: true`.
+         *
+         *     Requires `intent.route`, plus the shared quota (`429 RATE_LIMITED`). Starting the
+         *     run additionally requires `runs.trigger`; without it the stream answers with a
+         *     `held` card naming the roles to ask for (no run starts). The `Idempotency-Key`
+         *     header is REQUIRED (1–128 chars): the same key replays the run the first click
+         *     started.
+         *
+         *     Refused BEFORE the stream opens, as RFC 9457 `application/problem+json` with
+         *     `reason` as an extension member: `422 VALIDATION_ERROR`
+         *     (`idempotency_key_required`, `recheck_chip_invalid`), `404 RUN_NOT_FOUND`
+         *     (`recheck_run_not_found` — not the caller's run), `409 RESOURCE_CONFLICT`
+         *     (`recheck_run_active` — still running / awaiting approval;
+         *     `recheck_request_changed` — the request no longer matches its plan hash);
+         *     `404 CONVERSATION_NOT_FOUND` (KB envelope) for someone else's conversation.
+         */
+        post: operations["kb_kb_chat_recheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/collections": {
         parameters: {
             query?: never;
@@ -7732,8 +7768,15 @@ export interface components {
         };
         /** @description Body of `POST /kb/chat/confirm` (`KbConfirmBody`, extra keys forbidden). */
         KbChatConfirmRequest: {
+            /** @description The caller's own Portal conversation the card is in (someone else's / unknown ⇒ `404 CONVERSATION_NOT_FOUND`); `null` ⇒ the follow opens one. */
+            conversation_id?: string | null;
             /** @enum {string} */
             decision: "approve" | "cancel";
+            /**
+             * @description `true` ⇒ the answer is the KB SSE follow stream (the run relayed in the chat until it parks / ends / the relay window closes, then ONE message written into the conversation) instead of one JSON object.
+             * @default false
+             */
+            follow: boolean;
             /** @description `confirm.plan_hash` exactly as the card carried it. */
             plan_hash: string;
             /** @description `confirm.turn_id` of the card being answered. */
@@ -7797,6 +7840,13 @@ export interface components {
             count?: number;
             /** @enum {string} */
             stage: "found" | "composing" | "checking";
+        };
+        /** @description Body of `POST /kb/chat/recheck` (`KbRecheckBody`, extra keys forbidden). */
+        KbChatRecheckRequest: {
+            /** @description `recheck:<run_id>` — the chip id a parked / degraded run message offered. */
+            chip_id: string;
+            /** @description The caller's own conversation to answer in; `null` ⇒ a new one. */
+            conversation_id?: string | null;
         };
         /** @description Body of `POST /kb/chat` (`routes_kb_chat.ChatBody`). */
         KbChatRequest: {
@@ -12428,6 +12478,7 @@ export type SchemaKbChatDeltaFrame = components['schemas']['KbChatDeltaFrame'];
 export type SchemaKbChatDoneFrame = components['schemas']['KbChatDoneFrame'];
 export type SchemaKbChatErrorFrame = components['schemas']['KbChatErrorFrame'];
 export type SchemaKbChatProgressFrame = components['schemas']['KbChatProgressFrame'];
+export type SchemaKbChatRecheckRequest = components['schemas']['KbChatRecheckRequest'];
 export type SchemaKbChatRequest = components['schemas']['KbChatRequest'];
 export type SchemaKbChatRewriteFrame = components['schemas']['KbChatRewriteFrame'];
 export type SchemaKbChatRunStatusCard = components['schemas']['KbChatRunStatusCard'];
@@ -15540,13 +15591,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The started (or replayed, or cancelled) run. */
+            /** @description The started (or replayed, or cancelled) run as JSON; with `follow: true` the same KB SSE stream as `POST /kb/chat` (frames `KbChat*Frame`) relaying the run. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["KbChatConfirmResult"];
+                    "text/event-stream": string;
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -15561,6 +15613,65 @@ export interface operations {
                 };
             };
             404: components["responses"]["KbProblemResponse"];
+            409: components["responses"]["KbProblemResponse"];
+            /** @description Body field errors (`Error`, `application/json`) or a canonical problem (`VALIDATION_ERROR`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                    "application/problem+json": components["schemas"]["KbProblem"];
+                };
+            };
+            503: components["responses"]["KbProblemResponse"];
+        };
+    };
+    kb_kb_chat_recheck: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required in practice — a missing / blank / >128-char key is a 422. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbChatRecheckRequest"];
+            };
+        };
+        responses: {
+            /** @description The re-run relayed as Server-Sent Events (same frames as `POST /kb/chat`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description RBAC denial (`Error`, `application/json`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the caller's run (canonical problem) or conversation (KB envelope). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                    "application/problem+json": components["schemas"]["KbProblem"];
+                };
+            };
             409: components["responses"]["KbProblemResponse"];
             /** @description Body field errors (`Error`, `application/json`) or a canonical problem (`VALIDATION_ERROR`). */
             422: {

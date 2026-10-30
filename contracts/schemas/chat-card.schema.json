@@ -211,7 +211,8 @@
                   "date",
                   "datetime",
                   "enum",
-                  "boolean"
+                  "boolean",
+                  "file"
                 ]
               },
               "label": {
@@ -265,6 +266,15 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "value_hints": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
               }
             },
             "required": [
@@ -294,7 +304,8 @@
                   "date",
                   "datetime",
                   "enum",
-                  "boolean"
+                  "boolean",
+                  "file"
                 ]
               },
               "label": {
@@ -347,6 +358,15 @@
                 "type": "array",
                 "items": {
                   "type": "string"
+                }
+              },
+              "value_hints": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               }
             },
