@@ -72,11 +72,15 @@ def jwks_net(monkeypatch):
     """
     state = {"body": b"{}", "calls": 0}
 
-    def fake_urlopen(req, *a, **k):
+    def fake_open(self, req, *a, **k):
         state["calls"] += 1
         return _FakeResp(state["body"])
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    # The network boundary is the opener every urllib request goes through: PyJWT >= 2.12
+    # fetches via ``build_opener(...).open`` (no redirects), older ones via ``urlopen`` —
+    # both end in ``OpenerDirector.open``. Patching ``urlopen`` alone let a current client
+    # resolve the fake host for real (#1611: red wherever DNS is absent, e.g. the EKS Job).
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", fake_open)
     monkeypatch.setattr(auth.settings, "keycloak_jwks_url", "https://kc.test/jwks")
     auth._jwks_client = None  # force a fresh client bound to the fake fetch
 
@@ -107,8 +111,23 @@ def test_jwk_set_fetched_once_across_many_verifications(jwks_net):
     assert jwks_net.calls == 1, f"expected 1 JWKS fetch, got {jwks_net.calls}"
 
 
-def test_kid_rotation_triggers_one_refresh_then_verifies(jwks_net):
-    """A new kid (key rotation) is picked up via refresh-on-miss, not per-request."""
+def test_kid_rotation_triggers_one_refresh_then_verifies(jwks_net, monkeypatch):
+    """A new kid (key rotation) is picked up via ONE refresh-on-miss, not per request.
+
+    PyJWT >= 2.12 rate-limits that forced refresh: an unknown kid within
+    ``cooldown_duration`` (default 30 s) of the last fetch is refused WITHOUT a fetch, so a
+    flood of forged kids cannot hammer Keycloak. The client's clock is driven explicitly —
+    the old version of this test assumed an immediate refresh and was red on every current
+    PyJWT (#1611; masked by the un-patched network fetch)."""
+    from types import SimpleNamespace
+
+    from jwt import PyJWKClientError
+    from jwt import jwks_client as jwks_module
+
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr(jwks_module, "time", SimpleNamespace(monotonic=lambda: clock["now"]))
+    cooldown = float(getattr(auth._get_jwks_client(), "cooldown_duration", 0) or 0)
+
     key1 = _keypair()
     jwks_net.set({"keys": [_jwk(key1.public_key(), "kid-1")]})
     tok1 = _token(key1, "kid-1")
@@ -121,6 +140,12 @@ def test_kid_rotation_triggers_one_refresh_then_verifies(jwks_net):
     jwks_net.set({"keys": [_jwk(key1.public_key(), "kid-1"),
                            _jwk(key2.public_key(), "kid-2")]})
     tok2 = _token(key2, "kid-2")
+    if cooldown > 0:
+        # Inside the cooldown an unknown kid costs NO Keycloak call — it is refused.
+        with pytest.raises(PyJWKClientError):
+            auth._decode_keycloak(tok2)
+        assert jwks_net.calls == 1, "an unknown kid inside the cooldown must not fetch"
+        clock["now"] += cooldown + 1
     claims = auth._decode_keycloak(tok2)        # miss → ONE refresh → verifies
     assert claims["sub"] == "u1"
     assert jwks_net.calls == 2, f"expected exactly 1 refresh, total 2 fetches, got {jwks_net.calls}"

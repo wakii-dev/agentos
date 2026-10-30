@@ -27,7 +27,11 @@ async def test_full_acceptance(tmp_path, pg_store):
     sample_dir = tmp_path / "sample"
     sample_dir.mkdir()
     from services.tests.fixtures.generate_mock_data import generate_mock_data
-    files = generate_mock_data(output_dir=str(sample_dir))
+    # One invoice with a logic error, so the resubmit approval gate (guard
+    # ``logic_result.total_flagged > 0``) actually asks a human. With clean data the gate is
+    # cleanly skipped and leaves NO approvals row (approval_skip, 2026-10-27) — AC5 then has
+    # nothing to check (#1611).
+    files = generate_mock_data(output_dir=str(sample_dir), logic_error_count=1)
 
     # AC2 — open template
     wf = load_workflow(ROOT / "templates" / "finance.tax_reconciliation.v1.json")
