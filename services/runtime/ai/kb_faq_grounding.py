@@ -113,7 +113,8 @@ def faq_for_turn(
     pairs = turn_formulations(turn, query_vector)
     hit = router.find_faq_for_turn(
         turn.conn, turn.tenant_id, formulations=pairs,
-        groups=turn.groups, roles=turn.roles, scope_ids=scope_ids)
+        groups=turn.groups, roles=turn.roles, scope_ids=scope_ids,
+        turn=turn)  # kb-learning-loop R-1: trace the nearest FAQs
     if hit is not None:
         return hit
     for pair in pairs:

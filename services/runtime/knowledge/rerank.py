@@ -265,11 +265,22 @@ def reset_provider_cache() -> None:
         _provider_cache.clear()
 
 
-def _degrade(reason: str, detail: object) -> None:
-    """Count + log one fall-back to the fused order (never raises)."""
+def _degrade(reason: str, detail: object, *, fault: BaseException | None = None,
+             provider: RerankProvider | None = None) -> None:
+    """Count + log one fall-back to the fused order (never raises).
+
+    ``fault`` = a COMPONENT fault (config / endpoint / shape) — it is also recorded in
+    :mod:`component_health` so the Dashboard AI health card turns red (R-6) instead of
+    the fault living only in a per-turn warning. ``empty``/``redaction`` are about the
+    turn's input, not the reranker, and pass no fault."""
+    from . import component_health
     from .metrics import record_rerank_degraded
 
     record_rerank_degraded(reason)
+    if fault is not None:
+        component_health.note_fault(
+            "rerank", fault, backend=getattr(provider, "backend", ""),
+            model=getattr(provider, "model_id", ""), source="turn")
     if reason == "config":  # a mis-deploy: louder than a transient fault
         logger.error("kb rerank DISABLED by config fault (%s); keeping RRF order", detail)
     else:
@@ -378,7 +389,8 @@ def rerank_hits(
         # else resolution can hit (a bad config module import, a broken client
         # construction). All of it is "this deployment cannot rerank", which is
         # loud + degraded — never an exception raised into a user's turn.
-        _degrade("config", f"{type(exc).__name__}: {exc}")
+        _degrade("config", f"{type(exc).__name__}: {exc}",
+                 fault=exc if isinstance(exc, ValueError) else RerankConfigError(str(exc)))
         return hits
     if provider is None:
         return hits
@@ -410,10 +422,13 @@ def rerank_hits(
 
         # A malformed body is a SHAPE fault (the backend answered), not an outage.
         reason = "shape" if isinstance(exc, RerankWireError) else "endpoint"
-        _degrade(reason, f"{type(exc).__name__}: {exc}")
+        _degrade(reason, f"{type(exc).__name__}: {exc}", fault=exc, provider=provider)
         return hits
     if len(scores) != len(head):
-        _degrade("shape", f"got {len(scores)} scores for {len(head)} passages")
+        from .rerank_adapters import RerankWireError
+
+        _degrade("shape", f"got {len(scores)} scores for {len(head)} passages",
+                 fault=RerankWireError("wrong result length"), provider=provider)
         return hits
 
     for hit, score in zip(head, scores):
@@ -424,6 +439,10 @@ def rerank_hits(
     for position, hit in enumerate(reordered, start=1):
         hit[RANK_KEY] = position
     record_rerank_done(provider.backend)
+    from . import component_health
+
+    component_health.note_ok("rerank", backend=provider.backend,
+                             model=getattr(provider, "model_id", ""), source="turn")
     return reordered + tail
 
 

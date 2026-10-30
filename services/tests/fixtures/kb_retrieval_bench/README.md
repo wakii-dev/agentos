@@ -17,8 +17,8 @@ non-`.invalid` contacts).
 | File | What |
 |------|------|
 | `scopes.yaml` | 2 tenants, **tenant-wide only** — flat on purpose (see below) |
-| `documents.yaml` | 43 invented documents, in ingest order, including the deliberate distractors |
-| `cases.yaml` | 112 conversations (121 graded turns) + 121 retrieval rows + the expectation vocabulary |
+| `documents.yaml` | 47 invented documents, in ingest order, including the deliberate distractors |
+| `cases.yaml` | 116 conversations (126 graded turns) + 124 retrieval rows + the expectation vocabulary |
 | `heldout.yaml` | 100 conversations (114 graded turns) + 68 retrieval rows, written independently — the split is at its 100-case cap |
 
 ## 1. This pack is a MEASUREMENT, not a gate
@@ -38,7 +38,7 @@ Consequences:
   pack's thresholds. That is expected; the JSON report is still written.
 
 ```bash
-# the measurement (writes to a THROWAWAY database — it seeds 43 documents)
+# the measurement (writes to a THROWAWAY database — it seeds 47 documents)
 AGENTOS_EMBEDDING_BACKEND=mock python -m services.runtime.ai.eval.kb_golden_synth \
   --pack services/tests/fixtures/kb_retrieval_bench \
   --dsn "postgresql://…/<throwaway-db>" --report tmp/kb-bench/pack-smoke.json
@@ -84,14 +84,14 @@ shorthand token 9 (2.6 %); 84.7 % of turns inside a multi-turn conversation.
 |---|---|---|---|---|
 | `terse` | 8 | 8 | 8 | a keyword, no sentence |
 | `short` | 28 | 28 | 22 | the 4–8 word question (34 % of the log) |
-| `medium` | 25 | 25 | 25 | the modal 9–15 word question (43 %) |
+| `medium` | 27 | 27 | 27 | the modal 9–15 word question (43 %) |
 | `long` | 7 | 7 | 12 | 16–25 words — the lexical bar rises with length (N3) |
 | `narrative` | 4 | 4 | 8 | 26+ words: the keyword buried in a story (N3, BUG-1) |
-| `no_diacritics` | 8 | 8 | 11 | typed without tone marks (3.2 %) |
+| `no_diacritics` | 9 | 9 | 12 | typed without tone marks (3.2 %) |
 | `abbreviation` | 7 | 7 | 9 | the user types the shorthand, the document spells it out |
 | `synonym` | 4 | 4 | 6 | "lên/nâng lương" asked, "tăng lương" written |
 | `paraphrase` | 6 | 6 | 10 | the fact, none of the document's phrasing |
-| `followup` | 7 | 13 | 0 | a short follow-up carrying no topic word |
+| `followup` | 8 | 15 | 0 | a short follow-up carrying no topic word |
 | `excel_row` | 6 | 6 | 6 | the answer is one row of a spreadsheet (N5) |
 | `cross_topic` | 2 | 5 | 4 | HR feedback #16: the silent drift to a look-alike policy |
 
@@ -141,6 +141,17 @@ which is the part retrieval can be held responsible for.
 * **An off-topic conflict** (`fs_meeting_room_v1` / `_v2`): same code and title, no
   date marker, contradicting figures. It must not block an unrelated answer
   (leave, phone, uniform, travel, overtime) — R-4. 3 dev + 2 held-out cases.
+* **R-8 shapes** (spec `kb-learning-loop`, RCA 2026-10-29): `fs_store_opening_flow` is
+  an oversized flowchart TABLE repeating the generic syllables of HR questions (the
+  "lexical magnet" — the chunker emits a table whole, and un-normalised
+  `ts_rank_cd` grew with its length); `fs_dependant_registration` is the short
+  passage it competed with; `fs_qa_onboarding` holds a Q&A row that answers a
+  no-diacritics question verbatim; `fs_social_media` has an article whose lead-in
+  ends with ":" and whose clauses never repeat its topic (the gold of
+  `r_r8_leadin_list` is the lead-in AND a clause in ONE chunk, which no chunk held
+  before R-8). `r8_followup_self_contained` is a self-contained second question in
+  a thread about something else (the follow-up gate, group H). 4 cases (5 graded
+  turns) + 3 retrieval rows, dev split only — the held-out split is at its cap.
 * **A tenant-asymmetric gap**: `fptshop` has an annual-leave policy, `long_chau`
   has only unpaid leave (C1).
 

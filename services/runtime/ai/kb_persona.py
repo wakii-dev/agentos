@@ -392,6 +392,24 @@ def faq_reply(
 
 
 #: Closed set of persona FRAME lines (openers + closers). These are the ONLY
+#: R-10 (spec ``kb-learning-loop``) — the line CODE appends to a PARTIAL answer: the
+#: passages answered part of the question, and this says plainly which part they do
+#: not cover. ``{about}`` is the missing part, in the asker's own words, already
+#: checked fact-free by :mod:`kb_answer_partial`; the generic form is used whenever
+#: that check fails, so no unchecked model word is ever shown here.
+_PARTIAL_GAP_TMPL = (
+    "Riêng phần {about} thì văn bản Tím tra được chưa nhắc tới. Anh chị hỏi thêm "
+    "đầu mối giúp Tím nha."
+)
+PARTIAL_GAP_REPLY = _PARTIAL_GAP_TMPL.format(about="còn lại của câu hỏi")
+
+
+def partial_gap_line(about: str = "") -> str:
+    """The partial-answer gap line, naming ``about`` when one is given."""
+    about = " ".join((about or "").split())
+    return _PARTIAL_GAP_TMPL.format(about=about) if about else PARTIAL_GAP_REPLY
+
+
 #: lines the output verifier (:mod:`kb_answer_verify`, T-5 / R-6) exempts from the
 #: "every content sentence must carry a [c:id] marker" rule, because they state no
 #: fact — they only open or close the reply. Normalised (stripped) for exact-line
@@ -414,13 +432,14 @@ __all__ = [
     "GENERIC_CONTACT_NOTE",
     "GUARD_BUSY_REPLY", "GUARD_REFUSALS", "LOW_MOOD_TERMS",
     "NEEDS_CLARIFY_REPLY", "NEEDS_SCOPE_REPLY", "OUTPUT_BLOCKED_REPLY",
-    "OUT_OF_SCOPE_REPLY", "PERSONA_FRAME_LINES", "PERSONA_NAME",
+    "OUT_OF_SCOPE_REPLY", "PARTIAL_GAP_REPLY", "PERSONA_FRAME_LINES", "PERSONA_NAME",
     "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE", "REFUSAL_VERIFY_FAILED",
     "REWRITE_UNCLEAR_REPLY", "SELF_HARM_REPLIES",
     "SELF_REFS", "SENSITIVE_TERMS", "SMALLTALK_REPLY", "SMALLTALK_THANKS_REPLY",
     "SMALLTALK_VENTING_REPLY", "THANKS_TERMS", "UNDERSTOOD_AS_PREFIX",
     "VOICE_GUIDE", "all_guard_copy", "faq_closer", "faq_opener", "faq_reply",
     "frame_for", "frames_used",
-    "is_sensitive", "output_blocked_reply", "refusal_for", "smalltalk_reply",
+    "is_sensitive", "output_blocked_reply", "partial_gap_line", "refusal_for",
+    "smalltalk_reply",
     "voice_guide", "with_topic", "wrap_reply",
 ]

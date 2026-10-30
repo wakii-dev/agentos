@@ -223,6 +223,40 @@ KB_CHAT_SWITCH_ERRORS = Counter(  # owner: knowledge/kb_chat_switch (R-40, D-18)
     "KB turns paused FAIL-CLOSED because the switch was unreadable or missing",
     ["reason"],
 )
+# KB model-endpoint health (kb-learning-loop R-6). ``component`` ∈
+# ``knowledge.component_health.COMPONENTS``; ``outcome`` ∈ its ``STATUSES`` — both
+# closed sets, never a URL/host/tenant.
+KB_COMPONENT_HEALTHY = Gauge(  # owner: knowledge/component_health (R-6)
+    "agentos_kb_component_healthy",
+    "KB model endpoint health as last observed (1 = ok/off, 0 = degraded/misconfigured)",
+    ["component"],
+)
+KB_COMPONENT_PROBE = Counter(  # owner: knowledge/component_health (R-6)
+    "agentos_kb_component_probe_total",
+    "KB model endpoint health probes, by component and resulting status",
+    ["component", "outcome"],
+)
+KB_COMPONENT_PROBE_SECONDS = Histogram(  # owner: knowledge/component_health (R-6)
+    "agentos_kb_component_probe_seconds",
+    "Latency of one KB model endpoint health probe call",
+    ["component"],
+    buckets=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+)
+# kb-learning-loop R-2: refused KB questions by deterministic cause group. ``group`` ∈
+# ``kb_unanswered_groups.group_codes()`` (closed, data-defined) + ``undiagnosed`` when
+# the diagnosis itself could not be built — never a tenant or any text.
+KB_UNANSWERED = Counter(  # owner: ai/kb_unanswered_diagnosis (R-2)
+    "agentos_kb_unanswered_total",
+    "KB backlog rows written, by diagnosed cause group",
+    ["group"],
+)
+# TD-2290: tenant-vocabulary faults (fail-closed to "mask as before", so only visible
+# here). ``stage`` ∈ index | backfill | read | cache | invalidate.
+KB_TENANT_VOCABULARY_ERRORS = Counter(  # owner: knowledge/tenant_vocabulary (R-9)
+    "agentos_kb_tenant_vocabulary_errors_total",
+    "Tenant vocabulary faults that fell back to masking, by stage",
+    ["stage"],
+)
 RUN_FORM_OPTIONS = Counter(  # owner: api/_run_form_options (run-form-options-datepicker R-3)
     "agentos_run_form_options_total",
     "Run-form inputs whose choices were read from a tool (loaded | failed), or requests "

@@ -54,6 +54,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Sequence
 
+from . import kb_verify_leadin as leadin
 from . import kb_verify_subject as subject_mod
 from . import metrics as _ai_metrics
 
@@ -70,6 +71,7 @@ from .kb_answer_verify import (
     content_sentences,
     count_content_sentences,
     first_uncited_sentence,
+    split_sentences,
     strip_markers,
     verify_answer,
 )
@@ -89,66 +91,14 @@ MAX_DROPS = 8
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+•–—]|\(?\d{1,2}[.)]|[a-zđ][.)])\s+",
                         re.IGNORECASE)
 
-# ── the ONE conditional/exception vocabulary (R-7 (2)) ───────────────────────
-# MEASURED, not guessed. Stage-0 T-1 ran three candidate sets over 5 890 real
-# answer sentences and hand-labelled a stratified 120-sentence sample
-# (``docs/_handoff/kb-harness-wave-3-stage-0-baseline.md`` §c.3/§c.4): the set the
-# spec sketched scored P 0.767 / R 0.730, a precision-tuned set P 0.978 / R 0.698,
-# and the WIDE set below **P 0.787 / R 0.937**. WIDE is right because this set is a
-# fail-closed VETO: a false NEGATIVE drops a condition sentence silently and ships
-# a wrong answer, while a false POSITIVE only refuses the salvage — i.e. today's
-# behaviour. Recall is the number to maximise.
-#
-# **BARE "tru" IS BANNED** and must never be added back: measured 335 matches of
-# which 305 (91.0 %) are the second syllable of a domain compound — "giảm trừ" 138,
-# "cư trú" 46, "khấu trừ" 46, "nội trú" 25, "lưu trú" 15 — so it would veto a fifth
-# of all answers for nothing. Entries are FOLDED ASCII (``kb_scope.fold``) matched
-# on word boundaries; the probe's longer forms are subsumed by shorter ones here.
-
-CONDITION_MARKERS: tuple[str, ...] = (
-    # condition / hypothesis
-    "neu", "truong hop", "khi", "tuy", "dieu kien",
-    # exception / exclusion
-    "khong ap dung", "khong bao gom", "loai tru", "ngoai tru",
-    # audience restriction (R-10 calls this out as a condition too)
-    "ap dung cho", "chi ap dung", "danh cho", "doi voi", "chi duoc",
-    # bound that changes who the figure applies to
-    "toi thieu", "toi da", "tro len",
+# The conditional/exception vocabulary (measured set, BANNED bare "tru") lives in
+# :mod:`kb_verify_conditions` (500-LOC budget); re-exported — ONE definition.
+from .kb_verify_conditions import (  # noqa: E402
+    CONDITION_MARKERS,
+    CONDITION_RE,
+    is_condition_clause,
+    opens_with_deictic,
 )
-
-CONDITION_RE = re.compile(
-    r"\b(?:%s)\b" % "|".join(re.escape(m) for m in CONDITION_MARKERS))
-
-#: A sentence's OPENING clause for the deictic test: up to the first comma — so
-#: "Với trường hợp này, anh chị cần…" counts (the deictic is not at character 0),
-#: and a comma-less sentence is ONE clause, hence its own opening. A demonstrative
-#: inside a single clause does point back, and flagging it only ADDS a veto.
-_OPENING_RE = re.compile(r"^[^,]*")
-
-
-def _fold(text: str) -> str:
-    from . import kb_scope as scope_mod
-
-    return scope_mod.fold(text or "")
-
-
-def is_condition_clause(text: str) -> bool:
-    """Does ``text`` state a condition, an exception or an audience restriction?
-
-    The ONE reader-facing door onto :data:`CONDITION_MARKERS`. Pure, folded, and
-    deliberately recall-heavy (see the measurement above)."""
-    return bool(CONDITION_RE.search(_fold(text)))
-
-
-def opens_with_deictic(text: str) -> bool:
-    """Does ``text`` OPEN by pointing back into the answer ("Trường hợp này…")?
-
-    Reuses :data:`kb_anaphora.DEICTIC` — the repo's one definition of a
-    demonstrative/bare-pronoun reference — over the opening clause."""
-    from . import kb_anaphora
-
-    opening = _OPENING_RE.match(_fold(text))
-    return bool(opening and kb_anaphora.DEICTIC.search(opening.group(0)))
 
 
 @dataclass(frozen=True)
@@ -162,6 +112,8 @@ class ClaimNode:
     list_item: bool
     condition: bool
     deictic: bool
+    #: R-10 — a line-final sentence that only introduces the block after it.
+    lead_in: bool = False
 
     @property
     def key(self) -> tuple[int, int]:
@@ -229,11 +181,13 @@ def claim_graph(text: str,
             introduced.add(j)
     nodes: list[ClaimNode] = []
     for line, index, sentence, cited in content_sentences(text, by_id):
+        last = index == len(split_sentences(lines[line])) - 1
         nodes.append(ClaimNode(
             line_index=line, sentence_index=index, text=sentence, cited=cited,
             list_item=bool(_LIST_ITEM.match(lines[line])) or line in introduced,
             condition=is_condition_clause(sentence),
-            deictic=opens_with_deictic(sentence)))
+            deictic=opens_with_deictic(sentence),
+            lead_in=last and leadin.introduces_block(sentence, lines[line + 1:])))
     edges: list[tuple[tuple[int, int], tuple[int, int]]] = []
     for position, node in enumerate(nodes):
         if position and node.dependent:
@@ -345,9 +299,20 @@ def _vetoed(node: ClaimNode, graph: ClaimGraph, *, strict: bool) -> str:
         return ""
     if node.condition and graph.antecedents_of(node.key):
         return OUTCOME_REFUSED_CONDITION         # (b) it qualifies a survivor
-    if graph.dependents_of(node.key):
+    dependents = [graph.node(k) for k in graph.dependents_of(node.key)]
+    if dependents and not _orphans_nothing(node, dependents):
         return OUTCOME_REFUSED_DEPENDENCY        # (c) a survivor leans on it
     return ""
+
+
+def _orphans_nothing(node: ClaimNode, dependents: list[ClaimNode | None]) -> bool:
+    """R-10: dropping a non-condition LEAD-IN orphans nothing when every sentence
+    "leaning" on it is merely an ITEM of its block (each carries its own marker and
+    the remainder is re-verified in full) — never a deictic or a conditional clause,
+    which do take their meaning from it."""
+    return node.lead_in and not node.condition and all(
+        d is not None and d.list_item and not d.deictic and not d.condition
+        for d in dependents)
 
 
 def still_answers(remainder: str, question: str) -> bool:

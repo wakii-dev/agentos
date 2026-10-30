@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from services.runtime.knowledge import conflict_gate
+from services.runtime.knowledge.kb_regression_identity import is_replay_actor
 from . import kb_answer_citations as citation_gate
 from . import kb_answer_prompt as copy
 from . import kb_answer_router as router
@@ -45,6 +46,7 @@ from . import kb_intent_guards as guards
 from . import kb_persona
 from . import kb_scope as scope_mod
 from . import kb_turn_outcome as outcome_mod
+from . import kb_unanswered_diagnosis as unanswered_diagnosis
 from .chat_turn_redaction import TurnRedaction
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
@@ -292,12 +294,14 @@ def refuse(
     reclassified = _not_a_gap(turn, verdict, reason)
     if reclassified is not None:
         tier, body, reason = reclassified
-    elif log_backlog:
-        store.log_unanswered(
+    elif log_backlog and not is_replay_actor(turn.user_sub):  # R-3: replay ≠ an employee
+        row_id = store.log_unanswered(
             turn.conn, turn.tenant_id, question_redacted=turn.redacted_question,
             reason=reason, stopped_at_tier=tier, top_score=top_score,
             intent=turn.intent,
         )
+        # kb-learning-loop R-1/R-2: the turn's trace + cause group onto that row.
+        unanswered_diagnosis.record(turn, row_id, reason=reason, tier=tier, verdict=verdict)
     said = kb_persona.with_topic(body, clarify.topic_phrase(turn.search_question))
     return emit_done(
         turn, reply=said + kb_contact.note_for(contact) + copy.contact_line(contact),

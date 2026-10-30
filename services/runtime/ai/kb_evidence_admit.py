@@ -240,12 +240,13 @@ def candidates(turn: Any, hits: Sequence[dict[str, Any]]) -> Candidates:
                 getattr(turn, "turn_id", "?"), sorted(found.document_ids),
                 len(kept), len(admitted))
         return Candidates(kept, None)
-    if not followup.pool_confirms_topic(admitted, getattr(turn, "search_question", "")):
+    kept = followup.on_topic(admitted, getattr(turn, "search_question", ""), found)
+    if not kept:  # R-8: judged over the admitted set, not its top passage
         logger.info("kb turn %s: topic-less follow-up with no evidence on the "
                     "thread's subject — refusing instead of answering elsewhere",
                     getattr(turn, "turn_id", "?"))
         return Candidates([], REASON_OFF_TOPIC_FOLLOWUP)
-    return Candidates(admitted, None)
+    return Candidates(kept, None)
 
 
 __all__ = [

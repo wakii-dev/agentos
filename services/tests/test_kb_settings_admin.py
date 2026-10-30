@@ -38,6 +38,8 @@ _EDITABLE = {
     # R-16 (aspect-driven generation)
     "kb.faq.generation_mode", "kb.faq.aspect_k", "kb.faq.faqs_per_aspect",
     "kb.faq.max_per_section_aspect",
+    # kb-learning-loop R-3 / OQ-3 (nightly regression replay cap)
+    "kb.regression.max_cases_per_night",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 

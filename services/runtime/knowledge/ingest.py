@@ -267,7 +267,7 @@ class KnowledgeIngestor:
         from .chunk_pack import chunk_embedding_text
         from .rls import set_tenant_scope
         from .structure import split_document
-        from . import doc_quality, faq_lifecycle, kb_events, table_ingest
+        from . import doc_quality, faq_lifecycle, kb_events, table_ingest, tenant_vocabulary
 
         scopes = normalize_scope_ids(scope_ids)
         audience_pairs = normalize_audience(audience)
@@ -400,7 +400,12 @@ class KnowledgeIngestor:
                     supersedes_id=supersedes_id, source_id=source_id,
                     external_id=external_id,
                 )
+                # R-9 (kb-learning-loop): the tenant's capitalised wording, so the
+                # redactor stops masking its own place/programme names. SAVEPOINT-ed;
+                # a miss only means more masking (read requires a serving document).
+                tenant_vocabulary.index_document_safely(self.conn, self.tenant_id, doc_id)
                 self.conn.commit()
+                tenant_vocabulary.invalidate_vocabulary(self.tenant_id)
         except Exception as exc:  # noqa: BLE001 - record `failed` for ANY cause, then
             # RE-RAISE. The status row is the admin's only signal that an upload died
             # (R-01), so it must be written whatever broke: parse, embed, or SQL.
