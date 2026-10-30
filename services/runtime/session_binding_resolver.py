@@ -370,3 +370,81 @@ def browser_recording_bindings(
                     worker_id, workflow_id,
                 )
     return out
+
+
+def _own_session_sql(*, require_bound: bool, source_system: str | None,
+                     entity: str | None) -> str:
+    """SELECT of ``owner``'s newest usable personal login session for ``worker_id``.
+
+    Placeholders, in order: worker_id, tenant_id, owner, MACHINE_KEY_PREFIXES, then
+    source_system / entity when given. ``require_bound`` = only a session already bound to
+    the worker (what the runtime may read); otherwise any CAPTURED session on the portal,
+    bound sessions first (what run start may bind — owner-authorized, it IS the owner)."""
+    join = "JOIN" if require_bound else "LEFT JOIN"
+    sql = (f"SELECT s.key FROM sessions s {join} session_worker_binding b "
+           "ON b.session_key = s.key AND b.worker_id = ? "
+           "WHERE s.tenant_id = ? AND s.actor = ? AND COALESCE(s.revoked, FALSE) = FALSE "
+           "AND (s.expires_at IS NULL OR s.expires_at > NOW()) "
+           "AND split_part(s.key, ':', 1) || ':' <> ALL(?) ")
+    if not require_bound:
+        sql += "AND s.status = 'captured' "
+    if source_system:
+        sql += "AND s.source_system = ? "
+    if entity:
+        sql += "AND s.entity = ? "
+    return sql + "ORDER BY b.bound_at DESC NULLS LAST, s.created_at DESC LIMIT 1"
+
+
+def runner_session_for_worker(
+    store, *, worker_id: str | None, tenant_id: str | None, on_behalf_of: str | None,
+    mapped_key: str | None = None, require_bound: bool = True,
+) -> str | None:
+    """The login session a fetch step must read for the person the run acts for (#490).
+
+    BYOT O-5 (spec ``v3-teach-byot``: "dùng phiên của chính người chạy … đăng nhập xong
+    chạy tiếp"). ``mapped_key`` is the run-start choice (``_session_worker_map``) — for a
+    browser recording that is the TEACHER's ``skill_recordings.session_ref``
+    (:func:`browser_recording_bindings`), which the vault refuses for anyone else. Kept
+    when it is readable for this run (owned by ``on_behalf_of``, or an owner-delegated
+    ``service_eligible`` binding); otherwise the runner's OWN newest live session on the
+    same portal (+ entity) replaces it. Nothing of the runner's ⇒ ``mapped_key`` unchanged,
+    so the read is refused and the shift parks ``awaiting_login`` (resolvable) — never a
+    widening: the vault still checks binding + owner on whatever is chosen here.
+
+    Called on EVERY dispatch (``recording_fetch.resolve_browser_recording_fetch_data``),
+    so a shift resumed after its person logged in re-resolves to that login — the
+    run-start map is frozen in the workflow inputs and was never re-read (the #490 bug).
+    """
+    if not (worker_id and tenant_id) or not all(
+            hasattr(store, n) for n in ("_conn", "_fetchone")):
+        return mapped_key  # lightweight unit/test adapters carry no session rows
+    from .session_vault import MACHINE_KEY_PREFIXES
+
+    with store._conn() as c:  # noqa: SLF001 - runtime store boundary
+        meta = None
+        if mapped_key:
+            meta = store._fetchone(  # noqa: SLF001
+                c, "SELECT s.actor, s.source_system, s.entity, "
+                   "COALESCE(b.service_eligible, FALSE) AS service_eligible "
+                   "FROM sessions s LEFT JOIN session_worker_binding b "
+                   "ON b.session_key = s.key AND b.worker_id = ? "
+                   "WHERE s.key = ? AND s.tenant_id = ?",
+                (worker_id, mapped_key, tenant_id))
+            meta = dict(meta) if meta else None
+            if meta and (meta.get("service_eligible")
+                         or (on_behalf_of and meta.get("actor") == on_behalf_of)):
+                return mapped_key
+        source_system = (meta or {}).get("source_system") or None
+        entity = (meta or {}).get("entity") or None
+        if not on_behalf_of or (not require_bound and not source_system):
+            return mapped_key  # an unbound pick needs the portal it must match
+        params: list[Any] = [worker_id, tenant_id, on_behalf_of, MACHINE_KEY_PREFIXES]
+        params += [v for v in (source_system, entity) if v]
+        row = store._fetchone(  # noqa: SLF001
+            c, _own_session_sql(require_bound=require_bound, source_system=source_system,
+                                entity=entity), tuple(params))
+    own = dict(row)["key"] if row else None
+    if own and own != mapped_key:
+        logger.info("BYOT: worker=%s reads %s's own session %s instead of %s",
+                    worker_id, on_behalf_of, own, mapped_key)
+    return own or mapped_key

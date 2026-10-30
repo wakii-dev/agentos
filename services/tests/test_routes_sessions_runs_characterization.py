@@ -581,7 +581,8 @@ def test_capture_resumes_the_login_waits_of_the_caller_not_the_row_owner(
 
     seen: list[str] = []
 
-    async def _spy(store, *, tenant_id, actor, source_system, session_key):
+    async def _spy(store, *, tenant_id, actor, source_system, session_key,
+                   session_owner=None):
         seen.append(actor)
         return []
 

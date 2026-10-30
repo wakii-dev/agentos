@@ -362,31 +362,30 @@ def bind_run_sessions(
         if is_admin or meta.get("actor") == initiator:
             vault.bind_worker(key, worker_id, bound_by=initiator)
             bound.append(key)
-    if bound:
-        store.audit(
-            actor=initiator,
-            event_type="session.bound",
-            payload={
-                "sessions": bound,
-                "workers": [worker_map[k] for k in bound],
-                "reason": "run_start",
-            },
-        )
     # Browser-recording fetch workers bind their login session at CAPTURE (not
     # run-start), so collect_session_capabilities deliberately omits them (no
     # run-wizard gate → the team stays one-click). Thread their existing capture-time
     # binding into the run so a replayed fetch step reads the right session.
     # D4: pass workflow_id so the resolver prefers workflow-scoped bindings.
+    # #490 BYOT: that is the TEACHER's session; another initiator binds (owner-authorized)
+    # and reads their OWN live session on that portal. None ⇒ the step parks awaiting_login.
+    from ..runtime.session_binding_resolver import runner_session_for_worker
     from ..runtime.session_preflight import browser_recording_bindings
 
     for skey, worker_id in browser_recording_bindings(
-        store,
-        defn,
-        tenant_id,
-        workflow_id=workflow_id,
-    ).items():
-        worker_map.setdefault(skey, worker_id)
+            store, defn, tenant_id, workflow_id=workflow_id).items():
+        own = runner_session_for_worker(store, worker_id=worker_id, tenant_id=tenant_id,
+                                        on_behalf_of=initiator, mapped_key=skey,
+                                        require_bound=False) or skey
+        worker_map.setdefault(own, worker_id)
+        if own != skey:
+            vault.bind_worker(own, worker_id, bound_by=initiator)
+            bound.append(own)
 
+    if bound:
+        store.audit(actor=initiator, event_type="session.bound", payload={
+            "sessions": bound, "workers": [worker_map[k] for k in bound],
+            "reason": "run_start"})
     if out_bound is not None:
         out_bound.extend(bound)
     return worker_map

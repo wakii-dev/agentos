@@ -130,3 +130,25 @@ async def complete_task(task_id: str, response_data: dict, completed_by: str, st
                 logger.warning("complete_task: task %s already completed/expired", task_id)
     await bus.signal(f"task:{task_id}", response_data)
     return completed
+
+
+def cancel_run_tasks(store, run_id: str, *, task_types: tuple[str, ...], reason: str) -> list[str]:
+    """Soft-close the PENDING tasks of ``run_id`` of ``task_types`` → ``cancelled``.
+
+    For a run that reached a terminal status: nothing can resume it, so a notice still
+    asking its person to act is a lie in the inbox (and, for a login wait, the next login
+    would "resume" a finished shift — GitLab #1616). Soft state only (``status`` +
+    ``response_data.reason`` + ``completed_at``), never a delete; the row stays for audit.
+    Returns the ids it closed (``WHERE status='pending'`` — a completed task is untouched).
+    """
+    if not run_id or not task_types:
+        return []
+    from psycopg.types.json import Json
+    with store._conn() as c:  # noqa: SLF001 - runtime store boundary
+        rows = store._fetchall(  # noqa: SLF001
+            c,
+            "UPDATE human_tasks SET status='cancelled', response_data=%s, completed_at=%s "
+            "WHERE run_id=%s AND status='pending' AND task_type = ANY(%s) RETURNING id",
+            (Json({"reason": reason}), datetime.now(timezone.utc), run_id, list(task_types)),
+        )
+    return [dict(r)["id"] for r in rows or []]

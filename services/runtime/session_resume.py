@@ -352,6 +352,25 @@ async def frontier_with_login_waits(
     raise AssertionError("unreachable: the loop above always returns or raises")
 
 
+# ── run end: a finished shift waits for nobody (#1616) ──────────────────────
+
+def close_login_waits(store: Any, run_id: str, run_status: str) -> list[str]:
+    """Cancel ``run_id``'s pending login waits once the run reached ``run_status``
+    (terminal). Called by the ONE run-status writer (``Store.set_run_status``), so every
+    way a shift ends — the cancel route, the wait timing out, ``MAX_LOGIN_WAITS``, the
+    stale-run reaper — closes its "Cần đăng nhập …" notice, and a later login can no
+    longer "resume" a finished run. Writes through ``human_inbox`` (the one task writer)
+    and audits ``run.login_wait_closed`` when it closed anything."""
+    from .human_inbox import cancel_run_tasks
+
+    closed = cancel_run_tasks(store, run_id, task_types=(LOGIN_TASK_TYPE,),
+                              reason=f"run_{run_status}")
+    if closed:
+        store.audit(run_id=run_id, event_type="run.login_wait_closed",
+                    payload={"task_ids": closed, "run_status": run_status})
+    return closed
+
+
 # ── API side: the post-login hook ───────────────────────────────────────────
 
 def pending_login_waits(
@@ -365,10 +384,14 @@ def pending_login_waits(
     """
     if not assignee:
         return []
+    # A wait whose run already ended is no wait (#1616): rows left pending before
+    # ``close_login_waits`` existed must never "resume" — i.e. re-start — a finished run.
     sql = ("SELECT id, run_id, step_id, source_system, worker_id, assignee "
            "FROM human_tasks WHERE tenant_id=? AND assignee=? AND task_type=? "
-           "AND status='pending'")
-    params: list[Any] = [tenant_id, assignee, LOGIN_TASK_TYPE]
+           "AND status='pending' AND NOT EXISTS (SELECT 1 FROM runs r WHERE "
+           "r.run_id = human_tasks.run_id AND r.status = ANY(?))")
+    from .store import _RUN_TERMINAL_STATUSES
+    params: list[Any] = [tenant_id, assignee, LOGIN_TASK_TYPE, list(_RUN_TERMINAL_STATUSES)]
     if source_system:
         sql += " AND COALESCE(source_system,'')=?"
         params.append(source_system)
@@ -418,6 +441,7 @@ async def resolve_login_wait(
 
 __all__ = [
     "AWAITING_LOGIN_STATUS",
+    "close_login_waits",
     "LOGIN_TASK_TYPE",
     "LOGIN_WAIT_TIMEOUT",
     "MAX_LOGIN_WAITS",
