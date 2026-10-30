@@ -20,5 +20,19 @@ tolerations:
     value: agentos
     effect: NoSchedule
 
-# Host-derived values (ingress host, OIDC issuer, redirect/logout URIs) are generated per
-# run from DEV_EKS_HOST (scripts/lib/dev-eks.sh::dev_eks_host_values).
+# Host/realm-derived values (ingress host, OIDC issuer = the CI realm, client id, redirect/
+# logout URIs) are generated per run (scripts/lib/dev-eks.sh::dev_eks_host_values); the client
+# secret goes to tmp/dev-eks/secrets/agentos-bff.secret.yaml (spec dev-env-eks R-9).
+
+# The realm is OFF-cluster (CI Keycloak behind Cloudflare: rotating public IPs), so the BFF
+# needs HTTPS egress to public addresses; private ranges stay closed. (Not enforced on this
+# cluster today — aws-node --enable-network-policy=false, TD ledger — declared all the same.)
+networkPolicy:
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - protocol: TCP
+          port: 443

@@ -58,8 +58,7 @@ KB_LIKE = ("kb:", "smalltalk", "out_of_scope")
 SURFACE = {"portal": "kb_chat", "cowork": "cowork"}
 #: The dedicated golden user (``runs.trigger`` holder with no machine and no other lane
 #: publishing under its name while this lane runs).
-USER = os.environ.get("E2E_INTENT_USER", "e2e-api-peer")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-PASSWORD = os.environ.get("E2E_INTENT_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+USER = L.user(os.environ.get("E2E_INTENT_USER", "e2e-api-peer"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 
 
 def kind_of(label: str) -> str:
@@ -233,7 +232,7 @@ def main() -> int:
     golden_path = Path(args.golden)
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     items = golden["items"][: args.limit or None]
-    ctx = {"http": L._client(), "token": L.Session(USER, PASSWORD)}
+    ctx = {"http": L._client(), "token": L.Session(USER)}
     ctx["published"] = T.Published(ctx["http"], ctx["token"], reason="e2e-intent lane artefact")
     print(f"{L.DIM}ingress {L.BASE} · user {USER} · golden {golden_path.name}{L.RESET}")
     try:

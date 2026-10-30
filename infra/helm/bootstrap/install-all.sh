@@ -31,7 +31,7 @@
 #                                  (frt/agentos/*, scripts/lib/dev-eks.sh), then the
 #                                  apps with values-local.yaml + values-dev-eks.yaml.
 #                                  The external MCP zone (10e/10f) is not on EKS yet.
-#                                  DEV_EKS_HOST: the env's public host (default agentos.test;
+#                                  DEV_EKS_HOST: the env's public host (default dev-agentos.frt.vn;
 #                                  drives ingress/issuer/redirects — scripts/lib/dev-eks.sh).
 #                                  DEV_EKS_LB_SCHEME: internal (default) | internet-facing |
 #                                  none (ClusterIP — reach it in-cluster, e.g. a Cloudflare
@@ -40,20 +40,30 @@
 #                                  DEV_EKS_ALLOW_CIDRS="a.b.c.d/32[,…]": NLB source allowlist,
 #                                  REQUIRED when internet-facing (interim Mac test only —
 #                                  public access is meant to go through Cloudflare).
-#                                  Demo users get per-env random passwords, 0600 JSON at
-#                                  tmp/dev-eks/secrets/demo-users.json (never printed).
-#   Reach EKS: curl -sk --resolve agentos.test:443:<NLB IP> https://agentos.test/
+#                                  AUTH: no Keycloak on EKS — the env authenticates
+#                                  against the CI realm (DEV_EKS_OIDC_ISSUER, B 2026-10-30)
+#                                  with its own BFF client from tmp/dev-eks/secrets/
+#                                  oidc-bff-client.json (0600; missing ⇒ fail loud before any
+#                                  write). No realm provisioning runs in this mode.
+#   install-all.sh --target eks --remove-local-keycloak
+#                                  ONLY that: uninstall the env's former Keycloak release +
+#                                  its PVC. Refuses unless the api already runs on the CI realm.
 set -euo pipefail
 
 TARGET="kind"
+REMOVE_LOCAL_KC=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) TARGET="${2:-}"; shift 2 ;;
     --target=*) TARGET="${1#--target=}"; shift ;;
-    *) echo "unknown arg: $1 (usage: $0 [--target kind|eks])" >&2; exit 1 ;;
+    --remove-local-keycloak) REMOVE_LOCAL_KC=1; shift ;;
+    *) echo "unknown arg: $1 (usage: $0 [--target kind|eks] [--remove-local-keycloak])" >&2; exit 1 ;;
   esac
 done
 case "$TARGET" in kind|eks) ;; *) echo "--target must be kind or eks, got '$TARGET'" >&2; exit 1 ;; esac
+if [ "$REMOVE_LOCAL_KC" -eq 1 ] && [ "$TARGET" != "eks" ]; then
+  echo "--remove-local-keycloak is for --target eks only (kind keeps its realm)" >&2; exit 1
+fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 VALUES_DIR="$REPO_ROOT/infra/helm/bootstrap/values"
@@ -67,6 +77,11 @@ POSTGRES_CHART_VERSION="18.6.6"
 # ARG + the chart tag in values/postgres.values.yaml — test_pgvector_version_pin.py).
 PGVECTOR_VERSION="0.8.7"
 PGVECTOR_IMAGE="agentos/postgresql-pgvector:16.4-pgvector${PGVECTOR_VERSION}"
+# dev EKS runs PG 17 (parity with CI 17.5 — it holds the CI data mirror, spec dev-env-eks
+# R-10); kind stays on 16.4. Same Dockerfile, base image passed as a build arg. The tag
+# must equal values/postgres.values.eks.yaml image.tag (test_pgvector_version_pin.py).
+PG_EKS_BASE="bitnamilegacy/postgresql:17.6.0-debian-12-r4"
+PGVECTOR_IMAGE_EKS="agentos/postgresql-pgvector:17.6-pgvector${PGVECTOR_VERSION}"
 KC_REALM="agentos"
 APP_SERVICES="api ui-v2 worker bff edge-gateway"
 if [ "$TARGET" = "eks" ]; then
@@ -76,10 +91,12 @@ if [ "$TARGET" = "eks" ]; then
   export KUBECONFIG
   SECRETS_DIR="$REPO_ROOT/tmp/dev-eks/secrets"   # gitignored (tmp/), 0700, never printed
   HOST_VALUES_DIR="$REPO_ROOT/tmp/dev-eks/host-values"
-  DEMO_PASSWORDS="$SECRETS_DIR/demo-users.json"
   # shellcheck source=../../../scripts/lib/dev-eks.sh
   . "$REPO_ROOT/scripts/lib/dev-eks.sh"
   dev_eks_check_host
+  # Auth = the CI realm: the BFF client file must be there BEFORE anything is written.
+  [ "$REMOVE_LOCAL_KC" -eq 1 ] || dev_eks_oidc_client
+  DEV_EKS_LOCAL_CA=0; dev_eks_local_ca_host && DEV_EKS_LOCAL_CA=1
   DEV_EKS_LB_SCHEME="${DEV_EKS_LB_SCHEME:-internal}"
   case "$DEV_EKS_LB_SCHEME" in internal|internet-facing|none) ;;
     *) echo "DEV_EKS_LB_SCHEME must be internal, internet-facing or none" >&2; exit 1 ;; esac
@@ -111,8 +128,9 @@ assert_target_cluster() {
 }
 assert_target_cluster
 
-kc()   { kubectl --context "$KCTX" "$@"; }
-hlm()  { helm --kube-context "$KCTX" "$@"; }
+kc()   { kube_run "$KCTX" "$@"; }
+hlm()  { helm_run "$KCTX" "$@"; }
+if [ "$REMOVE_LOCAL_KC" -eq 1 ]; then dev_eks_remove_local_keycloak "$KCTX" "$INFRA_NS" "$APP_NS"; exit 0; fi
 
 # psql as the postgres superuser INSIDE the PG pod. The password is read in the pod from
 # the chart's own mounted secret file (Bitnami usePasswordFiles), so it never crosses this
@@ -223,8 +241,10 @@ open(sys.argv[1],"w").write(Fernet.generate_key().decode())' "$raw/vault_key" )
     local cred db
     cred="agentos:$(pw pg_app)"
     db="postgresql://${cred}@postgres-postgresql.${INFRA_NS}.svc.cluster.local:5432/agentos"
-    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_FPTCHAT_BOT_TOKEN: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
-      "$db" "$(pw fptchat_bot_token)" "$(pw vault_key)" "$(pw browser_internal_token)" "$(pw kc_admin_client)" "$(pw edge_signing_seed)" \
+    # The api PRESIGNS S3 URLs (edge uploads, downloads): it needs the SAME MinIO pair as
+    # the worker — without it it signs with the code default and MinIO answers 403.
+    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOS_FPTCHAT_BOT_TOKEN: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
+      "$db" "$(pw minio_root)" "$(pw fptchat_bot_token)" "$(pw vault_key)" "$(pw browser_internal_token)" "$(pw kc_admin_client)" "$(pw edge_signing_seed)" \
       > "$SECRETS_DIR/agentos-api.secret.yaml"
     printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  ANTHROPIC_API_KEY: ""\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
       "$db" "$(pw minio_root)" "$(pw vault_key)" "$(pw kc_runtime)" "$(pw kc_runtime_fptshop)" "$(pw kc_runtime_longchau)" \
@@ -283,8 +303,13 @@ done
 # has a `tls:` block, so every host is served with this default certificate. The secret
 # exists BEFORE the controller starts; the secret name must equal SECRET_NAME in
 # scripts/local-ca.sh. The CA key stays in ~/.agentos/local-ca (outside the repo).
+if [ "$TARGET" = "eks" ] && [ "$DEV_EKS_LOCAL_CA" -eq 0 ]; then
+  say "Ingress default certificate: self-signed leaf for $DEV_EKS_HOST (local CA is .test-only)"
+  dev_eks_tls_secret "$INFRA_NS" agentos-local-tls "$KCTX"
+else
 say "Local CA: ingress default certificate (scripts/local-ca.sh)"
 LOCAL_CA_CONTEXT="$KCTX" LOCAL_CA_SKIP_CONTROLLER_CHECK=1 bash "$REPO_ROOT/scripts/local-ca.sh" apply
+fi
 
 say "Install ingress-nginx"
 if [ "$TARGET" = "eks" ]; then
@@ -303,6 +328,7 @@ hlm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
   -n "$INGRESS_NS" "${INGRESS_ARGS[@]}" \
   --set-string "controller.extraArgs.default-ssl-certificate=$INFRA_NS/agentos-local-tls" \
   --wait --timeout 6m
+[ "$TARGET" = "eks" ] && dev_eks_public_route "$KCTX" "$INGRESS_NS"
 if [ "$TARGET" = "eks" ] && [ "$DEV_EKS_LB_SCHEME" != "none" ]; then
   # helm --wait does not wait for a cloud LB: an NLB AWS refuses stays <pending> forever
   # with the reason only in the controller's events. Fail loud with that reason instead.
@@ -325,17 +351,11 @@ fi
 # repo's `.env` ignore rule); without it, obvious dev placeholders are used so a
 # fresh clone still boots. The rendered realm lands under tmp/ (gitignored) — it
 # is never written back into infra/keycloak/.
+# dev EKS has NO Keycloak (spec dev-env-eks R-9): steps 5, Keycloak, 7-7e, 10c/10d are kind-only.
+if [ "$TARGET" = "kind" ]; then
 say "Render + apply Keycloak realm ConfigMap (realm=$KC_REALM)"
 KC_ENV_FILE="$REPO_ROOT/infra/keycloak/.env"
-if [ "$TARGET" = "eks" ]; then
-  # Never the kind/CI client secrets on EKS: the generated ones from eks_infra_secrets.
-  RUNTIME_SECRET="$(cat "$SECRETS_DIR/raw/kc_runtime")"
-  RUNTIME_FPTSHOP_SECRET="$(cat "$SECRETS_DIR/raw/kc_runtime_fptshop")"
-  RUNTIME_LONGCHAU_SECRET="$(cat "$SECRETS_DIR/raw/kc_runtime_longchau")"
-  # The NLB serves 443 (no :8443 as on kind); the host is DEV_EKS_HOST.
-  KC_PUBLIC_BASE="https://$DEV_EKS_HOST/auth"
-  WEB_ORIGIN="https://$DEV_EKS_HOST"
-elif [ -f "$KC_ENV_FILE" ]; then
+if [ -f "$KC_ENV_FILE" ]; then
   say "loading client secrets from infra/keycloak/.env (gitignored)"
   # shellcheck disable=SC1090
   set -a; . "$KC_ENV_FILE"; set +a
@@ -367,9 +387,7 @@ export RUNTIME_SECRET="${RUNTIME_SECRET:-change-me-dev}"
 export RUNTIME_FPTSHOP_SECRET="${RUNTIME_FPTSHOP_SECRET:-change-me-dev}"
 export RUNTIME_LONGCHAU_SECRET="${RUNTIME_LONGCHAU_SECRET:-change-me-dev}"
 RENDERED_REALM="$REPO_ROOT/tmp/agentos-realm.rendered.json"
-[ "$TARGET" = "eks" ] && RENDERED_REALM="$SECRETS_DIR/agentos-realm.rendered.json"
 mkdir -p "$REPO_ROOT/tmp"
-[ "$TARGET" = "eks" ] && ( umask 077; : > "$RENDERED_REALM" )   # generated client secrets: owner-only
 envsubst < "$REPO_ROOT/infra/keycloak/agentos-realm.template.json" > "$RENDERED_REALM"
 # Validate the rendered realm BEFORE it reaches Keycloak. Two checks, both of
 # which previously cost a crash-loop to discover:
@@ -406,6 +424,7 @@ PYEOF
 kc create configmap keycloak-realm \
   --from-file=realm.json="$RENDERED_REALM" \
   -n "$INFRA_NS" --dry-run=client -o yaml | kc apply -f -
+fi   # kind: realm ConfigMap
 
 # 6. infra helm installs
 # The pgvector PG image is built locally (never published) — build + load first.
@@ -418,13 +437,15 @@ if ! docker image inspect "$PGVECTOR_IMAGE" >/dev/null 2>&1; then
 fi
 kind load docker-image "$PGVECTOR_IMAGE" --name "$CLUSTER_NAME"
 else
-  # SAME image as kind, built linux/amd64 and pushed once per tag (tag = PG + pgvector).
-  PGV_REPO="postgresql-pgvector"; PGV_TAG="${PGVECTOR_IMAGE##*:}"
+  # Same Dockerfile as kind on the PG 17 base, built linux/amd64 and pushed once per tag
+  # (tag = PG + pgvector).
+  PGV_REPO="postgresql-pgvector"; PGV_TAG="${PGVECTOR_IMAGE_EKS##*:}"
   if ecr_tag_exists "$PGV_REPO" "$PGV_TAG"; then
     say "pgvector image $DEV_EKS_ECR_PREFIX/$PGV_REPO:$PGV_TAG already in the dev registry"
   else
     say "Build linux/amd64 + push $DEV_EKS_ECR_PREFIX/$PGV_REPO:$PGV_TAG"
     docker buildx build --platform linux/amd64 --push -t "$(ecr_repo "$PGV_REPO"):$PGV_TAG" \
+      --build-arg "BITNAMI_BASE=${PG_EKS_BASE}" \
       --build-arg "PGVECTOR_VERSION=v${PGVECTOR_VERSION}" \
       -f "$REPO_ROOT/infra/postgres/pgvector.Dockerfile" "$REPO_ROOT/infra/postgres"
   fi
@@ -455,6 +476,7 @@ pg_super -d agentos -tAc "ALTER EXTENSION vector UPDATE;" </dev/null
 say "Grant CREATEROLE to the agentos app role (enables the domain reader/writer sandbox)"
 pg_super -tAc "ALTER ROLE agentos CREATEROLE;" </dev/null
 
+if [ "$TARGET" = "kind" ]; then
 say "Install Keycloak"
 vals keycloak
 hlm upgrade --install keycloak bitnami/keycloak \
@@ -466,11 +488,8 @@ hlm upgrade --install keycloak bitnami/keycloak \
 # manifest, with an ALLOWLIST of the three path families a login flow needs — the
 # admin console and admin REST API stay off the LAN (kind publishes 0.0.0.0:8443).
 say "Apply Keycloak ingress (/auth on $KC_PUBLIC_BASE — login surface only)"
-if [ "$TARGET" = "eks" ]; then
-  sed "s#host: agentos.test#host: $DEV_EKS_HOST#" "$REPO_ROOT/infra/k8s/local/keycloak-ingress.yaml" | kc apply -f -
-else
-  kc apply -f "$REPO_ROOT/infra/k8s/local/keycloak-ingress.yaml"
-fi
+kc apply -f "$REPO_ROOT/infra/k8s/local/keycloak-ingress.yaml"
+fi   # kind: Keycloak
 
 say "Ensure Temporal role on the agentos Postgres"
 # Password: the dev literal on kind; the generated one on EKS — piped on stdin, never argv.
@@ -489,6 +508,7 @@ say "Install MinIO"
 vals minio
 hlm upgrade --install minio bitnami/minio \
   -n "$INFRA_NS" "${VALS[@]}" --wait --timeout 10m
+[ "$TARGET" = "eks" ] && dev_eks_sync_minio_root "$KCTX" "$INFRA_NS" "$SECRETS_DIR/raw/minio_root"
 
 say "Install OpenTelemetry Collector"
 vals otel
@@ -504,6 +524,7 @@ fi
 kc rollout status deploy/redis -n "$INFRA_NS" --timeout=5m
 
 # 7. Wait for the realm to be importable
+if [ "$TARGET" = "kind" ]; then
 say "Wait for Keycloak realm '$KC_REALM'"
 attempts=0
 PROBE_ARGS=()
@@ -530,11 +551,8 @@ done
 # Fail-loud on purpose: a bootstrap that "succeeds" with an unloggable realm is the
 # exact failure TD-0424 recorded.
 say "Seed LOCAL demo users into realm '$KC_REALM' (dev password; local sandbox only)"
-SEED_ARGS=()
-# EKS: strong per-env passwords, kept only in a 0600 file (seed-local-users --password-file).
-[ "$TARGET" = "eks" ] && SEED_ARGS=(--password-file "$DEMO_PASSWORDS")
 python3 "$REPO_ROOT/infra/keycloak/seed-local-users.py" \
-  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM" ${SEED_ARGS[@]:+"${SEED_ARGS[@]}"}
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
 # 7b2. KB authorization groups kb/<department>/<author|lead> (ADR-0097, T-12)
 # AgentOS holds no KB membership: Cấp 1 / Cấp 2 per department come from the token's
@@ -568,6 +586,7 @@ python3 "$REPO_ROOT/infra/keycloak/provision-rai-cowork.py" \
 # client with a random secret and no realm-management roles ⇒ /admin/users 503. Aligns
 # the secret with the API's Secret and grants the roles. Needs the agentos-api Secret,
 # so on a FIRST install it runs after the apps (step 10c); on re-runs it is a no-op.
+fi   # kind: realm steps 7-7e
 
 # 8. Build images
 if [ "$TARGET" = "kind" ]; then
@@ -618,8 +637,9 @@ chart_args() {   # $1 = service → echoes the -f / --set-string args for that c
     # generated real-values file, and the pushed image (registry host never in the repo).
     [ -f "$chart/values-local.yaml" ] && args+=(-f "$chart/values-local.yaml")
     args+=(-f "$chart/values-dev-eks.yaml")
-    [ -f "$SECRETS_DIR/agentos-$svc.secret.yaml" ] && args+=(-f "$SECRETS_DIR/agentos-$svc.secret.yaml")
+    # Host values first: for bff they also (re)write its secret values file (OIDC client).
     dev_eks_host_values "$svc" "$HOST_VALUES_DIR/agentos-$svc.yaml"
+    [ -f "$SECRETS_DIR/agentos-$svc.secret.yaml" ] && args+=(-f "$SECRETS_DIR/agentos-$svc.secret.yaml")
     args+=(-f "$HOST_VALUES_DIR/agentos-$svc.yaml")
     args+=(--set "image.repository=$(ecr_repo "agentos-$svc")" --set-string "image.tag=$EKS_TAG")
     # `deploy-fast.sh --target eks` rolls images with `kubectl set image`, which takes field
@@ -669,6 +689,7 @@ if [ "$TARGET" = "eks" ]; then
 fi
 
 # 10c. agentos-admin service account (see 7e)
+if [ "$TARGET" = "kind" ]; then
 say "Provision the agentos-admin service account in realm '$KC_REALM'"
 python3 "$REPO_ROOT/infra/keycloak/provision-admin-client.py" --apply \
   --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
@@ -678,9 +699,9 @@ python3 "$REPO_ROOT/infra/keycloak/provision-admin-client.py" --apply \
 # it. Needs the agentos-bff Secret (writes AGENTOS_BFF_OIDC_CLIENT_SECRET there when
 # missing, never printed) and verifies a real password grant. Idempotent.
 say "Provision the agentos-bff client in realm '$KC_REALM'"
-[ "$TARGET" = "eks" ] && export SEED_PASSWORD_FILE="$DEMO_PASSWORDS"
 WEB_ORIGIN="$WEB_ORIGIN" python3 "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply \
   --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+fi   # kind: 10c/10d
 
 # 10b. RAI Cowork update feed — read-only front door to MinIO bucket
 # cowork-releases/updates (infra/k8s/local/cowork-updates.yaml). The bucket itself is
@@ -745,7 +766,8 @@ EOF
 EOF
   fi
   cat <<EOF
-  demo-user passwords: $DEMO_PASSWORDS (0600; read it from tooling, never paste it)
+  auth: CI realm $DEV_EKS_OIDC_ISSUER, BFF client $DEV_EKS_OIDC_CLIENT_ID (no Keycloak here)
+  E2E:  bash scripts/e2e-local.sh --target eks --quick   (accounts: tmp/dev-eks/secrets/e2e-users.json)
   KUBECONFIG=$KUBECONFIG kubectl --context $KCTX get pods -n $APP_NS
 EOF
   exit 0

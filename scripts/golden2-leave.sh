@@ -33,20 +33,22 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 # ── sandbox guard: v2 (AgentOps) is LIVE on this machine, never touch it ──────
-KCTX="kind-agentos"
+# Target (kind default | eks via E2E_TARGET): ONE resolver, scripts/lib/e2e-target.sh.
+# shellcheck source=lib/e2e-target.sh
+. "$REPO_ROOT/scripts/lib/e2e-target.sh"
+e2e_target_init
+KCTX="$E2E_KCTX"
 NS="agentos"
 case "$KCTX$NS" in
   *agentops*) echo "refusing to run against an agentops (v2) target" >&2; exit 2;;
 esac
 
-HOST="agentos.test:8443"
-BASE="https://$HOST/api"
+BASE="$E2E_ORIGIN/api"
 PY="${PY:-$REPO_ROOT/.venv/bin/python}"
 [ -x "$PY" ] || PY="python3"
 
 REQUESTER="${GOLDEN2_REQUESTER:-finance.lead}"
 APPROVER="${GOLDEN2_APPROVER:-finance.approver}"
-DEV_PASSWORD="${GOLDEN2_PASSWORD:-demo}"
 TENANT="${GOLDEN2_TENANT:-fptshop}"
 WF_LABEL="workflow:wf_leave_request"
 WF_ID="wf_leave_request"
@@ -73,7 +75,7 @@ die() { printf '[fatal] %s\n' "$1" >&2; exit 1; }
 
 curl_api() { # curl_api <method> <path> [extra curl args…]
   local method="$1" path="$2"; shift 2
-  curl -sk --resolve "$HOST:127.0.0.1" -X "$method" "$BASE$path" "$@"
+  curl -sk "${E2E_CURL_MAP[@]}" -X "$method" "$BASE$path" "$@"
 }
 
 # Every in-cluster call goes through a pod, because both targets are
@@ -143,15 +145,27 @@ sql_json() { # sql_json <SQL> → JSON array of row objects
     || { sleep 4; in_pod python -c "$SQL_JSON_PY" "$1"; }
 }
 
-login() { # login <username> → access token on stdout (never printed by the script)
+# login_json <persona> → the token response JSON. The account comes from the ONE resolver
+# (scripts/e2e/e2e_target.py), the password over stdin — never on a command line. kind: the
+# core /auth/login as always; eks: the CI realm grant (the core has no ROPC client there).
+login_json() {
+  if [ "$E2E_TARGET" = "eks" ]; then
+    "$PY" "$REPO_ROOT/scripts/e2e/e2e_target.py" token "$1" | "$PY" -c 'import json, sys
+print(json.dumps({"access_token": sys.stdin.read().strip()}))'
+    return
+  fi
+  "$PY" "$REPO_ROOT/scripts/e2e/e2e_target.py" login-body "$1" \
+    | curl -sk -m 30 "${E2E_CURL_MAP[@]}" -X POST "$BASE/auth/login" \
+        -H 'Content-Type: application/json' --data-binary @-
+}
+
+login() { # login <persona> → access token on stdout (never printed by the script)
   # Up to 3 attempts: Keycloak occasionally answers slowly right after a heavy run
   # and a transport blip must not be reported as a Golden-2 failure. The assertion
   # is unchanged — all attempts failing is still fatal.
   local attempt token
   for attempt in 1 2 3; do
-    token="$(curl -sk -m 30 --resolve "$HOST:127.0.0.1" -X POST "$BASE/auth/login" \
-      -H 'Content-Type: application/json' \
-      --data-binary "{\"username\":\"$1\",\"password\":\"$DEV_PASSWORD\"}" \
+    token="$(login_json "$1" \
       | "$PY" -c 'import sys, json
 try:
     print(json.load(sys.stdin).get("access_token", ""))
@@ -165,7 +179,7 @@ except Exception:
 
 chat() { # chat <token> <json-body> <out-file> ; returns curl exit code
   local token="$1" body="$2" out="$3"; shift 3
-  curl -sk --resolve "$HOST:127.0.0.1" -X POST "$BASE/chat" \
+  curl -sk "${E2E_CURL_MAP[@]}" -X POST "$BASE/chat" \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
     -D "$out.headers" -o "$out" --data-binary "$body" "$@"
 }
@@ -233,7 +247,7 @@ printf '=== Golden 2 · Xin nghỉ phép · %s · mode=%s ===\n' "$(date '+%F %T
 kubectl --context "$KCTX" get ns "$NS" >/dev/null 2>&1 || die "namespace $NS not found on $KCTX"
 health=""
 for attempt in 1 2 3; do
-  health="$(curl -sk -m 20 --resolve "$HOST:127.0.0.1" "$BASE/healthz" \
+  health="$(curl -sk -m 20 "${E2E_CURL_MAP[@]}" "$BASE/healthz" \
     | "$PY" -c 'import sys,json
 try:
     print(json.load(sys.stdin).get("status",""))
@@ -413,7 +427,7 @@ b8_confirm() {
   bad_hash="${CONFIRM_HASH%?}X"
   code=""
   for attempt in 1 2; do
-    code="$(curl -sk -m 60 --resolve "$HOST:127.0.0.1" -o "$TMP/bad.json" -w '%{http_code}' \
+    code="$(curl -sk -m 60 "${E2E_CURL_MAP[@]}" -o "$TMP/bad.json" -w '%{http_code}' \
       -X POST "$BASE/chat" -H "Authorization: Bearer $(tok REQ)" \
       -H 'Content-Type: application/json' -H "Idempotency-Key: g2-bad-$(date +%s)" \
       --data-binary "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"confirm\",\"of_turn\":\"$CONFIRM_TURN\",\"plan_hash\":\"$bad_hash\",\"decision\":\"approve\"}}")"
@@ -448,7 +462,7 @@ b8_confirm() {
   check b8 $? "same-key retry → same run $RUN_ID, runs table unchanged ($runs_mid)"
 
   # Replay with a DIFFERENT key: the confirmation is consumed, so nothing starts.
-  code="$(curl -sk --resolve "$HOST:127.0.0.1" -o "$TMP/replay.json" -w '%{http_code}' \
+  code="$(curl -sk "${E2E_CURL_MAP[@]}" -o "$TMP/replay.json" -w '%{http_code}' \
     -X POST "$BASE/chat" -H "Authorization: Bearer $(tok REQ)" \
     -H 'Content-Type: application/json' -H "Idempotency-Key: $IDEM_KEY-other" \
     --data-binary "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"confirm\",\"of_turn\":\"$CONFIRM_TURN\",\"plan_hash\":\"$CONFIRM_HASH\",\"decision\":\"approve\"}}")"
@@ -538,13 +552,13 @@ PY
   case "$src" in keycloak|hrm|user_override) true;; *) false;; esac
   check b12 $? "the manager identity is attributed (payload_json.manager.source=${src:-<none>})"
 
-  code1="$(curl -sk --resolve "$HOST:127.0.0.1" -o "$TMP/decide1.json" -w '%{http_code}' \
+  code1="$(curl -sk "${E2E_CURL_MAP[@]}" -o "$TMP/decide1.json" -w '%{http_code}' \
     -X POST "$BASE/approvals/$appr_id/decide" -H "Authorization: Bearer $(tok APP)" \
     -H 'Content-Type: application/json' --data-binary '{"status":"approved","comment":null}')"
   [ "$code1" = "200" ]
   check b13 $? "manager approved → HTTP $code1"
 
-  code2="$(curl -sk --resolve "$HOST:127.0.0.1" -o "$TMP/decide2.json" -w '%{http_code}' \
+  code2="$(curl -sk "${E2E_CURL_MAP[@]}" -o "$TMP/decide2.json" -w '%{http_code}' \
     -X POST "$BASE/approvals/$appr_id/decide" -H "Authorization: Bearer $(tok APP)" \
     -H 'Content-Type: application/json' --data-binary '{"status":"approved","comment":null}')"
   [ "$code2" = "200" ]

@@ -23,52 +23,28 @@ tolerations:
 # ── Layering on EKS: values.yaml → values-local.yaml (shared sandbox wiring: in-cluster
 # service names are identical) → THIS file. Only what differs from kind is below.
 env:
-  # Host-derived URLs (portal, CORS, S3, edge, issuer) are NOT here: generated per run
+  # Host- and realm-derived values (portal, CORS, S3, edge; CI-realm issuer/JWKS/token URL)
+  # are NOT here: generated per run
   # from DEV_EKS_HOST (scripts/lib/dev-eks.sh::dev_eks_host_values).
-  # LLM tiers UNSET on purpose (spec dev-env-eks OQ-2: the company H100 is not reachable
-  # from this VPC). `null` blanks the kind value (the chart renders it as ""), and
-  # config_llm treats "" as unset ⇒ code default (anthropic) with NO key ⇒ a model call
-  # FAILS LOUD instead of reaching anything (verified on EKS: 0 non-empty LLM_BASE_URL_*).
-  # Rerank: the kind host reranker does not exist here → backend `off` (code default).
-  LLM_PROVIDER_LIGHT: null
-  LLM_BASE_URL_LIGHT: null
-  LLM_MODEL_LIGHT: null
-  LLM_PROVIDER_STANDARD: null
-  LLM_BASE_URL_STANDARD: null
-  LLM_MODEL_STANDARD: null
-  LLM_PROVIDER_VISION: null
-  LLM_BASE_URL_VISION: null
-  LLM_MODEL_VISION: null
-  LLM_EXTRA_BODY_LIGHT: null
-  LLM_EXTRA_BODY_STANDARD: null
-  LLM_EXTRA_BODY_VISION: null
-  LLM_PROVIDER_GUARD: null
-  LLM_BASE_URL_GUARD: null
-  LLM_MODEL_GUARD: null
-  LLM_EXTRA_BODY_GUARD: null
-  LLM_PROVIDER_HEAVY: null
-  LLM_BASE_URL_HEAVY: null
-  LLM_MODEL_HEAVY: null
-  LLM_EXTRA_BODY_HEAVY: null
-  LLM_STRUCTURED_OUTPUT_LIGHT: null
-  LLM_STRUCTURED_OUTPUT_STANDARD: null
-  LLM_STRUCTURED_OUTPUT_VISION: null
-  LLM_STRUCTURED_OUTPUT_HEAVY: null
-  LLM_PROVIDER_FAQ: null
-  LLM_MODEL_FAQ: null
-  LLM_PROVIDER_DECISION: null
-  LLM_BASE_URL_DECISION: null
-  LLM_MODEL_DECISION: null
-  LLM_DECISION_ENABLED: null
-  LLM_DECISION_TOP_LOGPROBS: null
-  LLM_EXTRA_BODY_DECISION: null
+  # LLM tiers: inherited from values-local.yaml (the company H100, same as kind) — DevOps
+  # opened VPC -> H100 on 2026-10-30 (spec dev-env-eks OQ-2; probed from an EKS pod:
+  # /v1/models lists gemma-4-26b, gemma-4-e4b, bge-m3, bge-reranker-v2-m3).
+  # Rerank stays OFF here: kind points at a reranker on the dev machine, which does not
+  # exist on EKS; the H100 reranker needs the TEI adapter that sends `model`
+  # (kb-learning-loop) — switch it on once that is on ci (TD-2313).
   AGENTOS_RERANK_BACKEND: null
   AGENTOS_RERANK_BASE_URL: null
   AGENTOS_RERANK_MODEL: null
   AGENTOS_RERANK_TIMEOUT_S: null
 networkPolicy:
-  # values-local.yaml's list minus the kind-host IP blocks (H100 / Docker Desktop host).
+  # values-local.yaml's list minus the Docker Desktop host blocks (kind-only); H100 kept.
   extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 10.206.137.95/32
+      ports:
+        - protocol: TCP
+          port: 8090
     - to:
         - podSelector:
             matchLabels:

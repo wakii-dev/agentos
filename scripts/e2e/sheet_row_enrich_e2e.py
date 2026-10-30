@@ -48,8 +48,7 @@ import teach_recorded_host as H  # noqa: E402
 from mock_sites import posts as POSTS  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
-USER = os.environ.get("E2E_SRE_USER", "finance.lead")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-PASSWORD = os.environ.get("E2E_SRE_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+USER = L.user(os.environ.get("E2E_SRE_USER", "finance.lead"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 CHROMIUM = os.environ.get("E2E_CHROMIUM_EXECUTABLE", "")  # guardrail-ignore: standalone E2E CLI, local browser build override — TD-0366
 POSTS_PORT = 18743
 PREFIX = "e2e-sre-"
@@ -146,7 +145,7 @@ async def main() -> int:
     L._assert_sandbox()
     print(f"{L.DIM}ingress {L.BASE} · user {USER} · run {uuid.uuid4().hex[:6]}{L.RESET}")
     report = L.Report()
-    ctx: dict = {"http": L._client(), "token": L.Session(USER, PASSWORD), "report": report,
+    ctx: dict = {"http": L._client(), "token": L.Session(USER), "report": report,
                  "denials": [], "repo": REPO, "workdir": Path(tempfile.mkdtemp(prefix=PREFIX)),
                  "numbers": {}, "t0": time.time()}
     chosen = [(n, f) for n, f in SCENARIOS if not args.only or n in args.only]

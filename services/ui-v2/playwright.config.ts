@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { hostResolverArgs } from "./e2e/helpers/target";
 
 /**
  * E2E cho UI-V2 — lane KB "Hỏi đáp quy định" (spec kb-policy-chatbot T-9).
@@ -19,11 +20,10 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8088";
 const CI = !!process.env.CI;
-// Through the REAL ingress (rules §5.8): `agentos.test` is not in /etc/hosts on a
-// machine bootstrapped without sudo, so pin it to the loopback for Chromium only.
-const INGRESS_PIN = BASE_URL.includes("agentos.test")
-  ? ["--host-resolver-rules=MAP agentos.test 127.0.0.1"]
-  : [];
+// Through the REAL ingress (rules §5.8): pin the ingress host for Chromium only — kind
+// `agentos.test` → loopback; dev EKS → the local ingress port-forward (E2E_HOST_RESOLVER_RULES,
+// set by scripts/e2e-local.sh --target eks). One resolver: e2e/helpers/target.ts.
+const INGRESS_PIN = hostResolverArgs(BASE_URL);
 
 export default defineConfig({
   testDir: "./e2e",

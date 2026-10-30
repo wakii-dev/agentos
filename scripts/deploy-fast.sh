@@ -10,6 +10,9 @@
 #   ./scripts/deploy-fast.sh mcp-external-gateway # external MCP zone (ns agentos-external; always
 #                                                 # a helm upgrade: its values are rendered data)
 #   FAST_NO_BUILD=1 ./scripts/deploy-fast.sh      # skip docker build (just restart pods)
+#   ./scripts/deploy-fast.sh --target eks e2e     # the in-cluster E2E RUNNER image only (build +
+#       push, no rollout; ref → tmp/dev-eks/e2e-image.ref; repo DEV_EKS_E2E_IMAGE_REPO —
+#       scripts/lib/e2e-incluster.sh). Used by `e2e-local.sh --target eks --in-cluster`.
 #   ./scripts/deploy-fast.sh --target eks api     # AWS EKS dev cluster (spec dev-env-eks R-2):
 #       buildx linux/amd64 --push to ECR agentos/<svc>:dev-<gitsha>, then `kubectl set image`
 #       (+ --helm: values.yaml + values-local.yaml + values-dev-eks.yaml + host values from
@@ -125,7 +128,7 @@ assert_v3_target() {
 assert_v3_target
 
 # Every cluster call goes through these two, so the context can never be implicit.
-kc()  { kubectl --context "$KCTX" "$@"; }
+kc()  { kube_run "$KCTX" "$@"; }
 hlm() { helm --kube-context "$KCTX" "$@"; }
 
 # ─── global script timeout ────────────────────────────────────────────────────
@@ -144,7 +147,7 @@ trap 'kill $TIMEOUT_WATCHDOG_PID 2>/dev/null || true; wait $TIMEOUT_WATCHDOG_PID
 # ─── parse args ───────────────────────────────────────────────────────────────
 ALL_TARGETS=(api ui-v2 worker bff edge-gateway)
 # Not in `all`: the external MCP zone is its own release/namespace and is redeployed on purpose.
-EXTRA_TARGETS=(mcp-external-gateway)
+EXTRA_TARGETS=(mcp-external-gateway e2e)
 TARGETS=()
 _skip_next=0
 for arg in "$@"; do
@@ -154,12 +157,16 @@ for arg in "$@"; do
     --target=*)  ;;
     --helm)      USE_HELM=1 ;;
     --no-build)  NO_BUILD=1 ;;
-    api|ui-v2|worker|bff|edge-gateway|mcp-external-gateway|all) TARGETS+=("$arg") ;;
+    api|ui-v2|worker|bff|edge-gateway|mcp-external-gateway|e2e|all) TARGETS+=("$arg") ;;
     *) err "unknown arg: $arg (targets: ${ALL_TARGETS[*]} ${EXTRA_TARGETS[*]} all)"; exit 1 ;;
   esac
 done
 if [ ${#TARGETS[@]} -eq 0 ] || [[ " ${TARGETS[*]} " == *" all "* ]]; then
   TARGETS=("${ALL_TARGETS[@]}")
+fi
+if [ "$TARGET" = "kind" ] && [[ " ${TARGETS[*]} " == *" e2e "* ]]; then
+  err "e2e (the in-cluster runner image) is --target eks only — on kind the lanes run from this machine"
+  exit 1
 fi
 if [ "$TARGET" = "eks" ] && [[ " ${TARGETS[*]} " == *" mcp-external-gateway "* ]]; then
   err "mcp-external-gateway is not wired for --target eks yet (spec dev-env-eks T-4 covers api ui-v2 worker bff edge-gateway)"
@@ -205,6 +212,9 @@ assert_helm_secrets() {
   fi
 }
 assert_helm_secrets
+# dev EKS authenticates against the CI realm (spec dev-env-eks R-9): a --helm run renders the
+# BFF client from tmp/dev-eks/secrets/oidc-bff-client.json — check it before any build/push.
+if [ "$TARGET" = "eks" ] && [ "$USE_HELM" -eq 1 ]; then dev_eks_oidc_client; fi
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 preflight() {
@@ -311,20 +321,37 @@ build_image() {
 EKS_TAG=""
 eks_image() { echo "$(ecr_repo "${IMAGE_PREFIX}-$1"):$EKS_TAG"; }
 
-build_push_eks() {
-  local svc=$1 img
+build_push_eks() {   # build_push_eks <svc> [<image ref>] — the ONE buildx --push path
+  local svc=$1 img="${2:-}"
   local dockerfile="$REPO_ROOT/infra/docker/${svc}.Dockerfile"
   [ -f "$dockerfile" ] || { err "missing Dockerfile: $dockerfile"; return 1; }
-  img="$(eks_image "$svc")"
-  say "[$svc] buildx linux/amd64 --push → $DEV_EKS_ECR_PREFIX/${IMAGE_PREFIX}-$svc:$EKS_TAG"
+  [ -n "$img" ] || img="$(eks_image "$svc")"
+  say "[$svc] buildx linux/amd64 --push → ${img#"$ECR_REGISTRY"/}"
   local t0; t0=$(date +%s)
   docker buildx build --platform linux/amd64 --push -t "$img" -f "$dockerfile" "$REPO_ROOT" \
     --progress=plain >"/tmp/agentos-build-$svc.log" 2>&1 || {
     err "[$svc] build/push failed; tail of log:"
     tail -20 "/tmp/agentos-build-$svc.log" >&2
+    if grep -qiE 'denied|not authorized|repository .* does not exist|name unknown' "/tmp/agentos-build-$svc.log"; then
+      err "[$svc] the registry refused the push to ${img%:*} — the repository must exist and allow"
+      err "       ecr:PutImage for this role (we cannot create repos). For e2e set DEV_EKS_E2E_IMAGE_REPO"
+      err "       to an existing repo, e.g. DEV_EKS_E2E_IMAGE_REPO=frt/agentos/agentos-worker."
+    fi
     return 1
   }
   ok "[$svc] built + pushed in $(( $(date +%s) - t0 ))s"
+}
+
+# The in-cluster E2E runner (scripts/lib/e2e-incluster.sh): build + push only, tag e2e-<tag>
+# (so it can share an existing repo), ref recorded for the launcher. Never rolled out.
+build_push_e2e() {
+  # shellcheck source=lib/e2e-incluster.sh
+  . "$REPO_ROOT/scripts/lib/e2e-incluster.sh"
+  local img="$ECR_REGISTRY/$DEV_EKS_E2E_IMAGE_REPO:e2e-$EKS_TAG"
+  build_push_eks e2e "$img" || return 1
+  mkdir -p "$(dirname "$E2E_IMAGE_REF_FILE")"
+  echo "$img" >"$E2E_IMAGE_REF_FILE"
+  ok "[e2e] runner image ref → ${E2E_IMAGE_REF_FILE#"$REPO_ROOT"/}"
 }
 
 # ─── load image into kind ────────────────────────────────────────────────────
@@ -390,7 +417,12 @@ rollout() {
     local chart="$REPO_ROOT/infra/helm/${IMAGE_PREFIX}-${svc}"
     # The chart's gitignored secret.yaml (real values). assert_helm_secrets has
     # already refused the run if a chart that needs it lacks it (TD-1630).
-    local SECRET_ARGS=() secret_file
+    local SECRET_ARGS=() secret_file host_values="$REPO_ROOT/tmp/dev-eks/host-values/${IMAGE_PREFIX}-$svc.yaml"
+    if [ "$TARGET" = "eks" ]; then
+      # First: for bff this also (re)writes its secret values file (the OIDC client secret).
+      mkdir -p "$(dirname "$host_values")"
+      dev_eks_host_values "$svc" "$host_values"
+    fi
     secret_file="$(secret_file_for "$svc")"
     if [ -f "$secret_file" ]; then
       SECRET_ARGS=(-f "$secret_file")
@@ -402,9 +434,6 @@ rollout() {
     if [ "$TARGET" = "eks" ]; then
       # EKS: values-dev-eks.yaml instead of the kind-only values-local.yaml, + the image ref.
       # Same layering as install-all.sh --target eks: values-local → values-dev-eks → host.
-      local host_values="$REPO_ROOT/tmp/dev-eks/host-values/${IMAGE_PREFIX}-$svc.yaml"
-      mkdir -p "$(dirname "$host_values")"
-      dev_eks_host_values "$svc" "$host_values"
       # --force-conflicts: helm reclaims .image from an earlier `kubectl set image` (SSA).
       LOCAL_ARGS=(--force-conflicts -f "$chart/values-local.yaml" -f "$chart/values-dev-eks.yaml" -f "$host_values"
                   --set "image.repository=$(ecr_repo "${IMAGE_PREFIX}-$svc")" --set-string "image.tag=$EKS_TAG")
@@ -470,6 +499,7 @@ deploy_one() {
     rollout_external || return 1
     return 0
   fi
+  if [ "$svc" = "e2e" ]; then build_push_e2e; return; fi
   if [ "$TARGET" = "eks" ]; then
     if [ "$NO_BUILD" -ne 1 ]; then build_push_eks "$svc" || return 1; fi
     rollout "$svc" || return 1

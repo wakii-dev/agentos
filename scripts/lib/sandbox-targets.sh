@@ -16,6 +16,10 @@
 
 SANDBOX_CONTEXTS="kind-agentos eks-agentos-dev"
 
+# kubectl for these targets: read-only verbs retry transient transport errors (kube_run).
+# shellcheck source=./kube-retry.sh
+. "$(dirname "${BASH_SOURCE[0]}")/kube-retry.sh"
+
 # sandbox_expected_cluster <context> → shell glob the context's cluster must match.
 sandbox_expected_cluster() {
   case "$1" in

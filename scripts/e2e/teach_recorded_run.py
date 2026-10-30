@@ -451,8 +451,8 @@ async def scenario_portal(ctx: dict, report: L.Report) -> None:
         return
     counts = (ctx.get("summary") or {}).get("numbers", {}).get("counts") or {}
     env = {**os.environ, "PATH": _node_path(),
-           "PLAYWRIGHT_BASE_URL": "https://agentos.test:8443",
-           "E2E_TR_USER": ctx["user"], "E2E_TR_PASSWORD": ctx["password"],
+           "PLAYWRIGHT_BASE_URL": L.BASE,
+           "E2E_TR_USER": ctx["user"],
            "E2E_TR_SESSION": ctx["sid"], "E2E_TR_STEPS": json.dumps(ctx["step_counts"]),
            "E2E_TR_PARAMS": json.dumps(ctx["param_labels"], ensure_ascii=False),
            "E2E_TR_WORKFLOW": ctx["workflow_id"], "E2E_TR_WORKFLOW_NAME": ctx["workflow_name"],

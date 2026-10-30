@@ -21,6 +21,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { apiCall, retireWorkflows } from "./helpers/api";
 import { AUTH_STATE } from "./helpers/kb";
+import { pgInPod } from "./helpers/target";
 
 const TENANT = "fptshop";
 const MARKER = `e2e-onb-ui-${Date.now().toString(36)}`;
@@ -44,10 +45,8 @@ function seedAnalysis(sessionId: string): void {
   const sql =
     `UPDATE team_sessions SET data = data || jsonb_build_object('analysis', '${blob}'::jsonb), ` +
     `updated_at = NOW() WHERE id = '${sessionId}' AND tenant_id = '${TENANT}'`;
-  execFileSync("kubectl", [
-    "--context", "kind-agentos", "exec", "-n", "agentos-infra", "postgres-postgresql-0", "--",
-    "env", "PGPASSWORD=agentos", "psql", "-U", "agentos", "-d", "agentos", "-t", "-A", "-c", sql,
-  ], { stdio: "pipe" });
+  execFileSync("kubectl", pgInPod("psql", "-U", "agentos", "-d", "agentos", "-t", "-A", "-c", sql),
+    { stdio: "pipe" });
 }
 
 interface McpServerRow { server_key: string; allow_tools: string[] | null; tools: { tool_name: string }[] }

@@ -8,8 +8,8 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { apiCall } from "./api";
+import { account, kubeContext } from "./target";
 
-export const GUIDE_PASSWORD = process.env.E2E_PASS || "demo";
 
 /** Một phiên trình duyệt riêng cho `user`, đăng nhập qua form thật (cookie BFF). */
 export async function guideSession(browser: Browser, user: string): Promise<Page> {
@@ -25,8 +25,9 @@ export async function guideSession(browser: Browser, user: string): Promise<Page
  * tiếp (spec mcp-aegis-jira-confluence P1-1).
  */
 export async function signIn(page: Page, user: string): Promise<void> {
-  await page.getByLabel("Tài khoản", { exact: true }).fill(user);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(GUIDE_PASSWORD);
+  const acct = account(user);
+  await page.getByLabel("Tài khoản", { exact: true }).fill(acct.username);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(acct.password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
 }
@@ -97,7 +98,7 @@ export function mockControl(server: string, path: "/__stats" | "/__reset" | "/__
     + "method=sys.argv[2],headers={'Content-Type':'application/json'});"
     + "print(u.urlopen(r,timeout=10).read().decode())";
   const out = execFileSync("kubectl", [
-    "--context", "kind-agentos", "exec", "-n", "agentos", "deploy/agentos-worker", "-c", "worker",
+    "--context", kubeContext(), "exec", "-n", "agentos", "deploy/agentos-worker", "-c", "worker",
     "--", "python", "-c", code, url, method, payload,
   ], { stdio: "pipe" }).toString();
   return JSON.parse(out) as MockStats;

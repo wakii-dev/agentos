@@ -49,51 +49,46 @@ import websockets
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import device_e2e_policy as policy
+import e2e_target as T
 
 # ── The sandbox, and the guards that keep this off AgentOps v2 ───────────────
 
-INGRESS_HOST = "agentos.test"
-INGRESS_PORT = 8443
-BASE = f"https://{INGRESS_HOST}:{INGRESS_PORT}"
+# Target, host mapping and accounts: ONE resolver (`e2e_target`, spec dev-env-eks T-5);
+# its defaults are the kind sandbox (agentos.test:8443, password `demo`).
+INGRESS_HOST = T.HOST
+#: Local port the socket goes to (kind: the ingress hostPort; EKS: the ingress port-forward).
+INGRESS_PORT = T.DIAL_PORT
+BASE = T.ORIGIN
 #: Where the socket actually goes. `agentos.test` deliberately has **no** hosts
 #: entry (the bootstrap needs no `sudo`), so this is the `curl --resolve
 #: agentos.test:8443:127.0.0.1` equivalent: connect to loopback, keep
 #: `Host: agentos.test` so the ingress routes on it exactly as it would for a
 #: browser. Verified equivalent by hand:
 #:   curl -sk -H 'Host: agentos.test' https://127.0.0.1:8443/api/healthz → {"status":"ok"}
-DIAL = f"https://127.0.0.1:{INGRESS_PORT}"
+DIAL = T.DIAL
 API = f"{DIAL}/api"
 REALM = "agentos"
 CLIENT_ID = "agentos-web"
-OWNER = os.environ.get("E2E_DEVICE_USER", "finance.lead")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-OWNER_PASSWORD = os.environ.get("E2E_DEVICE_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-OTHER = os.environ.get("E2E_DEVICE_OTHER", "admin.platform")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-OTHER_PASSWORD = os.environ.get("E2E_DEVICE_OTHER_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+#: The realm login name behind a demo persona (`e2e_target.username`): what a lane logs in
+#: with, links a machine as and asserts on — never the demo literal (they differ on EKS).
+user = T.username
+OWNER = user(os.environ.get("E2E_DEVICE_USER", "finance.lead"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+OTHER = user(os.environ.get("E2E_DEVICE_OTHER", "admin.platform"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 PREFIX = "e2e-dev-"
 WORKFLOW_ID = "wf_device_sample"
-
-#: `agentos.test` serves a self-signed certificate, so verification is off for
-#: **this host only** — the same carve-out `kb_golden_run` makes. A hostname that
-#: is not the local sandbox is refused outright below rather than silently
-#: trusted.
-_LOCAL_HOSTS = {"agentos.test", "localhost", "127.0.0.1"}
 
 #: v2 is live on this machine. Any target naming it is a hard stop.
 _FORBIDDEN = "agentops"
 
 
 def _assert_sandbox() -> None:
-    if INGRESS_HOST not in _LOCAL_HOSTS:
-        raise SystemExit(f"refusing a non-sandbox host: {INGRESS_HOST}")
-    if _FORBIDDEN in BASE:
-        raise SystemExit(f"refusing a target that names v2: {BASE}")
+    T.assert_sandbox()
 
 
 def _ssl_context() -> ssl.SSLContext:
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
+    """The sandbox ingress certificate is not publicly trusted — verification off for the
+    sandbox dial only (`e2e_target.insecure_tls`, the `kb_golden_run` carve-out)."""
+    return T.insecure_tls()
 
 
 def _client() -> httpx.Client:
@@ -143,20 +138,18 @@ def step(title: str) -> None:
 
 # ── Real identity ────────────────────────────────────────────────────────────
 
-def login(username: str, password: str) -> str:
-    """A real token from Keycloak through the ingress. No dev-auth anywhere."""
-    with httpx.Client(verify=_ssl_context(), timeout=30.0) as http:
-        answer = http.post(
-            f"{DIAL}/auth/realms/{REALM}/protocol/openid-connect/token",
-            data={"grant_type": "password", "client_id": CLIENT_ID,
-                  "username": username, "password": password, "scope": "openid"},
-            headers={"Host": INGRESS_HOST},
-        )
+def login(persona: str) -> str:
+    """A real token for demo persona ``persona`` (`e2e_target.token_request`: the local realm
+    through the ingress on kind, the CI realm on EKS). No dev-auth anywhere."""
+    url, form, headers, verify = T.token_request(persona)
+    with httpx.Client(verify=True if verify else _ssl_context(), timeout=30.0) as http:
+        answer = http.post(url, data=form, headers=headers)
     if answer.status_code != 200:
         raise SystemExit(
-            f"Keycloak refused {username}: {answer.status_code} {answer.text}\n"
-            f"Seed the local roster first: "
-            f"python3 infra/keycloak/seed-local-users.py --apply")
+            f"Keycloak refused {persona} ({form['username']}): {answer.status_code} "
+            f"{answer.text[:300]}\n"
+            f"kind: seed the local roster (python3 infra/keycloak/seed-local-users.py --apply); "
+            f"eks: check E2E_PASSWORD_FILE")
     return str(answer.json()["access_token"])
 
 
@@ -183,16 +176,17 @@ class Session:
     #: made now and answered a few seconds later is still inside the window.
     SKEW_SECONDS = 60
 
-    def __init__(self, username: str, password: str) -> None:
-        self._username = username
-        self._password = password
+    def __init__(self, persona: str) -> None:
+        self._persona = persona
+        #: The realm login name (lanes assert on it, never on the demo literal).
+        self.username = T.username(persona)
         self._token = ""
         self._expires_at = 0.0
 
     @property
     def token(self) -> str:
         if time.time() >= self._expires_at:
-            self._token = login(self._username, self._password)
+            self._token = login(self._persona)
             # `expires_in` is in the token response; decoding the JWT would work
             # too but needs no extra parsing to be correct here.
             self._expires_at = time.time() + _token_lifetime(self._token) \
@@ -423,8 +417,8 @@ class Machine:
 #: hostname preserved — which is mandatory here and not merely tidy: SigV4 signs
 #: the `host` header (`X-Amz-SignedHeaders=content-type;host`), so rewriting it
 #: would invalidate the signature.
-S3_HOST = "s3.agentos.test"
-S3_PORT = 8080
+S3_HOST = f"s3.{T.HOST}"
+S3_PORT = T.S3_DIAL_PORT
 
 
 def upload(job: dict, body: bytes) -> dict:
@@ -525,9 +519,7 @@ def sql(query: str) -> str:
     import subprocess
 
     out = subprocess.run(
-        ["kubectl", "--context", "kind-agentos", "exec", "-n", "agentos-infra",
-         "postgres-postgresql-0", "--", "env", "PGPASSWORD=agentos", "psql",
-         "-U", "agentos", "-d", "agentos", "-t", "-A", "-c", query],
+        T.pg_exec("psql", "-U", "agentos", "-d", "agentos", "-t", "-A", "-c", query),
         capture_output=True, text=True, timeout=60)
     if out.returncode != 0:
         raise RuntimeError(f"sql failed: {out.stderr.strip()}")
@@ -624,7 +616,7 @@ def jittered_wait(attempt: int) -> float:
 def restart_core_api() -> None:
     """Restart the API deployment and wait for it, as a real cycle would.
 
-    The `kind-agentos` context is pinned, like `sql`: this never touches v2.
+    The target's context is pinned (`e2e_target.KCTX`), like `sql`: this never touches v2.
     """
     import subprocess
 
@@ -633,7 +625,7 @@ def restart_core_api() -> None:
         ["rollout", "status", "deployment/agentos-api", "--timeout=180s"],
     ):
         out = subprocess.run(
-            ["kubectl", "--context", "kind-agentos", "-n", "agentos", *args],
+            ["kubectl", "--context", T.KCTX, "-n", "agentos", *args],
             capture_output=True, text=True, timeout=240)
         if out.returncode != 0:
             raise RuntimeError(f"kubectl {args[0]} failed: {out.stderr.strip()}")

@@ -24,6 +24,7 @@ DOCKERFILE = REPO / "infra" / "postgres" / "pgvector.Dockerfile"
 REFERENCES = (
     "infra/helm/bootstrap/install-all.sh",
     "infra/helm/bootstrap/values/postgres.values.yaml",
+    "infra/helm/bootstrap/values/postgres.values.eks.yaml",
     "infra/helm/postgres/pgvector.base.values.yaml",
     "infra/helm/postgres/README.md",
 )
@@ -56,3 +57,22 @@ def test_every_image_reference_uses_the_dockerfile_version() -> None:
         found |= set(re.findall(r'PGVECTOR_VERSION="' + _VERSION + '"', text))
         assert found, f"{rel} no longer names a pgvector version — update REFERENCES"
         assert found == {want}, f"{rel} names pgvector {sorted(found)}, Dockerfile pins {want}"
+
+
+def test_eks_runs_the_ci_postgres_major_and_kind_stays_on_16() -> None:
+    """spec dev-env-eks R-10: EKS holds the CI data mirror (CI = PostgreSQL 17), so the
+    tag install-all.sh builds for --target eks, the EKS values tag and the build-arg base
+    are all PG 17; kind keeps the 16.4 image (transition). Red when any one drifts."""
+    script = (REPO / "infra/helm/bootstrap/install-all.sh").read_text(encoding="utf-8")
+    eks_vals = (REPO / "infra/helm/bootstrap/values/postgres.values.eks.yaml").read_text(
+        encoding="utf-8")
+    kind_vals = (REPO / "infra/helm/bootstrap/values/postgres.values.yaml").read_text(
+        encoding="utf-8")
+    base = re.search(r'^PG_EKS_BASE="bitnamilegacy/postgresql:(\d+)\.(\d+)\.\d+-', script, re.M)
+    built = re.search(r'^PGVECTOR_IMAGE_EKS="agentos/postgresql-pgvector:(\d+\.\d+)-pgvector',
+                      script, re.M)
+    tag = re.search(r"^\s+tag:\s*(\d+\.\d+)-pgvector", eks_vals, re.M)
+    assert base and built and tag, "EKS PG base / image / values tag not found"
+    assert base.group(1) == "17" and built.group(1) == tag.group(1) == f"17.{base.group(2)}"
+    assert "BITNAMI_BASE=${PG_EKS_BASE}" in script
+    assert re.search(r"^\s+tag:\s*16\.4-pgvector", kind_vals, re.M)

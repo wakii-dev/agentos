@@ -76,4 +76,9 @@ spec:
           port: 8080
         - protocol: TCP
           port: 80
+    {{- /* Environment-specific extra egress (empty by default ⇒ nothing rendered). dev EKS:
+    the CI realm's public HTTPS endpoint (values-dev-eks.yaml) — an off-cluster Keycloak. */}}
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 {{- end }}

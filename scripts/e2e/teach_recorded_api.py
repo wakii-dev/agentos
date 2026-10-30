@@ -28,7 +28,7 @@ import httpx
 
 import device_e2e_lib as L
 
-CTX = ["kubectl", "--context", "kind-agentos"]
+CTX = ["kubectl", "--context", L.T.KCTX]
 
 
 def kexec(target: str, script: str, *args: str, container: str | None = None,
@@ -110,9 +110,8 @@ def secret_hits(secrets: list[str], since_s: int) -> dict[str, int]:
 
     patterns = " ".join(f"-e {shlex.quote(s)}" for s in secrets)
     dump = subprocess.run(
-        [*CTX, "exec", "-n", "agentos-infra", "postgres-postgresql-0", "--", "sh", "-c",
-         "env PGPASSWORD=agentos pg_dump -U agentos -d agentos --data-only "
-         f"| grep -c -F {patterns}; true"],
+        L.T.pg_exec("sh", "-c", "pg_dump -U agentos -d agentos --data-only "
+                    f"| grep -c -F {patterns}; true"),
         capture_output=True, text=True, timeout=600)
     db = int((dump.stdout.strip().splitlines() or ["0"])[-1] or 0)
     logs = 0
