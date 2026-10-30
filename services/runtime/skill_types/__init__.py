@@ -608,10 +608,10 @@ def _apply_en_labels() -> None:
     ``EXECUTION_MODES`` and ``category`` ∈ ``CATEGORIES`` — a new skill_type that somehow
     lands without them crashes import rather than drifting in unlabelled."""
     # R-7: ``display_name_en`` becomes the real English label, not just the VN fallback.
-    from .skill_type_seed import _EN_LABELS  # noqa: PLC0415 - avoid import cycle
-    for tid, en in _EN_LABELS.items():
-        if tid in _SKILL_TYPES and en:
-            _SKILL_TYPES[tid]["display_name_en"] = en
+    # Fail-closed (#1620): a type without an EN label raises — never shows VN on EN.
+    from .skill_type_seed import require_en_labels  # noqa: PLC0415 - avoid import cycle
+    for tid, en in require_en_labels(_SKILL_TYPES).items():
+        _SKILL_TYPES[tid]["display_name_en"] = en
     # Fail-closed completeness re-check across the whole registry.
     missing = [t for t, d in _SKILL_TYPES.items()
                if d.get("category") not in CATEGORIES

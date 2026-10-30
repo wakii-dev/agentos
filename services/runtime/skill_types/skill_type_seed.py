@@ -15,14 +15,18 @@ The registry's ``display_name`` is the VIETNAMESE label (the product's primary U
 language) → seeded as ``label`` (the VN SoT, already editable via admin PUT). Spec
 ``intake-opchain-ux`` R-7 adds a bilingual ``label_en`` so the skill_type (Tổ/Team)
 has an English display label too; the EN labels live in ``_EN_LABELS`` here (the
-single code source / fail-safe). A skill_type with no explicit EN label falls back
-to its VN ``display_name`` so a label is NEVER empty.
+single code source). Every code-registered skill_type MUST have one
+(:func:`require_en_labels`, fail-closed at import, #1620); only a DB-persisted
+(proposal-approved) type falls back to its VN label when it carries no ``label_en``.
 """
 from __future__ import annotations
 
 # English (Tổ/Team) display labels per skill_type type_id — R-7 bilingual label.
-# The registry's ``display_name`` is VN; this is its English counterpart. Any
-# skill_type absent here falls back to its VN label (never empty).
+# The registry's ``display_name`` is VN; this is its English counterpart. EVERY
+# code-registered skill_type MUST have an entry: ``skill_types._apply_en_labels``
+# raises at import otherwise (#1620 — a missing entry used to fall back to the VN
+# label silently, so the EN Portal showed Vietnamese). The VN fallback below only
+# covers DB-persisted (proposal-approved) types, which carry their own ``label_en``.
 _EN_LABELS: dict[str, str] = {
     "form_upload": "Receive file from user",
     "fetch": "Collect data",
@@ -38,7 +42,23 @@ _EN_LABELS: dict[str, str] = {
     "notify": "Notify",
     "sentinel": "Continuous monitoring",
     "evaluator": "Quality evaluation",
+    "db_insert": "Save to database",
+    "dataset_source": "Read period dataset",
+    "dataset_sink": "Save to period dataset",
 }
+
+
+def require_en_labels(type_ids) -> dict[str, str]:
+    """``{type_id: EN label}`` for every id in ``type_ids`` (the code registry at import).
+
+    Raises ``RuntimeError`` naming every id without a non-empty ``_EN_LABELS`` entry:
+    a silent VN fallback is exactly how ``dataset_source``/``dataset_sink``/``db_insert``
+    reached the EN Portal in Vietnamese (#1620)."""
+    missing = sorted(t for t in type_ids if not _EN_LABELS.get(t))
+    if missing:
+        raise RuntimeError(
+            f"skill types missing an EN label in skill_type_seed._EN_LABELS: {missing}")
+    return {t: _EN_LABELS[t] for t in type_ids}
 
 
 def skill_type_seed_rows() -> list[dict]:
