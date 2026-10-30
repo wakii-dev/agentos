@@ -69,7 +69,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="text-xl font-bold leading-tight tracking-[-0.03em] text-sidebar-ink drop-shadow-[0_0_12px_rgba(32,199,217,0.28)]">AgentOS</div>
           </div>
         </div>
-        <nav className="mt-3 flex gap-1 overflow-x-auto lg:mt-0 lg:flex-1 lg:flex-col" aria-label="Điều hướng chính">
+        {/* Desktop: chỉ cuộn dọc; nav lấn 12px vào lề phải của aside để thanh cuộn nằm
+            sát mép, `pr-2` chừa chỗ cho hiệu ứng hover dịch phải. */}
+        <nav className="scrollbar-sidebar mt-3 flex gap-1 overflow-x-auto lg:-mr-3 lg:mt-0 lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pr-2" aria-label="Điều hướng chính">
           {items.map(({ to, label, icon: Icon }) => {
             // Mục đang mở do `activeNavPath` quyết định (tiền tố khớp DÀI NHẤT),
             // KHÔNG do `NavLink` tự khớp tiền tố: `/workflows/new` nằm trong
