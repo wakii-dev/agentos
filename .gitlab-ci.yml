@@ -19,9 +19,9 @@
 # off — so a missing/offline runner can never wedge an MR.)
 # ─────────────────────────────────────────────────────────────────────────────
 #
-# ONE exception (#1572, rules P8.2): a push to `ci` (= a merged MR) creates a pipeline that
-# holds only the post-merge housekeeping jobs below (`close-merged-issues`) — every other job's
-# rules need RUN_CI, an MR event, the default branch, a schedule or a tag, none of which match.
+# ONE exception (rules P8.1/P8.2): a push to `ci` (= a merged MR) creates a pipeline that holds
+# only the post-merge jobs below — `close-merged-issues` (#1572) and `deploy-eks` (#1570). Every
+# other job's rules need RUN_CI, an MR event, the default branch, a schedule or a tag.
 workflow:
   rules:
     - if: '$RUN_CI == "true"'
@@ -604,5 +604,31 @@ close-merged-issues:
     GIT_DEPTH: "1"
   script:
     - python3 scripts/ci/close_merged_issues.py
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Merge into `ci` → deploy to the dev EKS cluster (spec ci-deploy-eks, #1570; rules G13).
+# Build runs IN the cluster (BuildKit, #1568); push auth + rollout rights come from the
+# cluster (infra/eks/ci-deployer.yaml) — GitLab holds only the deployer SA token:
+#   EKS_API_SERVER · EKS_CA_B64 · EKS_DEPLOY_TOKEN (masked, protected; `ci` is protected).
+# resource_group serialises deploys: a newer merge waits, never races a rollout.
+# ─────────────────────────────────────────────────────────────────────────────
+deploy-eks:
+  stage: deploy
+  tags: [goric]
+  image: docker:29.9.2-cli
+  resource_group: eks-dev
+  interruptible: false
+  variables:
+    KUBECTL_VERSION: v1.35.10
+    GIT_DEPTH: "1"
+  before_script:
+    - apk add --no-cache bash git python3 curl
+    - curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+    - echo "$(curl -fsSL https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum -c -
+    - chmod +x /usr/local/bin/kubectl
+  script:
+    - bash scripts/ci/deploy-eks.sh
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'

@@ -342,6 +342,8 @@ hlm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
   --set-string "controller.extraArgs.default-ssl-certificate=$INFRA_NS/agentos-local-tls" \
   --wait --timeout 6m
 [ "$TARGET" = "eks" ] && dev_eks_public_route "$KCTX" "$INGRESS_NS"
+# CI deployer (spec ci-deploy-eks): ECR push token from External Secrets + least-privilege SA.
+[ "$TARGET" = "eks" ] && kc apply -f "$REPO_ROOT/infra/eks/ci-deployer.yaml" >/dev/null
 if [ "$TARGET" = "eks" ] && [ "$DEV_EKS_LB_SCHEME" != "none" ]; then
   # helm --wait does not wait for a cloud LB: an NLB AWS refuses stays <pending> forever
   # with the reason only in the controller's events. Fail loud with that reason instead.

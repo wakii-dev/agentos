@@ -19,7 +19,8 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
 - **`ci` is the integration branch**; it is what deploys. **Local `ci` is PULL-ONLY** — never
   commit to / push / modify `ci` (or `main`). Branch `feat/<issue>-<slug>` / `fix/<issue>-<slug>`
   off `ci`, open an MR into `ci` with `Closes #<issue>`. `origin` is the only remote. CI is
-  **opt-in** (`RUN_CI=true`). Work items live in GitLab Issues (rules P8.2).
+  **opt-in** (`RUN_CI=true`) — except post-merge jobs: a merge into `ci` closes its `Closes #n`
+  issues and auto-deploys to dev EKS (spec `ci-deploy-eks`). Work items live in GitLab Issues (rules P8.2).
 - **Commit ONLY after the user has tested and confirmed success.** One scoped unit per commit;
   conventional-commit message, 3–5 lines. **Author = the developer's own git identity; NEVER add
   `Co-Authored-By` / any AI-attribution line.** Security-scan the diff before every commit/push.

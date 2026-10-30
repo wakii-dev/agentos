@@ -25,6 +25,10 @@
 DEV_EKS_AWS_PROFILE="${DEV_EKS_AWS_PROFILE:-agentos-dev}"
 DEV_EKS_AWS_REGION="${DEV_EKS_AWS_REGION:-ap-southeast-1}"
 DEV_EKS_ECR_PREFIX="${DEV_EKS_ECR_PREFIX:-frt/agentos}"
+# Registry auth handed in by the caller (CI, spec ci-deploy-eks): DEV_EKS_REGISTRY = host and
+# DEV_EKS_REGISTRY_AUTH_FILE = a dockerconfigjson holding its auth. Both set ⇒ no AWS CLI.
+DEV_EKS_REGISTRY="${DEV_EKS_REGISTRY:-}"
+DEV_EKS_REGISTRY_AUTH_FILE="${DEV_EKS_REGISTRY_AUTH_FILE:-}"
 ECR_REGISTRY=""
 # In-cluster builder + registry auth (spec dev-env-eks T-10).
 # shellcheck source=./eks-builder.sh
@@ -38,6 +42,12 @@ _ecr_die() { printf '\033[1;31m ✗\033[0m %s\n' "$*" >&2; exit 1; }
 # (eks_docker_config_cleanup).
 ecr_login() {
   local endpoint log
+  if [ -n "$DEV_EKS_REGISTRY_AUTH_FILE" ]; then
+    [ -n "$DEV_EKS_REGISTRY" ] || _ecr_die "DEV_EKS_REGISTRY_AUTH_FILE is set but DEV_EKS_REGISTRY is empty"
+    ECR_REGISTRY="$DEV_EKS_REGISTRY"
+    eks_docker_config "$ECR_REGISTRY"
+    return 0
+  fi
   log="$(mktemp)"
   endpoint="$(aws ecr get-authorization-token --profile "$DEV_EKS_AWS_PROFILE" \
     --region "$DEV_EKS_AWS_REGION" --query 'authorizationData[0].proxyEndpoint' --output text 2>"$log")" || {
@@ -53,6 +63,10 @@ ecr_repo() { echo "$ECR_REGISTRY/$DEV_EKS_ECR_PREFIX/$1"; }
 
 # ecr_tag_exists <name> <tag> → 0 when the image tag is already in the registry
 ecr_tag_exists() {
+  if [ -n "$DEV_EKS_REGISTRY_AUTH_FILE" ]; then   # no AWS CLI: ask the registry itself
+    docker buildx imagetools inspect "$(ecr_repo "$1"):$2" >/dev/null 2>&1
+    return
+  fi
   aws ecr describe-images --profile "$DEV_EKS_AWS_PROFILE" --region "$DEV_EKS_AWS_REGION" \
     --repository-name "$DEV_EKS_ECR_PREFIX/$1" --image-ids "imageTag=$2" >/dev/null 2>&1
 }
