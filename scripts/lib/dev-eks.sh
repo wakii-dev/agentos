@@ -72,6 +72,10 @@ DEV_EKS_IDP_ALIASES="${DEV_EKS_IDP_ALIASES:-$_DEV_EKS_IDP_DEFAULT}"
 # Public, password-grant-only client of THIS env on the CI realm, for the core /api/auth/login
 # (seed scripts, k6, Cowork dev login). ain-dev's agentos-web has direct grants off and is CI's.
 DEV_EKS_ROPC_CLIENT_ID="${DEV_EKS_ROPC_CLIENT_ID:-agentos-ropc-dev-eks}"
+# The env mirrors CI (B 2026-10-30): mirrored rows carry CI's bucket name inside their
+# minio:// refs and read_ref refuses a foreign bucket ⇒ the EKS MinIO bucket IS CI's name.
+# Public object URLs go through Cloudflare (https) — s3.<host> via dev_eks_public_route.
+DEV_EKS_S3_BUCKET="${DEV_EKS_S3_BUCKET:-agentos-ci}"
 _DEV_EKS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Generated per-run files AND the hand-made env files (BFF client, E2E accounts) share one
 # gitignored, 0700 directory of this checkout.
@@ -142,7 +146,8 @@ minio:
 env:
   AGENTOS_PORTAL_PUBLIC_URL: "https://$h"
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://$h"
-  AGENTOS_S3_EXTERNAL_URL: "http://s3.$h"
+  AGENTOS_S3_EXTERNAL_URL: "https://s3.$h"
+  AGENTOS_S3_BUCKET: "$DEV_EKS_S3_BUCKET"
   AGENTOS_EDGE_GATEWAY_URL: "wss://$h/edge/connect"
   AGENTOS_KEYCLOAK_ISSUER: "$iss"
   AGENTOS_KEYCLOAK_JWKS_URL: "$jwks"
@@ -154,7 +159,8 @@ EOF
     worker) cat >"$out" <<EOF
 env:
   AGENTOS_PORTAL_PUBLIC_URL: "https://$h"
-  AGENTOS_S3_EXTERNAL_URL: "http://s3.$h"
+  AGENTOS_S3_EXTERNAL_URL: "https://s3.$h"
+  AGENTOS_S3_BUCKET: "$DEV_EKS_S3_BUCKET"
   AGENTOS_EDGE_GATEWAY_URL: "wss://$h/edge/connect"
   AGENTOS_KEYCLOAK_ISSUER: "$iss"
   AGENTOS_KEYCLOAK_JWKS_URL: "$jwks"
@@ -287,8 +293,12 @@ dev_eks_sync_minio_root() {
 # absent ⇒ a note, not an error (ClusterIP + port-forward still works).
 dev_eks_public_route() {
   local ctx="$1" ns="$2" gw="istio-external-gateway" gwns="istio-system" hosts
-  hosts="$(kubectl --context "$ctx" get gateway.networking.istio.io "$gw" -n "$gwns" \
-    -o jsonpath='{.spec.servers[*].hosts[*]}' 2>/dev/null || true)"
+  local gw_err="${TMPDIR:-/tmp}/agentos-gw.$$.err"
+  # An API error must not look like "no gateway" (the route would silently not be applied).
+  hosts="$(kube_run "$ctx" get gateway.networking.istio.io "$gw" -n "$gwns" \
+    -o jsonpath='{.spec.servers[*].hosts[*]}' 2>"$gw_err")" \
+    || grep -q NotFound "$gw_err" || { cat "$gw_err" >&2; rm -f "$gw_err"; _ecr_die "cannot read gateway $gwns/$gw"; }
+  rm -f "$gw_err"
   case " $hosts " in
     *" $DEV_EKS_HOST "*) ;;
     *) printf '\033[1;33m==>\033[0m no Istio gateway %s/%s for %s — public route skipped\n' \

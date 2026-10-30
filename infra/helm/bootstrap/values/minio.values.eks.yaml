@@ -13,3 +13,5 @@ tolerations:
     operator: Equal
     value: agentos
     effect: NoSchedule
+# Bucket = CI's (DEV_EKS_S3_BUCKET in scripts/lib/dev-eks.sh): mirrored rows reference it.
+defaultBuckets: "agentos-artifacts,agentos-ci"

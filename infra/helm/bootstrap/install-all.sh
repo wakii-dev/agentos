@@ -100,6 +100,9 @@ if [ "$TARGET" = "eks" ]; then
   DEV_EKS_LB_SCHEME="${DEV_EKS_LB_SCHEME:-internal}"
   case "$DEV_EKS_LB_SCHEME" in internal|internet-facing|none) ;;
     *) echo "DEV_EKS_LB_SCHEME must be internal, internet-facing or none" >&2; exit 1 ;; esac
+  # R-12: the env holds a mirror of CI data — no load balancer the project opens itself may face the
+  # Internet; public exposure is Cloudflare → DevOps ALB → Istio only (G13).
+  [ "$DEV_EKS_LB_SCHEME" = internet-facing ] && { echo "DEV_EKS_LB_SCHEME=internet-facing refused: the env holds CI data (spec dev-env-eks R-12)" >&2; exit 1; }
 fi
 # shellcheck source=../../../scripts/lib/sandbox-targets.sh
 . "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
@@ -186,11 +189,17 @@ eks_infra_secrets() {
   fi
   [ -n "$PY" ] || die "no python with the 'cryptography' module (set DEV_EKS_PYTHON)"
   ( umask 077; mkdir -p "$raw" ); chmod 700 "$SECRETS_DIR" "$raw"
-  if kc get secret "$EKS_SECRET_NAME" -n "$INFRA_NS" >/dev/null 2>&1; then
+  # Only a NotFound means "first run": any other read failure (Forbidden, API still down after
+  # kube_run's retries) must STOP — regenerating would overwrite vault_key (the env's mirrored CI
+  # key: every vault row becomes undecryptable) and pg_postgres (PG keeps its old one). Review !98.
+  local eks_err
+  if eks_err="$(kc get secret "$EKS_SECRET_NAME" -n "$INFRA_NS" -o name 2>&1 >/dev/null)"; then
     say "infra passwords: reusing Secret $INFRA_NS/$EKS_SECRET_NAME"
     for k in $EKS_SECRET_KEYS; do
       ( umask 077; kc get secret "$EKS_SECRET_NAME" -n "$INFRA_NS" -o "jsonpath={.data.$k}" | base64 -d > "$raw/$k" )
     done
+  elif ! printf '%s' "$eks_err" | grep -q NotFound; then
+    die "cannot read Secret $INFRA_NS/$EKS_SECRET_NAME (refusing to regenerate the env's keys): $eks_err"
   fi
   # Generate every key that is missing (first run, or a key added later) — existing keys
   # are never regenerated. Fernet + Ed25519 keys need their own formats.
