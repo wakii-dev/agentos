@@ -18,9 +18,14 @@
 # (Merges are NOT blocked on a pipeline — only_allow_merge_if_pipeline_succeeds is
 # off — so a missing/offline runner can never wedge an MR.)
 # ─────────────────────────────────────────────────────────────────────────────
+#
+# ONE exception (#1572, rules P8.2): a push to `ci` (= a merged MR) creates a pipeline that
+# holds only the post-merge housekeeping jobs below (`close-merged-issues`) — every other job's
+# rules need RUN_CI, an MR event, the default branch, a schedule or a tag, none of which match.
 workflow:
   rules:
     - if: '$RUN_CI == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
     - when: never
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -585,3 +590,19 @@ keycloak-provision:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Merge into `ci` → close the issues the MR names with `Closes #n` (#1572; rules G10/P8.2).
+# GitLab auto-closes only on merges into the default branch (`main`); we integrate on `ci`.
+# GITLAB_ISSUE_TOKEN: project access token (scope api, role reporter), masked + protected.
+# ─────────────────────────────────────────────────────────────────────────────
+close-merged-issues:
+  stage: deploy
+  tags: [goric]
+  image: python:3.12-alpine
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    - python3 scripts/ci/close_merged_issues.py
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
