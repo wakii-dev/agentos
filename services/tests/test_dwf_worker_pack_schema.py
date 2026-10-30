@@ -193,6 +193,60 @@ def _v2_with_v1_workflow(doc):
     doc["workflow"] = {"id": "wf_x", "definition": {"steps": [{"id": "a"}]}}
 
 
+#: Provenance fields of spec wf-readiness R-5 (all optional, fail-soft): a table and a
+#: file input say where their sample comes from; `declared_gaps` is the one channel for a
+#: gap the pack cannot infer. Owner = a team/role, never a person.
+_TABLE = {"name": "reason_codes", "version": "1.0.0", "provenance": "real",
+          "owner": "hr.c-and-b", "columns": [{"name": "code", "type": "string"}],
+          "rows": [{"code": "D02"}]}
+_FILE_INPUT = {"name": "payroll_file", "type": "file", "label": "Tệp lương",
+               "required": True, "provenance": "synthetic", "owner": "hr.c-and-b"}
+_GAP = {"kind": "structure", "owner": "data_owner",
+        "text": "Cấu trúc file thật chưa có — đang dùng mẫu synthetic",
+        "ref": "docs/integrations/inside-hr-api-requests.md"}
+
+
+def _with_provenance(doc):
+    doc["tables"] = [copy.deepcopy(_TABLE)]
+    doc["workflows"][0]["definition"]["inputs"] = [copy.deepcopy(_FILE_INPUT)]
+    doc["workflows"][0]["declared_gaps"] = [copy.deepcopy(_GAP)]
+
+
+def _table_bogus_provenance(doc):
+    _with_provenance(doc)
+    doc["tables"][0]["provenance"] = "bogus"
+
+
+def _table_empty_owner(doc):
+    _with_provenance(doc)
+    doc["tables"][0]["owner"] = ""
+
+
+def _file_input_bogus_provenance(doc):
+    _with_provenance(doc)
+    doc["workflows"][0]["definition"]["inputs"][0]["provenance"] = "guessed"
+
+
+def _gap_unknown_owner(doc):
+    _with_provenance(doc)
+    doc["workflows"][0]["declared_gaps"][0]["owner"] = "someone"
+
+
+def _gap_unknown_kind(doc):
+    _with_provenance(doc)
+    doc["workflows"][0]["declared_gaps"][0]["kind"] = "wish"
+
+
+def _gap_without_text(doc):
+    _with_provenance(doc)
+    doc["workflows"][0]["declared_gaps"][0].pop("text")
+
+
+def _gap_extra_key(doc):
+    _with_provenance(doc)
+    doc["workflows"][0]["declared_gaps"][0]["assignee"] = "a person"
+
+
 INVALID = {
     "v2_step_embeds_skill_spec": _embed_skill_spec,
     "secret_field_on_mcp_server": _secret_on_server,
@@ -208,6 +262,13 @@ INVALID = {
     "credential_headers_carry_values": _credential_header_with_value,
     "credential_headers_over_max": _too_many_credential_headers,
     "base_url_on_v2_server": _base_url_on_v2_server,
+    "table_provenance_outside_enum": _table_bogus_provenance,
+    "table_owner_empty": _table_empty_owner,
+    "file_input_provenance_outside_enum": _file_input_bogus_provenance,
+    "declared_gap_owner_outside_set": _gap_unknown_owner,
+    "declared_gap_kind_outside_set": _gap_unknown_kind,
+    "declared_gap_without_text": _gap_without_text,
+    "declared_gap_extra_key": _gap_extra_key,
 }
 
 
@@ -216,6 +277,22 @@ def test_invalid_v2_pack_is_rejected(validator, case):
     doc = _v2_pack()
     INVALID[case](doc)
     assert _errors(validator, doc), f"{case} should be rejected"
+
+
+def test_provenance_fields_and_declared_gaps_validate(validator, generated):
+    """R-5: a table with `provenance: real` + an owner, a file input with the same two
+    fields, and a `declared_gaps[]` entry all validate — in the schema and in the
+    generated Python (producer == consumer). Absent stays valid (every shipped pack)."""
+    doc = _v2_pack()
+    _with_provenance(doc)
+    assert _errors(validator, doc) == []
+    model = generated.WorkerPack.model_validate(copy.deepcopy(doc))
+    dumped = model.model_dump(by_alias=True, exclude_none=True, mode="json")
+    assert dumped["tables"][0]["provenance"] == "real"
+    assert dumped["tables"][0]["owner"] == "hr.c-and-b"
+    assert dumped["workflows"][0]["definition"]["inputs"][0]["provenance"] == "synthetic"
+    assert dumped["workflows"][0]["definition"]["inputs"][0]["type"] == "file"
+    assert dumped["workflows"][0]["declared_gaps"] == [_GAP]
 
 
 def test_library_skill_needs_a_skill_spec(validator):

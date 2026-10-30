@@ -17904,9 +17904,254 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackCredentialHeader {
             })
     }
 }
-#[doc = "Workflow definition in the spec_workflow shape. Only `steps` is pinned here; inputs, next_steps, tenant_timezone… stay owned by the definition compiler."]
+#[doc = "A gap the pack cannot infer from its own shape (spec wf-readiness R-5): a missing capability, a structure waiting for a real file, data or a file not yet obtained. Written by the author in the overlay (`packs/authoring/`), carried into the finished pack unchanged, listed by scripts/wf_readiness.py under its `owner`."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackDeclaredGap {
+    pub kind: WorkerPackDeclaredGapKind,
+    #[doc = "Who closes the gap (the readiness tool's closed owner set)."]
+    pub owner: WorkerPackDeclaredGapOwner,
+    #[doc = "Optional repo path or document that tracks the gap."]
+    #[serde(rename = "ref", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ref_: ::std::option::Option<WorkerPackDeclaredGapRef>,
+    #[doc = "What is missing, one sentence."]
+    pub text: WorkerPackDeclaredGapText,
+}
+#[doc = "`WorkerPackDeclaredGapKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackDeclaredGapKind {
+    #[serde(rename = "capability")]
+    Capability,
+    #[serde(rename = "structure")]
+    Structure,
+    #[serde(rename = "data")]
+    Data,
+    #[serde(rename = "file")]
+    File,
+    #[serde(rename = "other")]
+    Other,
+}
+impl ::std::fmt::Display for WorkerPackDeclaredGapKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Capability => f.write_str("capability"),
+            Self::Structure => f.write_str("structure"),
+            Self::Data => f.write_str("data"),
+            Self::File => f.write_str("file"),
+            Self::Other => f.write_str("other"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeclaredGapKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "capability" => Ok(Self::Capability),
+            "structure" => Ok(Self::Structure),
+            "data" => Ok(Self::Data),
+            "file" => Ok(Self::File),
+            "other" => Ok(Self::Other),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeclaredGapKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDeclaredGapKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Who closes the gap (the readiness tool's closed owner set)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackDeclaredGapOwner {
+    #[serde(rename = "agentos")]
+    Agentos,
+    #[serde(rename = "mcp_team")]
+    McpTeam,
+    #[serde(rename = "data_owner")]
+    DataOwner,
+    #[serde(rename = "business")]
+    Business,
+    #[serde(rename = "devops")]
+    Devops,
+    #[serde(rename = "builder")]
+    Builder,
+}
+impl ::std::fmt::Display for WorkerPackDeclaredGapOwner {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Agentos => f.write_str("agentos"),
+            Self::McpTeam => f.write_str("mcp_team"),
+            Self::DataOwner => f.write_str("data_owner"),
+            Self::Business => f.write_str("business"),
+            Self::Devops => f.write_str("devops"),
+            Self::Builder => f.write_str("builder"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeclaredGapOwner {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "agentos" => Ok(Self::Agentos),
+            "mcp_team" => Ok(Self::McpTeam),
+            "data_owner" => Ok(Self::DataOwner),
+            "business" => Ok(Self::Business),
+            "devops" => Ok(Self::Devops),
+            "builder" => Ok(Self::Builder),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeclaredGapOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDeclaredGapOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Optional repo path or document that tracks the gap."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeclaredGapRef(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeclaredGapRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeclaredGapRef> for ::std::string::String {
+    fn from(value: WorkerPackDeclaredGapRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeclaredGapRef {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeclaredGapRef {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDeclaredGapRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeclaredGapRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "What is missing, one sentence."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDeclaredGapText(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDeclaredGapText {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDeclaredGapText> for ::std::string::String {
+    fn from(value: WorkerPackDeclaredGapText) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDeclaredGapText {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDeclaredGapText {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDeclaredGapText {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDeclaredGapText {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 pub struct WorkerPackDefinition {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub inputs: ::std::vec::Vec<WorkerPackWorkflowInput>,
     pub steps: ::std::vec::Vec<WorkerPackStep>,
 }
 #[doc = "`WorkerPackDegrade`"]
@@ -20380,6 +20625,12 @@ pub struct WorkerPackTable {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
     pub name: WorkerPackTableName,
+    #[doc = "Team or role that owns the rows (e.g. `hr.c-and-b`) — never a person."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner: ::std::option::Option<WorkerPackTableOwner>,
+    #[doc = "Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub provenance: ::std::option::Option<WorkerPackTableProvenance>,
     pub rows: ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     pub version: WorkerPackSemver,
 }
@@ -20557,6 +20808,107 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackTableName {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "Team or role that owns the rows (e.g. `hr.c-and-b`) — never a person."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTableOwner(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTableOwner {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTableOwner> for ::std::string::String {
+    fn from(value: WorkerPackTableOwner) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTableOwner {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTableOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTableOwner {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackTableProvenance {
+    #[serde(rename = "synthetic")]
+    Synthetic,
+    #[serde(rename = "real")]
+    Real,
+}
+impl ::std::fmt::Display for WorkerPackTableProvenance {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Synthetic => f.write_str("synthetic"),
+            Self::Real => f.write_str("real"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackTableProvenance {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "synthetic" => Ok(Self::Synthetic),
+            "real" => Ok(Self::Real),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTableProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTableProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "How the client hub authenticates to the server. `skill_owner_secret` (mcp-enabler R-6, new) = the worker owner's registered credential, bound per skill usage after seeding — the pack only names the strategy, never the value. `runner_pat` / `approver_pat` (mcp-aegis-jira-confluence R-11) = the PAT of the person the run acts for / of the approver of the step's gating approval, registered by that person in My connections. Mirror of services/runtime/tools/mcp_schema_ddl.py::TOKEN_STRATEGIES."]
@@ -21717,6 +22069,9 @@ pub struct WorkerPackWorkflow {
     pub data_classes: ::std::vec::Vec<WorkerPackWorkflowDataClassesItem>,
     #[doc = "Processing purpose (R-15, Decree 13/2023)."]
     pub data_purpose: WorkerPackWorkflowDataPurpose,
+    #[doc = "The ONE channel for a gap the pack cannot infer from its shape (spec wf-readiness R-5). Authored in the overlay; absent = none declared."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub declared_gaps: ::std::vec::Vec<WorkerPackDeclaredGap>,
     pub definition: WorkerPackDefinition,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
@@ -21895,6 +22250,117 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkflowGolden {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "One run input of a workflow (`definition.inputs[]`). Open: name, type, label, required, advanced, note… are owned by the definition compiler (spec_workflow / interpreter). Pinned here only: where a FILE input's sample comes from (spec wf-readiness R-5) — absent = unknown, which the readiness tool reports instead of guessing."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+pub struct WorkerPackWorkflowInput {
+    #[doc = "Only meaningful for file inputs: the team or role that supplies the real file (e.g. `hr.c-and-b`) — never a person."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner: ::std::option::Option<WorkerPackWorkflowInputOwner>,
+    #[doc = "Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub provenance: ::std::option::Option<WorkerPackWorkflowInputProvenance>,
+}
+#[doc = "Only meaningful for file inputs: the team or role that supplies the real file (e.g. `hr.c-and-b`) — never a person."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackWorkflowInputOwner(::std::string::String);
+impl ::std::ops::Deref for WorkerPackWorkflowInputOwner {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackWorkflowInputOwner> for ::std::string::String {
+    fn from(value: WorkerPackWorkflowInputOwner) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowInputOwner {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowInputOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowInputOwner {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackWorkflowInputOwner {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackWorkflowInputProvenance {
+    #[serde(rename = "synthetic")]
+    Synthetic,
+    #[serde(rename = "real")]
+    Real,
+}
+impl ::std::fmt::Display for WorkerPackWorkflowInputProvenance {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Synthetic => f.write_str("synthetic"),
+            Self::Real => f.write_str("real"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackWorkflowInputProvenance {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "synthetic" => Ok(Self::Synthetic),
+            "real" => Ok(Self::Real),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackWorkflowInputProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackWorkflowInputProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "`WorkerPackWorkflowName`"]

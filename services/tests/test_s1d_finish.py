@@ -221,3 +221,24 @@ def test_a_dispatcher_widens_every_target_to_the_union_of_required_inputs():
         "wf_unknown")
     with pytest.raises(fin.FinishError, match="wf_unknown"):
         fin.widen_contracts(packs)
+
+
+def test_the_overlay_provenance_and_declared_gaps_land_in_the_finished_pack(library):
+    """spec wf-readiness R-5 / T-5: ``declared_gaps`` is an authored workflow value and a
+    table's ``provenance``/``owner`` pass through ``--finish`` as-is (the readiness tool
+    reads the FINISHED pack). The shipped HR-H6 overlay carries the table provenance; the
+    declared gap is added to a copy of it here (no shipped workflow declares one today)."""
+    stem = "hr-h6-social-insurance"
+    overlay = _load(cli.AUTHORING_DIR / f"{stem}.json")
+    table = next(t for t in overlay["pack"]["tables"] if t["name"] == "hr_leave_type_codes")
+    assert (table["provenance"], bool(table["owner"])) == ("synthetic", True)
+    authored = copy.deepcopy(overlay)
+    gaps = [{"kind": "capability", "owner": "agentos", "text": "synthetic declared gap"}]
+    authored["workflows"]["wf_hr_12"]["declared_gaps"] = gaps
+    finished = _finish(stem, authored, library)
+    wf = {w["id"]: w for w in finished["workflows"]}
+    assert wf["wf_hr_12"]["declared_gaps"] == gaps
+    assert "declared_gaps" not in wf["wf_hr_08"]
+    for pack in (finished, _load(PACKS / f"{stem}.json")):
+        done = next(t for t in pack["tables"] if t["name"] == "hr_leave_type_codes")
+        assert (done["provenance"], done["owner"]) == (table["provenance"], table["owner"])

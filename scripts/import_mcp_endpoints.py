@@ -9,6 +9,9 @@ Usage:
         --apply --actor <your-username>
     # deploy step: what one environment's rows render to (gateway / server-port values)
     AGENTOS_DB_URL=postgresql://… python scripts/import_mcp_endpoints.py --render-gateway ci
+    # readiness snapshot (spec wf-readiness R-4/AD-2): identity + status only, NO URL,
+    # host, header, token or note ever lands in the file
+    AGENTOS_DB_URL=postgresql://… python scripts/import_mcp_endpoints.py --export tmp/endpoints.json
 
 Sheet contract: ``docs/integrations/_tools/mcp_endpoint_sheet.py`` (shared with the
 workbook builder). Every row goes through the registry's ONE rule set
@@ -153,6 +156,78 @@ def apply_plan(store, items: list[dict], *, actor: str) -> int:
     return len(results)
 
 
+# ── export (wf-readiness T-2, read-only) ─────────────────────────────────────
+
+class ExportUnsafe(ValueError):
+    """A value that looks like a URL/host reached the export (AD-2 / P7)."""
+
+
+def assert_no_url_like(value, path: str = "$") -> None:
+    """Deterministic AD-2 guard: no string anywhere in the export may contain ``://``.
+    Walks dicts/lists; the first offender raises, naming its path, never its value."""
+    if isinstance(value, str):
+        if "://" in value:
+            raise ExportUnsafe(f"{path}: URL-like string refused in the export")
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            assert_no_url_like(v, f"{path}.{k}")
+    elif isinstance(value, (list, tuple)):
+        for i, v in enumerate(value):
+            assert_no_url_like(v, f"{path}[{i}]")
+
+
+def _platform_environment() -> str | None:
+    from services.api.config_integrations import get_platform_environment
+
+    try:
+        return get_platform_environment()
+    except ValueError:  # unset / unknown: the snapshot records null, it never guesses
+        return None
+
+
+def export_registry(conn) -> dict:
+    """Registry snapshot for ``scripts/wf_readiness.py``: ``mcp_endpoints`` (status +
+    ``base_url_set`` boolean), ``mcp_servers`` (transport/enabled) and the DISTINCT
+    identity pairs of ``mcp_credentials``. Reads only; one connection = one transaction."""
+    from datetime import datetime, timezone
+
+    from services.runtime.tools.mcp_credentials_ddl import TABLE_CREDENTIALS
+    from services.runtime.tools.mcp_endpoints import list_endpoints
+    from services.runtime.tools.mcp_schema_ddl import TABLE_SERVERS
+
+    endpoints = [{"server_key": r["server_key"], "environment": r["environment"],
+                  "status": r["status"], "base_url_set": bool(r.get("base_url")),
+                  "cross_env_of": r.get("cross_env_of") or None}
+                 for r in list_endpoints(conn)]
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT tenant_id, server_key, transport, enabled FROM {TABLE_SERVERS} "
+                    "ORDER BY tenant_id, server_key")
+        servers = [{"tenant_id": r["tenant_id"], "server_key": r["server_key"],
+                    "transport": r["transport"] or None, "enabled": bool(r["enabled"])}
+                   for r in cur.fetchall()]
+        cur.execute(f"SELECT DISTINCT tenant_id, server_key FROM {TABLE_CREDENTIALS} "
+                    "ORDER BY tenant_id, server_key")
+        credentials = [{"tenant_id": r["tenant_id"], "server_key": r["server_key"]}
+                       for r in cur.fetchall()]
+    doc = {"generated_at": datetime.now(timezone.utc).isoformat(),
+           "environment": _platform_environment(),
+           "endpoints": sorted(endpoints, key=lambda e: (e["server_key"], e["environment"])),
+           "servers": sorted(servers, key=lambda s: (s["tenant_id"], s["server_key"])),
+           "credentials": sorted(credentials, key=lambda c: (c["tenant_id"], c["server_key"]))}
+    assert_no_url_like(doc)
+    return doc
+
+
+def write_export(store, path: Path) -> dict:
+    """Snapshot to ``path`` (byte-stable JSON: sorted keys, indent 2, UTF-8)."""
+    with store._conn() as conn:
+        doc = export_registry(conn)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8")
+    return doc
+
+
 def _open_store():
     from services.api.config import get_db_url
 
@@ -169,9 +244,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--apply", action="store_true", help="write (default: dry-run)")
     ap.add_argument("--actor", default="", help="your username (required with --apply)")
     ap.add_argument("--render-gateway", metavar="ENV", choices=sheet.ENVIRONMENTS)
+    ap.add_argument("--export", metavar="PATH.json", type=Path,
+                    help="read-only registry snapshot for wf_readiness.py (no URL/secret)")
     args = ap.parse_args(argv)
-    if bool(args.workbook) == bool(args.render_gateway):
-        ap.error("give a workbook OR --render-gateway ENV")
+    modes = [bool(args.workbook), bool(args.render_gateway), bool(args.export)]
+    if sum(modes) != 1:
+        ap.error("give exactly one of: a workbook, --render-gateway ENV, --export PATH.json")
+    if args.export and (args.apply or args.actor):
+        ap.error("--export is read-only: no --apply / --actor")
     if args.apply and not args.actor.strip():
         ap.error("--apply needs --actor (recorded in the audit trail)")
     try:
@@ -179,6 +259,11 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - a CLI edge prints, never tracebacks
         print(f"{TAG} ERROR: cannot open the store: {exc}", file=sys.stderr)
         return 1
+    if args.export:
+        doc = write_export(store, args.export)
+        print(f"{TAG} exported {len(doc['endpoints'])} endpoints, {len(doc['servers'])} "
+              f"servers, {len(doc['credentials'])} credential pairs → {args.export}")
+        return 0
     if args.render_gateway:
         from services.runtime.tools.mcp_endpoints import render_gateway_values
         with store._conn() as conn:

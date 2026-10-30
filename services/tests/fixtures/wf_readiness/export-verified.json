@@ -1,0 +1,37 @@
+{
+  "credentials": [
+    {
+      "server_key": "jira-confluence",
+      "tenant_id": "fptshop"
+    },
+    {
+      "server_key": "jira-confluence",
+      "tenant_id": "long_chau"
+    }
+  ],
+  "endpoints": [
+    {
+      "base_url_set": true,
+      "cross_env_of": null,
+      "environment": "ci",
+      "server_key": "jira-confluence",
+      "status": "verified"
+    }
+  ],
+  "environment": "ci",
+  "generated_at": "2026-10-30T00:00:00+00:00",
+  "servers": [
+    {
+      "enabled": true,
+      "server_key": "jira-confluence",
+      "tenant_id": "fptshop",
+      "transport": "aegis"
+    },
+    {
+      "enabled": true,
+      "server_key": "jira-confluence",
+      "tenant_id": "long_chau",
+      "transport": "aegis"
+    }
+  ]
+}

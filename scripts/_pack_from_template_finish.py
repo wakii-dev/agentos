@@ -7,15 +7,19 @@ an id, a skill) goes to the generator. Shape::
 
     {"_comment": [...],
      "pack": {"pack_version", "requested_by", "_comment", "worker": {"owner_sub"},
-              "tenant_params", "tables",
+              "tenant_params", "tables" (each may carry "provenance" / "owner",
+                                         spec wf-readiness R-5; passed through as-is),
               "mcp_servers": {"<server_key>": {how the server is reached + whose token:
                               "display_name", "token_strategy", "transport", "base_url",
                               "credential_system", "credential_headers"}}},
      "workflows": {"<id>": {"deploy": false | absent, "status", "data_purpose",
                             "data_classes", "intent", "golden", "triggers",
+                            "declared_gaps" (wf-readiness R-5: gaps the pack cannot
+                                             infer — copied onto the workflow as-is),
                             "next_steps" (into ``definition``: chips after a confirm),
                             "approver_role" (of the generated notice approvals),
                             "inputs": [{"name", …attrs}],          # merged by name
+                                       (a file input may carry "provenance" / "owner")
                             "steps": {"<step id>": {"params" (merged by key),
                                       "config" (merged by key, an activity step's
                                       config), "approver_role", "guard",
@@ -58,7 +62,8 @@ SERVER_KEYS = {"display_name", "token_strategy", "transport", "base_url", "crede
                "credential_headers"}
 WORKER_KEYS = {"owner_sub"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
-           "triggers", "inputs", "steps", "version", "next_steps", NOTICE.APPROVER_ROLE}
+           "triggers", "inputs", "steps", "version", "next_steps", "declared_gaps",
+           NOTICE.APPROVER_ROLE}
 #: Workflow keys whose authored value belongs INSIDE ``definition`` (the definition
 #: compiler owns them: ``next_steps`` = the chips the chat offers after a confirm,
 #: ``ai/chat_cards.next_steps_from_definition``).

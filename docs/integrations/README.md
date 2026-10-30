@@ -63,3 +63,26 @@ AGENTOS_DB_URL=postgresql://… .venv/bin/python scripts/import_mcp_endpoints.py
 
 Exit codes: 0 ok · 1 config/DB · 2 workbook refused (nothing written). Then follow the
 environment-swap runbook in `docs/_handoff/digital-worker-factory-env.md`.
+
+## How far is one workflow from a real E2E on CI? (`wf_readiness`)
+
+`scripts/wf_readiness.py` (spec `docs/specs/wf-readiness.html`) reports, per workflow, every gap
+between its current state (mock) and a real end-to-end run on CI — grouped by **owner**
+(`agentos` · `mcp_team` · `data_owner` · `business` · `devops` · `builder`) over eight
+layers: `tool` (catalog, mock fixture `verified_against`, `mcp_endpoints[server, ci]` status,
+`mcp_servers`), `skill` (library definition, follow-ups, declared missing capability),
+`table` / `file` (pack `provenance: synthetic|real`), `structure` (draft/xlsx, declared
+structural needs), `env` (`env.ci` keys the transport needs, credential rows), `test` (golden +
+`_broken`, an e2e lane, recordings), `governance` (status, approver, RAI). A missing evidence
+source is reported as `unknown`, never guessed.
+
+```bash
+.venv/bin/python scripts/wf_readiness.py --workflow wf_hr_bhxh_decrease --md tmp/wf_hr_bhxh_decrease-readiness.md   # offline
+.venv/bin/python scripts/import_mcp_endpoints.py --export tmp/endpoints.json                   # read-only registry snapshot (no URLs/secrets)
+.venv/bin/python scripts/wf_readiness.py --workflow wf_hr_bhxh_decrease --endpoints tmp/endpoints.json --json
+```
+
+Exit codes: 0 ready · 1 at least one `missing` · 2 only `unknown` · 3 workflow not found · 4 bad
+invocation / unreadable source. Gaps a pack cannot derive itself (a missing capability, a
+structure waiting for the xlsx) are declared as data in the authoring overlay
+(`workflows[].declared_gaps[]`). Test: `services/tests/test_wf_readiness.py`.

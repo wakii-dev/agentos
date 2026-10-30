@@ -45,6 +45,8 @@
   "tables": [
     {
       "name": "hr_bhxh_job_title_map",
+      "provenance": "real",
+      "owner": "HR QHLĐ",
       "version": "1.0.0",
       "description": "Chức danh trên Inside → chức danh khai BHXH (sheet 'CHỨC DANH CHUYỂN ĐỔI' của HR, 20 dòng, khoá theo tên chức danh; tên chức danh, không phải dữ liệu cá nhân — OQ-10). Chức danh không có trong bảng ⇒ giữ nguyên tên Inside, không lỗi (OQ-9). HR sửa bảng = đổi dữ liệu, không đổi code.",
       "columns": [
@@ -142,6 +144,8 @@
     },
     {
       "name": "hr_bhxh_insurance_rate_codes",
+      "provenance": "synthetic",
+      "owner": "HR QHLĐ",
       "version": "1.0.0",
       "description": "SYNTHETIC — mã socialInsuranceRate của Inside ('<n>PT') → tỷ lệ đóng (%) ở cột AE. Giá trị giả tới khi Inside xác nhận ý nghĩa mã (OQ-2). Mã không có trong bảng ⇒ dòng lỗi.",
       "columns": [
@@ -167,6 +171,8 @@
     },
     {
       "name": "hr_bhxh_bo_workplace",
+      "provenance": "synthetic",
+      "owner": "HR QHLĐ",
       "version": "1.0.0",
       "description": "SYNTHETIC — nơi làm việc của nhân viên BO: khoá workplace_key là mã phòng ban (key_kind = department) hoặc mã vùng miền (key_kind = region); tra theo phòng ban trước, không có thì theo vùng miền. Mỗi khoá một dòng (khoá trùng sẽ nhân dòng). Thay bằng dữ liệu 'Xét cho BO' của HR khi B đồng ý (OQ-10).",
       "columns": [
@@ -210,6 +216,8 @@
     },
     {
       "name": "hr_bhxh_ward_region",
+      "provenance": "synthetic",
+      "owner": "HR QHLĐ",
       "version": "1.0.0",
       "description": "SYNTHETIC — mã phường Inside → MAQH (cột AI) và vùng lương tối thiểu (ghép vào chức danh cột G). Chờ sheet MA_VUNG thật của HR (OQ-1). Mã phường không có trong bảng ⇒ dòng lỗi.",
       "columns": [
@@ -331,6 +339,8 @@
           },
           {
             "name": "bhxh_template",
+            "provenance": "synthetic",
+            "owner": "HR QHLĐ",
             "type": "file",
             "required": true,
             "advanced": false,

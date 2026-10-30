@@ -182,6 +182,38 @@ def check_fixture_filter(tool: dict[str, Any], where: str) -> None:
                                    "a list of strings takes no field")
 
 
+#: Optional per-tool date (``YYYY-MM-DD``) on which the fixture's shape was last checked
+#: against the REAL upstream (spec wf-readiness R-5). ``null`` / absent = never verified —
+#: the readiness tool reports it, it never guesses. Date only: a fixture is data, not
+#: evidence, so the "how" lives in the integration doc the fixture names.
+VERIFIED_AGAINST_KEY = "verified_against"
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def check_verified_against(tool: dict[str, Any], where: str) -> None:
+    """Fixture contract of :data:`VERIFIED_AGAINST_KEY` (``validate_fixture``): absent or
+    ``null`` is fine; anything else must be a calendar date written ``YYYY-MM-DD``."""
+    value = tool.get(VERIFIED_AGAINST_KEY)
+    if value is None:
+        return
+    at = f"{where}.{VERIFIED_AGAINST_KEY}"
+    if not isinstance(value, str) or not _ISO_DATE_RE.match(value):
+        raise FixtureContractError(f"{at}: must be an ISO date YYYY-MM-DD or null, got {value!r}")
+    from datetime import date
+
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise FixtureContractError(f"{at}: {value!r} is not a calendar date") from exc
+
+
+def tool_verified_against(tool: dict[str, Any]) -> str | None:
+    """The tool's :data:`VERIFIED_AGAINST_KEY` date (``YYYY-MM-DD``) or ``None`` when the
+    fixture never recorded one — for the readiness tool (``scripts/wf_readiness.py``)."""
+    check_verified_against(tool, str(tool.get("name")))
+    return tool.get(VERIFIED_AGAINST_KEY)
+
+
 def check_unreflected_modes(tool: dict[str, Any], where: str) -> None:
     """Fixture contract of :data:`UNREFLECTED_MODES_KEY` (``validate_fixture``)."""
     modes = tool.get(UNREFLECTED_MODES_KEY)
@@ -372,6 +404,7 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
         check_reflects(tool, where)
         check_unreflected_modes(tool, where)
         check_fixture_filter(tool, where)
+        check_verified_against(tool, where)
         for label, output in (_canned_outputs(tool) if wire["output_schema"] else ()):
             try:
                 jsonschema.validate(output, tool["output_schema"])
@@ -454,6 +487,7 @@ __all__ = [
     "DELEGATION_META_KEY", "DRY_RUN_PREFIX", "FixtureContractError", "MockToolError", "TOOL_ERROR_KEY",
     "REFLECTS_KEY", "UNREFLECTED_MODES_KEY", "check_reflects", "check_unreflected_modes",
     "FIXTURE_FILTER_KEY", "FILTER_MATCHES", "check_fixture_filter",
+    "VERIFIED_AGAINST_KEY", "check_verified_against", "tool_verified_against",
     "declares_audit_ref", "tool_error_text",
     "expected_annotations", "tool_annotations", "tool_meta",
     "WIRE_DEFAULTS", "validate_fixture", "wire_of", "wire_tool",
