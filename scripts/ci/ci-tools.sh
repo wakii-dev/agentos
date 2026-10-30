@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # scripts/ci/ci-tools.sh <dir> — job-local CLI tools for `deploy-eks` (spec ci-deploy-eks, #1570).
 #
-# The runner (tag goric) is a SHELL executor on a shared host: `image:` is ignored and nothing
-# may be installed system-wide. So kubectl, the docker CLI and the buildx plugin — CLIENTS only,
+# Works on a SHELL executor (where `image:` is ignored and nothing may be installed system-wide —
+# the shared `goric` runner, until #1593) and on a docker executor (AgentOS's own runner, tag
+# `agentos`). Either way nothing# may be installed system-wide. So kubectl, the docker CLI and the buildx plugin — CLIENTS only,
 # the BuildKit daemon runs in EKS (#1568) — are downloaded into <dir>, each checked against a
 # pinned sha256, and the caller puts <dir>/bin on PATH and DOCKER_CLI_PLUGIN_DIR=<dir>/cli-plugins.
 # Needs on the host: bash, curl, tar, sha256sum|shasum, python3, git. Fails loud otherwise.
