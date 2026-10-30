@@ -22,7 +22,8 @@ LIBRARIES = ("library-jira-confluence", "library-atlassian-aegis", "library-text
              "library-rules", "library-table", "library-workflow")
 MAINTAINER = "maint.sub-s1w1"
 TENANTS = ("fptshop", "long_chau")
-SERVER = "jira-confluence"
+#: The aegis Jira servers every W1 workflow runs on (W1-04 1.1.0: spec ams-w1-04-reply R-1).
+SERVERS = ("jira", "jira-write")
 #: Synthetic, test-only "PAT" value (not a secret).
 PAT = "pat-s1w1-AAAA1111BBBB2222"
 
@@ -125,21 +126,18 @@ def test_publish_is_refused_until_bound_then_publishes(db, vault):
         _publish(db, wf, tenant)
     assert exc.value.reason == "mcp_credential"
     assert _status(db, wf) == "tested"
+    bound: list[dict] = []
     with db._conn() as conn:
-        # Server config, not pack data: the port's header (fixture _comment_auth). The pack
-        # schema (array of names) and the seed writer (object) disagree — handoff G-5.
-        with conn.cursor() as cur:
-            cur.execute("UPDATE mcp_servers SET credential_headers = %s::jsonb "
-                        "WHERE tenant_id = %s AND server_key = %s",
-                        (json.dumps({"X-Jira-Token": "secret"}), tenant, SERVER))
-        conn.commit()
-        cred = mc.register_credential(
-            conn, vault, tenant_id=tenant, owner_sub=_owner(), server_key=SERVER, secret=PAT,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=30),
-            consent_text_version="consent-v1", actor=_owner())
-        bound = mc.bind_credential_for_server(
-            conn, vault, tenant_id=tenant, worker_id="wk_ams_w1.long_chau", server_key=SERVER,
-            credential_id=cred["id"], actor=_owner())
+        # W1-04 1.1.0 (spec ams-w1-04-reply R-1): reads ``jira``, writes ``jira-write``
+        # (aegis) — the owner binds a credential for each server.
+        for server in SERVERS:
+            cred = mc.register_credential(
+                conn, vault, tenant_id=tenant, owner_sub=_owner(), server_key=server,
+                secret=PAT, expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+                consent_text_version="consent-v1", actor=_owner())
+            bound += mc.bind_credential_for_server(
+                conn, vault, tenant_id=tenant, worker_id="wk_ams_w1.long_chau",
+                server_key=server, credential_id=cred["id"], actor=_owner())
     assert {b["workflow_id"] for b in bound} >= {wf}
     _publish(db, wf, tenant)
     assert _status(db, wf) == "published"

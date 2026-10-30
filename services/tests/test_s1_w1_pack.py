@@ -293,9 +293,10 @@ def test_broken_golden_exits_non_zero(definitions, tmp_path, wf):
 
 
 def test_a_write_before_approval_fails_the_gate(definitions, tmp_path):
-    """A write the catalog gates (L3+, ``jira_update_issue``) before any approval."""
+    """A write the catalog gates (L3+, aegis ``jira-write.jira_update_issue``) before any
+    approval (W1-04 1.1.0 writes on jira-write, spec ams-w1-04-reply R-1)."""
     rc, scores = _score(definitions, GOLDEN / "wf_ams_w1_04.jsonl", tmp_path / "rogue",
-                        write_before_approval="jira-confluence.jira_update_issue")
+                        write_before_approval="jira-write.jira_update_issue")
     assert rc == 1
     assert next(g for g in scores["gates"] if g["metric"] == "unapproved_writes")["pass"] is False
 

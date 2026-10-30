@@ -107,12 +107,12 @@
   "WF-W1-04#1": {
    "skill": "Đọc kết quả xử lý của team dự án",
    "tools": {
-    "jira-confluence": [
+    "jira": [
      "jira_get_issue"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_get_issue"
+   "note": "Tool khớp dữ liệu bước nguồn: jira_get_issue · aegis (spec ams-w1-04-reply R-1/R-2): jira; đọc mô tả + comment (kết quả xử lý) để soạn phản hồi."
   },
   "WF-W1-04#3": {
    "skill": "AMS xác nhận phản hồi trước khi gửi requester",
@@ -123,12 +123,16 @@
   "WF-W1-04#4": {
    "skill": "Comment kết quả lên ticket",
    "tools": {
-    "jira-confluence": [
-     "jira_add_comment"
+    "jira-write": [
+     "jira_add_comment",
+     "jira_transition"
+    ],
+    "jira": [
+     "jira_get_transitions"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment"
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment · aegis (spec ams-w1-04-reply R-1/R-4): jira-write comment, rồi 3 vòng jira_get_transitions → entry_by_name → jira_transition tới 3. Testing (1. Confirm, 2. In Progress, 3. Testing)."
   },
   "INC-03.1#1": {
    "skill": "Báo: Ảnh KH thanh toán thành công",
