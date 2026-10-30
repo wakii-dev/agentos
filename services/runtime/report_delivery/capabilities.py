@@ -179,8 +179,9 @@ def _safe_filename(value: Any, capability: Capability) -> str:
 
 
 #: Template write modes: ``fill`` replaces the sheet's data block (R-9, the default);
-#: ``update_by_key`` updates cells of the existing rows (cowork-sheet-row-enrich H7).
-TEMPLATE_MODES = ("fill", "update_by_key")
+#: ``update_by_key`` updates cells of the existing rows (cowork-sheet-row-enrich H7);
+#: ``marker`` writes only the ``{{field}}`` cells of the marked row (hr-12-bhxh-decrease-resigned R-6).
+TEMPLATE_MODES = ("fill", "update_by_key", "marker")
 
 
 def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, Any] | None:
@@ -194,7 +195,7 @@ def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, Any] | 
     mode = raw.get("mode", "fill")
     if mode not in TEMPLATE_MODES:
         raise ValueError(f"report template mode must be one of {', '.join(TEMPLATE_MODES)}")
-    required = ("input", "sheet") if mode == "fill" else ("input",)
+    required = ("input",) if mode == "update_by_key" else ("input", "sheet")
     if not all(isinstance(raw.get(key), str) and raw[key].strip() for key in required):
         raise ValueError(f"report template requires non-empty {' and '.join(map(repr, required))}")
     # ``fill`` stays byte-identical to the historic shape (no ``mode`` key added).
@@ -204,6 +205,8 @@ def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, Any] | 
     }
     if mode == "update_by_key":
         out.update(_update_by_key_members(raw))
+    elif mode == "marker":
+        out["mode"] = "marker"
     return out
 
 

@@ -24,11 +24,14 @@ async def execute(params: dict, data, ctx: OpContext) -> "pd.DataFrame | dict":
     checks = params.get("checks") or []
     if params.get("checks_table"):  # S2-H4: a rule catalogue kept as a reference table
         checks = [*checks, *_table_checks(params, checks, ctx)]
+    if params.get("reason_column") is not None and not params.get("emit"):
+        raise OperationError("reason_column needs emit 'rows'", kind="detect")
     if params.get("emit"):  # "tách + duyệt": valid rows / exception rows / reconciliation counts
         from ._detect_partition import partition
 
         return partition(data, list(checks), str(params["emit"]), ctx.expr,
-                         check_form=params.get("check_form"))
+                         check_form=params.get("check_form"),
+                         reason_column=params.get("reason_column"))
     findings: list[dict] = []
     for check in checks:
         cid = check.get("id")

@@ -691,7 +691,7 @@
           "báo tăng giảm lao động BHXH tháng này",
           "chuyển biến động nhân sự tháng 9 sang mẫu tăng giảm BHXH",
           "lập danh sách tăng BHXH cho nhân viên mới ký hợp đồng",
-          "lập danh sách giảm BHXH cho nhân viên nghỉ việc, thai sản",
+          "lập danh sách giảm BHXH cho nhân viên nghỉ thai sản, nghỉ không lương",
           "kiểm tra dữ liệu tăng giảm BHXH còn thiếu trường bắt buộc",
           "xuất biến động lao động trong kỳ theo template BHXH",
           "chuẩn bị dữ liệu tăng giảm BHXH để HR nhập phần mềm BHXH",
@@ -701,7 +701,9 @@
           "kiểm chứng từ BHXH ticket SSC-0101",
           "đối chiếu giấy nghỉ ốm với inside",
           "kiểm tra file điều chỉnh lương C&B",
-          "tra cứu số ngày phép còn lại của tôi"
+          "tra cứu số ngày phép còn lại của tôi",
+          "báo giảm BHXH cho nhân viên nghỉ việc tháng 9",
+          "điền mẫu D02-LT báo giảm lao động nghỉ việc"
         ]
       },
       "name": "Nghiệp vụ tăng/ giảm BHXH",

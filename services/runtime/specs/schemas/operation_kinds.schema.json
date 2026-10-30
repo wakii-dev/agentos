@@ -251,8 +251,12 @@
         },
         "emit": {
           "type": "string",
-          "enum": ["valid", "exceptions", "summary"],
-          "description": "Partition mode (exceptions for human confirmation): 'valid' = rows no 'error' check fires on; 'exceptions' = rows any check fires on, with check_id/reason/severity; 'summary' = {total, valid, exceptions, blocked, by_check}. Omit for the legacy findings table."
+          "enum": ["valid", "exceptions", "summary", "rows"],
+          "description": "Partition mode (exceptions for human confirmation): 'valid' = rows no 'error' check fires on; 'exceptions' = rows any check fires on, with check_id/reason/severity; 'summary' = {total, valid, exceptions, blocked, by_check}; 'rows' = every input row, same count and order (with `reason_column`: the reasons in the row). Omit for the legacy findings table."
+        },
+        "reason_column": {
+          "$ref": "#/$defs/fieldName",
+          "description": "emit 'rows' only (spec hr-12-bhxh-decrease-resigned R-13): the column that receives, per row, the reasons of every violated check in check order joined by '; ' (a check without a reason gives its id), '' on a clean row. An input column of that name fails loud (never overwritten)."
         },
         "check_form": {
           "type": "string",
@@ -382,11 +386,11 @@
               "filename": { "type": "string" },
               "template": {
                 "type": "object",
-                "description": "xlsx download written into a COPY of an input workbook. `mode` = `fill` (default; spec excel-multi-sheet-selection R-9: replace the data block of `sheet`) or `update_by_key` (spec cowork-sheet-row-enrich H7: update the cells of the rows named by `key` — `report_delivery/template_update.update_cells_by_key`; `sheet` optional, the first sheet otherwise). `key`/`set` are required for `update_by_key` and refused for `fill`.",
+                "description": "xlsx download written into a COPY of an input workbook. `mode` = `fill` (default; spec excel-multi-sheet-selection R-9: replace the data block of `sheet`) or `update_by_key` (spec cowork-sheet-row-enrich H7: update the cells of the rows named by `key` — `report_delivery/template_update.update_cells_by_key`; `sheet` optional, the first sheet otherwise) or `marker` (spec hr-12-bhxh-decrease-resigned R-6: write at the template's ONE `{{field}}` row — `report_delivery/template_marker.fill_marker_template`; `sheet` required). `key`/`set` are required for `update_by_key` and refused for `fill`.",
                 "required": ["input"],
                 "properties": {
                   "input": { "type": "string", "minLength": 1 },
-                  "mode": { "type": "string", "enum": ["fill", "update_by_key"], "default": "fill" },
+                  "mode": { "type": "string", "enum": ["fill", "update_by_key", "marker"], "default": "fill" },
                   "sheet": { "type": "string", "minLength": 1 },
                   "sheet_pattern": { "type": "string", "minLength": 1 },
                   "key": {

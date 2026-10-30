@@ -239,6 +239,8 @@ SERVERS += [
     ("inside", "Inside (HR) + insidepharmacy", "cả hai (HR = HO dùng chung)", "user (mock đã có)", [
         ("get_employee_relations", R, "L0 (PII)", "employee_id", "manager, peers[], reports[]"),
         ("list_employee_changes", R, "L0 (PII)", "period, change_type?", "items[{employee_id, full_name, position, department, change_type, effective_date, contract_end_date?, bhxh{insurance_no, salary_basis, reason}?}]"),
+        # Real Inside v2 get-list-resigned-employees (FromDate/ToDate); shape verified 2026-10-30.
+        ("list_resigned_employees", R, "L0 (PII)", "from_date, to_date (YYYY-MM-DD, khoảng lastDay)", "totalEmployee, data[{employeeCode, employeeName, lastDay (dd/MM/yyyy), socialInsuranceCode, dateOfBirth (dd/MM/yyyy), gender, idCardNumber, jobCode, jobName, shopOrganCode, shopOrganName, shopOrganAddress, wardCode, boFoFlag (FO|BO), regionCode, regionName, positionSalary?, socialInsuranceRate (\"<n>PT\")}] (\"\" và null đều là thiếu)"),
         ("list_leave_records", R, "L0 (PII)", "employee_id, from, to", "leaves[{type, from, to}]"),
         ("get_dependents", R, "L0 (PII trẻ em)", "employee_id", "children[{full_name, birth_date, parent_names[]}] (chỉ trả cho bước đối chiếu, không log)"),
         ("fetch_report", R, "L0", "report_id, period", "dataset_ref (MinIO)"),

@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WF-HR-12 — Báo giảm BHXH do nghỉ việc (D02-LT)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.ext { border-style: dashed; border-color: var(--warn); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-accent::before { background: var(--accent); }
+  .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 16px 0; }
+  .stage { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .stage .t { font-weight: 700; display: block; margin-bottom: 6px; }
+  .stage .lane { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+  .stage.ext { border-style: dashed; border-color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WF-HR-12 — Báo giảm BHXH do nghỉ việc (D02-LT)</h1>
+  <div class="sub">Spec slug <code>hr-12-bhxh-decrease-resigned</code> · B: HR QHLĐ-BHXH + chủ pack <code>wk_hr_h6</code> · M: AgentOS · Born 2026-10-30</div>
+
+  <!-- ═════════════════════════ CHANGELOG ═════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-30</td><td>B chốt: không có workbook nguồn ⇒ <b>tạo workflow mới, viết tay</b>, trong pack riêng <code>hr-bhxh-decrease.json</code> (theo tiền lệ <code>hr-leave-request.json</code>). Workflow <code>wf_hr_bhxh_decrease</code> "Báo giảm BHXH do nghỉ việc (D02-LT)". Pack sinh tự động <code>hr-h6</code> giữ nguyên; <code>wf_hr_12</code> cũ được thu hẹp ý định qua authoring nếu có cơ chế. T-5′ thay bằng T-5″.</td></tr>
+      <tr><td>2026-10-30</td><td>B chốt 3 điểm khi stage 2 bị chặn:
+          <ul>
+            <li>(1) pack hr-h6 sinh lại từ workbook, không sửa tay (T-5′);</li>
+            <li>(2) thêm năng lực chung ghi lý do lỗi vào dòng (R-13, T-12);</li>
+            <li>(3) đầu vào là từ ngày / đến ngày (R-2).</li>
+          </ul></td></tr>
+      <tr><td>2026-10-30</td><td>Bản nháp đầu: thu hẹp WF-HR-12 về "giảm do nghỉ việc", nguồn API resigned của Inside, đầu ra là file D02-LT của HR được điền ở chế độ ô đánh dấu (marker). <span class="gate">CHỜ <code>approve spec hr-12-bhxh-decrease-resigned</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ CONTEXT ═════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Hiện trạng (đã kiểm 2026-10-29/30)</h3>
+    <ul>
+      <li><b>Pack hiện có</b> <code>hr-h6-social-insurance.json</code> → <code>wf_hr_12</code> v1.0.0 gồm 4 bước. Bước 1 gọi <code>mcp_inside_list_employee_changes(period)</code>, gộp cả tăng lẫn giảm. Bước 2 dựng 10 cột tự đặt. Bước 3 kiểm 3 điều kiện. Bước 4 là bước duyệt. Golden <code>wf_hr_12.jsonl</code> có 3 case, dữ liệu giả.</li>
+      <li><b>Tool <code>list_employee_changes</code> không tồn tại ở Inside.</b> Swagger CI (212 path) không có API biến động nào và không có trường BHXH nào. Vì vậy WF-HR-12 hiện chỉ chạy được trên mock.</li>
+      <li><b>Inside đã có API mới</b> <code>GET /api/inside/v2/employee-working-info/get-list-resigned-employees?FromDate&amp;ToDate</code>. Gọi thẳng bằng <code>x-api-key</code> thì nhận 200. Hợp đồng dữ liệu thật:
+        <ul>
+          <li>vỏ response là <code>{totalEmployee, data:[…]}</code>, trong đó <code>data</code> là mảng, khác với swagger;</li>
+          <li>ngày dạng chuỗi <code>dd/MM/yyyy</code>;</li>
+          <li><code>socialInsuranceCode</code> có thể là <code>""</code>, <code>positionSalary</code> có thể là <code>null</code>;</li>
+          <li><code>socialInsuranceRate</code> dạng <code>"&lt;n&gt;PT"</code>;</li>
+          <li>có <code>boFoFlag</code>, <code>wardCode</code>, <code>regionName</code>.</li>
+        </ul>
+      </li>
+      <li><b>Qua aegis thì bị 403:</b> <code>UC-AO-001 not allowed on tools lc-inside-service</code>. Tool resigned chưa được đăng ký trên aegis. Theo ADR-0095, AgentOS không được gọi thẳng Inside.</li>
+      <li><b>HR làm tay trên file "GIẢM LAO ĐỘNG.xlsx".</b> Đầu ra chính thức là sheet <code>Giảm - BHXH</code> (mẫu D02-LT, 36 cột, tiêu đề 3 tầng, dòng mã <code>CT03…</code> ở dòng 6, dữ liệu bắt đầu từ dòng 7). Có <b>14 cột tô vàng</b> mang luật điền, HR ghi ở dòng 9–11. Luật đã được đối chiếu trên 2 dòng mẫu và khớp 100% với sheet <code>Giảm</code>.</li>
+      <li><b>Bộ điền file mẫu hiện có</b> (<code>report_delivery/template_writer.py</code>, chế độ thay khối dữ liệu) chạy thử trên D02-LT với dữ liệu giả. Kết quả:
+        <ul>
+          <li>điền theo tên tiếng Việt thì <b>lỗi</b>, vì tiêu đề nằm ở 3 dòng;</li>
+          <li>điền theo dòng mã thì chạy được, nhưng <b>không điền được cột A</b> (cột này không có mã);</li>
+          <li>ngày bị ghi dạng chữ.</li>
+        </ul>
+        openpyxl 3.1.5 giữ được hình và biểu đồ khi lưu lại. Nhưng <code>insert_rows</code> <b>không dịch</b> ô gộp, vùng DV/CF và neo hình.</li>
+    </ul>
+    <h3>Vì sao làm bây giờ</h3>
+    <p>Trong nhóm HR, WF-HR-12 là quy trình có hiệu quả rõ ràng nhất (HR ghi "hiệu quả ×6 vùng"). Phần "giảm do nghỉ việc" đã có nguồn dữ liệu thật. Luật điền D02-LT là luật cố định, nên toàn bộ đường chạy không cần LLM. Đây là phần làm được trọn vẹn sớm nhất. Phần còn chặn là aegis, phụ thuộc bên ngoài, và được tách thành một stage riêng.</p>
+    <h3>Phạm vi</h3>
+    <table>
+      <tr><th>Trong phạm vi</th><th>Ngoài phạm vi (đợt sau, OQ)</th></tr>
+      <tr><td>Giảm hẳn do nghỉ việc (<code>GH</code>), và giảm chỉ đóng TNLĐ-BNN (<code>GL</code>, tỷ lệ 0,5%). Nguồn: API resigned. Đầu ra: D02-LT điền vào file mẫu của HR. HR duyệt trước khi tải file.</td>
+          <td>Báo tăng (vào mới, đi làm lại, điều chỉnh lương). Giảm do thai sản, ốm, nghỉ không lương (luật 14 ngày, đối chiếu công). Hưu trí (<code>AG=2</code>). Sheet <code>SỐ HỒ SƠ</code>. Nộp lên phần mềm BHXH (HR tự làm, L4). Dịch dòng khi dưới bảng có chân ký.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ REQUIREMENTS ═════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nguồn dữ liệu.</b> Thêm tool <code>inside.list_resigned_employees(from_date, to_date)</code> (L0, PII, chỉ đọc), đi qua aegis theo ADR-0095. Mock fixture dữ liệu giả phản ánh đúng hợp đồng thật: <code>data</code> là mảng, ngày dạng <code>dd/MM/yyyy</code>, có cả <code>""</code> và <code>null</code>.</td>
+          <td>Có trong <code>dwf_catalog.py</code>, <code>library-inside.json</code>, <code>tools/mcp_mock/fixtures/inside.json</code>. Đã sinh lại <code>mcp-requirements.*</code> và <code>mcp-tool-contracts.html</code>, test doc xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Kỳ báo giảm.</b> Tháng giảm N gồm những người có <code>lastDay + 1</code> thuộc tháng N, tức <code>FromDate</code> = ngày cuối tháng N-1 và <code>ToDate</code> = ngày cuối tháng N trừ 1 ngày (mặc định, chờ OQ-4). Đầu vào là <b>hai ô ngày</b> <code>from_date</code> / <code>to_date</code> (B chốt 2026-10-30). Chạy theo lịch ngày 1 lúc 08:00 thì tự điền <code>M-2:EOM</code> / <code>D-2</code>. Chạy tay thì HR nhập, và dùng được cho đợt bù.</td>
+          <td>Golden có ca biên: lastDay = 31/08 thì vào kỳ 09; lastDay = 30/09 thì vào kỳ 10.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Luật 14 cột vàng</b> theo bảng ở §Design. Mọi cột đều là lấy thẳng, tra bảng hoặc biểu thức cố định. <b>Không dùng LLM</b> trên đường chạy.</td>
+          <td>Golden có từng luật một ca. Cột Z, AA, AD tính đúng cả qua biên tháng và năm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Bảng tham chiếu là dữ liệu pack</b> (<code>tables</code>):
+          <ul>
+            <li><code>hr_bhxh_job_title_map</code>: chức danh → chức danh khai BHXH;</li>
+            <li><code>hr_bhxh_ward_region</code>: mã phường Inside → MAQH + vùng lương;</li>
+            <li><code>hr_bhxh_bo_workplace</code>: phòng ban / vùng miền → địa chỉ + mã phường.</li>
+          </ul>
+          HR sửa bảng là đổi dữ liệu, không đổi code.</td>
+          <td>Dòng không tra được <b>không bị bỏ</b>: được đánh dấu bằng <code>_join_status</code> và bị bước kiểm R-5 bắt lại.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Kiểm từng dòng trước khi duyệt</b> (<code>row_rule_check</code>):
+          <ul>
+            <li>thiếu số sổ BHXH, thiếu mức lương, thiếu CCCD, thiếu ngày sinh;</li>
+            <li>tỷ lệ đóng không thuộc {32; 0,5};</li>
+            <li>không tra được mã vùng; nhân viên BO không tra được nơi làm việc;</li>
+            <li>lastDay không đọc được.</li>
+          </ul></td>
+          <td>Dòng lỗi vẫn có trong file, kèm lý do ở cột Ghi chú (AJ) và trong tóm tắt duyệt. Không có dòng nào lỗi mà bị lọc mất.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Điền vào file mẫu của HR, chế độ <code>marker</code>.</b> Chỉ ghi vào các ô có <code>{{trường}}</code> ở dòng đánh dấu. Bản ghi tiếp theo ghi xuống các dòng trống có sẵn, <b>không chèn dòng</b>. Vùng DV/CF chứa dòng đánh dấu được giãn theo số bản ghi. Mọi phần khác của file giữ nguyên.</td>
+          <td>(a) Mọi phần zip ngoài sheet đích <b>giống từng byte</b> với file mẫu. (b) Trong sheet đích chỉ các ô đánh dấu và vùng ghi bị đổi. (c) Kiểu ô (ngày, số, chữ) lấy theo ô đánh dấu. (d) Không đủ dòng trống thì dừng, báo cần N dòng và hiện chỉ có M.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Chế độ marker là năng lực CHUNG</b> của <code>report_delivery</code>, dùng được cho mọi mẫu (D02 tăng, C70, mẫu AMS…). Không có code riêng cho D02-LT.</td>
+          <td>Tên file và hàm không mang tên nghiệp vụ. Test dùng D02-LT như một fixture trong nhiều fixture.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Duyệt bởi người.</b> Worker L3: <code>hr.approver</code> xem tóm tắt (tổng số dòng, số dòng lỗi, theo GH/GL, theo vùng) cùng file, rồi duyệt. Nhân viên số không nộp BHXH.</td>
+          <td>Lượt chạy dừng ở bước duyệt. Audit ghi lại người duyệt và lúc duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>PII (NĐ 13/2023).</b> Không gửi dữ liệu nhân viên vào LLM. Log và lỗi không chứa họ tên, CCCD hay số sổ. Fixture và golden chỉ dùng dữ liệu giả. File thật của HR không vào repo.</td>
+          <td><code>secret-scan.sh</code> sạch. Grep fixture không có CCCD hay số sổ thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Định danh workflow đúng phạm vi mới.</b> Tên đổi thành "Báo giảm BHXH do nghỉ việc". Câu ví dụ intent chỉ nói về giảm. Câu "báo tăng BHXH" vào danh sách ví dụ âm cho tới khi có đợt tăng.</td>
+          <td>Golden intent: "báo tăng…" không vào <code>wf_hr_12</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-11</td><td><b>Mẫu cố định cho lượt chạy theo lịch.</b> HR tải file mẫu đã đánh dấu lên một lần, lưu MinIO có phiên bản. Lượt chạy theo lịch dùng bản mới nhất. Lượt chạy tay được tải file khác đè lên.</td>
+          <td>Lượt theo lịch chạy được mà không cần ai tải file. Kết quả ghi lại phiên bản mẫu đã dùng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td><b>Lý do lỗi ghi vào dòng (năng lực chung, B chốt 2026-10-30).</b> Thêm phiên bản mới của <code>row_rule_check</code> có tham số tuỳ chọn để ghi lý do của mọi luật vi phạm vào một cột của chính dòng đó, nối bằng <code>"; "</code>. Bảng vi phạm riêng vẫn giữ như cũ. Phiên bản cũ không đổi hành vi.</td>
+          <td>Test: dòng vi phạm 2 luật thì cột có đủ 2 lý do; dòng sạch thì cột rỗng; số dòng không đổi. Các pack đang dùng phiên bản cũ có kết quả giống từng byte.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Dấu vân tay mẫu.</b> Lúc lưu mẫu, ghi lại nội dung khối tiêu đề. Lúc chạy mà khác thì dừng, báo "mẫu đã đổi, cần xác nhận lại".</td>
+          <td>Test: đổi một ô tiêu đề thì lượt chạy dừng và nêu đúng ô đó.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ DESIGN ═════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Vị trí trong harness (§0)</h3>
+    <table>
+      <tr><th>Component</th><th>Phần việc</th></tr>
+      <tr><td>Tool</td><td>Tool MCP <code>list_resigned_employees</code> qua aegis. Chế độ <code>marker</code> trong <code>report_delivery</code>.</td></tr>
+      <tr><td>Context</td><td>3 bảng tham chiếu trong pack (<code>${table.*}</code>).</td></tr>
+      <tr><td>Validation</td><td><code>row_rule_check</code>. Kiểm dòng trống, kiểm độ trung thực zip, kiểm dấu vân tay mẫu. Tất cả đều fail-loud.</td></tr>
+      <tr><td>Governance</td><td>Bước duyệt <code>hr.approver</code>, worker L3.</td></tr>
+      <tr><td>AgentOps</td><td>Audit lượt chạy và lượt duyệt. Metric của bộ ghi mẫu (<code>report_delivery/metrics.py</code>).</td></tr>
+    </table>
+
+    <h3>Luồng WF-HR-12 v2.0.0</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Kích hoạt</span><span class="d">Lịch ngày 1 hằng tháng (kỳ M-1, OQ-4) hoặc chat</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s01 Lấy người nghỉ việc</span><span class="d">MCP <code>list_resigned_employees</code> qua aegis</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s02–s04 Tra bảng</span><span class="d">chức danh · nơi làm việc BO · mã phường → MAQH, vùng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s05 Tính cột vàng</span><span class="d"><code>column_derive</code>: Z, AA, AD, AB, E, G, L, AE</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">s06 Chọn trường</span><span class="d"><code>template_columns_select</code> → tên trường marker</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s07 Kiểm dòng</span><span class="d"><code>row_rule_check</code>: lý do vào cột AJ</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s08 Điền D02-LT</span><span class="d"><code>template_report_fill</code>, <code>mode: marker</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s09 HR duyệt</span><span class="d">tóm tắt + file → HR tự nộp phần mềm BHXH</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Bước pack viết lại (dùng skill đã có)</span><span class="l-ok">Năng lực mới (chung)</span></div>
+    </div>
+    <p class="muted">Bước điền file (s08) đứng <b>trước</b> bước duyệt (s09) để HR duyệt chính file sẽ nộp. Cách này đổi thứ tự so với v1, xem OQ-8.</p>
+
+    <h3>Luật điền D02-LT (nguồn: ghi chú HR dòng 9–11 + 2 dòng mẫu)</h3>
+    <table>
+      <tr><th>Cột (mã)</th><th>Trường marker</th><th>Luật</th><th>Nguồn</th></tr>
+      <tr><td>A Mã Inside</td><td><code>ma_nv</code></td><td>Lấy thẳng</td><td><code>employeeCode</code></td></tr>
+      <tr><td>B Họ tên (CT03)</td><td><code>ho_ten</code></td><td>Lấy thẳng</td><td><code>employeeName</code></td></tr>
+      <tr><td>C Mã sổ (CT04)</td><td><code>so_so_bhxh</code></td><td>Lấy thẳng. Rỗng hoặc null thì dòng lỗi.</td><td><code>socialInsuranceCode</code></td></tr>
+      <tr><td>D Ngày sinh (CT05)</td><td><code>ngay_sinh</code></td><td>Đọc theo <code>dd/MM/yyyy</code></td><td><code>dateOfBirth</code></td></tr>
+      <tr><td>E Nữ (CT06)</td><td><code>nu</code></td><td>"Nữ" thì <code>X</code>, ngược lại để trống</td><td><code>gender</code></td></tr>
+      <tr><td>F CCCD (CMND)</td><td><code>cccd</code></td><td>Lấy thẳng, giữ dạng chữ (không mất số 0 đầu)</td><td><code>idCardNumber</code></td></tr>
+      <tr><td>G Chức danh (CT07)</td><td><code>chuc_danh</code></td><td><code>map(jobName)</code> + <code>", Vùng " + vung</code>. Không có trong bảng thì giữ <code>jobName</code> (OQ-9)</td><td><code>jobName</code> + <code>hr_bhxh_job_title_map</code> + <code>hr_bhxh_ward_region</code></td></tr>
+      <tr><td>L Nơi làm việc</td><td><code>noi_lam_viec</code></td><td>FO: địa chỉ shop. BO: tra theo phòng ban, không có thì tra theo vùng miền.</td><td><code>shopOrganAddress</code> / <code>hr_bhxh_bo_workplace</code></td></tr>
+      <tr><td>M Tiền đồng (CT10)</td><td><code>tien_luong</code></td><td>Lương chức danh kỳ chi gần nhất (OQ-3)</td><td><code>positionSalary</code></td></tr>
+      <tr><td>Z Kết thúc đóng (CT19)</td><td><code>ket_thuc_dong</code></td><td><code>dt_add_days(lastDay, 1)</code></td><td><code>lastDay</code></td></tr>
+      <tr><td>AA Đến tháng (HLDenThang)</td><td><code>den_thang</code></td><td>Tháng của Z (định dạng ô mẫu)</td><td>suy ra</td></tr>
+      <tr><td>AB Phương án (CT02)</td><td><code>phuong_an</code></td><td>Tỷ lệ 32 thì <code>GH</code>; tỷ lệ 0,5 thì <code>GL</code>; khác thì lỗi</td><td>từ AE</td></tr>
+      <tr><td>AD Ngày ký QĐ (CT17)</td><td><code>ngay_ky_qd</code></td><td>= Z</td><td>suy ra</td></tr>
+      <tr><td>AE Tỷ lệ đóng (CT20)</td><td><code>ty_le</code></td><td>Giải mã <code>"&lt;n&gt;PT"</code> (OQ-2)</td><td><code>socialInsuranceRate</code></td></tr>
+      <tr><td>AG Lý do (CT21)</td><td><code>ly_do</code></td><td>Cố định <code>1</code> (thôi việc)</td><td>hằng số</td></tr>
+      <tr><td>AI Mã vùng (MaVung)</td><td><code>ma_vung</code></td><td>MAQH tra từ mã phường</td><td><code>wardCode</code> (BO: mã phường của bảng BO) + <code>hr_bhxh_ward_region</code></td></tr>
+      <tr><td>AJ Ghi chú</td><td><code>ghi_chu</code></td><td>Lý do lỗi từ s07 (rỗng nếu dòng sạch)</td><td><code>row_rule_check</code></td></tr>
+    </table>
+    <p class="muted">H–K, N–Y (trừ các cột đã nêu), AC, AF, AH: HR ghi "trống", nên không đặt marker và engine không chạm vào.</p>
+
+    <h3>Bảng tham chiếu (dữ liệu pack)</h3>
+    <table>
+      <tr><th>Bảng</th><th>Cột</th><th>Nguồn</th><th>Trạng thái</th></tr>
+      <tr><td><code>hr_bhxh_job_title_map</code></td><td><code>job_name</code>, <code>bhxh_title</code></td><td>Sheet "CHỨC DANH CHUYỂN ĐỔI" (20 dòng, khoá theo <b>tên</b> chức danh)</td><td>Có. Dữ liệu doanh nghiệp, không phải PII. Chờ B đồng ý đưa vào repo (OQ-10)</td></tr>
+      <tr><td><code>hr_bhxh_bo_workplace</code></td><td><code>department_code?</code>, <code>region_code</code>, <code>address</code>, <code>ward_code</code></td><td>"Xét cho BO_ Tang giam BHXH.xlsx" (10 dòng)</td><td>Có, như trên</td></tr>
+      <tr><td><code>hr_bhxh_ward_region</code></td><td><code>ward_code</code>, <code>maqh</code>, <code>wage_region</code></td><td>Sheet MA_VUNG, <b>chưa có</b></td><td class="bad">Thiếu (OQ-1). Trong lúc chờ, dùng bảng giả + golden</td></tr>
+    </table>
+
+    <h3>Năng lực mới: chế độ <code>marker</code> trong report_delivery</h3>
+    <p><b>Hợp đồng deliverable</b> (thêm vào <code>template</code> bên cạnh <code>replace</code> và <code>update_by_key</code>):</p>
+<pre>{"format": "xlsx", "template": {
+   "input": "bhxh_template",          // file của lượt chạy, hoặc
+   "stored": "hr_bhxh_d02lt",         // R-11: mẫu cố định trong kho (MinIO, có phiên bản)
+   "sheet": "Giảm - BHXH",
+   "mode": "marker"}}                 // ô {{field}} ở dòng đánh dấu ⇐ cột cùng tên của bảng</pre>
+    <p><b>Cách ghi (ghi trực tiếp XML, không mở rồi lưu lại bằng openpyxl):</b></p>
+    <ol>
+      <li>Dùng chung phần chặn zip-bomb và từ chối <code>.xlsm</code> của <code>template_writer</code>.</li>
+      <li>Đọc <code>xl/worksheets/sheetN.xml</code> bằng <code>defusedxml</code> (chặn XXE) và tìm dòng đánh dấu. Một dòng mỗi sheet; nếu có từ 0 hoặc từ 2 dòng thì báo lỗi. Ô <code>{{x}}</code> có thể nằm trong <code>sharedStrings</code> nên phải tra cả bảng này.</li>
+      <li>Mọi trường đánh dấu phải có cột tương ứng trong bảng, và ngược lại. Lệch thì báo lỗi, nêu tên trường.</li>
+      <li>Kiểm n−1 dòng dưới dòng đánh dấu, trong phạm vi cột của bảng: phải trống, không thuộc vùng gộp ô, không có neo hình. Không thoả thì dừng (R-6d).</li>
+      <li>Ghi từng ô:
+        <ul>
+          <li>số và ngày ghi dạng giá trị số;</li>
+          <li>chữ ghi dạng <code>t="inlineStr"</code>, nên không đổi <code>sharedStrings.xml</code>;</li>
+          <li>dùng lại <code>s=</code> của ô đánh dấu, nên không đổi <code>styles.xml</code>;</li>
+          <li>chuỗi bắt đầu bằng <code>= + - @</code> thì được chặn bằng <code>cell_safety</code>.</li>
+        </ul></li>
+      <li>Giãn <code>sqref</code> của <code>dataValidation</code> và <code>conditionalFormatting</code> có chứa dòng đánh dấu. Cập nhật <code>&lt;dimension&gt;</code>.</li>
+      <li>Chép mọi phần zip còn lại nguyên byte. Sau khi ghi, chạy lại kiểm độ trung thực (R-6a) ngay trong code; khác thì báo lỗi.</li>
+    </ol>
+    <p><b>File sẽ tạo hoặc sửa</b> (§13.1):</p>
+    <ul>
+      <li>tạo mới <code>services/runtime/report_delivery/template_marker.py</code>;</li>
+      <li>sửa <code>renderers.py</code>: thêm nhánh <code>mode == "marker"</code> cạnh nhánh <code>update_by_key</code> (dòng 141);</li>
+      <li>sửa <code>template_source.py</code>: thêm nguồn <code>stored</code> (R-11);</li>
+      <li>khuôn tham khảo: <code>template_update.py</code> (sửa một bản sao, fail-loud, test cạnh <code>test_template_update*</code>).</li>
+    </ul>
+
+    <h3>Hợp đồng ở biên</h3>
+    <table>
+      <tr><th>Biên</th><th>Hai phía</th><th>Điểm phải khớp</th></tr>
+      <tr><td>Inside → tool MCP</td><td>Response thật ↔ <code>dwf_catalog</code> + mock fixture</td><td><code>data</code> là mảng, camelCase, ngày dạng chữ <code>dd/MM/yyyy</code>, cả <code>""</code> lẫn <code>null</code> đều tính là thiếu</td></tr>
+      <tr><td>Tool → s05</td><td><code>items</code> ↔ <code>column_formats</code> của <code>column_derive</code></td><td>Khai <code>lastDay</code> và <code>dateOfBirth</code> dạng <code>dd/MM/yyyy</code>, để không bị đọc thành tháng/ngày</td></tr>
+      <tr><td>s06 → s08</td><td>Tên cột bảng ↔ marker <code>{{…}}</code> trong file mẫu</td><td>Hai tập phải trùng khít (bước 3 ở trên)</td></tr>
+      <tr><td>s08 → HR / phần mềm BHXH</td><td>File xlsx ↔ phần mềm BHXH nhập file</td><td>Kiểu ngày và chuỗi tại chỗ (OQ-7)</td></tr>
+    </table>
+
+    <h3>Bảng điểm lệch so với v1 và file tay</h3>
+    <table>
+      <tr><th>Hành vi</th><th>v1 / làm tay</th><th>v2</th><th>Căn cứ</th></tr>
+      <tr><td>Phạm vi</td><td>Tăng và giảm (v1)</td><td>Chỉ giảm do nghỉ việc</td><td>Chỉ có nguồn thật cho phần này. Chờ B ký</td></tr>
+      <tr><td>Đầu ra</td><td>Bảng 10 cột tự đặt (v1)</td><td>File D02-LT của HR</td><td>Đầu ra thật của HR</td></tr>
+      <tr><td>Thứ tự duyệt</td><td>Duyệt rồi mới xuất (v1)</td><td>Xuất rồi mới duyệt</td><td>HR duyệt chính file sẽ nộp (OQ-8)</td></tr>
+      <tr><td>Dòng ghi chú luật (9–11)</td><td>Có trong file tay</td><td>Không có. Mẫu đánh dấu bỏ các dòng này</td><td>Ghi chú là hướng dẫn nội bộ, không thuộc biểu mẫu</td></tr>
+      <tr><td>Sheet <code>Giảm</code> trung gian</td><td>HR dựng tay</td><td>Không có</td><td>Mọi cột của sheet này đã có trong D02-LT</td></tr>
+    </table>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>openpyxl (chế độ cũ, không dùng cho marker)</td><td>3.1.5 (máy local)</td><td>—</td><td class="muted">unverified (session này không có Context7)</td></tr>
+      <tr><td>defusedxml</td><td>—</td><td>—</td><td class="muted">unverified. Kiểm đã có trong <code>services/requirements.txt</code> chưa, trước khi code</td></tr>
+      <tr><td>Pillow (để openpyxl giữ hình ở chế độ cũ)</td><td>chưa khai trong <code>requirements.txt</code></td><td>—</td><td class="muted">unverified. Kiểm trong pod</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>OQ-10: bảng chức danh chuyển đổi dùng dữ liệu thật. Đây là tên chức danh, không phải PII. Bảng có <b>20 dòng</b>; con số 37 trong bản nháp tính cả các dòng trống. Bảng BO, MA_VUNG và bảng mã tỷ lệ dùng dữ liệu giả (SYNTHETIC).</li>
+      <li>OQ-2: mã <code>socialInsuranceRate</code> được giải qua bảng pack <code>hr_bhxh_insurance_rate_codes</code> (giả: <code>32PT</code>→32, <code>05PT</code>→0,5). Mã lạ thì dòng lỗi.</li>
+      <li>Nhân viên BO tra nơi làm việc theo phòng ban, không có thì theo vùng: tra 2 lần trên cùng bảng, rồi dùng <code>column_derive</code> lấy kết quả có trúng. Không có code mới.</li>
+      <li>Mock tool resigned chỉ khớp theo <code>from_date</code>. CCCD giả có dạng <code>CCCD-MOCK-xx</code>, vì máy quét bảo mật chặn mọi dãy từ 9 chữ số trở lên.</li>
+      <li>Mẫu D02-LT giả đã đánh dấu: <code>services/tests/fixtures/workflow_golden/files/d02lt-decrease-marked-template.xlsx</code>.</li>
+      <li>Engine marker ghi đè text của XML sheet (không parse rồi serialize lại), vì bộ ghi XML chuẩn của Python đổi tiền tố namespace, làm Excel báo file hỏng. <code>defusedxml</code> chỉ dùng để đọc.</li>
+      <li><code>capabilities.py</code> nhận thêm <code>mode: "marker"</code> (bắt buộc có <code>input</code> và <code>sheet</code>). Thay đổi này là một phần bắt buộc của T-1 nhưng spec bỏ sót.</li>
+      <li>T-5″ (2026-10-30): pack viết tay dùng schema v2 (worker + <code>workflows[]</code> + <code>tables</code> + <code>mcp_servers</code>). Loader nhận pack v2 không có <code>drafts/</code>/<code>authoring/</code>; test finish chỉ duyệt các file trong <code>authoring/</code>. Pack được thêm vào <code>packs/sync/manifest.json</code> (danh sách workers).</li>
+      <li>Thứ tự bước: <b>kiểm trước, chọn trường sau</b> (<code>s06_check</code> → <code>s07_select</code>), ngược với hình luồng. Lý do: <code>row_rule_check@1.2.0</code> không cho ghi đè cột đã có, và bước kiểm cần đọc cột thô (<code>boFoFlag</code>, MAQH, tỷ lệ). Bước chọn giữ đúng 17 trường của dòng đánh dấu, gồm <code>ghi_chu</code>.</li>
+      <li>Nhóm tra bảng tách thành bước con: <code>s02a</code> chức danh, <code>s02b</code> mã tỷ lệ, <code>s03a</code>/<code>s03b</code> BO theo phòng ban rồi theo vùng, <code>s04a</code> chọn nơi làm việc và mã phường (FO lấy của shop, BO lấy của bảng BO), <code>s04b</code> tra MAQH và vùng lương. Tổng 12 bước, đều là skill thư viện có sẵn, không có bước LLM.</li>
+      <li>Bảng BO đổi cột thành <code>workplace_key</code> (mã phòng ban hoặc mã vùng), <code>key_kind</code>, <code>address</code>, <code>ward_code</code>. Mỗi khoá một dòng, không có khoá rỗng. Lý do: phép nối trái của pandas ghép ô rỗng (NaN) với nhau, nên nếu bảng có hai cột khoá mà một cột để trống thì sẽ nhân dòng. Lần tra thứ hai trên cùng bảng tạo cột hậu tố <code>_x</code> (phòng ban) và <code>_y</code> (vùng), và <code>s04a</code> đọc theo tên này.</li>
+      <li>Ngày (D, Z, AA, AD) ghi dạng <b>chữ</b> <code>dd/MM/yyyy</code> và <code>MM/yyyy</code>. Bảng đi qua ranh giới giữa các bước dưới dạng JSON, nên nếu ghi kiểu ngày thì engine marker sẽ nhận chuỗi <code>"2026-09-01 00:00:00"</code>. Hệ quả: ô ngày của mẫu chứa chữ, không phải số ngày Excel. Việc này liên quan OQ-7 và cần quyết định ở T-1 (ép kiểu theo định dạng ô đánh dấu) hoặc ở bước báo cáo.</li>
+      <li>(Review Pass 1, 2026-10-30 — thay cho mục trên ở phần ghi file) Engine marker ép kiểu theo định dạng ô đánh dấu: chữ ngày <code>dd/MM/yyyy</code> dưới ô định dạng ngày ⇒ ngày Excel (D, Z, AD); chữ <code>MM/yyyy</code> dưới ô chỉ có tháng/năm (<code>mm/yyyy</code>) ⇒ ngày 1 của tháng đó (AA). Bảng giữa các bước vẫn là chữ. OQ-7 (phần mềm BHXH có nhận ngày dạng số không) vẫn mở.</li>
+      <li>(Review Pass 1) Luật R-5 "tỷ lệ không thuộc {32; 0,5}" kiểm trên <code>phuong_an</code> rỗng, không chỉ <code>ty_le</code> rỗng — bắt cả mã tỷ lệ HR thêm vào bảng với tỷ lệ khác.</li>
+      <li>Chức danh không có trong bảng: giữ tên Inside, ghép thêm <code>", Vùng " + vùng lương</code> (OQ-9). Không tra được mã vùng thì bỏ phần vùng, và dòng bị đánh lỗi "Không tra được mã vùng".</li>
+      <li>Golden phủ nhánh BO "theo phòng ban" (mọi dòng BO của mock đều thuộc <code>PB-MOCK-01</code>). Nhánh "theo vùng" và nhánh "không tra được" được kiểm trong test pack bằng bản sao pack đã sửa bảng. Muốn golden phủ cả hai nhánh này thì mock cần thêm một dòng BO có phòng ban không nằm trong bảng.</li>
+      <li><code>wf_hr_12</code>: overlay authoring cho phép đổi <code>intent</code>. Đã bỏ câu "giảm … nghỉ việc" khỏi ví dụ dương và thêm 2 ví dụ âm. Pack hr-h6 được ghép lại bằng <code>pack_from_template.finished()</code> trên các draft đã commit (không cần workbook); chỉ hr-h6 đổi. Tên và mô tả của <code>wf_hr_12</code> vẫn giữ, vì overlay không cho sửa hai trường này.</li>
+      <li>File mẫu là đầu vào bắt buộc. Trong lúc chưa có kho mẫu cố định (R-11, T-11), lượt chạy theo lịch sẽ thiếu file và dừng ngay, có báo lỗi.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ TASKS ═════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <h3>DAG</h3>
+    <div class="stages">
+      <div class="stage"><span class="t">Stage 1 (song song)</span>
+        <div class="lane"><b>A</b> T-1, T-2: engine marker</div>
+        <div class="lane"><b>B</b> T-3: tool resigned + mock</div>
+        <div class="lane"><b>C</b> T-4: 3 bảng tham chiếu</div></div>
+      <div class="stage"><span class="t">Stage 2</span>
+        <div class="lane">T-5: viết lại pack <code>wf_hr_12</code> 2.0.0</div>
+        <div class="lane">T-6: golden + mẫu D02-LT giả</div></div>
+      <div class="stage"><span class="t">Stage 3</span>
+        <div class="lane">T-7: E2E kind (mock)</div>
+        <div class="lane">T-8: review + đồng bộ tài liệu + scan + commit</div></div>
+      <div class="stage ext"><span class="t">Stage 4 (phụ thuộc bên ngoài)</span>
+        <div class="lane">T-9: aegis + UC-AO-001</div>
+        <div class="lane">T-10: chạy CI so với file tay tháng 9</div>
+        <div class="lane">T-11: kho mẫu (R-11, R-12)</div></div>
+    </div>
+
+    <table>
+      <tr><th>ID</th><th>Task</th><th>File tạo/sửa</th><th>Depends</th><th>Exit gate (lệnh)</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Engine <code>mode: marker</code>: tìm dòng đánh dấu, kiểm trường, kiểm dòng trống, ghi XML, giãn DV/CF, kiểm độ trung thực</td>
+          <td><code>report_delivery/template_marker.py</code> (mới), <code>renderers.py</code></td><td>—</td>
+          <td><code>pytest services/tests/test_template_marker.py</code> xanh</td><td>🔄 code + test offline xanh (46), chưa E2E kind (T-7) — Reviewer Log Pass 1</td></tr>
+      <tr><td>T-2</td><td>Test engine (đỏ khi gỡ bản sửa). Fixture tự dựng gồm: tiêu đề 3 tầng, ô gộp, DV, CF, logo, biểu đồ, sheet phụ, chân ký sát bảng (phải dừng), marker trong sharedStrings, chuỗi <code>=cmd</code></td>
+          <td><code>services/tests/test_template_marker.py</code>, <code>services/tests/fixtures/template_marker/*</code></td><td>—</td>
+          <td>Như T-1, kèm so zip từng byte</td><td>🔄 fixture dựng ngay trong test (không có thư mục <code>fixtures/template_marker/</code>); đủ các ca nêu ở cột Task — Reviewer Log Pass 1</td></tr>
+      <tr><td>T-3</td><td>Tool <code>list_resigned_employees</code>: catalog, skill thư viện <code>mcp_inside_list_resigned_employees</code>, mock fixture giả (≥8 người: FO/BO, 32/0,5, rỗng/null, biên tháng). Sinh lại tài liệu MCP</td>
+          <td><code>docs/specs/_tools/dwf_catalog.py</code>, <code>library-inside.json</code>, <code>tools/mcp_mock/fixtures/inside.json</code>, <code>docs/integrations/mcp-*.{xlsx,html}</code></td><td>—</td>
+          <td><code>pytest services/tests/test_mcp_requirements_doc.py services/tests/test_mcp_tool_contracts_doc.py</code></td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>3 bảng <code>tables</code> trong pack: chức danh và BO lấy từ file HR (sau OQ-10), MA_VUNG dùng dữ liệu giả có đánh dấu <code>SYNTHETIC</code></td>
+          <td><code>hr-h6-social-insurance.json</code> (chỉ khối <code>tables</code>)</td><td>—</td>
+          <td>Test nạp pack (seed) xanh</td><td>🔄 4 bảng nằm trong pack mới <code>hr-bhxh-decrease.json</code> (không phải hr-h6, theo T-5″); <code>loader.load_pack</code> + test pack offline xanh; test nạp PG chưa chạy — <code>docs/_handoff/hr-12-bhxh-decrease-resigned-stage-2c-done.md</code></td></tr>
+      <tr><td>T-5</td><td>Viết lại <code>wf_hr_12</code> 2.0.0: s01–s09 như §Design. Cập nhật inputs (<code>period</code>, file mẫu), intent, <code>data_purpose</code>, <code>allow_tools</code></td>
+          <td><code>hr-h6-social-insurance.json</code> (khối <code>workflows[wf_hr_12]</code>, <code>mcp_servers</code>)</td><td>T-1, T-3, T-4</td>
+          <td>Test seed/validate pack + dry-run trên mock xanh</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Golden mới: mỗi luật một ca, kèm các ca lỗi (thiếu sổ, tỷ lệ lạ, không tra được mã vùng). Thêm file mẫu D02-LT <b>giả</b> đã đánh dấu (chỉ phần tiêu đề, không có dữ liệu thật)</td>
+          <td><code>services/tests/fixtures/workflow_golden/wf_hr_12.jsonl</code>, <code>services/tests/fixtures/workflow_golden/wf_hr_12_d02lt_template.xlsx</code></td><td>T-5</td>
+          <td>Runner golden workflow của factory xanh trên <code>wf_hr_12</code></td><td>🔄 thay bằng golden <code>wf_hr_bhxh_decrease{,_broken}.jsonl</code> (4 ca + 1 ca hỏng); chạy offline trên fake engine: xanh cả 2 tenant, ca hỏng exit 1; chưa chạy trên kind (T-7) — <code>docs/_handoff/hr-12-bhxh-decrease-resigned-stage-2c-done.md</code></td></tr>
+      <tr><td>T-7</td><td>E2E trên kind: <code>deploy-fast.sh worker api</code>. Chạy <code>wf_hr_12</code> qua ingress với mock MCP. Tải file kết quả và kiểm ô bằng script</td>
+          <td>—</td><td>T-6</td>
+          <td>Lượt chạy dừng ở bước duyệt. File mở được, ô Z, AB, AI đúng golden</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Senior review (§8), đồng bộ tài liệu (§1.10):
+          <ul>
+            <li><code>tracker.md</code>;</li>
+            <li><code>inside-hr-api-requests.md</code>: API resigned đã có, đổi yêu cầu thành aegis + câu hỏi dữ liệu, thu hẹp API 1 về chiều tăng;</li>
+            <li><code>open-questions-hr-ams.md</code>;</li>
+            <li><code>docs/integrations/README.md</code>.</li>
+          </ul>
+          Sau đó scan (§9) và commit sau khi B test xác nhận</td>
+          <td>tài liệu nêu ở cột Task</td><td>T-7</td><td>Review 0 P0–P1, <code>secret-scan.sh</code> sạch</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td><b>Bên ngoài:</b> team aegis đăng ký <code>get-list-resigned-employees</code> lên server <code>lc-inside-service</code>, giữ API key ở aegis, cấp quyền <code>UC-AO-001</code>. AgentOS điền sheet Môi trường</td>
+          <td><code>mcp-requirements.xlsx</code> (Môi trường)</td><td>—</td>
+          <td><code>tools/list</code> qua aegis có tool. Gọi thử trả 200</td><td>❌ chặn</td></tr>
+      <tr><td>T-10</td><td>Chạy trên CI với dữ liệu thật của kỳ đã làm tay (đợt tháng 9). So <b>từng ô</b> với D02-LT HR đã nộp. Thực hiện trong môi trường CI, không đưa dữ liệu vào repo</td>
+          <td>—</td><td>T-8, T-9, OQ-1..3</td>
+          <td>Bảng so ô: 100% ô khớp hoặc mọi ô lệch đều có giải thích được B ký</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Kho mẫu cố định + dấu vân tay (R-11, R-12). Nếu chưa có màn tải mẫu thì giai đoạn đầu dùng lệnh nạp mẫu</td>
+          <td><code>template_source.py</code> + nơi lưu (xác định khi code)</td><td>T-1</td>
+          <td>Lượt theo lịch chạy không cần tải file. Đổi tiêu đề thì dừng</td><td>⬜</td></tr>
+      <tr><td>T-12</td><td>Năng lực chung: lý do lỗi ghi vào dòng (R-13) qua phiên bản mới của <code>row_rule_check</code>, và <code>template_report_fill</code> có <code>mode</code> dưới một key thư viện riêng (để wf_hr_08 không tự chuyển phiên bản khi sinh lại pack)</td>
+          <td>Code operation của row_rule_check, <code>library-rules.json</code>, <code>library-report.json</code>, <code>packs/trials/library-*.json</code>, test liên quan</td><td>—</td>
+          <td>Test operation + library def + trial xanh</td><td>🔄 code + test offline xanh (<code>row_rule_check@1.2.0</code> <code>reason_column</code>, <code>template_report_fill@1.1.0</code> <code>mode</code>, key riêng); test PG chưa chạy — <code>docs/_handoff/hr-12-bhxh-decrease-resigned-stage-2b-done.md</code></td></tr>
+      <tr><td>T-5′</td><td><b>Sửa đổi T-5:</b> pack <code>hr-h6</code> được <b>sinh</b> từ workbook <code>HR-Workflow-AI-v02-template.xlsx</code> (nằm ngoài repo) cùng file <code>authoring/</code>. B cập nhật các dòng WF-HR-12 trong workbook rồi sinh lại pack bằng <code>scripts/pack_from_template.py</code> (<code>--finish</code>). Sau đó điền authoring (tham số, bảng, guard). Không sửa tay <code>packs/hr-h6-social-insurance.json</code></td>
+          <td><code>drafts/</code> + <code>authoring/hr-h6-social-insurance.json</code>, pack sinh ra, các test ghim (<code>test_s2_h6_*</code>, <code>test_s2c_data.py</code>)</td><td>workbook từ B, T-12</td>
+          <td><code>test_s1d_finish.py</code> + <code>test_s2_h6_pack.py</code> xanh</td><td>🚫 thay bằng T-5″ (không có workbook)</td></tr>
+      <tr><td>T-5″</td><td>Pack viết tay mới <code>packs/hr-bhxh-decrease.json</code>: worker riêng, workflow <code>wf_hr_bhxh_decrease</code> 9 bước như §Design, 4 bảng tham chiếu (T-4). Đầu vào gồm <code>from_date</code>, <code>to_date</code> và file mẫu; lịch chạy <code>M-2:EOM</code> / <code>D-2</code>. Thu hẹp ý định <code>wf_hr_12</code> cũ qua <code>authoring/hr-h6-social-insurance.json</code>, nếu không có cơ chế thì báo B</td>
+          <td><code>packs/hr-bhxh-decrease.json</code>, test pack mới, golden <code>wf_hr_bhxh_decrease*.jsonl</code>, có thể <code>authoring/hr-h6-social-insurance.json</code> + pack hr-h6 ghép lại bằng <code>--finish</code>/module finish</td><td>T-1, T-3, T-12</td>
+          <td>Test nạp pack + test pack mới xanh; tài liệu MCP sinh lại có tool resigned</td><td>🔄 pack + golden + <code>test_hr_bhxh_decrease_pack.py</code> (17 offline xanh, 1 PG chưa chạy); <code>wf_hr_12</code> thu hẹp intent qua authoring + ghép lại bằng module finish; tài liệu MCP đã sinh lại. Còn mở: rule gateway <code>inside</code> thiếu <code>list_resigned_employees</code>, bản ký RAI (A) — <code>docs/_handoff/hr-12-bhxh-decrease-resigned-stage-2c-done.md</code></td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. T-1…T-8 làm được ngay trên mock. Phải có T-9 thì mới chạy với dữ liệu thật.</p>
+  </section>
+
+  <!-- ═════════════════════════ VERIFICATION ═════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Cách kiểm</th></tr>
+      <tr><td>R-1</td><td>Test doc MCP. <code>tools/list</code> qua aegis (T-9). So response thật với fixture theo từng trường.</td></tr>
+      <tr><td>R-2, R-3</td><td>Golden <code>wf_hr_12.jsonl</code>: ca biên tháng và năm, GH/GL, FO/BO, Nữ/Nam.</td></tr>
+      <tr><td>R-4, R-5</td><td>Golden: ca không tra được và ca thiếu dữ liệu vẫn có mặt trong file, kèm lý do ở AJ.</td></tr>
+      <tr><td>R-6, R-7</td><td><code>test_template_marker.py</code>: so zip từng byte, kiểm vùng DV/CF, kiểm dừng khi thiếu dòng trống, kiểm chặn chèn công thức. Mở file kết quả bằng Excel hoặc LibreOffice không báo lỗi sửa file.</td></tr>
+      <tr><td>R-8</td><td>E2E kind (T-7): lượt chạy dừng ở bước duyệt, có audit.</td></tr>
+      <tr><td>R-9</td><td><code>secret-scan.sh</code>. Grep fixture. Kiểm log worker trong lượt E2E không có họ tên hay CCCD.</td></tr>
+      <tr><td>R-11, R-12</td><td>Test <code>template_source</code>, kèm E2E lượt chạy theo lịch.</td></tr>
+    </table>
+    <h3>So với bản gốc (file tay của HR, rules §1.11)</h3>
+    <table>
+      <tr><th>R</th><th>Phép so đo được</th><th>Kết quả</th></tr>
+      <tr><td>R-3, R-6</td><td>T-10: cùng kỳ tháng 9, so từng ô của D02-LT do hệ thống điền với D02-LT HR đã nộp, theo khoá Mã Inside. Báo cáo: số dòng thừa, thiếu, lệch theo từng cột</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ OPEN QUESTIONS ═════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Hỏi ai</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>Bảng MA_VUNG (mã phường → MAQH + vùng lương) ở đâu? Mã phường Inside có trùng mã phường của BHXH không?</td><td>HR BHXH</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td><code>socialInsuranceRate</code> dạng <code>"&lt;n&gt;PT"</code> (CI trả <code>"0PT"</code>) ứng với 32% và 0,5% thế nào?</td><td>Inside</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td><code>positionSalary</code> có đúng là "lương chức danh kỳ chi gần nhất" không? <code>socialInsuranceCode</code> và <code>positionSalary</code> trống trên CI là do dữ liệu test, hay phải lấy từ bảng lương?</td><td>Inside + HR C&amp;B</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Cửa sổ lastDay cho kỳ N (đề xuất ở R-2) và ngày chạy (hiện là ngày 1, kỳ M-1). Chạy một file toàn quốc hay tách 6 vùng?</td><td>HR BHXH</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Danh sách resigned có lẫn người nghỉ hưu không (cần <code>AG=2</code>)? Nhận biết bằng cách nào?</td><td>Inside + HR</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Tiêu đề cột Z ghi "không nhập cho GH/GD", nhưng HR vẫn điền lastDay + 1. Làm theo luật HR?</td><td>HR BHXH</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Phần mềm BHXH nhập file có nhận ngày dạng số Excel và chuỗi <code>inlineStr</code> không?</td><td>HR BHXH (thử 1 file)</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Đổi thứ tự thành điền file rồi mới duyệt. HR đồng ý?</td><td>B</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Chức danh không có trong bảng chuyển đổi: giữ nguyên tên, hay đánh lỗi để HR bổ sung bảng? Bảng khoá theo <b>tên</b>, trong khi ghi chú nói "theo mã"</td><td>HR BHXH</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>Đưa bảng chức danh chuyển đổi và địa chỉ BO (dữ liệu doanh nghiệp, không PII) vào pack trong repo được không?</td><td>B</td><td>—</td></tr>
+      <tr><td>OQ-11</td><td>Dịch dòng khi dưới bảng có chân ký hoặc tổng: để đợt sau (hiện tại dừng và báo)?</td><td>B</td><td>Đề xuất: để sau</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ REFERENCES ═════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>ADR-0095 <code>docs/roadmap/decisions/0095-frt-internal-mcp-via-aegis.md</code>, <code>docs/integrations/aegis-platform-checklist.md</code></li>
+      <li><code>docs/integrations/inside-hr-api-requests.md</code>, <code>docs/integrations/open-questions-hr-ams.md</code></li>
+      <li>Pack <code>services/runtime/workforce_seed/packs/hr-h6-social-insurance.json</code>; thư viện <code>library-{inside,table,rules,report}.json</code></li>
+      <li><code>services/runtime/report_delivery/{template_writer,template_update,template_source,renderers,cell_safety}.py</code></li>
+      <li>Spec liên quan: <code>docs/specs/excel-multi-sheet-selection.html</code> (DAA-157), <code>docs/specs/digital-worker-factory.html</code></li>
+      <li>Nguồn nghiệp vụ (file HR, ngoài repo): "GIẢM LAO ĐỘNG.xlsx", "Xét cho BO_ Tang giam BHXH.xlsx", "Chức danh.xlsx"</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ REVIEWER LOG ═════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-30</h3>
+    <p class="muted">Chưa review (bản nháp chờ duyệt).</p>
+  </section>
+
+  <section class="card">
+    <h3>Pass 1 — 2026-10-30 — senior review (§8.2–8.8; ô "Chưa review" ở trên là chỗ giữ chỗ của bản nháp)</h3>
+    <p>Phạm vi: các file của nhánh <code>feat/hr-12-bhxh-decrease-resigned</code> thuộc spec này (không tính <code>docs/devops-deployment/*</code>, <code>wf-readiness*</code>, <code>run-summary-tool-facts</code>). Không commit, không push. <b>PG test và E2E kind KHÔNG chạy</b> (B chọn bỏ qua hạ tầng ở lượt này).</p>
+    <h4>Findings</h4>
+    <table>
+      <tr><th>Sev</th><th>file:line</th><th>Mô tả</th><th>Action</th></tr>
+      <tr><td>P1</td><td><code>report_delivery/template_marker.py</code> <code>_dated</code></td><td>Cột AA (<code>den_thang</code>) của mẫu có định dạng <code>mm/yyyy</code> nhưng chữ <code>"09/2026"</code> không thuộc định dạng nào được đọc ⇒ ô ngày nhận chữ + một cảnh báo ở MỌI lượt chạy; test pack còn ghim <code>AA == "09/2026"</code>. Vi phạm R-6(c) (kiểu ô theo ô đánh dấu).</td><td>Đã sửa ở tầng chung: <code>xlsx_sheet_xml.date_styles</code> phân loại style thành <code>date</code>/<code>month</code>; chữ tháng/năm (<code>%m/%Y</code>, <code>%Y-%m</code>) chỉ được đọc dưới ô <code>month</code> (ngày 1), dưới ô có ngày thì giữ chữ + cảnh báo (không bịa ngày). Test <code>test_month_text_under_a_month_only_marker_becomes_the_first_of_that_month</code>; test pack đổi thành <code>AA == datetime(2026, 9, 1)</code>, định dạng <code>mm/yyyy</code>, <code>warnings == ()</code>.</td></tr>
+      <tr><td>P2</td><td><code>xlsx_sheet_xml.py</code> <code>date_style_ids</code></td><td>Định dạng chỉ có tháng (<code>[$-409]mmm</code>, <code>mmmm</code>, built-in 17 <code>mmm-yy</code>) không được nhận là ngày (chỉ dò <code>d</code>/<code>y</code>); ký tự đệm <code>_x</code>/<code>*x</code> không được bỏ trước khi dò. Ngoài ra styles.xml bị parse lại cho từng cột đánh dấu.</td><td>Đã sửa: <code>_date_kind</code> (m không cạnh h/s = tháng), bỏ <code>_x</code>/<code>*x</code>, parse một lần. Test tham số <code>test_date_styles_reads_the_number_format_codes</code> (11 mã: <code>dd/mm/yyyy</code>, <code>mm/yyyy</code>, <code>[$-409]mmm</code>, <code>0.00</code>, <code>@</code>, kế toán…).</td></tr>
+      <tr><td>P2</td><td><code>template_marker.py</code> <code>_dated</code></td><td>Giá trị kiểu ngày rơi vào ô đánh dấu KHÔNG định dạng ngày được ghi thành số sê-ri mà không báo (silent-wrong: HR thấy 46266).</td><td>Đã sửa: ghi như cũ nhưng thêm cảnh báo nêu cột (degrade-to-resolvable). Test <code>test_a_date_value_under_a_text_marker_is_written_but_warned</code>.</td></tr>
+      <tr><td>P2</td><td><code>packs/hr-bhxh-decrease.json</code> <code>s06_check.ty_le_ngoai_danh_muc</code></td><td>R-5 "tỷ lệ không thuộc {32; 0,5}" chỉ kiểm <code>ty_le</code> rỗng (mã chưa có trong bảng). HR thêm một mã với tỷ lệ khác vào bảng ⇒ AB rỗng mà không có lý do.</td><td>Đã sửa (dữ liệu pack): kiểm <code>phuong_an</code> rỗng; lý do đổi thành "… (hoặc mã tỷ lệ chưa có trong bảng)", golden cập nhật đúng chuỗi đó. Test <code>test_a_mapped_rate_outside_32_and_0_5_is_a_reason_not_a_blank_plan</code>.</td></tr>
+      <tr><td>P3</td><td><code>operations/_detect_partition.py</code> nhánh <code>rows</code></td><td><code>m.loc[i]</code> theo nhãn: chỉ số trùng nhãn ⇒ <code>bool(Series)</code> ném lỗi.</td><td>Đã sửa: duyệt theo vị trí (<code>to_numpy</code>). Test <code>test_a_duplicated_index_label_still_gets_per_row_reasons</code>.</td></tr>
+      <tr><td>P2</td><td>pack <code>s09_approval.payload.summary</code></td><td>R-8 yêu cầu tóm tắt "tổng số dòng, số dòng lỗi, theo GH/GL, theo vùng"; tóm tắt hiện chỉ có <code>totalEmployee</code>. Cần một đầu ra tổng hợp (vd <code>row_rule_check</code> chưa có output <code>summary</code>) — là thay đổi thư viện, ngoài phạm vi sửa nhỏ.</td><td><b>Báo B</b> (chưa sửa). Tạm thời số dòng lỗi đọc được ở cột AJ của file.</td></tr>
+      <tr><td>P2</td><td><code>docs/devops-deployment/ci-factory-config-diffs/mcp-gateway.values-ci.yaml:81</code></td><td>Rule gateway CI cho <code>inside</code> chưa có <code>list_resigned_employees</code> (bản local đã có). Ngoài danh sách file của lượt review.</td><td>Báo lại: thêm cùng lúc với T-9 (aegis), mirror vào <code>env.ci</code>/GitOps (§5.10).</td></tr>
+      <tr><td>P3</td><td><code>template_marker.py</code></td><td>Giới hạn đã biết, không chặn: ô đánh dấu nằm trong vùng gộp ô không bị từ chối; dòng mới chỉ mang style ở các cột có đánh dấu (cột "trống" H–K… dưới dòng đánh dấu chỉ có viền nếu mẫu đã kẻ sẵn); Excel Table/<code>autoFilter</code> không giãn theo; chuỗi chứa ký tự surrogate lẻ sẽ lỗi encode (fail-loud).</td><td>Ghi nhận; HR kẻ sẵn các dòng trống trong mẫu (đúng hướng dẫn R-6).</td></tr>
+    </table>
+    <h4>§8.2.5</h4>
+    <ul>
+      <li>(a) Vá triệu chứng / case đặc biệt? Không. Các sửa ở tầng chung (đọc định dạng ô, phân loại ngày/tháng) hoặc ở dữ liệu pack; không có <code>if</code> theo mẫu D02.</li>
+      <li>(b) Drift? Không thấy file ngoài T-x. <code>capabilities.py</code> + schema <code>operation_kinds</code> đã ghi ở Autonomous Decisions. T-11 (<code>template_source.py</code>, R-11/R-12) <b>chưa làm</b> — đúng kế hoạch, không có code dở.</li>
+      <li>(c) Symbol chưa xác nhận? Đã đọc: <code>template_writer._zip_parts/_guard_decompressed_size</code> (giải nén theo luồng, chặn zip-bomb), <code>_cell_value</code>, <code>_DATE_TEXT_FORMATS</code>, <code>cell_safety.neutralize_cell</code>, <code>excel_sheets.resolve_configured_sheet</code>; <code>defusedxml>=0.7.1</code> có trong <code>requirements.txt</code> (Context7 không có ⇒ <i>unverified</i>, như §Design).</li>
+      <li>(d) Theo khuôn module? Có: <code>template_update.py</code> làm khuôn (bản sao, fail-loud, trả <code>TemplateFill</code>), nhánh dispatch cạnh <code>update_by_key</code>, test cạnh test cũ; thư viện theo tiền lệ phiên bản mới + key riêng (<code>table_report_file@1.0.1</code>).</li>
+      <li>§3 no per-case: <code>grep -i "bhxh|d02|resigned"</code> trên code production chỉ trúng slug spec trong docstring; mọi luật D02 nằm trong pack (dữ liệu).</li>
+    </ul>
+    <h4>Bảo mật (§8.6 bước 5)</h4>
+    <ul>
+      <li>XXE/DTD: mọi phần XML đọc qua <code>defusedxml</code> <code>forbid_dtd=True</code> (test DTD bị từ chối). Zip-bomb: dùng chung bộ chặn giải nén theo luồng của <code>template_writer</code> trước khi đọc phần; trùng tên phần zip bị từ chối; <code>.xlsm</code> bị từ chối.</li>
+      <li>Formula injection: renderer trung hoá cả bảng, engine trung hoá lại (idempotent); chữ ghi dạng <code>inlineStr</code> (không thể là công thức). Escape <code>&amp; &lt; &gt;</code>, ký tự điều khiển ⇒ <code>_xHHHH_</code>, <code>_xHHHH_</code> có sẵn ⇒ <code>_x005F_</code> (đã thử cả sheet dùng tiền tố <code>x:</code>, dòng mới, sqref nhiều vùng).</li>
+      <li><code>scripts/secret-scan.sh</code> trên 34 file của lượt này: <b>BLOCK=0 WARN=0 INFO=1</b> (dòng TD-0434 có sẵn) — CLEAN. File mẫu xlsx giả: không có dãy ≥9 chữ số, không email, không creator. Bảng chức danh là dữ liệu doanh nghiệp, không PII (OQ-10).</li>
+    </ul>
+    <h4>Biên (§8.5) — truy một dòng NV-MOCK-0211</h4>
+    <table>
+      <tr><th>Biên</th><th>Hai phía</th><th>Kết quả</th></tr>
+      <tr><td>Mock ↔ catalog ↔ thư viện</td><td><code>inside.json</code> output_schema (18 trường, <code>{totalEmployee, data[]}</code>) ↔ <code>dwf_catalog</code> ↔ <code>mcp_inside_list_resigned_employees</code> outputs <code>totalEmployee, data</code></td><td>Khớp; <code>test_mcp_mock_contract</code> (inside) xanh</td></tr>
+      <tr><td>s01 → s02a…s04b</td><td><code>${s01_list_resigned.data}</code> ↔ <code>table_lookup</code> khoá <code>jobName/socialInsuranceRate/shopOrganCode/regionCode/ma_phuong</code> ↔ cột bảng pack</td><td>Khớp; hậu tố <code>_x/_y</code> của lần tra BO thứ hai được <code>s04a</code> đọc đúng (test nhánh vùng / không tra được xanh)</td></tr>
+      <tr><td>s05 column_formats ↔ dữ liệu</td><td><code>lastDay/dateOfBirth: dd/MM/yyyy</code> ↔ mock <code>"31/08/2026"</code></td><td>Z = 01/09/2026 (không đọc nhầm tháng/ngày)</td></tr>
+      <tr><td>s06 → s07 → s08</td><td><code>row_rule_check@1.2.0.checked</code> + <code>ghi_chu</code> ↔ 17 cột <code>template_columns_select</code> ↔ 17 ô <code>{{…}}</code> dòng 7 của mẫu</td><td>Trùng khít (test pack); <code>mode: marker</code> ↔ <code>TEMPLATE_MODES</code> ↔ schema enum</td></tr>
+      <tr><td>Giá trị E2E (offline)</td><td>NV-MOCK-0211: lastDay 31/08 · Bác Sĩ · 32PT · FO · phường 99901</td><td>Z 01/09/2026 (ngày) · AA 09/2026 (ngày, <code>mm/yyyy</code>) · AB GH · AE 32 · G "Nhân sự khám sàng lọc, Vùng I" · AI MQH-MOCK-01 · AJ rỗng</td></tr>
+    </table>
+    <h4>Scope</h4>
+    <table>
+      <tr><th>R/T</th><th>Trạng thái</th></tr>
+      <tr><td>R-1 / T-3</td><td>✅ offline (catalog, thư viện, mock, tài liệu MCP sinh lại); ❌ qua aegis (T-9 chặn)</td></tr>
+      <tr><td>R-2, R-3, R-4, R-5 / T-4, T-5″, T-6</td><td>✅ offline (golden 4 ca + ca hỏng, cả 2 tenant trên fake engine); bảng MA_VUNG/BO/mã tỷ lệ còn giả (OQ-1/2/10)</td></tr>
+      <tr><td>R-6, R-7 / T-1, T-2</td><td>✅ offline (46 test); chưa mở bằng Excel/LibreOffice, chưa E2E</td></tr>
+      <tr><td>R-8</td><td>⚠️ một phần: bước duyệt L3 có; tóm tắt thiếu số dòng lỗi / GH-GL / vùng (finding P2, chờ B)</td></tr>
+      <tr><td>R-9</td><td>✅ scan sạch, fixture giả; ❌ kiểm log worker trong E2E chưa làm</td></tr>
+      <tr><td>R-10</td><td>✅ intent wf mới + ví dụ âm; wf_hr_12 thu hẹp qua authoring</td></tr>
+      <tr><td>R-11, R-12 / T-11</td><td>❌ chưa làm (lượt theo lịch sẽ dừng vì thiếu file mẫu)</td></tr>
+      <tr><td>R-13 / T-12</td><td>✅ offline</td></tr>
+      <tr><td>T-7 E2E kind</td><td>❌ chưa chạy</td></tr>
+      <tr><td>T-8 tài liệu</td><td>❌ <code>docs/project/tracker.md</code>, <code>open-questions-hr-ams.md</code> chưa cập nhật (§1.10, làm cùng commit)</td></tr>
+      <tr><td>T-9, T-10</td><td>❌ chặn bên ngoài / chờ T-9</td></tr>
+      <tr><td>PG test</td><td>❌ không chạy (2 test PG lỗi fixture — dự kiến khi chạy <code>--noconftest</code>)</td></tr>
+    </table>
+    <h4>Test</h4>
+    <p><code>pytest --noconftest</code> (không PG): <code>test_template_marker.py</code> 46 ✅ · <code>test_detect_reason_column.py</code> 14 ✅ · <code>test_hr_bhxh_decrease_pack.py</code> 18 ✅ + 1 PG lỗi fixture · <code>test_s2a_library_defs.py</code> ✅ + 1 PG. Bộ rộng (15 file: report_delivery, template_update, detect_column_gate, mcp_mock_contract, mcp docs, intent golden, s1d_finish, dwf schema, env_importer…): <b>511 passed, 2 failed, 19 errors</b>. 2 failed (<code>test_mcp_mock_contract[lc-leave-request]</code>, <code>test_s1d_finish::test_an_omitted_last_step…</code>) đỏ y hệt trên worktree sạch HEAD <code>10f57cad</code> ⇒ có sẵn, đã có TD-2327/TD-2326; 19 errors = fixture PG/conftest (<code>--noconftest</code>). Ruff sạch trên file Python đã đổi.</p>
+    <p><b>Verdict: CHƯA SẴN SÀNG</b> — 0 P0–P1 còn mở; còn: E2E kind (T-7), PG test, T-8 tài liệu, quyết định B về tóm tắt R-8, R-11/R-12 (T-11), rule gateway CI + aegis (T-9).</p>
+  </section>
+
+</div>
+</body>
+</html>

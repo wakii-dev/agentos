@@ -501,6 +501,110 @@
           "match": "operations/0/params/checks/0"
         }
       ]
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.2.0",
+      "params": {
+        "checks": [
+          {
+            "id": "thieu_ma_nv",
+            "conditions": [
+              {
+                "column": "employee_id",
+                "op": "==",
+                "value": ""
+              }
+            ],
+            "reason": "Thiếu mã nhân viên",
+            "severity": "error"
+          },
+          {
+            "id": "so_tien_am",
+            "conditions": [
+              {
+                "column": "amount",
+                "op": "<",
+                "value": 0
+              }
+            ],
+            "reason": "Số tiền điều chỉnh âm",
+            "severity": "error"
+          }
+        ],
+        "reason_column": "ghi_chu"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-1",
+            "employee_id": "NV-MOCK-0001",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null,
+            "amount": -300000
+          },
+          {
+            "line": "D-3",
+            "employee_id": "NV-MOCK-0003",
+            "amount": -100000
+          },
+          {
+            "line": "D-4",
+            "employee_id": "NV-MOCK-0004",
+            "amount": 200000
+          }
+        ]
+      },
+      "expect": {
+        "checked": [
+          {
+            "line": "D-1",
+            "ghi_chu": ""
+          },
+          {
+            "line": "D-2",
+            "ghi_chu": "Thiếu mã nhân viên; Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-3",
+            "ghi_chu": "Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-4",
+            "ghi_chu": ""
+          }
+        ],
+        "exceptions": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv; so_tien_am",
+            "reason": "Thiếu mã nhân viên; Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-3",
+            "check_id": "so_tien_am",
+            "reason": "Số tiền điều chỉnh âm"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": "not-a-list"
+          },
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": [],
+            "reason_column": 1
+          },
+          "match": "reason_column"
+        }
+      ]
     }
   ]
 }

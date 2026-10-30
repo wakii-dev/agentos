@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "AUTHORING overlay of drafts/hr-h6-social-insurance.json (factory S2, H6): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h6-social-insurance.json; never edit the finished pack."
+    "AUTHORING overlay of drafts/hr-h6-social-insurance.json (factory S2, H6): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h6-social-insurance.json; never edit the finished pack.",
+    "2026-10-30 (spec hr-12-bhxh-decrease-resigned T-5″): wf_hr_12 intent narrowed — 'giảm do nghỉ việc' (D02-LT) belongs to wf_hr_bhxh_decrease in the hand-written pack packs/hr-bhxh-decrease.json; its phrasing is a wf_hr_12 negative example. Only the intent changed."
   ],
   "pack": {
     "_comment": [
@@ -299,7 +300,7 @@
           "báo tăng giảm lao động BHXH tháng này",
           "chuyển biến động nhân sự tháng 9 sang mẫu tăng giảm BHXH",
           "lập danh sách tăng BHXH cho nhân viên mới ký hợp đồng",
-          "lập danh sách giảm BHXH cho nhân viên nghỉ việc, thai sản",
+          "lập danh sách giảm BHXH cho nhân viên nghỉ thai sản, nghỉ không lương",
           "kiểm tra dữ liệu tăng giảm BHXH còn thiếu trường bắt buộc",
           "xuất biến động lao động trong kỳ theo template BHXH",
           "chuẩn bị dữ liệu tăng giảm BHXH để HR nhập phần mềm BHXH",
@@ -309,7 +310,9 @@
           "kiểm chứng từ BHXH ticket SSC-0101",
           "đối chiếu giấy nghỉ ốm với inside",
           "kiểm tra file điều chỉnh lương C&B",
-          "tra cứu số ngày phép còn lại của tôi"
+          "tra cứu số ngày phép còn lại của tôi",
+          "báo giảm BHXH cho nhân viên nghỉ việc tháng 9",
+          "điền mẫu D02-LT báo giảm lao động nghỉ việc"
         ]
       },
       "status": "published",
