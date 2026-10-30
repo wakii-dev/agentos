@@ -1,5 +1,8 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
+> **🧊 ĐÓNG BĂNG 2026-10-30 — chỉ còn là LỊCH SỬ.** Trạng thái việc sống ở **GitLab Issues + milestone** (rules G10 + P8); việc còn mở của file này đã chuyển thành issue `TRK ·`. Commit nêu `#IID`/`TD-NNNN` (hook `commit-msg`) thay cho dòng Nhật ký ở đây. Lưu ý: §2/§3 của file bị lặp do merge cũ và có ký tự lỗi mã hoá — giữ nguyên như bằng chứng, không sửa.
+
+
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
 > Cập nhật lần cuối: **2026-10-30** · Tích hợp: `ci` (đã merge tới MR !93, kiểm `glab mr list` 2026-10-29) · Đang mở: MR !53 `feat/dieppnn/cowork-device-grant-runtime-params` (spec Cowork) · nhánh `fix/edge-policy-pack-renewal` (gói chính sách tự ký lại)
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
