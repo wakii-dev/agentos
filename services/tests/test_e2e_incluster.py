@@ -17,6 +17,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 LIB = ROOT / "scripts" / "lib" / "e2e-incluster.sh"
+JOBLIB = ROOT / "scripts" / "lib" / "eks-job.sh"
+TESTLIB = ROOT / "scripts" / "lib" / "test-eks.sh"
 ENTRY = ROOT / "scripts" / "e2e" / "incluster-entrypoint.sh"
 
 
@@ -29,8 +31,8 @@ def _bash(script: str, **env: str) -> str:
 
 def _rbac(tmp_path: Path) -> list[dict]:
     target = tmp_path / "rbac.yaml"
-    # _eic_write is the cluster call — stub it so only the rendering runs.
-    _bash(f'_eic_write() {{ :; }}; e2e_incluster_rbac "{target}"')
+    # _ekb_write is the cluster call — stub it so only the rendering runs.
+    _bash(f'_ekb_write() {{ :; }}; e2e_incluster_rbac "{target}"')
     return [d for d in yaml.safe_load_all(target.read_text()) if d]
 
 
@@ -92,6 +94,55 @@ def test_image_ref_fails_loud_without_a_build(tmp_path):
     assert out.returncode != 0 and "deploy-fast.sh --target eks e2e" in out.stderr
 
 
+KUBECTL_STUB = r'''#!/bin/bash
+# a one-pod Job that already finished its run with exit 3 and wrote run.tgz
+printf '%s\n' "$*" >> "$STUB_LOG"
+case "$*" in
+  *"get pods -l job="*) printf 'pod-1' ;;
+  *"get pod pod-1 -o jsonpath={.status.phase}"*) printf 'Running' ;;
+  *"logs -f pod-1"*) echo "lane output" ;;
+  *"exec pod-1 -c runner -- cat /work/out/rc"*) echo 3 ;;
+  *"exec pod-1 -c runner -- cat /work/out/run.tgz"*) cat "$STUB_TGZ" ;;
+  *"exec pod-1 -c runner -- touch /work/out/collected"*) ;;
+  *) exit 1 ;;
+esac
+'''
+
+
+def test_shared_job_helpers_follow_copy_and_collect(tmp_path):
+    """#1580: ONE launch/stream/collect path (scripts/lib/eks-job.sh), exercised offline."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "kubectl").write_text(KUBECTL_STUB)
+    (bin_dir / "kubectl").chmod(0o755)
+    run = tmp_path / "src" / "20261030-1"
+    run.mkdir(parents=True)
+    (run / "golden2.log").write_text("ok")
+    tgz = tmp_path / "run.tgz"
+    subprocess.run(["tar", "-czf", str(tgz), "-C", str(tmp_path / "src"), "20261030-1"], check=True)
+    log = tmp_path / "calls.log"
+    out = subprocess.run(
+        ["bash", "-c", f". {JOBLIB}; sleep() {{ :; }}; "
+         "eks_job_wait_pod ctx agentos job-1 3 && eks_job_follow ctx agentos \"$EKS_JOB_POD\" runner 1 "
+         f"&& eks_job_copy ctx agentos pod-1 runner /work/out/run.tgz {tmp_path}/got.tgz "
+         "&& eks_job_mark_collected ctx agentos pod-1 runner && echo \"RC=$EKS_JOB_RC\""],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "STUB_LOG": str(log), "STUB_TGZ": str(tgz)},
+        capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert "RC=3" in out.stdout
+    assert (tmp_path / "got.tgz").read_bytes() == tgz.read_bytes()
+    calls = log.read_text()
+    assert "--context ctx -n agentos exec pod-1 -c runner -- touch /work/out/collected" in calls
+
+
+def test_both_job_launchers_use_the_shared_path():
+    for lib in (LIB, TESTLIB):
+        text = lib.read_text()
+        assert "eks-job.sh" in text and "eks_job_follow" in text and "eks_job_copy" in text
+        # no private copy of the stream/poll loop or the write-retry left behind
+        assert "logs -f" not in text and "_eic_write" not in text
+
+
 def test_scripts_parse():
-    for path in (LIB, ENTRY):
+    for path in (LIB, ENTRY, JOBLIB):
         subprocess.run(["bash", "-n", str(path)], check=True, timeout=30)

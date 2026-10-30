@@ -28,24 +28,12 @@ E2E_IMAGE_REF_FILE="${E2E_IMAGE_REF_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.
 E2E_RUNNER_SA="agentos-e2e-runner"
 E2E_RUNNER_DEV_CLUSTER="han1a-nonprod-agentos-eks"   # = scripts/lib/sandbox-targets.sh
 
+# shellcheck source=./eks-job.sh
+. "$(dirname "${BASH_SOURCE[0]}")/eks-job.sh"
+
 _eic() { kubectl --context "$E2E_KCTX" "$@"; }
 _eic_say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 _eic_err() { printf '\033[1;31m ✗\033[0m %s\n' "$*" >&2; }
-
-# _eic_write <tries> <cmd…> — a WRITE retried on a transient transport error only (the Mac→EKS
-# API drops TLS handshakes today). Every write here is idempotent (apply / delete --ignore).
-_eic_write() {
-  local n="$1" i=1 out; shift
-  while :; do
-    if out="$("$@" 2>&1)"; then return 0; fi
-    case "$out" in
-      *"TLS handshake timeout"*|*"i/o timeout"*|*"connection reset"*|*"EOF"*|*"deadline exceeded"*|*"connection refused"*) ;;
-      *) printf '%s\n' "$out" >&2; return 1 ;;
-    esac
-    [ "$i" -ge "$n" ] && { printf '%s\n' "$out" >&2; return 1; }
-    sleep $((i * 3)); i=$((i + 1))
-  done
-}
 
 e2e_incluster_rbac() {
   local ns rules
@@ -69,7 +57,7 @@ e2e_incluster_rbac() {
     printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata: {name: %s}\nroleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: %s}\nsubjects: [{kind: ServiceAccount, name: %s, namespace: agentos}]\n' \
       "$E2E_RUNNER_SA" "$E2E_RUNNER_SA" "$E2E_RUNNER_SA"
   } >"$1"
-  _eic_write 4 _eic apply -f "$1"
+  _ekb_write "$E2E_KCTX" apply -f "$1"
 }
 
 e2e_incluster_secret() { # files → Secret, through a pipe (never on argv, never printed)
@@ -132,12 +120,9 @@ print(json.dumps({"apiVersion": "batch/v1", "kind": "Job",
 PYEOF
 }
 
-_eic_pod() { _eic -n agentos get pods -l "job=$1" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null; }
-_eic_phase() { _eic -n agentos get pod "$1" -o jsonpath='{.status.phase}' 2>/dev/null; }
-
 # e2e_incluster_launch <e2e-local args…> → exit code of the in-pod lane loop
 e2e_incluster_launch() {
-  local image ip job pod="" work rc="" phase i run_name local_dir
+  local image ip job pod work rc run_name local_dir
   image="$(e2e_incluster_image)" || return 1
   ip="$(_eic -n ingress-nginx get svc ingress-nginx-controller -o jsonpath='{.spec.clusterIP}' 2>/dev/null)"
   [ -n "$ip" ] || { _eic_err "ingress-nginx-controller ClusterIP not readable on $E2E_KCTX"; return 1; }
@@ -150,52 +135,24 @@ e2e_incluster_launch() {
   DEV_EKS_HOST="$DEV_EKS_HOST" DEV_EKS_OIDC_ISSUER="$DEV_EKS_OIDC_ISSUER" \
     SA="$E2E_RUNNER_SA" DEV_CLUSTER="$E2E_RUNNER_DEV_CLUSTER" DEADLINE="${E2E_INCLUSTER_DEADLINE:-10800}" \
     e2e_incluster_job "$work/job.json" "$job" "$image" "$ip" "$@" || return 1
-  _eic_write 4 _eic apply -f "$work/job.json" || return 1
+  eks_job_apply "$E2E_KCTX" agentos "$work/job.json" || return 1
   # shellcheck disable=SC2064  # expand $job now: the trap must delete THIS job
-  trap "_eic -n agentos delete job '$job' --ignore-not-found --wait=false >/dev/null 2>&1" EXIT INT TERM
-
-  i=0
-  until [ -n "$pod" ] && phase="$(_eic_phase "$pod")" && [ -n "$phase" ] && [ "$phase" != Pending ]; do
-    pod="$(_eic_pod "$job")"
-    [ "$i" -ge 120 ] && { _eic_err "pod of $job not running after 10 min"; _eic -n agentos describe pod "$pod" | tail -20 >&2; return 1; }
-    sleep 5; i=$((i + 1))
-  done
-  _eic_say "pod $pod $phase — streaming its log (best effort; the copied run dir is authoritative)"
-  # The log stream runs BESIDE the poll (it only ends when the container does, and the
-  # container waits for this collect): re-attached when it drops; done = /work/out/rc exists.
-  # `kubectl` directly so $! is kubectl itself (killing a function's subshell orphans it).
-  local lp="" since=() gone=0
-  while :; do
-    if [ -z "$lp" ] || ! kill -0 "$lp" 2>/dev/null; then
-      kubectl --context "$E2E_KCTX" -n agentos logs -f "$pod" ${since[@]:+"${since[@]}"} 2>/dev/null &
-      lp=$!; since=(--since=15s)
-    fi
-    rc="$(_eic -n agentos exec "$pod" -- cat /work/out/rc 2>/dev/null)" && [ -n "$rc" ] && break
-    phase="$(_eic_phase "$pod")"
-    case "$phase" in
-      Failed|Succeeded) kill "$lp" 2>/dev/null; _eic_err "pod ended ($phase) before writing an exit code"; return 1 ;;
-      "") gone=$((gone + 1))   # API flake or pod deleted: give up after ~1 min of no answer
-          [ "$gone" -ge 12 ] && { kill "$lp" 2>/dev/null; _eic_err "pod $pod no longer answers"; return 1; } ;;
-      *) gone=0 ;;
-    esac
-    sleep 10
-  done
-  sleep 2; kill "$lp" 2>/dev/null; wait "$lp" 2>/dev/null
-
-  for i in 1 2 3 4; do
-    if _eic -n agentos exec "$pod" -- cat /work/out/run.tgz >"$work/run.tgz" 2>/dev/null \
-       && tar -tzf "$work/run.tgz" >/dev/null 2>&1; then break; fi
-    [ "$i" -eq 4 ] && { _eic_err "could not copy the run dir from $pod"; return 1; }
-    sleep $((i * 3))
-  done
+  trap "eks_job_delete '$E2E_KCTX' agentos '$job'" EXIT INT TERM
+  # Launch/stream/collect = scripts/lib/eks-job.sh (the same path as scripts/test-eks.sh).
+  eks_job_wait_pod "$E2E_KCTX" agentos "$job" 120 || return 1
+  pod="$EKS_JOB_POD"
+  _eic_say "pod $pod $EKS_JOB_PHASE — streaming its log (best effort; the copied run dir is authoritative)"
+  eks_job_follow "$E2E_KCTX" agentos "$pod" runner 10 || return 1
+  rc="$EKS_JOB_RC"
+  eks_job_copy "$E2E_KCTX" agentos "$pod" runner /work/out/run.tgz "$work/run.tgz" || return 1
   run_name="$(tar -tzf "$work/run.tgz" | head -1 | cut -d/ -f1)"
   tar -xzf "$work/run.tgz" -C "$REPO_ROOT/tmp/e2e-local"
-  _eic -n agentos exec "$pod" -- touch /work/out/collected >/dev/null 2>&1
+  eks_job_mark_collected "$E2E_KCTX" agentos "$pod" runner
   local_dir="$REPO_ROOT/tmp/e2e-local/$run_name"
   mv "$work/job.json" "$local_dir/incluster-job.json" 2>/dev/null
   rm -rf "$work"
   _eic_say "run dir copied → ${local_dir#"$REPO_ROOT"/} (lane logs + console.log); job $job deleted"
-  _eic -n agentos delete job "$job" --ignore-not-found --wait=false >/dev/null 2>&1
+  eks_job_delete "$E2E_KCTX" agentos "$job"
   trap - EXIT INT TERM
   case "$rc" in ''|*[!0-9]*) return 1 ;; esac
   return "$rc"
