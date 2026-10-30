@@ -192,8 +192,11 @@ def test_every_w6_system_step_resolves_and_writes_follow_an_approval():
         for sid, s in steps.items():
             todo = (s.get("params") or {}).get("TODO_NEW_SKILL") or {}
             servers = set(todo.get("mcp") or {})
-            if s["type"] == "approval" or (todo and not servers):
-                continue  # person step / a row with no system tool (generator request)
+            platform = s["type"] == "activity" and s.get("activity") != "mcp_call"
+            if s["type"] == "approval" or platform or (todo and not servers):
+                # person step / a platform activity (notify_send: no library definition,
+                # no system tool) / a row with no system tool (generator request)
+                continue
             skill = _resolved(s, library)
             if skill is None:
                 unresolved.append((wf_id, sid))

@@ -1,10 +1,12 @@
 """Support for the S1c-data tests — NO tests here (``test_s1c_data_*`` = the slice glob).
 
+* :func:`step_id` / :func:`step_of` — a step by its ROLE, never its positional id (#1604).
 * :func:`bound_pilot` — the SHIPPED pilot pack (W1 / W3). Since S1d the data-flow
   bindings this module proposed (step ``inputs``, ``for_each``, pack ``tables``, the W3
   ``keyed_reconcile`` comparison) are generated / authored into the finished packs.
 * :class:`MockMcp` — ``mcp_call`` stand-in that runs every call on the REAL mock contract
-  (``tools.mcp_mock.run_call``: input-schema validation, fixture modes, write ledger),
+  (``tools.mcp_mock.run_call``: input-schema validation, fixture modes, write ledger) and
+  answers as the hub reads it (``mcp_wire.hub_view`` + ``contract_view``),
   keyed exactly like ``activities.mcp_call`` (``sha256(run_id, step_id)`` for a write).
 * :class:`ModelDouble` — the extraction tool call (quote-grounded: a value is returned only
   when it occurs verbatim in the document) and the draft text (records the prompt).
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -23,10 +26,39 @@ PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 
 
 
+#: A generated step id: ``s<TT>[part letter]_<role>`` (``_pack_from_template_steps``).
+_STEP_ID = re.compile(r"^s\d+[a-z]?_(?P<role>.+)$")
+
+
+def step_id(steps: list[dict], role: str, *, table: str | None = None) -> str:
+    """The id of THE step playing ``role`` (the id after its ``s<TT>[a-z]_`` position).
+
+    The generator numbers steps by template row and part letter, so a row added, split or
+    re-bound renumbers every later step (#1604). A test names the step by its role — and,
+    for a role a workflow has more than once (``mapping``), by the pack table it reads.
+    Exactly one match or the test fails loud with the candidates."""
+    found = [s["id"] for s in steps
+             if (m := _STEP_ID.match(s["id"])) and m["role"] == role
+             and (table is None
+                  or (s.get("inputs") or {}).get("reference") == f"${{table.{table}}}")]
+    assert len(found) == 1, (role, table, [s["id"] for s in steps])
+    return found[0]
+
+
+def workflow_steps(pack: dict, wf_id: str) -> list[dict]:
+    return next(w for w in pack["workflows"] if w["id"] == wf_id)["definition"]["steps"]
+
+
+def step_of(pack: dict, wf_id: str, role: str, *, table: str | None = None) -> dict:
+    """The step dict (mutable, inside ``pack``) playing ``role`` in ``wf_id``."""
+    steps = workflow_steps(pack, wf_id)
+    sid = step_id(steps, role, table=table)
+    return next(s for s in steps if s["id"] == sid)
+
+
 def _extracted() -> tuple[str, ...]:
     pack = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text(encoding="utf-8"))
-    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s02_detect")
+    step = step_of(pack, "wf_ams_w1_01", "detect")
     return tuple(f["name"] for f in step["params"]["fields"])
 
 
@@ -50,6 +82,20 @@ def bound_pilot(pack_id: str, workflows: tuple[str, ...] | None = None) -> dict:
             pack["deployment"]["workflow_tenants"] = {
                 k: v for k, v in scoped.items() if k in workflows}
     return copy.deepcopy(pack)
+
+
+def _as_hub_reads(server: str, tool: str, output: Any) -> Any:
+    """The answer AS THE HUB READS IT — the ONE rule (``mcp_wire.hub_view`` +
+    ``contract_view``) the real ``mcp_call`` and the golden engine share: an aegis bare
+    array → ``{"items": …}``, a declared name → value map → entries (#1604: the double
+    returned the raw array, so a W1-02 aegis list read failed only here)."""
+    from services.runtime.tools.mcp_wire import contract_view, hub_view
+    from tools.mcp_mock import _tool_entry
+
+    seen = hub_view(output)
+    if seen is None:
+        return output
+    return contract_view(seen, _tool_entry(server, tool).get("output_schema"))
 
 
 class MockMcp:
@@ -90,6 +136,7 @@ class MockMcp:
                       or inputs.get("_tenant_id"))  # the activity's tenant resolution (S2b)
             output = run_call(self.state(server), server, tool, args,
                               idempotency_key=key, tenant=tenant).output
+        output = _as_hub_reads(server, tool, output)
         return {"ok": True, "output": output, "server": server, "tool": tool,
                 "idempotency_key": key, "reused": False, **output}
 

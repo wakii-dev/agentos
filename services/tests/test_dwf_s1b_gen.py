@@ -30,6 +30,9 @@ import pack_from_template as cli  # noqa: E402
 from _pack_from_template_source import CONFIG  # noqa: E402
 
 from services.runtime.ai._mcp_compose import NOTIFY_CONFIG  # noqa: E402
+from services.tests._dwf_bindings_support import (  # noqa: E402,F401 — fixture
+    frozen_bindings, skill as frozen_skill,
+)
 
 PILOT = {"ams-w1-ticket-coordination": None,
          "ams-w3-finance-reconciliation": ("INC-01.1", "INC-05.1", "INC-13.1", "INC-16.1",
@@ -41,9 +44,9 @@ JIRA = "jira-confluence"
 
 
 def _bound(key: str) -> str:
-    from _pack_from_template_source import CATALOG
-
-    return json.loads(Path(CATALOG.BINDINGS).read_text(encoding="utf-8"))["rows"][key]["skill"]
+    """Row text of a FROZEN reviewed binding (``_dwf_bindings_support``, #1605): the split
+    rules are pinned on fixed data, never on the live ``dwf-tool-bindings.json``."""
+    return frozen_skill(key)
 
 
 def _row(wf: str, tt: str, skill: str, rtype: str, who: str = "Agent", system: str = "—") -> dict:  # naming-ignore: template "Ai làm" value (external data)
@@ -108,7 +111,7 @@ def test_a_channel_the_notify_step_cannot_send_on_fails_loud():
 # ── a row needing several definitions → consecutive parts ────────────────────
 
 
-def test_a_multi_tool_row_splits_into_ordered_chained_parts():
+def test_a_multi_tool_row_splits_into_ordered_chained_parts(frozen_bindings):
     rows = [_row("WF-W1-01", "1", _bound("WF-W1-01#1"), "fetch", system="Jira"),
             _row("WF-W1-01", "4", _bound("WF-W1-01#4"), "approval", who="AMS xác nhận",
                  system="AgentOS Portal"),
@@ -131,7 +134,7 @@ def test_a_multi_tool_row_splits_into_ordered_chained_parts():
     assert [r["part"] for r in recs] == ["1.1", "1.2", "1.3", None, None]
 
 
-def test_a_part_no_definition_answers_is_its_own_new_step_with_its_own_tools():
+def test_a_part_no_definition_answers_is_its_own_new_step_with_its_own_tools(frozen_bindings):
     lib = [d for d in _lib() if d.skill_id != "sk_search"]
     worker = {"code": "W9", "name": "Điều phối thử", "tenant": "fptshop", "level": "L2",
               "team": "ams", "scope": ""}
@@ -160,7 +163,7 @@ def test_an_exact_single_definition_keeps_the_row_one_step():
     assert [(s, d.skill_id) for s, d, _ in parts] == [(build.MAPPED, "sk_read_all")]
 
 
-def test_the_split_is_deterministic():
+def test_the_split_is_deterministic(frozen_bindings):
     rows = [_row("WF-W1-01", "1", _bound("WF-W1-01#1"), "fetch", system="Jira"),
             _row("INC-99.1", "2", "Thông báo", "notify")]
     first = build.dump(_pack(rows)[0])

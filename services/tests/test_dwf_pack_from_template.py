@@ -39,6 +39,9 @@ import pack_from_template as cli  # noqa: E402
 from _pack_from_template_source import CATALOG, CONFIG  # noqa: E402
 
 from services.runtime.workforce_seed import loader  # noqa: E402
+from services.tests._dwf_bindings_support import (  # noqa: E402,F401 — fixture
+    frozen_bindings, skill as frozen_skill,
+)
 
 DRAFTS = sorted(cli.DRAFT_DIR.glob("[!_]*.json"))
 # main checkout: <repo>/tmp/{ams,hr}; a worktree lives in <repo>/tmp/<wt>, so also look one up
@@ -219,7 +222,9 @@ def _writes(step: dict, library: dict) -> list[tuple[str, str]]:
 
 
 def _binding(key: str) -> str:
-    return _load(CATALOG.BINDINGS)["rows"][key]["skill"]
+    """Row text of a FROZEN reviewed binding (``_dwf_bindings_support``, #1605): the pure
+    builder is pinned on fixed data, never on the live ``dwf-tool-bindings.json``."""
+    return frozen_skill(key)
 
 
 def _rows() -> list[dict]:
@@ -263,7 +268,7 @@ def _build() -> tuple[dict, list[dict]]:
     return pack, recs
 
 
-def test_builder_is_deterministic_and_matches_snapshot():
+def test_builder_is_deterministic_and_matches_snapshot(frozen_bindings):
     first, recs = _build()
     assert build.dump(first) == build.dump(_build()[0])
     shape = [(wf["id"], s["id"], s["type"], s.get("skill_ref"), s["depends_on"])
@@ -311,7 +316,7 @@ def test_match_never_reuses_a_definition_that_calls_an_unapproved_tool():
     assert (status, d, left) == (build.NEW, None, [build.mcp_key(jira, "jira_get_issue")])
 
 
-def test_rsa_family_definition_brings_its_own_server_into_the_pack():
+def test_rsa_family_definition_brings_its_own_server_into_the_pack(frozen_bindings):
     """A family definition on the alias server must be declared by the pack it is used
     in, else the seed fails ("calls … which this pack does not declare")."""
     row = {"worker": "W9", "wf_name": "x", "rw": "Đọc", "team": "ams", "wf": "SR-01.1",
