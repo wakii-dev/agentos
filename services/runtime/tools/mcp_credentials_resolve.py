@@ -151,6 +151,30 @@ def vendor_token_header(spec: dict[str, str], auth: dict[str, Any], *, server_ke
     return token
 
 
+def serves_server(credential_server: str, credential_system: str | None, server_key: str,
+                  server_system: str | None) -> bool:
+    """THE rule "an owner credential serves this server" (spec
+    owner-binding-credential-system, R-12: one connection per system): the credential's
+    own server, or a server sharing its NON-NULL ``credential_system``. ``NULL`` ⇒ its own
+    server only — never widened to another system. Mirrored by the Portal's
+    ``servesServer`` (``ui-v2/src/lib/mcpCredentialsApi.ts``)."""
+    return credential_server == server_key or (
+        bool(credential_system) and credential_system == server_system)
+
+
+def credential_serves(conn, *, tenant_id: str, credential_server: str,
+                      server_key: str) -> bool:
+    """:func:`serves_server` with both systems read from ``mcp_servers`` (writer side)."""
+    if credential_server == server_key:
+        return True
+    rows = _all(conn, f"SELECT server_key, credential_system FROM {TABLE_SERVERS} "
+                "WHERE tenant_id = %s AND server_key = ANY(%s)",
+                (tenant_id, [credential_server, server_key]))
+    systems = {r["server_key"]: r["credential_system"] for r in rows}
+    return serves_server(credential_server, systems.get(credential_server), server_key,
+                         systems.get(server_key))
+
+
 def _labels(conn, *, tenant_id: str, workflow_id: str, server_key: str) -> tuple[str, str]:
     wf = _one(conn, "SELECT name FROM workflows WHERE id = %s", (workflow_id,))
     sv = _one(conn, f"SELECT display_name FROM {TABLE_SERVERS} "
@@ -187,11 +211,14 @@ _STATE_SQL = f"""
     SELECT b.status AS b_status, b.owner_sub AS b_owner, b.worker_id, b.skill_id,
            b.credential_id, c.status AS c_status, c.owner_sub AS c_owner,
            c.server_key AS c_server, c.vault_ref, (c.expires_at <= NOW()) AS c_expired,
+           cs.credential_system AS c_system, us.credential_system AS u_system,
            COALESCE(NULLIF(wk.owner_sub, ''), NULLIF(w.owner_sub, '')) AS current_owner
       FROM {TABLE_BINDINGS} b
       JOIN {TABLE_CREDENTIALS} c ON c.tenant_id = b.tenant_id AND c.id = b.credential_id
       JOIN workflows w ON w.id = b.workflow_id
       LEFT JOIN workers wk ON wk.worker_id = w.worker_id
+      LEFT JOIN {TABLE_SERVERS} cs ON cs.tenant_id = c.tenant_id AND cs.server_key = c.server_key
+      LEFT JOIN {TABLE_SERVERS} us ON us.tenant_id = b.tenant_id AND us.server_key = b.server_key
      WHERE b.tenant_id = %s AND b.workflow_id = %s AND b.usage_id = %s
        AND b.server_key = %s
 """
@@ -209,7 +236,7 @@ def _usage_state(conn, *, tenant_id: str, workflow_id: str, usage_id: str,
         return "credential_revoked", row
     if row["c_status"] == "expired" or row["c_expired"]:
         return "expired", row
-    if row["c_server"] != server_key:
+    if not serves_server(row["c_server"], row["c_system"], server_key, row["u_system"]):
         return "server_mismatch", row
     owner = row["current_owner"]
     if not owner or owner != row["c_owner"] or owner != row["b_owner"]:
@@ -417,11 +444,13 @@ __all__ = [
     "check_credential_headers",
     "credential_header_rules",
     "credential_headers",
+    "credential_serves",
     "definition_usages",
     "missing_credentials",
     "owner_secret_server_keys",
     "pat_server_keys",
     "resolve_owner_credential",
+    "serves_server",
     "usage_strategies",
     "usage_strategy",
 ]

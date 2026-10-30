@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agentos/kb_unanswered_diagnosis/v1",
+  "title": "kb_unanswered.diagnosis (spec kb-learning-loop R-1)",
+  "description": "Shape of kb_unanswered_diagnosis.build(): kb_turn_trace.TurnTrace.to_dict() (v1, see that module's docstring) plus row + backends.rerank_status. coverage (stage 3, R-2): numbers/booleans only, no other key allowed. The 'safe' definition is the redaction contract: every string anywhere is an identifier/enum (<= 64 chars, no spaces, ASCII) or the '<dropped>' marker, so no question or passage text can validate.",
+  "allOf": [{"$ref": "#/$defs/safe"}, {"$ref": "#/$defs/shape"}],
+  "$defs": {
+    "safe": {
+      "anyOf": [
+        {"type": ["null", "boolean", "number"]},
+        {"type": "string", "pattern": "^([A-Za-z0-9_:.\\-/]{0,64}|<dropped>)$"},
+        {"type": "array", "items": {"$ref": "#/$defs/safe"}},
+        {"type": "object", "propertyNames": {"pattern": "^[A-Za-z0-9_:.\\-/]{1,64}$"},
+         "additionalProperties": {"$ref": "#/$defs/safe"}}
+      ]
+    },
+    "ids": {"type": "array", "items": {"type": "integer"}},
+    "section": {"type": ["object", "null"]},
+    "shape": {
+      "type": "object",
+      "required": ["v", "turn_id", "query", "stages", "timings_ms", "intent", "faq", "scope",
+                   "cache", "retrieval", "admission", "coverage", "scope_resolution", "evidence_gate",
+                   "clarify", "conflicts", "conflict_documents", "compose", "backends",
+                   "redaction", "stop", "row"],
+      "properties": {
+        "v": {"const": 1},
+        "turn_id": {"type": "string"},
+        "query": {
+          "type": "object",
+          "properties": {
+            "chars": {"type": "integer"}, "words": {"type": "integer"},
+            "sha12": {"type": "string", "pattern": "^[0-9a-f]{12}$"},
+            "rewritten": {"type": "boolean"}, "unaccented": {"type": "boolean"}
+          }
+        },
+        "stages": {"type": "array", "items": {"type": "string"}},
+        "timings_ms": {"type": "object", "additionalProperties": {"type": "number"}},
+        "intent": {"$ref": "#/$defs/section"},
+        "faq": {
+          "type": ["object", "null"],
+          "properties": {
+            "pinned_ids": {"$ref": "#/$defs/ids"},
+            "nearest": {
+              "type": ["array", "null"],
+              "items": {"type": "object", "required": ["id", "sim"],
+                        "properties": {"id": {"type": "integer"},
+                                       "sim": {"type": ["number", "null"]}}}
+            }
+          }
+        },
+        "scope": {"$ref": "#/$defs/section"},
+        "cache": {"$ref": "#/$defs/section"},
+        "retrieval": {
+          "type": ["object", "null"],
+          "required": ["top_n", "count", "hits"],
+          "properties": {"count": {"type": "integer"}, "hits": {"type": "array",
+                         "items": {"type": "object", "required": ["chunk_id", "document_id"]}}}
+        },
+        "admission": {"$ref": "#/$defs/section"},
+        "coverage": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "terms": {"type": "integer"}, "topk": {"type": "integer"},
+            "topk_terms": {"type": "integer"}, "topk_ratio": {"type": ["number", "null"]},
+            "best_ratio": {"type": ["number", "null"]}, "pool_terms": {"type": "integer"},
+            "pool_ratio": {"type": ["number", "null"]}, "documents": {"type": "integer"},
+            "score_gap": {"type": ["number", "null"]}, "top_table": {"type": ["boolean", "null"]}
+          }
+        },
+        "scope_resolution": {"$ref": "#/$defs/section"},
+        "evidence_gate": {"$ref": "#/$defs/section"},
+        "clarify": {"$ref": "#/$defs/section"},
+        "conflicts": {"$ref": "#/$defs/ids"},
+        "conflict_documents": {"$ref": "#/$defs/ids"},
+        "compose": {"$ref": "#/$defs/section"},
+        "backends": {
+          "type": "object",
+          "required": ["rerank", "rerank_status"],
+          "properties": {
+            "rerank": {"enum": ["applied", "not_applied", "skipped"]},
+            "rerank_status": {"enum": ["applied", "not_applied", "skipped", "off", "degraded",
+                                       "misconfigured"]}
+          }
+        },
+        "redaction": {
+          "type": ["object", "null"],
+          "properties": {"placeholders": {"type": "integer"},
+                         "kinds": {"type": "array", "items": {"type": "string"}}}
+        },
+        "stop": {
+          "type": ["object", "null"],
+          "properties": {"stage": {"type": "string"}, "reason": {"type": ["string", "null"]}}
+        },
+        "row": {
+          "type": "object",
+          "required": ["reason", "stopped_at_tier", "verdict"],
+          "properties": {"reason": {"type": "string"},
+                         "stopped_at_tier": {"type": ["string", "null"]},
+                         "verdict": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

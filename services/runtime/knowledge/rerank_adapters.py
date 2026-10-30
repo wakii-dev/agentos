@@ -41,8 +41,17 @@ TEI wire (v2 contract, re-checked against the live ``cpu-arm64-1.9`` container
 truncate: true, truncation_direction: "right"}``; response a BARE array
 ``[{index, score}]`` sorted by score. ``truncate`` is sent because TEI answers 413
 instead of truncating when a pair exceeds ``max_input_length`` (512 for
-``bge-reranker-base``) — a char cap is not a token cap. No ``model`` (TEI serves the
-one ``--model-id`` it was started with) and no Bearer key (a host-local server).
+``bge-reranker-base``) — a char cap is not a token cap. No Bearer key (a host-local
+server). ``model`` is sent ONLY when one is configured (kb-learning-loop R-7): a
+single-model TEI server serves its own ``--model-id`` and needs none, while a
+multi-model gateway speaking the TEI shape (the H100 rerank gateway, measured
+2026-10-29) answers 400 without it and 404 for an id it does not serve.
+
+**Base URL rule (R-7).** ``AGENTOS_RERANK_BASE_URL`` is the server PREFIX; the adapter
+appends ``/rerank`` (``config_tunables.get_rerank_base_url``). A value that already
+ends in ``/rerank`` would call ``…/rerank/rerank`` on every turn (the 2026-10-29 CI
+outage), so :func:`http_rerank_provider` refuses it as a :class:`RerankConfigError`
+instead of silently rewriting operator config.
 """
 from __future__ import annotations
 
@@ -266,21 +275,42 @@ class TeiRerankProvider:
 
     def __init__(self, base_url: str, model: str, timeout_s: float):
         self.base_url = base_url.rstrip("/")
-        # TEI serves exactly one model, chosen by its own ``--model-id`` flag; the
-        # configured value is recorded for the metric/log, never sent on the wire.
-        self.model_id = model or "tei-served-model"
+        # A single-model TEI server serves its own ``--model-id``: with no model
+        # configured nothing is sent. A configured model IS sent — a multi-model
+        # gateway in TEI shape routes on it (R-7).
+        self._wire_model = (model or "").strip()
+        self.model_id = self._wire_model or "tei-served-model"
         self._timeout_s = timeout_s
 
     def __repr__(self) -> str:
         return f"TeiRerankProvider(base_url={self.base_url!r}, model={self.model_id!r})"
 
     def score(self, query: str, passages: list[str]) -> list[float]:
-        payload = {"query": query, "texts": passages, "raw_scores": False,
-                   "truncate": True, "truncation_direction": "right"}
+        payload: dict[str, Any] = {"query": query, "texts": passages,
+                                   "raw_scores": False, "truncate": True,
+                                   "truncation_direction": "right"}
+        if self._wire_model:
+            payload["model"] = self._wire_model
         data = post_model_json(f"{self.base_url}/rerank", payload,
                                timeout_s=self._timeout_s,
                                cap_bytes=RERANK_RESPONSE_CAP_BYTES, attempts=2)
         return _scores_by_index(data, count=len(passages), score_field="score")
+
+
+def check_rerank_base_url(base_url: str) -> None:
+    """Refuse a base URL that already carries the ``/rerank`` route (R-7).
+
+    The adapter appends ``/rerank`` (the documented contract of
+    ``config_tunables.get_rerank_base_url``), so such a value can only ever reach
+    ``…/rerank/rerank``. Fail loud with the fix in the message rather than rewrite
+    operator config silently. Only the PATH is echoed — never the host."""
+    from .rerank import RerankConfigError
+
+    path = (urlparse(base_url).path or "").rstrip("/")
+    if path.lower().endswith("/rerank"):
+        raise RerankConfigError(
+            f"AGENTOS_RERANK_BASE_URL must not end with /rerank (path {path!r}): the "
+            "adapter appends /rerank itself — set the server root/prefix instead")
 
 
 def http_rerank_provider(backend: str, *, base_url: str, model: str,
@@ -306,6 +336,7 @@ def http_rerank_provider(backend: str, *, base_url: str, model: str,
         raise RerankConfigError(
             f"rerank backend={backend!r} requires AGENTOS_RERANK_BASE_URL "
             "(no localhost default — set the endpoint or use backend=off)")
+    check_rerank_base_url(base_url)
     budget = float(effective("kb.rerank.timeout_s")) if timeout_s is None else float(timeout_s)
     if backend == "tei":
         # Host-local server: the Bearer key (a Marketplace credential) is never sent.
@@ -315,5 +346,6 @@ def http_rerank_provider(backend: str, *, base_url: str, model: str,
 
 
 __all__ = ["ENDPOINT_FAULTS", "ModelEndpointError", "RerankWireError",
+           "check_rerank_base_url",
            "TeiRerankProvider", "VllmRerankProvider", "http_rerank_provider",
            "post_model_json"]

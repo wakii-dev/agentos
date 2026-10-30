@@ -36,6 +36,7 @@ const ROWS: KbSetting[] = [
   row({ key: "kb.ocr.max_pages", kind: "int", group: "ocr", value: 30, minimum: 1, maximum: 500,
     source: "invalid", stored_raw: "9999", error: "must be <= 500" }),
   row({ key: "kb.answer.evidence_gate_decision", kind: "bool", group: "answer", value: false }),
+  row({ key: "kb.regression.max_cases_per_night", kind: "int", group: "answer", value: 300, minimum: 0, maximum: 300 }),
 ];
 
 function renderPanel() {
@@ -71,6 +72,12 @@ describe("KbSettingsPanel", () => {
     renderPanel();
     expect(await screen.findByText("Dùng model quyết định ở cổng bằng chứng")).toBeTruthy();
     expect(screen.queryByText("kb.answer.evidence_gate_decision")).toBeNull();
+  });
+
+  it("trần ca kiểm chạy lại mỗi đêm có nhãn tiếng Việt (kb-learning-loop OQ-3)", async () => {
+    renderPanel();
+    expect(await screen.findByText("Số ca kiểm chạy lại tối đa mỗi đêm")).toBeTruthy();
+    expect(screen.queryByText("kb.regression.max_cases_per_night")).toBeNull();
   });
 
   it("lưu số gửi number, không gửi chuỗi", async () => {

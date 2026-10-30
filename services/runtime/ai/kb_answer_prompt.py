@@ -28,6 +28,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Sequence
 
+from . import kb_answer_partial as partial
 from . import kb_persona as persona
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
@@ -57,6 +58,15 @@ TEMPERATURE = 0.0
 #: an answer is. The verifier is unchanged, so a relayed pointer is still proven
 #: against its cited chunk.
 NO_ANSWER_TOKEN = "[[KHONG_CO_CAN_CU]]"
+
+#: R-10 (spec ``kb-learning-loop``) — the PARTIAL-answer contract: the composer
+#: answers the part the passages support and names the rest with this marker. The
+#: marker is parsed and checked by code (:mod:`kb_answer_partial`: removed before
+#: verification, its phrase shown only if fact-free and drawn from the question),
+#: and the sentence the employee reads is persona copy — the prompt only DEFINES the
+#: contract the deterministic check enforces (rules §0). Built from the parser's own
+#: tag so the two cannot drift.
+GAP_MARKER_FORMAT = f"[[{partial.GAP_TAG}: <phần còn thiếu>]]"
 
 #: Feature key for ``ai_invocations`` / cost attribution (LLMService records every
 #: call under it — same mechanism as ``teams_chat``).
@@ -126,6 +136,11 @@ BASE_RULES = (
     "contact to ask. Relay that with its marker, exactly as the passage states it. "
     f"{NO_ANSWER_TOKEN} is only for passages that say nothing about the subject "
     "asked about — not for passages that answer by directing the employee.\n"
+    "- If the passages answer only PART of the question, answer that part (every "
+    "statement with its marker) and end with ONE last line "
+    f"{GAP_MARKER_FORMAT} naming the part they do not cover, in the question's own "
+    "words — no number, no marker, no claim on that line. Never fill the missing "
+    "part from memory.\n"
     "- Tag EVERY statement OF FACT with the marker [c:<chunk_id>] of the passage "
     "it comes from, using exactly the ids given in <kb_context>. A factual "
     "statement without a marker is rejected by an automatic checker and the whole "
@@ -304,7 +319,7 @@ def build_user_prompt(
 
 __all__ = [
     "ACTION_NOT_SUPPORTED_REPLY", "ASK_BACK_LIMIT_REPLY", "BASE_RULES",
-    "CONTACT_PREFIX", "KB_FEATURE", "MAX_CHUNK_CHARS", "MAX_CONTEXT_CHARS",
+    "CONTACT_PREFIX", "GAP_MARKER_FORMAT", "KB_FEATURE", "MAX_CHUNK_CHARS", "MAX_CONTEXT_CHARS",
     "MAX_CONTEXT_CHUNKS",
     "MAX_TOKENS", "NEEDS_CLARIFY_REPLY", "NEEDS_SCOPE_REPLY", "NO_ANSWER_TOKEN",
     "OUT_OF_SCOPE_REPLY", "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",

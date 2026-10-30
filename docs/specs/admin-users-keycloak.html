@@ -36,7 +36,8 @@
 <blockquote><strong>Lý do:</strong> trang <code>/admin/users</code> gọi <code>GET /admin/users</code> + <code>PUT /admin/users/{id}/role</code> — cả hai <strong>chưa implement</strong> ở backend (404) → trang lỗi. Identity nằm ở <strong>Keycloak</strong> (không có bảng <code>users</code> trong DB), nên phải tích hợp Keycloak Admin REST API.</blockquote>
 
 <h2>Changelog</h2>
-<ul><li><strong>2026-06-08</strong> — bản nháp đầu tiên trình duyệt (Requirements + Design + Tasks).</li></ul>
+<ul><li><strong>2026-06-08</strong> — bản nháp đầu tiên trình duyệt (Requirements + Design + Tasks).</li>
+  <li><strong>2026-10-30</strong> — #1547: <code>GET /admin/users</code> chặn event loop (~80 s/200 user, liveness restart pod). Gốc: handler <code>async def</code> gọi client Keycloak SYNC + 2 call role-mapping/user. Sửa: mọi handler là <code>def</code> (FastAPI threadpool); role đọc theo ROLE (<code>GET /roles/{r}/users</code>, <code>GET /clients/{uuid}/roles/{r}/users</code>, phân trang first/max tới trang ngắn — Context7 Keycloak 26.5.2) ⇒ O(role) call. Test <code>services/tests/test_admin_users_bulk_roles.py</code>.</li></ul>
 
 <h2>Context</h2>
 <ul>

@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { UnansweredTab } from "@/components/kb/UnansweredTab";
 import { call } from "@/lib/http";
 import { saveExportFile } from "@/lib/kbFaqApi";
@@ -48,6 +49,10 @@ function routeCalls(rows: KbUnansweredRow[], reasons = ["no_retrieval_hits"], to
   vi.mocked(call).mockImplementation(async (path: string) => {
     seen.push(path);
     if (path.startsWith("/kb/unanswered/export")) return new Blob(["id\n1"]) as never;
+    // kb-learning-loop R-2 — bảng nhóm nguyên nhân (test riêng: UnansweredLearning.test.tsx).
+    if (path.startsWith("/kb/unanswered/groups")) {
+      return { days: 14, since: "2026-10-16", until: "2026-10-29", version: "t", groups: [], counts: [], totals: {} } as never;
+    }
     if (path.startsWith("/kb/unanswered")) {
       return {
         unanswered: rows, count: rows.length, total: total ?? rows.length,
@@ -84,7 +89,9 @@ function renderTab() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <UnansweredTab />
+      <MemoryRouter initialEntries={["/kb-admin?tab=unanswered"]}>
+        <UnansweredTab />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

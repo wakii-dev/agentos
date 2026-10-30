@@ -233,6 +233,27 @@ def notify_body(tenant_id: str) -> Callable[[Any, date], dict]:
     return body
 
 
+def conflict_reconcile_body(tenant_id: str) -> Callable[[Any, date], dict]:
+    """spec kb-learning-loop R-4: a dry-run conflict re-evaluation when the gate rules
+    changed since the last plan (the kb.admin applies it on the Portal)."""
+    def body(conn: Any, today: date) -> dict:
+        from services.runtime.knowledge import fact_conflict_reconcile
+
+        return fact_conflict_reconcile.scheduled_plan(conn, tenant_id)
+    return body
+
+
+def regression_replay_body(tenant_id: str, run_id: int | None = None,
+                           ) -> Callable[[Any, date], dict]:
+    """spec kb-learning-loop R-3: replay the tenant's regression cases through the real
+    chat door (nightly, or the queued manual run ``run_id`` from the Portal)."""
+    def body(conn: Any, today: date) -> dict:
+        from services.runtime.knowledge import kb_regression_replay
+
+        return kb_regression_replay.replay(conn, tenant_id, today, run_id=run_id)
+    return body
+
+
 _BODIES: dict[str, Callable[[dict[str, Any]], Callable[[Any, date], dict]]] = {
     "apply_dates": lambda a: apply_dates_body(a["tenant_id"]),
     "cutovers": lambda a: cutovers_body(a["tenant_id"]),
@@ -240,6 +261,9 @@ _BODIES: dict[str, Callable[[dict[str, Any]], Callable[[Any, date], dict]]] = {
     "reminders": lambda a: reminders_body(a["tenant_id"]),
     "quality": lambda a: quality_body(a["tenant_id"], bool(a.get("weekly"))),
     "notify": lambda a: notify_body(a["tenant_id"]),
+    "conflict_reconcile": lambda a: conflict_reconcile_body(a["tenant_id"]),
+    "regression_replay": lambda a: regression_replay_body(a["tenant_id"],
+                                                          a.get("regression_run_id")),
 }
 
 
@@ -288,9 +312,20 @@ async def kb_lifecycle_notify(args: dict) -> dict:
     return await asyncio.to_thread(run_named_step, "notify", args)
 
 
+@activity.defn(name="kb_lifecycle_conflict_reconcile")
+async def kb_lifecycle_conflict_reconcile(args: dict) -> dict:
+    return await asyncio.to_thread(run_named_step, "conflict_reconcile", args)
+
+
+@activity.defn(name="kb_lifecycle_regression_replay")
+async def kb_lifecycle_regression_replay(args: dict) -> dict:
+    return await asyncio.to_thread(run_named_step, "regression_replay", args)
+
+
 KB_LIFECYCLE_ACTIVITIES = [
     kb_lifecycle_plan, kb_lifecycle_apply_dates, kb_lifecycle_cutovers, kb_lifecycle_scan,
     kb_lifecycle_reminders, kb_lifecycle_quality, kb_lifecycle_notify,
+    kb_lifecycle_conflict_reconcile, kb_lifecycle_regression_replay,
 ]
 
 

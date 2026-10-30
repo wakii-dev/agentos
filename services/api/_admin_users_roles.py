@@ -59,6 +59,26 @@ def read_app_roles(client, uid: str, ns: AppRoleNamespaces) -> list[str]:
     return sorted(n for n in names if n in VALID_ROLES)
 
 
+def read_app_roles_bulk(client, ns: AppRoleNamespaces) -> dict[str, list[str]]:
+    """uid → sorted app-roles for EVERY user directly holding one, read per ROLE (#1547):
+    one paged users-in-role call per DEFINED app role — realm ``/roles/{r}/users`` and
+    audience-client ``/clients/{c}/roles/{r}/users`` — so the Keycloak call count is
+    O(roles), independent of how many users a list page shows. Same semantics as
+    ``read_app_roles`` (direct mappings, realm ∪ audience client, ∩ VALID_ROLES); a user
+    holding no app role is simply absent (→ ``[]``)."""
+    realm = {r.get("name", "") for r in client.list_realm_roles()} & VALID_ROLES
+    paths = [(n, f"/roles/{n}/users") for n in sorted(realm)]
+    if ns.client_uuid:
+        paths += [(n, f"/clients/{ns.client_uuid}/roles/{n}/users")
+                  for n in sorted(ns.client_role_names)]
+    held: dict[str, set[str]] = {}
+    for name, path in paths:
+        for user in client.list_members(path, "admin_role_users"):
+            if user.get("id"):
+                held.setdefault(user["id"], set()).add(name)
+    return {uid: sorted(names) for uid, names in held.items()}
+
+
 def _reps(role_reps: list[dict]) -> list[dict]:
     return [{"id": r["id"], "name": r["name"]} for r in role_reps]
 

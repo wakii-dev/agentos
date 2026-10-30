@@ -33,16 +33,6 @@
     },
     {
       "allow_tools": [
-        "jira_add_comment",
-        "jira_get_issue"
-      ],
-      "delegation_level": "L2",
-      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
-      "server_key": "jira-confluence",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "jira_get_attachment"
       ],
       "delegation_level": "L0",
@@ -831,7 +821,7 @@
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_issue",
+              "skill_id": "mcp_jira_jira_get_issue",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#1",
@@ -879,11 +869,164 @@
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.1",
             "title": "Comment kết quả lên ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_jira_add_comment"
+            ],
+            "id": "s05a_jira_get_transitions",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_transitions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.2",
+            "title": "Đọc bước chuyển trạng thái (vòng 1. Confirm)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_jira_get_transitions"
+            ],
+            "id": "s05b_transition",
+            "inputs": {
+              "entries": "${s05a_jira_get_transitions.items}",
+              "name": "TODO_AUTHOR"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.3",
+            "title": "Lấy bước chuyển trạng thái theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_transition"
+            ],
+            "id": "s05c_jira_transition",
+            "params": {
+              "issue_key": "TODO_AUTHOR",
+              "transition_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.4",
+            "title": "Chuyển ticket sang 1. Confirm (tới 3. Testing)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_jira_transition"
+            ],
+            "id": "s06a_jira_get_transitions",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_transitions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.5",
+            "title": "Đọc bước chuyển trạng thái (vòng 2. In Progress)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_jira_get_transitions"
+            ],
+            "id": "s06b_transition",
+            "inputs": {
+              "entries": "${s06a_jira_get_transitions.items}",
+              "name": "TODO_AUTHOR"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.6",
+            "title": "Lấy bước chuyển trạng thái theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_transition"
+            ],
+            "id": "s06c_jira_transition",
+            "params": {
+              "issue_key": "TODO_AUTHOR",
+              "transition_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.7",
+            "title": "Chuyển ticket sang 2. In Progress (tới 3. Testing)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_jira_transition"
+            ],
+            "id": "s07a_jira_get_transitions",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_transitions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.8",
+            "title": "Đọc bước chuyển trạng thái (vòng 3. Testing)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_jira_get_transitions"
+            ],
+            "id": "s07b_transition",
+            "inputs": {
+              "entries": "${s07a_jira_get_transitions.items}",
+              "name": "TODO_AUTHOR"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.9",
+            "title": "Lấy bước chuyển trạng thái theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07b_transition"
+            ],
+            "id": "s07c_jira_transition",
+            "params": {
+              "issue_key": "TODO_AUTHOR",
+              "transition_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.10",
+            "title": "Chuyển ticket sang 3. Testing (tới 3. Testing)",
             "type": "ai_generated"
           }
         ],

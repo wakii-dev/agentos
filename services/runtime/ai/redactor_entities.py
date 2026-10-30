@@ -119,6 +119,48 @@ def is_non_pii_entity(span: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# In-code place/religion allowlist (moved from ``redactor``, which re-exports it)
+# ---------------------------------------------------------------------------
+def _fold_ascii(text: str) -> str:
+    """Diacritic-free, lower-cased form of ``text`` (``Hoàng Sa`` → ``hoang sa``).
+
+    ``đ``/``Đ`` fold to ``d`` first (NFD does not decompose them), then combining
+    marks are stripped. Used to match the place/religion allowlist and the
+    Vietnamese-surname set regardless of how the text was accented/cased."""
+    import unicodedata as _ud
+
+    s = (text or "").replace("đ", "d").replace("Đ", "D")
+    s = "".join(c for c in _ud.normalize("NFD", s) if not _ud.combining(c))
+    return s.lower().strip()
+
+
+#: Common place / sovereignty / religion names that are Title-Case multi-word and
+#: therefore look like a Vietnamese person name to the regex AND to the English
+#: PERSON NER — but are NOT people (T-10 / R-13). Matched on the WHOLE recognised
+#: span (folded), so a real name that merely CONTAINS one of these ("Nguyễn Hoàng
+#: Sa") still masks. Keep this a tight, reviewable set, not a gazetteer.
+_PLACE_RELIGION_ALLOW = frozenset({
+    # Sovereignty / geography that recurs in HR & policy prose.
+    "hoang sa", "truong sa", "bien dong", "viet nam", "truong son",
+    # Religions / faiths.
+    "dao phat", "phat giao", "thien chua", "thien chua giao", "cong giao",
+    "tin lanh", "hoi giao", "dao hoi", "cao dai", "hoa hao", "an do giao",
+    "do thai giao", "nho giao",
+})
+
+
+def _is_place_or_religion(value: str) -> bool:
+    """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place,
+    religion, brand, program or tenant name rather than a person — so it must NOT be
+    masked. The in-code set above stays tight; the data-driven non-PII gazetteer
+    (``redactor_entities``: data file + tenant registry, whole-span only) is consulted
+    here so the regex AND the NER layer share one rule."""
+    if _fold_ascii(value) in _PLACE_RELIGION_ALLOW:
+        return True
+    return is_non_pii_entity(value)
+
+
+# ---------------------------------------------------------------------------
 # Links (spec access-request-chat-self-service R-5 / T-16)
 # ---------------------------------------------------------------------------
 # A pasted ``http(s)`` link is ONE atomic span, the same span the intent layer reads a
@@ -197,6 +239,7 @@ def in_declared_link(category: str, start: int, end: int,
                for l_start, l_end, host in links)
 
 
-__all__ = ["DATA_FILE", "LINK_NUMERIC_CATEGORIES", "MIN_ENTITY_WORDS", "blank_links",
-           "data_version", "in_declared_link", "is_non_pii_entity", "link_spans",
-           "outside_links", "tenant_names"]
+__all__ = ["DATA_FILE", "LINK_NUMERIC_CATEGORIES", "MIN_ENTITY_WORDS", "_PLACE_RELIGION_ALLOW",
+           "_fold_ascii", "_is_place_or_religion", "blank_links", "data_version",
+           "in_declared_link", "is_non_pii_entity", "link_spans", "outside_links",
+           "tenant_names"]

@@ -103,18 +103,12 @@ class KeycloakServiceClient:
 
 
 class KeycloakAdminClient:
-    """Realm-admin client for the Admin Users feature (spec admin-users-keycloak).
-
-    Authenticates via the confidential ``agentos-admin`` service-account
-    (client-credentials) and talks to the Keycloak Admin REST API
-    (``{kc_root}/admin/realms/{realm}``) to list/create users and reconcile their
-    realm-role mappings. Reuses the SAME token cache + bounded-retry + metrics
-    pattern as ``KeycloakServiceClient``. The secret is read from config
-    (``get_keycloak_admin_client_secret``) and is NEVER logged.
-
-    Fails LOUD (``RuntimeError``) when no secret is configured so the API maps it
-    to a 503 rather than attempting an unauthenticated admin call.
-    """
+    """Realm-admin client (spec admin-users-keycloak): the confidential ``agentos-admin``
+    service-account (client-credentials) on the Admin REST API
+    (``{kc_root}/admin/realms/{realm}``). SAME token cache + bounded-retry + metrics as
+    ``KeycloakServiceClient``; the secret (``get_keycloak_admin_client_secret``) is NEVER
+    logged. SYNC I/O — async routes must not call it on the event loop (#1547).
+    Fails LOUD (``RuntimeError``) without a secret so the API maps it to a 503."""
 
     _CLIENT_ID = "agentos-admin"
     _SKEW = 30
@@ -293,6 +287,11 @@ class KeycloakAdminClient:
             json=roles)
         resp.raise_for_status()
 
+    def list_realm_roles(self) -> list[dict]:
+        resp = self._request("GET", "/roles", "admin_list_realm_roles")
+        resp.raise_for_status()
+        return list(resp.json())
+
     def get_realm_role(self, name: str) -> dict:
         """GET /roles/{name} → RoleRep ({id,name}), cached ~5 min."""
         now = time.time()
@@ -309,10 +308,8 @@ class KeycloakAdminClient:
         self._role_cache[name] = rep
         return rep
 
-    # ── client-role mappings (shared ain-* realm: app roles are client-scoped) ─
-    # On the shared realm, AgentOS app roles live as CLIENT roles on the audience
-    # client (agentos-api), not realm roles — so the admin-users feature must
-    # read/write them here. Needs the SA's view-clients/query-clients role.
+    # ── client-role mappings (shared ain-* realm: app roles are CLIENT roles on the
+    # audience client agentos-api). Needs the SA's view-clients/query-clients role.
     def get_client_uuid(self, client_id: str) -> str | None:
         """Resolve a client's internal uuid by clientId (cached). None if not found."""
         cached = self._client_uuid_cache.get(client_id)
@@ -380,17 +377,20 @@ class KeycloakAdminClient:
         return rows
 
     def list_members(self, path: str, operation: str) -> list[dict]:
-        """Users of a group / role (``/groups/{id}/members``, ``/roles/{r}/users``) in ONE
-        page; 404 (no such role) ⇒ ``[]``; a full page may be truncated ⇒ fail loud."""
-        resp = self._request("GET", path, operation,
-                             params={"first": 0, "max": self._GROUP_PAGE_MAX})
-        if resp.status_code == 404:
-            return []
-        resp.raise_for_status()
-        rows = list(resp.json())
-        if len(rows) >= self._GROUP_PAGE_MAX:
-            raise RuntimeError(f"keycloak {operation}: ≥{self._GROUP_PAGE_MAX} users")
-        return rows
+        """ALL users of a group / role (``/groups/{id}/members``, ``/roles/{r}/users``,
+        ``/clients/{c}/roles/{r}/users``), paged with first/max until a short page
+        (never a silently truncated view); 404 (no such group/role) ⇒ ``[]``."""
+        rows: list[dict] = []
+        while True:
+            resp = self._request("GET", path, operation,
+                                 params={"first": len(rows), "max": self._GROUP_PAGE_MAX})
+            if resp.status_code == 404:
+                return rows
+            resp.raise_for_status()
+            page = list(resp.json())
+            rows.extend(page)
+            if len(page) < self._GROUP_PAGE_MAX:
+                return rows
 
     def add_user_to_group(self, uid: str, group_id: str) -> None:
         resp = self._request("PUT", f"/users/{uid}/groups/{group_id}", "admin_add_user_group")

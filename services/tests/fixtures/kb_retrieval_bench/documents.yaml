@@ -732,3 +732,89 @@ documents:
 
       Điều 2. Thời lượng tối đa
       Mỗi lượt đặt phòng họp được sử dụng tối đa 3 giờ.
+
+  # ── fptshop · kb-learning-loop R-8 (RCA 2026-10-29, groups B + H) ──────────
+  # An OVERSIZED flowchart table (`fs_store_opening_flow`): the chunker emits a
+  # table whole however long it is, and this one repeats the generic syllables
+  # every HR question carries ("ngày", "giai đoạn", "hồ sơ", "bộ phận", "nộp",
+  # "nhân viên") dozens of times. Un-normalised cover density sums over covers,
+  # so it out-ranked the short passage that answers on the lexical leg and took
+  # the top slot as that leg's champion. It answers no question on purpose and
+  # carries no figure other than step numbers.
+  - key: fs_store_opening_flow
+    tenant: fptshop
+    title: "Lưu đồ mở cửa hàng mới"
+    doc_code: "QD-BENCH-FLOW-45"
+    scopes: [fs_all]
+    owner_contact: "van-hanh@example.invalid"
+    markdown: |
+      Lưu đồ QD-BENCH-FLOW-45 các giai đoạn mở cửa hàng mới.
+
+      | Bước | Giai đoạn | Bộ phận | Nội dung | Thời hạn |
+      |---|---|---|---|---|
+      | 1 | Giai đoạn khảo sát | Bộ phận phát triển | Nhân viên lập hồ sơ khảo sát mặt bằng, nộp hồ sơ cho bộ phận duyệt | Trong ngày làm việc đầu tiên của giai đoạn |
+      | 2 | Giai đoạn khảo sát | Bộ phận pháp chế | Nhân viên nhận hồ sơ, kiểm tra hồ sơ, trả hồ sơ cho bộ phận phát triển | Trong ngày làm việc kế tiếp |
+      | 3 | Giai đoạn thuê | Bộ phận phát triển | Nhân viên nộp hồ sơ thuê, đăng ký hồ sơ với bộ phận tài chính | Ngày làm việc của giai đoạn thuê |
+      | 4 | Giai đoạn thuê | Bộ phận tài chính | Nhân viên nhận hồ sơ thuê, nộp hồ sơ duyệt chi cho bộ phận phê duyệt | Trong ngày nhận hồ sơ |
+      | 5 | Giai đoạn thi công | Bộ phận xây dựng | Nhân viên nộp hồ sơ thi công, đăng ký lịch thi công với bộ phận vận hành | Theo ngày của giai đoạn thi công |
+      | 6 | Giai đoạn thi công | Bộ phận vận hành | Nhân viên nhận hồ sơ, đăng ký hồ sơ nghiệm thu, nộp hồ sơ cho bộ phận xây dựng | Ngày cuối giai đoạn thi công |
+      | 7 | Giai đoạn nhân sự | Bộ phận nhân sự | Nhân viên lập hồ sơ nhân sự cửa hàng, nộp hồ sơ đăng ký cho bộ phận tuyển dụng | Trong ngày đầu giai đoạn nhân sự |
+      | 8 | Giai đoạn nhân sự | Bộ phận tuyển dụng | Nhân viên nhận hồ sơ, đăng ký hồ sơ tuyển dụng, trả hồ sơ cho bộ phận nhân sự | Ngày làm việc kế tiếp |
+      | 9 | Giai đoạn hàng hóa | Bộ phận kho | Nhân viên nộp hồ sơ hàng hóa, đăng ký hồ sơ nhận hàng với bộ phận vận hành | Ngày của giai đoạn hàng hóa |
+      | 10 | Giai đoạn hàng hóa | Bộ phận vận hành | Nhân viên nhận hồ sơ hàng hóa, nộp hồ sơ kiểm đếm cho bộ phận kho | Trong ngày nhận hàng |
+      | 11 | Giai đoạn khai trương | Bộ phận vận hành | Nhân viên nộp hồ sơ khai trương, đăng ký hồ sơ với bộ phận phê duyệt | Ngày trước giai đoạn khai trương |
+      | 12 | Giai đoạn khai trương | Bộ phận phê duyệt | Nhân viên nhận hồ sơ, phê duyệt hồ sơ, trả hồ sơ cho bộ phận vận hành | Trong ngày nhận hồ sơ |
+
+  # The short passage the flowchart competed with (no-diacritics + lexical shapes).
+  - key: fs_dependant_registration
+    tenant: fptshop
+    title: "Đăng ký người phụ thuộc"
+    doc_code: "QD-BENCH-DEPEND-46"
+    scopes: [fs_all]
+    owner_contact: "tien-luong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-DEPEND-46 về đăng ký người phụ thuộc.
+
+      Điều 1. Nơi nộp
+      Hồ sơ đăng ký người phụ thuộc được nộp tại bộ phận tiền lương trước ngày 10 hằng tháng.
+
+  # A Q&A row that answers a no-diacritics question VERBATIM (RCA: 9 such
+  # questions failed while the row was in the corpus).
+  - key: fs_qa_onboarding
+    tenant: fptshop
+    title: "Hỏi đáp nhận việc"
+    doc_code: "QD-BENCH-SHEET-47"
+    scopes: [fs_all]
+    owner_contact: "tuyen-dung@example.invalid"
+    markdown: |
+      Bộ hỏi đáp nhận việc dành cho nhân viên mới.
+
+      ## Chưa nhận được hợp đồng thử việc thì liên hệ ai
+      Nhân viên chưa nhận được hợp đồng thử việc liên hệ bộ phận tuyển dụng khu vực trong tuần đầu nhận việc.
+
+      ## Thẻ ra vào cấp sau bao lâu
+      Thẻ ra vào được cấp sau khi nhân viên hoàn tất hồ sơ nhận việc.
+
+  # A lead-in sentence ending with ":" whose list items do not repeat its topic.
+  # Article 2 is over the article budget, so it is packed one chunk per clause;
+  # before R-8 the lead-in became a chunk of its own and the clauses lost the
+  # words "mạng xã hội" / "cán bộ quản lý" the question is asked in.
+  - key: fs_social_media
+    tenant: fptshop
+    title: "Sử dụng mạng xã hội"
+    doc_code: "QD-BENCH-SOCIAL-48"
+    scopes: [fs_all]
+    owner_contact: "truyen-thong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-SOCIAL-48 về sử dụng mạng xã hội.
+
+      Điều 1. Phạm vi
+      Quyết định này áp dụng cho mọi tài khoản cá nhân có ghi nơi làm việc là công ty.
+
+      Điều 2. Trách nhiệm khi đăng bài
+      Khi sử dụng mạng xã hội, cán bộ quản lý cấp cửa hàng trở lên cần tuân thủ:
+      1. Không đăng tải hình ảnh khu vực kho, phòng máy chủ, sổ sách kế toán hoặc bất kỳ tài liệu nào được đánh dấu lưu hành nội bộ, kể cả khi đã che bớt một phần nội dung, vì phần còn lại vẫn có thể bị ghép lại từ nhiều bài đăng khác nhau của nhiều người trong cùng một khu vực.
+      2. Không bình luận công khai về chính sách lương thưởng của công ty, không chia sẻ lại bài viết của bên thứ ba nói về chính sách lương thưởng, và chuyển mọi câu hỏi của khách hàng về chủ đề này cho bộ phận truyền thông xử lý theo kênh chính thức đã được công bố.
+      3. Không nhân danh công ty để trả lời khiếu nại của khách hàng trên trang cá nhân; mọi khiếu nại nhận được qua tin nhắn riêng phải được chuyển sang tổng đài chăm sóc khách hàng trong cùng ngày làm việc để được ghi nhận, phân loại và phản hồi đúng quy trình hiện hành của công ty.
+      4. Không sử dụng biểu trưng, đồng phục hoặc hình ảnh cửa hàng trong các nội dung quảng cáo cá nhân, livestream bán hàng riêng hoặc các hội nhóm mua bán không do công ty quản lý, kể cả khi nội dung đó không nhắc trực tiếp tới tên công ty.
+      5. Không tiết lộ lịch làm việc, lịch nhập hàng hoặc lịch kiểm kê của cửa hàng, vì các thông tin này có thể bị lợi dụng để gây mất an toàn tài sản; khi phát hiện bài đăng vi phạm của nhân viên trực thuộc, báo ngay cho quản lý cấp trên trong cùng ngày.

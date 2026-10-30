@@ -613,7 +613,80 @@
             "to": "10. Cancelled"
           }
         ]
-      }
+      },
+      "_comment": "SYNTHETIC. Per-status answers by issue_key (fixture_overrides, spec ams-w1-04-reply T-1, workflow 0. OPEN → 1. CONFIRM → 2. IN PROGRESS → 3. TESTING → 9. CLOSED / 8. RE-OPEN): default = an OPEN ticket (1. Confirm id 161, W1-02); TADS-9412 = CONFIRM; TADS-9413 = IN PROGRESS; TADS-9414 = TESTING. reflects: after a jira-write.jira_transition of the SAME run on the same issue the mock also offers the forward steps 2. In Progress (171) and 3. Testing (181) — an approximation (the mock cannot replace the list by the new status), enough for a workflow that re-reads after each forward step; it never removes a step.",
+      "fixture_by_argument": "issue_key",
+      "fixture_overrides": {
+        "TADS-9412": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "301",
+            "name": "Cancelled",
+            "to": "10. Cancelled"
+          },
+          {
+            "id": "171",
+            "name": "2. In Progress",
+            "to": "2. In Progress"
+          }
+        ],
+        "TADS-9413": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "181",
+            "name": "3. Testing",
+            "to": "3. Testing"
+          }
+        ],
+        "TADS-9414": [
+          {
+            "id": "191",
+            "name": "9. Closed",
+            "to": "9. Closed"
+          },
+          {
+            "id": "201",
+            "name": "8. Re-Open",
+            "to": "8. Re-Open"
+          }
+        ]
+      },
+      "reflects": [
+        {
+          "write": "jira-write.jira_transition",
+          "match": {
+            "issue_key": "issue_key"
+          },
+          "append": {
+            "items": {
+              "id": "171",
+              "name": "2. In Progress",
+              "to": "2. In Progress"
+            }
+          }
+        },
+        {
+          "write": "jira-write.jira_transition",
+          "match": {
+            "issue_key": "issue_key"
+          },
+          "append": {
+            "items": {
+              "id": "181",
+              "name": "3. Testing",
+              "to": "3. Testing"
+            }
+          }
+        }
+      ]
     },
     {
       "name": "jira_get_edit_fields",

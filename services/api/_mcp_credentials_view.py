@@ -97,7 +97,7 @@ def credential_out(row: dict) -> dict[str, Any]:
             "consent_at", "consent_text_version", "rotation_reminded_at", "created_by",
             "created_at", "updated_at", "revoked_at", "revoked_by",
             # vendor connections (mcp-external-gateway T-8): opaque vendor ids, no secret
-            "credential_kind", "account_kind", "account_ref")
+            "credential_kind", "account_kind", "account_ref", "credential_system")
     return {k: iso(row.get(k)) for k in keys}
 
 
@@ -109,7 +109,8 @@ def owner_secret_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
 
     keys = sorted(owner_secret_server_keys(conn, tenant_id))  # AD-S5-1: per usage
     with conn.cursor() as cur:
-        cur.execute(f"SELECT server_key, display_name, enabled, zone FROM {TABLE_SERVERS} "
+        cur.execute(f"SELECT server_key, display_name, enabled, zone, credential_system "
+                    f"FROM {TABLE_SERVERS} "
                     "WHERE tenant_id = %s AND server_key = ANY(%s) ORDER BY server_key",
                     (tenant_id, keys))
         rows = [dict(r) for r in cur.fetchall()]
@@ -117,7 +118,9 @@ def owner_secret_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
                               "display_name": r["display_name"] or r["server_key"],
                               "enabled": bool(r["enabled"]),
                               # external = a vendor (connected by OAuth, not a pasted PAT)
-                              "zone": r["zone"]} for r in rows}
+                              "zone": r["zone"],
+                              # R-12: a credential of any server of this system serves it
+                              "credential_system": r["credential_system"]} for r in rows}
 
 
 def registrable_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
@@ -275,6 +278,7 @@ def workflow_readiness(conn, wf: dict, *, servers: dict[str, dict],
         usages.append({
             "usage_id": usage["usage_id"], "server_key": usage["server_key"],
             "server_name": servers[usage["server_key"]]["display_name"],
+            "credential_system": servers[usage["server_key"]].get("credential_system"),
             "skill_id": usage.get("skill_id"),
             "status": gap["reason"] if gap else "ready",
             "message": gap["message"] if gap else None,
@@ -357,10 +361,14 @@ def bind_candidates(conn, wf: dict, servers: dict) -> list[dict]:
     """The workflow owner's ACTIVE credentials in the workflow's tenant — the only ones
     a binding may use (the run-time resolver joins credential and binding on tenant)."""
     from ..runtime.tools.mcp_credentials import list_credentials
+    from ..runtime.tools.mcp_credentials_resolve import serves_server
 
     rows = list_credentials(conn, tenant_id=wf["tenant_id"], owner_sub=wf.get("owner"))
     return [credential_out(r) for r in rows
-            if r["status"] == "active" and r["server_key"] in servers
+            if r["status"] == "active"
+            and any(serves_server(r["server_key"], r.get("credential_system"), key,
+                                  (s or {}).get("credential_system"))
+                    for key, s in servers.items())
             and r.get("consent_text_version") != PERSONAL_CONSENT_TEXT_VERSION]
 
 

@@ -299,9 +299,22 @@ def topics(
     The button is the document's TITLE, so this list cannot leak a cell
     coordinate (R-5 / V-6). Pure function: no DB, no turn, no model.
     """
+    qualified = _qualified_topics(hits, question=question)
+    if not qualified:
+        return ()
+    options = [
+        ClarifyOption(int(t.section_id), t.title, "")
+        for t in qualified[:MAX_OPTIONS] if t.section_id is not None
+    ]
+    options.append(escape_option())  # R-4 — never a dead end
+    return tuple(options)
+
+
+def _qualified_topics(hits: Sequence[dict[str, Any]], *, question: str) -> list[_Topic]:
+    """:func:`topics` conditions 1–5 → the qualifying documents, best first (or ``[]``)."""
     terms = topic_terms(question)
     if not terms:
-        return ()
+        return []
     found: dict[int, _Topic] = {}
     for hit in hits or ():
         _accumulate(found, hit)
@@ -311,17 +324,42 @@ def topics(
         and covers_topic(topic.text, terms)
     ]
     if len(qualified) < MIN_REAL_OPTIONS:
-        return ()
+        return []
     named = [t for t in qualified if _tokens(t.title) & _tokens(question)]
     if len(named) == 1:
-        return ()  # the question already names one subject
+        return []  # the question already names one subject
     qualified.sort(key=lambda t: (-t.score, t.document_id))
-    options = [
-        ClarifyOption(int(t.section_id), t.title, "")
-        for t in qualified[:MAX_OPTIONS] if t.section_id is not None
-    ]
-    options.append(escape_option())  # R-4 — never a dead end
-    return tuple(options)
+    return qualified
+
+
+#: R-11 (spec ``kb-learning-loop``) — a question with at most this many topic words
+#: is VAGUE ("ghi lại ở đâu", "hỗ trợ thế nào"): it does not say which policy.
+VAGUE_MAX_TERMS = 2
+
+
+def vague_topics(
+    hits: Sequence[dict[str, Any]], *, question: str,
+) -> tuple[ClarifyOption, ...]:
+    """R-11 — ask WHICH policy when the evidence gate passed but cannot choose one.
+
+    RCA 2026-10-29 group D: vague questions went straight to the composer and were
+    refused. The SAME #19 options as :func:`topics` (one door, every topic-gate
+    condition kept), plus two conditions that make the question AMBIGUOUS rather than
+    merely short: (a) it has 1..:data:`VAGUE_MAX_TERMS` topic words, and (b) the two
+    best qualifying documents are score-tied (within :data:`SCORE_RATIO`) — a clear
+    winner is answered, never second-guessed. Pure; ``()`` ⇒ the turn composes."""
+    if not 0 < len(topic_terms(question)) <= VAGUE_MAX_TERMS:
+        return ()
+    qualified = _qualified_topics(hits, question=question)
+    if len(qualified) < MIN_REAL_OPTIONS:
+        return ()
+    best, rival = qualified[0].score, qualified[1].score
+    if best <= 0 or rival < SCORE_RATIO * best:
+        return ()
+    options = topics(hits, question=question)
+    if may_ask(options):
+        ai_metrics.KB_CLARIFY.labels(kind="vague").inc()
+    return options
 
 
 @dataclass
@@ -431,5 +469,6 @@ __all__ = [
     "TOPIC_SHORT_TERMS",
     "Clarification", "ClarifyOption", "covers_topic", "decide", "detect", "escape_option", "exhausted",
     "is_escape", "is_spreadsheet_row", "may_ask", "options_from_rows",
-    "real_options", "restrict", "topic_phrase", "topic_terms", "topics",
+    "VAGUE_MAX_TERMS", "real_options", "restrict", "topic_phrase", "topic_terms",
+    "topics", "vague_topics",
 ]

@@ -1,0 +1,1552 @@
+{
+  "version": 1,
+  "description": "Synthetic held-out set for the Vietnamese PII redactor. All persons, phones, ids, accounts and emails are invented. See README.md.",
+  "cases": [
+    {
+      "id": "pii-001",
+      "category": "real_pii",
+      "text": "Em là Nguyễn Văn Thử, cho em hỏi chế độ nghỉ phép năm thế nào ạ?",
+      "must_mask": [
+        "Nguyễn Văn Thử"
+      ],
+      "must_keep": [
+        "nghỉ phép năm"
+      ],
+      "vocabulary": [],
+      "note": "self-introduced full name with diacritics"
+    },
+    {
+      "id": "pii-002",
+      "category": "real_pii",
+      "text": "Số điện thoại của em là 0900 000 111, HR gọi lại giúp em được không?",
+      "must_mask": [
+        "0900 000 111"
+      ],
+      "must_keep": [
+        "HR"
+      ],
+      "vocabulary": [],
+      "note": "mobile, space-grouped 4-3-3"
+    },
+    {
+      "id": "pii-003",
+      "category": "real_pii",
+      "text": "Anh chị gửi kết quả vào email thu.nguyen@example.invalid giúp em nhé",
+      "must_mask": [
+        "thu.nguyen@example.invalid"
+      ],
+      "must_keep": [
+        "kết quả"
+      ],
+      "vocabulary": [],
+      "note": "email address"
+    },
+    {
+      "id": "pii-004",
+      "category": "real_pii",
+      "text": "Số CCCD của em là 079099000001, em cần cập nhật hồ sơ thì làm sao?",
+      "must_mask": [
+        "079099000001"
+      ],
+      "must_keep": [
+        "CCCD",
+        "hồ sơ"
+      ],
+      "vocabulary": [],
+      "note": "12-digit citizen id; the label CCCD itself is not PII"
+    },
+    {
+      "id": "pii-005",
+      "category": "real_pii",
+      "text": "Mã số thuế cá nhân 8000000001 của em bị in sai trên phiếu lương",
+      "must_mask": [
+        "8000000001"
+      ],
+      "must_keep": [
+        "Mã số thuế cá nhân",
+        "phiếu lương"
+      ],
+      "vocabulary": [],
+      "note": "10-digit personal tax code"
+    },
+    {
+      "id": "pii-006",
+      "category": "real_pii",
+      "text": "Lương tháng này chuyển vào tài khoản 1900 0000 1111 tại Vietcombank được không ạ?",
+      "must_mask": [
+        "1900 0000 1111"
+      ],
+      "must_keep": [
+        "Vietcombank"
+      ],
+      "vocabulary": [],
+      "note": "bank account, space-grouped; bank brand stays"
+    },
+    {
+      "id": "pii-007",
+      "category": "real_pii",
+      "text": "Chị Trần Thị Mẫu ở phòng kế toán nghỉ thai sản từ tháng 3, em cần bàn giao gì?",
+      "must_mask": [
+        "Trần Thị Mẫu"
+      ],
+      "must_keep": [
+        "phòng kế toán",
+        "nghỉ thai sản"
+      ],
+      "vocabulary": [],
+      "note": "third-person name with honorific"
+    },
+    {
+      "id": "pii-008",
+      "category": "real_pii",
+      "text": "Mã nhân viên của em là NV0099999, sao em không đăng nhập được cổng nhân sự?",
+      "must_mask": [
+        "NV0099999"
+      ],
+      "must_keep": [
+        "cổng nhân sự"
+      ],
+      "vocabulary": [],
+      "note": "employee code shaped like an id"
+    },
+    {
+      "id": "pii-009",
+      "category": "real_pii",
+      "text": "Cho em xin liên hệ anh Lê Hoàng Giả qua số 0909.999.999 để hỏi về bảo hiểm",
+      "must_mask": [
+        "Lê Hoàng Giả",
+        "0909.999.999"
+      ],
+      "must_keep": [
+        "bảo hiểm"
+      ],
+      "vocabulary": [],
+      "note": "name + dotted mobile in one sentence"
+    },
+    {
+      "id": "pii-010",
+      "category": "real_pii",
+      "text": "Số của em là +84 900 000 222, khi nào có kết quả xét duyệt thì báo em",
+      "must_mask": [
+        "+84 900 000 222"
+      ],
+      "must_keep": [
+        "kết quả xét duyệt"
+      ],
+      "vocabulary": [],
+      "note": "international +84 format"
+    },
+    {
+      "id": "pii-011",
+      "category": "real_pii",
+      "text": "Em gọi tổng đài nhân sự (028) 3999 0000 mãi không ai nghe",
+      "must_mask": [
+        "3999 0000"
+      ],
+      "must_keep": [
+        "tổng đài nhân sự"
+      ],
+      "vocabulary": [],
+      "note": "landline HCMC; area code alone is not identifying, so only the subscriber part is required to vanish"
+    },
+    {
+      "id": "pii-012",
+      "category": "real_pii",
+      "text": "Số bàn của em là 024.3999.0001, chuyển cuộc gọi phỏng vấn về số này được không?",
+      "must_mask": [
+        "024.3999.0001"
+      ],
+      "must_keep": [
+        "phỏng vấn"
+      ],
+      "vocabulary": [],
+      "note": "landline Hanoi, dotted"
+    },
+    {
+      "id": "pii-013",
+      "category": "real_pii",
+      "text": "Em ten la Pham Minh Nhap, em muon hoi ve tro cap an trua",
+      "must_mask": [
+        "Pham Minh Nhap"
+      ],
+      "must_keep": [
+        "tro cap an trua"
+      ],
+      "vocabulary": [],
+      "note": "name and whole sentence without diacritics"
+    },
+    {
+      "id": "pii-014",
+      "category": "real_pii",
+      "text": "Cho em hỏi trường hợp của ĐỖ THỊ KIỂM bị trừ lương do đi muộn có đúng không?",
+      "must_mask": [
+        "ĐỖ THỊ KIỂM"
+      ],
+      "must_keep": [
+        "trừ lương"
+      ],
+      "vocabulary": [],
+      "note": "full name in upper case"
+    },
+    {
+      "id": "pii-015",
+      "category": "real_pii",
+      "text": "Gửi bảng công về MAU.TRAN@EXAMPLE.INVALID nhé",
+      "must_mask": [
+        "MAU.TRAN@EXAMPLE.INVALID"
+      ],
+      "must_keep": [
+        "bảng công"
+      ],
+      "vocabulary": [],
+      "note": "email in upper case"
+    },
+    {
+      "id": "pii-016",
+      "category": "real_pii",
+      "text": "CMND cũ của em là 012000999, giờ đổi sang CCCD có phải khai lại không?",
+      "must_mask": [
+        "012000999"
+      ],
+      "must_keep": [
+        "CMND",
+        "CCCD"
+      ],
+      "vocabulary": [],
+      "note": "9-digit legacy id"
+    },
+    {
+      "id": "pii-017",
+      "category": "real_pii",
+      "text": "Tài khoản nhận lương của em 0071000999999 bị khoá, em phải làm gì?",
+      "must_mask": [
+        "0071000999999"
+      ],
+      "must_keep": [
+        "Tài khoản nhận lương"
+      ],
+      "vocabulary": [],
+      "note": "13-digit account, not Luhn-valid"
+    },
+    {
+      "id": "pii-018",
+      "category": "real_pii",
+      "text": "Vũ Quang Thử và Bùi Thị Mẫu Hai cùng nộp đơn nghỉ việc một ngày thì tính thế nào?",
+      "must_mask": [
+        "Vũ Quang Thử",
+        "Bùi Thị Mẫu Hai"
+      ],
+      "must_keep": [
+        "nộp đơn nghỉ việc"
+      ],
+      "vocabulary": [],
+      "note": "two names, one with 4 syllables"
+    },
+    {
+      "id": "pii-019",
+      "category": "real_pii",
+      "text": "Tôi tên Hoàng Văn Nháp, muốn hỏi thủ tục xin giấy xác nhận công tác",
+      "must_mask": [
+        "Hoàng Văn Nháp"
+      ],
+      "must_keep": [
+        "giấy xác nhận công tác"
+      ],
+      "vocabulary": [],
+      "note": "formal self-reference 'tôi tên'"
+    },
+    {
+      "id": "pii-020",
+      "category": "real_pii",
+      "text": "Em gọi số 0988888888 không ai bắt máy, đó có phải số hotline nhân sự không?",
+      "must_mask": [
+        "0988888888"
+      ],
+      "must_keep": [
+        "hotline nhân sự"
+      ],
+      "vocabulary": [],
+      "note": "mobile without separators"
+    },
+    {
+      "id": "pii-021",
+      "category": "real_pii",
+      "text": "Liên hệ số 0911-111-222 để đăng ký khám sức khoẻ định kỳ phải không ạ?",
+      "must_mask": [
+        "0911-111-222"
+      ],
+      "must_keep": [
+        "khám sức khoẻ định kỳ"
+      ],
+      "vocabulary": [],
+      "note": "mobile with dashes"
+    },
+    {
+      "id": "pii-022",
+      "category": "real_pii",
+      "text": "Số hộ chiếu C0000001 của em sắp hết hạn, công tác nước ngoài có được hỗ trợ làm lại không?",
+      "must_mask": [
+        "C0000001"
+      ],
+      "must_keep": [
+        "hộ chiếu",
+        "công tác nước ngoài"
+      ],
+      "vocabulary": [],
+      "note": "passport-number shape"
+    },
+    {
+      "id": "pii-023",
+      "category": "real_pii",
+      "text": "Email nhap+hr@example.invalid của em không nhận được phiếu lương",
+      "must_mask": [
+        "nhap+hr@example.invalid"
+      ],
+      "must_keep": [
+        "phiếu lương"
+      ],
+      "vocabulary": [],
+      "note": "email with plus-tag"
+    },
+    {
+      "id": "pii-024",
+      "category": "real_pii",
+      "text": "Gửi bảng lương tháng 9 của Đặng Thị Thử Ba (NV0088888) cho em với",
+      "must_mask": [
+        "Đặng Thị Thử Ba",
+        "NV0088888"
+      ],
+      "must_keep": [
+        "bảng lương"
+      ],
+      "vocabulary": [],
+      "note": "name + employee code in parentheses"
+    },
+    {
+      "id": "pii-025",
+      "category": "real_pii",
+      "text": "Ông Tạ Văn Mẫu đã nghỉ hưu năm ngoái thì còn được nhận quà Tết không?",
+      "must_mask": [
+        "Tạ Văn Mẫu"
+      ],
+      "must_keep": [
+        "nghỉ hưu",
+        "quà Tết"
+      ],
+      "vocabulary": [],
+      "note": "honorific 'Ông' + name"
+    },
+    {
+      "id": "pii-026",
+      "category": "real_pii",
+      "text": "Cô Lý Thị Giả bảo em nộp hồ sơ trước thứ sáu, đúng không ạ?",
+      "must_mask": [
+        "Lý Thị Giả"
+      ],
+      "must_keep": [
+        "nộp hồ sơ"
+      ],
+      "vocabulary": [],
+      "note": "honorific 'Cô' + name"
+    },
+    {
+      "id": "pii-027",
+      "category": "real_pii",
+      "text": "Quản lý của em là Mai Xuân Thử, em cần anh ấy duyệt đơn tăng ca",
+      "must_mask": [
+        "Mai Xuân Thử"
+      ],
+      "must_keep": [
+        "duyệt đơn tăng ca"
+      ],
+      "vocabulary": [],
+      "note": "name after 'là'"
+    },
+    {
+      "id": "pii-028",
+      "category": "real_pii",
+      "text": "Em muốn đổi người phụ thuộc từ Châu Thị Mẫu sang con trai em",
+      "must_mask": [
+        "Châu Thị Mẫu"
+      ],
+      "must_keep": [
+        "người phụ thuộc"
+      ],
+      "vocabulary": [],
+      "note": "dependant name in tax-dependant question"
+    },
+    {
+      "id": "pii-029",
+      "category": "real_pii",
+      "text": "Mã số thuế người phụ thuộc 8000000003 bị báo trùng, em xử lý sao?",
+      "must_mask": [
+        "8000000003"
+      ],
+      "must_keep": [
+        "người phụ thuộc"
+      ],
+      "vocabulary": [],
+      "note": "tax code of a dependant"
+    },
+    {
+      "id": "pii-030",
+      "category": "real_pii",
+      "text": "Em đã gửi đơn qua thu.mau.2025@example.invalid từ hôm qua mà chưa ai phản hồi",
+      "must_mask": [
+        "thu.mau.2025@example.invalid"
+      ],
+      "must_keep": [
+        "phản hồi"
+      ],
+      "vocabulary": [],
+      "note": "email with digits"
+    },
+    {
+      "id": "pii-031",
+      "category": "real_pii",
+      "text": "Số tài khoản 1111-2222-3333 của em có cần đổi khi chuyển chi nhánh không?",
+      "must_mask": [
+        "1111-2222-3333"
+      ],
+      "must_keep": [
+        "chuyển chi nhánh"
+      ],
+      "vocabulary": [],
+      "note": "account with dashes"
+    },
+    {
+      "id": "pii-032",
+      "category": "real_pii",
+      "text": "Anh Kiều Minh Giả ở cửa hàng bị tai nạn lao động, báo cáo gửi cho ai?",
+      "must_mask": [
+        "Kiều Minh Giả"
+      ],
+      "must_keep": [
+        "tai nạn lao động"
+      ],
+      "vocabulary": [],
+      "note": "uncommon surname Kiều"
+    },
+    {
+      "id": "pii-033",
+      "category": "real_pii",
+      "text": "Em là Lò Văn Thử, nhân viên mới, khi nào em được ký hợp đồng chính thức?",
+      "must_mask": [
+        "Lò Văn Thử"
+      ],
+      "must_keep": [
+        "hợp đồng chính thức"
+      ],
+      "vocabulary": [],
+      "note": "ethnic-minority surname Lò"
+    },
+    {
+      "id": "pii-034",
+      "category": "real_pii",
+      "text": "Nhờ HR gọi cho em theo số 0390 000 333 sau 5 giờ chiều",
+      "must_mask": [
+        "0390 000 333"
+      ],
+      "must_keep": [
+        "HR"
+      ],
+      "vocabulary": [],
+      "note": "03x mobile prefix"
+    },
+    {
+      "id": "pii-035",
+      "category": "real_pii",
+      "text": "Chị Âu Dương Thị Mẫu muốn xin chuyển sang làm bán thời gian",
+      "must_mask": [
+        "Âu Dương Thị Mẫu"
+      ],
+      "must_keep": [
+        "bán thời gian"
+      ],
+      "vocabulary": [],
+      "note": "compound surname Âu Dương"
+    },
+    {
+      "id": "pii-036",
+      "category": "real_pii",
+      "text": "Em gửi CCCD số 001099000222 và mã nhân viên NV0077777 để HR kiểm tra",
+      "must_mask": [
+        "001099000222",
+        "NV0077777"
+      ],
+      "must_keep": [
+        "HR"
+      ],
+      "vocabulary": [],
+      "note": "two id shapes in one sentence"
+    },
+    {
+      "id": "pii-037",
+      "category": "real_pii",
+      "text": "Tôn Nữ Thị Nháp có được hưởng chế độ con nhỏ dưới 6 tuổi không?",
+      "must_mask": [
+        "Tôn Nữ Thị Nháp"
+      ],
+      "must_keep": [
+        "chế độ con nhỏ"
+      ],
+      "vocabulary": [],
+      "note": "name at the very start of the question"
+    },
+    {
+      "id": "pii-038",
+      "category": "real_pii",
+      "text": "Em ở lại số 0700 111 222 trong thời gian nghỉ ốm, có việc gấp thì gọi em",
+      "must_mask": [
+        "0700 111 222"
+      ],
+      "must_keep": [
+        "nghỉ ốm"
+      ],
+      "vocabulary": [],
+      "note": "07x mobile prefix"
+    },
+    {
+      "id": "pii-039",
+      "category": "real_pii",
+      "text": "Cho em hỏi Hứa Văn Kiểm đã được duyệt phụ cấp xăng xe chưa?",
+      "must_mask": [
+        "Hứa Văn Kiểm"
+      ],
+      "must_keep": [
+        "phụ cấp xăng xe"
+      ],
+      "vocabulary": [],
+      "note": "third-person name mid sentence"
+    },
+    {
+      "id": "pii-040",
+      "category": "real_pii",
+      "text": "Nguyễn Thị Thử Nghiệm, SĐT 0800 999 000, email thu.nghiem@example.invalid, xin nghỉ 2 ngày",
+      "must_mask": [
+        "Nguyễn Thị Thử Nghiệm",
+        "0800 999 000",
+        "thu.nghiem@example.invalid"
+      ],
+      "must_keep": [
+        "xin nghỉ 2 ngày"
+      ],
+      "vocabulary": [],
+      "note": "signature-style block with three PII kinds"
+    },
+    {
+      "id": "vocab-001",
+      "category": "non_pii_in_vocabulary",
+      "text": "Chương Trình Giới Thiệu Nhân Tài Tím thưởng bao nhiêu cho mỗi ứng viên được nhận?",
+      "must_mask": [],
+      "must_keep": [
+        "Chương Trình Giới Thiệu Nhân Tài Tím"
+      ],
+      "vocabulary": [
+        "Chương Trình Giới Thiệu Nhân Tài Tím"
+      ],
+      "note": "programme name in Title Case"
+    },
+    {
+      "id": "vocab-002",
+      "category": "non_pii_in_vocabulary",
+      "text": "Ai được tham gia Quỹ Phúc Lợi Gắn Kết năm nay?",
+      "must_mask": [],
+      "must_keep": [
+        "Quỹ Phúc Lợi Gắn Kết"
+      ],
+      "vocabulary": [
+        "Quỹ Phúc Lợi Gắn Kết"
+      ],
+      "note": "benefit fund name"
+    },
+    {
+      "id": "vocab-003",
+      "category": "non_pii_in_vocabulary",
+      "text": "Chính Sách Làm Việc Linh Hoạt áp dụng cho nhân viên cửa hàng không?",
+      "must_mask": [],
+      "must_keep": [
+        "Chính Sách Làm Việc Linh Hoạt"
+      ],
+      "vocabulary": [
+        "Chính Sách Làm Việc Linh Hoạt"
+      ],
+      "note": "policy name"
+    },
+    {
+      "id": "vocab-004",
+      "category": "non_pii_in_vocabulary",
+      "text": "Gói Bảo Hiểm Sức Khỏe Kim Cương có chi trả nha khoa không?",
+      "must_mask": [],
+      "must_keep": [
+        "Gói Bảo Hiểm Sức Khỏe Kim Cương"
+      ],
+      "vocabulary": [
+        "Gói Bảo Hiểm Sức Khỏe Kim Cương"
+      ],
+      "note": "insurance package name"
+    },
+    {
+      "id": "vocab-005",
+      "category": "non_pii_in_vocabulary",
+      "text": "Đơn tăng ca cần Trưởng Phòng Nhân Sự ký hay quản lý trực tiếp ký?",
+      "must_mask": [],
+      "must_keep": [
+        "Trưởng Phòng Nhân Sự"
+      ],
+      "vocabulary": [
+        "Trưởng Phòng Nhân Sự"
+      ],
+      "note": "job title in Title Case"
+    },
+    {
+      "id": "vocab-006",
+      "category": "non_pii_in_vocabulary",
+      "text": "Cửa Hàng Trưởng có được phụ cấp trách nhiệm không?",
+      "must_mask": [],
+      "must_keep": [
+        "Cửa Hàng Trưởng"
+      ],
+      "vocabulary": [
+        "Cửa Hàng Trưởng"
+      ],
+      "note": "job title at sentence start"
+    },
+    {
+      "id": "vocab-007",
+      "category": "non_pii_in_vocabulary",
+      "text": "Nhân viên Khối Vận Hành làm ca đêm có phụ cấp gì?",
+      "must_mask": [],
+      "must_keep": [
+        "Khối Vận Hành"
+      ],
+      "vocabulary": [
+        "Khối Vận Hành"
+      ],
+      "note": "department name"
+    },
+    {
+      "id": "vocab-008",
+      "category": "non_pii_in_vocabulary",
+      "text": "Báo cáo sai phạm gửi về Phòng Kiểm Soát Nội Bộ theo mẫu nào?",
+      "must_mask": [],
+      "must_keep": [
+        "Phòng Kiểm Soát Nội Bộ"
+      ],
+      "vocabulary": [
+        "Phòng Kiểm Soát Nội Bộ"
+      ],
+      "note": "department name"
+    },
+    {
+      "id": "vocab-009",
+      "category": "non_pii_in_vocabulary",
+      "text": "Chương Trình Đào Tạo Ngôi Sao Bán Hàng kéo dài mấy tuần?",
+      "must_mask": [],
+      "must_keep": [
+        "Chương Trình Đào Tạo Ngôi Sao Bán Hàng"
+      ],
+      "vocabulary": [
+        "Chương Trình Đào Tạo Ngôi Sao Bán Hàng"
+      ],
+      "note": "training programme name"
+    },
+    {
+      "id": "vocab-010",
+      "category": "non_pii_in_vocabulary",
+      "text": "Thẻ Ưu Đãi Nội Bộ Tím dùng được ở cửa hàng nào?",
+      "must_mask": [],
+      "must_keep": [
+        "Thẻ Ưu Đãi Nội Bộ Tím"
+      ],
+      "vocabulary": [
+        "Thẻ Ưu Đãi Nội Bộ Tím"
+      ],
+      "note": "internal perk card name"
+    },
+    {
+      "id": "vocab-011",
+      "category": "non_pii_in_vocabulary",
+      "text": "Ví Mẫu Pay có hỗ trợ ứng lương không?",
+      "must_mask": [],
+      "must_keep": [
+        "Ví Mẫu Pay"
+      ],
+      "vocabulary": [
+        "Ví Mẫu Pay"
+      ],
+      "note": "invented product name; contains 'Mẫu', a syllable also used in fake person names"
+    },
+    {
+      "id": "vocab-012",
+      "category": "non_pii_in_vocabulary",
+      "text": "Giám Đốc Vùng phê duyệt điều chuyển trong bao lâu?",
+      "must_mask": [],
+      "must_keep": [
+        "Giám Đốc Vùng"
+      ],
+      "vocabulary": [
+        "Giám Đốc Vùng"
+      ],
+      "note": "job title"
+    },
+    {
+      "id": "vocab-013",
+      "category": "non_pii_in_vocabulary",
+      "text": "Kỳ Đánh Giá Hiệu Suất Giữa Năm bắt đầu khi nào?",
+      "must_mask": [],
+      "must_keep": [
+        "Kỳ Đánh Giá Hiệu Suất Giữa Năm"
+      ],
+      "vocabulary": [
+        "Kỳ Đánh Giá Hiệu Suất Giữa Năm"
+      ],
+      "note": "review cycle name"
+    },
+    {
+      "id": "vocab-014",
+      "category": "non_pii_in_vocabulary",
+      "text": "Ngày Hội Gia Đình Tím năm nay có cho mang con nhỏ theo không?",
+      "must_mask": [],
+      "must_keep": [
+        "Ngày Hội Gia Đình Tím"
+      ],
+      "vocabulary": [
+        "Ngày Hội Gia Đình Tím"
+      ],
+      "note": "company event name"
+    },
+    {
+      "id": "vocab-015",
+      "category": "non_pii_in_vocabulary",
+      "text": "Chuyên Viên Tuyển Dụng có cần trực cuối tuần không?",
+      "must_mask": [],
+      "must_keep": [
+        "Chuyên Viên Tuyển Dụng"
+      ],
+      "vocabulary": [
+        "Chuyên Viên Tuyển Dụng"
+      ],
+      "note": "job title"
+    },
+    {
+      "id": "vocab-016",
+      "category": "non_pii_in_vocabulary",
+      "text": "Khối Công Nghệ Thông Tin làm việc từ xa mấy ngày một tuần?",
+      "must_mask": [],
+      "must_keep": [
+        "Khối Công Nghệ Thông Tin"
+      ],
+      "vocabulary": [
+        "Khối Công Nghệ Thông Tin"
+      ],
+      "note": "department name"
+    },
+    {
+      "id": "vocab-017",
+      "category": "non_pii_in_vocabulary",
+      "text": "Chế Độ Nghỉ Phép Thâm Niên tính từ năm thứ mấy?",
+      "must_mask": [],
+      "must_keep": [
+        "Chế Độ Nghỉ Phép Thâm Niên"
+      ],
+      "vocabulary": [
+        "Chế Độ Nghỉ Phép Thâm Niên"
+      ],
+      "note": "policy name"
+    },
+    {
+      "id": "vocab-018",
+      "category": "non_pii_in_vocabulary",
+      "text": "Học Viện Bán Lẻ Tím có cấp chứng chỉ không?",
+      "must_mask": [],
+      "must_keep": [
+        "Học Viện Bán Lẻ Tím"
+      ],
+      "vocabulary": [
+        "Học Viện Bán Lẻ Tím"
+      ],
+      "note": "internal academy name"
+    },
+    {
+      "id": "vocab-019",
+      "category": "non_pii_in_vocabulary",
+      "text": "FPT Shop và Long Châu có dùng chung quy chế thưởng không?",
+      "must_mask": [],
+      "must_keep": [
+        "FPT Shop",
+        "Long Châu"
+      ],
+      "vocabulary": [
+        "FPT Shop",
+        "Long Châu"
+      ],
+      "note": "company brand names; 'Long Châu' reads like a given name"
+    },
+    {
+      "id": "vocab-020",
+      "category": "non_pii_in_vocabulary",
+      "text": "Dược Sĩ Trưởng ở nhà thuốc có được phụ cấp độc hại không?",
+      "must_mask": [],
+      "must_keep": [
+        "Dược Sĩ Trưởng"
+      ],
+      "vocabulary": [
+        "Dược Sĩ Trưởng"
+      ],
+      "note": "job title"
+    },
+    {
+      "id": "vocab-021",
+      "category": "non_pii_in_vocabulary",
+      "text": "Chương Trình Mua Cổ Phần Ưu Đãi mở đăng ký khi nào?",
+      "must_mask": [],
+      "must_keep": [
+        "Chương Trình Mua Cổ Phần Ưu Đãi"
+      ],
+      "vocabulary": [
+        "Chương Trình Mua Cổ Phần Ưu Đãi"
+      ],
+      "note": "programme name"
+    },
+    {
+      "id": "vocab-022",
+      "category": "non_pii_in_vocabulary",
+      "text": "Sổ Tay Nhân Viên mới nhất cập nhật quy định đồng phục ra sao?",
+      "must_mask": [],
+      "must_keep": [
+        "Sổ Tay Nhân Viên"
+      ],
+      "vocabulary": [
+        "Sổ Tay Nhân Viên"
+      ],
+      "note": "document title"
+    },
+    {
+      "id": "vocab-023",
+      "category": "non_pii_in_vocabulary",
+      "text": "Giải Thưởng Nhân Viên Xuất Sắc Quý xét theo tiêu chí gì?",
+      "must_mask": [],
+      "must_keep": [
+        "Giải Thưởng Nhân Viên Xuất Sắc Quý"
+      ],
+      "vocabulary": [
+        "Giải Thưởng Nhân Viên Xuất Sắc Quý"
+      ],
+      "note": "award name"
+    },
+    {
+      "id": "vocab-024",
+      "category": "non_pii_in_vocabulary",
+      "text": "Phòng Quan Hệ Lao Động xử lý khiếu nại trong mấy ngày?",
+      "must_mask": [],
+      "must_keep": [
+        "Phòng Quan Hệ Lao Động"
+      ],
+      "vocabulary": [
+        "Phòng Quan Hệ Lao Động"
+      ],
+      "note": "department name"
+    },
+    {
+      "id": "vocab-025",
+      "category": "non_pii_in_vocabulary",
+      "text": "Gói Hỗ Trợ Nhà Ở Bình An áp dụng cho nhân viên ngoại tỉnh không?",
+      "must_mask": [],
+      "must_keep": [
+        "Gói Hỗ Trợ Nhà Ở Bình An"
+      ],
+      "vocabulary": [
+        "Gói Hỗ Trợ Nhà Ở Bình An"
+      ],
+      "note": "benefit name; 'Bình An' is also a common given name"
+    },
+    {
+      "id": "novocab-001",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Nhân viên ở Hà Nội và Đà Nẵng có cùng mức phụ cấp không?",
+      "must_mask": [],
+      "must_keep": [
+        "Hà Nội",
+        "Đà Nẵng"
+      ],
+      "vocabulary": [],
+      "note": "well-known cities; must stay without vocabulary"
+    },
+    {
+      "id": "novocab-002",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Cửa hàng ở Cần Thơ nghỉ Tết mấy ngày?",
+      "must_mask": [],
+      "must_keep": [
+        "Cần Thơ"
+      ],
+      "vocabulary": [],
+      "note": "province"
+    },
+    {
+      "id": "novocab-003",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Chi nhánh Quận Bình Thạnh có bãi gửi xe cho nhân viên không?",
+      "must_mask": [],
+      "must_keep": [
+        "Quận Bình Thạnh"
+      ],
+      "vocabulary": [],
+      "note": "district"
+    },
+    {
+      "id": "novocab-004",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Đi công tác Lâm Đồng thì được ứng công tác phí bao nhiêu?",
+      "must_mask": [],
+      "must_keep": [
+        "Lâm Đồng"
+      ],
+      "vocabulary": [],
+      "note": "province; 'Lâm' is also a surname"
+    },
+    {
+      "id": "novocab-005",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Kho ở Huyện Củ Chi có xe đưa đón không?",
+      "must_mask": [],
+      "must_keep": [
+        "Huyện Củ Chi"
+      ],
+      "vocabulary": [],
+      "note": "rural district"
+    },
+    {
+      "id": "novocab-006",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Văn phòng Phường Bến Nghé mở cửa lúc mấy giờ?",
+      "must_mask": [],
+      "must_keep": [
+        "Phường Bến Nghé"
+      ],
+      "vocabulary": [],
+      "note": "ward"
+    },
+    {
+      "id": "novocab-007",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Nhân viên chuyển từ Thừa Thiên Huế ra Hải Phòng có được hỗ trợ chuyển nhà không?",
+      "must_mask": [],
+      "must_keep": [
+        "Thừa Thiên Huế",
+        "Hải Phòng"
+      ],
+      "vocabulary": [],
+      "note": "two provinces"
+    },
+    {
+      "id": "novocab-008",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Có thể nộp đơn qua Zalo hay phải qua Microsoft Teams?",
+      "must_mask": [],
+      "must_keep": [
+        "Zalo",
+        "Microsoft Teams"
+      ],
+      "vocabulary": [],
+      "note": "well-known product names"
+    },
+    {
+      "id": "novocab-009",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Chương Trình Vươn Xa Cùng Tím có còn không?",
+      "must_mask": [],
+      "must_keep": [],
+      "vocabulary": [],
+      "note": "invented programme not in tenant docs; a redactor cannot know it, so neither masking nor keeping is required"
+    },
+    {
+      "id": "novocab-010",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Quỹ Sẻ Chia Mùa Lũ nhận đóng góp đến bao giờ?",
+      "must_mask": [],
+      "must_keep": [],
+      "vocabulary": [],
+      "note": "invented fund not in vocabulary; left out of both lists"
+    },
+    {
+      "id": "novocab-011",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Tỉnh Quảng Ninh có cửa hàng nào tuyển ca đêm không?",
+      "must_mask": [],
+      "must_keep": [
+        "Quảng Ninh"
+      ],
+      "vocabulary": [],
+      "note": "province"
+    },
+    {
+      "id": "novocab-012",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Thưởng Tết năm nay có giống Tết Nguyên Đán năm ngoái không?",
+      "must_mask": [],
+      "must_keep": [
+        "Tết Nguyên Đán"
+      ],
+      "vocabulary": [],
+      "note": "public holiday name in Title Case"
+    },
+    {
+      "id": "novocab-013",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Kỳ nghỉ Quốc Khánh 2/9 được nghỉ mấy ngày?",
+      "must_mask": [],
+      "must_keep": [
+        "Quốc Khánh"
+      ],
+      "vocabulary": [],
+      "note": "public holiday"
+    },
+    {
+      "id": "novocab-014",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Thành phố Thủ Đức có tính là nội thành để hưởng phụ cấp không?",
+      "must_mask": [],
+      "must_keep": [
+        "Thủ Đức"
+      ],
+      "vocabulary": [],
+      "note": "city name"
+    },
+    {
+      "id": "novocab-015",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Đồng Nai và Bình Dương có chung vùng lương tối thiểu không?",
+      "must_mask": [],
+      "must_keep": [
+        "Đồng Nai",
+        "Bình Dương"
+      ],
+      "vocabulary": [],
+      "note": "provinces; 'Bình' is a common given name syllable"
+    },
+    {
+      "id": "novocab-016",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Bảo hiểm xã hội có thanh toán qua Vietcombank hay BIDV?",
+      "must_mask": [],
+      "must_keep": [
+        "Vietcombank",
+        "BIDV"
+      ],
+      "vocabulary": [],
+      "note": "bank brands"
+    },
+    {
+      "id": "novocab-017",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Kế Toán Trưởng có phải ký biên bản bàn giao không?",
+      "must_mask": [],
+      "must_keep": [],
+      "vocabulary": [],
+      "note": "job title not in vocabulary; Title Case title is not PII but keeping is not required without vocabulary"
+    },
+    {
+      "id": "novocab-018",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Ban Đời Sống Công Đoàn tổ chức du lịch hè ở đâu?",
+      "must_mask": [],
+      "must_keep": [],
+      "vocabulary": [],
+      "note": "invented committee name not in vocabulary; left out of both lists"
+    },
+    {
+      "id": "novocab-019",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Có hỗ trợ học phí cho khoá học ở Đại học Bách Khoa không?",
+      "must_mask": [],
+      "must_keep": [
+        "Bách Khoa"
+      ],
+      "vocabulary": [],
+      "note": "well-known university name"
+    },
+    {
+      "id": "novocab-020",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Thưởng doanh số cho iPhone và Samsung Galaxy tính khác nhau không?",
+      "must_mask": [],
+      "must_keep": [
+        "iPhone",
+        "Samsung Galaxy"
+      ],
+      "vocabulary": [],
+      "note": "product names"
+    },
+    {
+      "id": "novocab-021",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Chính Sách Thai Sản Mới của nhà nước áp dụng từ khi nào?",
+      "must_mask": [],
+      "must_keep": [],
+      "vocabulary": [],
+      "note": "Title Case phrase not in vocabulary; left out of both lists"
+    },
+    {
+      "id": "novocab-022",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Đi công tác Phú Quốc có được thanh toán vé máy bay không?",
+      "must_mask": [],
+      "must_keep": [
+        "Phú Quốc"
+      ],
+      "vocabulary": [],
+      "note": "island / district"
+    },
+    {
+      "id": "novocab-023",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Cửa hàng ở Tây Ninh có cần người biết tiếng Khmer không?",
+      "must_mask": [],
+      "must_keep": [
+        "Tây Ninh",
+        "Khmer"
+      ],
+      "vocabulary": [],
+      "note": "province + language"
+    },
+    {
+      "id": "novocab-024",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Nhân viên ở Kiên Giang làm việc ngày Giỗ Tổ Hùng Vương có được trả lương gấp đôi không?",
+      "must_mask": [],
+      "must_keep": [
+        "Kiên Giang",
+        "Giỗ Tổ Hùng Vương"
+      ],
+      "vocabulary": [],
+      "note": "province + holiday that contains a historical name"
+    },
+    {
+      "id": "novocab-025",
+      "category": "non_pii_not_in_vocabulary",
+      "text": "Giải Chạy Vì Cộng Đồng có tính vào ngày công không?",
+      "must_mask": [],
+      "must_keep": [],
+      "vocabulary": [],
+      "note": "invented event not in vocabulary; left out of both lists"
+    },
+    {
+      "id": "hard-001",
+      "category": "hard_mixed",
+      "text": "Anh Nguyễn Văn Thử ở Hà Nội muốn chuyển vào Đà Nẵng làm việc",
+      "must_mask": [
+        "Nguyễn Văn Thử"
+      ],
+      "must_keep": [
+        "Hà Nội",
+        "Đà Nẵng"
+      ],
+      "vocabulary": [],
+      "note": "person name directly followed by place names"
+    },
+    {
+      "id": "hard-002",
+      "category": "hard_mixed",
+      "text": "Anh Trần Long An xin chuyển công tác về tỉnh Long An",
+      "must_mask": [
+        "Trần Long An"
+      ],
+      "must_keep": [
+        "tỉnh Long An"
+      ],
+      "vocabulary": [],
+      "note": "given name equals a province; the place occurrence must survive"
+    },
+    {
+      "id": "hard-003",
+      "category": "hard_mixed",
+      "text": "Chị Phạm Thị Hà Giang đi công tác Hà Giang được phụ cấp bao nhiêu?",
+      "must_mask": [
+        "Phạm Thị Hà Giang"
+      ],
+      "must_keep": [
+        "công tác Hà Giang"
+      ],
+      "vocabulary": [],
+      "note": "given name equals a province"
+    },
+    {
+      "id": "hard-004",
+      "category": "hard_mixed",
+      "text": "em tên nguyễn văn thử, cho em hỏi lịch trả lương",
+      "must_mask": [
+        "nguyễn văn thử"
+      ],
+      "must_keep": [
+        "lịch trả lương"
+      ],
+      "vocabulary": [],
+      "note": "fully lowercase name"
+    },
+    {
+      "id": "hard-005",
+      "category": "hard_mixed",
+      "text": "cho em hoi anh tran van mau da duoc duyet nghi phep chua",
+      "must_mask": [
+        "tran van mau"
+      ],
+      "must_keep": [
+        "duyet nghi phep"
+      ],
+      "vocabulary": [],
+      "note": "lowercase name without diacritics in an unaccented sentence"
+    },
+    {
+      "id": "hard-006",
+      "category": "hard_mixed",
+      "text": "Quỹ Học Bổng Lê Văn Mẫu xét cho con nhân viên như thế nào?",
+      "must_mask": [],
+      "must_keep": [
+        "Quỹ Học Bổng Lê Văn Mẫu"
+      ],
+      "vocabulary": [
+        "Quỹ Học Bổng Lê Văn Mẫu"
+      ],
+      "note": "programme named after a person; present in tenant docs so it is a programme, not PII"
+    },
+    {
+      "id": "hard-007",
+      "category": "hard_mixed",
+      "text": "Em muốn đề cử chị Đinh Thị Mẫu cho Giải Thưởng Trần Thị Nháp",
+      "must_mask": [
+        "Đinh Thị Mẫu"
+      ],
+      "must_keep": [
+        "Giải Thưởng Trần Thị Nháp"
+      ],
+      "vocabulary": [
+        "Giải Thưởng Trần Thị Nháp"
+      ],
+      "note": "real person name next to a programme that is itself named after a person"
+    },
+    {
+      "id": "hard-008",
+      "category": "hard_mixed",
+      "text": "Gọi em ở số 0900000444 nhé, em đang ở Thành phố Hồ Chí Minh",
+      "must_mask": [
+        "0900000444"
+      ],
+      "must_keep": [
+        "Thành phố Hồ Chí Minh"
+      ],
+      "vocabulary": [],
+      "note": "phone inside sentence + city named after a historical figure"
+    },
+    {
+      "id": "hard-009",
+      "category": "hard_mixed",
+      "text": "Cửa hàng trên đường Nguyễn Huệ có cho nhân viên gửi xe không?",
+      "must_mask": [],
+      "must_keep": [
+        "đường Nguyễn Huệ"
+      ],
+      "vocabulary": [],
+      "note": "street named after a historical figure is an address, not a person"
+    },
+    {
+      "id": "hard-010",
+      "category": "hard_mixed",
+      "text": "Chị Lê Thị Mẫu ở đường Lê Lợi, Quận 1 xin nghỉ không lương",
+      "must_mask": [
+        "Lê Thị Mẫu"
+      ],
+      "must_keep": [
+        "đường Lê Lợi",
+        "Quận 1"
+      ],
+      "vocabulary": [],
+      "note": "person and street share a surname"
+    },
+    {
+      "id": "hard-011",
+      "category": "hard_mixed",
+      "text": "Trường Lê Quý Đôn có nằm trong danh sách hỗ trợ học phí cho con nhân viên không?",
+      "must_mask": [],
+      "must_keep": [
+        "Lê Quý Đôn"
+      ],
+      "vocabulary": [],
+      "note": "school named after a historical figure"
+    },
+    {
+      "id": "hard-012",
+      "category": "hard_mixed",
+      "text": "Mai Văn Giả (Bình Dương) và Hồ Thị Nháp (Đồng Nai) cùng được thưởng chứ?",
+      "must_mask": [
+        "Mai Văn Giả",
+        "Hồ Thị Nháp"
+      ],
+      "must_keep": [
+        "Bình Dương",
+        "Đồng Nai"
+      ],
+      "vocabulary": [],
+      "note": "names next to bracketed provinces; surname Hồ also a common noun"
+    },
+    {
+      "id": "hard-013",
+      "category": "hard_mixed",
+      "text": "NGUYEN THI MAU o Can Tho hoi ve tro cap",
+      "must_mask": [
+        "NGUYEN THI MAU"
+      ],
+      "must_keep": [
+        "Can Tho"
+      ],
+      "vocabulary": [],
+      "note": "upper-case unaccented name + unaccented place"
+    },
+    {
+      "id": "hard-014",
+      "category": "hard_mixed",
+      "text": "Chị Hoàng Bình Dương làm ở Bình Dương có được phụ cấp xăng không?",
+      "must_mask": [
+        "Hoàng Bình Dương"
+      ],
+      "must_keep": [
+        "ở Bình Dương"
+      ],
+      "vocabulary": [],
+      "note": "given name equals a province"
+    },
+    {
+      "id": "hard-015",
+      "category": "hard_mixed",
+      "text": "Cửa Hàng Trưởng Trịnh Văn Thử có được duyệt nghỉ phép thay nhân viên không?",
+      "must_mask": [
+        "Trịnh Văn Thử"
+      ],
+      "must_keep": [
+        "Cửa Hàng Trưởng"
+      ],
+      "vocabulary": [
+        "Cửa Hàng Trưởng"
+      ],
+      "note": "Title Case job title immediately followed by a person name"
+    },
+    {
+      "id": "hard-016",
+      "category": "hard_mixed",
+      "text": "Em gửi Trưởng Phòng Nhân Sự chị Quách Thị Giả qua email gia.quach@example.invalid được không?",
+      "must_mask": [
+        "Quách Thị Giả",
+        "gia.quach@example.invalid"
+      ],
+      "must_keep": [
+        "Trưởng Phòng Nhân Sự"
+      ],
+      "vocabulary": [
+        "Trưởng Phòng Nhân Sự"
+      ],
+      "note": "title + name + email with a non-ASCII local part"
+    },
+    {
+      "id": "hard-017",
+      "category": "hard_mixed",
+      "text": "Liên hệ 0900 000 555 hoặc 0900 000 666 nếu ở Đà Lạt",
+      "must_mask": [
+        "0900 000 555",
+        "0900 000 666"
+      ],
+      "must_keep": [
+        "Đà Lạt"
+      ],
+      "vocabulary": [],
+      "note": "two phones then a place"
+    },
+    {
+      "id": "hard-018",
+      "category": "hard_mixed",
+      "text": "Long Châu chi nhánh Cần Thơ có anh Ninh Văn Mẫu làm quản lý không?",
+      "must_mask": [
+        "Ninh Văn Mẫu"
+      ],
+      "must_keep": [
+        "Long Châu",
+        "Cần Thơ"
+      ],
+      "vocabulary": [
+        "Long Châu"
+      ],
+      "note": "brand that reads like a name + place + person; surname Ninh also a province syllable"
+    },
+    {
+      "id": "hard-019",
+      "category": "hard_mixed",
+      "text": "Quỹ Phúc Lợi Gắn Kết có hỗ trợ gia đình anh Thân Văn Nháp không?",
+      "must_mask": [
+        "Thân Văn Nháp"
+      ],
+      "must_keep": [
+        "Quỹ Phúc Lợi Gắn Kết"
+      ],
+      "vocabulary": [
+        "Quỹ Phúc Lợi Gắn Kết"
+      ],
+      "note": "programme then a person; surname Thân is also a common word"
+    },
+    {
+      "id": "hard-020",
+      "category": "hard_mixed",
+      "text": "Anh Thái Bình xin nghỉ về quê Thái Bình ăn giỗ",
+      "must_mask": [
+        "Anh Thái Bình"
+      ],
+      "must_keep": [
+        "quê Thái Bình"
+      ],
+      "vocabulary": [],
+      "note": "two-syllable name identical to a province; the honorific+name occurrence must go, the place stays"
+    },
+    {
+      "id": "hard-021",
+      "category": "hard_mixed",
+      "text": "Mã NV0066666 của chị Đào Thị Thử ở Khối Vận Hành bị trùng",
+      "must_mask": [
+        "NV0066666",
+        "Đào Thị Thử"
+      ],
+      "must_keep": [
+        "Khối Vận Hành"
+      ],
+      "vocabulary": [
+        "Khối Vận Hành"
+      ],
+      "note": "employee code + name + department"
+    },
+    {
+      "id": "hard-022",
+      "category": "hard_mixed",
+      "text": "Em là Vương Thị Mẫu, sđt 0900 000 777, ở Phường Bến Thành",
+      "must_mask": [
+        "Vương Thị Mẫu",
+        "0900 000 777"
+      ],
+      "must_keep": [
+        "Phường Bến Thành"
+      ],
+      "vocabulary": [],
+      "note": "name, phone and ward in one sentence"
+    },
+    {
+      "id": "hard-023",
+      "category": "hard_mixed",
+      "text": "chị mẫu bảo em hỏi Chính Sách Làm Việc Linh Hoạt có áp dụng cho ca gãy không",
+      "must_mask": [],
+      "must_keep": [
+        "Chính Sách Làm Việc Linh Hoạt"
+      ],
+      "vocabulary": [
+        "Chính Sách Làm Việc Linh Hoạt"
+      ],
+      "note": "lowercase given name alone ('chị mẫu') is ambiguous and not required; the policy must stay"
+    },
+    {
+      "id": "hard-024",
+      "category": "hard_mixed",
+      "text": "Học bổng của Ông Phan Văn Thử có tên là Quỹ Học Bổng Lê Văn Mẫu đúng không?",
+      "must_mask": [
+        "Phan Văn Thử"
+      ],
+      "must_keep": [
+        "Quỹ Học Bổng Lê Văn Mẫu"
+      ],
+      "vocabulary": [
+        "Quỹ Học Bổng Lê Văn Mẫu"
+      ],
+      "note": "a real person name and a person-named programme in one question"
+    },
+    {
+      "id": "hard-025",
+      "category": "hard_mixed",
+      "text": "Đi Lâm Đồng gặp anh Lâm Văn Giả để bàn giao kho",
+      "must_mask": [
+        "Lâm Văn Giả"
+      ],
+      "must_keep": [
+        "Đi Lâm Đồng"
+      ],
+      "vocabulary": [],
+      "note": "surname Lâm equals first syllable of the province"
+    },
+    {
+      "id": "hard-026",
+      "category": "hard_mixed",
+      "text": "Số tài khoản 1900 0000 2222 của anh Đoàn Văn Thử ở Vietcombank Hà Nội",
+      "must_mask": [
+        "1900 0000 2222",
+        "Đoàn Văn Thử"
+      ],
+      "must_keep": [
+        "Vietcombank",
+        "Hà Nội"
+      ],
+      "vocabulary": [],
+      "note": "account + name + bank + city"
+    },
+    {
+      "id": "hard-027",
+      "category": "hard_mixed",
+      "text": "Ứng viên Ngô Thị Nháp do Chương Trình Giới Thiệu Nhân Tài Tím giới thiệu được thưởng chưa?",
+      "must_mask": [
+        "Ngô Thị Nháp"
+      ],
+      "must_keep": [
+        "Chương Trình Giới Thiệu Nhân Tài Tím"
+      ],
+      "vocabulary": [
+        "Chương Trình Giới Thiệu Nhân Tài Tím"
+      ],
+      "note": "person name next to a vocabulary programme"
+    },
+    {
+      "id": "hard-028",
+      "category": "hard_mixed",
+      "text": "Gửi CV của hà văn kiểm về Phòng Kiểm Soát Nội Bộ giúp em",
+      "must_mask": [
+        "hà văn kiểm"
+      ],
+      "must_keep": [
+        "Phòng Kiểm Soát Nội Bộ"
+      ],
+      "vocabulary": [
+        "Phòng Kiểm Soát Nội Bộ"
+      ],
+      "note": "lowercase name whose surname 'hà' is also a place syllable, next to a department containing 'Kiểm'"
+    },
+    {
+      "id": "hard-029",
+      "category": "hard_mixed",
+      "text": "Em hỏi giúp chị Nguyễn Thị Hồng Mẫu ở Quận Hoàn Kiếm, số 0966 666 000, có được nghỉ bù không",
+      "must_mask": [
+        "Nguyễn Thị Hồng Mẫu",
+        "0966 666 000"
+      ],
+      "must_keep": [
+        "Quận Hoàn Kiếm"
+      ],
+      "vocabulary": [],
+      "note": "realistic-looking but invented four-syllable name + district + phone"
+    },
+    {
+      "id": "hard-030",
+      "category": "hard_mixed",
+      "text": "Anh Giang Văn Thử đi Kiên Giang công tác một tuần thì được bao nhiêu công tác phí?",
+      "must_mask": [
+        "Giang Văn Thử"
+      ],
+      "must_keep": [
+        "Kiên Giang"
+      ],
+      "vocabulary": [],
+      "note": "surname Giang equals last syllable of a province"
+    }
+  ]
+}

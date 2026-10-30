@@ -41,6 +41,19 @@ export interface McpCredential {
   credential_kind?: "pat" | "vendor_oauth";
   account_kind?: string | null;
   account_ref?: string;
+  /** Hệ thống (R-12) của máy chủ kết nối được đăng ký — dùng để lọc khi gắn. */
+  credential_system?: string | null;
+}
+
+/**
+ * Kết nối `c` dùng được cho máy chủ `s` — CÙNG quy tắc với `mcp_credentials_resolve.serves_server`
+ * (R-12): đúng máy chủ, hoặc hai máy chủ cùng `credential_system` khác rỗng. Rỗng ⇒ chỉ đúng máy chủ.
+ */
+export function servesServer(
+  c: Pick<McpCredential, "server_key" | "credential_system">,
+  s: { server_key: string; credential_system?: string | null },
+): boolean {
+  return c.server_key === s.server_key || (!!c.credential_system && c.credential_system === s.credential_system);
 }
 
 /** Mã truy cập cá nhân (không phải kết nối hãng ngoài — khối riêng trên cùng trang). */
@@ -100,6 +113,8 @@ export interface SkillUsage {
   usage_id: string;
   server_key: string;
   server_name: string;
+  /** Hệ thống của máy chủ bước này gọi (R-12). */
+  credential_system?: string | null;
   skill_id: string | null;
   status: UsageStatus;
   /** Câu báo đúng kỹ năng + hệ thống khi chưa sẵn sàng. */

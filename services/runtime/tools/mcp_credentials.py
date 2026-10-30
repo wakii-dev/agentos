@@ -28,9 +28,11 @@ from uuid import uuid4
 
 from ..api_credentials import op_ref, put_api_secret
 from .mcp_credentials_ddl import TABLE_BINDINGS, TABLE_CREDENTIALS
+from .mcp_schema_ddl import TABLE_SERVERS
 from .mcp_credentials_resolve import (
     STRATEGY,
     credential_headers,
+    credential_serves,
     definition_usages,
     pat_server_keys,
 )
@@ -54,7 +56,11 @@ _META_COLS = ("id, tenant_id, owner_sub, server_key, label, "
               "CASE WHEN status = 'active' AND expires_at <= NOW() THEN 'expired' "
               "ELSE status END AS status, expires_at, consent_at, consent_text_version, "
               "rotation_reminded_at, created_by, created_at, updated_at, revoked_at, "
-              "revoked_by, credential_kind, account_kind, account_ref")
+              "revoked_by, credential_kind, account_kind, account_ref, "
+              # the system the credential serves (R-12) — Portal filters with it
+              f"(SELECT s.credential_system FROM {TABLE_SERVERS} s "
+              f"WHERE s.tenant_id = {TABLE_CREDENTIALS}.tenant_id "
+              f"AND s.server_key = {TABLE_CREDENTIALS}.server_key) AS credential_system")
 
 
 class CredentialRefused(ValueError):
@@ -284,7 +290,8 @@ def bind_credential(
         if cred["owner_sub"] != wf["owner"]:
             raise CredentialRefused("not_owner_credential",
                                     "Chỉ gắn được kết nối của chính chủ sở hữu quy trình.")
-        if cred["server_key"] != server_key:
+        if not credential_serves(conn, tenant_id=tenant_id, credential_server=cred["server_key"],
+                                 server_key=server_key):
             raise CredentialRefused("server_mismatch", "Kết nối không thuộc máy chủ này.")
         if cred["status"] != "active" or cred["expired"]:
             raise CredentialRefused("credential_not_active",

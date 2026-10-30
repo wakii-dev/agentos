@@ -8,6 +8,7 @@ registered WITHOUT the ``/api`` prefix (rules §5.6). Read-only.
 ``GET /kb/quality/metrics/documents``  kb.admin  M8 (+ M9) per document, worst first, paged
 ``GET /kb/quality/breaches``           kb.admin  thresholds §11.3 checked now (week|document)
 ``GET /kb/quality/facets``             kb.admin  filter vocab: models, prompts, sources, depts
+``GET /kb/quality/health``             kb.admin  reranker/embedding endpoint health (R-6)
 =====================================  ========  ======================================
 
 Department scope (v2 R-38, D-23): ``platform.admin`` reads every department and may
@@ -156,6 +157,23 @@ async def quality_facets(p: Principal = Depends(require_permission(READ))) -> di
 
     with kbdb.kb_connection() as conn:
         return facets(conn, tenant_of(p), departments=_scope(conn, p, None))
+
+
+@router.get("/kb/quality/health")
+async def quality_health(refresh: bool = False,
+                         _p: Principal = Depends(require_permission(READ))) -> dict:
+    """KB model-endpoint health for the Dashboard AI card (kb-learning-loop R-6).
+
+    ``{status: ok|degraded|off|unknown, ttl_s, components: [{component, status, reason,
+    http_status, backend, model, source, checked_at, last_ok_at, consecutive_failures}]}``.
+    Platform state, not tenant data (no URL/host is ever included). A stale component
+    is probed with one tiny fixed call; ``refresh=true`` forces it. The probe blocks on
+    the network, so it runs on a worker thread, never on the event loop."""
+    import asyncio
+
+    from services.runtime.knowledge import component_health
+
+    return await asyncio.to_thread(component_health.snapshot, refresh=refresh)
 
 
 __all__ = ["router"]

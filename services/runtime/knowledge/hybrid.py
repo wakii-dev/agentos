@@ -37,9 +37,9 @@ The private names of the split modules are re-exported below so existing
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
-from . import lexical_leg, tenant_scope
+from . import lexical_leg, query_reaccent, tenant_scope
 from ._hybrid_fuse import RRF_K, _fuse
 from ._hybrid_fuse import _row_to_hit, _with_leg_champions  # noqa: F401 — re-export
 from ._hybrid_sql import _FILTERS, _SELECT_COLS  # noqa: F401 — re-export (tests, docs)
@@ -182,6 +182,33 @@ def _lexical_support_rows(
                                              "support_ids": ids})
 
 
+def _reaccented_vector_rows(
+    conn: Any, *, params: dict[str, Any], query_text: str,
+    embed: Callable[[str], Sequence[float]] | None,
+    vector_rows: list[dict[str, Any]], fts_rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """R-8: an UNACCENTED question also searches the vector leg in the corpus's script.
+
+    The lexical leg is script-blind already (``kb_unaccent`` on both sides); the
+    vector leg is not. :func:`query_reaccent.restore` re-spells the question from
+    the lexical leg's own candidates, and that second vector search is UNIONED with
+    the first (:func:`query_reaccent.merge_vector_rows`). No ``embed`` (callers that
+    pass a vector only), an accented question, or nothing to restore ⇒ ``vector_rows``
+    unchanged — the pre-R-8 statement sequence. Rationale: :mod:`query_reaccent`.
+    """
+    if embed is None or not query_reaccent.is_unaccented(query_text):
+        return vector_rows
+    restored = query_reaccent.restore(query_text, query_reaccent.passages_of(fts_rows))
+    if restored == query_text:
+        return vector_rows
+    from .metrics import measure_retrieval
+
+    with measure_retrieval(path="hybrid_vector_reaccent"):
+        extra = _run_leg(conn, _VECTOR_SQL,
+                         {**params, "qvec": _vector_literal(embed(restored))})
+    return query_reaccent.merge_vector_rows(vector_rows, extra, top_k=params["top_k"])
+
+
 def _run_search(
     conn: Any,
     *,
@@ -191,6 +218,7 @@ def _run_search(
     query_text: str,
     top_n: int,
     lexical_expansion: str = "",
+    embed: Callable[[str], Sequence[float]] | None = None,
 ) -> list[dict[str, Any]]:
     """Run both legs + RRF + scope-attach on ONE connection (read-only).
 
@@ -207,6 +235,9 @@ def _run_search(
         fts_rows = _run_leg(conn, _FTS_SQL, {**params, "qtext": qtext,
                                              "min_match": MIN_SHOULD_MATCH,
                                              "exp_qtext": exp_qtext})
+    vector_rows = _reaccented_vector_rows(
+        conn, params=params, query_text=query_text, embed=embed,
+        vector_rows=vector_rows, fts_rows=fts_rows)
     support_rows = _lexical_support_rows(
         conn, params=params, qtext=qtext, vector_rows=vector_rows, fts_rows=fts_rows)
     hits = _fuse(vector_rows, fts_rows, top_n=top_n, home_tenant=tenant_id,
@@ -246,6 +277,7 @@ def _search_on_replica(
     top_n: int,
     fallback_conn: Any,
     lexical_expansion: str = "",
+    embed: Callable[[str], Sequence[float]] | None = None,
 ) -> list[dict[str, Any]]:
     """Run the read-only legs on a read-replica connection (R-10).
 
@@ -263,12 +295,14 @@ def _search_on_replica(
         logger.warning("retrieval read replica unavailable; using caller connection: %s", exc)
         return _run_search(fallback_conn, tenant_id=tenant_id, params=params,
                            query_vector=query_vector, query_text=query_text,
-                           top_n=top_n, lexical_expansion=lexical_expansion)
+                           top_n=top_n, lexical_expansion=lexical_expansion,
+                           embed=embed)
     try:
         set_tenant_scope(rconn, tenant_id)  # RLS defense-in-depth on the replica too
         hits = _run_search(rconn, tenant_id=tenant_id, params=params,
                            query_vector=query_vector, query_text=query_text,
-                           top_n=top_n, lexical_expansion=lexical_expansion)
+                           top_n=top_n, lexical_expansion=lexical_expansion,
+                           embed=embed)
     except BaseException as exc:
         try:
             cm.__exit__(type(exc), exc, exc.__traceback__)
@@ -293,8 +327,13 @@ def hybrid_search(
     top_k: int = 20,
     top_n: int = 5,
     lexical_expansion: str = "",
+    embed: Callable[[str], Sequence[float]] | None = None,
 ) -> list[dict[str, Any]]:
     """Run both legs + RRF and return at most ``top_n`` fused hits.
+
+    ``embed`` (R-8, optional) is the query embedder ``query_vector`` came from; given
+    it, an unaccented question also searches the vector leg re-spelt in the corpus's
+    script (:func:`_reaccented_vector_rows`). Omitted ⇒ pre-R-8 behaviour.
 
     The caller owns the connection/transaction and must have set the tenant RLS
     scope. Read-only: nothing here commits.
@@ -329,11 +368,12 @@ def hybrid_search(
         return _search_on_replica(
             tenant_id=tenant_id, params=params, query_vector=query_vector,
             query_text=query_text, top_n=top_n, fallback_conn=conn,
-            lexical_expansion=lexical_expansion,
+            lexical_expansion=lexical_expansion, embed=embed,
         )
     return _run_search(
         conn, tenant_id=tenant_id, params=params, query_vector=query_vector,
         query_text=query_text, top_n=top_n, lexical_expansion=lexical_expansion,
+        embed=embed,
     )
 
 

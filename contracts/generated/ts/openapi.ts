@@ -2323,6 +2323,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/conflicts/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest dry-run re-evaluation of open fact conflicts (spec kb-learning-loop R-4).
+         * @description Requires `kb.admin`. `plan` is null until a plan exists (the daily KB job makes one
+         *     whenever `current_rules_version` differs from the latest plan's). Read-only.
+         */
+        get: operations["kb_latest_conflict_reconcile_plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/conflicts/reconcile/{plan_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a dry-run plan (HITL) — close its fake conflicts, restore their facts.
+         * @description Requires `kb.admin`. Re-verifies each conflict of the plan (one now real or already
+         *     closed is left alone), journals every restore in `kb_gate_log` (`restored`) as the
+         *     caller. Applying the same plan twice returns the first apply with
+         *     `already_applied: true`. No request body. Errors: 404 `RECONCILE_PLAN_NOT_FOUND`;
+         *     409 `RECONCILE_PLAN_STALE` (not the latest plan, or the rules changed — plan again).
+         */
+        post: operations["kb_apply_conflict_reconcile_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/conflicts/reconcile/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a new dry-run re-evaluation now (writes only the stored report).
+         * @description Requires `kb.admin`. Classifies every open fact-value conflict with the publish
+         *     gate's predicate, simulates closing the fake ones and restoring the facts the gate
+         *     demoted for them (keyed-conflict guard included), rolls everything back and stores
+         *     the report (`kb_job_run`, job `kb_conflict_reconcile.plan`). No request body.
+         */
+        post: operations["kb_create_conflict_reconcile_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/conversations": {
         parameters: {
             query?: never;
@@ -3438,6 +3508,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/quality/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * KB model-endpoint health (reranker, embedding) — kb-learning-loop R-6.
+         * @description Requires `kb.admin`. Process-local state of the serving pod; a component whose last
+         *     observation is older than the TTL (60 s) is probed with one fixed call; `refresh=true`
+         *     forces the probe. Status per component: ok | degraded | misconfigured | off | unknown.
+         */
+        get: operations["kb_quality_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/quality/metrics": {
         parameters: {
             query?: never;
@@ -3483,6 +3575,120 @@ export interface paths {
          *     message_vi}`). `/breaches` always excludes `eval`.
          */
         get: operations["kb_quality_metrics_documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/regression/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of the tenant's regression cases, newest first.
+         * @description Requires `kb.admin`; department-scoped on the case's category snapshot.
+         *     Cursor pagination (`next_cursor`/`has_more`); `limit` clamped to 1..500; a cursor
+         *     the server did not mint is 400 `INVALID_CURSOR`.
+         */
+        get: operations["kb_list_regression_cases"];
+        put?: never;
+        /**
+         * Mark an unanswered question as a regression case (spec kb-learning-loop R-3).
+         * @description Requires `kb.admin` (OQ-1). The backlog row must be visible to the caller (same
+         *     tenant + department scope as `GET /kb/unanswered`). The case stores the REDACTED
+         *     question only (the backlog text passed through the turn redactor again, OQ-2), the
+         *     expectation, and a snapshot of the row's cause group and category.
+         *     `expected_document_id` applies to `answer_from_document` only and must be a
+         *     document of the tenant. Errors: 404 `NOT_FOUND` (row not visible); 409
+         *     `REGRESSION_CASE_EXISTS` (the row already backs an active case); 422
+         *     `VALIDATION_ERROR`; 503 `REDACTION_FAILED` (fail-closed: nothing stored).
+         */
+        post: operations["kb_mark_regression_case"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/regression/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * One regression case.
+         * @description Requires `kb.admin`. 404 `NOT_FOUND` outside the caller's tenant/departments.
+         */
+        get: operations["kb_get_regression_case"];
+        put?: never;
+        post?: never;
+        /**
+         * Retire a case (soft delete; idempotent).
+         * @description Requires `kb.admin`. The case and its past results are kept (OQ-2).
+         */
+        delete: operations["kb_retire_regression_case"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the expectation of an active case (the question is never editable).
+         * @description Requires `kb.admin`. 404 for a retired case; 422 `VALIDATION_ERROR`.
+         */
+        patch: operations["kb_update_regression_case"];
+        trace?: never;
+    };
+    "/kb/regression/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest replay runs of the tenant with their pass rate.
+         * @description Requires `kb.admin`. `limit` clamped to 1..100 (default 20).
+         */
+        get: operations["kb_list_regression_runs"];
+        put?: never;
+        /**
+         * Queue a manual replay of the active cases now.
+         * @description Requires `kb.admin`. Creates a `queued` manual run (cap = the Portal setting
+         *     `kb.regression.max_cases_per_night`) and starts the daily KB job for this one step
+         *     and tenant; the replay asks every case through `POST /kb/chat` as the tenant's
+         *     replay identity. No request body. Errors: 409 `REGRESSION_RUN_ACTIVE` (a run is
+         *     queued or running); 503 `REGRESSION_QUEUE_UNAVAILABLE` (the run is recorded
+         *     `failed`, `stop_reason=dispatch_failed`).
+         */
+        post: operations["kb_run_regression_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/regression/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One run — results, pass rate by cause group, delta vs the previous run.
+         * @description Requires `kb.admin`. `delta` compares with the previous `completed`/`stopped` run of
+         *     the tenant on the cases present in both (`turned_green` = was failing, now passes);
+         *     null when there is no previous run.
+         */
+        get: operations["kb_get_regression_run"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4140,6 +4346,9 @@ export interface paths {
          *     catalog (an unknown id matches nothing; `0` means no filter). `total` is
          *     the full match count (what the export would contain); `reasons` is the
          *     reason vocabulary present for the tenant, NOT narrowed by the filters.
+         *     kb-learning-loop R-2: `group` filters on the diagnosed cause group; each row
+         *     carries `diagnosis_group` / `diagnosis_version` (the full trace is
+         *     `GET /kb/unanswered/{row_id}/diagnosis`).
          *
          *     Errors: `422 VALIDATION_ERROR` (malformed date, `date_to` before
          *     `date_from`, `reason` longer than 120 chars).
@@ -4149,6 +4358,30 @@ export interface paths {
          *     is visible to every reader of the tab. `total` (and the export) are scoped too.
          */
         get: operations["kb_list_unanswered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/unanswered/{row_id}/diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One backlog row's stored diagnosis — the turn's trace (kb-learning-loop R-1).
+         * @description Requires `kb.admin`. `diagnosis` is the JSON of
+         *     `services/runtime/ai/kb_unanswered_diagnosis.schema.json` (ids, scores, enums,
+         *     counts — never question or passage text); `null` on rows written before the
+         *     diagnosis existed. `404 NOT_FOUND` when the row is not visible to the caller
+         *     (other tenant / other department).
+         */
+        get: operations["kb_unanswered_diagnosis"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4183,6 +4416,32 @@ export interface paths {
          *     is visible to every reader of the tab. `total` (and the export) are scoped too.
          */
         get: operations["kb_export_unanswered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/unanswered/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backlog rows per business day × diagnosed cause group (kb-learning-loop R-2).
+         * @description Requires `kb.admin`. The last `days` business days (Asia/Ho_Chi_Minh, today
+         *     included), same department scope as `GET /kb/unanswered`. Resolved rows count
+         *     unless `include_resolved=false`. `group: null` = a row written before the
+         *     diagnosis existed (or whose diagnosis write failed); in `totals` it is
+         *     `undiagnosed`. `groups` is the rules vocabulary (code + Vietnamese label, display
+         *     order), `version` the rules version. Errors: `422 VALIDATION_ERROR` (`days`
+         *     outside 1–90).
+         */
+        get: operations["kb_unanswered_groups"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7691,6 +7950,98 @@ export interface components {
         KbConflictList: {
             conflicts: components["schemas"]["KbConflict"][];
         };
+        KbConflictReconcileApplied: {
+            actor?: string | null;
+            /** Format: date-time */
+            applied_at: string;
+            apply_id: number;
+            counts: components["schemas"]["KbConflictReconcileCounts"];
+            /** @enum {string} */
+            outcome: "ok" | "partial";
+        };
+        KbConflictReconcileApplyEnvelope: {
+            result: components["schemas"]["KbConflictReconcileReport"] & {
+                already_applied: boolean;
+                apply_id: number;
+                plan_id: number;
+            };
+        };
+        KbConflictReconcileCounts: {
+            closed: number;
+            failed: number;
+            fake: number;
+            open_fact_conflicts: number;
+            real_left_open: number;
+            restored_facts: number;
+            rolled_back: number;
+        };
+        KbConflictReconcileItem: {
+            attribute: string;
+            conflict_id: number;
+            error?: string;
+            /** @description junk_attribute · unmapped_attribute · different_subject · same_value_normalised ('' when no longer fake). */
+            fake_reason: string;
+            /** @enum {string} */
+            outcome: "closed" | "rolled_back_new_keyed_conflict" | "conflict_not_open" | "no_longer_fake" | "failed";
+            restored_fact_ids: number[];
+            skipped: components["schemas"]["KbConflictReconcileSkip"][];
+            subject_a?: string | null;
+            subject_b?: string | null;
+        };
+        KbConflictReconcileLatest: {
+            current_rules_version: string;
+            plan: components["schemas"]["KbConflictReconcilePlan"] | null;
+        };
+        KbConflictReconcilePlan: components["schemas"]["KbConflictReconcileReport"] & {
+            applied: components["schemas"]["KbConflictReconcileApplied"] | null;
+            /** Format: date-time */
+            created_at: string;
+            current_rules_version: string;
+            /** @enum {string} */
+            outcome: "ok" | "partial";
+            plan_id: number;
+            /** @description Not the latest plan, or the rules changed since — cannot be applied. */
+            stale: boolean;
+            /** @enum {string} */
+            trigger: "manual" | "schedule";
+        };
+        KbConflictReconcilePlanEnvelope: {
+            plan: components["schemas"]["KbConflictReconcilePlan"];
+        };
+        /** @description Fields shared by a plan and an apply report. */
+        KbConflictReconcileReport: {
+            actor: string;
+            by_fake_reason: {
+                [key: string]: number;
+            };
+            conflict_ids: number[];
+            counts: components["schemas"]["KbConflictReconcileCounts"];
+            gate_version: string;
+            items: components["schemas"]["KbConflictReconcileItem"][];
+            items_truncated: boolean;
+            /** @enum {string} */
+            mode: "dry_run" | "apply";
+            outcomes: {
+                [key: string]: number;
+            };
+            real_conflict_ids: number[];
+            rescan_after: {
+                [key: string]: unknown;
+            };
+            rescan_before: {
+                [key: string]: unknown;
+            };
+            rules_version: string;
+            skipped: {
+                [key: string]: number;
+            };
+            tenant: string;
+        };
+        KbConflictReconcileSkip: {
+            fact_id?: number;
+            reason: string;
+            subject?: string;
+        };
         KbConflictResolved: {
             conflict_id: number;
             /** @constant */
@@ -9026,6 +9377,123 @@ export interface components {
             /** @description Rounded to 4 places; null when the denominator is 0. */
             value: number | null;
         };
+        KbRegressionCase: {
+            category_id: number | null;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            expected_document_id: number | null;
+            expected_document_title: string | null;
+            expected_kind: components["schemas"]["KbRegressionExpectedKind"];
+            id: number;
+            /** @description Redacted only (OQ-2). */
+            question_redacted: string;
+            /** Format: date-time */
+            retired_at: string | null;
+            retired_by: string | null;
+            /** @description Cause group of the backlog row when marked (R-2). */
+            source_group: string | null;
+            source_unanswered_id: number | null;
+            /** @enum {string} */
+            status: "active" | "retired";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        KbRegressionCaseCreate: {
+            expected_document_id?: number | null;
+            expected_kind: components["schemas"]["KbRegressionExpectedKind"];
+            unanswered_id: number;
+        };
+        KbRegressionCaseEnvelope: {
+            case: components["schemas"]["KbRegressionCase"];
+        };
+        KbRegressionCasePage: {
+            cases: components["schemas"]["KbRegressionCase"][];
+            has_more: boolean;
+            next_cursor: string | null;
+        };
+        KbRegressionCaseUpdate: {
+            expected_document_id?: number | null;
+            expected_kind: components["schemas"]["KbRegressionExpectedKind"];
+        };
+        /** @enum {string} */
+        KbRegressionExpectedKind: "answer_from_document" | "ask_back" | "refuse_correctly";
+        KbRegressionGroupStat: {
+            pass_rate: number | null;
+            passed: number;
+            total: number;
+        };
+        KbRegressionResult: {
+            case_id: number;
+            cited_document_ids: number[];
+            diagnosis_group: string | null;
+            expected_document_id: number | null;
+            expected_kind: components["schemas"]["KbRegressionExpectedKind"];
+            latency_ms: number | null;
+            /** @enum {string} */
+            outcome: "pass" | "fail" | "error";
+            passed: boolean;
+            question_redacted: string;
+            /** @description Deterministic reason identifier. */
+            reason: string;
+            tier: string | null;
+            verdict: string | null;
+        };
+        KbRegressionRun: {
+            case_cap: number;
+            case_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            day: string | null;
+            errored: number;
+            failed: number;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: number;
+            /** @description Only on the list rows. */
+            pass_rate?: number | null;
+            passed: number;
+            requested_by: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "stopped" | "failed";
+            /** @description e.g. kill_switch, time_budget, dispatch_failed, an exception name. */
+            stop_reason: string | null;
+            /** @enum {string} */
+            trigger: "nightly" | "manual";
+        };
+        KbRegressionRunList: {
+            runs: components["schemas"]["KbRegressionRun"][];
+        };
+        KbRegressionRunQueued: {
+            run: components["schemas"]["KbRegressionRun"];
+            workflow_id: string;
+        };
+        KbRegressionRunReport: {
+            delta: {
+                compared_cases: number;
+                groups: {
+                    [key: string]: {
+                        pass_rate?: number | null;
+                        previous_pass_rate?: number | null;
+                    };
+                };
+                pass_rate: number | null;
+                previous_pass_rate: number | null;
+                turned_green: number[];
+                turned_red: number[];
+            } | null;
+            /** @description Cause group (or `undiagnosed`) → stats. */
+            groups: {
+                [key: string]: components["schemas"]["KbRegressionGroupStat"];
+            };
+            pass_rate: number | null;
+            previous_run_id: number | null;
+            results: components["schemas"]["KbRegressionResult"][];
+            run: components["schemas"]["KbRegressionRun"];
+        };
         KbReplacementConfirmResult: {
             document: components["schemas"]["KbDocumentDetail"];
             result: {
@@ -9656,6 +10124,42 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        KbUnansweredDiagnosis: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description TurnTrace v1 + `row` + `backends.rerank_status` (redaction-safe). */
+            diagnosis: {
+                [key: string]: unknown;
+            } | null;
+            diagnosis_group: string | null;
+            diagnosis_version: string | null;
+            id: number;
+            reason: string;
+            stopped_at_tier: string | null;
+        };
+        KbUnansweredGroups: {
+            counts: {
+                count: number;
+                /** Format: date */
+                day: string;
+                group: string | null;
+            }[];
+            days: number;
+            groups: {
+                code: string;
+                label: string;
+            }[];
+            /** Format: date */
+            since: string;
+            /** @description Rows per group over the window; `undiagnosed` = group null. */
+            totals: {
+                [key: string]: number;
+            };
+            /** Format: date */
+            until: string;
+            /** @description Rules version. */
+            version: string;
+        };
         /** @description One backlog row (`routes_kb_unanswered._COLUMNS`). */
         KbUnansweredItem: {
             category_id: number | null;
@@ -9670,6 +10174,10 @@ export interface components {
             created_faq_status: components["schemas"]["KbFaqStatus"] | null;
             /** @description Owner department of the category; null = "chưa phân loại" (v2 R-37). */
             department_slug: string | null;
+            /** @description Diagnosed cause group (kb-learning-loop R-2); null = not diagnosed. */
+            diagnosis_group: string | null;
+            /** @description `<trace version>/<rules version>` the group was computed with. */
+            diagnosis_version: string | null;
             id: number;
             /** @description The question with PII redacted. */
             question_redacted: string;
@@ -11940,6 +12448,15 @@ export type SchemaKbCollectionListItem = components['schemas']['KbCollectionList
 export type SchemaKbConfigRowStatus = components['schemas']['KbConfigRowStatus'];
 export type SchemaKbConflict = components['schemas']['KbConflict'];
 export type SchemaKbConflictList = components['schemas']['KbConflictList'];
+export type SchemaKbConflictReconcileApplied = components['schemas']['KbConflictReconcileApplied'];
+export type SchemaKbConflictReconcileApplyEnvelope = components['schemas']['KbConflictReconcileApplyEnvelope'];
+export type SchemaKbConflictReconcileCounts = components['schemas']['KbConflictReconcileCounts'];
+export type SchemaKbConflictReconcileItem = components['schemas']['KbConflictReconcileItem'];
+export type SchemaKbConflictReconcileLatest = components['schemas']['KbConflictReconcileLatest'];
+export type SchemaKbConflictReconcilePlan = components['schemas']['KbConflictReconcilePlan'];
+export type SchemaKbConflictReconcilePlanEnvelope = components['schemas']['KbConflictReconcilePlanEnvelope'];
+export type SchemaKbConflictReconcileReport = components['schemas']['KbConflictReconcileReport'];
+export type SchemaKbConflictReconcileSkip = components['schemas']['KbConflictReconcileSkip'];
 export type SchemaKbConflictResolved = components['schemas']['KbConflictResolved'];
 export type SchemaKbConversationBrief = components['schemas']['KbConversationBrief'];
 export type SchemaKbConversationDetail = components['schemas']['KbConversationDetail'];
@@ -12045,6 +12562,18 @@ export type SchemaKbQualityThresholdInput = components['schemas']['KbQualityThre
 export type SchemaKbQualityThresholdList = components['schemas']['KbQualityThresholdList'];
 export type SchemaKbQualityThresholdPatch = components['schemas']['KbQualityThresholdPatch'];
 export type SchemaKbRatio = components['schemas']['KbRatio'];
+export type SchemaKbRegressionCase = components['schemas']['KbRegressionCase'];
+export type SchemaKbRegressionCaseCreate = components['schemas']['KbRegressionCaseCreate'];
+export type SchemaKbRegressionCaseEnvelope = components['schemas']['KbRegressionCaseEnvelope'];
+export type SchemaKbRegressionCasePage = components['schemas']['KbRegressionCasePage'];
+export type SchemaKbRegressionCaseUpdate = components['schemas']['KbRegressionCaseUpdate'];
+export type SchemaKbRegressionExpectedKind = components['schemas']['KbRegressionExpectedKind'];
+export type SchemaKbRegressionGroupStat = components['schemas']['KbRegressionGroupStat'];
+export type SchemaKbRegressionResult = components['schemas']['KbRegressionResult'];
+export type SchemaKbRegressionRun = components['schemas']['KbRegressionRun'];
+export type SchemaKbRegressionRunList = components['schemas']['KbRegressionRunList'];
+export type SchemaKbRegressionRunQueued = components['schemas']['KbRegressionRunQueued'];
+export type SchemaKbRegressionRunReport = components['schemas']['KbRegressionRunReport'];
 export type SchemaKbReplacementConfirmResult = components['schemas']['KbReplacementConfirmResult'];
 export type SchemaKbRowVersion = components['schemas']['KbRowVersion'];
 export type SchemaKbScope = components['schemas']['KbScope'];
@@ -12099,6 +12628,8 @@ export type SchemaKbSynonymSetVersion = components['schemas']['KbSynonymSetVersi
 export type SchemaKbSynonymSuggestion = components['schemas']['KbSynonymSuggestion'];
 export type SchemaKbTablePage = components['schemas']['KbTablePage'];
 export type SchemaKbTableQuarantined = components['schemas']['KbTableQuarantined'];
+export type SchemaKbUnansweredDiagnosis = components['schemas']['KbUnansweredDiagnosis'];
+export type SchemaKbUnansweredGroups = components['schemas']['KbUnansweredGroups'];
 export type SchemaKbUnansweredItem = components['schemas']['KbUnansweredItem'];
 export type SchemaKbUnansweredPage = components['schemas']['KbUnansweredPage'];
 export type SchemaKbUploadAccepted = components['schemas']['KbUploadAccepted'];
@@ -15145,6 +15676,87 @@ export interface operations {
             422: components["responses"]["KbUnprocessable"];
         };
     };
+    kb_latest_conflict_reconcile_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest plan (or null) and the rules version the server runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbConflictReconcileLatest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
+    kb_apply_conflict_reconcile_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The apply report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbConflictReconcileApplyEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            /** @description The plan is stale. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_create_conflict_reconcile_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbConflictReconcilePlanEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
     kb_list_conversations: {
         parameters: {
             query?: {
@@ -16377,6 +16989,35 @@ export interface operations {
             403: components["responses"]["KbForbidden"];
         };
     };
+    kb_quality_health: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Health snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        components: Record<string, never>[];
+                        /** @enum {string} */
+                        status: "ok" | "degraded" | "misconfigured" | "off" | "unknown";
+                        ttl_s: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+        };
+    };
     kb_quality_metrics: {
         parameters: {
             query?: {
@@ -16442,6 +17083,268 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["KbForbidden"];
             422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_list_regression_cases: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                status?: "active" | "retired" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionCasePage"];
+                };
+            };
+            /** @description Malformed cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_mark_regression_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbRegressionCaseCreate"];
+            };
+        };
+        responses: {
+            /** @description The new case. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionCaseEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            /** @description The backlog row already backs an active case. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            422: components["responses"]["KbUnprocessable"];
+            /** @description The redactor failed; nothing was stored. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    kb_get_regression_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The case. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionCaseEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    kb_retire_regression_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retired case. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionCaseEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    kb_update_regression_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbRegressionCaseUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated case. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionCaseEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_list_regression_runs: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionRunList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_run_regression_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queued run (status `queued`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionRunQueued"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            /** @description A run of the tenant is already queued or running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description The job queue is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    kb_get_regression_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbRegressionRunReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["KbNotFound"];
         };
     };
     kb_list_scopes: {
@@ -17173,6 +18076,8 @@ export interface operations {
                 date_from?: string;
                 /** @description Inclusive end day, `YYYY-MM-DD`; must not precede `date_from`. */
                 date_to?: string;
+                /** @description Cause group code (kb-learning-loop R-2), one of the `GET /kb/unanswered/groups` vocabulary; anything else is `422 VALIDATION_ERROR`. */
+                group?: string;
                 include_resolved?: boolean;
                 limit?: number;
                 /** @description Exact reason code (e.g. `no_retrieval_hits`); not validated against a vocabulary. */
@@ -17198,6 +18103,31 @@ export interface operations {
             422: components["responses"]["KbUnprocessable"];
         };
     };
+    kb_unanswered_diagnosis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The row's diagnosis. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbUnansweredDiagnosis"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     kb_export_unanswered: {
         parameters: {
             query?: {
@@ -17207,6 +18137,8 @@ export interface operations {
                 /** @description Inclusive end day, `YYYY-MM-DD`; must not precede `date_from`. */
                 date_to?: string;
                 format?: "xlsx" | "csv";
+                /** @description Cause group code (kb-learning-loop R-2), one of the `GET /kb/unanswered/groups` vocabulary; anything else is `422 VALIDATION_ERROR`. */
+                group?: string;
                 include_resolved?: boolean;
                 /** @description Exact reason code (e.g. `no_retrieval_hits`); not validated against a vocabulary. */
                 reason?: string;
@@ -17226,6 +18158,32 @@ export interface operations {
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                     "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_unanswered_groups: {
+        parameters: {
+            query?: {
+                days?: number;
+                include_resolved?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts per day × group. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbUnansweredGroups"];
                 };
             };
             401: components["responses"]["Unauthorized"];

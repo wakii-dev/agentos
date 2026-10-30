@@ -60,7 +60,7 @@ export default defineConfig({
       // T-17 / T-21). REAL MODEL for the quality lane; the HR roles
       // (hr.operator / hr.lead / hr.approver) log in themselves in beforeEach.
       name: "kb-admin",
-      testMatch: /kb-(admin-wave-4|quality-wave-2)\.spec\.ts/,
+      testMatch: /kb-(admin-wave-4|quality-wave-2|learning-loop)\.spec\.ts/,
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },

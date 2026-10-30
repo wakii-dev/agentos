@@ -99,6 +99,16 @@ class FakeAdminClient:
     def get_realm_role(self, name):
         return {"id": self._rid(name), "name": name}
 
+    def list_realm_roles(self):
+        names = sorted({n for u in self.users.values() for n in u["_roles"]})
+        return [{"id": self._rid(n), "name": n} for n in names]
+
+    def list_members(self, path, operation):
+        # users-in-role (#1547 bulk read): realm ``/roles/{r}/users`` only (no client).
+        role = path.rsplit("/", 2)[-2]
+        return [{"id": u["id"], "username": u["username"]}
+                for u in self.users.values() if role in u["_roles"]]
+
     def get_client_uuid(self, client_id):
         # This fake models REALM roles only: no audience client → the product's
         # realm-only namespace (_admin_users_roles.resolve_namespaces), so the

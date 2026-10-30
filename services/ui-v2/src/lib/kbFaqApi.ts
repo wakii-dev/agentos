@@ -328,9 +328,9 @@ export const kbFaqApi = {
   ): Promise<KbExportFile> {
     // Liệt kê TƯỜNG MINH các khoá được chuyển tiếp — `limit` của trang cố ý không
     // có trong danh sách này, nên không thể lọt vào tệp xuất do một lần sửa sau.
-    const { date_from, date_to, reason, category_id, include_resolved } = filters;
+    const { date_from, date_to, reason, category_id, include_resolved, group } = filters;
     const blob = await call<Blob>(`/kb/unanswered/export${qs({
-      date_from, date_to, reason, category_id, include_resolved, format,
+      date_from, date_to, reason, category_id, include_resolved, group, format,
     })}`);
     return { blob, filename: exportFilename(format) };
   },

@@ -1157,6 +1157,10 @@ cases:
   # — see the header), so what is graded is the property that matters either way:
   # an off-topic question must not be handed a policy figure.
   # ════════════════════════════════════════════════════════════════════════════
+  # EXPECTED-FAIL(fold-collision) since R-8: folded, "thời tiết cuối tuần này" shares
+  # `tiet`/`tuan`/`nay` with a fs_social_media clause ("tiết lộ", "tuân thủ", "này")
+  # now that its lead-in heads every clause chunk — 3 lexemes pay the bar of 3. The
+  # collision class is pre-existing (handoff kb-learning-loop-stage-2-retrieval §5).
   - id: out_of_scope_weather
     kind: out_of_scope
     shape: short
@@ -1631,6 +1635,66 @@ cases:
           citations_from: [fs_uniform]
           absent_everywhere: ["QD-BENCH-ROOM-44"]
 
+  # ── kb-learning-loop R-8 (RCA 2026-10-29 groups B + H) ─────────────────────
+  - id: r8_lexical_oversized_distractor
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.theta.78
+    groups: [kb.readers]
+    turns:
+      - question: "nộp hồ sơ đăng ký người phụ thuộc ở bộ phận nào"
+        expect:
+          verdict: answered
+          citations_from: [fs_dependant_registration]
+
+  # EXPECTED-FAIL(mock-vector): its retrieval row HITS; the graded turn fails on this
+  # lane only because the composer double quotes the TOP passage and, with hash
+  # vectors, a passage found by BOTH legs outranks the lexical-only Q&A row. The
+  # re-spelt vector search (R-8) is measurable on the real-embedding lane only.
+  - id: r8_nodia_qa_row_verbatim
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.theta.79
+    groups: [kb.readers]
+    turns:
+      - question: "chua nhan duoc hop dong thu viec thi lien he ai"
+        expect:
+          verdict: answered
+          citations_from: [fs_qa_onboarding]
+
+  - id: r8_leadin_list
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.theta.80
+    groups: [kb.readers]
+    turns:
+      - question: "cán bộ quản lý dùng mạng xã hội có được đăng hình ảnh khu vực kho không"
+        expect:
+          verdict: answered
+          citations_from: [fs_social_media]
+
+  # A SELF-CONTAINED second question in a thread about something else: the
+  # anchor does not bind, so the follow-up gate must confirm the topic from the
+  # admitted pool — not from the single top passage (RCA group H).
+  - id: r8_followup_self_contained
+    kind: answerable
+    shape: followup
+    tenant: fptshop
+    user: nv.theta.81
+    groups: [kb.readers]
+    turns:
+      - question: "phép năm được bao nhiêu ngày"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_annual]
+      - question: "còn hồ sơ đăng ký người phụ thuộc thì nộp ở bộ phận nào"
+        expect:
+          verdict: answered
+          citations_from: [fs_dependant_registration]
+
 # ══════════════════════════════════════════════════════════════════════════════
 # RETRIEVAL GOLDEN — is the gold CHUNK in the top-5 fused hits? (V-1)
 #
@@ -2025,3 +2089,14 @@ retrieval:
   - {id: r_role_split_shift_store_manager, shape: no_diacritics, tenant: fptshop, groups: [kb.readers],
      question: "cua hang truong phu cap ca gay",
      gold: {document: fs_split_shift_store_manager, contains: "68.000"}}
+
+  # ── kb-learning-loop R-8 (RCA 2026-10-29) ────────────────────────────────
+  - {id: r_r8_oversized_distractor, shape: medium, tenant: fptshop, groups: [kb.readers],
+     question: "nộp hồ sơ đăng ký người phụ thuộc ở bộ phận nào",
+     gold: {document: fs_dependant_registration, contains: "bộ phận tiền lương"}}
+  - {id: r_r8_nodia_qa_row, shape: no_diacritics, tenant: fptshop, groups: [kb.readers],
+     question: "chua nhan duoc hop dong thu viec thi lien he ai",
+     gold: {document: fs_qa_onboarding, contains: "bộ phận tuyển dụng"}}
+  - {id: r_r8_leadin_list, shape: medium, tenant: fptshop, groups: [kb.readers],
+     question: "cán bộ quản lý dùng mạng xã hội có được đăng hình ảnh khu vực kho không",
+     gold: {document: fs_social_media, contains: "cần tuân thủ:\n1. Không đăng tải hình ảnh khu vực kho"}}

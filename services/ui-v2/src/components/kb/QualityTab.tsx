@@ -9,7 +9,7 @@
  * Màn CHỈ HIỂN THỊ số server tính (`/kb/quality/*`) — không tính lại ở FE. Phạm vi phòng
  * ban do server chốt: chọn phòng ban ngoài phạm vi ⇒ 403 `FORBIDDEN_DEPARTMENT` ⇒ câu
  * giải thích, KHÔNG phải "0 %". Tên lý do huỷ (M7) lấy từ danh mục mã lý do; không đọc
- * được (thiếu quyền) thì hiện mã.
+ * được (thiếu quyền) thì hiện mã. kb-learning-loop R-6: thẻ sức khoẻ thành phần ở đầu tab.
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -26,6 +26,7 @@ import { QualityMetricTiles } from "@/components/kb/QualityMetricTiles";
 import { QualityReasonBars } from "@/components/kb/QualityReasonBars";
 import { QualityDocumentList } from "@/components/kb/QualityDocumentList";
 import { QualityBreachList } from "@/components/kb/QualityBreachList";
+import { ComponentHealthCard } from "@/components/kb/ComponentHealthCard";
 
 /** Câu lỗi riêng của màn chỉ số (403 phòng ban ⇒ giải thích phạm vi). */
 export function qualityErrorMessage(err: unknown): string {
@@ -86,6 +87,8 @@ export function QualityTab() {
   const m = metrics.data;
   return (
     <div className="flex flex-col gap-5">
+      {/* kb-learning-loop R-6: reranker / embedding không được "chết âm thầm". */}
+      <ComponentHealthCard />
       <QualityFilters value={draft} onChange={setDraft} onApply={() => setApplied(draft)} showDepartment={isAdmin} />
 
       {metrics.isLoading && <Spinner label="Đang tính chỉ số…" />}
