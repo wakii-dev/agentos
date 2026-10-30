@@ -170,19 +170,39 @@ def _mock_text(prompt: str, *, reason: str) -> str:
     return f"[MÔ PHỎNG · {reason}] {snippet}".rstrip()
 
 
-def _is_trial_or_mock(ctx: OpContext) -> str | None:
+def _llm_unavailable_reason(feature: str, model_tier: str, tenant_id: str | None) -> str | None:
+    """``None`` when the LLM the gateway WOULD call for this ``feature``/``model_tier`` is
+    reachable from config, else a reason. The platform self-hosts (ADR-0057): an
+    ``openai_compat`` tier with a ``base_url`` needs NO key (ollama/vLLM), so checking the
+    Anthropic key alone wrongly flags a live self-hosted deploy as "no-api-key" (F-5/ND-1).
+    Resolve the SAME tier config the real call uses and judge the provider on its own terms."""
+    from services.runtime.ai.llm_service import _resolve_tier_config
+
+    try:
+        _tier, cfg = _resolve_tier_config(feature, model_tier, tenant_id)
+    except Exception:  # noqa: BLE001 - config read error → treat as unavailable, fail-closed
+        return "no-llm-config"
+    provider = (cfg.get("provider") or "").strip().lower()
+    if provider == "anthropic":
+        from services.api.config import settings
+        return None if (settings.anthropic_api_key or "").strip() else "no-api-key"
+    # openai_compat (ollama/vLLM): a base_url is enough; the api_key is optional.
+    return None if (cfg.get("base_url") or "").strip() else "no-llm-endpoint"
+
+
+def _is_trial_or_mock(ctx: OpContext, *, feature: str = "narrative",
+                      model_tier: str = "auto", tenant_id: str | None = None) -> str | None:
     """Return a mock-reason string when the op MUST NOT call the real LLM, else
     ``None``. Fail-closed precedence: an explicit trial flag, the global mock
-    switch, then a missing API key (can't call → mock rather than crash)."""
-    from services.api.config import llm_mock_enabled, settings
+    switch, then an unreachable LLM for THIS call (resolved from the feature's tier
+    config — self-hosted openai_compat counts as reachable, not just an Anthropic key)."""
+    from services.api.config import llm_mock_enabled
 
     if ctx.extra.get("trial"):
         return "trial"
     if llm_mock_enabled():
         return "mock"
-    if not (settings.anthropic_api_key or "").strip():
-        return "no-api-key"
-    return None
+    return _llm_unavailable_reason(feature, model_tier, tenant_id)
 
 
 @register("llm_generate")
@@ -211,19 +231,29 @@ async def execute(params: dict, data, ctx: OpContext):
     model_tier = params.get("model_tier") or "auto"
     max_tokens = int(params.get("max_tokens") or 1024)
     output_field = params.get("output_field")
-
-    # Fail-closed: in a trial / mock / no-key context, never touch the real LLM.
-    mock_reason = _is_trial_or_mock(ctx)
-    if mock_reason is not None:
-        # Record the simulation so the trial runner can surface status
-        # "simulated" (same contract as fetch → FetchNotAvailable, AC-7.1)
-        # instead of green/red-washing acceptance evaluated on mock text. The
-        # trial runner pre-seeds the list so the shallow extra-copy shares it.
-        ctx.extra.setdefault("_llm_simulated", []).append(op_id or "llm_generate")
-        text = _mock_text(prompt, reason=mock_reason)
-        return _shape_output(text, data, output_field)
-
     tenant_id = ctx.extra.get("tenant_id") or ctx.extra.get("tenant_of")
+
+    # Fail-closed: in a trial / mock / unreachable-LLM context, never touch the real LLM.
+    mock_reason = _is_trial_or_mock(ctx, feature=feature, model_tier=model_tier,
+                                    tenant_id=tenant_id)
+    if mock_reason is not None:
+        # A TRIAL (pre-activation dry-run) legitimately mocks: record the simulation so
+        # the trial runner surfaces status "simulated" (same contract as fetch →
+        # FetchNotAvailable, AC-7.1) instead of green/red-washing acceptance on mock text.
+        if ctx.extra.get("trial"):
+            ctx.extra.setdefault("_llm_simulated", []).append(op_id or "llm_generate")
+            text = _mock_text(prompt, reason=mock_reason)
+            return _shape_output(text, data, output_field)
+        # A REAL run must NOT emit a labelled placeholder downstream — it would be
+        # written to a system of record (e.g. a Jira comment to the requester, F-5).
+        # The LLM is unavailable (global mock flag on, or no key/endpoint configured):
+        # fail-loud so the step degrades with a reason, never a fabricated answer (§0,
+        # §4.6 withhold-until-verified).
+        raise OperationError(
+            f"llm_generate không gọi được LLM ({mock_reason}) trong một lượt chạy thật — "
+            "dừng bước thay vì ghi nội dung mô phỏng ra hệ thống. Kiểm cấu hình LLM tier "
+            f"(feature={feature}).",
+            op_id=op_id, kind="llm_generate")
 
     # Cost-budget guard — estimate BEFORE the call and fail closed if over budget.
     ceiling = _budget_ceiling(params)
