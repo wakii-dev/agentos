@@ -43,7 +43,9 @@ RUN curl -fsSLo /usr/local/bin/kubectl \
 # SKIP_BROWSER_GC: the installer would otherwise delete the base image's 1.60 builds
 # (the JS lanes' browsers) as "unused" — observed: chromium_headless_shell-1223 missing.
 COPY services/requirements.txt /tmp/requirements.txt
-RUN grep -iE '^(httpx|openpyxl|cryptography|pandas|pyyaml|psycopg|playwright)([=<>~!\[ ]|$)' \
+# + temporalio/simpleeval/prometheus-fastapi-instrumentator (→ prometheus_client): the factory lane runs
+#   services.runtime.ai.eval.workflow_golden_run on the runner, which imports them (#1587).
+RUN grep -iE '^(httpx|openpyxl|cryptography|pandas|pyyaml|psycopg|playwright|temporalio|simpleeval|prometheus-fastapi-instrumentator)([=<>~!\[ ]|$)' \
         /tmp/requirements.txt > /tmp/e2e-requirements.txt \
     && python3 -m venv /opt/e2e-venv \
     && /opt/e2e-venv/bin/pip install -r /tmp/e2e-requirements.txt "websockets==${WEBSOCKETS_VERSION}" \
