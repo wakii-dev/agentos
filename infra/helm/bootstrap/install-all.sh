@@ -198,8 +198,13 @@ eks_infra_secrets() {
     for k in $EKS_SECRET_KEYS; do
       ( umask 077; kc get secret "$EKS_SECRET_NAME" -n "$INFRA_NS" -o "jsonpath={.data.$k}" | base64 -d > "$raw/$k" )
     done
-  elif ! printf '%s' "$eks_err" | grep -q NotFound; then
-    die "cannot read Secret $INFRA_NS/$EKS_SECRET_NAME (refusing to regenerate the env's keys): $eks_err"
+  else
+    # A pattern match, not `printf | grep -q`: under pipefail grep -q exits on the first match
+    # and printf's SIGPIPE turned a FOUND NotFound into "not found" (TD-1148, #1581).
+    case "$eks_err" in
+      *NotFound*) ;;
+      *) die "cannot read Secret $INFRA_NS/$EKS_SECRET_NAME (refusing to regenerate the env's keys): $eks_err" ;;
+    esac
   fi
   # Generate every key that is missing (first run, or a key added later) — existing keys
   # are never regenerated. Fernet + Ed25519 keys need their own formats.
