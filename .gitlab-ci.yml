@@ -427,7 +427,10 @@ assurance-selftest:
     GIT_DEPTH: "0"
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-    - pip install --no-cache-dir pytest pytest-subtests
+    # pytest-xdist: pyproject addopts carry `-n auto --dist loadgroup` (#1613, guarded by
+    # scripts/ci/tests/test_ci_pytest_job_plugins.py). PyYAML/psycopg/pydantic: imported by
+    # the helm/contract tests and scripts/seed_db.py. Specs mirror services/requirements.txt.
+    - pip install --no-cache-dir pytest pytest-subtests 'pytest-xdist>=3.5' 'PyYAML>=6.0.3,<7' 'psycopg[binary]>=3.2' pydantic pydantic-settings
   script:
     # MANDATORY — no `|| true`. If the gates that decide which jobs are required are
     # broken, every other result in this pipeline is worth less.
@@ -445,7 +448,7 @@ conformance-gate:
     - .assurance-required
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     # MANDATORY — no `|| true`. A failure fails the pipeline; merge itself is not
@@ -476,7 +479,7 @@ security-test:
     - .assurance-required
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     - pytest -m security --tb=short -q
@@ -561,7 +564,7 @@ redteam-24x7:
   extends: .pg-test
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     - pytest -m "security and ci_fast" --tb=short -q
