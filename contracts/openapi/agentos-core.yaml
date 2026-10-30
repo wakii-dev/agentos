@@ -4746,11 +4746,19 @@ paths:
               $ref: '#/components/schemas/KbChatConfirmRequest'
       responses:
         '200':
-          description: The started (or replayed, or cancelled) run.
+          description: >-
+            The started (or replayed, or cancelled) run as JSON; with `follow: true` the
+            same KB SSE stream as `POST /kb/chat` (frames `KbChat*Frame`) relaying the run.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/KbChatConfirmResult'
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  SSE frames `event: progress|delta|done|error` with a JSON `data:` line;
+                  see the `KbChat*Frame` schemas.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           description: RBAC denial (`Error`, `application/json`) or a canonical problem (`PERMISSION_DENIED`).
@@ -4762,6 +4770,79 @@ paths:
               schema:
                 $ref: '#/components/schemas/KbProblem'
         '404': { $ref: '#/components/responses/KbProblemResponse' }
+        '409': { $ref: '#/components/responses/KbProblemResponse' }
+        '422':
+          description: Body field errors (`Error`, `application/json`) or a canonical problem (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/KbProblem'
+        '503': { $ref: '#/components/responses/KbProblemResponse' }
+
+  /kb/chat/recheck:
+    post:
+      operationId: kb_kb_chat_recheck
+      summary: Run the caller's own ended run's request again and follow it in the chat.
+      description: |
+        The `recheck:<run_id>` chip ("Em đăng nhập rồi, kiểm lại"): the same workflow, the
+        same inputs, the same person, started through the canonical confirm door and
+        streamed like `POST /kb/chat/confirm` with `follow: true`.
+
+        Requires `intent.route`, plus the shared quota (`429 RATE_LIMITED`). Starting the
+        run additionally requires `runs.trigger`; without it the stream answers with a
+        `held` card naming the roles to ask for (no run starts). The `Idempotency-Key`
+        header is REQUIRED (1–128 chars): the same key replays the run the first click
+        started.
+
+        Refused BEFORE the stream opens, as RFC 9457 `application/problem+json` with
+        `reason` as an extension member: `422 VALIDATION_ERROR`
+        (`idempotency_key_required`, `recheck_chip_invalid`), `404 RUN_NOT_FOUND`
+        (`recheck_run_not_found` — not the caller's run), `409 RESOURCE_CONFLICT`
+        (`recheck_run_active` — still running / awaiting approval;
+        `recheck_request_changed` — the request no longer matches its plan hash);
+        `404 CONVERSATION_NOT_FOUND` (KB envelope) for someone else's conversation.
+      tags: [kb-chat]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Required in practice — a missing / blank / >128-char key is a 422.
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbChatRecheckRequest'
+      responses:
+        '200':
+          description: The re-run relayed as Server-Sent Events (same frames as `POST /kb/chat`).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  SSE frames `event: progress|delta|done|error` with a JSON `data:` line;
+                  see the `KbChat*Frame` schemas.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: RBAC denial (`Error`, `application/json`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not the caller's run (canonical problem) or conversation (KB envelope).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/KbProblem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
         '409': { $ref: '#/components/responses/KbProblemResponse' }
         '422':
           description: Body field errors (`Error`, `application/json`) or a canonical problem (`VALIDATION_ERROR`).
@@ -13000,6 +13081,34 @@ components:
         decision:
           type: string
           enum: [approve, cancel]
+        follow:
+          type: boolean
+          default: false
+          description: >-
+            `true` ⇒ the answer is the KB SSE follow stream (the run relayed in the chat
+            until it parks / ends / the relay window closes, then ONE message written into
+            the conversation) instead of one JSON object.
+        conversation_id:
+          type: [string, 'null']
+          maxLength: 64
+          description: >-
+            The caller's own Portal conversation the card is in (someone else's / unknown
+            ⇒ `404 CONVERSATION_NOT_FOUND`); `null` ⇒ the follow opens one.
+      additionalProperties: false
+    KbChatRecheckRequest:
+      type: object
+      description: Body of `POST /kb/chat/recheck` (`KbRecheckBody`, extra keys forbidden).
+      required: [chip_id]
+      properties:
+        chip_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: '`recheck:<run_id>` — the chip id a parked / degraded run message offered.'
+        conversation_id:
+          type: [string, 'null']
+          maxLength: 64
+          description: The caller's own conversation to answer in; `null` ⇒ a new one.
       additionalProperties: false
     KbChatRunStatusCard:
       type: object

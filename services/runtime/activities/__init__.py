@@ -52,11 +52,3 @@ from . import mcp_call as _mcp_call  # noqa: F401,E402
 from . import edge_dispatch as _edge_dispatch  # noqa: F401,E402
 # notify skill type (spec teach-recorded-workflow-e2e D-12): the FPT Chat sender.
 from . import notify_send as _notify_send  # noqa: F401,E402
-
-# Register the dataset_sink skill_type next to its activities (same feature). Kept out
-# of skill_types/__init__ so that file stays within its code-health size ceiling.
-from ..skill_types import register_skill_type as _register_skill_type, DelegationLevel as _DelegationLevel  # noqa: E402
-from ..skill_types.dataset_sink_skill_type import register_dataset_sink as _register_dataset_sink  # noqa: E402
-_register_dataset_sink(_register_skill_type, _DelegationLevel.L3)
-from ..skill_types.dataset_source_skill_type import register_dataset_source as _register_dataset_source  # noqa: E402
-_register_dataset_source(_register_skill_type, _DelegationLevel.L3)

@@ -98,6 +98,12 @@ prepend_banner() {
   rm -f "$tmp_banner"
 }
 
+# ── -1. publish the schemas whose owner is Python code (#1608) ──────────────
+# A hand-run dump goes stale the first time its owner changes; dumping here makes
+# `make contracts-check` fail on an owner change that was not re-published.
+"$VENV_BIN/python" "$HERE/dump-owned.py" >/dev/null
+info "json <- python owners -> contracts/schemas (dump-owned.py)"
+
 # ── 0. bundle the JSON Schemas into one self-contained document ─────────────
 node "$HERE/bundle.mjs"
 

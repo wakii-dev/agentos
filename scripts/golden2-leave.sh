@@ -282,7 +282,7 @@ reach_form() {
   if has_card "$out.text.sse" form; then
     echo "straight to the form" > "$out.route"; printf '%s' "$out.text.sse"; return 0
   fi
-  if has_card "$out.text.sse" clarify && cards_of "$out.text.sse" | grep -q "\"$WF_LABEL\""; then
+  if has_card "$out.text.sse" clarify && cards_of "$out.text.sse" | grep "\"$WF_LABEL\"" >/dev/null; then
     turn="$(card_field "$out.text.sse" clarify turn_id)"
     chat "$(tok "$role")" \
       "{\"surface\":\"cowork\",\"conversation_id\":\"$conv\",\"message\":{\"kind\":\"chip\",\"of_turn\":\"$turn\",\"chip_id\":\"$WF_LABEL\"}}" \

@@ -110,6 +110,16 @@ def _seed(conn) -> None:
                 (a["type_id"], a["label"], a.get("label_en") or a["label"],
                  a["delegation_level"], Json(a["default_tools"])),
             )
+            # #1620 backfill: a row seeded before its code EN label existed carries the
+            # VN fallback (label_en = label). Upgrade it ONLY while still seed-owned —
+            # an admin edit (updated_by ≠ 'seed') is never clobbered. Idempotent.
+            if a.get("label_en") and a["label_en"] != a["label"]:
+                cur.execute(
+                    "UPDATE skill_types SET label_en = %s, updated_at = NOW() "
+                    "WHERE type_id = %s AND updated_by = 'seed' "
+                    "AND (label_en = '' OR label_en = label)",
+                    (a["label_en"], a["type_id"]),
+                )
     conn.commit()
 
 

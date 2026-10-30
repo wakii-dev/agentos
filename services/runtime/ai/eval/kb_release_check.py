@@ -50,6 +50,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from services.time_utils import utc_now_iso
 from . import kb_golden_run as runner
 from . import kb_release_check_faq as faq_step
 from . import kb_release_check_parity as parity
@@ -455,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
           f"(TLS verify {'on' if verify else 'OFF — local dev host'})",
           file=sys.stderr)
     print(f"[check] evidence → {out}", file=sys.stderr)
-    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    started = utc_now_iso(timespec="seconds")
     skipped = set(args.skip)
     results: list[StepResult] = []
     for name, func in _steps():
@@ -478,7 +479,7 @@ def main(argv: list[str] | None = None) -> int:
 
     summary = build_summary(
         ctx, results, started,
-        datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        utc_now_iso(timespec="seconds"))
     (out / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "summary.md").write_text(render_markdown(summary), encoding="utf-8")

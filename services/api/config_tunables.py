@@ -425,6 +425,13 @@ def get_embedding_api_key() -> str:
     env/vault only, never logged); ``''`` = send no ``Authorization`` header."""
     return os.environ.get("AGENTOS_EMBEDDING_API_KEY", "").strip()
 
+
+def get_embedding_local_files_only() -> bool:
+    """``HF_HUB_OFFLINE`` read at CALL time (huggingface_hub parses it once at import, so a
+    later setenv was ignored, #1614): truthy ⇒ the local model loads from the baked cache
+    only and a missing/mismatched bake fails loud — never a hub download."""
+    return os.environ.get("HF_HUB_OFFLINE", "").strip().upper() in {"1", "ON", "YES", "TRUE"}
+
 # ── KB eval runner credential (v2 ``ai/eval/kb_eval_auth``, R-11) ───────────
 #: Env var carrying the login password for the KB eval CLIs (golden run, release
 #: check, load test). A SECRET: env/vault only — never a default here. The "demo"

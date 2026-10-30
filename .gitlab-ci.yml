@@ -32,7 +32,7 @@ workflow:
 # Job reachability under the opt-in gate (read this before claiming a job green).
 #
 # Every job below still needs its OWN rules to match inside an opted-in pipeline:
-#   • `assurance-bootstrap` + the 10 manifest jobs extend `.assurance-required`,
+#   • `assurance-bootstrap` + the 12 manifest jobs extend `.assurance-required`,
 #     so they are created in EVERY `RUN_CI=true` pipeline regardless of source.
 #     These are the only jobs the MR checklist may treat as required evidence.
 #   • Source/ref-scoped jobs (`pages`, `e2e-smoke`, `e2e-visual-regression`,
@@ -380,7 +380,7 @@ be-checks:
     - node scripts/check-be-pagination.mjs                          # mandatory: forbidden ?page/?offset/?per_page fail; cursor-based only
 
 # Conformance gate (Roadmap Reset W2.2 — Stream D) — MANDATORY whenever a pipeline
-# is opted in. It is NOT one of the 10 manifest jobs, and merges are not blocked on a
+# is opted in. It is NOT one of the 12 manifest jobs, and merges are not blocked on a
 # pipeline (only_allow_merge_if_pipeline_succeeds is off), so this gate is only real
 # evidence when it actually ran at the reviewed head.
 error-contract-check:
@@ -427,7 +427,10 @@ assurance-selftest:
     GIT_DEPTH: "0"
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-    - pip install --no-cache-dir pytest pytest-subtests
+    # pytest-xdist: pyproject addopts carry `-n auto --dist loadgroup` (#1613, guarded by
+    # scripts/ci/tests/test_ci_pytest_job_plugins.py). PyYAML/psycopg/pydantic: imported by
+    # the helm/contract tests and scripts/seed_db.py. Specs mirror services/requirements.txt.
+    - pip install --no-cache-dir pytest pytest-subtests 'pytest-xdist>=3.5' 'PyYAML>=6.0.3,<7' 'psycopg[binary]>=3.2' pydantic pydantic-settings
   script:
     # MANDATORY — no `|| true`. If the gates that decide which jobs are required are
     # broken, every other result in this pipeline is worth less.
@@ -445,7 +448,7 @@ conformance-gate:
     - .assurance-required
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     # MANDATORY — no `|| true`. A failure fails the pipeline; merge itself is not
@@ -476,7 +479,7 @@ security-test:
     - .assurance-required
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     - pytest -m security --tb=short -q
@@ -537,6 +540,18 @@ domain-pack-check:
   script:
     - node scripts/check-domain-pack.mjs
 
+# connectors/agentos-mcps-template has its own suite (sdk + conformance checker + every
+# servers/<x>/tests) and its own pytest.ini; agentos pyproject testpaths never collect it
+# (#1600). One venv + one pytest process per system, discovered from servers/*/ by the
+# template's own runner — the same path a developer runs locally. Pure: loopback only.
+mcps-template-tests:
+  stage: test
+  extends: .assurance-required
+  image: python:3.12-slim
+  script:
+    # MANDATORY — no `|| true`; zero systems found also fails.
+    - bash connectors/agentos-mcps-template/run-tests.sh
+
 # ─────────────────────────────────────────────────────────────────────────────
 # WS 4.6 — Continuous red-team automation (24/7)
 # Runs security fast-subset every 6 hours via scheduled pipeline.
@@ -549,7 +564,7 @@ redteam-24x7:
   extends: .pg-test
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     - pytest -m "security and ci_fast" --tb=short -q

@@ -75,3 +75,18 @@ def test_kb_golden_run_dials_the_local_ingress_on_loopback(monkeypatch):
 
 def test_kb_golden_run_never_re_points_a_remote_host(monkeypatch):
     assert _client_transport_of("https://kb.example.com/api", monkeypatch) is None
+
+
+def test_the_loopback_tls_decision_is_the_one_rule(monkeypatch):
+    """#1607: the loopback transport takes its verification from ``tls_verify_for`` (the
+    ONE allowlist), not from a literal — a host that the rule says to verify keeps
+    verification on (red when the transport hard-codes it off again)."""
+    import ssl
+
+    from services.runtime.ai.eval import kb_eval_auth
+
+    local = kb_eval_auth.local_ingress_transport()
+    assert local._inner._pool._ssl_context.verify_mode == ssl.VerifyMode(0)
+    monkeypatch.setattr(kb_eval_auth, "tls_verify_for", lambda _url: True)
+    strict = kb_eval_auth.local_ingress_transport()
+    assert strict._inner._pool._ssl_context.verify_mode == ssl.CERT_REQUIRED

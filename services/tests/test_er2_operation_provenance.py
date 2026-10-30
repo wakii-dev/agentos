@@ -58,6 +58,27 @@ def test_concat_join_and_reconcile_union_all_contributing_sources():
     assert {source.source_id for source in lineage_rows(reconciled)[0].sources} == {"left", "right"}
 
 
+def test_merge_union_and_dedupe_keep_selected_row_lineage_without_mutating_inputs():
+    from services.runtime.operations.merge import execute as merge
+
+    left = attach_source_rows(pd.DataFrame({"k": ["a", None, "b"]}), source_id="left")
+    right = attach_source_rows(pd.DataFrame({"code": ["b", "c"]}), source_id="right")
+    spine = _run(merge, {"mode": "union", "union_columns": ["k", "code"], "as": "key"},
+                 [left, right])
+    assert spine["key"].tolist() == ["a", "b", "c"]
+    assert [(r.sources[0].source_id, r.sources[0].row_number)
+            for r in lineage_rows(spine)] == [("left", 1), ("left", 3), ("right", 2)]
+
+    joined = _run(merge, {"mode": "join", "join_key": "id", "join_how": "left",
+                          "mark_unmatched": True, "dedupe_key": ["id"],
+                          "dedupe_strategy": "keep_first"},
+                  [attach_source_rows(pd.DataFrame({"id": [1, 2]}), source_id="l"),
+                   attach_source_rows(pd.DataFrame({"id": [1], "v": [9]}), source_id="r")])
+    assert [{s.source_id for s in r.sources} for r in lineage_rows(joined)] == [{"l", "r"}, {"l"}]
+    assert not any(str(c).startswith("__agentos_lineage_") for c in joined.columns)
+    assert list(left.columns) == ["k"]  # the caller's frame is never marked in place
+
+
 def test_aggregate_records_bounded_contributors_for_each_group():
     from services.runtime.operations.aggregate import execute as aggregate
 

@@ -55,7 +55,9 @@ def test_v2_columns_and_params_exact_envelopes(monkeypatch):
     monkeypatch.setattr(routes_recording_params, "set_recording_params", fake_set)
     principal = SimpleNamespace()
 
-    columns = asyncio.run(facade.v2_recording_columns("team_1", "rec_1", principal))
+    # Call the route the way FastAPI does: by keyword. ``source_key`` (portal-as-sample,
+    # spec portal-v2-setup-from-data) sits before ``p`` — blank ⇒ no slot materialize.
+    columns = asyncio.run(facade.v2_recording_columns("team_1", "rec_1", p=principal))
     params = asyncio.run(facade.v2_get_recording_params("team_1", "rec_1", principal))
     saved = asyncio.run(facade.v2_set_recording_params(
         "team_1", "rec_1",

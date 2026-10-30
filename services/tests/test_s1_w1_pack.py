@@ -86,7 +86,9 @@ def _table(pack: dict, name: str) -> list[dict]:
 def test_masterdata_carries_roles_and_only_verified_single_usernames():
     """spec ams-w1-02-aegis (B 2026-10-28, option A): the AMS Masterdata Assignee usernames
     enter the pack ONLY when checked on Jira (exists + active) and the PL names ONE person;
-    several roles on a PL ⇒ no username (AMS assigns by hand). Never a display name."""
+    several roles on a PL ⇒ no username (AMS assigns by hand). Never a display name.
+    A Jira Server username keeps the case AMS gave (Q-PL-02, ``DungDV18``) — letters and
+    digits, no space / diacritic / ``@``."""
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
@@ -94,7 +96,7 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
         {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
     named = [r for r in rows if r["assignee"]]
-    assert all(re.fullmatch(r"[a-z][a-z0-9]{2,31}", r["assignee"]) for r in named)
+    assert all(re.fullmatch(r"[A-Za-z][A-Za-z0-9]{2,31}", r["assignee"]) for r in named)
     assert all(";" not in r["assignee_role"] for r in named)  # one person per PL only
 
 
@@ -158,15 +160,22 @@ def test_masterdata_lookup_maps_pl_to_role_and_flags_unknown_pl(ctx):
     assert out["assignee_role"].iloc[0].startswith("Dev phụ trách RSA Vaccine")
 
 
+#: Project + PL → Chuỗi values AMS answered (Q-W1-01/02, applied in d53aa1e0); every other
+#: pair has no source yet. A value outside this list is invented — red.
+CHAIN_ANSWERED = {("TADS", "PL2.1"): "Digital Space", ("VADS", "Vaccine"): "Digital Space",
+                  ("ADS247", "247.1"): "Digital Space", ("ADS247", "247.2"): "Digital Space"}
+
+
 def test_chain_masterdata_holds_no_invented_value():
-    """Project + PL → Chuỗi Jira (customfield_11408) has no source yet (template + AMS
-    answers checked 2026-10-28): every pair of the PL masterdata is listed, its value left
-    for AMS — WF-W1-02 then writes no Chuỗi and says why. Flips red when AMS fills it."""
+    """Project + PL → Chuỗi Jira (customfield_11408): every pair of the PL masterdata is
+    listed; a value ONLY where AMS answered (:data:`CHAIN_ANSWERED`), the rest left for AMS —
+    WF-W1-02 then writes no Chuỗi and says why. Flips red when AMS fills another pair
+    (add it to :data:`CHAIN_ANSWERED` with the answer's reference)."""
     pack = _pack()
     pairs = {(r["project"], r["pl"]) for r in _table(pack, "ams_pl_tenant")}
     rows = _table(pack, "ams_pl_chain")
     assert {(r["project"], r["pl"]) for r in rows} == pairs and len(rows) == len(pairs)
-    assert {r["chain"] for r in rows} == {""}
+    assert {(r["project"], r["pl"]): r["chain"] for r in rows if r["chain"]} == CHAIN_ANSWERED
 
 
 EDIT_FIELDS = [  # synthetic jira_get_edit_fields items (contract tools/mcp_mock/fixtures/jira.json)

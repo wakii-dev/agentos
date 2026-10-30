@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._embedder_support import baked_embedder  # noqa: F401 - fixture
+
 from services.runtime.intent import examples, labels, router
 from services.runtime.intent.config import IntentSettings
 from services.runtime.intent.schema_ddl import apply_to
@@ -84,20 +86,9 @@ class _Principal:
 
 
 @pytest.fixture
-def production_embedder(monkeypatch):
-    from services.runtime.knowledge import embedding
-
-    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
-    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
-    embedding.reset_provider_cache()
-    try:
-        provider = embedding.get_embedding_provider()
-        provider.embed(["kiểm tra bộ nhúng"], kind="query")
-    except (RuntimeError, OSError, ValueError) as exc:
-        embedding.reset_provider_cache()
-        pytest.skip(f"bộ nhúng production không nạp được tại máy này: {exc}")
-    yield provider
-    embedding.reset_provider_cache()
+def production_embedder(baked_embedder):
+    """The baked production model, offline; fails loud if the bake is broken (#1614)."""
+    return baked_embedder
 
 
 #: Stand-in for the tenant's published-FAQ corpus (``kb_intent_example``): the

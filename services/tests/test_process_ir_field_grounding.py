@@ -350,6 +350,52 @@ _NOT_WALKED = {"element_id", "reason", "text", "end", "file", "quote", "row", "s
                "ir_version", "locked_at", "locked_by", "stale_reason", "state", "test_digest"}
 
 
+_IR_SCHEMAS = ("process-ir", "rule-ir", "recording-param-schema")
+
+
+def _refs(node, *, prune: bool) -> set[str]:
+    """``$defs`` names ``node`` references; ``prune`` = not through a platform-composed
+    member (``fg.PLATFORM_COMPOSED_KEYS`` — the gate never walks into one)."""
+    out: set[str] = set()
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "$ref" and isinstance(v, str) and "#/$defs/" in v:
+                out.add(v.rsplit("/", 1)[1])
+            elif k == "properties" and isinstance(v, dict):
+                for pk, pv in v.items():
+                    if not (prune and pk in fg.PLATFORM_COMPOSED_KEYS):
+                        out |= _refs(pv, prune=prune)
+            elif k != "$defs":
+                out |= _refs(v, prune=prune)
+    elif isinstance(node, list):
+        for v in node:
+            out |= _refs(v, prune=prune)
+    return out
+
+
+def _closure(start: set[str], defs: dict, *, prune: bool) -> set[str]:
+    seen: set[str] = set()
+    todo = list(start)
+    while todo:
+        name = todo.pop()
+        if name not in seen and name in defs:
+            seen.add(name)
+            todo += _refs(defs[name], prune=prune)
+    return seen
+
+
+def _composed_only_defs(schemas: list[dict]) -> set[str]:
+    """Shapes reachable ONLY through a platform-composed member (the write-into template's
+    set/key/note/stamp): the gate never reads them, so they need no classification. A shape
+    a model can also reach (an element ref, a column name) stays in the check."""
+    defs = {k: v for s in schemas for k, v in (s.get("$defs") or {}).items()}
+    composed = {r for d in defs.values() for k in fg.PLATFORM_COMPOSED_KEYS
+                for r in _refs((d.get("properties") or {}).get(k), prune=False)}
+    under = _closure(composed, defs, prune=False)
+    roots = set().union(*(_refs(s, prune=True) for s in schemas)) | (set(defs) - under)
+    return under - _closure(roots, defs, prune=True)
+
+
 def test_every_schema_property_is_classified() -> None:
     names: set[str] = set()
 
@@ -362,11 +408,32 @@ def test_every_schema_property_is_classified() -> None:
             for v in node:
                 walk(v)
 
-    for f in ("process-ir", "rule-ir", "recording-param-schema"):
-        walk(json.loads((SCHEMA_DIR / f"{f}.schema.json").read_text("utf-8")))
+    schemas = [json.loads((SCHEMA_DIR / f"{f}.schema.json").read_text("utf-8"))
+               for f in _IR_SCHEMAS]
+    skipped = _composed_only_defs(schemas)
+    assert "ProcessIrOutputTemplate" in skipped and "ProcessIrElementRef" not in skipped
+    for schema in schemas:
+        walk({k: v for k, v in schema.items() if k != "$defs"})
+        walk({k: v for k, v in (schema.get("$defs") or {}).items() if k not in skipped})
     known = (fg.VALUE_KEYS | fg.REF_KEYS | fg.DECLARED_KEYS | fg.STRUCTURE_KEYS | fg.LABEL_KEYS
              | fg.SKIP_KEYS | {"name"} | _CONTAINERS | _NOT_WALKED)
     assert names - known == set()
+
+
+def test_platform_composed_members_are_never_gated() -> None:
+    """#1607: ``prompts.PLATFORM_COMPOSED_FIELDS`` are composed by ``page_read_plan``, never
+    by a model — the gate must not demote their headers as "ungrounded values" (red when
+    ``SKIP_KEYS`` loses ``PLATFORM_COMPOSED_KEYS``)."""
+    assert fg.PLATFORM_COMPOSED_KEYS == {"template", "page_reader", "from_input",
+                                         "on_item_error"}
+    out = {"id": "out_x", "name": "Báo cáo", "format": "xlsx", "input": "stp_c",
+           "template": {"source": "src_a", "sheet": "S1",
+                        "set": [{"header": "Ghi chú", "from": "note"}]}}
+    src = {"id": "src_a", "name": "Nguồn", "page_reader": "einvoice-detail",
+           "map_over": {"from_input": "src_b", "column": "Link", "on_item_error": "collect"}}
+    assert not any("/template" in lf.path for lf in fg.element_leaves(out, "outputs"))
+    paths = {lf.path for lf in fg.element_leaves(src, "sources")}
+    assert paths == {"/map_over/column"}
 
 
 def test_unknown_leaf_is_fail_closed_value() -> None:

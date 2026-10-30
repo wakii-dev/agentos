@@ -131,9 +131,23 @@ def _seed_worker_recording_binding(store, *, recording_id: str = _REAL_RID,
                                   tenant: str = "fptshop", session_key: str = "k_bi") -> None:
     """The authoritative TAUGHT state: the recording id on ``workers.config_json`` (what
     a teach's PUT /workers/{id}/config writes) + a live ``session_worker_binding`` (bound
-    at capture) so the Mode-B replay resolves the login session."""
+    at capture) so the Mode-B replay resolves the login session + the recording row with
+    its green test-run download header (A1 capture, ``_intake_fetch_columns``) — without
+    it the contract gate fails loud FETCH_SOURCE_COLUMNS_UNAVAILABLE and the trial is
+    ``not_ready`` (#1611: without this row the test was red on a clean database)."""
     cfg = store._json({"recording_id": recording_id, "access_method": "browser_recording"})
+    test_result = store._json({"status": "success", "downloads": [
+        {"filename": "bi.xlsx", "columns": list(_REPLAYED.columns)}]})
     with store._conn() as c:
+        store._exec(
+            c,
+            "INSERT INTO skill_recordings (id, tenant_id, version, current_version, "
+            "recorded_steps, recorded_by, team_session_id, source_key, test_result) "
+            "VALUES (?,?,1,1,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET "
+            "tenant_id=EXCLUDED.tenant_id, test_result=EXCLUDED.test_result",
+            (recording_id, tenant, store._json([]), "finance.lead", "ts_rc6",
+             recording_id, test_result),
+        )
         # UPSERT config_json; display_name='' is exempt from the partial CI-unique index.
         store._exec(
             c,

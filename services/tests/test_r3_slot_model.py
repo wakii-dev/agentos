@@ -8,7 +8,9 @@ Red when reverted:
     slot, never for a date — and only when the tenant switch is on;
   * a model fault asks the user (metered), it never raises into the turn;
   * the call goes through the ONE LLM door (``ai.gateway.call_tool``) with feature
-    ``intent.slot_fill`` routed to the light tier.
+    ``intent.slot_fill`` routed to the light tier;
+  * the accepted values pass the output guard (R-4, #1607) with the turn's surface —
+    a block or a guard fault drops them and the slots are asked (fail-closed).
 """
 from __future__ import annotations
 
@@ -63,9 +65,23 @@ def _fake_call_tool(monkeypatch, data, seen):
     monkeypatch.setattr(ai_gateway, "call_tool", _call_tool)
 
 
+def _fake_output_guard(monkeypatch, action="allow", seen=None):
+    from services.runtime.ai import guard
+
+    def _check_output(question, answer, **kw):
+        if seen is not None:
+            seen.append({"question": question, "answer": answer, **kw})
+        if action == "raise":
+            raise RuntimeError("guard endpoint down")
+        return SimpleNamespace(action=action)
+
+    monkeypatch.setattr(guard, "check_output", _check_output)
+
+
 def test_only_empty_text_slots_reach_the_model_and_only_when_switched_on(monkeypatch):
     seen: list = []
     _fake_call_tool(monkeypatch, {"cua_hang": "Quận 7"}, seen)
+    _fake_output_guard(monkeypatch)
     specs = [SlotSpec("ngay", type="date"), CODE, NAME]
     text = "cửa hàng Quận 7, phiếu INC0000001 và INC0000002"
     off = slots.fill(specs, text, tenant_id="fptshop", today=TODAY)
@@ -88,3 +104,28 @@ def test_a_model_fault_asks_instead_of_raising(monkeypatch):
     res = slots.fill([NAME], "cửa hàng Quận 7", tenant_id="fptshop", today=TODAY,
                      model_fill=True, llm=object())
     assert res.params == {} and res.refused == ("cua_hang",)
+
+
+def test_model_values_pass_the_output_guard_with_the_turn_surface(monkeypatch):
+    """R-4 (#1607): the values are judged as OUTPUT, on the caller's surface + turn."""
+    _fake_call_tool(monkeypatch, {"cua_hang": "Quận 7"}, [])
+    judged: list = []
+    _fake_output_guard(monkeypatch, "allow", judged)
+    res = slots.fill([NAME], "cửa hàng Quận 7", tenant_id="fptshop", today=TODAY,
+                     model_fill=True, llm=object(), conn="CONN", surface="teams_chat",
+                     turn_id="t-1")
+    assert res.params == {"cua_hang": "Quận 7"}
+    assert judged == [{"question": "cửa hàng Quận 7", "answer": "cua_hang: Quận 7",
+                       "conn": "CONN", "surface": "teams_chat", "tenant_id": "fptshop",
+                       "turn_id": "t-1"}]
+
+
+def test_a_blocked_or_faulted_output_guard_asks_instead_of_filling(monkeypatch):
+    """Fail-closed: anything but ``allow`` (block, escalate, a guard fault) drops every
+    model value — the slot is asked, never filled with unguarded model output."""
+    _fake_call_tool(monkeypatch, {"cua_hang": "Quận 7"}, [])
+    for action in ("block", "escalate", "raise"):
+        _fake_output_guard(monkeypatch, action)
+        res = slots.fill([NAME], "cửa hàng Quận 7", tenant_id="fptshop", today=TODAY,
+                         model_fill=True, llm=object())
+        assert res.params == {} and res.refused == ("cua_hang",), action

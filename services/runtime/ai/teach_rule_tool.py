@@ -24,9 +24,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from datetime import datetime, timezone
 from typing import Any
 
+from services.time_utils import utc_now_iso
 from .teach_rule_check import RULE_KINDS, check_rule
 
 logger = logging.getLogger("agentos.runtime.ai.teach_rule_tool")
@@ -125,7 +125,7 @@ def _record(store: Any, session_id: str, tenant_id: str, sess: dict[str, Any], k
         if not any(g.get("key") == key for g in gaps):
             gaps.append({"key": key, "skill_id": skill_id, "sentence": sentence[:500],
                          "reason": reason, "status": "chưa biểu diễn được",
-                         "at": datetime.now(timezone.utc).isoformat()})
+                         "at": utc_now_iso()})
         patch[GAPS_KEY] = gaps[-_MAX_GAPS:]
     store.update(session_id, expect_tenant=tenant_id, **patch)
     return count, gap

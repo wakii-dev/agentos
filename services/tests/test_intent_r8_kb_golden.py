@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._embedder_support import baked_embedder  # noqa: F401 - fixture
+
 from services.runtime.intent import stage_a
 from services.runtime.intent import stage_a_decide as sad
 from services.runtime.intent.config import IntentSettings
@@ -221,19 +223,9 @@ def test_the_platform_pack_carries_out_of_scope_classes_not_golden_transcripts()
 
 
 @pytest.fixture
-def production_embedder(monkeypatch):
-    from services.runtime.knowledge import embedding
-
-    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
-    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
-    embedding.reset_provider_cache()
-    try:
-        embedding.get_embedding_provider().embed(["kiểm tra bộ nhúng"], kind="query")
-    except (RuntimeError, OSError, ValueError) as exc:
-        embedding.reset_provider_cache()
-        pytest.skip(f"bộ nhúng production không nạp được tại máy này: {exc}")
-    yield
-    embedding.reset_provider_cache()
+def production_embedder(baked_embedder):
+    """The baked production model, offline; fails loud if the bake is broken (#1614)."""
+    return baked_embedder
 
 
 def test_the_golden_out_of_scope_requests_on_the_production_embedder(production_embedder):

@@ -13,7 +13,8 @@
 # torch, requirements.txt) so the tests import exactly the runtime's packages and the builder
 # reuses the api layers — services/tests/test_test_eks.py asserts it.
 # Extra test tools: git, jq (tests shell out to them), helm v4.3.1 (chart render tests; sha256
-# checked, latest stable 2026-10-15), Playwright Chromium + the spaCy model (as in the api image).
+# checked, latest stable 2026-10-15), Playwright Chromium, the spaCy model and the KB embedding
+# model (as in the api image).
 ARG BASE_REGISTRY=harbor.frt.vn/frt
 FROM ${BASE_REGISTRY}/python:3.12-slim
 
@@ -34,6 +35,21 @@ COPY services/requirements.txt /app/services/requirements.txt
 RUN pip install --upgrade pip \
     && pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1 \
     && pip install -r /app/services/requirements.txt
+
+# The KB embedding model, baked exactly as in infra/docker/api.Dockerfile (same model,
+# revision, HF_HOME, HF_HUB_OFFLINE) — the real-model gates (@requires_embedding_model,
+# the production_embedder golden fixtures) run on the model production serves instead of
+# failing/skipping for want of it (#1611). The Job has no egress: offline is mandatory.
+# services/tests/test_eks_build_test.py asserts this block is byte-identical to the api's.
+ARG EMBEDDING_MODEL=intfloat/multilingual-e5-base
+ARG EMBEDDING_MODEL_REVISION=d128750597153bb5987e10b1c3493a34e5a4502a
+ENV HF_HOME=/opt/hf
+RUN python -c "import sys; from sentence_transformers import SentenceTransformer; SentenceTransformer(sys.argv[1], revision=sys.argv[2])" \
+        "$EMBEDDING_MODEL" "$EMBEDDING_MODEL_REVISION" \
+    && chmod -R a+rX /opt/hf
+ENV HF_HUB_OFFLINE=1 \
+    AGENTOS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
+    AGENTOS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
 
 ARG SPACY_MODEL_URL=https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 RUN pip install "$SPACY_MODEL_URL"

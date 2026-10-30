@@ -47,6 +47,9 @@ logger = logging.getLogger(__name__)
 
 _KEY_SEP = "\x1f"  # ASCII unit separator — composite natural_key join (B3)
 _SOURCE = "portal"  # spec D-3: portal is the only source of truth
+#: Advisory-lock namespace for monthly partition DDL (distinct from row-identity keys,
+#: which never start with this prefix) — see ``_ensure_month_partition``.
+_PARTITION_LOCK_NS = "domain.period_dataset_records:partition:"
 
 # Date-format tokens → strptime directives. Substituted in ONE regex pass (longest tokens
 # first in the alternation) so an inserted directive (e.g. '%d') is never re-scanned by a
@@ -433,10 +436,22 @@ def _insert_version(store, c, tenant, dataset_id, prepared_row, version, written
 
 def _ensure_month_partition(store, c, month_start: date) -> None:
     """Create the monthly RANGE partition for ``month_start`` if absent. Idempotent
-    (CREATE TABLE IF NOT EXISTS). Month bounds are code-generated dates (no user input),
-    so the interpolated literals are injection-safe."""
+    AND race-safe. Month bounds are code-generated dates (no user input), so the
+    interpolated literals are injection-safe.
+
+    ``CREATE TABLE IF NOT EXISTS`` alone is NOT concurrency-safe in PostgreSQL: two
+    transactions that both pass the existence check before either commits collide on
+    the catalog and the loser fails with DuplicateTable (42P07) — two runs writing the
+    first rows of a new month at once would fail one of them (#1618). A transaction-
+    scoped advisory lock keyed on the partition name serializes creators; the waiter
+    re-checks after the winner commits and sees the table (IF NOT EXISTS → no-op).
+    The lock is released at commit of the caller's transaction."""
     end = month_start + relativedelta(months=1)
     name = f"period_dataset_records_{month_start.year:04d}_{month_start.month:02d}"
+    store._fetchone(
+        c, "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+        (f"{_PARTITION_LOCK_NS}{name}",),
+    )
     ddl = (
         f"CREATE TABLE IF NOT EXISTS domain.{name} "
         f"PARTITION OF domain.period_dataset_records "

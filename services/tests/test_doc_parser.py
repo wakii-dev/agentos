@@ -209,12 +209,23 @@ class TestParseDocumentBytes:
         pdf.save()
         raw = path.read_bytes()
 
-        from_path = parse_document(path, max_pages=1)
-        from_bytes = parse_document_bytes(raw, path.name, max_pages=1)
+        # Within the cap: both entry points read every page's text, identically.
+        from_path = parse_document(path, max_pages=2)
+        from_bytes = parse_document_bytes(raw, path.name, max_pages=2)
         assert from_bytes == from_path
+        assert from_bytes["ok"] is True
         assert "first page" in from_bytes["content"]["text"]
-        assert "second page" not in from_bytes["content"]["text"]
+        assert "second page" in from_bytes["content"]["text"]
         assert from_bytes["metadata"]["pages"] == 2
+
+        # Over the cap: fail loud with the same typed error — never a silent truncation to
+        # the first page (F5b, test_document_hardening). #1611: this test still pinned the
+        # old truncating behaviour and so was red on every run.
+        over_path = parse_document(path, max_pages=1)
+        over_bytes = parse_document_bytes(raw, path.name, max_pages=1)
+        assert over_bytes == over_path
+        assert over_bytes["ok"] is False and over_bytes["error"] == "PAGE_LIMIT_EXCEEDED"
+        assert over_bytes["content"]["text"] == ""
 
     @pytest.mark.parametrize(
         ("filename", "raw"),

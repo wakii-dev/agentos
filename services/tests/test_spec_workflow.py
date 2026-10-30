@@ -420,8 +420,13 @@ class TestCrossStepWiring:
         )
         clean = next(s for s in defn["steps"] if s["id"] == "an_clean")
         # feed_in does not match merged_table by name, so it is wired explicitly
-        # to the sole upstream output.
-        assert clean["inputs"] == {"feed_in": "${merged_table}"}
+        # to the sole upstream output. A single-dependency step also carries the
+        # engine-owned, '?'-optional fetch-receipt passthrough (``_``-prefixed wiring,
+        # not a business input; read only by ``specs.fetch_receipt_output``).
+        assert clean["inputs"] == {
+            "feed_in": "${merged_table}",
+            "_fetch_receipt": "${an_merge.fetch_receipt?}",
+        }
         assert clean["depends_on"] == ["an_merge"]
         parse_workflow(defn)
 

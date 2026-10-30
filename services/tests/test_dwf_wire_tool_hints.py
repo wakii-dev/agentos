@@ -15,7 +15,7 @@ import copy
 import pytest
 
 from services.runtime.workforce_seed import PackValidationError, load_pack, seed_worker_pack
-from services.tests._dwf_lib_support import TENANT, fetch, store  # noqa: F401 — fixture
+from services.tests._dwf_lib_support import fetch, store  # noqa: F401 — fixture
 
 JIRA = "jira-confluence"
 
@@ -71,13 +71,15 @@ def test_a_destructive_write_still_needs_an_approval():
 def test_seeded_tool_row_carries_the_hints_and_the_catalog_path_keeps_them(store):  # noqa: F811
     from services.runtime.workforce_seed.pack_tools import catalog_lookup
 
-    seed_worker_pack(store, _pack("jira_add_comment"))
+    pack = _pack("jira_add_comment")
+    tenant = pack["tenant_id"]  # the template pack's OWN tenant (it moved, d922947d — #1605)
+    seed_worker_pack(store, pack)
     row = fetch(store, "SELECT annotations, delegation_level FROM mcp_server_tools "
                        "WHERE tenant_id = %s AND server_key = %s AND tool_name = %s",
-                (TENANT, JIRA, "jira_add_comment"))[0]
+                (tenant, JIRA, "jira_add_comment"))[0]
     assert row["annotations"] == _contract("jira_add_comment")["annotations"]
     assert row["delegation_level"] == "L2"
     with store._conn() as conn:
-        looked = catalog_lookup(store, conn, TENANT)(JIRA, "jira_add_comment")
+        looked = catalog_lookup(store, conn, tenant)(JIRA, "jira_add_comment")
     assert looked["annotations"]["destructiveHint"] is False
     seed_worker_pack(store, _pack("jira_add_comment"))  # catalog row path: still installs

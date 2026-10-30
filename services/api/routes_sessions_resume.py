@@ -18,6 +18,7 @@ logger = logging.getLogger("agentos.api.routes_sessions_resume")
 
 async def resume_shifts_awaiting_login(
     store, *, tenant_id: str, actor: str, source_system: str, session_key: str,
+    session_owner: str | None = None,
 ) -> list[str]:
     """Clear this person's login waits and signal each parked run to continue.
 
@@ -51,6 +52,15 @@ async def resume_shifts_awaiting_login(
     still-parked run stays resolvable (re-run, or the wait times out with an honest
     cause), and raising here would throw away the login the user just performed.
     Returns the run ids actually resumed.
+
+    #490 — "đăng nhập xong chạy tiếp" WITH THIS LOGIN: before the signal, the captured
+    session is bound to the fetch worker the parked step names (``human_tasks.worker_id``),
+    so the re-dispatched step can read it (``session_binding_resolver.
+    runner_session_for_worker`` re-resolves the run's session on every dispatch). The bind
+    is owner-authorized exactly like run-start's (``_run_start_service.bind_run_sessions``):
+    only when the session's OWNER is the caller the wait names — an admin capturing onto
+    someone else's row binds nothing. No bind ⇒ the step reads the old session, the vault
+    refuses again and the shift parks again: resolvable, never another person's login.
     """
     from ..runtime.session_resume import (
         login_signal_payload,
@@ -71,6 +81,11 @@ async def resume_shifts_awaiting_login(
     for wait in waits:
         run_id = wait.get("run_id") or ""
         try:
+            # Bind BEFORE clearing: a failed bind leaves the wait pending (resolvable by
+            # the next login) instead of a cleared wait whose step re-reads the old session.
+            if session_key and session_owner == actor and wait.get("worker_id"):
+                _bind_login_to_waiting_step(store, session_key, wait, actor=actor,
+                                            tenant_id=tenant_id)
             cleared = await resolve_login_wait(
                 store, wait["id"], run_id=run_id, resolved_by=actor,
                 session_key=session_key)
@@ -114,6 +129,22 @@ async def resume_session_waits(store, *, tenant_id: str | None, actor: str,
         resumed += await resume_shifts_awaiting_login(
             store, tenant_id=tenant_id, actor=actor, source_system=source, session_key="")
     return resumed
+
+
+def _bind_login_to_waiting_step(store, session_key: str, wait: dict, *, actor: str,
+                                tenant_id: str) -> None:
+    """Owner-authorized bind of ``actor``'s fresh login to the parked step's worker (#490).
+
+    The ONE binding writer (``SessionVault.bind_worker``, newest-wins ``bound_at``) — the
+    runtime never self-binds. Audited as ``session.bound`` like the run-start bind."""
+    from .routes_sessions import _get_vault
+
+    worker_id = wait["worker_id"]
+    _get_vault().bind_worker(session_key, worker_id, bound_by=actor)
+    store.audit(actor=actor, run_id=wait.get("run_id") or None, event_type="session.bound",
+                payload={"sessions": [session_key], "workers": [worker_id],
+                         "reason": "login_resume", "task_id": wait.get("id")},
+                tenant_id=tenant_id)
 
 
 async def _signal_run_login_ready(run_id: str, *, payload: dict) -> None:

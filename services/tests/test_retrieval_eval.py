@@ -172,6 +172,21 @@ class TestSemanticRecall:
     on the lightweight CI runner.
     """
 
+    @pytest.fixture(autouse=True)
+    def _production_backend(self, monkeypatch):
+        """Select the production backend for this gate. The harness defaults every test to
+        the mock (conftest ``AGENTOS_EMBEDDING_BACKEND=mock``), so without this the class
+        measured the mock and its first assertion was red wherever sentence-transformers is
+        installed (#1611). Offline: the model must be baked/cached — a missing one fails
+        loud (``LocalSTProvider``), it is never downloaded or mocked."""
+        from services.runtime.knowledge import embedding
+
+        monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
+        monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+        embedding.reset_provider_cache()
+        yield
+        embedding.reset_provider_cache()
+
     def test_real_provider_is_not_mock(self):
         provider = get_embedding_provider()
         assert not isinstance(provider, MockEmbeddingProvider), (

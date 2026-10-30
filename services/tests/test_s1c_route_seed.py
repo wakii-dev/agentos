@@ -18,7 +18,9 @@ from services.tests._dwf_wire_support import store  # noqa: F401 — fixture
 from services.tests.test_s1c_route_support import ROOT, install_libraries, pack
 
 W1 = "ams-w1-ticket-coordination"
-SERVER = "jira-confluence"
+#: W1's first server that names a credential header — read from the pack (#1604: a fixed
+#: key went stale when W1 moved to the aegis servers).
+SERVER = next(s["server_key"] for s in pack(W1)["mcp_servers"] if s.get("credential_headers"))
 TENANTS = ("fptshop", "long_chau")
 
 
