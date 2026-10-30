@@ -69,8 +69,23 @@ CLIENT_ID = "agentos-web"
 #: The realm login name behind a demo persona (`e2e_target.username`): what a lane logs in
 #: with, links a machine as and asserts on — never the demo literal (they differ on EKS).
 user = T.username
-OWNER = user(os.environ.get("E2E_DEVICE_USER", "finance.lead"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
-OTHER = user(os.environ.get("E2E_DEVICE_OTHER", "admin.platform"))  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+#: ``OWNER`` / ``OTHER`` (the lane's two realm logins) resolve on FIRST USE through the module
+#: ``__getattr__`` below, not at import: importing this lib (pytest collection of the lane
+#: tests) must not need the accounts file — a missing file still fails loud the moment a lane
+#: asks for a login (#1603: an import-time SystemExit made `pytest services/tests` run 0 tests).
+_PERSONA_ENV = {"OWNER": ("E2E_DEVICE_USER", "finance.lead"),
+                "OTHER": ("E2E_DEVICE_OTHER", "admin.platform")}
+
+
+def __getattr__(name: str) -> str:
+    if name in _PERSONA_ENV:
+        var, default = _PERSONA_ENV[name]
+        value = user(os.environ.get(var, default))  # guardrail-ignore: standalone E2E CLI, runs outside the app (no Settings import) — TD-0366
+        globals()[name] = value  # resolve once
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 PREFIX = "e2e-dev-"
 WORKFLOW_ID = "wf_device_sample"
 
