@@ -241,3 +241,43 @@ def test_export_exclusive_with_workbook(tmp_path):
     with pytest.raises(SystemExit) as exc:
         _load().main([str(_book(tmp_path, GOOD)), "--export", str(tmp_path / "o.json")])
     assert exc.value.code == 2
+
+
+def test_export_session_is_read_only_and_never_migrates(db, monkeypatch):
+    """AD-4: ``--export`` / ``wf_readiness --db`` read on a READ ONLY session, not through
+    ``Store()`` (whose first construction applies the schema to the target DB)."""
+    import psycopg
+
+    mod = _load()
+    monkeypatch.setattr("services.runtime.store.Store",
+                        lambda *a, **k: pytest.fail("export must not open Store()"))
+    with mod.read_only_conn() as conn:
+        mod.export_registry(conn)
+        with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+            with conn.cursor() as cur:
+                cur.execute("CREATE TABLE wf_readiness_must_not_exist (x int)")
+
+
+def test_export_cli_without_a_postgres_url_is_1(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AGENTOS_DB_URL", "sqlite:///never.db")
+    assert _load().main(["--export", str(tmp_path / "o.json")]) == 1
+    assert "postgresql://" in capsys.readouterr().err
+    assert not (tmp_path / "o.json").exists()
+
+
+def test_export_lists_only_active_unexpired_credentials(db, tmp_path):
+    """A revoked or expired credential must not read as "connected" (env layer ``ok``)."""
+    with db._conn() as conn:
+        with conn.cursor() as cur:
+            for cid, tenant, status, ttl in (("c_rev", "fptshop", "revoked", "1 day"),
+                                             ("c_old", "long_chau", "active", "-1 day"),
+                                             ("c_ok", TENANT, "active", "1 day")):
+                cur.execute(
+                    "INSERT INTO mcp_credentials (id, tenant_id, owner_sub, server_key, "
+                    " vault_ref, status, expires_at, consent_at, consent_text_version, "
+                    " created_by) VALUES (%s, %s, 'owner.sub', %s, 'vault-ref', %s, "
+                    " NOW() + %s::interval, NOW(), 'consent-v1', 'owner.sub')",
+                    (cid, tenant, SK, status, ttl))
+        conn.commit()
+    doc = _load().write_export(tmp_path / "e.json")
+    assert doc["credentials"] == [{"tenant_id": TENANT, "server_key": SK}]

@@ -685,7 +685,7 @@ def test_db_and_endpoints_export_give_the_same_gaps(db, ctx, worker, mock_fixtur
     monkeypatch.setenv("AGENTOS_PLATFORM_ENVIRONMENT", "ci")
     importer = importlib.import_module("import_mcp_endpoints")
     export = tmp_path / "export.json"
-    importer.write_export(db, export)
+    importer.write_export(export)
     assert "://" not in export.read_text(encoding="utf-8")
     live = _repo_sources(sources_from_db())
     file = _repo_sources(sources_from_file(export))
@@ -701,3 +701,13 @@ def test_db_without_a_postgres_url_fails_loud(monkeypatch):
     monkeypatch.setenv("AGENTOS_DB_URL", "sqlite:///never.db")
     with pytest.raises(RuntimeError, match="postgresql://"):
         sources_from_db()
+
+
+def test_cli_db_that_cannot_connect_is_4_and_never_prints_the_dsn(capsys, monkeypatch):
+    """``--db`` against an unreachable PostgreSQL is an unreadable source (exit 4, AD-5),
+    not a traceback; the message names the error class, never the DSN/host."""
+    monkeypatch.setenv("AGENTOS_DB_URL", "postgresql://u:p@127.0.0.1:1/none")
+    assert wf_readiness.main(["--pack", str(FIX / "worker-ready.json"), "--db"]) == 4
+    err = capsys.readouterr().err
+    assert "cannot connect to AGENTOS_DB_URL (OperationalError)" in err
+    assert "127.0.0.1" not in err and "u:p" not in err
