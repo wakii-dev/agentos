@@ -249,7 +249,11 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             " credential_headers, transport, enabled, updated_by, zone, credential_system) "
             "VALUES (?,?,?,?,?,?,?,?,?,COALESCE(?::jsonb, '{}'::jsonb),?,TRUE,'seed',?,?) "
             "ON CONFLICT (tenant_id, server_key) DO UPDATE SET "
-            " display_name = EXCLUDED.display_name, "
+            # A pack silent on display_name keeps the row's (the operator's / the pack
+            # that named it) — a "" here renamed the SHARED server to its key in every
+            # refusal message (#1567 factory lane: "kết nối jira-confluence").
+            " display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), "
+            "                         mcp_servers.display_name), "
             " base_url = CASE WHEN ?::text IS NULL THEN mcp_servers.base_url "
             "                 ELSE EXCLUDED.base_url END, "
             # AD-S5-1 (OQ-E4-1): the server column is only the DEFAULT of a usage with

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import subprocess
 import sys
@@ -131,6 +132,15 @@ def must(response, what: str) -> dict:
     return response.json()
 
 
+def server_name(ctx: dict) -> str:
+    """How the product names the system in a refusal (``mcp_credentials_resolve._labels``:
+    the row's ``display_name``, else its key) — read NOW, never assumed (#1567)."""
+    servers = must(ctx["http"].get(f"/admin/mcp/servers?tenant_id={TENANT}",
+                                   headers=ctx["admin"].headers), "list servers")["servers"]
+    row = next(s for s in servers if s["server_key"] == SERVER)
+    return row.get("display_name") or SERVER
+
+
 def scenario_setup(ctx: dict, report: L.Report) -> None:
     L.step("S — Jira = skill_owner_secret · thư viện đã duyệt · cài gói → chưa publish")
     http, admin = ctx["http"], ctx["admin"]
@@ -161,7 +171,7 @@ def scenario_setup(ctx: dict, report: L.Report) -> None:
     status = L.sql(f"SELECT status FROM workflows WHERE id='{WF_ID}'")
     report.record("S-2 gói v2 cài được; chưa có kết nối ⇒ publish bị từ chối, câu nêu kỹ năng",
                   status == "published" or (reason.startswith("mcp_credential:")
-                                            and "kết nối jira-confluence" in reason),
+                                            and f"kết nối {server_name(ctx)}" in reason),
                   f"status={status} reason={reason[:160]}")
 
 
@@ -293,13 +303,39 @@ def scenario_golden(ctx: dict, report: L.Report) -> None:
     golden_path.write_text("\n".join([json.dumps(config, ensure_ascii=False), *lines[1:]])
                            + "\n", encoding="utf-8")
     py, golden = sys.executable, str(golden_path)
-    _run([py, "-m", "services.runtime.ai.eval.workflow_golden_run", "--golden", golden,
-          "--out", str(out), "--kube-context", L.T.KCTX], timeout=900)
+    # The env's own ingress + accounts (#1567: the runner's defaults are the kind sandbox —
+    # agentos.test + "demo" — so on EKS every case was a ConnectError).
+    argv = [py, "-m", "services.runtime.ai.eval.workflow_golden_run", "--golden", golden,
+            "--out", str(out), "--kube-context", L.T.KCTX, "--base-url", f"{L.T.ORIGIN}/api",
+            "--user-for", f"requester={OWNER}", "--user-for", f"approver={APPROVER}"]
+    accounts = os.environ.get("E2E_PASSWORD_FILE", "").strip()  # guardrail-ignore: standalone E2E CLI, path only (never read here) — TD-0366
+    if accounts:
+        argv += ["--password-file", accounts]
+    if L.T.TARGET == "eks":  # non-public sandbox certificate (e2e_target.insecure_tls)
+        argv.append("--insecure-tls")
+    _run(argv, timeout=900)
     score = subprocess.run([py, "-m", "services.runtime.ai.eval.workflow_golden_score",
                             "--golden", golden, "--run", str(out)], cwd=ROOT,
                            capture_output=True, text=True, timeout=120)
     report.record("G-1 workflow golden (run → duyệt → bình luận) ⇒ score exit 0",
-                  score.returncode == 0, score.stderr.strip().splitlines()[-1:] or out.name)
+                  score.returncode == 0, score_detail(out, score.stderr))
+
+
+def score_detail(run_dir: Path, stderr: str) -> str:
+    """WHY a golden scored the way it did — the scorer's own verdicts from ``scores.json``
+    (failing gates, each non-strict case's error / failed fields with expected vs
+    observed), not just its last stderr line (#1567: "[score] FAILED <id>" said nothing).
+    No ``scores.json`` (the scorer refused the run) ⇒ every stderr line."""
+    try:
+        report = json.loads((run_dir / "scores.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return " | ".join(stderr.strip().splitlines()) or run_dir.name
+    gates = [f"{g['metric']}={g['value']} (need {g['op']} {g['threshold']})"
+             for g in report.get("gates") or [] if not g.get("pass")]
+    cases = [f"{c['id']}: {c.get('error') or json.dumps(c.get('failed_fields'), ensure_ascii=False)}"
+             for c in report.get("cases") or [] if not c.get("strict")]
+    verdict = "PASSED" if report.get("passed") else "FAILED"
+    return " | ".join([f"{verdict} {run_dir.name}", *gates, *cases])
 
 
 def scenario_revoked(ctx: dict, report: L.Report) -> None:
@@ -323,7 +359,7 @@ def scenario_revoked(ctx: dict, report: L.Report) -> None:
         text = json.dumps(must(http.get(f"/runs/{run_id}", headers=owner.headers), "get run"),
                           ensure_ascii=False)
     stats = mock("/__stats")
-    named = "Kỹ năng" in text and f"kết nối {SERVER}" in text
+    named = "Kỹ năng" in text and f"kết nối {server_name(ctx)}" in text
     report.record("R-1 gỡ kết nối ⇒ bị từ chối (câu nêu kỹ năng + hệ thống), mock 0 lời gọi",
                   named and not any((stats.get("calls") or {}).values())
                   and "succeeded" not in door,
