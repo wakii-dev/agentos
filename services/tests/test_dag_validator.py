@@ -509,8 +509,12 @@ def test_activate_flow_strict_outputs_blocks_untyped_contract(monkeypatch):
 
 def test_activate_flow_strict_outputs_default_off_allows_untyped(monkeypatch):
     # DEFAULT (flag unset) → the SAME untyped graph activates cleanly (fail-open
-    # preserved). Uses a recording store so the write path runs without a real DB.
+    # preserved). Uses THE shared recording store double (``test_activate_flow``) so the
+    # write path — including the publish door's cursor — runs without a real DB. A
+    # private double here drifted when the publish door (258bcd1f) started writing
+    # through ``conn.cursor()`` (GitLab #1599).
     from services.runtime.ai import activate_flow
+    from services.tests.test_activate_flow import _RecordingStore
 
     specs = [
         _untyped_producer("a"),
@@ -524,32 +528,7 @@ def test_activate_flow_strict_outputs_default_off_allows_untyped(monkeypatch):
     )
     monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
 
-    class _RecStore:
-        def __init__(self):
-            self.calls = []
-
-        def _now(self):
-            return "2026-06-06T00:00:00+00:00"
-
-        def _json(self, v):
-            import json
-            return json.dumps(v)
-
-        def _conn(self):
-            store = self
-
-            class _Ctx:
-                def __enter__(self_):
-                    return object()
-
-                def __exit__(self_, *a):
-                    return False
-            return _Ctx()
-
-        def _exec(self, conn, sql, params):
-            self.calls.append((sql, params))
-
-    store = _RecStore()
+    store = _RecordingStore()
     result = activate_flow.activate_workflow(
         session_id="s1", current_graph=graph, schedule_nl="mỗi ngày 9h",
         department_scope=[], notify_on=[], supervisor="boss", store=store,
