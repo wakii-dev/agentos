@@ -450,8 +450,11 @@ def upload(job: dict, body: bytes) -> dict:
     # (AD-2 puts the kind ingress hostPort in the external URL). Sending the
     # bare hostname here would be an invisible signature mismatch: the request
     # would arrive and MinIO would answer 403 SignatureDoesNotMatch.
+    # The dial port follows the URL's scheme: an https object URL (dev EKS behind the
+    # Cloudflare edge) is served by the ingress TLS port, an http one by its :80 forward.
+    port = T.DIAL_PORT if parsed.scheme == "https" else S3_PORT
     dialled = urllib.parse.urlunsplit(
-        (parsed.scheme, f"127.0.0.1:{S3_PORT}", parsed.path, parsed.query, ""))
+        (parsed.scheme, f"127.0.0.1:{port}", parsed.path, parsed.query, ""))
     headers = {**grant.get("headers", {}), "Host": parsed.netloc}
     with httpx.Client(verify=_ssl_context(), timeout=60.0) as http:
         answer = http.put(dialled, content=body, headers=headers)

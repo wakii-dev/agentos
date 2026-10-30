@@ -51,9 +51,12 @@ e2e_target_init() {
       [ -f "$E2E_PASSWORD_FILE" ] || _e2e_die "E2E accounts file missing: $E2E_PASSWORD_FILE (E2E_PASSWORD_FILE)"
       E2E_OIDC_ISSUER="$DEV_EKS_OIDC_ISSUER"
       E2E_OIDC_CLIENT_FILE="$DEV_EKS_OIDC_CLIENT_FILE"
+      # s3.<host> on BOTH schemes: :80 (http object URLs) and :443 (https, the Cloudflare
+      # edge URL) — the ingress serves s3.<host> on its TLS port too.
       E2E_CURL_MAP=(--connect-to "$E2E_HOST:443:127.0.0.1:$E2E_DIAL_PORT"
+                    --connect-to "s3.$E2E_HOST:443:127.0.0.1:$E2E_DIAL_PORT"
                     --connect-to "s3.$E2E_HOST:80:127.0.0.1:$E2E_S3_DIAL_PORT")
-      E2E_HOST_RESOLVER_RULES="MAP $E2E_HOST:443 127.0.0.1:$E2E_DIAL_PORT, MAP s3.$E2E_HOST:80 127.0.0.1:$E2E_S3_DIAL_PORT"
+      E2E_HOST_RESOLVER_RULES="MAP $E2E_HOST:443 127.0.0.1:$E2E_DIAL_PORT, MAP s3.$E2E_HOST:443 127.0.0.1:$E2E_DIAL_PORT, MAP s3.$E2E_HOST:80 127.0.0.1:$E2E_S3_DIAL_PORT"
       export KUBECONFIG E2E_PASSWORD_FILE E2E_OIDC_ISSUER E2E_OIDC_CLIENT_FILE E2E_HOST_RESOLVER_RULES
       ;;
     *) _e2e_die "E2E_TARGET must be kind or eks, got '$E2E_TARGET'" ;;

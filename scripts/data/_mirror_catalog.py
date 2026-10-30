@@ -193,7 +193,7 @@ def build_plan(src_tables, dst_tables, only: set[str] | None = None) -> MirrorPl
 
 def table_stats(conn, key: tuple[str, str]) -> tuple[int, int]:
     """(exact row count, total relation bytes incl. TOAST + indexes)."""
-    rows = conn.execute(sql.SQL("SELECT count(*) FROM {}").format(ident(*key))).fetchone()[0]
+    rows = conn.execute(sql.SQL("SELECT count(*) FROM ONLY {}").format(ident(*key))).fetchone()[0]
     size = conn.execute("SELECT pg_total_relation_size(%s::regclass)",
                         (f'"{key[0]}"."{key[1]}"',)).fetchone()[0]
     return int(rows), int(size or 0)

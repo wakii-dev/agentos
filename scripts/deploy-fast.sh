@@ -473,6 +473,8 @@ rollout() {
     for d in "${deps[@]}"; do
       kc set image "$d" -n "$APP_NS" "*=$(eks_image "$svc")" >/dev/null
     done
+    # --no-build = "just restart" (header): an unchanged tag rolls nothing by itself.
+    [ "$NO_BUILD" -eq 1 ] && kc rollout restart "${deps[@]}" -n "$APP_NS" >/dev/null
   else
   say "[$svc] kubectl rollout restart (timeout ${DEPLOY_TIMEOUT}s)"
   heartbeat_start "$svc"
@@ -501,7 +503,14 @@ deploy_one() {
   fi
   if [ "$svc" = "e2e" ]; then build_push_e2e; return; fi
   if [ "$TARGET" = "eks" ]; then
-    if [ "$NO_BUILD" -ne 1 ]; then build_push_eks "$svc" || return 1; fi
+    if [ "$NO_BUILD" -ne 1 ]; then
+      build_push_eks "$svc" || return 1
+    elif ! ecr_tag_exists "${IMAGE_PREFIX}-$svc" "$EKS_TAG"; then
+      # --no-build points the pods at THIS checkout's tag: unpushed ⇒ ImagePullBackOff
+      # until the rollout timeout. A dirty tree's tag is new on every run (never pushed).
+      err "[$svc] --no-build: ${IMAGE_PREFIX}-$svc:$EKS_TAG is not in the registry — build it (drop --no-build) or deploy a pushed commit"
+      return 1
+    fi
     rollout "$svc" || return 1
     return 0
   fi

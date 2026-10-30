@@ -227,6 +227,49 @@ def test_source_session_is_read_only(throwaway_dbs):
         conn.execute("CREATE TABLE should_not_exist (x INT)")
 
 
+def test_remote_target_is_refused_before_connecting(monkeypatch, capsys, tmp_path):
+    """Swapped env vars must never aim the TRUNCATE side at a remote (CI) server."""
+    remote = "postgresql://ci_role:remote-pw-91ab@ci-db.example.invalid:5432/agentos"
+    local = make_conninfo(**{**conninfo_to_dict(os.environ["AGENTOPS_TEST_PG_URL"])})
+    rc = _run(monkeypatch, local, remote, "--plan", progress=tmp_path / "p.json")
+    text = "".join(capsys.readouterr())
+    assert rc == 2
+    assert "refusing a remote target" in text
+    _assert_no_dsn(text, remote)
+    assert copymod.assert_local_target("host=/tmp dbname=x") is None
+    assert copymod.assert_local_target("postgresql://u:p@localhost:5433/x") is None
+
+
+def test_rls_hidden_source_rows_fail_loud_not_a_silent_subset(throwaway_dbs, capsys,
+                                                              monkeypatch, tmp_path):
+    """A source role that RLS filters (FORCE + table owner) must FAIL the table, not
+    copy — and then verify — the visible subset (both sides counted by that role)."""
+    src, dst = throwaway_dbs
+    reader, pw = f"mirror_r_{uuid.uuid4().hex[:10]}", f"pw-{uuid.uuid4().hex}"
+    with psycopg.connect(src, autocommit=True) as conn:
+        conn.execute(f"CREATE ROLE \"{reader}\" LOGIN PASSWORD '{pw}'")
+        conn.execute("CREATE TABLE secretive (id INT PRIMARY KEY)")
+        conn.execute("INSERT INTO secretive VALUES (1), (2)")
+        conn.execute(f'ALTER TABLE secretive OWNER TO "{reader}"')
+        conn.execute("ALTER TABLE secretive ENABLE ROW LEVEL SECURITY")
+        conn.execute("ALTER TABLE secretive FORCE ROW LEVEL SECURITY")
+        conn.execute("CREATE POLICY hide_all ON secretive USING (false)")
+    with psycopg.connect(dst, autocommit=True) as conn:
+        conn.execute("CREATE TABLE secretive (id INT PRIMARY KEY)")
+    reader_src = make_conninfo(**{**conninfo_to_dict(src), "user": reader, "password": pw})
+    try:
+        rc = _run(monkeypatch, reader_src, dst, "--apply", "--only", "public.secretive",
+                  progress=tmp_path / "p.json")
+        out = capsys.readouterr().out
+        assert rc == 1
+        assert "public.secretive FAILED" in out
+        assert _rows(dst, "SELECT count(*) FROM secretive") == [(0,)]
+    finally:
+        with psycopg.connect(src, autocommit=True) as conn:
+            conn.execute("DROP TABLE secretive")
+            conn.execute(f'DROP ROLE "{reader}"')
+
+
 def test_connection_error_never_prints_the_dsn_or_password(monkeypatch, capsys, tmp_path):
     base = conninfo_to_dict(os.environ["AGENTOPS_TEST_PG_URL"])
     bad = make_conninfo(**{**base, "password": "wrong-pw-7f3c9a"})

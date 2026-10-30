@@ -2,7 +2,11 @@
 
 * SOURCE is opened read-only (``default_transaction_read_only=on``, asserted after
   connect), autocommit, with a generous per-statement timeout — it only ever runs
-  ``SELECT`` / ``COPY … TO STDOUT``.
+  ``SELECT`` / ``COPY … TO STDOUT``. ``row_security=off``: a table whose RLS policy would
+  hide rows from the source role makes the read FAIL instead of copying (and verifying —
+  both sides counted by the same filtered role) a silent subset.
+* TARGET must be a LOCAL endpoint (loopback / unix socket: the ``kubectl port-forward`` of
+  the EKS PG) — a swapped pair of env vars can never point the TRUNCATE side at CI.
 * TARGET must be a superuser: each table is ONE transaction —
   ``SET LOCAL session_replication_role = replica`` (FK triggers + user triggers do not
   fire, so table order does not matter), clear (``TRUNCATE ONLY`` when no other table
@@ -71,7 +75,7 @@ def safe_err(exc: BaseException, secrets: Secrets) -> str:
 def connect_source(dsn: str):
     conn = psycopg.connect(
         dsn, autocommit=True, connect_timeout=20, application_name="ci-to-eks-mirror",
-        options=(f"-c default_transaction_read_only=on "
+        options=(f"-c default_transaction_read_only=on -c row_security=off "
                  f"-c statement_timeout={SOURCE_STATEMENT_TIMEOUT_MS}"),
         keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=6)
     if conn.execute("SHOW default_transaction_read_only").fetchone()[0] != "on":
@@ -95,12 +99,35 @@ def connect_target(dsn: str):
     return conn
 
 
+#: Hosts a TARGET connection string may name: the local end of the EKS PG port-forward.
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def assert_local_target(dsn: str) -> None:
+    """Refuse a target that is not on this machine (loopback or a unix socket dir).
+
+    The target is TRUNCATEd/DELETEd table by table; it is always reached through
+    ``kubectl port-forward``, the source (CI) never is. A remote target therefore means
+    the two env vars were swapped or mistyped — fail before connecting."""
+    try:
+        hosts = str(conninfo_to_dict(dsn).get("host") or "")
+    except psycopg.ProgrammingError as exc:
+        raise MirrorError(f"target connection string does not parse ({type(exc).__name__})"
+                          ) from None
+    for host in hosts.split(",") if hosts else [""]:
+        host = host.strip()
+        if host and not host.startswith("/") and host not in LOCAL_HOSTS:
+            raise MirrorError("target must be the local port-forward of the EKS PG "
+                              "(127.0.0.1/localhost) — refusing a remote target")
+
+
 class Links:
     """The two live connections, re-opened after a transient network failure."""
 
     def __init__(self, source_dsn: str, target_dsn: str) -> None:
         if source_dsn == target_dsn:
             raise MirrorError("source and target are the same connection string")
+        assert_local_target(target_dsn)
         self._src_dsn, self._dst_dsn = source_dsn, target_dsn
         self.secrets = Secrets(source_dsn, target_dsn)
         self.src = connect_source(source_dsn)
@@ -150,9 +177,11 @@ def copy_table(links: Links, plan: TablePlan, referenced: bool) -> CopyResult:
     cols = sql.SQL(", ").join(sql.Identifier(c) for c in plan.columns)
     fmt = sql.SQL("BINARY" if plan.binary else "TEXT")
     target = ident(*plan.key)
-    q_out = sql.SQL("COPY (SELECT {} FROM {}) TO STDOUT (FORMAT {})").format(cols, target, fmt)
+    q_out = sql.SQL("COPY (SELECT {} FROM ONLY {}) TO STDOUT (FORMAT {})").format(cols, target, fmt)
     q_in = sql.SQL("COPY {} ({}) FROM STDIN (FORMAT {})").format(target, cols, fmt)
-    clear = (sql.SQL("DELETE FROM {}") if referenced else sql.SQL("TRUNCATE ONLY {}")
+    # ONLY: an inheritance parent never reads/clears its children's rows (each child is
+    # its own relkind='r' table in the plan and is copied on its own).
+    clear = (sql.SQL("DELETE FROM ONLY {}") if referenced else sql.SQL("TRUNCATE ONLY {}")
              ).format(target)
     started, moved = time.monotonic(), 0
     dst = links.dst
