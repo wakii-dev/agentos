@@ -19,9 +19,9 @@
 #       --connect-to, Chromium host-resolver-rules, python dial — scripts/lib/e2e-target.sh);
 #       accounts from E2E_PASSWORD_FILE (default tmp/dev-eks/secrets/e2e-users.json), tokens
 #       from the CI realm. kb_lifecycle uses the realm's own kb/* groups (no provisioning).
-#       Removed with kind (GitLab #1588): sso (simulated IdP on a local Keycloak), teach_byot
-#       (kind DB DSN + local-realm probe accounts); external is not wired until its zone is
-#       installed on EKS (TD-2310, GitLab #1550 — scripts/e2e/external_e2e.py).
+#       sso + teach_byot were ported from kind to the CI realm in GitLab #1594 (the parts
+#       that need a company-SSO account SKIP with the reason, #1596); external is not wired
+#       until its zone is installed on EKS (TD-2310, GitLab #1550 — scripts/e2e/external_e2e.py).
 #   bash scripts/e2e-local.sh --in-cluster --quick   # same lanes, run by a Job INSIDE the
 #       cluster (2–5 ms/request instead of 0.5–0.8 s through the tunnel); image from
 #       `scripts/deploy-fast.sh e2e`; run dir copied back to tmp/e2e-local/<run>/.
@@ -31,10 +31,18 @@
 # them fail on each other instead of on the product):
 #
 #   golden2     scripts/golden2-leave.sh                  Golden 2 "Xin nghỉ phép"
+#   teach_byot  scripts/e2e/teach_byot_e2e.py             O-3/O-4/O-6/O-7 roster · assigned
+#                                                         approver · licences · owner gate (API;
+#                                                         own fixture worker; O-5 SKIP, #1601)
 #   device1     scripts/e2e/device_e2e.py                 device/Cowork API outcomes
 #   device2     scripts/e2e/device_browser_e2e.sh         extension in a real browser
 #   device_recon scripts/e2e/device_recon_e2e.py          3+1 machine downloads → union → reconcile
 #   parity      playwright --project=parity               v2 parity screens
+#   sso         playwright --project=sso                  Portal sign-in via the BFF on the CI realm:
+#                                                         SSO buttons + kc_idp_hint hand-off, password
+#                                                         login, refresh past the token TTL, logout;
+#                                                         company-SSO sign-in SKIPs without an sso.*
+#                                                         persona (#1596)
 #   teach       playwright --project=teach                Dạy việc — REAL MODEL, ~8 min
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
@@ -176,10 +184,10 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 device1 device2 device_recon parity teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
-LANES_QUICK="golden2 device1 device2 device_recon parity mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
+LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -188,6 +196,14 @@ pw_run() { # pw_run <project>
 }
 
 lane_golden2()    { bash "$REPO_ROOT/scripts/golden2-leave.sh"; }
+lane_teach_byot() { "$PY" -u "$REPO_ROOT/scripts/e2e/teach_byot_e2e.py"; }
+# The refresh test waits past the access-token TTL; read it from a token of the lane's
+# persona (the CI realm decides it — no constant here). Printed: the number only.
+lane_sso() {
+  local ttl
+  ttl="$("$PY" "$REPO_ROOT/scripts/e2e/e2e_target.py" ttl finance.lead)" || return 1
+  E2E_ACCESS_TTL_S="$ttl" pw_run sso
+}
 lane_device1()    { "$PY" "$REPO_ROOT/scripts/e2e/device_e2e.py"; }
 lane_device2()    { bash "$REPO_ROOT/scripts/e2e/device_browser_e2e.sh"; }
 lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
@@ -287,6 +303,8 @@ has_pw_project() { # has_pw_project <name> → 0 when playwright.config.ts decla
 lane_desc() {
   case "$1" in
     golden2)    echo "Golden 2 · Xin nghỉ phép (scripts/golden2-leave.sh)" ;;
+    teach_byot) echo "Dạy việc + BYOT O-3/O-4/O-6/O-7 (API, fixture riêng; O-5 SKIP #1601)" ;;
+    sso)        echo "Playwright · đăng nhập Portal qua BFF trên realm CI (SSO công ty SKIP khi thiếu tài khoản, #1596)" ;;
     device1)    echo "Device/Cowork outcomes (API)" ;;
     device2)    echo "Extension replay in a real browser (headed)" ;;
     device_recon) echo "3+1 machine downloads → union → reconcile (API)" ;;
@@ -371,7 +389,7 @@ fi
 # declares its project, so a config change degrades to "skipped", not a red lane.
 # (mcp_onboarding is NOT here: its driver half always runs; the lane itself skips
 # a missing UI project with a warning.)
-for pair in kb:kb kb_admin:kb-admin kb_uat:kb-uat kb_lifecycle:kb-lifecycle mcp_admin:mcp-admin; do
+for pair in sso:sso kb:kb kb_admin:kb-admin kb_uat:kb-uat kb_lifecycle:kb-lifecycle mcp_admin:mcp-admin; do
   lane="${pair%%:*}"; project="${pair#*:}"
   if in_list "$lane" "$SELECTED" && ! has_pw_project "$project"; then
     warn "playwright project '$project' not found in services/ui-v2/playwright.config.ts — skipping lane $lane"
@@ -445,7 +463,7 @@ heal_cluster() {
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 need_playwright() {
-  in_list parity "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
+  in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
     || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list kb_lifecycle "$SELECTED" \
     || in_list mcp_admin "$SELECTED" \
     || in_list mcp_onboarding "$SELECTED" \
@@ -500,9 +518,17 @@ R_NAME=(); R_STATUS=(); R_CHECKS=(); R_SECS=(); R_LOG=(); R_NOTE=()
 
 strip_ansi() { sed $'s/\033\[[0-9;]*[a-zA-Z]//g' "$1" 2>/dev/null; }
 
-lane_checks() { # lane_checks <log> → "N/M" or "-"
-  local log="$1" plain hit p f
+lane_checks() { # lane_checks <log> → "N/M[+Ks]" or "-"
+  local log="$1" plain k
   plain="$(strip_ansi "$log")"
+  # A SKIPPED check (python "(K skipped: …)", Playwright "K skipped") is shown next to the
+  # count, so a lane that could not run part of itself never reads as fully green (#1594).
+  k="$(printf '%s\n' "$plain" | grep -oE '[0-9]+ skipped' | tail -1 | awk '{print $1}')"
+  printf '%s%s' "$(_lane_counts "$plain")" "$([ "${k:-0}" -gt 0 ] && printf '+%ss' "$k")"
+}
+
+_lane_counts() { # _lane_counts <plain log text> → "N/M" or "-"
+  local plain="$1" hit p f
   # 1. device lanes: "48/48 checks passed"
   hit="$(printf '%s\n' "$plain" | grep -oE '[0-9]+/[0-9]+ checks passed' | tail -1 | awk '{print $1}')"
   [ -n "$hit" ] && { printf '%s' "$hit"; return; }

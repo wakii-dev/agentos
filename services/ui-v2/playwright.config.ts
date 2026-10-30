@@ -158,6 +158,9 @@ export default defineConfig({
     { name: "factory-admin", testMatch: /factory-admin\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
     // lane `external` (spec mcp-external-gateway T-12): "Kết nối" hãng ngoài trên Portal, do scripts/e2e/external_e2e.py gọi
     { name: "external", testMatch: /vendor-connect\.spec\.ts/, dependencies: ["kb-auth"], use: { ...devices["Desktop Chrome"] } },
+    // Đăng nhập Portal qua BFF trên realm CI (GitLab #1594): nút SSO + kc_idp_hint, mật khẩu,
+    // refresh qua TTL, đăng xuất; phần cần tài khoản SSO công ty SKIP kèm lý do (#1596). Lane `sso`.
+    { name: "sso", testMatch: /sso\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     { name: "team-guide-sample", testMatch: /team-guide-sample\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
     // SR-10.1 qua Jira/Confluence của aegis (spec mcp-aegis-jira-confluence R-8a · R-13d): đúng các bước
     // mục SR-10.1 của hướng dẫn kiểm thử; mock aegis trên kind. Tự đăng nhập (2 vai).
