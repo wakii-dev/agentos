@@ -41,6 +41,7 @@ the image and the model would have invented the page from the prompt (TD-0451).
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import logging
 import re
@@ -69,10 +70,6 @@ OCR_MAX_TOKENS_PER_PAGE = 3000
 #: Read timeout for ONE page call (R-5). Measured 2.5–3.9 s/page; 120 s only
 #: trips on a wedged endpoint, and the gateway's own retry sits inside it.
 OCR_PAGE_TIMEOUT_S = 120.0
-#: Lifetime of the presigned page-image url. The url is minted immediately before
-#: the call that consumes it and is never stored, so it only has to outlive one
-#: page (plus the gateway's internal retries).
-OCR_IMAGE_URL_TTL_SECONDS = 600
 #: Length of the content-hash segment in the object key (collision-safe for a
 #: per-tenant document set, short enough to stay readable in a bucket listing).
 OCR_HASH_LEN = 32
@@ -142,14 +139,6 @@ def _s3_client():
     return get_s3_client()
 
 
-def _s3_presign_client():
-    """The shared S3 client bound to the EXTERNAL endpoint, so the signed url is
-    resolvable by whoever fetches the image (gateway pod or a VL server)."""
-    from services.infra.s3_client import get_s3_presign_client
-
-    return get_s3_presign_client()
-
-
 def page_object_key(tenant_id: str, content_hash: str, page_no: int) -> str:
     """``kb/<tenant>/<hash>/ocr/page-NNNN.jpg`` — validated, tenant-scoped (R-4).
 
@@ -168,11 +157,16 @@ def page_object_key(tenant_id: str, content_hash: str, page_no: int) -> str:
 
 
 def _store_page_image(key: str, data: bytes) -> str:
-    """Write the page image and return a presigned GET url for it.
+    """Write the page image (provenance) and return the image FOR THE MODEL as a
+    ``data:image/jpeg;base64`` URI built from the very bytes just rendered.
 
-    FAIL LOUD (unlike the best-effort ``activities/_s3.upload_to_s3``): handing the
-    model a url for an object that is not there would come back as "the page had no
-    text", i.e. a silent wrong answer."""
+    Why not a presigned url (#1120): signed against the EXTERNAL endpoint, it made the
+    VL server (or, inline mode, the worker) fetch the page back through the public
+    object-store host — a backend→backend call over the Internet that breaks as soon as
+    that host sits behind an access gate. The server already holds the bytes.
+
+    FAIL LOUD (unlike the best-effort ``activities/_s3.upload_to_s3``): a page whose
+    image could not be stored is a page without provenance."""
     from services.api.config import get_s3_bucket
 
     bucket = get_s3_bucket()
@@ -180,21 +174,18 @@ def _store_page_image(key: str, data: bytes) -> str:
     try:
         _s3_client().put_object(Bucket=bucket, Key=key, Body=data,
                                 ContentType="image/jpeg")
-        url = _s3_presign_client().generate_presigned_url(
-            "get_object", Params={"Bucket": bucket, "Key": key},
-            ExpiresIn=OCR_IMAGE_URL_TTL_SECONDS,
-        )
+        url = f"data:image/jpeg;base64,{base64.b64encode(data).decode('ascii')}"
     except Exception as exc:  # noqa: BLE001 — one reason, re-raised as our own type
         OCR_FAILURES.labels(reason="store_failed").inc()
         raise OcrUnavailable(
-            f"Không ghi/ký được ảnh trang OCR {key}: {type(exc).__name__}: {exc}",
+            f"Không ghi được ảnh trang OCR {key}: {type(exc).__name__}: {exc}",
             reason="store_failed",
         ) from exc
     finally:
         OCR_STAGE_SECONDS.labels(stage="store").observe(time.perf_counter() - started)
     if not url:
         OCR_FAILURES.labels(reason="store_failed").inc()
-        raise OcrUnavailable(f"Không tạo được URL ảnh trang OCR {key}.",
+        raise OcrUnavailable(f"Không dựng được ảnh trang OCR cho model {key}.",
                              reason="store_failed")
     return str(url)
 

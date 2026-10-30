@@ -103,12 +103,12 @@ class _GatewayDouble:
 
 
 class _ObjectStoreDouble:
-    """Stands in for the shared S3 gateway (write + presign)."""
+    """Stands in for the shared S3 gateway (write only — OCR no longer presigns, #1120)."""
 
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
         self.content_types: dict[str, str] = {}
-        self.signed: list[str] = []
+        self.signed: list[str] = []  # stays empty: a presign call would fail the test
 
     # boto3 spells these PascalCase; keep the double's contract identical.
     def put_object(self, *, Bucket: str, Key: str, Body: bytes, ContentType: str = ""):
@@ -124,10 +124,9 @@ class _ObjectStoreDouble:
 
 @pytest.fixture
 def store(monkeypatch) -> _ObjectStoreDouble:
-    """Both S3 seams (write + presign) bound to one in-memory double."""
+    """The S3 write seam bound to an in-memory double (OCR has no presign seam, #1120)."""
     double = _ObjectStoreDouble()
     monkeypatch.setattr(pdf_ocr, "_s3_client", lambda: double)
-    monkeypatch.setattr(pdf_ocr, "_s3_presign_client", lambda: double)
     return double
 
 
@@ -170,7 +169,7 @@ def test_scanned_pdf_is_ocred_page_by_page_in_order(store, gateway):
     """Three scanned pages ⇒ three vision calls, merged in page order.
 
     Also traces ONE value across the whole boundary chain: the page image rendered
-    by PyMuPDF → the object key → the presigned url → the ``images=[…]`` argument
+    by PyMuPDF → the stored object → the data URI → the ``images=[…]`` argument
     the gateway received (spec §8.5 "trace 1 giá trị đi xuyên boundary").
     """
     double = gateway(_GatewayDouble([PAGE_TEXT.format(n=n) for n in (1, 2, 3)]))
@@ -195,12 +194,13 @@ def test_scanned_pdf_is_ocred_page_by_page_in_order(store, gateway):
     assert all(store.objects[k][:3] == b"\xff\xd8\xff" for k in keys)  # real JPEG
     assert set(store.content_types.values()) == {"image/jpeg"}
 
-    # the url handed to the model for page N is the presigned url of page N's object
+    # #1120: page N reaches the model as the data URI of the very bytes stored for page N
+    # — never a presigned url the VL server / worker would fetch back over the public host
+    import base64
     for call, key in zip(double.calls, keys):
-        assert call["images"] == [
-            f"https://s3-sgn10.fptcloud.com/{_bucket()}/{key}"
-            f"?op=get_object&ttl={pdf_ocr.OCR_IMAGE_URL_TTL_SECONDS}"
-        ]
+        expected = "data:image/jpeg;base64," + base64.b64encode(store.objects[key]).decode()
+        assert call["images"] == [expected]
+    assert store.signed == []
 
     # merged document: page markers in order, text in order, provenance recorded
     assert parsed.provenance == "ocr"
