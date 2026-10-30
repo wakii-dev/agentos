@@ -276,6 +276,7 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
         "team_proposal": team_proposal,
         "current_graph": sess.get("current_graph"),
         "activation": sess.get("activation"),
+        "activation_pending": sess.get("activation_pending"),  # #1585: held at tested
         # B1/B2: trial results + Phase-5 form draft persist server-side so they
         # survive resume (were client-only, lost after the sessionStorage TTL).
         "trial_results": sess.get("trial_results") or [],

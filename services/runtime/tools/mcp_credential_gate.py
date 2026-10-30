@@ -11,8 +11,9 @@ door                how it refuses
 ==================  ===============================================================
 publish / activate  pre-publish hook ``mcp_credential`` on ``workflow_versions.
                     set_published`` (the ONE writer of ``status='published'``) ⇒
-                    ``PublishRefused('mcp_credential')`` — the row stays ``tested``,
-                    routes map it to 409.
+                    ``PublishRefused('mcp_credential', missing=…)`` — the row stays
+                    ``tested`` (teach activation keeps the row it just created,
+                    #1585), routes map it to 409 with ``workflow_id`` + ``missing``.
 chat run            ``intent.dispatch.start_run`` → :func:`assert_run_ready`
 manual run          ``POST /runs`` (``_run_start_service.assert_credentials_ready``) → 409
 schedule firing     ``schedule_identity.apply_schedule_identity`` → non-retryable
@@ -199,7 +200,7 @@ def _publish_hook(cur: Any, ctx: Any) -> None:
         assert_bindings_ready(_DictConn(cur.connection), tenant_id=ctx.tenant_id,
                               workflow_id=ctx.workflow_id, definition=definition)
     except CredentialNotReady as exc:
-        raise PublishRefused(HOOK_NAME, str(exc)) from exc
+        raise PublishRefused(HOOK_NAME, str(exc), missing=exc.missing) from exc
 
 
 def acting_identity(conn: Any, *, tenant_id: str, server_key: str, run_id: str | None,
@@ -235,7 +236,9 @@ def acting_identity(conn: Any, *, tenant_id: str, server_key: str, run_id: str |
 def _register() -> None:
     from ..workflow_versions.published import register_pre_publish_hook
 
-    register_pre_publish_hook(HOOK_NAME, _publish_hook)
+    # resolved_on_row: the owner binds a connection to THIS workflow's usages (keyed by
+    # workflow_id) — so a creating door keeps the row ``tested`` (GitLab #1585).
+    register_pre_publish_hook(HOOK_NAME, _publish_hook, resolved_on_row=True)
 
 
 _register()

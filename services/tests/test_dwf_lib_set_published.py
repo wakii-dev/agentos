@@ -133,6 +133,8 @@ EXEMPT = {
 #: Callers of set_published whose post-commit corpus refresh lives elsewhere.
 REFRESH_ELSEWHERE = {
     "services/runtime/ai/activate_flow.py": "refreshed by services/api/routes_teach.py",
+    "services/runtime/ai/_activate_publish.py":
+        "activation's publish step (#1585); refreshed by services/api/routes_teach.py",
     "services/runtime/cross_domain/enterprise_service.py":
         "compiled orchestration row; corpus via the registry backfill (handoff debt)",
 }

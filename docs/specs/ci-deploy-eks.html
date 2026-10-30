@@ -83,6 +83,7 @@
   <section class="card"><table>
     <tr><th>Date</th><th>Change</th></tr>
     <tr><td>2026-10-30</td><td>Bản nháp: pipeline + RBAC + token ECR từ External Secrets. B duyệt spec cùng ngày.</td></tr>
+    <tr><td>2026-10-30 (Rev 3)</td><td>B: chuyển job hậu-merge sang runner riêng <b>KhoiPD Gitlab Runner</b> (tag <code>agentos</code>, #1593) thay runner dùng chung <code>goric</code>. Job chạy được cả shell lẫn docker executor (khai <code>image: python:3.12-bookworm</code>, công cụ tải vào thư mục job). OQ-1 đóng.</td></tr>
     <tr><td>2026-10-30 (Rev 2)</td><td>Sau #1568: thêm 2 chế độ chung vào đường build — <code>DEV_EKS_REGISTRY_AUTH_FILE</code> (quyền ECR từ file, không AWS CLI) và <code>EKS_BUILDER_USE_EXISTING=1</code> (chỉ dùng builder có sẵn). Workflow dùng chung rule push-vào-<code>ci</code> của #1572.</td></tr>
   </table></section>
 
@@ -111,7 +112,7 @@
   <section class="card">
     <div class="diagram"><div class="flow">
       <div class="fnode act"><span class="t">Merge MR → ci</span><span class="d">GitLab push pipeline</span></div><span class="farrow">→</span>
-      <div class="fnode good"><span class="t">deploy-eks</span><span class="d">runner <code>goric</code>, docker CLI + kubectl, token SA</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">deploy-eks</span><span class="d">runner riêng tag <code>agentos</code>, docker CLI + kubectl, token SA</span></div><span class="farrow">→</span>
       <div class="fnode good"><span class="t">BuildKit trong EKS</span><span class="d">ns agentos-build · auth ECR từ Secret <code>ecr-push</code></span></div><span class="farrow">→</span>
       <div class="fnode"><span class="t">ECR frt/agentos</span><span class="d">dev-&lt;sha12&gt;</span></div><span class="farrow">→</span>
       <div class="fnode"><span class="t">Rollout ns agentos</span><span class="d">deploy-fast · /healthz qua service proxy</span></div>
@@ -120,7 +121,7 @@
     <h3>Thành phần (file)</h3>
     <table>
       <tr><th>File</th><th>Vai trò</th></tr>
-      <tr><td><code>.gitlab-ci.yml</code></td><td>Thêm 1 nhánh <code>workflow:rules</code> (push lên <code>ci</code>) + job <code>deploy-eks</code> (stage deploy, tag <code>goric</code>, <code>resource_group: eks-dev</code>).</td></tr>
+      <tr><td><code>.gitlab-ci.yml</code></td><td>Thêm 1 nhánh <code>workflow:rules</code> (push lên <code>ci</code>) + job <code>deploy-eks</code> (stage deploy, tag <code>agentos</code> — runner riêng của AgentOS, #1593; <code>resource_group: eks-dev</code>).</td></tr>
       <tr><td><code>scripts/ci/deploy-eks.sh</code></td><td>Dựng kubeconfig 1 context <code>eks-agentos-dev</code> từ biến CI (token qua file, không argv); lấy <code>DOCKER_CONFIG</code> từ Secret <code>ecr-push</code>; gọi đường chuẩn <code>deploy-fast.sh --target eks</code>; smoke <code>/healthz</code>.</td></tr>
       <tr><td><code>infra/eks/ci-deployer.yaml</code></td><td><code>ECRAuthorizationToken</code> + <code>ExternalSecret</code> → Secret <code>ecr-push</code> (dockerconfigjson, refresh 6h); SA <code>gitlab-deployer</code> + token; Role build (dùng builder có sẵn, đọc <code>ecr-push</code>), Role rollout (patch deployments, xem pods, proxy <code>agentos-api:http</code>), ClusterRole get 2 namespace.</td></tr>
       <tr><td><code>scripts/lib/dev-eks.sh</code> (+ <code>eks-builder.sh</code> của #1568)</td><td><b>Mới:</b> chế độ CI khi có <code>DEV_EKS_REGISTRY</code>: <code>ecr_login</code> không gọi AWS CLI; giữ <code>DOCKER_CONFIG</code> có sẵn; <code>ecr_tag_exists</code> qua <code>docker buildx imagetools inspect</code>; preflight không đòi <code>aws</code>. Làm sau khi #1568 merge (cùng file).</td></tr>
@@ -169,7 +170,7 @@
   <h2>Open Questions</h2>
   <section class="card"><table>
     <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
-    <tr><td>OQ-1</td><td>Runner <code>goric</code> hay <code>catalyst</code> có docker executor + ra Internet (Docker Hub, dl.k8s.io, API EKS)? Chọn <code>goric</code>; nếu fail thì đổi tag (thử ở T-7).</td><td>—</td><td>—</td></tr>
+    <tr><td>OQ-1</td><td>Runner nào chạy job hậu-merge?</td><td>Lần đầu <code>goric</code> (shell executor dùng chung); B chuyển sang runner riêng tag <code>agentos</code> (#1593).</td><td>2026-10-30</td></tr>
     <tr><td>OQ-2</td><td>Đổi values/template (<code>--helm</code>) có cần tự động hoá không? Hiện vẫn chạy tay vì secret values không ở GitLab.</td><td>—</td><td>—</td></tr>
   </table></section>
 

@@ -493,13 +493,9 @@ def test_load_download_frame_small_csv_returns_frame(fake_s3, monkeypatch):
 # so peak stayed tiny and the OOM never reproduced. These tests run a GENUINELY large file
 # and assert peak RSS stays bounded to ~one chunk (delta well under the full-frame size).
 
-# Self-contained child: converts the CSV in a FRESH interpreter so ``ru_maxrss`` measures
-# ONLY this operation. In-process measurement is unreliable — ru_maxrss is a monotonic
-# high-water mark, so a prior test's accumulated RSS could mask an unbounded read. A spawned
-# child starts from a clean baseline, so an unbounded whole-file read WOULD show up.
 # Self-contained child: converts ONE CSV in a FRESH interpreter and reports its peak RSS
-# (``ru_maxrss``). A spawned child starts clean, so an in-process high-water mark from a
-# prior test can't mask the result. The test runs this for a SMALL and a LARGE file and
+# (Linux ``VmHWM``, macOS ``ru_maxrss``). A spawned child starts clean, so an in-process
+# high-water mark from a prior test can't mask the result. The test runs this for a SMALL and a LARGE file and
 # compares: a bounded (chunked) read's peak grows only sub-linearly with file size (the
 # allocator's retained high-water creeps a little with more chunks), whereas an unbounded
 # whole-file read would scale ~linearly with the data (hundreds of MB more) — the OOM.
@@ -510,8 +506,20 @@ import pyarrow.parquet as pq  # noqa: F401
 from services.runtime.perf.table_io import _csv_to_parquet_bounded
 
 def _maxrss_mb():
+    # Peak RSS of THIS process image only. On Linux ``ru_maxrss`` is NOT that: exec()
+    # folds the pre-exec mm's high-water mark into ``signal->maxrss`` (fs/exec.c
+    # exec_mmap → setmax_mm_hiwater_rss), and CPython spawns via vfork, whose pre-exec mm
+    # IS the parent's — so the child reported the multi-GB xdist worker's peak (#1576:
+    # 2646MB on EKS). ``VmHWM`` is the high-water of the mm created by exec, i.e. ours.
+    try:
+        with open("/proc/self/status", encoding="ascii") as fh:
+            for line in fh:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) / 1024  # kB
+    except OSError:
+        pass
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    # macOS reports bytes, Linux reports kilobytes.
+    # macOS (no /proc): ru_maxrss is per-process and in bytes (Linux: kilobytes).
     return rss / (1024 * 1024) if sys.platform == "darwin" else rss / 1024
 
 rows, cols = _csv_to_parquet_bounded(
