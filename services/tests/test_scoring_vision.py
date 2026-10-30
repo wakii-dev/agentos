@@ -225,6 +225,53 @@ def test_image_fetch_size_cap(monkeypatch):
     assert image_fetch.fetch_image_bytes(_S3) is None  # 12 bytes > 4 cap → skipped
 
 
+def test_data_uri_image_is_decoded_locally_never_fetched(monkeypatch):
+    """#1120: an image the server already holds (OCR page render) travels as a data URI —
+    decoded in-process, no network, so no backend→backend hop over a public S3 host."""
+    import httpx
+
+    from services.runtime.ai import image_fetch
+
+    def _boom(*a, **k):
+        raise AssertionError("a data: image must NOT trigger a network fetch")
+
+    monkeypatch.setattr(httpx, "Client", _boom)
+    raw = b"\xff\xd8\xff\xe0synthetic-jpeg"
+    uri = "data:image/jpeg;base64," + base64.b64encode(raw).decode()
+    assert image_fetch.fetch_image_bytes(uri) == (raw, "image/jpeg")
+    assert image_fetch.can_deliver_image(uri) is True
+    # Anthropic path inlines it; OpenAI path passes it through unchanged in every mode
+    assert image_fetch.build_anthropic_image_blocks([uri])[0]["source"]["data"] == \
+        base64.b64encode(raw).decode()
+    for mode in ("auto", "inline", "url"):
+        parts = image_fetch.build_openai_image_parts(
+            [uri], image_mode=mode, base_url="http://10.206.137.95:8090/v1")
+        assert parts == [{"type": "image_url", "image_url": {"url": uri}}]
+
+
+@pytest.mark.parametrize("uri", [
+    "data:text/html;base64,PGgxPmhpPC9oMT4=",          # not an image type
+    "data:image/svg+xml;base64,PHN2Zy8+",               # svg not accepted
+    "data:image/jpeg,not-base64",                       # not base64-encoded
+    "data:image/jpeg;base64,***",                       # invalid base64
+    "data:image/jpeg;base64,",                          # empty payload
+])
+def test_data_uri_rejects_non_image_or_malformed(uri):
+    from services.runtime.ai import image_fetch
+
+    assert image_fetch.decode_image_data_uri(uri) is None
+    assert image_fetch.can_deliver_image(uri) is False
+
+
+def test_data_uri_respects_the_size_cap(monkeypatch):
+    from services.runtime.ai import image_fetch
+
+    monkeypatch.setenv("AGENTOS_IMAGE_MAX_BYTES", "8")
+    uri = "data:image/png;base64," + base64.b64encode(b"x" * 64).decode()
+    assert image_fetch.decode_image_data_uri(uri) is None
+    assert image_fetch.can_deliver_image(uri) is False
+
+
 # ── V3: evaluate_rubric routes to the vision tier when images present ─────────
 
 

@@ -127,7 +127,7 @@ class _GatewayDouble:
 
 
 class _ObjectStoreDouble:
-    """Stands in for the shared S3 gateway (page-image write + presign)."""
+    """Stands in for the shared S3 gateway (page-image write; OCR no longer presigns, #1120)."""
 
     def __init__(self, scheme: str = "https", host: str = "s3-sgn10.fptcloud.com") -> None:
         self.objects: dict[str, bytes] = {}
@@ -138,20 +138,18 @@ class _ObjectStoreDouble:
         return {"ETag": "x"}
 
     def generate_presigned_url(self, operation: str, *, Params: dict, ExpiresIn: int):
-        return (f"{self.scheme}://{self.host}/{Params['Bucket']}/{Params['Key']}"
-                f"?op={operation}&ttl={ExpiresIn}")
+        raise AssertionError("OCR must not presign a page image (#1120)")
 
 
 @pytest.fixture
 def store(monkeypatch):
-    """Both S3 seams bound to one in-memory double; the fixture can mint a url on a
-    host the image guard REFUSES (``local=True``) — the kind deploy's
-    ``http://s3.agentops.test`` shape, which is what TD-0451 was measured on."""
+    """The S3 write seam bound to an in-memory double. ``local=True`` models an object
+    store with NO public https host (kind ``http://s3.agentops.test``, or a host behind an
+    access gate) — the shape TD-0451 failed on and #1120 removes the dependency on."""
     def _install(*, local: bool = False) -> _ObjectStoreDouble:
         double = (_ObjectStoreDouble(scheme="http", host="s3.agentops.test")
                   if local else _ObjectStoreDouble())
         monkeypatch.setattr(pdf_ocr, "_s3_client", lambda: double)
-        monkeypatch.setattr(pdf_ocr, "_s3_presign_client", lambda: double)
         return double
 
     return _install
@@ -415,26 +413,26 @@ def test_a_non_pdf_with_no_text_is_still_parse_failed(store, gateway):
 # ═══ group C — an undeliverable page image fails loud (TD-0451) ══════════════
 
 
-def test_a_page_image_the_gateway_cannot_fetch_makes_no_model_call(store, gateway):
-    """TD-0451, measured on kind: MinIO presigns ``http://s3.agentops.test/...``,
-    which the image guard refuses (https + host allowlist), so
-    ``build_openai_image_parts`` dropped the image and the gateway called the model
-    TEXT-ONLY — ``tokens_in=242``, ``tokens_out=3000`` of invented "OCR" for a page
-    nobody read. The document must fail loud instead, BEFORE any model call.
+def test_ocr_does_not_depend_on_a_public_object_store_host(store, gateway):
+    """#1120 (successor of TD-0451). With a presigned url, an object store without a
+    public https host — kind ``http://s3.agentops.test``, or EKS ``s3.<host>`` behind
+    Cloudflare Access — made every page undeliverable (the VL server, or the worker in
+    inline mode, had to fetch it back over that host), so OCR refused every scan. The
+    page now travels as a data URI of the bytes the worker just rendered: the model is
+    called WITH the image, whatever the object store's public reachability.
 
-    RED when the ``can_deliver_image`` pre-check is removed: the call goes out with
-    ``images=[<undeliverable url>]`` and the fabricated text is ingested for review.
+    RED when ``_store_page_image`` goes back to a presigned url: the guard refuses the
+    ``http://s3.agentops.test`` url and the document fails as ``scanned_pdf``.
     """
     double = gateway([OCR_PAGE.format(n=1)])
     objects = store(local=True)
 
-    with pytest.raises(SourceParseError) as err:
-        to_markdown(_pdf(["scan"]), "scan.pdf", PDF_MIME, tenant_id=TENANT)
+    to_markdown(_pdf(["scan"]), "scan.pdf", PDF_MIME, tenant_id=TENANT)
 
-    assert err.value.code == "scanned_pdf"
-    assert double.calls == [], "the model was called without the page image"
-    # The page image was still written (it is the artefact a human reviews), but the
-    # document never became text.
+    assert len(double.calls) == 1
+    (image,) = double.calls[0]["images"]
+    assert image.startswith("data:image/jpeg;base64,")
+    # the page image is still written: it is the artefact a human reviews
     assert len(objects.objects) == 1
 
 
@@ -453,18 +451,17 @@ def test_an_oversize_page_image_makes_no_model_call(store, gateway, monkeypatch)
 
 
 def test_a_deliverable_page_image_is_handed_to_the_model_unchanged(store, gateway):
-    """No-regress on the delivery itself: an allowlisted https url still goes through
-    as ``images=[url]`` (the gateway inlines or passes it through per tier config)."""
+    """The image handed to the model is exactly the stored page, as a data URI (#1120)."""
     double = gateway([OCR_PAGE.format(n=1)])
     objects = store()
 
     to_markdown(_pdf(["scan"]), "scan.pdf", PDF_MIME, tenant_id=TENANT)
 
+    import base64
+
     key = next(iter(objects.objects))
     assert double.calls[0]["images"] == [
-        objects.generate_presigned_url(
-            "get_object", Params={"Bucket": _bucket(), "Key": key},
-            ExpiresIn=pdf_ocr.OCR_IMAGE_URL_TTL_SECONDS)
+        "data:image/jpeg;base64," + base64.b64encode(objects.objects[key]).decode()
     ]
 
 

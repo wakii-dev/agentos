@@ -38,6 +38,41 @@ _MIME_BY_EXT = {
     "gif": "image/gif", "webp": "image/webp",
 }
 _DEFAULT_MIME = "image/jpeg"
+_DATA_URI_MIMES = frozenset(_MIME_BY_EXT.values())
+
+
+def decode_image_data_uri(url: str) -> tuple[bytes, str] | None:
+    """``data:image/<jpeg|png|gif|webp>;base64,<…>`` → ``(bytes, media_type)``, else ``None``.
+
+    Local decode, NO network — so it is not an SSRF surface and needs no host allowlist.
+    Only the four image types both providers accept, only base64, capped at
+    ``AGENTOS_IMAGE_MAX_BYTES`` (checked on the encoded length first, so a huge
+    string is refused before it is decoded). The path for an image the server already
+    holds (OCR page renders): handing the model the bytes instead of a presigned url
+    keeps a backend→backend call off the public object-store host (#1120)."""
+    if not url.startswith("data:"):
+        return None
+    head, sep, payload = url.partition(",")
+    if not sep:
+        return None
+    meta = head[len("data:"):].split(";")
+    mime = meta[0].strip().lower()
+    if mime == "image/jpg":
+        mime = "image/jpeg"
+    if mime not in _DATA_URI_MIMES or "base64" not in (m.strip().lower() for m in meta[1:]):
+        return None
+    from services.api.config import get_image_max_bytes
+
+    max_bytes = get_image_max_bytes()
+    if len(payload) > (max_bytes * 4) // 3 + 4:
+        return None
+    try:
+        data = base64.b64decode(payload, validate=True)
+    except (ValueError, TypeError):
+        return None
+    if not data or len(data) > max_bytes:
+        return None
+    return data, mime
 
 
 def _host_allowed(url: str) -> bool:
@@ -93,6 +128,8 @@ def can_deliver_image(url: str, *, size_bytes: int | None = None) -> bool:
     would not apply): a loud refusal naming the env var beats a silent text-only
     call, and the fix is the same one that makes inline mode work.
     """
+    if url.startswith("data:"):  # an inline image: deliverable iff it decodes within the cap
+        return decode_image_data_uri(url) is not None
     if not _host_allowed(url):
         return False
     if size_bytes is None:
@@ -121,7 +158,10 @@ def fetch_image_bytes(url: str) -> tuple[bytes, str] | None:
     SSRF-guarded (host allowlist + https only, redirects NOT followed), size-capped
     (streamed, aborted mid-download on overflow) and timed. Returns ``None`` on ANY
     problem (disallowed host, oversize, timeout, non-2xx, transport error) so the
-    caller skips the image without failing the whole call."""
+    caller skips the image without failing the whole call. A ``data:`` image is decoded
+    locally (:func:`decode_image_data_uri`), never fetched."""
+    if url.startswith("data:"):
+        return decode_image_data_uri(url)
     if not _host_allowed(url):
         logger.warning("image fetch skipped (host not allowlisted): %s", url[:120])
         return None
