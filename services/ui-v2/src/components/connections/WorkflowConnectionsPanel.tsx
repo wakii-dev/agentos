@@ -18,7 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, ErrorNote, Field } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
 import {
-  connectionErrorMessage, credentialKeys, mcpCredentialsApi, usageStatusChip,
+  connectionErrorMessage, credentialKeys, mcpCredentialsApi, servesServer, usageStatusChip,
   type McpCredential, type SkillUsage,
 } from "@/lib/mcpCredentialsApi";
 
@@ -27,7 +27,7 @@ function UsageRow({ workflowId, usage, candidates, tenant }: {
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const options = candidates.filter((c) => c.server_key === usage.server_key);
+  const options = candidates.filter((c) => servesServer(c, usage));
   const [choice, setChoice] = useState(usage.credential_id ?? options[0]?.id ?? "");
   const chip = usageStatusChip(usage.status);
   const label = usage.skill_id ?? usage.usage_id;

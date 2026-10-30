@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, ErrorNote, Field } from "@/components/ui";
 import { SavedNote, SelectInput } from "@/components/admin/adminUi";
 import {
-  connectionErrorMessage, credentialKeys, mcpCredentialsApi, type OwnerSecretServer,
+  connectionErrorMessage, credentialKeys, mcpCredentialsApi, servesServer, type OwnerSecretServer,
   type WorkerReadiness, type WorkflowReadiness,
 } from "@/lib/mcpCredentialsApi";
 
@@ -60,7 +60,7 @@ function ServerBulkBind({ workerId, server, tenant }: {
 }) {
   const qc = useQueryClient();
   const mine = useQuery({ queryKey: credentialKeys.mine(tenant), queryFn: () => mcpCredentialsApi.listMine(tenant) });
-  const options = (mine.data?.items ?? []).filter((c) => c.status === "active" && c.server_key === server.server_key);
+  const options = (mine.data?.items ?? []).filter((c) => c.status === "active" && servesServer(c, server));
   const [choice, setChoice] = useState("");
   const selected = choice || options[0]?.id || "";
   const [saved, setSaved] = useState("");
