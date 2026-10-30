@@ -598,7 +598,7 @@ keycloak-provision:
 # ─────────────────────────────────────────────────────────────────────────────
 close-merged-issues:
   stage: deploy
-  tags: [goric]
+  tags: [agentos]          # AgentOS's own runner "KhoiPD Gitlab Runner" (#1593)
   image: python:3.12-alpine
   variables:
     GIT_DEPTH: "1"
@@ -616,7 +616,8 @@ close-merged-issues:
 # ─────────────────────────────────────────────────────────────────────────────
 deploy-eks:
   stage: deploy
-  tags: [goric]            # SHELL executor on a shared host: no `image:`, nothing installed system-wide
+  tags: [agentos]          # AgentOS's own runner (#1593); works on a shell OR docker executor:
+  image: python:3.12-bookworm   # used by a docker executor (bash, curl, git, tar, python3); a shell one ignores it
   resource_group: eks-dev
   interruptible: false
   variables:
