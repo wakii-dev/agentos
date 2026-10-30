@@ -4593,6 +4593,32 @@ class KbChatConfirmRequest(BaseModel):
     `confirm.plan_hash` exactly as the card carried it.
     """
     decision: Decision3
+    follow: bool | None = False
+    """
+    `true` ⇒ the answer is the KB SSE follow stream (the run relayed in the chat until it parks / ends / the relay window closes, then ONE message written into the conversation) instead of one JSON object.
+    """
+    conversation_id: Annotated[str | None, Field(max_length=64)] = None
+    """
+    The caller's own Portal conversation the card is in (someone else's / unknown ⇒ `404 CONVERSATION_NOT_FOUND`); `null` ⇒ the follow opens one.
+    """
+
+
+class KbChatRecheckRequest(BaseModel):
+    """
+    Body of `POST /kb/chat/recheck` (`KbRecheckBody`, extra keys forbidden).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    chip_id: Annotated[str, Field(max_length=128, min_length=1)]
+    """
+    `recheck:<run_id>` — the chip id a parked / degraded run message offered.
+    """
+    conversation_id: Annotated[str | None, Field(max_length=64)] = None
+    """
+    The caller's own conversation to answer in; `null` ⇒ a new one.
+    """
 
 
 class Card2(StrEnum):

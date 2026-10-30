@@ -397,6 +397,8 @@ pub struct ChatCardAdvancedItem {
     pub type_: ChatCardAdvancedItemType,
     pub value: ChatCardAdvancedItemValue,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub values: ::std::vec::Vec<::std::string::String>,
 }
 #[doc = "`ChatCardAdvancedItemSource`"]
@@ -482,6 +484,8 @@ pub enum ChatCardAdvancedItemType {
     Enum,
     #[serde(rename = "boolean")]
     Boolean,
+    #[serde(rename = "file")]
+    File,
 }
 impl ::std::fmt::Display for ChatCardAdvancedItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -493,6 +497,7 @@ impl ::std::fmt::Display for ChatCardAdvancedItemType {
             Self::Datetime => f.write_str("datetime"),
             Self::Enum => f.write_str("enum"),
             Self::Boolean => f.write_str("boolean"),
+            Self::File => f.write_str("file"),
         }
     }
 }
@@ -507,6 +512,7 @@ impl ::std::str::FromStr for ChatCardAdvancedItemType {
             "datetime" => Ok(Self::Datetime),
             "enum" => Ok(Self::Enum),
             "boolean" => Ok(Self::Boolean),
+            "file" => Ok(Self::File),
             _ => Err("invalid value".into()),
         }
     }
@@ -788,6 +794,8 @@ pub struct ChatCardFieldsItem {
     pub type_: ChatCardFieldsItemType,
     pub value: ChatCardFieldsItemValue,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub values: ::std::vec::Vec<::std::string::String>,
 }
 #[doc = "`ChatCardFieldsItemSource`"]
@@ -873,6 +881,8 @@ pub enum ChatCardFieldsItemType {
     Enum,
     #[serde(rename = "boolean")]
     Boolean,
+    #[serde(rename = "file")]
+    File,
 }
 impl ::std::fmt::Display for ChatCardFieldsItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -884,6 +894,7 @@ impl ::std::fmt::Display for ChatCardFieldsItemType {
             Self::Datetime => f.write_str("datetime"),
             Self::Enum => f.write_str("enum"),
             Self::Boolean => f.write_str("boolean"),
+            Self::File => f.write_str("file"),
         }
     }
 }
@@ -898,6 +909,7 @@ impl ::std::str::FromStr for ChatCardFieldsItemType {
             "datetime" => Ok(Self::Datetime),
             "enum" => Ok(Self::Enum),
             "boolean" => Ok(Self::Boolean),
+            "file" => Ok(Self::File),
             _ => Err("invalid value".into()),
         }
     }
