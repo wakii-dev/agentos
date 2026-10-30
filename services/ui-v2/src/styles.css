@@ -20,6 +20,8 @@
   --color-sidebar-muted: #aab9d2;
   --color-sidebar-line: rgba(32, 199, 217, 0.14);
   --color-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --color-sidebar-scrollbar: rgba(170, 185, 210, 0.22);
+  --color-sidebar-scrollbar-hover: rgba(32, 199, 217, 0.55);
 
   --color-status-ok: #1d8a4e;
   --color-status-ok-bg: rgba(29, 138, 78, 0.12);
@@ -141,6 +143,28 @@ select:not([multiple]):not([size]) {
   text-overflow: ellipsis;
 }
 select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Thanh cuộn của sidebar tối — thay scrollbar mặc định của OS (rãnh trắng + mũi tên,
+   lạc tông trên nền gradient) bằng thanh mảnh, bo tròn, rãnh trong suốt; sáng cyan khi
+   rê chuột vào vùng cuộn. Chrome/Edge/Safari dùng ::-webkit-scrollbar (vẽ được bo góc,
+   không mũi tên); `scrollbar-color` chỉ áp cho trình duyệt không có pseudo-element đó
+   (Firefox) — Chrome ≥121 sẽ BỎ QUA ::-webkit-scrollbar nếu có `scrollbar-color`. */
+.scrollbar-sidebar::-webkit-scrollbar { width: 6px; height: 6px; }
+.scrollbar-sidebar::-webkit-scrollbar-track,
+.scrollbar-sidebar::-webkit-scrollbar-corner { background: transparent; }
+.scrollbar-sidebar::-webkit-scrollbar-button { display: none; }
+.scrollbar-sidebar::-webkit-scrollbar-thumb {
+  background-color: var(--color-sidebar-scrollbar);
+  border-radius: 9999px;
+}
+.scrollbar-sidebar:hover::-webkit-scrollbar-thumb { background-color: var(--color-sidebar-scrollbar-hover); }
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-sidebar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-sidebar-scrollbar) transparent;
+  }
+  .scrollbar-sidebar:hover { scrollbar-color: var(--color-sidebar-scrollbar-hover) transparent; }
+}
 
 /* Fade-in nhẹ khi trang/section xuất hiện — tôn trọng prefers-reduced-motion. */
 @keyframes ao-rise {
