@@ -294,7 +294,7 @@ def scenario_golden(ctx: dict, report: L.Report) -> None:
                            + "\n", encoding="utf-8")
     py, golden = sys.executable, str(golden_path)
     _run([py, "-m", "services.runtime.ai.eval.workflow_golden_run", "--golden", golden,
-          "--out", str(out)], timeout=900)
+          "--out", str(out), "--kube-context", L.T.KCTX], timeout=900)
     score = subprocess.run([py, "-m", "services.runtime.ai.eval.workflow_golden_score",
                             "--golden", golden, "--run", str(out)], cwd=ROOT,
                            capture_output=True, text=True, timeout=120)

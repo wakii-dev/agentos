@@ -395,7 +395,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="stop starting new cases after this wall time (0 = off)")
     parser.add_argument("--tenant", default=None,
                         help="tenant instance to run for an ho_shared pack (<id>.<tenant>)")
-    parser.add_argument("--kube-context", default="kind-agentos")
+    parser.add_argument("--kube-context", default="eks-agentos-dev",
+                        help="cluster of the mcp-mock control calls (rules G13: the shared EKS)")
     parser.add_argument("--namespace", default="agentos")
     parser.add_argument("--container", default="worker",
                         help="worker container to exec into (CI names it 'python')")
