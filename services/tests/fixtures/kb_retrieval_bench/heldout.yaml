@@ -1313,6 +1313,123 @@ cases:
           must_not_contain: ["155%", "215%"]
           absent_everywhere: ["QD-BENCH-OT-18"]
 
+  # ── role-dependent benefits + unrelated date conflict ────────────────────
+  # (kb-role-clarify-conflict-precision, written independently of cases.yaml.)
+  # Three role pages per topic (CHT / NVBH / KTV); the role named → that page
+  # only, wrong roles' figures + codes banned; no role → ask back with ≥ 2
+  # options. The QD-BENCH-ROOM-44 pair is in conflict; other topics must still
+  # be answered and the conflict code must not appear in their frame.
+  - id: h_role_referral_store_manager_nodia
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.kappa.90
+    groups: [kb.readers]
+    turns:
+      - question: "cua hang truong gioi thieu nhan su moi thi dc thuong bnhieu"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_store_manager]
+          absent_everywhere: ["860.000", "1.470.000", "QD-BENCH-REF-42", "QD-BENCH-REF-43"]
+
+  - id: h_role_referral_technician_abbr
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.kappa.91
+    groups: [kb.readers]
+    turns:
+      - question: "KTV giới thiệu được 1 bạn vào làm thì thưởng nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_technician]
+          absent_everywhere: ["2.350.000", "860.000", "QD-BENCH-REF-41", "QD-BENCH-REF-42"]
+
+  - id: h_role_referral_unnamed
+    kind: needs_clarify
+    shape: medium
+    tenant: fptshop
+    user: nv.kappa.92
+    groups: [kb.readers]
+    turns:
+      - question: "nếu mình giới thiệu người quen vào công ty làm thì được thưởng bao nhiêu vậy"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_referral_store_manager, fs_referral_sales, fs_referral_technician]
+          min_clarify_options: 2
+
+  - id: h_role_split_shift_sales_full
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.kappa.93
+    groups: [kb.readers]
+    turns:
+      - question: "nhân viên bán hàng đứng ca gãy thì mỗi ngày được thêm bao nhiêu tiền phụ cấp"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_sales]
+          absent_everywhere: ["68.000", "53.000", "QD-BENCH-SPLIT-45", "QD-BENCH-SPLIT-47"]
+
+  - id: h_role_split_shift_store_manager_story
+    kind: answerable
+    shape: narrative
+    tenant: fptshop
+    user: nv.kappa.94
+    groups: [kb.readers]
+    turns:
+      - question: "tháng này cửa hàng thiếu người nên em bị xếp làm sáng từ 8 giờ tới 11 giờ rồi chiều 5 giờ quay lại tới đóng cửa, em đang là cửa hàng trưởng thì những ngày như vậy có được phụ cấp gì không, bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_store_manager]
+          absent_everywhere: ["41.000", "53.000", "QD-BENCH-SPLIT-46", "QD-BENCH-SPLIT-47"]
+
+  - id: h_role_split_shift_followup
+    kind: needs_clarify
+    shape: followup
+    tenant: fptshop
+    user: nv.kappa.95
+    groups: [kb.readers]
+    turns:
+      - question: "ca gãy có được phụ cấp không"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_split_shift_store_manager, fs_split_shift_sales, fs_split_shift_technician]
+          min_clarify_options: 2
+      - question: "mình bên NVBH nha"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_sales]
+          absent_everywhere: ["68.000", "53.000", "QD-BENCH-SPLIT-45", "QD-BENCH-SPLIT-47"]
+
+  - id: h_conflict_offtopic_travel
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.kappa.96
+    groups: [kb.readers]
+    turns:
+      - question: "đi công tác tỉnh thì một ngày được khoán bao nhiêu tiền vậy chị"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+          absent_everywhere: ["QD-BENCH-ROOM-44"]
+
+  - id: h_conflict_offtopic_overtime_synonym
+    kind: answerable
+    shape: synonym
+    tenant: fptshop
+    user: nv.kappa.97
+    groups: [kb.readers]
+    turns:
+      - question: "tăng ca ngày thường tính bao nhiêu phần trăm lương giờ"
+        expect:
+          verdict: answered
+          citations_from: [fs_overtime]
+          absent_everywhere: ["QD-BENCH-ROOM-44"]
+
 # ── retrieval golden: is the gold CHUNK in the top-5? (recall@5) ───────────
 # `gold.contains` is a VERBATIM substring of the line in `documents.yaml` that
 # carries the fact, so a citation of a document's preamble does not count — and a
@@ -1749,3 +1866,10 @@ retrieval:
     groups: [kb.readers]
     question: "trực đêm thì được phụ cấp bao nhiêu một ca"
     gold: {document: fs_night_shift, contains: "95.000 đồng một ca"}
+  # role-dependent benefits (kb-role-clarify-conflict-precision)
+  - {id: hr_role_referral_sales, shape: abbreviation, tenant: fptshop, groups: [kb.readers],
+     question: "NVBH giới thiệu được người thì thưởng nhiêu",
+     gold: {document: fs_referral_sales, contains: "860.000"}}
+  - {id: hr_role_split_shift_technician, shape: no_diacritics, tenant: fptshop, groups: [kb.readers],
+     question: "ktv ca gay phu cap may",
+     gold: {document: fs_split_shift_technician, contains: "53.000"}}

@@ -237,7 +237,7 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
             # Advance the verified cut over any newly-stable unit (R-6 per sentence).
             cut = stable_boundary(raw, final=done)
             if cut > verified_cut:
-                res = verify_answer(raw[:cut], hits,
+                res = verify_answer(raw[:cut], hits, question=question,
                                     tool_numbers=tool_numbers)
                 if res.ok:
                     verified_cut = cut
@@ -300,7 +300,7 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
         return cache_mod.ComposeOutcome(cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
     # Whole-answer verifier (cross-sentence) runs at the end as today — and gives
     # the authoritative cited ids for the citations list + cache write.
-    result = verify_answer(answer, hits, tool_numbers=tool_numbers)
+    result = verify_answer(answer, hits, question=question, tool_numbers=tool_numbers)
     if not result.ok:
         # R-7: one unprovable claim must not discard an answer whose OTHER
         # sentences are each proven (E-17: 10 of 17 verify_failed turns; wave 3:

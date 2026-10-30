@@ -45,16 +45,8 @@ from typing import Any, Sequence
 
 from .kb_golden_synth_guard import AllowGuard, OfflineComplete
 from .kb_golden_synth_pack import (
-    DEFAULT_PACK_DIR,
-    CaseSpec,
-    DeterministicComposer,
-    Pack,
-    RetrievalSpec,
-    Seeded,
-    TurnSpec,
-    chunk_with,
-    load_pack,
-    seed,
+    DEFAULT_PACK_DIR, CaseSpec, DeterministicComposer, Pack, RetrievalSpec, Seeded, TurnSpec,
+    chunk_with, load_pack, seed,
 )
 from .kb_golden_synth_split import DEFAULT_SPLIT, SPLIT_CLI_HELP
 
@@ -173,6 +165,14 @@ def _check_turn(
         if got_docs - wanted:
             failures.append(f"citations from unexpected documents {sorted(got_docs - wanted)}")
             leaks.append("citation:foreign_document")
+    # ``cites_all`` (kb-role-clarify Rev 3, with ``verdict_any``): an unnamed case is asked
+    # back OR every case is listed — an answer omitting one picked a case for the user.
+    cited = {int(c["document_id"]) for c in (done.get("citations") or [])
+             if c.get("document_id") is not None}
+    omitted = sorted(k for k in expect.get("cites_all") or ()
+                     if verdict == "answered" and seeded.document_ids[k] not in cited)
+    if omitted:
+        failures.append(f"answer omits case(s) {omitted}")
     if expect.get("reason") and reason != expect["reason"]:
         failures.append(f"backlog reason={reason!r} want {expect['reason']!r}")
     # N9 / V-8: an ask-back with an EMPTY option list is a dead end for the user.

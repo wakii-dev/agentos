@@ -201,6 +201,8 @@ _FIELD = _obj({
     "min": _NUM_OR_NULL, "max": _NUM_OR_NULL,
     "max_length": _INT_OR_NULL,
     "values": {"type": "array", "items": _STR},
+    # Note per ``values`` member, same order; ``null`` = none (run-form-options-datepicker R-2).
+    "value_hints": {"type": "array", "items": _STR_OR_NULL},
 }, ("name", "type", "label", "required", "value"))
 _ROW = _obj({"label": _STR, "value": _STR}, ("label", "value"))
 _NON_NEG = {"type": "integer", "minimum": 0}

@@ -179,10 +179,25 @@ KB_SALVAGE_OUTCOME = Counter(  # owner: ai/kb_verify_salvage (claim prune, R-7)
     "Claim-graph prune decisions over a failed KB verification (R-7)",
     ["outcome", "mode"],
 )
+KB_CLARIFY = Counter(  # owner: ai/kb_clarify (kb-role-clarify R-6)
+    "agentos_kb_clarify_total",
+    "R-31 branch decisions: asked back (same_document | cross_document) or narrowed",
+    ["kind"],
+)
+KB_CONFLICT_GATE = Counter(  # owner: knowledge/conflict_gate (kb-role-clarify R-4/R-6)
+    "agentos_kb_conflict_gate_total",
+    "Conflict-gate verdicts per turn (blocked | not_in_evidence | clear)",
+    ["outcome"],
+)
 KB_SHORTHAND_SOURCE = Counter(  # owner: ai/kb_query_norm
     "agentos_kb_shorthand_source_total",
     "KB query normalisations by dictionary source (db | fallback)",
     ["source"],
+)
+KB_VERIFY_OFFENCE = Counter(  # owner: ai/kb_verify_subject (kb-role-clarify R-6)
+    "agentos_kb_verify_offence_total",
+    "Whole-answer verification failures, by the reason that decided them",
+    ["code"],
 )
 KB_TURN_OUTCOME = Counter(  # owner: ai/kb_turn_outcome
     "agentos_kb_turn_outcome_total",
@@ -207,4 +222,10 @@ KB_CHAT_SWITCH_ERRORS = Counter(  # owner: knowledge/kb_chat_switch (R-40, D-18)
     "agentos_kb_chat_switch_errors_total",
     "KB turns paused FAIL-CLOSED because the switch was unreadable or missing",
     ["reason"],
+)
+RUN_FORM_OPTIONS = Counter(  # owner: api/_run_form_options (run-form-options-datepicker R-3)
+    "agentos_run_form_options_total",
+    "Run-form inputs whose choices were read from a tool (loaded | failed), or requests "
+    "of a form that declares no source (no_source)",
+    ["outcome"],
 )

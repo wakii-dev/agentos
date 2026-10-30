@@ -28,7 +28,7 @@ from typing import Any, Mapping
 
 from fastapi import HTTPException
 
-from services.runtime.tools.mcp_options import MAX_OPTIONS
+from services.runtime.tools.mcp_options import MAX_OPTIONS, Choice
 
 SEARCH_KEY = "search"
 MAX_QUERY_LEN = 100
@@ -113,7 +113,7 @@ def with_editable_inputs(store: Any, rows: list[dict]) -> list[dict]:
 
 async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
                         token: str | None, sub: str,
-                        worker_id: str | None = None) -> list[tuple[str, str]]:
+                        worker_id: str | None = None) -> list[Choice]:
     from services.runtime.intent.slot_values import fold
     from services.runtime.tools.mcp_client_hub import call_tool
     from services.runtime.tools.mcp_options import load_options, parse_source
@@ -131,14 +131,14 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
                                    worker_id=worker_id, call=_call)
     if query and not search:
         needle = fold(query)
-        pairs = [(v, lb) for v, lb in pairs if needle in fold(v) or needle in fold(lb)]
+        pairs = [c for c in pairs if needle in fold(c.value) or needle in fold(c.label)]
     return pairs
 
 
 async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
                   token: str | None, sub: str, limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
-    """``{items:[{value,label}], has_more, reason}`` for one editable input (at most
-    ``limit`` items). A source that cannot be loaded gives no items and the reason
+    """``{items:[{value,label,hint}], has_more, reason}`` for one editable input (at most
+    ``limit`` items; ``hint`` is ``None`` unless the source declares one). A source that cannot be loaded gives no items and the reason
     (never a 500)."""
     from services.runtime.approval_amendments import editable_inputs
     from services.runtime.tools.mcp_client_hub import McpCallError
@@ -155,7 +155,7 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     if raw is None:  # a fixed list on the input (or none)
         from services.runtime.intent.slot_values import fold
         values = [str(v) for v in (spec.get("values") or spec.get("enum") or [])]
-        pairs = [(v, v) for v in values if not query or fold(query) in fold(v)]
+        pairs = [Choice(v, v) for v in values if not query or fold(query) in fold(v)]
     else:
         from services.runtime.workers.membership import worker_of_run
 
@@ -166,7 +166,8 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
                                         query=query, token=token, sub=sub, worker_id=worker)
         except (OptionsSourceError, McpCallError) as exc:
             pairs, reason = [], f"Không tải được danh sách: {exc}"
-    return {"items": [{"value": v, "label": lb} for v, lb in pairs[:limit]],
+    return {"items": [{"value": c.value, "label": c.label, "hint": c.hint}
+                      for c in pairs[:limit]],
             "has_more": len(pairs) > limit, "reason": reason}
 
 

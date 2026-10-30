@@ -252,13 +252,13 @@ def _validate(pack: Pack) -> None:
                 f"got {case.kind!r}")
         for index, turn in enumerate(case.turns):
             refs = {turn.chosen_scope} if turn.chosen_scope else set()
-            refs |= {turn.expect["scope"]} if turn.expect.get("scope") else set()
-            refs |= set(turn.expect.get("scope_options") or ())
+            refs |= {turn.expect.get("scope")} | set(turn.expect.get("scope_options") or ())
             unknown = {r for r in refs if r} - scope_keys
             if unknown:
                 raise ValueError(
                     f"case {case.id} turn {index}: unknown scope key(s) {sorted(unknown)}")
             bad_docs = set(turn.expect.get("citations_from") or ()) - doc_keys
+            bad_docs |= set(turn.expect.get("cites_all") or ()) - doc_keys
             if bad_docs:
                 raise ValueError(
                     f"case {case.id} turn {index}: unknown document key(s) {sorted(bad_docs)}")

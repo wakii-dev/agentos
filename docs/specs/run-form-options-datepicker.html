@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Form chạy quy trình — lựa chọn từ hệ thống nguồn, DatePicker, nhãn kiểu dữ liệu</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; flex: 1 1 160px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .node.new { border-color: var(--ok); }
+  .node.chg { border-color: var(--accent); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Form chạy quy trình — lựa chọn từ hệ thống nguồn, DatePicker, nhãn kiểu dữ liệu</h1>
+  <div class="sub">Spec slug <code>run-form-options-datepicker</code> · Owner B (Builder) · Born 2026-10-29</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-29</td><td>Initial draft từ yêu cầu B trên trang <code>/workflows/wf_leave_request</code>. B đã chốt 4 điểm trước khi viết (xem OQ-1…OQ-4). <span class="gate">CHỜ <code>approve spec run-form-options-datepicker</code></span></td></tr>
+      <tr><td>2026-10-29</td><td><strong>B approve</strong> ("ok approve"). OQ-5 = port 2 bản DatePicker + nợ TD shared package; OQ-6 = chặn Chạy khi nạp lỗi (fail-closed). B đổi mục tiêu: <strong>MR sẵn sàng review</strong>, KHÔNG chạy kind local (máy yếu) ⇒ T-8 đổi thành: unit test (vitest + pytest PG nếu có PG), lint, senior review, scan, MR; E2E thật chạy trên CI sau deploy, B test rồi mới commit/merge.</td></tr>
+      <tr><td>2026-10-29</td><td>Stage 1–3 xong trên nhánh <code>feat/run-form-options-datepicker</code> (chưa commit): 125 vitest + 149 pytest thuần pass; review Pass 1 sạch P0–P1; OQ-5 đổi theo thực tế (Cowork dùng chung DatePicker qua alias). Chờ B test CI → commit → MR vào <code>ci</code>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Trang chi tiết và form chạy của quy trình "Xin nghỉ phép" (pack <code>hr-leave-request</code> 1.3.1, worker "An Phép", Inside qua aegis) hiện có 4 điểm lệch so với ý định của B:</p>
+    <ol>
+      <li><strong>Loại phép là ô chữ tự do</strong> trên form chạy Portal (<code>pages/WorkflowRun.tsx</code> → <code>TypedRunField</code>), dù input đã khai <code>x-agentos-options-from</code> (nguồn <code>lc-leave.getLeaveTypes</code>). Hợp đồng này chỉ được <em>luồng chat</em> dùng (<code>intent/slot_options.py</code> → <code>tools/mcp_options.load_options</code>), và thẻ duyệt (<code>api/_approval_options.py</code>). Form chạy chưa có đường nạp lựa chọn.</li>
+      <li><strong>Ô ngày dùng <code>&lt;input type="date"&gt;</code> của trình duyệt</strong>; <code>ui-v2</code> không có DatePicker của design system (tham chiếu <code>DatePicker.tsx</code> trong <code>ux-design-system.md</code> là của cây v1 đã xoá).</li>
+      <li><strong>Nhãn kiểu dữ liệu hiện thô</strong> (<code>string</code>/<code>text</code>/<code>date</code>) ở <code>WorkflowInputSummary</code> trang chi tiết và hint ô tệp trên form chạy.</li>
+      <li>Danh sách loại phép không cho người dùng biết <strong>số ngày tối đa</strong> (<code>maxLeaveDays</code>) mà Inside đã trả về.</li>
+    </ol>
+    <p>Ba bề mặt cùng vẽ form từ <code>definition.inputs</code>: form chạy Portal, thẻ <code>form</code> trong chat Portal (<code>components/kb/IntentFormCard.tsx</code>, dùng lại <code>TypedRunField</code>) và thẻ <code>form</code> trong Cowork (<code>apps/cowork/src/ui/FormCardView.tsx</code>, cùng HỢP ĐỒNG, khác cây build). B yêu cầu đồng bộ cả Portal và Cowork.</p>
+    <p><strong>Harness (rules §0):</strong> Context (lựa chọn lấy từ hệ thống nguồn bằng token của chính người dùng) · Validation (giá trị gửi đi phải nằm trong danh sách đã nạp; ngày là ISO hợp lệ do code kiểm) · Tool (hợp đồng <code>x-agentos-*</code> trên schema tool là DATA; code không biết "nghỉ phép").</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Form chạy Portal nạp lựa chọn cho MỌI input khai <code>x-agentos-options-from</code> từ tool đọc MCP, bằng token của người đang đăng nhập, và vẽ dropdown. Cơ chế generic, pack chỉ là dữ liệu.</td><td>Mở <code>/workflows/wf_leave_request/run</code>: ô "Loại phép" là dropdown với đúng danh sách <code>getLeaveTypes</code> trả về (mock kind: các mã trong fixture <code>lc-leave.json</code>). Giá trị gửi lên run là <code>leaveTypeCode</code>, nhãn hiện là <code>leaveTypeName</code>. Không còn ô chữ tự do.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Nhãn lựa chọn hiện kèm số ngày tối đa khi nguồn khai thêm <code>hint</code> (chỉ hiển thị, KHÔNG chặn — quyết định B OQ-3). Cùng một dữ liệu đi ra cả 3 bề mặt (form chạy, chat Portal, Cowork).</td><td>Dropdown hiện "Phép năm · tối đa 12 ngày" ở cả 3 bề mặt; <code>values</code> của thẻ form chat không đổi shape (nhãn vẫn là chuỗi), hint đi kèm trường riêng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Không nạp được danh sách (SSO chưa đăng nhập, aegis lỗi, output lệch schema) ⇒ fail-loud: ô báo lý do tiếng Việt, nút "Thử lại", ô bắt buộc chặn nút Chạy. Không bao giờ rơi về ô chữ tự do âm thầm.</td><td>Mock trả lỗi ⇒ ô hiện câu lỗi, nút Chạy disabled; bấm Thử lại nạp lại. Lý do SSO dùng nguyên câu của hub (<code>mcp_requester_identity</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Ô kiểu <code>date</code> dùng <strong>DatePicker của design system</strong> (component mới, token <code>@theme</code>, a11y) ở form chạy Portal, thẻ form chat Portal và Cowork. Giá trị vẫn là ISO <code>yyyy-MM-dd</code>; hiển thị <code>dd/MM/yyyy</code>.</td><td>Ô "Từ ngày"/"Đến ngày" mở lịch tháng, chọn ngày, điều hướng bàn phím (←→↑↓, PageUp/Down, Enter, Esc), focus trap, <code>aria-label</code> ngày, đóng khi click ngoài. Gõ tay <code>dd/MM/yyyy</code> cũng nhận. Giá trị submit không đổi so với hiện tại (test typed payload xanh).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Việt hoá nhãn kiểu dữ liệu ở trang chi tiết và form chạy qua MỘT map nhãn trong <code>lib/labels.ts</code>.</td><td>Trang <code>/workflows/wf_leave_request</code> hiện "Danh sách chọn · Bắt buộc", "Ngày · Bắt buộc", "Chữ · Bắt buộc"; không còn <code>string</code>/<code>text</code>/<code>date</code> thô. Kiểu lạ ⇒ "Dữ liệu".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Pack <code>hr-leave-request</code> lên 1.3.2: input <code>leave_type</code> và schema tool <code>createLeaveRequest.leaveTypeCode</code> khai thêm <code>hint</code> trong <code>x-agentos-options-from</code>; không đổi step/tool. Bump cả <code>pack_version</code> và <code>workflow.version</code> (bài học 1.3.1: bản published bất biến).</td><td><code>pack_lint.py</code> xanh; <code>test_leave_pack_aegis.py</code> cập nhật; pack-sync cài được trên kind.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Hướng dẫn người dùng VN/EN cập nhật phần form chạy (dropdown từ hệ thống nguồn, lịch chọn ngày) — rule CLAUDE.md "UI docs".</td><td><code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code> có mục mới kèm ảnh/mô tả.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <p class="muted">Ngoài scope (B chốt OQ-1): KHÔNG thay "Đến ngày" bằng "Số ngày"; giữ Từ ngày/Đến ngày như hiện tại.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng nạp lựa chọn cho form chạy (R-1…R-3)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Portal form chạy</span><span class="d"><code>WorkflowRun.tsx</code> → <code>useQuery(api.workflowInputOptions)</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">BFF <code>GET /v2/workflows/{id}/input-options</code></span><span class="d"><code>routes_v2_workflows.py</code>, bearer người dùng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t"><code>tools/mcp_options.load_options</code></span><span class="d">một lần / nguồn, <code>worker_id</code> = worker của workflow</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">MCP hub → aegis</span><span class="d"><code>lc-leave.getLeaveTypes</code> (tool đọc, mức không cần duyệt)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+    <p>Đường nạp lựa chọn giữ nguyên <strong>MỘT cửa</strong> <code>load_options</code> (đang phục vụ chat + thẻ duyệt); endpoint mới chỉ là facade BFF cho form chạy, không mở đường gọi tool thứ hai. Luật tool-nguồn (<code>source_tool_problem</code>: phải là read, mức không cần duyệt) áp nguyên.</p>
+
+    <h3>Ba bề mặt dùng chung hợp đồng (R-2, R-4)</h3>
+    <div class="diagram"><div class="layers">
+      <div class="layer"><span class="label">Dữ liệu</span><div class="nodes">
+        <div class="node chg"><span class="t">Pack <code>hr-leave-request</code> 1.3.2</span><span class="d"><code>x-agentos-options-from</code> + <code>hint</code></span></div>
+        <div class="node chg"><span class="t"><code>mcp_options.OptionsSource</code></span><span class="d">+ <code>hint</code> (field, format); <code>pick()</code> trả <code>Choice(value,label,hint)</code></span></div>
+      </div></div>
+      <div class="layer"><span class="label">Server</span><div class="nodes">
+        <div class="node new"><span class="t">BFF input-options</span><span class="d">form chạy Portal</span></div>
+        <div class="node chg"><span class="t"><code>slot_options.with_choices</code></span><span class="d">+ <code>value_hints</code> song song <code>values</code></span></div>
+        <div class="node chg"><span class="t"><code>chat_card_form._build_field</code></span><span class="d">chép <code>value_hints</code> vào field</span></div>
+        <div class="node chg"><span class="t"><code>_approval_options</code></span><span class="d">choices mang <code>hint</code></span></div>
+      </div></div>
+      <div class="layer"><span class="label">UI</span><div class="nodes">
+        <div class="node new"><span class="t">Portal <code>components/DatePicker.tsx</code></span><span class="d">export qua <code>components/ui.tsx</code></span></div>
+        <div class="node chg"><span class="t"><code>TypedRunField</code></span><span class="d">select khi có options; DatePicker khi <code>date</code>; hint trong option</span></div>
+        <div class="node chg"><span class="t"><code>WorkflowInputSummary</code></span><span class="d"><code>inputTypeLabel()</code></span></div>
+        <div class="node"><span class="t">Cowork dùng chung <code>@/components/ui</code></span><span class="d">alias vite → ui-v2; không port (OQ-5)</span></div>
+        <div class="node chg"><span class="t">Cowork <code>FormCardView</code> + <code>form.ts</code></span><span class="d">option hiện hint; <code>date</code> dùng DatePicker</span></div>
+      </div></div>
+    </div></div>
+
+    <h3>Hợp đồng dữ liệu</h3>
+    <p><strong>Mở rộng <code>x-agentos-options-from</code></strong> (tuỳ chọn, giữ tương thích ngược — không có <code>hint</code> ⇒ hành vi cũ):</p>
+<pre>"x-agentos-options-from": {
+  "server": "lc-leave", "tool": "getLeaveTypes",
+  "items": "/leaves", "value": "leaveTypeCode", "label": "leaveTypeName",
+  "hint": { "field": "maxLeaveDays", "format": "tối đa {value} ngày" }
+}</pre>
+    <ul>
+      <li><code>hint.field</code>: khoá trên từng item (cùng kiểu địa chỉ như <code>value</code>/<code>label</code>). Item thiếu khoá ⇒ không có hint cho item đó (không lỗi).</li>
+      <li><code>hint.format</code>: chuỗi có đúng một <code>{value}</code>; chỉ nội suy, không biểu thức. Thiếu/thừa placeholder ⇒ <code>OptionsSourceError</code> lúc seed (<code>pack_checks</code>) và lúc gọi.</li>
+      <li><code>load_options</code> trả <code>list[Choice]</code> với <code>Choice = (value, label, hint|None)</code>; chỗ gọi hiện có (<code>slot_options</code>, <code>_approval_options</code>, <code>slot_derive</code>) sửa unpack trong cùng task — hợp đồng biên đọc cả hai phía (rules §13.1.4).</li>
+    </ul>
+    <p><strong>BFF mới</strong> <code>GET /v2/workflows/{wf_id}/input-options</code> (đặt cạnh <code>v2_get_workflow</code>, không prefix <code>/api</code>, auth <code>current_principal</code> + <code>bearer</code>):</p>
+<pre>200 {
+  "options": {
+    "leave_type": { "choices": [{"value":"ODY","label":"Phép năm","hint":"tối đa 12 ngày"}], "error": null }
+  }
+}
+// một input lỗi không làm hỏng input khác: {"choices": [], "error": "Em chưa lấy được danh sách «Loại phép» …"}</pre>
+    <ul>
+      <li>Chỉ các input có <code>x-agentos-options-from</code> xuất hiện trong <code>options</code>. Workflow không có ⇒ <code>{"options": {}}</code>, FE không gọi khi không có input nào khai.</li>
+      <li>Mỗi nguồn gọi một lần/request (cache theo <code>OptionsSource</code> như <code>slot_options._load</code>). <code>worker_id</code> lấy từ <code>slot_options.workflow_worker</code> (PAT cá nhân gắn với worker đọc).</li>
+      <li>Lỗi SSO (<code>reason == "sso_required"</code>) giữ nguyên câu của hub để Portal hiện nút đăng nhập hệ thống như chat.</li>
+      <li>Metric: tái dùng <code>INTENT_SLOT_FILL{source="options", outcome}</code> với outcome mới <code>form_loaded</code>/<code>form_failed</code>? — <em>Không</em>: dùng counter riêng <code>agentos_run_form_options_total{outcome}</code> trong <code>services/runtime/ai/metrics.py</code> để không trộn số đo chat.</li>
+    </ul>
+    <p><strong>Thẻ form chat</strong> (Portal + Cowork, cùng hợp đồng <code>definition_json.inputs</code>): field thêm <code>"value_hints": ["tối đa 12 ngày", …]</code> song song <code>values</code> (cùng độ dài; vắng ⇒ không hint). Shape <code>values</code> không đổi nên Cowork bản cũ vẫn chạy.</p>
+
+    <h3>FE Portal</h3>
+    <ul>
+      <li><code>lib/types.ts</code>: <code>WorkflowInput</code> thêm <code>"x-agentos-options-from"?: unknown</code>; type <code>InputChoice {value,label,hint?}</code>, <code>WorkflowInputOptions</code>.</li>
+      <li><code>lib/api.ts</code>: <code>workflowInputOptions(id)</code> qua <code>lib/http.ts</code>. <code>WorkflowRun.tsx</code> dùng <code>useQuery</code> (key <code>["workflow-input-options", id]</code>, <code>retry: false</code>, refetch khi bấm Thử lại).</li>
+      <li><code>runFormModel.ts</code>: <code>hasOptionsSource(input)</code>; <code>fieldError</code> với input có nguồn: giá trị phải nằm trong <code>choices</code> đã nạp (Validation ở form; server vẫn là nguồn sự thật qua Inside).</li>
+      <li><code>TypedRunField</code> nhận prop <code>options?: {choices, error, loading, onRetry}</code>: có nguồn ⇒ <code>&lt;select&gt;</code> (option text = <code>label</code> + " · " + <code>hint</code>), đang nạp ⇒ select disabled "Đang lấy danh sách…", lỗi ⇒ câu lỗi + nút Thử lại, không fallback text. <code>type === "date"</code> ⇒ <code>&lt;DatePicker&gt;</code>; <code>datetime</code> giữ native.</li>
+      <li><code>IntentFormCard</code>/<code>intentFormModel.fieldInput</code>: chuyển <code>values</code> + <code>value_hints</code> thành <code>choices</code> tĩnh (đã nạp bởi server) → cùng nhánh select của <code>TypedRunField</code>.</li>
+      <li><code>components/DatePicker.tsx</code> (mới, ≤300 LOC; tách <code>datePickerModel.ts</code> cho lưới tháng/điều hướng thuần để test): props <code>{id, value (ISO|""), onChange(ISO|""), min?, max?, disabled?, required?, aria-*}</code>. Ô text hiện <code>dd/MM/yyyy</code>, nút lịch <code>aria-label="Mở lịch"</code>, popover <code>role="dialog"</code> + lưới <code>role="grid"</code>, token <code>bg-card-2 border-line text-ink bg-accent</code>, focus trap, Esc đóng, click ngoài đóng, tuần bắt đầu Thứ 2, nhãn tháng tiếng Việt. Không thêm thư viện (rules §13.1.6).</li>
+      <li><code>lib/labels.ts::inputTypeLabel(type)</code>: text/string→"Chữ", number→"Số", integer→"Số nguyên", date→"Ngày", datetime→"Ngày giờ", enum hoặc có nguồn→"Danh sách chọn", boolean→"Có/Không", file→"Tệp", file[]→"Nhiều tệp", table→"Bảng dữ liệu", array→"Danh sách", object→"Đối tượng", khác→"Dữ liệu". Dùng ở <code>WorkflowInputSummary</code> và hint ô tệp của <code>WorkflowRun.tsx</code>.</li>
+    </ul>
+
+    <h3>Cowork</h3>
+    <ul>
+      <li><code>form.ts</code>: <code>FormField</code> thêm <code>value_hints?: readonly string[]</code>; <code>validateValues</code> không đổi (giá trị vẫn là nhãn trong <code>values</code>).</li>
+      <li><code>FormCardView.tsx</code>: option text = nhãn + " · " + hint; <code>type === "date"</code> dùng <code>DatePicker</code> import từ <code>@/components/ui</code> (cùng file với Portal qua alias vite — xem OQ-5), kèm <code>input hidden</code> mang ISO theo khuôn <code>FileControl</code>.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Nạp lựa chọn lỗi ⇒ chặn Chạy với ô bắt buộc (fail-closed), không rơi về chữ tự do: B yêu cầu "phải load từ Inside".</li>
+      <li>Hint đi trường riêng, không nhét vào nhãn: giữ <code>choice_for</code> (khớp chữ người dùng gõ trong chat) không bị nhiễu bởi "tối đa N ngày".</li>
+      <li>Validate số ngày so với <code>maxLeaveDays</code>: KHÔNG làm (B chốt OQ-3 "chỉ hiển thị").</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>react / react-dom (Portal)</td><td>^19.3.1</td><td>—</td><td><span class="muted">unverified — Context7 không khả dụng trong phiên; không đổi version</span></td></tr>
+      <tr><td>react / react-dom (Cowork)</td><td>19.3.0</td><td>—</td><td><span class="muted">unverified; không đổi</span></td></tr>
+      <tr><td>@tanstack/react-query</td><td>^5.104.5</td><td>—</td><td><span class="muted">unverified; dùng <code>useQuery</code> + <code>refetch</code> API hiện hành</span></td></tr>
+      <tr><td>DatePicker</td><td>tự dựng, không dep mới</td><td>cân nhắc <code>react-day-picker</code></td><td><span class="muted">không thêm dep (rules §13.1.6); chỉ cần lưới tháng + a11y</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>BE hợp đồng <code>hint</code>: <code>tools/mcp_options.py</code> (<code>OptionsSource.hint</code>, <code>Choice</code>, <code>parse_source</code>, <code>pick</code>), <code>workforce_seed/pack_checks.py</code> kiểm format; sửa unpack ở <code>intent/slot_options.py</code> (+ <code>value_hints</code> trong <code>with_choices</code>), <code>intent/slot_derive.py</code>, <code>api/_approval_options.py</code>; <code>ai/chat_card_form._build_field</code> chép <code>value_hints</code>. Test cạnh test hiện có.</td><td>M</td><td>—</td><td>✅ (ruff/compile sạch; 56 test thuần pass local; test PG trên CI)</td></tr>
+      <tr><td>T-2</td><td>BFF <code>GET /v2/workflows/{wf_id}/input-options</code> trong <code>routes_v2_workflows.py</code> (+ service nhỏ <code>api/_run_form_options.py</code> để giữ budget LOC) + metric + test PG.</td><td>M</td><td>T-1</td><td>✅ (ruff sạch; 8 test API chờ CI — cần PG)</td></tr>
+      <tr><td>T-3</td><td>Portal: <code>lib/types.ts</code>, <code>lib/api.ts</code>, <code>runFormModel.ts</code>, <code>TypedRunField.tsx</code> (select có nguồn + trạng thái nạp/lỗi/thử lại), <code>WorkflowRun.tsx</code> (useQuery), <code>intentFormModel.ts</code> (choices từ values+value_hints). Vitest.</td><td>M</td><td>T-1 (shape)</td><td>✅ (125 vitest pass trên 14 file; tsc/eslint sạch)</td></tr>
+      <tr><td>T-4</td><td>Portal <code>components/DatePicker.tsx</code> + <code>datePickerModel.ts</code> + test (lưới tháng, bàn phím, parse dd/MM/yyyy, a11y jest-axe); nối vào <code>TypedRunField</code> cho <code>date</code>.</td><td>M</td><td>—</td><td>✅ (32 vitest pass; tsc/eslint sạch)</td></tr>
+      <tr><td>T-5</td><td>Portal <code>lib/labels.ts::inputTypeLabel</code> + <code>WorkflowInputSummary</code> + hint ô tệp <code>WorkflowRun.tsx</code>. Test.</td><td>M</td><td>—</td><td>✅ (41 vitest pass)</td></tr>
+      <tr><td>T-6</td><td>Cowork: <code>form.ts</code> (<code>value_hints</code>), <code>FormCardView.tsx</code> (hint + <code>DatePicker</code> dùng chung qua alias <code>@</code>). Vitest Cowork.</td><td>M</td><td>T-4 (model)</td><td>✅ (24 vitest pass qua node_modules ui-v2; <code>npm ci</code> Cowork chạy lại trên CI)</td></tr>
+      <tr><td>T-7</td><td>Pack <code>hr-leave-request</code> 1.3.2 (+ fixture test <code>packs/hr-leave-request-1.3.2.json</code> nếu test dùng), mock fixture <code>lc-leave.json</code> không đổi; <code>test_leave_pack_aegis.py</code>, <code>pack_lint</code>.</td><td>M</td><td>T-1</td><td>✅ (JSON/parse_source OK; pack_lint + test PG trên CI)</td></tr>
+      <tr><td>T-8</td><td>Đóng MR: vitest Portal + Cowork, <code>tsc --noEmit</code>, eslint diff, ruff guardrails, pytest PG (nếu có PG; không thì ghi rõ), senior review §8, scan §9, hướng dẫn VN/EN (R-7), tracker + TECHDEBT. E2E thật (Playwright form chạy với mock <code>lc-leave</code>, chat hiện hint, Cowork) chạy trên CI sau deploy — B test, rồi commit/MR vào <code>ci</code>. KHÔNG deploy kind local (B 2026-10-29).</td><td>M</td><td>T-2…T-7</td><td>🔄 local xong: review Pass 1 (0 P0–P1, 3 patch), hướng dẫn VN/EN, scan CLEAN, tracker/ledger. Còn: B test trên CI (pytest PG · pack-sync 1.3.2 · E2E), <code>make contracts-gen</code> (TD-2281), commit + MR</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. DAG: Stage 1 = T-1 ∥ T-4 ∥ T-5 (không trùng file) · Stage 2 = T-2 ∥ T-3 ∥ T-6 ∥ T-7 · Stage 3 = T-8.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1/R-3: pytest <code>test_run_form_options.py</code> (PG) — endpoint trả choices từ hub giả; lỗi một nguồn không lan sang input khác; tool không phải read ⇒ error. Vitest <code>TypedRunField</code>: có nguồn ⇒ select, không có ⇒ như cũ; lỗi ⇒ chặn submit + Thử lại.</li>
+      <li>R-2: pytest <code>test_mcp_options.py</code> hint format/thiếu khoá; <code>test_intent_slot_options.py</code> <code>value_hints</code> song song <code>values</code>; Cowork <code>form.test.ts</code>.</li>
+      <li>R-4: Vitest <code>DatePicker.test.tsx</code> (chọn ngày → ISO; gõ dd/MM/yyyy; bàn phím; Esc; jest-axe 0 violation); <code>WorkflowRun.typed.test.tsx</code> payload không đổi.</li>
+      <li>R-5: Vitest <code>WorkflowStructure.test.tsx</code> nhãn tiếng Việt; không còn chuỗi <code>string</code>/<code>text</code> thô.</li>
+      <li>R-6: <code>pack_lint.py</code> + <code>test_leave_pack_aegis.py</code>; loader seed 1.3.2 trên kind.</li>
+      <li>E2E thật qua kind (§5.8): Playwright <code>/workflows/wf_leave_request/run</code> với mock <code>lc-leave</code>; chụp màn hình để B duyệt giao diện DatePicker.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Thay "Đến ngày" bằng "Số ngày" (hệ thống tự tính endDate)?</td><td><strong>B: Giữ Từ ngày/Đến ngày.</strong> Ngoài scope.</td><td>2026-10-29</td></tr>
+      <tr><td>OQ-2</td><td>"DatePicker của design system" = component mới hay style lại input native?</td><td><strong>B: Dựng DatePicker mới</strong> dùng chung.</td><td>2026-10-29</td></tr>
+      <tr><td>OQ-3</td><td>Dùng <code>maxLeaveDays</code> thế nào?</td><td><strong>B: Chỉ hiển thị</strong> trong nhãn lựa chọn, không chặn.</td><td>2026-10-29</td></tr>
+      <tr><td>OQ-4</td><td>Phạm vi bề mặt?</td><td><strong>B: Form chạy + trang chi tiết + chat; đồng bộ cả Portal và Cowork.</strong></td><td>2026-10-29</td></tr>
+      <tr><td>OQ-5</td><td>Cowork và Portal là hai cây build riêng: DatePicker port thành 2 bản (model thuần giống nhau, test giống nhau) hay dựng package dùng chung?</td><td><strong>Thực tế khi làm T-6:</strong> Cowork alias <code>@</code> → <code>services/ui-v2/src</code> (vite.config) và đã import <code>@/components/ui</code> ở 38 chỗ ⇒ Cowork dùng CHUNG <code>DatePicker</code> của Portal, không port, không phát sinh nợ. (B approve đề xuất port 2 bản trước đó; đã thay bằng đường canonical.)</td><td>2026-10-29</td></tr>
+      <tr><td>OQ-6</td><td>Khi nạp danh sách lỗi ở form chạy: chặn Chạy hay cho gõ mã tay như thẻ duyệt (<code>outside_choices</code>)?</td><td><strong>B approve đề xuất:</strong> chặn Chạy (fail-closed), có Thử lại.</td><td>2026-10-29</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>leave-request-aegis.html</code> (pack 1.3.x, T-4 slot options) · ADR-0096 (ghi L2 tự xác nhận) · ADR-0073 (action sở hữu tool_call).</li>
+      <li>Spec <code>access-request-chat-self-service.html</code> R-4/R-10 (nguồn lựa chọn từ tool đọc, thẻ duyệt sửa giá trị).</li>
+      <li>Code: <code>services/runtime/tools/mcp_options.py</code> · <code>services/runtime/intent/slot_options.py</code> · <code>services/api/_approval_options.py</code> · <code>services/api/routes_v2_workflows.py</code> · <code>services/ui-v2/src/components/runs/{TypedRunField.tsx,runFormModel.ts}</code> · <code>services/ui-v2/src/components/kb/IntentFormCard.tsx</code> · <code>apps/cowork/src/{form.ts,ui/FormCardView.tsx}</code>.</li>
+      <li>Rules §3.7 (token/router/typed-api), §6.2 (budget LOC), §13.1 (khuôn, canonical path, không bịa).</li>
+      <li><code>docs/conventions/frontend-architecture.md</code>, <code>ux-design-system.md</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-29</h3>
+    <p>Chưa review; chờ approve spec.</p>
+  </section>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-29</h3>
+    <p>Senior review (sub-agent, không commit, không kind/PG local). Báo cáo đầy đủ: <code>docs/_handoff/run-form-options-datepicker-review-pass-1.md</code>.</p>
+    <ul>
+      <li><strong>Scope:</strong> R-1…R-6 / T-1…T-7 ✅ (code + wired + test); R-7 đang làm song song; T-8 còn contracts-gen (TD-2281), pytest PG trên CI, scan, E2E CI.</li>
+      <li><strong>Đã patch (P2):</strong> gộp câu lỗi nạp danh sách thành <code>slot_options.load_failure_reason</code> dùng chung cho chat + BFF (<code>_run_form_options</code>) — xoá bản chép, thêm test; bỏ <code>inputMode="numeric"</code> ở <code>DatePicker</code> (bàn phím số mobile không có phím <code>/</code>, trái R-4 gõ tay) + assertion. P3: <code>WorkflowInputSummary</code> dùng <code>hasOptionsSource</code>.</li>
+      <li><strong>Boundary:</strong> 5 hợp đồng (BFF↔types↔runFormModel; value_hints server↔schema↔Portal↔Cowork; pack hint↔parse_source↔pack_checks; approval choices hint — không có consumer FE; DatePicker ISO↔checkParamValue↔mcp_arg_format) so field-by-field, mỗi cái trace một giá trị — khớp.</li>
+      <li><strong>Lệch spec ghi nhận:</strong> §Verification R-4 nêu jest-axe nhưng ui-v2 không có dep (không thêm theo §13.1.6) — a11y kiểm bằng role/aria/bàn phím (13 test); ghi TD-2287.</li>
+      <li><strong>Ledger P3:</strong> TD-2282 (hai bảng nhãn kiểu), TD-2283 (<code>isFetching</code> chớp khi remount), TD-2284 (submit không kiểm ∈ choices), TD-2285 (v2 gọi thẳng <code>get_workflow</code> bỏ qua lifecycle permission — khuôn sẵn có), TD-2286 (DatePicker blur/touched), TD-2287 (axe).</li>
+      <li><strong>Kết quả:</strong> pytest thuần 59 pass · ruff sạch · guardrails 0 BLOCK · vitest Portal 121 pass (54 sau patch) · tsc/eslint sạch · Cowork vitest 24 pass. <strong>VERDICT: CHƯA SẴN SÀNG</strong> — 0 P0–P1 trong code; chờ contracts-gen + R-7 + PG/E2E trên CI.</li>
+    </ul>
+  
+    <h3>Pass 2 — 2026-10-30 (review độc lập, model Fable, chỉ đọc)</h3>
+    <p><strong>Verdict trước sửa:</strong> CHƯA MERGE. Finding chính:</p>
+    <ul>
+      <li><strong>P1 — Cowork không hiện dropdown Loại phép với pack thật.</strong> Lỗi: input khai <code>string</code> ⇒ field thẻ chat <code>text</code> + <code>values</code>; Cowork chỉ vẽ select khi <code>enum</code>. Gốc: <code>chat_card_form._build_field</code> giữ kiểu khai báo dù ô có danh sách. Vì sao lần trước không bắt: test Cowork dựng sẵn field <code>enum</code>. Sửa (một chỗ, server): ô có <code>values</code> và kiểu <code>text</code> ⇒ gửi <code>enum</code>; test <code>test_chat_card_form_hints.py</code> đỏ khi gỡ.</li>
+      <li><strong>P2 — submit không kiểm giá trị ∈ danh sách đã nạp.</strong> Sửa: <code>typedRunPayload(…, choicesOf)</code> dùng cùng <code>choiceValue</code> với <code>fieldError</code>; <code>WorkflowRun</code> truyền danh sách đã nạp; test <code>runFormModel.test.ts</code>. TD-2284 Done.</li>
+      <li><strong>P1 — contract chưa regen (TD-2281).</strong> Kiểm thêm: contract trên <code>ci</code> vốn đã thiếu kiểu <code>file</code> trước MR này ⇒ lệch có sẵn, không gãy runtime. B quyết merge (2026-10-30); TD-2281 giữ Open, làm trên máy có toolchain.</li>
+      <li>P2 route v2 bỏ <code>require_lifecycle_permission</code> = khuôn sẵn có (TD-2285). P3 còn lại gộp TD-2288.</li>
+    </ul>
+    <p>Đã xác nhận đúng: auth/tenant, token người dùng, cache 1 lần/nguồn, lỗi cô lập theo ô, mọi nơi gọi <code>load_options</code>/<code>pick</code>, trace mã "ODY" tới <code>createLeaveRequest.leaveTypeCode</code>, ISO ↔ dd/MM/yyyy, token design system, alias Cowork. Không chạy test local (máy yếu, B) — CI chạy.</p>
+  </section>
+</div>
+</body>
+</html>

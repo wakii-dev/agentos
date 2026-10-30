@@ -17,10 +17,15 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from .auth import Principal, bearer, current_principal, require_permission
+from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from . import _v2_shapes as shapes
 
 router = APIRouter(prefix="/v2", tags=["portal-v2"])
+
+
+def _get_store():
+    from .app import get_store
+    return get_store()
 
 
 class V2RunBody(BaseModel):
@@ -81,6 +86,29 @@ async def v2_get_workflow(wf_id: str, p: Principal = Depends(current_principal))
     tenant_id = _get_tenant_id(p)
     presentation = stored_presentation(wf_id, tenant_id) or legacy_presentation(wf, tenant_id)
     return shapes.workflow_detail(wf, (sched_env or {}).get("schedule"), presentation)
+
+
+@router.get("/workflows/{wf_id}/input-options")
+async def v2_workflow_input_options(
+    wf_id: str,
+    p: Principal = Depends(current_principal),
+    creds: Any = Depends(bearer),
+) -> dict:
+    """Choices of the run-form inputs that declare ``x-agentos-options-from``, read from
+    the source tool AS THE CALLER (spec run-form-options-datepicker R-1 / R-3).
+
+    ``{"options": {<input>: {"choices": [{value,label,hint}], "error": str|None}}}`` —
+    an input without a source is absent; a source that cannot be loaded gives that
+    input ``choices: []`` + the reason, the others keep theirs (never a 500). Composes
+    ``GET /workflows/{id}`` so the inputs are the SAME enriched list the form renders
+    (and an unknown / cross-tenant workflow is the same 404)."""
+    from .routes_workflows import get_workflow
+    from ._run_form_options import input_options
+
+    workflow = await get_workflow(wf_id, p)
+    return await input_options(
+        _get_store(), workflow, wf_id=wf_id, tenant_id=tenant_of(p),
+        token=getattr(creds, "credentials", None), sub=str(p.username))
 
 
 @router.post("/workflows/{wf_id}/run")

@@ -8,13 +8,17 @@ Red when reverted:
     and calls the hub as the requester (token + ``compiled_effects="read"``);
   * the pack loader refuses a source that is a write / not declared by the pack;
   * a loaded slot maps a label (accent/case-insensitive) to its VALUE and names no
-    value for a phrase outside the list.
+    value for a phrase outside the list;
+  * a declared ``hint`` (spec run-form-options-datepicker R-2) needs ``field`` +
+    ``format`` with exactly one ``{value}``; each choice carries its hint, an item
+    lacking the field has none; without ``hint`` every choice's hint is ``None``.
 Synthetic data only (fixture output, no real system).
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -22,8 +26,8 @@ import pytest
 from services.runtime.intent.slots import KIND_ENUM, KIND_NONE, spec_from_input, spec_from_property
 from services.runtime.tools import mcp_options
 from services.runtime.tools.mcp_options import (
-    MAX_OPTIONS, OPTIONS_FROM_KEY, OptionsSource, OptionsSourceError, load_options,
-    parse_source, pick,
+    MAX_OPTIONS, OPTIONS_FROM_KEY, Choice, OptionsHint, OptionsSource, OptionsSourceError,
+    load_options, parse_source, pick,
 )
 from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
 
@@ -40,7 +44,37 @@ def _src(**over):
 # ── pick: the output is checked against the declaration ─────────────────────
 
 def test_choices_are_read_at_the_pointer_in_the_system_order():
-    assert pick(OUTPUT, _src()) == [("ODY", "Phép năm"), ("SCK", "Nghỉ ốm")]
+    assert pick(OUTPUT, _src()) == [("ODY", "Phép năm", None), ("SCK", "Nghỉ ốm", None)]
+    assert all(c.hint is None for c in pick(OUTPUT, _src()))  # no ``hint``: as before
+
+# ── hint: a note beside the label, display only (run-form-options-datepicker R-2) ──
+
+HINT = {"field": "max", "format": "tối đa {value} ngày"}
+
+def test_a_hint_is_read_per_item_and_an_item_without_it_has_none():
+    output = {"types": [{"code": "ODY", "name": "Phép năm", "max": 12},
+                        {"code": "SCK", "name": "Nghỉ ốm", "max": "30"},
+                        {"code": "KL", "name": "Không lương"},
+                        {"code": "X", "name": "Khác", "max": None}]}
+    assert pick(output, _src(hint=HINT)) == [
+        Choice("ODY", "Phép năm", "tối đa 12 ngày"), Choice("SCK", "Nghỉ ốm", "tối đa 30 ngày"),
+        Choice("KL", "Không lương", None), Choice("X", "Khác", None)]
+
+def test_a_hint_is_parsed_onto_the_source():
+    assert _src(hint=HINT).hint == OptionsHint("max", "tối đa {value} ngày")
+    assert _src().hint is None
+
+@pytest.mark.parametrize("hint,expected", [
+    ("max", "hint phải là một đối tượng"),
+    ({"format": "tối đa {value} ngày"}, "hint thiếu field"),
+    ({"field": "max"}, "hint thiếu format"),
+    ({"field": 3, "format": "{value}"}, "hint thiếu field"),
+    ({"field": "max", "format": "tối đa ngày"}, "đúng một {value}"),
+    ({"field": "max", "format": "{value} / {value}"}, "đúng một {value}"),
+])
+def test_a_malformed_hint_is_refused(hint, expected):
+    with pytest.raises(OptionsSourceError, match=re.escape(expected)):
+        _src(hint=hint)
 
 
 @pytest.mark.parametrize("output,expected", [
@@ -64,7 +98,7 @@ def test_a_list_of_texts_is_its_own_values_and_labels_only_when_declared():
     (access-request-chat-self-service T-8). Without the declaration a text still fails."""
     texts = {"types": ["bo-fptshop", "DX all team"]}
     assert pick(texts, _src(value=mcp_options.ITSELF, label=mcp_options.ITSELF)) == [
-        ("bo-fptshop", "bo-fptshop"), ("DX all team", "DX all team")]
+        ("bo-fptshop", "bo-fptshop", None), ("DX all team", "DX all team", None)]
     for bad in ({"types": ["a", "A"]}, {"types": ["a", ""]}, {"types": [{"code": "a"}]}):
         with pytest.raises(OptionsSourceError):
             pick(bad, _src(value=mcp_options.ITSELF, label=mcp_options.ITSELF))
@@ -120,7 +154,7 @@ def _load(policy, output=OUTPUT):
 
 def test_a_read_source_is_called_as_the_requester():
     result, calls = _load(_policy())
-    assert result == [("ODY", "Phép năm"), ("SCK", "Nghỉ ốm")]
+    assert result == [("ODY", "Phép năm", None), ("SCK", "Nghỉ ốm", None)]
     assert calls == [{"tenant_id": "t1", "server_key": "hr-svc", "tool_name": "listTypes",
                       "arguments": {}, "principal_token": "tok-user", "principal_sub": "u1",
                       "worker_id": "wk1", "vault": VAULT, "compiled_effects": "read"}]
@@ -175,7 +209,7 @@ def test_the_keyword_is_read_from_an_input_item_and_a_schema_property():
 
 def test_a_loaded_slot_maps_a_label_to_its_value_and_rejects_the_rest():
     spec = spec_from_input({"name": "kind", OPTIONS_FROM_KEY: SOURCE}).with_options(
-        pick(OUTPUT, _src()))
+        [(c.value, c.label) for c in pick(OUTPUT, _src())])
     assert spec.kind == KIND_ENUM
     assert spec.choice_for("phep NAM") == "ODY"
     assert spec.choice_for("SCK") == "SCK"
@@ -211,6 +245,8 @@ def test_the_pack_loader_accepts_a_read_l0_source(tmp_path):
     ({"tool": "notDeclared"}, "does not declare"),
     ({"server": "inside", "tool": "leave_balance"}, None),  # L1 read: allowed
     ({"value": ""}, "thiếu value"),
+    ({"hint": {"field": "maxLeaveDays", "format": "tối đa ngày"}}, "đúng một"),
+    ({"hint": {"field": "maxLeaveDays", "format": "tối đa {value} ngày"}}, None),
 ])
 def test_the_pack_loader_refuses_a_source_that_is_not_a_declared_read(tmp_path, over,
                                                                       expected):
