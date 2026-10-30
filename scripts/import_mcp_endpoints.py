@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -188,7 +189,8 @@ def _platform_environment() -> str | None:
 def export_registry(conn) -> dict:
     """Registry snapshot for ``scripts/wf_readiness.py``: ``mcp_endpoints`` (status +
     ``base_url_set`` boolean), ``mcp_servers`` (transport/enabled) and the DISTINCT
-    identity pairs of ``mcp_credentials``. Reads only; one connection = one transaction."""
+    identity pairs of ACTIVE, unexpired ``mcp_credentials``. Reads only; one connection =
+    one transaction."""
     from datetime import datetime, timezone
 
     from services.runtime.tools.mcp_credentials_ddl import TABLE_CREDENTIALS
@@ -205,7 +207,9 @@ def export_registry(conn) -> dict:
         servers = [{"tenant_id": r["tenant_id"], "server_key": r["server_key"],
                     "transport": r["transport"] or None, "enabled": bool(r["enabled"])}
                    for r in cur.fetchall()]
+        # usable credentials only: a revoked / expired row must not read as "connected"
         cur.execute(f"SELECT DISTINCT tenant_id, server_key FROM {TABLE_CREDENTIALS} "
+                    "WHERE status = 'active' AND expires_at > NOW() "
                     "ORDER BY tenant_id, server_key")
         credentials = [{"tenant_id": r["tenant_id"], "server_key": r["server_key"]}
                        for r in cur.fetchall()]
@@ -218,9 +222,35 @@ def export_registry(conn) -> dict:
     return doc
 
 
-def write_export(store, path: Path) -> dict:
-    """Snapshot to ``path`` (byte-stable JSON: sorted keys, indent 2, UTF-8)."""
-    with store._conn() as conn:
+@contextmanager
+def read_only_conn():
+    """A READ ONLY session on ``AGENTOS_DB_URL`` for ``--export`` / ``wf_readiness --db``
+    (AD-4). Not ``Store()``: its first construction applies the schema (DDL) to the target
+    database. Postgres refuses any write in this session; it is rolled back and closed."""
+    from services.api.config import get_db_url
+    from services.runtime.db_pool import direct_connect
+
+    url = get_db_url()
+    if not url.startswith(("postgresql://", "postgres://")):
+        raise RuntimeError("AGENTOS_DB_URL must be a postgresql:// URL")
+    import psycopg
+
+    try:
+        conn = direct_connect(url)
+    except psycopg.Error as exc:  # name the class only: the message may carry the host
+        raise RuntimeError(f"cannot connect to AGENTOS_DB_URL ({type(exc).__name__})") from exc
+    try:
+        conn.read_only = True
+        yield conn
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def write_export(path: Path) -> dict:
+    """Snapshot to ``path`` (byte-stable JSON: sorted keys, indent 2, UTF-8), read on a
+    :func:`read_only_conn` session."""
+    with read_only_conn() as conn:
         doc = export_registry(conn)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
@@ -254,16 +284,20 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--export is read-only: no --apply / --actor")
     if args.apply and not args.actor.strip():
         ap.error("--apply needs --actor (recorded in the audit trail)")
+    if args.export:
+        try:
+            doc = write_export(args.export)
+        except Exception as exc:  # noqa: BLE001 - a CLI edge prints, never tracebacks
+            print(f"{TAG} ERROR: export failed: {exc}", file=sys.stderr)
+            return 1
+        print(f"{TAG} exported {len(doc['endpoints'])} endpoints, {len(doc['servers'])} "
+              f"servers, {len(doc['credentials'])} credential pairs → {args.export}")
+        return 0
     try:
         store = _open_store()
     except Exception as exc:  # noqa: BLE001 - a CLI edge prints, never tracebacks
         print(f"{TAG} ERROR: cannot open the store: {exc}", file=sys.stderr)
         return 1
-    if args.export:
-        doc = write_export(store, args.export)
-        print(f"{TAG} exported {len(doc['endpoints'])} endpoints, {len(doc['servers'])} "
-              f"servers, {len(doc['credentials'])} credential pairs → {args.export}")
-        return 0
     if args.render_gateway:
         from services.runtime.tools.mcp_endpoints import render_gateway_values
         with store._conn() as conn:

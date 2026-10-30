@@ -181,11 +181,11 @@ def sources_from_file(path: Path) -> Sources:
 
 
 def sources_from_db() -> Sources:
-    """The same snapshot, built live through ``import_mcp_endpoints`` (one code path)."""
-    from import_mcp_endpoints import _open_store, export_registry
+    """The same snapshot, built live through ``import_mcp_endpoints`` (one code path) on a
+    READ ONLY session — never ``Store()``, which migrates the target DB (AD-4)."""
+    from import_mcp_endpoints import export_registry, read_only_conn
 
-    store = _open_store()
-    with store._conn() as conn:
+    with read_only_conn() as conn:
         doc = export_registry(conn)
     return sources_from_export(doc, origin="db")
 

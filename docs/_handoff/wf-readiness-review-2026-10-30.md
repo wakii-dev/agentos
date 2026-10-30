@@ -80,3 +80,48 @@ Also run: `ruff check` on the 4 patched files — clean; `scripts/lint-guardrail
 - `docs/_handoff/wf-readiness-review-2026-10-30.md` — this file.
 
 Not touched: anything outside the brief's list (incl. `~/.claude/skills/wf-complete/`, `docs/_handoff/wf-hr-12-readiness-2026-10-30.md`, the HR-12 working set). Out-of-scope observation for the orchestrator: the working-tree change to `docs/devops-deployment/ci-factory-config-diffs/*.env.ci.add.yaml` (another session, 00:29) adds an internal host under `*.frt.local` — P7 asks to check that before the HR-12 commit.
+
+---
+
+## Pass 2 — 2026-10-30 (resumed review; append-only)
+
+State at resume (checked by `diff` against snapshots in `tmp/wf-readiness/`): the in-scope files were exactly as pass 1 left them. Pass 2 re-checked the export/DB door against **AD-4** ("tool chỉ đọc; không ghi DB") and **R-4** (`--export` "mới, read-only"). Result: one pass-1 P3 is re-rated and fixed, one new P2 is fixed, and one P3 is fixed.
+
+### Findings (pass 2)
+
+| # | Sev | Where | What | Fix |
+|---|---|---|---|---|
+| F-5 | **P3 → P2, patched** | `scripts/import_mcp_endpoints.py` `--export` · `_wf_readiness_sources.sources_from_db` | Both opened the DB through `_open_store()` → `Store()` → `migrations.ensure_schema` → **DDL on the target DB** (the CI registry) on first use per process. That contradicts AD-4 + R-4: a readiness read that migrates the registry DB is a write. It is not just a doc nuance. | **Applied.** New `import_mcp_endpoints.read_only_conn()` uses `services.runtime.db_pool.direct_connect` (THE canonical unpooled connect, TD-0274, same kwargs/timeouts, so no second path) and sets `conn.read_only = True` (psycopg 3.3.6 property, checked). It always rolls back and closes. `write_export(path)` (signature: `store` dropped) and `sources_from_db()` both read through it, so `--export` no longer constructs `Store()` at all. A connect failure becomes `RuntimeError("cannot connect to AGENTOS_DB_URL (<ErrorClass>)")`, which names the class and never the DSN/host. Tests: PG `test_env_importer.py::test_export_session_is_read_only_and_never_migrates` (Store() → `pytest.fail`; a `CREATE TABLE` inside the session raises `ReadOnlySqlTransaction`). Offline `test_export_cli_without_a_postgres_url_is_1`. `--render-gateway`/workbook modes keep `_open_store()` unchanged (out of AD-4). |
+| F-10 | **P2, patched (new)** | `import_mcp_endpoints.export_registry` credentials query | `SELECT DISTINCT tenant_id, server_key FROM mcp_credentials` counted **revoked** and **expired** rows. `check_env` then reported `mcp_credentials[tenant,server]` = `ok` for a tenant whose only credential is revoked/expired. That is silent-wrong (G0 inv. 4). | **Applied.** `WHERE status = 'active' AND expires_at > NOW()` (the same predicate `mcp_credentials._META_COLS` uses to derive `expired`). Docstring updated. PG test `test_export_lists_only_active_unexpired_credentials` (revoked + expired + active rows → only the active pair). |
+| F-8 | P3 → **patched** | `scripts/wf_readiness.py::main` via `read_only_conn` | `--db` against an unreachable PG raised `psycopg.OperationalError` → traceback. | Mapped inside `read_only_conn` to `RuntimeError`, which the CLI already turns into **exit 4** (AD-5). `--export` already printed + exit 1. Offline test `test_cli_db_that_cannot_connect_is_4_and_never_prints_the_dsn`: **red when the mapping is reverted** (checked: 1 failed → restored → 1 passed). |
+| F-6, F-7, F-9 | P3 | as pass 1 | unchanged | left (listed). |
+
+Re-checked in pass 2 (no finding): py/ts generated clients regenerated from the bundle → identical to the working tree (datamodel-codegen; `gen-ts-schemas.mjs` run and the committed file restored byte-identical, `cmp` ok). All 57 shipped packs + all drafts pass `check_schema`. Date edge cases for `verified_against` (`"2026-10-30\n"`, `" 2026-10-30"`, `"2026-1-30"`) all refused. No shipped workflow id is a prefix of another (F-7 still theoretical). `grep -iE "bhxh|inside|hr_|jira"` over the 4 tool files → 0. No `os.getenv/os.environ` in the in-scope `.py`. No new dependency (`psycopg[binary]>=3.2` already in `services/requirements.txt`).
+
+### Boundary update
+- Export JSON ↔ reader: shape unchanged (`credentials[]` keys identical). Semantics now match the env layer's question ("is there a usable credential").
+- `write_export` signature changed `write_export(store, path)` → `write_export(path)`. Both callers were updated: `import_mcp_endpoints.main` and `test_wf_readiness.py::test_db_and_endpoints_export_give_the_same_gaps` (grep: no other caller).
+
+### Tests (pass 2)
+
+Same command as §4.
+
+| | passed | skipped | failed | errors |
+|---|---|---|---|---|
+| Pass-2 start | 292 | 1 | 2 | 18 |
+| Pass-2 end | **294** (+2 offline: exit-4 on unreachable `--db`, `--export` without PG URL → 1) | 1 | 2 (same two pre-existing) | **20** (18 + 2 new PG tests) |
+
+Not run, need `pg_store` (run before commit): the 18 listed in §4, **plus** `test_env_importer.py::test_export_session_is_read_only_and_never_migrates` and `::test_export_lists_only_active_unexpired_credentials`. With PG, also re-run `test_wf_readiness.py::test_db_and_endpoints_export_give_the_same_gaps` (it now goes through `read_only_conn`; the `db` fixture still sets `AGENTOS_DB_URL = pg_store.dsn`).
+
+Other checks: `ruff check` on the 4 files touched → clean. `scripts/lint-guardrails.sh` → no line for them. `scripts/secret-scan.sh` on them → `BLOCK=0 WARN=0 CLEAN`. CLI `--workflow wf_hr_12` → still 6 missing / 7 unknown / 15 ok, exit 1. `--db` with unreachable PG → exit 4, `--export` → exit 1, and neither prints the host.
+
+Sizes: `import_mcp_endpoints.py` 327 · `_wf_readiness_sources.py` 298 · `_wf_readiness_layers.py` **500 (untouched in pass 2)** · `test_wf_readiness.py` 721/800 · `test_env_importer.py` 283/800.
+
+### Files changed in pass 2
+- `scripts/import_mcp_endpoints.py`: `read_only_conn()` (new), `write_export(path)`, credentials `WHERE` filter, `--export` no longer opens the store.
+- `scripts/_wf_readiness_sources.py`: `sources_from_db` via `read_only_conn` (same LOC).
+- `services/tests/test_wf_readiness.py`: `write_export(export)` call; +1 offline test.
+- `services/tests/test_env_importer.py`: +3 tests (2 PG, 1 offline).
+- `docs/_handoff/wf-readiness-review-2026-10-30.md`: this section.
+
+**Verdict after pass 2: 0 P0 · 0 P1 open.** For the orchestrator: `docs/_handoff/wf-readiness-stage-4-done.md` still quotes pass-1 counts and "1 P3 vá, 5 P3 ghi lại". Now F-5 + F-8 + F-10 are fixed and 3 P3 remain (F-6, F-7, F-9). The PG run before commit has 20 tests, not 18.
