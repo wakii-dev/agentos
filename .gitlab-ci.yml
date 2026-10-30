@@ -32,7 +32,7 @@ workflow:
 # Job reachability under the opt-in gate (read this before claiming a job green).
 #
 # Every job below still needs its OWN rules to match inside an opted-in pipeline:
-#   • `assurance-bootstrap` + the 10 manifest jobs extend `.assurance-required`,
+#   • `assurance-bootstrap` + the 12 manifest jobs extend `.assurance-required`,
 #     so they are created in EVERY `RUN_CI=true` pipeline regardless of source.
 #     These are the only jobs the MR checklist may treat as required evidence.
 #   • Source/ref-scoped jobs (`pages`, `e2e-smoke`, `e2e-visual-regression`,
@@ -380,7 +380,7 @@ be-checks:
     - node scripts/check-be-pagination.mjs                          # mandatory: forbidden ?page/?offset/?per_page fail; cursor-based only
 
 # Conformance gate (Roadmap Reset W2.2 — Stream D) — MANDATORY whenever a pipeline
-# is opted in. It is NOT one of the 10 manifest jobs, and merges are not blocked on a
+# is opted in. It is NOT one of the 12 manifest jobs, and merges are not blocked on a
 # pipeline (only_allow_merge_if_pipeline_succeeds is off), so this gate is only real
 # evidence when it actually ran at the reviewed head.
 error-contract-check:
@@ -536,6 +536,18 @@ domain-pack-check:
   image: node:20-alpine
   script:
     - node scripts/check-domain-pack.mjs
+
+# connectors/agentos-mcps-template has its own suite (sdk + conformance checker + every
+# servers/<x>/tests) and its own pytest.ini; agentos pyproject testpaths never collect it
+# (#1600). One venv + one pytest process per system, discovered from servers/*/ by the
+# template's own runner — the same path a developer runs locally. Pure: loopback only.
+mcps-template-tests:
+  stage: test
+  extends: .assurance-required
+  image: python:3.12-slim
+  script:
+    # MANDATORY — no `|| true`; zero systems found also fails.
+    - bash connectors/agentos-mcps-template/run-tests.sh
 
 # ─────────────────────────────────────────────────────────────────────────────
 # WS 4.6 — Continuous red-team automation (24/7)

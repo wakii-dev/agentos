@@ -47,6 +47,14 @@ ALL_JOBS = [
     # pyproject's testpaths is only services/tests, so nothing collected them.
     "assurance-selftest",
 ]
+# Every job the manifest realizes in .gitlab-ci.yml (validate-ci). ALL_JOBS above is the
+# union of the mixed-change selection; mcps-template-tests is required only by connectors/.
+MANIFEST_JOBS = [
+    *ALL_JOBS[: ALL_JOBS.index("domain-pack-check") + 1],
+    # Added 2026-10-30 (#1600): the MCP template's own suite ran in no agentos CI job.
+    "mcps-template-tests",
+    *ALL_JOBS[ALL_JOBS.index("domain-pack-check") + 1 :],
+]
 
 
 class SelectionTests(unittest.TestCase):
@@ -80,6 +88,15 @@ class SelectionTests(unittest.TestCase):
         result = self.select("services/domain/bank_reconciliation/pack.py")
         self.assertEqual(result["selected_path_classes"], ["domain"])
         self.assertEqual(result["required_jobs"], [*BE_JOBS, "domain-pack-check"])
+
+    def test_external_mcp_template_runs_its_own_suite(self) -> None:
+        """#1600: a connectors/ change must require the template's pytest job, not only the
+        repo-wide gates (its suite is outside agentos pyproject testpaths)."""
+        result = self.select("connectors/agentos-mcps-template/sdk/agentos_mcp_sdk/server.py")
+        self.assertEqual(result["selected_path_classes"], ["external_mcp_template"])
+        self.assertEqual(
+            result["required_jobs"], ["conformance-gate", "security-test", "mcps-template-tests"]
+        )
 
     def test_infra_class_all_matchers(self) -> None:
         """Paths under ``infra/`` and root Dockerfiles select the infra class alone."""
@@ -320,8 +337,8 @@ class CiValidationTests(unittest.TestCase):
 
     def test_every_manifest_job_exists_is_runnable_and_has_script(self) -> None:
         report = assurance.validate_ci_config(self.manifest, CI_PATH)
-        self.assertEqual(report["required_job_count"], len(ALL_JOBS))
-        self.assertEqual(report["required_jobs_validated"], ALL_JOBS)
+        self.assertEqual(report["required_job_count"], len(MANIFEST_JOBS))
+        self.assertEqual(report["required_jobs_validated"], MANIFEST_JOBS)
 
     def test_missing_job_is_rejected(self) -> None:
         with self.assertRaisesRegex(assurance.AssuranceError, "missing"):
@@ -399,7 +416,7 @@ class CliTests(unittest.TestCase):
         process = self.run_cli("validate-ci")
         self.assertEqual(process.returncode, 0, process.stderr)
         payload = json.loads(process.stdout)
-        self.assertEqual(payload["required_job_count"], len(ALL_JOBS))
+        self.assertEqual(payload["required_job_count"], len(MANIFEST_JOBS))
 
     def test_validate_ci_cli_fails_for_empty_fixture(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

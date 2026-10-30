@@ -26,7 +26,7 @@ conformance/              mcp_conformance.py (runner + CLI, ANY server URL) · c
 servers/example-hr/       catalog.json · server.py · Dockerfile · requirements*.txt
                           deploy/gateway-target.yaml · tests/ (unit + conformance)
 gateway/                  openapi-target-example.yaml (type 1)
-CODEOWNERS · .gitlab-ci.yml · pytest.ini
+CODEOWNERS · .gitlab-ci.yml · pytest.ini · run-tests.sh (every system, one venv each)
 ```
 
 ## Add system X (type 2) in 8 steps
@@ -48,6 +48,7 @@ CODEOWNERS · .gitlab-ci.yml · pytest.ini
 5. **Test it.** Run `python -m pytest servers/<x>`.
    - Unit tests with a faked upstream (`httpx2.MockTransport`).
    - The shared `test_conformance.py` runs the checker in `--strict` mode against your server, in mock mode and in real mode. It must pass unchanged.
+   - `bash run-tests.sh [<x>]` runs every system (or one), each in its own venv and pytest process. Never run a bare `pytest` across all of `servers/`: each system imports its own `server` module, so one process mixes them up. While the template lives in agentos, the CI job `mcps-template-tests` runs this script.
 6. **Check it against a running instance**, for example after a deploy:
    ```bash
    python conformance/mcp_conformance.py --url http://<host>:8000/mcp --server-key <x> \
