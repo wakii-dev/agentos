@@ -25,8 +25,8 @@ def _set_status(store, wf_id: str, status: str) -> None:
 def test_refused_definition_edit_does_not_reassign_the_owner(api):
     client, headers, store = api
     wf_id = make_workflow(api)
-    first = seed_worker(store, display_name="Chủ Ban Đầu")
-    second = seed_worker(store, display_name="Chủ Mới")
+    first = seed_worker(store, display_name="An Chủ Ban Đầu")
+    second = seed_worker(store, display_name="An Chủ Mới")
     assert assign(api, wf_id, first).status_code == 200
     _set_status(store, wf_id, "published")
 
@@ -40,7 +40,7 @@ def test_refused_definition_edit_does_not_reassign_the_owner(api):
 def test_mutable_workflow_gets_definition_and_owner_in_one_put(api):
     client, headers, store = api
     wf_id = make_workflow(api)
-    worker = seed_worker(store, display_name="Chủ Nháp")
+    worker = seed_worker(store, display_name="An Chủ Nháp")
 
     resp = client.put(f"/workflows/{wf_id}", json={
         "worker_id": worker, "name": "Đổi tên", "definition": DEFINITION},
