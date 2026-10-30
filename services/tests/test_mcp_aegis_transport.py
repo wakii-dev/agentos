@@ -310,10 +310,16 @@ def test_empty_success_is_an_empty_object_only_when_allowed(content):
     assert err.value.reason == "schema"
 
 
-def test_non_json_text_stays_a_schema_error_even_when_empty_is_allowed():
+def test_non_json_text_on_a_write_degrades_to_empty_when_empty_is_allowed():
+    # A write whose contract accepts {} (empty_ok) succeeding with a non-JSON status text is
+    # a 204-style "wrote, no business body": aegis cannot template an empty 204 into JSON
+    # (Higress gjson_template rejects a non-JSON body), so Jira's PUT /issue & transitions
+    # arrive empty or as plain text. Degrade to {} (§0), never fail the governed write.
+    assert mcp_wire.tool_output({"content": [{"type": "text", "text": "OK"}]}, qualified="w",
+                                empty_ok=True) == {}
+    # A READ never sets empty_ok, so a read answering non-JSON still fails loud.
     with pytest.raises(mcp_client_hub.McpCallError) as err:
-        mcp_wire.tool_output({"content": [{"type": "text", "text": "OK"}]}, qualified="w",
-                             empty_ok=True)
+        mcp_wire.tool_output({"content": [{"type": "text", "text": "OK"}]}, qualified="w")
     assert err.value.reason == "schema"
 
 
