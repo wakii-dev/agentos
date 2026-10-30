@@ -69,7 +69,7 @@ LLM: tiers via openai_compat (services/api/config_llm.py). The helm overlay valu
 | `apps/cowork/` · `apps/cowork-extension/` | Desktop client (Tauri 2) · Chrome MV3 extension. |
 | `contracts/` | Contract-first schemas, `generated/` clients, `naming-map.json` (v2→v3 names, ADR-0058/0069). |
 | `services/tests/` | pytest (**PG-only harness**). |
-| `infra/` | `helm/agentos-*` charts + `bootstrap/` (`install-all.sh`), `kind/` (transition only), `keycloak/`, `docker/` (Dockerfiles). |
+| `infra/` | `helm/agentos-*` charts + `bootstrap/` (`install-all.sh`), `eks/`, `keycloak/`, `docker/` (Dockerfiles); `kind/` keeps only manifests the EKS path still applies (`mcp-mocks.yaml`). |
 | `scripts/` | `deploy-fast.sh`, `e2e-local.sh`, `lib/`, `secret-scan.sh`, `lint-guardrails.sh`, `install-pre-commit.sh`, `check-status-sync.sh`, `demo/seed_v3_demo.py`. |
 | `docs/` | `specs/`, `_handoff/` (stage handoffs), `adr/`, `roadmap/decisions/` (ADRs), `conventions/`, `guide/`, `demo/`, `devops-deployment/`; `project/tracker.md` + `techdebt/TECHDEBT.md` (history once migrated to GitLab Issues). |
 
@@ -83,9 +83,9 @@ rules G13 + P3.1). Images are built by the **in-cluster BuildKit** (ns `agentos-
 
 ```bash
 # Stack on EKS (idempotent) · redeploy · E2E through the real ingress
-bash infra/helm/bootstrap/install-all.sh --target eks
-./scripts/deploy-fast.sh --target eks api worker ui-v2 bff      # --helm when values/templates change
-bash scripts/e2e-local.sh --target eks --quick                   # --in-cluster to run as a Job
+bash infra/helm/bootstrap/install-all.sh                         # (= --target eks, the only target)
+./scripts/deploy-fast.sh api worker ui-v2 bff                   # --helm when values/templates change
+bash scripts/e2e-local.sh --quick                               # --in-cluster to run as a Job
 kubectl --context eks-agentos-dev get pods -n agentos
 
 # Backend pytest (PG-only harness) as a Job on EKS: in-cluster image build + ephemeral PG sidecar,
@@ -102,11 +102,10 @@ cd services/edge-gateway && cargo test
 make contracts-gen            # regenerate TS/Py/Rust clients;  make contracts-check in pre-commit
 ```
 
-**Removable (G13 transition ended with spec `dev-env-eks` T-10, 2026-10-30):** the local kind
-cluster `agentos` (context `kind-agentos`, the default target of `install-all.sh` / `deploy-fast.sh`
-/ `make e2e-local-quick`) and the local `agentos-test-pg` container (:5434) are no longer needed for
-build or pytest — stop/delete them; never create or target them for new work. Removing the kind
-code path from the scripts is tracked as a follow-up issue.
+**kind / local PG removed (G13 transition ended 2026-10-30, spec `dev-env-eks` T-10, GitLab #1579):**
+`install-all.sh`, `deploy-fast.sh`, `e2e-local.sh`, `make e2e-local*` / `test*` / `bootstrap` have
+ONE target, dev EKS (`--target eks` is still accepted; `--target kind` is refused). The kind cluster
+`agentos` and the `agentos-test-pg` container (:5434) are gone — never create or target them.
 Demo data (unchanged): `.venv/bin/python scripts/demo/seed_v3_demo.py` (users:
 `docs/demo/agentos-v3-local-demo.html`).
 

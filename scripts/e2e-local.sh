@@ -4,8 +4,9 @@
 #     runs from a trap, so shellcheck's "function is never invoked" is wrong
 #     here by construction. Nothing else in the file is suppressed.
 #
-# e2e-local.sh — ONE command that runs the whole local E2E suite against the
-# kind cluster `agentos`, through the real ingress (rules.md §5.8).
+# e2e-local.sh — ONE command that runs the whole E2E suite against the dev EKS cluster (the
+# only dev/E2E environment, rule G13), through the real ingress (rules P3.4). The local kind
+# target was removed 2026-10-30 (GitLab #1579); `--target eks` is still accepted.
 #
 # Usage:
 #   make e2e-local                      # every lane (includes the ~8 min real-model lane)
@@ -13,16 +14,16 @@
 #   bash scripts/e2e-local.sh --only golden2,parity
 #   bash scripts/e2e-local.sh --skip device2            # e.g. no GUI available
 #   bash scripts/e2e-local.sh --list
-#   bash scripts/e2e-local.sh --target eks --quick     # the dev EKS env (spec dev-env-eks T-5):
-#       context eks-agentos-dev, an ingress port-forward on 127.0.0.1:9443/9080, every client
-#       keeps https://$DEV_EKS_HOST (curl --connect-to, Chromium host-resolver-rules, python
-#       dial — scripts/lib/e2e-target.sh); accounts from E2E_PASSWORD_FILE (default
-#       tmp/dev-eks/secrets/e2e-users.json), tokens from the CI realm. Not on EKS: sso
-#       (simulated IdP on a local Keycloak), teach_byot (kind DB DSN), external (zone not
-#       deployed there); kb_lifecycle uses the realm's own kb/* groups (no provisioning).
-#   bash scripts/e2e-local.sh --target eks --in-cluster --quick   # same lanes, run by a Job
-#       INSIDE the cluster (2–5 ms/request instead of 0.5–0.8 s through the tunnel); image from
-#       `scripts/deploy-fast.sh --target eks e2e`; run dir copied back to tmp/e2e-local/<run>/.
+#   bash scripts/e2e-local.sh --quick             # context eks-agentos-dev, an ingress
+#       port-forward on 127.0.0.1:9443/9080, every client keeps https://$DEV_EKS_HOST (curl
+#       --connect-to, Chromium host-resolver-rules, python dial — scripts/lib/e2e-target.sh);
+#       accounts from E2E_PASSWORD_FILE (default tmp/dev-eks/secrets/e2e-users.json), tokens
+#       from the CI realm. Not ported to EKS (always skipped): sso (simulated IdP on a local
+#       Keycloak), teach_byot (direct DB DSN), external (zone not deployed there);
+#       kb_lifecycle uses the realm's own kb/* groups (no provisioning).
+#   bash scripts/e2e-local.sh --in-cluster --quick   # same lanes, run by a Job INSIDE the
+#       cluster (2–5 ms/request instead of 0.5–0.8 s through the tunnel); image from
+#       `scripts/deploy-fast.sh e2e`; run dir copied back to tmp/e2e-local/<run>/.
 #
 # Lanes (run SEQUENTIALLY on purpose: they share one cluster, one set of MCP
 # mock fixtures and one Playwright install, so running them in parallel makes
@@ -80,23 +81,20 @@
 # `teach_recorded*` lanes (each waits for a scheduled firing) and `sheet_row_enrich` (opens
 # real public pages on the internet); everything else runs.
 #
-# What this script adds over running the seven commands by hand:
-#   1. Pre-flight that FAILS LOUD instead of letting a lane report a cluster
-#      stall as a product bug: pods Running, /api/healthz + /bff/healthz 200
-#      within 3s, and the Postgres port-forward `teach_byot_e2e.py` reads.
-#   2. The known kind heal runbook (TD-0575 / TD-0463): kindnet pod delete →
-#      recheck → coredns + agentos-bff rollout restart → recheck. Out of moves
-#      ⇒ exit with the runbook, never a silent skip.
+# What this script adds over running the lanes by hand:
+#   1. Pre-flight that FAILS LOUD instead of letting a lane report an environment
+#      stall as a product bug: pods Running, /api/healthz + /bff/healthz 200 within 3s.
+#   2. One heal move: the ingress port-forward (the one local moving part) is re-opened.
+#      Out of moves ⇒ exit with the reason, never a silent skip.
 #   3. One retry — exactly one — for a lane whose failure is infrastructure
 #      (504 / ECONNREFUSED / DNS / login timeout) AND only after a heal. A
 #      PRODUCT failure is never retried: that would hide a flaky regression.
 #   4. Per-lane log under tmp/e2e-local/<ts>/ plus one summary table, so the
 #      numbers can be pasted into a handoff without re-running anything.
 #
-# ⚠ AgentOps v2 is LIVE on this machine (cluster/ns `ho-agentops`, host ports
-#   80/443) and is often the CURRENT kubectl context. Every call here pins
-#   --context kind-agentos, and assert_v3_target below refuses to run if any
-#   target names v2 — same guard as scripts/deploy-fast.sh.
+# ⚠ AgentOps v2 (a different product) is LIVE on the developer machine (cluster/ns
+#   `ho-agentops`). Every call here pins --context eks-agentos-dev, and assert_v3_target
+#   refuses any target that names v2 — same guard as scripts/deploy-fast.sh.
 #
 # NOT set -e on purpose: a failing lane must be recorded and summarised, not
 # abort the run.
@@ -105,29 +103,34 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT" || exit 1
 
-CLUSTER_NAME="${KIND_CLUSTER_NAME:-agentos}"
 APP_NS="${APP_NAMESPACE:-agentos}"
 INFRA_NS="${INFRA_NAMESPACE:-agentos-infra}"
 
-# --target first: the guard below and every URL depend on it (scripts/lib/e2e-target.sh).
-E2E_TARGET="kind"
+# --target first: eks is the only one (scripts/lib/e2e-target.sh refuses anything else).
+E2E_TARGET="eks"
 _prev=""
 for _a in "$@"; do
   [ "$_prev" = "--target" ] && E2E_TARGET="$_a"
   case "$_a" in --target=*) E2E_TARGET="${_a#--target=}" ;; esac
   _prev="$_a"
 done
+# --list / --help only print: they need neither the env's accounts nor a cluster.
+_info=0
+case " $* " in *" --list "*|*" -h "*|*" --help "*) _info=1 ;; esac
 # shellcheck source=lib/e2e-target.sh
 . "$REPO_ROOT/scripts/lib/e2e-target.sh"
-e2e_target_init
+if [ "$_info" -eq 1 ]; then
+  [ "$E2E_TARGET" = eks ] || _e2e_die "E2E_TARGET must be eks (the kind target was removed, GitLab #1579), got '$E2E_TARGET'"
+  E2E_KCTX="eks-agentos-dev"; E2E_ORIGIN=""
+else
+  e2e_target_init
+fi
 KCTX="$E2E_KCTX"
-HOST="$E2E_HOST"
-# Lanes that cannot run on the dev EKS env (see the header).
+# Lanes not ported to the dev EKS env (see the header) — always skipped.
 EKS_UNSUPPORTED="sso teach_byot external"
 # 3s per the brief: a healthy ingress answers /healthz in well under 300ms, so
 # anything slower is the stall this script is here to heal, not normal latency.
 HEALTH_TIMEOUT="${E2E_HEALTH_TIMEOUT:-3}"
-HEAL_SETTLE="${E2E_HEAL_SETTLE:-6}"
 
 PY="${PY:-$REPO_ROOT/.venv/bin/python}"
 # A git worktree has no .venv of its own: use the main checkout's (TD-2320), else python3.
@@ -142,7 +145,6 @@ NODE_BIN="${E2E_NODE_BIN:-$HOME/.nvm/versions/node/v20.20.2/bin}"
 UI_DIR="$REPO_ROOT/services/ui-v2"
 PW_CONFIG="$UI_DIR/playwright.config.ts"
 PW_BASE_URL="${PLAYWRIGHT_BASE_URL:-$E2E_ORIGIN}"
-DSN_FILE="${E2E_DSN_FILE:-$HOME/.agentos/v3-local-dsn}"
 
 say()  { printf "\033[1;36m==>\033[0m %s\n" "$*"; }
 ok()   { printf "\033[1;32m ✓\033[0m %s\n" "$*"; }
@@ -152,42 +154,30 @@ note() { printf "      · %s\n" "$*"; }
 
 # ─── HARD GUARD: never touch AgentOps v2 ─────────────────────────────────────
 assert_v3_target() {
-  local blob="${CLUSTER_NAME}|${APP_NS}|${INFRA_NS}|${KCTX}"
+  local blob="${APP_NS}|${INFRA_NS}|${KCTX}"
   case "$blob" in
     *agentops*)
       err "refusing to run: a target contains 'agentops' (AgentOps v2) → $blob"
-      err "  This script only tests AgentOS v3 (cluster/ns 'agentos')."
+      err "  This script only tests AgentOS v3 (ns 'agentos')."
       exit 1 ;;
   esac
-  if [ "$E2E_TARGET" = "eks" ]; then
-    # shellcheck source=lib/sandbox-targets.sh
-    . "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
-    assert_sandbox_context "$KCTX" "$APP_NS" "$INFRA_NS"
-    return 0
-  fi
-  [ "$KCTX" = "kind-agentos" ] || { err "kube context must be 'kind-agentos', got '$KCTX'."; exit 1; }
-  [ "$CLUSTER_NAME" = "agentos" ] || { err "kind cluster must be 'agentos', got '$CLUSTER_NAME'."; exit 1; }
-  [ "$APP_NS" = "agentos" ] || { err "namespace must be 'agentos', got '$APP_NS'."; exit 1; }
-  local ctx_cluster
-  ctx_cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}" 2>/dev/null || true)"
-  if [ -n "$ctx_cluster" ] && [ "$ctx_cluster" != "kind-agentos" ]; then
-    err "context '$KCTX' resolves to cluster '$ctx_cluster', expected kind-agentos."; exit 1
-  fi
+  # shellcheck source=lib/sandbox-targets.sh
+  . "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
+  assert_sandbox_context "$KCTX" "$APP_NS" "$INFRA_NS"
 }
-assert_v3_target
+[ "$_info" -eq 1 ] || assert_v3_target
 # shellcheck source=lib/kube-retry.sh
 . "$REPO_ROOT/scripts/lib/kube-retry.sh"
 kc() { kube_run "$KCTX" "$@"; }
-# --in-cluster (eks only): hand the SAME lane loop to a Job inside the cluster; the Mac only
+# --in-cluster: hand the SAME lane loop to a Job inside the cluster; the Mac only
 # launches + collects (scripts/lib/e2e-incluster.sh). Everything below runs inside that pod.
 _ic=0; _fwd=(); _prev=""
 for _a in "$@"; do
   case "$_a" in --in-cluster) _ic=1 ;; --target|--target=*) ;; *) [ "$_prev" = "--target" ] || _fwd+=("$_a") ;; esac
   _prev="$_a"
 done
-case " $* " in *" --list "*|*" -h "*|*" --help "*) _ic=0 ;; esac
+[ "$_info" -eq 0 ] || _ic=0
 if [ "$_ic" -eq 1 ]; then
-  [ "$E2E_TARGET" = "eks" ] || { err "--in-cluster needs --target eks"; exit 2; }
   # shellcheck source=lib/e2e-incluster.sh
   . "$REPO_ROOT/scripts/lib/e2e-incluster.sh"
   e2e_incluster_launch ${_fwd[@]+"${_fwd[@]}"}
@@ -239,7 +229,8 @@ lane_sso() {
     "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply || return 1
   local port pid i=1 rc kc_pass
   port="$("$PY" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-  # `kubectl` directly (not `kc`): `$!` must be kubectl itself — see start_pg_forward.
+  # `kubectl` directly (not `kc`): `$!` must be kubectl itself (a backgrounded function's
+  # subshell would orphan it).
   kubectl --context "$KCTX" port-forward -n "$INFRA_NS" svc/keycloak "$port:80" \
     >"$LOG_DIR/sso-keycloak-forward.log" 2>&1 &
   pid=$!
@@ -291,14 +282,9 @@ lane_kb_uat() {
   pw_run kb-uat
 }
 # ADR-0097: Cấp 1 / Cấp 2 per department come from the token's kb/<dept>/<level> groups —
-# (re)applying the idempotent kind preset first makes a fresh cluster pass without a manual
-# step (same as install-all.sh 7b2). The OCR probe of kb_uat decides whether UC3/UC4 run.
+# the CI realm owns the kb/* groups of its accounts, nothing to provision here. The OCR
+# probe of kb_uat decides whether UC3/UC4 run.
 lane_kb_lifecycle() {
-  # eks: the CI realm owns the kb/* groups of its accounts — nothing to provision here.
-  if [ "$E2E_TARGET" = "kind" ]; then
-    "$PY" "$REPO_ROOT/infra/keycloak/provision-kb-groups.py" --apply \
-      --context "$KCTX" --namespace "$INFRA_NS" --realm agentos || return 1
-  fi
   local probe
   probe="$(kb_uat_ocr_probe)"
   if [ "$probe" = "no" ]; then
@@ -403,7 +389,7 @@ while [ $# -gt 0 ]; do
       for l in $LANES_ALL; do
         printf '  %-11s %s%s%s\n' "$l" "$(lane_desc "$l")" \
           "$(in_list "$l" "$LANES_QUICK" || printf '  [full run only]')" \
-          "$([ "$E2E_TARGET" = eks ] && in_list "$l" "$EKS_UNSUPPORTED" && printf '  [not on eks]')"
+          "$(in_list "$l" "$EKS_UNSUPPORTED" && printf '  [not on eks]')"
       done
       exit 0 ;;
     -h|--help) usage ;;
@@ -442,18 +428,16 @@ for pair in kb:kb kb_admin:kb-admin kb_uat:kb-uat kb_lifecycle:kb-lifecycle mcp_
     KEPT=""; for l in $SELECTED; do [ "$l" = "$lane" ] || KEPT="$KEPT $l"; done; SELECTED="$KEPT"
   fi
 done
-if [ "$E2E_TARGET" = "eks" ]; then
-  KEPT=""
-  for l in $SELECTED; do
-    if in_list "$l" "$EKS_UNSUPPORTED"; then
-      [ -z "$ONLY" ] || { err "lane $l does not run on --target eks (see --help)"; exit 2; }
-      warn "lane $l does not run on --target eks — skipped"
-    else
-      KEPT="$KEPT $l"
-    fi
-  done
-  SELECTED="$KEPT"
-fi
+KEPT=""
+for l in $SELECTED; do
+  if in_list "$l" "$EKS_UNSUPPORTED"; then
+    [ -z "$ONLY" ] || { err "lane $l is not ported to EKS (see --help)"; exit 2; }
+    warn "lane $l is not ported to EKS — skipped"
+  else
+    KEPT="$KEPT $l"
+  fi
+done
+SELECTED="$KEPT"
 SELECTED="$(printf '%s' "$SELECTED" | tr -s ' ' | sed 's/^ //;s/ $//')"
 [ -n "$SELECTED" ] || { err "no lanes selected"; exit 2; }
 
@@ -465,17 +449,11 @@ LOG_DIR="$REPO_ROOT/tmp/e2e-local/$TS-$$"   # tmp/ is gitignored (verified)
 mkdir -p "$LOG_DIR"
 
 # ─── cleanup: the port-forward must not outlive the run ──────────────────────
-PF_PID=""
 SAMPLER_PID=0
 # shellcheck disable=SC2329  # invoked by the EXIT/INT/TERM trap below
 cleanup() {
-  # Port-forward first: it is the process that would outlive the run and hold
-  # :5435 against the next one.
-  if [ -n "$PF_PID" ]; then
-    kill "$PF_PID" >/dev/null 2>&1
-    wait "$PF_PID" >/dev/null 2>&1
-    PF_PID=""
-  fi
+  # Port-forward first: it is the process that would outlive the run and hold its
+  # ports against the next one.
   e2e_pf_stop
   sampler_stop
 }
@@ -510,51 +488,22 @@ health_wait() { # health_wait <attempts> [quiet]
   return 1
 }
 
-# ─── the known heal runbook (TD-0575 / TD-0463) ──────────────────────────────
-# kind's kindnet CNI stalls pod networking / pod DNS under load on this machine:
-# the ingress then 504s on /bff/* and pods report "Temporary failure in name
-# resolution". Both have been reproduced and both are fixed by a restart — this
-# is the documented remedy, not a workaround for a product bug.
+# ─── the heal move ───────────────────────────────────────────────────────────
+# The one local moving part is the ingress port-forward (it dies with an idle or reset
+# stream). Re-open it once; anything else is a real finding.
 HEALS=0
 heal_cluster() {
   HEALS=$((HEALS + 1))
-  if [ "$E2E_TARGET" = "eks" ]; then
-    # No kindnet on EKS; the one local moving part is the ingress port-forward (it dies
-    # with an idle or reset stream). Re-open it once; anything else is a real finding.
-    say "heal #$HEALS (eks): re-open the ingress port-forward"
-    e2e_pf_stop
-    e2e_pf_start "$LOG_DIR/ingress-forward.log" && health_wait 3 quiet && { ok "healthy again"; return 0; }
-    err "out of moves on eks: ingress not answering 200 through the port-forward ($LOG_DIR/ingress-forward.log)"
-    return 1
-  fi
-  say "healing the cluster (heal #$HEALS) — known kindnet stall, TD-0575"
-  note "kubectl delete pod -n kube-system -l app=kindnet"
-  kc delete pod -n kube-system -l app=kindnet --wait=false >>"$LOG_DIR/heal.log" 2>&1
-  kc -n kube-system rollout status ds/kindnet --timeout=120s >>"$LOG_DIR/heal.log" 2>&1
-  sleep "$HEAL_SETTLE"
-  if health_wait 3 quiet; then ok "healthy again after the kindnet restart"; return 0; fi
-
-  note "still unhealthy → rollout restart deploy/coredns + deploy/agentos-bff"
-  {
-    kc -n kube-system rollout restart deploy/coredns
-    kc -n "$APP_NS" rollout restart deploy/agentos-bff
-    kc -n kube-system rollout status deploy/coredns --timeout=180s
-    kc -n "$APP_NS" rollout status deploy/agentos-bff --timeout=180s
-  } >>"$LOG_DIR/heal.log" 2>&1
-  sleep "$HEAL_SETTLE"
-  if health_wait 5 quiet; then ok "healthy again after coredns + agentos-bff"; return 0; fi
-
-  err "out of moves: the ingress is still not answering 200 on /api/healthz + /bff/healthz"
-  err "  tried: kindnet pod delete → coredns restart → agentos-bff restart (TD-0575)"
-  err "  next:  kubectl --context $KCTX get pods -A | grep -v Running"
-  err "         kubectl --context $KCTX logs -n ingress-nginx deploy/ingress-nginx-controller --tail=50"
-  err "         ./scripts/deploy-fast.sh            # if a pod runs a stale image"
-  err "  heal log: $LOG_DIR/heal.log"
+  say "heal #$HEALS: re-open the ingress port-forward"
+  e2e_pf_stop
+  e2e_pf_start "$LOG_DIR/ingress-forward.log" && health_wait 3 quiet && { ok "healthy again"; return 0; }
+  err "out of moves: ingress not answering 200 through the port-forward ($LOG_DIR/ingress-forward.log)"
+  err "  next: kubectl --context $KCTX get pods -n $APP_NS | grep -v Running"
+  err "        kubectl --context $KCTX logs -n ingress-nginx deploy/ingress-nginx-controller --tail=50"
   return 1
 }
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
-need_pg_forward() { in_list teach_byot "$SELECTED"; }
 need_playwright() {
   in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
     || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list kb_lifecycle "$SELECTED" \
@@ -563,37 +512,7 @@ need_playwright() {
     || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED"
 }
 
-dsn_port() { # the local port teach_byot_e2e.py will dial, read from the DSN
-  local p                                    # (never prints the DSN itself)
-  p="$(sed -E 's#^.*@[^:/]*:([0-9]+)/.*$#\1#' "$DSN_FILE" 2>/dev/null | head -1)"
-  case "$p" in ''|*[!0-9]*) p=5435 ;; esac
-  printf '%s' "$p"
-}
-
 tcp_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
-
-start_pg_forward() {
-  local port="$1" i=1
-  if tcp_open "$port"; then
-    note "127.0.0.1:$port already accepts connections — reusing that forward"
-    return 0
-  fi
-  # `kubectl` directly, NOT the `kc` helper: backgrounding a shell FUNCTION puts
-  # a subshell between us and kubectl, so `$!` is the subshell and `kill $!`
-  # leaves an orphaned port-forward holding :5435 for the next run (observed
-  # 2026-10-19: pid 50142 killed, kubectl 50144 reparented to init).
-  kubectl --context "$KCTX" port-forward -n "$INFRA_NS" pod/postgres-postgresql-0 \
-    "$port:5432" >"$LOG_DIR/port-forward.log" 2>&1 &
-  PF_PID=$!
-  while [ "$i" -le 20 ]; do
-    tcp_open "$port" && { ok "postgres port-forward up on 127.0.0.1:$port (pid $PF_PID, killed on exit)"; return 0; }
-    kill -0 "$PF_PID" 2>/dev/null || break
-    sleep 1; i=$((i + 1))
-  done
-  err "port-forward to postgres on :$port never came up — see $LOG_DIR/port-forward.log"
-  PF_PID=""
-  return 1
-}
 
 preflight() {
   local missing=0 notready
@@ -613,7 +532,7 @@ preflight() {
 
   kc get ns "$APP_NS" >/dev/null 2>&1 || {
     err "namespace '$APP_NS' not found on context '$KCTX'"
-    err "  bring the cluster up: bash infra/helm/bootstrap/install-all.sh"; exit 1; }
+    err "  bring the env up: bash infra/helm/bootstrap/install-all.sh --target eks"; exit 1; }
 
   # Pods: STATUS Running AND every container ready. A 0/1-Ready pod answers
   # nothing, so reporting it here is the difference between "the cluster is not
@@ -628,26 +547,13 @@ preflight() {
     ok "all pods in ns $APP_NS are Running and Ready"
   fi
 
-  if [ "$E2E_TARGET" = "eks" ]; then
-    e2e_pf_start "$LOG_DIR/ingress-forward.log" || exit 1
-    ok "ingress port-forward 127.0.0.1:$E2E_DIAL_PORT/$E2E_S3_DIAL_PORT → $KCTX ingress-nginx (killed on exit)"
-  fi
+  e2e_pf_start "$LOG_DIR/ingress-forward.log" || exit 1
+  ok "ingress port-forward 127.0.0.1:$E2E_DIAL_PORT/$E2E_S3_DIAL_PORT → $KCTX ingress-nginx (killed on exit)"
   if health_wait 1; then
     ok "ingress healthy: /api/healthz + /bff/healthz 200 in <${HEALTH_TIMEOUT}s"
   else
     warn "ingress not healthy on the first probe — applying the heal runbook"
     heal_cluster || exit 1
-  fi
-
-  if need_pg_forward; then
-    if [ ! -f "$DSN_FILE" ]; then
-      err "missing $DSN_FILE — scripts/e2e/teach_byot_e2e.py reads its DSN from there."
-      err "  create it once (password stays out of the shell history / this log):"
-      err "    mkdir -p \"\$(dirname $DSN_FILE)\" && printf 'postgresql://<user>:<pw>@127.0.0.1:5435/agentos' > $DSN_FILE"
-      err "  or run without that lane: bash scripts/e2e-local.sh --skip teach_byot"
-      exit 1
-    fi
-    start_pg_forward "$(dsn_port)" || exit 1
   fi
 }
 
@@ -811,7 +717,7 @@ while [ "$i" -lt "${#R_NAME[@]}" ]; do
   [ "${R_STATUS[$i]}" = FAIL ] && FAILED=$((FAILED + 1))
   i=$((i + 1))
 done
-[ "$HEALS" -gt 0 ] && note "cluster healed $HEALS time(s) during this run (TD-0575)"
+[ "$HEALS" -gt 0 ] && note "ingress port-forward re-opened $HEALS time(s) during this run"
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then

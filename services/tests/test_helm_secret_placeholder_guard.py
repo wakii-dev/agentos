@@ -84,24 +84,17 @@ def test_every_documented_overlay_still_renders(chart: str) -> None:
         assert result.returncode == 0, f"{overlay.name}: {result.stderr}"
 
 
-def test_the_local_bootstrap_supplies_a_dsn() -> None:
+def test_the_bootstrap_supplies_a_dsn() -> None:
     """``install-all.sh`` renders these charts with default values, so it MUST pass a DSN.
 
-    Added 2026-07-27 in review: it did not, so the documented local quick start
-    (``bash infra/helm/bootstrap/install-all.sh``) aborted at the app install step.
+    Added 2026-07-27 in review: it did not, so the documented quick start aborted at the app
+    install step. Since GitLab #1579 the only target is dev EKS: the DSN is written into the
+    generated real-values file of each chart (tmp/dev-eks/secrets/agentos-<svc>.secret.yaml,
+    built from the env's generated PG password) and that file is passed with -f. Asserted on
+    the guarantee (a DSN key in the generated file + that file reaching helm), not on names.
     """
     script = (ROOT / "infra" / "helm" / "bootstrap" / "install-all.sh").read_text(encoding="utf-8")
-    assert "secrets.AGENTOS_DB_URL=" in script
-    # …and a chart-local (gitignored) secret.yaml must still win over that fallback.
-    # Asserted on BEHAVIOUR, not on the script's variable names: T-35 rewrote this
-    # script and the previous literals (`infra/helm/$1/secret.yaml`, `-f "$secret_file"`)
-    # stopped existing while the guarantee itself did not change. Pinning the
-    # implementation made this module red at HEAD without anything being wrong —
-    # and silently so, because it is skipped wherever helm is not installed.
-    secret_file_arg = re.search(r'-f\s+"?\$?\{?[A-Za-z_][A-Za-z0-9_]*\}?/secret\.yaml"?', script)
-    assert secret_file_arg, "install-all.sh must pass a chart-local secret.yaml with -f"
-    fallback = script.index("secrets.AGENTOS_DB_URL=")
-    assert secret_file_arg.start() < fallback, (
-        "the chart-local secret.yaml branch must be tried BEFORE the --set-string DSN "
-        "fallback, otherwise the fallback wins and a real secret file is ignored"
-    )
+    assert re.search(r"secrets:\\n  AGENTOS_DB_URL: ", script), (
+        "install-all.sh must write AGENTOS_DB_URL into the generated chart secret file")
+    secret_file_arg = re.search(r'-f\s+"?\$?\{?[A-Za-z_][A-Za-z0-9_]*\}?/[^"\s]*secret\.yaml"?', script)
+    assert secret_file_arg, "install-all.sh must pass the generated chart secret file with -f"

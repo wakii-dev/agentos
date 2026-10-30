@@ -164,71 +164,38 @@ test_eks_secret() {
   return "$rc"
 }
 
-_te_k() { kubectl --context "$TEST_EKS_KCTX" -n "$TEST_EKS_NS" "$@"; }
-_te_pod() { _te_k get pods -l "job=$1" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null; }
+# shellcheck source=./eks-job.sh
+. "$(dirname "${BASH_SOURCE[0]}")/eks-job.sh"
 
 # test_eks_cleanup <job> — delete Job (+ pod) and its Secret; idempotent.
 test_eks_cleanup() {
-  _te_k delete job "$1" --ignore-not-found --wait=false >/dev/null 2>&1
-  _te_k delete secret "$1" --ignore-not-found >/dev/null 2>&1
+  eks_job_delete "$TEST_EKS_KCTX" "$TEST_EKS_NS" "$1"
+  kubectl --context "$TEST_EKS_KCTX" -n "$TEST_EKS_NS" delete secret "$1" --ignore-not-found >/dev/null 2>&1
 }
 
 # test_eks_launch <job> <image> <pg-image> <out-dir> <pytest args…> → pytest's exit code
-# (1 when the run could not be collected).
+# (1 when the run could not be collected). Launch/stream/collect = scripts/lib/eks-job.sh.
 test_eks_launch() {
-  local job="$1" image="$2" pg_image="$3" out="$4" pod="" phase rc="" i lp="" gone=0; shift 4
+  local job="$1" image="$2" pg_image="$3" out="$4" ctx="$TEST_EKS_KCTX" ns="$TEST_EKS_NS"; shift 4
   mkdir -p "$out"
   printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: %s\n  labels: {app.kubernetes.io/part-of: agentos}\n' \
-    "$TEST_EKS_NS" | _ekb_write "$TEST_EKS_KCTX" apply -f - || return 1
-  test_eks_secret "$TEST_EKS_KCTX" "$job" || { _te_err "could not create Secret $job"; return 1; }
+    "$ns" | _ekb_write "$ctx" apply -f - || return 1
+  test_eks_secret "$ctx" "$job" || { _te_err "could not create Secret $job"; return 1; }
   # shellcheck disable=SC2064  # expand $job now: the trap must clean THIS run
   trap "test_eks_cleanup '$job'; eks_docker_config_cleanup" EXIT INT TERM
   test_eks_job "$out/job.json" "$job" "$image" "$pg_image" "$TEST_EKS_CPU" "$TEST_EKS_DEADLINE" "$@" || return 1
-  _ekb_write "$TEST_EKS_KCTX" -n "$TEST_EKS_NS" apply -f "$out/job.json" || return 1
-  _te_say "job $job · ns $TEST_EKS_NS · ${TEST_EKS_CPU} CPU · pytest $*"
-  i=0
-  while :; do
-    pod="$(_te_pod "$job")"
-    if [ -n "$pod" ]; then
-      phase="$(_te_k get pod "$pod" -o jsonpath='{.status.phase}' 2>/dev/null)"
-      [ -n "$phase" ] && [ "$phase" != Pending ] && break
-      case "$(_te_k get pod "$pod" -o jsonpath='{.status.initContainerStatuses[*].state.waiting.reason} {.status.containerStatuses[*].state.waiting.reason}' 2>/dev/null)" in
-        *CrashLoopBackOff*|*ImagePullBackOff*|*ErrImagePull*|*CreateContainerConfigError*|*InvalidImageName*)
-          _te_err "pod $pod cannot start:"; _te_k describe pod "$pod" 2>/dev/null | tail -15 >&2
-          _te_k logs "$pod" -c pg --tail=20 >&2 2>/dev/null; return 1 ;;
-      esac
-    fi
-    [ "$i" -ge 180 ] && { _te_err "pod of $job not running after 15 min"; _te_k describe pod "$pod" 2>/dev/null | tail -25 >&2; return 1; }
-    sleep 5; i=$((i + 1))
-  done
-  _te_say "pod $pod $phase — streaming pytest (the copied results are authoritative)"
-  while :; do
-    if [ -z "$lp" ] || ! kill -0 "$lp" 2>/dev/null; then
-      kubectl --context "$TEST_EKS_KCTX" -n "$TEST_EKS_NS" logs -f "$pod" -c pytest \
-        ${lp:+--since=20s} 2>/dev/null &
-      lp=$!
-    fi
-    rc="$(_te_k exec "$pod" -c pytest -- cat /work/out/rc 2>/dev/null)" && [ -n "$rc" ] && break
-    phase="$(_te_k get pod "$pod" -o jsonpath='{.status.phase}' 2>/dev/null)"
-    case "$phase" in
-      Failed|Succeeded) kill "$lp" 2>/dev/null; _te_err "pod ended ($phase) before writing an exit code"; return 1 ;;
-      "") gone=$((gone + 1)); [ "$gone" -ge 12 ] && { kill "$lp" 2>/dev/null; _te_err "pod $pod no longer answers"; return 1; } ;;
-      *) gone=0 ;;
-    esac
-    sleep 15
-  done
-  sleep 2; kill "$lp" 2>/dev/null; wait "$lp" 2>/dev/null
-  for i in 1 2 3 4; do
-    if _te_k exec "$pod" -c pytest -- cat /work/out/results.tgz >"$out/results.tgz" 2>/dev/null \
-       && tar -tzf "$out/results.tgz" >/dev/null 2>&1; then break; fi
-    [ "$i" -eq 4 ] && { _te_err "could not copy the results from $pod"; return 1; }
-    sleep $((i * 3))
-  done
+  eks_job_apply "$ctx" "$ns" "$out/job.json" || return 1
+  _te_say "job $job · ns $ns · ${TEST_EKS_CPU} CPU · pytest $*"
+  eks_job_wait_pod "$ctx" "$ns" "$job" 180 || {
+    kubectl --context "$ctx" -n "$ns" logs "$EKS_JOB_POD" -c pg --tail=20 >&2 2>/dev/null; return 1; }
+  _te_say "pod $EKS_JOB_POD $EKS_JOB_PHASE — streaming pytest (the copied results are authoritative)"
+  eks_job_follow "$ctx" "$ns" "$EKS_JOB_POD" pytest 15 || return 1
+  eks_job_copy "$ctx" "$ns" "$EKS_JOB_POD" pytest /work/out/results.tgz "$out/results.tgz" || return 1
   tar -xzf "$out/results.tgz" -C "$out" && rm -f "$out/results.tgz"
-  _te_k exec "$pod" -c pytest -- touch /work/out/collected >/dev/null 2>&1
+  eks_job_mark_collected "$ctx" "$ns" "$EKS_JOB_POD" pytest
   test_eks_cleanup "$job"
   trap - EXIT INT TERM
   eks_docker_config_cleanup
-  case "$rc" in ''|*[!0-9]*) return 1 ;; esac
-  return "$rc"
+  case "$EKS_JOB_RC" in ''|*[!0-9]*) return 1 ;; esac
+  return "$EKS_JOB_RC"
 }

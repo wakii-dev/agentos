@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # scripts/lib/sandbox-targets.sh — the ONE allowlist of kube contexts AgentOS v3 tooling
 # may write to (spec dev-env-eks R-2), and the cluster each one must resolve to.
 #
@@ -5,7 +6,10 @@
 # services/tests/test_sandbox_targets.py). Sourced by infra/helm/bootstrap/install-all.sh,
 # scripts/deploy-fast.sh and scripts/local-ca.sh. bash 3.2-safe (macOS /bin/bash).
 #
-#   kind-agentos     the local kind sandbox            → cluster exactly `kind-agentos`
+#   kind-agentos     the former local kind sandbox     → cluster exactly `kind-agentos`
+#                    (removed 2026-10-30, GitLab #1579: install-all / deploy-fast /
+#                    e2e-local / test-eks no longer target it; legacy one-off scripts and the
+#                    Python twin's realm provisioners still name it — GitLab #1588)
 #   eks-agentos-dev  the AWS EKS dev cluster (own      → cluster entry ending in
 #                    kubeconfig ~/.kube/agentos-eks-dev.yaml)  `cluster/han1a-nonprod-agentos-eks`
 #                    (the kubeconfig names it by ARN; the account id is not repeated here)

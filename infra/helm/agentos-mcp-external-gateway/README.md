@@ -83,14 +83,11 @@ the cluster must run a policy-enforcing CNI (Calico or Cilium). DevOps confirms 
 `kubectl get pods -n kube-system -o name | grep -Ei 'calico|cilium'`. Acceptance: probes
 A10/P3/P4 of `docs/_handoff/mcp-external-gateway-spike.md` must be BLOCKED.
 
-## Install on kind (cluster `agentos`, context `kind-agentos`)
+## Install (not wired for dev EKS yet)
 
-`infra/helm/bootstrap/install-all.sh` installs it (step 10e) and provisions the audience
-scope (10f). To redeploy only this zone:
-
-```bash
-./scripts/deploy-fast.sh mcp-external-gateway   # not part of `all`
-```
+The kind sandbox that `install-all.sh` (steps 10e/10f) and `deploy-fast.sh mcp-external-gateway`
+used to install this zone on was removed 2026-10-30 (GitLab #1579); on dev EKS the zone is not
+deployed yet (spec dev-env-eks, TD-2310). Until it is, only the manual path below applies.
 
 By hand (same as `values-local.yaml` header):
 

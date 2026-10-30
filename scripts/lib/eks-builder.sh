@@ -11,6 +11,10 @@
 #   EKS_BUILDER_NS          namespace of the builder (default agentos-build)
 #   EKS_BUILDKIT_IMAGE      rootless BuildKit image (default moby/buildkit:v0.34.1-rootless)
 #   EKS_BUILDER_CACHE_SIZE  gp2 PVC holding the BuildKit cache (default 80Gi)
+#   EKS_BUILDER_CPU_REQUEST CPU the builder pod RESERVES (default 1; no CPU limit, so a build
+#                           still bursts onto the node's idle cores). Measured 2026-10-30
+#                           (GitLab #1582): ~0 CPU idle, 0.2–3.7 CPU while building — the former
+#                           3-CPU request held 3 cores of the app pool around the clock.
 #   EKS_BUILDER_USE_EXISTING=1  only USE the builder install-all already created (no ns/claim/Job
 #                           writes) — for least-privilege callers such as the CI deployer
 #   EKS_BASE_REGISTRY       BASE_REGISTRY build arg of the Dockerfiles (default
@@ -26,6 +30,7 @@ EKS_BUILDER_NAME="${EKS_BUILDER_NAME:-agentos-eks}"
 EKS_BUILDER_NS="${EKS_BUILDER_NS:-agentos-build}"
 EKS_BUILDKIT_IMAGE="${EKS_BUILDKIT_IMAGE:-moby/buildkit:v0.34.1-rootless}"
 EKS_BUILDER_CACHE_SIZE="${EKS_BUILDER_CACHE_SIZE:-80Gi}"
+EKS_BUILDER_CPU_REQUEST="${EKS_BUILDER_CPU_REQUEST:-1}"
 EKS_BASE_REGISTRY="${EKS_BASE_REGISTRY:-docker.io/library}"
 EKS_BUILDER_USE_EXISTING="${EKS_BUILDER_USE_EXISTING:-0}"
 EKS_BUILDER_UID=1000              # the rootless image's user (owner of the cache volume)
@@ -57,8 +62,20 @@ eks_builder_pvc_name() { echo "buildkitd-${EKS_BUILDER_NAME}0-0"; }
 # eks_builder_driver_opts → the two --driver-opt values (one per line). Scheduling = the
 # app pool (nodepool eks-agentos, taint dedicated=agentos), like EKS_POD_SCHEDULING.
 eks_builder_driver_opts() {
-  echo "namespace=$EKS_BUILDER_NS,rootless=true,image=$EKS_BUILDKIT_IMAGE,requests.cpu=3,requests.memory=6Gi,limits.memory=12Gi,persistent-volume-claim.requests.storage=$EKS_BUILDER_CACHE_SIZE,timeout=300s"
+  echo "namespace=$EKS_BUILDER_NS,rootless=true,image=$EKS_BUILDKIT_IMAGE,requests.cpu=$EKS_BUILDER_CPU_REQUEST,requests.memory=6Gi,limits.memory=12Gi,persistent-volume-claim.requests.storage=$EKS_BUILDER_CACHE_SIZE,timeout=300s"
   echo '"nodeselector=karpenter.sh/nodepool=eks-agentos,kubernetes.io/arch=amd64","tolerations=key=dedicated,operator=Equal,value=agentos,effect=NoSchedule"'
+}
+
+# eks_builder_matches <`docker buildx inspect` output> → 0 when that instance points at THIS
+# kubeconfig and carries every driver option eks_builder_driver_opts asks for (buildx prints
+# them as key="value"), so a changed request/image/limit recreates the builder.
+eks_builder_matches() {
+  local have="$1" opt
+  case "$have" in *"kubeconfig=$(printf '%s' "$KUBECONFIG" | sed 's#/#%2F#g')"*) ;; *) return 1 ;; esac
+  for opt in $(eks_builder_driver_opts | sed -n 1p | tr ',' ' '); do
+    case "$have" in *"${opt%%=*}=\"${opt#*=}\""*) ;; *) return 1 ;; esac
+  done
+  return 0
 }
 
 # eks_builder_manifests <file> — namespace + cache claim (gp2).
@@ -114,7 +131,7 @@ YAML
 # eks_builder_ensure <kube-context> — idempotent: namespace, cache claim (owned by the
 # rootless uid), buildx instance pointing at THIS kubeconfig, booted. Fails loud.
 eks_builder_ensure() {
-  local ctx="$1" work owner want have
+  local ctx="$1" work owner have
   [ -n "${KUBECONFIG:-}" ] || _ekb_die "eks_builder_ensure: KUBECONFIG must name the dev-EKS kubeconfig"
   docker buildx version >/dev/null 2>&1 || _ekb_die "docker buildx (CLI plugin) not available — no daemon is needed, only the client"
   if [ "$EKS_BUILDER_USE_EXISTING" = 1 ]; then
@@ -139,21 +156,20 @@ eks_builder_ensure() {
     fi
     rm -rf "$work"
   fi
-  # The instance records the kubeconfig path + image: a stale one (other kubeconfig, other
-  # BuildKit version) is recreated; the cache claim survives (StatefulSet claims are kept).
-  want="kubeconfig=$(printf '%s' "$KUBECONFIG" | sed 's#/#%2F#g')"
+  # The instance records the kubeconfig path + its driver options: a stale one (other
+  # kubeconfig, BuildKit version, requests…) is recreated — `buildx rm` deletes the StatefulSet,
+  # the cache claim survives (StatefulSet claims are kept). A least-privilege caller
+  # (EKS_BUILDER_USE_EXISTING=1, the CI deployer) never needs this: bootstrapping a fresh local
+  # instance against an EXISTING StatefulSet only reads it, whatever its spec.
   have="$(docker buildx inspect "$EKS_BUILDER_NAME" 2>/dev/null)" || have=""
-  case "$have" in
-    *"$want"*"$EKS_BUILDKIT_IMAGE"*|*"$EKS_BUILDKIT_IMAGE"*"$want"*) ;;
-    *)
-      [ -n "$have" ] && { _ekb_say "builder $EKS_BUILDER_NAME is stale — recreating"; docker buildx rm "$EKS_BUILDER_NAME" >/dev/null 2>&1; }
-      local o1 o2
-      o1="$(eks_builder_driver_opts | sed -n 1p)"; o2="$(eks_builder_driver_opts | sed -n 2p)"
-      docker buildx create --name "$EKS_BUILDER_NAME" --driver kubernetes --platform linux/amd64 \
-        --driver-opt "$o1" --driver-opt "$o2" >/dev/null \
-        || _ekb_die "docker buildx create (kubernetes driver) failed"
-      ;;
-  esac
+  if ! eks_builder_matches "$have"; then
+    [ -n "$have" ] && { _ekb_say "builder $EKS_BUILDER_NAME is stale — recreating"; docker buildx rm "$EKS_BUILDER_NAME" >/dev/null 2>&1; }
+    local o1 o2
+    o1="$(eks_builder_driver_opts | sed -n 1p)"; o2="$(eks_builder_driver_opts | sed -n 2p)"
+    docker buildx create --name "$EKS_BUILDER_NAME" --driver kubernetes --platform linux/amd64 \
+      --driver-opt "$o1" --driver-opt "$o2" >/dev/null \
+      || _ekb_die "docker buildx create (kubernetes driver) failed"
+  fi
   docker buildx inspect --bootstrap "$EKS_BUILDER_NAME" >/dev/null 2>&1 || {
     kube_run "$ctx" get pods -n "$EKS_BUILDER_NS" >&2
     _ekb_die "in-cluster builder $EKS_BUILDER_NAME (ns $EKS_BUILDER_NS) is not reachable — no local fallback (G13)"; }

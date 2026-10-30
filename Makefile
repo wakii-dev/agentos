@@ -1,29 +1,27 @@
 # AgentOS — convenience targets
 #
-# Local cluster: kind `agentos` (namespaces `agentos` + `agentos-infra`), reached
-# on https://agentos.test:8443. AgentOps v2 is a SEPARATE cluster (`ho-agentops`,
-# host ports 80/443) and nothing here touches it.
+# Dev/E2E environment: the AWS EKS cluster, context `eks-agentos-dev` (namespaces `agentos` +
+# `agentos-infra`; rules G13 + P3.1). The local kind cluster and the local test PG were removed
+# 2026-10-30 (GitLab #1579). AgentOps v2 (`ho-agentops`) is a different product; nothing here
+# touches it.
 
 PY ?= python3
 PIP ?= pip
 
-.PHONY: help infra-up infra-down api-up worker-up ui-install ui-up bff-up sample-data demo \
-        test test-services test-pg test-eks e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-sso e2e-kb-admin e2e-kb-uat \
+.PHONY: help api-up worker-up ui-install ui-up bff-up sample-data demo \
+        test test-services test-pg test-eks e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-kb-admin e2e-kb-uat \
         e2e-mcp-admin e2e-mcp-onboarding \
         ci contracts-gen contracts-check \
         bootstrap deploy deploy-api \
-        cluster-status assert-real-llm teardown
+        cluster-status assert-real-llm
 
 help:
 	@echo "Targets:"
-	@echo "  bootstrap     Create the kind cluster 'agentos' + all infra + all apps (idempotent)"
-	@echo "  deploy        Rebuild + roll every app on the agentos cluster (scripts/deploy-fast.sh)"
+	@echo "  bootstrap     Install all infra + all apps on dev EKS (idempotent; install-all.sh)"
+	@echo "  deploy        In-cluster build + roll every app on dev EKS (scripts/deploy-fast.sh)"
 	@echo "  deploy-api    Same, api only"
-	@echo "  cluster-status Pods in the agentos + agentos-infra namespaces"
+	@echo "  cluster-status Pods in the agentos + agentos-infra namespaces (dev EKS)"
 	@echo "  assert-real-llm Fail if the api/worker pods point at llm-sim (run before any golden)"
-	@echo "  teardown      Delete the kind cluster 'agentos' (v2 is untouched)"
-	@echo "  infra-up      Start Postgres, Keycloak, Temporal, MinIO, OTel via docker compose (no k8s)"
-	@echo "  infra-down    Stop the above"
 	@echo "  api-up        Start FastAPI service on :8080"
 	@echo "  worker-up     Start Temporal worker (requires temporal SDK)"
 	@echo "  ui-install    Install Portal (services/ui-v2) deps"
@@ -31,48 +29,37 @@ help:
 	@echo "  bff-up        Start the BFF in watch mode on :8081 (services/bff)"
 	@echo "  sample-data   Generate sample CQT + BI fixtures under sample_data/"
 	@echo "  demo          Run end-to-end demo (covers all 6 acceptance criteria)"
-	@echo "  test          Run all pytest suites"
-	@echo "  test-services Run only services/tests"
+	@echo "  test          Backend pytest (services) as a Job on dev EKS (= test-eks)"
+	@echo "  test-services Same as test"
+	@echo "  test-pg       Fresh-DB migrate test as a Job on dev EKS"
 	@echo "  test-eks      Backend pytest as a Job on dev EKS (ARGS='-k kb -n 4'; G13)"
-	@echo "  e2e-local     ONE command: every local E2E lane on the kind cluster agentos"
+	@echo "  e2e-local     ONE command: every E2E lane on dev EKS through the real ingress"
 	@echo "  e2e-local-quick  Same, minus the long real-model Playwright lanes"
-	@echo "  e2e-sso       Company SSO via the BFF against the simulated IdP (idp-sim)"
 	@echo "  e2e-kb-admin  KbAdmin 11 tabs + KB quality wave 2 (Playwright kb-admin, REAL MODEL)"
 	@echo "  e2e-kb-uat    KB UAT pack, automatable rows (Playwright kb-uat, REAL MODEL)"
 	@echo "  contracts-gen   Regenerate TS/Python/Rust clients from contracts/"
 	@echo "  contracts-check Regenerate, then fail if contracts/generated drifted"
 
-# ── Local kind cluster (prod-like; this is what E2E must run against) ────────
+# ── Dev EKS (prod-like; this is what E2E must run against — G13) ────────────
 bootstrap:
-	bash infra/helm/bootstrap/install-all.sh
+	bash infra/helm/bootstrap/install-all.sh --target eks
 
 deploy:
-	./scripts/deploy-fast.sh
+	./scripts/deploy-fast.sh --target eks
 
 deploy-api:
-	./scripts/deploy-fast.sh api
+	./scripts/deploy-fast.sh --target eks api
 
 cluster-status:
-	kubectl --context kind-agentos get pods -n agentos
-	kubectl --context kind-agentos get pods -n agentos-infra
+	KUBECONFIG=$${DEV_EKS_KUBECONFIG:-$$HOME/.kube/agentos-eks-dev.yaml} kubectl --context eks-agentos-dev get pods -n agentos
+	KUBECONFIG=$${DEV_EKS_KUBECONFIG:-$$HOME/.kube/agentos-eks-dev.yaml} kubectl --context eks-agentos-dev get pods -n agentos-infra
 
 # TD-0457 / rules §7.1: a golden or real-model lane is only a gate on a real model.
 # Reads the LIVE pod env; exits non-zero when any LLM_BASE_URL_* is the simulator.
 assert-real-llm:
 	bash scripts/assert-real-llm.sh
 
-teardown:
-	bash infra/helm/bootstrap/teardown.sh
-
-# ── Lighter loop: docker-compose infra, no k8s. NOT valid for E2E (bypasses
-#    ingress, auth, Temporal and MinIO — a pass here proves nothing about the
-#    deployed system).
-infra-up:
-	docker compose -f infra/docker-compose.dev.yml up -d
-
-infra-down:
-	docker compose -f infra/docker-compose.dev.yml down
-
+# ── Process-only dev loops (no infra on this machine — G13). NOT valid for E2E.
 api-up:
 	$(PY) -m services.api
 
@@ -94,17 +81,15 @@ sample-data:
 demo:
 	$(PY) scripts/demo_e2e.py
 
-test:
-	pytest services -x -ra
+# The PG-only backend suite needs a database: it runs as a Job on dev EKS (scripts/test-eks.sh,
+# its own PG sidecar), never against a local PG (G13).
+test test-services:
+	bash scripts/test-eks.sh services $(ARGS)
 
-test-services:
-	pytest services -x -ra
-
-# ── One-command local E2E on the kind cluster `agentos` (rules.md §5.8) ─────
-# Runs every lane through the REAL ingress (https://agentos.test:8443), heals
-# the known kindnet 504 stall (TD-0575) instead of reporting it as a product
-# failure, logs each lane under tmp/e2e-local/<ts>/ and prints one summary
-# table. Exits non-zero if any lane fails.
+# ── One-command E2E on dev EKS (rules P3.4) ─────────────────────────────────
+# Runs every lane through the REAL ingress (https://$DEV_EKS_HOST via a local ingress
+# port-forward; --in-cluster runs them as a Job), logs each lane under
+# tmp/e2e-local/<ts>/ and prints one summary table. Exits non-zero if any lane fails.
 #   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · kb_uat · kb_lifecycle · intent_chat
 #                    · mcp_admin · mcp_onboarding
 #   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `kb_uat` + `kb_lifecycle` + `intent_chat` (the long lanes)
@@ -135,10 +120,8 @@ e2e-device-recon:
 e2e-intent-chat:
 	bash scripts/e2e-local.sh --only intent_chat
 
-# Company SSO through the BFF against the simulated IdP `idp-sim` on the LOCAL
-# Keycloak (spec v3-sso-login T-7; infra/keycloak/provision-idp-sim.py).
-e2e-sso:
-	bash scripts/e2e-local.sh --only sso
+# e2e-sso: removed with the kind path (#1579) — it needs a LOCAL Keycloak with the simulated
+# IdP; the lane is not ported to EKS (scripts/e2e-local.sh --list shows [not on eks]).
 
 # KbAdmin 11 tabs + KB quality wave 2 ported from v2 (spec kb-v2-port T-17 / T-21).
 # Needs realm users hr.operator / hr.lead / hr.approver (infra/keycloak/seed-local-users.py).
@@ -159,21 +142,15 @@ e2e-mcp-admin:
 e2e-mcp-onboarding:
 	bash scripts/e2e-local.sh --only mcp_onboarding
 
-# Real-PostgreSQL lane (the PG-only harness: there is no SQLite path).
-# AGENTOPS_TEST_PG_URL keeps its v2 name on purpose — ADR-0069 §6 carve-out #2
-# (it is the test harness's variable, not runtime app config). Point it at the
-# agentos cluster's Postgres:
-#   kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &
-#   AGENTOPS_TEST_PG_URL=postgresql://agentos:agentos@127.0.0.1:5433/agentos make test-pg
 # Backend pytest INSIDE the dev EKS cluster (spec dev-env-eks T-10, rule G13): in-cluster
 # image build + an ephemeral PG sidecar per run; results under tmp/test-eks/<run>/.
 #   make test-eks ARGS='services/tests -k "kb or auth" -n 4'
 test-eks:
 	bash scripts/test-eks.sh $(ARGS)
 
+# Fresh-DB migrate check (the PG-only harness: there is no SQLite path) — same Job, its own PG.
 test-pg:
-	@test -n "$(AGENTOPS_TEST_PG_URL)" || { echo "ERROR: set AGENTOPS_TEST_PG_URL=postgresql://… (see the comment above this target)"; exit 1; }
-	pytest -p no:cacheprovider -o addopts='' services/tests/test_fresh_db_migrate_pg.py -v -ra
+	bash scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts='' -v
 
 # Contract-first codegen (R-38 / ADR-0067). contracts/ is the source of truth for
 # the HTTP API and the device/BFF frames; the TypeScript, Python and Rust clients
