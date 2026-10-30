@@ -91,3 +91,40 @@ def test_factory_passes_pinned_revision(monkeypatch):
         assert isinstance(p, LocalSTProvider) and p.revision == "abc123"
     finally:
         emb.reset_provider_cache()
+
+
+@pytest.mark.parametrize(("offline", "expected"), [("1", True), ("", False)])
+def test_local_model_load_honours_hf_hub_offline_at_load_time(monkeypatch, offline, expected):
+    """#1614: ``huggingface_hub`` parses HF_HUB_OFFLINE once at import, so a later setenv
+    never stopped a hub download. The provider now reads it per load and passes
+    ``local_files_only`` + the pinned revision to SentenceTransformer itself."""
+    import sys
+    import types
+
+    from services.runtime.knowledge import embedding
+
+    seen: dict = {}
+
+    class _ST:
+        def __init__(self, model_id, **kwargs):
+            seen.update(kwargs, model_id=model_id)
+
+        def get_embedding_dimension(self):
+            return 4
+
+        def encode(self, texts, normalize_embeddings, convert_to_numpy):
+            return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers",
+                        types.SimpleNamespace(SentenceTransformer=_ST))
+    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
+    monkeypatch.setenv("AGENTOS_EMBEDDING_DIM", "4")
+    monkeypatch.setenv("AGENTOS_EMBEDDING_MODEL_REVISION", "abc123")
+    monkeypatch.setenv("HF_HUB_OFFLINE", offline)
+    embedding.reset_provider_cache()
+    try:
+        embedding.get_embedding_provider().embed(["x"], kind="query")
+    finally:
+        embedding.reset_provider_cache()
+    assert seen["local_files_only"] is expected
+    assert seen["revision"] == "abc123"

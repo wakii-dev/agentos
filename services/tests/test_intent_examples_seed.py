@@ -29,6 +29,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._embedder_support import baked_embedder  # noqa: F401 - fixture
+
 from services.runtime.intent import router
 from services.runtime.intent.schema_ddl import apply_to
 from services.runtime.knowledge import kb_pack
@@ -60,25 +62,9 @@ def intent_db(pg_conn):
 
 
 @pytest.fixture
-def production_embedder(monkeypatch):
-    """Swap the hash mock for the model production actually embeds turns with.
-
-    Offline by design: the model must come from the local cache, so a CI runner
-    without it skips instead of silently downloading a multi-GB checkpoint.
-    """
-    from services.runtime.knowledge import embedding
-
-    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
-    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
-    embedding.reset_provider_cache()
-    try:
-        provider = embedding.get_embedding_provider()
-        provider.embed(["kiểm tra bộ nhúng"], kind="query")
-    except (RuntimeError, OSError, ValueError) as exc:
-        embedding.reset_provider_cache()
-        pytest.skip(f"bộ nhúng production không nạp được tại máy này: {exc}")
-    yield provider
-    embedding.reset_provider_cache()
+def production_embedder(baked_embedder):
+    """The baked production model, offline; fails loud if the bake is broken (#1614)."""
+    return baked_embedder
 
 
 # ── the fixture + pack contract (pure) ───────────────────────────────────────

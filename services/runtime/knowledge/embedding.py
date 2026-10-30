@@ -143,9 +143,13 @@ class LocalSTProvider:
     (and then loudly, never as a silent mock fallback).
     """
 
-    def __init__(self, model_id: str, dim: int, revision: str | None = None):
+    def __init__(self, model_id: str, dim: int, revision: str | None = None,
+                 local_files_only: bool = False):
         self.model_id = model_id
         self.revision = revision
+        # True ⇒ the baked cache only (#1614): offline is decided per load, not by when
+        # huggingface_hub happened to be imported.
+        self.local_files_only = bool(local_files_only)
         self.dim = int(dim)
         self._model = None
         self._lock = threading.Lock()
@@ -164,7 +168,8 @@ class LocalSTProvider:
                     "package. Install it in the runtime image, or set "
                     "AGENTOS_EMBEDDING_BACKEND=mock for tests/CI."
                 ) from exc
-            model = SentenceTransformer(self.model_id, revision=self.revision)
+            model = SentenceTransformer(self.model_id, revision=self.revision,
+                                        local_files_only=self.local_files_only)
             got = _model_dim(model)
             if got != self.dim:
                 raise RuntimeError(
@@ -286,13 +291,19 @@ def get_embedding_provider() -> EmbeddingProvider:
         get_embedding_model,
     )
     from services.api.config_flags import get_embedding_model_revision
-    from services.api.config_tunables import get_embedding_api_key, get_embedding_base_url
+    from services.api.config_tunables import (
+        get_embedding_api_key,
+        get_embedding_base_url,
+        get_embedding_local_files_only,
+    )
 
     backend = get_embedding_backend()
     model = get_embedding_model()
     dim = get_embedding_dim()
     base_url = get_embedding_base_url() if backend == "openai_compat" else ""
-    key = (backend, model, dim, base_url)
+    revision = get_embedding_model_revision() if backend == "local" else None
+    offline = get_embedding_local_files_only() if backend == "local" else False
+    key = (backend, model, dim, base_url, revision, offline)
 
     cached = _provider_cache.get(key)
     if cached is not None:
@@ -304,8 +315,8 @@ def get_embedding_provider() -> EmbeddingProvider:
         if backend == "mock":
             provider: EmbeddingProvider = MockEmbeddingProvider(dim=dim)
         elif backend == "local":
-            provider = LocalSTProvider(model_id=model, dim=dim,
-                                       revision=get_embedding_model_revision())
+            provider = LocalSTProvider(model_id=model, dim=dim, revision=revision,
+                                       local_files_only=offline)
         elif backend == "openai_compat":
             if not base_url:  # no localhost default — a mis-deploy fails loud
                 raise ValueError(

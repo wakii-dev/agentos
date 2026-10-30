@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._embedder_support import baked_embedder  # noqa: F401 - fixture
+
 from services.runtime.ai.eval import intent_golden_score as scorer
 from services.runtime.intent.labels import is_valid_label
 
@@ -146,20 +148,10 @@ def test_the_r12_gate_numbers_are_the_spec_numbers():
 # ── 3. production embedder ───────────────────────────────────────────────────
 
 @pytest.fixture
-def production_embedder(monkeypatch):
-    from services.runtime.knowledge import embedding
-
-    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
-    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+def production_embedder(baked_embedder, monkeypatch):
+    """The baked production model (#1614), deterministic gateway (no LLM decision)."""
     monkeypatch.delenv("LLM_DECISION_ENABLED", raising=False)
-    embedding.reset_provider_cache()
-    try:
-        embedding.get_embedding_provider().embed(["kiểm tra bộ nhúng"], kind="query")
-    except (RuntimeError, OSError, ValueError) as exc:
-        embedding.reset_provider_cache()
-        pytest.skip(f"bộ nhúng production không nạp được tại máy này: {exc}")
-    yield
-    embedding.reset_provider_cache()
+    return baked_embedder
 
 
 def _chat_scenario(conn):
