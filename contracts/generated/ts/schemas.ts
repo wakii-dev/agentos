@@ -3559,6 +3559,10 @@ export interface WorkerPackWorkflow {
    * Repo-relative path of the workflow's golden cases (R-8).
    */
   golden?: string;
+  /**
+   * The ONE channel for a gap the pack cannot infer from its shape (spec wf-readiness R-5). Authored in the overlay; absent = none declared.
+   */
+  declared_gaps?: WorkerPackDeclaredGap[];
   definition: WorkerPackDefinition;
 }
 /**
@@ -3636,7 +3640,28 @@ export interface WorkerPackTriggerTicket {
   interval_s?: number;
 }
 /**
- * Workflow definition in the spec_workflow shape. Only `steps` is pinned here; inputs, next_steps, tenant_timezone… stay owned by the definition compiler.
+ * A gap the pack cannot infer from its own shape (spec wf-readiness R-5): a missing capability, a structure waiting for a real file, data or a file not yet obtained. Written by the author in the overlay (`packs/authoring/`), carried into the finished pack unchanged, listed by scripts/wf_readiness.py under its `owner`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackDeclaredGap".
+ */
+export interface WorkerPackDeclaredGap {
+  kind: "capability" | "structure" | "data" | "file" | "other";
+  /**
+   * Who closes the gap (the readiness tool's closed owner set).
+   */
+  owner: "agentos" | "mcp_team" | "data_owner" | "business" | "devops" | "builder";
+  /**
+   * What is missing, one sentence.
+   */
+  text: string;
+  /**
+   * Optional repo path or document that tracks the gap.
+   */
+  ref?: string;
+}
+/**
+ * Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackDefinition".
@@ -3646,6 +3671,7 @@ export interface WorkerPackDefinition {
    * @minItems 1
    */
   steps: [WorkerPackStep, ...WorkerPackStep[]];
+  inputs?: WorkerPackWorkflowInput[];
   [k: string]: unknown;
 }
 /**
@@ -3752,6 +3778,23 @@ export interface WorkerPackOtherStep {
   [k: string]: unknown;
 }
 /**
+ * One run input of a workflow (`definition.inputs[]`). Open: name, type, label, required, advanced, note… are owned by the definition compiler (spec_workflow / interpreter). Pinned here only: where a FILE input's sample comes from (spec wf-readiness R-5) — absent = unknown, which the readiness tool reports instead of guessing.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackWorkflowInput".
+ */
+export interface WorkerPackWorkflowInput {
+  /**
+   * Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system.
+   */
+  provenance?: "synthetic" | "real";
+  /**
+   * Only meaningful for file inputs: the team or role that supplies the real file (e.g. `hr.c-and-b`) — never a person.
+   */
+  owner?: string;
+  [k: string]: unknown;
+}
+/**
  * A small named, versioned reference table (masterdata: role/group names, codes — never a person; S1c-data, workforce_seed/pack_tables.py). Installed per tenant into `pack_tables`, bound by `${table.<name>}`.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -3786,6 +3829,14 @@ export interface WorkerPackTable {
    * @maxItems 500
    */
   rows: [{}, ...{}[]];
+  /**
+   * Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash.
+   */
+  provenance?: "synthetic" | "real";
+  /**
+   * Team or role that owns the rows (e.g. `hr.c-and-b`) — never a person.
+   */
+  owner?: string;
 }
 /**
  * Library pack (packs/library-<system>.json): shared skill definitions only, no worker.

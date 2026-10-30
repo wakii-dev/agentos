@@ -100,6 +100,7 @@ cd services/ui-v2 && npm run check:fe && npm run test      # lint + tokens + tsc
 cd services/bff && npm run check                           # tsc + eslint + vitest
 cd services/edge-gateway && cargo test
 make contracts-gen            # regenerate TS/Py/Rust clients;  make contracts-check in pre-commit
+.venv/bin/python scripts/wf_readiness.py --workflow <wf_id> [--endpoints tmp/endpoints.json]   # gaps mock → real E2E on CI, by owner (docs/integrations/README.md)
 ```
 
 **kind / local PG removed (G13 transition ended 2026-10-30, spec `dev-env-eks` T-10, GitLab #1579):**

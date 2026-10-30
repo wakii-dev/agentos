@@ -1,0 +1,136 @@
+{
+  "pack_id": "library-readiness-sample",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "SYNTHETIC fixture of services/tests/test_wf_readiness.py — the library the ready pack resolves against (two shared definitions)."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "built_by": "skill.library",
+  "skills": [
+    {
+      "skill_id": "sk_issue_read",
+      "version": "1.0.0",
+      "status": "published",
+      "owner": "skill.library",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_get_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "sk_issue_read",
+        "name": "An Đọc Phiếu",
+        "skill_type": "fetch",
+        "mission": "Đọc một ticket theo mã.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "issue",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_issue",
+            "kind": "fetch",
+            "description": "Đọc ticket (chỉ đọc).",
+            "params": {
+              "source": "mcp",
+              "server": "jira-confluence",
+              "tool": "jira_get_issue",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "sk_issue_set_summary",
+      "version": "1.0.0",
+      "status": "published",
+      "owner": "skill.library",
+      "mcp_server": "jira-confluence",
+      "tools": [
+        "jira_update_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "required": true
+        },
+        {
+          "name": "summary",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "sk_issue_set_summary",
+        "name": "An Sửa Phiếu",
+        "skill_type": "action",
+        "mission": "Ghi tiêu đề đã chuẩn hoá vào ticket sau khi người phụ trách duyệt.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string"
+          },
+          {
+            "name": "summary",
+            "type": "string"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "updated",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "write_summary",
+            "kind": "tool_call",
+            "description": "Ghi tiêu đề (ghi, cần duyệt).",
+            "params": {
+              "server": "jira-confluence",
+              "tool": "jira_update_issue",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "fields": {
+                  "summary": "${summary}"
+                }
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1
+      }
+    }
+  ]
+}

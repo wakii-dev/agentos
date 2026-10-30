@@ -1,7 +1,8 @@
 {
   "_comment": [
     "AUTHORING overlay of drafts/hr-h6-social-insurance.json (factory S2, H6): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h6-social-insurance.json; never edit the finished pack.",
-    "2026-10-30 (spec hr-12-bhxh-decrease-resigned T-5″): wf_hr_12 intent narrowed — 'giảm do nghỉ việc' (D02-LT) belongs to wf_hr_bhxh_decrease in the hand-written pack packs/hr-bhxh-decrease.json; its phrasing is a wf_hr_12 negative example. Only the intent changed."
+    "2026-10-30 (spec hr-12-bhxh-decrease-resigned T-5″): wf_hr_12 intent narrowed — 'giảm do nghỉ việc' (D02-LT) belongs to wf_hr_bhxh_decrease in the hand-written pack packs/hr-bhxh-decrease.json; its phrasing is a wf_hr_12 negative example. Only the intent changed.",
+    "2026-10-30 (spec wf-readiness T-5): hr_leave_type_codes carries provenance/owner (R-5). The HR-12 stage-2 gaps live as provenance on the hand-written pack hr-bhxh-decrease (its tables + bhxh_template input), not as declared_gaps here."
   ],
   "pack": {
     "_comment": [
@@ -56,7 +57,9 @@
             "document_label": "Thai sản",
             "type": "maternity"
           }
-        ]
+        ],
+        "provenance": "synthetic",
+        "owner": "HR QHLĐ"
       }
     ]
   },

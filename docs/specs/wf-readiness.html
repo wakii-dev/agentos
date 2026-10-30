@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>wf-readiness — Khoảng cách từ mock tới E2E thật trên CI, theo chủ sở hữu</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .node.new { border-color: var(--ok); } .node.chg { border-color: var(--accent); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); } .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>wf-readiness — khoảng cách từ mock tới E2E thật trên CI, theo chủ sở hữu</h1>
+  <div class="sub">Spec slug <code>wf-readiness</code> · Owner <code>B</code> · Born 2026-10-30 · Nhánh <code>feat/hr-12-bhxh-decrease-resigned</code> (quyết định B)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-30</td><td>Bản nháp đầu, từ brainstorm <code>docs/_handoff/wf-readiness-brainstorm-2026-10-30.md</code>.</td></tr>
+      <tr><td>2026-10-30</td><td>B <code>approve spec wf-readiness</code> (OQ-1..4 theo quyết định mặc định). Issue GitLab <code>#1583</code>, milestone <code>wf-readiness</code>. Orchestrator <code>docs/_handoff/wf-readiness.md</code>. Môi trường lúc chạy: không có PG (kind tắt, chưa có kubeconfig EKS) ⇒ test offline chạy bằng <code>--noconftest</code>; test cần PG ghi "chưa chạy" trong handoff, chạy lại khi có PG trước commit.</td></tr>
+    <tr><td>2026-10-30</td><td>Đóng: T-1…T-8 ✅. B yêu cầu bỏ qua E2E local và MR thẳng vào <code>ci</code>. Còn mở: 18 test cần <code>pg_store</code> chưa chạy (không có PG trên máy); P3 F-5…F-9 trong review.</td></tr>
+      <tr><td>2026-10-30</td><td>Rebase lên <code>ci</code> sau khi HR-12 merge (<code>e4cea119</code>): HR-12 chuyển sang pack viết tay <code>hr-bhxh-decrease</code> (<code>wf_hr_bhxh_decrease</code>, 12 bước, 4 bảng). 5 gap stage-2 không còn là <code>declared_gaps</code> trên <code>wf_hr_12</code>: 4 trong số đó nay là <code>provenance</code> thật trên pack mới (3 bảng + input <code>bhxh_template</code> = synthetic, bảng chức danh = real); gap cấu trúc và năng lực <code>ghi_chu</code> đã được HR-12 giải (12 bước, <code>row_rule_check@1.2.0 reason_column</code>). Golden R-6 nay chạy trên <code>wf_hr_bhxh_decrease</code>: missing 6 (3 bảng, file mẫu, lane e2e, RAI), unknown 7. <code>declared_gaps</code> giữ trong schema, test bằng bản sao overlay.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Nhiều workflow trong worker pack đang chạy trên <code>tools/mcp_mock</code>. Đưa một WF tới <strong>E2E thật trên CI</strong> (tool gọi hệ thống thật qua aegis, bảng dữ liệu thật, file mẫu thật, chạy qua ingress CI, duyệt thật) đòi hỏi tìm ra việc còn thiếu ở nhiều chủ sở hữu khác nhau: AgentOS code, đội MCP/aegis, chủ dữ liệu, HR (file mẫu), DevOps (<code>env.ci</code>), B (cấu trúc pack sinh từ xlsx).</p>
+    <p><strong>Nguyên nhân gốc:</strong> repo không có một câu trả lời deterministic cho "WF X còn cách E2E thật bao xa và ai chịu từng khoảng cách". Tri thức sẵn sàng đang rải ở: <code>scripts/_pack_lint_readiness.py</code> (chỉ 2 kiểm: <code>planned_tool</code>, <code>recording</code>), <code>dwf_catalog.PLANNED</code>, bảng <code>mcp_endpoints</code> (chỉ trong DB), bộ sinh <code>docs/integrations/_tools/*</code> (theo hệ thống, không theo WF), fixture mock, golden, lane e2e, handoff. Hậu quả đã trả giá: HR-12 stage 2 mất một stage mới biết pack không hand-edit được và bảng dữ liệu không có chỗ ghi nguồn gốc (<code>docs/_handoff/hr-12-bhxh-decrease-resigned-stage-2-done.md</code>).</p>
+    <p><strong>Hai lỗ hổng dữ liệu phát hiện khi scout (đã grep 2026-10-30):</strong> (1) <code>WorkerPackTable</code> trong <code>contracts/schemas/worker-pack.schema.json</code> là <code>additionalProperties:false</code> với đúng 5 key <code>name/version/columns/rows/description</code> — không có chỗ ghi synthetic/real/owner; (2) tool trong fixture mock (<code>tools/mcp_mock/contract.py::validate_fixture</code>) không có dấu "đã đối chiếu với hệ thống thật". Vì thế hai lớp gap quan trọng nhất hiện không thể đọc ra, chỉ có thể báo <code>unknown</code>.</p>
+    <p><strong>Harness (G0):</strong> component <strong>Validation</strong> (phát hiện gap deterministic, fail-loud/degrade-to-unknown) + <strong>Governance</strong> (owner, trạng thái, cổng publish). Không phải "agent đoán": phần phán đoán là script có test; skill chỉ là lớp mỏng dựng spec/handoff.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Một lệnh offline <code>scripts/wf_readiness.py --workflow &lt;wf_id&gt;</code> liệt kê mọi gap giữa trạng thái hiện tại của WF và "E2E thật trên CI" (định nghĩa: real MCP qua aegis + data thật + file mẫu thật + run qua ingress CI).</td><td>Chạy không cần DB/network; exit 0 sẵn sàng · 1 còn gap · 2 có <code>unknown</code> do thiếu nguồn · 3 WF không tồn tại. Output JSON schema cố định (§Design).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>8 lớp gap, mỗi lớp đúng một nguồn bằng chứng trong repo/DB, không heuristic; mỗi gap có <code>owner</code> ∈ {agentos, mcp_team, data_owner, business, devops, builder}.</td><td>Bảng lớp ↔ bằng chứng ↔ owner ở §Design; test một pack vỡ một lớp → đúng một gap của lớp đó (khuôn <code>test_dwf_pack_lint.py</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Thiếu nguồn ⇒ <code>unknown</code>, KHÔNG đoán, không đỏ pack cũ.</td><td>Mọi pack đang ship chạy qua tool không raise; thiếu field provenance ⇒ gap <code>status=unknown</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Tùy chọn đọc registry CI: <code>--endpoints &lt;export.json&gt;</code> (file do <code>import_mcp_endpoints.py --export</code> tạo) hoặc <code>--db</code> (đọc <code>mcp_endpoints</code>, <code>mcp_servers</code>, <code>mcp_credentials</code> qua <code>AGENTOS_DB_URL</code>).</td><td>Cùng một export cho cùng một kết quả (deterministic); <code>--db</code> và <code>--endpoints</code> cho cùng gap trên cùng dữ liệu (test với PG).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Schema pack + fixture mock có chỗ ghi nguồn gốc: <code>tables[].provenance</code> (<code>synthetic|real</code>), <code>tables[].owner</code>; input kiểu file cùng hai field; <code>workflows[].declared_gaps[]</code>; tool fixture <code>verified_against</code> (ngày ISO hoặc <code>null</code>).</td><td><code>make contracts-check</code> xanh; <code>test_mcp_mock_contract.py</code> + schema test cho field mới; pack/fixture cũ không đổi vẫn hợp lệ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>HR-12 (<code>wf_hr_12</code>) là golden test của tool: phải báo đủ các gap đã biết ở stage 2 với đúng lớp và owner, không báo <code>ok</code> sai.</td><td><code>test_wf_readiness.py::test_wf_hr_12_reports_every_known_stage_2_gap</code> xanh trên pack đã ghi provenance + <code>declared_gaps</code> (T-5).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Skill cá nhân <code>~/.claude/skills/wf-complete/</code> (ngoài repo): chạy tool → đọc JSON → sinh spec HTML từ <code>docs/specs/_template.html</code> (§Context = bảng gap, §Tasks = 1 task/gap có owner + exit gate lệnh, §Open Questions = mọi <code>unknown</code>) + orchestrator <code>docs/_handoff/&lt;slug&gt;.md</code> theo khuôn G2; dừng ở <code>approve spec</code>. Không code, không deploy.</td><td>Chạy skill trên <code>wf_hr_12</code> ra hai file; spec có đủ 9 mục theo thứ tự G1; mỗi task có owner + lệnh exit gate.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td>Báo cáo người đọc: Markdown nhóm theo owner (<code>--md &lt;out&gt;</code>), tiếng Việt, mỗi gap có <code>fix_hint</code> trỏ tới file/lệnh/tài liệu cụ thể.</td><td>Snapshot MD của HR-12 kiểm trong test (nội dung ổn định).</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td><td>Không gold-plating: không UI, không endpoint API, không auto-deploy/auto-E2E, không đổi <code>mcp_policy</code>/hub.</td><td>Diff không có file ngoài danh sách §Tasks (G4.4).</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Architecture / Component diagram</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer"><div class="label">Nguồn</div><div class="nodes">
+          <div class="node"><span class="t">worker pack</span><span class="d">packs/*.json (+ drafts/, authoring/)</span></div>
+          <div class="node"><span class="t">library</span><span class="d">packs/library-*.json</span></div>
+          <div class="node"><span class="t">catalog + bindings</span><span class="d">docs/specs/_tools/dwf_catalog.py, dwf-tool-bindings.json</span></div>
+          <div class="node"><span class="t">mock fixtures</span><span class="d">tools/mcp_mock/fixtures/*.json</span></div>
+          <div class="node"><span class="t">golden · e2e</span><span class="d">fixtures/workflow_golden, scripts/e2e/*, e2e-local.sh LANES_ALL</span></div>
+          <div class="node"><span class="t">env.ci asks</span><span class="d">docs/devops-deployment/ci-factory-config-diffs/*.env.ci.add.yaml</span></div>
+          <div class="node chg"><span class="t">registry CI (tùy chọn)</span><span class="d">mcp_endpoints · mcp_servers · mcp_credentials — qua export JSON hoặc --db</span></div>
+        </div></div>
+        <div class="layer"><div class="label">Tool</div><div class="nodes">
+          <div class="node new"><span class="t">scripts/wf_readiness.py</span><span class="d">CLI; build LintContext; compile definition qua loader.published_definition; chạy 8 layer</span></div>
+          <div class="node new"><span class="t">_wf_readiness_sources.py</span><span class="d">đọc nguồn: export/DB, env.ci diffs, lanes, fixtures; thiếu ⇒ None</span></div>
+          <div class="node new"><span class="t">_wf_readiness_layers.py</span><span class="d">8 hàm check_* → list[Gap]</span></div>
+          <div class="node new"><span class="t">_wf_readiness_report.py</span><span class="d">Gap dataclass, JSON, MD theo owner, exit code</span></div>
+        </div></div>
+        <div class="layer"><div class="label">Đầu ra</div><div class="nodes">
+          <div class="node new"><span class="t">wf_readiness.json</span><span class="d">schema cố định, deterministic</span></div>
+          <div class="node new"><span class="t">report .md</span><span class="d">theo owner, fix_hint</span></div>
+          <div class="node new"><span class="t">skill wf-complete</span><span class="d">~/.claude/skills (ngoài repo): JSON → spec HTML + handoff</span></div>
+        </div></div>
+      </div>
+      <div class="legend"><span class="l-ok">New</span><span class="l-accent">Changed</span></div>
+    </div>
+
+    <div class="flow">
+      <div class="fnode act"><span class="t">1. Tìm WF</span><span class="d">quét packs/*.json (loader discovery) → pack + workflow; không thấy ⇒ exit 3</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">2. Compile</span><span class="d">resolve_usages + loader.published_definition (như pack_lint) → steps có activity/inputs.server/tool</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">3. 8 layer</span><span class="d">mỗi layer đọc đúng nguồn; nguồn None ⇒ Gap(unknown)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">4. Báo cáo</span><span class="d">JSON + MD; exit 0/1/2</span></div>
+    </div>
+
+    <h3>8 lớp gap — bằng chứng và chủ sở hữu (R-2)</h3>
+    <table>
+      <tr><th>layer</th><th>Bằng chứng (đã grep tồn tại)</th><th>missing khi</th><th>unknown khi</th><th>owner</th></tr>
+      <tr><td><code>tool</code></td><td>step <code>activity=mcp_call</code> → <code>inputs.server/tool</code>; <code>ctx.catalog.tool_row</code>; <code>dwf_catalog.PLANNED</code>; fixture <code>tools/mcp_mock/fixtures/&lt;server&gt;.json</code> có tool (<code>validate_fixture</code> trước); export/DB: <code>mcp_endpoints[server_key, 'ci'].status</code>; fixture tool <code>verified_against</code></td><td>server PLANNED · tool không có trong catalog/fixture · endpoint ci ≠ <code>verified</code> · <code>verified_against=null</code></td><td>không có export/DB · fixture thiếu field</td><td>mcp_team</td></tr>
+      <tr><td><code>skill</code></td><td><code>skill_ref</code> resolve trong <code>ctx.library</code> (đúng version); <code>_pack_lint_follow_up</code>; <code>workflows[].declared_gaps[]</code> kind <code>capability</code></td><td>skill@version không có · follow_up thiếu · declared_gap còn mở</td><td>—</td><td>agentos</td></tr>
+      <tr><td><code>table</code></td><td>pack <code>tables[]</code> được WF tham chiếu (<code>${table.&lt;name&gt;}</code> trong params — như <code>_pack_lint_workflow.check_rule_tables</code>); <code>provenance</code>, <code>owner</code></td><td><code>provenance=synthetic</code></td><td>thiếu field</td><td>data_owner</td></tr>
+      <tr><td><code>file</code></td><td>input WF kiểu file (schema <code>WorkerPackWorkflow.inputs[].kind</code> — xác nhận enum khi code) + params <code>template_report_fill</code> trỏ file; <code>provenance</code>/<code>owner</code> của input</td><td><code>provenance=synthetic</code></td><td>thiếu field</td><td>business</td></tr>
+      <tr><td><code>structure</code></td><td>pack có <code>built_by=scripts/pack_from_template.py</code> ⇒ phải có <code>drafts/&lt;pack&gt;.json</code>; <code>declared_gaps[]</code> kind <code>structure</code> (vd "cần 9 bước mới từ xlsx")</td><td>declared_gap còn mở</td><td>draft thiếu · không có xlsx hash (field hiện không tồn tại — chỉ unknown, không thêm hash vòng này)</td><td>builder</td></tr>
+      <tr><td><code>env</code></td><td>transport của server (export/DB <code>mcp_servers.transport</code>) ⇒ key cần: <code>aegis</code> ⇒ <code>AGENTOS_MCP_AEGIS_BASE_URL</code>, luôn <code>AGENTOS_PLATFORM_ENVIRONMENT</code>; đối chiếu trong <code>ci-factory-config-diffs/agentos-{api,worker}.env.ci.add.yaml</code>; <code>mcp_credentials</code> có row cho server (DB)</td><td>key không có trong diff · không credential row</td><td>không export/DB</td><td>devops</td></tr>
+      <tr><td><code>test</code></td><td><code>workflow.golden</code> tồn tại (như <code>check_golden</code>) + file <code>_broken.jsonl</code> cùng stem; tên WF xuất hiện trong <code>scripts/e2e/*.py</code> hoặc fixture của lane; <code>recording_readiness.unbound_recording_steps</code></td><td>thiếu golden/_broken · không lane nào nhắc WF · recording chưa bind</td><td>—</td><td>agentos</td></tr>
+      <tr><td><code>governance</code></td><td><code>workflow.status</code>; bước approval có <code>approver_role</code>; <code>ctx.rai_records[pack_id]</code> khi level ≥ L3 (<code>effective_level</code> của pack_lint)</td><td>status ≠ published · thiếu approver · thiếu RAI</td><td>—</td><td>builder</td></tr>
+    </table>
+    <p class="muted">Quy ước: gap đã có ở <code>pack_lint</code> (planned_tool, recording, golden, follow_up) KHÔNG viết lại — tool gọi lại hàm đó và bọc Finding thành Gap. Tool không mang tên nghiệp vụ nào (P1.2).</p>
+
+    <h3>Data model / API changes</h3>
+    <p><strong>CLI</strong> (<code>scripts/wf_readiness.py</code>, chạy từ repo root như <code>pack_lint.py</code>):</p>
+<pre>python scripts/wf_readiness.py --workflow wf_hr_12 [--endpoints tmp/endpoints.json | --db]
+                               [--json] [--md tmp/wf_hr_12-readiness.md] [--library &lt;path&gt;]*
+python scripts/import_mcp_endpoints.py --export tmp/endpoints.json     # mới, read-only</pre>
+    <p><strong>Export JSON</strong> (từ <code>mcp_endpoints.list_endpoints(conn)</code> + <code>mcp_servers</code> theo tenant + <code>mcp_credentials</code> chỉ cột định danh, KHÔNG giá trị):</p>
+<pre>{ "generated_at": "...", "environment": "ci",
+  "endpoints": [ {"server_key": "inside", "environment": "ci", "status": "planned|ready|verified", "base_url_set": true} ],
+  "servers":   [ {"tenant_id": "long_chau", "server_key": "inside", "transport": "aegis|null", "enabled": true} ],
+  "credentials": [ {"tenant_id": "long_chau", "server_key": "inside"} ] }</pre>
+    <p><strong>Output JSON</strong>:</p>
+<pre>{ "workflow": "wf_hr_12", "pack": "hr-h6-social-insurance", "generated_at": "...",
+  "sources": {"endpoints": "file|db|none", "env_ci_diffs": true},
+  "gaps": [ {"layer": "tool", "owner": "mcp_team", "status": "missing|unknown|ok",
+             "step": "s01_list_employee_changes", "subject": "inside.list_employee_changes",
+             "evidence": "mcp_endpoints[inside,ci].status=planned", "fix_hint": "docs/integrations/inside-hr-api-requests.md; import_mcp_endpoints.py --apply"} ],
+  "summary": {"by_layer": {...}, "by_owner": {...}, "exit": 1} }</pre>
+    <p><strong>Schema pack</strong> (<code>contracts/schemas/worker-pack.schema.json</code>, tất cả optional, fail-soft):</p>
+    <ul>
+      <li><code>WorkerPackTable.provenance</code> enum <code>synthetic|real</code>; <code>WorkerPackTable.owner</code> string (tên đội/vai trò, không người).</li>
+      <li>Input WF kiểu file: cùng hai field (vị trí chính xác xác nhận khi code — <code>WorkerPackWorkflow.inputs[]</code>).</li>
+      <li><code>WorkerPackWorkflow.declared_gaps[]</code>: <code>{kind: capability|structure|data|file|other, owner, text, ref}</code> — kênh DUY NHẤT cho gap mà pack không tự suy được (năng lực thiếu, cấu trúc chờ xlsx). Do người ghi trong <code>authoring/</code>; generator <code>_pack_from_template_finish.py</code> cho overlay ghi key này (hiện overlay chỉ cho tập key có hạn — thêm vào danh sách).</li>
+      <li>Fixture mock (<code>tools/mcp_mock/contract.py</code>): tool <code>verified_against</code> ISO date hoặc null; thiếu ⇒ hợp lệ.</li>
+      <li>Loader/<code>pack_tables.py</code> phải bỏ qua hai key mới khi cài bảng (grep khi code; nếu copy dict nguyên thì không đổi).</li>
+    </ul>
+
+    <h3>Khuôn mẫu tái dùng (G4.1)</h3>
+    <table>
+      <tr><th>Việc</th><th>Khuôn / canonical path</th></tr>
+      <tr><td>CLI + tách module</td><td><code>scripts/pack_lint.py</code> + <code>_pack_lint_*.py</code>; <code>Finding</code> dataclass ở <code>_pack_lint_checks.py</code></td></tr>
+      <tr><td>Context</td><td><code>_pack_lint_context.build_context()</code> / <code>LintContext</code> (catalog, library, workflows, table_owners, rai_records)</td></tr>
+      <tr><td>Compile WF</td><td><code>resolve_usages</code> + <code>services.runtime.workforce_seed.loader.published_definition</code></td></tr>
+      <tr><td>Fixture mock</td><td><code>tools/mcp_mock/contract.validate_fixture</code>, <code>wire_of</code></td></tr>
+      <tr><td>Registry</td><td><code>services/runtime/tools/mcp_endpoints.list_endpoints</code>; <code>mcp_run_readiness.server_connected</code> (--db)</td></tr>
+      <tr><td>Recording</td><td><code>services/runtime/devices/recording_readiness.unbound_recording_steps</code></td></tr>
+      <tr><td>Export CLI</td><td><code>scripts/import_mcp_endpoints.py</code> (<code>_open_store</code>, <code>--render-gateway</code> là mẫu read-only)</td></tr>
+      <tr><td>Test</td><td><code>services/tests/test_dwf_pack_lint.py</code> (offline, copy pack sạch, vỡ 1 thứ) + fixtures <code>services/tests/fixtures/pack_lint/</code></td></tr>
+    </table>
+
+    <h3>Skill <code>~/.claude/skills/wf-complete/</code> (R-7, ngoài repo)</h3>
+    <ul>
+      <li><code>SKILL.md</code>: khi nào dùng, lệnh, luật (read-only; không commit; dừng ở approve spec; viết file tạm vào scratchpad).</li>
+      <li><code>scripts/gen_spec.py</code>: đọc <code>wf_readiness.json</code> → điền <code>docs/specs/_template.html</code> (giữ nguyên 9 mục; §Context bảng gap; §Tasks T-n theo owner, mỗi task "exit gate: <code>python scripts/wf_readiness.py --workflow … </code> không còn gap lớp X"; §Open Questions = unknown) + <code>docs/_handoff/&lt;slug&gt;.md</code> theo khuôn G2. Slug mặc định <code>&lt;wf_id&gt;-complete</code> (ASCII kebab). Nếu đã có spec cho WF (tham số <code>--existing-spec</code>) ⇒ chỉ ghi MD gap + in bảng để người chèn vào §Tasks/§OQ của spec đó (OQ-1).</li>
+      <li>Không gọi <code>~/.claude/skills/agentos</code> (UI) trong vòng này.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: không thêm hash xlsx vào draft vòng này (sẽ đổi contract generator); lớp <code>structure</code> dựa vào <code>declared_gaps</code> + sự tồn tại của draft.</li>
+      <li>AD-2: export không bao giờ chứa <code>base_url</code>/header/credential — chỉ <code>base_url_set</code> boolean (P7: không host nội bộ vào repo/tmp).</li>
+      <li>AD-3: owner là tập đóng 6 giá trị (R-2), không free-text.</li>
+      <li>AD-4: tool chỉ đọc; không ghi DB, không sửa pack.</li>
+      <li>AD-5 (stage 1): exit code <code>4</code> = lỗi gọi / nguồn không đọc được (export thiếu key, <code>--db</code> không có DSN) — fail loud, tách khỏi 0–3.</li>
+      <li>AD-6 (stage 2): <code>build_sources</code> nhận override thư mục (<code>env_ci_dir</code>, <code>e2e_dir</code>, <code>e2e_fixture_dir</code>) chỉ cho test; không có <code>--rai-checklist</code> — pack ≥ L3 chỉ exit 0 khi có RAI record đã ký.</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Python stdlib (argparse, json, dataclasses, pathlib)</td><td>3.12</td><td>—</td><td><span class="ok">OK</span> — không dep mới</td></tr>
+      <tr><td>jsonschema (đã có trong <code>services/requirements.txt</code>, dùng bởi <code>validate_fixture</code>)</td><td>theo lockfile hiện tại</td><td>—</td><td><span class="muted">unverified</span> (Context7 không có trong phiên; không nâng cấp vì không dep mới)</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>DAG 4 stage; trong một stage không hai agent cùng file. Không commit trong stage.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Files</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td colspan="6"><strong>Stage 1 — song song (A ‖ B ‖ C)</strong></td></tr>
+      <tr><td>T-1</td><td>Schema + contract (R-5) — <em>Rust codegen stale: cần máy có cargo-typify trước commit</em>; : field <code>provenance/owner</code> cho table + file input, <code>declared_gaps[]</code>, overlay key trong finish; fixture <code>verified_against</code>; test schema + <code>test_mcp_mock_contract.py</code>; <code>make contracts-check</code>.</td><td><code>contracts/schemas/worker-pack.schema.json</code>, <code>contracts/generated/*</code> (sinh), <code>scripts/_pack_from_template_finish.py</code>, <code>tools/mcp_mock/contract.py</code>, <code>services/tests/test_mcp_mock_contract.py</code>, <code>services/tests/test_workforce_seed_pack.py</code>, <code>services/runtime/workforce_seed/pack_tables.py</code> (nếu cần bỏ qua key)</td><td>M-A</td><td>—</td><td>✅ 2026-10-30 (<code>wf-readiness-stage-1-done.md</code>)</td></tr>
+      <tr><td>T-2</td><td><code>import_mcp_endpoints.py --export &lt;path&gt;</code> read-only (R-4, AD-2) + test với PG.</td><td><code>scripts/import_mcp_endpoints.py</code>, <code>services/tests/test_env_importer.py</code></td><td>M-B</td><td>—</td><td>✅ 2026-10-30 (<code>wf-readiness-stage-1-done.md</code>)</td></tr>
+      <tr><td>T-3</td><td>Tool: CLI + sources + 8 layers + report (R-1..R-4, R-8). Field mới đọc theo tên chốt ở §Design (không chờ T-1).</td><td><code>scripts/wf_readiness.py</code>, <code>scripts/_wf_readiness_sources.py</code>, <code>scripts/_wf_readiness_layers.py</code>, <code>scripts/_wf_readiness_report.py</code></td><td>M-C</td><td>—</td><td>✅ 2026-10-30 (<code>wf-readiness-stage-1-done.md</code>)</td></tr>
+      <tr><td colspan="6">Exit gate S1: <code>pytest services/tests/test_mcp_mock_contract.py services/tests/test_workforce_seed_pack.py services/tests/test_env_importer.py</code> xanh (PG) · <code>make contracts-check</code> · <code>python scripts/wf_readiness.py --workflow wf_hr_12 --json</code> chạy ra JSON (exit 1 hoặc 2) · ruff + <code>scripts/lint-guardrails.sh --staged</code>-tương đương. Handoff <code>docs/_handoff/wf-readiness-stage-1-done.md</code>.</td></tr>
+      <tr><td colspan="6"><strong>Stage 2 — song song (D ‖ E)</strong></td></tr>
+      <tr><td>T-4</td><td>Test tool (R-2, R-3, R-6): fixture pack sạch có provenance đủ + export giả <code>verified</code> ⇒ exit 0; vỡ từng lớp ⇒ đúng 1 gap; thiếu export ⇒ unknown + exit 2; HR-12 golden; snapshot MD.</td><td><code>services/tests/test_wf_readiness.py</code>, <code>services/tests/fixtures/wf_readiness/*</code></td><td>M-D</td><td>T-1, T-3</td><td>✅ 2026-10-30 (<code>wf-readiness-stage-2-done.md</code>)</td></tr>
+      <tr><td>T-5</td><td>HR-12 authoring: ghi <code>provenance/owner</code> cho <code>hr_leave_type_codes</code> và các bảng/file sẽ thêm; <code>declared_gaps</code> = 5 gap stage 2 (tool resigned chưa trên aegis; 2 bảng synthetic; file D02-LT synthetic; cấu trúc 9 bước chờ xlsx; thiếu năng lực gộp exceptions → ghi_chú). Regenerate finished pack bằng <code>pack_from_template.py --finish</code>; các test pin của pack vẫn xanh.</td><td><code>services/runtime/workforce_seed/packs/authoring/hr-h6-social-insurance.json</code>, <code>services/runtime/workforce_seed/packs/hr-h6-social-insurance.json</code> (sinh)</td><td>M-E</td><td>T-1</td><td>✅ 2026-10-30 (<code>wf-readiness-stage-2-done.md</code>)</td></tr>
+      <tr><td colspan="6">Exit gate S2: <code>pytest services/tests/test_wf_readiness.py services/tests/test_s1d_finish.py services/tests/test_s2_h6_pack.py services/tests/test_dwf_pack_lint.py</code> xanh · <code>python scripts/wf_readiness.py --workflow wf_hr_12</code> liệt kê ≥5 gap kể trên với owner đúng. Handoff <code>…-stage-2-done.md</code>.</td></tr>
+      <tr><td colspan="6"><strong>Stage 3</strong></td></tr>
+      <tr><td>T-6</td><td>Tài liệu: mục mới trong <code>docs/integrations/README.md</code> (lệnh, 8 lớp, exit code) + một dòng lệnh ở <code>CLAUDE.md</code> §Key commands.</td><td><code>docs/integrations/README.md</code>, <code>CLAUDE.md</code></td><td>M-F</td><td>T-3</td><td>✅ 2026-10-30 (<code>wf-readiness-stage-2-done.md</code>)</td></tr>
+      <tr><td>T-7</td><td>Skill <code>wf-complete</code> (R-7) ngoài repo; chạy thử trên <code>wf_hr_12</code> ở chế độ <code>--existing-spec docs/specs/hr-12-bhxh-decrease-resigned.html</code> ⇒ MD gap tại <code>docs/_handoff/wf-hr-12-readiness-2026-10-30.md</code>.</td><td><code>~/.claude/skills/wf-complete/SKILL.md</code>, <code>~/.claude/skills/wf-complete/scripts/gen_spec.py</code>, <code>docs/_handoff/wf-hr-12-readiness-&lt;date&gt;.md</code></td><td>M-G</td><td>T-4, T-5</td><td>✅ 2026-10-30 (<code>wf-readiness-stage-3-done.md</code>; MD HR-12: <code>docs/_handoff/wf-hr-12-readiness-2026-10-30.md</code>)</td></tr>
+      <tr><td colspan="6">Exit gate S3: skill chạy ra MD; dùng JSON của T-4 sinh thử một spec vào scratchpad và kiểm 9 mục đúng thứ tự (grep h2). Handoff <code>…-stage-3-done.md</code>.</td></tr>
+      <tr><td colspan="6"><strong>Stage 4 — đóng</strong></td></tr>
+      <tr><td>T-8</td><td>Senior review (G8) → self-patch → scan (G9) → đồng bộ §Tasks + issue GitLab → B test → commit (sau xác nhận).</td><td>—</td><td>M + A</td><td>T-6, T-7</td><td>🔄 review 0 P0–P1 + scan CLEAN 2026-10-30 (<code>wf-readiness-stage-4-done.md</code>); chờ B test + Rust codegen + pytest PG trước commit</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1/R-3: <code>python scripts/wf_readiness.py --workflow &lt;id&gt;</code> trên MỌI pack đang ship (loop trong test) — không raise, exit ∈ {0,1,2}; JSON validate theo schema cố định trong test.</li>
+      <li>R-2: test "vỡ một lớp → đúng một gap" cho 8 lớp (khuôn <code>test_dwf_pack_lint.py</code>).</li>
+      <li>R-4: cùng dữ liệu, <code>--endpoints</code> và <code>--db</code> cho cùng tập gap (test PG, fixture export sinh từ chính DB test).</li>
+      <li>R-5: <code>make contracts-check</code>; fixture/pack cũ không đổi vẫn hợp lệ; field mới sai enum ⇒ schema lỗi.</li>
+      <li>R-6: <code>test_wf_hr_12_reports_every_known_stage_2_gap</code>: tập (layer, owner, subject) ⊇ 5 gap stage 2; không gap nào <code>ok</code> cho tool <code>list_resigned_employees</code> khi export nói <code>planned</code>.</li>
+      <li>R-7: chạy skill thật trên HR-12 (ngoài test), đọc file ra bằng tay; không E2E cluster vì tool là offline + read-only (không có entry point ingress nào liên quan — ghi rõ, không gọi là E2E).</li>
+      <li>G8: senior review toàn diff nhánh vs <code>origin/ci</code> (gồm cả phần HR-12 đang dở — tách commit riêng cho tool).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>WF đã có spec (HR-12): skill ghi MD gap + bảng để chèn tay, hay tự chèn vào §Tasks/§OQ của spec đó?</td><td>Mặc định an toàn: MD + bảng, không tự sửa spec đã duyệt.</td><td>✅ 2026-10-30 — review 0 P0/P1 (<code>wf-readiness-review-2026-10-30.md</code>), scan CLEAN, Rust codegen sinh lại, commit trên nhánh <code>feat/1583-wf-readiness</code> tách khỏi HR-12; B bỏ qua E2E local (G1.7 waiver theo yêu cầu) — 18 test cần PG chưa chạy</td></tr>
+      <tr><td>OQ-2</td><td>Lớp <code>env</code>: nguồn "key cần theo transport" hiện là bảng cứng 2 key trong tool. Có cần đọc từ <code>config_integrations.py</code> để không lệch?</td><td>Mặc định: bảng nhỏ trong <code>_wf_readiness_sources.py</code> kèm test đối chiếu tên hằng trong <code>config_integrations.py</code> (grep tồn tại).</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Đưa <code>wf_readiness</code> vào pre-commit (chỉ cảnh báo) hay để chạy tay?</td><td>Mặc định: chạy tay vòng này (R-9).</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Issue GitLab cho spec này: tạo mới <code>kind::feature area::tooling</code> milestone <code>wf-readiness</code>, hay gắn vào issue HR-12 vì cùng nhánh?</td><td>Đề xuất: issue riêng, nhắc trong MR HR-12.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Brainstorm: <code>docs/_handoff/wf-readiness-brainstorm-2026-10-30.md</code></li>
+      <li>Ca kẹt: <code>docs/_handoff/hr-12-bhxh-decrease-resigned-stage-2-done.md</code>, spec <code>docs/specs/hr-12-bhxh-decrease-resigned.html</code></li>
+      <li>Readiness hiện có: <code>scripts/_pack_lint_readiness.py</code>, <code>services/runtime/tools/mcp_run_readiness.py</code>, <code>services/runtime/devices/recording_readiness.py</code></li>
+      <li>Registry môi trường: <code>docs/_handoff/digital-worker-factory-env.md</code>, <code>services/runtime/tools/mcp_endpoints*.py</code>, <code>scripts/import_mcp_endpoints.py</code></li>
+      <li>Yêu cầu MCP theo hệ thống: <code>docs/integrations/README.md</code>, ADR-0095</li>
+      <li>Rules: <code>.kiro/steering/rules.md</code> G0, G1, G2, G4, G5, P1.2, P2.3, P7</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-30</h3>
+    <p>Senior review toàn bộ file của spec (báo cáo <code>docs/_handoff/wf-readiness-review-2026-10-30.md</code>). <strong>0 P0 · 0 P1.</strong> Vá 3 P2 + 1 P3 trong phạm vi: provenance ngoài enum ⇒ <code>unknown</code> (không <code>ok</code>); <code>declared_gaps.kind</code> lạ ⇒ exit 4 (không biến mất); owner ngoài tập / tenant không tính được ⇒ exit 4 (không nuốt thành <code>[]</code>); bỏ fallback đọc key thô trong <code>tool_verified_against</code>. P3 để lại: <code>_open_store</code> apply schema cả khi <code>--export</code>; gap aegis-key trùng theo server khi không registry; so khớp lane theo substring; <code>--db</code> với PG không tới được còn traceback; ví dụ JSON ở §Design chưa cập nhật theo shape thật (AD-5/AD-6 đã ghi). Test offline sau vá: 292 pass · 2 fail có sẵn (#1584, <code>test_an_omitted_last_step…</code>) · 18 error cần PG. Scan CLEAN.</p>
+    <h3>Pass 2 — 2026-10-30</h3>
+    <p>Senior review (G8): 0 P0 · 0 P1; 3 P2 vá có test (F-1 provenance ngoài enum ⇒ unknown, F-2 declared_gaps kind lạ ⇒ exit 4, F-3 ValueError/PackShapeError ⇒ exit 4), F-4 bỏ đường thứ hai; P3 F-5…F-9 ghi lại. Chi tiết <code>docs/_handoff/wf-readiness-review-2026-10-30.md</code>.</p>
+  </section>
+</div>
+</body>
+</html>

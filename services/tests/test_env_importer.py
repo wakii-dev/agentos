@@ -4,6 +4,7 @@ unsafe URL, unknown server, bad header) ⇒ exit 2 and nothing written."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -150,3 +151,93 @@ def test_render_gateway(db, tmp_path, capsys):
     assert mod.main(["--render-gateway", "ci"]) == 0
     out = capsys.readouterr().out
     assert '"allowed_host": "jira-uat.example.com"' in out and '"cross_env": true' in out
+
+
+# ── --export (spec wf-readiness T-2, R-4, AD-2) ──────────────────────────────
+
+TENANT = "long_chau"
+
+
+def _seed_server_and_credential(store) -> None:
+    """One ``mcp_servers`` row (with a URL, which must NOT leak) + one credential row
+    (identity only is exported; two rows ⇒ one DISTINCT pair)."""
+    with store._conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, base_url, "
+                " token_strategy, delegation_level, transport) "
+                "VALUES ('mcps_exp', %s, %s, 'Jira', 'https://jira-uat.example.com', "
+                " 'skill_owner_secret', 'L0', 'aegis')", (TENANT, SK))
+            for cid in ("c_exp_1", "c_exp_2"):
+                cur.execute(
+                    "INSERT INTO mcp_credentials (id, tenant_id, owner_sub, server_key, "
+                    " vault_ref, expires_at, consent_at, consent_text_version, created_by) "
+                    "VALUES (%s, %s, 'owner.sub', %s, 'vault-ref', NOW() + interval '1 day', "
+                    " NOW(), 'consent-v1', 'owner.sub')", (cid, TENANT, SK))
+        conn.commit()
+
+
+def test_export_writes_identity_and_status_only(db, tmp_path, capsys, monkeypatch):
+    mod = _load()
+    assert mod.main([str(_book(tmp_path, GOOD)), "--apply", "--actor", "b.owner"]) == 0
+    _seed_server_and_credential(db)
+    monkeypatch.setenv("AGENTOS_PLATFORM_ENVIRONMENT", "ci")
+    out = tmp_path / "sub" / "endpoints.json"
+    capsys.readouterr()
+    assert mod.main(["--export", str(out)]) == 0
+    assert "exported 3 endpoints, 1 servers, 1 credential pairs" in capsys.readouterr().out
+    text = out.read_text(encoding="utf-8")
+    assert "://" not in text and "jira-uat" not in text and "vault-ref" not in text
+    doc = json.loads(text)
+    assert set(doc) == {"generated_at", "environment", "endpoints", "servers", "credentials"}
+    assert doc["environment"] == "ci"
+    assert doc["endpoints"] == [
+        {"server_key": SK, "environment": "ci", "status": "planned", "base_url_set": False,
+         "cross_env_of": "uat"},
+        {"server_key": SK, "environment": "prod", "status": "planned", "base_url_set": False,
+         "cross_env_of": None},
+        {"server_key": SK, "environment": "uat", "status": "ready", "base_url_set": True,
+         "cross_env_of": None}]
+    assert doc["servers"] == [{"tenant_id": TENANT, "server_key": SK, "transport": "aegis",
+                               "enabled": True}]
+    assert doc["credentials"] == [{"tenant_id": TENANT, "server_key": SK}]
+    # byte-stable apart from the timestamp: sorted keys, indent 2
+    again = json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    assert again == text
+    assert len(_audits(db)) == 3  # read-only: no audit event added
+
+
+def test_export_environment_is_null_when_unset(db, tmp_path, monkeypatch):
+    monkeypatch.delenv("AGENTOS_PLATFORM_ENVIRONMENT", raising=False)
+    out = tmp_path / "endpoints.json"
+    assert _load().main(["--export", str(out)]) == 0
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert doc["environment"] is None
+    assert doc["endpoints"] == [] and doc["credentials"] == []
+
+
+def test_export_guard_refuses_url_like_strings():
+    mod = _load()
+    mod.assert_no_url_like({"endpoints": [{"server_key": "x", "note": "no scheme here"}]})
+    with pytest.raises(mod.ExportUnsafe, match=r"\$\.servers\[0\]\.transport") as exc:
+        mod.assert_no_url_like({"servers": [{"transport": "https://10.1.2.3/mcp"}]})
+    assert "10.1.2.3" not in str(exc.value)  # the message names the path, never the value
+
+
+@pytest.mark.parametrize("argv", [
+    ["--export", "out.json", "--render-gateway", "ci"],
+    ["--export", "out.json", "--apply", "--actor", "b.owner"],
+    ["--export", "out.json", "--actor", "b.owner"],
+    [],
+])
+def test_export_is_exclusive_and_read_only(tmp_path, argv):
+    argv = [str(tmp_path / a) if a == "out.json" else a for a in argv]
+    with pytest.raises(SystemExit) as exc:
+        _load().main(argv)
+    assert exc.value.code == 2
+
+
+def test_export_exclusive_with_workbook(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        _load().main([str(_book(tmp_path, GOOD)), "--export", str(tmp_path / "o.json")])
+    assert exc.value.code == 2

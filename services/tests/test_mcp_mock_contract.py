@@ -550,6 +550,8 @@ def test_a_write_tool_named_as_a_dry_run_is_a_contract_break(mock_pkg):
     lambda t: t.update(fixture_by_argument="no_such_input"),
     lambda t: t["annotations"].update(destructiveHint=True),
     lambda t: t.pop("annotations"),
+    lambda t: t.update(verified_against="30/10/2026"),
+    lambda t: t.update(verified_against="2026-13-45"),
 ])
 def test_each_fixture_contract_break_is_caught(mock_pkg, mutate):
     from tools.mcp_mock.contract import FixtureContractError, validate_fixture

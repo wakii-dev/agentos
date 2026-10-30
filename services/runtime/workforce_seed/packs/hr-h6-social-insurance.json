@@ -75,6 +75,8 @@
       ],
       "description": "Loại chế độ in trên chứng từ BHXH → mã loại nghỉ trên Inside (bảng do HR QHLĐ duyệt; SYNTHETIC tới khi HR xác nhận danh mục thật — OQ-H6-1). Loại không có trong bảng ⇒ không đối chiếu, chuyển người (HR bổ sung bảng = đổi dữ liệu, không đổi code).",
       "name": "hr_leave_type_codes",
+      "owner": "HR QHLĐ",
+      "provenance": "synthetic",
       "rows": [
         {
           "document_label": "Om dau",
