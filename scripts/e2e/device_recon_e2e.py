@@ -267,8 +267,10 @@ def start_run(ctx: dict, workflow_id: str) -> str:
     return run_id
 
 
-def wait_terminal(run_id: str, timeout: float = 300) -> str:
-    return L.wait_for(lambda: (L.run_status(run_id)
+async def wait_terminal(run_id: str, timeout: float = 300) -> str:
+    """Off the event loop (``L.wait_for_async``): the simulated machine stays
+    connected across runs, and a blocking wait would silence it (#1567)."""
+    return await L.wait_for_async(lambda: (L.run_status(run_id)
                                if L.run_status(run_id) in {"succeeded", "failed"} else None),
                       timeout=timeout, what="run terminal", interval=2)
 
@@ -287,7 +289,7 @@ async def serve_jobs(ctx: dict, report: L.Report, run_id: str, *, park: str | No
         if park and mst == park and not parked:
             parked = True
             await L.report_job(machine, job, status="degraded", degrade_reason="login_required")
-            row = L.wait_for(lambda: (L.sql(
+            row = await L.wait_for_async(lambda: (L.sql(
                 f"SELECT status||'|'||coalesce(degrade_reason,'') FROM edge_jobs "
                 f"WHERE job_id='{job['job_id']}'") == "degraded|login_required"),
                 timeout=60, what="job degraded")
@@ -337,13 +339,13 @@ async def scenario_run(ctx: dict, report: L.Report) -> None:
     count = L.sql(f"SELECT count(*) FROM edge_jobs WHERE run_id='{run_id}'")
     report.record("R đúng 4 dòng edge_jobs (job chờ đăng nhập được dùng lại)",
                   count == "4", f"rows={count}")
-    final = wait_terminal(run_id)
+    final = await wait_terminal(run_id)
     report.record("R run succeeded", final == "succeeded", f"status={final}")
-    projection = L.wait_for(lambda: (lambda b: b if b.get("projection_status") == "ready"
-                                     else None)(ctx["http"].get(
-                                         f"/runs/{run_id}/reconciliation?page_size=50",
-                                         headers=ctx["token"].headers).json()),
-                            timeout=60, what="projection ready", interval=2)
+    projection = await L.wait_for_async(
+        lambda: (lambda b: b if b.get("projection_status") == "ready" else None)(
+            ctx["http"].get(f"/runs/{run_id}/reconciliation?page_size=50",
+                            headers=ctx["token"].headers).json()),
+        timeout=60, what="projection ready", interval=2)
     counts = {k: 0 for k in EXPECTED}
     for row in projection["rows"]:
         counts[row["status"]] += 1
@@ -355,7 +357,7 @@ async def scenario_corrupt(ctx: dict, report: L.Report) -> None:
     L.step("C — một tệp hỏng: run fail ĐÚNG ở bước đó, không chạy tiếp với bảng rỗng")
     run_id = start_run(ctx, ctx["workflow_id"])
     await serve_jobs(ctx, report, run_id, corrupt="MST-E2E-03", tag="C")
-    final = wait_terminal(run_id)
+    final = await wait_terminal(run_id)
     rows = L.sql(f"SELECT step_id||'|'||status||'|'||left(coalesce(error,''),160) "
                  f"FROM run_steps WHERE run_id='{run_id}' ORDER BY id").splitlines()
     failed = [r for r in rows if r.split("|")[1] == "failed"]

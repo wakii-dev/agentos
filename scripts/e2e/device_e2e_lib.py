@@ -542,6 +542,27 @@ def wait_for(predicate, *, timeout: float, what: str, interval: float = 1.0):
                        f"(last={last!r})")
 
 
+async def wait_for_async(predicate, *, timeout: float, what: str, interval: float = 1.0):
+    """`wait_for` for a driver that holds a device channel open.
+
+    The simulated host must stay alive the way the real Cowork host does: a job or
+    a wait never blocks its connection (``apps/cowork/src-tauri/src/channel.rs``,
+    A1/M2). A synchronous ``wait_for`` freezes the event loop, so the socket's
+    keepalive pings stop; past the gateway's 60 s silence window the channel is
+    closed under the lane (#1567 — device_recon C, once the cluster's run took
+    longer than 60 s). Here every probe runs in a worker thread and every pause is
+    an ``asyncio.sleep``, so the loop keeps serving the socket throughout."""
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        last = await asyncio.to_thread(predicate)
+        if last:
+            return last
+        await asyncio.sleep(interval)
+    raise TimeoutError(f"timed out after {timeout}s waiting for {what} "
+                       f"(last={last!r})")
+
+
 def start_run(http: httpx.Client, session: "Session", *, file_name: str) -> str:
     answer = http.post("/runs", headers=session.headers, json={
         "workflow_id": WORKFLOW_ID,

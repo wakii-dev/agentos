@@ -12,6 +12,14 @@ use crate::core::{DeviceRecord, Presence};
 use super::frames::*;
 use super::*;
 
+/// The verdict on an attached machine that has been quiet for `quiet`: past
+/// [`HEARTBEAT_TIMEOUT`] it is gone, and it is closed as **silent**
+/// (`heartbeat_timeout`) — never as `auth_timeout`, which names a handshake that
+/// did not finish (#1567: a silent simulated host was triaged as an auth fault).
+fn silence(quiet: std::time::Duration) -> Option<ChannelError> {
+    (quiet > HEARTBEAT_TIMEOUT).then_some(ChannelError::Silent)
+}
+
 impl Channel {
     /// The steady state: deliver work, forward reports, keep presence fresh.
     pub(super) async fn pump(
@@ -110,9 +118,9 @@ impl Channel {
                         info!(device_id = %device.device_id, "channel closed: machine revoked");
                         return Err(ChannelError::NotActive);
                     }
-                    if last_heard.elapsed() > HEARTBEAT_TIMEOUT {
-                        close(sink, &ChannelError::Timeout).await;
-                        return Err(ChannelError::Timeout);
+                    if let Some(error) = silence(last_heard.elapsed()) {
+                        close(sink, &error).await;
+                        return Err(error);
                     }
                     self.refresh_policy(sink, &device.device_id, reply, &mut pushed_policy)
                         .await?;
@@ -237,5 +245,27 @@ impl Channel {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A machine silent past the heartbeat window is closed as silent, with the
+    /// `heartbeat_timeout` reason — not the handshake's `auth_timeout`.
+    #[test]
+    fn a_silent_attached_machine_is_closed_as_heartbeat_timeout_not_auth_timeout() {
+        assert!(
+            silence(HEARTBEAT_TIMEOUT).is_none(),
+            "at the window it is still alive"
+        );
+        let error = silence(HEARTBEAT_TIMEOUT + std::time::Duration::from_millis(1))
+            .expect("past the window the machine is gone");
+        assert_eq!(
+            error.close(),
+            (close_code::AUTH_TIMEOUT_CODE, outcome::HEARTBEAT_TIMEOUT)
+        );
+        assert_ne!(error.close().1, outcome::AUTH_TIMEOUT);
     }
 }
