@@ -16,3 +16,6 @@ tmp
 **/*.p12
 infra/helm/*/secret.yaml
 infra/helm/**/values.local.yaml
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+.ci-tools

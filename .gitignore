@@ -184,3 +184,6 @@ credential/
 
 # Local doc drops shared by teammates (binary archives, not repo content)
 member-doc/
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+/.ci-tools/

@@ -616,19 +616,17 @@ close-merged-issues:
 # ─────────────────────────────────────────────────────────────────────────────
 deploy-eks:
   stage: deploy
-  tags: [goric]
-  image: docker:29.9.2-cli
+  tags: [goric]            # SHELL executor on a shared host: no `image:`, nothing installed system-wide
   resource_group: eks-dev
   interruptible: false
   variables:
-    KUBECTL_VERSION: v1.35.10
     GIT_DEPTH: "1"
   before_script:
-    - apk add --no-cache bash git python3 curl
-    - curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
-    - echo "$(curl -fsSL https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum -c -
-    - chmod +x /usr/local/bin/kubectl
+    - bash scripts/ci/ci-tools.sh "$CI_PROJECT_DIR/.ci-tools"   # pinned + sha256-checked clients
+    - export PATH="$CI_PROJECT_DIR/.ci-tools/bin:$PATH" DOCKER_CLI_PLUGIN_DIR="$CI_PROJECT_DIR/.ci-tools/cli-plugins"
   script:
     - bash scripts/ci/deploy-eks.sh
+  after_script:
+    - rm -rf "$CI_PROJECT_DIR/.ci-tools"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
