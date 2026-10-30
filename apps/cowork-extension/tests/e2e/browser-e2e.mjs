@@ -216,6 +216,14 @@ async function main() {
     // the download (measured: `step_3_download_timeout`), which would test
     // nothing.
     acceptDownloads: true,
+    // No viewport emulation: headed, Playwright fits EVERY new window to the
+    // emulated viewport (CDP `Browser.setWindowBounds`), and on X11 that
+    // restores a window the extension created minimized — scenario D's job
+    // window read `normal` for the whole job on the in-cluster runner (Xvfb +
+    // openbox) while production had asked for, and got, `minimized` (#1567,
+    // probe: same Chromium + WM, `viewport: null` ⇒ minimized and stays). The
+    // harness must not move the windows whose state the lane checks.
+    viewport: null,
     args: [
       `--disable-extensions-except=${extension},${foreign}`,
       `--load-extension=${extension},${foreign}`,
