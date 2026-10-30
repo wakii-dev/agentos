@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # scripts/lib/dev-eks.sh — the dev-EKS image registry (spec dev-env-eks T-3/T-4).
 #
 # Sourced by infra/helm/bootstrap/install-all.sh --target eks and scripts/deploy-fast.sh
@@ -25,10 +26,16 @@ DEV_EKS_AWS_PROFILE="${DEV_EKS_AWS_PROFILE:-agentos-dev}"
 DEV_EKS_AWS_REGION="${DEV_EKS_AWS_REGION:-ap-southeast-1}"
 DEV_EKS_ECR_PREFIX="${DEV_EKS_ECR_PREFIX:-frt/agentos}"
 ECR_REGISTRY=""
+# In-cluster builder + registry auth (spec dev-env-eks T-10).
+# shellcheck source=./eks-builder.sh
+. "$(dirname "${BASH_SOURCE[0]}")/eks-builder.sh"
 
 _ecr_die() { printf '\033[1;31m ✗\033[0m %s\n' "$*" >&2; exit 1; }
 
-# ecr_login → sets ECR_REGISTRY (host, no scheme) and logs docker in (password via stdin).
+# ecr_login → sets ECR_REGISTRY (host, no scheme) and points DOCKER_CONFIG at a throwaway
+# config holding only this registry's auth (eks_docker_config, scripts/lib/eks-builder.sh):
+# no `docker login`, no credential helper, no local daemon. Callers clean it up on EXIT
+# (eks_docker_config_cleanup).
 ecr_login() {
   local endpoint log
   log="$(mktemp)"
@@ -36,11 +43,9 @@ ecr_login() {
     --region "$DEV_EKS_AWS_REGION" --query 'authorizationData[0].proxyEndpoint' --output text 2>"$log")" || {
     sed 's/^/    /' "$log" >&2; rm -f "$log"
     _ecr_die "ECR get-authorization-token failed (profile $DEV_EKS_AWS_PROFILE) — needs ecr:GetAuthorizationToken (OQ-1)"; }
-  ECR_REGISTRY="${endpoint#https://}"
-  aws ecr get-login-password --profile "$DEV_EKS_AWS_PROFILE" --region "$DEV_EKS_AWS_REGION" \
-    | docker login --username AWS --password-stdin "$ECR_REGISTRY" >/dev/null 2>"$log" || {
-    sed 's/^/    /' "$log" >&2; rm -f "$log"; _ecr_die "docker login to the dev-EKS registry failed"; }
   rm -f "$log"
+  ECR_REGISTRY="${endpoint#https://}"
+  eks_docker_config "$ECR_REGISTRY"
 }
 
 # ecr_repo <name> → full repository ref (registry/prefix/name)

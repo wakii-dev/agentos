@@ -13,14 +13,18 @@
 # it emits nothing), which is why this image does NOT need the contracts/ tree.
 # Typecheck of that file happens in CI (`npm run check:ts`), not here.
 
-FROM harbor.frt.vn/frt/node:20-alpine AS deps
+# Base registry: harbor (company mirror of the official images) by default; the in-cluster
+# EKS builder cannot reach harbor and passes BASE_REGISTRY=docker.io/library
+# (scripts/lib/eks-builder.sh, spec dev-env-eks T-10).
+ARG BASE_REGISTRY=harbor.frt.vn/frt
+FROM ${BASE_REGISTRY}/node:20-alpine AS deps
 WORKDIR /build
 # package-lock.json is committed with exact pins (lockfileVersion 3) → `npm ci`
 # is reproducible; `npm install` would be allowed to drift.
 COPY services/bff/package.json services/bff/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM harbor.frt.vn/frt/node:20-alpine AS build
+FROM ${BASE_REGISTRY}/node:20-alpine AS build
 WORKDIR /build
 COPY services/bff/package.json services/bff/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -29,7 +33,7 @@ COPY services/bff/src ./src
 RUN npm run build \
     && test -f dist/main.js   # fail the build here, not at pod start
 
-FROM harbor.frt.vn/frt/node:20-alpine AS runtime
+FROM ${BASE_REGISTRY}/node:20-alpine AS runtime
 ENV NODE_ENV=production \
     TZ=Asia/Ho_Chi_Minh \
     # Defaults mirror CONFIG_DEFAULTS in services/bff/src/config.ts; the chart
