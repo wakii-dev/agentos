@@ -23,11 +23,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from jsonschema import Draft202012Validator
 
+from services.time_utils import utc_now_iso
 from .._op_grounding import fold
 from . import metrics as ir_metrics
 from . import refs
@@ -444,7 +444,7 @@ def confirm_edits(ir: Mapping[str, Any], plan_state: Mapping[str, Any], proposal
         failed = [c for c in result.proposal["checks"] if not c["ok"]]
         raise WiringError("WIRING_NOT_CONFIRMABLE", " ".join(c["text"] for c in failed),
                           [x for c in failed for x in c["letters"]])
-    at = at or datetime.now(timezone.utc).isoformat()
+    at = at or utc_now_iso()
     edits: list[dict[str, Any]] = []
     doc = json.loads(canon(dict(ir)))
     positions = {el.get("id"): (sec, i) for sec in (*FIELD, "sources")

@@ -91,6 +91,15 @@ _ALLOWLIST_SUBSTRINGS = (
     # main() so a run can target an arbitrary endpoint. Same class as kb_release_check.
     "/services/runtime/ai/eval/intent_golden_generate.py",
     "/services/runtime/ai/eval/intent_golden_run.py",
+    # kb-faq-admin-restore T-1/T-2 (#1607): the FAQ-generation golden CLIs are the SAME
+    # class as kb_golden_run — offline eval tools, nothing served by the API. ``build``
+    # reads the read-only source DSN / bucket keys once in ``main()`` and injects the
+    # mapping into ``kb_faq_golden_source.require(env, name)``; ``run`` hands
+    # ``os.environ`` to the ONE password rule ``kb_eval_auth.resolve_password``.
+    # Routing them through Settings would add CI-DB / eval-bucket credentials to the
+    # serving platform's config surface.
+    "/services/runtime/ai/eval/kb_faq_golden_build.py",
+    "/services/runtime/ai/eval/kb_faq_golden_run.py",
 )
 
 # Matches a real attribute access on the ``os`` module env API, e.g.

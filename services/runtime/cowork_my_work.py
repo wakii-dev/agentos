@@ -11,7 +11,8 @@ Scoping is the SAME as the two lists it merges, so the tab cannot show more than
   (scheduler/system/trial) of workflows the caller owns (``run_owner``). Admins are NOT
   widened here — "my work" is always the caller's own (like ``/teach?mine=1``);
 * teach sessions — ``TeamsSessionStore.list_by_owner`` (``GET /teach?mine=1``):
-  ``team_sessions`` of the tenant whose ``data->>'owner'`` is the caller.
+  ``team_sessions`` of the tenant whose ``data->>'owner'`` is the caller — read through
+  the owner's own relation ``teams_session_store.OWNER_SESSIONS_RELATION`` (#1607).
 
 ``status`` is the BUCKET the FE filters on (``running | needs_me | done | failed``), from
 the tables below — a closed mapping, so a new raw status lands in a known bucket only
@@ -33,6 +34,8 @@ import re
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
+
+from services.api.teams_session_store import OWNER_SESSIONS_RELATION
 
 #: ``runs.status`` → bucket (``_status_vocab`` ``runs.status``; ``degraded`` = finished on
 #: a machine with a degradation, i.e. done).
@@ -84,15 +87,14 @@ WITH items AS (
                 AND COALESCE(NULLIF(w.owner_sub, ''), w.created_by) = %(owner)s))
     UNION ALL
     SELECT 'teach', s.id, COALESCE(s.created_at, s.updated_at, NOW()),
-           CASE WHEN COALESCE(s.data->>'status', 'draft') IN
+           CASE WHEN COALESCE(s.status, 'draft') IN
                      ({', '.join(repr(v) for v in TEACH_BUCKETS['done'] + TEACH_BUCKETS['failed'])})
                 THEN s.updated_at END,
-           {_bucket_case("COALESCE(s.data->>'status', 'draft')", TEACH_BUCKETS, 'needs_me')},
+           {_bucket_case("COALESCE(s.status, 'draft')", TEACH_BUCKETS, 'needs_me')},
            COALESCE((SELECT w.name FROM workflows w WHERE w.activated_by_session = s.id
                       AND w.status <> 'archived' ORDER BY w.id LIMIT 1),
-                    s.data->>'name')
-      FROM team_sessions s
-     WHERE s.tenant_id = %(tenant)s AND s.data->>'owner' = %(owner)s
+                    s.name)
+      FROM ({OWNER_SESSIONS_RELATION}) s
 )
 SELECT kind, id, started_at, finished_at, status, name, kind || ':' || id AS sort_key
   FROM items

@@ -38,6 +38,9 @@ OUTPUT_GUARD_MODULES = {
     "run_summary": "services.runtime.ai.run_summary_narrative",
     # mcp-external-gateway R-6: text about to leave for a vendor SaaS (output only).
     "external_publish": "services.runtime.tools.mcp_egress_guard",
+    # #1607 (TD-2168): the Intent Gateway's light-tier slot fill proposes values shown on
+    # the plan card — model output — so ``intent.slot_model`` runs the output guard.
+    "intent": "services.runtime.intent.slot_model",
 }
 
 
@@ -121,19 +124,21 @@ def test_intent_gateway_is_a_registered_surface():
 _MODEL_CALLS = ("complete", "complete_stream", "complete_with_tool", "LLMService")
 
 
-@pytest.mark.parametrize("surface", sorted(INPUT_ONLY_SURFACES))
-def test_input_only_surfaces_make_no_model_call(surface):
+def test_input_only_surfaces_make_no_model_call():
     """An input-only surface is exempt from ``check_output`` ONLY because it emits no
-    model text. Walk its whole package: a model call there means it now needs R-4."""
+    model text. Walk its whole package: a model call there means it now needs R-4.
+    A loop, not a parametrize: the set is empty since #1607 and must stay enforced (not
+    reported as a skip) the moment a surface is added to it."""
     import pkgutil
 
-    module = importlib.import_module(CONVERSATIONAL_SURFACES[surface])
-    package = importlib.import_module(module.__name__.rpartition(".")[0])
-    names = [module.__name__] + [f"{package.__name__}.{m.name}"
-                                 for m in pkgutil.iter_modules(package.__path__)]
-    for name in names:
-        mod = importlib.import_module(name)
-        for call in _MODEL_CALLS:
-            assert not _calls(mod, call), (
-                f"{name} calls {call}: surface {surface!r} now emits model text and "
-                "must call guard.check_output (R-4) instead of being input-only")
+    for surface in sorted(INPUT_ONLY_SURFACES):
+        module = importlib.import_module(CONVERSATIONAL_SURFACES[surface])
+        package = importlib.import_module(module.__name__.rpartition(".")[0])
+        names = [module.__name__] + [f"{package.__name__}.{m.name}"
+                                     for m in pkgutil.iter_modules(package.__path__)]
+        for name in names:
+            mod = importlib.import_module(name)
+            for call in _MODEL_CALLS:
+                assert not _calls(mod, call), (
+                    f"{name} calls {call}: surface {surface!r} now emits model text and "
+                    "must call guard.check_output (R-4) instead of being input-only")
