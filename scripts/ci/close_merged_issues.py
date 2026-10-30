@@ -4,7 +4,11 @@ GitLab auto-closes only on merges into the DEFAULT branch (`main`); this repo in
 `ci`, so `Closes #n` never fired (rules G10, P8.2). The `close-merged-issues` job runs this on
 every push to `ci`:
 
-  1. MRs that brought CI_COMMIT_SHA:  GET /projects/:id/repository/commits/:sha/merge_requests
+  1. MRs to look at: those that brought CI_COMMIT_SHA, PLUS every MR merged into the branch
+     since this job last succeeded (GET /jobs?scope=success). "Auto-cancel redundant pipelines"
+     cancels pending pipelines when merges come in quick succession, so one run must also cover
+     the merges whose own run never started (#1591). Issues reopened before that point are
+     never touched again;
   2. keep state=merged, target_branch=ci;
   3. issues it names with a closing keyword in its title/description, parsed here with GitLab's
      default closing pattern (`Closes|Fixes|Resolves|Implements #n`, also `group/proj#n` and issue
@@ -63,10 +67,35 @@ class GitLab:
             return json.loads(r.read() or b"null")
 
 
-def close_for_commit(gl: GitLab, project_path: str, sha: str) -> list[tuple[int, int]]:
+JOB_NAME = "close-merged-issues"
+
+
+def last_success_at(gl: GitLab, current_job_id: str) -> str | None:
+    """started_at of the newest successful earlier run of this job on the branch, or None."""
+    for job in gl.call("GET", "/jobs?scope[]=success&per_page=100") or []:
+        if (job.get("name") == JOB_NAME and job.get("ref") == TARGET_BRANCH
+                and str(job.get("id")) != str(current_job_id) and job.get("started_at")):
+            return job["started_at"]
+    return None
+
+
+def mrs_to_check(gl: GitLab, sha: str, since: str | None) -> list[dict]:
+    """MRs of `sha` + MRs merged into the branch at/after `since` (unique, merge order)."""
+    found = {mr["iid"]: mr for mr in gl.call("GET", "/repository/commits/%s/merge_requests" % sha) or []}
+    if since:
+        q = urllib.parse.urlencode({"state": "merged", "target_branch": TARGET_BRANCH,
+                                    "updated_after": since, "per_page": 100})
+        for mr in gl.call("GET", "/merge_requests?" + q) or []:
+            if (mr.get("merged_at") or "") >= since:
+                found.setdefault(mr["iid"], mr)
+    return sorted(found.values(), key=lambda m: m.get("merged_at") or "")
+
+
+def close_for_commit(gl: GitLab, project_path: str, sha: str,
+                     since: str | None = None) -> list[tuple[int, int]]:
     """Return (mr_iid, issue_iid) pairs closed now."""
     closed: list[tuple[int, int]] = []
-    for mr in gl.call("GET", "/repository/commits/%s/merge_requests" % sha) or []:
+    for mr in mrs_to_check(gl, sha, since):
         if mr.get("state") != "merged" or mr.get("target_branch") != TARGET_BRANCH:
             continue
         text = "%s\n%s" % (mr.get("title") or "", mr.get("description") or "")
@@ -75,7 +104,8 @@ def close_for_commit(gl: GitLab, project_path: str, sha: str) -> list[tuple[int,
                 continue
             gl.call("POST", "/issues/%d/notes" % iid, {
                 "body": "Closed by !%d merged into `%s` (%s) — `Closes #%d` "
-                        "(job close-merged-issues, rules G10)." % (mr["iid"], TARGET_BRANCH, sha[:12], iid)})
+                        "(job close-merged-issues, rules G10)." % (mr["iid"], TARGET_BRANCH,
+                                                           (mr.get("merge_commit_sha") or sha)[:12], iid)})
             gl.call("PUT", "/issues/%d" % iid, {
                 "state_event": "close", "remove_labels": ",".join(STATUS_LABELS)})
             closed.append((mr["iid"], iid))
@@ -92,7 +122,9 @@ def main() -> int:
         print("GITLAB_ISSUE_TOKEN is not set (protected variable; only protected branches)", file=sys.stderr)
         return 1
     gl = GitLab(env["CI_API_V4_URL"], env["CI_PROJECT_ID"], token)
-    closed = close_for_commit(gl, env["CI_PROJECT_PATH"], env["CI_COMMIT_SHA"])
+    since = last_success_at(gl, env.get("CI_JOB_ID", ""))
+    print("covering MRs merged into %s since %s" % (TARGET_BRANCH, since or "— (first run: this commit only)"))
+    closed = close_for_commit(gl, env["CI_PROJECT_PATH"], env["CI_COMMIT_SHA"], since)
     for mr_iid, iid in closed:
         print("closed #%d (from !%d)" % (iid, mr_iid))
     if not closed:
