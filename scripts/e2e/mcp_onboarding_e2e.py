@@ -16,7 +16,7 @@ onboarding is only the fixture.
 | T-2  | propose: fetch(mcp) → approval → action(device recording) → action(tool_call) → notify (R-1, R-4) |
 | T-3  | a Cowork-style save binds the PPX recording (fill + ``read_text``, R-8) to the action step |
 | N-1  | the same proposal WITHOUT the approval cannot activate: 422 naming ERR_MCP_APPROVAL_REQUIRED (R-5) |
-| T-4  | activate; the published definition compiles mcp_call ×2 + ONE edge_dispatch replay_web (level 3, expect result) |
+| T-4  | activate; ``inside`` is ``skill_owner_secret`` ⇒ 409 HELD at ``tested`` (``workflow_id`` + ``missing[]``, #1585); the owner registers a fake PAT, binds every missing step, publishes (200); the published definition compiles mcp_call ×2 + ONE edge_dispatch replay_web (level 3, expect result). A server that is not owner-secret ⇒ activate 200 as before |
 | R-1  | a run with the run-form inputs reads mock Inside ``new_hires`` once, then parks on the approval |
 | R-2  | the approver approves; ONE ``replay_web`` job reaches the machine with the new hire's values |
 | R-3  | the machine uploads ``{account_id}`` JSON to the presigned key and reports it |
@@ -59,11 +59,11 @@ import device_e2e_lib as L  # noqa: E402
 import device_recon_e2e as R  # noqa: E402
 import e2e_teardown as T  # noqa: E402
 import mcp_onboarding_confirm as W  # noqa: E402
+import mcp_onboarding_held as H  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "mcp_onboarding"
 PREFIX = "e2e-onb-"
 TENANT = "fptshop"
-WORKER_ID = "wk_device_sample_v1"   # a tenant worker any runs.trigger holder may assign
 #: finance.tax_lead, NO other linked machine (``replay_web`` is a default capability, so
 #: a real Cowork paired to the same person would lease the job too — see device_recon).
 #: Its role passes the gateway's Inside read AND onboarding-write rules.
@@ -140,7 +140,7 @@ def first_op(spec: dict) -> dict:
 
 def activate(ctx: dict, sid: str, tag: str):
     return ctx["http"].post(f"/teach/{sid}/activate", headers=ctx["token"].headers, json={
-        "worker_id": WORKER_ID, "schedule_mode": "manual",
+        "worker_id": ctx["worker_id"], "schedule_mode": "manual",
         "workflow_name": f"{PREFIX}{tag}-{int(time.time())}"})
 
 
@@ -183,6 +183,7 @@ async def scenario_teach(ctx: dict, report: L.Report) -> None:
     http, s = ctx["http"], ctx["token"]
     sid = teach_session(ctx, "T-1")
     ctx["session"] = sid
+    ctx["worker_id"] = H.lane_worker(ctx, USER)
     cards = R.must(http.post(f"/teach/{sid}/propose", headers=s.headers),
                    "propose")["data"]["skills"]
     ids = [c["id"] for c in cards]
@@ -270,13 +271,7 @@ async def scenario_teach(ctx: dict, report: L.Report) -> None:
                   tested.get("verdict") == "pass",
                   f"verdict={tested.get('verdict')} reason={tested.get('fail_reason')}")
 
-    answer = activate(ctx, sid, "run")
-    body = answer.json() if answer.headers.get("content-type", "").startswith(
-        "application/json") else {}
-    workflow_id = str((body.get("data") or {}).get("workflow_id") or "")
-    report.record("T-4 kích hoạt ⇒ quy trình published", answer.status_code == 200
-                  and workflow_id.startswith("wf_"),
-                  f"HTTP {answer.status_code} {workflow_id or answer.text[:300]}")
+    workflow_id = H.activate_to_published(ctx, report, activate(ctx, sid, "run"))
     if not workflow_id:
         raise RuntimeError("activation refused — nothing to run")
     ctx["published"].add(workflow_id)
@@ -465,10 +460,13 @@ async def main() -> int:
             try:
                 await scenario(ctx, report)
             except Exception as exc:  # noqa: BLE001 — one scenario must not hide the rest
-                report.record(f"{name} chạy tới cuối", False, f"{type(exc).__name__}: {exc}")
+                report.record(f"{name} chạy tới cuối", False,
+                              f"{type(exc).__name__}: {exc} @ {H.where(exc)}")
                 if name in {"A", "T"}:
                     break
     finally:
+        for cred_id in ctx.get("credentials") or []:   # lane PATs never outlive the run
+            ctx["http"].delete(f"/mcp/credentials/{cred_id}", headers=ctx["token"].headers)
         errors = ctx["published"].retire_all()
         report.record("teardown: mọi quy trình lane đã publish đều được thu hồi",
                       not errors, f"{len(ctx['published'].ids)} id; {errors or 'ok'}")
