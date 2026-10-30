@@ -76,8 +76,10 @@ CONVERSATIONAL_SURFACES: dict[str, str] = {
 #: Registered surfaces that emit NO model-generated text (platform-authored cards and
 #: copy only), so there is nothing for ``check_output`` to judge. Membership is
 #: checked, not trusted: ``test_guard_surfaces`` fails if such a surface's package
-#: ever calls a model, at which point it needs an output guard.
-INPUT_ONLY_SURFACES: frozenset[str] = frozenset({SURFACE_INTENT})
+#: ever calls a model, at which point it needs an output guard. EMPTY since #1607: the
+#: Intent Gateway's light-tier slot fill (``intent.slot_model``) proposes values shown
+#: on the plan card, so it runs ``check_output`` itself and ``intent`` is guarded both ways.
+INPUT_ONLY_SURFACES: frozenset[str] = frozenset()
 
 #: Registered surfaces with NO person-typed input turn (text the platform composed and is
 #: about to send out), so there is nothing for ``check_input`` to judge — the output

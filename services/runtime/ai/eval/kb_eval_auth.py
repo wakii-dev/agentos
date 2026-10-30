@@ -164,7 +164,10 @@ def local_ingress_transport():
 
     class _LoopbackDial(httpx.AsyncBaseTransport):
         def __init__(self) -> None:
-            self._inner = httpx.AsyncHTTPTransport(verify=False)
+            # Verification is decided by the ONE rule (:func:`tls_verify_for`), never a
+            # literal here: it stays ON if any loopback-dial host is not self-signed.
+            self._inner = httpx.AsyncHTTPTransport(
+                verify=any(tls_verify_for(f"https://{h}") for h in _LOOPBACK_DIAL_HOSTS))
             self._plain = httpx.AsyncHTTPTransport()
 
         async def handle_async_request(self, request: httpx.Request) -> httpx.Response:

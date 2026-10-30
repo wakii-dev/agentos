@@ -1086,6 +1086,7 @@
 <tr><td><code>error-contract-check</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>—</td><td>so với baseline <code>docs/reports/error-contract-inventory.json</code></td></tr>
 <tr><td><code>conformance-gate</code></td><td>test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td>4 test: SoT guard · config SoT · RBAC reconciliation · RBAC matrix</td></tr>
 <tr><td><code>assurance-selftest</code></td><td>test</td><td><code>python:3.12-slim</code> + git</td><td>—</td><td><code>GIT_DEPTH: 0</code>; test của chính tầng gate</td></tr>
+<tr><td><code>mcps-template-tests</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>—</td><td><code>connectors/agentos-mcps-template/run-tests.sh</code>: mỗi hệ thống một venv + pytest riêng; <b>cần egress PyPI</b> (#1600)</td></tr>
 <tr><td><code>proto-drift-check</code></td><td>test</td><td><code>node:20-alpine</code></td><td>—</td><td>baseline SHA-256 của <code>docs/prototypes/*.html</code></td></tr>
 <tr><td><code>domain-pack-check</code></td><td>test</td><td><code>node:20-alpine</code></td><td>—</td><td>—</td></tr>
 <tr><td><code>security-test</code></td><td>security-test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td><code>pytest -m security</code></td></tr>
@@ -1094,6 +1095,8 @@
 <tr><td><code>perf-gate</code></td><td>e2e</td><td><code>grafana/k6:latest</code></td><td>—</td><td><b>chỉ tag release/RC hoặc scheduled</b>; ngưỡng <code>http_req_duration p95 &lt; 500ms</code>, <code>http_req_failed &lt; 1%</code></td></tr>
 <tr><td><code>pages</code></td><td>deploy</td><td><code>python:3.12-alpine</code></td><td>—</td><td>nhánh default hoặc pipeline <code>web</code></td></tr>
 <tr><td><code>keycloak-provision</code></td><td>deploy</td><td><code>alpine:3.20</code></td><td>—</td><td><b>manual</b>, chỉ nhánh default; cần biến CI/CD (§10.4)</td></tr>
+<tr><td><code>close-merged-issues</code></td><td>deploy</td><td><code>python:3.12-alpine</code></td><td>—</td><td><b>mỗi push vào <code>ci</code></b> (không cần <code>RUN_CI</code>); runner tag <code>agentos</code>; đóng issue <code>Closes #n</code> của mọi MR merge từ lần chạy thành công trước; biến <code>GITLAB_ISSUE_TOKEN</code> (#1572, #1591)</td></tr>
+<tr><td><code>deploy-eks</code></td><td>deploy</td><td><code>python:3.12-bookworm</code> (shell executor bỏ qua)</td><td>—</td><td><b>mỗi push vào <code>ci</code></b>; runner tag <code>agentos</code>; build trong EKS → ECR → rollout ns <code>agentos</code>; biến <code>EKS_API_SERVER</code>/<code>EKS_CA_B64</code>/<code>EKS_DEPLOY_TOKEN</code>; <code>resource_group: eks-dev</code> (spec <code>ci-deploy-eks</code>, #1570, #1593)</td></tr>
 </tbody></table></div>
 
 <div class="alert"><b>Khoảng trống phải biết:</b> <b>không có job Playwright E2E</b> cho <code>services/ui-v2</code> — lane <code>npm run e2e:kb</code> tồn tại nhưng chưa có job (nợ <b>TD-0411</b>). Các job Playwright cũ đã bị xoá cùng cây FE legacy. <b>Đừng coi việc thiếu job này là gate E2E đã xanh.</b></div>

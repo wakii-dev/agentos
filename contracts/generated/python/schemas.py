@@ -149,6 +149,7 @@ class Type(StrEnum):
     datetime = 'datetime'
     enum = 'enum'
     boolean = 'boolean'
+    file = 'file'
 
 
 class Source(StrEnum):
@@ -172,6 +173,7 @@ class FieldModel(BaseModel):
     max: float | None = None
     max_length: int | None = None
     values: list[str] | None = None
+    value_hints: list[str | None] | None = None
 
 
 class AdvancedItem(BaseModel):
@@ -189,6 +191,7 @@ class AdvancedItem(BaseModel):
     max: float | None = None
     max_length: int | None = None
     values: list[str] | None = None
+    value_hints: list[str | None] | None = None
 
 
 class ChatCard5(BaseModel):

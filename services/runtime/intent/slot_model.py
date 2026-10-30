@@ -12,6 +12,9 @@ empty; it never decides anything:
 * each value must APPEAR in the turn (accent-folded substring; a number as a stand-alone
   number) — a value the user did not write is refused, never filled "silently"
   (R-9: 0 values not in the utterance);
+* the accepted values are model OUTPUT shown back on the plan card, so they pass the
+  output guard (``guard.check_output``, R-4) with the turn's surface — fail-CLOSED: a
+  block, an escalate or a guard fault drops every proposed value and the slots are asked;
 * any fault (tier down, empty tool input, leftover redaction sentinel) ⇒ no value, a
   metered refusal, and the slot is asked.
 
@@ -100,9 +103,29 @@ def validate(specs: Sequence[Any], data: Any, text: str) -> tuple[dict[str, Any]
     return accepted, refused
 
 
-def model_fill(specs: Sequence[Any], text: str, *, tenant_id: str,
-               llm: Any = None) -> tuple[dict[str, Any], list[str]]:
-    """Ask the light tier for ``specs``; return only validated + grounded values."""
+def output_allowed(text: str, values: dict[str, Any], *, conn: Any, surface: str | None,
+                   tenant_id: str, turn_id: str | None) -> bool:
+    """R-4 on the proposed values (fail-CLOSED: only an ``allow`` verdict lets them out)."""
+    from services.runtime.ai import guard
+
+    from .metrics import count_error
+
+    answer = "\n".join(f"{name}: {value}" for name, value in values.items())
+    try:
+        verdict = guard.check_output(text, answer, conn=conn,
+                                     surface=surface or guard.SURFACE_INTENT,
+                                     tenant_id=tenant_id, turn_id=turn_id)
+    except Exception as exc:  # noqa: BLE001 - a guard fault holds the values; metered
+        count_error("slot_fill_guard", type(exc).__name__)
+        return False
+    return verdict.action == "allow"
+
+
+def model_fill(specs: Sequence[Any], text: str, *, tenant_id: str, llm: Any = None,
+               conn: Any = None, surface: str | None = None,
+               turn_id: str | None = None) -> tuple[dict[str, Any], list[str]]:
+    """Ask the light tier for ``specs``; return only validated, grounded AND output-guarded
+    values (``conn`` / ``surface`` / ``turn_id`` = the turn's guard context)."""
     from services.runtime.ai.gateway import call_tool
     from services.runtime.ai.redactor import RedactionPolicy
 
@@ -129,6 +152,9 @@ def model_fill(specs: Sequence[Any], text: str, *, tenant_id: str,
         logger.warning("slot fill model call failed (tenant %s): %s", tenant_id, exc)
         return {}, [s.name for s in specs]
     accepted, refused = validate(specs, outcome.data, text)
+    if accepted and not output_allowed(text, accepted, conn=conn, surface=surface,
+                                       tenant_id=tenant_id, turn_id=turn_id):
+        accepted, refused = {}, refused + list(accepted)
     for _ in accepted:
         count(INTENT_SLOT_FILL, source="model", outcome="filled")
     for _ in refused:
@@ -136,4 +162,5 @@ def model_fill(specs: Sequence[Any], text: str, *, tenant_id: str,
     return accepted, refused
 
 
-__all__ = ["FEATURE", "TOOL_NAME", "grounded", "model_fill", "tool_schema", "validate"]
+__all__ = ["FEATURE", "TOOL_NAME", "grounded", "model_fill", "output_allowed", "tool_schema",
+           "validate"]

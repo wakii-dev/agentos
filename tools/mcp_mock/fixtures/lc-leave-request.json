@@ -33,7 +33,11 @@
               "items": "/leaves",
               "value": "leaveTypeCode",
               "label": "leaveTypeName",
-              "server": "lc-leave"
+              "server": "lc-leave",
+              "hint": {
+                "field": "maxLeaveDays",
+                "format": "tối đa {value} ngày"
+              }
             }
           },
           "startDate": {

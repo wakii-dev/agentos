@@ -62,6 +62,15 @@ from .teams_trial_state import (
 # (text/upload/both) at the telemetry layer, not by a session field.
 
 
+#: The owner's rows as a SQL RELATION, for a read that must UNION ``team_sessions`` with
+#: another table in ONE keyset query (``runtime.cowork_my_work``, "Việc của tôi"). Same
+#: tenant + owner scope as :meth:`TeamsSessionStore.list_by_owner`; named params
+#: ``%(tenant)s`` / ``%(owner)s``. The statement text stays here (closed SQL set, #1607).
+OWNER_SESSIONS_RELATION = (
+    "SELECT s.id, s.created_at, s.updated_at, s.data->>'status' AS status, "
+    "s.data->>'name' AS name FROM team_sessions s "
+    "WHERE s.tenant_id = %(tenant)s AND s.data->>'owner' = %(owner)s")
+
 class TeamsSessionStore:
     """PostgreSQL-backed session store keyed by session_id."""
 

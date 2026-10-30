@@ -19,7 +19,9 @@ for _p in (str(ROOT), str(ROOT / "scripts")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from services.tests.test_s1c_data_support import bound_pilot  # noqa: E402
+from services.tests.test_s1c_data_support import (  # noqa: E402
+    bound_pilot, step_id, step_of, workflow_steps,
+)
 
 W1 = "ams-w1-ticket-coordination"
 W3 = "ams-w3-finance-reconciliation"
@@ -63,44 +65,64 @@ def test_the_bound_pilots_have_no_data_flow_or_table_finding(ctx):
             == [], found
 
 
-def _w1_step(pack, wf_id, step_id):
-    wf = next(w for w in pack["workflows"] if w["id"] == wf_id)
-    return next(s for s in wf["definition"]["steps"] if s["id"] == step_id)
+#: W1-02 steps by ROLE (#1604: the generator renumbers ids when a row is split or added).
+#: ``@lookup`` = the assignee lookup, ``@transform`` = the column derive (due date / fields),
+#: ``@narrative`` = the draft — substituted with the shipped pack's ids at run time.
+W1_02_ROLES = {"@lookup": ("mapping", "ams_assignee_by_pl"), "@transform": ("transform", None),
+               "@narrative": ("narrative", None)}
+
+
+def _ids(pack, wf_id: str, roles: dict) -> dict[str, str]:
+    steps = workflow_steps(pack, wf_id)
+    return {token: step_id(steps, role, table=table) for token, (role, table) in roles.items()}
+
+
+def _resolve(value, ids: dict[str, str]):
+    if isinstance(value, str):
+        for token, sid in ids.items():
+            value = value.replace(token, sid)
+        return value
+    if isinstance(value, dict):
+        return {k: _resolve(v, ids) for k, v in value.items()}
+    return value
 
 
 @pytest.mark.parametrize(("step", "inputs", "match"), [
-    ("s02_transform", {"rows": "${s01_mapping.rows_mapped}", "bogus": 1},
+    ("@transform", {"rows": "${@lookup.rows_mapped}", "bogus": 1},
      "input 'bogus' is not declared"),
-    ("s02_transform", {"rows": "${s01_mapping.nope}"}, "'nope' is not an output"),
-    ("s02_transform", {"rows": "${s04_narrative.text}"}, "does not run before it"),
-    ("s02_transform", {"rows": "${nowhere}"}, "names no workflow input, step or table"),
-    ("s02_transform", {"rows": "${table.missing}"}, "table 'missing' is not in"),
-    ("s02_transform", {"rows": "${item.x}"}, "only in a for_each step"),
-    ("s02_transform", {"rows": "${issue_key}"}, "table expected, the binding yields a string"),
-    ("s04_narrative", {"context": "${s02_transform.rows_derived}"}, "object expected"),
-    ("s02_transform", {"derivations": []}, "is a parameter of column_derive"),
-    ("s02_transform", {}, "required input(s) ['rows']"),
+    ("@transform", {"rows": "${@lookup.nope}"}, "'nope' is not an output"),
+    ("@transform", {"rows": "${@narrative.text}"}, "does not run before it"),
+    ("@transform", {"rows": "${nowhere}"}, "names no workflow input, step or table"),
+    ("@transform", {"rows": "${table.missing}"}, "table 'missing' is not in"),
+    ("@transform", {"rows": "${item.x}"}, "only in a for_each step"),
+    ("@transform", {"rows": "${issue_key}"}, "table expected, the binding yields a string"),
+    ("@narrative", {"context": "${@transform.rows_derived}"}, "object expected"),
+    ("@transform", {"derivations": []}, "is a parameter of column_derive"),
+    ("@transform", {}, "required input(s) ['rows']"),
 ])
 def test_every_wrong_binding_is_a_named_finding(ctx, step, inputs, match):
     pack = bound_pilot(W1)
-    _w1_step(pack, "wf_ams_w1_02", step)["inputs"] = inputs
+    ids = _ids(pack, "wf_ams_w1_02", W1_02_ROLES)
+    role, table = W1_02_ROLES[step]
+    step_of(pack, "wf_ams_w1_02", role, table=table)["inputs"] = _resolve(inputs, ids)
     messages = [f.message for f in _lint(pack, ctx, "data_flow")]
     assert any(match in m for m in messages), messages
 
 
 def test_an_mcp_usage_takes_params_not_inputs(ctx):
     pack = bound_pilot(W1)
-    _w1_step(pack, "wf_ams_w1_04", "s01_jira_get_issue")["inputs"] = {"issue_key": "AMS-1"}
+    step_of(pack, "wf_ams_w1_04", "jira_get_issue")["inputs"] = {"issue_key": "AMS-1"}
     assert any("through params, not inputs" in f.message for f in _lint(pack, ctx))
 
 
 def test_for_each_shape_and_source_are_checked(ctx):
     pack = bound_pilot(W1)
-    step = _w1_step(pack, "wf_ams_w1_03", "s02a_jira_add_comment")
-    step["for_each"] = {"over": "${s01_jira_search.total}"}
+    step = step_of(pack, "wf_ams_w1_03", "jira_add_comment")
+    search = step_id(workflow_steps(pack, "wf_ams_w1_03"), "jira_search")
+    step["for_each"] = {"over": f"${{{search}.total}}"}
     assert any("yields a number, not a list" in f.message
                for f in _lint(pack, ctx, "data_flow"))
-    step["for_each"] = {"over": "${s01_jira_search.issues}", "as": "s01_jira_search"}
+    step["for_each"] = {"over": f"${{{search}.issues}}", "as": search}
     assert any("shadows" in f.message for f in _lint(pack, ctx, "data_flow"))
 
 
@@ -155,6 +177,6 @@ def test_the_contract_schema_accepts_the_bound_pilot_and_rejects_a_bad_for_each(
     schema = json.loads((ROOT / "contracts/schemas/worker-pack.schema.json").read_text("utf-8"))
     jsonschema.validate(bound_pilot(W1), schema)
     bad = copy.deepcopy(bound_pilot(W1))
-    _w1_step(bad, "wf_ams_w1_03", "s02a_jira_add_comment")["for_each"]["over"] = "issues"
+    step_of(bad, "wf_ams_w1_03", "jira_add_comment")["for_each"]["over"] = "issues"
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(bad, schema)

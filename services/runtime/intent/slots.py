@@ -278,9 +278,11 @@ def tenant_today(tenant_id: str | None, *, now: datetime | None = None) -> date:
 
 def fill(specs: Sequence[SlotSpec], text: str, *, tenant_id: str,
          given: Mapping[str, Any] | None = None, model_fill: bool = False,
-         today: date | None = None, llm: Any = None) -> SlotFill:
+         today: date | None = None, llm: Any = None, conn: Any = None,
+         surface: str | None = None, turn_id: str | None = None) -> SlotFill:
     """Steps 1–2 (see module docstring). Never raises into the turn: a model fault is
-    metered by :mod:`.slot_model` and the slot is simply asked."""
+    metered by :mod:`.slot_model` and the slot is simply asked. ``conn`` / ``surface`` /
+    ``turn_id`` are the turn's guard context for the output guard on model values (R-4)."""
     from .metrics import INTENT_SLOT_FILL, count
 
     result = fill_deterministic(specs, text, today=today or tenant_today(tenant_id),
@@ -299,7 +301,8 @@ def fill(specs: Sequence[SlotSpec], text: str, *, tenant_id: str,
         return result
     from .slot_model import model_fill as ask_model
 
-    values, refused = ask_model(open_specs, text, tenant_id=tenant_id, llm=llm)
+    values, refused = ask_model(open_specs, text, tenant_id=tenant_id, llm=llm, conn=conn,
+                                surface=surface, turn_id=turn_id)
     params, sources = dict(result.params), dict(result.sources)
     for name, value in values.items():
         params[name], sources[name] = value, SOURCE_MODEL

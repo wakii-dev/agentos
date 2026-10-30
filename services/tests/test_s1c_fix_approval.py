@@ -107,6 +107,11 @@ def test_w1_02_jira_writes_run_after_the_ams_approval(db, engine, tmp_path):  # 
     from services.runtime.workforce_seed import seed_worker_pack
     from services.tests.test_s1c_data_support import bound_pilot
 
+    from services.tests.test_s1c_data_pilot import W1_02_ISSUE, _tool_key
+    from services.tests.test_s1c_data_support import MockMcp
+
+    # an OPEN ticket (the transition runs only from Open / Re-Open — W1-02 1.2.0)
+    engine["use"](MockMcp(outputs={_tool_key("wf_ams_w1_02", "jira_get_issue"): W1_02_ISSUE}))
     seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
     run, steps, _ = _run_pilot(db, tmp_path, f"wf_ams_w1_02.{TENANT}", {
         "issue_key": "TADS-9101", "project_key": "TADS", "issue_type": "Incident",
@@ -116,5 +121,9 @@ def test_w1_02_jira_writes_run_after_the_ams_approval(db, engine, tmp_path):  # 
     assert engine["approvals"], "the AMS confirmation was asked"
     tools = [c["tool"] for c in engine["mcp"].calls]
     assert "jira_add_comment" in tools and "jira_transition" in tools, tools
-    for sid in ("s06a_jira_add_comment", "s06c_jira_update_issue", "s07_jira_transition"):
+    from services.tests.test_s1c_data_support import step_id, workflow_steps
+
+    w1_02 = workflow_steps(bound_pilot(W1), "wf_ams_w1_02")  # writes by ROLE (#1604)
+    for role in ("jira_add_comment", "jira_update_issue", "jira_transition"):
+        sid = step_id(w1_02, role)
         assert steps[sid]["status"] == "succeeded", (sid, steps[sid])

@@ -356,12 +356,35 @@ def test_a_blank_actor_zero_owner_session_needs_an_admin(api, pg_store):
     assert allowed.json()["data"]["remediation_id"] is None
 
 
+def _write_legacy_binding_row(pg_store, statement, params) -> None:
+    """Reproduce a row written BEFORE ``wsb_scope_identity_check`` existed.
+
+    The migration adds that CHECK ``NOT VALID`` on purpose: rows already in a database
+    are never re-checked, so an untypeable legacy row stays reachable in production.
+    New writes are refused, so the test recreates the real history — drop the CHECK,
+    write the row, then re-run the REAL migration (``apply_postgres``), which re-adds
+    the constraint ``NOT VALID`` over the legacy row exactly as a deploy would."""
+    import psycopg
+
+    from services.runtime.migrations.workflow_session_bindings import apply_postgres
+
+    sql(pg_store, "ALTER TABLE workflow_session_bindings "
+                  "DROP CONSTRAINT IF EXISTS wsb_scope_identity_check")
+    sql(pg_store, statement, params)
+    with psycopg.connect(pg_store.dsn) as conn:
+        apply_postgres(conn)
+    assert sql(pg_store, "SELECT convalidated FROM pg_constraint "
+                         "WHERE conname='wsb_scope_identity_check'") == [
+        {"convalidated": False}], "the migration must keep the CHECK NOT VALID"
+
+
 def test_a_legacy_row_with_an_unknown_workflow_scope_fails_closed(api, pg_store):
     """An owner row the closed union cannot type is a refusal, never a guess."""
     client, vault = api
     seed_session(vault, "sess_bad_scope")
     seed_all_four_owners(pg_store, vault, "sess_bad_scope")
-    sql(pg_store,
+    _write_legacy_binding_row(
+        pg_store,
         "UPDATE workflow_session_bindings SET team_session_id=NULL "
         "WHERE session_key=%s AND scope='draft'", ("sess_bad_scope",))
     resp = _revoke(client, "sess_bad_scope")

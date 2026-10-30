@@ -75,7 +75,7 @@ export type ChatCard =
       submit_label: string;
       fields: {
         name: string;
-        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
+        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
         label: string;
         required: boolean;
         value: string | number | boolean | null;
@@ -85,10 +85,11 @@ export type ChatCard =
         max?: number | null;
         max_length?: number | null;
         values?: string[];
+        value_hints?: (string | null)[];
       }[];
       advanced: {
         name: string;
-        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
+        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
         label: string;
         required: boolean;
         value: string | number | boolean | null;
@@ -98,6 +99,7 @@ export type ChatCard =
         max?: number | null;
         max_length?: number | null;
         values?: string[];
+        value_hints?: (string | null)[];
       }[];
     }
   | {

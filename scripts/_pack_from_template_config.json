@@ -12,6 +12,7 @@
     "notify_systems (G-d): a token in a notify row's system → the notify key it adds. part_order (G-e): [before key, after key] — the discovery tool runs before the write.",
     "evidence (G-a): attach_keys = attachment parts kept only after a step whose definition outputs a name in producer_outputs (or a new part). compare: the comparison definition after a read phase of >= 2 systems that asks for a match (row_types / condition_words).",
     "handback (G-f): a row whose text matches marker hands back to that workflow (definition, suffix). dispatch (G-g): a handoff with no named target routes through table <team>_<table> (use-case code → workflow id, generated from the ticket-started use-case workflows) via route_definition.",
+    "compare.server_systems (#1605): MCP servers that serve ONE upstream system (aegis splits Jira into read / files / write / admin servers) — a read phase over them is one system, never a comparison; an unlisted server is its own system.",
     "compare.after_read_rows (S2a): a row of these types OUTSIDE the leading read phase (it checks the workflow's own data against one system) gets the comparison part right after its mapped MCP read.",
     "materialise (S2b): an MCP READ whose definition outputs a name in <kind>.refs (an object-store ref) followed by a data part with a `table` / `document` input gets <kind>.definition in between: its `input` bound to the ref (a ref in wrapped_refs is wrapped as [{ref}]), the consumer's single input of that kind (or consumer_inputs[definition]) bound to its `output`.",
     "continuity (S2b): a row of row_types whose step condition (templates[].conditions) carries a condition_words phrase gets `definition` right after its table source, `input` bound to that source.",
@@ -498,6 +499,12 @@
   "compare": {
     "definition": "keyed_reconcile",
     "suffix": "compare",
+    "server_systems": {
+      "jira-files": "jira",
+      "jira-write": "jira",
+      "jira-admin": "jira",
+      "confluence-admin": "confluence"
+    },
     "read_types": [
       "fetch",
       "reconcile"

@@ -191,8 +191,13 @@ def test_export_writes_identity_and_status_only(db, tmp_path, capsys, monkeypatc
     doc = json.loads(text)
     assert set(doc) == {"generated_at", "environment", "endpoints", "servers", "credentials"}
     assert doc["environment"] == "ci"
+    # ci borrows uat's URL + auth (cross_env_of), so the registry marks it "ready" — the
+    # same rule resolve_active() relies on in test_apply_writes_all_rows_with_audit_….
+    # The export mirrors the registry row; it never re-derives a status (#1608).
+    assert {e["environment"]: e["status"] for e in doc["endpoints"]} == {
+        env: row["status"] for env, row in _rows(db).items()}
     assert doc["endpoints"] == [
-        {"server_key": SK, "environment": "ci", "status": "planned", "base_url_set": False,
+        {"server_key": SK, "environment": "ci", "status": "ready", "base_url_set": False,
          "cross_env_of": "uat"},
         {"server_key": SK, "environment": "prod", "status": "planned", "base_url_set": False,
          "cross_env_of": None},
