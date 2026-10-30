@@ -496,9 +496,9 @@ def activate_workflow(
             f"tenant_id) VALUES (?, ?, ?, ?, ?, ?, {inherited_tenant_sql('workflows', 'id')})",
             (ver_id, workflow_id, "1.0.0", store._json(definition), supervisor, ts, *inherited_tenant_params(tenant_id, workflow_id)),
         )
-        from services.runtime.workflow_versions import set_published
-        set_published(conn.cursor(), workflow_id, tenant_id=tenant_id or None, published_at=ts,
-                      actor=created_by or supervisor, source="teach_activation")
+        from ._activate_publish import publish_or_hold  # #1585: resolvable refusal ⇒ held
+        held = publish_or_hold(conn, workflow_id, tenant_id=tenant_id or None, published_at=ts,
+                               actor=created_by or supervisor)
         # enabled is a real Python bool (True only for auto) — never bind an int
         # into the BOOLEAN column (psycopg has no implicit int→bool cast).
         # schedule_tz was already resolved above (single source of truth shared
@@ -513,7 +513,7 @@ def activate_workflow(
                 workflow_id,
                 cron,
                 schedule_tz,
-                schedule_mode == "auto",
+                schedule_mode == "auto" and held is None,  # held ⇒ schedule off (#1585)
                 schedule_mode,
                 store._json({"department_scope": department_scope, "notify_on": notify_on}),
                 # creator = who a firing ACTS FOR (RUNNER_SQL): the caller, not the supervisor text
@@ -550,6 +550,8 @@ def activate_workflow(
     # 5. Temporal schedule. Manual mode has NO schedule to register — skip the
     #    Temporal call AND the fail-loud branch entirely (there is nothing that
     #    "would never fire"; the workflow is triggered on demand via POST /runs).
+    if held is not None:  # committed at ``tested`` — the owner resolves it on this row
+        raise held
     temporal_schedule_id = None
     if not is_manual:
         # Auto mode (graceful in dev — never fails the request; fail-loud in prod).

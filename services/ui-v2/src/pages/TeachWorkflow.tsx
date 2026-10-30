@@ -153,6 +153,8 @@ export function TeachWorkflowPage() {
             activating={state.activating}
             activateError={state.activateError}
             onActivate={teach.activate}
+            held={state.held}
+            onPublishHeld={teach.publishHeld}
             previewInputs={draftRelativeDefaults(state.draft)}
           />
         </div>

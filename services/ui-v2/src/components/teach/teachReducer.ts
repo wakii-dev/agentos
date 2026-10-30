@@ -29,6 +29,7 @@
 import { type ScheduleFreq } from "@/components/wizard/schedule";
 import { DEFAULT_SCHEDULE, type ScheduleValue } from "@/components/wizard/schedule/scheduleModel";
 import type { DescribeColumn, DeriveResponse, FullValidateStatus, OutputConfig } from "@/lib/types";
+import { heldActivationFromDraft, type HeldActivation } from "@/lib/teachActivationApi";
 import type {
   TeachActivation,
   TeachDraft,
@@ -194,6 +195,8 @@ export interface TeachState {
   build: TeachBuildState;
   /** Kết quả kích hoạt (bước 5) — từ phiên đã kích hoạt hoặc lần vừa bấm. */
   activation: TeachActivation | null;
+  /** Quy trình đã lưu ở `tested`, chờ gắn kết nối rồi phát hành (#1585) — từ 409 hoặc bản nháp. */
+  held: HeldActivation | null;
   /** Bước làm trên máy: bản ghi đã gắn + phần đang sửa (`teachDeviceReducer`). */
   device: TeachDeviceState;
   /** Đồng bộ sống với cửa kia (`teachLiveReducer`, D-13). */
@@ -246,6 +249,7 @@ export const initialTeachState: TeachState = {
   stepPinned: false,
   build: initialBuildState,
   activation: null,
+  held: null,
   device: initialTeachDeviceState,
   sync: initialTeachSyncState,
   lesson: initialTeachLessonState,
@@ -271,6 +275,8 @@ export type TeachAction =
   | { type: "TRIAL_FAILED"; message: string }
   | { type: "ACTIVATE_STARTED" }
   | { type: "ACTIVATE_FAILED"; message: string }
+  /** 409 có `workflow_id`: quy trình được giữ ở `tested` — hiện khung gắn kết nối (#1585). */
+  | { type: "ACTIVATE_HELD"; held: HeldActivation }
   | { type: "ERROR"; message: string }
   | { type: "ERROR_CLEARED" }
   // ── Biểu mẫu (wizard + bảng kích hoạt) — cùng một writer, hàm thuần ở `teachFormReducer` ──
@@ -338,6 +344,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         // Phiên đã kích hoạt thì server là chủ; nhưng một bản nháp chưa kịp mang
         // `activation` về KHÔNG được xoá kết quả vừa kích hoạt xong (bước 5 đang mở).
         activation: draft.activation ?? state.activation,
+        held: draft.activation ? null : heldActivationFromDraft(draft) ?? state.held,
         sync: hydratedSync(state.sync, draft.last_event_seq),
         lesson: lessonOnDraftHydrated(state.lesson, draft.draft_version),
       };
@@ -422,6 +429,9 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
     case "ACTIVATE_FAILED":
       return { ...state, activating: false, activateError: action.message };
 
+    case "ACTIVATE_HELD":
+      return { ...state, activating: false, activateError: null, held: action.held };
+
     case "ERROR":
       return { ...state, error: action.message, sending: false, uploading: false };
 
@@ -432,6 +442,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
       return {
         ...state,
         activation: action.activation,
+        held: null,
         form: { ...state.form, step: 5 },
         stepPinned: true,
       };

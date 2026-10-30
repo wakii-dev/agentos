@@ -114,6 +114,41 @@ def _require_exam(session_id: str, sess: dict | None) -> None:
     )
 
 
+async def _bind_owner_and_extras(session_id: str, workflow_id: str, worker_id: str,
+                                 tenant_id: str, form_draft: dict, p: Principal) -> dict:
+    """Gắn chủ + lưu danh sách/người nhận thêm cho quy trình vừa tạo — dùng chung cho
+    nhánh đã phát hành và nhánh giữ ở ``tested`` (#1585). Lỗi ⇒ quy trình về ``draft``,
+    phiên về chưa kích hoạt (không để lại quy trình vô chủ / thiếu danh sách)."""
+    try:
+        bind_workflow_owner(workflow_id, worker_id, tenant_id)
+    except Exception:
+        logger.exception("gắn chủ %s cho quy trình %s thất bại", worker_id, workflow_id)
+        _revert_to_draft(workflow_id, tenant_id)
+        raise workflow_problem(
+            "DEPENDENCY_UNAVAILABLE",
+            detail="Không gắn được người phụ trách cho quy trình nên chưa kích hoạt.",
+            detail_en="The workflow owner could not be assigned, so it was not activated.",
+            resolution="Thử kích hoạt lại sau ít phút.",
+            resolution_en="Try activating again in a few minutes.",
+            scope="team_creation", phase="activate",
+            phase_label="Kích hoạt", phase_label_en="Activate",
+            step_name="Bước 5", step_name_en="Step 5",
+            step_task="Thiết lập và kích hoạt quy trình.",
+            step_task_en="Configure and activate the workflow.", resource_id=session_id,
+        ) from None
+    # B-4: danh sách của từng bước lặp + người nhận thêm — lỗi ⇒ hạ quy trình về draft,
+    # phiên về chưa kích hoạt, 422 nêu tên phần sai (không có bản published thiếu danh sách).
+    try:
+        return await asyncio.to_thread(
+            extras.persist_activation_extras, _get_store(), workflow_id=workflow_id,
+            tenant_id=tenant_id, form_draft=form_draft, p=p)
+    except extras.ActivationExtrasInvalid as exc:
+        _revert_to_draft(workflow_id, tenant_id)
+        _teams_store().update(session_id, activation=None, activation_pending=None,
+                              status="draft")
+        raise extras.extras_problem(exc, session_id) from None
+
+
 @router.post("/{session_id}/activate")
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID",
                   "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED",
@@ -155,14 +190,29 @@ async def activate_taught_workflow(
     try:
         result = await _activate_team(session_id, team_body, p)
     except PublishRefused as exc:  # a pre-publish gate (e.g. owner credential, T-6)
+        held = exc.workflow_id  # #1585: kept at ``tested`` — resolvable on that row
+        if held:
+            # Owner + lists exactly as the success branch, so the owner can bind the
+            # connection on this workflow and publish it (no dead end, G0 inv. 4).
+            await _bind_owner_and_extras(session_id, held, worker_id, tenant_id, form_draft, p)
+            sessions.update(session_id, activation_pending={
+                "workflow_id": held, "worker_id": worker_id, "reason": exc.reason,
+                "schedule_mode": team_body.schedule_mode, "missing": exc.missing})
+            _record_audit(tenant_id, session_id, p, "teach_activate_held", "activate",
+                          after_state={"workflow_id": held, "reason": exc.reason})
         raise workflow_problem(
-            "RESOURCE_CONFLICT", detail=f"Chưa kích hoạt được: {exc}",
+            "RESOURCE_CONFLICT",
+            detail=(f"Đã lưu quy trình nhưng chưa phát hành: {exc}" if held
+                    else f"Chưa kích hoạt được: {exc}"),
             detail_en=f"Activation refused ({exc.reason}).",
-            resolution="Hoàn tất điều kiện nêu trên rồi kích hoạt lại.",
-            resolution_en="Resolve the condition above, then activate again.",
+            resolution=("Gắn kết nối cho từng bước ở khung “Kết nối hệ thống” rồi bấm "
+                        "Phát hành." if held else "Hoàn tất điều kiện nêu trên rồi kích hoạt lại."),
+            resolution_en=("Bind a connection for each step, then publish." if held
+                           else "Resolve the condition above, then activate again."),
             scope="team_creation", phase="activate", phase_label="Kích hoạt",
             phase_label_en="Activate", resource_id=session_id,
-            extensions={"reason": exc.reason}) from exc
+            extensions={"reason": exc.reason, "missing": exc.missing,
+                        **({"workflow_id": held} if held else {})}) from exc
 
     data = dict(result.get("data") or {})
     workflow_id = str(data.get("workflow_id") or "")
@@ -181,35 +231,8 @@ async def activate_taught_workflow(
             step_task_en="Configure and activate the workflow.", resource_id=session_id,
         )
 
-    try:
-        bind_workflow_owner(workflow_id, worker_id, tenant_id)
-    except Exception:
-        logger.exception("gắn chủ %s cho quy trình %s thất bại", worker_id, workflow_id)
-        _revert_to_draft(workflow_id, tenant_id)
-        raise workflow_problem(
-            "DEPENDENCY_UNAVAILABLE",
-            detail="Không gắn được người phụ trách cho quy trình nên chưa kích hoạt.",
-            detail_en="The workflow owner could not be assigned, so it was not activated.",
-            resolution="Thử kích hoạt lại sau ít phút.",
-            resolution_en="Try activating again in a few minutes.",
-            scope="team_creation", phase="activate",
-            phase_label="Kích hoạt", phase_label_en="Activate",
-            step_name="Bước 5", step_name_en="Step 5",
-            step_task="Thiết lập và kích hoạt quy trình.",
-            step_task_en="Configure and activate the workflow.", resource_id=session_id,
-        ) from None
-
-    # B-4: danh sách của từng bước lặp + người nhận thêm — lỗi ⇒ hạ quy trình về draft,
-    # phiên về chưa kích hoạt, 422 nêu tên phần sai (không có bản published thiếu danh sách).
-    try:
-        data.update(await asyncio.to_thread(
-            extras.persist_activation_extras, _get_store(), workflow_id=workflow_id,
-            tenant_id=tenant_id, form_draft=form_draft, p=p))
-    except extras.ActivationExtrasInvalid as exc:
-        _revert_to_draft(workflow_id, tenant_id)
-        _teams_store().update(session_id, activation=None, status="draft")
-        raise extras.extras_problem(exc, session_id) from None
-
+    data.update(await _bind_owner_and_extras(session_id, workflow_id, worker_id, tenant_id,
+                                             form_draft, p))
     data["worker_id"] = worker_id
     # Registry R-2: activation published the row through ``set_published``; this is
     # its post-commit half (``workflow:<id>`` + ``status:<id>`` corpus). Never fails
