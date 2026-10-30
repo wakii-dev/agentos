@@ -87,6 +87,34 @@ class CiRealizationTests(unittest.TestCase):
         ):
             self.validate(mutated)
 
+    POST_MERGE_RULE = (
+        "    - if: '$CI_PIPELINE_SOURCE == \"push\" && $CI_COMMIT_BRANCH == \"ci\"'\n"
+    )
+
+    def test_workflow_admits_only_the_exact_post_merge_exception(self) -> None:
+        # The post-merge push-to-ci rule (#1570/#1572) is the ONE allowed widening.
+        self.assertEqual(self.ci_text.count(self.POST_MERGE_RULE), 3)  # workflow + 2 jobs
+        widened = self.ci_text.replace(
+            self.POST_MERGE_RULE,
+            "    - if: '$CI_PIPELINE_SOURCE == \"push\"'\n",
+            1,
+        )
+        with self.assertRaisesRegex(assurance_ci.CiRealizationError, "exact RUN_CI"):
+            self.validate(widened)
+
+    def test_workflow_without_post_merge_exception_stays_valid(self) -> None:
+        narrowed = self.ci_text.replace(self.POST_MERGE_RULE, "", 1)
+        self.assertNotEqual(narrowed, self.ci_text)
+        self.assertTrue(self.validate(narrowed)["ok"])
+
+    def test_post_merge_exception_rejects_a_job_without_rules(self) -> None:
+        # With push-to-ci admitted, a rule-less job would run on EVERY merge.
+        mutated = self.ci_text + "\nstray-job:\n  stage: test\n  script:\n    - echo hi\n"
+        with self.assertRaisesRegex(assurance_ci.CiRealizationError, r"without rules: \['stray-job'\]"):
+            self.validate(mutated)
+        narrowed = mutated.replace(self.POST_MERGE_RULE, "", 1)
+        self.assertTrue(self.validate(narrowed)["ok"])  # RUN_CI alone still gates it
+
     def test_inherited_allow_failure_cannot_create_false_green(self) -> None:
         mutated = self.ci_text.replace(
             ".pg-test:\n  services:",

@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,8 @@ CORE = ROOT / "contracts" / "openapi" / "agentos-core.yaml"
 NAMING_MAP = ROOT / "contracts" / "naming-map.json"
 ROUTES_WORKFLOWS = ROOT / "services" / "api" / "routes_workflows.py"
 ROUTES_LIFECYCLE = ROOT / "services" / "api" / "_workflows_lifecycle_routes.py"
+# TD-0555 moved PUT /workflows/{wf_id} out of routes_workflows.py (which only re-exports it).
+ROUTES_UPDATE = ROOT / "services" / "api" / "_workflows_update.py"
 ROUTES_WORKERS = ROOT / "services" / "api" / "routes_workers.py"
 DEVICE_SHAPES = ROOT / "services" / "api" / "_devices_shapes.py"
 SKILL_TYPES = ROOT / "services" / "runtime" / "skill_types" / "__init__.py"
@@ -102,7 +105,7 @@ def test_workflow_list_is_closed_and_matches_selected_columns(spec):
 
 
 @pytest.mark.parametrize("schema_name, path, verb, func_name, source", [
-    ("WorkflowUpdated", "/workflows/{wf_id}", "put", "update_workflow", ROUTES_WORKFLOWS),
+    ("WorkflowUpdated", "/workflows/{wf_id}", "put", "update_workflow", ROUTES_UPDATE),
     ("WorkflowDeleted", "/workflows/{wf_id}", "delete", "delete_workflow", ROUTES_LIFECYCLE),
 ])
 def test_workflow_acks_are_closed_and_match_return(spec, schema_name, path, verb, func_name,
@@ -190,17 +193,42 @@ def test_reuse_scope_has_one_canonical_name(nmap):
     assert hits[0]["match"] == "snake" and hits[0]["scope"] == "all"
 
 
-def test_every_exclude_path_points_at_a_real_tree(nmap):
-    """A glob whose fixed prefix names a tree that no longer exists is dead config
-    (TD-0412: `services/ui/**` outlived the deleted v1 FE)."""
+def _is_gitignored(path: Path) -> bool:
+    rel = path.relative_to(ROOT).as_posix()
+    return subprocess.run(
+        ["git", "check-ignore", "--no-index", "-q", rel + "/"], cwd=ROOT, check=False
+    ).returncode == 0
+
+
+def _dead_excludes(globs: list[str]) -> list[str]:
+    """A glob is dead when the tree its fixed prefix names cannot exist. A gitignored local
+    tree (a tool-created virtualenv, say) is legitimately absent on a clean checkout, so it
+    is anchored on its nearest tracked ancestor instead of on itself (#1589)."""
     dead = []
-    for entry in nmap["exclude_paths"]:
-        glob = entry["glob"] if isinstance(entry, dict) else entry
+    for glob in globs:
         prefix = re.split(r"[*?\[]", glob)[0]
         if not prefix:
             continue
         target = ROOT / prefix
         anchor = target if prefix.endswith("/") or target.exists() else target.parent
+        while anchor != ROOT and not anchor.exists() and _is_gitignored(anchor):
+            anchor = anchor.parent
         if not anchor.exists():
             dead.append(glob)
-    assert dead == []
+    return dead
+
+
+def test_every_exclude_path_points_at_a_real_tree(nmap):
+    """A glob whose fixed prefix names a tree that no longer exists is dead config
+    (TD-0412: `services/ui/**` outlived the deleted v1 FE)."""
+    globs = [e["glob"] if isinstance(e, dict) else e for e in nmap["exclude_paths"]]
+    assert _dead_excludes(globs) == []
+
+
+def test_dead_exclude_detection_ignores_only_gitignored_local_trees():
+    assert _dead_excludes(["services/ui/**"]) == ["services/ui/**"]
+    assert _dead_excludes(["scripts/no-such-tree/.venv/**"]) == ["scripts/no-such-tree/.venv/**"]
+    assert _dead_excludes(["scripts/contracts/.venv-never-created/**"]) == [
+        "scripts/contracts/.venv-never-created/**"
+    ]
+    assert _dead_excludes(["scripts/contracts/.venv/**"]) == []

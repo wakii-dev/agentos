@@ -25,6 +25,18 @@ ASSURANCE_TEMPLATE = ".assurance-required"
 BOOTSTRAP_JOB = "assurance-bootstrap"
 BOOTSTRAP_STAGE = "assurance-bootstrap"
 RUN_CONDITION = '$RUN_CI == "true"'
+# The ONE workflow exception (rules P8, #1570/#1572): a push to `ci` (= a merged MR) creates a
+# pipeline for the post-merge jobs. It may only ever admit jobs whose OWN rules decide to run.
+POST_MERGE_CONDITION = '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
+_WORKFLOW_GATES = (
+    ["rules:", f"- if: '{RUN_CONDITION}'", "- when: never"],
+    ["rules:", f"- if: '{RUN_CONDITION}'", f"- if: '{POST_MERGE_CONDITION}'", "- when: never"],
+)
+# Top-level keys that are pipeline configuration, not jobs.
+_RESERVED_SECTIONS = frozenset(
+    {"workflow", "stages", "variables", "default", "include", "image", "services",
+     "before_script", "after_script", "cache"}
+)
 ARTIFACT_PATH = "ci-bootstrap-evidence.json"
 
 
@@ -152,14 +164,44 @@ def _validate_global_variables(sections: dict[str, list[str]]) -> None:
         )
 
 
-def _validate_workflow(sections: dict[str, list[str]]) -> None:
+def _validate_workflow(sections: dict[str, list[str]]) -> bool:
+    """Return True when the workflow carries the post-merge push-to-ci exception."""
     body = sections.get("workflow")
     if body is None:
         raise CiRealizationError("workflow gate is missing")
     _assert_unique_direct_fields(body, "workflow")
     meaningful = [line.strip() for line in body if line.strip() and not line.strip().startswith("#")]
-    if meaningful != ["rules:", f"- if: '{RUN_CONDITION}'", "- when: never"]:
-        raise CiRealizationError("workflow must remain an exact RUN_CI=true opt-in gate")
+    if meaningful not in _WORKFLOW_GATES:
+        raise CiRealizationError(
+            "workflow must remain an exact RUN_CI=true opt-in gate "
+            "(plus at most the post-merge push-to-ci exception)"
+        )
+    return meaningful == _WORKFLOW_GATES[1]
+
+
+def _has_rules(sections: dict[str, list[str]], name: str, seen: frozenset[str]) -> bool:
+    body = sections.get(name)
+    if body is None or name in seen:
+        return False
+    if _field_block(body, "rules") is not None:
+        return True
+    return any(_has_rules(sections, parent, seen | {name}) for parent in _extends(body, name))
+
+
+def _validate_post_merge_scoping(sections: dict[str, list[str]]) -> None:
+    """With the push-to-ci exception the workflow no longer gates by RUN_CI alone, so a job
+    with no rules (own or inherited) would silently run on every merge. Fail closed."""
+    unscoped = sorted(
+        name
+        for name in sections
+        if not name.startswith(".")
+        and name not in _RESERVED_SECTIONS
+        and not _has_rules(sections, name, frozenset())
+    )
+    if unscoped:
+        raise CiRealizationError(
+            f"post-merge workflow exception admits jobs without rules: {unscoped}"
+        )
 
 
 def _validate_template(sections: dict[str, list[str]]) -> None:
@@ -305,7 +347,7 @@ def validate_ci_realization(
     if "include" in sections:
         raise CiRealizationError("CI includes are unsupported by the local assurance contract")
     _validate_global_variables(sections)
-    _validate_workflow(sections)
+    post_merge = _validate_workflow(sections)
     _validate_template(sections)
     stage_lines = sections.get("stages")
     if stage_lines is None:
@@ -316,6 +358,8 @@ def validate_ci_realization(
         if job not in sections:
             raise CiRealizationError(f"{job}: missing")
         _validate_job_policy(sections, job, stages)
+    if post_merge:
+        _validate_post_merge_scoping(sections)
     try:
         validate_required_jobs(all_jobs, ci_text)
     except AssuranceError as exc:
