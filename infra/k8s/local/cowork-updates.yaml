@@ -26,21 +26,18 @@
 # and the S3 write API is never addressable through this host: the bucket and
 # prefix are baked into proxy_pass, so no request can steer to another bucket.
 #
-# APPLY (idempotent):
-#   kubectl --context kind-agentos apply -n agentos -f infra/k8s/local/cowork-updates.yaml
-#   kubectl --context kind-agentos rollout status -n agentos deploy/cowork-updates
-# The node pulls the image from Docker Hub on first apply (measured: 5.9s,
-# 23 MB). Offline alternative, if that pull ever fails:
-#   docker pull nginxinc/nginx-unprivileged:1.29-alpine
-#   kind load docker-image nginxinc/nginx-unprivileged:1.29-alpine --name agentos
+# APPLY: infra/helm/bootstrap/install-all.sh (step 10b) on dev EKS — it swaps the host for
+# $DEV_EKS_HOST and patches the node placement in; re-run install-all rather than applying
+# this file by hand. The node pulls the image from Docker Hub on first apply.
 # Changing the ConfigMap does NOT restart nginx by itself:
-#   kubectl --context kind-agentos rollout restart -n agentos deploy/cowork-updates
+#   kubectl --context eks-agentos-dev rollout restart -n agentos deploy/cowork-updates
 #
-# VERIFY (no /etc/hosts entry needed on this machine):
-#   curl -sk --resolve agentos.test:8443:127.0.0.1 \
-#     https://agentos.test:8443/cowork/updates/latest.json          # 200 application/json
-#   curl -sk -X PUT --resolve agentos.test:8443:127.0.0.1 -o /dev/null -w '%{http_code}\n' \
-#     https://agentos.test:8443/cowork/updates/latest.json          # 403
+# VERIFY through the ingress port-forward (install-all prints it; host = $DEV_EKS_HOST):
+#   kubectl --context eks-agentos-dev port-forward -n ingress-nginx svc/ingress-nginx-controller 18443:443 &
+#   curl -sk --connect-to $DEV_EKS_HOST:443:127.0.0.1:18443 \
+#     https://$DEV_EKS_HOST/cowork/updates/latest.json              # 200 once a release exists
+#   curl -sk -X PUT --connect-to $DEV_EKS_HOST:443:127.0.0.1:18443 -o /dev/null -w '%{http_code}\n' \
+#     https://$DEV_EKS_HOST/cowork/updates/latest.json              # 403
 ---
 apiVersion: v1
 kind: ConfigMap

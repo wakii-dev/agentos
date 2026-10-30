@@ -46,8 +46,9 @@ TD-0211 failure mode). An upsert reconciles on every run — run 1 creates 10, r
 updates 10, and the user count is asserted to stay exactly 10.
 
 **Guards (fail-closed, before any write).** AgentOS v2 is live on the same machine,
-so the script refuses to run unless: the kube context is exactly `kind-agentos` and
-resolves to cluster `kind-agentos`; no target name (context / namespace / realm)
+so the script refuses to run unless: the kube context is allowlisted
+(`_sandbox_targets.py`: `eks-agentos-dev` only, kind was removed — GitLab #1588) and resolves
+to its cluster; no target name (context / namespace / realm)
 contains the token `agentops`; and the Keycloak URL provably belongs to this sandbox
 — either the script's own port-forward to `svc/keycloak -n agentos-infra` (the
 default) or an explicit `--url` on `*.agentos-infra.svc.cluster.local` /
@@ -335,13 +336,11 @@ groups, sub-groups included) to the same-named role on `agentos-api`. B decided 
 
 Tests: `services/tests/test_migrate_client_roles.py`.
 
-### Simulated company IdP on kind — `provision-idp-sim.py`
+### Simulated company IdP — removed
 
-Realm `idp-sim` stands in for FRT Identity (aliases `frt-identity`, `frt-identity-lc`). Test
-users: `sim.fptshop`, `sim.longchau`, `sim.nounit` (no tenant ⇒ "chưa gán đơn vị") and
-`sim.newhire` — a tenant (`fptshop`) and **no app role**, kept brand-new on the v3 side, so
-the `sso` lane proves the `tenant.member` baseline (KB chat works, admin pages show
-"Chưa có quyền"). Read-only redirect-chain check for any environment:
+`provision-idp-sim.py` (realm `idp-sim` on the local kind Keycloak) and the `sso` E2E lane were
+removed with kind (GitLab #1588): dev EKS authenticates against the CI realm, which brokers the
+real company IdPs. Read-only redirect-chain check for any environment:
 `scripts/sso-smoke.sh <base-url>`.
 
 ---

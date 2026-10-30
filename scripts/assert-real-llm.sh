@@ -2,7 +2,7 @@
 # scripts/assert-real-llm.sh — fail loud when the in-cluster AI path is NOT a real model.
 #
 # TD-0457 / rules §7.1: golden and real-model E2E lanes are a quality gate only when
-# the pods behind the ingress call a real model. `llm-sim` (infra/kind/llm-sim.yaml)
+# the pods behind the ingress call a real model. `llm-sim` (infra/eks/llm-sim.yaml)
 # exists for PLATFORM perf testing; a pod left pointing at it makes every golden run
 # green-by-construction. This reads the LIVE pod env (not the chart values — a live
 # `kubectl set env` or the perf overlay wins over the file) and exits non-zero if any

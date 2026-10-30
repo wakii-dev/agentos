@@ -1,10 +1,9 @@
-# agentos-mcp-external-gateway — kind overlay (cluster `agentos`, environment ci).
+# agentos-mcp-external-gateway — local overlay (environment ci).
 #
-# Install / redeploy (also infra/helm/bootstrap/install-all.sh and
-# `./scripts/deploy-fast.sh mcp-external-gateway`):
-#   curl -sk --resolve agentos.test:8443:127.0.0.1 \
-#     https://agentos.test:8443/auth/realms/agentos/protocol/openid-connect/certs > jwks.json
-#   helm --kube-context kind-agentos upgrade --install agentos-mcp-external-gateway \
+# NOT installed on dev EKS yet (TD-2310 = GitLab #1550; install-all / deploy-fast do not wire
+# it since kind was removed, #1579). Manual sketch for the port (see README.md §Install):
+#   curl -s "$DEV_EKS_OIDC_ISSUER/protocol/openid-connect/certs" > jwks.json   # the CI realm
+#   helm --kube-context eks-agentos-dev upgrade --install agentos-mcp-external-gateway \
 #     infra/helm/agentos-mcp-external-gateway -n agentos-external --create-namespace \
 #     -f infra/helm/agentos-mcp-external-gateway/values.yaml \
 #     -f infra/helm/agentos-mcp-external-gateway/values-local.yaml \
@@ -54,7 +53,7 @@ adapter:
   image:
     repository: agentos-mcp-vendor-rest
     tag: dev
-    pullPolicy: Never      # built + `kind load`ed by deploy-fast / install-all
+    pullPolicy: Never      # placeholder: an in-cluster build + ECR tag must override it (#1550)
   # tiktok-shop signs every request (hmac_sha256_signed): placeholders only (never real).
   appCredentials:
     # Every ci OAuth URL is the in-zone mock; zalo-oa runs the T-12 "Kết nối" +

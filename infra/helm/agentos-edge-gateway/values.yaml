@@ -16,7 +16,7 @@ replicaCount: 2
 image:
   repository: agentos-edge-gateway
   tag: dev
-  # Never: built locally and `kind load`ed; a pull attempt would hide a missing load.
+  # Never: base placeholder (no registry here); values-dev-eks.yaml sets ECR + IfNotPresent.
   pullPolicy: Never
 service:
   type: ClusterIP

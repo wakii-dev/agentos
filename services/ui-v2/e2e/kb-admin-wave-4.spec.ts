@@ -13,8 +13,8 @@
  * tab FAQ có tab con Cấp 1 / Cấp 2 / Tất cả + lọc trạng thái mặc định "Còn hoạt động";
  * Từ điển có "Bộ đồng nghĩa" (bộ nhiều từ ngang nhau) thay cặp đồng nghĩa.
  *
- * NGUYÊN TẮC (rules §5.8): chạy trên CLUSTER SỐNG (`kind-agentos`) QUA INGRESS
- * `https://agentos.test:8443`, phiên cookie BFF thật (ADR-0068, mật khẩu `demo`),
+ * NGUYÊN TẮC (rules §5.8): chạy trên CLUSTER SỐNG (dev EKS, `scripts/e2e-local.sh`) QUA
+ * INGRESS, phiên cookie BFF thật (ADR-0068, tài khoản từ E2E_PASSWORD_FILE),
  * model thật, SSE/Temporal thật — KHÔNG `uvicorn`/test client, KHÔNG mock.
  * Port sang v3: spec kb-v2-port T-17.
  *

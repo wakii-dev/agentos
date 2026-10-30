@@ -37,7 +37,7 @@ const devicePanel = (page: Page) => page.locator('[aria-label="Bước làm trê
 
 /**
  * Ghi bản phân tích mẫu vào phiên — thao tác DUY NHẤT không đi qua API (giống driver:
- * `kubectl exec` vào Postgres của cụm `kind-agentos`, không bao giờ cổng 5433 của v2).
+ * `kubectl exec` vào Postgres của cụm sandbox qua `pgInPod`, không bao giờ cổng 5433 của v2).
  */
 function seedAnalysis(sessionId: string): void {
   if (!/^ts_[A-Za-z0-9_-]+$/.test(sessionId)) throw new Error(`mã phiên lạ: ${sessionId}`);

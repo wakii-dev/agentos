@@ -34,7 +34,7 @@ HELM = REPO / "infra" / "helm"
 #: naming-ignore: names the forbidden v2 identifier in order to forbid it
 V2_NAME = "agentops"  # naming-ignore: the string under test IS the banned name
 
-#: The kind ingress HTTP port (`infra/kind/cluster.yaml`: containerPort 80 →
+#: The former kind ingress HTTP port (kind removed, GitLab #1588: containerPort 80 →
 #: hostPort 8080). v2 keeps 80, so a v3 external URL without this port reaches v2.
 LOCAL_EXTERNAL_URL = "http://s3.agentos.test:8080"
 

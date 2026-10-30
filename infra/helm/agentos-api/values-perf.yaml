@@ -1,5 +1,5 @@
 # PERF-ONLY overlay for the api chart — points every LLM tier at the in-cluster
-# llm-sim (infra/kind/llm-sim.yaml) so the enterprise-scale perf plan can drive the
+# llm-sim (infra/eks/llm-sim.yaml) so the enterprise-scale perf plan can drive the
 # PLATFORM at design/stress CCU without a GPU (spec enterprise-scale-25k §Context,
 # §Verification).
 #

@@ -35,9 +35,10 @@ def _bash(*cmd: str) -> subprocess.CompletedProcess:
 
 def test_python_allowlist_semantics(monkeypatch):
     t = _load(monkeypatch, "_sandbox_targets.py", "_sandbox_targets")
-    assert sorted(t.SANDBOX_CONTEXTS) == ["eks-agentos-dev", "kind-agentos"]
-    assert t.cluster_matches("kind-agentos", "kind-agentos")
-    assert not t.cluster_matches("kind-agentos", "kind-ho-agentops")  # naming-ignore: v2 name is the refused input under test
+    # GitLab #1588: the dev EKS cluster is the only sandbox — the removed kind one is refused
+    assert sorted(t.SANDBOX_CONTEXTS) == ["eks-agentos-dev"]
+    assert not t.is_sandbox_context("kind-agentos")
+    assert not t.cluster_matches("kind-agentos", "kind-agentos")
     assert t.cluster_matches("eks-agentos-dev", EKS_ARN)
     assert not t.cluster_matches("eks-agentos-dev", EKS_ARN.replace("agentos-eks", "other-eks"))
     assert not t.cluster_matches("eks-agentos-dev", "")
@@ -53,12 +54,13 @@ def test_bash_twin_lists_the_same_contexts(monkeypatch):
         glob = _bash("sandbox_expected_cluster", ctx).stdout.strip()
         assert glob == t.expected_cluster(ctx)
     assert _bash("sandbox_expected_cluster", "docker-desktop").returncode != 0
+    assert _bash("sandbox_expected_cluster", "kind-agentos").returncode != 0
 
 
 @pytest.mark.parametrize("script", ["seed-local-users.py", "provision-realm-settings.py",
                                     "provision-rai-cowork.py"])
 @pytest.mark.parametrize("context,cluster,ok", [
-    ("kind-agentos", "kind-agentos", True),
+    ("kind-agentos", "kind-agentos", False),                             # removed (#1588)
     ("eks-agentos-dev", EKS_ARN, True),
     ("eks-agentos-dev", "arn:aws:eks:x:1:cluster/some-prod-eks", False),  # hijacked entry
     ("kind-ho-agentops", "kind-ho-agentops", False),                     # v2  # naming-ignore: v2 name is the refused input under test

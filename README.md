@@ -126,7 +126,7 @@ lại **đúng 1 lần** (ghi rõ), lane sai do sản phẩm **không** bao gi�
 | `apps/cowork` · `apps/cowork-extension` | RAI Cowork desktop client (Tauri) · Chrome extension |
 | `contracts/` | Contract-first schemas + generated TS/Python/Rust clients |
 | `services/domain` · `services/tests` | Domain logic · backend tests |
-| `infra/` | kind config, Helm bootstrap, docker-compose, Keycloak realm |
+| `infra/` | Helm charts + bootstrap (dev EKS), EKS manifests (`infra/eks/`), Keycloak realm |
 | `scripts/` | Deploy, lint guardrails, ops scripts |
 | `docs/` | `agentops-platform-architecture.html` (consolidated overview), `onboarding.html`, `conventions/` (canonical rules), `specs/`, `adr/`, `architecture/`, `runbook/` |
 

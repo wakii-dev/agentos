@@ -374,7 +374,7 @@ def build_app(server_key: str) -> Starlette:
         # Cluster-internal mock reached by its Service DNS name, so the SDK's
         # DNS-rebinding Host/Origin check has no fixed hostname to pin and would
         # only produce confusing 421s. Safe ONLY because this never has an
-        # Ingress (see the module docstring + infra/kind/mcp-mocks.yaml).
+        # Ingress (see the module docstring + infra/eks/mcp-mocks.yaml).
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=False),
     )

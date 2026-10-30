@@ -34,7 +34,7 @@ HELM = REPO / "infra" / "helm"
 
 ENV_GATEWAY_URL = "AGENTOS_EDGE_GATEWAY_URL"
 
-#: The kind ingress HTTPS port (`infra/kind/cluster.yaml`: containerPort 443 →
+#: The former kind ingress HTTPS port (kind removed, GitLab #1588: containerPort 443 →
 #: hostPort 8443). v2 keeps 443, so a v3 URL without this port reaches v2.
 LOCAL_GATEWAY_URL = "wss://agentos.test:8443/edge/connect"
 

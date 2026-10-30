@@ -217,17 +217,17 @@ def test_kubectl_mock_control_passes_values_as_argv_and_fails_loud():
         seen["argv"] = argv
         return subprocess.CompletedProcess(argv, 0, stdout='{"calls": {}}', stderr="")
 
-    ctl = run.KubectlExecMockControl(context="kind-agentos", namespace="agentos",
+    ctl = run.KubectlExecMockControl(context="eks-agentos-dev", namespace="agentos",
                                      runner=fake_run)
     assert ctl.call("POST", "http://m:8000/__fixture", {"a.b": "x'y"}) == {"calls": {}}
     argv = seen["argv"]
-    assert argv[:4] == ["kubectl", "--context", "kind-agentos", "exec"]
+    assert argv[:4] == ["kubectl", "--context", "eks-agentos-dev", "exec"]
     assert argv[-3:] == ["POST", "http://m:8000/__fixture", '{"a.b": "x\'y"}']
 
     def failing(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 1, stdout="", stderr="connection refused")
 
-    bad = run.KubectlExecMockControl(context="kind-agentos", namespace="agentos",
+    bad = run.KubectlExecMockControl(context="eks-agentos-dev", namespace="agentos",
                                      runner=failing)
     with pytest.raises(run.MockControlError, match="connection refused"):
         bad.call("GET", "http://m:8000/__stats")
@@ -260,7 +260,7 @@ def _mock_services() -> set[str]:
     """Service names of the in-cluster mocks (the only control endpoints that exist)."""
     import yaml
 
-    manifest = Path(__file__).resolve().parents[2] / "infra" / "kind" / "mcp-mocks.yaml"
+    manifest = Path(__file__).resolve().parents[2] / "infra" / "eks" / "mcp-mocks.yaml"
     return {doc["metadata"]["name"] for doc in yaml.safe_load_all(manifest.read_text())
             if doc and doc.get("kind") == "Service"}
 

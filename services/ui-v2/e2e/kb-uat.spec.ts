@@ -2,7 +2,7 @@
  * Lane `kb-uat` — phần TỰ ĐỘNG HOÁ ĐƯỢC của bộ nghiệm thu nghiệp vụ
  * `docs/guides/kb-uat-pack.html` (spec kb-faq-admin-restore **T-13**: R-11, kèm R-8 · R-9 · R-10).
  *
- * Chạy trên CLUSTER SỐNG `kind-agentos` QUA INGRESS `https://agentos.test:8443`, phiên cookie
+ * Chạy trên CLUSTER SỐNG dev EKS (`scripts/e2e-local.sh --only kb_uat`) QUA INGRESS, phiên cookie
  * BFF thật (ADR-0068), Temporal + MinIO + model thật — KHÔNG `uvicorn`/test client, KHÔNG mock
  * (rules §5.8). Đăng nhập bằng ba vai HR trên realm seed (`infra/keycloak/realm-export.json`,
  * mật khẩu dev `demo`): hr.operator → Cấp 1 · hr.lead → Cấp 2 của chuỗi 2 cấp v2 (spec

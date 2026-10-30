@@ -6,10 +6,12 @@ listed AND the cluster it resolves to matches, so a renamed or hijacked context 
 cannot redirect a provisioner. Every name containing ``agentops`` (AgentOps v2, live on
 the developer machine) is refused by the callers before this is consulted.
 
-* ``kind-agentos``    — local kind sandbox; cluster entry exactly ``kind-agentos``.
 * ``eks-agentos-dev`` — AWS EKS dev cluster (own kubeconfig ``~/.kube/agentos-eks-dev.yaml``);
   the kubeconfig names the cluster by ARN, so the entry must END with
   ``:cluster/han1a-nonprod-agentos-eks`` (the account id is not repeated here).
+
+The dev EKS cluster is the ONLY v3 sandbox (rule G13); the local kind sandbox was removed
+(GitLab #1579 / #1588).
 """
 from __future__ import annotations
 
@@ -17,7 +19,6 @@ import subprocess
 
 #: context name → (match kind, expected cluster entry)
 SANDBOX_CONTEXTS = {
-    "kind-agentos": ("exact", "kind-agentos"),
     "eks-agentos-dev": ("suffix", ":cluster/han1a-nonprod-agentos-eks"),
 }
 

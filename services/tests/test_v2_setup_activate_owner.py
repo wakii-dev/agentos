@@ -7,7 +7,7 @@ ghi ``workflows.worker_id``. Biểu mẫu dự phòng của trình dạy việc
 (``WizardFlow`` → ``api.activate``) đi đúng đường đó, nên một người dùng thật vẫn
 xuất bản được quy trình **vô chủ**: O-3 (quyền chạy) và O-4 (duyệt theo người được
 giao) khi ấy không có gì để đọc, và cổng ``o7c`` của
-``scripts/e2e/teach_byot_scenarios.py`` (``published`` ∧ ``worker_id IS NULL``)
+lane ``teach_byot`` (đã xoá cùng kind, GitLab #1588; ``published`` ∧ ``worker_id IS NULL``)
 sẽ đỏ. Phát hiện ở ``docs/_handoff/v3-stage3-unblock-T-12-clients-done.md`` §4a.
 
 Mỗi test dưới đây **đỏ khi gỡ bản sửa**:

@@ -106,9 +106,8 @@ env:
   # worker runs the same conversational surfaces, so a tier that is warm for the
   # api but cold for the worker reproduces the cold-start fail-closed bug on
   # worker-driven turns.
-  # Same note as the api overlay: infra/kind/host-ollama.yaml lives in
-  # `namespace: agentos` (TD-0455) — only relevant if a tier is pointed back at local
-  # ollama; these tiers name the H100 endpoint.
+  # These tiers name the H100 endpoint (the kind-only host-ollama Service was removed
+  # with kind, GitLab #1588).
   LLM_PROVIDER_LIGHT: "openai_compat"
   LLM_BASE_URL_LIGHT: "http://10.206.137.95:8090/v1"
   LLM_MODEL_LIGHT: "google/gemma-4-26B-A4B-it"
@@ -171,7 +170,7 @@ env:
   # 'bge-reranker-v2-m3' is not allowed for this API key"), so every turn degraded to RRF.
   # Local now stays ON THE MACHINE: HF text-embeddings-inference serving
   # BAAI/bge-reranker-base on host :8081, reached through the selector-less Service in
-  # infra/kind/host-reranker.yaml (apply it once + `docker start tei-reranker`) and the
+  # the former kind-only host-reranker manifest (removed, GitLab #1588) and the
   # 192.168.65.254/32:8081 egress rule at the bottom of this file. No API key is sent to TEI.
   # TEI serves at the root (adapter appends /rerank) and ignores the model field — the
   # MODEL key documents what the container serves; keep it in sync with that docker run.
@@ -219,7 +218,7 @@ networkPolicy:
       ports:
         - protocol: TCP
           port: 11434
-    # Dev-machine reranker (infra/kind/host-reranker.yaml, TEI on host :8081) on the same
+    # Dev-machine reranker (former kind host-reranker Service, TEI on host :8081) on the same
     # Docker Desktop gateway. Without this rule the Service resolves but every rerank call
     # times out — which degrades to RRF instead of failing ("rerank did nothing").
     - to:

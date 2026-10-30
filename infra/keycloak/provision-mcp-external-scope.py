@@ -31,12 +31,13 @@ Two targets, one reconcile (the ``provision_ain_realm.KC`` reporter: ``+ create`
 * **remote realm** (``--url`` / ``KC_URL``; ain-dev, ain-prod): master-admin credentials from
   env ``KC_ADMIN_USER``/``KC_ADMIN_PASS`` or stdin ``user\\npass`` — never on the CLI, never
   printed. Realm defaults to ain-dev; any other realm also needs ``--allow-realm <same>``.
-* **kind** (no URL): port-forward into ``kind-agentos`` and the cluster's admin Secret, as
-  before (``install-all.sh`` step 10f); refuses anything but the v3 sandbox.
+* **in-cluster Keycloak** (no URL): port-forward into the allowlisted sandbox context and the
+  cluster's admin Secret; refuses anything but the v3 sandbox (``eks-agentos-dev``, which runs
+  no Keycloak today — use the remote mode with the CI realm there).
 
     KC_URL=https://<keycloak> python3 provision-mcp-external-scope.py --plan  < creds
     KC_URL=https://<keycloak> python3 provision-mcp-external-scope.py --apply < creds
-    python3 provision-mcp-external-scope.py --apply              # kind, realm agentos
+    python3 provision-mcp-external-scope.py --apply              # in-cluster, realm agentos
 
 ``--apply`` writes, re-plans (must be all ``= ok``) and verifies the audience. Exit 1 on any
 failure.

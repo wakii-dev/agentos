@@ -69,7 +69,7 @@ LLM: tiers via openai_compat (services/api/config_llm.py). The helm overlay valu
 | `apps/cowork/` · `apps/cowork-extension/` | Desktop client (Tauri 2) · Chrome MV3 extension. |
 | `contracts/` | Contract-first schemas, `generated/` clients, `naming-map.json` (v2→v3 names, ADR-0058/0069). |
 | `services/tests/` | pytest (**PG-only harness**). |
-| `infra/` | `helm/agentos-*` charts + `bootstrap/` (`install-all.sh`), `eks/`, `keycloak/`, `docker/` (Dockerfiles); `kind/` keeps only manifests the EKS path still applies (`mcp-mocks.yaml`). |
+| `infra/` | `helm/agentos-*` charts + `bootstrap/` (`install-all.sh`), `eks/`, `keycloak/`, `docker/` (Dockerfiles). `infra/kind/` is gone (GitLab #1588): `mcp-mocks.yaml` + `llm-sim.yaml` live in `eks/`. |
 | `scripts/` | `deploy-fast.sh`, `e2e-local.sh`, `lib/`, `secret-scan.sh`, `lint-guardrails.sh`, `install-pre-commit.sh`, `check-status-sync.sh`, `demo/seed_v3_demo.py`. |
 | `docs/` | `specs/`, `_handoff/` (stage handoffs), `adr/`, `roadmap/decisions/` (ADRs), `conventions/`, `guide/`, `demo/`, `devops-deployment/`; `project/tracker.md` + `techdebt/TECHDEBT.md` (history once migrated to GitLab Issues). |
 
@@ -106,7 +106,11 @@ make contracts-gen            # regenerate TS/Py/Rust clients;  make contracts-c
 `install-all.sh`, `deploy-fast.sh`, `e2e-local.sh`, `make e2e-local*` / `test*` / `bootstrap` have
 ONE target, dev EKS (`--target eks` is still accepted; `--target kind` is refused). The kind cluster
 `agentos` and the `agentos-test-pg` container (:5434) are gone — never create or target them.
-Demo data (unchanged): `.venv/bin/python scripts/demo/seed_v3_demo.py` (users:
+The residue went in GitLab #1588: the sandbox allowlist (`scripts/lib/sandbox-targets.sh` ⇄
+`infra/keycloak/_sandbox_targets.py`) and the E2E resolvers (`scripts/e2e/e2e_target.py`,
+`services/ui-v2/e2e/helpers/target.ts`) accept only `eks-agentos-dev`; lanes `sso` /
+`teach_byot` were deleted and `external` waits for its zone on EKS (#1550).
+Demo data: `scripts/demo/seed_v3_demo.py` under the E2E resolver env (usage in its header; users:
 `docs/demo/agentos-v3-local-demo.html`).
 
 ## Conventions (repo-specific; full rules in rules.md)

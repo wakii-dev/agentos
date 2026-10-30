@@ -61,7 +61,8 @@ sqlite:
 
 # Helm chart secret overrides — real values, NEVER commit.
 # Copy infra/helm/<chart>/secret.yaml.example → secret.yaml and fill in.
-# Auto-loaded by scripts/deploy.sh + scripts/deploy-fast.sh (helm upgrade -f secret.yaml).
+# (dev EKS: deploy-fast.sh --helm loads tmp/dev-eks/secrets/agentos-<svc>.secret.yaml instead,
+#  written by install-all.sh from the env's bootstrap Secret.)
 infra/helm/**/secret.yaml
 # …but a chart TEMPLATE named secret.yaml holds no value (it renders from values /
 # lookup) and must ship: without it the agentos-bff Deployment's envFrom secretRef

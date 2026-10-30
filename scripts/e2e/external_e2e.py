@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""external_e2e.py — the `external` lane of scripts/e2e-local.sh (spec mcp-external-gateway T-12).
+"""external_e2e.py — the `external` E2E lane (spec mcp-external-gateway T-12).
 
-Real E2E of the EXTERNAL MCP zone on kind, through the real ingress, Temporal, the external
+NOT wired into scripts/e2e-local.sh: the zone (agentos-external, vendor-rest, egress proxy)
+is not installed on dev EKS yet (TD-2310, GitLab #1550 — re-add the lane when it lands).
+Run by hand once it is: ``python -u scripts/e2e/external_e2e.py`` under the e2e-target env.
+
+Real E2E of the EXTERNAL MCP zone, through the real ingress, Temporal, the external
 gateway, the vendor-rest adapter and the in-zone vendor mock (no real vendor is ever called):
 
 | S | admin door: vendor profiles (acme-social = synthetic, R-13 · zalo-oa), external catalog

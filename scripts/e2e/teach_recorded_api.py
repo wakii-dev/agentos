@@ -75,6 +75,18 @@ def fptchat(path: str, method: str = "GET") -> dict:
     return json.loads(kexec("agentos-worker", _HTTP, url, method, container="worker"))
 
 
+def _mock_pod_shape() -> tuple[str, dict]:
+    """``(image, placement)`` of the running ``deploy/mcp-mock`` (install-all.sh step 10d):
+    the stub runs on that same image (ECR, built in-cluster) and node placement — the
+    manifest only carries the ``mcp-mock:dev`` / ``Never`` placeholders. Fails loud when
+    the mocks are not deployed."""
+    raw = subprocess.run([*CTX, "-n", "agentos", "get", "deploy/mcp-mock", "-o", "json"],
+                         capture_output=True, text=True, check=True).stdout
+    pod = json.loads(raw)["spec"]["template"]["spec"]
+    placement = {k: pod[k] for k in ("nodeSelector", "tolerations") if pod.get(k)}
+    return pod["containers"][0]["image"], placement
+
+
 def ensure_fptchat_stub(repo: str) -> None:
     """Idempotent apply of the stub (ConfigMap from the script + Deployment/Service)."""
     src = f"{repo}/scripts/e2e/mock_sites/fptchat_stub.py"
@@ -83,8 +95,16 @@ def ensure_fptchat_stub(repo: str) -> None:
                          "yaml"], capture_output=True, text=True, check=True).stdout
     subprocess.run([*CTX, "apply", "-f", "-"], input=cm, capture_output=True, text=True,
                    check=True)
-    subprocess.run([*CTX, "apply", "-f", f"{repo}/scripts/e2e/mock_sites/fptchat_stub.yaml"],
-                   capture_output=True, text=True, check=True)
+    image, placement = _mock_pod_shape()
+    with open(f"{repo}/scripts/e2e/mock_sites/fptchat_stub.yaml", encoding="utf-8") as fh:
+        manifest = (fh.read().replace("image: mcp-mock:dev", f"image: {image}")
+                    .replace("imagePullPolicy: Never", "imagePullPolicy: IfNotPresent"))
+    subprocess.run([*CTX, "apply", "-f", "-"], input=manifest, capture_output=True, text=True,
+                   check=True)
+    if placement:
+        subprocess.run([*CTX, "-n", "agentos", "patch", "deploy/fptchat-stub", "--type",
+                        "merge", "-p", json.dumps({"spec": {"template": {"spec": placement}}})],
+                       capture_output=True, text=True, check=True)
     subprocess.run([*CTX, "-n", "agentos", "rollout", "status", "deploy/fptchat-stub",
                     "--timeout=120s"], capture_output=True, text=True, check=True)
 

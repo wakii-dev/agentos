@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""device_recon_e2e.py — "several machine downloads → union → reconcile", on kind-agentos.
+"""device_recon_e2e.py — "several machine downloads → union → reconcile", on dev EKS.
 
 Spec ``docs/specs/tax-reconciliation-onboarding.html`` T-5 (R-4, R-5, R-6, R-7, R-8).
 The lane name is generic on purpose (rules §3.2): the shape under test is *N machine

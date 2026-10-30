@@ -13,7 +13,7 @@ A request reaches a served key by, in order:
    is answered at that path with the path unchanged, exactly as its single-server pod;
 2. the ``/<key>/…`` prefix (stripped) — the shared ``mcp-mock`` layout;
 3. the Service it dialled — Host ``mcp-mock-<key>[.…][:port]`` (:data:`SERVICE_HOST_PREFIX`,
-   the Service naming of ``infra/kind/mcp-mocks.yaml``): the root controls (``/__stats``,
+   the Service naming of ``infra/eks/mcp-mocks.yaml``): the root controls (``/__stats``,
    ``/__reset``, ``/__fixture``, ``/__records``, ``/tools/…``, ``/healthz``) answer for THAT
    key, so a per-key Service on a shared pod answers like its own pod (Playwright
    ``mockControl``, golden ``mock_servers`` bases).

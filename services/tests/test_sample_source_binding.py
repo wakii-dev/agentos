@@ -3,7 +3,7 @@
 Spec: ``docs/specs/v3-teach-byot.html`` (AD-5) · gap: ``docs/_handoff/v3-e2e-ui-done.md`` §5 OQ-1.
 
 The shapes below are copied from the REAL session that produced the gap
-(``team_sessions.data`` of a teach session on ``kind-agentos``): the Portal stored the
+(``team_sessions.data`` of a teach session on the former kind sandbox): the Portal stored the
 two dropped files under its own slot ids ``upload_1`` / ``upload_2``, while the composer
 named the upload inputs after the business sources
 (``sao_ke_ngan_hang_upload`` / ``so_ke_toan_noi_bo_upload``). Nothing joined the two

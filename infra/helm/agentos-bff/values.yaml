@@ -12,8 +12,8 @@ replicaCount: 2
 image:
   repository: agentos-bff
   tag: dev
-  # Never: the image is built locally and `kind load`ed; a pull would fail and
-  # mask the fact that the load step was skipped.
+  # Never: base placeholder (no registry here); the dev EKS overlay values-dev-eks.yaml
+  # sets the ECR repository/tag and IfNotPresent.
   pullPolicy: Never
 service:
   type: ClusterIP
@@ -134,7 +134,7 @@ networkPolicy:
   # Keycloak. The BFF must not be a free-roaming HTTP client.
   enabled: true
   ingressControllerNamespace: "ingress-nginx"
-  # Namespace holding Postgres/Keycloak/Redis/… (infra/kind + bootstrap).
+  # Namespace holding Postgres/Keycloak/Redis/… (infra/helm/bootstrap).
   infraNamespace: "agentos-infra"
   # Matches the `app:` label on the Redis pod (infra/k8s/local/redis.yaml).
   redisPodLabel: "redis"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""device_e2e.py — E2E 1 for `v3-device-execution`, on the real `kind-agentos`.
+"""device_e2e.py — E2E 1 for `v3-device-execution`, on the real dev EKS env.
 
 Scenarios, each one an outcome from the spec (`docs/specs/v3-device-execution.html`):
 

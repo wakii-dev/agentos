@@ -220,10 +220,10 @@ export async function pageAs(browser: Browser, storageState: string): Promise<Pa
 const KCTX = kubeContext();
 
 /**
- * Chạy tay MỘT lượt job ngày (D-8) trên Temporal của cụm kind, với ngày nghiệp vụ `day`
+ * Chạy tay MỘT lượt job ngày (D-8) trên Temporal của cụm dev EKS, với ngày nghiệp vụ `day`
  * (payload `{"day"}` của `kb_lifecycle_plan`) — đúng workflow mà Schedule
  * `kb-lifecycle-daily` khởi chạy, chờ tới khi xong và trả kết quả của workflow.
- * Chỉ trỏ vào context `kind-agentos` (không bao giờ cụm v2).
+ * Chỉ trỏ vào context sandbox `eks-agentos-dev` (`kubeContext()`, không bao giờ cụm v2).
  */
 export function runDailyJob(day: string): Record<string, unknown> {
   const out = execFileSync("kubectl", [

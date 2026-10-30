@@ -1,6 +1,6 @@
 /**
  * E2E THẬT trên kind qua ingress — port của lane v2 `kb-quality-wave-2` (spec
- * kb-v2-port T-17). Cluster SỐNG `kind-agentos`, ingress `https://agentos.test:8443`,
+ * kb-v2-port T-17). Cluster SỐNG dev EKS (`scripts/e2e-local.sh --only kb_admin`), qua ingress,
  * phiên cookie BFF thật (ADR-0068), model thật, SSE thật. Mỗi `test` là MỘT scenario.
  *
  *   PLAYWRIGHT_BASE_URL=https://agentos.test:8443 npx playwright test --project=kb-admin

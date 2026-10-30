@@ -6,7 +6,8 @@ via the KB settings store; the HTTP wire goes through the canonical gateway
 (:mod:`rerank_adapters`). The TEI backend was first dropped (card #2 serves
 ``BAAI/bge-reranker-v2-m3`` on vLLM, ADR-0082) and restored by kb-v2-port S4 for v2
 parity: kind's Marketplace key has no rerank entitlement, so the local lane runs TEI
-on the dev machine exactly as v2 local does (``infra/kind/host-reranker.yaml``).
+on the dev machine exactly as v2 local does (a kind-only host-reranker Service, removed
+with kind in GitLab #1588; dev EKS sets no rerank backend — ``values-dev-eks.yaml``).
 
 **Why a tier and not a better query.** Reciprocal Rank Fusion scores a candidate
 from its RANK POSITION in each leg, never from how well the passage answers the

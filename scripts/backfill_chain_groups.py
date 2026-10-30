@@ -11,11 +11,11 @@ provisioning owns them: ``infra/keycloak/``).
 
 Uses ``KeycloakAdminClient`` (service-account ``agentos-admin``) configured through the
 normal settings env: ``AGENTOS_KEYCLOAK_INTERNAL_URL`` (realm base) and
-``AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET``. Local kind example::
+``AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET``. Dev EKS has no in-cluster Keycloak (its realm is the
+CI realm ``ain-dev``, spec dev-env-eks R-9), so point it at that realm::
 
-    kubectl --context kind-agentos -n agentos-infra port-forward svc/keycloak 18080:80 &
-    AGENTOS_KEYCLOAK_INTERNAL_URL=http://127.0.0.1:18080/realms/agentos \\
-    AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET=<from secret agentos-api-secret> \\
+    AGENTOS_KEYCLOAK_INTERNAL_URL=<CI realm base, e.g. $DEV_EKS_OIDC_ISSUER> \\
+    AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET=<the env's admin client secret, never on argv> \\
       .venv/bin/python scripts/backfill_chain_groups.py            # dry-run
       .venv/bin/python scripts/backfill_chain_groups.py --apply
 """
