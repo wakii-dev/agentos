@@ -21,21 +21,21 @@ WHAT THIS PROVES (spec ``docs/specs/v3-teach-byot.html`` §Requirements):
        confirm door even with a plan taken before the roster existed.
   O-4  an approval goes to the worker's ASSIGNED approver: in that person's inbox only;
        another holder of the approver ROLE is 403 and the ticket stays pending.
+  O-5  BYOT — a shift uses the login of THE PERSON IT RUNS FOR: B's run of a process whose
+       fetch replays a server recording A taught with A's session PARKS (``awaiting_login``
+       + a "Cần đăng nhập …" task for B), A logging in again resumes nothing, B's own login
+       resumes it. Fixture = the lane's in-cluster portal (``teach_byot_portal``, GitLab
+       #1601) recorded through ``/skills/{id}/recordings/*`` — see ``teach_byot_o5``.
   O-6  a service identity is LICENSED per read tool; a write tool can never be licensed;
        every tool call that ran names the identity it used.
   O-7  publishing a process with no owning digital worker is refused in Vietnamese, no
        published row is ownerless, and the teaching API is ``/teach/*`` (``/teams/*`` gone).
 
-NOT HERE — O-5 (BYOT session parking + resume) needs a server-side browser recording on a
-portal the lane controls; the only recordings on dev EKS are CI-mirrored ones that replay
-real company portals. The lane prints it as ``[o5] SKIP`` with the issue that tracks the
-fixture, never as a pass.
-
 Every assertion prints one ``[PASS|FAIL] [id] …`` line and the run ends with
 ``N/M checks passed`` (the format scripts/e2e-local.sh counts); exit 1 on any FAIL.
 
 USAGE   bash scripts/e2e-local.sh --only teach_byot [--in-cluster]
-        (direct: python3 scripts/e2e/teach_byot_e2e.py [--only o3|o4|o6|o7] [--keep])
+        (direct: python3 scripts/e2e/teach_byot_e2e.py [--only o3|o4|o5|o6|o7] [--keep])
 """
 from __future__ import annotations
 
@@ -73,11 +73,9 @@ WF_PREFIX = "e2e-api-byot"
 APPROVER_ROLE = "finance.approver"
 #: O-6 tools, chosen by their DECLARED effects in the tenant's catalog at run time
 #: (``mcp_server_tools.effects``), not by name — see ``pick_tools``.
-O5_ISSUE = "#1601"
 
 _FAILED: list[str] = []
 _ROWS: list[str] = []
-_SKIPPED: list[str] = []
 
 
 # ── reporting (one line per assertion) ───────────────────────────────────────
@@ -89,12 +87,6 @@ def check(gid: str, ok: bool, msg: str) -> bool:
     if not ok:
         _FAILED.append(gid)
     return ok
-
-
-def skip(gid: str, msg: str) -> None:
-    """A group the lane cannot run here — printed and counted, NEVER a pass."""
-    print(f"  [{L.YELLOW}SKIP{L.RESET}] [{gid}] {msg}", flush=True)
-    _SKIPPED.append(gid)
 
 
 def note(msg: str) -> None:
@@ -204,10 +196,12 @@ def ensure_worker(ctx: dict) -> str:
     return str(made["worker_id"])
 
 
-def publish_fixture_workflow(ctx: dict, worker_id: str, purpose: str) -> str:
-    """A published, tenant-visible workflow owned by ``worker_id`` whose one step is an
-    approval for ``APPROVER_ROLE`` — the smallest definition that runs on Temporal, parks
-    on a human decision and calls no external system.
+def publish_fixture_workflow(ctx: dict, worker_id: str, purpose: str, *,
+                             definition: dict | None = None) -> str:
+    """A published, tenant-visible workflow owned by ``worker_id``. Default ``definition``:
+    one approval for ``APPROVER_ROLE`` — the smallest definition that runs on Temporal,
+    parks on a human decision and calls no external system (O-5 passes its own: one
+    browser-recording fetch on the lane's portal, ``teach_byot_o5.fetch_definition``).
 
     Visibility: ``POST /workflows`` always creates a ``personal`` row and no API widens a
     non-teach workflow (teach activation is that producer). O-3 is about a SHARED workflow
@@ -215,8 +209,9 @@ def publish_fixture_workflow(ctx: dict, worker_id: str, purpose: str) -> str:
     name prefix + tenant, BEFORE publish — the publish gate then judges the wide scope
     (``workflow.publish_wide``) exactly as for any tenant workflow."""
     name = f"{WF_PREFIX} {purpose} {uuid.uuid4().hex[:6]}"
-    definition = {"steps": [{"id": "gate", "type": "approval", "approver_role": APPROVER_ROLE,
-                             "summary": f"{name} — phiếu duyệt của lane E2E"}]}
+    definition = definition or {"steps": [{
+        "id": "gate", "type": "approval", "approver_role": APPROVER_ROLE,
+        "summary": f"{name} — phiếu duyệt của lane E2E"}]}
     status, made = api(ctx, "POST", "/workflows", ADMIN, {
         "name": name, "description": "E2E teach_byot fixture (#1594)", "domain": "custom",
         "definition": definition})
@@ -311,10 +306,11 @@ def cleanup(ctx: dict) -> None:
 # ── runner ───────────────────────────────────────────────────────────────────
 
 def _scenarios() -> dict[str, Callable[[dict], None]]:
+    import teach_byot_o5 as o5
     import teach_byot_scenarios as sc
 
-    return {"o3": sc.scenario_o3, "o4": sc.scenario_o4, "o6": sc.scenario_o6,
-            "o7": sc.scenario_o7}
+    return {"o3": sc.scenario_o3, "o4": sc.scenario_o4, "o5": o5.scenario_o5,
+            "o6": sc.scenario_o6, "o7": sc.scenario_o7}
 
 
 def main() -> int:
@@ -324,7 +320,7 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true", help="skip cleanup")
     args = parser.parse_args()
     L._assert_sandbox()
-    print(f"=== teach_byot · O-3/O-4/O-6/O-7 · {time.strftime('%F %T')} · {L.BASE}/api ===")
+    print(f"=== teach_byot · O-3…O-7 · {time.strftime('%F %T')} · {L.BASE}/api ===")
     ctx: dict = {"http": L._client(), "s": {p: L.Session(p) for p in PERSONAS},
                  "cleanups": []}
     L.step("ai đang đăng nhập (GET /auth/me của từng persona — token không bao giờ in ra)")
@@ -356,17 +352,12 @@ def main() -> int:
                 fn(ctx)
             except Exception as exc:  # noqa: BLE001 - one group must not hide the rest
                 check(name, False, f"nhóm {name} vỡ: {type(exc).__name__}: {exc}")
-        if not args.only:
-            skip("o5", "BYOT đỗ ca làm chờ đăng nhập + chạy tiếp — cần một bản ghi trình duyệt "
-                       "trên cổng giả lập do lane sở hữu; bản ghi trên dev EKS đều phát lại cổng "
-                       f"thật của công ty ⇒ chưa chạy ở đây ({O5_ISSUE})")
     finally:
         if not args.keep:
             cleanup(ctx)
     total, failed = len(_ROWS), len(_FAILED)
-    extra = f" ({len(_SKIPPED)} skipped: {', '.join(_SKIPPED)})" if _SKIPPED else ""
     colour = L.RED if failed else L.GREEN
-    print(f"\n{colour}{total - failed}/{total} checks passed{L.RESET}{extra}")
+    print(f"\n{colour}{total - failed}/{total} checks passed{L.RESET}")
     if failed:
         print(f"FAIL — {', '.join(_FAILED)}")
     return 1 if failed else 0

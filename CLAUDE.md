@@ -110,7 +110,9 @@ ONE target, dev EKS (`--target eks` is still accepted; `--target kind` is refuse
 The residue went in GitLab #1588: the sandbox allowlist (`scripts/lib/sandbox-targets.sh` ⇄
 `infra/keycloak/_sandbox_targets.py`) and the E2E resolvers (`scripts/e2e/e2e_target.py`,
 `services/ui-v2/e2e/helpers/target.ts`) accept only `eks-agentos-dev`; lanes `sso` /
-`teach_byot` run on the CI realm (company-SSO checks skip with a reason until #1596), `external`
+`teach_byot` run on the CI realm (company-SSO checks skip with a reason until #1596; teach_byot
+O-5 runs on its own mock portal `byot-mock-portal`, applied by `install-all.sh` — #1601; its
+`o5g` "continues after login" check depends on #490), `external`
 waits for its zone on EKS (#1550); the lane table shows skips (`20/20+1s`).
 Demo data: `scripts/demo/seed_v3_demo.py` under the E2E resolver env (usage in its header; users:
 `docs/demo/agentos-v3-local-demo.html`).
