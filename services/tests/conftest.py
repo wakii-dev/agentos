@@ -12,6 +12,7 @@ it at import and raises if ``AGENTOPS_TEST_PG_URL`` is not a postgresql:// DSN.
 from __future__ import annotations
 
 import base64
+import contextlib
 import os
 import tempfile
 import time
@@ -769,6 +770,15 @@ def _pg_snapshot_app_bindings() -> tuple[Any, Any, str | None]:
             os.environ.get("AGENTOS_DB_URL"))
 
 
+def _pg_unbind_kb_settings_from(dsn: str) -> None:
+    """#1578: ``all_activities`` binds ``kb_settings_store`` and nothing unbound it — after the
+    DB was dropped later ``effective()`` reads fell back to the seed. Unbind it with the DB."""
+    import sys
+    kbs = sys.modules.get("services.runtime.kb_settings_store")
+    if getattr(getattr(kbs, "_bound_store", None), "dsn", None) == dsn:
+        kbs.bind_store(None)
+
+
 def _pg_restore_app_bindings(snapshot: tuple[Any, Any, str | None], dsn: str) -> None:
     """TD-0551. ``pg_store`` tests rebind the API app (``app_mod._store = pg_store``,
     often after ``importlib.reload(app_mod)``) and the per-test isolation fixture is
@@ -778,6 +788,7 @@ def _pg_restore_app_bindings(snapshot: tuple[Any, Any, str | None], dsn: str) ->
     import sys
 
     prev_store, prev_executor, prev_url = snapshot
+    _pg_unbind_kb_settings_from(dsn)
     if os.environ.get("AGENTOS_DB_URL") == dsn:
         if prev_url is None:
             os.environ.pop("AGENTOS_DB_URL", None)
@@ -793,21 +804,11 @@ def _pg_restore_app_bindings(snapshot: tuple[Any, Any, str | None], dsn: str) ->
         app_mod._executor = prev_executor
 
 
-@pytest.fixture
-def pg_store(_pg_template):
-    """A real ``PgStore`` on an isolated DB cloned from the migrated template.
-
-    Dropped after the test. Use this for any test that needs a freshly-cloned,
-    fully-isolated PG database (JSONB, generated columns, advisory locks, multi-col
-    RETURNING, …) rather than the shared per-worker default DB."""
-    import psycopg
-
+@contextlib.contextmanager
+def _pg_store_clone(admin: str, template: str):
+    """``pg_store``'s whole lifecycle (clone → yield → TD-0551 unbind → DROP); #1577."""
     from services.runtime.store import Store
-
-    admin, template = _pg_template
-    # Worker-scoped name so ``pytest_sessionfinish`` can sweep THIS worker's
-    # orphans (left by a hard-killed process) without ever touching a clone a
-    # concurrently-running worker is still using.
+    # Worker-scoped name: ``pytest_sessionfinish`` sweeps only THIS worker's orphans.
     name = f"agentos_t_{_pg_worker_tag()}_{_uuid_pg.uuid4().hex[:10]}"
     _pg_admin.create_clone(admin, name, template)
     _pg_mark_clone_migrated(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
@@ -815,17 +816,27 @@ def pg_store(_pg_template):
     app_snapshot = _pg_snapshot_app_bindings()
     try:
         yield store
-    finally:
-        # TD-0551: unbind the API singletons / env from THIS clone BEFORE it is dropped.
+    finally:  # TD-0551: unbind the API singletons / env from THIS clone BEFORE the DROP
         _pg_restore_app_bindings(app_snapshot, store.dsn)
-        close = getattr(store, "close", None)
-        if callable(close):
-            try:
+        if callable(close := getattr(store, "close", None)):
+            with contextlib.suppress(Exception):  # best-effort; never fail teardown
                 close()
-            except Exception:  # noqa: BLE001 — best-effort; never fail teardown
-                pass
         _pg_close_pool_for(store.dsn)
         _pg_terminate_and_drop(admin, name)
+
+
+@pytest.fixture
+def pg_store(_pg_template):
+    """A real ``PgStore`` on an isolated clone of the migrated template, dropped after the
+    test — for SQL needing a fresh DB (JSONB, advisory locks, …), not the per-worker one."""
+    with _pg_store_clone(*_pg_template) as store:
+        yield store
+
+
+@pytest.fixture
+def pg_store_lifecycle(_pg_template):
+    """``with pg_store_lifecycle() as s:`` = one full ``pg_store`` setup + teardown."""
+    return lambda: _pg_store_clone(*_pg_template)
 
 
 @pytest.fixture
@@ -869,14 +880,9 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
     second clone). Restores ``AGENTOS_DB_URL`` + ``app._store`` and drops the clone
     after the test.
 
-    DEPENDS ON ``_restore_db_url_env`` (explicit fixture arg) so this fixture's SETUP
-    runs AFTER it. ``_restore_db_url_env`` calls ``_ensure_test_db_url()`` which pins
-    ``AGENTOS_DB_URL`` to the per-WORKER default DB (``agentos_flip_<worker>``);
-    without the ordering dependency that re-assert ran AFTER this fixture and CLOBBERED
-    the per-test clone URL, so every test silently hit the shared (accumulating-
-    pollution) per-worker DB and the clone built here was created+dropped UNUSED —
-    defeating per-test isolation entirely. Taking it as a dependency guarantees the
-    clone URL is the FINAL value the test body sees."""
+    DEPENDS ON ``_restore_db_url_env`` so this SETUP runs after its re-pin of
+    ``AGENTOS_DB_URL`` to the per-WORKER DB — otherwise that re-assert clobbered the
+    per-test clone URL and every test silently hit the shared, polluted worker DB."""
     if (not _PG_FLIP_ON
             or "pg_store" in request.fixturenames
             or "_pg_template" in request.fixturenames):
@@ -899,19 +905,14 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
         import services.api.app as _app_mod
         prev_store = getattr(_app_mod, "_store", None)
         _app_mod._store = Store(url)
-        # routes_runs.start_run creates runs via app._executor (NOT app._store),
-        # while get_run reads via app._store. Rebind the executor onto THIS test's
-        # clone too so run-create + the subsequent run reads land in the SAME
-        # isolated DB. Without this the run is written to the stale per-worker DB
-        # while the seed / GET use the clone → runs_workflow_id_fkey violation
-        # (surfaced by uat scenario_1 test_create_run_and_poll).
+        # start_run writes via app._executor, get_run reads via app._store: rebind the
+        # executor onto THIS clone too, or run-create lands in the stale per-worker DB
+        # (runs_workflow_id_fkey violation, uat scenario_1 test_create_run_and_poll).
         prev_executor = getattr(_app_mod, "_executor", None)
-        try:
+        with contextlib.suppress(Exception):  # executor rebind best-effort
             from services.runtime.executor import Executor
             _app_mod._executor = Executor(_app_mod._store, _app_mod.WORKSPACE_DIR)
             _executor_rebound = True
-        except Exception:  # noqa: BLE001 — executor rebind best-effort
-            pass
     except Exception:  # noqa: BLE001 — best-effort rebind; never break test startup
         pass
     try:
@@ -919,13 +920,12 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
     finally:
         if prev_url is not None:
             os.environ["AGENTOS_DB_URL"] = prev_url
-        try:
+        with contextlib.suppress(Exception):
             import services.api.app as _app_mod
             _app_mod._store = prev_store
             if _executor_rebound:
                 _app_mod._executor = prev_executor
-        except Exception:  # noqa: BLE001
-            pass
+        _pg_unbind_kb_settings_from(url)
         _pg_close_pool_for(url)
         _pg_terminate_and_drop(admin, name)
 

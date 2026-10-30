@@ -196,14 +196,29 @@ def test_page_no_data_vs_post_not_in_page():
 ])
 def test_hostile_page_is_read_in_linear_time(junk):
     """RED-when-removed (review pass 1): the former ``[^>]*`` / ``(.*?)</script>``
-    patterns rescanned to the end per unclosed tag — 256 KB took ~6 s, 12 MiB hours."""
+    patterns rescanned to the end per unclosed tag — 256 KB took ~6 s, 12 MiB hours.
+
+    Proves the GROWTH RATE, not a wall-clock budget (#1578): a fixed ``< 1.5 s`` wall bound
+    failed under a loaded ``-n 8`` run on a slower CPU while the read stayed linear. Each
+    read is timed in THIS thread's CPU time (immune to other workers' scheduling; best of
+    two) at N and 4N bytes: linear ⇒ ratio ≈ 4, the quadratic rescan ⇒ ≈ 16. Bound 8."""
     import time
 
-    html = junk * (512 * 1024 // len(junk))
-    began = time.perf_counter()
-    with pytest.raises(PageReadError):
-        read_page("https://www.facebook.com/posts/888", html, _fb())
-    assert time.perf_counter() - began < 1.5
+    def _cpu_seconds(n_bytes: int) -> float:
+        html = junk * (n_bytes // len(junk))
+        best = float("inf")
+        for _ in range(2):
+            began = time.thread_time()
+            with pytest.raises(PageReadError):
+                read_page("https://www.facebook.com/posts/888", html, _fb())
+            best = min(best, time.thread_time() - began)
+        return best
+
+    small = _cpu_seconds(128 * 1024)
+    large = _cpu_seconds(4 * 128 * 1024)
+    # 5 ms floor: below it the small read is timer noise, and a 4N read under 40 ms is
+    # linear-fast by any measure (the quadratic patterns took seconds at this size).
+    assert large < 8 * max(small, 0.005), {"small_s": small, "large_s": large}
 
 
 def test_a_hostile_deeply_nested_block_is_skipped_not_raised():

@@ -16,6 +16,7 @@ with PyMuPDF; nothing is a real document.
 from __future__ import annotations
 
 import asyncio
+import base64
 from types import SimpleNamespace
 
 import pytest
@@ -77,7 +78,8 @@ class _GatewayDouble:
 
 
 class _PageStore:
-    """The KB page-image write + presign seam (https host on the default allowlist)."""
+    """The KB page-image write seam. No presign: since 04d69a39 (#1120) OCR hands the model
+    the rendered bytes as a data URI, so ``pdf_ocr`` has no presign client to patch."""
 
     def __init__(self):
         self.objects: dict[str, bytes] = {}
@@ -85,9 +87,6 @@ class _PageStore:
     def put_object(self, *, Bucket, Key, Body, ContentType=""):
         self.objects[Key] = Body
         return {"ETag": "x"}
-
-    def generate_presigned_url(self, operation, *, Params, ExpiresIn):
-        return f"https://s3-sgn10.fptcloud.com/{Params['Bucket']}/{Params['Key']}?ttl={ExpiresIn}"
 
 
 @pytest.fixture
@@ -100,7 +99,6 @@ def vision(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL_VISION", "http://vision.test/v1")
     pages = _PageStore()
     monkeypatch.setattr(pdf_ocr, "_s3_client", lambda: pages)
-    monkeypatch.setattr(pdf_ocr, "_s3_presign_client", lambda: pages)
     state = {"pages": pages}
 
     def install(texts: list[str]) -> _GatewayDouble:
@@ -142,9 +140,12 @@ def test_a_scanned_image_is_ocrd_through_the_kb_path_with_anchors(object_store, 
     put(object_store, PNG_REF, _png())
     doc, _ = _read([{"ref": PNG_REF, "mime": "image/png"}])
     [call] = gateway.calls
-    assert call["model_tier"] == "vision" and call["images"][0].startswith("https://")
     [key] = vision["pages"].objects  # page image under the tenant's WORKFLOW area (S2b)
     assert key.startswith(f"tenants/{TENANT}/workflow-ocr/r/") and key.endswith("/page-0001.jpg")
+    # #1120: the model gets the STORED page's own bytes as a data URI (no presigned url)
+    page = base64.b64encode(vision["pages"].objects[key]).decode()
+    assert call["model_tier"] == "vision"
+    assert call["images"] == [f"data:image/jpeg;base64,{page}"]
     [anchor] = doc["metadata"]["anchors"]
     assert anchor["source"] == "ocr" and doc["text"][anchor["start"]:anchor["end"]] == OCR_TEXT
     assert doc["metadata"]["attachments"][0]["ocr_pages"] == [1]
