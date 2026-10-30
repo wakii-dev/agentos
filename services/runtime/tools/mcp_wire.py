@@ -418,7 +418,12 @@ def tool_output(result: dict[str, Any], *, qualified: str, empty_ok: bool = Fals
         view = hub_view(parsed)
         if view is not None:
             return view
-    if empty_ok and not any(str(t).strip() for t in texts):
+    if empty_ok:
+        # A WRITE whose contract accepts {} (``accepts_empty``) succeeding with no JSON object.
+        # Jira's PUT /issue & POST .../transitions reply 204 No Content and aegis cannot
+        # template an empty body into JSON (Higress gjson_template rejects a non-JSON input),
+        # so the write arrives empty or as non-JSON text: "wrote, no body" ⇒ {} (§0; a read
+        # never sets empty_ok, so a read answering non-JSON still fails loud below).
         return {}
     raise McpCallError(f"{qualified} không trả về một đối tượng JSON.", reason="schema")
 
