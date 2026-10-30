@@ -45,6 +45,7 @@ from ..runtime.session_identity import (
 )
 from ._sessions_helpers import (  # noqa: F401 — stable public import surface
     _bound_workflows,
+    _captured_session_payload,
     _default_session_name,
     _iso_now,
     _jwt_ttl_seconds,
@@ -222,13 +223,9 @@ async def session_capture(
             resolution_en="Create a new login session and try again.",
             scope="session", resource_id=session_id,
         )
-    cookies = req.cookies
-    if isinstance(cookies, str):
-        try:
-            cookies = json.loads(cookies)
-        except (json.JSONDecodeError, TypeError):
-            pass
-    blob = json.dumps(cookies).encode() if not isinstance(cookies, bytes) else cookies
+    # #1615: only a body every session reader can decode is stored (else 422, fail loud).
+    cookies = _captured_session_payload(req.cookies, session_id)
+    blob = json.dumps(cookies).encode()
     # R-09/Q4: derive the session TTL from the captured token's real exp so the
     # pre-flight liveness check reflects when the portal session actually dies.
     ttl_seconds = _jwt_ttl_seconds(cookies)
@@ -263,12 +260,14 @@ async def session_capture(
     resumed = await _resume_shifts_awaiting_login(
         tenant_id=tid, actor=p.username,
         source_system=meta.get("source_system") or "", session_key=session_id,
+        session_owner=meta.get("actor"),
     )
     return {"status": "captured", "session_id": session_id, "resumed_runs": resumed}
 
 
 async def _resume_shifts_awaiting_login(
     *, tenant_id: str, actor: str, source_system: str, session_key: str,
+    session_owner: str | None = None,
 ) -> list[str]:
     """O-5: a capture is "đăng nhập xong" — un-park the shifts waiting for THIS
     person on THIS portal. ``actor`` is the AUTHENTICATED caller, never the session row's
@@ -278,7 +277,7 @@ async def _resume_shifts_awaiting_login(
     from .routes_sessions_resume import resume_shifts_awaiting_login
     return await resume_shifts_awaiting_login(
         _get_store(), tenant_id=tenant_id, actor=actor,
-        source_system=source_system, session_key=session_key)
+        source_system=source_system, session_key=session_key, session_owner=session_owner)
 
 
 @router.get("/sessions")

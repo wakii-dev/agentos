@@ -315,17 +315,10 @@ class PgStore:
 
     def set_run_status(self, run_id: str, status: str, outputs: dict | None = None,
                        error: str | None = None) -> None:
-        """Update run lifecycle status — guarded so a TERMINAL status is never
-        clobbered to a DIFFERENT terminal status (MR-F / Hazard-2).
-
-        Root cause: a cancelled run's body propagates ``CancelledError`` to the
-        run-level ``except`` → ``set_run_status(run_id, "failed")``; the old
-        UNCONDITIONAL UPDATE downgraded the cancel route's ``cancelled`` row.
-        The guard below makes the write a NO-OP when the row is already terminal (``succeeded``/``failed``/``cancelled``) and the new
-        status differs — so ``cancelled`` survives a late ``failed`` write, and
-        any terminal→terminal downgrade is rejected at the data layer (single
-        write path, both engines). Same-status rewrites and non-terminal→X pass;
-        audited only when the row changed. ``succeeded`` also writes ``outcome``."""
+        """Update run status; a TERMINAL row is never clobbered to a DIFFERENT terminal
+        status (MR-F / Hazard-2: a late ``failed`` must not downgrade ``cancelled``) — the
+        UPDATE is then a no-op. Audited only when the row changed; ``succeeded`` also
+        writes ``outcome``; any terminal change closes the run's login waits (#1616)."""
         finished = self._now() if status in _RUN_TERMINAL_STATUSES else None
         with self._conn() as c:
             cur = self._exec(
@@ -344,6 +337,12 @@ class PgStore:
         if changed:
             self.audit(run_id=run_id, event_type=f"run.{status}",
                        payload={"error": error} if error else {})
+            if finished:  # the status write already landed; a lingering notice is
+                try:      # resolvable (pending_login_waits skips finished runs)
+                    from .session_resume import close_login_waits
+                    close_login_waits(self, run_id, status)
+                except Exception as exc:  # noqa: BLE001 — never undo the status write
+                    logger.warning("closing login waits of run %s failed: %s", run_id, exc)
 
     def reap_stale_runs(self, *, stale_seconds: int) -> int:
         """Backstop sweep: fail runs stuck in a NON-terminal status way past any
