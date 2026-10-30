@@ -1,0 +1,70 @@
+# byot-mock-portal — the teach_byot lane's own login portal (GitLab #1601). Dev sandbox ONLY,
+# in-cluster ONLY: ClusterIP, NO Ingress (same containment as mcp-mocks.yaml / fptchat-stub).
+#
+# O-5 (spec docs/specs/v3-teach-byot.html) needs a SERVER browser recording whose replay reads
+# a person's login session; the only recordings dev EKS has are CI mirrors replaying real
+# company portals. This site (scripts/e2e/mock_sites/byot_portal.py on top of sites.py — the
+# simulated web system of the teach_recorded lanes) is the deterministic target the lane
+# records against through POST /skills/{id}/recordings/start (browser pool) and the worker
+# replays. Reachable from agentos-worker (its NetworkPolicy allows ns agentos) and the pool.
+#
+# Runs on the mcp-mock image (python 3.12, stdlib only) — no new image. Applied by
+#   python3 scripts/e2e/teach_byot_portal.py --apply
+# (ConfigMap from the scripts, this manifest with mcp-mock's ECR image + node placement swapped
+# in, rollout). The in-cluster E2E runner cannot create Deployments (scripts/lib/e2e-incluster.sh
+# RBAC), so the lane only VERIFIES it (present, ready, pod-template sha == the checked-in sources)
+# and fails loud with this command otherwise. Never `kubectl apply` this file unchanged.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: byot-mock-portal
+  namespace: agentos
+  labels: { app: byot-mock-portal, role: mock-only }
+spec:
+  replicas: 1  # one process: sessions/jars are per-process memory
+  selector:
+    matchLabels: { app: byot-mock-portal }
+  template:
+    metadata:
+      labels: { app: byot-mock-portal, role: mock-only }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: portal
+          image: mcp-mock:dev
+          imagePullPolicy: Never # placeholder: teach_byot_portal.py swaps in mcp-mock's ECR image
+          command: ["python", "/portal/byot_portal.py", "--host", "0.0.0.0", "--port", "8000",
+                    "--config", "/portal/byot_portal.json"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits: { cpu: "200m", memory: "128Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: src, mountPath: /portal, readOnly: true }
+      volumes:
+        - name: src
+          configMap: { name: byot-mock-portal-src }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: byot-mock-portal
+  namespace: agentos
+  labels: { app: byot-mock-portal, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: byot-mock-portal }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }

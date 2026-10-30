@@ -31,9 +31,9 @@
 # them fail on each other instead of on the product):
 #
 #   golden2     scripts/golden2-leave.sh                  Golden 2 "Xin nghỉ phép"
-#   teach_byot  scripts/e2e/teach_byot_e2e.py             O-3/O-4/O-6/O-7 roster · assigned
-#                                                         approver · licences · owner gate (API;
-#                                                         own fixture worker; O-5 SKIP, #1601)
+#   teach_byot  scripts/e2e/teach_byot_e2e.py             O-3…O-7 roster · assigned approver ·
+#                                                         BYOT park/resume on the lane's own
+#                                                         portal (#1601) · licences · owner gate
 #   device1     scripts/e2e/device_e2e.py                 device/Cowork API outcomes
 #   device2     scripts/e2e/device_browser_e2e.sh         extension in a real browser
 #   device_recon scripts/e2e/device_recon_e2e.py          3+1 machine downloads → union → reconcile
@@ -303,7 +303,7 @@ has_pw_project() { # has_pw_project <name> → 0 when playwright.config.ts decla
 lane_desc() {
   case "$1" in
     golden2)    echo "Golden 2 · Xin nghỉ phép (scripts/golden2-leave.sh)" ;;
-    teach_byot) echo "Dạy việc + BYOT O-3/O-4/O-6/O-7 (API, fixture riêng; O-5 SKIP #1601)" ;;
+    teach_byot) echo "Dạy việc + BYOT O-3…O-7 (API, fixture + cổng giả lập riêng)" ;;
     sso)        echo "Playwright · đăng nhập Portal qua BFF trên realm CI (SSO công ty SKIP khi thiếu tài khoản, #1596)" ;;
     device1)    echo "Device/Cowork outcomes (API)" ;;
     device2)    echo "Extension replay in a real browser (headed)" ;;
