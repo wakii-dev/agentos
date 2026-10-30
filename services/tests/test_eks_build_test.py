@@ -211,6 +211,23 @@ def test_test_image_installs_exactly_the_api_dependencies():
     assert _block("test.Dockerfile") == _block("api.Dockerfile")
 
 
+def _embedding_bake(dockerfile: str) -> list[str]:
+    """The KB embedding-model bake: from ``ARG EMBEDDING_MODEL=`` through the ENV that
+    exports the pinned revision (comments dropped)."""
+    lines = [ln for ln in (ROOT / "infra/docker" / dockerfile).read_text().splitlines()
+             if ln.strip() and not ln.lstrip().startswith("#")]
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("ARG EMBEDDING_MODEL="))
+    end = next(i for i, ln in enumerate(lines)
+               if "AGENTOS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION" in ln)
+    return lines[start:end + 1]
+
+
+def test_test_image_bakes_the_api_embedding_model():
+    """#1611: the real-model gates (@requires_embedding_model) need the model production
+    serves, offline (the Job has no egress) — the same bake as the api image, byte for byte."""
+    assert _embedding_bake("test.Dockerfile") == _embedding_bake("api.Dockerfile")
+
+
 def test_context_is_the_git_visible_tree_only(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()

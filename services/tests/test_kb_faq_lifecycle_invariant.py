@@ -604,9 +604,13 @@ class TestOneClock:
             seen.append(today)
             return real(document, today=today)
 
-        monkeypatch.setattr(gate, "verify_source_live", spy)
         document_id = doc()
         _publish_grounded_faq(document_id)
+        # Spy ONLY the reconcile under test. Seeding (upload + publish) runs before the pin
+        # on the default business zone, so a spy installed earlier also recorded THAT day —
+        # which differs from the pinned UTC+14 day for 7 h of every day (17:00–24:00 VN),
+        # making this test red by the wall clock (#1611), not by the code.
+        monkeypatch.setattr(gate, "verify_source_live", spy)
         with kb_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SET TIME ZONE 'Etc/GMT+12'")          # session = UTC-12
