@@ -34,3 +34,6 @@ services/ui-v2/playwright-report
 services/ui-v2/e2e/.auth
 apps/cowork-extension/dist
 apps/cowork-extension/tests/e2e/dist-harness
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+.ci-tools

@@ -87,3 +87,6 @@ pyproject.toml
 
 # ── Sample data (large fixtures used only for local dev) ───────────────────
 sample_data
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+.ci-tools
