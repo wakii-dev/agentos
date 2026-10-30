@@ -2,10 +2,10 @@
 import pytest
 
 
-#: The platform skill types (TD-0311). ``extractor`` registers inline in
-#: skill_types/__init__ (register_extractor); ``dataset_sink`` / ``dataset_source``
-#: register next to their activities in activities/__init__ (spec
-#: period_dataset_retention/dataset-persist-activity) — all deliberate, so 17.
+#: The platform skill types (TD-0311). All 17 register in skill_types/__init__ — the
+#: ONE registration point (#1606); ``extractor`` / ``dataset_sink`` / ``dataset_source``
+#: via split-out registrars it calls (file-size guardrail), never as a side effect of
+#: importing ``services.runtime.activities``.
 EXPECTED_SKILL_TYPES = {
     "form_upload",
     "transform", "fetch", "reconcile", "detect",
@@ -20,6 +20,30 @@ def test_registry_has_17_types():
     types = list_skill_types()
     assert len(types) == len(EXPECTED_SKILL_TYPES) == 17
     assert {t["type_id"] for t in types} == EXPECTED_SKILL_TYPES
+
+
+def test_registry_is_complete_without_importing_activities():
+    """#1606: importing ``services.runtime.skill_types`` ALONE must yield all 17 — no
+    import-order dependence. A fresh interpreter, so no earlier test's import can mask
+    it. RED if a skill_type registers as an import side effect of another package (the
+    old ``activities/__init__`` registration gave 15 here)."""
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = (
+        "import json, sys\n"
+        "import services.runtime.skill_types as st\n"
+        "print(json.dumps({'ids': sorted(st._SKILL_TYPES),\n"
+        "  'activities_loaded': 'services.runtime.activities' in sys.modules}))\n"
+    )
+    repo_root = Path(__file__).resolve().parents[2]
+    out = subprocess.run([sys.executable, "-c", code], cwd=repo_root, check=True,
+                         capture_output=True, text=True, timeout=120)
+    got = json.loads(out.stdout.strip().splitlines()[-1])
+    assert got["activities_loaded"] is False, "precondition: activities must not be imported"
+    assert set(got["ids"]) == EXPECTED_SKILL_TYPES
 
 
 def test_handoff_adds_an_op_and_a_step_type_not_a_skill_type():
