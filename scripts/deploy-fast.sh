@@ -14,7 +14,8 @@
 #       push, no rollout; ref → tmp/dev-eks/e2e-image.ref; repo DEV_EKS_E2E_IMAGE_REPO —
 #       scripts/lib/e2e-incluster.sh). Used by `e2e-local.sh --target eks --in-cluster`.
 #   ./scripts/deploy-fast.sh --target eks api     # AWS EKS dev cluster (spec dev-env-eks R-2):
-#       buildx linux/amd64 --push to ECR agentos/<svc>:dev-<gitsha>, then `kubectl set image`
+#       built by the IN-CLUSTER BuildKit (scripts/lib/eks-builder.sh, T-10 — no local daemon),
+#       pushed to ECR agentos/<svc>:dev-<gitsha>, then `kubectl set image`
 #       (+ --helm: values.yaml + values-local.yaml + values-dev-eks.yaml + host values from
 #       DEV_EKS_HOST). Context eks-agentos-dev from its own
 #       kubeconfig (DEV_EKS_KUBECONFIG, default ~/.kube/agentos-eks-dev.yaml); AWS profile
@@ -142,7 +143,8 @@ TIMEOUT_WATCHDOG_PID=$!
 # `|| true`: under set -e a failing `wait` (143, the watchdog we just killed)
 # would otherwise become the script's exit status — every successful deploy
 # exited 143.
-trap 'kill $TIMEOUT_WATCHDOG_PID 2>/dev/null || true; wait $TIMEOUT_WATCHDOG_PID 2>/dev/null || true' EXIT
+trap 'kill $TIMEOUT_WATCHDOG_PID 2>/dev/null || true; wait $TIMEOUT_WATCHDOG_PID 2>/dev/null || true
+      [ "$TARGET" = eks ] && eks_docker_config_cleanup; true' EXIT
 
 # ─── parse args ───────────────────────────────────────────────────────────────
 ALL_TARGETS=(api ui-v2 worker bff edge-gateway)
@@ -219,8 +221,8 @@ if [ "$TARGET" = "eks" ] && [ "$USE_HELM" -eq 1 ]; then dev_eks_oidc_client; fi
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 preflight() {
   if [ "$TARGET" = "eks" ]; then
-    command -v docker  >/dev/null || { err "docker not in PATH"; exit 1; }
-    docker buildx version >/dev/null 2>&1 || { err "docker buildx not available"; exit 1; }
+    # docker = the CLI + buildx plugin only (clients of the in-cluster builder, T-10).
+    command -v docker  >/dev/null || { err "docker CLI not in PATH"; exit 1; }
     command -v aws     >/dev/null || { err "aws CLI not in PATH (spec dev-env-eks T-1)"; exit 1; }
     command -v git     >/dev/null || { err "git not in PATH (image tag = commit)"; exit 1; }
     command -v kubectl >/dev/null || { err "kubectl not in PATH"; exit 1; }
@@ -321,15 +323,14 @@ build_image() {
 EKS_TAG=""
 eks_image() { echo "$(ecr_repo "${IMAGE_PREFIX}-$1"):$EKS_TAG"; }
 
-build_push_eks() {   # build_push_eks <svc> [<image ref>] — the ONE buildx --push path
+build_push_eks() {   # build_push_eks <svc> [<image ref>] — via eks_build_push (in-cluster)
   local svc=$1 img="${2:-}"
   local dockerfile="$REPO_ROOT/infra/docker/${svc}.Dockerfile"
   [ -f "$dockerfile" ] || { err "missing Dockerfile: $dockerfile"; return 1; }
   [ -n "$img" ] || img="$(eks_image "$svc")"
-  say "[$svc] buildx linux/amd64 --push → ${img#"$ECR_REGISTRY"/}"
+  say "[$svc] in-cluster build linux/amd64 --push → ${img#"$ECR_REGISTRY"/}"
   local t0; t0=$(date +%s)
-  docker buildx build --platform linux/amd64 --push -t "$img" -f "$dockerfile" "$REPO_ROOT" \
-    --progress=plain >"/tmp/agentos-build-$svc.log" 2>&1 || {
+  eks_build_push "$dockerfile" "$REPO_ROOT" "$img" "/tmp/agentos-build-$svc.log" || {
     err "[$svc] build/push failed; tail of log:"
     tail -20 "/tmp/agentos-build-$svc.log" >&2
     if grep -qiE 'denied|not authorized|repository .* does not exist|name unknown' "/tmp/agentos-build-$svc.log"; then
@@ -525,6 +526,7 @@ deploy_one() {
 preflight
 if [ "$TARGET" = "eks" ]; then
   ecr_login
+  [ "$NO_BUILD" -eq 1 ] || eks_builder_ensure "$KCTX"   # in-cluster BuildKit, fail loud (T-10)
   EKS_TAG="$(ecr_git_tag "$REPO_ROOT")"
   ok "registry resolved; tag $EKS_TAG"
   say "target: dev EKS ns=$APP_NS context=$KCTX images=$DEV_EKS_ECR_PREFIX/${IMAGE_PREFIX}-<svc>:$EKS_TAG"

@@ -287,6 +287,10 @@ else
   say "public host $DEV_EKS_HOST · NLB scheme $DEV_EKS_LB_SCHEME"
   mkdir -p "$HOST_VALUES_DIR"
   ecr_login
+  trap 'eks_docker_config_cleanup' EXIT
+  # Every EKS image is built by the in-cluster BuildKit (scripts/lib/eks-builder.sh, spec
+  # dev-env-eks T-10, G13): no local daemon; unreachable builder ⇒ stop here.
+  eks_builder_ensure "$KCTX"
   EKS_TAG="$(ecr_git_tag "$REPO_ROOT")"
   say "dev registry resolved (prefix $DEV_EKS_ECR_PREFIX); app image tag $EKS_TAG"
 fi
@@ -453,10 +457,11 @@ else
     say "pgvector image $DEV_EKS_ECR_PREFIX/$PGV_REPO:$PGV_TAG already in the dev registry"
   else
     say "Build linux/amd64 + push $DEV_EKS_ECR_PREFIX/$PGV_REPO:$PGV_TAG"
-    docker buildx build --platform linux/amd64 --push -t "$(ecr_repo "$PGV_REPO"):$PGV_TAG" \
-      --build-arg "BITNAMI_BASE=${PG_EKS_BASE}" \
-      --build-arg "PGVECTOR_VERSION=v${PGVECTOR_VERSION}" \
-      -f "$REPO_ROOT/infra/postgres/pgvector.Dockerfile" "$REPO_ROOT/infra/postgres"
+    mkdir -p "$REPO_ROOT/tmp/dev-eks"
+    eks_build_push "$REPO_ROOT/infra/postgres/pgvector.Dockerfile" "$REPO_ROOT/infra/postgres" \
+      "$(ecr_repo "$PGV_REPO"):$PGV_TAG" "$REPO_ROOT/tmp/dev-eks/build-pgvector.log" \
+      --build-arg "BITNAMI_BASE=${PG_EKS_BASE}" --build-arg "PGVECTOR_VERSION=v${PGVECTOR_VERSION}" \
+      || die "pgvector build/push failed (tmp/dev-eks/build-pgvector.log)"
   fi
 fi
 
@@ -618,9 +623,8 @@ mkdir -p "$REPO_ROOT/tmp/dev-eks"
 BUILD_PIDS=""
 for svc in $APP_SERVICES; do
   if ecr_tag_exists "agentos-$svc" "$EKS_TAG"; then say "  agentos-$svc:$EKS_TAG already pushed"; continue; fi
-  docker buildx build --platform linux/amd64 --push -t "$(ecr_repo "agentos-$svc"):$EKS_TAG" \
-    -f "$REPO_ROOT/infra/docker/${svc}.Dockerfile" "$REPO_ROOT" \
-    >"$REPO_ROOT/tmp/dev-eks/build-$svc.log" 2>&1 &
+  eks_build_push "$REPO_ROOT/infra/docker/${svc}.Dockerfile" "$REPO_ROOT" \
+    "$(ecr_repo "agentos-$svc"):$EKS_TAG" "$REPO_ROOT/tmp/dev-eks/build-$svc.log" &
   BUILD_PIDS="$BUILD_PIDS $!:$svc"
 done
 BUILD_FAIL=0
@@ -741,8 +745,8 @@ MCPGW_EXTRA=()
 else
   # Same manifest, our pushed image instead of the kind-loaded one; placement patched in.
   MOCK_IMG="$(ecr_repo mcp-mock):$EKS_TAG"
-  ecr_tag_exists mcp-mock "$EKS_TAG" || docker buildx build --platform linux/amd64 --push -t "$MOCK_IMG" \
-    -f "$REPO_ROOT/tools/mcp_mock/Dockerfile" "$REPO_ROOT" >"$REPO_ROOT/tmp/dev-eks/build-mcp-mock.log" 2>&1 \
+  ecr_tag_exists mcp-mock "$EKS_TAG" || eks_build_push "$REPO_ROOT/tools/mcp_mock/Dockerfile" "$REPO_ROOT" \
+    "$MOCK_IMG" "$REPO_ROOT/tmp/dev-eks/build-mcp-mock.log" \
     || die "mcp-mock build/push failed (tmp/dev-eks/build-mcp-mock.log)"
   sed -e "s#image: mcp-mock:dev#image: $MOCK_IMG#" -e "s#imagePullPolicy: Never#imagePullPolicy: IfNotPresent#" \
     "$REPO_ROOT/infra/kind/mcp-mocks.yaml" | kc apply -f -

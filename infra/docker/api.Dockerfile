@@ -1,4 +1,8 @@
-FROM harbor.frt.vn/frt/python:3.12-slim
+# Base registry: harbor (company mirror of the official images) by default; the in-cluster
+# EKS builder cannot reach harbor and passes BASE_REGISTRY=docker.io/library
+# (scripts/lib/eks-builder.sh, spec dev-env-eks T-10).
+ARG BASE_REGISTRY=harbor.frt.vn/frt
+FROM ${BASE_REGISTRY}/python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

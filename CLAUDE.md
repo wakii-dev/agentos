@@ -76,8 +76,9 @@ LLM: tiers via openai_compat (services/api/config_llm.py). The helm overlay valu
 
 The **only** dev/E2E environment is the AWS EKS cluster, context **`eks-agentos-dev`**
 (kubeconfig `~/.kube/agentos-eks-dev.yaml`, ns `agentos` / `agentos-infra`, auth = CI realm,
-rules G13 + P3.1). The `--target eks` commands below **land with MR !98** (`feat/dev-env-eks`) and
-are not on `ci` yet.
+rules G13 + P3.1). Images are built by the **in-cluster BuildKit** (ns `agentos-build`,
+`scripts/lib/eks-builder.sh`) and the backend suite runs as a **Job with its own PG** (ns
+`agentos-test`) — the Mac needs the docker CLI + buildx plugin as clients only, no daemon.
 
 ```bash
 # Stack on EKS (idempotent) · redeploy · E2E through the real ingress
@@ -86,6 +87,13 @@ bash infra/helm/bootstrap/install-all.sh --target eks
 bash scripts/e2e-local.sh --target eks --quick                   # --in-cluster to run as a Job
 kubectl --context eks-agentos-dev get pods -n agentos
 
+# Backend pytest (PG-only harness) as a Job on EKS: in-cluster image build + ephemeral PG sidecar,
+# results in tmp/test-eks/<run>/ (pytest.log, junit.xml); exit = pytest's. Pre-existing reds exist
+# on HEAD — compare the failing LIST against a clean baseline, not the count.
+DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh                 # pytest services -n 8 -ra
+DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests -k kb -n 4
+#   (DEV_EKS_TEST_IMAGE_REPO until DevOps creates frt/agentos/agentos-test; also `make test-eks ARGS=…`)
+
 # Static checks / unit tests (no infra)
 cd services/ui-v2 && npm run check:fe && npm run test      # lint + tokens + tsc + vitest
 cd services/bff && npm run check                           # tsc + eslint + vitest
@@ -93,19 +101,13 @@ cd services/edge-gateway && cargo test
 make contracts-gen            # regenerate TS/Py/Rust clients;  make contracts-check in pre-commit
 ```
 
-**Transition (G13, removed when spec `dev-env-eks` lands "build + pytest on EKS"):** the local kind
-cluster `agentos` (context `kind-agentos`, `https://agentos.test:8443`) still carries the default
-`install-all.sh` / `deploy-fast.sh` / `make e2e-local-quick` path and the backend test DB. Never
-create a new local cluster; stop/delete only.
-
-```bash
-# Backend tests — PG-only; AGENTOPS_TEST_PG_URL is REQUIRED (credentials: README §Tests)
-kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &
-AGENTOPS_TEST_PG_URL=postgresql://<user>:<pass>@127.0.0.1:5433/agentos .venv/bin/python -m pytest services -n 4 -ra
-#   pre-existing reds exist on HEAD — compare the failing LIST against a clean baseline, not the count;
-#   the port-forward can drop under a big burst → run long suites in chunks.
-.venv/bin/python scripts/demo/seed_v3_demo.py              # demo data; users: docs/demo/agentos-v3-local-demo.html
-```
+**Removable (G13 transition ended with spec `dev-env-eks` T-10, 2026-10-30):** the local kind
+cluster `agentos` (context `kind-agentos`, the default target of `install-all.sh` / `deploy-fast.sh`
+/ `make e2e-local-quick`) and the local `agentos-test-pg` container (:5434) are no longer needed for
+build or pytest — stop/delete them; never create or target them for new work. Removing the kind
+code path from the scripts is tracked as a follow-up issue.
+Demo data (unchanged): `.venv/bin/python scripts/demo/seed_v3_demo.py` (users:
+`docs/demo/agentos-v3-local-demo.html`).
 
 ## Conventions (repo-specific; full rules in rules.md)
 

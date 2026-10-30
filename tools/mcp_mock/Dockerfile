@@ -5,7 +5,10 @@
 # ONE image serves every mock: `--server <key>` (one fixture) or `--server all` (every
 # fixture under /<key>/…), chosen at start (see infra/kind/mcp-mocks.yaml). No env-var
 # config, so there is nothing to drift.
-FROM harbor.frt.vn/frt/python:3.12-slim
+# Base registry: harbor by default; the in-cluster EKS builder passes
+# BASE_REGISTRY=docker.io/library (scripts/lib/eks-builder.sh, spec dev-env-eks T-10).
+ARG BASE_REGISTRY=harbor.frt.vn/frt
+FROM ${BASE_REGISTRY}/python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

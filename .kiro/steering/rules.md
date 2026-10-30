@@ -508,16 +508,17 @@ Python 3.12 (FastAPI `services/api`, Temporal worker `services/runtime`, driver 
 ### P2.2 Lệnh build/test (đã kiểm trên `ci`)
 
 ```bash
-# Backend — harness PG-only: AGENTOPS_TEST_PG_URL (DSN postgresql://) BẮT BUỘC, thiếu ⇒ conftest raise
-AGENTOPS_TEST_PG_URL=postgresql://<user>:<pass>@127.0.0.1:5433/agentos .venv/bin/python -m pytest services -n 4 -ra
-AGENTOPS_TEST_PG_URL=… make test-pg          # kiểm migrate trên DB mới
+# Backend — harness PG-only (AGENTOPS_TEST_PG_URL bắt buộc, thiếu ⇒ conftest raise): chạy như Job trên EKS,
+# image build trong cluster + PG sidecar riêng mỗi lần chạy (spec dev-env-eks T-10); kết quả tmp/test-eks/<run>/
+bash scripts/test-eks.sh [pytest args…]       # mặc định: services -n 8 -ra; make test-eks ARGS='…'
+bash scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts=''   # kiểm migrate trên DB mới
 cd services/ui-v2 && npm run check:fe && npm run test    # lint + check:tokens + tsc + tsc e2e · vitest
 cd services/bff && npm run check                          # tsc + eslint + vitest
 cd services/edge-gateway && cargo test
 make contracts-gen    # sinh lại client;  make contracts-check (pre-commit bước G)
 ```
 
-- PG cho pytest: **chuyển tiếp G13** — port-forward PG của cluster đang dùng (xem P3.1). Có red sẵn trên HEAD → so **danh sách** test đỏ với baseline sạch, không so số; port-forward có thể rớt khi chạy dồn → chạy theo cụm. Container `agentos-test-pg` (:5434) chỉ cho chạy từng file (TD-0435) và là infra docker trên máy ⇒ thuộc diện G13 gỡ bỏ.
+- PG cho pytest: **Job trên EKS** (`scripts/lib/test-eks.sh`, ns `agentos-test`): PG sidecar cùng image pgvector của env, mật khẩu ngẫu nhiên mỗi lần chạy trong Secret (chỉ vào pod qua `PGPASSWORD` secretKeyRef). Image repo `DEV_EKS_TEST_IMAGE_REPO` (mặc định `frt/agentos/agentos-test` — chờ DevOps; tạm `frt/agentos/agentos-worker`, tag `test-…`). Có red sẵn trên HEAD → so **danh sách** test đỏ với baseline sạch, không so số. Container `agentos-test-pg` (:5434) và PG kind **đã có thể gỡ** (G13 hết chuyển tiếp 2026-10-30).
 - Lint Python: **ruff** (`py312`, line-length 100, `pyproject.toml`).
 
 ### P2.3 Code-health guardrails (G5 áp vào repo)
@@ -535,7 +536,7 @@ make contracts-gen    # sinh lại client;  make contracts-check (pre-commit bư
 - Lệnh EKS (đường mặc định — **lands with MR !98**, nhánh `feat/dev-env-eks`, chưa có trên `ci`):
   ```bash
   bash infra/helm/bootstrap/install-all.sh --target eks     # infra + app, idempotent
-  ./scripts/deploy-fast.sh --target eks api worker ui-v2 bff # buildx linux/amd64 → ECR frt/agentos/<svc>:dev-<sha12> → kubectl set image
+  ./scripts/deploy-fast.sh --target eks api worker ui-v2 bff # build trong cluster (BuildKit rootless, ns agentos-build) → ECR frt/agentos/<svc>:dev-<sha12> → kubectl set image
   ./scripts/deploy-fast.sh --target eks --helm api           # khi values/template/secret đổi (values.yaml + values-local.yaml + values-dev-eks.yaml + host values)
   ./scripts/deploy-fast.sh --target eks e2e                  # image runner E2E in-cluster (không rollout)
   ```
@@ -543,7 +544,7 @@ make contracts-gen    # sinh lại client;  make contracts-check (pre-commit bư
 - **`--helm` cần `secret.yaml`:** chart có placeholder `REPLACE-ME…` trong `values.yaml` (api, worker, edge-gateway) mà thiếu `infra/helm/<chart>/secret.yaml` (gitignored) ⇒ script TỪ CHỐI (TD-1630). Worktree: copy `secret.yaml` từ checkout chính, hoặc bỏ `--helm`.
 - **`helm upgrade --wait` là footgun:** chỉ dùng `--helm` khi values/template/env/ingress/secret đổi; đổi code thì rollout là đủ.
 - **`.dockerignore` ở root bắt buộc** (thiếu ⇒ `services/ui-v2/node_modules` + cache lọt image api/worker): loại `services/ui-v2/{node_modules,dist,test-results,playwright-report,.vite,coverage}`, `**/__pycache__`, `**/.venv`, `.pytest_cache`/`.ruff_cache`/`.hypothesis`, `services/tests`, `**/*.sqlite|*.db`, `.git`/`.kiro`/`.claude`, `docs`/`*.md`, `sample_data`.
-- Chuyển tiếp (G13): build image vẫn chạy trên máy (buildx) tới khi dev-env-eks có build trong cluster. Lệnh kind cũ ở P3.1.
+- **Build trong cluster (G13, spec dev-env-eks T-10):** mọi image `--target eks` build bởi BuildKit rootless trong ns `agentos-build` (`scripts/lib/eks-builder.sh`: `eks_builder_ensure` · `eks_docker_config` · `eks_build_push`; cache PVC gp2 80Gi); máy chỉ cần docker CLI + plugin buildx làm client, KHÔNG daemon. Auth ECR = `DOCKER_CONFIG` tạm (0700/0600) chỉ chứa token ECR, xoá khi thoát. Base image: `BASE_REGISTRY` (mặc định `harbor.frt.vn/frt`; trong cluster `docker.io/library` vì VPC không tới harbor). Builder không tới được ⇒ dừng, không fallback daemon local.
 
 ---
 
@@ -555,7 +556,7 @@ make contracts-gen    # sinh lại client;  make contracts-check (pre-commit bư
 - **Auth = realm CI `ain-dev`** (`DEV_EKS_OIDC_ISSUER`), không Keycloak riêng (spec dev-env-eks R-9); BFF client của env đọc từ `tmp/dev-eks/secrets/oidc-bff-client.json` (0600), thiếu ⇒ fail loud. **LLM:** mọi tier kế thừa `values-local.yaml` → H100 công ty (VPC → H100 mở 2026-10-30).
 - **Lối vào:** host `dev-agentos.frt.vn` (`DEV_EKS_HOST`); ingress-nginx **ClusterIP** cho tới khi DevOps map tên miền qua Cloudflare ⇒ vào bằng port-forward ingress (`kubectl --context eks-agentos-dev port-forward -n ingress-nginx svc/ingress-nginx-controller …` + `curl --connect-to`); không tự mở LB public.
 - **Lệnh** (tất cả **lands with MR !98**): `install-all.sh --target eks` · `deploy-fast.sh --target eks …` (P2.4) · `bash scripts/e2e-local.sh --target eks --quick` (port-forward ingress 127.0.0.1:9443/9080; tài khoản `tmp/dev-eks/secrets/e2e-users.json`; lane không chạy trên EKS: `sso`, `teach_byot`, `external`) · `bash scripts/e2e-local.sh --target eks --in-cluster --quick` (Job trong cluster). Mọi `kubectl`/`helm` ghi `--context eks-agentos-dev`.
-- **Chuyển tiếp — kind `agentos` (G13, tự hết hạn):** context `kind-agentos`, `https://agentos.test:8443`, `bash infra/helm/bootstrap/install-all.sh`, `./scripts/deploy-fast.sh <svc>`, `make e2e-local-quick` / `make e2e-local`, PG test qua `kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432`. Chỉ còn dùng cho build + pytest **tới khi spec `dev-env-eks` xong task "build + pytest trên EKS"**; ngày đó gỡ đường kind khỏi script + ghi ngày gỡ vào đây. Không tạo cluster local mới; chỉ được dừng/xoá.
+- **kind `agentos` — HẾT chuyển tiếp (G13, 2026-10-30, spec `dev-env-eks` T-10 "build + pytest trên EKS"):** build + pytest đã chạy trong cluster (`deploy-fast.sh --target eks`, `scripts/test-eks.sh`) ⇒ cluster kind `agentos` (context `kind-agentos`) và container `agentos-test-pg` có thể dừng/xoá; không tạo, không trỏ việc mới vào. Đường kind còn trong script (mặc định của `install-all.sh` / `deploy-fast.sh` / `make e2e-local*`) — gỡ là issue tiếp theo.
 - **v2 là sản phẩm khác:** cluster `ho-agentops` (ns `ho-agentops`/`ho-agentops-infra`, host `agentops.test`, cổng 80/443) đang chạy trên máy dev — **KHÔNG BAO GIỜ** trỏ test, port-forward, kubectl/helm vào nó hay bất kỳ đích tên `*agentops*`. `deploy-fast.sh` / `e2e-local.sh` tự từ chối đích đó.
 
 ### P3.2 Dữ liệu & bền vững

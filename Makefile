@@ -8,7 +8,7 @@ PY ?= python3
 PIP ?= pip
 
 .PHONY: help infra-up infra-down api-up worker-up ui-install ui-up bff-up sample-data demo \
-        test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-sso e2e-kb-admin e2e-kb-uat \
+        test test-services test-pg test-eks e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-sso e2e-kb-admin e2e-kb-uat \
         e2e-mcp-admin e2e-mcp-onboarding \
         ci contracts-gen contracts-check \
         bootstrap deploy deploy-api \
@@ -33,6 +33,7 @@ help:
 	@echo "  demo          Run end-to-end demo (covers all 6 acceptance criteria)"
 	@echo "  test          Run all pytest suites"
 	@echo "  test-services Run only services/tests"
+	@echo "  test-eks      Backend pytest as a Job on dev EKS (ARGS='-k kb -n 4'; G13)"
 	@echo "  e2e-local     ONE command: every local E2E lane on the kind cluster agentos"
 	@echo "  e2e-local-quick  Same, minus the long real-model Playwright lanes"
 	@echo "  e2e-sso       Company SSO via the BFF against the simulated IdP (idp-sim)"
@@ -164,6 +165,12 @@ e2e-mcp-onboarding:
 # agentos cluster's Postgres:
 #   kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &
 #   AGENTOPS_TEST_PG_URL=postgresql://agentos:agentos@127.0.0.1:5433/agentos make test-pg
+# Backend pytest INSIDE the dev EKS cluster (spec dev-env-eks T-10, rule G13): in-cluster
+# image build + an ephemeral PG sidecar per run; results under tmp/test-eks/<run>/.
+#   make test-eks ARGS='services/tests -k "kb or auth" -n 4'
+test-eks:
+	bash scripts/test-eks.sh $(ARGS)
+
 test-pg:
 	@test -n "$(AGENTOPS_TEST_PG_URL)" || { echo "ERROR: set AGENTOPS_TEST_PG_URL=postgresql://… (see the comment above this target)"; exit 1; }
 	pytest -p no:cacheprovider -o addopts='' services/tests/test_fresh_db_migrate_pg.py -v -ra
