@@ -34,6 +34,7 @@ CLI (for the shell lanes; prints to stdout, never to a log, never takes a secret
 
     e2e_target.py login-body <demo-name>   # {"username","password"} JSON for curl --data @-
     e2e_target.py token <demo-name>        # an access token for that persona
+    e2e_target.py ttl <demo-name>          # that token's lifetime in seconds (exp - iat)
 """
 from __future__ import annotations
 
@@ -203,14 +204,29 @@ def mint_token(name: str, timeout: float = 30.0) -> str:
                          f"HTTP {exc.code} {exc.read()[:200]!r}") from None
 
 
+def token_ttl(token: str) -> int:
+    """``exp - iat`` of an access token: the realm's access-token lifespan, read from what
+    it actually issued (a lane that must outlive one token waits on THIS, not a constant)."""
+    import base64
+
+    try:
+        part = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        return int(claims["exp"]) - int(claims["iat"])
+    except (IndexError, KeyError, TypeError, ValueError) as exc:
+        raise SystemExit(f"access token has no readable exp/iat ({type(exc).__name__})") from None
+
+
 def _main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[0] not in ("login-body", "token"):
-        print("usage: e2e_target.py login-body|token <demo-name>", file=sys.stderr)
+    if len(argv) != 2 or argv[0] not in ("login-body", "token", "ttl"):
+        print("usage: e2e_target.py login-body|token|ttl <demo-name>", file=sys.stderr)
         return 2
     assert_sandbox()
     if argv[0] == "login-body":
         acct = account(argv[1])
         print(json.dumps({"username": acct.username, "password": acct.password}))
+    elif argv[0] == "ttl":
+        print(token_ttl(mint_token(argv[1])))
     else:
         print(mint_token(argv[1]))
     return 0

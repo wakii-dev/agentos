@@ -6,7 +6,8 @@
  * - `E2E_PASSWORD_FILE` (JSON, 0600, REQUIRED — set by `scripts/e2e-local.sh`; there is no
  *   default password since the kind sandbox was removed, GitLab #1588): `{"<user>": "<password>"}` or
  *   `{"users": {"<persona>": {"username": "...", "password": "..."}}}`. A persona the file
- *   does not list fails loud; a realm login name is accepted too (reverse lookup).
+ *   does not list fails loud; a realm login name is accepted too (reverse lookup). A company-SSO
+ *   persona adds `"idp": "<alias>", "tenant": "<tenant>"` (`ssoAccount`, lane `sso`).
  * - `E2E_HOST_RESOLVER_RULES` (set by `e2e-local.sh`): Chromium maps the
  *   PUBLIC host:443 to the local ingress port-forward, URLs unchanged.
  */
@@ -15,6 +16,10 @@ import { readFileSync, statSync } from "node:fs";
 export interface Account {
   username: string;
   password: string;
+  /** Mapped shape only: the company IdP alias this account signs in through (`sso.*`). */
+  idp?: string;
+  /** Mapped shape only: the tenant its company identity carries (`tenantid` claim). */
+  tenant?: string;
 }
 
 let cache: Map<string, Account> | undefined;
@@ -34,10 +39,13 @@ function load(): Map<string, Account> {
   const users = (data as { users?: unknown }).users;
   if (typeof users === "object" && users !== null) {
     for (const [name, entry] of Object.entries(users as Record<string, unknown>)) {
-      const e = entry as { username?: unknown; password?: unknown };
+      const e = entry as { username?: unknown; password?: unknown; idp?: unknown; tenant?: unknown };
       if (typeof e?.password !== "string" || !e.password) fail(`users[${name}] needs a password`);
       const username = typeof e.username === "string" && e.username.trim() ? e.username.trim() : name;
-      out.set(name, { username, password: e.password });
+      const extra: Pick<Account, "idp" | "tenant"> = {};
+      if (typeof e.idp === "string" && e.idp.trim()) extra.idp = e.idp.trim();
+      if (typeof e.tenant === "string" && e.tenant.trim()) extra.tenant = e.tenant.trim();
+      out.set(name, { username, password: e.password, ...extra });
     }
   } else {
     for (const [name, password] of Object.entries(data as Record<string, unknown>)) {
@@ -55,6 +63,18 @@ export function account(name: string): Account {
   if (direct) return direct;
   for (const a of accounts.values()) if (a.username === name) return a;
   return fail(`no account for "${name}" (personas: ${[...accounts.keys()].sort().join(", ")})`);
+}
+
+/**
+ * A company-SSO account (persona `sso.<x>` with `idp` + `tenant`), or `undefined` when the
+ * accounts file has none — the caller SKIPS with the reason (#1596), it never passes. An entry
+ * that exists without `idp`/`tenant` fails loud: it is a broken file, not a missing account.
+ */
+export function ssoAccount(name: string): Account | undefined {
+  const found = load().get(name);
+  if (found === undefined) return undefined;
+  if (!found.idp || !found.tenant) fail(`users[${name}] is an SSO persona: it needs "idp" and "tenant"`);
+  return found;
 }
 
 /** The ONE sandbox context (scripts/lib/sandbox-targets.sh); `e2e-local.sh` exports E2E_KCTX. */
