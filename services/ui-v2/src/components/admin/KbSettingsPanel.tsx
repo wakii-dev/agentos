@@ -51,6 +51,7 @@ const COPY: Record<string, KbSettingCopy> = {
   "kb.rerank.max_doc_chars": { label: "Độ dài tối đa mỗi đoạn", hint: "Số ký tự mỗi đoạn gửi đi xếp hạng." },
   "kb.rerank.base_url": { label: "Endpoint xếp hạng lại", hint: "Cấu hình khi triển khai." },
   "kb.answer.condition_audit": { label: "Kiểm điều kiện bị bỏ sót", hint: "Đọc lại câu trả lời đã kiểm chứng để bổ sung điều kiện." },
+  "kb.regression.max_cases_per_night": { label: "Số ca kiểm chạy lại tối đa mỗi đêm", hint: "Mỗi đơn vị, tối đa 300 (gọi model thật). 0 = tạm dừng chạy lại hằng đêm." },
   "kb.answer.evidence_gate_decision": { label: "Dùng model quyết định ở cổng bằng chứng", hint: "Tắt (mặc định, như v2) = dùng ngưỡng điểm truy xuất. Bật chỉ có tác dụng khi tier decision đã bật." },
   "kb.embedding.backend": { label: "Bộ tạo vector (embedding)", hint: "Cấu hình khi triển khai." },
 };

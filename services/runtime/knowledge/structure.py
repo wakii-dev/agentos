@@ -300,6 +300,31 @@ def _units(text: str) -> list[_Unit]:
     return units
 
 
+#: A line that introduces what follows it ("… cần tuân thủ:") — R-8, RCA group B.
+_LEAD_IN_END = (":", "：")
+#: A list item line: ``-``/``*``/``•``/``+`` bullets, ``1.``/``1)``, ``a)``/``đ.``.
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*•+]|\d{1,3}[.)]|[a-zđ][.)])\s+\S", re.IGNORECASE)
+
+
+def lead_in_line(text: str) -> str:
+    """The LAST non-blank line of ``text`` when it ends with ``:``, else ``""``.
+
+    A lead-in ("Khi sử dụng mạng xã hội, cán bộ quản lý cần tuân thủ:") carries the
+    topic of the list or table under it while the items rarely repeat it, so the two
+    are only useful TOGETHER: an item without it is evidence about nothing, and the
+    lead-in alone is a promise with no content (spec ``kb-learning-loop`` R-8). Pure
+    syntax — the same rule for every document.
+    """
+    lines = [line.strip() for line in (text or "").split("\n") if line.strip()]
+    return lines[-1] if lines and lines[-1].endswith(_LEAD_IN_END) else ""
+
+
+def _continues_lead_in(unit: _Unit) -> bool:
+    """Does ``unit`` belong to the list/table an open lead-in introduced?"""
+    first = next((line for line in unit.text.split("\n") if line.strip()), "")
+    return unit.atomic or bool(_LIST_ITEM_RE.match(first))
+
+
 def _overlap_tail(text: str, budget: int) -> str:
     """Last ``budget`` chars of ``text``, trimmed to a word boundary."""
     if budget <= 0 or len(text) <= budget:
@@ -335,12 +360,19 @@ def chunk_section_text(
     fenced-code block, which is emitted whole even when over budget (half a table
     is useless as citable evidence). Overlap is skipped when the previous or the
     incoming unit is such a block, so rows are never duplicated.
+
+    R-8 lead-in rule (:func:`lead_in_line`): a paragraph ending with ``:`` never ENDS
+    a chunk — it moves to the chunk of the list/table it introduces — and while that
+    list/table continues, every further chunk of it opens with the lead-in instead of
+    the overlap tail. Both only where the result still fits the budget (or the
+    incoming unit is an atomic block, which may exceed it anyway).
     """
     pieces: list[str] = []
     cur: list[str] = []
     cur_len = 0
     prev_atomic = False
     last_atomic = False
+    lead = ""  # the open lead-in, while its list/table continues
     # Reserve room for the carry-over so carry + part still fits the budget.
     line_budget = max(1, budget - overlap - 1) if overlap > 0 else budget
 
@@ -353,27 +385,43 @@ def chunk_section_text(
         cur = []
         cur_len = 0
 
+    def fits(head: str, part: str, atomic: bool) -> bool:
+        return atomic or len(head) + len(part) + 1 <= budget
+
     for unit in _units(text):
         if not unit.text.strip() and not cur:
             continue
+        if unit.text.strip() and not _continues_lead_in(unit):
+            lead = ""  # the list/table the lead-in introduced has ended
         parts = (
             [unit.text] if unit.atomic or len(unit.text) <= line_budget
             else _hard_split(unit.text, line_budget)
         )
         for part in parts:
             if cur and cur_len + len(part) + 1 > budget:
+                while cur and not cur[-1].strip():
+                    cur.pop()  # trailing blank units carry nothing
+                held = cur[-1] if cur and lead and lead_in_line(cur[-1]) == lead else ""
+                if held and len(cur) > 1 and fits(held, part, unit.atomic):
+                    cur.pop()  # the lead-in travels with what it introduces
+                else:
+                    held = ""
                 emit()
-                carry = (
+                head = held if held and fits(held, part, unit.atomic) else (
+                    lead if lead and fits(lead, part, unit.atomic) else "")
+                carry = head or (
                     "" if (unit.atomic or prev_atomic or overlap <= 0 or not pieces)
                     else _overlap_tail(pieces[-1], overlap)
                 )
-                if carry and len(carry) + len(part) + 1 <= budget:
+                if carry and fits(carry, part, unit.atomic):
                     cur.append(carry)
                     cur_len = len(carry)
             sep = 1 if cur else 0
             cur.append(part)
             cur_len += len(part) + sep
             last_atomic = unit.atomic
+        if unit.text.strip() and not unit.atomic:
+            lead = lead_in_line(unit.text) or lead
     emit()
     return pieces
 
@@ -417,6 +465,6 @@ def split_document(
 __all__ = [
     "CHUNK_BUDGET_CHARS", "CHUNK_OVERLAP_CHARS", "PATH_SEPARATOR", "RANK_DIEU",
     "RANK_PHU_LUC", "Chunk", "Section", "chunk_section_text", "chunk_sections",
-    "content_hash", "find_page_markers", "normalize_section_text", "split_document",
-    "split_sections",
+    "content_hash", "find_page_markers", "lead_in_line", "normalize_section_text",
+    "split_document", "split_sections",
 ]

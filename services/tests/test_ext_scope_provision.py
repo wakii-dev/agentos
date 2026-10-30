@@ -97,14 +97,16 @@ class FakeRealm:
             return {"id": "sa-" + g[1]}
         if g := m(r"/clients/c-([^/]+)/evaluate-scopes/generate-example-access-token", path):
             c, asked = self.clients[g[1]], set(q["scope"][0].split())
-            aud = ["account", "agentos-api"]
+            aud, scope = ["account", "agentos-api"], sorted(asked & {"openid"})
             for s in self.scopes:
                 on = s["name"] in c["default"] or (s["name"] in c["optional"]
                                                     and s["name"] in asked)
+                if on and (s.get("attributes") or {}).get("include.in.token.scope") == "true":
+                    scope.append(s["name"])         # Keycloak: names land in the scope claim
                 for mp in self.mappers.get(s["id"], []) if on else []:
                     if mp["config"].get("access.token.claim") == "true":
                         aud.append(mp["config"]["included.client.audience"])
-            return {"aud": aud}
+            return {"aud": aud, "scope": " ".join(scope)}
         raise AssertionError(f"unexpected {method} {path}")
 
 

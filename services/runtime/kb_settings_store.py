@@ -101,6 +101,11 @@ FAQ_PER_ASPECT_DEFAULT = 2
 #: mode every FAQ is anchored on its own verified span, so the natural bound is K×N
 #: (8×2 = 16). Kept as its own knob so raising it never touches single mode.
 FAQ_MAX_PER_SECTION_ASPECT_DEFAULT = FAQ_ASPECT_K_DEFAULT * FAQ_PER_ASPECT_DEFAULT
+#: kb-learning-loop R-3 / B OQ-3: regression cases replayed per tenant per night through
+#: the real chat door (GPU cost). 300 is both the default and the ceiling B approved;
+#: 0 pauses the nightly replay. Equal to ``knowledge.kb_regression_replay.CAP_DEFAULT``
+#: (pinned by ``test_kb_regression_cases``).
+REGRESSION_MAX_CASES_DEFAULT = 300
 
 
 def _embedding_backend() -> object:
@@ -173,6 +178,9 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
          _extra("kb_condition_audit_enabled")),
     _def("kb.answer.evidence_gate_decision", "AGENTOS_KB_EVIDENCE_GATE_DECISION", "bool",
          "answer", _extra("kb_evidence_gate_decision_enabled")),
+    _def("kb.regression.max_cases_per_night", "", "int", "answer",
+         _const(REGRESSION_MAX_CASES_DEFAULT), minimum=0,
+         maximum=REGRESSION_MAX_CASES_DEFAULT, unit="cases"),
     # ── Retrieval (deploy-time, shown only) ────────────────────────────────
     _def("kb.embedding.backend", "AGENTOS_EMBEDDING_BACKEND", "str", "retrieval",
          _embedding_backend, read_only=True),

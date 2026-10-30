@@ -55,6 +55,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from . import kb_answer_cache as cache_mod
+from . import kb_answer_partial as partial_mod
 from . import kb_answer_prompt as copy
 from . import kb_answer_store as store
 from . import kb_cell_coords as cell_coords
@@ -234,10 +235,13 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
                     # Evidence-based abstain (contract token) — no delta ever shipped.
                     return cache_mod.ComposeOutcome(
                         cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
+            # R-10: the partial-answer gap marker is never verified nor shown as
+            # model text — the body without it is what every check below judges.
+            body = partial_mod.body_of(raw, final=done)
             # Advance the verified cut over any newly-stable unit (R-6 per sentence).
-            cut = stable_boundary(raw, final=done)
+            cut = stable_boundary(body, final=done)
             if cut > verified_cut:
-                res = verify_answer(raw[:cut], hits, question=question,
+                res = verify_answer(body[:cut], hits, question=question,
                                     tool_numbers=tool_numbers)
                 if res.ok:
                     verified_cut = cut
@@ -256,10 +260,10 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
                 # verifies; the whole-answer verifier below is the terminal judge.
             # Ship a batch once enough verified sentences are pending (or at end).
             if verified_cut > emitted_cut:
-                pending = count_content_sentences(raw[emitted_cut:verified_cut])
+                pending = count_content_sentences(body[emitted_cut:verified_cut])
                 if pending >= batch_size or done:
                     full_display = kb_display.display_body(
-                        raw[:verified_cut], coord_labels=coord_labels)
+                        body[:verified_cut], coord_labels=coord_labels)
                     batch_display = full_display[len(emitted_display):]
                     if batch_display.strip():
                         if not checking_sent:
@@ -295,8 +299,10 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
         return cache_mod.ComposeOutcome(
             cache_mod.VERIFY_FAILED, reason=REASON_LEFTOVER_SENTINEL)
 
-    answer = raw.strip()
-    if not answer:
+    part = partial_mod.split(raw, question=question)
+    answer = part.body
+    if not answer or (part.gap is not None and not count_content_sentences(answer)):
+        # A gap marker with nothing answered is the binary abstain (backlog row kept).
         return cache_mod.ComposeOutcome(cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
     # Whole-answer verifier (cross-sentence) runs at the end as today — and gives
     # the authoritative cited ids for the citations list + cache write.
@@ -361,6 +367,11 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     if audit is not None:
         yield _delta(audit.delta)
         answer, result = audit.answer, audit.result
+    # R-10: a PARTIAL answer says plainly what the passages do not cover — persona
+    # copy appended by code AFTER verification (the phrase was proven fact-free).
+    gap_line = part.gap_line()
+    if gap_line:
+        yield _delta("\n\n" + gap_line)
     if closer:
         yield _delta("\n\n" + closer)
 
@@ -373,6 +384,7 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     # kb_answer_cache.cache_write). Not re-split from ``display``: one value,
     # computed once, so the two can never drift.
     body = kb_display.display_body(answer, coord_labels=coord_labels)
+    body = f"{body}\n\n{gap_line}" if gap_line else body
     display = kb_display.display_reply(
         body, turn_id=turn.turn_id, question=question, prior_replies=prior_replies)
     by_id = {int(h["chunk_id"]): h for h in hits if h.get("chunk_id") is not None}

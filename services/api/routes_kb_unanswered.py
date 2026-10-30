@@ -11,6 +11,9 @@ later divergence be resolved silently by whichever was registered first.
 ``GET /kb/unanswered``          kb.admin    backlog list + filters (was in
                                             ``routes_kb_admin``, behaviour kept)
 ``GET /kb/unanswered/export``   kb.admin    the SAME filtered rows as ``xlsx``/``csv``
+``GET /kb/unanswered/groups``   kb.admin    R-2: rows per day × cause group
+``GET /kb/unanswered/{id}/      kb.admin    R-1: that row's stored diagnosis (trace)
+diagnosis``
 ==============================  ==========  =====================================
 
 **Department scope (v2 R-37, OQ-15).** Cấp 1 / Cấp 2 see their departments' categories
@@ -19,12 +22,11 @@ In SQL (``knowledge.read_scope``) for the list, its ``total`` and the export ali
 
 **Why the SELECT lives in the API layer.** ``kb_answer_store`` is the single DOOR
 for ``kb_unanswered`` *writes* (``log_unanswered``) and keeps its own unfiltered
-``list_unanswered`` for the runtime/cascade tests — that module is owned by
-another slice this stage, so the filtered read + the export projection are here,
-beside the other API-layer KB readers (``_kb_docs_db``, ``_kb_categories_db``,
-``_kb_faq_db``). There is still exactly ONE writer and ONE filtered reader; the
-two read dialects are a documented debt (handoff §Ledger) to fold back behind the
-runtime door in a later batch, not a second write path.
+``list_unanswered`` for the runtime/cascade tests; the filtered read lives in
+``_kb_unanswered_db`` (split at this file's 400-LOC budget), beside the other
+API-layer KB readers (``_kb_docs_db``, ``_kb_categories_db``, ``_kb_faq_db``). There
+is still exactly ONE writer and ONE filtered reader; the two read dialects are a
+documented debt (handoff §Ledger) to fold back behind the runtime door later.
 
 **Export safety (rules.md §6.5 / §8.6 "output artifact").** Every STRING cell
 whose first character is a spreadsheet formula trigger (``= + - @`` or a leading
@@ -41,14 +43,14 @@ from __future__ import annotations
 import csv
 import io
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from . import _kb_db as kbdb
 from . import _kb_read_scope as read_scope_http
+from . import _kb_unanswered_db as backlog_db
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
@@ -56,13 +58,7 @@ logger = logging.getLogger("agentos.api.routes_kb_unanswered")
 
 router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 
-#: Business timezone for the date filter and the rendered timestamps. The rows are
-#: ``TIMESTAMPTZ`` (UTC); an admin picking "ngày 16/10" means the Vietnamese
-#: business day, so the comparison folds to that calendar — not the server's.
-#: Module-level like every other consumer of this constant in the repo
-#: (``runtime/store.py``, ``runtime/metrics/rollup.py``), not an env var: it is the
-#: company's operating calendar, not deployment configuration.
-_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+_TZ = backlog_db.TZ
 
 #: ``?format=`` vocabulary. Shipped in the 422 body so the screen never has to
 #: re-spell it.
@@ -84,24 +80,9 @@ EXPORT_MAX_ROWS = 5_000
 #: vocabulary is data, not code).
 REASON_MAX_CHARS = 120
 
-#: Row shape of the list + the export source. ``category_label`` is resolved here
-#: so neither the screen nor the spreadsheet has to join the catalog itself.
-#: v2: ``department_slug`` (``None`` = "chưa phân loại", OQ-15) and the FAQ created
-#: from the question (R-52 "Đã tạo VB-…-Fnnn · trạng thái"; newest when several).
-_COLUMNS = (
-    "u.id, u.question_redacted, u.reason, u.stopped_at_tier, u.top_score, "
-    "u.created_at, u.resolved_at, u.category_id, cat.label AS category_label, "
-    "nullif(cat.owner_department_slug, '') AS department_slug, "
-    "nf.id AS created_faq_id, nf.status AS created_faq_status, "
-    "nf.display_seq AS created_faq_seq, nf.document_code AS created_faq_document_code"
-)
-_FROM = "FROM kb_unanswered u LEFT JOIN kb_category cat ON cat.id = u.category_id"
-_CREATED_FAQ = (
-    " LEFT JOIN LATERAL (SELECT f.id, f.status, f.display_seq, "
-    "d.display_code AS document_code FROM kb_faq f "
-    "LEFT JOIN kb_document d ON d.id = f.source_document_id "
-    "WHERE f.tenant_id = u.tenant_id AND f.source_unanswered_id = u.id "
-    "ORDER BY f.id DESC LIMIT 1) nf ON TRUE")
+#: ``GET /kb/unanswered/groups?days=`` bounds: the default is the two weeks the tab
+#: charts; the ceiling keeps the scan on the (tenant, group, created_at) index cheap.
+GROUP_DAYS_DEFAULT, GROUP_DAYS_MAX = 14, 90
 
 #: Export header → row key. Vietnamese because the file is sent to a HUMAN (the
 #: document owner), ordered the way the tab reads.
@@ -125,96 +106,6 @@ _FORMULA_TRIGGERS = frozenset("=+-@\t\r")
 #: i.e. everything below 0x20 except tab / LF / CR. Stripped rather than raised on:
 #: one odd byte pasted into chat must not 500 the whole export.
 _ILLEGAL = {c: None for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)}
-
-
-def _filters(
-    tenant_id: str, *, include_resolved: bool, date_from: date | None,
-    date_to: date | None, reason: str | None, category_id: int | None,
-    departments: frozenset[str] | None,
-) -> tuple[str, dict[str, Any]]:
-    """``(WHERE …, params)`` shared by the page read, its ``total`` and the export.
-
-    ONE builder on purpose: an export whose predicate drifted from the list's
-    would hand the BU a file that does not match the screen it was exported from
-    — the silent-wrong a boundary must refuse (rules.md §0).
-
-    Every filter is optional and ANDs. ``category_id`` is NOT validated against
-    the catalog: an ARCHIVED category is a legitimate thing to filter by (old rows
-    stay filed under it), and an id that does not exist simply matches nothing.
-    """
-    from services.runtime.knowledge import read_scope
-
-    clauses = [
-        "u.tenant_id = %(tenant)s",
-        # v2 R-37 / OQ-15: own departments + "chưa phân loại" (no category / no owner).
-        read_scope.predicate("cat.owner_department_slug"),
-        "(%(reason)s::text IS NULL OR u.reason = %(reason)s::text)",
-        "(%(category)s::bigint IS NULL OR u.category_id = %(category)s::bigint)",
-        # Both bounds INCLUSIVE, compared on the business calendar day.
-        "(%(date_from)s::date IS NULL "
-        "OR (u.created_at AT TIME ZONE %(tz)s)::date >= %(date_from)s::date)",
-        "(%(date_to)s::date IS NULL "
-        "OR (u.created_at AT TIME ZONE %(tz)s)::date <= %(date_to)s::date)",
-    ]
-    if not include_resolved:
-        clauses.append("u.resolved_at IS NULL")
-    needle = (reason or "").strip() or None
-    params: dict[str, Any] = {
-        "tenant": tenant_id, "reason": needle,
-        "category": int(category_id) if category_id else None,
-        "date_from": date_from, "date_to": date_to, "tz": str(_TZ),
-        "depts": read_scope.bind(departments),
-    }
-    return " AND ".join(clauses), params
-
-
-def _rows(conn: Any, where: str, params: dict[str, Any], *, limit: int) -> list[dict]:
-    """One bounded page of the backlog, newest first.
-
-    ``id`` is the tie-break so the order is TOTAL: rows written inside one
-    transaction share ``created_at``, and without it Postgres may re-order equal
-    keys between the list query and the export query.
-    """
-    with conn.cursor() as cur:
-        cur.execute(
-            f"SELECT {_COLUMNS} {_FROM}{_CREATED_FAQ} WHERE {where} "
-            "ORDER BY u.created_at DESC, u.id DESC LIMIT %(limit)s",
-            {**params, "limit": limit},
-        )
-        return [_with_faq_code(dict(r)) for r in cur.fetchall()]
-
-
-def _with_faq_code(row: dict[str, Any]) -> dict[str, Any]:
-    """``created_faq_code`` = ``VB-…-Fnnn`` (``None`` until numbered / no FAQ)."""
-    from services.runtime.knowledge.faq_review_state import faq_display_code
-
-    row["created_faq_code"] = faq_display_code(row.pop("created_faq_document_code", None),
-                                               row.pop("created_faq_seq", None))
-    return row
-
-
-def _total(conn: Any, where: str, params: dict[str, Any]) -> int:
-    """How many rows match the SAME filters (what the export would contain)."""
-    with conn.cursor() as cur:
-        cur.execute(f"SELECT count(*) AS total {_FROM} WHERE {where}", params)
-        row = cur.fetchone()
-    return int(row["total"]) if row else 0
-
-
-def _reasons(conn: Any, tenant_id: str) -> list[str]:
-    """Reason codes this tenant actually has — the screen's filter vocabulary.
-
-    Deliberately NOT narrowed by the active filters: a dropdown offering only the
-    values that survive the current filter would strand the admin on whatever they
-    picked first, with no way back to the other reasons.
-    """
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT DISTINCT reason FROM kb_unanswered WHERE tenant_id = %s "
-            "ORDER BY reason",
-            (tenant_id,),
-        )
-        return [str(r["reason"]) for r in cur.fetchall() if r["reason"]]
 
 
 def _window(date_from: str | None, date_to: str | None) -> tuple[date | None, date | None]:
@@ -242,6 +133,19 @@ def _checked_reason(reason: str | None) -> str | None:
     return reason
 
 
+def _checked_group(group: str | None) -> str | None:
+    """``?group=`` must be a code of the R-2 rules vocabulary (422 otherwise): unlike
+    ``reason`` the vocabulary IS data the API can read (``kb_unanswered_groups``)."""
+    from services.runtime.ai import kb_unanswered_groups
+
+    if group is not None and group not in kb_unanswered_groups.group_codes():
+        raise HTTPException(422, {
+            "error": "VALIDATION_ERROR",
+            "fields": {"group": f"chỉ nhận {list(kb_unanswered_groups.group_codes())}"},
+        })
+    return group
+
+
 # ── GET /kb/unanswered ───────────────────────────────────────────────────────
 
 
@@ -249,7 +153,7 @@ def _checked_reason(reason: str | None) -> str | None:
 async def list_unanswered(
     limit: int = kbdb.LIST_LIMIT, include_resolved: bool = False,
     date_from: str | None = None, date_to: str | None = None,
-    reason: str | None = None, category_id: int | None = None,
+    reason: str | None = None, category_id: int | None = None, group: str | None = None,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
     """Backlog of refused questions — the "add a document" worklist (R-07, R-26a).
@@ -259,20 +163,76 @@ async def list_unanswered(
     newest-first order. R-26a ADDS the ``date_from``/``date_to``/``reason``/
     ``category_id`` filters, ``category_id``+``category_label`` on each row, and the
     ``total``/``reasons`` the screen needs to drive its filters and to warn before
-    an over-large export.
+    an over-large export. kb-learning-loop R-2 adds ``?group=`` and
+    ``diagnosis_group``/``diagnosis_version`` on each row.
     """
     tenant_id = tenant_of(p)
     start, end = _window(date_from, date_to)
     page = kbdb.clamp_limit(limit)
     with kbdb.kb_connection() as conn:
-        where, params = _filters(
+        where, params = backlog_db.filters(
             tenant_id, include_resolved=include_resolved, date_from=start, date_to=end,
             reason=_checked_reason(reason), category_id=category_id,
-            departments=read_scope_http.scope(conn, p))
-        rows = _rows(conn, where, params, limit=page)
+            departments=read_scope_http.scope(conn, p), group=_checked_group(group))
+        rows = backlog_db.rows(conn, where, params, limit=page)
         return {"unanswered": rows, "count": len(rows),
-                "total": _total(conn, where, params), "limit": page,
-                "reasons": _reasons(conn, tenant_id)}
+                "total": backlog_db.total(conn, where, params), "limit": page,
+                "reasons": backlog_db.reasons(conn, tenant_id)}
+
+
+# ── GET /kb/unanswered/groups + /kb/unanswered/{id}/diagnosis (R-1/R-2) ──────
+
+
+@router.get("/kb/unanswered/groups")
+async def unanswered_groups(
+    days: int = GROUP_DAYS_DEFAULT, include_resolved: bool = True,
+    p: Principal = Depends(require_permission("kb.admin")),
+) -> dict:
+    """Backlog rows per business day × cause group over the last ``days`` days
+    (today included, Asia/Ho_Chi_Minh), under the SAME department scope as the list.
+
+    Resolved rows count by default: the chart answers "what failed, when", which a
+    later fix does not undo. ``groups`` is the rules vocabulary (code + label, display
+    order) and ``version`` the rules version, so the screen renders labels from data.
+    """
+    from services.runtime.ai import kb_unanswered_groups
+
+    if not 1 <= days <= GROUP_DAYS_MAX:
+        raise HTTPException(422, {"error": "VALIDATION_ERROR",
+                                  "fields": {"days": f"từ 1 đến {GROUP_DAYS_MAX}"}})
+    today = datetime.now(_TZ).date()
+    since = today - timedelta(days=days - 1)
+    with kbdb.kb_connection() as conn:
+        where, params = backlog_db.filters(
+            tenant_of(p), include_resolved=include_resolved, date_from=since,
+            date_to=today, reason=None, category_id=None,
+            departments=read_scope_http.scope(conn, p))
+        counts = backlog_db.group_counts(conn, where, params)
+    totals: dict[str, int] = {}
+    for c in counts:
+        key = c["group"] or "undiagnosed"
+        totals[key] = totals.get(key, 0) + c["count"]
+    return {"days": days, "since": since.isoformat(), "until": today.isoformat(),
+            "version": kb_unanswered_groups.version(),
+            "groups": kb_unanswered_groups.group_vocabulary(),
+            "counts": counts, "totals": totals}
+
+
+@router.get("/kb/unanswered/{row_id}/diagnosis")
+async def unanswered_diagnosis(
+    row_id: int, p: Principal = Depends(require_permission("kb.admin")),
+) -> dict:
+    """One backlog row's stored diagnosis (the turn's trace: ids, scores, enums —
+    never question or passage text). 404 when the row is not visible to the caller
+    (other tenant / other department) — same scope as the list."""
+    with kbdb.kb_connection() as conn:
+        where, params = backlog_db.filters(
+            tenant_of(p), include_resolved=True, date_from=None, date_to=None,
+            reason=None, category_id=None, departments=read_scope_http.scope(conn, p))
+        row = backlog_db.diagnosis_row(conn, row_id, where, params)
+    if row is None:
+        raise HTTPException(404, {"error": "NOT_FOUND", "id": row_id})
+    return row
 
 
 # ── GET /kb/unanswered/export ────────────────────────────────────────────────
@@ -342,7 +302,7 @@ _MEDIA_TYPES = {
 async def export_unanswered(
     format: str = "xlsx", include_resolved: bool = False,
     date_from: str | None = None, date_to: str | None = None,
-    reason: str | None = None, category_id: int | None = None,
+    reason: str | None = None, category_id: int | None = None, group: str | None = None,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> Response:
     """The filtered backlog as a spreadsheet the BU can be sent (R-26a, triage #20).
@@ -369,11 +329,11 @@ async def export_unanswered(
     tenant_id = tenant_of(p)
     start, end = _window(date_from, date_to)
     with kbdb.kb_connection() as conn:
-        where, params = _filters(
+        where, params = backlog_db.filters(
             tenant_id, include_resolved=include_resolved, date_from=start, date_to=end,
             reason=_checked_reason(reason), category_id=category_id,
-            departments=read_scope_http.scope(conn, p))
-        total = _total(conn, where, params)
+            departments=read_scope_http.scope(conn, p), group=_checked_group(group))
+        total = backlog_db.total(conn, where, params)
         if total > EXPORT_MAX_ROWS:
             raise HTTPException(422, {
                 "error": "BACKLOG_EXPORT_TOO_LARGE",
@@ -383,7 +343,7 @@ async def export_unanswered(
                                "khoảng ngày (date_from / date_to) rồi xuất lại."),
                 "total": total, "max_rows": EXPORT_MAX_ROWS,
             })
-        rows = _rows(conn, where, params, limit=EXPORT_MAX_ROWS)
+        rows = backlog_db.rows(conn, where, params, limit=EXPORT_MAX_ROWS)
     body = _xlsx_bytes(rows) if format == "xlsx" else _csv_bytes(rows)
     filename = f"kb-unanswered-{datetime.now(_TZ):%Y%m%d}.{format}"
     logger.info("kb unanswered export tenant=%s actor=%s format=%s rows=%d",
@@ -395,4 +355,5 @@ async def export_unanswered(
     )
 
 
-__all__ = ["EXPORT_FORMATS", "EXPORT_MAX_ROWS", "REASON_MAX_CHARS", "router"]
+__all__ = ["EXPORT_FORMATS", "EXPORT_MAX_ROWS", "GROUP_DAYS_DEFAULT", "GROUP_DAYS_MAX",
+           "REASON_MAX_CHARS", "router"]

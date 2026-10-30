@@ -395,7 +395,9 @@ def test_no_refusal_call_site_hands_a_hit_pool_to_the_contact_lookup():
     from pathlib import Path
 
     sites = {
-        "kb_answer.py": 3,          # evidence gate · open conflict · clarify
+        # evidence gate · open conflict · clarify — moved with the post-retrieval
+        # stages out of kb_answer.py (spec kb-learning-loop T-1)
+        "kb_answer_evidence.py": 3,
         "kb_answer_stages.py": 1,   # composer produced no answer
         "kb_answer_frames.py": 1,   # verifier rejected the draft
     }

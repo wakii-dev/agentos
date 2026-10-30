@@ -5036,6 +5036,9 @@ paths:
         catalog (an unknown id matches nothing; `0` means no filter). `total` is
         the full match count (what the export would contain); `reasons` is the
         reason vocabulary present for the tenant, NOT narrowed by the filters.
+        kb-learning-loop R-2: `group` filters on the diagnosed cause group; each row
+        carries `diagnosis_group` / `diagnosis_version` (the full trace is
+        `GET /kb/unanswered/{row_id}/diagnosis`).
 
         Errors: `422 VALIDATION_ERROR` (malformed date, `date_to` before
         `date_from`, `reason` longer than 120 chars).
@@ -5072,6 +5075,13 @@ paths:
           in: query
           required: false
           schema: { type: integer }
+        - name: group
+          in: query
+          required: false
+          description: >-
+            Cause group code (kb-learning-loop R-2), one of the `GET /kb/unanswered/groups`
+            vocabulary; anything else is `422 VALIDATION_ERROR`.
+          schema: { type: string, maxLength: 64 }
       responses:
         '200':
           description: One bounded page of the backlog.
@@ -5132,6 +5142,13 @@ paths:
           in: query
           required: false
           schema: { type: integer }
+        - name: group
+          in: query
+          required: false
+          description: >-
+            Cause group code (kb-learning-loop R-2), one of the `GET /kb/unanswered/groups`
+            vocabulary; anything else is `422 VALIDATION_ERROR`.
+          schema: { type: string, maxLength: 64 }
       responses:
         '200':
           description: The spreadsheet.
@@ -5146,6 +5163,66 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/unanswered/groups:
+    get:
+      operationId: kb_unanswered_groups
+      summary: Backlog rows per business day × diagnosed cause group (kb-learning-loop R-2).
+      description: |
+        Requires `kb.admin`. The last `days` business days (Asia/Ho_Chi_Minh, today
+        included), same department scope as `GET /kb/unanswered`. Resolved rows count
+        unless `include_resolved=false`. `group: null` = a row written before the
+        diagnosis existed (or whose diagnosis write failed); in `totals` it is
+        `undiagnosed`. `groups` is the rules vocabulary (code + Vietnamese label, display
+        order), `version` the rules version. Errors: `422 VALIDATION_ERROR` (`days`
+        outside 1–90).
+      tags: [kb-worklist]
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema: { type: integer, default: 14, minimum: 1, maximum: 90 }
+        - name: include_resolved
+          in: query
+          required: false
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Counts per day × group.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbUnansweredGroups'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /kb/unanswered/{row_id}/diagnosis:
+    get:
+      operationId: kb_unanswered_diagnosis
+      summary: One backlog row's stored diagnosis — the turn's trace (kb-learning-loop R-1).
+      description: |
+        Requires `kb.admin`. `diagnosis` is the JSON of
+        `services/runtime/ai/kb_unanswered_diagnosis.schema.json` (ids, scores, enums,
+        counts — never question or passage text); `null` on rows written before the
+        diagnosis existed. `404 NOT_FOUND` when the row is not visible to the caller
+        (other tenant / other department).
+      tags: [kb-worklist]
+      parameters:
+        - name: row_id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: The row's diagnosis.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbUnansweredDiagnosis'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /kb/faq:
     get:
@@ -5729,6 +5806,280 @@ paths:
         '403': { $ref: '#/components/responses/KbForbidden' }
         '404': { $ref: '#/components/responses/KbNotFound' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/conflicts/reconcile:
+    get:
+      operationId: kb_latest_conflict_reconcile_plan
+      summary: Latest dry-run re-evaluation of open fact conflicts (spec kb-learning-loop R-4).
+      description: |
+        Requires `kb.admin`. `plan` is null until a plan exists (the daily KB job makes one
+        whenever `current_rules_version` differs from the latest plan's). Read-only.
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The latest plan (or null) and the rules version the server runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbConflictReconcileLatest'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+  /kb/conflicts/reconcile/plan:
+    post:
+      operationId: kb_create_conflict_reconcile_plan
+      summary: Run a new dry-run re-evaluation now (writes only the stored report).
+      description: |
+        Requires `kb.admin`. Classifies every open fact-value conflict with the publish
+        gate's predicate, simulates closing the fake ones and restoring the facts the gate
+        demoted for them (keyed-conflict guard included), rolls everything back and stores
+        the report (`kb_job_run`, job `kb_conflict_reconcile.plan`). No request body.
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The new plan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbConflictReconcilePlanEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+  /kb/conflicts/reconcile/{plan_id}/apply:
+    parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: kb_apply_conflict_reconcile_plan
+      summary: Apply a dry-run plan (HITL) — close its fake conflicts, restore their facts.
+      description: |
+        Requires `kb.admin`. Re-verifies each conflict of the plan (one now real or already
+        closed is left alone), journals every restore in `kb_gate_log` (`restored`) as the
+        caller. Applying the same plan twice returns the first apply with
+        `already_applied: true`. No request body. Errors: 404 `RECONCILE_PLAN_NOT_FOUND`;
+        409 `RECONCILE_PLAN_STALE` (not the latest plan, or the rules changed — plan again).
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The apply report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbConflictReconcileApplyEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409':
+          description: The plan is stale.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/regression/cases:
+    post:
+      operationId: kb_mark_regression_case
+      summary: Mark an unanswered question as a regression case (spec kb-learning-loop R-3).
+      description: |
+        Requires `kb.admin` (OQ-1). The backlog row must be visible to the caller (same
+        tenant + department scope as `GET /kb/unanswered`). The case stores the REDACTED
+        question only (the backlog text passed through the turn redactor again, OQ-2), the
+        expectation, and a snapshot of the row's cause group and category.
+        `expected_document_id` applies to `answer_from_document` only and must be a
+        document of the tenant. Errors: 404 `NOT_FOUND` (row not visible); 409
+        `REGRESSION_CASE_EXISTS` (the row already backs an active case); 422
+        `VALIDATION_ERROR`; 503 `REDACTION_FAILED` (fail-closed: nothing stored).
+      tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbRegressionCaseCreate'
+      responses:
+        '200':
+          description: The new case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionCaseEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409':
+          description: The backlog row already backs an active case.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '503':
+          description: The redactor failed; nothing was stored.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    get:
+      operationId: kb_list_regression_cases
+      summary: One page of the tenant's regression cases, newest first.
+      description: |
+        Requires `kb.admin`; department-scoped on the case's category snapshot.
+        Cursor pagination (`next_cursor`/`has_more`); `limit` clamped to 1..500; a cursor
+        the server did not mint is 400 `INVALID_CURSOR`.
+      tags: [kb-faq]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, retired, all], default: active }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 100 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionCasePage'
+        '400':
+          description: Malformed cursor.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/regression/cases/{case_id}:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: kb_get_regression_case
+      summary: One regression case.
+      description: Requires `kb.admin`. 404 `NOT_FOUND` outside the caller's tenant/departments.
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionCaseEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+    patch:
+      operationId: kb_update_regression_case
+      summary: Change the expectation of an active case (the question is never editable).
+      description: Requires `kb.admin`. 404 for a retired case; 422 `VALIDATION_ERROR`.
+      tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbRegressionCaseUpdate'
+      responses:
+        '200':
+          description: The updated case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionCaseEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+    delete:
+      operationId: kb_retire_regression_case
+      summary: Retire a case (soft delete; idempotent).
+      description: Requires `kb.admin`. The case and its past results are kept (OQ-2).
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The retired case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionCaseEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+  /kb/regression/runs:
+    get:
+      operationId: kb_list_regression_runs
+      summary: Latest replay runs of the tenant with their pass rate.
+      description: Requires `kb.admin`. `limit` clamped to 1..100 (default 20).
+      tags: [kb-faq]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Runs, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionRunList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+    post:
+      operationId: kb_run_regression_now
+      summary: Queue a manual replay of the active cases now.
+      description: |
+        Requires `kb.admin`. Creates a `queued` manual run (cap = the Portal setting
+        `kb.regression.max_cases_per_night`) and starts the daily KB job for this one step
+        and tenant; the replay asks every case through `POST /kb/chat` as the tenant's
+        replay identity. No request body. Errors: 409 `REGRESSION_RUN_ACTIVE` (a run is
+        queued or running); 503 `REGRESSION_QUEUE_UNAVAILABLE` (the run is recorded
+        `failed`, `stop_reason=dispatch_failed`).
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The queued run (status `queued`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionRunQueued'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409':
+          description: A run of the tenant is already queued or running.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '503':
+          description: The job queue is unavailable.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /kb/regression/runs/{run_id}:
+    get:
+      operationId: kb_get_regression_run
+      summary: One run — results, pass rate by cause group, delta vs the previous run.
+      description: |
+        Requires `kb.admin`. `delta` compares with the previous `completed`/`stopped` run of
+        the tenant on the cases present in both (`turned_green` = was failing, now passes);
+        null when there is no previous run.
+      tags: [kb-faq]
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: The run report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbRegressionRunReport'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
 
   /kb/approval/chain:
     get:
@@ -7182,6 +7533,31 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/KbForbidden' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/quality/health:
+    get:
+      operationId: kb_quality_health
+      summary: KB model-endpoint health (reranker, embedding) — kb-learning-loop R-6.
+      description: |
+        Requires `kb.admin`. Process-local state of the serving pod; a component whose last
+        observation is older than the TTL (60 s) is probed with one fixed call; `refresh=true`
+        forces the probe. Status per component: ok | degraded | misconfigured | off | unknown.
+      tags: [kb-lifecycle]
+      parameters:
+        - { name: refresh, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Health snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, ttl_s, components]
+                properties:
+                  status: { type: string, enum: [ok, degraded, misconfigured, off, unknown] }
+                  ttl_s: { type: number }
+                  components: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
   /kb/quality/metrics/documents:
     get:
       operationId: kb_quality_metrics_documents
@@ -13005,7 +13381,7 @@ components:
       description: One backlog row (`routes_kb_unanswered._COLUMNS`).
       required: [id, question_redacted, reason, stopped_at_tier, top_score, created_at,
                  resolved_at, category_id, category_label, department_slug, created_faq_id,
-                 created_faq_code, created_faq_status]
+                 created_faq_code, created_faq_status, diagnosis_group, diagnosis_version]
       properties:
         id: { type: integer }
         question_redacted:
@@ -13026,6 +13402,202 @@ components:
             - $ref: '#/components/schemas/KbFaqStatus'
             - type: 'null'
           description: Raw `kb_faq.status` of that FAQ (the screen labels it).
+        diagnosis_group:
+          type: [string, 'null']
+          description: Diagnosed cause group (kb-learning-loop R-2); null = not diagnosed.
+        diagnosis_version:
+          type: [string, 'null']
+          description: '`<trace version>/<rules version>` the group was computed with.'
+    KbUnansweredGroups:
+      type: object
+      required: [days, since, until, version, groups, counts, totals]
+      properties:
+        days: { type: integer }
+        since: { type: string, format: date }
+        until: { type: string, format: date }
+        version: { type: string, description: Rules version. }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [code, label]
+            properties:
+              code: { type: string }
+              label: { type: string }
+        counts:
+          type: array
+          items:
+            type: object
+            required: [day, group, count]
+            properties:
+              day: { type: string, format: date }
+              group: { type: [string, 'null'] }
+              count: { type: integer }
+        totals:
+          type: object
+          additionalProperties: { type: integer }
+          description: Rows per group over the window; `undiagnosed` = group null.
+    KbUnansweredDiagnosis:
+      type: object
+      required: [id, reason, stopped_at_tier, created_at, diagnosis, diagnosis_group,
+                 diagnosis_version]
+      properties:
+        id: { type: integer }
+        reason: { type: string }
+        stopped_at_tier: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        diagnosis:
+          type: [object, 'null']
+          additionalProperties: true
+          description: TurnTrace v1 + `row` + `backends.rerank_status` (redaction-safe).
+        diagnosis_group: { type: [string, 'null'] }
+        diagnosis_version: { type: [string, 'null'] }
+    KbRegressionExpectedKind:
+      type: string
+      enum: [answer_from_document, ask_back, refuse_correctly]
+    KbRegressionCaseCreate:
+      type: object
+      additionalProperties: false
+      required: [unanswered_id, expected_kind]
+      properties:
+        unanswered_id: { type: integer, minimum: 1 }
+        expected_kind: { $ref: '#/components/schemas/KbRegressionExpectedKind' }
+        expected_document_id: { type: [integer, 'null'], minimum: 1 }
+    KbRegressionCaseUpdate:
+      type: object
+      additionalProperties: false
+      required: [expected_kind]
+      properties:
+        expected_kind: { $ref: '#/components/schemas/KbRegressionExpectedKind' }
+        expected_document_id: { type: [integer, 'null'], minimum: 1 }
+    KbRegressionCase:
+      type: object
+      required: [id, question_redacted, expected_kind, expected_document_id,
+                 source_unanswered_id, source_group, category_id, status, created_by,
+                 created_at, updated_at, retired_by, retired_at, expected_document_title]
+      properties:
+        id: { type: integer }
+        question_redacted: { type: string, description: Redacted only (OQ-2). }
+        expected_kind: { $ref: '#/components/schemas/KbRegressionExpectedKind' }
+        expected_document_id: { type: [integer, 'null'] }
+        expected_document_title: { type: [string, 'null'] }
+        source_unanswered_id: { type: [integer, 'null'] }
+        source_group:
+          type: [string, 'null']
+          description: Cause group of the backlog row when marked (R-2).
+        category_id: { type: [integer, 'null'] }
+        status: { type: string, enum: [active, retired] }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        retired_by: { type: [string, 'null'] }
+        retired_at: { type: [string, 'null'], format: date-time }
+    KbRegressionCaseEnvelope:
+      type: object
+      required: [case]
+      properties:
+        case: { $ref: '#/components/schemas/KbRegressionCase' }
+    KbRegressionCasePage:
+      type: object
+      required: [cases, has_more, next_cursor]
+      properties:
+        cases:
+          type: array
+          items: { $ref: '#/components/schemas/KbRegressionCase' }
+        has_more: { type: boolean }
+        next_cursor: { type: [string, 'null'] }
+    KbRegressionRun:
+      type: object
+      required: [id, trigger, day, status, case_cap, case_count, passed, failed, errored,
+                 stop_reason, requested_by, created_at, started_at, finished_at]
+      properties:
+        id: { type: integer }
+        trigger: { type: string, enum: [nightly, manual] }
+        day: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [queued, running, completed, stopped, failed] }
+        case_cap: { type: integer }
+        case_count: { type: integer }
+        passed: { type: integer }
+        failed: { type: integer }
+        errored: { type: integer }
+        stop_reason:
+          type: [string, 'null']
+          description: e.g. kill_switch, time_budget, dispatch_failed, an exception name.
+        requested_by: { type: string }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        pass_rate: { type: [number, 'null'], description: Only on the list rows. }
+    KbRegressionRunList:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items: { $ref: '#/components/schemas/KbRegressionRun' }
+    KbRegressionRunQueued:
+      type: object
+      required: [run, workflow_id]
+      properties:
+        run: { $ref: '#/components/schemas/KbRegressionRun' }
+        workflow_id: { type: string }
+    KbRegressionResult:
+      type: object
+      required: [case_id, expected_kind, outcome, passed, verdict, tier, cited_document_ids,
+                 reason, diagnosis_group, latency_ms, question_redacted, expected_document_id]
+      properties:
+        case_id: { type: integer }
+        expected_kind: { $ref: '#/components/schemas/KbRegressionExpectedKind' }
+        outcome: { type: string, enum: [pass, fail, error] }
+        passed: { type: boolean }
+        verdict: { type: [string, 'null'] }
+        tier: { type: [string, 'null'] }
+        cited_document_ids:
+          type: array
+          items: { type: integer }
+        reason: { type: string, description: Deterministic reason identifier. }
+        diagnosis_group: { type: [string, 'null'] }
+        latency_ms: { type: [integer, 'null'] }
+        question_redacted: { type: string }
+        expected_document_id: { type: [integer, 'null'] }
+    KbRegressionGroupStat:
+      type: object
+      required: [total, passed, pass_rate]
+      properties:
+        total: { type: integer }
+        passed: { type: integer }
+        pass_rate: { type: [number, 'null'] }
+    KbRegressionRunReport:
+      type: object
+      required: [run, results, groups, pass_rate, previous_run_id, delta]
+      properties:
+        run: { $ref: '#/components/schemas/KbRegressionRun' }
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/KbRegressionResult' }
+        groups:
+          type: object
+          description: Cause group (or `undiagnosed`) → stats.
+          additionalProperties: { $ref: '#/components/schemas/KbRegressionGroupStat' }
+        pass_rate: { type: [number, 'null'] }
+        previous_run_id: { type: [integer, 'null'] }
+        delta:
+          type: [object, 'null']
+          required: [pass_rate, previous_pass_rate, turned_green, turned_red,
+                     compared_cases, groups]
+          properties:
+            pass_rate: { type: [number, 'null'] }
+            previous_pass_rate: { type: [number, 'null'] }
+            turned_green: { type: array, items: { type: integer } }
+            turned_red: { type: array, items: { type: integer } }
+            compared_cases: { type: integer }
+            groups:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  pass_rate: { type: [number, 'null'] }
+                  previous_pass_rate: { type: [number, 'null'] }
     KbUnansweredPage:
       type: object
       required: [unanswered, count, total, limit, reasons]
@@ -14177,6 +14749,130 @@ components:
         ok: { type: boolean, const: true }
         conflict_id: { type: integer }
         status: { type: string, const: resolved }
+    # ── KB conflict re-evaluation (routes_kb_conflict_reconcile, R-4) ─────
+    KbConflictReconcileCounts:
+      type: object
+      required: [open_fact_conflicts, fake, real_left_open, closed, restored_facts,
+                 rolled_back, failed]
+      properties:
+        open_fact_conflicts: { type: integer }
+        fake: { type: integer }
+        real_left_open: { type: integer }
+        closed: { type: integer }
+        restored_facts: { type: integer }
+        rolled_back: { type: integer }
+        failed: { type: integer }
+    KbConflictReconcileSkip:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string }
+        subject: { type: string }
+        fact_id: { type: integer }
+    KbConflictReconcileItem:
+      type: object
+      required: [conflict_id, attribute, fake_reason, outcome, restored_fact_ids, skipped]
+      properties:
+        conflict_id: { type: integer }
+        attribute: { type: string }
+        subject_a: { type: [string, 'null'] }
+        subject_b: { type: [string, 'null'] }
+        fake_reason:
+          type: string
+          description: junk_attribute · unmapped_attribute · different_subject · same_value_normalised ('' when no longer fake).
+        outcome:
+          type: string
+          enum: [closed, rolled_back_new_keyed_conflict, conflict_not_open, no_longer_fake, failed]
+        restored_fact_ids:
+          type: array
+          items: { type: integer }
+        skipped:
+          type: array
+          items: { $ref: '#/components/schemas/KbConflictReconcileSkip' }
+        error: { type: string }
+    KbConflictReconcileApplied:
+      type: object
+      required: [apply_id, applied_at, outcome, counts]
+      properties:
+        apply_id: { type: integer }
+        applied_at: { type: string, format: date-time }
+        actor: { type: [string, 'null'] }
+        outcome: { type: string, enum: [ok, partial] }
+        counts: { $ref: '#/components/schemas/KbConflictReconcileCounts' }
+    KbConflictReconcileReport:
+      type: object
+      description: Fields shared by a plan and an apply report.
+      required: [tenant, rules_version, gate_version, mode, actor, counts, outcomes,
+                 by_fake_reason, skipped, real_conflict_ids, conflict_ids, items,
+                 items_truncated, rescan_before, rescan_after]
+      properties:
+        tenant: { type: string }
+        rules_version: { type: string }
+        gate_version: { type: string }
+        mode: { type: string, enum: [dry_run, apply] }
+        actor: { type: string }
+        counts: { $ref: '#/components/schemas/KbConflictReconcileCounts' }
+        outcomes: { type: object, additionalProperties: { type: integer } }
+        by_fake_reason: { type: object, additionalProperties: { type: integer } }
+        skipped: { type: object, additionalProperties: { type: integer } }
+        real_conflict_ids:
+          type: array
+          items: { type: integer }
+        conflict_ids:
+          type: array
+          items: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/KbConflictReconcileItem' }
+        items_truncated: { type: boolean }
+        rescan_before: { type: object, additionalProperties: true }
+        rescan_after: { type: object, additionalProperties: true }
+    KbConflictReconcilePlan:
+      allOf:
+        - $ref: '#/components/schemas/KbConflictReconcileReport'
+        - type: object
+          required: [plan_id, created_at, outcome, trigger, current_rules_version, stale,
+                     applied]
+          properties:
+            plan_id: { type: integer }
+            created_at: { type: string, format: date-time }
+            outcome: { type: string, enum: [ok, partial] }
+            trigger: { type: string, enum: [manual, schedule] }
+            current_rules_version: { type: string }
+            stale:
+              type: boolean
+              description: Not the latest plan, or the rules changed since — cannot be applied.
+            applied:
+              oneOf:
+                - $ref: '#/components/schemas/KbConflictReconcileApplied'
+                - type: 'null'
+    KbConflictReconcileLatest:
+      type: object
+      required: [plan, current_rules_version]
+      properties:
+        plan:
+          oneOf:
+            - $ref: '#/components/schemas/KbConflictReconcilePlan'
+            - type: 'null'
+        current_rules_version: { type: string }
+    KbConflictReconcilePlanEnvelope:
+      type: object
+      required: [plan]
+      properties:
+        plan: { $ref: '#/components/schemas/KbConflictReconcilePlan' }
+    KbConflictReconcileApplyEnvelope:
+      type: object
+      required: [result]
+      properties:
+        result:
+          allOf:
+            - $ref: '#/components/schemas/KbConflictReconcileReport'
+            - type: object
+              required: [plan_id, apply_id, already_applied]
+              properties:
+                plan_id: { type: integer }
+                apply_id: { type: integer }
+                already_applied: { type: boolean }
     # ── KB approval chain (routes_kb_approval) ────────────────────────────
     KbApprovalGranularity:
       type: string

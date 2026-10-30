@@ -156,6 +156,9 @@ class Principal:
     # readiness — a run that forwards the bearer to a company system needs an SSO sign-in
     # (``runtime/tools/mcp_requester_identity``), refused with the fix named.
     identity_provider: str | None = None
+    # OAuth scopes of the verified token (``scope`` claim, space-separated). Never a role;
+    # read only by doors that admit an optional client scope (kb-learning-loop R-3 replay).
+    scopes: tuple[str, ...] = ()
 
     def has_any(self, roles: list[str]) -> bool:
         return any(r in self.roles for r in roles)
@@ -309,10 +312,12 @@ def _decode_keycloak(token: str) -> dict:
 
 def _refuse_reserved_username(username: str) -> None:
     """``seed:<name>`` is the in-process KB seed actor (``department_access.is_system_actor``
-    skips department scope) — an IdP identity may never carry it: 401, fail closed."""
+    skips department scope) and ``kb-replay:<tenant>`` the regression-replay actor (never
+    filed as unanswered) — an IdP identity may never carry either: 401, fail closed."""
     from services.runtime.knowledge.department_access import SYSTEM_ACTOR_PREFIX
+    from services.runtime.knowledge.kb_regression_identity import REPLAY_ACTOR_PREFIX
 
-    if username.startswith(SYSTEM_ACTOR_PREFIX):
+    if username.startswith((SYSTEM_ACTOR_PREFIX, REPLAY_ACTOR_PREFIX)):
         raise HTTPException(401, "reserved username")
 
 
@@ -343,6 +348,7 @@ def principal_from_claims(claims: dict) -> "Principal":
         departments=_extract_departments(claims),
         identity_provider=(claims.get("identity_provider") or None)
         if isinstance(claims.get("identity_provider"), str) else None,
+        scopes=tuple(str(claims.get("scope") or "").split()),
     )
 
 

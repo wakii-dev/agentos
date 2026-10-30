@@ -15,7 +15,10 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
-from .redactor_entities import blank_links, in_declared_link, link_spans
+from .redactor_entities import (  # noqa: F401 - the allowlist helpers are re-exported
+    _PLACE_RELIGION_ALLOW, _fold_ascii, _is_place_or_religion, blank_links, in_declared_link,
+    link_spans)
+from .redactor_patterns import find_pattern_identities, resolve_overlaps
 
 logger = logging.getLogger(__name__)
 
@@ -229,54 +232,13 @@ _RE_VN_NAME = re.compile(r"\b([A-ZÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬ
                          r"[a-zàáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]+)+)\b")
 
 
-def _fold_ascii(text: str) -> str:
-    """Diacritic-free, lower-cased form of ``text`` (``Hoàng Sa`` → ``hoang sa``).
-
-    ``đ``/``Đ`` fold to ``d`` first (NFD does not decompose them), then combining
-    marks are stripped. Used to match the place/religion allowlist and the
-    Vietnamese-surname set regardless of how the text was accented/cased."""
-    import unicodedata as _ud
-
-    s = (text or "").replace("đ", "d").replace("Đ", "D")
-    s = "".join(c for c in _ud.normalize("NFD", s) if not _ud.combining(c))
-    return s.lower().strip()
-
-
-#: Common place / sovereignty / religion names that are Title-Case multi-word and
-#: therefore look like a Vietnamese person name to the regex AND to the English
-#: PERSON NER — but are NOT people (T-10 / R-13). Matched on the WHOLE recognised
-#: span (folded), so a real name that merely CONTAINS one of these ("Nguyễn Hoàng
-#: Sa") still masks. Keep this a tight, reviewable set, not a gazetteer.
-_PLACE_RELIGION_ALLOW = frozenset({
-    # Sovereignty / geography that recurs in HR & policy prose.
-    "hoang sa", "truong sa", "bien dong", "viet nam", "truong son",
-    # Religions / faiths.
-    "dao phat", "phat giao", "thien chua", "thien chua giao", "cong giao",
-    "tin lanh", "hoi giao", "dao hoi", "cao dai", "hoa hao", "an do giao",
-    "do thai giao", "nho giao",
-})
-
-
-def _is_place_or_religion(value: str) -> bool:
-    """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place,
-    religion, brand, program or tenant name rather than a person — so it must NOT be
-    masked. The in-code set above stays tight; the data-driven non-PII gazetteer
-    (``redactor_entities``: data file + tenant registry, whole-span only) is consulted
-    here so the regex AND the NER layer share one rule."""
-    if _fold_ascii(value) in _PLACE_RELIGION_ALLOW:
-        return True
-    from .redactor_entities import is_non_pii_entity
-
-    return is_non_pii_entity(value)
-
-
 def _gazetteer_for(tenant_id: str) -> Any:
-    """This tenant's administrative-unit gazetteer, or ``None`` (R-4 / T-12).
+    """This tenant's name allowlist (admin-area gazetteer + tenant vocabulary) or ``None``.
 
     The allowlist of place names is **DATA** (``kb_entity`` type ``pham_vi``, owned by
     BU AF) looked up per tenant — NOT a widened :data:`_PLACE_RELIGION_ALLOW`, which
-    stays the tight in-code set its comment asks for. See
-    ``knowledge/entity_seed_admin_area`` for the rule and its fail-closed guarantees.
+    stays the tight in-code set its comment asks for. R-9 (kb-learning-loop) adds the
+    tenant's own document wording: ``knowledge/tenant_vocabulary`` owns both rules.
 
     ``tenant_id`` comes from the ``TokenMap`` the caller already binds (G6), so no call
     site changes: redacting WITHOUT a tenant (finance batch, intake, memory, dataset
@@ -287,9 +249,9 @@ def _gazetteer_for(tenant_id: str) -> Any:
     if not tenant:
         return None
     try:
-        from ..knowledge.entity_seed_admin_area import gazetteer_for
+        from ..knowledge.tenant_vocabulary import redaction_allowlist_for
 
-        return gazetteer_for(tenant)
+        return redaction_allowlist_for(tenant)
     except Exception:  # noqa: BLE001 - fail-CLOSED: no gazetteer ⇒ mask everything
         logger.warning("gazetteer lookup failed for tenant %r; masking place names", tenant)
         return None
@@ -300,7 +262,8 @@ def _find_identities(text: str, gazetteer: Any = None,
     """Return list of (category, value, start, end); links: ``redactor_entities``."""
     findings: list[tuple[str, str, int, int]] = []
     links = link_spans(text)
-    for m in _RE_VN_NAME.finditer(blank_links(text, links)):
+    view = blank_links(text, links)
+    for m in _RE_VN_NAME.finditer(view):
         # A name never crosses a line break: on a form the next line's label ("Ngày sinh")
         # was swallowed into the token, so the value restored from it was
         # "Con Mẫu Một\n\nNgày" (E2E-4b HR-10). The pattern applies per line: each
@@ -334,8 +297,10 @@ def _find_identities(text: str, gazetteer: Any = None,
         if val:
             findings.append(("INV", val, m.start(), m.end()))
 
-    findings.sort(key=lambda x: x[2], reverse=True)
-    return findings
+    # R-9b: phones, emails, employee codes, contextual ids, ALL-CAPS / lower-case names
+    # (``redactor_patterns``); one finding per span, right-to-left.
+    findings += find_pattern_identities(text, view, gazetteer, links, link_hosts)
+    return resolve_overlaps(findings)
 
 
 # ---------------------------------------------------------------------------
