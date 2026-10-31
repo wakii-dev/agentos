@@ -8,15 +8,26 @@
 import { useState } from "react";
 import { useCapability } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
 import { ErrorNote, PageHeader } from "@/components/ui";
 import { GuardStatsCards } from "@/components/guard/GuardStatsCards";
 import { GuardPolicyEditor } from "@/components/guard/GuardPolicyEditor";
 import { GuardEventsTable } from "@/components/guard/GuardEventsTable";
 
+const MSG = defineMessages({
+  tabStats: { id: "admin.guard.page.tab-stats", defaultMessage: "Thống kê", description: "Tab thống kê" },
+  tabPolicy: { id: "admin.guard.page.tab-policy", defaultMessage: "Chính sách", description: "Tab chính sách" },
+  tabEvents: { id: "admin.guard.page.tab-events", defaultMessage: "Nhật ký", description: "Tab nhật ký" },
+  title: { id: "admin.guard.page.title", defaultMessage: "An toàn nội dung", description: "Tiêu đề trang An toàn nội dung" },
+  desc: { id: "admin.guard.page.desc", defaultMessage: "Chính sách chặn nội dung vào/ra của nhân viên số theo nhóm chủ đề, và nhật ký những câu đã bị chặn hoặc chuyển hỗ trợ (chữ đã che danh tính).", description: "Mô tả trang An toàn nội dung" },
+  noAccess: { id: "admin.guard.page.no-access", defaultMessage: "Bạn chưa được cấp quyền quản trị an toàn nội dung (guard.admin). Liên hệ quản trị nền tảng — các thao tác bên dưới sẽ bị từ chối.", description: "Cảnh báo thiếu quyền guard.admin" },
+  tablist: { id: "admin.guard.page.tablist", defaultMessage: "Khu vực an toàn nội dung", description: "aria-label thanh tab" },
+});
+
 const TABS = [
-  { id: "stats", label: "Thống kê" },
-  { id: "policy", label: "Chính sách" },
-  { id: "events", label: "Nhật ký" },
+  { id: "stats", label: MSG.tabStats },
+  { id: "policy", label: MSG.tabPolicy },
+  { id: "events", label: MSG.tabEvents },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -28,32 +39,32 @@ export function GuardAdminPage() {
   return (
     <>
       <PageHeader
-        title="An toàn nội dung"
-        desc="Chính sách chặn nội dung vào/ra của nhân viên số theo nhóm chủ đề, và nhật ký những câu đã bị chặn hoặc chuyển hỗ trợ (chữ đã che danh tính)."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
       />
 
       {capability.resolved && !capability.allowed && (
         <div className="mb-5">
-          <ErrorNote message="Bạn chưa được cấp quyền quản trị an toàn nội dung (guard.admin). Liên hệ quản trị nền tảng — các thao tác bên dưới sẽ bị từ chối." />
+          <ErrorNote message={t(MSG.noAccess)} />
         </div>
       )}
 
-      <div role="tablist" aria-label="Khu vực an toàn nội dung" className="mb-5 flex gap-1 overflow-x-auto">
-        {TABS.map((t) => (
+      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+        {TABS.map((tb) => (
           <button
-            key={t.id}
+            key={tb.id}
             type="button"
             role="tab"
-            id={`guard-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`guard-panel-${t.id}`}
-            onClick={() => setTab(t.id)}
+            id={`guard-tab-${tb.id}`}
+            aria-selected={tab === tb.id}
+            aria-controls={`guard-panel-${tb.id}`}
+            onClick={() => setTab(tb.id)}
             className={cn(
               "shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              tab === t.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
+              tab === tb.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
             )}
           >
-            {t.label}
+            {t(tb.label)}
           </button>
         ))}
       </div>

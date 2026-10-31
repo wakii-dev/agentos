@@ -21,13 +21,42 @@ import {
   useCanConfigure, useDepartmentOptions, useSavedNote,
 } from "@/components/kb/LifecycleConfigShared";
 import { LifecycleRecipientsField, recipientsError } from "@/components/kb/LifecycleRecipientsField";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  empty: { id: "kb.lifecycle-setting-section.empty", defaultMessage: "(trống)", description: "Giá trị rỗng" },
+  unitOnly: { id: "kb.lifecycle-setting-section.unit-only", defaultMessage: "Khoá này chỉ cấu hình cho cả pháp nhân — để trống phòng ban.", description: "Lỗi" },
+  needValue: { id: "kb.lifecycle-setting-section.need-value", defaultMessage: "Nhập giá trị.", description: "Lỗi" },
+  cron: { id: "kb.lifecycle-setting-section.cron", defaultMessage: "Cron phải có đúng 5 trường, ví dụ: 5 0 * * *.", description: "Lỗi" },
+  deptFormat: { id: "kb.lifecycle-setting-section.dept-format", defaultMessage: "Mã phòng ban là chữ thường không dấu, nối bằng “-”.", description: "Lỗi" },
+  saved: { id: "kb.lifecycle-setting-section.saved", defaultMessage: "Đã lưu “{label}” = {value}.", description: "Thông báo" },
+  savedDept: { id: "kb.lifecycle-setting-section.saved-dept", defaultMessage: "Đã lưu “{label}” = {value} (phòng ban {dept}).", description: "Thông báo kèm phòng ban" },
+  saveError: { id: "kb.lifecycle-setting-section.save-error", defaultMessage: "Không lưu được thiết lập.", description: "Lỗi" },
+  title: { id: "kb.lifecycle-setting-section.title", defaultMessage: "SLA & lịch job", description: "Tiêu đề" },
+  desc: { id: "kb.lifecycle-setting-section.desc", defaultMessage: "Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho pháp nhân của bạn hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả hệ thống (múi giờ Asia/Ho_Chi_Minh) và đổi lịch chạy ngay.", description: "Mô tả" },
+  what: { id: "kb.lifecycle-setting-section.what", defaultMessage: "thiết lập vòng đời", description: "Tên dữ liệu trong câu từ chối" },
+  form: { id: "kb.lifecycle-setting-section.form", defaultMessage: "Lưu thiết lập", description: "aria-label" },
+  key: { id: "kb.lifecycle-setting-section.key", defaultMessage: "Thiết lập", description: "Nhãn" },
+  recipients: { id: "kb.lifecycle-setting-section.recipients", defaultMessage: "Người nhận (tên đăng nhập)", description: "Nhãn" },
+  value: { id: "kb.lifecycle-setting-section.value", defaultMessage: "Giá trị", description: "Nhãn" },
+  dept: { id: "kb.lifecycle-setting-section.dept", defaultMessage: "Phòng ban (trống = cả pháp nhân)", description: "Nhãn" },
+  save: { id: "kb.lifecycle-setting-section.save", defaultMessage: "Lưu thiết lập", description: "Nút" },
+  caption: { id: "kb.lifecycle-setting-section.caption", defaultMessage: "Thiết lập vòng đời hiện có", description: "Caption" },
+  colSetting: { id: "kb.lifecycle-setting-section.col-setting", defaultMessage: "Thiết lập", description: "Tiêu đề cột" },
+  colValue: { id: "kb.lifecycle-setting-section.col-value", defaultMessage: "Giá trị", description: "Tiêu đề cột" },
+  colScope: { id: "kb.lifecycle-setting-section.col-scope", defaultMessage: "Phạm vi", description: "Tiêu đề cột" },
+  colUpdated: { id: "kb.lifecycle-setting-section.col-updated", defaultMessage: "Cập nhật", description: "Tiêu đề cột" },
+  sharedDefault: { id: "kb.lifecycle-setting-section.shared-default", defaultMessage: "Mặc định dùng chung", description: "Phạm vi" },
+  deptScope: { id: "kb.lifecycle-setting-section.dept-scope", defaultMessage: "Phòng ban {d}", description: "Phạm vi" },
+  unit: { id: "kb.lifecycle-setting-section.unit", defaultMessage: "Cả pháp nhân", description: "Phạm vi" },
+});
 
 const QK = ["kb", "lifecycle-config", "settings"] as const;
 const CRON_FIELD = /^[\d*,/-]+$/;
 
 /** Giá trị hiển thị của một dòng (danh sách ⇒ nối bằng dấu phẩy). */
 export function settingText(value: KbLifecycleSetting["value"]): string {
-  if (Array.isArray(value)) return value.length ? value.join(", ") : "(trống)";
+  if (Array.isArray(value)) return value.length ? value.join(", ") : t(MSG.empty);
   return String(value);
 }
 
@@ -35,20 +64,20 @@ export function settingText(value: KbLifecycleSetting["value"]): string {
 export function settingError(key: KbLifecycleSettingKey, raw: string, dept: string, tenantWide: boolean): string {
   const info = SETTING_INFO[key];
   const v = raw.trim();
-  if (info.kind === "recipients") return dept.trim() ? "Khoá này chỉ cấu hình cho cả đơn vị — để trống phòng ban." : "";
-  if (!v) return "Nhập giá trị.";
+  if (info.kind === "recipients") return dept.trim() ? t(MSG.unitOnly) : "";
+  if (!v) return t(MSG.needValue);
   if (info.kind === "int") {
     const n = Number(v);
     if (!/^\d+$/.test(v) || n < (info.min ?? 0) || n > (info.max ?? Infinity)) return `${info.label}: ${info.hint}`;
   }
   if (info.kind === "cron") {
     const parts = v.split(/\s+/);
-    if (parts.length !== 5 || !parts.every((p) => CRON_FIELD.test(p))) return "Cron phải có đúng 5 trường, ví dụ: 5 0 * * *.";
+    if (parts.length !== 5 || !parts.every((p) => CRON_FIELD.test(p))) return t(MSG.cron);
   }
   if (info.kind === "timezone" && !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(v)) return info.hint;
   if (dept.trim()) {
-    if (tenantWide) return "Khoá này chỉ cấu hình cho cả đơn vị — để trống phòng ban.";
-    if (!DEPT_RE.test(dept.trim())) return "Mã phòng ban là chữ thường không dấu, nối bằng “-”.";
+    if (tenantWide) return t(MSG.unitOnly);
+    if (!DEPT_RE.test(dept.trim())) return t(MSG.deptFormat);
   }
   return "";
 }
@@ -85,11 +114,13 @@ export function LifecycleSettingSection() {
     },
     onMutate: () => setError(""),
     onSuccess: (row) => {
-      setSaved(`Đã lưu “${settingLabel(row.key)}” = ${settingText(row.value)}${row.department_slug ? ` (phòng ban ${row.department_slug})` : ""}.`);
+      setSaved(row.department_slug
+        ? t(MSG.savedDept, { label: settingLabel(row.key), value: settingText(row.value), dept: row.department_slug })
+        : t(MSG.saved, { label: settingLabel(row.key), value: settingText(row.value) }));
       setValue("");
       setRecipients(null);
     },
-    onError: (err) => setError(configErrorMessage(err, "Không lưu được thiết lập.")),
+    onError: (err) => setError(configErrorMessage(err, t(MSG.saveError))),
     onSettled: () => qc.invalidateQueries({ queryKey: QK }),
   });
 
@@ -102,14 +133,14 @@ export function LifecycleSettingSection() {
 
   return (
     <ConfigSection
-      id={`${ids}-title`} title="SLA & lịch job"
-      desc="Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho đơn vị hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả hệ thống (múi giờ Asia/Ho_Chi_Minh) và đổi lịch chạy ngay."
+      id={`${ids}-title`} title={t(MSG.title)}
+      desc={t(MSG.desc)}
     >
-      {list.isError ? <RefusedNote err={list.error} what="thiết lập vòng đời" /> : (
-        <form onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label="Lưu thiết lập">
+      {list.isError ? <RefusedNote err={list.error} what={t(MSG.what)} /> : (
+        <form onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label={t(MSG.form)}>
           {!canConfigure && <ConfigReadOnlyNote />}
           <ConfigLock locked={!canConfigure} className="mt-3 grid gap-3 sm:grid-cols-4 first:mt-0">
-            <Field label="Thiết lập" id={`${ids}-key`}>
+            <Field label={t(MSG.key)} id={`${ids}-key`}>
               <SelectInput
                 id={`${ids}-key`} value={key}
                 onChange={(e) => { setKey(e.target.value as KbLifecycleSettingKey); setError(""); setRecipients(null); }}
@@ -117,21 +148,21 @@ export function LifecycleSettingSection() {
                 {keys.map((k) => <option key={k} value={k}>{settingLabel(k)}</option>)}
               </SelectInput>
             </Field>
-            <Field label={isList ? "Người nhận (tên đăng nhập)" : "Giá trị"} id={`${ids}-value`} hint={SETTING_INFO[key]?.hint}>
+            <Field label={isList ? t(MSG.recipients) : t(MSG.value)} id={`${ids}-value`} hint={SETTING_INFO[key]?.hint}>
               {isList ? (
                 <LifecycleRecipientsField id={`${ids}-value`} value={listValue} onChange={setRecipients} />
               ) : (
                 <TextInput id={`${ids}-value`} value={value} onChange={(e) => setValue(e.target.value)} />
               )}
             </Field>
-            <Field label="Phòng ban (trống = cả đơn vị)" id={`${ids}-dept`}>
+            <Field label={t(MSG.dept)} id={`${ids}-dept`}>
               <TextInput
                 id={`${ids}-dept`} list={`${ids}-dept-list`} value={dept} disabled={tenantWide}
                 onChange={(e) => setDept(e.target.value)}
               />
               <datalist id={`${ids}-dept-list`}>{departments.map((d) => <option key={d} value={d} />)}</datalist>
             </Field>
-            <div className="flex items-end"><Button type="submit" disabled={save.isPending}>Lưu thiết lập</Button></div>
+            <div className="flex items-end"><Button type="submit" disabled={save.isPending}>{t(MSG.save)}</Button></div>
             {error && <p className="text-sm text-status-err sm:col-span-4" role="alert">{error}</p>}
           </ConfigLock>
         </form>
@@ -141,10 +172,10 @@ export function LifecycleSettingSection() {
       {shown.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[36rem] text-left text-sm">
-            <caption className="sr-only">Thiết lập vòng đời hiện có</caption>
+            <caption className="sr-only">{t(MSG.caption)}</caption>
             <thead className="bg-card-2 text-xs uppercase text-muted">
               <tr>
-                {["Thiết lập", "Giá trị", "Phạm vi", "Cập nhật"].map((h) => <th key={h} scope="col" className="px-3 py-2">{h}</th>)}
+                {[MSG.colSetting, MSG.colValue, MSG.colScope, MSG.colUpdated].map((h) => <th key={h.id} scope="col" className="px-3 py-2">{t(h)}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -153,7 +184,7 @@ export function LifecycleSettingSection() {
                   <td className="px-3 py-2 text-ink">{settingLabel(s.key)}</td>
                   <td className="px-3 py-2 font-medium text-ink">{settingText(s.value)}</td>
                   <td className="px-3 py-2 text-muted">
-                    {s.shared ? "Mặc định dùng chung" : s.department_slug ? `Phòng ban ${s.department_slug}` : "Cả đơn vị"}
+                    {s.shared ? t(MSG.sharedDefault) : s.department_slug ? t(MSG.deptScope, { d: s.department_slug }) : t(MSG.unit)}
                   </td>
                   <td className="px-3 py-2 text-xs text-muted">{s.updated_by ?? "—"}{s.updated_at ? ` · ${s.updated_at.slice(0, 16).replace("T", " ")}` : ""}</td>
                 </tr>

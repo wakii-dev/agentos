@@ -5,6 +5,7 @@
  * không được trông như mật khẩu/mã truy cập); form chỉ chặn nút khi thiếu lý do. Chỉ gửi
  * trường đã đổi. "Dùng chung URL của môi trường khác" xoá URL riêng (một URL — một chỗ).
  */
+import { defineMessages, t } from "@/lib/i18n";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
@@ -16,6 +17,33 @@ import {
 } from "@/lib/mcpEndpointsApi";
 import { ReasonField, reasonOk } from "./mcpShared";
 import { parseHeaderNames } from "./credentialHeaders";
+
+const MSG = defineMessages({
+  saved: { id: "admin.mcp.endpoints.form.saved", defaultMessage: "Đã lưu địa chỉ {server} ở {env}.", description: "Thông báo sau khi lưu địa chỉ; {server} = mã hệ thống, {env} = môi trường" },
+  aria: { id: "admin.mcp.endpoints.form.aria", defaultMessage: "Sửa {server} ở {env}", description: "aria-label form sửa địa chỉ; {server} = mã hệ thống, {env} = môi trường" },
+  cross: { id: "admin.mcp.endpoints.form.cross", defaultMessage: "Dùng chung URL của môi trường khác", description: "Nhãn ô mượn URL của môi trường khác" },
+  crossHint: { id: "admin.mcp.endpoints.form.cross-hint", defaultMessage: "Chọn khi hệ thống không có môi trường này.", description: "Gợi ý ô mượn URL" },
+  crossNone: { id: "admin.mcp.endpoints.form.cross-none", defaultMessage: "Không — có URL riêng", description: "Lựa chọn: không mượn, có URL riêng" },
+  url: { id: "admin.mcp.endpoints.form.url", defaultMessage: "URL hệ thống", description: "Nhãn ô URL hệ thống" },
+  urlHint: { id: "admin.mcp.endpoints.form.url-hint", defaultMessage: "https đầy đủ, không kèm tài khoản/mật khẩu.", description: "Gợi ý ô URL" },
+  auth: { id: "admin.mcp.endpoints.form.auth", defaultMessage: "Cách xác thực", description: "Nhãn ô cách xác thực" },
+  headers: { id: "admin.mcp.endpoints.form.headers", defaultMessage: "Header nhận mã truy cập", description: "Nhãn ô tên header nhận mã truy cập" },
+  headersHint: { id: "admin.mcp.endpoints.form.headers-hint", defaultMessage: "Chỉ TÊN header, cách nhau dấu phẩy.", description: "Gợi ý ô header: chỉ tên, không giá trị" },
+  target: { id: "admin.mcp.endpoints.form.target", defaultMessage: "Tên target trên cổng MCP", description: "Nhãn ô tên target trên cổng MCP" },
+  targetHint: { id: "admin.mcp.endpoints.form.target-hint", defaultMessage: "Để trống = trùng mã hệ thống.", description: "Gợi ý ô target" },
+  account: { id: "admin.mcp.endpoints.form.account", defaultMessage: "Tài khoản thử (chỉ tên)", description: "Nhãn ô tài khoản thử" },
+  accountHint: { id: "admin.mcp.endpoints.form.account-hint", defaultMessage: "Không bao giờ nhập mật khẩu.", description: "Gợi ý ô tài khoản thử" },
+  rate: { id: "admin.mcp.endpoints.form.rate", defaultMessage: "Giới hạn tốc độ", description: "Nhãn ô giới hạn tốc độ gọi" },
+  zone: { id: "admin.mcp.endpoints.form.zone", defaultMessage: "Vùng", description: "Nhãn ô vùng hệ thống (nội bộ/hãng ngoài)" },
+  zoneHint: { id: "admin.mcp.endpoints.form.zone-hint", defaultMessage: "Hãng ngoài chỉ gọi được qua cổng ngoài, có danh sách host.", description: "Gợi ý ô vùng" },
+  hosts: { id: "admin.mcp.endpoints.form.hosts", defaultMessage: "Host hãng được phép gọi", description: "Nhãn ô danh sách host hãng ngoài" },
+  hostsHint: { id: "admin.mcp.endpoints.form.hosts-hint", defaultMessage: "Tên miền chính xác, cách nhau dấu phẩy (vd graph.facebook.com).", description: "Gợi ý ô host" },
+  notes: { id: "admin.mcp.endpoints.form.notes", defaultMessage: "Ghi chú", description: "Nhãn ô ghi chú" },
+  saveError: { id: "admin.mcp.endpoints.form.save-error", defaultMessage: "Không lưu được địa chỉ.", description: "Lỗi chung khi lưu địa chỉ thất bại" },
+  saving: { id: "admin.mcp.endpoints.form.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang gửi" },
+  save: { id: "admin.mcp.endpoints.form.save", defaultMessage: "Lưu địa chỉ", description: "Nút lưu địa chỉ" },
+  cancel: { id: "admin.mcp.endpoints.form.cancel", defaultMessage: "Huỷ", description: "Nút huỷ sửa địa chỉ" },
+});
 
 export function McpEndpointForm({
   serverKey, env, row, environments, authMethods, onDone, onCancel,
@@ -62,7 +90,7 @@ export function McpEndpointForm({
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: MCP_ENDPOINTS_KEY });
-      onDone(`Đã lưu địa chỉ ${serverKey} ở ${ENV_LABEL[env]}.`);
+      onDone(t(MSG.saved, { server: serverKey, env: ENV_LABEL[env] }));
     },
   });
   const submit = (e: FormEvent) => {
@@ -72,58 +100,58 @@ export function McpEndpointForm({
   const others = environments.filter((e) => e !== env);
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={`Sửa ${serverKey} ở ${ENV_LABEL[env]}`}>
+    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={t(MSG.aria, { server: serverKey, env: ENV_LABEL[env] })}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Dùng chung URL của môi trường khác" id={`${idp}-cross`}
-          hint="Chọn khi hệ thống không có môi trường này.">
+        <Field label={t(MSG.cross)} id={`${idp}-cross`}
+          hint={t(MSG.crossHint)}>
           <SelectInput id={`${idp}-cross`} value={cross} onChange={(e) => setCross(e.target.value)}>
-            <option value="">Không — có URL riêng</option>
+            <option value="">{t(MSG.crossNone)}</option>
             {others.map((o) => <option key={o} value={o}>{ENV_LABEL[o]}</option>)}
           </SelectInput>
         </Field>
         {!cross && (
-          <Field label="URL hệ thống" id={`${idp}-url`} hint="https đầy đủ, không kèm tài khoản/mật khẩu.">
+          <Field label={t(MSG.url)} id={`${idp}-url`} hint={t(MSG.urlHint)}>
             <TextInput id={`${idp}-url`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500} />
           </Field>
         )}
-        <Field label="Cách xác thực" id={`${idp}-auth`}>
+        <Field label={t(MSG.auth)} id={`${idp}-auth`}>
           <SelectInput id={`${idp}-auth`} value={auth} onChange={(e) => setAuth(e.target.value)}>
-            {["", ...authMethods].map((m) => <option key={m} value={m}>{AUTH_METHOD_LABEL[m] ?? m}</option>)}
+            {["", ...authMethods].map((m) => <option key={m} value={m}>{AUTH_METHOD_LABEL[m] ? t(AUTH_METHOD_LABEL[m]) : m}</option>)}
           </SelectInput>
         </Field>
-        <Field label="Header nhận mã truy cập" id={`${idp}-headers`} hint="Chỉ TÊN header, cách nhau dấu phẩy.">
+        <Field label={t(MSG.headers)} id={`${idp}-headers`} hint={t(MSG.headersHint)}>
           <TextInput id={`${idp}-headers`} value={headers} onChange={(e) => setHeaders(e.target.value)} maxLength={300} />
         </Field>
-        <Field label="Tên target trên cổng MCP" id={`${idp}-target`} hint="Để trống = trùng mã hệ thống.">
+        <Field label={t(MSG.target)} id={`${idp}-target`} hint={t(MSG.targetHint)}>
           <TextInput id={`${idp}-target`} value={target} onChange={(e) => setTarget(e.target.value)} maxLength={63} />
         </Field>
-        <Field label="Tài khoản thử (chỉ tên)" id={`${idp}-account`} hint="Không bao giờ nhập mật khẩu.">
+        <Field label={t(MSG.account)} id={`${idp}-account`} hint={t(MSG.accountHint)}>
           <TextInput id={`${idp}-account`} value={account} onChange={(e) => setAccount(e.target.value)} maxLength={120} autoComplete="off" />
         </Field>
-        <Field label="Giới hạn tốc độ" id={`${idp}-rate`}>
+        <Field label={t(MSG.rate)} id={`${idp}-rate`}>
           <TextInput id={`${idp}-rate`} value={rate} onChange={(e) => setRate(e.target.value)} maxLength={120} />
         </Field>
-        <Field label="Vùng" id={`${idp}-zone`} hint="Hãng ngoài chỉ gọi được qua cổng ngoài, có danh sách host.">
+        <Field label={t(MSG.zone)} id={`${idp}-zone`} hint={t(MSG.zoneHint)}>
           <SelectInput id={`${idp}-zone`} value={zone} onChange={(e) => setZone(e.target.value as McpZone)}>
-            {(Object.keys(ZONE_LABEL) as McpZone[]).map((z) => <option key={z} value={z}>{ZONE_LABEL[z]}</option>)}
+            {(Object.keys(ZONE_LABEL) as McpZone[]).map((z) => <option key={z} value={z}>{t(ZONE_LABEL[z])}</option>)}
           </SelectInput>
         </Field>
         {zone === "external" && (
-          <Field label="Host hãng được phép gọi" id={`${idp}-hosts`} hint="Tên miền chính xác, cách nhau dấu phẩy (vd graph.facebook.com).">
+          <Field label={t(MSG.hosts)} id={`${idp}-hosts`} hint={t(MSG.hostsHint)}>
             <TextInput id={`${idp}-hosts`} value={hosts} onChange={(e) => setHosts(e.target.value)} maxLength={1000} />
           </Field>
         )}
-        <Field label="Ghi chú" id={`${idp}-notes`}>
+        <Field label={t(MSG.notes)} id={`${idp}-notes`}>
           <TextInput id={`${idp}-notes`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />
         </Field>
       </div>
       <ReasonField id={`${idp}-reason`} value={reason} onChange={setReason} />
-      {save.isError && <ErrorNote message={adminErrorMessage(save.error, "Không lưu được địa chỉ.")} />}
+      {save.isError && <ErrorNote message={adminErrorMessage(save.error, t(MSG.saveError))} />}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={!reasonOk(reason) || save.isPending}>
-          {save.isPending ? "Đang lưu…" : "Lưu địa chỉ"}
+          {save.isPending ? t(MSG.saving) : t(MSG.save)}
         </Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Huỷ</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{t(MSG.cancel)}</Button>
       </div>
     </form>
   );

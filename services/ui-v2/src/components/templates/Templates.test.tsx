@@ -104,23 +104,23 @@ describe("TemplatesRunPage", () => {
       installed_at: "2026-10-17T03:00:00Z", config_overrides: {}, auto_update: true,
     });
     renderAt("/templates/lst-1/run");
-    fireEvent.click(await screen.findByRole("button", { name: "Cài vào đơn vị" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cài cho pháp nhân" }));
     await waitFor(() => expect(templatesApi.install).toHaveBeenCalledWith("lst-1"));
-    expect(await screen.findByText(/Đã cài vào đơn vị/)).toBeTruthy();
+    expect(await screen.findByText(/Đã cài cho pháp nhân/)).toBeTruthy();
   });
 
   it("409 ⇒ nói 'đã có trong đơn vị', không hiện lỗi đỏ", async () => {
     vi.mocked(templatesApi.install).mockRejectedValue(new ApiError(409, "Conflict", "Already installed"));
     renderAt("/templates/lst-1/run");
-    fireEvent.click(await screen.findByRole("button", { name: "Cài vào đơn vị" }));
-    expect(await screen.findByText("Mẫu này đã có trong đơn vị của bạn.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Cài cho pháp nhân" }));
+    expect(await screen.findByText("Mẫu này đã được cài cho pháp nhân của bạn.")).toBeTruthy();
   });
 
   it("mẫu chưa phát hành ⇒ chặn nút cài và nói lý do", async () => {
     vi.mocked(templatesApi.get).mockResolvedValue({ ...DETAIL, status: "pending_review" });
     renderAt("/templates/lst-1/run");
     expect(await screen.findByText("Mẫu này chưa được phát hành nên chưa cài được.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Cài vào đơn vị" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Cài cho pháp nhân" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("gửi đánh giá đúng số sao + nhận xét", async () => {
@@ -138,6 +138,6 @@ describe("TemplatesRunPage", () => {
     vi.mocked(templatesApi.review).mockRejectedValue(new ApiError(403, "Forbidden", "Must install before reviewing"));
     renderAt("/templates/lst-1/run");
     fireEvent.click(await screen.findByRole("button", { name: "Gửi đánh giá" }));
-    expect(await screen.findByText("Phải cài mẫu vào đơn vị trước khi đánh giá.")).toBeTruthy();
+    expect(await screen.findByText("Phải cài mẫu cho pháp nhân trước khi đánh giá.")).toBeTruthy();
   });
 });

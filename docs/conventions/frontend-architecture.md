@@ -184,23 +184,65 @@ Nếu cần endpoint mới → thêm method có JSDoc vào `lib/api.js` trước
 
 ## 8. Internationalization (i18n)
 
-- Library: `react-intl` v7
-- Files: `src/i18n/vi.json` (primary), `src/i18n/en.json`
-- **Mọi** user-facing text phải qua `intl.formatMessage({ id: 'key' })`
+> ADR-0100 (`docs/roadmap/decisions/0100-ui-i18n-shared-intl.md`) — một instance `@formatjs/intl`
+> dùng chung + `t()`, **không** `<IntlProvider>` / `useIntl()`. Spec `docs/specs/ui-i18n-en.html`.
+
+- Library: `@formatjs/intl` 6.1.4 (lõi `createIntl`, ICU MessageFormat) · `@formatjs/cli` 6.16.36
+  (extract / verify) · `eslint-plugin-formatjs` 8.1.2. Không cài `react-intl`.
+- Files:
+  - `src/lib/i18n.ts` — `t(msg, values?) → string`, `tNode(msg, values) → ReactNode`,
+    `useLocale()`, `setLocale(l)`, `currentLocale()`, `initLocale()`, re-export `defineMessages`.
+  - `src/i18n/en/<area>.json` — bản dịch EN theo nhóm, phẳng `{ "id": "English" }`.
+    Nhóm ↔ tiền tố id: `scripts/fe-i18n-rules.json` (`areas`).
+  - `src/i18n/enMessages.ts` — gộp mọi `en/*.json` thành MỘT chunk tải lười.
+  - `src/i18n/vi.json` — **file sinh** (`npm run i18n:extract`), không sửa tay.
+- Tiếng Việt là bản gốc: `defaultMessage` = chuỗi tiếng Việt (giữ đúng từng ký tự). Mặc định `vi`.
+- Đổi ngôn ngữ chỉ ở `/settings` (`setLocale`): có hiệu lực ngay (root key theo `useLocale()`),
+  lưu `agentos-v3.locale`, đổi `<html lang>`, làm mới mọi query (`Accept-Language` mới).
+- Ngày/số: `lib/format.ts` (`intlLocale()` → `vi-VN` / `en-GB`, `fmtNumber`, `fmtDateTime`);
+  không gọi `toLocaleString("vi-VN")` trực tiếp.
 
 ### Rules
 ```tsx
-// ✅ Correct
-const intl = useIntl();
-<span>{intl.formatMessage({ id: 'run.status.completed' })}</span>
+import { defineMessages, t, tNode } from "@/lib/i18n";
 
-// ❌ FORBIDDEN — hardcoded text
-<span>Hoàn tất</span>
-<span>Completed</span>
+const MSG = defineMessages({
+  title: { id: "work.runs.title", defaultMessage: "Ca làm", description: "Tiêu đề trang danh sách ca làm" },
+  count: { id: "work.runs.count", defaultMessage: "{n, plural, other {# ca làm}}", description: "Số ca làm" },
+  help:  { id: "work.runs.help", defaultMessage: "Xem <link>hướng dẫn</link>", description: "Liên kết trợ giúp" },
+});
+
+// ✅ Correct
+<h1>{t(MSG.title)}</h1>
+<button aria-label={t(MSG.title)} />
+<p>{tNode(MSG.help, { link: (chunks) => <a href="/guide">{chunks}</a> })}</p>
+const STATUS = { done: MSG.title } as const;        // bảng hằng số giữ DESCRIPTOR
+<span>{t(STATUS[row.status])}</span>                 // …dịch lúc render
+
+// ❌ FORBIDDEN
+<span>Hoàn tất</span>                                // chữ cứng (ratchet check:i18n)
+const LABEL = t(MSG.title);                          // dịch ở module scope ⇒ kẹt ngôn ngữ cũ
+intl.formatMessage({ id: "x" })  /  useIntl()        // không dùng provider (ADR-0100)
 ```
 
-- Khi thêm key mới → thêm cả `vi.json` VÀ `en.json` cùng lúc
-- Key naming: `domain.section.label` (e.g., `approvals.risk.high`)
+- Id đặt tay `<area>.<screen>.<name>` (kebab-case từng đoạn; `<area>` là tiền tố khai trong `scripts/fe-i18n-rules.json` — `shell`/`nav`/`settings`/`login`/`overview`, `kb`, `admin`, `teach`, `work`, `misc`), luôn có `description`.
+- Thêm/sửa message ⇒ thêm bản EN vào `src/i18n/en/<area>.json` cùng lúc, rồi `npm run i18n:extract`
+  (ghi `vi.json` + baseline). Bản EN theo `docs/conventions/digital-workforce-glossary.md` §2.
+- Chuỗi tiếng Việt không phải copy (dữ liệu mẫu, regex nhận diện) ⇒ comment `i18n-ignore: <lý do>`
+  trên cùng dòng.
+- Gate: `npm run check:i18n` (trong `check:fe`, pre-commit B4) — (a) `vi.json` == extract;
+  (b) EN đủ khoá, không thừa, cùng cấu trúc ICU; (c) ratchet chuỗi cứng tiếng Việt mỗi file
+  hold-or-shrink (`scripts/.fe-i18n-baseline.tsv`, file mới = 0); (d) thuật ngữ glossary.
+  Theo nhóm (chỉ đọc): `node scripts/check-fe-i18n.mjs --area <area>`.
+- **Biên dịch lúc build (ADR-0100 "Build-time compilation", spec R-10):** nguồn giữ nguyên id đọc
+  được + `defaultMessage` + `description`; CHỈ `vite build` chạy `@formatjs/unplugin` (bỏ
+  `defaultMessage`/`description`, id → build id = vị trí trong danh sách id đã sắp của `vi.json`)
+  và `scripts/build-fe-i18n.mjs` (catalog vi + en → mảng AST, thay nội dung `src/i18n/viMessages.ts`
+  / `enMessages.ts`; bỏ parser ICU khỏi runtime). Dev server + vitest chạy nguồn đọc được. Build
+  fail-loud khi `vi.json` cũ hoặc thiếu id; `npm run build` kết thúc bằng
+  `scripts/check-fe-bundle-i18n.mjs` (bundle không còn id đọc được / `description` / chữ vi ngoài
+  catalog). Vì bundle không còn `defaultMessage`, code KHÔNG được đọc `MSG.x.defaultMessage` lúc
+  chạy (ở bản build nó là `undefined`) — luôn qua `t()`.
 
 ---
 
@@ -310,7 +352,7 @@ src/
 | `window.location.href` intra-app | P0 | `useNavigate()` from react-router | ESLint + `check:tokens` |
 | Raw `fetch()` in page/component | P1 | Add method to `lib/api.js`, use via Query | `check:tokens` script |
 | `(api as any).method()` | P1 | Add typed signature to `lib/api.js` | ESLint `no-explicit-any` |
-| Hardcoded Vietnamese/English in JSX | P2 | `intl.formatMessage({ id })` | Manual review |
+| Hardcoded Vietnamese/English in JSX | P2 | `t(MSG.x)` / `tNode` from `@/lib/i18n` (ADR-0100) | `check:i18n` ratchet (`scripts/check-fe-i18n.mjs`, hold-or-shrink → 0) + ESLint `formatjs/enforce-description`, `enforce-placeholders` |
 | Duplicated utility (formatTime etc.) | P2 | Import from `lib/format.ts` | Manual review |
 | Modifying `components/ui/*.tsx` | P2 | Create wrapper in `composite/` | Manual review |
 | Missing `htmlFor`/`aria-label` | P1 | Add proper label association | `jest-axe` in tests |

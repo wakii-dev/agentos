@@ -6,6 +6,34 @@ import { api } from "@/lib/api";
 import { Card, Spinner, EmptyState, ErrorNote, Button, Badge } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import type { DraftListItem } from "@/lib/types";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  eyebrow: { id: "teach.team-create-page.eyebrow", defaultMessage: "Quản lý quy trình", description: "Dòng chữ nhỏ phía trên tiêu đề trang danh sách quy trình" },
+  title: { id: "teach.team-create-page.title", defaultMessage: "Tạo quy trình", description: "Tiêu đề trang danh sách quy trình đang thiết lập/đã kích hoạt" },
+  desc: { id: "teach.team-create-page.desc", defaultMessage: "Thiết lập công việc thành quy trình nhất quán, có thể kiểm tra và chạy lại.", description: "Mô tả dưới tiêu đề trang" },
+  create: { id: "teach.team-create-page.create", defaultMessage: "Tạo quy trình mới", description: "Nút mở trang Dạy việc để tạo quy trình mới" },
+  tabsLabel: { id: "teach.team-create-page.tabs-label", defaultMessage: "Trạng thái quy trình", description: "aria-label nhóm tab trạng thái quy trình" },
+  tabSetup: { id: "teach.team-create-page.tab-setup", defaultMessage: "Đang thiết lập", description: "Tab: quy trình đang thiết lập" },
+  tabActivated: { id: "teach.team-create-page.tab-activated", defaultMessage: "Đã kích hoạt", description: "Tab: quy trình đã kích hoạt" },
+  headSetup: { id: "teach.team-create-page.head-setup", defaultMessage: "Quy trình đang thiết lập", description: "Tiêu đề danh sách quy trình đang thiết lập" },
+  headActivated: { id: "teach.team-create-page.head-activated", defaultMessage: "Quy trình đã kích hoạt", description: "Tiêu đề danh sách quy trình đã kích hoạt" },
+  hintSetup: { id: "teach.team-create-page.hint-setup", defaultMessage: "Mở lại đúng bước bạn đang làm dở.", description: "Mô tả danh sách đang thiết lập" },
+  hintActivated: { id: "teach.team-create-page.hint-activated", defaultMessage: "Các quy trình đã hoàn tất và đang sẵn sàng sử dụng.", description: "Mô tả danh sách đã kích hoạt" },
+  loadError: { id: "teach.team-create-page.load-error", defaultMessage: "Không tải được danh sách bản nháp.", description: "Lỗi tải danh sách bản nháp" },
+  notFound: { id: "teach.team-create-page.not-found", defaultMessage: "Không tìm thấy quy trình đã kích hoạt tương ứng.", description: "Lỗi khi mở quy trình đã kích hoạt không tìm thấy" },
+  emptySetup: { id: "teach.team-create-page.empty-setup", defaultMessage: "Không có quy trình đang thiết lập", description: "Tiêu đề trạng thái rỗng: không có quy trình đang thiết lập" },
+  emptyActivated: { id: "teach.team-create-page.empty-activated", defaultMessage: "Chưa có quy trình nào được kích hoạt", description: "Tiêu đề trạng thái rỗng: chưa có quy trình đã kích hoạt" },
+  emptySetupHint: { id: "teach.team-create-page.empty-setup-hint", defaultMessage: "Bấm Tạo mới để bắt đầu.", description: "Gợi ý trạng thái rỗng đang thiết lập" },
+  emptyActivatedHint: { id: "teach.team-create-page.empty-activated-hint", defaultMessage: "Quy trình sẽ xuất hiện ở đây sau khi hoàn tất thiết lập.", description: "Gợi ý trạng thái rỗng đã kích hoạt" },
+  untitled: { id: "teach.team-create-page.untitled", defaultMessage: "Bản nháp chưa đặt tên", description: "Tên hiển thị khi bản nháp chưa có tên" },
+  badgeActivated: { id: "teach.team-create-page.badge-activated", defaultMessage: "Đã kích hoạt", description: "Huy hiệu trạng thái đã kích hoạt trên thẻ quy trình" },
+  updated: { id: "teach.team-create-page.updated", defaultMessage: "Cập nhật: {at}", description: "Thời điểm cập nhật cuối; {at} đã định dạng" },
+  resume: { id: "teach.team-create-page.resume", defaultMessage: "Tiếp tục thiết lập", description: "Nút mở lại bản nháp đang thiết lập" },
+  opening: { id: "teach.team-create-page.opening", defaultMessage: "Đang mở…", description: "Nút khi đang mở quy trình đã kích hoạt" },
+  info: { id: "teach.team-create-page.info", defaultMessage: "Thông tin & lịch chạy", description: "Nút mở trang thông tin và lịch chạy của quy trình" },
+  delete: { id: "teach.team-create-page.delete", defaultMessage: "Xóa", description: "Nút xóa bản nháp/quy trình" },
+});
 
 /**
  * Danh sách quy trình của người dùng — **chỉ** là danh sách (đang thiết lập / đã kích
@@ -69,29 +97,29 @@ export function TeamCreatePage() {
               <Settings2 className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <div className="text-xs font-bold uppercase tracking-[0.16em] text-accent">Quản lý quy trình</div>
-              <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em] text-ink">Tạo quy trình</h1>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-muted">Thiết lập công việc thành quy trình nhất quán, có thể kiểm tra và chạy lại.</p>
+              <div className="text-xs font-bold uppercase tracking-[0.16em] text-accent">{t(MSG.eyebrow)}</div>
+              <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em] text-ink">{t(MSG.title)}</h1>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-muted">{t(MSG.desc)}</p>
             </div>
           </div>
           <Button className="shrink-0 px-5 py-3" onClick={() => navigate("/workflows/new")}>
-            <Plus className="h-4 w-4" aria-hidden="true" /> Tạo quy trình mới
+            <Plus className="h-4 w-4" aria-hidden="true" /> {t(MSG.create)}
           </Button>
         </div>
         </section>
 
-        <div className="mb-6 grid max-w-xl grid-cols-2 gap-2 rounded-2xl border border-line bg-card-2 p-1.5" role="tablist" aria-label="Trạng thái quy trình">
+        <div className="mb-6 grid max-w-xl grid-cols-2 gap-2 rounded-2xl border border-line bg-card-2 p-1.5" role="tablist" aria-label={t(MSG.tabsLabel)}>
           <StatusTab
             active={listMode === "setup"}
             icon={Clock3}
-            label="Đang thiết lập"
+            label={t(MSG.tabSetup)}
             count={drafts.length}
             onClick={() => setListMode("setup")}
           />
           <StatusTab
             active={listMode === "activated"}
             icon={CheckCircle2}
-            label="Đã kích hoạt"
+            label={t(MSG.tabActivated)}
             count={activated.length}
             onClick={() => setListMode("activated")}
           />
@@ -101,21 +129,19 @@ export function TeamCreatePage() {
       <div className="min-h-0 flex-1 lg:overflow-y-auto lg:pr-2">
         <div className="mb-3">
           <h2 className="text-lg font-semibold text-ink">
-            {listMode === "setup" ? "Quy trình đang thiết lập" : "Quy trình đã kích hoạt"}
+            {t(listMode === "setup" ? MSG.headSetup : MSG.headActivated)}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            {listMode === "setup"
-              ? "Mở lại đúng bước bạn đang làm dở."
-              : "Các quy trình đã hoàn tất và đang sẵn sàng sử dụng."}
+            {t(listMode === "setup" ? MSG.hintSetup : MSG.hintActivated)}
           </p>
         </div>
         {isLoading && <Spinner />}
-        {error && <ErrorNote message="Không tải được danh sách bản nháp." />}
-        {viewActivated.isError && <div className="mb-3"><ErrorNote message="Không tìm thấy quy trình đã kích hoạt tương ứng." /></div>}
+        {error && <ErrorNote message={t(MSG.loadError)} />}
+        {viewActivated.isError && <div className="mb-3"><ErrorNote message={t(MSG.notFound)} /></div>}
         {data && visibleItems.length === 0 && (
           <EmptyState
-            title={listMode === "setup" ? "Không có quy trình đang thiết lập" : "Chưa có quy trình nào được kích hoạt"}
-            hint={listMode === "setup" ? "Bấm Tạo mới để bắt đầu." : "Quy trình sẽ xuất hiện ở đây sau khi hoàn tất thiết lập."}
+            title={t(listMode === "setup" ? MSG.emptySetup : MSG.emptyActivated)}
+            hint={t(listMode === "setup" ? MSG.emptySetupHint : MSG.emptyActivatedHint)}
           />
         )}
         <div className="grid gap-3 pb-2">
@@ -123,18 +149,18 @@ export function TeamCreatePage() {
           <Card key={d.session_id} className="neon-hover flex items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-medium text-ink">{d.name || "Bản nháp chưa đặt tên"}</h3>
+                <h3 className="font-medium text-ink" data-i18n="user-content">{d.name || t(MSG.untitled)}</h3>
                 {listMode === "activated"
-                  ? <Badge className="bg-status-ok/10 text-status-ok">Đã kích hoạt</Badge>
+                  ? <Badge className="bg-status-ok/10 text-status-ok">{t(MSG.badgeActivated)}</Badge>
                   : d.phase && <Badge className="bg-line-soft text-muted">{d.phase}</Badge>}
               </div>
-              {d.updated_at && <div className="mt-0.5 text-xs text-muted">Cập nhật: {fmtDateTime(d.updated_at)}</div>}
+              {d.updated_at && <div className="mt-0.5 text-xs text-muted">{t(MSG.updated, { at: fmtDateTime(d.updated_at) })}</div>}
             </div>
             <div className="flex items-center gap-2">
               {listMode === "setup" ? (
                 <>
-                  <Button onClick={() => navigate(`/workflows/new/${encodeURIComponent(d.session_id!)}`)}>Tiếp tục thiết lập</Button>
-                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>Xóa</Button>
+                  <Button onClick={() => navigate(`/workflows/new/${encodeURIComponent(d.session_id!)}`)}>{t(MSG.resume)}</Button>
+                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>{t(MSG.delete)}</Button>
                 </>
               ) : (
                 <>
@@ -143,9 +169,9 @@ export function TeamCreatePage() {
                     disabled={viewActivated.isPending}
                     onClick={() => viewActivated.mutate(d.session_id!)}
                   >
-                    {viewActivated.isPending && viewActivated.variables === d.session_id ? "Đang mở…" : "Thông tin & lịch chạy"}
+                    {t(viewActivated.isPending && viewActivated.variables === d.session_id ? MSG.opening : MSG.info)}
                   </Button>
-                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>Xóa</Button>
+                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>{t(MSG.delete)}</Button>
                 </>
               )}
             </div>

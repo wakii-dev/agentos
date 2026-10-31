@@ -38,6 +38,11 @@
 #   device2     scripts/e2e/device_browser_e2e.sh         extension in a real browser
 #   device_recon scripts/e2e/device_recon_e2e.py          3+1 machine downloads → union → reconcile
 #   parity      playwright --project=parity               v2 parity screens
+#   i18n_en     playwright --project=i18n-en              Portal in English: Settings → EN at once +
+#                                                         after reload, every sidebar page/tab of
+#                                                         finance.lead + admin.platform has no
+#                                                         Vietnamese outside user-content, back to vi
+#                                                         (spec ui-i18n-en R-6)
 #   sso         playwright --project=sso                  Portal sign-in via the BFF on the CI realm:
 #                                                         SSO buttons + kc_idp_hint hand-off, password
 #                                                         login, refresh past the token TTL, logout;
@@ -184,10 +189,10 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
-LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
+LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity i18n_en sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -221,6 +226,7 @@ lane_intent_settings() { pw_run intent-settings; }
 lane_reference_tables() { pw_run reference-tables; }
 lane_factory_admin() { pw_run factory-admin; }
 lane_parity()     { pw_run parity; }
+lane_i18n_en()    { pw_run i18n-en; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
 lane_kb_admin()   { pw_run kb-admin; }
@@ -321,6 +327,7 @@ lane_desc() {
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;
     sheet_row_enrich) echo "Cowork: file link → kế hoạch → cho phép trang → đọc từng dòng (Chromium thật) → bản sao" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
+    i18n_en)    echo "Playwright · Portal in English, no Vietnamese outside user-content" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;
     kb_admin)   echo "Playwright · KbAdmin 11 tabs + KB quality w2 (REAL MODEL)" ;;
@@ -463,7 +470,7 @@ heal_cluster() {
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 need_playwright() {
-  in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
+  in_list parity "$SELECTED" || in_list i18n_en "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
     || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list kb_lifecycle "$SELECTED" \
     || in_list mcp_admin "$SELECTED" \
     || in_list mcp_onboarding "$SELECTED" \

@@ -13,6 +13,12 @@ import type { KbFaq, KbFaqCancelBy } from "@/lib/kbFaqTypes";
 import type { KbFaqFilters } from "@/lib/kbFaqApi";
 import type { FaqLifecycleState, FaqSubTab } from "@/lib/kbFaqLabels";
 import type { KbWarningItem } from "@/lib/kbLifecycleTypes";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  docN: { id: "kb.faq-filters-lib.doc-n", defaultMessage: "Văn bản #{id}", description: "Tên thay thế khi văn bản không có tiêu đề; {id} = số văn bản" },
+  noDoc: { id: "kb.faq-filters-lib.no-doc", defaultMessage: "Không có văn bản gốc", description: "Nhóm FAQ không có văn bản gốc" },
+});
 
 /** Trần `limit` của `GET /kb/faq` (`_kb_db.MAX_LIST_LIMIT`). */
 export const FAQ_PAGE_LIMIT = 500;
@@ -151,7 +157,7 @@ export function groupByDocument(rows: readonly KbFaq[]): FaqDocGroup[] {
         key, documentId: row.source_document_id ?? null,
         code: row.document_display_code || row.doc_code || "",
         title: row.document_title || (row.source_document_id != null
-          ? `Văn bản #${row.source_document_id}` : "Không có văn bản gốc"),
+          ? t(MSG.docN, { id: row.source_document_id }) : t(MSG.noDoc)),
         serving: !!row.document_serving, terminal: isTerminalDoc(row),
         departmentSlug: row.department_slug ?? null, rows: [],
       };

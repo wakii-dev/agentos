@@ -23,6 +23,7 @@
  *      (`runtime/approval_amendments.PROBLEM_KEY`) — hộp duyệt phải hiện câu đó.
  */
 import { ApiError, call, qs } from "@/lib/http";
+import { defineMessages, t } from "@/lib/i18n";
 import type { Approval } from "@/lib/approvalsApi";
 
 export type ApprovalAmendments = Record<string, string>;
@@ -59,14 +60,25 @@ export interface ApprovalOptionsPage {
 /** Số lựa chọn mỗi lần tìm — đủ để chọn, không biến ô chọn thành bảng. */
 export const APPROVAL_OPTIONS_LIMIT = 20;
 
-export const OFF_SUGGESTED_LABEL = "Ngoài danh sách đề xuất";
+const MSG = defineMessages({
+  offSuggested: { id: "work.approvals.amend.off-suggested", defaultMessage: "Ngoài danh sách đề xuất", description: "Huy hiệu: giá trị ô sửa nằm ngoài danh sách quy trình đề xuất" },
+  useTyped: { id: "work.approvals.amend.use-typed", defaultMessage: "Dùng giá trị đã gõ", description: "Dòng trong ô chọn để dùng nguyên chữ đã gõ" },
+  unpicked: {
+    id: "work.approvals.amend.unpicked-term",
+    defaultMessage: "Anh chị đã gõ «{term}» nhưng chưa chọn — bấm «{useTyped}» hoặc xoá ô tìm.",
+    description: "Lỗi khi ô chọn còn chữ đã gõ chưa chọn; {term} = chữ đã gõ, {useTyped} = nhãn dòng 'Dùng giá trị đã gõ'",
+  },
+});
 
-/** Dòng của ô chọn dùng nguyên chữ đã gõ (danh sách chỉ là đề xuất — R-11, T-22). */
-export const USE_TYPED_LABEL = "Dùng giá trị đã gõ";
+/** Descriptor — dịch bằng `t()` lúc render. */
+export const OFF_SUGGESTED_LABEL = MSG.offSuggested;
+
+/** Dòng của ô chọn dùng nguyên chữ đã gõ (danh sách chỉ là đề xuất — R-11, T-22). Descriptor. */
+export const USE_TYPED_LABEL = MSG.useTyped;
 
 /** Lỗi khi bấm Đồng ý mà ô chọn còn chữ đã gõ chưa chọn — không âm thầm bỏ chữ đó. */
 export function unpickedTermError(term: string): string {
-  return `Anh chị đã gõ «${term.trim()}» nhưng chưa chọn — bấm «${USE_TYPED_LABEL}» hoặc xoá ô tìm.`;
+  return t(MSG.unpicked, { term: term.trim(), useTyped: t(USE_TYPED_LABEL) });
 }
 
 function isField(value: unknown): value is ApprovalEditableField {

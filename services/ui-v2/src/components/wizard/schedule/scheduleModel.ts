@@ -8,6 +8,9 @@
  * dạng cron (phản chiếu `routes_workflows_schedule._validate_cron`). Ngày bắn kế tiếp
  * + ngày tương đối đã giải KHÔNG tính ở FE — server tính (`preview-dates`, một resolver).
  */
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import type { ScheduleFiring, SchedulePreview } from "@/lib/types";
+
 export interface ScheduleValue {
   cron: string;
   timezone: string;
@@ -17,11 +20,34 @@ export const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
 export const DEFAULT_SCHEDULE: ScheduleValue = { cron: "0 7 * * *", timezone: DEFAULT_TIMEZONE };
 export const TIMEZONES = ["Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Singapore", "Asia/Tokyo", "UTC"] as const;
 
+const MSG = defineMessages({
+  kindDaily: { id: "teach.schedule-model.kind-daily", defaultMessage: "Mỗi ngày", description: "Kiểu lịch: hằng ngày" },
+  kindWeekly: { id: "teach.schedule-model.kind-weekly", defaultMessage: "Mỗi tuần", description: "Kiểu lịch: hằng tuần" },
+  kindMonthly: { id: "teach.schedule-model.kind-monthly", defaultMessage: "Mỗi tháng", description: "Kiểu lịch: hằng tháng" },
+  kindCustom: { id: "teach.schedule-model.kind-custom", defaultMessage: "Biểu thức cron", description: "Kiểu lịch: người dùng tự gõ cron" },
+  sun: { id: "teach.schedule-model.weekday-sun", defaultMessage: "Chủ nhật", description: "Tên thứ: Chủ nhật" },
+  mon: { id: "teach.schedule-model.weekday-mon", defaultMessage: "Thứ Hai", description: "Tên thứ: thứ Hai" },
+  tue: { id: "teach.schedule-model.weekday-tue", defaultMessage: "Thứ Ba", description: "Tên thứ: thứ Ba" },
+  wed: { id: "teach.schedule-model.weekday-wed", defaultMessage: "Thứ Tư", description: "Tên thứ: thứ Tư" },
+  thu: { id: "teach.schedule-model.weekday-thu", defaultMessage: "Thứ Năm", description: "Tên thứ: thứ Năm" },
+  fri: { id: "teach.schedule-model.weekday-fri", defaultMessage: "Thứ Sáu", description: "Tên thứ: thứ Sáu" },
+  sat: { id: "teach.schedule-model.weekday-sat", defaultMessage: "Thứ Bảy", description: "Tên thứ: thứ Bảy" },
+  invalid: { id: "teach.schedule-model.invalid-cron", defaultMessage: "Biểu thức cron chưa hợp lệ (cần 5 phần: phút giờ ngày tháng thứ).", description: "Mô tả lịch khi cron sai dạng" },
+  daily: { id: "teach.schedule-model.describe-daily", defaultMessage: "Mỗi ngày lúc {time}", description: "Mô tả lịch hằng ngày; {time} = HH:mm" },
+  weekly: { id: "teach.schedule-model.describe-weekly", defaultMessage: "{weekday} hằng tuần lúc {time}", description: "Mô tả lịch hằng tuần; {weekday} = tên thứ, {time} = HH:mm" },
+  monthly: { id: "teach.schedule-model.describe-monthly", defaultMessage: "Mùng {day} hằng tháng lúc {time}", description: "Mô tả lịch hằng tháng; {day} = ngày trong tháng, {time} = HH:mm" },
+  custom: { id: "teach.schedule-model.describe-custom", defaultMessage: "Theo cron {cron}", description: "Mô tả lịch cron tự gõ; {cron} = biểu thức" },
+  withTimezone: { id: "teach.schedule-model.describe-with-timezone", defaultMessage: "{head} ({timezone})", description: "Mô tả lịch kèm múi giờ IANA trong ngoặc" },
+  firing: { id: "teach.schedule-model.firing", defaultMessage: "{weekday}, {date} {time}", description: "Một lần bắn lịch; {date} = dd/mm/yyyy, {time} = HH:mm" },
+});
+
 export type ScheduleKind = "daily" | "weekly" | "monthly" | "custom";
-export const KIND_LABELS: Record<ScheduleKind, string> = {
-  daily: "Mỗi ngày", weekly: "Mỗi tuần", monthly: "Mỗi tháng", custom: "Biểu thức cron",
+/** Nhãn kiểu lịch — descriptor, dịch lúc render bằng `t()`. */
+export const KIND_LABELS: Record<ScheduleKind, MessageDescriptor> = {
+  daily: MSG.kindDaily, weekly: MSG.kindWeekly, monthly: MSG.kindMonthly, custom: MSG.kindCustom,
 };
-export const WEEKDAY_LABELS = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+/** Tên thứ, chỉ số 0 = Chủ nhật (như `Date.getDay()`) — descriptor, dịch lúc render. */
+export const WEEKDAY_LABELS: readonly MessageDescriptor[] = [MSG.sun, MSG.mon, MSG.tue, MSG.wed, MSG.thu, MSG.fri, MSG.sat];
 
 export interface ScheduleFields {
   kind: ScheduleKind;
@@ -66,16 +92,14 @@ export function cronFromFields(fields: ScheduleFields): string {
 
 /** Câu tiếng Việt cho một lịch ("Mùng 3 hằng tháng lúc 08:00 (Asia/Ho_Chi_Minh)"). */
 export function describeSchedule(value: ScheduleValue): string {
-  if (!isValidCron(value.cron)) return "Biểu thức cron chưa hợp lệ (cần 5 phần: phút giờ ngày tháng thứ).";
+  if (!isValidCron(value.cron)) return t(MSG.invalid);
   const f = fieldsFromCron(value.cron);
-  const head = f.kind === "daily" ? `Mỗi ngày lúc ${f.time}`
-    : f.kind === "weekly" ? `${WEEKDAY_LABELS[f.weekday]} hằng tuần lúc ${f.time}`
-    : f.kind === "monthly" ? `Mùng ${f.day} hằng tháng lúc ${f.time}`
-    : `Theo cron ${value.cron.trim()}`;
-  return `${head} (${value.timezone})`;
+  const head = f.kind === "daily" ? t(MSG.daily, { time: f.time })
+    : f.kind === "weekly" ? t(MSG.weekly, { weekday: t(WEEKDAY_LABELS[f.weekday]), time: f.time })
+    : f.kind === "monthly" ? t(MSG.monthly, { day: String(f.day), time: f.time })
+    : t(MSG.custom, { cron: value.cron.trim() });
+  return t(MSG.withTimezone, { head, timezone: value.timezone });
 }
-
-import type { ScheduleFiring, SchedulePreview } from "@/lib/types";
 
 export type { ScheduleFiring, SchedulePreview };
 
@@ -89,5 +113,5 @@ export function formatFiring(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso);
   if (!m) return iso;
   const weekday = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
-  return `${WEEKDAY_LABELS[weekday]}, ${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`;
+  return t(MSG.firing, { weekday: t(WEEKDAY_LABELS[weekday]), date: `${m[3]}/${m[2]}/${m[1]}`, time: `${m[4]}:${m[5]}` });
 }

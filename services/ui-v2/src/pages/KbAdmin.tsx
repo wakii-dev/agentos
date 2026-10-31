@@ -42,6 +42,15 @@ import {
   DEFAULT_KB_TAB, KB_CONFIG_TAB, KB_SECTION_PARAM, KB_TABS, KILL_SWITCH_SECTION,
   isKbTabId, legacyTabTarget, type KbTabId,
 } from "@/pages/KbAdminTabs";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "kb.admin-page.title", defaultMessage: "Quản trị kho văn bản", description: "Tiêu đề trang" },
+  desc: { id: "kb.admin-page.desc", defaultMessage: "Nạp văn bản, khai hiệu lực · phạm vi áp dụng · quyền xem; duyệt FAQ theo chuỗi 2 cấp, giữ từ điển và theo dõi cổng xuất bản, câu hỏi chưa trả lời được.", description: "Mô tả trang" },
+  noAdmin: { id: "kb.admin-page.no-admin", defaultMessage: "Bạn chưa được cấp quyền quản trị kho văn bản (kb.admin). Liên hệ quản trị nền tảng để được cấp quyền — các thao tác bên dưới sẽ bị từ chối.", description: "Thiếu quyền kb.admin" },
+  tabs: { id: "kb.admin-page.tabs", defaultMessage: "Khu vực quản trị", description: "aria-label tablist" },
+  badge: { id: "kb.admin-page.badge", defaultMessage: "{n} việc cần xử lý", description: "aria-label số việc cần xử lý" },
+});
 
 /** Kill switch (R-41) là sub-tab đầu của Cấu hình (R-48), trước sáu sub-tab của S9-J. */
 const CONFIG_LEADING: readonly ConfigSectionEntry[] = [
@@ -107,13 +116,13 @@ export function KbAdminPage() {
   return (
     <>
       <PageHeader
-        title="Quản trị kho văn bản"
-        desc="Nạp văn bản, khai hiệu lực · phạm vi áp dụng · quyền xem; duyệt FAQ theo chuỗi 2 cấp, giữ từ điển và theo dõi cổng xuất bản, câu hỏi chưa trả lời được."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
       />
 
       {capability.resolved && !capability.allowed && (
         <div className="mb-5">
-          <ErrorNote message="Bạn chưa được cấp quyền quản trị kho văn bản (kb.admin). Liên hệ quản trị nền tảng để được cấp quyền — các thao tác bên dưới sẽ bị từ chối." />
+          <ErrorNote message={t(MSG.noAdmin)} />
         </div>
       )}
 
@@ -121,29 +130,29 @@ export function KbAdminPage() {
         <ChatSwitchBanner onOpen={openKillSwitch} enabled={capability.allowed} />
       </div>
 
-      <div role="tablist" aria-label="Khu vực quản trị" className="mb-5 flex gap-1 overflow-x-auto">
-        {KB_TABS.map((t) => {
-          // `counts[t.id] ?? 0` — tab không có tín hiệu worklist vắng mặt khỏi map ⇒ không badge.
-          const badge = counts[t.id] ?? 0;
+      <div role="tablist" aria-label={t(MSG.tabs)} className="mb-5 flex gap-1 overflow-x-auto">
+        {KB_TABS.map((tb) => {
+          // `counts[tb.id] ?? 0` — tab không có tín hiệu worklist vắng mặt khỏi map ⇒ không badge.
+          const badge = counts[tb.id] ?? 0;
           return (
             <button
-              key={t.id}
+              key={tb.id}
               type="button"
               role="tab"
-              id={`kb-tab-${t.id}`}
-              aria-selected={tab === t.id}
-              aria-controls={`kb-panel-${t.id}`}
-              onClick={() => setTab(t.id)}
+              id={`kb-tab-${tb.id}`}
+              aria-selected={tab === tb.id}
+              aria-controls={`kb-panel-${tb.id}`}
+              onClick={() => setTab(tb.id)}
               className={cn(
                 "relative shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                tab === t.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
+                tab === tb.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
               )}
             >
-              {t.label}
+              {tb.label}
               {badge > 0 && (
                 <span
                   className="ml-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-status-warn-bg px-1.5 py-0.5 text-xs font-semibold text-status-warn"
-                  aria-label={`${badge} việc cần xử lý`}
+                  aria-label={t(MSG.badge, { n: badge })}
                 >
                   {badge}
                 </span>

@@ -26,10 +26,24 @@ import { withoutCellCoords } from "@/lib/kbCellCoords";
 import type { KbCitation } from "@/lib/kbTypes";
 import { ErrorNote } from "@/components/ui";
 import { Linkify } from "@/components/kb/Linkify";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  untitled: { id: "kb.citation-list.untitled", defaultMessage: "Văn bản không có tiêu đề", description: "Tên thay thế" },
+  page: { id: "kb.citation-list.page", defaultMessage: "trang {n}", description: "Số trang trích dẫn" },
+  effective: { id: "kb.citation-list.effective", defaultMessage: "hiệu lực từ {d}", description: "Ngày hiệu lực" },
+  viewOnly: { id: "kb.citation-list.view-only", defaultMessage: "Văn bản này chỉ được xem trực tiếp, không tải về được.", description: "Lỗi không tải về" },
+  openError: { id: "kb.citation-list.open-error", defaultMessage: "Không mở được văn bản gốc — có thể bạn không thuộc nhóm được xem văn bản này.", description: "Lỗi mở văn bản" },
+  basis: { id: "kb.citation-list.basis", defaultMessage: "Căn cứ ({n})", description: "Tiêu đề danh sách trích dẫn" },
+  viewAria: { id: "kb.citation-list.view-aria", defaultMessage: "Xem văn bản gốc: {head}", description: "aria-label" },
+  view: { id: "kb.citation-list.view", defaultMessage: "Xem văn bản", description: "Nút xem văn bản" },
+  downloadAria: { id: "kb.citation-list.download-aria", defaultMessage: "Tải về văn bản: {head}", description: "aria-label" },
+  download: { id: "kb.citation-list.download", defaultMessage: "Tải về", description: "Nút tải về" },
+});
 
 /** R-4: dòng đầu = mã hiệu + tên văn bản (đúng cách HR gọi một văn bản). */
 function citationHead(c: KbCitation): string {
-  return [c.doc_code, c.title].filter(Boolean).join(" · ") || "Văn bản không có tiêu đề";
+  return [c.doc_code, c.title].filter(Boolean).join(" · ") || t(MSG.untitled);
 }
 
 /**
@@ -62,8 +76,8 @@ function sectionFullPath(c: KbCitation, shown: string): string {
 /** Thông tin phụ, đặt sau mục: trang + hiệu lực (không chen vào dòng tên văn bản). */
 function citationMeta(c: KbCitation): string {
   const parts: string[] = [];
-  if (c.page_from != null) parts.push(`trang ${c.page_from}`);
-  if (c.effective_from) parts.push(`hiệu lực từ ${c.effective_from}`);
+  if (c.page_from != null) parts.push(t(MSG.page, { n: c.page_from }));
+  if (c.effective_from) parts.push(t(MSG.effective, { d: c.effective_from }));
   return parts.join(" · ");
 }
 
@@ -99,14 +113,14 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
       const href = mode === "download" ? source.download_url : (source.view_url || source.url);
       if (!href) {
         tab?.close();
-        setError("Văn bản này chỉ được xem trực tiếp, không tải về được.");
+        setError(t(MSG.viewOnly));
         return;
       }
       if (tab) tab.location.replace(href);
       else window.open(href, "_blank", "noopener,noreferrer");
     } catch {
       tab?.close();
-      setError("Không mở được văn bản gốc — có thể bạn không thuộc nhóm được xem văn bản này.");
+      setError(t(MSG.openError));
     } finally {
       setBusy(null);
     }
@@ -116,7 +130,7 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
     <div className="mt-3 border-t border-line-soft pt-3">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted">
         <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-        Căn cứ ({citations.length})
+        {t(MSG.basis, { n: citations.length })}
       </p>
       <ol className="flex flex-col gap-2">
         {citations.map((c, i) => {
@@ -131,12 +145,12 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
             <li key={`${c.document_id}-${c.chunk_id ?? c.faq_id ?? i}`} className="rounded-xl bg-card-2 px-3 py-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-ink">{head}</p>
+                  <p className="truncate text-sm font-medium text-ink" data-i18n="user-content">{head}</p>
                   {section && (
                     // `title` = thang mục đầy đủ (đã sạch toạ độ): nhãn gọn đủ để
                     // đọc, người cần biết mục nằm ở đâu vẫn tra được bằng cách trỏ
                     // chuột. Trùng nhãn ⇒ không gắn title cho khỏi lặp.
-                    <p className="text-xs text-muted" title={fullPath || undefined}>{section}</p>
+                    <p className="text-xs text-muted" title={fullPath || undefined} data-i18n="user-content">{section}</p>
                   )}
                   {meta && <p className="text-xs text-muted">{meta}</p>}
                 </div>
@@ -145,7 +159,7 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
                     type="button"
                     onClick={() => open(c.document_id, "view")}
                     disabled={busy === c.document_id}
-                    aria-label={`Xem văn bản gốc: ${head}`}
+                    aria-label={t(MSG.viewAria, { head })}
                     className={ACTION_CLS}
                   >
                     {busy === c.document_id ? (
@@ -153,24 +167,24 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
                     ) : (
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    Xem văn bản
+                    {t(MSG.view)}
                   </button>
                   {downloadable[c.document_id] && (
                     <button
                       type="button"
                       onClick={() => open(c.document_id, "download")}
                       disabled={busy === c.document_id}
-                      aria-label={`Tải về văn bản: ${head}`}
+                      aria-label={t(MSG.downloadAria, { head })}
                       className={ACTION_CLS}
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      Tải về
+                      {t(MSG.download)}
                     </button>
                   )}
                 </div>}
               </div>
               {snippet && (
-                <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-muted">
+                <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-muted" data-i18n="user-content">
                   {/* R-14: URL in trong văn bản gốc cũng phải bấm được. */}
                   <Linkify text={snippet} />
                 </p>

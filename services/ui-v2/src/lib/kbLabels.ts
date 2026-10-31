@@ -6,6 +6,9 @@ import {
   TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE, TIER_PAUSED, type KbDocumentProcessing, type KbVerdict,
 } from "@/lib/kbTypes";
 import type { KbEffectiveFilter } from "@/lib/kbDocTypes";
+import { kbLabel, translatedTable } from "@/lib/kbI18n";
+import { KBL } from "@/lib/kbLabels.messages";
+import { t } from "@/lib/i18n";
 
 export interface KbLabel {
   text: string;
@@ -23,30 +26,22 @@ const NEUTRAL = "bg-line-soft text-muted";
  * / `kb_persona.CONTACT_PREFIX` — cùng một câu, hai đầu hiển thị.
  */
 export const TIM = {
-  name: "Tím",
-  /** Nhãn dưới tên trên bóng chat — nói rõ Tím làm gì, tránh kỳ vọng sai. */
-  role: "nhân viên số tra quy định",
-  greetingTitle: "Hiii, Tím đây 💜",
-  greetingHint:
-    "Tím tra quy định, quy trình nội bộ giúp anh chị. Anh chị hỏi bằng tiếng Việt thật thoải mái nha — Tím trả lời kèm trích dẫn văn bản, chỗ nào chưa đủ căn cứ thì Tím nói thẳng là chưa biết.",
-  suggestionsTitle: "Thử hỏi Tím mấy câu này nhé:",
+  name: "Tím", // i18n-ignore: tên persona, giống nhau ở mọi ngôn ngữ (kb_persona.PERSONA_NAME)
+  get role(): string { return t(KBL.timRole); },
+  get greetingTitle(): string { return t(KBL.timGreetingTitle); },
+  get greetingHint(): string { return t(KBL.timGreetingHint); },
+  get suggestionsTitle(): string { return t(KBL.timSuggestionsTitle); },
+  get understoodAs(): string { return t(KBL.timUnderstoodAs); },
+  get contactPrefix(): string { return t(KBL.timContactPrefix); },
+  get composing(): string { return t(KBL.timComposing); },
+  get clarifyTitle(): string { return t(KBL.timClarifyTitle); },
+  get questionLabel(): string { return t(KBL.timQuestionLabel); },
+  get questionPlaceholder(): string { return t(KBL.timQuestionPlaceholder); },
+  get composerHint(): string { return t(KBL.timComposerHint); },
+  get pageDesc(): string { return t(KBL.timPageDesc); },
   /** Gợi ý chung cho mọi đơn vị — không gắn với một tenant hay một văn bản nào. */
-  suggestions: [
-    "Nghỉ phép năm được mấy ngày?",
-    "Thử việc có được nghỉ phép không?",
-    "Công tác phí đi tỉnh tính thế nào?",
-  ],
-  understoodAs: "Tím hiểu câu hỏi là:",
-  contactPrefix: "Đầu mối giúp anh chị:",
-  composing: "Tím đang soạn câu trả lời…",
-  clarifyTitle: "Anh chị đang hỏi về trường hợp nào thế?",
-  questionLabel: "Câu hỏi của anh chị",
-  questionPlaceholder: "Ví dụ: Thử việc được bao nhiêu ngày phép năm?",
-  composerHint:
-    "Enter để gửi · Shift+Enter để xuống dòng. Câu nào Tím trả lời cũng kèm căn cứ từ văn bản.",
-  pageDesc:
-    "Hỏi Tím bằng tiếng Việt về quy định, quy trình nội bộ. Câu nào Tím cũng trả lời kèm căn cứ từ văn bản; chưa đủ căn cứ thì Tím từ chối chứ không đoán.",
-} as const;
+  get suggestions(): readonly string[] { return [t(KBL.timSuggestion1), t(KBL.timSuggestion2), t(KBL.timSuggestion3)]; },
+};
 
 /**
  * Nhãn phạm vi hội thoại (R-5 phương án B — spec kb-entity-layer). Đây là UI
@@ -57,15 +52,11 @@ export const TIM = {
  * component (rules.md §3.7).
  */
 export const SCOPE_BANNER = {
-  /** Tiền tố nhãn bền vững khi hội thoại đang ghim một phạm vi. */
-  viewingPrefix: "Đang xem phạm vi:",
-  /** Lời nhắc ngắn vì sao chỉ thấy nội dung trong phạm vi này. */
-  hint: "Chỉ hiện nội dung thuộc đúng phạm vi này.",
-  /** Nút gỡ phạm vi — lượt hỏi kế sẽ gửi clear_scope (ADR-0054 §2). */
-  clear: "Bỏ chọn phạm vi",
-  /** aria-label đầy đủ cho nút (chứa nhãn hiển thị — WCAG 2.5.3). */
-  clearAria: "Bỏ chọn phạm vi đang xem",
-} as const;
+  get viewingPrefix(): string { return t(KBL.scopeViewingPrefix); },
+  get hint(): string { return t(KBL.scopeHint); },
+  get clear(): string { return t(KBL.scopeClear); },
+  get clearAria(): string { return t(KBL.scopeClearAria); },
+};
 
 /**
  * Lý do KHÔNG trả lời (R-07). `answered` không có nhãn — câu trả lời bình thường
@@ -76,10 +67,10 @@ export const SCOPE_BANNER = {
  * của lượt do BE soạn (`done.reply`); ở đây chỉ là nhãn nút / trạng thái thẻ.
  */
 export const INTENT_CARD = {
-  openRun: "Xem lượt chạy",
-  clarifyGroup: "Chọn việc anh chị muốn làm",
-  steps: (done: number, total: number) => (total ? `Bước ${done}/${total}` : ""),
-} as const;
+  get openRun(): string { return t(KBL.intentOpenRun); },
+  get clarifyGroup(): string { return t(KBL.intentClarifyGroup); },
+  steps: (done: number, total: number) => (total ? t(KBL.intentSteps, { done, total }) : ""),
+};
 
 /** Màu thẻ tình hình chạy theo `runs.status` (semantic token, không raw palette). */
 export function runPhaseCls(phase: string): string {
@@ -93,18 +84,18 @@ export function runPhaseCls(phase: string): string {
 }
 
 const VERDICT: Record<string, KbLabel> = {
-  abstained: { text: "Không đủ căn cứ", cls: "bg-status-warn-bg text-status-warn" },
-  verify_failed: { text: "Không xác minh được", cls: "bg-status-err-bg text-status-err" },
-  needs_scope: { text: "Cần chọn phạm vi", cls: "bg-status-info-bg text-status-info" },
-  needs_clarify: { text: "Cần làm rõ", cls: "bg-status-info-bg text-status-info" },
+  abstained: kbLabel(KBL.verdictAbstained, "bg-status-warn-bg text-status-warn"),
+  verify_failed: kbLabel(KBL.verdictVerifyFailed, "bg-status-err-bg text-status-err"),
+  needs_scope: kbLabel(KBL.verdictNeedsScope, "bg-status-info-bg text-status-info"),
+  needs_clarify: kbLabel(KBL.verdictNeedsClarify, "bg-status-info-bg text-status-info"),
   // kb-harness-hardening R-1: một chặng harness lỗi (retrieval/embedding/DB/LLM hết
   // lượt thử). KHÔNG BAO GIỜ nói "thiếu căn cứ" — đó chính là cái nhãn R-1 đi xoá:
   // outage của mình không phải lỗ hổng kho văn bản. Giữ cả ở đây lẫn ở `TIER_BUSY`
   // bên dưới vì `tier` có thể là null (`DONE_DEFAULTS`), và nếu không có dòng này
   // thì nhánh dự phòng in nguyên chuỗi máy đọc `infra_error` cho người dùng.
-  infra_error: { text: "Hệ thống đang bận", cls: "bg-status-warn-bg text-status-warn" },
+  infra_error: kbLabel(KBL.verdictInfraError, "bg-status-warn-bg text-status-warn"),
   // v2 R-40: công tắc tạm dừng chatbot đang tắt — không phải "thiếu căn cứ".
-  paused: { text: "Chatbot tạm dừng", cls: "bg-status-warn-bg text-status-warn" },
+  paused: kbLabel(KBL.verdictPaused, "bg-status-warn-bg text-status-warn"),
 };
 
 /**
@@ -122,32 +113,20 @@ const VERDICT: Record<string, KbLabel> = {
  * `UNANSWERED_REASON.router_out_of_scope` để hai màn không gọi khác tên.
  */
 const TIER_VERDICT: Record<string, KbLabel> = {
-  [TIER_OUT_OF_SCOPE]: {
-    text: "Ngoài phạm vi kho văn bản",
-    cls: "bg-status-info-bg text-status-info",
-  },
+  [TIER_OUT_OF_SCOPE]: kbLabel(KBL.tierOutOfScope, "bg-status-info-bg text-status-info"),
   // Không khẳng định "hệ thống nhân sự chưa kết nối" hay "chưa hỗ trợ": FE không biết
   // trạng thái kết nối, và lượt xin nghỉ có thẻ đăng ký ngay bên dưới (spec
   // leave-request-direct-inside R-7). Nhãn chỉ nói đây là việc cần thao tác, không
   // phải câu tra cứu thiếu căn cứ.
-  [TIER_ACTION]: {
-    text: "Việc cần thao tác",
-    cls: "bg-status-info-bg text-status-info",
-  },
+  [TIER_ACTION]: kbLabel(KBL.tierAction, "bg-status-info-bg text-status-info"),
   // kb-harness-hardening R-1 + R-13 (admission): lượt bị chặn vì HỆ THỐNG. Hai nguồn
   // đổ về tier này với verdict KHÁC nhau — cửa admission quá tải (`abstained`) và một
   // chặng harness lỗi (`infra_error`) — nên nhãn đặt trên TIER để cả hai nói đúng một
   // câu. Không có dòng này, lượt quá tải bị dán "Không đủ căn cứ", tức vẫn nói "kho
   // văn bản của mình thiếu" về một câu chưa ai đi tìm.
-  [TIER_BUSY]: {
-    text: "Hệ thống đang bận",
-    cls: "bg-status-warn-bg text-status-warn",
-  },
+  [TIER_BUSY]: kbLabel(KBL.tierBusy, "bg-status-warn-bg text-status-warn"),
   // v2 R-40: hàng transcript lưu `verdict NULL` + `tier = "paused"` — nhãn đặt cả trên TIER.
-  [TIER_PAUSED]: {
-    text: "Chatbot tạm dừng",
-    cls: "bg-status-warn-bg text-status-warn",
-  },
+  [TIER_PAUSED]: kbLabel(KBL.tierPaused, "bg-status-warn-bg text-status-warn"),
 };
 
 /**
@@ -184,8 +163,13 @@ export function verdictLabel(
  * lại nút này khi danh sách nhận được thiếu nó (R-7, xem docstring component),
  * và chữ của persona chỉ sống một chỗ trên FE.
  */
-export const CLARIFY_ESCAPE_LABEL =
-  "Không phải mấy trường hợp trên — Tím trả lời theo mục sát nhất nha";
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
+export const CLARIFY_ESCAPE_LABEL = KBL.clarifyEscape.defaultMessage as string;
+
+/** Nhãn lối thoát theo ngôn ngữ hiện hành (giao diện dùng hàm này; hằng ở trên là bản vi để so với backend). */
+export function clarifyEscapeLabel(): string {
+  return t(KBL.clarifyEscape);
+}
 
 /**
  * Dòng trạng thái tiến trình khi đang trả lời (frame `progress`, T-14 / OQ-9 b).
@@ -195,13 +179,13 @@ export const CLARIFY_ESCAPE_LABEL =
 export function progressLabel(stage: string | null | undefined, count?: number): string {
   switch (stage) {
     case "searching":
-      return "Đang tìm trong kho văn bản…";
+      return t(KBL.progressSearching);
     case "found":
-      return `Đã tìm thấy ${count ?? 0} đoạn liên quan…`;
+      return t(KBL.progressFound, { n: count ?? 0 });
     case "composing":
-      return "Đang soạn câu trả lời…";
+      return t(KBL.progressComposing);
     case "checking":
-      return "Đang kiểm chứng với văn bản gốc…";
+      return t(KBL.progressChecking);
     default:
       return "";
   }
@@ -209,29 +193,29 @@ export function progressLabel(stage: string | null | undefined, count?: number):
 
 /** Trạng thái vòng đời văn bản (R-02) — ingest sở hữu processing/ready/failed. */
 const DOC_STATUS: Record<string, KbLabel> = {
-  processing: { text: "Đang xử lý", cls: "bg-status-info-bg text-status-info" },
-  ready: { text: "Sẵn dùng", cls: "bg-status-ok-bg text-status-ok" },
-  failed: { text: "Lỗi xử lý", cls: "bg-status-err-bg text-status-err" },
-  superseded: { text: "Đã bị thay thế", cls: "bg-status-warn-bg text-status-warn" },
-  archived: { text: "Đã gỡ", cls: NEUTRAL },
+  processing: kbLabel(KBL.docStatusProcessing, "bg-status-info-bg text-status-info"),
+  ready: kbLabel(KBL.docStatusReady, "bg-status-ok-bg text-status-ok"),
+  failed: kbLabel(KBL.docStatusFailed, "bg-status-err-bg text-status-err"),
+  superseded: kbLabel(KBL.docStatusSuperseded, "bg-status-warn-bg text-status-warn"),
+  archived: kbLabel(KBL.docStatusArchived, NEUTRAL),
   /**
    * Chữ do OCR sinh, CHƯA được dùng để trả lời tới khi người có `kb.admin` duyệt
    * (spec kb-ocr-scanned-pdf R-7): tông cảnh báo vì đây là hàng chờ cần người xử
    * lý, không phải trạng thái bình thường.
    */
-  ocr_review: { text: "Chờ duyệt OCR", cls: "bg-status-warn-bg text-status-warn" },
+  ocr_review: kbLabel(KBL.docStatusOcrReview, "bg-status-warn-bg text-status-warn"),
   /**
    * R-8 · R-12 — ingest ĐỌC được văn bản nhưng nội dung không đủ để làm căn cứ
    * (chỉ dẫn chiếu phụ lục, hoặc chữ vỡ quá ngưỡng). KHÔNG phải `ready`, nên truy
    * xuất không bao giờ lấy nó làm căn cứ; hàng chờ HR nạp tiếp (`docHoldNote` nói
    * rõ vì sao + cần làm gì).
    */
-  incomplete: { text: "Chưa đầy đủ", cls: "bg-status-warn-bg text-status-warn" },
+  incomplete: kbLabel(KBL.docStatusIncomplete, "bg-status-warn-bg text-status-warn"),
   /**
    * R-17 nhánh (b) — chỉ có metadata + liên kết QMS, CHƯA có nội dung. Cũng không
    * phải `ready`: thấy được ở màn quản trị nhưng không bao giờ là căn cứ trả lời.
    */
-  link_only: { text: "Chỉ có liên kết", cls: "bg-status-info-bg text-status-info" },
+  link_only: kbLabel(KBL.docStatusLinkOnly, "bg-status-info-bg text-status-info"),
 };
 
 export function docStatusLabel(status: string | null | undefined): KbLabel {
@@ -274,57 +258,24 @@ export function isDocOnHold(status: string | null | undefined): boolean {
  * trị, không có bản nào ở backend để lệch.
  */
 const DOC_HOLD_REASON: Record<string, { why: string; todo: string }> = {
-  incomplete_attachment_missing: {
-    why: "Văn bản chỉ dẫn chiếu phụ lục/biểu mẫu mà không có nội dung chi tiết, nên không trả lời được câu nào.",
-    todo: "Nạp bản ĐẦY ĐỦ (kèm phụ lục/biểu mẫu) rồi tải lên lại — bản hiện tại được giữ ngoài phần trả lời.",
-  },
-  incomplete_broken_text: {
-    why: "Chữ trích ra từ tệp bị vỡ quá nhiều (dính/tách sai âm tiết) nên đọc không đúng.",
-    todo: "Tải lên bản PDF xuất trực tiếp từ Word, hoặc gửi bản .docx — bản in rồi scan thường cho chữ vỡ.",
-  },
+  incomplete_attachment_missing: translatedTable({ why: KBL.holdWhyIncompleteAttachmentMissing, todo: KBL.holdTodoIncompleteAttachmentMissing }),
+  incomplete_broken_text: translatedTable({ why: KBL.holdWhyIncompleteBrokenText, todo: KBL.holdTodoIncompleteBrokenText }),
   // kb-faq-admin-restore R-7 (RCA F-8): trang ở liên kết chỉ là lời nhắc "bật
   // JavaScript" (trang ứng dụng web render phía trình duyệt) — `doc_quality`
   // `EMPTY_TEXT_ERROR_CODE`. Không có bản dịch thì màn quản trị in nguyên mã.
-  incomplete_empty_text: {
-    why: "Trang ở liên kết chỉ trả về dòng “cần bật JavaScript” — hệ thống không đọc được nội dung thật nên không trả lời được câu nào.",
-    todo: "Tải lên bản PDF/DOCX của văn bản, hoặc dùng liên kết tải trực tiếp tệp thay vì liên kết tới trang web ứng dụng.",
-  },
-  broken_text: {
-    why: "Chữ trích ra từ tệp bị vỡ quá nhiều nên hệ thống từ chối nạp.",
-    todo: "Tải lên bản PDF xuất trực tiếp từ Word, hoặc gửi bản .docx.",
-  },
+  incomplete_empty_text: translatedTable({ why: KBL.holdWhyIncompleteEmptyText, todo: KBL.holdTodoIncompleteEmptyText }),
+  broken_text: translatedTable({ why: KBL.holdWhyBrokenText, todo: KBL.holdTodoBrokenText }),
   // kb-harness-hardening R-4: lượt nạp bị kết thúc TỪ BÊN NGOÀI (worker hết bộ nhớ /
   // quá hạn heartbeat) nên chính nó không kịp ghi lý do; workflow ghi hộ
   // (`activities/kb_ingest.INGEST_INTERRUPTED_ERROR_CODE`). Trước đây dòng này đứng
   // `processing` mãi; không có bản dịch thì màn quản trị in nguyên mã máy đọc.
-  ingest_interrupted: {
-    why: "Lượt nạp bị dừng giữa đường (hết bộ nhớ hoặc quá thời gian) nên tệp chưa được đọc xong.",
-    todo: "Nạp lại tệp này — nếu lặp lại, tải lên ít tệp hơn một lượt và báo vận hành.",
-  },
-  link_only_requested: {
-    why: "Chỉ lưu liên kết theo yêu cầu — chưa có nội dung để trả lời.",
-    todo: "Bỏ chọn “Chỉ lưu liên kết” và tạo lại nếu muốn hệ thống đọc nội dung từ liên kết.",
-  },
-  link_fetch_auth_required: {
-    why: "Liên kết yêu cầu đăng nhập nên hệ thống không đọc được nội dung.",
-    todo: "Tải tệp lên trực tiếp, hoặc nhờ vận hành mở quyền đọc cho hệ thống (host vào danh sách tin cậy).",
-  },
-  link_fetch_redirected: {
-    why: "Liên kết chuyển hướng (thường là trang đăng nhập) — hệ thống KHÔNG nạp trang chuyển hướng để tránh lấy trang đăng nhập làm nội dung quy định.",
-    todo: "Dùng liên kết tải trực tiếp tệp, hoặc tải tệp lên.",
-  },
-  link_fetch_unreachable: {
-    why: "Không lấy được nội dung từ liên kết (không truy cập được hoặc trả về rỗng).",
-    todo: "Kiểm tra lại liên kết rồi tạo lại, hoặc tải tệp lên trực tiếp.",
-  },
-  link_fetch_oversize: {
-    why: "Tệp ở liên kết quá lớn so với giới hạn nạp.",
-    todo: "Tách bớt hoặc tải lên bản gọn hơn.",
-  },
-  link_fetch_not_a_document: {
-    why: "Nội dung ở liên kết không phải văn bản đọc được (ảnh, tệp nén…).",
-    todo: "Tải lên bản PDF/DOCX/XLSX của văn bản.",
-  },
+  ingest_interrupted: translatedTable({ why: KBL.holdWhyIngestInterrupted, todo: KBL.holdTodoIngestInterrupted }),
+  link_only_requested: translatedTable({ why: KBL.holdWhyLinkOnlyRequested, todo: KBL.holdTodoLinkOnlyRequested }),
+  link_fetch_auth_required: translatedTable({ why: KBL.holdWhyLinkFetchAuthRequired, todo: KBL.holdTodoLinkFetchAuthRequired }),
+  link_fetch_redirected: translatedTable({ why: KBL.holdWhyLinkFetchRedirected, todo: KBL.holdTodoLinkFetchRedirected }),
+  link_fetch_unreachable: translatedTable({ why: KBL.holdWhyLinkFetchUnreachable, todo: KBL.holdTodoLinkFetchUnreachable }),
+  link_fetch_oversize: translatedTable({ why: KBL.holdWhyLinkFetchOversize, todo: KBL.holdTodoLinkFetchOversize }),
+  link_fetch_not_a_document: translatedTable({ why: KBL.holdWhyLinkFetchNotADocument, todo: KBL.holdTodoLinkFetchNotADocument }),
 };
 
 export function docHoldNote(doc: {
@@ -356,13 +307,13 @@ export function processingLabel(doc: {
   if (doc.status !== "ready") return null;
   const chunks = doc.processing?.chunk_count ?? doc.chunk_count ?? 0;
   if (chunks === 0) {
-    return { text: "Chưa trích được chữ", cls: "bg-status-err-bg text-status-err" };
+    return kbLabel(KBL.procNoText, "bg-status-err-bg text-status-err");
   }
   if (!doc.processing) return null;
   if ((doc.processing.faq_published ?? 0) === 0) {
-    return { text: "Xử lý một phần", cls: "bg-status-warn-bg text-status-warn" };
+    return kbLabel(KBL.procPartial, "bg-status-warn-bg text-status-warn");
   }
-  return { text: "Hoàn tất", cls: "bg-status-ok-bg text-status-ok" };
+  return kbLabel(KBL.procDone, "bg-status-ok-bg text-status-ok");
 }
 
 /**
@@ -371,9 +322,9 @@ export function processingLabel(doc: {
  * giờ máy người dùng, nên kết quả khớp đúng cái retrieval coi là còn hiệu lực.
  */
 export const EFFECTIVE_FILTERS: { id: KbEffectiveFilter; label: string }[] = [
-  { id: "current", label: "Đang hiệu lực" },
-  { id: "expired", label: "Đã hết hiệu lực" },
-  { id: "future", label: "Hiệu lực sau" },
+  { id: "current", get label() { return t(KBL.effCurrent); } },
+  { id: "expired", get label() { return t(KBL.effExpired); } },
+  { id: "future", get label() { return t(KBL.effFuture); } },
 ];
 
 /**
@@ -382,27 +333,27 @@ export const EFFECTIVE_FILTERS: { id: KbEffectiveFilter; label: string }[] = [
  * gắn cờ. `null` ⇒ không hiện gì (một chỗ duy nhất cho chữ — rules.md §3.7).
  */
 export function docProvenanceLabel(provenance: string | null | undefined): string | null {
-  return provenance === "ocr" ? "chữ do OCR" : null;
+  return provenance === "ocr" ? t(KBL.ocrProvenance) : null;
 }
 
 /**
  * Lý do câu hỏi vào backlog — khóa lấy từ `kb_answer.REASON_*` và
  * `kb_answer_verify.REASON_*` (không tự đặt tên khác).
  */
-const UNANSWERED_REASON: Record<string, string> = {
-  no_retrieval_hits: "Không tìm thấy văn bản liên quan",
-  evidence_below_threshold: "Đoạn trích không đủ căn cứ",
-  router_out_of_scope: "Ngoài phạm vi kho văn bản",
-  no_citation_marker: "Câu trả lời thiếu trích dẫn",
-  citation_not_retrieved: "Trích dẫn không thuộc tập tìm được",
-  claim_not_in_cited_chunk: "Con số/dữ kiện không có trong đoạn được trích",
-  redaction_sentinel_leftover: "Lỗi khôi phục dữ liệu đã che",
-  no_lexical_support: "Không có đoạn nào khớp từ khoá",
-  kb_conflict_open: "Hai văn bản đang hiệu lực nói khác nhau",
-  composer_no_answer: "Đoạn trích không trả lời được câu hỏi",
-  section_no_evidence: "Mục được chọn không còn căn cứ",
-  ask_back_limit: "Hỏi lại quá nhiều lần mà vẫn chưa rõ",
-};
+const UNANSWERED_REASON: Record<string, string> = translatedTable({
+  no_retrieval_hits: KBL.unansweredNoRetrievalHits,
+  evidence_below_threshold: KBL.unansweredEvidenceBelowThreshold,
+  router_out_of_scope: KBL.unansweredRouterOutOfScope,
+  no_citation_marker: KBL.unansweredNoCitationMarker,
+  citation_not_retrieved: KBL.unansweredCitationNotRetrieved,
+  claim_not_in_cited_chunk: KBL.unansweredClaimNotInCitedChunk,
+  redaction_sentinel_leftover: KBL.unansweredRedactionSentinelLeftover,
+  no_lexical_support: KBL.unansweredNoLexicalSupport,
+  kb_conflict_open: KBL.unansweredKbConflictOpen,
+  composer_no_answer: KBL.unansweredComposerNoAnswer,
+  section_no_evidence: KBL.unansweredSectionNoEvidence,
+  ask_back_limit: KBL.unansweredAskBackLimit,
+});
 
 export function unansweredReasonLabel(reason: string | null | undefined): string {
   if (!reason) return "—";
@@ -411,18 +362,18 @@ export function unansweredReasonLabel(reason: string | null | undefined): string
 
 /** Khoảng hiệu lực, dạng người đọc được. */
 export function effectiveWindow(from: string | null, to: string | null): string {
-  if (!from && !to) return "Không khai hiệu lực";
+  if (!from && !to) return t(KBL.noWindow);
   if (from && to) return `${from} → ${to}`;
-  if (from) return `Từ ${from}`;
-  return `Đến ${to}`;
+  if (from) return t(KBL.windowFrom, { from });
+  return t(KBL.windowTo, { to });
 }
 
 /** Nhãn quyền xem (audience) — tách biệt với phạm vi áp dụng (R-03 vs R-17). */
 export function audienceLabel(audience: { kind: string; value?: string | null }[] | null | undefined): string {
   const rows = audience ?? [];
-  if (rows.length === 0) return "Chưa khai (không ai đọc được)";
-  if (rows.some((a) => a.kind === "all")) return "Tất cả trong tenant";
-  return rows.map((a) => `${a.kind === "group" ? "Nhóm" : "Vai trò"}: ${a.value ?? ""}`).join(", ");
+  if (rows.length === 0) return t(KBL.audNone);
+  if (rows.some((a) => a.kind === "all")) return t(KBL.audAll);
+  return rows.map((a) => t(a.kind === "group" ? KBL.audGroup : KBL.audRole, { v: a.value ?? "" })).join(", ");
 }
 
 // ── Vòng đời văn bản (spec kb-doc-faq-lifecycle R-1 · R-15) ─────────────────────
@@ -430,14 +381,14 @@ export function audienceLabel(audience: { kind: string; value?: string | null }[
 // `kb_warnings.WARNING_KINDS`); chữ tiếng Việt chỉ ở đây, không rải trong component.
 
 const DOC_LIFECYCLE: Record<string, KbLabel> = {
-  ocr_review: { text: "Chờ duyệt OCR", cls: "bg-status-warn-bg text-status-warn" },
-  ocr_rejected: { text: "Từ chối duyệt OCR", cls: NEUTRAL },
-  pending_effective: { text: "Chờ hiệu lực", cls: "bg-status-info-bg text-status-info" },
-  effective: { text: "Hiệu lực", cls: "bg-status-ok-bg text-status-ok" },
-  removed: { text: "Đã gỡ", cls: NEUTRAL },
-  expired: { text: "Hết hiệu lực", cls: NEUTRAL },
-  superseded: { text: "Bị thay thế", cls: NEUTRAL },
-  replace_rejected: { text: "Từ chối thay thế", cls: NEUTRAL },
+  ocr_review: kbLabel(KBL.docLifeOcrReview, "bg-status-warn-bg text-status-warn"),
+  ocr_rejected: kbLabel(KBL.docLifeOcrRejected, NEUTRAL),
+  pending_effective: kbLabel(KBL.docLifePendingEffective, "bg-status-info-bg text-status-info"),
+  effective: kbLabel(KBL.docLifeEffective, "bg-status-ok-bg text-status-ok"),
+  removed: kbLabel(KBL.docLifeRemoved, NEUTRAL),
+  expired: kbLabel(KBL.docLifeExpired, NEUTRAL),
+  superseded: kbLabel(KBL.docLifeSuperseded, NEUTRAL),
+  replace_rejected: kbLabel(KBL.docLifeReplaceRejected, NEUTRAL),
 };
 
 /** Nhãn trạng thái NGHIỆP VỤ của văn bản; `null` = văn bản trước vòng đời ⇒ "—". */
@@ -448,46 +399,22 @@ export function docLifecycleLabel(status: string | null | undefined): KbLabel {
 
 /** Loại cảnh báo (R-15 / BR-06 / BR-15) — nhãn + câu giải thích ngắn + nhãn mốc `since`. */
 export const WARNING_KIND_LABELS: Record<string, { text: string; hint: string; since: string }> = {
-  empty_faq_serving: {
-    text: "Đang tra cứu nhưng 0 FAQ",
-    hint: "Văn bản đang được dùng để trả lời nhưng không còn FAQ Đã duyệt nào.",
-    since: "Thiếu FAQ từ",
-  },
-  empty_faq_not_serving: {
-    text: "Thiếu FAQ",
-    hint: "Văn bản còn hiệu lực nhưng chưa có FAQ hoạt động (gồm lần AI không sinh được FAQ).",
-    since: "Thiếu FAQ từ",
-  },
-  cutover_overdue: {
-    text: "Cutover hoãn quá hạn",
-    hint: "Bản thay thế đã tới ngày hiệu lực nhưng còn FAQ chưa duyệt — bản cũ vẫn đang phục vụ.",
-    since: "Hiệu lực từ",
-  },
-  ocr_over_sla: {
-    text: "OCR quá hạn duyệt",
-    hint: "Văn bản chờ duyệt OCR lâu hơn số ngày làm việc cho phép.",
-    since: "Chờ từ",
-  },
-  expiring_soon: {
-    text: "Sắp hết hiệu lực",
-    hint: "Văn bản sẽ hết hiệu lực trong vài ngày tới — cân nhắc tải bản thay thế.",
-    since: "Hết hiệu lực ngày",
-  },
+  empty_faq_serving: translatedTable({ text: KBL.warnTextEmptyFaqServing, hint: KBL.warnHintEmptyFaqServing, since: KBL.warnSinceEmptyFaqServing }),
+  empty_faq_not_serving: translatedTable({ text: KBL.warnTextEmptyFaqNotServing, hint: KBL.warnHintEmptyFaqNotServing, since: KBL.warnSinceEmptyFaqNotServing }),
+  cutover_overdue: translatedTable({ text: KBL.warnTextCutoverOverdue, hint: KBL.warnHintCutoverOverdue, since: KBL.warnSinceCutoverOverdue }),
+  ocr_over_sla: translatedTable({ text: KBL.warnTextOcrOverSla, hint: KBL.warnHintOcrOverSla, since: KBL.warnSinceOcrOverSla }),
+  expiring_soon: translatedTable({ text: KBL.warnTextExpiringSoon, hint: KBL.warnHintExpiringSoon, since: KBL.warnSinceExpiringSoon }),
   // v2 R-32.
-  faq_over_sla: {
-    text: "FAQ quá hạn duyệt",
-    hint: "Có FAQ chờ trong chuỗi duyệt lâu hơn số ngày làm việc cho phép của phòng ban.",
-    since: "Chờ từ",
-  },
+  faq_over_sla: translatedTable({ text: KBL.warnTextFaqOverSla, hint: KBL.warnHintFaqOverSla, since: KBL.warnSinceFaqOverSla }),
 };
 
 export function warningKindLabel(kind: string): { text: string; hint: string; since: string } {
-  return WARNING_KIND_LABELS[kind] ?? { text: kind, hint: "", since: "Từ" };
+  return WARNING_KIND_LABELS[kind] ?? { text: kind, hint: "", since: t(KBL.warnSinceDefault) };
 }
 
 /** Kết quả xác nhận thay thế (UC8) — nói trước và nói lại sau khi làm. */
-export const REPLACEMENT_OUTCOME_LABELS: Record<string, string> = {
-  cut_over: "Đã cutover: bản cũ chuyển sang “Bị thay thế”, FAQ của bản cũ được gỡ.",
-  deferred: "Đã xác nhận. Cutover đang hoãn: bản cũ tiếp tục phục vụ, hệ thống tự cutover khi bản mới đủ điều kiện tra cứu.",
-  independent: "Đã xác nhận. Bản cũ đã kết thúc từ trước nên văn bản này là văn bản độc lập.",
-};
+export const REPLACEMENT_OUTCOME_LABELS: Record<string, string> = translatedTable({
+  cut_over: KBL.outcomeCutOver,
+  deferred: KBL.outcomeDeferred,
+  independent: KBL.outcomeIndependent,
+});

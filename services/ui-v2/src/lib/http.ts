@@ -16,6 +16,7 @@
  */
 import { clearSessionHint, CSRF_HEADER, csrfToken, locale } from "@/lib/authToken";
 import { queryClient } from "@/lib/queryClient";
+import { defineMessages, t } from "@/lib/i18n";
 
 /**
  * Base của BFF. Ưu tiên cấu hình runtime (`window.__APP_CONFIG__.bffBase`,
@@ -64,7 +65,22 @@ export type CallScope = "core" | "session" | "origin";
  * R-5 / D-6) — khung `components/NoPermission.tsx` và lỗi 403 của cổng quyền dùng
  * chung câu này để người dùng không gặp hai lời giải thích khác nhau.
  */
-export const NO_PERMISSION_MESSAGE = "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị";
+const HTTP_MESSAGES = defineMessages({
+  noPermission: {
+    id: "shell.http.noPermission",
+    defaultMessage: "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
+    description: "Câu chung khi tài khoản có đơn vị nhưng thiếu quyền (403 cổng quyền + khung NoPermission)",
+  },
+});
+
+/** Câu "thiếu quyền" theo ngôn ngữ đang chọn — gọi lúc hiển thị, không giữ trong hằng số. */
+export function noPermissionMessage(): string {
+  return t(HTTP_MESSAGES.noPermission);
+}
+
+/** Bản tiếng Việt gốc của câu trên — chỉ để test và so sánh; giao diện dùng `noPermissionMessage()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
+export const NO_PERMISSION_MESSAGE = HTTP_MESSAGES.noPermission.defaultMessage as string;
 
 /**
  * 403 của CỔNG QUYỀN core (T-5b): `require_permission` (`services/api/auth.py`) và
@@ -98,7 +114,7 @@ export class ApiError extends Error {
     const permissionDenied = status === 403 && isPermissionGateProblem(body);
     // Thiếu quyền ⇒ `message` chính là câu cho người dùng: chỗ nào lỡ hiện
     // thông điệp của lỗi cũng ra câu rõ ràng thay vì "403 Forbidden".
-    super(permissionDenied ? NO_PERMISSION_MESSAGE : `${status} ${statusText}`);
+    super(permissionDenied ? noPermissionMessage() : `${status} ${statusText}`);
     this.name = "ApiError";
     this.status = status;
     this.body = body;

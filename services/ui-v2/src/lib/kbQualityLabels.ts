@@ -11,6 +11,10 @@ import type { KbFeedbackSourceKind } from "@/lib/kbFeedbackTypes";
 import type {
   KbLifecycleSettingKey, KbQualityBreach, KbQualityPeriod, KbRatio,
 } from "@/lib/kbLifecycleTypes";
+import { fmtNumber } from "@/lib/format";
+import { translatedTable } from "@/lib/kbI18n";
+import { QLM } from "@/lib/kbQualityLabels.messages";
+import { t } from "@/lib/i18n";
 
 export type KbMetricCode = "M1" | "M2" | "M3" | "M3a" | "M4" | "M5" | "M6" | "M7" | "M8" | "M9";
 
@@ -23,61 +27,21 @@ export interface KbMetricInfo {
 }
 
 export const METRIC_INFO: Record<KbMetricCode, KbMetricInfo> = {
-  M1: {
-    name: "Tỷ lệ huỷ tổng",
-    formula: "FAQ Huỷ / FAQ đã có quyết định",
-    meaning: "Chất lượng AI tổng thể.",
-  },
-  M2: {
-    name: "Tỷ lệ Cấp 1 huỷ",
-    formula: "FAQ Cấp 1 huỷ / FAQ Cấp 1 đã ra quyết định",
-    meaning: "Chất lượng bản AI sinh, qua mắt người duyệt đầu.",
-  },
-  M3: {
-    name: "Tỷ lệ Cấp 2 huỷ ở bước 2",
-    formula: "FAQ Cấp 2 huỷ ở bước 2 / FAQ Cấp 2 đã ra quyết định ở bước 2",
-    meaning: "Lỗi AI lọt qua Cấp 1.",
-  },
-  M3a: {
-    name: "M3 tách theo đã sửa trước khi huỷ",
-    formula: "M3 chia 2 nhóm: nguyên bản AI / đã bị sửa",
-    meaning: "Phân biệt lỗi AI với lỗi do người sửa.",
-  },
-  M4: {
-    name: "Tỷ lệ Cấp 2 huỷ ở bước 1",
-    formula: "FAQ Cấp 2 huỷ khi còn Mở / FAQ Cấp 2 đã ra quyết định khi còn Mở",
-    meaning: "Chất lượng AI khi Cấp 2 duyệt trực tiếp ở Mở.",
-  },
-  M5: {
-    name: "Tỷ lệ duyệt nguyên bản",
-    formula: "FAQ Đã duyệt không sửa lần nào trước lần duyệt đầu / FAQ đã có quyết định",
-    meaning: "Mức AI dùng được ngay, không cần người can thiệp.",
-  },
-  M6: {
-    name: "Tỷ lệ sửa",
-    formula: "FAQ Đã duyệt có ≥ 1 lần sửa trước lần duyệt đầu / FAQ Đã duyệt",
-    meaning: "AI sinh đúng ý nhưng chưa đạt chất lượng.",
-  },
-  M7: {
-    name: "Phân bổ lý do huỷ",
-    formula: "Số FAQ Huỷ theo từng mã lý do / tổng FAQ Huỷ do AI sinh",
-    meaning: "Xác định điểm cần sửa trong luồng AI.",
-  },
-  M8: {
-    name: "Tỷ lệ huỷ theo văn bản",
-    formula: "FAQ Huỷ / FAQ đã có quyết định, tính riêng từng văn bản",
-    meaning: "Phát hiện văn bản AI xử lý kém.",
-  },
-  M9: {
-    name: "Tỷ lệ bổ sung thủ công",
-    formula: "FAQ thêm lẻ Đã duyệt / tổng FAQ Đã duyệt",
-    meaning: "Cao nghĩa là AI bỏ sót nhiều nội dung người dùng cần hỏi.",
-  },
+  M1: translatedTable({ name: QLM.nameM1, formula: QLM.formulaM1, meaning: QLM.meaningM1 }),
+  M2: translatedTable({ name: QLM.nameM2, formula: QLM.formulaM2, meaning: QLM.meaningM2 }),
+  M3: translatedTable({ name: QLM.nameM3, formula: QLM.formulaM3, meaning: QLM.meaningM3 }),
+  M3a: translatedTable({ name: QLM.nameM3a, formula: QLM.formulaM3a, meaning: QLM.meaningM3a }),
+  M4: translatedTable({ name: QLM.nameM4, formula: QLM.formulaM4, meaning: QLM.meaningM4 }),
+  M5: translatedTable({ name: QLM.nameM5, formula: QLM.formulaM5, meaning: QLM.meaningM5 }),
+  M6: translatedTable({ name: QLM.nameM6, formula: QLM.formulaM6, meaning: QLM.meaningM6 }),
+  M7: translatedTable({ name: QLM.nameM7, formula: QLM.formulaM7, meaning: QLM.meaningM7 }),
+  M8: translatedTable({ name: QLM.nameM8, formula: QLM.formulaM8, meaning: QLM.meaningM8 }),
+  M9: translatedTable({ name: QLM.nameM9, formula: QLM.formulaM9, meaning: QLM.meaningM9 }),
 };
 
 /** Nhãn của một mã chỉ số (cả `REASON_SHARE` của ngưỡng §11.3). */
 export function metricLabel(code: string): string {
-  if (code === "REASON_SHARE") return "Lý do tập trung (một mã chiếm tỷ lệ huỷ)";
+  if (code === "REASON_SHARE") return t(QLM.reasonShare);
   const info = METRIC_INFO[code as KbMetricCode];
   return info ? `${code} — ${info.name}` : code;
 }
@@ -90,24 +54,24 @@ export function formatRatio(r: Pick<KbRatio, "value"> | null | undefined): strin
 
 /** 0..1 ⇒ "12,5 %" (vi-VN). */
 export function formatShare(value: number): string {
-  return `${(value * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} %`;
+  return `${fmtNumber(value * 100, { maximumFractionDigits: 1 })} %`;
 }
 
-export const PERIOD_LABELS: Record<KbQualityPeriod, string> = {
-  week: "Theo tuần (hệ thống)",
-  document: "Theo văn bản",
-};
+export const PERIOD_LABELS: Record<KbQualityPeriod, string> = translatedTable({
+  week: QLM.periodWeek,
+  document: QLM.periodDocument,
+});
 
-export const BREACH_KIND_LABELS: Record<KbQualityBreach["kind"], string> = {
-  breach: "Vượt ngưỡng",
-  not_configured: "Chưa cấu hình ngưỡng",
-  not_supported: "Không áp dụng",
-};
+export const BREACH_KIND_LABELS: Record<KbQualityBreach["kind"], string> = translatedTable({
+  breach: QLM.breachBreach,
+  not_configured: QLM.breachNotConfigured,
+  not_supported: QLM.breachNotSupported,
+});
 
-export const SOURCE_KIND_LABELS: Record<"TEXT" | "OCR", string> = {
-  TEXT: "Văn bản chữ (TEXT)",
-  OCR: "Văn bản quét (OCR)",
-};
+export const SOURCE_KIND_LABELS: Record<"TEXT" | "OCR", string> = translatedTable({
+  TEXT: QLM.sourceKindText,
+  OCR: QLM.sourceKindOcr,
+});
 
 export interface KbSettingInfo {
   label: string;
@@ -121,36 +85,36 @@ export interface KbSettingInfo {
 /** Biên kiểm khớp server (handoff stage-3-H): sai vẫn bị server từ chối (422). */
 export const SETTING_INFO: Record<KbLifecycleSettingKey, KbSettingInfo> = {
   ocr_sla_business_days: {
-    label: "SLA duyệt OCR (ngày làm việc)", hint: "Từ 1 đến 30 ngày.", kind: "int", min: 1, max: 30,
+    get label() { return t(QLM.settingOcrSlaBusinessDays); }, get hint() { return t(QLM.settingHintOcrSlaBusinessDays); },
+    kind: "int", min: 1, max: 30,
   },
   expiry_notice_days: {
-    label: "Nhắc trước khi hết hiệu lực (ngày)", hint: "Từ 0 đến 90 ngày.", kind: "int", min: 0, max: 90,
+    get label() { return t(QLM.settingExpiryNoticeDays); }, get hint() { return t(QLM.settingHintExpiryNoticeDays); },
+    kind: "int", min: 0, max: 90,
   },
   daily_job_cron: {
-    label: "Giờ chạy job ngày (cron 5 trường)", hint: "Ví dụ: 5 0 * * * (00:05 mỗi ngày).", kind: "cron",
+    get label() { return t(QLM.settingDailyJobCron); }, get hint() { return t(QLM.settingHintDailyJobCron); },
+    kind: "cron",
   },
   daily_job_timezone: {
-    label: "Múi giờ job ngày", hint: "Tên múi giờ IANA, ví dụ Asia/Ho_Chi_Minh.", kind: "timezone",
+    get label() { return t(QLM.settingDailyJobTimezone); }, get hint() { return t(QLM.settingHintDailyJobTimezone); },
+    kind: "timezone",
   },
   ai_quality_recipients: {
-    label: "Người nhận cảnh báo chất lượng AI",
-    hint: "Tên đăng nhập (SSO) của người nhận khi chỉ số AI vượt ngưỡng; tối đa 50 người. Để trống = chỉ báo trên Portal.",
+    get label() { return t(QLM.settingAiQualityRecipients); }, get hint() { return t(QLM.settingHintAiQualityRecipients); },
     kind: "recipients", max: 50,
   },
   // v2 R-32 / R-27.
   faq_review_sla_business_days: {
-    label: "SLA duyệt FAQ (ngày làm việc)",
-    hint: "Từ 1 đến 30 ngày — quá hạn thì nhắc người duyệt và hiện cảnh báo.",
+    get label() { return t(QLM.settingFaqReviewSlaBusinessDays); }, get hint() { return t(QLM.settingHintFaqReviewSlaBusinessDays); },
     kind: "int", min: 1, max: 30,
   },
   role_label_author: {
-    label: "Tên hiển thị Cấp 1",
-    hint: "Ví dụ “Nhân viên soạn”; đặt riêng theo phòng ban được. Không để trống, tối đa 60 ký tự.",
+    get label() { return t(QLM.settingRoleLabelAuthor); }, get hint() { return t(QLM.settingHintRoleLabelAuthor); },
     kind: "label", max: 60,
   },
   role_label_lead: {
-    label: "Tên hiển thị Cấp 2",
-    hint: "Ví dụ “Trưởng bộ phận”; đặt riêng theo phòng ban được. Không để trống, tối đa 60 ký tự.",
+    get label() { return t(QLM.settingRoleLabelLead); }, get hint() { return t(QLM.settingHintRoleLabelLead); },
     kind: "label", max: 60,
   },
 };
@@ -162,15 +126,17 @@ export function settingLabel(key: string): string {
 // ── Phòng ban (R-37, OQ-15) ─────────────────────────────────────────────────────
 
 /** Dòng không thuộc phòng ban nào (câu / lượt chưa phân loại) — mọi Cấp 1 / Cấp 2 đều thấy (OQ-15). */
-export const NO_DEPARTMENT_LABEL = "Chưa phân loại";
+/** Bản tiếng Việt gốc — để test so; giao diện dùng `departmentLabel()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
+export const NO_DEPARTMENT_LABEL = QLM.noDept.defaultMessage as string;
 
-export const departmentLabel = (slug: string | null | undefined): string => slug || NO_DEPARTMENT_LABEL;
+export const departmentLabel = (slug: string | null | undefined): string => slug || t(QLM.noDept);
 
 /** Câu nói rõ phạm vi đang xem của một tab đọc (Quản trị = mọi phòng; vai khác = phòng mình). */
 export function readScopeNote(isAdmin: boolean): string {
   return isAdmin
-    ? "mọi phòng ban"
-    : "thuộc danh mục phòng ban của anh chị + mục chưa phân loại";
+    ? t(QLM.scopeAll)
+    : t(QLM.scopeOwn);
 }
 
 /** OQ-16: phòng ban bị loại khỏi tổng mặc định của Dashboard AI (server gửi `excluded_departments`). */
@@ -178,18 +144,18 @@ export function excludedDepartmentsNote(excluded: string[] | undefined, isAdmin:
   if (!excluded?.length) return "";
   const list = excluded.join(", ");
   return isAdmin
-    ? `Tổng mặc định không tính phòng ban ${list} (dữ liệu đo). Chọn riêng trong bộ lọc Phòng ban nếu cần xem.`
-    : `Tổng không tính phòng ban ${list} (dữ liệu đo).`;
+    ? t(QLM.excludedAdmin, { list })
+    : t(QLM.excluded, { list });
 }
 
 // ── Đánh giá — cột "Nguồn trả lời" (R-39) ───────────────────────────────────────
 
 /** Chữ phía trên mã của ô "Nguồn trả lời" (theo mockup v2). */
-export const ANSWER_SOURCE_CAPTIONS: Record<KbFeedbackSourceKind, string> = {
-  faq: "FAQ",
-  document: "Tìm trong văn bản",
-  none: "Không có căn cứ",
-};
+export const ANSWER_SOURCE_CAPTIONS: Record<KbFeedbackSourceKind, string> = translatedTable({
+  faq: QLM.answerSourceFaq,
+  document: QLM.answerSourceDocument,
+  none: QLM.answerSourceNone,
+});
 
 export const answerSourceCaption = (kind: string | null | undefined): string =>
   (kind ? ANSWER_SOURCE_CAPTIONS[kind as KbFeedbackSourceKind] ?? kind : ANSWER_SOURCE_CAPTIONS.none);
@@ -200,17 +166,20 @@ export const answerSourceCaption = (kind: string | null | undefined): string =>
 export type ConfigSectionId =
   | "categories" | "scopes" | "approval-chain" | "cancel-reasons" | "thresholds" | "sla-schedule";
 
-export const CONFIG_SECTION_LABELS: Record<ConfigSectionId, string> = {
-  categories: "Danh mục",
-  scopes: "Phạm vi",
-  "approval-chain": "Chuỗi duyệt",
-  "cancel-reasons": "Mã lý do huỷ",
-  thresholds: "Ngưỡng cảnh báo AI",
-  "sla-schedule": "SLA & lịch job",
-};
+export const CONFIG_SECTION_LABELS: Record<ConfigSectionId, string> = translatedTable({
+  categories: QLM.sectionCategories,
+  scopes: QLM.sectionScopes,
+  "approval-chain": QLM.sectionApprovalChain,
+  "cancel-reasons": QLM.sectionCancelReasons,
+  thresholds: QLM.sectionThresholds,
+  "sla-schedule": QLM.sectionSlaSchedule,
+});
 
 /** Ghi chú "chỉ đọc" cho vai không có `kb.config` (mockup `roLock`). */
-export const CONFIG_READ_ONLY_TEXT = "Chỉ xem — chỉ Quản trị (quyền kb.config) chỉnh cấu hình. Anh chị đang xem ở chế độ chỉ đọc.";
+/** Bản tiếng Việt gốc — để test so; giao diện dùng `configReadOnlyText()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
+export const CONFIG_READ_ONLY_TEXT = QLM.readOnly.defaultMessage as string;
+export const configReadOnlyText = (): string => t(QLM.readOnly);
 
 /** Khoá nhãn vai — sửa ở sub-tab Chuỗi duyệt, không ở SLA & lịch job (R-27). */
 export const ROLE_LABEL_KEYS = ["role_label_author", "role_label_lead"] as const satisfies readonly KbLifecycleSettingKey[];
@@ -229,8 +198,14 @@ export interface FixedChainStep {
 
 /** Hai bước cố định của chuỗi duyệt (R-27): cấp, mã bước, vai SSO, khoá nhãn, nhãn mặc định. */
 export const FIXED_CHAIN: readonly FixedChainStep[] = [
-  { level: "Cấp 1", stageKey: "author-review", role: "kb.author", key: "role_label_author", fallback: "Nhân viên soạn" },
-  { level: "Cấp 2", stageKey: "lead-review", role: "kb.lead", key: "role_label_lead", fallback: "Trưởng bộ phận" },
+  {
+    get level() { return t(QLM.level1); }, stageKey: "author-review", role: "kb.author", key: "role_label_author",
+    get fallback() { return t(QLM.author); },
+  },
+  {
+    get level() { return t(QLM.level2); }, stageKey: "lead-review", role: "kb.lead", key: "role_label_lead",
+    get fallback() { return t(QLM.lead); },
+  },
 ];
 
 /** Giới hạn độ dài nhãn vai (khớp `SETTING_INFO.role_label_*.max`, server kiểm lại). */

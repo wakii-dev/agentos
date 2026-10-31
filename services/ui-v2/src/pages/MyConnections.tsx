@@ -23,6 +23,20 @@ import { CredentialList } from "@/components/connections/CredentialList";
 import { CredentialRegisterForm } from "@/components/connections/CredentialRegisterForm";
 import { VendorConnectionsSection } from "@/components/connections/VendorConnectionsSection";
 import { connectionErrorMessage, credentialKeys, isPat, mcpCredentialsApi } from "@/lib/mcpCredentialsApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "work.connections.page.title", defaultMessage: "Kết nối của tôi", description: "Tiêu đề trang Kết nối của tôi" },
+  desc: { id: "work.connections.page.desc", defaultMessage: "Mã truy cập cá nhân để nhân viên số của bạn gọi hệ thống công ty thay bạn. Mã được mã hoá và không bao giờ hiển thị lại; mọi lượt dùng đều ghi nhật ký.", description: "Mô tả trang Kết nối của tôi" },
+  unit: { id: "work.connections.page.unit", defaultMessage: "Pháp nhân", description: "Nhãn ô chọn pháp nhân" },
+  unitHint: { id: "work.connections.page.unit-hint", defaultMessage: "Nhân viên số dùng chung cho nhiều pháp nhân: mỗi pháp nhân có kết nối riêng.", description: "Gợi ý ô chọn pháp nhân" },
+  loading: { id: "work.connections.page.loading", defaultMessage: "Đang tải kết nối…", description: "Spinner khi tải kết nối" },
+  loadError: { id: "work.connections.page.load-error", defaultMessage: "Không tải được kết nối của bạn.", description: "Lỗi tải kết nối của tôi" },
+  patHeading: { id: "work.connections.page.pat-heading", defaultMessage: "Hệ thống công ty (mã truy cập cá nhân)", description: "Tiêu đề khối mã truy cập cá nhân" },
+  registerTitle: { id: "work.connections.page.register-title", defaultMessage: "Đăng ký kết nối mới", description: "Tiêu đề thẻ đăng ký kết nối" },
+  emptyTitle: { id: "work.connections.page.empty-title", defaultMessage: "Bạn chưa có kết nối nào", description: "Trạng thái rỗng: chưa có kết nối" },
+  emptyHint: { id: "work.connections.page.empty-hint", defaultMessage: "Đăng ký mã truy cập ở trên, rồi gắn vào các bước của quy trình.", description: "Gợi ý trạng thái rỗng" },
+});
 
 export function MyConnectionsPage() {
   const [saved, setSaved] = useState("");
@@ -38,30 +52,30 @@ export function MyConnectionsPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title="Kết nối của tôi"
-        desc="Mã truy cập cá nhân để nhân viên số của bạn gọi hệ thống công ty thay bạn. Mã được mã hoá và không bao giờ hiển thị lại; mọi lượt dùng đều ghi nhật ký."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
       />
       <div className="flex flex-col gap-5">
         <SavedNote message={saved} />
         {tenants.length > 1 && (
-          <Field label="Đơn vị" id="conn-tenant" hint="Nhân viên số dùng chung cho nhiều đơn vị: mỗi đơn vị có kết nối riêng.">
+          <Field label={t(MSG.unit)} id="conn-tenant" hint={t(MSG.unitHint)}>
             <SelectInput id="conn-tenant" value={tenant || tenants[0]}
               onChange={(e) => { setSaved(""); setTenant(e.target.value === tenants[0] ? "" : e.target.value); }}>
-              {tenants.map((t) => <option key={t} value={t}>{t}</option>)}
+              {tenants.map((u) => <option key={u} value={u}>{u}</option>)}
             </SelectInput>
           </Field>
         )}
-        {q.isLoading && <Spinner label="Đang tải kết nối…" />}
-        {q.isError && <ErrorNote message={connectionErrorMessage(q.error, "Không tải được kết nối của bạn.")} />}
+        {q.isLoading && <Spinner label={t(MSG.loading)} />}
+        {q.isError && <ErrorNote message={connectionErrorMessage(q.error, t(MSG.loadError))} />}
         {pats && (
           <>
-            <h2 className="text-base font-semibold text-ink">Hệ thống công ty (mã truy cập cá nhân)</h2>
+            <h2 className="text-base font-semibold text-ink">{t(MSG.patHeading)}</h2>
             <Card>
-              <h3 className="mb-3 font-semibold text-ink">Đăng ký kết nối mới</h3>
+              <h3 className="mb-3 font-semibold text-ink">{t(MSG.registerTitle)}</h3>
               <CredentialRegisterForm key={pats.tenant_id} data={pats} onDone={setSaved} initialSystem={system} />
             </Card>
             {pats.items.length === 0
-              ? <EmptyState title="Bạn chưa có kết nối nào" hint="Đăng ký mã truy cập ở trên, rồi gắn vào các bước của quy trình." />
+              ? <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint)} />
               : <CredentialList data={pats} onDone={setSaved} />}
           </>
         )}

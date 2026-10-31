@@ -14,6 +14,7 @@
  * `McpAllowTools`, `McpServer{Create,Update}Request`).
  */
 import { call, qs } from "@/lib/http";
+import { defineMessages, type MessageDescriptor } from "@/lib/i18n";
 
 export type McpEffects = "read" | "write";
 export type McpLevel = "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
@@ -152,24 +153,38 @@ export const mcpAdminApi = {
 
 // ── Nhãn hiển thị (nguồn DUY NHẤT cho màn này) ──────────────────────────────
 
-export const EFFECTS_LABEL: Record<McpEffects, string> = { read: "Chỉ đọc", write: "Ghi / thay đổi" };
+const MSG = defineMessages({
+  effectsRead: { id: "admin.mcp.effects.read", defaultMessage: "Chỉ đọc", description: "Nhãn công cụ MCP chỉ đọc dữ liệu" },
+  effectsWrite: { id: "admin.mcp.effects.write", defaultMessage: "Ghi / thay đổi", description: "Nhãn công cụ MCP có ghi/thay đổi dữ liệu" },
+  labelSourceAnnotation: { id: "admin.mcp.label-source.annotation", defaultMessage: "Theo khai báo của máy chủ", description: "Nguồn nhãn đọc/ghi: do máy chủ MCP khai báo" },
+  labelSourceDefault: { id: "admin.mcp.label-source.default", defaultMessage: "Mặc định an toàn (chưa khai báo ⇒ ghi)", description: "Nguồn nhãn đọc/ghi: mặc định an toàn coi là ghi" },
+  labelSourceAdmin: { id: "admin.mcp.label-source.admin", defaultMessage: "Quản trị viên đã chỉnh", description: "Nguồn nhãn đọc/ghi: quản trị viên chỉnh tay" },
+  labelSourceSeed: { id: "admin.mcp.label-source.seed", defaultMessage: "Khai báo sẵn", description: "Nguồn nhãn đọc/ghi: khai báo sẵn trong seed" },
+  tokenUser: { id: "admin.mcp.token-strategy.user", defaultMessage: "Dùng quyền của chính người dùng", description: "Cách lấy mã truy cập: quyền của người dùng" },
+  tokenClient: { id: "admin.mcp.token-strategy.client-credentials", defaultMessage: "Tài khoản dịch vụ của nền tảng", description: "Cách lấy mã truy cập: tài khoản dịch vụ" },
+  tokenOwner: { id: "admin.mcp.token-strategy.skill-owner-secret", defaultMessage: "Mã truy cập cá nhân của chủ sở hữu nhân viên số", description: "Cách lấy mã truy cập: mã cá nhân của chủ sở hữu nhân viên số" },
+  sourceGateway: { id: "admin.mcp.server-source.gateway", defaultMessage: "Từ cổng MCP", description: "Nguồn máy chủ: lấy từ cổng MCP" },
+  sourceSeed: { id: "admin.mcp.server-source.seed", defaultMessage: "Khai báo tay", description: "Nguồn máy chủ: khai báo tay" },
+});
 
-export const LABEL_SOURCE_LABEL: Record<McpLabelSource, string> = {
-  annotation: "Theo khai báo của máy chủ",
-  default: "Mặc định an toàn (chưa khai báo ⇒ ghi)",
-  admin: "Quản trị viên đã chỉnh",
-  seed: "Khai báo sẵn",
+export const EFFECTS_LABEL: Record<McpEffects, MessageDescriptor> = { read: MSG.effectsRead, write: MSG.effectsWrite };
+
+export const LABEL_SOURCE_LABEL: Record<McpLabelSource, MessageDescriptor> = {
+  annotation: MSG.labelSourceAnnotation,
+  default: MSG.labelSourceDefault,
+  admin: MSG.labelSourceAdmin,
+  seed: MSG.labelSourceSeed,
 };
 
-export const TOKEN_STRATEGY_LABEL: Record<McpTokenStrategy, string> = {
-  user: "Dùng quyền của chính người dùng",
-  client_credentials: "Tài khoản dịch vụ của nền tảng",
-  skill_owner_secret: "Mã truy cập cá nhân của chủ sở hữu nhân viên số",
+export const TOKEN_STRATEGY_LABEL: Record<McpTokenStrategy, MessageDescriptor> = {
+  user: MSG.tokenUser,
+  client_credentials: MSG.tokenClient,
+  skill_owner_secret: MSG.tokenOwner,
 };
 
-export const SOURCE_LABEL: Record<McpServer["source"], string> = {
-  gateway: "Từ cổng MCP",
-  seed: "Khai báo tay",
+export const SOURCE_LABEL: Record<McpServer["source"], MessageDescriptor> = {
+  gateway: MSG.sourceGateway,
+  seed: MSG.sourceSeed,
 };
 
 /** Mức uỷ quyền tối thiểu cho tool ghi (cổng duyệt — `mcp_catalog_sync.WRITE_LEVEL`). */

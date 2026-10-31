@@ -13,8 +13,10 @@
  * `<BASE>` + `/approvals/...`. Mọi page/component gọi qua đây (rules.md §3.7: cấm
  * raw fetch ngoài lib).
  */
-import { ApiError, call, isPermissionDenied, NO_PERMISSION_MESSAGE, qs } from "@/lib/http";
+import { ApiError, call, isPermissionDenied, noPermissionMessage, qs } from "@/lib/http";
+import { t, type MessageDescriptor } from "@/lib/i18n";
 import type { StatusLabel } from "@/lib/labels";
+import { APPROVALS_API_MSG as M } from "@/lib/approvalsApi.messages";
 
 // ── Phiếu duyệt ────────────────────────────────────────────────────────────
 
@@ -89,14 +91,14 @@ export function egressBindingsOf(approval: Approval | null | undefined): EgressB
 }
 
 /** Nhãn người đọc của lần gửi; `none` ⇒ không hiện (không ai ngoài hệ thống đọc). */
-export const EGRESS_AUDIENCE_LABELS: Record<Exclude<EgressAudience, "none">, string> = {
-  public: "Công khai",
-  direct: "Tin nhắn tới một người",
+export const EGRESS_AUDIENCE_LABELS: Record<Exclude<EgressAudience, "none">, MessageDescriptor> = {
+  public: M.audiencePublic,
+  direct: M.audienceDirect,
 };
 
-export const EXTERNAL_CONTENT_LABEL = "Nội dung từ bên ngoài";
-export const EXTERNAL_CONTENT_HINT =
-  "Bài/trả lời này dựa trên dữ liệu đọc từ hãng ngoài (comment, tin nhắn) — dữ liệu không tin cậy, đọc kỹ trước khi duyệt.";
+/** Descriptor — dịch bằng `t()` lúc render. */
+export const EXTERNAL_CONTENT_LABEL = M.externalLabel;
+export const EXTERNAL_CONTENT_HINT = M.externalHint;
 
 /** 12 ký tự đầu của mã nội dung — đủ để đối chiếu với nhật ký mà không dài dòng. */
 export function shortContentHash(hash: string): string {
@@ -139,9 +141,6 @@ export interface Approval {
   terminal?: boolean;
 }
 
-/** Đuôi câu của tiêu đề dự phòng — phiếu không tự đặt tiêu đề. */
-export const APPROVAL_NEEDS_YOU = "cần anh/chị duyệt";
-
 /** Chữ do chính phiếu mang (`payload.title`, rồi `payload.summary`); `null` khi không có. */
 export function approvalOwnTitle(approval: Approval): string | null {
   for (const v of [approval.payload?.title, approval.payload?.summary]) {
@@ -159,7 +158,7 @@ export function approvalTitle(approval: Approval, workflowName?: string | null):
   const own = approvalOwnTitle(approval);
   if (own) return own;
   const name = (workflowName ?? "").trim();
-  return name ? `${name} — ${APPROVAL_NEEDS_YOU}` : `Một ca làm ${APPROVAL_NEEDS_YOU}`;
+  return name ? t(M.titleWithName, { name }) : t(M.titleGeneric);
 }
 
 /** Nhóm lý do bắt buộc khi quyết định (ADR-0002 — giữ snake_case cho đúng backend). */
@@ -173,12 +172,13 @@ export const REASON_CATEGORIES = [
 
 export type ReasonCategory = (typeof REASON_CATEGORIES)[number];
 
-export const REASON_CATEGORY_LABELS: Record<ReasonCategory, string> = {
-  compliance: "Tuân thủ quy định",
-  risk: "Rủi ro",
-  data_quality: "Chất lượng dữ liệu",
-  process_exception: "Ngoại lệ quy trình",
-  other: "Lý do khác",
+/** Descriptor — dịch bằng `t()` lúc render. */
+export const REASON_CATEGORY_LABELS: Record<ReasonCategory, MessageDescriptor> = {
+  compliance: M.reasonCompliance,
+  risk: M.reasonRisk,
+  data_quality: M.reasonDataQuality,
+  process_exception: M.reasonProcessException,
+  other: M.reasonOther,
 };
 
 /** Độ dài tối thiểu của ghi chú lý do (giữ nguyên luật v2 để người duyệt phải nói rõ). */
@@ -224,22 +224,35 @@ export function quorumRemaining(result: ApprovalDecisionResult): number {
   return Math.max(0, (result.required ?? 1) - (result.approvals ?? 0));
 }
 
-const APPROVAL_STATUS: Record<string, StatusLabel> = {
-  pending: { text: "Chờ duyệt", cls: "bg-status-warn-bg text-status-warn" },
-  approved: { text: "Đã duyệt", cls: "bg-status-ok-bg text-status-ok" },
-  rejected: { text: "Đã từ chối", cls: "bg-status-err-bg text-status-err" },
+interface LabelDef {
+  message: MessageDescriptor;
+  cls: string;
+}
+
+/** Bảng giữ DESCRIPTOR — dịch lúc gọi (không gọi `t()` lúc nạp module). */
+const APPROVAL_STATUS: Record<string, LabelDef> = {
+  pending: { message: M.statusPending, cls: "bg-status-warn-bg text-status-warn" },
+  approved: { message: M.statusApproved, cls: "bg-status-ok-bg text-status-ok" },
+  rejected: { message: M.statusRejected, cls: "bg-status-err-bg text-status-err" },
 };
 
 export function approvalStatusLabel(status: string | null | undefined): StatusLabel {
   if (!status) return { text: "—", cls: "bg-line-soft text-muted" };
-  return APPROVAL_STATUS[status] ?? { text: status, cls: "bg-line-soft text-muted" };
+  const def = APPROVAL_STATUS[status];
+  return def ? { text: t(def.message), cls: def.cls } : { text: status, cls: "bg-line-soft text-muted" };
 }
 
-export const RISK_LABELS: Record<string, StatusLabel> = {
-  low: { text: "Rủi ro thấp", cls: "bg-status-ok-bg text-status-ok" },
-  med: { text: "Rủi ro trung bình", cls: "bg-status-warn-bg text-status-warn" },
-  high: { text: "Rủi ro cao", cls: "bg-status-err-bg text-status-err" },
+const RISK_LABELS: Record<string, LabelDef> = {
+  low: { message: M.riskLow, cls: "bg-status-ok-bg text-status-ok" },
+  med: { message: M.riskMed, cls: "bg-status-warn-bg text-status-warn" },
+  high: { message: M.riskHigh, cls: "bg-status-err-bg text-status-err" },
 };
+
+/** Huy hiệu mức rủi ro của phiếu; mức lạ/không có ⇒ `undefined` (không hiện). */
+export function riskLabel(risk: string | null | undefined): StatusLabel | undefined {
+  const def = risk ? RISK_LABELS[risk] : undefined;
+  return def ? { text: t(def.message), cls: def.cls } : undefined;
+}
 
 // ── Lỗi: bóc problem detail RFC 9457 ──────────────────────────────────────
 
@@ -299,26 +312,16 @@ function serverMessage(problem: ProblemDetail | null): string {
  */
 export function approvalErrorMessage(error: unknown): string {
   // Cổng quyền ⇒ câu chung (R-5/D-6), trước `fromServer` để không hiện `detail` của cổng.
-  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
+  if (isPermissionDenied(error)) return noPermissionMessage();
   const fromServer = serverMessage(problemOf(error));
   if (isSelfApprovalError(error)) {
-    return (
-      fromServer ||
-      "Bạn là người tạo yêu cầu này nên không thể tự duyệt. Nhờ người duyệt khác trong đơn vị xử lý phiếu này."
-    );
+    return fromServer || t(M.errSelfApproval);
   }
-  if (!(error instanceof ApiError)) return "Không thực hiện được — vui lòng thử lại.";
-  if (error.status === 403) {
-    return fromServer || "Bạn không có quyền quyết định phiếu này (cần quyền approvals.decide).";
-  }
-  if (error.status === 404) return "Không tìm thấy phiếu duyệt này — có thể nó vừa bị xoá.";
-  if (error.status === 503) {
-    return (
-      fromServer ||
-      "Đã ghi quyết định nhưng chưa báo được cho quy trình. Hệ thống đã xếp hàng gửi lại — kiểm tra lại sau ít phút."
-    );
-  }
-  return fromServer || "Không thực hiện được — vui lòng thử lại.";
+  if (!(error instanceof ApiError)) return t(M.errRetry);
+  if (error.status === 403) return fromServer || t(M.errNoDecide);
+  if (error.status === 404) return t(M.errNotFound);
+  if (error.status === 503) return fromServer || t(M.errRedelivery);
+  return fromServer || t(M.errRetry);
 }
 
 export const approvalsApi = {
@@ -385,16 +388,16 @@ export interface HumanTask {
   source_system?: string | null;
 }
 
-const TASK_TYPE_LABELS: Record<string, string> = {
-  otp: "Nhập mã OTP",
-  credential: "Nhập thông tin đăng nhập",
-  captcha: "Giải captcha",
-  confirm: "Xác nhận",
-  input: "Nhập dữ liệu",
+const TASK_TYPE_LABELS: Record<string, MessageDescriptor> = {
+  otp: M.taskOtp,
+  credential: M.taskCredential,
+  captcha: M.taskCaptcha,
+  confirm: M.taskConfirm,
+  input: M.taskInput,
   // `runtime/session_resume.LOGIN_TASK_TYPE`: chờ đăng nhập cổng nguồn HOẶC đăng ký PAT.
-  login_required: "Cần đăng nhập / kết nối",
+  login_required: M.taskLogin,
   // `runtime/ai/chat_confirm.TASK_TYPE`: kế hoạch chờ người dùng bấm xác nhận trong trò chuyện.
-  chat_confirm: "Xác nhận trong trò chuyện",
+  chat_confirm: M.taskChatConfirm,
 };
 
 /**
@@ -445,17 +448,18 @@ export function taskAction(task: HumanTask): TaskAction | null {
 /** Nhãn tiếng Việt của loại việc; loại lạ thì hiện nguyên key (không bịa nghĩa). */
 export function taskTypeLabel(taskType: string | null | undefined): string {
   if (!taskType) return "—";
-  return TASK_TYPE_LABELS[taskType] ?? taskType;
+  const msg = TASK_TYPE_LABELS[taskType];
+  return msg ? t(msg) : taskType;
 }
 
 /** Thông điệp tiếng Việt khi hoàn thành việc thất bại. */
 export function taskErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return "Không gửi được — vui lòng thử lại.";
-  if (error.status === 400) return "Việc này không còn ở trạng thái chờ — có thể người khác đã xử lý.";
-  if (error.status === 404) return "Không tìm thấy việc này — có thể nó đã hết hạn.";
-  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
-  if (error.status === 403) return "Bạn không có quyền xử lý việc này (cần quyền tasks.manage).";
-  return serverMessage(problemOf(error)) || "Không gửi được — vui lòng thử lại.";
+  if (!(error instanceof ApiError)) return t(M.taskErrRetry);
+  if (error.status === 400) return t(M.taskErrNotPending);
+  if (error.status === 404) return t(M.taskErrNotFound);
+  if (isPermissionDenied(error)) return noPermissionMessage();
+  if (error.status === 403) return t(M.taskErrNoManage);
+  return serverMessage(problemOf(error)) || t(M.taskErrRetry);
 }
 
 export const humanTasksApi = {

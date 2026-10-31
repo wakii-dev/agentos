@@ -5,6 +5,18 @@
  */
 import type { ReactNode } from "react";
 import type { KbFaqRevision } from "@/lib/kbFaqTypes";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  question: { id: "kb.faq-compare-view.question", defaultMessage: "Câu hỏi", description: "Nhãn cột câu hỏi" },
+  answer: { id: "kb.faq-compare-view.answer", defaultMessage: "Câu trả lời", description: "Nhãn cột câu trả lời" },
+  title: { id: "kb.faq-compare-view.title", defaultMessage: "So sánh bản gốc và bản bị huỷ", description: "Tiêu đề khối so sánh" },
+  original: { id: "kb.faq-compare-view.original", defaultMessage: "Bản gốc {rev} · {by}", description: "Tiêu đề cột bản gốc; {rev} = số phiên bản, {by} = người sửa" },
+  cancelled: { id: "kb.faq-compare-view.cancelled", defaultMessage: "Bản bị huỷ {rev} · {by}", description: "Tiêu đề cột bản bị huỷ; {rev} = số phiên bản, {by} = người sửa" },
+  manual: { id: "kb.faq-compare-view.manual", defaultMessage: "FAQ thêm lẻ — không so với bản AI.", description: "FAQ thêm tay, không có bản AI để so" },
+  edited: { id: "kb.faq-compare-view.edited", defaultMessage: "Nội dung bị huỷ đã được người sửa so với bản AI sinh.", description: "Bản bị huỷ đã được người sửa" },
+  pristine: { id: "kb.faq-compare-view.pristine", defaultMessage: "Bản bị huỷ là nguyên bản AI sinh.", description: "Bản bị huỷ là nguyên bản AI" },
+});
 
 type Part = { text: string; kind: "same" | "del" | "ins" };
 
@@ -49,10 +61,10 @@ function Column({ title, q, a, tone }: { title: string; q: Part[]; a: Part[]; to
   return (
     <div className={`rounded-xl border p-3 text-sm ${tone}`}>
       <p className="text-xs text-muted">{title}</p>
-      <p className="mt-2 text-xs font-semibold uppercase text-muted">Câu hỏi</p>
-      <p className="text-ink">{render(q)}</p>
-      <p className="mt-2 text-xs font-semibold uppercase text-muted">Câu trả lời</p>
-      <p className="whitespace-pre-wrap text-ink">{render(a)}</p>
+      <p className="mt-2 text-xs font-semibold uppercase text-muted">{t(MSG.question)}</p>
+      <p className="text-ink" data-i18n="user-content">{render(q)}</p>
+      <p className="mt-2 text-xs font-semibold uppercase text-muted">{t(MSG.answer)}</p>
+      <p className="whitespace-pre-wrap text-ink" data-i18n="user-content">{render(a)}</p>
     </div>
   );
 }
@@ -70,18 +82,18 @@ export function FaqCompareView({ original, cancelled, editedBefore }: {
   const [ql, qr] = wordDiff(original.question, cancelled.question);
   const [al, ar] = wordDiff(original.answer, cancelled.answer);
   return (
-    <section aria-label="So sánh bản gốc và bản bị huỷ" className="flex flex-col gap-2">
-      <h4 className="text-sm font-semibold text-ink">So sánh bản gốc và bản bị huỷ</h4>
+    <section aria-label={t(MSG.title)} className="flex flex-col gap-2">
+      <h4 className="text-sm font-semibold text-ink">{t(MSG.title)}</h4>
       <div className="grid gap-2 md:grid-cols-2">
-        <Column title={`Bản gốc ${original.revision} · ${original.edited_by || "—"}`} q={ql} a={al}
+        <Column title={t(MSG.original, { rev: original.revision, by: original.edited_by || "—" })} q={ql} a={al}
           tone="border-line" />
-        <Column title={`Bản bị huỷ ${cancelled.revision} · ${cancelled.edited_by || "—"}`} q={qr} a={ar}
+        <Column title={t(MSG.cancelled, { rev: cancelled.revision, by: cancelled.edited_by || "—" })} q={qr} a={ar}
           tone="border-status-err" />
       </div>
       <p className="text-xs text-muted">
-        {editedBefore == null ? "FAQ thêm lẻ — không so với bản AI."
-          : editedBefore ? "Nội dung bị huỷ đã được người sửa so với bản AI sinh."
-            : "Bản bị huỷ là nguyên bản AI sinh."}
+        {editedBefore == null ? t(MSG.manual)
+          : editedBefore ? t(MSG.edited)
+            : t(MSG.pristine)}
       </p>
     </section>
   );

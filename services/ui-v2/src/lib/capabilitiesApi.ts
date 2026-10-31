@@ -13,6 +13,7 @@
  */
 import { ApiError, call, qs } from "@/lib/http";
 import { adminErrorMessage } from "@/lib/adminApi";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 export type CardStatus = "draft" | "approved" | "retired";
 export type CardKind =
@@ -110,15 +111,32 @@ export const MIN_REJECT_REASON = 3;
 export const MAX_EXAMPLES = 3;
 export const MAX_NOT_THIS = 2;
 
-export const CARD_STATUS_LABEL: Record<CardStatus, { text: string; cls: string }> = {
-  draft: { text: "Chờ duyệt", cls: "bg-status-warn-bg text-status-warn" },
-  approved: { text: "Đã duyệt", cls: "bg-status-ok-bg text-status-ok" },
-  retired: { text: "Đã gỡ", cls: "bg-line-soft text-muted" },
+const MSG = defineMessages({
+  statusDraft: { id: "admin.capabilities.card-status-draft", defaultMessage: "Chờ duyệt", description: "Trạng thái thẻ năng lực: bản nháp chờ duyệt" },
+  statusApproved: { id: "admin.capabilities.card-status-approved", defaultMessage: "Đã duyệt", description: "Trạng thái thẻ năng lực: đã duyệt" },
+  statusRetired: { id: "admin.capabilities.card-status-retired", defaultMessage: "Đã gỡ", description: "Trạng thái thẻ năng lực: đã gỡ" },
+  kindWorkflow: { id: "admin.capabilities.card-kind-workflow", defaultMessage: "Quy trình", description: "Loại thẻ năng lực: quy trình" },
+  kindSkill: { id: "admin.capabilities.card-kind-skill", defaultMessage: "Kỹ năng", description: "Loại thẻ năng lực: kỹ năng" },
+  kindKb: { id: "admin.capabilities.card-kind-kb", defaultMessage: "Hỏi đáp quy định", description: "Loại thẻ năng lực: hỏi đáp quy định (kho văn bản)" },
+  kindStatus: { id: "admin.capabilities.card-kind-status", defaultMessage: "Tra trạng thái", description: "Loại thẻ năng lực: tra trạng thái" },
+  kindTeach: { id: "admin.capabilities.card-kind-teach", defaultMessage: "Dạy việc", description: "Loại thẻ năng lực: dạy việc" },
+  kindSmalltalk: { id: "admin.capabilities.card-kind-smalltalk", defaultMessage: "Trò chuyện", description: "Loại thẻ năng lực: trò chuyện xã giao" },
+  kindOutOfScope: { id: "admin.capabilities.card-kind-out-of-scope", defaultMessage: "Ngoài phạm vi", description: "Loại thẻ năng lực: ngoài phạm vi" },
+  kindNone: { id: "admin.capabilities.card-kind-none", defaultMessage: "Không phương án", description: "Loại thẻ năng lực: không có phương án phù hợp" },
+  notFound: { id: "admin.capabilities.not-found", defaultMessage: "Không tìm thấy — mục này đã được người khác xử lý hoặc không thuộc chuỗi của bạn.", description: "Lỗi 404 ở màn năng lực" },
+});
+
+/** Nhãn trạng thái thẻ — giữ descriptor, dịch lúc hiển thị (`t(x.message)`). */
+export const CARD_STATUS_LABEL: Record<CardStatus, { message: MessageDescriptor; cls: string }> = {
+  draft: { message: MSG.statusDraft, cls: "bg-status-warn-bg text-status-warn" },
+  approved: { message: MSG.statusApproved, cls: "bg-status-ok-bg text-status-ok" },
+  retired: { message: MSG.statusRetired, cls: "bg-line-soft text-muted" },
 };
 
-export const CARD_KIND_LABEL: Record<CardKind, string> = {
-  workflow: "Quy trình", skill: "Kỹ năng", kb: "Hỏi đáp quy định", status: "Tra trạng thái",
-  teach: "Dạy việc", smalltalk: "Trò chuyện", out_of_scope: "Ngoài phạm vi", none: "Không phương án",
+/** Nhãn loại thẻ — descriptor, dịch lúc hiển thị. */
+export const CARD_KIND_LABEL: Record<CardKind, MessageDescriptor> = {
+  workflow: MSG.kindWorkflow, skill: MSG.kindSkill, kb: MSG.kindKb, status: MSG.kindStatus,
+  teach: MSG.kindTeach, smalltalk: MSG.kindSmalltalk, out_of_scope: MSG.kindOutOfScope, none: MSG.kindNone,
 };
 
 /** Thẻ của một quy trình ⇒ id quy trình (để "Sinh lại thẻ"); thẻ hệ thống ⇒ `null`. */
@@ -133,7 +151,7 @@ export function isConflict(error: unknown): boolean {
 
 export function capabilityErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError && error.status === 404) {
-    return "Không tìm thấy — mục này đã được người khác xử lý hoặc không thuộc chuỗi của bạn.";
+    return t(MSG.notFound);
   }
   return adminErrorMessage(error, fallback);
 }

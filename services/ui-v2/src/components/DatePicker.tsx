@@ -13,6 +13,14 @@ import {
   WEEKDAY_SHORT, addMonths, clampIso, dayAriaLabel, formatDisplay, initialFocus, isOutOfRange,
   monthGrid, monthLabel, navigateKey, parseDisplay, todayIso,
 } from "./datePickerModel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  open: { id: "shell.date-picker.open", defaultMessage: "Mở lịch", description: "aria-label nút mở lịch chọn ngày" },
+  dialog: { id: "shell.date-picker.dialog", defaultMessage: "Chọn ngày", description: "aria-label hộp thoại lịch" },
+  prev: { id: "shell.date-picker.prev-month", defaultMessage: "Tháng trước", description: "aria-label nút sang tháng trước" },
+  next: { id: "shell.date-picker.next-month", defaultMessage: "Tháng sau", description: "aria-label nút sang tháng sau" },
+});
 
 const FOCUSABLE = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -162,7 +170,7 @@ export function DatePicker({
         <button
           ref={toggleRef}
           type="button"
-          aria-label="Mở lịch"
+          aria-label={t(MSG.open)}
           aria-haspopup="dialog"
           aria-expanded={open}
           disabled={disabled}
@@ -177,18 +185,18 @@ export function DatePicker({
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Chọn ngày"
+          aria-label={t(MSG.dialog)}
           onKeyDown={onDialogKey}
           className="absolute left-0 top-full z-30 mt-2 w-72 rounded-2xl border border-line bg-card p-3 shadow-[var(--shadow-card)]"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
-            <button type="button" aria-label="Tháng trước" onClick={() => shiftMonth(-1)} className={navBtn}>
+            <button type="button" aria-label={t(MSG.prev)} onClick={() => shiftMonth(-1)} className={navBtn}>
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
             <div id={headingId} aria-live="polite" className="text-sm font-semibold text-ink">
               {monthLabel(focusIso)}
             </div>
-            <button type="button" aria-label="Tháng sau" onClick={() => shiftMonth(1)} className={navBtn}>
+            <button type="button" aria-label={t(MSG.next)} onClick={() => shiftMonth(1)} className={navBtn}>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -196,8 +204,8 @@ export function DatePicker({
             <thead>
               <tr>
                 {WEEKDAY_SHORT.map((d) => (
-                  <th key={d} scope="col" className="pb-1 text-center text-xs font-medium text-muted">
-                    {d}
+                  <th key={d.id} scope="col" className="pb-1 text-center text-xs font-medium text-muted">
+                    {t(d)}
                   </th>
                 ))}
               </tr>

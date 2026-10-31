@@ -21,6 +21,7 @@
  *      Portal chỉ phát deep link và người dùng mở link đó TRÊN máy.
  */
 import { ApiError, call, qs } from "@/lib/http";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 // ── Shape ───────────────────────────────────────────────────────────────────
 
@@ -97,24 +98,43 @@ export interface DeviceGrantsResult {
 /** Trần của backend (`routes_device_grants.MAX_GRANTS`) — chặn sớm để khỏi 422. */
 export const MAX_GRANTS = 20;
 
-// ── Nhãn tiếng Việt (nguồn DUY NHẤT — mọi màn cùng đọc) ─────────────────────
+// ── Nhãn (nguồn DUY NHẤT — mọi màn cùng đọc; descriptor, dịch lúc gọi) ──────
+
+const MSG = defineMessages({
+  capReplayWeb: { id: "work.devices-api.cap.replay-web", defaultMessage: "Chạy lại thao tác web", description: "Quyền máy replay_web" },
+  capRecordWeb: { id: "work.devices-api.cap.record-web", defaultMessage: "Ghi thao tác web", description: "Quyền máy record_web" },
+  capFileRead: { id: "work.devices-api.cap.file-read", defaultMessage: "Đọc tệp trong thư mục được cấp", description: "Quyền máy file.read" },
+  capFileWrite: { id: "work.devices-api.cap.file-write", defaultMessage: "Ghi tệp trong thư mục được cấp", description: "Quyền máy file.write" },
+  capScreen: { id: "work.devices-api.cap.screen", defaultMessage: "Chụp màn hình", description: "Quyền máy screen" },
+  capDesktop: { id: "work.devices-api.cap.desktop-action", defaultMessage: "Điều khiển chuột/bàn phím", description: "Quyền máy desktop_action" },
+  grantRead: { id: "work.devices-api.grant.read", defaultMessage: "Chỉ đọc", description: "Chế độ thư mục được cấp: chỉ đọc" },
+  grantReadWrite: { id: "work.devices-api.grant.read-write", defaultMessage: "Đọc và ghi", description: "Chế độ thư mục được cấp: đọc và ghi" },
+  statusPending: { id: "work.devices-api.status.pending", defaultMessage: "Chờ liên kết", description: "Trạng thái máy: chờ liên kết" },
+  statusActive: { id: "work.devices-api.status.active", defaultMessage: "Đang dùng", description: "Trạng thái máy: đang dùng" },
+  statusRevoked: { id: "work.devices-api.status.revoked", defaultMessage: "Đã thu hồi", description: "Trạng thái máy: đã thu hồi" },
+  statusExpired: { id: "work.devices-api.status.expired", defaultMessage: "Hết hiệu lực", description: "Trạng thái máy: hết hiệu lực" },
+  errFallback: { id: "work.devices-api.error.fallback", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung của trang Thiết bị khi không có câu riêng" },
+  err403: { id: "work.devices-api.error.forbidden", defaultMessage: "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng (IT).", description: "Lỗi 403 trên surface /devices (body không có câu của server)" },
+  err404: { id: "work.devices-api.error.not-found", defaultMessage: "Không tìm thấy máy này — có thể đã bị thu hồi hoặc bạn không có quyền xem.", description: "Lỗi 404 trên surface /devices" },
+  err503: { id: "work.devices-api.error.unavailable", defaultMessage: "Nền tảng chưa cấu hình xong phần thiết bị — liên hệ quản trị nền tảng.", description: "Lỗi 503 trên surface /devices (chưa cấu hình)" },
+});
 
 /** `runtime/devices/capabilities.CAPABILITY_VALUES` — tập ĐÓNG, lạ là lỗi. */
-export const CAPABILITY_LABELS: Record<string, string> = {
-  replay_web: "Chạy lại thao tác web",
-  record_web: "Ghi thao tác web",
-  "file.read": "Đọc tệp trong thư mục được cấp",
-  "file.write": "Ghi tệp trong thư mục được cấp",
-  screen: "Chụp màn hình",
-  desktop_action: "Điều khiển chuột/bàn phím",
+export const CAPABILITY_LABELS: Record<string, MessageDescriptor> = {
+  replay_web: MSG.capReplayWeb,
+  record_web: MSG.capRecordWeb,
+  "file.read": MSG.capFileRead,
+  "file.write": MSG.capFileWrite,
+  screen: MSG.capScreen,
+  desktop_action: MSG.capDesktop,
 };
 
 /** Mặc định khi enrol không khai gì (`DEFAULT_CAPABILITIES`). */
 export const DEFAULT_CAPABILITIES = ["record_web", "replay_web"];
 
-export const GRANT_MODE_LABELS: Record<DeviceGrant["mode"], string> = {
-  read: "Chỉ đọc",
-  read_write: "Đọc và ghi",
+export const GRANT_MODE_LABELS: Record<DeviceGrant["mode"], MessageDescriptor> = {
+  read: MSG.grantRead,
+  read_write: MSG.grantReadWrite,
 };
 
 export interface StatusChip {
@@ -124,21 +144,23 @@ export interface StatusChip {
 }
 
 /** `registry.STATUS_VALUES` */
-const DEVICE_STATUS: Record<string, StatusChip> = {
-  pending: { text: "Chờ liên kết", cls: "bg-status-info-bg text-status-info" },
-  active: { text: "Đang dùng", cls: "bg-status-ok-bg text-status-ok" },
-  revoked: { text: "Đã thu hồi", cls: "bg-status-err-bg text-status-err" },
-  expired: { text: "Hết hiệu lực", cls: "bg-line-soft text-muted" },
+const DEVICE_STATUS: Record<string, { message: MessageDescriptor; cls: string }> = {
+  pending: { message: MSG.statusPending, cls: "bg-status-info-bg text-status-info" },
+  active: { message: MSG.statusActive, cls: "bg-status-ok-bg text-status-ok" },
+  revoked: { message: MSG.statusRevoked, cls: "bg-status-err-bg text-status-err" },
+  expired: { message: MSG.statusExpired, cls: "bg-line-soft text-muted" },
 };
 
 export function deviceStatusChip(status: string | null | undefined): StatusChip {
   if (!status) return { text: "—", cls: "bg-line-soft text-muted" };
-  return DEVICE_STATUS[status] ?? { text: status, cls: "bg-line-soft text-muted" };
+  const def = DEVICE_STATUS[status];
+  return def ? { text: t(def.message), cls: def.cls } : { text: status, cls: "bg-line-soft text-muted" };
 }
 
 /** Giá trị lạ hiện NGUYÊN VĂN — im lặng bỏ thì người dùng không biết máy được cấp gì. */
 export function capabilityLabel(key: string): string {
-  return CAPABILITY_LABELS[key] ?? key;
+  const msg = CAPABILITY_LABELS[key];
+  return msg ? t(msg) : key;
 }
 
 /**
@@ -153,7 +175,8 @@ export function osLabel(info: DeviceOsInfo | null | undefined): string {
 }
 
 export function grantModeLabel(mode: string): string {
-  return GRANT_MODE_LABELS[mode as DeviceGrant["mode"]] ?? mode;
+  const msg = GRANT_MODE_LABELS[mode as DeviceGrant["mode"]];
+  return msg ? t(msg) : mode;
 }
 
 // ── Lỗi ─────────────────────────────────────────────────────────────────────
@@ -165,12 +188,12 @@ export function grantModeLabel(mode: string): string {
  * (`error_handlers.legacy_http_exception_handler`) — KHÁC envelope canonical
  * `{"detail":{code,detail}}` của `AppException`. Bóc cả hai dạng: backend đã
  * soạn câu tiếng Việt (vd "Máy đã bị thu hồi — hãy liên kết lại máy trước khi
- * cấp quyền."), FE không viết lại luật.
+ * cấp quyền."), FE không viết lại luật. (Câu đó chưa có bản EN từ server —
+ * xem handoff ui-i18n-en stage 2 work.)
  */
-export function deviceErrorMessage(
-  error: unknown, fallback = "Không thực hiện được — vui lòng thử lại.",
-): string {
-  if (!(error instanceof ApiError)) return fallback;
+export function deviceErrorMessage(error: unknown, fallback?: string): string {
+  const fb = fallback ?? t(MSG.errFallback);
+  if (!(error instanceof ApiError)) return fb;
   try {
     const body = JSON.parse(error.body) as { detail?: unknown };
     const detail = body.detail;
@@ -182,12 +205,10 @@ export function deviceErrorMessage(
   } catch {
     // không phải JSON — dùng mặc định theo status bên dưới
   }
-  if (error.status === 403) {
-    return "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng (IT).";
-  }
-  if (error.status === 404) return "Không tìm thấy máy này — có thể đã bị thu hồi hoặc bạn không có quyền xem.";
-  if (error.status === 503) return "Nền tảng chưa cấu hình xong phần thiết bị — liên hệ quản trị nền tảng.";
-  return fallback;
+  if (error.status === 403) return t(MSG.err403);
+  if (error.status === 404) return t(MSG.err404);
+  if (error.status === 503) return t(MSG.err503);
+  return fb;
 }
 
 // ── Client ──────────────────────────────────────────────────────────────────

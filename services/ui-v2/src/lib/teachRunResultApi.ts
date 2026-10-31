@@ -11,6 +11,7 @@
  * Mọi request qua `lib/http.ts::call` (rules §3.7).
  */
 import { call } from "@/lib/http";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 export interface RunSummaryRule {
   rule_id: string;
@@ -38,17 +39,17 @@ export interface RunSummaryArtifact {
 }
 
 /** Nhãn tiếng Việt của các số đếm đã biết; khoá lạ hiện nguyên tên (không bịa nghĩa). */
-const COUNT_LABELS: Record<string, string> = {
-  matched: "Khớp",
-  mismatched: "Lệch",
-  only_left: "Chỉ có ở nguồn thứ nhất",
-  only_right: "Chỉ có ở nguồn thứ hai",
-  unclassified: "Chưa phân loại",
-  result_rows: "Số dòng kết quả",
-};
+const COUNT_LABELS: Record<string, MessageDescriptor> = defineMessages({
+  matched: { id: "teach.teach-run-result-api.count.matched", defaultMessage: "Khớp", description: "Số đếm kết quả ca làm: dòng khớp" },
+  mismatched: { id: "teach.teach-run-result-api.count.mismatched", defaultMessage: "Lệch", description: "Số đếm kết quả: dòng lệch" },
+  only_left: { id: "teach.teach-run-result-api.count.only-left", defaultMessage: "Chỉ có ở nguồn thứ nhất", description: "Số đếm kết quả: dòng chỉ có ở nguồn 1" },
+  only_right: { id: "teach.teach-run-result-api.count.only-right", defaultMessage: "Chỉ có ở nguồn thứ hai", description: "Số đếm kết quả: dòng chỉ có ở nguồn 2" },
+  unclassified: { id: "teach.teach-run-result-api.count.unclassified", defaultMessage: "Chưa phân loại", description: "Số đếm kết quả: chưa phân loại" },
+  result_rows: { id: "teach.teach-run-result-api.count.result-rows", defaultMessage: "Số dòng kết quả", description: "Số đếm kết quả: tổng số dòng" },
+});
 
 export function countLabel(key: string): string {
-  return COUNT_LABELS[key] ?? key;
+  return Object.prototype.hasOwnProperty.call(COUNT_LABELS, key) ? t(COUNT_LABELS[key]) : key;
 }
 
 /** Câu kể được phép hiện — CHỈ khi đã qua verifier (fail-closed). */

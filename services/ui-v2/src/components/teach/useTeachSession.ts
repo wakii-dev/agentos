@@ -16,6 +16,8 @@ import { isDraftVersionStale, teachApi, teachErrorMessage } from "@/lib/teachApi
 import { heldActivationOf, teachActivationApi } from "@/lib/teachActivationApi";
 import { formDraftSaveError, useTeachFormDraft } from "@/components/teach/useTeachFormDraft";
 import { useTeachEvents } from "@/components/teach/useTeachEvents";
+import { USE_TEACH_SESSION_MSG as MSG } from "@/components/teach/useTeachSession.messages";
+import { t } from "@/lib/i18n";
 import {
   useOwnerCandidates, type OwnerCandidates,
 } from "@/components/wizard/ownerCandidates";
@@ -40,7 +42,7 @@ export type { OwnerCandidates };
 /** Tên gợi ý cho quy trình khi người dùng chưa đặt — cắt từ câu mô tả đầu tiên. */
 export function nameFromFirstMessage(message: string): string {
   const firstLine = message.split("\n")[0]?.trim() ?? "";
-  if (firstLine === "") return "Quy trình mới";
+  if (firstLine === "") return t(MSG.newWorkflow);
   return firstLine.length > 80 ? `${firstLine.slice(0, 77)}…` : firstLine;
 }
 
@@ -205,14 +207,14 @@ export function useTeachSession(options: {
       } catch (error) {
         dispatch({
           type: "TURN_FAILED",
-          message: teachErrorMessage(error, "Chưa tạo được phiên dạy việc. Thử lại sau ít phút."),
+          message: teachErrorMessage(error, t(MSG.createFailed)),
         });
         return;
       }
       abortChat.current = teachApi.streamChat(session, text, {
         onDelta: (chunk) => dispatch({ type: "DELTA", text: chunk }),
         onToolCall: (_name, summaryVi) =>
-          dispatch({ type: "TOOL_CALL", summaryVi: summaryVi || "Đang đọc dữ liệu thật…" }),
+          dispatch({ type: "TOOL_CALL", summaryVi: summaryVi || t(MSG.readingData) }),
         onDraftUpdated: () => refreshDraft(),
         onAskUser: (payload) => dispatch({
           type: "ASK_USER",
@@ -250,7 +252,7 @@ export function useTeachSession(options: {
       } catch (error) {
         dispatch({
           type: "ERROR",
-          message: teachErrorMessage(error, "Không hoàn tác được thay đổi vừa rồi."),
+          message: teachErrorMessage(error, t(MSG.undoFailed)),
         });
       }
     })();
@@ -270,7 +272,7 @@ export function useTeachSession(options: {
       } catch (error) {
         dispatch({
           type: "ERROR",
-          message: teachErrorMessage(error, "Không đọc được file mẫu. Kiểm tra định dạng rồi thử lại."),
+          message: teachErrorMessage(error, t(MSG.sampleFailed)),
         });
       } finally {
         dispatch({ type: "UPLOAD_ENDED" });
@@ -293,7 +295,7 @@ export function useTeachSession(options: {
       } catch (error) {
         dispatch({
           type: "TRIAL_FAILED",
-          message: teachErrorMessage(error, "Không chạy thử được. Thử lại sau ít phút."),
+          message: teachErrorMessage(error, t(MSG.trialFailed)),
         });
       }
     })();
@@ -309,7 +311,7 @@ export function useTeachSession(options: {
         if (!(await formDraft.flush(state))) {
           dispatch({
             type: "ACTIVATE_FAILED",
-            message: "Bản nháp vừa được sửa ở nơi khác — đã nạp lại, xem lại rồi bấm kích hoạt lần nữa.",
+            message: t(MSG.draftStale),
           });
           return;
         }
@@ -333,7 +335,7 @@ export function useTeachSession(options: {
           dispatch({ type: "LIVE_DRAFT_STALE" });
           dispatch({
             type: "ACTIVATE_FAILED",
-            message: "Bản nháp vừa được sửa ở nơi khác — đã nạp lại, xem lại rồi bấm kích hoạt lần nữa.",
+            message: t(MSG.draftStale),
           });
           return;
         }
@@ -346,7 +348,7 @@ export function useTeachSession(options: {
         }
         dispatch({
           type: "ACTIVATE_FAILED",
-          message: teachErrorMessage(error, "Không kích hoạt được. Kiểm tra thông tin rồi thử lại."),
+          message: teachErrorMessage(error, t(MSG.activateFailed)),
         });
       }
     })();
@@ -365,7 +367,7 @@ export function useTeachSession(options: {
       } catch (error) {
         dispatch({
           type: "ACTIVATE_FAILED",
-          message: teachErrorMessage(error, "Chưa phát hành được — kiểm tra kết nối của từng bước rồi thử lại."),
+          message: teachErrorMessage(error, t(MSG.publishFailed)),
         });
       }
     })();
@@ -376,7 +378,7 @@ export function useTeachSession(options: {
     dispatch,
     loadingDraft: draftQuery.isLoading,
     draftError: draftQuery.isError
-      ? teachErrorMessage(draftQuery.error, "Không mở được bản nháp của phiên này.")
+      ? teachErrorMessage(draftQuery.error, t(MSG.openFailed))
       : null,
     owners,
     sendMessage,

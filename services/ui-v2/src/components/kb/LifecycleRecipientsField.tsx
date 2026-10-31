@@ -6,6 +6,19 @@
  */
 import { useState } from "react";
 import { Button, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  needName: { id: "kb.lifecycle-recipients-field.need-name", defaultMessage: "Nhập tên đăng nhập của người nhận.", description: "Lỗi" },
+  invalidLong: { id: "kb.lifecycle-recipients-field.invalid-long", defaultMessage: "“{name}” không phải tên đăng nhập hợp lệ (chữ thường, số, dấu . _ - @; tối đa 100 ký tự).", description: "Lỗi" },
+  dup: { id: "kb.lifecycle-recipients-field.dup", defaultMessage: "“{name}” đã có trong danh sách.", description: "Lỗi" },
+  max: { id: "kb.lifecycle-recipients-field.max", defaultMessage: "Tối đa {n} người nhận.", description: "Lỗi" },
+  invalid: { id: "kb.lifecycle-recipients-field.invalid", defaultMessage: "“{name}” không phải tên đăng nhập hợp lệ.", description: "Lỗi" },
+  add: { id: "kb.lifecycle-recipients-field.add", defaultMessage: "Thêm người nhận", description: "Nút" },
+  none: { id: "kb.lifecycle-recipients-field.none", defaultMessage: "Chưa có người nhận — cảnh báo chỉ hiện trên Portal.", description: "Rỗng" },
+  list: { id: "kb.lifecycle-recipients-field.list", defaultMessage: "Người nhận cảnh báo chất lượng AI", description: "aria-label" },
+  removeAria: { id: "kb.lifecycle-recipients-field.remove-aria", defaultMessage: "Bỏ người nhận {name}", description: "aria-label" },
+});
 
 export const MAX_RECIPIENTS = 50;
 /** Khớp server (`_kb_lifecycle_admin_db._USERNAME_RE`), sau khi chuyển chữ thường. */
@@ -14,20 +27,20 @@ export const RECIPIENT_RE = /^[a-z0-9][a-z0-9._@-]{0,99}$/;
 /** Lỗi của một tên sắp thêm vào `list` ("" = hợp lệ). */
 export function recipientError(raw: string, list: string[]): string {
   const name = raw.trim().toLowerCase();
-  if (!name) return "Nhập tên đăng nhập của người nhận.";
+  if (!name) return t(MSG.needName);
   if (!RECIPIENT_RE.test(name)) {
-    return `“${raw.trim()}” không phải tên đăng nhập hợp lệ (chữ thường, số, dấu . _ - @; tối đa 100 ký tự).`;
+    return t(MSG.invalidLong, { name: raw.trim() });
   }
-  if (list.includes(name)) return `“${name}” đã có trong danh sách.`;
-  if (list.length >= MAX_RECIPIENTS) return `Tối đa ${MAX_RECIPIENTS} người nhận.`;
+  if (list.includes(name)) return t(MSG.dup, { name });
+  if (list.length >= MAX_RECIPIENTS) return t(MSG.max, { n: MAX_RECIPIENTS });
   return "";
 }
 
 /** Lỗi của cả danh sách trước khi lưu ("" = hợp lệ; danh sách rỗng = xoá cấu hình). */
 export function recipientsError(list: string[]): string {
-  if (list.length > MAX_RECIPIENTS) return `Tối đa ${MAX_RECIPIENTS} người nhận.`;
+  if (list.length > MAX_RECIPIENTS) return t(MSG.max, { n: MAX_RECIPIENTS });
   const bad = list.find((n) => !RECIPIENT_RE.test(n));
-  return bad ? `“${bad}” không phải tên đăng nhập hợp lệ.` : "";
+  return bad ? t(MSG.invalid, { name: bad }) : "";
 }
 
 export function LifecycleRecipientsField({
@@ -52,19 +65,19 @@ export function LifecycleRecipientsField({
           onChange={(e) => { setDraft(e.target.value); setError(""); }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
         />
-        <Button type="button" variant="ghost" onClick={add}>Thêm người nhận</Button>
+        <Button type="button" variant="ghost" onClick={add}>{t(MSG.add)}</Button>
       </div>
       {error && <p className="text-sm text-status-err" role="alert">{error}</p>}
       {value.length === 0 ? (
-        <p className="text-xs text-muted">Chưa có người nhận — cảnh báo chỉ hiện trên Portal.</p>
+        <p className="text-xs text-muted">{t(MSG.none)}</p>
       ) : (
-        <ul className="flex flex-wrap gap-2" aria-label="Người nhận cảnh báo chất lượng AI">
+        <ul className="flex flex-wrap gap-2" aria-label={t(MSG.list)}>
           {value.map((name) => (
             <li key={name} className="inline-flex items-center gap-1 rounded-full border border-line bg-card-2 px-3 py-1 text-xs text-ink">
               {name}
               <button
                 type="button" className="text-muted hover:text-status-err focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                aria-label={`Bỏ người nhận ${name}`} onClick={() => onChange(value.filter((n) => n !== name))}
+                aria-label={t(MSG.removeAria, { name })} onClick={() => onChange(value.filter((n) => n !== name))}
               >
                 ×
               </button>

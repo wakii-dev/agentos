@@ -15,6 +15,9 @@ import type {
   KbShorthandStatus, KbSynonymSet, KbSynonymSetCreateInput, KbSynonymSetList,
   KbSynonymSetPutInput, KbSynonymSuggestion, KbSynonymSuggestResult,
 } from "@/lib/kbShorthandTypes";
+import { kbLabel, translatedTable } from "@/lib/kbI18n";
+import { SHM } from "@/lib/kbShorthandApi.messages";
+import { t } from "@/lib/i18n";
 
 /** v2 — mặc định nhập: không ghi đè mục đang có. */
 export const DEFAULT_IMPORT_MODE: KbDictionaryImportMode = "keep";
@@ -131,11 +134,11 @@ export const kbShorthandApi = {
 };
 
 /** Nhãn cấp từ điển (v2 R-47) — cùng chữ với `KB_LEVEL_LABELS` của vòng đời. */
-const DICTIONARY_LEVEL_LABELS: Record<string, string> = {
-  author: "Nhân viên soạn (Cấp 1)",
-  lead: "Trưởng bộ phận (Cấp 2)",
-  admin: "Quản trị",
-};
+const DICTIONARY_LEVEL_LABELS: Record<string, string> = translatedTable({
+  author: SHM.levelAuthor,
+  lead: SHM.levelLead,
+  admin: SHM.levelAdmin,
+});
 
 export const dictionaryLevelLabel = (v: string | null | undefined): string =>
   (v ? DICTIONARY_LEVEL_LABELS[v] ?? v : "—");
@@ -147,9 +150,9 @@ export const dictionaryCanReview = (v: KbDictionaryLevel | null | undefined): bo
 // ── Nhãn tiếng Việt cho từ vựng đóng của backend ─────────────────────────────
 
 const STATUS_LABELS: Record<string, { text: string; cls: string }> = {
-  active: { text: "Đang dùng", cls: "bg-status-ok-bg text-status-ok" },
-  proposed: { text: "Đề xuất", cls: "bg-status-warn-bg text-status-warn" },
-  rejected: { text: "Đã bỏ", cls: "bg-line-soft text-muted" },
+  active: kbLabel(SHM.statusActive, "bg-status-ok-bg text-status-ok"),
+  proposed: kbLabel(SHM.statusProposed, "bg-status-warn-bg text-status-warn"),
+  rejected: kbLabel(SHM.statusRejected, "bg-line-soft text-muted"),
 };
 
 export const shorthandStatusLabel = (v: string): { text: string; cls: string } =>
@@ -157,22 +160,22 @@ export const shorthandStatusLabel = (v: string): { text: string; cls: string } =
 
 /** v2 R-45 — nhãn `action` của một dòng nhập (`KbDictionaryImportAction`). */
 const DICTIONARY_IMPORT_ACTION_LABELS: Record<string, { text: string; cls: string }> = {
-  new: { text: "Thêm mới (Đề xuất)", cls: "bg-status-ok-bg text-status-ok" },
-  overwrite: { text: "Ghi đè mục đang có", cls: "bg-status-warn-bg text-status-warn" },
-  skip: { text: "Bỏ qua", cls: "bg-line-soft text-muted" },
-  error: { text: "Lỗi — không nhập", cls: "bg-status-err-bg text-status-err" },
+  new: kbLabel(SHM.importNew, "bg-status-ok-bg text-status-ok"),
+  overwrite: kbLabel(SHM.importOverwrite, "bg-status-warn-bg text-status-warn"),
+  skip: kbLabel(SHM.importSkip, "bg-line-soft text-muted"),
+  error: kbLabel(SHM.importError, "bg-status-err-bg text-status-err"),
 };
 
 export const dictionaryImportActionLabel = (v: string): { text: string; cls: string } =>
   DICTIONARY_IMPORT_ACTION_LABELS[v] ?? { text: v || "—", cls: "bg-line-soft text-muted" };
 
 /** v2 R-45 — `reason` máy đọc của dòng bỏ qua; câu lỗi (tiếng Việt) hiện nguyên văn. */
-const DICTIONARY_IMPORT_REASON_LABELS: Record<string, string> = {
-  shared_entry: "Mục dùng chung — chỉ đọc",
-  same_meaning: "Đã có y nguyên",
-  kept_existing: "Giữ mục đang có (không ghi đè)",
-  reuse: "Dùng lại mục đã bỏ",
-};
+const DICTIONARY_IMPORT_REASON_LABELS: Record<string, string> = translatedTable({
+  shared_entry: SHM.importReasonSharedEntry,
+  same_meaning: SHM.importReasonSameMeaning,
+  kept_existing: SHM.importReasonKeptExisting,
+  reuse: SHM.importReasonReuse,
+});
 
 export const dictionaryImportReasonLabel = (v: string | null | undefined): string =>
   (v ? DICTIONARY_IMPORT_REASON_LABELS[v] ?? v : "");
@@ -182,27 +185,20 @@ export const dictionaryImportReasonLabel = (v: string | null | undefined): strin
  * đang dùng"); `hint` là câu giải thích đứng ngay dưới ô chọn.
  */
 export const DICTIONARY_IMPORT_MODES: { id: KbDictionaryImportMode; label: string; hint: string }[] = [
-  {
-    id: "keep", label: "Giữ nghĩa đang dùng",
-    hint: "Dòng trùng một từ đang dùng với nghĩa khác sẽ bị BỎ QUA — nghĩa cũ không đổi. Áp dụng khi nhập hàng loạt từ tệp.",
-  },
-  {
-    id: "overwrite", label: "Ghi đè bằng nghĩa mới",
-    hint: "Dòng trùng sẽ GHI ĐÈ: viết tắt đổi sang nghĩa mới, bộ đồng nghĩa được GỘP thêm từ mới. "
-      + "Có hiệu lực ngay và ghi nhật ký. Mục dùng chung không bao giờ bị ghi đè. Áp dụng khi nhập hàng loạt từ tệp.",
-  },
+  { id: "keep", get label() { return t(SHM.modeKeep); }, get hint() { return t(SHM.modeKeepHint); } },
+  { id: "overwrite", get label() { return t(SHM.modeOverwrite); }, get hint() { return t(SHM.modeOverwriteHint); } },
 ];
 
 /** v2 R-44 — vì sao một đề xuất đồng nghĩa không được ghi. */
-const SYNONYM_SKIP_REASON_LABELS: Record<string, string> = {
-  shared_entry: "Chạm mục dùng chung",
-  term_is_abbreviation: "Một từ đang là viết tắt",
-  rejected_by_human: "Người đã bỏ từ này",
-  already_in_dictionary: "Đã có trong từ điển",
-  touches_multiple_sets: "Nối hai bộ đang có",
-  set_full: "Bộ đã đủ 10 từ",
-  set_invalid: "Bộ đang có chưa đủ 2 từ đang dùng — sửa bộ trước",
-};
+const SYNONYM_SKIP_REASON_LABELS: Record<string, string> = translatedTable({
+  shared_entry: SHM.skipSharedEntry,
+  term_is_abbreviation: SHM.skipTermIsAbbreviation,
+  rejected_by_human: SHM.skipRejectedByHuman,
+  already_in_dictionary: SHM.skipAlreadyInDictionary,
+  touches_multiple_sets: SHM.skipTouchesMultipleSets,
+  set_full: SHM.skipSetFull,
+  set_invalid: SHM.skipSetInvalid,
+});
 
 export const synonymSkipReasonLabel = (v: string | null | undefined): string =>
   (v ? SYNONYM_SKIP_REASON_LABELS[v] ?? v : "—");
@@ -216,13 +212,12 @@ export const SYNONYM_SET_MAX = 10;
 /** Hai loại mục — nhãn + câu nói HÀNH VI ở retrieval (đứng cạnh lựa chọn). */
 export const DICTIONARY_TYPES: { id: KbShorthandKind; label: string; option: string; hint: string }[] = [
   {
-    id: "abbreviation", label: "Viết tắt", option: "Viết tắt (1 từ ↔ 1 nghĩa)",
-    hint: "Hệ thống THAY từ viết tắt trong câu hỏi bằng cụm đầy đủ. Một từ viết tắt chỉ có một nghĩa.",
+    id: "abbreviation", get label() { return t(SHM.typeAbbr); }, get option() { return t(SHM.typeAbbrOption); },
+    get hint() { return t(SHM.typeAbbrHint); },
   },
   {
-    id: "synonym", label: "Bộ đồng nghĩa", option: "Bộ đồng nghĩa (nhiều từ ngang nhau)",
-    hint: "Ít nhất 2 từ. Các từ ngang nhau: nhân viên gõ từ nào chatbot cũng hiểu như nhau. "
-      + "Ví dụ: nghỉ sinh · nghỉ đẻ · nghỉ thai sản. Mỗi từ chỉ thuộc một bộ đang dùng.",
+    id: "synonym", get label() { return t(SHM.typeSyn); }, get option() { return t(SHM.typeSynOption); },
+    get hint() { return t(SHM.typeSynHint); },
   },
 ];
 
@@ -231,10 +226,10 @@ export const dictionaryTypeLabel = (k: KbShorthandKind): string =>
 
 /** Lọc trạng thái (R-51) — cùng thứ tự với mockup. */
 export const DICTIONARY_STATUS_FILTERS: { id: "" | KbShorthandStatus; label: string }[] = [
-  { id: "", label: "Tất cả" },
-  { id: "active", label: "Đang dùng" },
-  { id: "proposed", label: "Đề xuất" },
-  { id: "rejected", label: "Đã bỏ" },
+  { id: "", get label() { return t(SHM.filterAll); } },
+  { id: "active", get label() { return t(SHM.filterActive); } },
+  { id: "proposed", get label() { return t(SHM.filterProposed); } },
+  { id: "rejected", get label() { return t(SHM.filterRejected); } },
 ];
 
 /** Bỏ ô trống, bỏ trùng (không phân biệt hoa/thường), giữ chữ người gõ. */
@@ -295,16 +290,16 @@ export function setMetaByGroup(rows: KbShorthand[]): Map<number, DictionarySetMe
   return out;
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-  seed: "Dùng chung (seed)",
-  mined: "Đề xuất tự động",
-};
+const SOURCE_LABELS: Record<string, string> = translatedTable({
+  seed: SHM.sourceSeed,
+  mined: SHM.sourceMined,
+});
 
 /** Cột "Nguồn": người thêm, hoặc seed / đề xuất tự động, kèm văn bản gốc nếu có. */
 export function dictionarySourceLabel(m: Partial<DictionarySetMeta> | undefined): string {
   if (!m) return "—";
   const who = (m.source && SOURCE_LABELS[m.source]) || m.created_by || m.source || "—";
-  return m.source_document_id ? `${who} · từ văn bản #${m.source_document_id}` : who;
+  return m.source_document_id ? t(SHM.fromDoc, { who, id: m.source_document_id }) : who;
 }
 
 // ── lỗi luật từ điển (409 / 422 / 403) ────────────────────────────────────────
@@ -336,17 +331,16 @@ export const DictionaryShowSetContext = createContext<DictionaryShowSet>(() => {
 /** "Tìm từ mới" — "không có từ mới" là kết quả bình thường, không phải lỗi. */
 export function mineNote(r: KbShorthandMineResult): string {
   return r.proposed.length > 0
-    ? `Đã quét ${r.scanned} câu hỏi chưa trả lời được và thêm ${r.proposed.length} từ vào hàng Đề xuất: `
-      + `${r.proposed.map((p) => p.term).join(", ")}. Điền nghĩa trước khi duyệt.`
-    : `Đã quét ${r.scanned} câu hỏi chưa trả lời được — không có từ mới nào.`;
+    ? t(SHM.mineFound, { scanned: r.scanned, n: r.proposed.length, terms: r.proposed.map((p) => p.term).join(", ") })
+    : t(SHM.mineNone, { scanned: r.scanned });
 }
 
 function suggestionLine(s: KbSynonymSuggestion): string {
   const terms = s.terms.join(" · ");
-  if (s.action === "added_to") return `đề xuất thêm vào bộ #${s.group_id}: ${terms}`;
-  if (s.action === "created") return `bộ mới: ${terms}`;
-  const sets = s.group_ids?.length ? ` (bộ ${s.group_ids.map((g) => `#${g}`).join(", ")})` : "";
-  return `${terms} — ${synonymSkipReasonLabel(s.reason)}${sets}`;
+  if (s.action === "added_to") return t(SHM.sugAdded, { id: s.group_id, terms });
+  if (s.action === "created") return t(SHM.sugCreated, { terms });
+  const sets = s.group_ids?.length ? t(SHM.sugSets, { ids: s.group_ids.map((g) => `#${g}`).join(", ") }) : "";
+  return t(SHM.sugSkipped, { terms, reason: synonymSkipReasonLabel(s.reason), sets });
 }
 
 /**
@@ -354,16 +348,17 @@ function suggestionLine(s: KbSynonymSuggestion): string {
  * gợi ý bị bỏ vì luật (kèm lý do) · thật sự không có gợi ý mới. Mọi gợi ý chỉ là Đề xuất.
  */
 export function suggestNote(r: KbSynonymSuggestResult): string {
-  const queue = "Gợi ý chỉ có hiệu lực khi anh chị bấm Duyệt.";
+  const queue = t(SHM.queue);
   if (!r.llm.available) {
-    return `Chưa gọi được Tím${r.llm.reason ? `: ${r.llm.reason}` : ""}. `
-      + `Hàng chờ có ${r.sample.length} gợi ý mẫu. ${queue}`;
+    return r.llm.reason
+      ? t(SHM.llmDownReason, { reason: r.llm.reason, n: r.sample.length, queue })
+      : t(SHM.llmDown, { n: r.sample.length, queue });
   }
   const found = r.proposed.length > 0
-    ? `thêm ${r.proposed.length} gợi ý vào hàng Đề xuất (${r.proposed.map(suggestionLine).join(" | ")})`
-    : "không có gợi ý mới";
+    ? t(SHM.found, { n: r.proposed.length, lines: r.proposed.map(suggestionLine).join(" | ") })
+    : t(SHM.noneFound);
   const skipped = r.skipped.length > 0
-    ? ` Bỏ ${r.skipped.length} gợi ý: ${r.skipped.map(suggestionLine).join(" | ")}.`
+    ? t(SHM.skipped, { n: r.skipped.length, lines: r.skipped.map(suggestionLine).join(" | ") })
     : "";
-  return `Đã đọc ${r.scanned.chunks} đoạn trong ${r.scanned.documents.length} văn bản — ${found}.${skipped} ${queue}`;
+  return t(SHM.read, { chunks: r.scanned.chunks, docs: r.scanned.documents.length, found, skipped, queue });
 }

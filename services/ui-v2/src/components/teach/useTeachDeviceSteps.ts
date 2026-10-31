@@ -17,6 +17,15 @@ import type { TeachParamSetDraft } from "@/components/teach/teachParamSetModel";
 import { teachApi, teachErrorMessage } from "@/lib/teachApi";
 import type { TeachAction, TeachState } from "@/components/teach/teachReducer";
 import { foldBusyKey, type DeviceStepView } from "@/components/teach/teachDeviceModel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  attachFailed: { id: "teach.use-teach-device-steps.attach-failed", defaultMessage: "Không gắn được bản ghi vào bước này.", description: "Lỗi gắn bản ghi thao tác vào bước" },
+  foldFailed: { id: "teach.use-teach-device-steps.fold-failed", defaultMessage: "Không gộp được các bước thành một bước lặp.", description: "Lỗi gộp các bước thành bước lặp" },
+  paramsFailed: { id: "teach.use-teach-device-steps.params-failed", defaultMessage: "Không lưu được tham số của bước.", description: "Lỗi lưu tham số cố định của bước" },
+  testFailed: { id: "teach.use-teach-device-steps.test-failed", defaultMessage: "Không gửi được lần chạy thử — kiểm tra máy đã mở Cowork.", description: "Lỗi gửi lần chạy thử bước trên máy (Cowork là tên ứng dụng)" },
+  effectFailed: { id: "teach.use-teach-device-steps.effect-failed", defaultMessage: "Không đổi được loại thao tác.", description: "Lỗi đổi loại thao tác đọc/ghi của bản ghi" },
+});
 
 /** Nhịp hỏi lại khi đang chờ bản ghi từ Cowork. */
 export const RECORDING_POLL_MS = 4000;
@@ -115,7 +124,7 @@ export function useTeachDeviceSteps(input: {
     if (!sessionId || !recordingId) return;
     run(stepKey, () => deviceStepApi.attachRecording(recordingId, {
       teach_session_id: sessionId, step_key: stepKey,
-    }), "Không gắn được bản ghi vào bước này.");
+    }), t(MSG.attachFailed));
   }, [sessionId, run]);
 
   // Bận/lỗi/xong đi qua reducer như mọi hành động bước máy (INV-1); đội dựng lại về
@@ -123,13 +132,13 @@ export function useTeachDeviceSteps(input: {
   const acceptMapFold = useCallback((recordingId: string) => {
     if (!sessionId || !recordingId) return;
     run(foldBusyKey(recordingId), () => teachApi.acceptMapFolds(sessionId, [recordingId]),
-      "Không gộp được các bước thành một bước lặp.");
+      t(MSG.foldFailed));
   }, [sessionId, run]);
 
   const saveParams = useCallback((step: DeviceStepView, params: Record<string, string>) => {
     if (!sessionId) return;
     run(step.stepKey, () => deviceStepApi.setFixedParams(sessionId, step.skillId, step.opId, params),
-      "Không lưu được tham số của bước.");
+      t(MSG.paramsFailed));
   }, [sessionId, run]);
 
   // Loại thao tác là thuộc tính của BẢN GHI (dữ liệu server), không phải bản nháp: đổi
@@ -158,7 +167,7 @@ export function useTeachDeviceSteps(input: {
       } catch (error) {
         dispatch({
           type: "DEVICE_TEST_FAILED", stepKey: step.stepKey,
-          message: testReplayCreateErrorMessage(error, "Không gửi được lần chạy thử — kiểm tra máy đã mở Cowork."),
+          message: testReplayCreateErrorMessage(error, t(MSG.testFailed)),
         });
       }
     })();
@@ -188,7 +197,7 @@ export function useTeachDeviceSteps(input: {
     setEffect: (recordingId, effect) => effectMutation.mutate({ recordingId, effect }),
     effectSaving: effectMutation.isPending ? effectTarget : null,
     effectError: effectMutation.isError && effectTarget
-      ? { recordingId: effectTarget, message: teachErrorMessage(effectMutation.error, "Không đổi được loại thao tác.") }
+      ? { recordingId: effectTarget, message: teachErrorMessage(effectMutation.error, t(MSG.effectFailed)) }
       : null,
   };
 }

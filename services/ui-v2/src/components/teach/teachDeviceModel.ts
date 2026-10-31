@@ -11,6 +11,12 @@
  */
 import type { TeachDraft, TeachMapFoldProposal, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
 import type { RecordingEffect, TeachStepRecording } from "@/lib/deviceStepApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  recording: { id: "teach.device-model.recording", defaultMessage: "Bản ghi", description: "Tên thay thế khi bản ghi thao tác chưa có tên" },
+  reusable: { id: "teach.device-model.reusable", defaultMessage: "{name} — {count} bước (từ “{owner}”)", description: "Lựa chọn dùng lại bản ghi: tên, số bước, bước đang sở hữu" },
+});
 
 export const DEVICE_ACCESS_METHOD = "device_recording";
 
@@ -124,7 +130,7 @@ export function reusableRecordings(
     const owner = stepNames[row.step_key] || row.step_key;
     out.push({
       recordingId: row.recording_id,
-      label: `${row.name || "Bản ghi"} — ${row.step_count} bước (từ “${owner}”)`,
+      label: t(MSG.reusable, { name: row.name || t(MSG.recording), count: row.step_count, owner }),
     });
   }
   return out;

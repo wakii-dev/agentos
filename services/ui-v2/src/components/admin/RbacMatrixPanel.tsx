@@ -16,8 +16,11 @@ import { adminApi, adminErrorMessage, sourceLabel, type RbacPermission } from "@
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
 import { AdminTable, SavedNote } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
+import { t, tNode } from "@/lib/i18n";
+import { RBAC_MSG as M } from "@/components/admin/usersRbac.messages";
 
-const COLUMNS = ["Quyền", "Vai trò đang được phép", "Nguồn", ""];
+const COLUMN_COUNT = 4;
+const columns = () => [t(M.colPermission), t(M.colRoles), t(M.colSource), ""];
 
 export function RbacMatrixPanel() {
   const qc = useQueryClient();
@@ -37,11 +40,11 @@ export function RbacMatrixPanel() {
     mutationFn: ({ key, roles }: { key: string; roles: string[] }) => adminApi.setRbacPermission(key, roles),
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: (updated) => {
-      setSaved(`Đã lưu quyền ${updated.permission_key} — phiên bản ${updated.version}.`);
+      setSaved(t(M.saved, { key: updated.permission_key, version: updated.version }));
       setExpanded(null);
       qc.invalidateQueries({ queryKey: ["admin", "rbac-permissions"] });
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không lưu được ma trận quyền.")),
+    onError: (e) => setError(adminErrorMessage(e, t(M.saveFailed))),
   });
 
   const open = (perm: RbacPermission) => {
@@ -54,25 +57,24 @@ export function RbacMatrixPanel() {
   const roles = rolesQ.data ?? [];
   const perms = permsQ.data ?? [];
 
-  if (permsQ.isLoading) return <Spinner label="Đang tải ma trận quyền…" />;
+  if (permsQ.isLoading) return <Spinner label={t(M.loading)} />;
   if (permsQ.isError) {
-    return <ErrorNote message={adminErrorMessage(permsQ.error, "Không tải được ma trận quyền.")} />;
+    return <ErrorNote message={adminErrorMessage(permsQ.error, t(M.loadFailed))} />;
   }
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-rbac-heading">
       <h2 id="admin-rbac-heading" className="text-base font-semibold text-ink">
-        Ma trận quyền ({perms.length} quyền)
+        {t(M.heading, { n: perms.length })}
       </h2>
       <p className="text-sm text-muted">
-        Danh mục vai trò là đóng (do mã nguồn định nghĩa). Mỗi lần lưu được ghi kiểm toán và tăng phiên bản;
-        vai trò <strong>platform.admin</strong> không thể bị xoá khỏi các quyền lớp quản trị.
+        {tNode(M.intro, { b: (chunks) => <strong>{chunks}</strong> })}
       </p>
 
       <SavedNote message={saved} />
       {error && <ErrorNote message={error} />}
 
-      <AdminTable caption="Ma trận quyền: permission, vai trò được phép, nguồn" columns={COLUMNS} minWidth="56rem">
+      <AdminTable caption={t(M.caption)} columns={columns()} minWidth="56rem">
         {perms.map((p) => {
           const editing = expanded === p.permission_key;
           return (
@@ -80,24 +82,24 @@ export function RbacMatrixPanel() {
               <tr className="border-t border-line-soft align-top">
                 <td className="px-4 py-2.5">
                   <div className="font-mono text-xs text-ink">{p.permission_key}</div>
-                  <div className="text-xs text-muted">{p.label}</div>
+                  <div className="text-xs text-muted" data-i18n="user-content">{p.label}</div>
                 </td>
                 <td className="px-4 py-2.5 text-ink">
                   {p.open_to_all ? (
-                    <span className="text-muted">Mọi vai trò đã đăng nhập</span>
+                    <span className="text-muted">{t(M.allSignedIn)}</span>
                   ) : (
-                    p.roles.join(", ") || <span className="text-muted">Chưa có vai trò nào</span>
+                    p.roles.join(", ") || <span className="text-muted">{t(M.noRoles)}</span>
                   )}
                 </td>
                 <td className="px-4 py-2.5">
                   <Badge className={p.source === "db" ? "bg-status-info-bg text-status-info" : "bg-card-2 text-muted"}>
                     {sourceLabel(p.source)}
                   </Badge>
-                  {p.admin_floor && <div className="mt-1 text-xs text-muted">Có sàn admin</div>}
+                  {p.admin_floor && <div className="mt-1 text-xs text-muted">{t(M.adminFloor)}</div>}
                 </td>
                 <td className="px-4 py-2.5">
                   {p.open_to_all ? (
-                    <span className="text-xs text-muted">Chỉ đọc</span>
+                    <span className="text-xs text-muted">{t(M.readOnly)}</span>
                   ) : (
                     <Button
                       type="button"
@@ -106,17 +108,17 @@ export function RbacMatrixPanel() {
                       aria-controls={`admin-rbac-${p.permission_key}`}
                       onClick={() => (editing ? setExpanded(null) : open(p))}
                     >
-                      {editing ? "Đóng" : "Sửa"}
+                      {t(editing ? M.close : M.edit)}
                     </Button>
                   )}
                 </td>
               </tr>
               {editing && (
                 <tr className="border-t border-line-soft bg-card-2">
-                  <td colSpan={COLUMNS.length} className="px-4 py-3" id={`admin-rbac-${p.permission_key}`}>
+                  <td colSpan={COLUMN_COUNT} className="px-4 py-3" id={`admin-rbac-${p.permission_key}`}>
                     <RolePicker
                       idPrefix={`admin-rbac-${p.permission_key}`}
-                      legend={`Vai trò được phép cho ${p.permission_key}`}
+                      legend={t(M.legend, { key: p.permission_key })}
                       roles={roles}
                       selected={draft}
                       disabled={save.isPending}
@@ -125,7 +127,7 @@ export function RbacMatrixPanel() {
                       }
                     />
                     <p className="mt-2 text-xs text-muted">
-                      Mặc định theo mã nguồn: {p.default_roles.join(", ") || "—"}
+                      {t(M.defaults, { roles: p.default_roles.join(", ") || "—" })}
                     </p>
                     <div className="mt-3 flex items-center gap-3">
                       <Button
@@ -133,19 +135,19 @@ export function RbacMatrixPanel() {
                         disabled={save.isPending || draft.length === 0}
                         onClick={() => save.mutate({ key: p.permission_key, roles: draft })}
                       >
-                        {save.isPending ? "Đang lưu…" : "Lưu"}
+                        {t(save.isPending ? M.saving : M.save)}
                       </Button>
                       <button
                         type="button"
                         onClick={() => setDraft([...p.default_roles])}
                         className="text-sm font-semibold text-muted transition hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
-                        Đặt lại về mặc định
+                        {t(M.reset)}
                       </button>
                     </div>
                     {draft.length === 0 && (
                       <p className="mt-2 text-sm text-status-err" role="alert">
-                        Phải chọn ít nhất một vai trò — backend từ chối tập rỗng.
+                        {t(M.emptyError)}
                       </p>
                     )}
                   </td>

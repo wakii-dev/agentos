@@ -10,6 +10,24 @@ import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { RunLiveView } from "@/components/runs/RunLiveView";
 import { RunSummaryCard } from "@/components/runs/RunSummaryCard";
 import { useRunLive } from "@/components/runs/useRunLive";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loadError: { id: "work.run-result.load-error", defaultMessage: "Không tải được kết quả chạy.", description: "Lỗi tải kết quả ca làm" },
+  rejectedStatus: { id: "work.run-result.rejected-status", defaultMessage: "Bị từ chối duyệt", description: "Huy hiệu trạng thái khi ca làm bị từ chối duyệt" },
+  titleFallback: { id: "work.run-result.title-fallback", defaultMessage: "Kết quả chạy", description: "Tiêu đề khi ca làm không có tên quy trình" },
+  started: { id: "work.run-result.started", defaultMessage: "Bắt đầu {at}", description: "Mô tả: thời điểm bắt đầu; {at} = ngày giờ đã định dạng" },
+  rejected: { id: "work.run-result.rejected", defaultMessage: "Ca làm dừng lại vì bị từ chối duyệt{by}{step}{reason} Các bước sau đó không chạy.", description: "Ca làm bị từ chối duyệt; {by}/{step}/{reason} là các mảnh rejected-by/rejected-step/rejected-reason hoặc rỗng; {reason} là \".\" khi không có lý do" },
+  rejectedBy: { id: "work.run-result.rejected-by", defaultMessage: " bởi {who}", description: "Mảnh 'bởi ai' của câu bị từ chối (giữ dấu cách đầu); {who} = người duyệt" },
+  rejectedStep: { id: "work.run-result.rejected-step", defaultMessage: " ở bước «{step}»", description: "Mảnh 'ở bước' của câu bị từ chối (giữ dấu cách đầu); {step} = mã bước" },
+  rejectedReason: { id: "work.run-result.rejected-reason", defaultMessage: ": {reason}", description: "Mảnh lý do từ chối; {reason} = lý do người duyệt nhập" },
+  failed: { id: "work.run-result.failed", defaultMessage: "Ca làm này bị lỗi{detail} Chưa có kết quả tin cậy.", description: "Ca làm lỗi; {detail} = ': <thông báo lỗi>' hoặc '.'" },
+  reports: { id: "work.run-result.reports", defaultMessage: "Báo cáo", description: "Tiêu đề thẻ báo cáo (artifact)" },
+  reportsNote: { id: "work.run-result.reports-note", defaultMessage: "Tải file từ chi tiết báo cáo (link ký sẵn qua API).", description: "Ghi chú cách tải file báo cáo" },
+  sources: { id: "work.run-result.sources", defaultMessage: "Dữ liệu nguồn", description: "Tiêu đề thẻ dữ liệu nguồn" },
+  log: { id: "work.run-result.log", defaultMessage: "Nhật ký", description: "Tiêu đề thẻ nhật ký ca làm" },
+  back: { id: "work.run-result.back", defaultMessage: "← Về lịch sử", description: "Liên kết về danh sách ca làm" },
+});
 
 /** Trạng thái đã kết thúc (`RunStatus`): `awaiting_*` là ĐANG ĐỖ chờ người, không phải xong. */
 const TERMINAL = new Set(["succeeded", "partially_failed", "failed", "degraded", "cancelled"]);
@@ -34,33 +52,35 @@ export function RunResultPage() {
   const { live, connection } = useRunLive(id, !!data && !terminal);
 
   if (isLoading) return <Spinner />;
-  if (error || !data) return <ErrorNote message="Không tải được kết quả chạy." />;
+  if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
 
   const st = runStatusLabel(data.status);
   const failed = data.status === "failed";
-  const statusText = data.outcome === "rejected" ? "Bị từ chối duyệt" : st.text;
+  const statusText = data.outcome === "rejected" ? t(MSG.rejectedStatus) : st.text;
   const message = readableRunMessage(data.error);
 
   return (
     <div>
       <PageHeader
-        title={data.workflow_name || "Kết quả chạy"}
-        desc={`Bắt đầu ${fmtDateTime(data.started_at)}`}
+        title={data.workflow_name || t(MSG.titleFallback)}
+        titleIsUserContent={Boolean(data.workflow_name)}
+        desc={t(MSG.started, { at: fmtDateTime(data.started_at) })}
         actions={<Badge className={st.cls}>{statusText}</Badge>}
       />
 
       {data.outcome === "rejected" && (
         <div className="mb-4 rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="status">
-          Ca làm dừng lại vì bị từ chối duyệt
-          {data.outcome_detail?.decided_by ? ` bởi ${data.outcome_detail.decided_by}` : ""}
-          {data.outcome_detail?.step_id ? ` ở bước «${data.outcome_detail.step_id}»` : ""}
-          {data.outcome_detail?.reason ? `: ${data.outcome_detail.reason}` : "."} Các bước sau đó không chạy.
+          {t(MSG.rejected, {
+            by: data.outcome_detail?.decided_by ? t(MSG.rejectedBy, { who: data.outcome_detail.decided_by }) : "",
+            step: data.outcome_detail?.step_id ? t(MSG.rejectedStep, { step: data.outcome_detail.step_id }) : "",
+            reason: data.outcome_detail?.reason ? t(MSG.rejectedReason, { reason: data.outcome_detail.reason }) : ".",
+          })}
         </div>
       )}
 
       {failed && (
         <div className="mb-4 rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err" role="alert">
-          Ca làm này bị lỗi{message ? `: ${message}` : "."} Chưa có kết quả tin cậy.
+          {t(MSG.failed, { detail: message ? `: ${message}` : "." })}
         </div>
       )}
 
@@ -83,26 +103,26 @@ export function RunResultPage() {
 
       {data.artifacts.length > 0 && (
         <Card className="mb-4">
-          <h2 className="mb-3 font-semibold text-ink">Báo cáo</h2>
+          <h2 className="mb-3 font-semibold text-ink">{t(MSG.reports)}</h2>
           <ul className="flex flex-col gap-2">
             {data.artifacts.map((a) => (
               <li key={a.id} className="flex items-center justify-between text-sm">
-                <span className="text-ink">{a.name}</span>
+                <span className="text-ink" data-i18n="user-content">{a.name}</span>
                 <span className="text-xs text-muted">{a.content_type || ""}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">Tải file từ chi tiết báo cáo (link ký sẵn qua API).</p>
+          <p className="mt-2 text-xs text-muted">{t(MSG.reportsNote)}</p>
         </Card>
       )}
 
       {data.source_files.length > 0 && (
         <Card className="mb-4">
-          <h2 className="mb-3 font-semibold text-ink">Dữ liệu nguồn</h2>
+          <h2 className="mb-3 font-semibold text-ink">{t(MSG.sources)}</h2>
           <ul className="flex flex-col gap-1.5 text-sm">
             {data.source_files.map((f, i) => (
               <li key={i} className="flex items-center justify-between">
-                <span className="text-ink">{f.name || "—"}</span>
+                <span className="text-ink" data-i18n="user-content">{f.name || "—"}</span>
                 <span className="text-xs text-muted">{fmtBytes(f.size_bytes)}</span>
               </li>
             ))}
@@ -111,12 +131,12 @@ export function RunResultPage() {
       )}
 
       <Card className="mb-4">
-        <h2 className="mb-3 font-semibold text-ink">Nhật ký</h2>
+        <h2 className="mb-3 font-semibold text-ink">{t(MSG.log)}</h2>
         <AuditTimeline runId={id} />
       </Card>
 
       <div className="mt-4">
-        <Link to="/runs" className="text-sm text-accent hover:underline">← Về lịch sử</Link>
+        <Link to="/runs" className="text-sm text-accent hover:underline">{t(MSG.back)}</Link>
       </div>
     </div>
   );

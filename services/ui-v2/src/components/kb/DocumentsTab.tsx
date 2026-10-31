@@ -26,6 +26,19 @@ import { DocNeedsActionChip, DocNeedsActionList } from "@/components/kb/DocNeeds
 import { refreshAfterIngest } from "@/components/kb/kbIngestRefresh";
 import { KB_DOC_PARAM } from "@/components/kb/DocLifecycleShared";
 import { MyPermissionsCard } from "@/components/kb/MyPermissionsCard";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  count: { id: "kb.documents-tab.count", defaultMessage: "{n} văn bản", description: "Số văn bản" },
+  updating: { id: "kb.documents-tab.updating", defaultMessage: "Đang cập nhật danh sách…", description: "Spinner" },
+  loading: { id: "kb.documents-tab.loading", defaultMessage: "Đang tải danh sách văn bản…", description: "Spinner" },
+  error: { id: "kb.documents-tab.error", defaultMessage: "Không tải được danh sách văn bản — có thể bạn thiếu quyền kb.admin.", description: "Lỗi" },
+  range: { id: "kb.documents-tab.range", defaultMessage: "{n} văn bản khớp bộ lọc · đang xem {from}–{to}", description: "Phân trang" },
+  prevAria: { id: "kb.documents-tab.prev-aria", defaultMessage: "Trang trước", description: "aria-label" },
+  prev: { id: "kb.documents-tab.prev", defaultMessage: "Trước", description: "Nút" },
+  nextAria: { id: "kb.documents-tab.next-aria", defaultMessage: "Trang sau", description: "aria-label" },
+  next: { id: "kb.documents-tab.next", defaultMessage: "Sau", description: "Nút" },
+});
 
 /** Số dòng mỗi trang — nhỏ hơn mặc định 100 của server để trang nhẹ và lật nhanh. */
 const PAGE_SIZE = 25;
@@ -97,15 +110,15 @@ export function DocumentsTab() {
 
       <div className="flex flex-wrap items-center gap-3">
         <DocNeedsActionChip on={needsAction} onToggle={() => setNeedsAction((v) => !v)} />
-        {!needsAction && page.data && <span className="text-xs text-muted">{total} văn bản</span>}
+        {!needsAction && page.data && <span className="text-xs text-muted">{t(MSG.count, { n: total })}</span>}
       </div>
 
       {needsAction ? <DocNeedsActionList /> : (
         <>
-          {page.isFetching && !page.isLoading && <Spinner label="Đang cập nhật danh sách…" />}
-          {page.isLoading && <Spinner label="Đang tải danh sách văn bản…" />}
+          {page.isFetching && !page.isLoading && <Spinner label={t(MSG.updating)} />}
+          {page.isLoading && <Spinner label={t(MSG.loading)} />}
           {page.isError && (
-            <ErrorNote message="Không tải được danh sách văn bản — có thể bạn thiếu quyền kb.admin." />
+            <ErrorNote message={t(MSG.error)} />
           )}
           {!page.isLoading && !page.isError && (
             <DocListTable docs={rows} focusId={lastOpen} onOpen={(id, v) => openDoc(id, v)} />
@@ -113,18 +126,18 @@ export function DocumentsTab() {
           {total > 0 && (
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-xs text-muted">
-                {total} văn bản khớp bộ lọc · đang xem {offset + 1}–{offset + rows.length}
+                {t(MSG.range, { n: total, from: offset + 1, to: offset + rows.length })}
               </p>
               <div className="ml-auto flex gap-2">
                 <Button variant="ghost" className="px-3 py-1.5 text-xs" disabled={offset === 0}
                   onClick={() => setFilters({ ...filters, offset: Math.max(0, offset - PAGE_SIZE) })}
-                  aria-label="Trang trước">
-                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /> Trước
+                  aria-label={t(MSG.prevAria)}>
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /> {t(MSG.prev)}
                 </Button>
                 <Button variant="ghost" className="px-3 py-1.5 text-xs" disabled={offset + rows.length >= total}
                   onClick={() => setFilters({ ...filters, offset: offset + PAGE_SIZE })}
-                  aria-label="Trang sau">
-                  Sau <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  aria-label={t(MSG.nextAria)}>
+                  {t(MSG.next)} <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </div>

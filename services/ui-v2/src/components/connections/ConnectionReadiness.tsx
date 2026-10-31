@@ -20,11 +20,33 @@ import {
   connectionErrorMessage, credentialKeys, mcpCredentialsApi, servesServer, type OwnerSecretServer,
   type WorkerReadiness, type WorkflowReadiness,
 } from "@/lib/mcpCredentialsApi";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  ready: { id: "work.connections.readiness.ready", defaultMessage: "✓ Đủ kết nối", description: "Badge: mọi bước đã có kết nối" },
+  missing: { id: "work.connections.readiness.missing", defaultMessage: "Thiếu kết nối", description: "Badge: còn bước thiếu kết nối" },
+  systemConnections: { id: "work.connections.readiness.system-connections", defaultMessage: "Kết nối hệ thống:", description: "Nhãn trước badge trạng thái kết nối trên trang chạy quy trình" },
+  bindLink: { id: "work.connections.readiness.bind-link", defaultMessage: "Gắn kết nối", description: "Liên kết tới trang chi tiết quy trình để gắn kết nối" },
+  bulkSaved: { id: "work.connections.readiness.bulk-saved", defaultMessage: "Đã gắn cho {count} bước gọi {system}.", description: "Sau khi gắn kết nối cho mọi bước; {count} số bước, {system} tên hệ thống" },
+  noActive: { id: "work.connections.readiness.no-active", defaultMessage: "Bạn chưa có kết nối {system} còn hiệu lực — <link>đăng ký ở Kết nối của tôi</link>.", description: "Khi chưa có kết nối hiệu lực; {system} tên hệ thống; <link> trỏ tới trang Kết nối của tôi" },
+  bulkLabel: { id: "work.connections.readiness.bulk-label", defaultMessage: "Kết nối {system} cho mọi bước", description: "Nhãn ô chọn kết nối áp cho mọi bước; {system} tên hệ thống" },
+  binding: { id: "work.connections.readiness.binding", defaultMessage: "Đang gắn…", description: "Nút gắn khi đang chạy" },
+  bindAll: { id: "work.connections.readiness.bind-all", defaultMessage: "Gắn cho mọi bước", description: "Nút gắn kết nối cho mọi bước gọi hệ thống" },
+  bindError: { id: "work.connections.readiness.bind-error", defaultMessage: "Không gắn được kết nối.", description: "Lỗi khi gắn kết nối" },
+  close: { id: "work.connections.readiness.close", defaultMessage: "Đóng", description: "Nút đóng phần gắn từng bước" },
+  perStep: { id: "work.connections.readiness.per-step", defaultMessage: "Gắn từng bước", description: "Nút mở phần gắn kết nối từng bước" },
+  instanceError: { id: "work.connections.readiness.instance-error", defaultMessage: "Không tải được kết nối của pháp nhân {unit}.", description: "Lỗi tải kết nối của một pháp nhân; {unit} mã pháp nhân" },
+  instanceEmpty: { id: "work.connections.readiness.instance-empty", defaultMessage: "Bản này không có bước nào cần kết nối cá nhân.", description: "Bản nhân viên số ở đơn vị khác không có bước cần kết nối" },
+  unitAria: { id: "work.connections.readiness.unit-aria", defaultMessage: "Pháp nhân {unit}", description: "aria-label khối của một pháp nhân; {unit} mã pháp nhân" },
+  unitHeading: { id: "work.connections.readiness.unit-heading", defaultMessage: "Pháp nhân <code>{unit}</code>", description: "Tiêu đề khối một pháp nhân; <code> bọc mã pháp nhân (font mono)" },
+  title: { id: "work.connections.readiness.title", defaultMessage: "Kết nối hệ thống", description: "Tiêu đề khối kết nối trên trang nhân viên số" },
+  sharedNote: { id: "work.connections.readiness.shared-note", defaultMessage: "Nhân viên số dùng chung cho nhiều pháp nhân: mỗi pháp nhân có kết nối và bản ghi gắn riêng. Dùng mã riêng nếu hệ thống của các pháp nhân khác nhau, hoặc đăng ký cùng mã ở Kết nối của tôi nếu dùng chung một hệ thống.", description: "Giải thích nhân viên số dùng chung nhiều pháp nhân" },
+});
 
 function readyBadge(ready: boolean) {
   return (
     <Badge className={ready ? "bg-status-ok-bg text-status-ok" : "bg-status-err-bg text-status-err"}>
-      {ready ? "✓ Đủ kết nối" : "Thiếu kết nối"}
+      {t(ready ? MSG.ready : MSG.missing)}
     </Badge>
   );
 }
@@ -45,12 +67,12 @@ export function WorkflowReadinessNote({ workflowId }: { workflowId: string }) {
   return (
     <div className="mb-3 flex flex-col gap-1" role="status">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted">Kết nối hệ thống:</span>{readyBadge(q.data.ready)}
+        <span className="text-muted">{t(MSG.systemConnections)}</span>{readyBadge(q.data.ready)}
         {!q.data.ready && (
-          <Link to={`/workflows/${encodeURIComponent(workflowId)}/detail`} className="text-accent hover:underline">Gắn kết nối</Link>
+          <Link to={`/workflows/${encodeURIComponent(workflowId)}/detail`} className="text-accent hover:underline">{t(MSG.bindLink)}</Link>
         )}
       </div>
-      {messages.map((m) => <p key={m} className="text-sm text-status-err">{m}</p>)}
+      {messages.map((m) => <p key={m} className="text-sm text-status-err" data-i18n="user-content">{m}</p>)}
     </div>
   );
 }
@@ -67,7 +89,7 @@ function ServerBulkBind({ workerId, server, tenant }: {
   const bind = useMutation({
     mutationFn: () => mcpCredentialsApi.bindWorkerServer(workerId, server.server_key, selected, tenant),
     onSuccess: (r) => {
-      setSaved(`Đã gắn cho ${r.bound ?? 0} bước gọi ${server.display_name}.`);
+      setSaved(t(MSG.bulkSaved, { count: r.bound ?? 0, system: server.display_name }));
       qc.invalidateQueries({ queryKey: credentialKeys.all });
     },
   });
@@ -75,24 +97,27 @@ function ServerBulkBind({ workerId, server, tenant }: {
   if (mine.isSuccess && options.length === 0) {
     return (
       <p className="text-sm text-muted">
-        Bạn chưa có kết nối {server.display_name} còn hiệu lực — <Link to="/my-connections" className="text-accent hover:underline">đăng ký ở Kết nối của tôi</Link>.
+        {tNode(MSG.noActive, {
+          system: server.display_name,
+          link: (chunks) => <Link to="/my-connections" className="text-accent hover:underline">{chunks}</Link>,
+        })}
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label={`Kết nối ${server.display_name} cho mọi bước`} id={id}>
+        <Field label={t(MSG.bulkLabel, { system: server.display_name })} id={id}>
           <SelectInput id={id} value={selected} onChange={(e) => setChoice(e.target.value)}>
             {options.map((c) => <option key={c.id} value={c.id}>{c.label || c.server_key}</option>)}
           </SelectInput>
         </Field>
         <Button onClick={() => bind.mutate()} disabled={!selected || bind.isPending}>
-          {bind.isPending ? "Đang gắn…" : "Gắn cho mọi bước"}
+          {bind.isPending ? t(MSG.binding) : t(MSG.bindAll)}
         </Button>
       </div>
       <SavedNote message={saved} />
-      {bind.isError && <ErrorNote message={connectionErrorMessage(bind.error, "Không gắn được kết nối.")} />}
+      {bind.isError && <ErrorNote message={connectionErrorMessage(bind.error, t(MSG.bindError))} />}
     </div>
   );
 }
@@ -103,8 +128,8 @@ function FlowRow({ flow, tenant }: { flow: WorkflowReadiness; tenant?: string })
   return (
     <li className="text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        {tenant ? <span className="font-semibold text-ink">{flow.workflow_name}</span> : (
-          <Link to={`/workflows/${encodeURIComponent(flow.workflow_id)}/detail`} className="font-semibold text-accent hover:underline">
+        {tenant ? <span className="font-semibold text-ink" data-i18n="user-content">{flow.workflow_name}</span> : (
+          <Link to={`/workflows/${encodeURIComponent(flow.workflow_id)}/detail`} className="font-semibold text-accent hover:underline" data-i18n="user-content">
             {flow.workflow_name}
           </Link>
         )}
@@ -112,11 +137,11 @@ function FlowRow({ flow, tenant }: { flow: WorkflowReadiness; tenant?: string })
         {tenant && (
           <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={panelId}
             className="rounded-xl px-3 py-1 text-sm font-semibold text-accent hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-            {open ? "Đóng" : "Gắn từng bước"}
+            {t(open ? MSG.close : MSG.perStep)}
           </button>
         )}
       </div>
-      {missingMessages(flow).map((m) => <p key={m} className="text-status-err">{m}</p>)}
+      {missingMessages(flow).map((m) => <p key={m} className="text-status-err" data-i18n="user-content">{m}</p>)}
       {tenant && open && <div id={panelId} className="mt-2"><WorkflowConnectionsPanel workflowId={flow.workflow_id} tenant={tenant} /></div>}
     </li>
   );
@@ -140,17 +165,17 @@ function OtherInstance({ workerId, tenant }: { workerId: string; tenant: string 
     queryFn: () => mcpCredentialsApi.worker(workerId, tenant),
     retry: false,
   });
-  if (q.isError) return <ErrorNote message={connectionErrorMessage(q.error, `Không tải được kết nối của đơn vị ${tenant}.`)} />;
+  if (q.isError) return <ErrorNote message={connectionErrorMessage(q.error, t(MSG.instanceError, { unit: tenant }))} />;
   if (!q.data) return null;
-  if (q.data.workflows.length === 0) return <p className="text-sm text-muted">Bản này không có bước nào cần kết nối cá nhân.</p>;
+  if (q.data.workflows.length === 0) return <p className="text-sm text-muted">{t(MSG.instanceEmpty)}</p>;
   return <InstanceBody data={q.data} tenant={tenant} />;
 }
 
 function TenantSection({ tenant, ready, children }: { tenant: string; ready?: boolean; children: ReactNode }) {
   return (
-    <section aria-label={`Đơn vị ${tenant}`} className="rounded-2xl border border-line-soft p-4">
+    <section aria-label={t(MSG.unitAria, { unit: tenant })} className="rounded-2xl border border-line-soft p-4">
       <h3 className="mb-3 flex flex-wrap items-center gap-2 font-semibold text-ink">
-        Đơn vị <span className="font-mono">{tenant}</span>{ready !== undefined && readyBadge(ready)}
+        {tNode(MSG.unitHeading, { unit: tenant, code: (chunks) => <span className="font-mono">{chunks}</span> })}{ready !== undefined && readyBadge(ready)}
       </h3>
       {children}
     </section>
@@ -171,12 +196,12 @@ export function WorkerConnectionsPanel({ workerId }: { workerId: string }) {
   return (
     <Card>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold text-ink">Kết nối hệ thống</h2>{readyBadge(data.ready)}
+        <h2 className="font-semibold text-ink">{t(MSG.title)}</h2>{readyBadge(data.ready)}
       </div>
       {others.length === 0 ? <InstanceBody data={data} /> : (
         <div className="flex flex-col gap-4">
           <p className="text-sm text-muted">
-            Nhân viên số dùng chung cho nhiều đơn vị: mỗi đơn vị có kết nối và bản ghi gắn riêng. Dùng mã riêng nếu hệ thống của các đơn vị khác nhau, hoặc đăng ký cùng mã ở Kết nối của tôi nếu dùng chung một hệ thống.
+            {t(MSG.sharedNote)}
           </p>
           <TenantSection tenant={data.tenant_id} ready={data.ready}><InstanceBody data={data} /></TenantSection>
           {others.map((i) => (

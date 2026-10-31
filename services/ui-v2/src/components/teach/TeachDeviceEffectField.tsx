@@ -12,10 +12,24 @@
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { effectiveEffect } from "@/components/teach/teachDeviceModel";
 import type { RecordingEffect, TeachStepRecording } from "@/lib/deviceStepApi";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
-const OPTIONS: ReadonlyArray<{ value: RecordingEffect; label: string }> = [
-  { value: "read", label: "Chỉ đọc (tải về / tra cứu) — chạy không hỏi" },
-  { value: "write", label: "Ghi (gửi / nộp dữ liệu) — hỏi xác nhận trước khi gửi" },
+const MSG = defineMessages({
+  read: { id: "teach.device-effect-field.read", defaultMessage: "Chỉ đọc (tải về / tra cứu) — chạy không hỏi", description: "Lựa chọn loại thao tác: chỉ đọc" },
+  write: { id: "teach.device-effect-field.write", defaultMessage: "Ghi (gửi / nộp dữ liệu) — hỏi xác nhận trước khi gửi", description: "Lựa chọn loại thao tác: ghi" },
+  legend: { id: "teach.device-effect-field.legend", defaultMessage: "Loại thao tác", description: "Tiêu đề nhóm loại thao tác của bản ghi" },
+  unclassified: { id: "teach.device-effect-field.unclassified", defaultMessage: "Chưa phân loại — coi là Ghi (an toàn).", description: "Ghi chú khi bản ghi chưa phân loại" },
+  suggested: { id: "teach.device-effect-field.suggested", defaultMessage: "Hệ thống gợi ý: {effect}.", description: "Gợi ý loại thao tác của hệ thống; {effect} = Chỉ đọc / Ghi" },
+  effectRead: { id: "teach.device-effect-field.effect-read", defaultMessage: "Chỉ đọc", description: "Tên ngắn loại thao tác chỉ đọc (trong câu gợi ý)" },
+  effectWrite: { id: "teach.device-effect-field.effect-write", defaultMessage: "Ghi", description: "Tên ngắn loại thao tác ghi (trong câu gợi ý)" },
+  useSuggestion: { id: "teach.device-effect-field.use-suggestion", defaultMessage: "Dùng gợi ý", description: "Nút áp dụng gợi ý của hệ thống" },
+  saving: { id: "teach.device-effect-field.saving", defaultMessage: "Đang lưu loại thao tác…", description: "Spinner khi lưu loại thao tác" },
+});
+
+
+const OPTIONS: ReadonlyArray<{ value: RecordingEffect; label: MessageDescriptor }> = [
+  { value: "read", label: MSG.read },
+  { value: "write", label: MSG.write },
 ];
 
 export function TeachDeviceEffectField({
@@ -34,7 +48,7 @@ export function TeachDeviceEffectField({
 
   return (
     <fieldset className="mt-3 flex flex-col gap-1.5" disabled={saving} aria-busy={saving}>
-      <legend className="text-xs font-semibold uppercase tracking-wide text-muted">Loại thao tác</legend>
+      <legend className="text-xs font-semibold uppercase tracking-wide text-muted">{t(MSG.legend)}</legend>
       {OPTIONS.map((option) => {
         const inputId = `${idBase}-effect-${option.value}`;
         return (
@@ -48,18 +62,18 @@ export function TeachDeviceEffectField({
               onChange={() => onChange(option.value)}
               className="accent-accent"
             />
-            {option.label}
+            {t(option.label)}
           </label>
         );
       })}
-      {unclassified && <p className="text-xs text-muted">Chưa phân loại — coi là Ghi (an toàn).</p>}
+      {unclassified && <p className="text-xs text-muted">{t(MSG.unclassified)}</p>}
       {unclassified && proposed && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-ink" data-testid="device-effect-proposal">
-          <span>Hệ thống gợi ý: {proposed === "read" ? "Chỉ đọc" : "Ghi"}.</span>
-          <Button variant="ghost" onClick={() => onChange(proposed)}>Dùng gợi ý</Button>
+          <span>{t(MSG.suggested, { effect: t(proposed === "read" ? MSG.effectRead : MSG.effectWrite) })}</span>
+          <Button variant="ghost" onClick={() => onChange(proposed)}>{t(MSG.useSuggestion)}</Button>
         </div>
       )}
-      {saving && <Spinner label="Đang lưu loại thao tác…" />}
+      {saving && <Spinner label={t(MSG.saving)} />}
       {error && <ErrorNote message={error} />}
     </fieldset>
   );

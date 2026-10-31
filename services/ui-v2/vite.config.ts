@@ -1,16 +1,36 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import formatjs from "@formatjs/unplugin/vite";
 import path from "path";
+// Biên dịch catalog lúc build (spec ui-i18n-en Rev 2 / R-10, ADR-0100). Nằm ở scripts/ cùng
+// cổng check-fe-i18n.mjs; image build chép nó vào đúng vị trí (infra/docker/ui-v2.Dockerfile).
+import { i18nBuildPlugins } from "../../scripts/build-fe-i18n.mjs";
 
 // UI-V2 (tầng E) — app FE độc lập, build riêng, KHÔNG share config với v1.
 // Runtime endpoint config (apiBase/wsBase) resolve tại runtime qua
 // window.__APP_CONFIG__ (sinh bởi container entrypoint) — xem src/lib/runtimeConfig.ts —
 // nên 1 image chạy nhiều env không rebuild (spec R-7).
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+//
+// i18n — CHỈ khi `vite build` (command === "build"): id đọc được → id băm 6 ký tự, bỏ
+// `defaultMessage` + `description` khỏi bundle, catalog vi/en thay bằng AST biên dịch sẵn,
+// và bỏ parser ICU khỏi runtime (alias `no-parser`, đúng hướng dẫn formatjs "Remove the
+// parser"). Dev server + vitest giữ NGUYÊN nguồn đọc được (vi = `defaultMessage`, en = JSON
+// theo id đọc được): test không phụ thuộc bước băm, sửa chữ thấy ngay khi dev — và sự nhất
+// quán nguồn ↔ bundle do chính bước build chứng minh (overrideIdFn so với vi.json, fail-loud)
+// cùng `scripts/check-fe-bundle-i18n.mjs` sau build.
+export default defineConfig(({ command }) => ({
+  plugins: [...(command === "build" ? i18nBuildPlugins(formatjs) : []), react(), tailwindcss()],
   resolve: {
-    alias: { "@": path.resolve(__dirname, "./src") },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      ...(command === "build"
+        ? [{
+            find: /^@formatjs\/icu-messageformat-parser$/,
+            replacement: "@formatjs/icu-messageformat-parser/no-parser.js",
+          }]
+        : []),
+    ],
   },
   build: {
     rollupOptions: {
@@ -18,6 +38,8 @@ export default defineConfig({
         manualChunks: {
           "react-vendor": ["react", "react-dom", "react-router-dom"],
           query: ["@tanstack/react-query"],
+          // Catalog vi: import tĩnh từ lib/i18n.ts ⇒ tải song song với bundle chính, cache riêng.
+          "i18n-vi": [path.resolve(__dirname, "./src/i18n/viMessages.ts")],
         },
       },
     },
@@ -48,4 +70,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

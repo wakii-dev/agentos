@@ -55,7 +55,7 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
       data-card="run_status">
       <Badge className={runPhaseCls(card.phase)}>{card.status_text}</Badge>
       {steps && <span className="text-xs text-muted">{steps}</span>}
-      {card.degraded_reason && <span className="text-xs text-muted">{card.degraded_reason}</span>}
+      {card.degraded_reason && <span className="text-xs text-muted" data-i18n="user-content">{card.degraded_reason}</span>}
       <Link to={`/runs/${encodeURIComponent(card.run_id)}`}
         className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
         {INTENT_CARD.openRun} <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -75,7 +75,7 @@ function ConfirmView({ card, onConfirm, disabled }: {
   const busy = !onConfirm || !!disabled;
   return (
     <div className="rounded-xl border border-line bg-card-2 p-3" data-card="confirm">
-      <p className="text-sm font-semibold text-ink">{card.title}</p>
+      <p className="text-sm font-semibold text-ink" data-i18n="user-content">{card.title}</p>
       {card.rows.length > 0 && (
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           {card.rows.map((row) => (

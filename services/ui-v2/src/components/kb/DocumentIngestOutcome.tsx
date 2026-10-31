@@ -19,6 +19,20 @@ import { docHoldNote, docStatusLabel, isDocOnHold } from "@/lib/kbLabels";
 import type { KbIngestJob } from "@/lib/kbTypes";
 import type { KbDocumentLinkResult } from "@/lib/kbDocTypes";
 import { Badge, Spinner } from "@/components/ui";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  todo: { id: "kb.document-ingest-outcome.todo", defaultMessage: "Cần làm: {todo}", description: "Việc cần làm" },
+  linkOk: { id: "kb.document-ingest-outcome.link-ok", defaultMessage: "Đã lấy được nội dung từ liên kết — đang nạp như một tệp tải lên.", description: "Trạng thái" },
+  processing: { id: "kb.document-ingest-outcome.processing", defaultMessage: "Đang xử lý văn bản…", description: "Spinner" },
+  ready: { id: "kb.document-ingest-outcome.ready", defaultMessage: "Đã xử lý xong — văn bản sẵn dùng.", description: "Trạng thái" },
+  docN: { id: "kb.document-ingest-outcome.doc-n", defaultMessage: " · văn bản #{id}", description: "Hậu tố số văn bản" },
+  held: { id: "kb.document-ingest-outcome.held", defaultMessage: "Văn bản đã được tạo nhưng <b>chưa dùng được</b> làm căn cứ trả lời. Nó vẫn nằm trong kho để anh chị xử lý tiếp (lọc theo trạng thái “{state}”).", description: "Giải thích văn bản bị giữ; <b> in đậm" },
+  dup: { id: "kb.document-ingest-outcome.dup", defaultMessage: "Nội dung trùng với văn bản đã có — không tạo bản mới.", description: "Trùng nội dung" },
+  dupId: { id: "kb.document-ingest-outcome.dup-id", defaultMessage: "Nội dung trùng với văn bản đã có (ID {id}) — không tạo bản mới.", description: "Trùng nội dung kèm ID" },
+  failed: { id: "kb.document-ingest-outcome.failed", defaultMessage: "Xử lý thất bại.", description: "Thất bại" },
+  failedCode: { id: "kb.document-ingest-outcome.failed-code", defaultMessage: "Xử lý thất bại ({code}).", description: "Thất bại kèm mã" },
+});
 
 /** Khối "vì sao bị giữ + cần làm gì" của văn bản bị giữ và ingest thất bại. */
 function HoldNote({ status, errorCode }: { status: string; errorCode: string | null }) {
@@ -27,7 +41,7 @@ function HoldNote({ status, errorCode }: { status: string; errorCode: string | n
   return (
     <>
       <p className="mt-1 text-xs text-ink">{note.why}</p>
-      <p className="mt-1 text-xs text-muted">Cần làm: {note.todo}</p>
+      <p className="mt-1 text-xs text-muted">{t(MSG.todo, { todo: note.todo })}</p>
     </>
   );
 }
@@ -67,13 +81,13 @@ export function DocumentIngestOutcome({
       {/* Liên kết đọc được: nói rõ nội dung ĐÃ lấy được, phần còn lại giống upload. */}
       {link?.mode === "ingest" && (
         <p className="text-sm text-status-ok" role="status">
-          Đã lấy được nội dung từ liên kết — đang nạp như một tệp tải lên.
+          {t(MSG.linkOk)}
         </p>
       )}
 
-      {job?.status === "processing" && <Spinner label="Đang xử lý văn bản…" />}
+      {job?.status === "processing" && <Spinner label={t(MSG.processing)} />}
       {job?.status === "ready" && !held && (
-        <p className="text-sm text-status-ok" role="status">Đã xử lý xong — văn bản sẵn dùng.</p>
+        <p className="text-sm text-status-ok" role="status">{t(MSG.ready)}</p>
       )}
       {/* Văn bản bị GIỮ: đã nạp xong việc của nó nhưng Tím không dùng được làm căn
           cứ. Nói bằng nhãn vòng đời của văn bản ("Chưa đầy đủ" / "Chỉ có liên
@@ -83,24 +97,23 @@ export function DocumentIngestOutcome({
         <div className="rounded-xl bg-status-warn-bg px-4 py-3" role="status">
           <p className="text-sm font-semibold text-status-warn">
             <Badge className={docStatusLabel(held).cls}>{docStatusLabel(held).text}</Badge>
-            {job?.document_id != null ? ` · văn bản #${job.document_id}` : ""}
+            {job?.document_id != null ? t(MSG.docN, { id: job.document_id }) : ""}
           </p>
           <p className="mt-1 text-xs text-ink">
-            Văn bản đã được tạo nhưng <strong>chưa dùng được</strong> làm căn cứ trả lời.
-            Nó vẫn nằm trong kho để anh chị xử lý tiếp (lọc theo trạng thái “{docStatusLabel(held).text}”).
+            {tNode(MSG.held, { state: docStatusLabel(held).text, b: (c) => <strong>{c}</strong> })}
           </p>
           <HoldNote status={held} errorCode={job?.document_error_code ?? null} />
         </div>
       )}
       {job?.status === "duplicate" && (
         <p className="text-sm text-status-warn" role="status">
-          Nội dung trùng với văn bản đã có{job.document_id ? ` (ID ${job.document_id})` : ""} — không tạo bản mới.
+          {job.document_id ? t(MSG.dupId, { id: job.document_id }) : t(MSG.dup)}
         </p>
       )}
       {job?.status === "failed" && !held && (
         <div className="rounded-xl bg-status-err-bg px-4 py-3" role="status">
           <p className="text-sm text-status-err">
-            Xử lý thất bại{job.error_code ? ` (${job.error_code})` : ""}.
+            {job.error_code ? t(MSG.failedCode, { code: job.error_code }) : t(MSG.failed)}
           </p>
           <HoldNote status="failed" errorCode={job.error_code} />
         </div>

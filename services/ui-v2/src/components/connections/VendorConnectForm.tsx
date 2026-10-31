@@ -15,7 +15,29 @@ import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { CheckboxField, SelectInput } from "@/components/admin/adminUi";
 import { connectionErrorMessage, endOfDayIso, foreignTenant } from "@/lib/mcpCredentialsApi";
 import { vendorKeys, vendorOAuthApi, type VendorConnectionList } from "@/lib/vendorOAuthApi";
+import { defineMessages, t } from "@/lib/i18n";
 import { dateInDays } from "./CredentialRegisterForm";
+
+const MSG = defineMessages({
+  saved: { id: "work.connections.vendor-form.saved", defaultMessage: "Đã lưu kết nối “{name}”. Token không hiển thị lại.", description: "Sau khi lưu token hãng; {name} tên kết nối" },
+  noVendors: { id: "work.connections.vendor-form.no-vendors", defaultMessage: "Chưa có hãng ngoài nào được bật cho pháp nhân này — quản trị cần thêm hồ sơ hãng và làm mới danh mục.", description: "Khi chưa có hãng ngoài nào được bật" },
+  formAria: { id: "work.connections.vendor-form.form-aria", defaultMessage: "Kết nối hãng ngoài", description: "aria-label form kết nối hãng ngoài" },
+  vendor: { id: "work.connections.vendor-form.vendor", defaultMessage: "Hãng", description: "Nhãn ô chọn hãng" },
+  label: { id: "work.connections.vendor-form.label", defaultMessage: "Tên gợi nhớ", description: "Nhãn ô tên gợi nhớ" },
+  labelHint: { id: "work.connections.vendor-form.label-hint", defaultMessage: "Ví dụ: Fanpage FPT Shop (tuỳ chọn).", description: "Gợi ý ô tên gợi nhớ" },
+  account: { id: "work.connections.vendor-form.account", defaultMessage: "Mã tài khoản của hãng", description: "Nhãn ô id tài khoản do hãng cấp" },
+  accountHint: { id: "work.connections.vendor-form.account-hint", defaultMessage: "Id do hãng cấp (không phải tên hay số điện thoại).", description: "Gợi ý ô id tài khoản" },
+  kind: { id: "work.connections.vendor-form.kind", defaultMessage: "Loại tài khoản", description: "Nhãn ô loại tài khoản" },
+  secret: { id: "work.connections.vendor-form.secret", defaultMessage: "Token hệ thống", description: "Nhãn ô token hệ thống của hãng" },
+  secretHint: { id: "work.connections.vendor-form.secret-hint", defaultMessage: "Ban công nghệ cấp. Sau khi lưu, token không bao giờ hiển thị lại.", description: "Gợi ý ô token hệ thống" },
+  expiry: { id: "work.connections.vendor-form.expiry", defaultMessage: "Hạn dùng (ngày cuối)", description: "Nhãn ô hạn dùng" },
+  expiryHint: { id: "work.connections.vendor-form.expiry-hint", defaultMessage: "Tối đa {days} ngày.", description: "Gợi ý ô hạn dùng; {days} số ngày tối đa" },
+  consentVersion: { id: "work.connections.vendor-form.consent-version", defaultMessage: "Văn bản ủy quyền phiên bản {version}.", description: "Phiên bản văn bản uỷ quyền; {version} mã phiên bản" },
+  error: { id: "work.connections.vendor-form.error", defaultMessage: "Không kết nối được hãng.", description: "Lỗi khi kết nối hãng" },
+  pending: { id: "work.connections.vendor-form.pending", defaultMessage: "Đang xử lý…", description: "Nút gửi khi đang xử lý" },
+  save: { id: "work.connections.vendor-form.save", defaultMessage: "Lưu kết nối", description: "Nút lưu kết nối token" },
+  connectTo: { id: "work.connections.vendor-form.connect-to", defaultMessage: "Kết nối với {vendor}", description: "Nút chuyển sang trang cấp quyền OAuth của hãng; {vendor} tên hãng" },
+});
 
 /** Rời Portal sang trang cấp quyền của HÃNG (URL ngoài) — không phải điều hướng nội bộ. */
 export function goToVendor(url: string): void {
@@ -50,13 +72,13 @@ export function VendorConnectForm({ data, onDone }: { data: VendorConnectionList
     }),
     onSuccess: (row) => {
       setSecret(""); setAccountRef(""); setAgreed(false);
-      onDone(`Đã lưu kết nối “${row.label || row.account_ref}”. Token không hiển thị lại.`);
+      onDone(t(MSG.saved, { name: row.label || row.account_ref }));
     },
     onSettled: () => qc.invalidateQueries({ queryKey: vendorKeys.all }),
   });
 
   if (data.vendors.length === 0) {
-    return <p className="text-sm text-muted">Chưa có hãng ngoài nào được bật cho đơn vị này — quản trị cần thêm hồ sơ hãng và làm mới danh mục.</p>;
+    return <p className="text-sm text-muted">{t(MSG.noVendors)}</p>;
   }
   const isStatic = vendor?.mode === "static_token";
   const ready = agreed && !!server && (!isStatic || (!!accountRef.trim() && !!secret.trim() && !!expiry));
@@ -69,33 +91,33 @@ export function VendorConnectForm({ data, onDone }: { data: VendorConnectionList
   const error = start.error ?? saveToken.error;
 
   return (
-    <form className="flex flex-col gap-4" aria-label="Kết nối hãng ngoài" onSubmit={submit}>
+    <form className="flex flex-col gap-4" aria-label={t(MSG.formAria)} onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Hãng" id="vendor-server">
+        <Field label={t(MSG.vendor)} id="vendor-server">
           <SelectInput id="vendor-server" value={server} onChange={(e) => { setServer(e.target.value); setAgreed(false); setKind(""); }}>
             {data.vendors.map((v) => <option key={v.server_key} value={v.server_key}>{v.display_name}</option>)}
           </SelectInput>
         </Field>
-        <Field label="Tên gợi nhớ" id="vendor-label" hint="Ví dụ: Fanpage FPT Shop (tuỳ chọn).">
+        <Field label={t(MSG.label)} id="vendor-label" hint={t(MSG.labelHint)}>
           <TextInput id="vendor-label" value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
         </Field>
         {isStatic && (
           <>
-            <Field label="Mã tài khoản của hãng" id="vendor-account" hint="Id do hãng cấp (không phải tên hay số điện thoại).">
+            <Field label={t(MSG.account)} id="vendor-account" hint={t(MSG.accountHint)}>
               <TextInput id="vendor-account" value={accountRef} maxLength={128} autoComplete="off" onChange={(e) => setAccountRef(e.target.value)} />
             </Field>
             {(vendor?.account_kinds.length ?? 0) > 1 && (
-              <Field label="Loại tài khoản" id="vendor-kind">
+              <Field label={t(MSG.kind)} id="vendor-kind">
                 <SelectInput id="vendor-kind" value={kind || vendor?.account_kinds[0]} onChange={(e) => setKind(e.target.value)}>
                   {vendor?.account_kinds.map((k) => <option key={k} value={k}>{k}</option>)}
                 </SelectInput>
               </Field>
             )}
-            <Field label="Token hệ thống" id="vendor-secret" hint="Ban công nghệ cấp. Sau khi lưu, token không bao giờ hiển thị lại.">
+            <Field label={t(MSG.secret)} id="vendor-secret" hint={t(MSG.secretHint)}>
               <TextInput id="vendor-secret" type="password" autoComplete="off" spellCheck={false}
                 value={secret} onChange={(e) => setSecret(e.target.value)} />
             </Field>
-            <Field label="Hạn dùng (ngày cuối)" id="vendor-expiry" hint={`Tối đa ${data.max_days} ngày.`}>
+            <Field label={t(MSG.expiry)} id="vendor-expiry" hint={t(MSG.expiryHint, { days: data.max_days })}>
               <TextInput id="vendor-expiry" type="date" value={expiry} min={dateInDays(1)} max={dateInDays(data.max_days - 1)}
                 onChange={(e) => setExpiry(e.target.value)} />
             </Field>
@@ -103,11 +125,11 @@ export function VendorConnectForm({ data, onDone }: { data: VendorConnectionList
         )}
       </div>
       <CheckboxField id="vendor-consent" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
-        label={consent} hint={`Văn bản ủy quyền phiên bản ${data.consent.version}.`} />
-      {error && <ErrorNote message={connectionErrorMessage(error, "Không kết nối được hãng.")} />}
+        label={consent} hint={t(MSG.consentVersion, { version: data.consent.version })} />
+      {error && <ErrorNote message={connectionErrorMessage(error, t(MSG.error))} />}
       <div>
         <Button type="submit" disabled={!ready || pending}>
-          {pending ? "Đang xử lý…" : isStatic ? "Lưu kết nối" : `Kết nối với ${vendor?.display_name ?? server}`}
+          {pending ? t(MSG.pending) : isStatic ? t(MSG.save) : t(MSG.connectTo, { vendor: vendor?.display_name ?? server })}
         </Button>
       </div>
     </form>

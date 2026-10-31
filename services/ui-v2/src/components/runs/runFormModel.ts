@@ -12,6 +12,20 @@
 import type { InputChoice, WorkflowInput, WorkflowInputOptions } from "@/lib/types";
 import type { RecordingParamType } from "@/lib/recordingStepsApi";
 import { checkParamValue, relativeLabel, type ValueRule } from "@/components/recording/paramRules";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  noChoices: { id: "work.runs.form.no-choices", defaultMessage: "Chưa có danh sách để chọn.", description: "Lỗi ô chọn: chưa có danh sách lựa chọn" },
+  missingOptions: { id: "work.runs.form.missing-options", defaultMessage: "Máy chủ không trả danh sách cho ô này.", description: "Lỗi ô chọn: server không trả danh sách cho ô" },
+  required: { id: "work.runs.form.required", defaultMessage: "Bắt buộc nhập.", description: "Lỗi ô bắt buộc bị bỏ trống" },
+  badJsonList: { id: "work.runs.form.bad-json-list", defaultMessage: "Danh sách JSON không hợp lệ.", description: "Lỗi ô kiểu danh sách: JSON sai" },
+  needJsonObject: { id: "work.runs.form.need-json-object", defaultMessage: "Cần là một đối tượng JSON, ví dụ '{\"key\": \"…\"}'.", description: "Lỗi ô kiểu đối tượng: phải là JSON object (ngoặc nhọn được escape theo ICU)" },
+  hintRelative: { id: "work.runs.form.hint-relative", defaultMessage: "Để trống = {when} (tính lúc chạy)", description: "Gợi ý ô có mốc ngày tương đối; {when} = nhãn mốc (vd hôm qua)" },
+  hintFormat: { id: "work.runs.form.hint-format", defaultMessage: "Điền vào trang theo dạng {format}", description: "Gợi ý định dạng điền vào trang; {format} = mẫu định dạng" },
+  hintArray: { id: "work.runs.form.hint-array", defaultMessage: "Nhiều giá trị cách nhau dấu phẩy", description: "Gợi ý ô kiểu danh sách" },
+  hintObject: { id: "work.runs.form.hint-object", defaultMessage: "Nhập dạng JSON, ví dụ '{\"key\": \"…\"}'", description: "Gợi ý ô kiểu đối tượng JSON (ngoặc nhọn được escape theo ICU)" },
+  hintRange: { id: "work.runs.form.hint-range", defaultMessage: "Khoảng {min} – {max}", description: "Gợi ý khoảng giá trị; {min}/{max} = giới hạn hoặc …" },
+});
 
 const TYPE_ALIASES: Record<string, RecordingParamType> = {
   "": "text", string: "text", text: "text", number: "number", integer: "integer", date: "date",
@@ -68,8 +82,10 @@ export function hasOptionsSource(input: WorkflowInput): boolean {
 /** Trạng thái danh sách lựa chọn của MỘT ô: đang nạp / lỗi (câu tiếng Việt) / đã có. */
 export type FieldChoices = { choices: InputChoice[]; error: string | null; loading: boolean };
 
-export const NO_CHOICES_MESSAGE = "Chưa có danh sách để chọn.";
-export const MISSING_OPTIONS_MESSAGE = "Máy chủ không trả danh sách cho ô này.";
+/** Câu lỗi khi ô chưa có danh sách để chọn (dịch tại lúc gọi). */
+export const NO_CHOICES_MESSAGE = MSG.noChoices;
+/** Câu lỗi khi server không trả danh sách cho ô có nguồn (dịch tại lúc gọi). */
+export const MISSING_OPTIONS_MESSAGE = MSG.missingOptions;
 
 /**
  * Lựa chọn tĩnh đã nạp sẵn của ô (`input.choices` — thẻ form chat), hoặc `null` khi ô không
@@ -90,7 +106,7 @@ export function fieldChoices(
   if (state.loading) return { choices: [], error: null, loading: true };
   if (state.error) return { choices: [], error: state.error, loading: false };
   const entry = state.data?.options[input.name];
-  if (!entry) return { choices: [], error: MISSING_OPTIONS_MESSAGE, loading: false };
+  if (!entry) return { choices: [], error: t(MISSING_OPTIONS_MESSAGE), loading: false };
   return { choices: entry.choices, error: entry.error, loading: false };
 }
 
@@ -112,7 +128,7 @@ function choiceValue(input: WorkflowInput, raw: RunFieldValue | undefined, loade
   const required = !!input.required;
   const text = typeof raw === "string" ? raw.trim() : "";
   if (state.choices.length === 0) {
-    return required || text ? { ok: false, message: NO_CHOICES_MESSAGE } : { ok: true, value: null };
+    return required || text ? { ok: false, message: t(NO_CHOICES_MESSAGE) } : { ok: true, value: null };
   }
   const check = checkParamValue({ type: "enum", required, enum_values: state.choices.map((c) => c.value) }, raw);
   return check.ok ? { ok: true, value: check.value } : { ok: false, message: check.message };
@@ -129,14 +145,14 @@ function structuredValue(input: WorkflowInput, raw: RunFieldValue | undefined): 
   const kind = (input.type ?? "").toLowerCase();
   if (kind !== "array" && kind !== "object") return null;
   const text = typeof raw === "string" ? raw.trim() : "";
-  if (!text) return input.required ? { ok: false, message: "Bắt buộc nhập." } : { ok: true, value: null };
+  if (!text) return input.required ? { ok: false, message: t(MSG.required) } : { ok: true, value: null };
   if (kind === "array") {
     if (text.startsWith("[")) {
       try {
         const parsed: unknown = JSON.parse(text);
         if (Array.isArray(parsed)) return { ok: true, value: parsed };
       } catch { /* fall through to the error below */ }
-      return { ok: false, message: "Danh sách JSON không hợp lệ." };
+      return { ok: false, message: t(MSG.badJsonList) };
     }
     return { ok: true, value: text.split(/[\n,]/).map((v) => v.trim()).filter(Boolean) };
   }
@@ -144,7 +160,7 @@ function structuredValue(input: WorkflowInput, raw: RunFieldValue | undefined): 
     const parsed: unknown = JSON.parse(text);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return { ok: true, value: parsed };
   } catch { /* fall through */ }
-  return { ok: false, message: "Cần là một đối tượng JSON, ví dụ {\"key\": \"…\"}." };
+  return { ok: false, message: t(MSG.needJsonObject) };
 }
 
 /**
@@ -164,13 +180,13 @@ export function fieldError(input: WorkflowInput, raw: RunFieldValue | undefined,
 export function fieldHint(input: WorkflowInput): string | undefined {
   const parts: string[] = [];
   const rel = relativeDefaultOf(input);
-  if (rel) parts.push(`Để trống = ${relativeLabel(rel)} (tính lúc chạy)`);
-  if (typeof input.format === "string" && input.format) parts.push(`Điền vào trang theo dạng ${input.format}`);
+  if (rel) parts.push(t(MSG.hintRelative, { when: relativeLabel(rel) }));
+  if (typeof input.format === "string" && input.format) parts.push(t(MSG.hintFormat, { format: input.format }));
   const kind = (input.type ?? "").toLowerCase();
-  if (kind === "array") parts.push("Nhiều giá trị cách nhau dấu phẩy");
-  if (kind === "object") parts.push("Nhập dạng JSON, ví dụ {\"key\": \"…\"}");
+  if (kind === "array") parts.push(t(MSG.hintArray));
+  if (kind === "object") parts.push(t(MSG.hintObject));
   const rule = ruleOf(input);
-  if (rule.min != null || rule.max != null) parts.push(`Khoảng ${rule.min ?? "…"} – ${rule.max ?? "…"}`);
+  if (rule.min != null || rule.max != null) parts.push(t(MSG.hintRange, { min: rule.min ?? "…", max: rule.max ?? "…" }));
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 

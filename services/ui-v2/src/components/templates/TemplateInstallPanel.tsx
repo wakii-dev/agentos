@@ -16,6 +16,21 @@ import { ApiError } from "@/lib/http";
 import { Button, Card, ErrorNote } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { templatesApi, templatesErrorMessage, type TemplateDetail, type TemplateInstall } from "@/lib/templatesApi";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  heading: { id: "misc.templates.install.heading", defaultMessage: "Dùng mẫu này", description: "Tiêu đề khối cài mẫu" },
+  intro: { id: "misc.templates.install.intro", defaultMessage: "Cài mẫu sẽ thêm mẫu cho pháp nhân của bạn (bản {version}). Sau khi cài, mẫu được dựng thành quy trình để chạy — mở tab <b>Chạy quy trình</b> để chọn và chạy.", description: "Giải thích cài mẫu; {version} = phiên bản; <b> = tên tab in đậm" },
+  notPublished: { id: "misc.templates.install.not-published", defaultMessage: "Mẫu này chưa được phát hành nên chưa cài được.", description: "Mẫu chưa phát hành" },
+  installError: { id: "misc.templates.install.install-error", defaultMessage: "Không cài được mẫu — vui lòng thử lại.", description: "Lỗi chung khi cài mẫu" },
+  already: { id: "misc.templates.install.already", defaultMessage: "Mẫu này đã được cài cho pháp nhân của bạn.", description: "Mẫu đã cài trước đó (409)" },
+  installedAt: { id: "misc.templates.install.installed-at", defaultMessage: "Đã cài cho pháp nhân lúc {at}.", description: "Đã cài, kèm thời điểm; {at} = ngày giờ" },
+  installed: { id: "misc.templates.install.installed", defaultMessage: "Đã cài cho pháp nhân.", description: "Đã cài, không có thời điểm" },
+  installing: { id: "misc.templates.install.installing", defaultMessage: "Đang cài…", description: "Nút cài khi đang cài" },
+  installedBtn: { id: "misc.templates.install.installed-button", defaultMessage: "Đã cài", description: "Nút cài sau khi đã cài" },
+  install: { id: "misc.templates.install.install", defaultMessage: "Cài cho pháp nhân", description: "Nút cài mẫu" },
+  goRun: { id: "misc.templates.install.go-run", defaultMessage: "Sang Chạy quy trình", description: "Liên kết sang trang Chạy quy trình" },
+});
 
 export function TemplateInstallPanel({
   listing, onInstalled,
@@ -39,41 +54,42 @@ export function TemplateInstallPanel({
 
   return (
     <Card className="mb-4">
-      <h2 className="text-sm font-semibold text-ink">Dùng mẫu này</h2>
+      <h2 className="text-sm font-semibold text-ink">{t(MSG.heading)}</h2>
       <p className="mt-1 text-sm leading-6 text-muted">
-        Cài mẫu sẽ thêm mẫu vào đơn vị của bạn (bản {listing.version}). Sau khi cài, mẫu được dựng thành quy trình để
-        chạy — mở tab <span className="font-semibold text-ink">Chạy quy trình</span> để chọn và chạy.
+        {tNode(MSG.intro, { version: listing.version, b: (chunks) => <span className="font-semibold text-ink">{chunks}</span> })}
       </p>
 
       {!publishable && (
         <div className="mt-3">
-          <ErrorNote message="Mẫu này chưa được phát hành nên chưa cài được." />
+          <ErrorNote message={t(MSG.notPublished)} />
         </div>
       )}
 
       {install.isError && !alreadyInstalled && (
         <div className="mt-3">
-          <ErrorNote message={templatesErrorMessage(install.error, "Không cài được mẫu — vui lòng thử lại.")} />
+          <ErrorNote message={templatesErrorMessage(install.error, t(MSG.installError))} />
         </div>
       )}
 
       {installed && (
         <div className="mt-3 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">
           {alreadyInstalled
-            ? "Mẫu này đã có trong đơn vị của bạn."
-            : `Đã cài vào đơn vị${install.data?.installed_at ? ` lúc ${fmtDateTime(install.data.installed_at)}` : ""}.`}
+            ? t(MSG.already)
+            : install.data?.installed_at
+              ? t(MSG.installedAt, { at: fmtDateTime(install.data.installed_at) })
+              : t(MSG.installed)}
         </div>
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button disabled={!publishable || install.isPending || installed} onClick={() => install.mutate()}>
-          {install.isPending ? "Đang cài…" : installed ? "Đã cài" : "Cài vào đơn vị"}
+          {install.isPending ? t(MSG.installing) : installed ? t(MSG.installedBtn) : t(MSG.install)}
         </Button>
         <Link
           to="/workflows"
           className="inline-flex items-center rounded-xl border border-line bg-card px-4 py-2 text-sm font-semibold text-ink hover:bg-card-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          Sang Chạy quy trình
+          {t(MSG.goRun)}
         </Link>
       </div>
     </Card>

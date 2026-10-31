@@ -16,6 +16,15 @@
  * đổi contract ⇒ đổi file này cùng lúc (rules §8.5).
  */
 import { ApiError, call } from "@/lib/http";
+import { defineMessages, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  repeatedPassive: { id: "teach.recording-steps-api.noise-repeated-passive", defaultMessage: "Cuộn / rê chuột lặp lại", description: "Lý do gợi ý bước nhiễu: cuộn / rê chuột lặp lại" },
+  duplicateClick: { id: "teach.recording-steps-api.noise-duplicate-click", defaultMessage: "Bấm trùng", description: "Lý do gợi ý bước nhiễu: bấm trùng" },
+  clickNoEffect: { id: "teach.recording-steps-api.noise-click-no-effect", defaultMessage: "Bấm không đổi trang", description: "Lý do gợi ý bước nhiễu: bấm mà trang không đổi" },
+  afterLastDownload: { id: "teach.recording-steps-api.noise-after-last-download", defaultMessage: "Sau lần tải cuối", description: "Lý do gợi ý bước nhiễu: sau lần tải tệp cuối" },
+  typedThenCleared: { id: "teach.recording-steps-api.noise-typed-then-cleared", defaultMessage: "Gõ rồi xoá", description: "Lý do gợi ý bước nhiễu: gõ rồi xoá" },
+});
 
 export type RecordingEffect = "read" | "write";
 export type RecordingParamType = "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
@@ -139,12 +148,12 @@ export function codedFieldErrors(error: unknown): CodedFieldError[] {
   }
 }
 
-export const NOISE_REASON_LABELS: Record<NoiseReason, string> = {
-  repeated_passive: "Cuộn / rê chuột lặp lại",
-  duplicate_click: "Bấm trùng",
-  click_no_effect: "Bấm không đổi trang",
-  after_last_download: "Sau lần tải cuối",
-  typed_then_cleared: "Gõ rồi xoá",
+export const NOISE_REASON_LABELS: Record<NoiseReason, MessageDescriptor> = {
+  repeated_passive: MSG.repeatedPassive,
+  duplicate_click: MSG.duplicateClick,
+  click_no_effect: MSG.clickNoEffect,
+  after_last_download: MSG.afterLastDownload,
+  typed_then_cleared: MSG.typedThenCleared,
 };
 
 const enc = encodeURIComponent;

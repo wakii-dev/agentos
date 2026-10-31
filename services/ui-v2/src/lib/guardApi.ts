@@ -5,7 +5,8 @@
  * prefix `/api` (ingress strip — rules.md §5.6), nên FE gọi `<BASE=/api>` + `/guard/...`.
  * Mọi page/component gọi qua đây (rules.md §3.7: cấm raw fetch ngoài lib).
  */
-import { ApiError, call, isPermissionDenied, NO_PERMISSION_MESSAGE, qs } from "@/lib/http";
+import { ApiError, call, isPermissionDenied, noPermissionMessage, qs } from "@/lib/http";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 import type {
   GuardAction, GuardDirection, GuardEventFilters, GuardEventsResponse, GuardPolicy,
   GuardPolicyPatch, GuardStats,
@@ -32,11 +33,31 @@ export function parseGuardFieldErrors(error: unknown): GuardFieldErrors | null {
   return null;
 }
 
+const MSG = defineMessages({
+  retry: { id: "admin.guard.error.retry", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung khi thao tác An toàn nội dung thất bại" },
+  forbidden: { id: "admin.guard.error.forbidden", defaultMessage: "Bạn chưa được cấp quyền quản trị an toàn nội dung (guard.admin).", description: "403 thiếu quyền guard.admin (giữ mã quyền trong ngoặc)" },
+  conflict: { id: "admin.guard.error.conflict", defaultMessage: "Chính sách đã được người khác cập nhật — tải lại rồi sửa lại.", description: "409 xung đột phiên bản chính sách" },
+  catPolitics: { id: "admin.guard.category.politics", defaultMessage: "Chính trị / chủ quyền", description: "Nhóm nội dung: chính trị" },
+  catReligion: { id: "admin.guard.category.religion", defaultMessage: "Tôn giáo", description: "Nhóm nội dung: tôn giáo" },
+  catSexual: { id: "admin.guard.category.sexual", defaultMessage: "Tình dục / 18+", description: "Nhóm nội dung: tình dục" },
+  catViolence: { id: "admin.guard.category.violence", defaultMessage: "Bạo lực / vũ khí", description: "Nhóm nội dung: bạo lực" },
+  catIllegal: { id: "admin.guard.category.illegal", defaultMessage: "Phạm pháp", description: "Nhóm nội dung: phạm pháp" },
+  catHate: { id: "admin.guard.category.hate", defaultMessage: "Thù ghét / miệt thị", description: "Nhóm nội dung: thù ghét" },
+  catSelfHarm: { id: "admin.guard.category.self-harm", defaultMessage: "Tự hại", description: "Nhóm nội dung: tự hại" },
+  catJailbreak: { id: "admin.guard.category.jailbreak", defaultMessage: "Vượt rào (jailbreak)", description: "Nhóm nội dung: vượt rào" },
+  catNone: { id: "admin.guard.category.none", defaultMessage: "Không thuộc nhóm nào", description: "Không thuộc nhóm nội dung nào" },
+  actBlock: { id: "admin.guard.action.block", defaultMessage: "Chặn", description: "Hành động guard: chặn" },
+  actAllow: { id: "admin.guard.action.allow", defaultMessage: "Cho phép", description: "Hành động guard: cho phép" },
+  actEscalate: { id: "admin.guard.action.escalate", defaultMessage: "Chuyển hỗ trợ", description: "Hành động guard: chuyển đầu mối hỗ trợ" },
+  dirInput: { id: "admin.guard.direction.input", defaultMessage: "Đầu vào", description: "Hướng kiểm: câu người dùng" },
+  dirOutput: { id: "admin.guard.direction.output", defaultMessage: "Đầu ra", description: "Hướng kiểm: câu trả lời" },
+});
+
 /** Thông điệp chung cho lỗi không phải field (403 thiếu quyền, 409 xung đột…). */
 export function guardErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return "Không thực hiện được — vui lòng thử lại.";
-  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
-  if (error.status === 403) return "Bạn chưa được cấp quyền quản trị an toàn nội dung (guard.admin).";
+  if (!(error instanceof ApiError)) return t(MSG.retry);
+  if (isPermissionDenied(error)) return noPermissionMessage();
+  if (error.status === 403) return t(MSG.forbidden);
   if (error.status === 409) {
     try {
       const body = JSON.parse(error.body) as { detail?: { detail?: string } };
@@ -44,37 +65,50 @@ export function guardErrorMessage(error: unknown): string {
     } catch {
       // dùng thông điệp mặc định bên dưới
     }
-    return "Chính sách đã được người khác cập nhật — tải lại rồi sửa lại.";
+    return t(MSG.conflict);
   }
-  return "Không thực hiện được — vui lòng thử lại.";
+  return t(MSG.retry);
 }
 
-/** Nhãn nhóm nội dung (nguồn DUY NHẤT — stats + nhật ký + editor cùng đọc). */
-export const CATEGORY_LABELS: Record<string, string> = {
-  politics: "Chính trị / chủ quyền",
-  religion: "Tôn giáo",
-  sexual: "Tình dục / 18+",
-  violence: "Bạo lực / vũ khí",
-  illegal: "Phạm pháp",
-  hate: "Thù ghét / miệt thị",
-  self_harm: "Tự hại",
-  jailbreak: "Vượt rào (jailbreak)",
-  none: "Không thuộc nhóm nào",
+/** Nhãn nhóm nội dung (nguồn DUY NHẤT — stats + nhật ký + editor cùng đọc). Dịch lúc render. */
+export const CATEGORY_LABELS: Record<string, MessageDescriptor> = {
+  politics: MSG.catPolitics,
+  religion: MSG.catReligion,
+  sexual: MSG.catSexual,
+  violence: MSG.catViolence,
+  illegal: MSG.catIllegal,
+  hate: MSG.catHate,
+  self_harm: MSG.catSelfHarm,
+  jailbreak: MSG.catJailbreak,
+  none: MSG.catNone,
 };
 
-export const ACTION_LABELS: Record<GuardAction, string> = {
-  block: "Chặn",
-  allow: "Cho phép",
-  escalate: "Chuyển hỗ trợ",
+export const ACTION_LABELS: Record<GuardAction, MessageDescriptor> = {
+  block: MSG.actBlock,
+  allow: MSG.actAllow,
+  escalate: MSG.actEscalate,
 };
 
-export const DIRECTION_LABELS: Record<GuardDirection, string> = {
-  input: "Đầu vào",
-  output: "Đầu ra",
+export const DIRECTION_LABELS: Record<GuardDirection, MessageDescriptor> = {
+  input: MSG.dirInput,
+  output: MSG.dirOutput,
 };
 
 export function categoryLabel(key: string): string {
-  return CATEGORY_LABELS[key] ?? key;
+  const msg = CATEGORY_LABELS[key];
+  return msg ? t(msg) : key;
+}
+
+/** Nhãn hành động; giá trị lạ từ backend ⇒ hiện nguyên giá trị. */
+export function actionLabel(key: string): string {
+  const msg = (ACTION_LABELS as Record<string, MessageDescriptor | undefined>)[key];
+  return msg ? t(msg) : key;
+}
+
+/** Nhãn hướng kiểm; giá trị lạ ⇒ hiện nguyên giá trị. */
+export function directionLabel(key: string): string {
+  const msg = (DIRECTION_LABELS as Record<string, MessageDescriptor | undefined>)[key];
+  return msg ? t(msg) : key;
 }
 
 export const guardApi = {

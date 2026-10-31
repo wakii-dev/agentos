@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Pencil, Undo2, X } from "lucide-react";
 import { Badge, Button, Card, ErrorNote, Field } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
+import { defineMessages, t, tNode } from "@/lib/i18n";
 import {
   type EditProposalBody, proposalStatusChip, type SkillTypeProposal,
 } from "@/lib/workforceApi";
@@ -21,6 +22,29 @@ import { ProposalDetailPanel } from "@/components/workforce/ProposalDetailPanel"
 const TEXTAREA_CLASS =
   "w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition placeholder:text-muted " +
   "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
+
+const MSG = defineMessages({
+  badJson: { id: "work.workforce.proposal.bad-json", defaultMessage: "Khuôn cấu hình không phải JSON hợp lệ — kiểm tra lại dấu ngoặc và dấu phẩy.", description: "Lỗi khi khuôn cấu hình nhập vào không phải JSON" },
+  noReason: { id: "work.workforce.proposal.no-reason", defaultMessage: "(không ghi lý do)", description: "Đề xuất không có lý do" },
+  proposedBy: { id: "work.workforce.proposal.proposed-by", defaultMessage: "Người đề xuất: <b>{who}</b>", description: "Người gửi đề xuất; {who} in đậm qua thẻ <b>" },
+  rejectionReason: { id: "work.workforce.proposal.rejection-reason", defaultMessage: "· Lý do từ chối: {reason}", description: "Lý do từ chối đề xuất (giữ dấu chấm giữa ở đầu); {reason} = lý do" },
+  approve: { id: "work.workforce.proposal.approve", defaultMessage: "Duyệt", description: "Nút duyệt đề xuất" },
+  reject: { id: "work.workforce.proposal.reject", defaultMessage: "Từ chối", description: "Nút mở ô từ chối đề xuất" },
+  edit: { id: "work.workforce.proposal.edit", defaultMessage: "Sửa", description: "Nút mở ô sửa đề xuất" },
+  withdraw: { id: "work.workforce.proposal.withdraw", defaultMessage: "Rút lại", description: "Nút mở ô rút đề xuất" },
+  detail: { id: "work.workforce.proposal.detail", defaultMessage: "Chi tiết", description: "Nút mở/đóng chi tiết đề xuất" },
+  rejectLabel: { id: "work.workforce.proposal.reject-label", defaultMessage: "Lý do từ chối", description: "Nhãn ô nhập lý do từ chối" },
+  rejectHint: { id: "work.workforce.proposal.reject-hint", defaultMessage: "Bắt buộc — người đề xuất sẽ nhận được lý do này.", description: "Gợi ý ô lý do từ chối" },
+  rejectPlaceholder: { id: "work.workforce.proposal.reject-placeholder", defaultMessage: "Vì sao đề xuất này chưa phù hợp…", description: "Placeholder ô lý do từ chối" },
+  confirmReject: { id: "work.workforce.proposal.confirm-reject", defaultMessage: "Xác nhận từ chối", description: "Nút xác nhận từ chối đề xuất" },
+  cancel: { id: "work.workforce.proposal.cancel", defaultMessage: "Bỏ qua", description: "Nút đóng ô thao tác, không làm gì" },
+  editNote: { id: "work.workforce.proposal.edit-note", defaultMessage: "Mã loại kỹ năng <code>{id}</code> không đổi được — chỉ sửa lý do và khuôn cấu hình.", description: "Ghi chú khi sửa đề xuất; {id} = mã loại kỹ năng, bọc thẻ <code>" },
+  reasonLabel: { id: "work.workforce.proposal.reason-label", defaultMessage: "Lý do", description: "Nhãn ô lý do khi sửa đề xuất" },
+  schemaLabel: { id: "work.workforce.proposal.schema-label", defaultMessage: "Khuôn cấu hình (JSON)", description: "Nhãn ô khuôn cấu hình JSON" },
+  save: { id: "work.workforce.proposal.save", defaultMessage: "Lưu thay đổi", description: "Nút lưu khi sửa đề xuất" },
+  withdrawConfirmText: { id: "work.workforce.proposal.withdraw-confirm-text", defaultMessage: "Rút đề xuất <code>{id}</code>? Sau khi rút, mã này có thể được đề xuất lại.", description: "Câu hỏi xác nhận rút đề xuất; {id} = mã, bọc thẻ <code>" },
+  confirmWithdraw: { id: "work.workforce.proposal.confirm-withdraw", defaultMessage: "Xác nhận rút", description: "Nút xác nhận rút đề xuất" },
+});
 
 type Panel = "none" | "detail" | "reject" | "edit" | "withdraw";
 
@@ -56,7 +80,7 @@ export function ProposalCard({
     try {
       parsed = JSON.parse(editSchema) as Record<string, unknown>;
     } catch {
-      setFormError("Khuôn cấu hình không phải JSON hợp lệ — kiểm tra lại dấu ngoặc và dấu phẩy.");
+      setFormError(t(MSG.badJson));
       return;
     }
     setFormError(null);
@@ -71,12 +95,12 @@ export function ProposalCard({
             <Badge className={status.cls}>{status.text}</Badge>
             <code className="truncate text-sm font-semibold text-ink">{proposal.proposed_id}</code>
           </div>
-          <p className="mt-2 text-sm leading-6 text-muted">{proposal.reason || "(không ghi lý do)"}</p>
+          <p className="mt-2 text-sm leading-6 text-muted" data-i18n="user-content">{proposal.reason || t(MSG.noReason)}</p>
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-            <span>Người đề xuất: <strong className="font-medium text-ink">{proposal.proposed_by}</strong></span>
+            <span>{tNode(MSG.proposedBy, { who: proposal.proposed_by, b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong> })}</span>
             {proposal.created_at && <span>· {fmtDateTime(proposal.created_at)}</span>}
             {proposal.status === "rejected" && proposal.rejection_reason && (
-              <span>· Lý do từ chối: {proposal.rejection_reason}</span>
+              <span data-i18n="user-content">{t(MSG.rejectionReason, { reason: proposal.rejection_reason })}</span>
             )}
           </p>
         </div>
@@ -85,20 +109,20 @@ export function ProposalCard({
           {pending && canReview && (
             <>
               <Button onClick={onApprove} disabled={busy}>
-                <Check className="h-4 w-4" aria-hidden="true" /> Duyệt
+                <Check className="h-4 w-4" aria-hidden="true" /> {t(MSG.approve)}
               </Button>
               <Button variant="ghost" onClick={() => toggle("reject")} disabled={busy} aria-expanded={panel === "reject"}>
-                <X className="h-4 w-4" aria-hidden="true" /> Từ chối
+                <X className="h-4 w-4" aria-hidden="true" /> {t(MSG.reject)}
               </Button>
             </>
           )}
           {ownerCanManage && (
             <>
               <Button variant="ghost" onClick={() => toggle("edit")} disabled={busy} aria-expanded={panel === "edit"}>
-                <Pencil className="h-4 w-4" aria-hidden="true" /> Sửa
+                <Pencil className="h-4 w-4" aria-hidden="true" /> {t(MSG.edit)}
               </Button>
               <Button variant="ghost" onClick={() => toggle("withdraw")} disabled={busy} aria-expanded={panel === "withdraw"}>
-                <Undo2 className="h-4 w-4" aria-hidden="true" /> Rút lại
+                <Undo2 className="h-4 w-4" aria-hidden="true" /> {t(MSG.withdraw)}
               </Button>
             </>
           )}
@@ -106,7 +130,7 @@ export function ProposalCard({
             {panel === "detail"
               ? <ChevronDown className="h-4 w-4" aria-hidden="true" />
               : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
-            Chi tiết
+            {t(MSG.detail)}
           </Button>
         </div>
       </div>
@@ -116,9 +140,9 @@ export function ProposalCard({
       {panel === "reject" && (
         <div className="mt-4 border-t border-line-soft pt-4">
           <Field
-            label="Lý do từ chối"
+            label={t(MSG.rejectLabel)}
             id={`reject-reason-${proposal.id}`}
-            hint="Bắt buộc — người đề xuất sẽ nhận được lý do này."
+            hint={t(MSG.rejectHint)}
           >
             <textarea
               id={`reject-reason-${proposal.id}`}
@@ -126,14 +150,14 @@ export function ProposalCard({
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Vì sao đề xuất này chưa phù hợp…"
+              placeholder={t(MSG.rejectPlaceholder)}
             />
           </Field>
           <div className="mt-3 flex gap-2">
             <Button variant="danger" disabled={!reason.trim() || busy} onClick={() => onReject(reason.trim())}>
-              Xác nhận từ chối
+              {t(MSG.confirmReject)}
             </Button>
-            <Button variant="ghost" onClick={() => setPanel("none")} disabled={busy}>Bỏ qua</Button>
+            <Button variant="ghost" onClick={() => setPanel("none")} disabled={busy}>{t(MSG.cancel)}</Button>
           </div>
         </div>
       )}
@@ -141,9 +165,9 @@ export function ProposalCard({
       {panel === "edit" && (
         <div className="mt-4 flex flex-col gap-4 border-t border-line-soft pt-4">
           <p className="text-xs text-muted">
-            Mã loại kỹ năng <code className="text-ink">{proposal.proposed_id}</code> không đổi được — chỉ sửa lý do và khuôn cấu hình.
+            {tNode(MSG.editNote, { id: proposal.proposed_id, code: (chunks) => <code className="text-ink">{chunks}</code> })}
           </p>
-          <Field label="Lý do" id={`edit-reason-${proposal.id}`}>
+          <Field label={t(MSG.reasonLabel)} id={`edit-reason-${proposal.id}`}>
             <textarea
               id={`edit-reason-${proposal.id}`}
               className={TEXTAREA_CLASS}
@@ -152,7 +176,7 @@ export function ProposalCard({
               onChange={(e) => setEditReason(e.target.value)}
             />
           </Field>
-          <Field label="Khuôn cấu hình (JSON)" id={`edit-schema-${proposal.id}`}>
+          <Field label={t(MSG.schemaLabel)} id={`edit-schema-${proposal.id}`}>
             <textarea
               id={`edit-schema-${proposal.id}`}
               className={`${TEXTAREA_CLASS} font-mono`}
@@ -163,8 +187,8 @@ export function ProposalCard({
             />
           </Field>
           <div className="flex gap-2">
-            <Button onClick={submitEdit} disabled={busy}>Lưu thay đổi</Button>
-            <Button variant="ghost" onClick={() => setPanel("none")} disabled={busy}>Bỏ qua</Button>
+            <Button onClick={submitEdit} disabled={busy}>{t(MSG.save)}</Button>
+            <Button variant="ghost" onClick={() => setPanel("none")} disabled={busy}>{t(MSG.cancel)}</Button>
           </div>
         </div>
       )}
@@ -172,11 +196,11 @@ export function ProposalCard({
       {panel === "withdraw" && (
         <div className="mt-4 border-t border-line-soft pt-4">
           <p className="text-sm leading-6 text-muted">
-            Rút đề xuất <code className="text-ink">{proposal.proposed_id}</code>? Sau khi rút, mã này có thể được đề xuất lại.
+            {tNode(MSG.withdrawConfirmText, { id: proposal.proposed_id, code: (chunks) => <code className="text-ink">{chunks}</code> })}
           </p>
           <div className="mt-3 flex gap-2">
-            <Button variant="danger" onClick={onWithdraw} disabled={busy}>Xác nhận rút</Button>
-            <Button variant="ghost" onClick={() => setPanel("none")} disabled={busy}>Bỏ qua</Button>
+            <Button variant="danger" onClick={onWithdraw} disabled={busy}>{t(MSG.confirmWithdraw)}</Button>
+            <Button variant="ghost" onClick={() => setPanel("none")} disabled={busy}>{t(MSG.cancel)}</Button>
           </div>
         </div>
       )}

@@ -183,7 +183,7 @@ describe("Thiết lập vòng đời (D-7)", () => {
     renderTab();
     const s = await section(/SLA & lịch job/);
     await userEvent.selectOptions(await within(s).findByLabelText("Thiết lập"), "daily_job_cron");
-    expect((within(s).getByLabelText("Phòng ban (trống = cả đơn vị)") as HTMLInputElement).disabled).toBe(true);
+    expect((within(s).getByLabelText("Phòng ban (trống = cả pháp nhân)") as HTMLInputElement).disabled).toBe(true);
     await userEvent.type(within(s).getByLabelText("Giá trị"), "5 0 * *");
     await userEvent.click(within(s).getByRole("button", { name: "Lưu thiết lập" }));
     expect(within(s).getByRole("alert").textContent).toMatch(/5 trường/);
@@ -204,7 +204,7 @@ describe("Người nhận cảnh báo chất lượng AI (TD-2160)", () => {
     const s = await section(/SLA & lịch job/);
     expect(await within(s).findByText("ai.lead")).toBeTruthy();
     await userEvent.selectOptions(within(s).getByLabelText("Thiết lập"), "ai_quality_recipients");
-    expect((within(s).getByLabelText("Phòng ban (trống = cả đơn vị)") as HTMLInputElement).disabled).toBe(true);
+    expect((within(s).getByLabelText("Phòng ban (trống = cả pháp nhân)") as HTMLInputElement).disabled).toBe(true);
     await userEvent.type(within(s).getByLabelText("Người nhận (tên đăng nhập)"), "QA.Owner");
     await userEvent.click(within(s).getByRole("button", { name: "Thêm người nhận" }));
     await userEvent.click(within(s).getByRole("button", { name: "Bỏ người nhận ai.lead" }));
@@ -378,7 +378,7 @@ describe("v2 R-32 — SLA & lịch job", () => {
     expect(within(s).queryByText("Nhân viên soạn")).toBeNull();
     await userEvent.selectOptions(select, "faq_review_sla_business_days");
     await userEvent.type(within(s).getByLabelText("Giá trị"), "3");
-    await userEvent.type(within(s).getByLabelText("Phòng ban (trống = cả đơn vị)"), "human-resources");
+    await userEvent.type(within(s).getByLabelText("Phòng ban (trống = cả pháp nhân)"), "human-resources");
     await userEvent.click(within(s).getByRole("button", { name: "Lưu thiết lập" }));
     expect(api.putLifecycleSetting).toHaveBeenCalledWith("faq_review_sla_business_days", { value: 3, department_slug: "human-resources" });
   });

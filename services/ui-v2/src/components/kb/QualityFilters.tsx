@@ -14,6 +14,22 @@ import type { KbQualityFilters } from "@/lib/kbLifecycleTypes";
 import { SOURCE_KIND_LABELS } from "@/lib/kbQualityLabels";
 import { Button, Field, TextInput } from "@/components/ui";
 import { SelectInput } from "@/components/kb/LifecycleConfigShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  dateOrder: { id: "kb.quality-filters.date-order", defaultMessage: "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.", description: "Lỗi khoảng ngày" },
+  form: { id: "kb.quality-filters.form", defaultMessage: "Lọc Dashboard AI", description: "aria-label" },
+  from: { id: "kb.quality-filters.from", defaultMessage: "Từ ngày", description: "Nhãn ô lọc" },
+  to: { id: "kb.quality-filters.to", defaultMessage: "Đến ngày", description: "Nhãn ô lọc" },
+  model: { id: "kb.quality-filters.model", defaultMessage: "Phiên bản model", description: "Nhãn ô lọc" },
+  prompt: { id: "kb.quality-filters.prompt", defaultMessage: "Phiên bản prompt", description: "Nhãn ô lọc" },
+  source: { id: "kb.quality-filters.source", defaultMessage: "Loại nguồn", description: "Nhãn ô lọc" },
+  dept: { id: "kb.quality-filters.dept", defaultMessage: "Phòng ban", description: "Nhãn ô lọc" },
+  all: { id: "kb.quality-filters.all", defaultMessage: "Tất cả", description: "Lựa chọn tất cả" },
+  allDept: { id: "kb.quality-filters.all-dept", defaultMessage: "Tất cả phòng ban", description: "Lựa chọn" },
+  optionsError: { id: "kb.quality-filters.options-error", defaultMessage: "Không tải được danh sách giá trị lọc — vẫn xem được chỉ số với “Tất cả”.", description: "Lỗi" },
+  apply: { id: "kb.quality-filters.apply", defaultMessage: "Xem chỉ số", description: "Nút" },
+});
 
 const KNOWN_SOURCE_KINDS = ["TEXT", "OCR"] as const;
 
@@ -34,7 +50,7 @@ export const EMPTY_FILTER: QualityFilterDraft = {
 
 /** Lỗi kiểm ở FE (server vẫn kiểm lại: since ≥ until ⇒ 422). */
 export function filterError(d: QualityFilterDraft): string {
-  if (d.from && d.to && d.from > d.to) return "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.";
+  if (d.from && d.to && d.from > d.to) return t(MSG.dateOrder);
   return "";
 }
 
@@ -79,53 +95,53 @@ export function QualityFilters({
 
   return (
     <form
-      className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Lọc Dashboard AI"
+      className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label={t(MSG.form)}
       onSubmit={(e) => { e.preventDefault(); if (!error) onApply(); }}
     >
-      <Field label="Từ ngày" id={`${ids}-from`}>
+      <Field label={t(MSG.from)} id={`${ids}-from`}>
         <TextInput id={`${ids}-from`} type="date" value={value.from} onChange={(e) => set("from", e.target.value)} />
       </Field>
-      <Field label="Đến ngày" id={`${ids}-to`}>
+      <Field label={t(MSG.to)} id={`${ids}-to`}>
         <TextInput id={`${ids}-to`} type="date" value={value.to} onChange={(e) => set("to", e.target.value)} />
       </Field>
-      <Field label="Phiên bản model" id={`${ids}-model`}>
+      <Field label={t(MSG.model)} id={`${ids}-model`}>
         <SelectInput id={`${ids}-model`} value={value.model_version}
           onChange={(e) => set("model_version", e.target.value)}>
-          <option value="">Tất cả</option>
+          <option value="">{t(MSG.all)}</option>
           {(f?.model_versions ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
         </SelectInput>
       </Field>
-      <Field label="Phiên bản prompt" id={`${ids}-prompt`}>
+      <Field label={t(MSG.prompt)} id={`${ids}-prompt`}>
         <SelectInput id={`${ids}-prompt`} value={value.prompt_version}
           onChange={(e) => set("prompt_version", e.target.value)}>
-          <option value="">Tất cả</option>
+          <option value="">{t(MSG.all)}</option>
           {(f?.prompt_versions ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
         </SelectInput>
       </Field>
-      <Field label="Loại nguồn" id={`${ids}-source`}>
+      <Field label={t(MSG.source)} id={`${ids}-source`}>
         <SelectInput
           id={`${ids}-source`} value={value.source_kind}
           onChange={(e) => set("source_kind", e.target.value as QualityFilterDraft["source_kind"])}
         >
-          <option value="">Tất cả</option>
+          <option value="">{t(MSG.all)}</option>
           {sourceKinds.map((k) => <option key={k} value={k}>{SOURCE_KIND_LABELS[k]}</option>)}
         </SelectInput>
       </Field>
       {showDepartment && (
-        <Field label="Phòng ban" id={`${ids}-dept`}>
+        <Field label={t(MSG.dept)} id={`${ids}-dept`}>
           <SelectInput id={`${ids}-dept`} value={value.department} onChange={(e) => set("department", e.target.value)}>
-            <option value="">Tất cả phòng ban</option>
+            <option value="">{t(MSG.allDept)}</option>
             {(f?.departments ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
           </SelectInput>
         </Field>
       )}
       {facets.isError && (
         <p className="text-xs text-status-err sm:col-span-3 lg:col-span-6" role="alert">
-          Không tải được danh sách giá trị lọc — vẫn xem được chỉ số với “Tất cả”.
+          {t(MSG.optionsError)}
         </p>
       )}
       <div className="flex items-center gap-3 sm:col-span-3 lg:col-span-6">
-        <Button type="submit" disabled={Boolean(error)}>Xem chỉ số</Button>
+        <Button type="submit" disabled={Boolean(error)}>{t(MSG.apply)}</Button>
         {error && <p className="text-sm text-status-err" role="alert">{error}</p>}
       </div>
     </form>

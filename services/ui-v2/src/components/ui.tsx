@@ -2,6 +2,12 @@
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loading: { id: "shell.ui.loading", defaultMessage: "Đang tải…", description: "Chữ mặc định của Spinner khi không truyền label" },
+  required: { id: "shell.ui.required", defaultMessage: "(bắt buộc)", description: "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc" },
+});
 
 export function Button({
   variant = "primary", className, children, style, ...props
@@ -40,7 +46,7 @@ export function Spinner({ label }: { label?: string }) {
   return (
     <div className="flex items-center gap-2 text-muted" role="status" aria-live="polite">
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      <span className="text-sm">{label ?? "Đang tải…"}</span>
+      <span className="text-sm">{label ?? t(MSG.loading)}</span>
     </div>
   );
 }
@@ -53,7 +59,7 @@ export function RequiredMark() {
   return (
     <>
       <span aria-hidden="true" className="text-status-err"> *</span>
-      <span className="sr-only"> (bắt buộc)</span>
+      <span className="sr-only"> {t(MSG.required)}</span>
     </>
   );
 }
@@ -97,12 +103,17 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-export function PageHeader({ title, desc, actions }: { title: string; desc?: string; actions?: ReactNode }) {
+/** `titleIsUserContent` / `descIsUserContent`: the text is a name/description the user typed
+ * (template, workflow, digital worker) — tagged `data-i18n="user-content"` so it is not judged
+ * as untranslated copy in English mode. */
+export function PageHeader({ title, desc, actions, titleIsUserContent, descIsUserContent }: {
+  title: string; desc?: string; actions?: ReactNode; titleIsUserContent?: boolean; descIsUserContent?: boolean;
+}) {
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
-        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink">{title}</h1>
-        {desc && <p className="mt-2 max-w-2xl text-base leading-6 text-muted">{desc}</p>}
+        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink" data-i18n={titleIsUserContent ? "user-content" : undefined}>{title}</h1>
+        {desc && <p className="mt-2 max-w-2xl text-base leading-6 text-muted" data-i18n={descIsUserContent ? "user-content" : undefined}>{desc}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>

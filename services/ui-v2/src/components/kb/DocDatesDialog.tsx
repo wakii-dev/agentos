@@ -16,6 +16,25 @@ import type { KbDocumentDatesInput } from "@/lib/kbLifecycleTypes";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { docWriteError, todayLocal, validateDocDates } from "@/components/kb/DocLifecycleShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  savedState: { id: "kb.doc-dates-dialog.saved-state", defaultMessage: "Đã lưu ngày — văn bản chuyển sang “{state}”.", description: "Kết quả" },
+  saved: { id: "kb.doc-dates-dialog.saved", defaultMessage: "Đã lưu ngày.", description: "Kết quả" },
+  saveError: { id: "kb.doc-dates-dialog.save-error", defaultMessage: "Không lưu được ngày — vui lòng thử lại.", description: "Lỗi" },
+  needFrom: { id: "kb.doc-dates-dialog.need-from", defaultMessage: "Ngày hiệu lực bắt buộc — được chọn ngày quá khứ nhưng không để trống.", description: "Lỗi" },
+  title: { id: "kb.doc-dates-dialog.title", defaultMessage: "Sửa ngày hiệu lực", description: "Tiêu đề" },
+  cancel: { id: "kb.doc-dates-dialog.cancel", defaultMessage: "Huỷ", description: "Nút" },
+  saving: { id: "kb.doc-dates-dialog.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  save: { id: "kb.doc-dates-dialog.save", defaultMessage: "Lưu ngày", description: "Nút" },
+  close: { id: "kb.doc-dates-dialog.close", defaultMessage: "Đóng", description: "Nút" },
+  from: { id: "kb.doc-dates-dialog.from", defaultMessage: "Hiệu lực từ *", description: "Nhãn" },
+  fromHint: { id: "kb.doc-dates-dialog.from-hint", defaultMessage: "Bắt buộc. Được chọn ngày trong quá khứ.", description: "Gợi ý" },
+  to: { id: "kb.doc-dates-dialog.to", defaultMessage: "Hết hiệu lực", description: "Nhãn" },
+  toHint: { id: "kb.doc-dates-dialog.to-hint", defaultMessage: "Phải sau hôm nay và sau ngày hiệu lực.", description: "Gợi ý" },
+  clearTo: { id: "kb.doc-dates-dialog.clear-to", defaultMessage: "Bỏ ngày hết hiệu lực (còn hiệu lực vô hạn)", description: "Ô chọn" },
+  leaves: { id: "kb.doc-dates-dialog.leaves", defaultMessage: "Văn bản sẽ rời tra cứu: ngày hiệu lực mới ở tương lai nên văn bản về “Chờ hiệu lực” cho tới ngày đó.", description: "Cảnh báo" },
+});
 
 export function DocDatesDialog({
   doc, onClose, onChanged,
@@ -47,12 +66,12 @@ export function DocDatesDialog({
     onSuccess: (out) => {
       const next = out.result.transition?.to;
       setResult(
-        next ? `Đã lưu ngày — văn bản chuyển sang “${docLifecycleLabel(next).text}”.` : "Đã lưu ngày.",
+        next ? t(MSG.savedState, { state: docLifecycleLabel(next).text }) : t(MSG.saved),
       );
       onChanged();
     },
     onError: (err) => {
-      const out = docWriteError(err, "Không lưu được ngày — vui lòng thử lại.");
+      const out = docWriteError(err, t(MSG.saveError));
       setError(out.message);
       if (out.stale) onChanged();
     },
@@ -61,7 +80,7 @@ export function DocDatesDialog({
   const submit = () => {
     // v2 R-28: ngày hiệu lực bắt buộc — sửa ngày được chọn quá khứ nhưng không xoá được.
     if (!from) {
-      setError("Ngày hiệu lực bắt buộc — được chọn ngày quá khứ nhưng không để trống.");
+      setError(t(MSG.needFrom));
       return;
     }
     const msg = validateDocDates(from, clearTo ? "" : to, today, toChanged || fromChanged);
@@ -76,28 +95,28 @@ export function DocDatesDialog({
     <Modal
       open
       onClose={onClose}
-      title="Sửa ngày hiệu lực"
+      title={t(MSG.title)}
       footer={
         result == null ? (
           <>
-            <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+            <Button variant="ghost" onClick={onClose}>{t(MSG.cancel)}</Button>
             <Button onClick={submit} disabled={save.isPending || nothing}>
-              {save.isPending ? "Đang lưu…" : "Lưu ngày"}
+              {save.isPending ? t(MSG.saving) : t(MSG.save)}
             </Button>
           </>
         ) : (
-          <Button onClick={onClose}>Đóng</Button>
+          <Button onClick={onClose}>{t(MSG.close)}</Button>
         )
       }
     >
       <div className="flex flex-col gap-3 text-sm text-ink">
-        <p className="font-semibold">{doc.display_code ? `${doc.display_code} · ` : ""}{doc.title}</p>
+        <p className="font-semibold" data-i18n="user-content">{doc.display_code ? `${doc.display_code} · ` : ""}{doc.title}</p>
         {result == null ? (
           <>
-            <Field label="Hiệu lực từ *" id={fromId} hint="Bắt buộc. Được chọn ngày trong quá khứ.">
+            <Field label={t(MSG.from)} id={fromId} hint={t(MSG.fromHint)}>
               <TextInput id={fromId} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
-            <Field label="Hết hiệu lực" id={toId} hint="Phải sau hôm nay và sau ngày hiệu lực.">
+            <Field label={t(MSG.to)} id={toId} hint={t(MSG.toHint)}>
               <TextInput
                 id={toId} type="date" value={clearTo ? "" : to} disabled={clearTo}
                 onChange={(e) => setTo(e.target.value)}
@@ -106,13 +125,12 @@ export function DocDatesDialog({
             {doc.effective_to && (
               <label htmlFor={clearId} className="flex items-center gap-2 text-xs text-ink">
                 <input id={clearId} type="checkbox" checked={clearTo} onChange={(e) => setClearTo(e.target.checked)} />
-                Bỏ ngày hết hiệu lực (còn hiệu lực vô hạn)
+                {t(MSG.clearTo)}
               </label>
             )}
             {leavesServing && (
               <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-status-warn" role="status">
-                Văn bản sẽ rời tra cứu: ngày hiệu lực mới ở tương lai nên văn bản về “Chờ hiệu lực”
-                cho tới ngày đó.
+                {t(MSG.leaves)}
               </p>
             )}
             {error && <ErrorNote message={error} />}

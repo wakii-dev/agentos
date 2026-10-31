@@ -18,6 +18,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
 import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
@@ -32,11 +33,43 @@ import {
 } from "@/lib/approvalsApi";
 import { amendmentFieldErrors, type ApprovalAmendments } from "@/lib/approvalAmendments";
 
+const MSG = defineMessages({
+  tabPending: { id: "work.approvals.page.tab-pending", defaultMessage: "Chờ duyệt", description: "Tab phiếu đang chờ duyệt" },
+  emptyPending: { id: "work.approvals.page.empty-pending", defaultMessage: "Không có phiếu nào đang chờ bạn duyệt.", description: "Trống: không có phiếu chờ" },
+  tabApproved: { id: "work.approvals.page.tab-approved", defaultMessage: "Đã duyệt", description: "Tab phiếu đã duyệt" },
+  emptyApproved: { id: "work.approvals.page.empty-approved", defaultMessage: "Chưa có phiếu nào được duyệt.", description: "Trống: chưa có phiếu đã duyệt" },
+  tabRejected: { id: "work.approvals.page.tab-rejected", defaultMessage: "Đã từ chối", description: "Tab phiếu đã từ chối" },
+  emptyRejected: { id: "work.approvals.page.empty-rejected", defaultMessage: "Chưa có phiếu nào bị từ chối.", description: "Trống: chưa có phiếu bị từ chối" },
+  tabAll: { id: "work.approvals.page.tab-all", defaultMessage: "Tất cả", description: "Tab tất cả phiếu" },
+  emptyAll: { id: "work.approvals.page.empty-all", defaultMessage: "Chưa có phiếu duyệt nào.", description: "Trống: chưa có phiếu nào" },
+  quorumPending: {
+    id: "work.approvals.page.quorum-pending",
+    defaultMessage: "Đã ghi chữ ký của bạn. Phiếu cần thêm {n, plural, other {{n} người duyệt}} nữa mới chạy tiếp.",
+    description: "Thông báo khi chưa đủ quorum; {n} = số người duyệt còn thiếu",
+  },
+  approved: { id: "work.approvals.page.approved", defaultMessage: "Đã duyệt phiếu.", description: "Thông báo sau khi duyệt" },
+  rejected: { id: "work.approvals.page.rejected", defaultMessage: "Đã từ chối phiếu.", description: "Thông báo sau khi từ chối" },
+  title: { id: "work.approvals.page.title", defaultMessage: "Phiếu duyệt", description: "Tiêu đề trang Phiếu duyệt" },
+  desc: {
+    id: "work.approvals.page.desc",
+    defaultMessage: "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định phải kèm nhóm lý do và ghi chú để sau này tra lại được.",
+    description: "Mô tả trang Phiếu duyệt",
+  },
+  noDecide: {
+    id: "work.approvals.page.no-decide",
+    defaultMessage: "Bạn chưa được cấp quyền quyết định phiếu duyệt (approvals.decide). Bạn vẫn xem được danh sách, nhưng thao tác duyệt/từ chối sẽ bị từ chối.",
+    description: "Cảnh báo khi thiếu quyền approvals.decide (giữ nguyên tên quyền)",
+  },
+  tablist: { id: "work.approvals.page.tablist", defaultMessage: "Lọc phiếu duyệt theo trạng thái", description: "aria-label nhóm tab lọc theo trạng thái" },
+  loading: { id: "work.approvals.page.loading", defaultMessage: "Đang tải phiếu duyệt…", description: "Spinner khi tải danh sách phiếu" },
+  emptyHint: { id: "work.approvals.page.empty-hint", defaultMessage: "Phiếu duyệt sinh ra từ bước cần người xác nhận trong quy trình đang chạy.", description: "Gợi ý khi danh sách trống" },
+});
+
 const TABS = [
-  { id: "pending", label: "Chờ duyệt", empty: "Không có phiếu nào đang chờ bạn duyệt." },
-  { id: "approved", label: "Đã duyệt", empty: "Chưa có phiếu nào được duyệt." },
-  { id: "rejected", label: "Đã từ chối", empty: "Chưa có phiếu nào bị từ chối." },
-  { id: "all", label: "Tất cả", empty: "Chưa có phiếu duyệt nào." },
+  { id: "pending", label: MSG.tabPending, empty: MSG.emptyPending },
+  { id: "approved", label: MSG.tabApproved, empty: MSG.emptyApproved },
+  { id: "rejected", label: MSG.tabRejected, empty: MSG.emptyRejected },
+  { id: "all", label: MSG.tabAll, empty: MSG.emptyAll },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -86,12 +119,10 @@ export function ApprovalsPage() {
       setAmendErrors({});
       setSelected(null);
       if (vars.status === "approved" && isQuorumPending(result)) {
-        setNotice(
-          `Đã ghi chữ ký của bạn. Phiếu cần thêm ${quorumRemaining(result)} người duyệt nữa mới chạy tiếp.`,
-        );
+        setNotice(t(MSG.quorumPending, { n: quorumRemaining(result) }));
         return;
       }
-      setNotice(vars.status === "approved" ? "Đã duyệt phiếu." : "Đã từ chối phiếu.");
+      setNotice(vars.status === "approved" ? t(MSG.approved) : t(MSG.rejected));
     },
     onError: (error) => {
       setDecideError(approvalErrorMessage(error));
@@ -100,44 +131,44 @@ export function ApprovalsPage() {
   });
 
   const items = list.data ?? [];
-  const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0];
+  const activeTab = TABS.find((item) => item.id === tab) ?? TABS[0];
   const count = pendingCount.data;
 
   return (
     <>
       <PageHeader
-        title="Phiếu duyệt"
-        desc="Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định phải kèm nhóm lý do và ghi chú để sau này tra lại được."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
       />
 
       {can("devices.link") && <WriteConfirmationsSection />}
 
       {capability.resolved && !capability.allowed && (
         <div className="mb-5">
-          <ErrorNote message="Bạn chưa được cấp quyền quyết định phiếu duyệt (approvals.decide). Bạn vẫn xem được danh sách, nhưng thao tác duyệt/từ chối sẽ bị từ chối." />
+          <ErrorNote message={t(MSG.noDecide)} />
         </div>
       )}
 
-      <div role="tablist" aria-label="Lọc phiếu duyệt theo trạng thái" className="mb-5 flex gap-1 overflow-x-auto">
-        {TABS.map((t) => (
+      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+        {TABS.map((item) => (
           <button
-            key={t.id}
+            key={item.id}
             type="button"
             role="tab"
-            id={`approvals-tab-${t.id}`}
-            aria-selected={tab === t.id}
+            id={`approvals-tab-${item.id}`}
+            aria-selected={tab === item.id}
             aria-controls="approvals-panel"
             onClick={() => {
-              setTab(t.id);
+              setTab(item.id);
               setNotice("");
             }}
             className={cn(
               "shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              tab === t.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
+              tab === item.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
             )}
           >
-            {t.label}
-            {t.id === "pending" && count !== undefined && count > 0 && (
+            {t(item.label)}
+            {item.id === "pending" && count !== undefined && count > 0 && (
               <span className="ml-2 rounded-full bg-status-warn-bg px-1.5 py-0.5 text-xs text-status-warn">
                 {count}
               </span>
@@ -153,12 +184,12 @@ export function ApprovalsPage() {
       )}
 
       <div role="tabpanel" id="approvals-panel" aria-labelledby={`approvals-tab-${tab}`}>
-        {list.isLoading && <Spinner label="Đang tải phiếu duyệt…" />}
+        {list.isLoading && <Spinner label={t(MSG.loading)} />}
         {list.isError && <ErrorNote message={approvalErrorMessage(list.error)} />}
         {!list.isLoading && !list.isError && items.length === 0 && (
           <EmptyState
-            title={activeTab.empty}
-            hint="Phiếu duyệt sinh ra từ bước cần người xác nhận trong quy trình đang chạy."
+            title={t(activeTab.empty)}
+            hint={t(MSG.emptyHint)}
           />
         )}
         {items.length > 0 && (

@@ -19,6 +19,25 @@ import {
   choicesReady, fieldChoices, fieldError, hasOptionsSource, initialValues, typedRunPayload, type RunFieldValue,
 } from "@/components/runs/runFormModel";
 import { PARAM_REASON_LABELS } from "@/components/recording/paramRules";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  optionsError: { id: "work.workflows.run.options-error", defaultMessage: "Không lấy được danh sách lựa chọn.", description: "Lỗi chung khi nạp danh sách lựa chọn của form chạy" },
+  fileNotStored: { id: "work.workflows.run.file-not-stored", defaultMessage: "Tệp chưa được lưu vào kho dùng cho ca làm.", description: "Lỗi khi server không trả khoá kho cho tệp tải lên" },
+  uploadError: { id: "work.workflows.run.upload-error", defaultMessage: "Không tải được tệp. Vui lòng thử lại.", description: "Lỗi chung khi tải tệp lên" },
+  loadError: { id: "work.workflows.run.load-error", defaultMessage: "Không tải được quy trình.", description: "Lỗi tải quy trình" },
+  title: { id: "work.workflows.run.title", defaultMessage: "Chạy {name}", description: "Tiêu đề trang chạy quy trình; {name} = tên quy trình" },
+  desc: { id: "work.workflows.run.desc", defaultMessage: "Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu.", description: "Mô tả trang chạy quy trình" },
+  back: { id: "work.workflows.run.back", defaultMessage: "← Về chi tiết", description: "Nút về trang chi tiết quy trình" },
+  dataTitle: { id: "work.workflows.run.data-title", defaultMessage: "Dữ liệu cho ca làm", description: "Tiêu đề thẻ dữ liệu nhập cho ca làm" },
+  dataDesc: { id: "work.workflows.run.data-desc", defaultMessage: "Thông tin tại đây chỉ áp dụng cho ca làm hiện tại.", description: "Mô tả thẻ dữ liệu nhập" },
+  noInputs: { id: "work.workflows.run.no-inputs", defaultMessage: "Quy trình không yêu cầu thêm dữ liệu. Bạn có thể bắt đầu ngay.", description: "Khi quy trình không cần dữ liệu nhập" },
+  uploading: { id: "work.workflows.run.uploading", defaultMessage: "Đang tải tệp lên…", description: "Đang tải tệp lên" },
+  uploaded: { id: "work.workflows.run.uploaded", defaultMessage: "Đã tải lên {n, plural, other {# tệp}}.", description: "Đã tải lên n tệp; {n} = số tệp (plural)" },
+  startError: { id: "work.workflows.run.start-error", defaultMessage: "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.", description: "Lỗi chung khi khởi chạy quy trình" },
+  starting: { id: "work.workflows.run.starting", defaultMessage: "Đang khởi chạy…", description: "Nút đang khởi chạy" },
+  run: { id: "work.workflows.run.submit", defaultMessage: "Chạy", description: "Nút bắt đầu chạy quy trình" },
+});
 
 /** Lỗi `422` có tên của server → `{ô: câu}`; ô không khớp khoá nào ⇒ bỏ (hiện ở lỗi chung). */
 function serverFieldErrors(error: unknown, inputs: WorkflowInput[]): Record<string, string> {
@@ -49,7 +68,7 @@ export function WorkflowRunPage() {
   });
   const optionsState = {
     data: optionsQuery.data,
-    error: optionsQuery.error ? formatApiError(optionsQuery.error, "Không lấy được danh sách lựa chọn.") : null,
+    error: optionsQuery.error ? formatApiError(optionsQuery.error, t(MSG.optionsError)) : null,
     loading: optionsQuery.isFetching,
   };
   const values = inputs ?? (data ? initialValues(data.inputs) : {});
@@ -87,7 +106,7 @@ export function WorkflowRunPage() {
         if (!result.key) {
           // Thiếu khoá kho là lỗi của CHÍNH màn này ⇒ câu riêng, không ném rồi đọc lại `message`.
           if (uploadGeneration.current[input.name] === generation) {
-            setUploadError("Tệp chưa được lưu vào kho dùng cho ca làm.");
+            setUploadError(t(MSG.fileNotStored));
           }
           return;
         }
@@ -98,7 +117,7 @@ export function WorkflowRunPage() {
       }
     } catch (error) {
       if (uploadGeneration.current[input.name] === generation) {
-        setUploadError(formatApiError(error, "Không tải được tệp. Vui lòng thử lại."));
+        setUploadError(formatApiError(error, t(MSG.uploadError)));
       }
     } finally {
       if (uploadGeneration.current[input.name] === generation) setUploading(null);
@@ -106,7 +125,7 @@ export function WorkflowRunPage() {
   }
 
   if (isLoading) return <Spinner />;
-  if (error || !data) return <ErrorNote message="Không tải được quy trình." />;
+  if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
   const serverErrors = run.isError ? serverFieldErrors(run.error, data.inputs) : {};
   const optionsFor = (input: WorkflowInput) => hasOptionsSource(input)
     ? { ...fieldChoices(input, optionsState), onRetry: () => void optionsQuery.refetch() } : undefined;
@@ -117,15 +136,15 @@ export function WorkflowRunPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title={`Chạy ${data.name}`}
-        desc="Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu."
-        actions={<Button variant="ghost" onClick={() => navigate(`/workflows/${encodeURIComponent(id)}`)}>← Về chi tiết</Button>}
+        title={t(MSG.title, { name: data.name })}
+        desc={t(MSG.desc)}
+        actions={<Button variant="ghost" onClick={() => navigate(`/workflows/${encodeURIComponent(id)}`)}>{t(MSG.back)}</Button>}
       />
       <Card>
-        <h2 className="font-semibold text-ink">Dữ liệu cho ca làm</h2>
-        <p className="mt-1 text-sm text-muted">Thông tin tại đây chỉ áp dụng cho ca làm hiện tại.</p>
+        <h2 className="font-semibold text-ink">{t(MSG.dataTitle)}</h2>
+        <p className="mt-1 text-sm text-muted">{t(MSG.dataDesc)}</p>
         {data.inputs.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-card-2 px-4 py-3 text-sm text-muted">Quy trình không yêu cầu thêm dữ liệu. Bạn có thể bắt đầu ngay.</p>
+          <p className="mt-4 rounded-xl bg-card-2 px-4 py-3 text-sm text-muted">{t(MSG.noInputs)}</p>
         ) : (
           <div className="mt-5 grid gap-4">
             {data.inputs.map((input: WorkflowInput) => isFileInput(input) ? (
@@ -144,8 +163,8 @@ export function WorkflowRunPage() {
                     }}
                     className="block w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
                   />
-                  {uploading === input.name && <p className="text-xs text-muted">Đang tải tệp lên…</p>}
-                  {uploads[input.name] && <p className="text-xs text-status-ok">Đã tải lên {Array.isArray(uploads[input.name]) ? uploads[input.name].length : 1} tệp.</p>}
+                  {uploading === input.name && <p className="text-xs text-muted">{t(MSG.uploading)}</p>}
+                  {uploads[input.name] && <p className="text-xs text-status-ok">{t(MSG.uploaded, { n: Array.isArray(uploads[input.name]) ? uploads[input.name].length : 1 })}</p>}
                 </div>
               </Field>
             ) : (
@@ -169,11 +188,11 @@ export function WorkflowRunPage() {
         )}
         {uploadError && <div className="mt-4"><ErrorNote message={uploadError} /></div>}
         {run.isError && Object.keys(serverErrors).length === 0 && (
-          <div className="mt-4"><ErrorNote message={formatApiError(run.error, "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.")} /></div>
+          <div className="mt-4"><ErrorNote message={formatApiError(run.error, t(MSG.startError))} /></div>
         )}
         <div className="mt-6 flex justify-end">
           <Button onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter(isFileInput), {}, uploads)}>
-            {run.isPending ? "Đang khởi chạy…" : "Chạy"}
+            {run.isPending ? t(MSG.starting) : t(MSG.run)}
           </Button>
         </div>
       </Card>

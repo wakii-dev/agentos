@@ -11,6 +11,13 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Button, ErrorNote, PageHeader } from "@/components/ui";
 import { RecordingReview } from "@/components/wizard/RecordingReview";
 import { RecordingVersionsPanel } from "@/components/recording/RecordingVersionsPanel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.recording-studio-review-page.title", defaultMessage: "Xem lại bản ghi", description: "Tiêu đề màn xem lại thao tác đã dạy" },
+  missingIds: { id: "teach.recording-studio-review-page.missing-ids", defaultMessage: "Thiếu mã kỹ năng hoặc mã bản ghi trên đường dẫn.", description: "Lỗi: URL thiếu mã kỹ năng hoặc mã bản ghi" },
+  edit: { id: "teach.recording-studio-review-page.edit", defaultMessage: "Sửa các bước", description: "Nút sang màn sửa các bước" },
+});
 
 export function RecordingStudioReviewPage() {
   const { skillId, recordingId } = useParams<{ skillId: string; recordingId: string }>();
@@ -19,8 +26,8 @@ export function RecordingStudioReviewPage() {
   if (!skillId || !recordingId) {
     return (
       <div className="ao-rise">
-        <PageHeader title="Xem lại bản ghi" />
-        <ErrorNote message="Thiếu mã kỹ năng hoặc mã bản ghi trên đường dẫn." />
+        <PageHeader title={t(MSG.title)} />
+        <ErrorNote message={t(MSG.missingIds)} />
       </div>
     );
   }
@@ -34,7 +41,7 @@ export function RecordingStudioReviewPage() {
           variant="ghost"
           onClick={() => navigate(`${studioPath}/recordings/${encodeURIComponent(recordingId)}/edit`)}
         >
-          Sửa các bước
+          {t(MSG.edit)}
         </Button>
       </div>
 

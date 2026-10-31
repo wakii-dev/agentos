@@ -8,6 +8,7 @@
  * Máy chủ `transport="aegis"`: địa chỉ do aegis cấp, backend từ chối đổi (`base_url_locked`)
  * ⇒ ô địa chỉ chỉ đọc và không bao giờ gửi `base_url` (spec mcp-aegis-inside R-8).
  */
+import { defineMessages, t } from "@/lib/i18n";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
@@ -18,6 +19,28 @@ import {
 } from "@/lib/mcpAdminApi";
 import { mcpServersKey, ReasonField, reasonOk } from "./mcpShared";
 import { headerNamesProblem, parseHeaderNames } from "./credentialHeaders";
+
+const MSG = defineMessages({
+  savedDone: { id: "admin.mcp.servers.form.saved", defaultMessage: "Đã lưu máy chủ “{name}”.", description: "Thông báo sau khi lưu máy chủ; {name} = tên máy chủ" },
+  addedDone: { id: "admin.mcp.servers.form.added", defaultMessage: "Đã thêm máy chủ “{name}”.", description: "Thông báo sau khi thêm máy chủ; {name} = tên máy chủ" },
+  saveError: { id: "admin.mcp.servers.form.save-error", defaultMessage: "Không lưu được máy chủ.", description: "Lỗi chung khi lưu máy chủ" },
+  editAria: { id: "admin.mcp.servers.form.edit-aria", defaultMessage: "Sửa máy chủ", description: "aria-label form sửa máy chủ" },
+  addAria: { id: "admin.mcp.servers.form.add-aria", defaultMessage: "Thêm máy chủ", description: "aria-label form thêm máy chủ" },
+  key: { id: "admin.mcp.servers.form.key", defaultMessage: "Mã máy chủ", description: "Nhãn ô mã máy chủ" },
+  keyHint: { id: "admin.mcp.servers.form.key-hint", defaultMessage: "Chữ thường, số, gạch ngang — vd inside, ssc. Không đổi được sau khi tạo.", description: "Gợi ý ô mã máy chủ" },
+  name: { id: "admin.mcp.servers.form.name", defaultMessage: "Tên hiển thị", description: "Nhãn ô tên hiển thị máy chủ" },
+  url: { id: "admin.mcp.servers.form.url", defaultMessage: "Địa chỉ máy chủ", description: "Nhãn ô địa chỉ máy chủ" },
+  urlLocked: { id: "admin.mcp.servers.form.url-locked", defaultMessage: "Địa chỉ do aegis cấp, chỉ người vận hành đổi được.", description: "Gợi ý: địa chỉ bị khoá vì do aegis cấp" },
+  urlHint: { id: "admin.mcp.servers.form.url-hint", defaultMessage: "URL http(s) đầy đủ, không kèm tài khoản/mật khẩu.", description: "Gợi ý ô địa chỉ máy chủ" },
+  strategy: { id: "admin.mcp.servers.form.strategy", defaultMessage: "Cách xác thực", description: "Nhãn ô cách lấy mã truy cập" },
+  timeout: { id: "admin.mcp.servers.form.timeout", defaultMessage: "Thời gian chờ (giây)", description: "Nhãn ô thời gian chờ" },
+  headers: { id: "admin.mcp.servers.form.headers", defaultMessage: "Header nhận mã truy cập", description: "Nhãn ô header nhận mã truy cập" },
+  headersHint: { id: "admin.mcp.servers.form.headers-hint", defaultMessage: "Tên header máy chủ đọc mã của chủ sở hữu (vd X-Jira-Token), cách nhau bằng dấu phẩy.", description: "Gợi ý ô header" },
+  saving: { id: "admin.mcp.servers.form.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang gửi" },
+  save: { id: "admin.mcp.servers.form.save", defaultMessage: "Lưu máy chủ", description: "Nút lưu máy chủ" },
+  add: { id: "admin.mcp.servers.form.add", defaultMessage: "Thêm máy chủ", description: "Nút thêm máy chủ" },
+  cancel: { id: "admin.mcp.servers.form.cancel", defaultMessage: "Huỷ", description: "Nút huỷ form máy chủ" },
+});
 
 export function McpServerForm({
   tenantId, server, onDone, onCancel,
@@ -67,9 +90,9 @@ export function McpServerForm({
     onMutate: () => setError(""),
     onSuccess: (s) => {
       qc.invalidateQueries({ queryKey: mcpServersKey(tenantId) });
-      onDone(server ? `Đã lưu máy chủ “${s.display_name}”.` : `Đã thêm máy chủ “${s.display_name}”.`);
+      onDone(t(server ? MSG.savedDone : MSG.addedDone, { name: s.display_name }));
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không lưu được máy chủ.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.saveError))),
   });
 
   const ready = (server || key.trim()) && name.trim() && url.trim() && reasonOk(reason) && !headersProblem;
@@ -79,38 +102,38 @@ export function McpServerForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={server ? "Sửa máy chủ" : "Thêm máy chủ"}>
+    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={server ? t(MSG.editAria) : t(MSG.addAria)}>
       <div className="grid gap-3 sm:grid-cols-2">
         {!server && (
-          <Field label="Mã máy chủ" id={`${idp}-key`} hint="Chữ thường, số, gạch ngang — vd inside, ssc. Không đổi được sau khi tạo.">
+          <Field label={t(MSG.key)} id={`${idp}-key`} hint={t(MSG.keyHint)}>
             <TextInput id={`${idp}-key`} value={key} onChange={(e) => setKey(e.target.value)} maxLength={63} />
           </Field>
         )}
-        <Field label="Tên hiển thị" id={`${idp}-name`}>
+        <Field label={t(MSG.name)} id={`${idp}-name`}>
           <TextInput id={`${idp}-name`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
         </Field>
-        <Field label="Địa chỉ máy chủ" id={`${idp}-url`}>
+        <Field label={t(MSG.url)} id={`${idp}-url`}>
           <TextInput id={`${idp}-url`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500}
             readOnly={urlLocked} disabled={urlLocked} aria-describedby={`${idp}-url-hint`} />
           <p id={`${idp}-url-hint`} className="text-xs text-muted">
             {urlLocked
-              ? "Địa chỉ do aegis cấp, chỉ người vận hành đổi được."
-              : "URL http(s) đầy đủ, không kèm tài khoản/mật khẩu."}
+              ? t(MSG.urlLocked)
+              : t(MSG.urlHint)}
           </p>
         </Field>
-        <Field label="Cách xác thực" id={`${idp}-strategy`}>
+        <Field label={t(MSG.strategy)} id={`${idp}-strategy`}>
           <SelectInput id={`${idp}-strategy`} value={strategy} onChange={(e) => setStrategy(e.target.value as McpTokenStrategy)}>
             {(Object.keys(TOKEN_STRATEGY_LABEL) as McpTokenStrategy[]).map((k) => (
-              <option key={k} value={k}>{TOKEN_STRATEGY_LABEL[k]}</option>
+              <option key={k} value={k}>{t(TOKEN_STRATEGY_LABEL[k])}</option>
             ))}
           </SelectInput>
         </Field>
-        <Field label="Thời gian chờ (giây)" id={`${idp}-timeout`}>
+        <Field label={t(MSG.timeout)} id={`${idp}-timeout`}>
           <TextInput id={`${idp}-timeout`} type="number" min={1} max={300} value={timeout} onChange={(e) => setTimeoutS(e.target.value)} />
         </Field>
         {ownerSecret && (
-          <Field label="Header nhận mã truy cập" id={`${idp}-headers`}
-            hint="Tên header máy chủ đọc mã của chủ sở hữu (vd X-Jira-Token), cách nhau bằng dấu phẩy.">
+          <Field label={t(MSG.headers)} id={`${idp}-headers`}
+            hint={t(MSG.headersHint)}>
             <TextInput id={`${idp}-headers`} value={headersRaw} onChange={(e) => setHeadersRaw(e.target.value)}
               maxLength={300} aria-invalid={headersProblem ? true : undefined}
               aria-describedby={headersProblem ? `${idp}-headers-err` : undefined} />
@@ -122,9 +145,9 @@ export function McpServerForm({
       {error && <ErrorNote message={error} />}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={!ready || save.isPending}>
-          {save.isPending ? "Đang lưu…" : server ? "Lưu máy chủ" : "Thêm máy chủ"}
+          {save.isPending ? t(MSG.saving) : server ? t(MSG.save) : t(MSG.add)}
         </Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Huỷ</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{t(MSG.cancel)}</Button>
       </div>
     </form>
   );

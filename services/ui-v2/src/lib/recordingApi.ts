@@ -19,8 +19,30 @@
  * Route core đăng ký trần dưới prefix `/skills` (ingress strip `/api` — rules §5.6)
  * ⇒ FE gọi `<BASE=/bff/api>` + `/skills/...`. Quyền: `recording.manage`.
  */
-import { ApiError, call, isPermissionDenied, NO_PERMISSION_MESSAGE, qs } from "@/lib/http";
+import { ApiError, call, isPermissionDenied, noPermissionMessage, qs } from "@/lib/http";
 import type { RecordingStep } from "@/lib/types";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  statusActive: { id: "teach.recording-api.status-active", defaultMessage: "Đang dùng", description: "Trạng thái thao tác đã dạy: đang dùng" },
+  statusDraft: { id: "teach.recording-api.status-draft", defaultMessage: "Bản nháp", description: "Trạng thái: bản nháp" },
+  statusArchived: { id: "teach.recording-api.status-archived", defaultMessage: "Đã lưu trữ", description: "Trạng thái: đã lưu trữ" },
+  statusRecording: { id: "teach.recording-api.status-recording", defaultMessage: "Đang ghi", description: "Trạng thái: đang ghi thao tác" },
+  statusFailed: { id: "teach.recording-api.status-failed", defaultMessage: "Lỗi", description: "Trạng thái: lỗi" },
+  actClick: { id: "teach.recording-api.action-click", defaultMessage: "Bấm", description: "Loại thao tác đã ghi: bấm chuột" },
+  actType: { id: "teach.recording-api.action-type", defaultMessage: "Nhập chữ", description: "Loại thao tác đã ghi: nhập chữ" },
+  actSelect: { id: "teach.recording-api.action-select", defaultMessage: "Chọn trong danh sách", description: "Loại thao tác đã ghi: chọn trong danh sách" },
+  actNavigate: { id: "teach.recording-api.action-navigate", defaultMessage: "Mở trang", description: "Loại thao tác đã ghi: mở trang" },
+  actScroll: { id: "teach.recording-api.action-scroll", defaultMessage: "Cuộn trang", description: "Loại thao tác đã ghi: cuộn trang" },
+  actWait: { id: "teach.recording-api.action-wait", defaultMessage: "Chờ", description: "Loại thao tác đã ghi: chờ" },
+  actDownload: { id: "teach.recording-api.action-download", defaultMessage: "Tải tệp", description: "Loại thao tác đã ghi: tải tệp" },
+  actPress: { id: "teach.recording-api.action-press", defaultMessage: "Bấm phím", description: "Loại thao tác đã ghi: bấm phím" },
+  actPaste: { id: "teach.recording-api.action-paste", defaultMessage: "Dán", description: "Loại thao tác đã ghi: dán" },
+  errFallback: { id: "teach.recording-api.error-fallback", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung khi thao tác với thư viện bản ghi" },
+  err400: { id: "teach.recording-api.error-nothing-to-save", defaultMessage: "Không có gì để lưu (chưa thay đổi bước nào).", description: "Lỗi 400: chưa thay đổi bước nào" },
+  err403: { id: "teach.recording-api.error-forbidden", defaultMessage: "Bạn chưa được cấp quyền quản lý bản ghi (recording.manage).", description: "Lỗi 403: thiếu quyền recording.manage" },
+  err404: { id: "teach.recording-api.error-not-found", defaultMessage: "Không tìm thấy bản ghi này cho kỹ năng đang mở.", description: "Lỗi 404: không tìm thấy bản ghi" },
+});
 
 /** Một dòng trong danh sách bản ghi (`GET /skills/{id}/recordings` — mảng PHẲNG). */
 export interface RecordingSummary {
@@ -73,46 +95,50 @@ export interface RecordingRollbackResult {
   dependents_notified?: number;
 }
 
-export const RECORDING_STATUS_LABELS: Record<string, { text: string; cls: string }> = {
-  active: { text: "Đang dùng", cls: "bg-status-ok-bg text-status-ok" },
-  draft: { text: "Bản nháp", cls: "bg-status-info-bg text-status-info" },
-  archived: { text: "Đã lưu trữ", cls: "bg-line-soft text-muted" },
-  recording: { text: "Đang ghi", cls: "bg-status-warn-bg text-status-warn" },
-  failed: { text: "Lỗi", cls: "bg-status-err-bg text-status-err" },
+/** Nhãn trạng thái — giữ descriptor, dịch lúc gọi `recordingStatusLabel`. */
+export const RECORDING_STATUS_LABELS: Record<string, { message: MessageDescriptor; cls: string }> = {
+  active: { message: MSG.statusActive, cls: "bg-status-ok-bg text-status-ok" },
+  draft: { message: MSG.statusDraft, cls: "bg-status-info-bg text-status-info" },
+  archived: { message: MSG.statusArchived, cls: "bg-line-soft text-muted" },
+  recording: { message: MSG.statusRecording, cls: "bg-status-warn-bg text-status-warn" },
+  failed: { message: MSG.statusFailed, cls: "bg-status-err-bg text-status-err" },
 };
 
 export function recordingStatusLabel(status: string | null | undefined): { text: string; cls: string } {
   if (!status) return { text: "—", cls: "bg-line-soft text-muted" };
-  return RECORDING_STATUS_LABELS[status] ?? { text: status, cls: "bg-line-soft text-muted" };
+  const known = RECORDING_STATUS_LABELS[status];
+  return known ? { text: t(known.message), cls: known.cls } : { text: status, cls: "bg-line-soft text-muted" };
 }
 
 /** Nhãn thao tác đã ghi — giữ nguyên key của engine, chỉ dịch phần hiển thị. */
-export const STEP_ACTION_LABELS: Record<string, string> = {
-  click: "Bấm",
-  type: "Nhập chữ",
-  fill: "Nhập chữ",
-  select: "Chọn trong danh sách",
-  navigate: "Mở trang",
-  goto: "Mở trang",
-  scroll: "Cuộn trang",
-  wait: "Chờ",
-  download: "Tải tệp",
-  press: "Bấm phím",
-  paste: "Dán",
+export const STEP_ACTION_LABELS: Record<string, MessageDescriptor> = {
+  click: MSG.actClick,
+  type: MSG.actType,
+  fill: MSG.actType,
+  select: MSG.actSelect,
+  navigate: MSG.actNavigate,
+  goto: MSG.actNavigate,
+  scroll: MSG.actScroll,
+  wait: MSG.actWait,
+  download: MSG.actDownload,
+  press: MSG.actPress,
+  paste: MSG.actPaste,
 };
 
 export function stepActionLabel(action: string | null | undefined): string {
   if (!action) return "—";
-  return STEP_ACTION_LABELS[action] ?? action;
+  const known = STEP_ACTION_LABELS[action];
+  return known ? t(known) : action;
 }
 
-export function recordingErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
-  if (!(error instanceof ApiError)) return fallback;
-  if (error.status === 400) return "Không có gì để lưu (chưa thay đổi bước nào).";
-  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
-  if (error.status === 403) return "Bạn chưa được cấp quyền quản lý bản ghi (recording.manage).";
-  if (error.status === 404) return "Không tìm thấy bản ghi này cho kỹ năng đang mở.";
-  return fallback;
+export function recordingErrorMessage(error: unknown, fallback?: string): string {
+  const otherwise = fallback ?? t(MSG.errFallback);
+  if (!(error instanceof ApiError)) return otherwise;
+  if (error.status === 400) return t(MSG.err400);
+  if (isPermissionDenied(error)) return noPermissionMessage();
+  if (error.status === 403) return t(MSG.err403);
+  if (error.status === 404) return t(MSG.err404);
+  return otherwise;
 }
 
 /** Tham số động trong bước ghi, dạng `{{runtime.<key>}}`. */

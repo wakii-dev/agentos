@@ -1,6 +1,6 @@
 /**
  * Nhà máy nhân viên số — màn quản trị qua ingress thật (E2E-4): địa chỉ hệ thống theo môi
- * trường (`/admin/mcp-servers`, admin) và "Kết nối" theo đơn vị của nhân viên số dùng chung
+ * trường (`/admin/mcp-servers`, admin) và "Kết nối" theo pháp nhân của nhân viên số dùng chung
  * HO (X1, chủ sở hữu finance.lead).
  *
  * Cần dữ liệu đã nạp (factory runbook S-1/S-2): registry `ci` → mock và một nhân viên số
@@ -62,12 +62,12 @@ test.describe.serial("địa chỉ hệ thống theo môi trường (admin)", ()
   });
 });
 
-test.describe("Kết nối theo đơn vị — nhân viên số dùng chung HO (X1)", () => {
+test.describe("Kết nối theo pháp nhân — nhân viên số dùng chung HO (X1)", () => {
   test.use({ storageState: AUTH_STATE.lead });
 
-  test("Kết nối của tôi: ô Đơn vị đổi danh sách sang chuỗi khác", async ({ page }) => {
+  test("Kết nối của tôi: ô Pháp nhân đổi danh sách sang chuỗi khác", async ({ page }) => {
     await page.goto("/my-connections");
-    const picker = page.getByLabel("Đơn vị", { exact: true });
+    const picker = page.getByLabel("Pháp nhân", { exact: true });
     await expect(picker).toBeVisible();
     const [resp] = await Promise.all([
       page.waitForResponse((r) => r.url().includes("/mcp/credentials?tenant=long_chau") && r.status() === 200),
@@ -78,10 +78,10 @@ test.describe("Kết nối theo đơn vị — nhân viên số dùng chung HO (
     expect(body.items.length).toBeGreaterThan(0);
   });
 
-  test("hồ sơ nhân viên số: một khối Kết nối cho mỗi đơn vị", async ({ page }) => {
+  test("hồ sơ nhân viên số: một khối Kết nối cho mỗi pháp nhân", async ({ page }) => {
     await page.goto(`/workforce/${encodeURIComponent(WORKER)}`);
     await expect(page.getByRole("heading", { name: "Kết nối hệ thống" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Đơn vị fptshop" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Đơn vị long_chau" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Pháp nhân fptshop" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Pháp nhân long_chau" })).toBeVisible();
   });
 });

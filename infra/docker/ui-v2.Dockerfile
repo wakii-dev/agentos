@@ -3,15 +3,19 @@
 # (scripts/lib/eks-builder.sh, spec dev-env-eks T-10).
 ARG BASE_REGISTRY=harbor.frt.vn/frt
 FROM ${BASE_REGISTRY}/node:20-alpine AS build
-WORKDIR /app
+# Giữ bố cục repo (services/ui-v2 + scripts/): `vite.config.ts` import
+# ../../scripts/build-fe-i18n.mjs và `npm run build` chạy ../../scripts/check-fe-bundle-i18n.mjs
+# (biên dịch catalog i18n lúc build + chặn bundle còn id/chữ nguồn — spec ui-i18n-en R-10, ADR-0100).
+WORKDIR /repo/services/ui-v2
 # Layer order: cài deps trước, COPY source sau — đổi code chỉ bust layer nhỏ.
 COPY services/ui-v2/package.json services/ui-v2/package-lock.json* ./
 RUN npm install --no-audit --no-fund
+COPY scripts/build-fe-i18n.mjs scripts/check-fe-bundle-i18n.mjs /repo/scripts/
 COPY services/ui-v2/ ./
 RUN npm run build
 
 FROM ${BASE_REGISTRY}/nginx:1.28-alpine
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /repo/services/ui-v2/dist /usr/share/nginx/html
 COPY infra/docker/ui-v2-nginx.conf /etc/nginx/conf.d/default.conf
 # Reuse entrypoint chung với v1 (generic — sinh /config.js runtime từ env).
 COPY infra/docker/ui-entrypoint.sh /docker-entrypoint-config.sh

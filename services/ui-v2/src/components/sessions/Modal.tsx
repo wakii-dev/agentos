@@ -8,6 +8,11 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/format";
 import { Button } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  close: { id: "work.sessions.modal.close", defaultMessage: "Đóng", description: "aria-label nút đóng hộp thoại" },
+});
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -93,7 +98,7 @@ export function Modal({
           <h2 id={titleId} className="text-lg font-semibold text-ink">
             {title}
           </h2>
-          <Button variant="ghost" aria-label="Đóng" onClick={onClose} className="px-2 py-1">
+          <Button variant="ghost" aria-label={t(MSG.close)} onClick={onClose} className="px-2 py-1">
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>

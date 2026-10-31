@@ -16,22 +16,18 @@ import type {
   TeachExamResult, TeachLoopView, TeachRowOutcome, TeachSkillState, TeachSkillStaleReason,
   TeachSkillTestResult, TeachSkillView, TeachWiringProposal, TeachWiringSource,
 } from "@/lib/teachLessonApi";
+import { fmtNumber } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import {
+  copyTable, EXAM_VERDICT_MSG, LESSON_CELL_MSG, LESSON_ERROR_MSG, PHASE_MSG, ROW_OUTCOME_MSG,
+  SKILL_KIND_MSG, SKILL_STATE_MSG, STALE_REASON_MSG, TEST_RESULT_MSG, WIRING_SOURCE_MSG,
+} from "@/components/teach/teachLessonModel.messages";
 
 // ── Nhãn cho vốn từ đóng (khoá = enum của hợp đồng; test so với client TS sinh ra) ──────
 
-export const PHASE_COPY: Record<TeachLoopView["phase"], string> = {
-  plan: "Đang hiểu cả quy trình",
-  skills: "Dạy từng bước",
-  wiring: "Nối các bước",
-  exam: "Bài thi cuối",
-  ready: "Đã đạt bài thi — sẵn sàng kích hoạt",
-};
+export const PHASE_COPY: Readonly<Record<TeachLoopView["phase"], string>> = copyTable(PHASE_MSG);
 
-export const SKILL_STATE_COPY: Record<TeachSkillState, string> = {
-  proposed: "Đề xuất",
-  testing: "Đang kiểm tra",
-  locked: "Đã khoá",
-};
+export const SKILL_STATE_COPY: Readonly<Record<TeachSkillState, string>> = copyTable(SKILL_STATE_MSG);
 
 export const SKILL_STATE_TONE: Record<TeachSkillState, string> = {
   proposed: "bg-line-soft text-muted",
@@ -39,72 +35,30 @@ export const SKILL_STATE_TONE: Record<TeachSkillState, string> = {
   locked: "bg-status-ok-bg text-status-ok",
 };
 
-export const STALE_REASON_COPY: Record<TeachSkillStaleReason, string> = {
-  unlocked: "Đã mở khoá để sửa — cần kiểm tra và khoá lại.",
-  upstream_changed: "Bước phía trước vừa đổi nên dữ liệu vào bước này đổi — cần kiểm tra lại.",
-  wiring_changed: "Cách nối vào bước này vừa đổi — cần kiểm tra lại.",
-};
+export const STALE_REASON_COPY: Readonly<Record<TeachSkillStaleReason, string>> = copyTable(STALE_REASON_MSG);
 
-export const ROW_OUTCOME_COPY: Record<TeachRowOutcome, string> = {
-  kept: "Giữ",
-  dropped: "Loại",
-  changed: "Đổi",
-  added: "Thêm",
-  match: "Khớp",
-  mismatch: "Lệch",
-  missing_left: "Thiếu bên trái",
-  missing_right: "Thiếu bên phải",
-};
+export const ROW_OUTCOME_COPY: Readonly<Record<TeachRowOutcome, string>> = copyTable(ROW_OUTCOME_MSG);
 
 export const ROW_OUTCOME_TONE: Record<TeachRowOutcome, string> = {
   kept: "text-status-ok", dropped: "text-status-err", changed: "text-status-info", added: "text-status-info",
   match: "text-status-ok", mismatch: "text-status-err", missing_left: "text-status-warn", missing_right: "text-status-warn",
 };
 
-export const TEST_RESULT_COPY: Record<TeachSkillTestResult, string> = {
-  pass: "Chạy đúng trên dòng mẫu — anh/chị xem bảng, đúng ý thì bấm “Đúng rồi”.",
-  fail: "Chạy trên dòng mẫu bị lỗi — anh/chị nói lại cách làm bước này trong hội thoại.",
-  no_rows: "Chưa kiểm được: file mẫu không có dòng nào tới bước này. Thêm dòng mẫu rồi chạy lại.",
-  pending: "Bước này còn câu hỏi chưa trả lời nên chưa chạy được — trả lời trong hội thoại.",
-  no_effect: "Trên dòng mẫu, bước này không đổi dòng nào. Nếu mẫu đúng là không có dòng bị ảnh hưởng, bấm xác nhận; tốt hơn là thêm dòng chạm điều kiện.",
-  explain_mismatch: "Em chưa giải thích được từng dòng khớp với kết quả chạy thật, nên chưa hiện lý do và chưa khoá được. Anh/chị nói lại quy tắc của bước này nhé.",
-};
+export const TEST_RESULT_COPY: Readonly<Record<TeachSkillTestResult, string>> = copyTable(TEST_RESULT_MSG);
 
 export const TEST_RESULT_TONE: Record<TeachSkillTestResult, string> = {
   pass: "text-status-ok", fail: "text-status-err", no_rows: "text-status-warn",
   pending: "text-status-warn", no_effect: "text-status-warn", explain_mismatch: "text-status-err",
 };
 
-export const SKILL_KIND_COPY: Record<TeachSkillView["kind"], string> = {
-  source: "Nhận dữ liệu", clean: "Làm sạch / lọc", merge_concat: "Gộp bảng", join: "Ghép bảng",
-  aggregate: "Tổng hợp", reconcile: "Đối soát", output: "Kết quả", notification: "Thông báo",
-};
+export const SKILL_KIND_COPY: Readonly<Record<TeachSkillView["kind"], string>> = copyTable(SKILL_KIND_MSG);
 
-export const WIRING_SOURCE_COPY: Record<TeachWiringSource, string> = {
-  grammar: "Theo câu anh/chị nói",
-  llm: "Em đoán từ câu anh/chị nói — cần anh/chị xác nhận",
-  tim: "Tím đề xuất từ các bước hiện có",
-};
+export const WIRING_SOURCE_COPY: Readonly<Record<TeachWiringSource, string>> = copyTable(WIRING_SOURCE_MSG);
 
-export const EXAM_VERDICT_COPY: Record<TeachExamResult["result"], string> = {
-  pass: "Đạt: kết quả khớp 100 % với kết quả mong muốn.",
-  fail: "Chưa đạt: kết quả còn lệch với kết quả mong muốn.",
-  key_error: "Chưa so được: cần biết cột nào xác định một dòng.",
-};
+export const EXAM_VERDICT_COPY: Readonly<Record<TeachExamResult["result"], string>> = copyTable(EXAM_VERDICT_MSG);
 
 /** Mã lỗi của các cửa bài dạy (D-29 · D-33…D-35, T-22 ánh xạ) → câu cho người dạy. */
-export const LESSON_ERROR_COPY: Record<string, string> = {
-  SKILL_TEST_STALE: "Bước này vừa đổi sau lần kiểm tra — em chạy kiểm tra lại rồi anh/chị khoá nhé.",
-  SKILL_LOCKED: "Bước này đã khoá — mở khoá trước rồi mới sửa được.",
-  LOCKED_ELEMENT_TOUCHED: "Thay đổi vừa rồi chạm vào một bước đã khoá nên em không áp — mở khoá bước đó trước.",
-  SKILL_NOT_LOCKABLE: "Chưa khoá được: bài kiểm tra mới nhất chưa đạt hoặc bước còn câu hỏi.",
-  IR_UNGROUNDED: "Còn giá trị em chưa thấy anh/chị nói hay có trong file mẫu — xác nhận các câu hỏi trước khi thi.",
-  CONTEXT_BUDGET_EXCEEDED: "Bước này quá dài để em xử lý một lần — anh/chị tách nó thành hai bước nhé.",
-  EXAM_DAG_NOT_RUNNABLE: "Quy trình còn bước chưa chạy được nên chưa thi được.",
-  EXAM_OUTPUT_AMBIGUOUS: "Chưa rõ bước nào cho kết quả cuối — nối các bước tới một kết quả trước khi thi.",
-  EXAM_REQUIRED: "Cần làm lại bài thi trên bản hiện tại trước khi kích hoạt.",
-  DRAFT_VERSION_STALE: "Bài dạy vừa được cập nhật ở nơi khác — em đã nạp lại.",
-};
+export const LESSON_ERROR_COPY: Readonly<Record<string, string>> = copyTable(LESSON_ERROR_MSG);
 
 export function lessonErrorCopy(code: string | null): string | null {
   return code ? LESSON_ERROR_COPY[code] ?? null : null;
@@ -230,15 +184,15 @@ export function wiringConfirmable(proposal: TeachWiringProposal | undefined): bo
 
 /** Câu gửi vào hội thoại khi người dạy chọn bước bằng nút — tham chiếu tất định bằng chữ cái. */
 export function routeReplyText(skill: TeachSkillView): string {
-  return `Bước ${skill.letter}`;
+  return `Bước ${skill.letter}`; // i18n-ignore: câu gửi vào hội thoại, server định tuyến tất định theo "Bước <chữ cái>"
 }
 
 // ── Hiển thị ô / số ─────────────────────────────────────────────────────────────────────
 
 export function cellText(value: unknown): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "number") return value.toLocaleString("vi-VN");
-  if (typeof value === "boolean") return value ? "Có" : "Không";
+  if (typeof value === "number") return fmtNumber(value);
+  if (typeof value === "boolean") return t(value ? LESSON_CELL_MSG.yes : LESSON_CELL_MSG.no);
   if (Array.isArray(value)) return value.map(cellText).join(", ");
   return String(value);
 }
@@ -248,7 +202,7 @@ export function rowKeyText(key: Record<string, unknown>): string {
 }
 
 export function matchPctText(exam: TeachExamResult): string {
-  return exam.match_pct === null ? "—" : `${exam.match_pct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} %`;
+  return exam.match_pct === null ? "—" : `${fmtNumber(exam.match_pct, { maximumFractionDigits: 1 })} %`;
 }
 
 /** Cột khoá người dạy gõ (phân cách bằng dấu phẩy/chấm phẩy/xuống dòng), bỏ rỗng + trùng. */

@@ -12,6 +12,21 @@ import {
 import type { KbDictionaryLevel, KbShorthand, KbSynonymSet } from "@/lib/kbShorthandTypes";
 import { DictionaryAbbrActions, DictionarySetActions } from "@/components/kb/DictionaryRowActions";
 import { DictionaryAbbrEditDialog, DictionarySetEditDialog } from "@/components/kb/DictionaryEditDialogs";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  shared: { id: "kb.dictionary-table.shared", defaultMessage: "Dùng chung", description: "Badge" },
+  caption: { id: "kb.dictionary-table.caption", defaultMessage: "Từ điển cách gọi của nhân viên", description: "Caption" },
+  colType: { id: "kb.dictionary-table.col-type", defaultMessage: "Loại", description: "Tiêu đề cột" },
+  colContent: { id: "kb.dictionary-table.col-content", defaultMessage: "Nội dung", description: "Tiêu đề cột" },
+  colSource: { id: "kb.dictionary-table.col-source", defaultMessage: "Nguồn", description: "Tiêu đề cột" },
+  colStatus: { id: "kb.dictionary-table.col-status", defaultMessage: "Trạng thái", description: "Tiêu đề cột" },
+  colActions: { id: "kb.dictionary-table.col-actions", defaultMessage: "Thao tác", description: "Tiêu đề cột" },
+  noMeaning: { id: "kb.dictionary-table.no-meaning", defaultMessage: "chưa có nghĩa — điền trước khi duyệt", description: "Mục chưa có nghĩa" },
+  example: { id: "kb.dictionary-table.example", defaultMessage: "Ví dụ: {note}", description: "Ví dụ kèm mục" },
+  equivalent: { id: "kb.dictionary-table.equivalent", defaultMessage: "{n} từ ngang nhau", description: "Số từ trong bộ" },
+  pendingAdd: { id: "kb.dictionary-table.pending-add", defaultMessage: "Đề xuất thêm vào bộ #{id}: {terms}", description: "Từ đề xuất thêm" },
+});
 
 const TD = "px-4 py-3";
 
@@ -20,7 +35,7 @@ function TypeCell({ label, id, shared }: { label: string; id: number; shared: bo
     <td className={TD}>
       <Badge className="bg-card-2 text-ink">{label}</Badge>
       <p className="mt-1 text-xs text-muted">#{id}</p>
-      {shared && <Badge className="mt-1 bg-status-info-bg text-status-info">Dùng chung</Badge>}
+      {shared && <Badge className="mt-1 bg-status-info-bg text-status-info">{t(MSG.shared)}</Badge>}
     </td>
   );
 }
@@ -50,11 +65,11 @@ export function DictionaryTable({ level, abbreviations, sets, setMeta, focusGrou
   return (
     <div className="overflow-x-auto rounded-2xl border border-line">
       <table className="w-full min-w-[56rem] text-left text-sm">
-        <caption className="sr-only">Từ điển cách gọi của nhân viên</caption>
+        <caption className="sr-only">{t(MSG.caption)}</caption>
         <thead className="bg-card-2 text-xs uppercase text-muted">
           <tr>
-            {["Loại", "Nội dung", "Nguồn", "Trạng thái", "Thao tác"].map((h) => (
-              <th key={h} scope="col" className={TD}>{h}</th>
+            {[MSG.colType, MSG.colContent, MSG.colSource, MSG.colStatus, MSG.colActions].map((h) => (
+              <th key={h.id} scope="col" className={TD}>{t(h)}</th>
             ))}
           </tr>
         </thead>
@@ -63,12 +78,12 @@ export function DictionaryTable({ level, abbreviations, sets, setMeta, focusGrou
             <tr key={`a-${row.id}`} className="border-t border-line-soft align-top">
               <TypeCell label={dictionaryTypeLabel("abbreviation")} id={row.id} shared={row.shared} />
               <td className={TD}>
-                <span className="font-semibold text-ink">{row.term}</span>
+                <span className="font-semibold text-ink" data-i18n="user-content">{row.term}</span>
                 <span className="text-muted"> → </span>
                 {row.expansion
-                  ? <span className="text-ink">{row.expansion}</span>
-                  : <em className="text-status-warn">chưa có nghĩa — điền trước khi duyệt</em>}
-                {row.note && <p className="mt-1 text-xs text-muted">Ví dụ: {row.note}</p>}
+                  ? <span className="text-ink" data-i18n="user-content">{row.expansion}</span>
+                  : <em className="text-status-warn">{t(MSG.noMeaning)}</em>}
+                {row.note && <p className="mt-1 text-xs text-muted">{t(MSG.example, { note: row.note })}</p>}
               </td>
               <td className={`${TD} text-xs text-muted`}>{dictionarySourceLabel(row)}</td>
               <StatusCell status={row.status} />
@@ -90,12 +105,12 @@ export function DictionaryTable({ level, abbreviations, sets, setMeta, focusGrou
                 <TypeCell label={dictionaryTypeLabel("synonym")} id={set.group_id} shared={set.shared} />
                 <td className={TD}>
                   <div className="flex flex-wrap gap-1">
-                    {setLiveTerms(set).map((t) => <Badge key={t} className="bg-card-2 text-ink">{t}</Badge>)}
+                    {setLiveTerms(set).map((term) => <Badge key={term} className="bg-card-2 text-ink" data-i18n="user-content">{term}</Badge>)}
                   </div>
-                  <p className="mt-1 text-xs text-muted">{setLiveTerms(set).length} từ ngang nhau</p>
+                  <p className="mt-1 text-xs text-muted">{t(MSG.equivalent, { n: setLiveTerms(set).length })}</p>
                   {pending.length > 0 && (
                     <p className="mt-1 text-xs text-status-warn">
-                      Đề xuất thêm vào bộ #{set.group_id}: {pending.map((p) => p.term).join(", ")}
+                      {t(MSG.pendingAdd, { id: set.group_id, terms: pending.map((p) => p.term).join(", ") })}
                     </p>
                   )}
                 </td>

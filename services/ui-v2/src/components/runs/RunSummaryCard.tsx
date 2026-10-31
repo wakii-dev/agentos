@@ -13,6 +13,11 @@ import { ApiError } from "@/lib/http";
 // Một client + MỘT renderer cho `run_result` (dùng chung với thẻ chat, review UI-11).
 import { summaryHasContent, teachRunResultApi } from "@/lib/teachRunResultApi";
 import { RunSummaryNumbers } from "@/components/runs/RunSummaryNumbers";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "work.runs.summary.title", defaultMessage: "Tóm tắt kết quả", description: "Tiêu đề thẻ tóm tắt cuối ca làm" },
+});
 
 export function RunSummaryCard({ runId, ready, emptyNote }: { runId: string; ready: boolean; emptyNote?: string }) {
   const q = useQuery({
@@ -26,7 +31,7 @@ export function RunSummaryCard({ runId, ready, emptyNote }: { runId: string; rea
   if (!hasContent && !emptyNote) return null;
   return (
     <Card className="mb-4">
-      <h2 className="mb-3 font-semibold text-ink">Tóm tắt kết quả</h2>
+      <h2 className="mb-3 font-semibold text-ink">{t(MSG.title)}</h2>
       {hasContent ? <RunSummaryNumbers summary={q.data} /> : <p className="text-sm leading-6 text-ink">{emptyNote}</p>}
     </Card>
   );

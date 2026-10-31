@@ -15,6 +15,22 @@ import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbDocument } from "@/lib/kbTypes";
 import type { KbCategory, KbDocumentPatch } from "@/lib/kbDocTypes";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  saveError: { id: "kb.document-meta-form.save-error", defaultMessage: "Không lưu được thay đổi — vui lòng thử lại.", description: "Lỗi" },
+  urlFormat: { id: "kb.document-meta-form.url-format", defaultMessage: "Link bản gốc phải bắt đầu bằng http:// hoặc https://", description: "Lỗi" },
+  category: { id: "kb.document-meta-form.category", defaultMessage: "Danh mục nghiệp vụ", description: "Nhãn" },
+  categoryHint: { id: "kb.document-meta-form.category-hint", defaultMessage: "Câu hỏi đáp sinh từ văn bản này kế thừa danh mục đang chọn.", description: "Gợi ý" },
+  noCategory: { id: "kb.document-meta-form.no-category", defaultMessage: "Chưa phân loại", description: "Lựa chọn" },
+  allowDownload: { id: "kb.document-meta-form.allow-download", defaultMessage: "Cho phép tải tệp gốc về", description: "Nhãn" },
+  downloadHint: { id: "kb.document-meta-form.download-hint", defaultMessage: "Mặc định TẮT: nhân viên chỉ xem trực tiếp trong trình duyệt. Người có quyền quản trị kho (kb.admin) luôn tải được, không phụ thuộc cờ này.", description: "Gợi ý" },
+  external: { id: "kb.document-meta-form.external", defaultMessage: "Link bản gốc ngoài hệ thống", description: "Nhãn" },
+  externalHint: { id: "kb.document-meta-form.external-hint", defaultMessage: "Ví dụ link trên QMS. Phải là http:// hoặc https://; để trống nếu chưa có.", description: "Gợi ý" },
+  saved: { id: "kb.document-meta-form.saved", defaultMessage: "Đã lưu thay đổi.", description: "Thông báo" },
+  saving: { id: "kb.document-meta-form.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  save: { id: "kb.document-meta-form.save", defaultMessage: "Lưu thay đổi", description: "Nút" },
+});
 
 export function DocumentMetaForm({
   doc, categories,
@@ -57,14 +73,14 @@ export function DocumentMetaForm({
       qc.invalidateQueries({ queryKey: ["kb", "faq"] });
     },
     onError: (err) =>
-      setError(faqErrorMessage(err, "Không lưu được thay đổi — vui lòng thử lại.")),
+      setError(faqErrorMessage(err, t(MSG.saveError))),
   });
 
   const submit = () => {
     const url = externalUrl.trim();
     // Chặn sớm cho đỡ một vòng 422: backend có CHECK `^https?://` ở cả tầng dữ liệu.
     if (url && !/^https?:\/\//i.test(url)) {
-      setError("Link bản gốc phải bắt đầu bằng http:// hoặc https://");
+      setError(t(MSG.urlFormat));
       return;
     }
     save.mutate();
@@ -80,8 +96,8 @@ export function DocumentMetaForm({
     >
       <Field
         id={`${ids}-category`}
-        label="Danh mục nghiệp vụ"
-        hint="Câu hỏi đáp sinh từ văn bản này kế thừa danh mục đang chọn."
+        label={t(MSG.category)}
+        hint={t(MSG.categoryHint)}
       >
         <select
           id={`${ids}-category`}
@@ -89,7 +105,7 @@ export function DocumentMetaForm({
           value={categoryId}
           onChange={(e) => setCategoryId(e.target.value)}
         >
-          <option value="">Chưa phân loại</option>
+          <option value="">{t(MSG.noCategory)}</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>{c.label}</option>
           ))}
@@ -105,18 +121,17 @@ export function DocumentMetaForm({
           className="mt-1 h-4 w-4 rounded border-line text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
         <label htmlFor={`${ids}-download`} className="text-sm text-ink">
-          Cho phép tải tệp gốc về
+          {t(MSG.allowDownload)}
           <span className="block text-xs text-muted">
-            Mặc định TẮT: nhân viên chỉ xem trực tiếp trong trình duyệt. Người có quyền
-            quản trị kho (kb.admin) luôn tải được, không phụ thuộc cờ này.
+            {t(MSG.downloadHint)}
           </span>
         </label>
       </div>
 
       <Field
         id={`${ids}-external`}
-        label="Link bản gốc ngoài hệ thống"
-        hint="Ví dụ link trên QMS. Phải là http:// hoặc https://; để trống nếu chưa có."
+        label={t(MSG.external)}
+        hint={t(MSG.externalHint)}
       >
         <TextInput
           id={`${ids}-external`}
@@ -128,11 +143,11 @@ export function DocumentMetaForm({
 
       {error && <ErrorNote message={error} />}
       {saved && !error && (
-        <p className="text-sm text-status-ok" role="status">Đã lưu thay đổi.</p>
+        <p className="text-sm text-status-ok" role="status">{t(MSG.saved)}</p>
       )}
 
       <Button type="submit" className="self-start" disabled={save.isPending}>
-        {save.isPending ? "Đang lưu…" : "Lưu thay đổi"}
+        {save.isPending ? t(MSG.saving) : t(MSG.save)}
       </Button>
     </form>
   );

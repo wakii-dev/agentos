@@ -8,6 +8,12 @@ import { useNavigate } from "react-router-dom";
 import type { KbDocumentDuplicateWarning } from "@/lib/kbDocTypes";
 import { docLifecycleLabel } from "@/lib/kbLabels";
 import { kbDocumentSearch } from "@/components/kb/DocLifecycleShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  suggest: { id: "kb.doc-duplicate-warnings.suggest", defaultMessage: "Nếu văn bản này thay văn bản trên: gỡ văn bản này rồi tải lại, chọn văn bản trên ở ô “Thay cho văn bản” để Cấp 2 xác nhận văn bản mới thay văn bản cũ.", description: "Gợi ý thay thế" },
+  open: { id: "kb.doc-duplicate-warnings.open", defaultMessage: "Mở văn bản trùng", description: "Nút" },
+});
 
 export function DocDuplicateWarnings({ warnings }: { warnings?: KbDocumentDuplicateWarning[] }) {
   const navigate = useNavigate();
@@ -17,14 +23,13 @@ export function DocDuplicateWarnings({ warnings }: { warnings?: KbDocumentDuplic
       {warnings.map((w) => (
         <div key={w.document_id} className="flex flex-col gap-1">
           <p className="font-semibold">{w.message_vi}</p>
-          <p className="text-ink">
+          <p className="text-ink" data-i18n="user-content">
             {w.display_code ? `${w.display_code} · ` : ""}{w.title}
             {" · "}{docLifecycleLabel(w.lifecycle_status).text}
           </p>
           {w.suggest_replacement && (
             <p className="text-ink">
-              Nếu văn bản này thay văn bản trên: gỡ văn bản này rồi tải lại, chọn văn bản trên ở ô
-              “Văn bản thay thế” để Cấp 2 xác nhận thay thế.
+              {t(MSG.suggest)}
             </p>
           )}
           <button
@@ -32,7 +37,7 @@ export function DocDuplicateWarnings({ warnings }: { warnings?: KbDocumentDuplic
             className="self-start rounded-lg px-1 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             onClick={() => navigate({ search: kbDocumentSearch(w.document_id) })}
           >
-            Mở văn bản trùng
+            {t(MSG.open)}
           </button>
         </div>
       ))}

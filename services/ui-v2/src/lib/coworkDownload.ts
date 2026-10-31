@@ -14,6 +14,23 @@
  * giờ rơi về `url`: trên macOS đó là gói `.tar.gz` của updater, không phải bộ cài.
  */
 import { ApiError, call } from "@/lib/http";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  targetWindows: { id: "work.cowork.target.windows", defaultMessage: "Windows (64-bit)", description: "Nhãn nền tảng tải Cowork: Windows 64-bit" },
+  targetMac: { id: "work.cowork.target.mac", defaultMessage: "macOS (Mac chip Apple)", description: "Nhãn nền tảng tải Cowork: macOS chip Apple" },
+  notObject: { id: "work.cowork.feed.not-object", defaultMessage: "feed không phải object JSON", description: "Chi tiết kỹ thuật lỗi feed Cowork: không phải object JSON" },
+  noVersion: { id: "work.cowork.feed.no-version", defaultMessage: "feed thiếu trường version", description: "Chi tiết kỹ thuật lỗi feed: thiếu version" },
+  noPlatforms: { id: "work.cowork.feed.no-platforms", defaultMessage: "feed thiếu trường platforms", description: "Chi tiết kỹ thuật lỗi feed: thiếu platforms" },
+  noPlatform: { id: "work.cowork.feed.no-platform", defaultMessage: "feed không có nền tảng {target}", description: "Chi tiết kỹ thuật lỗi feed: thiếu nền tảng; {target} = mã nền tảng" },
+  noInstaller: { id: "work.cowork.feed.no-installer", defaultMessage: "nền tảng {target} thiếu download_url/sha256 (feed cũ)", description: "Chi tiết kỹ thuật lỗi feed: thiếu download_url/sha256" },
+  badUrl: { id: "work.cowork.feed.bad-url", defaultMessage: "download_url của {target} không phải https hay đường dẫn cùng origin", description: "Chi tiết kỹ thuật lỗi feed: URL không hợp lệ" },
+  badSha: { id: "work.cowork.feed.bad-sha", defaultMessage: "sha256 của {target} không phải 64 ký tự hex", description: "Chi tiết kỹ thuật lỗi feed: sha256 sai hình" },
+  noFile: { id: "work.cowork.feed.no-file", defaultMessage: "download_url của {target} không trỏ tới một file", description: "Chi tiết kỹ thuật lỗi feed: URL không trỏ tới file" },
+  network: { id: "work.cowork.feed.network", defaultMessage: "{request} · lỗi mạng", description: "Chi tiết kỹ thuật lỗi feed: lỗi mạng; {request} = 'GET <path>'" },
+  contentType: { id: "work.cowork.feed.content-type", defaultMessage: "{request} · content-type {type}", description: "Chi tiết kỹ thuật lỗi feed: không phải JSON; {request} = 'GET <path>', {type} = content-type" },
+  unknownType: { id: "work.cowork.feed.unknown-type", defaultMessage: "không rõ", description: "Content-type vắng trong chi tiết kỹ thuật" },
+});
 
 export type CoworkTarget = "windows-x86_64" | "darwin-aarch64";
 
@@ -53,9 +70,9 @@ export function readClientPlatform(): ClientPlatformInfo {
 }
 
 /** Nhãn hiển thị cho nền tảng. */
-export const COWORK_TARGET_LABEL: Record<CoworkTarget, string> = {
-  "windows-x86_64": "Windows (64-bit)",
-  "darwin-aarch64": "macOS (Mac chip Apple)",
+export const COWORK_TARGET_LABEL: Record<CoworkTarget, MessageDescriptor> = {
+  "windows-x86_64": MSG.targetWindows,
+  "darwin-aarch64": MSG.targetMac,
 };
 
 /** Bản phát hành đã kiểm hợp lệ cho đúng một nền tảng. */
@@ -152,26 +169,26 @@ function fileNameOf(u: string): string {
 
 /** Kiểm hình feed và rút bản phát hành của `target`; sai ⇒ `CoworkFeedError`. */
 export function parseCoworkFeed(raw: unknown, target: CoworkTarget): CoworkRelease {
-  if (!isRecord(raw)) throw new CoworkFeedError("invalid", "feed không phải object JSON");
+  if (!isRecord(raw)) throw new CoworkFeedError("invalid", t(MSG.notObject));
   const version = raw.version;
   if (typeof version !== "string" || !version.trim()) {
-    throw new CoworkFeedError("invalid", "feed thiếu trường version");
+    throw new CoworkFeedError("invalid", t(MSG.noVersion));
   }
-  if (!isRecord(raw.platforms)) throw new CoworkFeedError("invalid", "feed thiếu trường platforms");
+  if (!isRecord(raw.platforms)) throw new CoworkFeedError("invalid", t(MSG.noPlatforms));
   const entry = raw.platforms[target];
-  if (!isRecord(entry)) throw new CoworkFeedError("no_platform", `feed không có nền tảng ${target}`);
+  if (!isRecord(entry)) throw new CoworkFeedError("no_platform", t(MSG.noPlatform, { target }));
   const { download_url: downloadUrl, sha256 } = entry;
   if (downloadUrl === undefined || sha256 === undefined) {
-    throw new CoworkFeedError("no_installer", `nền tảng ${target} thiếu download_url/sha256 (feed cũ)`);
+    throw new CoworkFeedError("no_installer", t(MSG.noInstaller, { target }));
   }
   if (typeof downloadUrl !== "string" || !isAcceptableUrl(downloadUrl)) {
-    throw new CoworkFeedError("invalid", `download_url của ${target} không phải https hay đường dẫn cùng origin`);
+    throw new CoworkFeedError("invalid", t(MSG.badUrl, { target }));
   }
   if (typeof sha256 !== "string" || !SHA256_RE.test(sha256)) {
-    throw new CoworkFeedError("invalid", `sha256 của ${target} không phải 64 ký tự hex`);
+    throw new CoworkFeedError("invalid", t(MSG.badSha, { target }));
   }
   const fileName = fileNameOf(downloadUrl);
-  if (!fileName) throw new CoworkFeedError("invalid", `download_url của ${target} không trỏ tới một file`);
+  if (!fileName) throw new CoworkFeedError("invalid", t(MSG.noFile, { target }));
   const pubDate = typeof raw.pub_date === "string" && raw.pub_date ? raw.pub_date : null;
   return {
     target,
@@ -198,12 +215,12 @@ export const coworkDownloadApi = {
         throw new CoworkFeedError(kind, `GET ${path}`, failure.status);
       }
       // Lỗi mạng (fetch reject) — không có HTTP status.
-      throw new CoworkFeedError("unavailable", `GET ${path} · lỗi mạng`);
+      throw new CoworkFeedError("unavailable", t(MSG.network, { request: `GET ${path}` }));
     }
     // `call` trả Blob khi content-type không phải JSON (vd trang Portal text/html).
     // Duck-typing thay `instanceof Blob`: Blob của fetch có thể đến từ realm khác.
     if (isBlobLike(raw)) {
-      throw new CoworkFeedError("not_json", `GET ${path} · content-type ${raw.type || "không rõ"}`, 200);
+      throw new CoworkFeedError("not_json", t(MSG.contentType, { request: `GET ${path}`, type: raw.type || t(MSG.unknownType) }), 200);
     }
     return parseCoworkFeed(raw, target);
   },

@@ -5,6 +5,7 @@
  * `apps/cowork/src/teachTrialModel.ts::trialOutputCheckLabel`.
  */
 import type { TrialOutputWire } from "@/lib/types";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 /** Đầu ra của lần chạy thử: câu so + cột mong muốn/thật + bảng xem trước. */
 export interface TeachTrialOutputView {
@@ -24,10 +25,11 @@ function stringList(value: unknown): string[] {
     : [];
 }
 
-const OUTPUT_LABELS: Record<string, string> = {
-  match: "Đầu ra có đủ các cột mong muốn.",
-  unknown: "Chưa có mẫu đầu ra để so — anh chị xem bảng bên dưới có đúng ý không.",
-};
+const OUTPUT_LABELS: Record<string, MessageDescriptor> = defineMessages({
+  match: { id: "teach.trial-output-model.match", defaultMessage: "Đầu ra có đủ các cột mong muốn.", description: "Kiểm đầu ra chạy thử: đủ cột" },
+  unknown: { id: "teach.trial-output-model.unknown", defaultMessage: "Chưa có mẫu đầu ra để so — anh chị xem bảng bên dưới có đúng ý không.", description: "Kiểm đầu ra: chưa có mẫu để so" },
+  mismatch: { id: "teach.trial-output-model.mismatch", defaultMessage: "Đầu ra thiếu cột: {missing}.", description: "Kiểm đầu ra: thiếu cột; {missing} = danh sách cột" },
+});
 
 /** `output_check` + `output_preview` → view; `null` khi BE không gửi phần nào. */
 export function trialOutputView(verdict: TrialOutputWire | null): TeachTrialOutputView | null {
@@ -48,7 +50,9 @@ export function trialOutputView(verdict: TrialOutputWire | null): TeachTrialOutp
   const missing = stringList(check?.missing);
   return {
     status,
-    label: status === "mismatch" ? `Đầu ra thiếu cột: ${missing.join(", ")}.` : (OUTPUT_LABELS[status] ?? ""),
+    label: status === "mismatch"
+      ? t(OUTPUT_LABELS.mismatch, { missing: missing.join(", ") })
+      : (status === "match" || status === "unknown" ? t(OUTPUT_LABELS[status]) : ""),
     expected: stringList(check?.expected_columns),
     actual: stringList(check?.actual_columns),
     missing,

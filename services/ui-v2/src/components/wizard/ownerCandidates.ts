@@ -17,6 +17,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { teachErrorMessage } from "@/lib/teachApi";
 import { workforceApi, type Worker } from "@/lib/workforceApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loadError: { id: "teach.owner-candidates.load-error", defaultMessage: "Không tải được danh sách nhân viên số.", description: "Lỗi tải danh sách nhân viên số phụ trách" },
+});
 
 /** Trần `limit` của `GET /workers` (backend `le=200`). */
 export const OWNER_PAGE_LIMIT = 200;
@@ -66,7 +71,7 @@ export function useOwnerCandidates(): OwnerCandidates {
     viewerGroups: me.data?.groups,
     loading: workers.isLoading,
     error: workers.isError
-      ? teachErrorMessage(workers.error, "Không tải được danh sách nhân viên số.")
+      ? teachErrorMessage(workers.error, t(MSG.loadError))
       : null,
     truncated: workers.data?.has_more === true,
     query,

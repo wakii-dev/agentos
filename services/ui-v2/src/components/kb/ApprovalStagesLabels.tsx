@@ -20,6 +20,33 @@ import { Badge, Button, Field, TextInput } from "@/components/ui";
 import {
   configErrorMessage, RefusedNote, SavedNote, SelectInput, useCanConfigure, useDepartmentOptions, useSavedNote,
 } from "@/components/kb/LifecycleConfigShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  deptWhere: { id: "kb.approval-stages-labels.dept-where", defaultMessage: "phòng ban {dept}", description: "Phạm vi lưu: một phòng ban" },
+  unitWhere: { id: "kb.approval-stages-labels.unit-where", defaultMessage: "cả pháp nhân", description: "Phạm vi lưu: cả pháp nhân (tenant)" },
+  savedMsg: { id: "kb.approval-stages-labels.saved-msg", defaultMessage: "Đã lưu nhãn cho {where}: {changes}.", description: "Thông báo đã lưu; {where} = phạm vi, {changes} = danh sách thay đổi" },
+  change: { id: "kb.approval-stages-labels.change", defaultMessage: "“{from}” → “{to}”", description: "Một thay đổi nhãn" },
+  default: { id: "kb.approval-stages-labels.default", defaultMessage: "mặc định", description: "Nhãn trước đó là mặc định" },
+  saveError: { id: "kb.approval-stages-labels.save-error", defaultMessage: "Không lưu được nhãn.", description: "Lỗi lưu nhãn" },
+  bad: { id: "kb.approval-stages-labels.bad", defaultMessage: "Nhãn {level} không được để trống, tối đa {max} ký tự.", description: "Lỗi nhãn rỗng/quá dài" },
+  noChange: { id: "kb.approval-stages-labels.no-change", defaultMessage: "Chưa có nhãn nào thay đổi.", description: "Lỗi chưa đổi gì" },
+  title: { id: "kb.approval-stages-labels.title", defaultMessage: "Nhãn hiển thị theo phòng ban", description: "Tiêu đề mục" },
+  dept: { id: "kb.approval-stages-labels.dept", defaultMessage: "Phòng ban", description: "Nhãn ô phòng ban" },
+  unitDefault: { id: "kb.approval-stages-labels.unit-default", defaultMessage: "Cả pháp nhân (mặc định)", description: "Lựa chọn cả pháp nhân (tenant)" },
+  what: { id: "kb.approval-stages-labels.what", defaultMessage: "nhãn chuỗi duyệt", description: "Tên dữ liệu trong câu từ chối" },
+  caption: { id: "kb.approval-stages-labels.caption", defaultMessage: "Hai cấp duyệt cố định và nhãn hiển thị", description: "Caption bảng" },
+  colStep: { id: "kb.approval-stages-labels.col-step", defaultMessage: "Bước", description: "Tiêu đề cột" },
+  colLabel: { id: "kb.approval-stages-labels.col-label", defaultMessage: "Nhãn hiển thị (theo phòng ban)", description: "Tiêu đề cột" },
+  colRole: { id: "kb.approval-stages-labels.col-role", defaultMessage: "Vai quyết (SSO)", description: "Tiêu đề cột" },
+  colMode: { id: "kb.approval-stages-labels.col-mode", defaultMessage: "Mức duyệt", description: "Tiêu đề cột" },
+  colStatus: { id: "kb.approval-stages-labels.col-status", defaultMessage: "Trạng thái", description: "Tiêu đề cột" },
+  labelAria: { id: "kb.approval-stages-labels.label-aria", defaultMessage: "Nhãn {level}", description: "aria-label ô nhãn" },
+  perQuestion: { id: "kb.approval-stages-labels.per-question", defaultMessage: "Duyệt từng câu", description: "Mức duyệt" },
+  inUse: { id: "kb.approval-stages-labels.in-use", defaultMessage: "Đang dùng", description: "Badge" },
+  saving: { id: "kb.approval-stages-labels.saving", defaultMessage: "Đang lưu…", description: "Nút đang lưu" },
+  saveBtn: { id: "kb.approval-stages-labels.save-btn", defaultMessage: "Lưu nhãn", description: "Nút lưu" },
+});
 
 const QK = ["kb", "lifecycle-config", "settings"] as const;
 
@@ -59,12 +86,12 @@ export function ApprovalStagesLabels() {
     },
     onMutate: () => setError(""),
     onSuccess: (rows) => {
-      const where = dept ? `phòng ban ${dept}` : "cả đơn vị";
-      setSaved(`Đã lưu nhãn cho ${where}: ${rows.map((r) =>
-        `“${r.previous_value ?? "mặc định"}” → “${r.value}”`).join("; ")}.`);
+      const where = dept ? t(MSG.deptWhere, { dept }) : t(MSG.unitWhere);
+      const changes = rows.map((r) => t(MSG.change, { from: String(r.previous_value ?? t(MSG.default)), to: String(r.value) })).join("; ");
+      setSaved(t(MSG.savedMsg, { where, changes }));
       setDraft({});
     },
-    onError: (err) => setError(configErrorMessage(err, "Không lưu được nhãn.")),
+    onError: (err) => setError(configErrorMessage(err, t(MSG.saveError))),
     onSettled: () => qc.invalidateQueries({ queryKey: QK }),
   });
 
@@ -74,29 +101,29 @@ export function ApprovalStagesLabels() {
       .map((s) => ({ key: s.key, value: (draft[s.key] ?? "").trim(), fallback: s.fallback, level: s.level }))
       .filter((c) => draft[c.key] !== undefined && c.value !== current(c.key, c.fallback));
     const bad = changes.find((c) => !c.value || c.value.length > ROLE_LABEL_MAX);
-    if (bad) { setError(`Nhãn ${bad.level} không được để trống, tối đa ${ROLE_LABEL_MAX} ký tự.`); return; }
-    if (!changes.length) { setError("Chưa có nhãn nào thay đổi."); return; }
+    if (bad) { setError(t(MSG.bad, { level: bad.level, max: ROLE_LABEL_MAX })); return; }
+    if (!changes.length) { setError(t(MSG.noChange)); return; }
     save.mutate(changes.map(({ key, value }) => ({ key, value })));
   };
 
   return (
     <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
-      <h3 id={`${ids}-title`} className="text-base font-semibold text-ink">Nhãn hiển thị theo phòng ban</h3>
-      <Field label="Phòng ban" id={`${ids}-dept`}>
+      <h3 id={`${ids}-title`} className="text-base font-semibold text-ink">{t(MSG.title)}</h3>
+      <Field label={t(MSG.dept)} id={`${ids}-dept`}>
         <SelectInput id={`${ids}-dept`} value={dept} className="self-start"
           onChange={(e) => { setDept(e.target.value); setDraft({}); setError(""); }}>
-          <option value="">Cả đơn vị (mặc định)</option>
+          <option value="">{t(MSG.unitDefault)}</option>
           {departments.map((d) => <option key={d} value={d}>{d}</option>)}
         </SelectInput>
       </Field>
-      {list.isError && <RefusedNote err={list.error} what="nhãn chuỗi duyệt" />}
+      {list.isError && <RefusedNote err={list.error} what={t(MSG.what)} />}
       <div className="overflow-x-auto rounded-2xl border border-line">
         <table className="w-full min-w-[48rem] text-left text-sm">
-          <caption className="sr-only">Hai cấp duyệt cố định và nhãn hiển thị</caption>
+          <caption className="sr-only">{t(MSG.caption)}</caption>
           <thead className="bg-card-2 text-xs uppercase text-muted">
             <tr>
-              {["Bước", "Nhãn hiển thị (theo phòng ban)", "Vai quyết (SSO)", "Mức duyệt", "Trạng thái"].map((h) => (
-                <th key={h} scope="col" className="px-4 py-3">{h}</th>
+              {[MSG.colStep, MSG.colLabel, MSG.colRole, MSG.colMode, MSG.colStatus].map((h) => (
+                <th key={h.id} scope="col" className="px-4 py-3">{t(h)}</th>
               ))}
             </tr>
           </thead>
@@ -108,12 +135,12 @@ export function ApprovalStagesLabels() {
                   <p className="text-xs text-muted">{s.stageKey}</p>
                 </td>
                 <td className="px-4 py-3">
-                  <TextInput aria-label={`Nhãn ${s.level}`} value={valueOf(s.key, s.fallback)} maxLength={ROLE_LABEL_MAX}
+                  <TextInput aria-label={t(MSG.labelAria, { level: s.level })} value={valueOf(s.key, s.fallback)} maxLength={ROLE_LABEL_MAX}
                     disabled={!canConfigure} onChange={(e) => setDraft((d) => ({ ...d, [s.key]: e.target.value }))} />
                 </td>
                 <td className="px-4 py-3 text-xs"><code className="text-muted">{s.role}</code></td>
-                <td className="px-4 py-3 text-xs text-muted">Duyệt từng câu</td>
-                <td className="px-4 py-3"><Badge className="bg-status-ok-bg text-status-ok">Đang dùng</Badge></td>
+                <td className="px-4 py-3 text-xs text-muted">{t(MSG.perQuestion)}</td>
+                <td className="px-4 py-3"><Badge className="bg-status-ok-bg text-status-ok">{t(MSG.inUse)}</Badge></td>
               </tr>
             ))}
           </tbody>
@@ -122,7 +149,7 @@ export function ApprovalStagesLabels() {
       {error && <p className="text-sm text-status-err" role="alert">{error}</p>}
       <SavedNote message={saved} onDone={clearSaved} />
       <Button className="self-start" disabled={!canConfigure || save.isPending} onClick={submit}>
-        {save.isPending ? "Đang lưu…" : "Lưu nhãn"}
+        {save.isPending ? t(MSG.saving) : t(MSG.saveBtn)}
       </Button>
     </section>
   );

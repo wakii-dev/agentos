@@ -18,10 +18,45 @@ import {
 import {
   CancelReasonForm, type CancelReasonDraft, type CancelReasonMode,
 } from "@/components/kb/CancelReasonForm";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  yes: { id: "kb.cancel-reason-section.yes", defaultMessage: "Có", description: "Giá trị có" },
+  saved: { id: "kb.cancel-reason-section.saved", defaultMessage: "Đã lưu mã {code}.", description: "Thông báo lưu mã; {code} = mã" },
+  saveError: { id: "kb.cancel-reason-section.save-error", defaultMessage: "Không lưu được mã lý do.", description: "Lỗi lưu mã" },
+  reactivated: { id: "kb.cancel-reason-section.reactivated", defaultMessage: "Đã dùng lại mã {code}.", description: "Thông báo dùng lại mã" },
+  archived: { id: "kb.cancel-reason-section.archived", defaultMessage: "Đã lưu trữ mã {code}.", description: "Thông báo lưu trữ mã" },
+  updateError: { id: "kb.cancel-reason-section.update-error", defaultMessage: "Không cập nhật được mã.", description: "Lỗi cập nhật mã" },
+  title: { id: "kb.cancel-reason-section.title", defaultMessage: "Mã lý do huỷ FAQ", description: "Tiêu đề mục cấu hình" },
+  desc: { id: "kb.cancel-reason-section.desc", defaultMessage: "Người huỷ FAQ phải chọn một mã. Mã dùng chung chỉ đọc — bấm “Tạo bản riêng” để đổi nhãn hoặc tắt cho pháp nhân của bạn. Mã {code} luôn hoạt động và bắt buộc ghi chú.", description: "Mô tả mục; {code} = mã luôn hoạt động" },
+  what: { id: "kb.cancel-reason-section.what", defaultMessage: "mã lý do huỷ", description: "Tên dữ liệu trong câu từ chối (chèn vào câu)" },
+  add: { id: "kb.cancel-reason-section.add", defaultMessage: "Thêm mã lý do", description: "Nút thêm mã" },
+  caption: { id: "kb.cancel-reason-section.caption", defaultMessage: "Mã lý do huỷ FAQ", description: "Caption bảng" },
+  colCode: { id: "kb.cancel-reason-section.col-code", defaultMessage: "Mã", description: "Tiêu đề cột bảng mã lý do" },
+  colLabel: { id: "kb.cancel-reason-section.col-label", defaultMessage: "Nhãn", description: "Tiêu đề cột bảng mã lý do" },
+  colAi: { id: "kb.cancel-reason-section.col-ai", defaultMessage: "Tính vào AI", description: "Tiêu đề cột bảng mã lý do" },
+  colOcr: { id: "kb.cancel-reason-section.col-ocr", defaultMessage: "Chỉ OCR", description: "Tiêu đề cột bảng mã lý do" },
+  colNote: { id: "kb.cancel-reason-section.col-note", defaultMessage: "Bắt buộc ghi chú", description: "Tiêu đề cột bảng mã lý do" },
+  colOrd: { id: "kb.cancel-reason-section.col-ord", defaultMessage: "Thứ tự", description: "Tiêu đề cột bảng mã lý do" },
+  colStatus: { id: "kb.cancel-reason-section.col-status", defaultMessage: "Trạng thái", description: "Tiêu đề cột bảng mã lý do" },
+  colActions: { id: "kb.cancel-reason-section.col-actions", defaultMessage: "Thao tác", description: "Tiêu đề cột bảng mã lý do" },
+  active: { id: "kb.cancel-reason-section.active", defaultMessage: "Đang dùng", description: "Trạng thái mã" },
+  archivedState: { id: "kb.cancel-reason-section.archived-state", defaultMessage: "Đã lưu trữ", description: "Trạng thái mã" },
+  shared: { id: "kb.cancel-reason-section.shared", defaultMessage: "Dùng chung", description: "Nhãn mã dùng chung" },
+  hasOwn: { id: "kb.cancel-reason-section.has-own", defaultMessage: " (đã có bản riêng)", description: "Hậu tố mã đã có bản riêng (giữ dấu cách đầu)" },
+  overrideAria: { id: "kb.cancel-reason-section.override-aria", defaultMessage: "Tạo bản riêng của mã {code}", description: "aria-label" },
+  override: { id: "kb.cancel-reason-section.override", defaultMessage: "Tạo bản riêng", description: "Nút tạo bản riêng" },
+  editAria: { id: "kb.cancel-reason-section.edit-aria", defaultMessage: "Sửa mã {code}", description: "aria-label" },
+  edit: { id: "kb.cancel-reason-section.edit", defaultMessage: "Sửa", description: "Nút sửa" },
+  archiveAria: { id: "kb.cancel-reason-section.archive-aria", defaultMessage: "Lưu trữ mã {code}", description: "aria-label" },
+  reuseAria: { id: "kb.cancel-reason-section.reuse-aria", defaultMessage: "Dùng lại mã {code}", description: "aria-label" },
+  archive: { id: "kb.cancel-reason-section.archive", defaultMessage: "Lưu trữ", description: "Nút lưu trữ" },
+  reuse: { id: "kb.cancel-reason-section.reuse", defaultMessage: "Dùng lại", description: "Nút dùng lại" },
+});
 
 const QK = ["kb", "lifecycle-config", "cancel-reasons"] as const;
 
-const yes = (b: boolean) => (b ? "Có" : "—");
+const yes = (b: boolean) => (b ? t(MSG.yes) : "—");
 
 export function CancelReasonSection() {
   const ids = useId();
@@ -48,8 +83,8 @@ export function CancelReasonSection() {
         : kbLifecycleApi.upsertCancelReason({ code: d.code.trim(), ...body });
     },
     onMutate: () => setServerError(""),
-    onSuccess: (row) => { setSaved(`Đã lưu mã ${row.code}.`); setMode(null); },
-    onError: (err) => setServerError(configErrorMessage(err, "Không lưu được mã lý do.")),
+    onSuccess: (row) => { setSaved(t(MSG.saved, { code: row.code })); setMode(null); },
+    onError: (err) => setServerError(configErrorMessage(err, t(MSG.saveError))),
     onSettled: () => qc.invalidateQueries({ queryKey: QK }),
   });
 
@@ -57,8 +92,8 @@ export function CancelReasonSection() {
     mutationFn: ({ row, next }: { row: KbCancelReason; next: KbConfigRowStatus }) =>
       kbLifecycleApi.patchCancelReason(row.id, { status: next }),
     onMutate: () => setRowError(null),
-    onSuccess: (row) => setSaved(`Đã ${row.status === "active" ? "dùng lại" : "lưu trữ"} mã ${row.code}.`),
-    onError: (err, v) => setRowError({ id: v.row.id, msg: configErrorMessage(err, "Không cập nhật được mã.") }),
+    onSuccess: (row) => setSaved(t(row.status === "active" ? MSG.reactivated : MSG.archived, { code: row.code })),
+    onError: (err, v) => setRowError({ id: v.row.id, msg: configErrorMessage(err, t(MSG.updateError)) }),
     onSettled: () => qc.invalidateQueries({ queryKey: QK }),
   });
 
@@ -67,10 +102,10 @@ export function CancelReasonSection() {
 
   return (
     <ConfigSection
-      id={`${ids}-title`} title="Mã lý do huỷ FAQ"
-      desc={`Người huỷ FAQ phải chọn một mã. Mã dùng chung chỉ đọc — bấm “Tạo bản riêng” để đổi nhãn hoặc tắt cho đơn vị. Mã ${alwaysActive} luôn hoạt động và bắt buộc ghi chú.`}
+      id={`${ids}-title`} title={t(MSG.title)}
+      desc={t(MSG.desc, { code: alwaysActive })}
     >
-      {list.isError && <RefusedNote err={list.error} what="mã lý do huỷ" />}
+      {list.isError && <RefusedNote err={list.error} what={t(MSG.what)} />}
       {list.isLoading && <Spinner />}
       {list.data && locked && <ConfigReadOnlyNote />}
       {list.data && locked && (
@@ -80,7 +115,7 @@ export function CancelReasonSection() {
         />
       )}
       {list.data && canConfigure && !mode && (
-        <div><Button variant="ghost" onClick={() => open({ kind: "new" })}>Thêm mã lý do</Button></div>
+        <div><Button variant="ghost" onClick={() => open({ kind: "new" })}>{t(MSG.add)}</Button></div>
       )}
       {mode && canConfigure && (
         <CancelReasonForm
@@ -94,11 +129,11 @@ export function CancelReasonSection() {
       {rows.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[48rem] text-left text-sm">
-            <caption className="sr-only">Mã lý do huỷ FAQ</caption>
+            <caption className="sr-only">{t(MSG.caption)}</caption>
             <thead className="bg-card-2 text-xs uppercase text-muted">
               <tr>
-                {["Mã", "Nhãn", "Tính vào AI", "Chỉ OCR", "Bắt buộc ghi chú", "Thứ tự", "Trạng thái", "Thao tác"].map((h) => (
-                  <th key={h} scope="col" className="px-3 py-2">{h}</th>
+                {[MSG.colCode, MSG.colLabel, MSG.colAi, MSG.colOcr, MSG.colNote, MSG.colOrd, MSG.colStatus, MSG.colActions].map((h) => (
+                  <th key={h.id} scope="col" className="px-3 py-2">{t(h)}</th>
                 ))}
               </tr>
             </thead>
@@ -112,25 +147,25 @@ export function CancelReasonSection() {
                   <td className="px-3 py-2">{yes(r.requires_note)}</td>
                   <td className="px-3 py-2 text-muted">{r.ord}</td>
                   <td className="px-3 py-2 text-muted">
-                    {r.status === "active" ? "Đang dùng" : "Đã lưu trữ"}
-                    {r.shared && <span className="block text-xs">Dùng chung{ownCodes.has(r.code) ? " (đã có bản riêng)" : ""}</span>}
+                    {r.status === "active" ? t(MSG.active) : t(MSG.archivedState)}
+                    {r.shared && <span className="block text-xs">{t(MSG.shared)}{ownCodes.has(r.code) ? t(MSG.hasOwn) : ""}</span>}
                   </td>
                   <td className="px-3 py-2">
                     {r.shared ? (
                       <Button
                         variant="ghost" className="px-2 py-1 text-xs" disabled={locked || ownCodes.has(r.code)}
                         onClick={() => open({ kind: "override", from: r })}
-                        aria-label={`Tạo bản riêng của mã ${r.code}`}
+                        aria-label={t(MSG.overrideAria, { code: r.code })}
                       >
-                        Tạo bản riêng
+                        {t(MSG.override)}
                       </Button>
                     ) : (
                       <div className="flex flex-wrap gap-1">
                         <Button
                           variant="ghost" className="px-2 py-1 text-xs" disabled={locked}
-                          onClick={() => open({ kind: "edit", row: r })} aria-label={`Sửa mã ${r.code}`}
+                          onClick={() => open({ kind: "edit", row: r })} aria-label={t(MSG.editAria, { code: r.code })}
                         >
-                          Sửa
+                          {t(MSG.edit)}
                         </Button>
                         {r.code !== alwaysActive && (
                           <Button
@@ -138,9 +173,9 @@ export function CancelReasonSection() {
                             onClick={() => {
                               if (!locked) status.mutate({ row: r, next: r.status === "active" ? "archived" : "active" });
                             }}
-                            aria-label={`${r.status === "active" ? "Lưu trữ" : "Dùng lại"} mã ${r.code}`}
+                            aria-label={t(r.status === "active" ? MSG.archiveAria : MSG.reuseAria, { code: r.code })}
                           >
-                            {r.status === "active" ? "Lưu trữ" : "Dùng lại"}
+                            {r.status === "active" ? t(MSG.archive) : t(MSG.reuse)}
                           </Button>
                         )}
                       </div>

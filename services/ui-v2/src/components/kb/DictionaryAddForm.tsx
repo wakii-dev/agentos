@@ -15,6 +15,24 @@ import { ERROR_CODE_MESSAGES } from "@/lib/kbFaqLabels";
 import { Button, Card, Field, TextInput } from "@/components/ui";
 import { DictionaryErrorNote } from "@/components/kb/DictionaryErrorNote";
 import { SynonymTermRows } from "@/components/kb/SynonymTermRows";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  saveError: { id: "kb.dictionary-add-form.save-error", defaultMessage: "Không lưu được mục từ điển.", description: "Lỗi" },
+  setSize: { id: "kb.dictionary-add-form.set-size", defaultMessage: "{rule} (đang có {n} từ khác nhau).", description: "Lỗi số từ trong bộ; {rule} = câu luật" },
+  needBoth: { id: "kb.dictionary-add-form.need-both", defaultMessage: "Nhập đủ từ viết tắt và nghĩa đầy đủ.", description: "Lỗi thiếu" },
+  addTitle: { id: "kb.dictionary-add-form.add-title", defaultMessage: "Thêm mục từ điển", description: "Tiêu đề (Cấp 2)" },
+  proposeTitle: { id: "kb.dictionary-add-form.propose-title", defaultMessage: "Đề xuất mục từ điển", description: "Tiêu đề (Cấp 1)" },
+  authorNote: { id: "kb.dictionary-add-form.author-note", defaultMessage: "Nhân viên soạn gửi đề xuất; mục vào trạng thái <b>Đề xuất</b>, chờ Trưởng bộ phận hoặc Quản trị duyệt.", description: "Ghi chú cho Cấp 1; <b> in đậm" },
+  type: { id: "kb.dictionary-add-form.type", defaultMessage: "Loại", description: "Nhãn chọn loại" },
+  term: { id: "kb.dictionary-add-form.term", defaultMessage: "Từ viết tắt", description: "Nhãn ô" },
+  termHint: { id: "kb.dictionary-add-form.term-hint", defaultMessage: "Ví dụ: ksk, bhxh.", description: "Gợi ý (ví dụ viết tắt tiếng Việt)" },
+  expansion: { id: "kb.dictionary-add-form.expansion", defaultMessage: "Nghĩa đầy đủ", description: "Nhãn ô" },
+  expansionHint: { id: "kb.dictionary-add-form.expansion-hint", defaultMessage: "Ví dụ: khám sức khoẻ.", description: "Gợi ý" },
+  saving: { id: "kb.dictionary-add-form.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  add: { id: "kb.dictionary-add-form.add", defaultMessage: "Thêm vào từ điển", description: "Nút" },
+  propose: { id: "kb.dictionary-add-form.propose", defaultMessage: "Gửi đề xuất", description: "Nút" },
+});
 
 const EMPTY_SET = ["", "", ""];
 
@@ -44,17 +62,17 @@ export function DictionaryAddForm({ level, onDone }: { level: KbDictionaryLevel;
       setTerms(EMPTY_SET);
       onDone();
     },
-    onError: (err) => setError(dictionaryRuleErrorOf(err, "Không lưu được mục từ điển.")),
+    onError: (err) => setError(dictionaryRuleErrorOf(err, t(MSG.saveError))),
   });
 
   const submit = () => {
     if (type === "synonym") {
       const n = normalizeTerms(terms).length;
       if (n < SYNONYM_SET_MIN || n > SYNONYM_SET_MAX) {
-        return local(`${ERROR_CODE_MESSAGES.SYNONYM_SET_SIZE} (đang có ${n} từ khác nhau).`);
+        return local(t(MSG.setSize, { rule: ERROR_CODE_MESSAGES.SYNONYM_SET_SIZE, n }));
       }
     } else if (!term.trim() || !expansion.trim()) {
-      return local("Nhập đủ từ viết tắt và nghĩa đầy đủ.");
+      return local(t(MSG.needBoth));
     }
     save.mutate();
   };
@@ -62,11 +80,10 @@ export function DictionaryAddForm({ level, onDone }: { level: KbDictionaryLevel;
 
   return (
     <Card>
-      <h3 className="text-base font-semibold text-ink">{lead ? "Thêm mục từ điển" : "Đề xuất mục từ điển"}</h3>
+      <h3 className="text-base font-semibold text-ink">{lead ? t(MSG.addTitle) : t(MSG.proposeTitle)}</h3>
       {!lead && (
         <p className="mt-2 rounded-xl bg-status-info-bg px-3 py-2 text-sm text-status-info">
-          Nhân viên soạn gửi đề xuất; mục vào trạng thái <strong>Đề xuất</strong>, chờ Trưởng bộ phận hoặc
-          Quản trị duyệt.
+          {tNode(MSG.authorNote, { b: (c) => <strong>{c}</strong> })}
         </p>
       )}
       <form
@@ -77,7 +94,7 @@ export function DictionaryAddForm({ level, onDone }: { level: KbDictionaryLevel;
         }}
       >
         <fieldset className="flex flex-wrap gap-6">
-          <legend className="mb-1 text-sm font-medium text-ink">Loại</legend>
+          <legend className="mb-1 text-sm font-medium text-ink">{t(MSG.type)}</legend>
           {DICTIONARY_TYPES.map((t) => (
             <label key={t.id} className="flex items-center gap-2 text-sm text-ink">
               <input
@@ -98,10 +115,10 @@ export function DictionaryAddForm({ level, onDone }: { level: KbDictionaryLevel;
           <SynonymTermRows idPrefix="kb-dict-add" terms={terms} onChange={setTerms} />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="kb-dict-term" label="Từ viết tắt" hint="Ví dụ: ksk, bhxh.">
+            <Field id="kb-dict-term" label={t(MSG.term)} hint={t(MSG.termHint)}>
               <TextInput id="kb-dict-term" value={term} maxLength={64} onChange={(e) => setTerm(e.target.value)} />
             </Field>
-            <Field id="kb-dict-expansion" label="Nghĩa đầy đủ" hint="Ví dụ: khám sức khoẻ.">
+            <Field id="kb-dict-expansion" label={t(MSG.expansion)} hint={t(MSG.expansionHint)}>
               <TextInput
                 id="kb-dict-expansion"
                 value={expansion}
@@ -115,7 +132,7 @@ export function DictionaryAddForm({ level, onDone }: { level: KbDictionaryLevel;
         {error && <DictionaryErrorNote error={error} />}
         <Button type="submit" className="self-start" disabled={save.isPending}>
           {lead ? <Plus className="h-4 w-4" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-          {save.isPending ? "Đang lưu…" : lead ? "Thêm vào từ điển" : "Gửi đề xuất"}
+          {save.isPending ? t(MSG.saving) : lead ? t(MSG.add) : t(MSG.propose)}
         </Button>
       </form>
     </Card>

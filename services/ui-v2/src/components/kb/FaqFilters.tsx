@@ -24,6 +24,30 @@ import {
 } from "@/lib/kbFaqFilters";
 import { TextInput } from "@/components/ui";
 import { DocumentPicker } from "@/components/kb/DocumentPicker";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  searchLabel: { id: "kb.faq-filters.search-label", defaultMessage: "Tìm theo mã, câu hỏi hoặc đáp án", description: "Nhãn ô tìm FAQ" },
+  searchPlaceholder: { id: "kb.faq-filters.search-placeholder", defaultMessage: "Nhập mã FAQ (VB-2026-00015-F001) hoặc từ khoá", description: "Placeholder ô tìm FAQ" },
+  status: { id: "kb.faq-filters.status", defaultMessage: "Trạng thái", description: "Nhãn ô lọc trạng thái" },
+  active: { id: "kb.faq-filters.active", defaultMessage: "Còn hoạt động", description: "Lựa chọn lọc: Mở + Chờ duyệt" },
+  anyStatus: { id: "kb.faq-filters.any-status", defaultMessage: "Mọi trạng thái", description: "Lựa chọn lọc: mọi trạng thái" },
+  category: { id: "kb.faq-filters.category", defaultMessage: "Danh mục", description: "Nhãn ô lọc danh mục" },
+  anyCategory: { id: "kb.faq-filters.any-category", defaultMessage: "Mọi danh mục", description: "Lựa chọn lọc: mọi danh mục" },
+  sourceDoc: { id: "kb.faq-filters.source-doc", defaultMessage: "Văn bản nguồn", description: "Nhãn ô chọn văn bản nguồn" },
+  sourceDocHint: { id: "kb.faq-filters.source-doc-hint", defaultMessage: "Để trống = mọi văn bản.", description: "Gợi ý ô văn bản nguồn" },
+  origin: { id: "kb.faq-filters.origin", defaultMessage: "Nguồn sinh", description: "Nhãn ô lọc nguồn sinh FAQ" },
+  anyOrigin: { id: "kb.faq-filters.any-origin", defaultMessage: "Mọi nguồn sinh", description: "Lựa chọn lọc: mọi nguồn sinh" },
+  cancelBy: { id: "kb.faq-filters.cancel-by", defaultMessage: "Người huỷ", description: "Nhãn ô lọc người huỷ" },
+  anyCancelBy: { id: "kb.faq-filters.any-cancel-by", defaultMessage: "Mọi người huỷ", description: "Lựa chọn lọc: mọi người huỷ" },
+  level1: { id: "kb.faq-filters.level1", defaultMessage: "Cấp 1", description: "Nhãn mặc định vai cấp 1" },
+  level2: { id: "kb.faq-filters.level2", defaultMessage: "Cấp 2", description: "Nhãn mặc định vai cấp 2" },
+  cancelCode: { id: "kb.faq-filters.cancel-code", defaultMessage: "Mã lý do huỷ", description: "Nhãn ô lọc mã lý do huỷ" },
+  anyCancelCode: { id: "kb.faq-filters.any-cancel-code", defaultMessage: "Mọi mã lý do", description: "Lựa chọn lọc: mọi mã lý do" },
+  dupOnly: { id: "kb.faq-filters.dup-only", defaultMessage: "Chỉ FAQ cần kiểm trùng", description: "Ô chọn: chỉ FAQ nghi trùng" },
+  overridden: { id: "kb.faq-filters.overridden", defaultMessage: "Đã vượt cổng", description: "Ô chọn: FAQ đã vượt cổng" },
+  overSla: { id: "kb.faq-filters.over-sla", defaultMessage: "Quá hạn duyệt (SLA)", description: "Ô chọn: quá hạn duyệt" },
+});
 
 const ORIGIN_KINDS = ["AI", "LEAD", "MANUAL_AUTHOR", "MANUAL_LEAD"] as const;
 
@@ -85,7 +109,7 @@ export function FaqFilters({
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-56 flex-1">
           <label htmlFor={`${ids}-q`} className="text-xs font-medium text-ink">
-            Tìm theo mã, câu hỏi hoặc đáp án
+            {t(MSG.searchLabel)}
           </label>
           <div className="relative mt-1">
             <Search
@@ -95,67 +119,67 @@ export function FaqFilters({
             <TextInput
               id={`${ids}-q`} className="w-full pl-9" value={term}
               onChange={(e) => setTerm(e.target.value)}
-              placeholder="Nhập mã FAQ (VB-2026-00015-F001) hoặc từ khoá"
+              placeholder={t(MSG.searchPlaceholder)}
               data-testid="faq-search"
             />
           </div>
         </div>
 
-        <SelectField id={`${ids}-status`} label="Trạng thái" value={state}
+        <SelectField id={`${ids}-status`} label={t(MSG.status)} value={state}
           onChange={(v) => set({ state: v as FaqStateFilter })}>
-          <option value="active">Còn hoạt động</option>
-          <option value="">Mọi trạng thái</option>
+          <option value="active">{t(MSG.active)}</option>
+          <option value="">{t(MSG.anyStatus)}</option>
           {FAQ_LIFECYCLE_STATES.map((s) => <option key={s} value={s}>{faqLifecycleLabel(s)}</option>)}
         </SelectField>
 
-        <SelectField id={`${ids}-category`} label="Danh mục" value={String(value.category_id ?? "")}
+        <SelectField id={`${ids}-category`} label={t(MSG.category)} value={String(value.category_id ?? "")}
           onChange={(v) => set({ category_id: v ? Number(v) : undefined })}>
-          <option value="">Mọi danh mục</option>
+          <option value="">{t(MSG.anyCategory)}</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </SelectField>
 
         <div className="min-w-56">
           {/* Dùng lại ô tìm văn bản của R-7: lọc FAQ theo văn bản nguồn mà không nhập ID. */}
           <DocumentPicker
-            label="Văn bản nguồn"
+            label={t(MSG.sourceDoc)}
             value={value.document_id ? String(value.document_id) : ""}
             onChange={(id) => set({ document_id: id ? Number(id) : undefined })}
-            hint="Để trống = mọi văn bản."
+            hint={t(MSG.sourceDocHint)}
           />
         </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
-        <SelectField id={`${ids}-origin`} label="Nguồn sinh" value={value.origin_kind ?? ""}
+        <SelectField id={`${ids}-origin`} label={t(MSG.origin)} value={value.origin_kind ?? ""}
           onChange={(v) => set({ origin_kind: v || undefined })}>
-          <option value="">Mọi nguồn sinh</option>
+          <option value="">{t(MSG.anyOrigin)}</option>
           {ORIGIN_KINDS.map((k) => <option key={k} value={k}>{faqOriginKindLabel(k)}</option>)}
         </SelectField>
 
-        <SelectField id={`${ids}-cancel-by`} label="Người huỷ" value={value.cancel_by ?? ""}
+        <SelectField id={`${ids}-cancel-by`} label={t(MSG.cancelBy)} value={value.cancel_by ?? ""}
           onChange={(v) => set({ cancel_by: (v || undefined) as KbFaqCancelBy | undefined })}>
-          <option value="">Mọi người huỷ</option>
-          <option value="AUTHOR">{roleLabels?.author ?? "Cấp 1"}</option>
-          <option value="LEAD">{roleLabels?.lead ?? "Cấp 2"}</option>
+          <option value="">{t(MSG.anyCancelBy)}</option>
+          <option value="AUTHOR">{roleLabels?.author ?? t(MSG.level1)}</option>
+          <option value="LEAD">{roleLabels?.lead ?? t(MSG.level2)}</option>
         </SelectField>
 
-        <SelectField id={`${ids}-cancel-code`} label="Mã lý do huỷ" value={value.cancel_reason_code ?? ""}
+        <SelectField id={`${ids}-cancel-code`} label={t(MSG.cancelCode)} value={value.cancel_reason_code ?? ""}
           onChange={(v) => set({ cancel_reason_code: v || undefined })}>
-          <option value="">Mọi mã lý do</option>
-          {cancelReasons.map((r) => <option key={r.code} value={r.code}>{r.code} — {r.label}</option>)}
+          <option value="">{t(MSG.anyCancelCode)}</option>
+          {cancelReasons.map((r) => <option key={r.code} value={r.code} data-i18n="user-content">{r.code} — {r.label}</option>)}
         </SelectField>
 
         <div className="flex flex-wrap items-center gap-4 pb-2">
           {/* R-11 — bỏ tick = mọi FAQ (không lọc), KHÔNG phải "chỉ FAQ không nghi trùng". */}
           <Check checked={value.needs_dup_review === true}
             onChange={(v) => set({ needs_dup_review: v ? true : undefined })}>
-            Chỉ FAQ cần kiểm trùng
+            {t(MSG.dupOnly)}
           </Check>
           <Check checked={value.overridden === true} onChange={(v) => set({ overridden: v || undefined })}>
-            Đã vượt cổng
+            {t(MSG.overridden)}
           </Check>
           <Check checked={value.over_sla === true} onChange={(v) => set({ over_sla: v || undefined })}>
-            Quá hạn duyệt (SLA)
+            {t(MSG.overSla)}
           </Check>
         </div>
       </div>

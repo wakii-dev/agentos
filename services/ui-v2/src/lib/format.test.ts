@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { fmtDateTime, fmtNumber, intlLocale } from "@/lib/format";
+import { setLocale } from "@/lib/i18n";
+
+// spec ui-i18n-en R-3: ngày giờ và số đi theo ngôn ngữ đang chọn (trước đây cố định vi-VN).
+afterEach(async () => {
+  await setLocale("vi");
+});
+
+describe("format theo locale", () => {
+  it("vi ⇒ vi-VN: dấu chấm hàng nghìn, phẩy thập phân, ngày dd/MM/yyyy", () => {
+    expect(intlLocale()).toBe("vi-VN");
+    expect(fmtNumber(1234.5)).toBe("1.234,5");
+    expect(fmtDateTime("2026-10-31T09:05:00")).toMatch(/31\/10\/2026/);
+  });
+
+  it("en ⇒ en-GB: phẩy hàng nghìn, chấm thập phân, ngày vẫn dd/MM/yyyy (OQ-4)", async () => {
+    await setLocale("en");
+    expect(intlLocale()).toBe("en-GB");
+    expect(fmtNumber(1234.5)).toBe("1,234.5");
+    const text = fmtDateTime("2026-10-31T09:05:00");
+    expect(text).toMatch(/31\/10\/2026/);
+    expect(text).toMatch(/09:05/);
+  });
+
+  it("fmtNumber nhận options và trả — khi không phải số", async () => {
+    expect(fmtNumber(12.345, { maximumFractionDigits: 1 })).toBe("12,3");
+    await setLocale("en");
+    expect(fmtNumber(12.345, { maximumFractionDigits: 1 })).toBe("12.3");
+    expect(fmtNumber(null)).toBe("—");
+    expect(fmtNumber(Number.NaN)).toBe("—");
+  });
+
+  it("ISO hỏng hoặc rỗng vẫn trả — ở cả hai ngôn ngữ", async () => {
+    expect(fmtDateTime("không phải ngày")).toBe("—");
+    await setLocale("en");
+    expect(fmtDateTime(null)).toBe("—");
+  });
+});

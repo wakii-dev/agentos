@@ -11,6 +11,28 @@ import { kbApi, type KbCategoryOwnerFields, type KbCategoryWithOwner } from "@/l
 import { faqErrorMessage } from "@/lib/kbFaqApi";
 import { Button, Field, TextInput } from "@/components/ui";
 import { ConfigLock } from "@/components/kb/LifecycleConfigShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  saveError: { id: "kb.category-row-owner.save-error", defaultMessage: "Không lưu được đầu mối danh mục.", description: "Lỗi" },
+  needDept: { id: "kb.category-row-owner.need-dept", defaultMessage: "Mã phòng ban là bắt buộc — không để trống (ví dụ: human-resources).", description: "Lỗi" },
+  deptFormat: { id: "kb.category-row-owner.dept-format", defaultMessage: "Mã phòng ban phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: tax-ops).", description: "Lỗi" },
+  owner: { id: "kb.category-row-owner.owner", defaultMessage: "Đầu mối liên hệ", description: "Nhãn" },
+  ownerHint: { id: "kb.category-row-owner.owner-hint", defaultMessage: "Hiện trong lời từ chối khi câu hỏi thuộc danh mục này mà thiếu căn cứ.", description: "Gợi ý" },
+  ownerPh: { id: "kb.category-row-owner.owner-ph", defaultMessage: "Ví dụ: Phòng Nhân sự · hr@fpt.com", description: "Placeholder" },
+  dept: { id: "kb.category-row-owner.dept", defaultMessage: "Mã phòng ban", description: "Nhãn" },
+  deptHint: { id: "kb.category-row-owner.dept-hint", defaultMessage: "Bắt buộc. Tiếng Anh, chữ thường, khớp mã phòng ban trên SSO (ví dụ: human-resources).", description: "Gợi ý" },
+  saveAria: { id: "kb.category-row-owner.save-aria", defaultMessage: "Lưu đầu mối danh mục {label}", description: "aria-label" },
+  saving: { id: "kb.category-row-owner.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  save: { id: "kb.category-row-owner.save", defaultMessage: "Lưu đầu mối", description: "Nút" },
+  updateError: { id: "kb.category-row-owner.update-error", defaultMessage: "Không cập nhật được danh mục.", description: "Lỗi" },
+  sharedRo: { id: "kb.category-row-owner.shared-ro", defaultMessage: "Dùng chung — chỉ đọc.", description: "Nhãn" },
+  override: { id: "kb.category-row-owner.override", defaultMessage: "Thêm danh mục cùng mã “{slug}” ở biểu mẫu trên để có bản riêng của pháp nhân.", description: "Gợi ý" },
+  archiveAria: { id: "kb.category-row-owner.archive-aria", defaultMessage: "Lưu trữ danh mục {label}", description: "aria-label" },
+  reuseAria: { id: "kb.category-row-owner.reuse-aria", defaultMessage: "Dùng lại danh mục {label}", description: "aria-label" },
+  archive: { id: "kb.category-row-owner.archive", defaultMessage: "Lưu trữ", description: "Nút" },
+  reuse: { id: "kb.category-row-owner.reuse", defaultMessage: "Dùng lại", description: "Nút" },
+});
 
 /** Chữ hoa/tiếng Việt/khoảng trắng đều bị backend từ chối ⇒ chặn sớm cho dễ hiểu. */
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -34,7 +56,7 @@ export function CategoryOwnerForm({ row, locked = false }: { row: KbCategoryWith
       setDept(updated.owner_department_slug ?? "");
       qc.invalidateQueries({ queryKey: ["kb", "categories"] });
     },
-    onError: (err) => setError(faqErrorMessage(err, "Không lưu được đầu mối danh mục.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.saveError))),
   });
 
   const dirty =
@@ -45,11 +67,11 @@ export function CategoryOwnerForm({ row, locked = false }: { row: KbCategoryWith
     setError("");
     const slug = dept.trim().toLowerCase();
     if (!slug) {
-      setError("Mã phòng ban là bắt buộc — không để trống (ví dụ: human-resources).");
+      setError(t(MSG.needDept));
       return;
     }
     if (!SLUG_RE.test(slug)) {
-      setError("Mã phòng ban phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: tax-ops).");
+      setError(t(MSG.deptFormat));
       return;
     }
     // Chỉ gửi trường đã đổi; "" XOÁ, giữ nguyên nếu không đổi.
@@ -63,21 +85,21 @@ export function CategoryOwnerForm({ row, locked = false }: { row: KbCategoryWith
     <ConfigLock locked={locked} className="flex flex-col gap-2">
       <Field
         id={`kb-cat-owner-${row.id}`}
-        label="Đầu mối liên hệ"
-        hint="Hiện trong lời từ chối khi câu hỏi thuộc danh mục này mà thiếu căn cứ."
+        label={t(MSG.owner)}
+        hint={t(MSG.ownerHint)}
       >
         <TextInput
           id={`kb-cat-owner-${row.id}`}
           value={contact}
           maxLength={200}
-          placeholder="Ví dụ: Phòng Nhân sự · hr@fpt.com"
+          placeholder={t(MSG.ownerPh)}
           onChange={(e) => setContact(e.target.value)}
         />
       </Field>
       <Field
         id={`kb-cat-dept-${row.id}`}
-        label="Mã phòng ban"
-        hint="Bắt buộc. Tiếng Anh, chữ thường, khớp mã phòng ban trên SSO (ví dụ: human-resources)."
+        label={t(MSG.dept)}
+        hint={t(MSG.deptHint)}
       >
         <TextInput
           id={`kb-cat-dept-${row.id}`}
@@ -93,9 +115,9 @@ export function CategoryOwnerForm({ row, locked = false }: { row: KbCategoryWith
         className="self-start px-2 py-1 text-xs"
         disabled={patch.isPending || !dirty}
         onClick={save}
-        aria-label={`Lưu đầu mối danh mục ${row.label}`}
+        aria-label={t(MSG.saveAria, { label: row.label })}
       >
-        {patch.isPending ? "Đang lưu…" : "Lưu đầu mối"}
+        {patch.isPending ? t(MSG.saving) : t(MSG.save)}
       </Button>
     </ConfigLock>
   );
@@ -109,14 +131,14 @@ export function CategoryRowActions({ row, locked = false }: { row: KbCategoryWit
     mutationFn: (body: { status?: string; label?: string }) => kbApi.patchCategory(row.id, body),
     onMutate: () => setError(""),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["kb", "categories"] }),
-    onError: (err) => setError(faqErrorMessage(err, "Không cập nhật được danh mục.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.updateError))),
   });
 
   if (row.shared) {
     return (
       <div className="text-xs text-muted">
-        <p>Dùng chung — chỉ đọc.</p>
-        <p>Thêm danh mục cùng mã “{row.slug}” ở biểu mẫu trên để có bản riêng của đơn vị.</p>
+        <p>{t(MSG.sharedRo)}</p>
+        <p>{t(MSG.override, { slug: row.slug })}</p>
       </div>
     );
   }
@@ -128,9 +150,9 @@ export function CategoryRowActions({ row, locked = false }: { row: KbCategoryWit
         className="self-start px-2 py-1 text-xs"
         disabled={locked || patch.isPending}
         onClick={() => { if (!locked) patch.mutate({ status: row.status === "active" ? "archived" : "active" }); }}
-        aria-label={`${row.status === "active" ? "Lưu trữ" : "Dùng lại"} danh mục ${row.label}`}
+        aria-label={t(row.status === "active" ? MSG.archiveAria : MSG.reuseAria, { label: row.label })}
       >
-        {row.status === "active" ? "Lưu trữ" : "Dùng lại"}
+        {row.status === "active" ? t(MSG.archive) : t(MSG.reuse)}
       </Button>
       {error && <p className="max-w-xs text-xs text-status-err">{error}</p>}
     </div>

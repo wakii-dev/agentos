@@ -11,6 +11,14 @@ import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { KbLifecycleDocument } from "@/lib/kbDocTypes";
 import { faqErrorCode, faqErrorMessage, staleVersionOf } from "@/lib/kbFaqApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  toAfterToday: { id: "kb.doc-lifecycle-shared.to-after-today", defaultMessage: "Ngày hết hiệu lực phải sau hôm nay.", description: "Lỗi" },
+  toAfterFrom: { id: "kb.doc-lifecycle-shared.to-after-from", defaultMessage: "Ngày hết hiệu lực phải sau ngày hiệu lực.", description: "Lỗi" },
+  stale: { id: "kb.doc-lifecycle-shared.stale", defaultMessage: "Văn bản vừa được người khác xử lý — đã tải lại.", description: "Lỗi xung đột" },
+  lifecycle: { id: "kb.doc-lifecycle-shared.lifecycle", defaultMessage: "Văn bản theo vòng đời — dùng các nút Sửa ngày / Gỡ văn bản.", description: "Lỗi" },
+});
 
 export const DOC_TEXTAREA_CLS =
   "mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink " +
@@ -34,8 +42,8 @@ export function validateDocDates(
   from: string, to: string, today: string = todayLocal(), checkTo = true,
 ): string | null {
   if (!to || !checkTo) return null;
-  if (to <= today) return "Ngày hết hiệu lực phải sau hôm nay.";
-  if (from && to <= from) return "Ngày hết hiệu lực phải sau ngày hiệu lực.";
+  if (to <= today) return t(MSG.toAfterToday);
+  if (from && to <= from) return t(MSG.toAfterFrom);
   return null;
 }
 
@@ -46,10 +54,10 @@ export function validateDocDates(
 export function docWriteError(err: unknown, fallback: string): { message: string; stale: boolean } {
   const stale = staleVersionOf(err);
   if (stale) {
-    return { message: stale.message_vi || "Văn bản vừa được người khác xử lý — đã tải lại.", stale: true };
+    return { message: stale.message_vi || t(MSG.stale), stale: true };
   }
   if (faqErrorCode(err) === "USE_LIFECYCLE_ROUTE") {
-    return { message: faqErrorMessage(err, "Văn bản theo vòng đời — dùng các nút Sửa ngày / Gỡ văn bản."), stale: false };
+    return { message: faqErrorMessage(err, t(MSG.lifecycle)), stale: false };
   }
   return { message: faqErrorMessage(err, fallback), stale: false };
 }

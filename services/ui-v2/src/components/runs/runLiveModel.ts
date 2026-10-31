@@ -19,6 +19,16 @@
  * Frame lạ được bỏ qua (stream là kind-agnostic) — không bao giờ ném.
  */
 import type { SseEvent } from "@/lib/sse";
+import { defineMessages, type MessageDescriptor } from "@/lib/i18n";
+
+const STATUS_MSG = defineMessages({
+  pending: { id: "work.runs.live.status-pending", defaultMessage: "Chờ", description: "Trạng thái lượt map: chưa chạy" },
+  running: { id: "work.runs.live.status-running", defaultMessage: "Đang chạy", description: "Trạng thái lượt map: đang chạy" },
+  ok: { id: "work.runs.live.status-ok", defaultMessage: "Xong", description: "Trạng thái lượt map: xong" },
+  failed: { id: "work.runs.live.status-failed", defaultMessage: "Lỗi", description: "Trạng thái lượt map: lỗi" },
+  awaitingLogin: { id: "work.runs.live.status-awaiting-login", defaultMessage: "Chờ đăng nhập", description: "Trạng thái lượt map: chờ người dùng đăng nhập" },
+  accountMismatch: { id: "work.runs.live.status-account-mismatch", defaultMessage: "Sai tài khoản", description: "Trạng thái lượt map: đăng nhập sai tài khoản" },
+});
 
 export type MapItemStatus = "pending" | "running" | "ok" | "failed" | "awaiting_login" | "account_mismatch";
 
@@ -117,11 +127,12 @@ export function mapRows(map: { total: number; items: Record<number, MapItemEvent
   return Array.from({ length: map.total }, (_, i) => map.items[i] ?? { step_id: stepId, index: i, total: map.total, status: "pending" });
 }
 
-export const MAP_STATUS_LABELS: Record<MapItemStatus, { text: string; cls: string }> = {
-  pending: { text: "Chờ", cls: "bg-line-soft text-muted" },
-  running: { text: "Đang chạy", cls: "bg-status-info-bg text-status-info" },
-  ok: { text: "Xong", cls: "bg-status-ok-bg text-status-ok" },
-  failed: { text: "Lỗi", cls: "bg-status-err-bg text-status-err" },
-  awaiting_login: { text: "Chờ đăng nhập", cls: "bg-status-warn-bg text-status-warn" },
-  account_mismatch: { text: "Sai tài khoản", cls: "bg-status-err-bg text-status-err" },
+/** Nhãn trạng thái lượt map: `text` là descriptor, dịch lúc render bằng `t()`. */
+export const MAP_STATUS_LABELS: Record<MapItemStatus, { text: MessageDescriptor; cls: string }> = {
+  pending: { text: STATUS_MSG.pending, cls: "bg-line-soft text-muted" },
+  running: { text: STATUS_MSG.running, cls: "bg-status-info-bg text-status-info" },
+  ok: { text: STATUS_MSG.ok, cls: "bg-status-ok-bg text-status-ok" },
+  failed: { text: STATUS_MSG.failed, cls: "bg-status-err-bg text-status-err" },
+  awaiting_login: { text: STATUS_MSG.awaitingLogin, cls: "bg-status-warn-bg text-status-warn" },
+  account_mismatch: { text: STATUS_MSG.accountMismatch, cls: "bg-status-err-bg text-status-err" },
 };

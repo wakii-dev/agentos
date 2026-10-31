@@ -11,6 +11,27 @@ import type { KbLifecycleDocumentDetail } from "@/lib/kbDocTypes";
 import { docFaqStats } from "@/lib/kbDocLabels";
 import { ErrorNote, Spinner } from "@/components/ui";
 import { FAQ_PER_DOC, useDocTreeFaqs } from "@/components/kb/DocTreeState";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  section: { id: "kb.doc-detail-stats.section", defaultMessage: "Số liệu văn bản", description: "aria-label" },
+  chunks: { id: "kb.doc-detail-stats.chunks", defaultMessage: "Đoạn trích dẫn được", description: "Ô số liệu" },
+  sections: { id: "kb.doc-detail-stats.sections", defaultMessage: "Mục", description: "Ô số liệu" },
+  approvedFaq: { id: "kb.doc-detail-stats.approved-faq", defaultMessage: "FAQ Đã duyệt", description: "Ô số liệu" },
+  waiting: { id: "kb.doc-detail-stats.waiting", defaultMessage: "Chờ duyệt (Mở + Chờ duyệt)", description: "Ô số liệu" },
+  open: { id: "kb.doc-detail-stats.open", defaultMessage: "Mở", description: "Ô số liệu" },
+  pending: { id: "kb.doc-detail-stats.pending", defaultMessage: "Chờ duyệt", description: "Ô số liệu" },
+  approved: { id: "kb.doc-detail-stats.approved", defaultMessage: "Đã duyệt", description: "Ô số liệu" },
+  cap1: { id: "kb.doc-detail-stats.cap1", defaultMessage: "Huỷ bởi Cấp 1", description: "Ô số liệu" },
+  cap2: { id: "kb.doc-detail-stats.cap2", defaultMessage: "Huỷ bởi Cấp 2", description: "Ô số liệu" },
+  removed: { id: "kb.doc-detail-stats.removed", defaultMessage: "Đã gỡ", description: "Ô số liệu" },
+  manual: { id: "kb.doc-detail-stats.manual", defaultMessage: "FAQ thêm lẻ", description: "Ô số liệu" },
+  rate: { id: "kb.doc-detail-stats.rate", defaultMessage: "Tỷ lệ huỷ", description: "Ô số liệu" },
+  counting: { id: "kb.doc-detail-stats.counting", defaultMessage: "Đang đếm FAQ của văn bản…", description: "Spinner" },
+  countError: { id: "kb.doc-detail-stats.count-error", defaultMessage: "Không đọc được FAQ của văn bản để đếm theo cấp huỷ.", description: "Lỗi" },
+  other: { id: "kb.doc-detail-stats.other", defaultMessage: "{n} FAQ huỷ không ghi cấp (dữ liệu trước v2).", description: "Số FAQ huỷ không có cấp" },
+  capped: { id: "kb.doc-detail-stats.capped", defaultMessage: "Văn bản có hơn {n} FAQ — số đếm theo cấp huỷ chỉ tính {n} FAQ đầu.", description: "Cảnh báo trần" },
+});
 
 function Tile({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
   return (
@@ -26,34 +47,34 @@ export function DocDetailStats({ doc }: { doc: KbLifecycleDocumentDetail }) {
   const p = doc.processing;
   const s = faqs && !faqs.loading && !faqs.error ? docFaqStats(faqs.rows) : null;
   return (
-    <section aria-label="Số liệu văn bản" className="flex flex-col gap-2" data-testid="doc-detail-stats">
+    <section aria-label={t(MSG.section)} className="flex flex-col gap-2" data-testid="doc-detail-stats">
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Tile label="Đoạn trích dẫn được" value={p?.chunk_count ?? doc.chunk_count ?? 0} />
-        <Tile label="Mục" value={p?.section_count ?? "—"} />
-        <Tile label="FAQ Đã duyệt" value={doc.faq_counts?.approved ?? p?.faq_published ?? 0} />
-        <Tile label="Chờ duyệt (Mở + Chờ duyệt)"
+        <Tile label={t(MSG.chunks)} value={p?.chunk_count ?? doc.chunk_count ?? 0} />
+        <Tile label={t(MSG.sections)} value={p?.section_count ?? "—"} />
+        <Tile label={t(MSG.approvedFaq)} value={doc.faq_counts?.approved ?? p?.faq_published ?? 0} />
+        <Tile label={t(MSG.waiting)}
           value={(doc.faq_counts?.open ?? 0) + (doc.faq_counts?.pending ?? 0)} />
       </dl>
-      {faqs?.loading && <Spinner label="Đang đếm FAQ của văn bản…" />}
-      {!!faqs?.error && <ErrorNote message="Không đọc được FAQ của văn bản để đếm theo cấp huỷ." />}
+      {faqs?.loading && <Spinner label={t(MSG.counting)} />}
+      {!!faqs?.error && <ErrorNote message={t(MSG.countError)} />}
       {s && (
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          <Tile label="Mở" value={s.open} />
-          <Tile label="Chờ duyệt" value={s.pending} />
-          <Tile label="Đã duyệt" value={s.approved} />
-          <Tile label="Huỷ bởi Cấp 1" value={s.cancelledCap1} tone="text-status-err" />
-          <Tile label="Huỷ bởi Cấp 2" value={s.cancelledCap2} tone="text-status-err" />
-          <Tile label="Đã gỡ" value={s.removed} />
-          <Tile label="FAQ thêm lẻ" value={s.manual} />
-          <Tile label="Tỷ lệ huỷ" value={s.cancelRate == null ? "—" : `${s.cancelRate}%`} />
+          <Tile label={t(MSG.open)} value={s.open} />
+          <Tile label={t(MSG.pending)} value={s.pending} />
+          <Tile label={t(MSG.approved)} value={s.approved} />
+          <Tile label={t(MSG.cap1)} value={s.cancelledCap1} tone="text-status-err" />
+          <Tile label={t(MSG.cap2)} value={s.cancelledCap2} tone="text-status-err" />
+          <Tile label={t(MSG.removed)} value={s.removed} />
+          <Tile label={t(MSG.manual)} value={s.manual} />
+          <Tile label={t(MSG.rate)} value={s.cancelRate == null ? "—" : `${s.cancelRate}%`} />
         </dl>
       )}
       {s && s.cancelledOther > 0 && (
-        <p className="text-xs text-muted">{s.cancelledOther} FAQ huỷ không ghi cấp (dữ liệu trước v2).</p>
+        <p className="text-xs text-muted">{t(MSG.other, { n: s.cancelledOther })}</p>
       )}
       {faqs?.truncated && (
         <p className="text-xs text-status-warn">
-          Văn bản có hơn {FAQ_PER_DOC} FAQ — số đếm theo cấp huỷ chỉ tính {FAQ_PER_DOC} FAQ đầu.
+          {t(MSG.capped, { n: FAQ_PER_DOC })}
         </p>
       )}
     </section>

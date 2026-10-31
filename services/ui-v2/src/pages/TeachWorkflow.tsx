@@ -30,6 +30,16 @@ import { useTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 import { useTeachSession } from "@/components/teach/useTeachSession";
 import { coworkTeachLink } from "@/lib/deviceStepApi";
 import { isValidSessionId } from "@/lib/sessionId";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.teach-workflow-page.title", defaultMessage: "Dạy việc", description: "Tiêu đề trang Dạy việc" },
+  desc: { id: "teach.teach-workflow-page.desc", defaultMessage: "Kể việc bạn làm hằng ngày bằng lời, kéo file mẫu vào. Hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách.", description: "Mô tả trang Dạy việc" },
+  openCowork: { id: "teach.teach-workflow-page.open-cowork", defaultMessage: "Mở trên Cowork", description: "Liên kết mở phiên dạy trên app Cowork" },
+  drafts: { id: "teach.teach-workflow-page.drafts", defaultMessage: "Bản nháp đang dở", description: "Nút mở danh sách bản nháp đang dở" },
+  syncClosed: { id: "teach.teach-workflow-page.sync-closed", defaultMessage: "Đã ngắt đồng bộ với Cowork (phiên không còn đọc được hoặc phiên đăng nhập hết hạn) — tải lại trang để tiếp tục.", description: "Lỗi khi mất đồng bộ với Cowork" },
+  loading: { id: "teach.teach-workflow-page.loading", defaultMessage: "Đang mở phiên dạy việc…", description: "Spinner khi mở phiên dạy việc" },
+});
 
 export function TeachWorkflowPage() {
   const navigate = useNavigate();
@@ -81,22 +91,22 @@ export function TeachWorkflowPage() {
   return (
     <div className="flex flex-col lg:h-[calc(100dvh-4.5rem)] lg:overflow-hidden">
       <PageHeader
-        title="Dạy việc"
-        desc="Kể việc bạn làm hằng ngày bằng lời, kéo file mẫu vào. Hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
         actions={(
           <div className="flex items-center gap-3">
             {/* Scheme NGOÀI (app Cowork) — anchor thường, không phải điều hướng trong app (§3.7). */}
-            {coworkLink && <a className="text-sm font-semibold text-accent underline" href={coworkLink}>Mở trên Cowork</a>}
-            <Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>Bản nháp đang dở</Button>
+            {coworkLink && <a className="text-sm font-semibold text-accent underline" href={coworkLink}>{t(MSG.openCowork)}</a>}
+            <Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>{t(MSG.drafts)}</Button>
           </div>
         )}
       />
 
       {teach.draftError && <div className="mb-4"><ErrorNote message={teach.draftError} /></div>}
       {teach.state.sync.closed && (
-        <div className="mb-4"><ErrorNote message="Đã ngắt đồng bộ với Cowork (phiên không còn đọc được hoặc phiên đăng nhập hết hạn) — tải lại trang để tiếp tục." /></div>
+        <div className="mb-4"><ErrorNote message={t(MSG.syncClosed)} /></div>
       )}
-      {teach.loadingDraft && <div className="mb-4"><Spinner label="Đang mở phiên dạy việc…" /></div>}
+      {teach.loadingDraft && <div className="mb-4"><Spinner label={t(MSG.loading)} /></div>}
 
       <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[3fr_2fr] lg:overflow-hidden">
         <div className="flex min-h-0 flex-col gap-4 lg:overflow-hidden">

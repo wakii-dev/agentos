@@ -10,6 +10,17 @@ import { Badge, Card } from "@/components/ui";
 import {
   listingStatusLabel, pricingLabel, verticalLabel, type TemplateListing,
 } from "@/lib/templatesApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  verified: { id: "misc.templates.card.verified", defaultMessage: "Đã kiểm duyệt", description: "Huy hiệu mẫu đã được FPT kiểm duyệt" },
+  version: { id: "misc.templates.card.version", defaultMessage: "Bản {version} · {pricing}", description: "Phiên bản + giá; {version} = số phiên bản, {pricing} = hình thức giá" },
+  rating: { id: "misc.templates.card.rating", defaultMessage: "{rating} / 5 · {count} đánh giá", description: "Điểm đánh giá; {rating} = điểm 1 chữ số thập phân, {count} = số đánh giá" },
+  noRating: { id: "misc.templates.card.no-rating", defaultMessage: "Chưa có đánh giá", description: "Mẫu chưa có đánh giá" },
+  installs: { id: "misc.templates.card.installs", defaultMessage: "{count} lần cài", description: "Số lần cài; {count} = số" },
+  recent: { id: "misc.templates.card.recent", defaultMessage: " · {count} lần trong 7 ngày", description: "Hậu tố: số lần cài trong 7 ngày (giữ dấu cách đầu)" },
+  use: { id: "misc.templates.card.use", defaultMessage: "Dùng mẫu", description: "Lời mời dùng mẫu" },
+});
 
 export function TemplateCard({ listing }: { listing: TemplateListing }) {
   const rating = listing.ratings_avg ?? 0;
@@ -24,7 +35,7 @@ export function TemplateCard({ listing }: { listing: TemplateListing }) {
               {listing.fpt_verified && (
                 <Badge className="inline-flex items-center gap-1 bg-status-ok-bg text-status-ok">
                   <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  Đã kiểm duyệt
+                  {t(MSG.verified)}
                 </Badge>
               )}
               {!published && <Badge className="bg-status-warn-bg text-status-warn">{listingStatusLabel(listing.status)}</Badge>}
@@ -32,12 +43,12 @@ export function TemplateCard({ listing }: { listing: TemplateListing }) {
           </div>
 
           <div className="mt-4">
-            <h2 className="text-lg font-semibold tracking-tight text-ink">{listing.name}</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-ink" data-i18n="user-content">{listing.name}</h2>
             <p className="mt-1 text-xs text-muted">
-              Bản {listing.version} · {pricingLabel(listing)}
+              {t(MSG.version, { version: listing.version, pricing: pricingLabel(listing) })}
             </p>
             {listing.description && (
-              <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted">{listing.description}</p>
+              <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted" data-i18n="user-content">{listing.description}</p>
             )}
           </div>
 
@@ -45,16 +56,16 @@ export function TemplateCard({ listing }: { listing: TemplateListing }) {
             <div className="space-y-1.5">
               <span className="flex items-center gap-1.5">
                 <Star className="h-3.5 w-3.5" aria-hidden="true" />
-                {listing.ratings_count > 0 ? `${rating.toFixed(1)} / 5 · ${listing.ratings_count} đánh giá` : "Chưa có đánh giá"}
+                {listing.ratings_count > 0 ? t(MSG.rating, { rating: rating.toFixed(1), count: listing.ratings_count }) : t(MSG.noRating)}
               </span>
               <span className="flex items-center gap-1.5">
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                {listing.install_count ?? 0} lần cài
-                {listing.recent_installs != null && ` · ${listing.recent_installs} lần trong 7 ngày`}
+                {t(MSG.installs, { count: listing.install_count ?? 0 })}
+                {listing.recent_installs != null && t(MSG.recent, { count: listing.recent_installs })}
               </span>
             </div>
             <span className="inline-flex items-center gap-1 font-semibold text-accent">
-              Dùng mẫu <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" aria-hidden="true" />
+              {t(MSG.use)} <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" aria-hidden="true" />
             </span>
           </div>
         </div>

@@ -8,6 +8,14 @@ import { api } from "@/lib/api";
 import { formatApiError } from "@/lib/teachErrors";
 import type { KbFormField } from "@/lib/kbTypes";
 import { Field } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  notStored: { id: "kb.intent-form-file-field.not-stored", defaultMessage: "Tệp chưa được lưu vào kho dùng cho ca làm.", description: "Lỗi tệp chưa lưu" },
+  uploadError: { id: "kb.intent-form-file-field.upload-error", defaultMessage: "Không tải được tệp. Anh chị thử lại giúp em.", description: "Lỗi tải tệp" },
+  uploaded: { id: "kb.intent-form-file-field.uploaded", defaultMessage: "Đã tải lên: {name}", description: "Tệp đã tải" },
+  hasFile: { id: "kb.intent-form-file-field.has-file", defaultMessage: "Đã có tệp.", description: "Đã có tệp" },
+});
 
 export function IntentFormFileField({ field, uploaded, disabled, error, onUploading, onUploaded }: {
   field: KbFormField;
@@ -30,13 +38,13 @@ export function IntentFormFileField({ field, uploaded, disabled, error, onUpload
     try {
       const result = await api.uploadRunFile(file);
       if (!result.key) {
-        setFailed("Tệp chưa được lưu vào kho dùng cho ca làm.");
+        setFailed(t(MSG.notStored));
         return;
       }
       setName(result.filename);
       onUploaded(result.key);
     } catch (err) {
-      setFailed(formatApiError(err, "Không tải được tệp. Anh chị thử lại giúp em."));
+      setFailed(formatApiError(err, t(MSG.uploadError)));
     } finally {
       onUploading(false);
     }
@@ -58,7 +66,7 @@ export function IntentFormFileField({ field, uploaded, disabled, error, onUpload
         className="block w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
       />
       {uploaded && (
-        <p className="text-xs text-status-ok">{name ? `Đã tải lên: ${name}` : "Đã có tệp."}</p>
+        <p className="text-xs text-status-ok">{name ? t(MSG.uploaded, { name }) : t(MSG.hasFile)}</p>
       )}
       {shown && <p id={`${id}-error`} className="text-xs text-status-err" role="alert">{shown}</p>}
     </Field>

@@ -6,6 +6,36 @@ import { ApiError } from "@/lib/http";
 import { ssoApi, ssoStartUrl } from "@/lib/ssoApi";
 import { Building2, FileCheck2, ShieldCheck, Workflow } from "lucide-react";
 import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  network: { id: "login.error.network", defaultMessage: "Không kết nối được hệ thống đăng nhập. Kiểm tra mạng rồi thử lại.", description: "Lỗi mạng/không phải ApiError khi đăng nhập" },
+  badCreds: { id: "login.error.invalid-credentials", defaultMessage: "Sai tài khoản hoặc mật khẩu.", description: "401 khi đăng nhập bằng mật khẩu" },
+  missing: { id: "login.error.missing-fields", defaultMessage: "Nhập đủ tài khoản và mật khẩu.", description: "400 — thiếu tài khoản hoặc mật khẩu" },
+  forbidden: { id: "login.error.forbidden", defaultMessage: "Yêu cầu đăng nhập bị từ chối. Tải lại trang rồi thử lại.", description: "403 do kiểm Origin của BFF chặn" },
+  unavailable: { id: "login.error.unavailable", defaultMessage: "Hệ thống đăng nhập tạm thời không sẵn sàng. Thử lại sau ít phút.", description: "502/503 — core hoặc store phiên chưa sẵn sàng" },
+  generic: { id: "login.error.generic", defaultMessage: "Đăng nhập thất bại. Thử lại sau.", description: "Lỗi đăng nhập còn lại (500…)" },
+  misconfigured: { id: "login.error.misconfigured", defaultMessage: "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.", description: "503 login_misconfigured — client Keycloak cấu hình sai" },
+  rateLimited: { id: "login.error.rate-limited", defaultMessage: "Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.", description: "429 — thử sai quá nhiều lần" },
+  noTenant: { id: "login.error.no-tenant", defaultMessage: "Tài khoản chưa được gán pháp nhân — liên hệ quản trị hệ thống.", description: "Tài khoản đăng nhập được nhưng chưa thuộc pháp nhân/pháp nhân nào" },
+  ssoMismatch: { id: "login.error.sso-identity-mismatch", defaultMessage: "Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác. Phiên đó đã được đóng — bấm lại nút đăng nhập bằng tài khoản công ty.", description: "SSO trả về tài khoản khác IdP đã chọn" },
+  ssoGeneric: { id: "login.error.sso-generic", defaultMessage: "Đăng nhập bằng tài khoản công ty không thành công. Thử lại, hoặc dùng tài khoản và mật khẩu.", description: "Lỗi SSO chung (mã ?error= khác)" },
+  headline: { id: "login.hero.headline", defaultMessage: "Nhân viên số tự động hóa", description: "Khẩu hiệu lớn ở cột trái trang đăng nhập" },
+  benefit1: { id: "login.hero.benefit-consistent", defaultMessage: "Quy trình nhất quán qua mỗi ca làm", description: "Lợi ích 1 ở cột trái" },
+  benefit2: { id: "login.hero.benefit-verifiable", defaultMessage: "Kết quả có thể kiểm tra và đối chiếu", description: "Lợi ích 2 ở cột trái" },
+  benefit3: { id: "login.hero.benefit-protected", defaultMessage: "Dữ liệu và phiên đăng nhập được bảo vệ", description: "Lợi ích 3 ở cột trái" },
+  eyebrow: { id: "login.form.eyebrow", defaultMessage: "Đăng nhập", description: "Dòng nhỏ trên tiêu đề form" },
+  welcome: { id: "login.form.title", defaultMessage: "Chào mừng trở lại", description: "Tiêu đề form đăng nhập" },
+  sub: { id: "login.form.subtitle", defaultMessage: "Tiếp tục các quy trình và công việc đang chờ bạn.", description: "Mô tả dưới tiêu đề form" },
+  ssoList: { id: "login.sso.list", defaultMessage: "Đăng nhập bằng tài khoản công ty", description: "aria-label danh sách nút SSO" },
+  ssoButton: { id: "login.sso.button", defaultMessage: "Đăng nhập {provider}", description: "Nút SSO; {provider} = tên IdP do quản trị đặt" },
+  or: { id: "login.sso.or", defaultMessage: "hoặc dùng tài khoản và mật khẩu", description: "Dải phân cách giữa nút SSO và form mật khẩu" },
+  user: { id: "login.form.username", defaultMessage: "Tài khoản", description: "Nhãn ô tài khoản" },
+  pass: { id: "login.form.password", defaultMessage: "Mật khẩu", description: "Nhãn ô mật khẩu" },
+  busy: { id: "login.form.submitting", defaultMessage: "Đang đăng nhập…", description: "Nút đăng nhập khi đang gửi" },
+  submit: { id: "login.form.submit", defaultMessage: "Đăng nhập", description: "Nút đăng nhập" },
+  secure: { id: "login.form.secure", defaultMessage: "Phiên đăng nhập được bảo vệ", description: "Dòng nhỏ dưới form" },
+});
 
 /**
  * Trạng thái lỗi của `POST /bff/auth/login` → chữ cho người dùng.
@@ -29,16 +59,16 @@ import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
  * người dùng (và là bề mặt rò thông tin không cần thiết).
  */
 export function loginErrorMessage(err: unknown): string {
-  if (!(err instanceof ApiError)) return "Không kết nối được hệ thống đăng nhập. Kiểm tra mạng rồi thử lại.";
+  if (!(err instanceof ApiError)) return t(MSG.network);
   const code = bffErrorCode(err.body);
-  if (err.status === 503 && code === "login_misconfigured") return LOGIN_MISCONFIGURED_MESSAGE;
-  if (err.status === 403 && code === "no_tenant") return NO_TENANT_MESSAGE;
-  if (err.status === 401) return "Sai tài khoản hoặc mật khẩu.";
-  if (err.status === 400) return "Nhập đủ tài khoản và mật khẩu.";
-  if (err.status === 429) return RATE_LIMITED_MESSAGE;
-  if (err.status === 403) return "Yêu cầu đăng nhập bị từ chối. Tải lại trang rồi thử lại.";
-  if (err.status === 502 || err.status === 503) return "Hệ thống đăng nhập tạm thời không sẵn sàng. Thử lại sau ít phút.";
-  return "Đăng nhập thất bại. Thử lại sau.";
+  if (err.status === 503 && code === "login_misconfigured") return t(LOGIN_MISCONFIGURED_MESSAGE);
+  if (err.status === 403 && code === "no_tenant") return t(NO_TENANT_MESSAGE);
+  if (err.status === 401) return t(MSG.badCreds);
+  if (err.status === 400) return t(MSG.missing);
+  if (err.status === 429) return t(RATE_LIMITED_MESSAGE);
+  if (err.status === 403) return t(MSG.forbidden);
+  if (err.status === 502 || err.status === 503) return t(MSG.unavailable);
+  return t(MSG.generic);
 }
 
 /** Mã `error` trong body JSON của BFF (`{error: "..."}`); `null` khi không đọc được. */
@@ -56,21 +86,20 @@ function bffErrorCode(body: string): string | null {
 }
 
 /** Client Keycloak của BFF bị từ chối (vd chưa bật Direct access grants) — lỗi cấu hình. */
-export const LOGIN_MISCONFIGURED_MESSAGE = "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.";
+export const LOGIN_MISCONFIGURED_MESSAGE: MessageDescriptor = MSG.misconfigured;
 
 /** Core chặn tài khoản này vì thử sai quá nhiều lần trong một phút (TD-0801). */
-export const RATE_LIMITED_MESSAGE = "Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.";
+export const RATE_LIMITED_MESSAGE: MessageDescriptor = MSG.rateLimited;
 
 /** Chữ cho người dùng khi tài khoản SSO đăng nhập được nhưng chưa thuộc chuỗi nào. */
-export const NO_TENANT_MESSAGE = "Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống.";
+export const NO_TENANT_MESSAGE: MessageDescriptor = MSG.noTenant;
 
 /**
  * SSO trả về một tài khoản KHÔNG đến từ IdP đã chọn — trình duyệt còn phiên đăng nhập
  * của tài khoản khác (BFF `ssoProbe.ts`, `sso_identity_mismatch`). BFF đã đóng phiên
  * đó, nên bấm lại là đúng chỉ dẫn (không phải "liên hệ quản trị").
  */
-export const SSO_IDENTITY_MISMATCH_MESSAGE =
-  "Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác. Phiên đó đã được đóng — bấm lại nút đăng nhập bằng tài khoản công ty.";
+export const SSO_IDENTITY_MISMATCH_MESSAGE: MessageDescriptor = MSG.ssoMismatch;
 
 /**
  * `?error=<code>` mà BFF đặt khi đưa người dùng về `/login` sau callback SSO
@@ -80,9 +109,9 @@ export const SSO_IDENTITY_MISMATCH_MESSAGE =
  */
 export function ssoErrorMessage(code: string | null): string | null {
   if (!code) return null;
-  if (code === "no_tenant") return NO_TENANT_MESSAGE;
-  if (code === "sso_identity_mismatch") return SSO_IDENTITY_MISMATCH_MESSAGE;
-  return "Đăng nhập bằng tài khoản công ty không thành công. Thử lại, hoặc dùng tài khoản và mật khẩu.";
+  if (code === "no_tenant") return t(NO_TENANT_MESSAGE);
+  if (code === "sso_identity_mismatch") return t(SSO_IDENTITY_MISMATCH_MESSAGE);
+  return t(MSG.ssoGeneric);
 }
 
 export function LoginPage() {
@@ -133,13 +162,14 @@ export function LoginPage() {
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-accent/35 blur-3xl" aria-hidden="true" />
           <div className="pointer-events-none absolute -bottom-24 left-16 h-56 w-56 rounded-full bg-domain-operations/25 blur-3xl" aria-hidden="true" />
           <div className="relative flex h-full min-h-80 flex-col">
+            {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- logo monogram + product brand name, same in every language */}
             <div className="flex items-center justify-center gap-3 text-center"><div className="bg-gradient-ai glow-ai grid h-11 w-11 place-items-center rounded-xl font-bold">A</div><div className="text-2xl font-bold tracking-[-0.03em] text-on-ai drop-shadow-[0_0_14px_rgba(32,199,217,0.32)]">AgentOS</div></div>
             <div className="my-auto py-10">
-              <h1 className="text-center text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl"><span className="text-gradient-ai ao-shimmer">Nhân viên số tự động hóa</span></h1>
+              <h1 className="text-center text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl"><span className="text-gradient-ai ao-shimmer">{t(MSG.headline)}</span></h1>
               <div className="mt-8 grid gap-3">
-                <Benefit icon={Workflow} text="Quy trình nhất quán qua mỗi ca làm" />
-                <Benefit icon={FileCheck2} text="Kết quả có thể kiểm tra và đối chiếu" />
-                <Benefit icon={ShieldCheck} text="Dữ liệu và phiên đăng nhập được bảo vệ" />
+                <Benefit icon={Workflow} text={t(MSG.benefit1)} />
+                <Benefit icon={FileCheck2} text={t(MSG.benefit2)} />
+                <Benefit icon={ShieldCheck} text={t(MSG.benefit3)} />
               </div>
             </div>
           </div>
@@ -149,36 +179,36 @@ export function LoginPage() {
           <span className="absolute left-0 top-0 h-1 w-full bg-gradient-ai lg:h-full lg:w-1" aria-hidden="true" />
           <div className="w-full">
             <div className="mb-8">
-              <p className="text-sm font-semibold text-accent">Đăng nhập</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink">Chào mừng trở lại</h2>
-              <p className="mt-2 text-base leading-6 text-muted">Tiếp tục các quy trình và công việc đang chờ bạn.</p>
+              <p className="text-sm font-semibold text-accent">{t(MSG.eyebrow)}</p>
+              <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink">{t(MSG.welcome)}</h2>
+              <p className="mt-2 text-base leading-6 text-muted">{t(MSG.sub)}</p>
             </div>
             {ssoError && <div className="mb-5"><ErrorNote message={ssoError} /></div>}
             {providers.length > 0 && (
               <div className="mb-6 flex flex-col gap-3">
-                <ul className="flex flex-col gap-3" aria-label="Đăng nhập bằng tài khoản công ty">
+                <ul className="flex flex-col gap-3" aria-label={t(MSG.ssoList)}>
                   {providers.map((p) => (
                     <li key={p.alias}>
                       <Button type="button" variant="ghost" className="w-full py-3" onClick={() => startSso(p.alias)}>
                         <Building2 className="h-4 w-4" aria-hidden="true" />
-                        Đăng nhập {p.label}
+                        {t(MSG.ssoButton, { provider: p.label })}
                       </Button>
                     </li>
                   ))}
                 </ul>
                 <div className="flex items-center gap-3 text-xs text-muted" aria-hidden="true">
-                  <span className="h-px flex-1 bg-line" />hoặc dùng tài khoản và mật khẩu<span className="h-px flex-1 bg-line" />
+                  <span className="h-px flex-1 bg-line" />{t(MSG.or)}<span className="h-px flex-1 bg-line" />
                 </div>
               </div>
             )}
             <form onSubmit={onSubmit} className="flex flex-col gap-5">
-          <Field label="Tài khoản" id="username">
+          <Field label={t(MSG.user)} id="username">
             <TextInput
               id="username" value={username} autoComplete="username" required
               onChange={(e) => setUsername(e.target.value)}
             />
           </Field>
-          <Field label="Mật khẩu" id="password">
+          <Field label={t(MSG.pass)} id="password">
             <TextInput
               id="password" type="password" value={password} autoComplete="current-password" required
               onChange={(e) => setPassword(e.target.value)}
@@ -186,10 +216,10 @@ export function LoginPage() {
           </Field>
           {error && <ErrorNote message={error} />}
           <Button type="submit" disabled={busy} className="mt-1 w-full py-3">
-            {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+            {busy ? t(MSG.busy) : t(MSG.submit)}
           </Button>
             </form>
-            <div className="mt-6 flex items-center gap-2 text-xs text-muted"><ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />Phiên đăng nhập được bảo vệ</div>
+            <div className="mt-6 flex items-center gap-2 text-xs text-muted"><ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />{t(MSG.secure)}</div>
           </div>
         </section>
       </div>

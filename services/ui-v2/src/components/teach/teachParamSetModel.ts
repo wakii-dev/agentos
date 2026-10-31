@@ -11,6 +11,15 @@
  */
 import { checkParamValue } from "@/components/recording/paramRules";
 import type { LoginPolicy, ParamScalar, RecordingParam } from "@/lib/teachParamSetApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  noRows: { id: "teach.param-set-model.no-rows", defaultMessage: "Chưa có dòng nào — thêm ít nhất một dòng (mỗi dòng là một lượt chạy).", description: "Lỗi bảng tham số bước lặp: chưa có dòng" },
+  labelRequired: { id: "teach.param-set-model.label-required", defaultMessage: "Mỗi dòng cần một nhãn (vd tên chi nhánh).", description: "Lỗi bảng tham số: dòng thiếu nhãn" },
+  duplicateLabel: { id: "teach.param-set-model.duplicate-label", defaultMessage: "Hai dòng trùng nhãn — đặt nhãn khác nhau.", description: "Lỗi bảng tham số: trùng nhãn" },
+  columnRequired: { id: "teach.param-set-model.column-required", defaultMessage: "Cột “{column}” bắt buộc ở mọi dòng.", description: "Lỗi bảng tham số: cột bắt buộc bị trống" },
+  cellInvalid: { id: "teach.param-set-model.cell-invalid", defaultMessage: "Dòng {row}, cột “{column}”: {problem}", description: "Lỗi bảng tham số: ô sai; {problem} = lý do từ bộ kiểm giá trị" },
+});
 
 export interface TeachParamSetRowDraft {
   /** Mã dòng server đã cấp (`wpr_…`) — giữ khi sửa sau kích hoạt để hồ sơ trình duyệt của
@@ -68,17 +77,17 @@ export function typedValues(
 
 /** Lý do bảng chưa lưu được (chữ cho người dùng); `""` = hợp lệ ở phía FE. */
 export function paramSetProblem(set: TeachParamSetDraft, params: RecordingParam[]): string {
-  if (set.rows.length === 0) return "Chưa có dòng nào — thêm ít nhất một dòng (mỗi dòng là một lượt chạy).";
+  if (set.rows.length === 0) return t(MSG.noRows);
   const labels = set.rows.map((row) => row.label.trim());
-  if (labels.some((label) => label === "")) return "Mỗi dòng cần một nhãn (vd tên chi nhánh).";
-  if (new Set(labels).size !== labels.length) return "Hai dòng trùng nhãn — đặt nhãn khác nhau.";
+  if (labels.some((label) => label === "")) return t(MSG.labelRequired);
+  if (new Set(labels).size !== labels.length) return t(MSG.duplicateLabel);
   const missing = params.find((param) => param.required
     && set.rows.some((row) => (row.values[param.key] ?? "").trim() === ""));
-  if (missing) return `Cột “${missing.label || missing.key}” bắt buộc ở mọi dòng.`;
+  if (missing) return t(MSG.columnRequired, { column: missing.label || missing.key });
   for (const [index, row] of set.rows.entries()) {
     for (const param of params) {
       const check = checkParamValue({ ...param, required: false }, row.values[param.key] ?? "");
-      if (!check.ok) return `Dòng ${index + 1}, cột “${param.label || param.key}”: ${check.message}`;
+      if (!check.ok) return t(MSG.cellInvalid, { row: index + 1, column: param.label || param.key, problem: check.message });
     }
   }
   return "";

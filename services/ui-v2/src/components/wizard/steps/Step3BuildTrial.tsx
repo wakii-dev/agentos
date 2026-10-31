@@ -11,6 +11,8 @@ import { UnderstandingTable } from "@/components/wizard/steps/UnderstandingTable
 import { VerifyClusterCard } from "@/components/wizard/steps/VerifyClusterCard";
 import { sampleSlotSelection } from "@/components/wizard/wizardResume";
 import type { TeachBuildState } from "@/components/teach/teachReducer";
+import { t } from "@/lib/i18n";
+import { OP_LABELS, STEP3_MSG as MSG } from "@/components/wizard/steps/Step3BuildTrial.messages";
 
 /**
  * Bước 3 — Dựng báo cáo (spec portal-v2-setup-from-data §g/§j).
@@ -134,20 +136,19 @@ export function Step3BuildTrial({
     return (
       <div>
         <div className="mb-3 rounded-xl bg-status-ok-bg px-4 py-3 text-sm font-semibold text-status-ok">
-          ✓ Đã tạo nhân viên số từ cách tính bạn chốt. Kết quả đối chiếu với dữ liệu mẫu bên dưới.
+          {t(MSG.built)}
         </div>
         {steps.length > 0 && (
           <Card className="mb-4">
-            <h3 className="mb-1 font-semibold text-ink">⚙️ Các bước xử lý (theo dòng)</h3>
+            <h3 className="mb-1 font-semibold text-ink">{t(MSG.stepsTitle)}</h3>
             <p className="mb-2 text-sm text-muted">
-              Ngoài cách tính từng cột, đội còn tự thực hiện các bước dưới đây (suy từ dữ liệu mẫu).
-              Kiểm tra xem có đúng ý không — sai thì bấm “Sửa lại cách tính”.
+              {t(MSG.stepsIntro)}
             </p>
             <ol className="list-decimal pl-5 text-sm text-ink">
               {steps.map((s, i) => (
                 <li key={i} className="mb-1">
                   <span className="font-medium">{s.label}</span>
-                  {s.description ? <span className="text-muted"> — {s.description}</span> : null}
+                  {s.description ? <span className="text-muted" data-i18n="user-content"> — {s.description}</span> : null}
                 </li>
               ))}
             </ol>
@@ -156,13 +157,12 @@ export function Step3BuildTrial({
         <UnderstandingTable columns={built.columns} verify={built.verify} />
         {fixables.length > 0 && (
           <Card className="mb-4">
-            <h3 className="mb-1 font-semibold text-status-warn">Cần sửa — gợi ý bên dưới</h3>
+            <h3 className="mb-1 font-semibold text-status-warn">{t(MSG.fixTitle)}</h3>
             <p className="mb-3 text-sm text-muted">
-              Bấm “Áp dụng gợi ý” (hoặc chọn một phương án) để trợ lý tự sửa rồi đối chiếu lại, hoặc
-              “Sửa lại cách tính” nếu muốn chỉnh nguồn/mô tả.
+              {t(MSG.fixIntro)}
             </p>
             {applyFix.isError && (
-              <div className="mb-3"><ErrorNote message={(applyFix.error as Error)?.message || "Không áp dụng được gợi ý. Thử lại hoặc sửa lại cách tính."} /></div>
+              <div className="mb-3"><ErrorNote message={(applyFix.error as Error)?.message || t(MSG.applyError)} /></div>
             )}
             {fixables.map((c) => (
               <VerifyClusterCard
@@ -176,7 +176,7 @@ export function Step3BuildTrial({
         )}
         {hasIssues && (
           <Card className="mb-4">
-            <h3 className="mb-2 font-semibold text-status-warn">Cần lưu ý</h3>
+            <h3 className="mb-2 font-semibold text-status-warn">{t(MSG.notes)}</h3>
             <ul className="list-disc pl-5 text-sm text-muted">
               {built.readiness.issues.map((it, i) => <li key={i}>{it}</li>)}
             </ul>
@@ -190,13 +190,11 @@ export function Step3BuildTrial({
             dropStaleFullValidate();
             onBuildCleared();
             void api.patchV2Setup(sessionId, { columns: cols ?? built.columns, clear_built: true });
-          }}>← Sửa lại cách tính</Button>
+          }}>{t(MSG.revise)}</Button>
         </div>
         {!canProceed && (
           <p className="mb-3 text-sm text-status-warn">
-            {fixables.length > 0
-              ? "Hãy xử lý các mục cần sửa ở trên trước khi tiếp tục."
-              : "Hãy “Kiểm chứng trên dữ liệu thật” và đạt kết quả khớp trước khi tiếp tục."}
+            {t(fixables.length > 0 ? MSG.pendingFixes : MSG.pendingValidate)}
           </p>
         )}
         <WizardNav onBack={onBack} onNext={onNext} nextDisabled={!canProceed} />
@@ -208,13 +206,12 @@ export function Step3BuildTrial({
   return (
     <div>
       <p className="mb-4 text-sm text-muted">
-        Nhân viên số đọc dữ liệu bạn đưa và mô tả cách tính từng cột kết quả. Kiểm tra, chỉnh nguồn/cách tính
-        rồi bấm “Tạo nhân viên số”.
+        {t(MSG.intro)}
       </p>
 
-      {describe.isPending && <Spinner label="Đang đọc dữ liệu và mô tả cách tính…" />}
+      {describe.isPending && <Spinner label={t(MSG.describing)} />}
       {describe.isError && (
-        <ErrorNote message={(describe.error as Error)?.message || "Không mô tả được cách tính từ dữ liệu. Kiểm tra file input/kết quả mẫu rồi thử lại."} />
+        <ErrorNote message={(describe.error as Error)?.message || t(MSG.describeError)} />
       )}
 
       {cols && (
@@ -228,13 +225,13 @@ export function Step3BuildTrial({
       {cols && outputConfig && cols.length > 0 && (
         <div className="mb-4 flex items-center gap-3">
           <Button disabled={buildTeam.isPending} onClick={() => buildTeam.mutate()}>
-            {buildTeam.isPending ? "Đang tạo nhân viên số…" : "Tạo nhân viên số →"}
+            {t(buildTeam.isPending ? MSG.building : MSG.build)}
           </Button>
-          <span className="text-xs text-muted">Nhân viên số sẽ được dựng theo cách tính và file kết quả bạn đã chốt.</span>
+          <span className="text-xs text-muted">{t(MSG.buildHint)}</span>
         </div>
       )}
       {buildTeam.isError && (
-        <div className="mb-4"><ErrorNote message={(buildTeam.error as Error)?.message || "Không tạo được nhân viên số. Kiểm tra lại cách tính rồi thử lại."} /></div>
+        <div className="mb-4"><ErrorNote message={(buildTeam.error as Error)?.message || t(MSG.buildError)} /></div>
       )}
 
       <WizardNav onBack={onBack} onNext={onNext} nextDisabled />
@@ -242,20 +239,14 @@ export function Step3BuildTrial({
   );
 }
 
-const OP_LABELS: Record<string, string> = {
-  filter: "Lọc dòng", join: "Gộp/Nối nguồn", merge: "Gộp/Nối nguồn",
-  group: "Gộp nhóm & tổng hợp", reconcile: "Đối soát", derive: "Tính cột mới",
-  pivot: "Xoay bảng", unpivot: "Bung bảng", normalize: "Chuẩn hóa", extract: "Trích xuất",
-};
-
 /** intake.transforms → danh sách bước xử lý bằng lời (minh bạch logic theo-dòng cho user). */
 function builtSteps(intake: Record<string, unknown>): { label: string; description: string }[] {
-  const t = intake?.transforms;
-  return (Array.isArray(t) ? t : [])
+  const transforms = intake?.transforms;
+  return (Array.isArray(transforms) ? transforms : [])
     .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
     .map((o) => {
       const op = String(o.op ?? "");
-      return { label: OP_LABELS[op] || op || "Bước xử lý", description: String(o.description ?? "") };
+      return { label: OP_LABELS[op] ? t(OP_LABELS[op]) : op || t(MSG.opDefault), description: String(o.description ?? "") };
     });
 }
 

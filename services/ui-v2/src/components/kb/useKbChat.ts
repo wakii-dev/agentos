@@ -31,6 +31,13 @@ import type {
 import { confirmIdempotencyKey } from "@/components/kb/IntentCards";
 import { RUN_FOLLOW, recheckIdempotencyKey } from "@/components/kb/IntentRunCards";
 import { transcriptMessages, useRunResultPoll } from "@/components/kb/runResultPoll";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  streamBroken: { id: "kb.use-kb-chat.stream-broken", defaultMessage: "Phiên trả lời bị gián đoạn — vui lòng thử lại.", description: "Lỗi luồng trả lời bị đứt" },
+  retryAfter: { id: "kb.use-kb-chat.retry-after", defaultMessage: "{message} (thử lại sau {s}s)", description: "Lỗi kèm thời gian chờ; {message} = câu server, {s} = số giây" },
+  tooFast: { id: "kb.use-kb-chat.too-fast", defaultMessage: "Bạn gửi hơi nhanh — vui lòng chờ một chút rồi thử lại.", description: "Lỗi gửi quá nhanh" },
+});
 
 export interface LiveTurn {
   question: string;
@@ -55,7 +62,7 @@ type RunFollowRequest =
   | { kind: "confirm"; card: KbConfirmCard; decision: "approve" | "cancel" }
   | { kind: "recheck"; option: KbNextStepOption };
 
-const STREAM_BROKEN = "Phiên trả lời bị gián đoạn — vui lòng thử lại.";
+const streamBroken = (): string => t(MSG.streamBroken);
 
 /** Thẻ của lượt tạm: thẻ của `done`, hoặc thẻ `run_status` đang cập nhật khi theo dõi. */
 export function liveCards(live: LiveTurn | null) {
@@ -81,15 +88,15 @@ export function friendlyStreamError(err: unknown): string {
       }).detail;
       if (detail?.message_vi) {
         return detail.retry_after
-          ? `${detail.message_vi} (thử lại sau ${detail.retry_after}s)`
+          ? t(MSG.retryAfter, { message: detail.message_vi, s: detail.retry_after })
           : detail.message_vi;
       }
     } catch {
       // Thân không phải JSON → rơi xuống câu chung bên dưới.
     }
-    return "Bạn gửi hơi nhanh — vui lòng chờ một chút rồi thử lại.";
+    return t(MSG.tooFast);
   }
-  return formatApiError(err, STREAM_BROKEN);
+  return formatApiError(err, streamBroken());
 }
 
 export function useKbChat(conversationId: string | undefined, onConversationCreated: (id: string) => void) {
@@ -321,7 +328,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
               if (done.scope) chooseScope(done.scope);
             } else if (frame.event === "error") {
               const data = frame.data as { message_vi?: string } | null;
-              failed = data?.message_vi || STREAM_BROKEN;
+              failed = data?.message_vi || streamBroken();
             }
           },
           controller.signal,
@@ -377,7 +384,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
             ? { ...prev, text: done.reply, done, toolNote: "", streaming: false }
             : prev));
         } else if (frame.event === "error") {
-          failed = (frame.data as { message_vi?: string } | null)?.message_vi || STREAM_BROKEN;
+          failed = (frame.data as { message_vi?: string } | null)?.message_vi || streamBroken();
         }
       };
       const conversation = conversationId ?? null;
@@ -399,7 +406,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
         failed = friendlyStreamError(err);
       }
       if (controller.signal.aborted) return;
-      if (!failed && !result.done) failed = STREAM_BROKEN;
+      if (!failed && !result.done) failed = streamBroken();
       if (failed) {
         setStreamError(failed);
         // Đã có lượt chạy ⇒ giữ thẻ của nó (link trang lượt chạy); chưa ⇒ trả lượt cũ.

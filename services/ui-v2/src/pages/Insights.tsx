@@ -17,17 +17,29 @@ import { ValuePanel } from "@/components/insights/ValuePanel";
 import { BottlenecksPanel } from "@/components/insights/BottlenecksPanel";
 import { GoalsPanel } from "@/components/insights/GoalsPanel";
 import { WINDOW_DAYS, isoDaysAgo, type Bottleneck } from "@/lib/insightsApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  tabValue: { id: "misc.insights.page.tab.value", defaultMessage: "Giá trị", description: "Tab giá trị" },
+  tabBottlenecks: { id: "misc.insights.page.tab.bottlenecks", defaultMessage: "Điểm nghẽn", description: "Tab điểm nghẽn" },
+  tabGoals: { id: "misc.insights.page.tab.goals", defaultMessage: "Mục tiêu", description: "Tab mục tiêu" },
+  title: { id: "misc.insights.page.title", defaultMessage: "Giá trị & điểm nghẽn", description: "Tiêu đề trang Giá trị & điểm nghẽn" },
+  desc: { id: "misc.insights.page.desc", defaultMessage: "Quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, và mục tiêu cải thiện đang đi tới đâu.", description: "Mô tả trang" },
+  window: { id: "misc.insights.page.window", defaultMessage: "Khoảng thời gian", description: "Nhãn a11y nhóm nút khoảng thời gian" },
+  days: { id: "misc.insights.page.days", defaultMessage: "{d} ngày", description: "Nút khoảng thời gian; {d} = số ngày" },
+  tablist: { id: "misc.insights.page.tablist", defaultMessage: "Khu vực giá trị và điểm nghẽn", description: "Nhãn a11y dãy tab" },
+});
 
 const TABS = [
-  { id: "value", label: "Giá trị" },
-  { id: "bottlenecks", label: "Điểm nghẽn" },
-  { id: "goals", label: "Mục tiêu" },
+  { id: "value", label: MSG.tabValue },
+  { id: "bottlenecks", label: MSG.tabBottlenecks },
+  { id: "goals", label: MSG.tabGoals },
 ] as const;
 
 export type InsightsTabId = (typeof TABS)[number]["id"];
 
 function tabFromParam(raw: string | undefined): InsightsTabId {
-  return TABS.some((t) => t.id === raw) ? (raw as InsightsTabId) : "value";
+  return TABS.some((tb) => tb.id === raw) ? (raw as InsightsTabId) : "value";
 }
 
 export function InsightsPage() {
@@ -47,11 +59,11 @@ export function InsightsPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title="Giá trị & điểm nghẽn"
-        desc="Quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, và mục tiêu cải thiện đang đi tới đâu."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
         actions={
           tab !== "goals" ? (
-            <div className="flex items-center gap-1" role="group" aria-label="Khoảng thời gian">
+            <div className="flex items-center gap-1" role="group" aria-label={t(MSG.window)}>
               {WINDOW_DAYS.map((d) => (
                 <button
                   key={d}
@@ -63,7 +75,7 @@ export function InsightsPage() {
                     days === d ? "bg-accent/10 text-accent" : "bg-card text-muted hover:text-ink",
                   )}
                 >
-                  {d} ngày
+                  {t(MSG.days, { d })}
                 </button>
               ))}
             </div>
@@ -71,22 +83,22 @@ export function InsightsPage() {
         }
       />
 
-      <div role="tablist" aria-label="Khu vực giá trị và điểm nghẽn" className="mb-5 flex gap-1 overflow-x-auto">
-        {TABS.map((t) => (
+      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+        {TABS.map((tb) => (
           <button
-            key={t.id}
+            key={tb.id}
             type="button"
             role="tab"
-            id={`insights-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`insights-panel-${t.id}`}
-            onClick={() => go(t.id)}
+            id={`insights-tab-${tb.id}`}
+            aria-selected={tab === tb.id}
+            aria-controls={`insights-panel-${tb.id}`}
+            onClick={() => go(tb.id)}
             className={cn(
               "shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              tab === t.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
+              tab === tb.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
             )}
           >
-            {t.label}
+            {t(tb.label)}
           </button>
         ))}
       </div>

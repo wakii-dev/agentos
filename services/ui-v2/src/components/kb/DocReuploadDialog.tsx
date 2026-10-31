@@ -15,14 +15,34 @@ import type { KbLifecycleDocument } from "@/lib/kbDocTypes";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { docWriteError } from "@/components/kb/DocLifecycleShared";
+import { translatedTable } from "@/lib/kbI18n";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  jobProcessing: { id: "kb.doc-reupload-dialog.job-processing", defaultMessage: "Đang xử lý tệp mới…", description: "Trạng thái xử lý tệp mới `processing`" },
+  jobReady: { id: "kb.doc-reupload-dialog.job-ready", defaultMessage: "Đã xử lý xong tệp mới — FAQ sẽ được sinh lại từ nội dung mới.", description: "Trạng thái xử lý tệp mới `ready`" },
+  jobFailed: { id: "kb.doc-reupload-dialog.job-failed", defaultMessage: "Xử lý tệp mới thất bại — xem lỗi ở dòng văn bản.", description: "Trạng thái xử lý tệp mới `failed`" },
+  previewError: { id: "kb.doc-reupload-dialog.preview-error", defaultMessage: "Không xem trước được — vui lòng thử lại.", description: "Lỗi" },
+  uploadError: { id: "kb.doc-reupload-dialog.upload-error", defaultMessage: "Không tải lại được tệp — vui lòng thử lại.", description: "Lỗi" },
+  title: { id: "kb.doc-reupload-dialog.title", defaultMessage: "Tải lại tệp văn bản", description: "Tiêu đề" },
+  close: { id: "kb.doc-reupload-dialog.close", defaultMessage: "Đóng", description: "Nút" },
+  cancel: { id: "kb.doc-reupload-dialog.cancel", defaultMessage: "Huỷ", description: "Nút" },
+  checking: { id: "kb.doc-reupload-dialog.checking", defaultMessage: "Đang kiểm…", description: "Đang chạy" },
+  preview: { id: "kb.doc-reupload-dialog.preview", defaultMessage: "Xem trước ảnh hưởng", description: "Nút" },
+  uploading: { id: "kb.doc-reupload-dialog.uploading", defaultMessage: "Đang tải lên…", description: "Đang chạy" },
+  confirm: { id: "kb.doc-reupload-dialog.confirm", defaultMessage: "Xác nhận tải lại", description: "Nút" },
+  intro: { id: "kb.doc-reupload-dialog.intro", defaultMessage: "Tệp mới thay nội dung của chính văn bản này. Trước khi chọn tệp, xem trước số FAQ sẽ bị gỡ.", description: "Giải thích" },
+  file: { id: "kb.doc-reupload-dialog.file", defaultMessage: "Tệp mới", description: "Nhãn" },
+  following: { id: "kb.doc-reupload-dialog.following", defaultMessage: "Đang theo dõi xử lý tệp mới…", description: "Spinner" },
+});
 
 const POLL_MS = 2000;
 
-const JOB_TEXT: Record<string, string> = {
-  processing: "Đang xử lý tệp mới…",
-  ready: "Đã xử lý xong tệp mới — FAQ sẽ được sinh lại từ nội dung mới.",
-  failed: "Xử lý tệp mới thất bại — xem lỗi ở dòng văn bản.",
-};
+const JOB_TEXT: Record<string, string> = translatedTable({
+  processing: MSG.jobProcessing,
+  ready: MSG.jobReady,
+  failed: MSG.jobFailed,
+});
 
 export function DocReuploadDialog({
   doc, onClose, onChanged,
@@ -42,7 +62,7 @@ export function DocReuploadDialog({
   const preview = useMutation({
     mutationFn: () => kbLifecycleApi.previewReupload(doc.id, rowVersion),
     onMutate: () => setError(""),
-    onError: (err) => fail(err, "Không xem trước được — vui lòng thử lại."),
+    onError: (err) => fail(err, t(MSG.previewError)),
   });
 
   const confirm = useMutation({
@@ -52,7 +72,7 @@ export function DocReuploadDialog({
       if (!out.confirm_required) setJobId(out.job_id);
       onChanged();
     },
-    onError: (err) => fail(err, "Không tải lại được tệp — vui lòng thử lại."),
+    onError: (err) => fail(err, t(MSG.uploadError)),
   });
 
   const job = useQuery({
@@ -69,16 +89,16 @@ export function DocReuploadDialog({
     <Modal
       open
       onClose={onClose}
-      title="Tải lại tệp văn bản"
+      title={t(MSG.title)}
       footer={
         step === "done" ? (
-          <Button onClick={onClose}>Đóng</Button>
+          <Button onClick={onClose}>{t(MSG.close)}</Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+            <Button variant="ghost" onClick={onClose}>{t(MSG.cancel)}</Button>
             {step === "preview" ? (
               <Button onClick={() => preview.mutate()} disabled={preview.isPending}>
-                {preview.isPending ? "Đang kiểm…" : "Xem trước ảnh hưởng"}
+                {preview.isPending ? t(MSG.checking) : t(MSG.preview)}
               </Button>
             ) : (
               <Button
@@ -86,7 +106,7 @@ export function DocReuploadDialog({
                 onClick={() => confirm.mutate()}
                 disabled={confirm.isPending || !file}
               >
-                {confirm.isPending ? "Đang tải lên…" : "Xác nhận tải lại"}
+                {confirm.isPending ? t(MSG.uploading) : t(MSG.confirm)}
               </Button>
             )}
           </>
@@ -94,10 +114,10 @@ export function DocReuploadDialog({
       }
     >
       <div className="flex flex-col gap-3 text-sm text-ink">
-        <p className="font-semibold">{doc.display_code ? `${doc.display_code} · ` : ""}{doc.title}</p>
+        <p className="font-semibold" data-i18n="user-content">{doc.display_code ? `${doc.display_code} · ` : ""}{doc.title}</p>
         {step === "preview" && (
           <p className="text-muted">
-            Tệp mới thay nội dung của chính văn bản này. Trước khi chọn tệp, xem trước số FAQ sẽ bị gỡ.
+            {t(MSG.intro)}
           </p>
         )}
         {previewed && step === "confirm" && (
@@ -106,7 +126,7 @@ export function DocReuploadDialog({
               {previewed.message_vi}
             </p>
             <div>
-              <label htmlFor={fileId} className="text-xs font-medium text-ink">Tệp mới</label>
+              <label htmlFor={fileId} className="text-xs font-medium text-ink">{t(MSG.file)}</label>
               <input
                 id={fileId}
                 type="file"
@@ -122,7 +142,7 @@ export function DocReuploadDialog({
               {JOB_TEXT[job.data.status] ?? job.data.status}
             </p>
           ) : (
-            <Spinner label="Đang theo dõi xử lý tệp mới…" />
+            <Spinner label={t(MSG.following)} />
           )
         )}
         {error && <ErrorNote message={error} />}

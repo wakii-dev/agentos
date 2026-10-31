@@ -17,6 +17,17 @@ import { Button, Card, ErrorNote, PageHeader } from "@/components/ui";
 import { RecordingStudio } from "@/components/wizard/RecordingStudio";
 import { RecordingLibraryTable } from "@/components/recording/RecordingLibraryTable";
 import { recordingApi } from "@/lib/recordingApi";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.recording-studio-page.title", defaultMessage: "Dạy portal (ghi thao tác)", description: "Tiêu đề màn ghi thao tác trên cổng web" },
+  missingSkill: { id: "teach.recording-studio-page.missing-skill", defaultMessage: "Thiếu mã kỹ năng trên đường dẫn.", description: "Lỗi: URL thiếu mã kỹ năng" },
+  desc: { id: "teach.recording-studio-page.desc", defaultMessage: "Ghi lại thao tác của bạn trên cổng web để nhân viên số lặp lại đúng cách lấy dữ liệu.", description: "Mô tả màn ghi thao tác" },
+  record: { id: "teach.recording-studio-page.record-new", defaultMessage: "Ghi thao tác mới", description: "Nút bắt đầu ghi thao tác mới" },
+  skill: { id: "teach.recording-studio-page.skill", defaultMessage: "Kỹ năng", description: "Tiêu đề thẻ kỹ năng" },
+  explain: { id: "teach.recording-studio-page.explain", defaultMessage: "Mỗi lần ghi tạo một bản mới. Bản <b>đang dùng</b> là bản mà các ca làm sẽ lặp lại; sửa bản đang dùng sẽ tạo bản nháp mới chứ không ghi đè (để ca làm đang chạy không bị đổi giữa đường).", description: "Giải thích phiên bản thao tác đã dạy; <b> = chữ đậm" },
+  library: { id: "teach.recording-studio-page.library", defaultMessage: "Bản ghi đã có", description: "Tiêu đề danh sách thao tác đã dạy" },
+});
 
 export function RecordingStudioPage() {
   const { skillId } = useParams<{ skillId: string }>();
@@ -33,8 +44,8 @@ export function RecordingStudioPage() {
   if (!id) {
     return (
       <div className="ao-rise">
-        <PageHeader title="Dạy portal (ghi thao tác)" />
-        <ErrorNote message="Thiếu mã kỹ năng trên đường dẫn." />
+        <PageHeader title={t(MSG.title)} />
+        <ErrorNote message={t(MSG.missingSkill)} />
       </div>
     );
   }
@@ -58,22 +69,21 @@ export function RecordingStudioPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title="Dạy portal (ghi thao tác)"
-        desc="Ghi lại thao tác của bạn trên cổng web để nhân viên số lặp lại đúng cách lấy dữ liệu."
-        actions={<Button onClick={() => setRecording(true)}>Ghi thao tác mới</Button>}
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
+        actions={<Button onClick={() => setRecording(true)}>{t(MSG.record)}</Button>}
       />
 
       <Card className="mb-4">
-        <h2 className="text-sm font-semibold text-ink">Kỹ năng</h2>
+        <h2 className="text-sm font-semibold text-ink">{t(MSG.skill)}</h2>
         <p className="mt-1 font-mono text-xs text-muted">{id}</p>
         <p className="mt-2 text-sm leading-6 text-muted">
-          Mỗi lần ghi tạo một bản mới. Bản <span className="font-semibold text-ink">đang dùng</span> là bản mà các ca làm
-          sẽ lặp lại; sửa bản đang dùng sẽ tạo bản nháp mới chứ không ghi đè (để ca làm đang chạy không bị đổi giữa đường).
+          {tNode(MSG.explain, { b: (chunks) => <span className="font-semibold text-ink">{chunks}</span> })}
         </p>
       </Card>
 
       <section aria-labelledby="recordings-heading">
-        <h2 id="recordings-heading" className="mb-3 text-base font-semibold text-ink">Bản ghi đã có</h2>
+        <h2 id="recordings-heading" className="mb-3 text-base font-semibold text-ink">{t(MSG.library)}</h2>
         <RecordingLibraryTable
           skillId={id}
           recordings={recordings.data}

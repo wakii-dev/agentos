@@ -34,6 +34,28 @@ import { DocumentSourceFields, type KbDocSource } from "@/components/kb/Document
 import { DocDuplicateNotice, useDocDuplicateGate } from "@/components/kb/DocUploadDuplicates";
 import { ScopeMultiSelect } from "@/components/kb/ScopeMultiSelect";
 import { UploadCategoryPicker } from "@/components/kb/UploadCategoryPicker";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  linkError: { id: "kb.document-upload-form.link-error", defaultMessage: "Không tạo được văn bản từ liên kết — vui lòng thử lại.", description: "Lỗi" },
+  needAudience: { id: "kb.document-upload-form.need-audience", defaultMessage: "Khai quyền xem — để trống thì không ai đọc được văn bản.", description: "Lỗi thiếu quyền xem" },
+  title: { id: "kb.document-upload-form.title", defaultMessage: "Thêm văn bản", description: "Tiêu đề" },
+  docTitle: { id: "kb.document-upload-form.doc-title", defaultMessage: "Tiêu đề", description: "Nhãn" },
+  docTitleHint: { id: "kb.document-upload-form.doc-title-hint", defaultMessage: "Để trống sẽ dùng tên tệp hoặc tên suy từ liên kết.", description: "Gợi ý" },
+  code: { id: "kb.document-upload-form.code", defaultMessage: "Mã văn bản *", description: "Nhãn" },
+  codeHint: { id: "kb.document-upload-form.code-hint", defaultMessage: "Bắt buộc. Ví dụ: QĐ-2026-015. Trùng mã với văn bản đang mở thì hệ thống gợi ý dùng văn bản mới này để thay văn bản cũ.", description: "Gợi ý" },
+  from: { id: "kb.document-upload-form.from", defaultMessage: "Hiệu lực từ *", description: "Nhãn" },
+  fromHint: { id: "kb.document-upload-form.from-hint", defaultMessage: "Bắt buộc. Được chọn ngày quá khứ, hôm nay hoặc tương lai.", description: "Gợi ý" },
+  to: { id: "kb.document-upload-form.to", defaultMessage: "Hết hiệu lực", description: "Nhãn" },
+  toHint: { id: "kb.document-upload-form.to-hint", defaultMessage: "Để trống nếu còn hiệu lực vô hạn. Nếu có: phải sau hôm nay và sau ngày hiệu lực.", description: "Gợi ý" },
+  owner: { id: "kb.document-upload-form.owner", defaultMessage: "Đầu mối liên hệ", description: "Nhãn" },
+  ownerHint: { id: "kb.document-upload-form.owner-hint", defaultMessage: "Hiện trong lời từ chối khi thiếu căn cứ.", description: "Gợi ý" },
+  checking: { id: "kb.document-upload-form.checking", defaultMessage: "Đang kiểm trùng…", description: "Đang chạy" },
+  readingLink: { id: "kb.document-upload-form.reading-link", defaultMessage: "Đang đọc liên kết…", description: "Đang chạy" },
+  addLink: { id: "kb.document-upload-form.add-link", defaultMessage: "Thêm bằng liên kết", description: "Nút" },
+  uploading: { id: "kb.document-upload-form.uploading", defaultMessage: "Đang tải lên…", description: "Đang chạy" },
+  upload: { id: "kb.document-upload-form.upload", defaultMessage: "Tải lên", description: "Nút" },
+});
 
 const POLL_MS = 2000;
 
@@ -41,7 +63,7 @@ const POLL_MS = 2000;
 function linkErrorMessage(err: unknown): string {
   const unreadable = linkUnreadableOf(err);
   if (unreadable) return [unreadable.message_vi, unreadable.reason_text].filter(Boolean).join(" — ");
-  return faqErrorMessage(err, "Không tạo được văn bản từ liên kết — vui lòng thử lại.");
+  return faqErrorMessage(err, t(MSG.linkError));
 }
 
 export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
@@ -126,7 +148,7 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
       hasSource: source === "file" ? !!file : /^https?:\/\/\S+$/i.test(url.trim()),
     });
     const problem = missing ?? validateDocDates(effectiveFrom, effectiveTo)
-      ?? (audience.length === 0 ? "Khai quyền xem — để trống thì không ai đọc được văn bản." : null);
+      ?? (audience.length === 0 ? t(MSG.needAudience) : null);
     if (problem) {
       setFormError(problem);
       return;
@@ -143,29 +165,29 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
 
   return (
     <Card>
-      <h3 className="text-base font-semibold text-ink">Thêm văn bản</h3>
+      <h3 className="text-base font-semibold text-ink">{t(MSG.title)}</h3>
       <form className="mt-4 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <DocumentSourceFields source={source} onSource={setSource} onFile={setFile} url={url} onUrl={setUrl} />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Tiêu đề" id="kb-title" hint="Để trống sẽ dùng tên tệp hoặc tên suy từ liên kết.">
+          <Field label={t(MSG.docTitle)} id="kb-title" hint={t(MSG.docTitleHint)}>
             <TextInput id="kb-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
-          <Field label="Mã văn bản *" id="kb-doc-code"
-            hint="Bắt buộc. Ví dụ: QĐ-2026-015. Trùng mã sẽ được gợi ý tạo văn bản thay thế.">
+          <Field label={t(MSG.code)} id="kb-doc-code"
+            hint={t(MSG.codeHint)}>
             <TextInput id="kb-doc-code" value={docCode} aria-required="true"
               onChange={(e) => setDocCode(e.target.value)} />
           </Field>
-          <Field label="Hiệu lực từ *" id="kb-eff-from"
-            hint="Bắt buộc. Được chọn ngày quá khứ, hôm nay hoặc tương lai.">
+          <Field label={t(MSG.from)} id="kb-eff-from"
+            hint={t(MSG.fromHint)}>
             <TextInput id="kb-eff-from" type="date" value={effectiveFrom} aria-required="true"
               onChange={(e) => setEffectiveFrom(e.target.value)} />
           </Field>
-          <Field label="Hết hiệu lực" id="kb-eff-to"
-            hint="Để trống nếu còn hiệu lực vô hạn. Nếu có: phải sau hôm nay và sau ngày hiệu lực.">
+          <Field label={t(MSG.to)} id="kb-eff-to"
+            hint={t(MSG.toHint)}>
             <TextInput id="kb-eff-to" type="date" value={effectiveTo} onChange={(e) => setEffectiveTo(e.target.value)} />
           </Field>
-          <Field label="Đầu mối liên hệ" id="kb-owner" hint="Hiện trong lời từ chối khi thiếu căn cứ.">
+          <Field label={t(MSG.owner)} id="kb-owner" hint={t(MSG.ownerHint)}>
             <TextInput id="kb-owner" value={ownerContact} onChange={(e) => setOwnerContact(e.target.value)} />
           </Field>
           <UploadCategoryPicker title={title} categories={categories} categoryId={categoryId}
@@ -197,9 +219,9 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
             {source === "link"
               ? <Link2 className="h-4 w-4" aria-hidden="true" />
               : <UploadCloud className="h-4 w-4" aria-hidden="true" />}
-            {dup.checking ? "Đang kiểm trùng…"
-              : source === "link" ? (pending ? "Đang đọc liên kết…" : "Thêm bằng liên kết")
-                : (pending ? "Đang tải lên…" : "Tải lên")}
+            {dup.checking ? t(MSG.checking)
+              : source === "link" ? (pending ? t(MSG.readingLink) : t(MSG.addLink))
+                : (pending ? t(MSG.uploading) : t(MSG.upload))}
           </Button>
           <DocumentIngestOutcome job={jobId ? job.data : undefined} link={linkResult} />
         </div>

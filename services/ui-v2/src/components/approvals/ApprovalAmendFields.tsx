@@ -8,12 +8,28 @@
  * theo hợp đồng đầu vào và trả lỗi theo ô (`fieldErrors`).
  */
 import { useId } from "react";
+import { defineMessages, t, tNode } from "@/lib/i18n";
 import { Badge, RequiredMark, TextInput } from "@/components/ui";
 import { ApprovalOptionPicker } from "@/components/approvals/ApprovalOptionPicker";
 import {
   OFF_SUGGESTED_LABEL, currentValue, isOffSuggested,
   type ApprovalAmendments, type ApprovalEditableField,
 } from "@/lib/approvalAmendments";
+
+const MSG = defineMessages({
+  leaveEmpty: { id: "work.approvals.amend.leave-empty", defaultMessage: "— Để trống —", description: "Lựa chọn để trống trong ô chọn không bắt buộc" },
+  value: { id: "work.approvals.amend.value", defaultMessage: "Giá trị: <b>{value}</b>", description: "Giá trị hiện tại của ô sửa; {value} in đậm qua thẻ <b>" },
+  noValue: { id: "work.approvals.amend.no-value", defaultMessage: "Chưa có giá trị", description: "Ô sửa chưa có giá trị" },
+  changed: { id: "work.approvals.amend.changed", defaultMessage: "· Đã sửa (trước: {before})", description: "Ô đã đổi so với giá trị của ca làm; {before} = giá trị cũ" },
+  empty: { id: "work.approvals.amend.empty", defaultMessage: "trống", description: "Giá trị cũ rỗng (chèn vào câu Đã sửa)" },
+  suggested: { id: "work.approvals.amend.suggested", defaultMessage: "Đề xuất: {list}", description: "Danh sách giá trị quy trình đề xuất; {list} = các giá trị cách nhau dấu phẩy" },
+  section: { id: "work.approvals.amend.section", defaultMessage: "Sửa trước khi duyệt", description: "Tiêu đề / aria-label khối sửa ô trước khi duyệt" },
+  sectionHint: {
+    id: "work.approvals.amend.section-hint",
+    defaultMessage: "Chỉ các ô quy trình cho phép sửa. Giá trị mới được kiểm lại trước khi chạy tiếp và ghi vết (ai, lúc nào, cũ → mới).",
+    description: "Giải thích khối sửa trước khi duyệt",
+  },
+});
 
 const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
@@ -44,7 +60,7 @@ function AmendField({ approvalId, field, value, error, disabled, onChange, onTer
     control = (
       <select id={id} className={SELECT_CLS} value={value} disabled={disabled} aria-describedby={hintId}
         onChange={(e) => onChange(e.target.value)}>
-        {!field.required && <option value="">— Để trống —</option>}
+        {!field.required && <option value="">{t(MSG.leaveEmpty)}</option>}
         {field.values.map((v) => <option key={v} value={v}>{v}</option>)}
       </select>
     );
@@ -58,20 +74,27 @@ function AmendField({ approvalId, field, value, error, disabled, onChange, onTer
 
   return (
     <div className="flex flex-col gap-1.5" data-amend-field={field.name}>
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+      <label htmlFor={id} className="text-sm font-medium text-ink" data-i18n="user-content">
         {field.label}
         {field.required && <RequiredMark />}
       </label>
       {control}
       <div id={hintId} className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span>{value ? <>Giá trị: <strong className="font-medium text-ink">{value}</strong></> : "Chưa có giá trị"}</span>
-        {changed && <span>· Đã sửa (trước: {before || "trống"})</span>}
-        {off && <Badge className="bg-status-warn-bg text-status-warn">{OFF_SUGGESTED_LABEL}</Badge>}
+        <span>
+          {value
+            ? tNode(MSG.value, {
+                value,
+                b: (chunks) => <strong className="font-medium text-ink" data-i18n="user-content">{chunks}</strong>,
+              })
+            : t(MSG.noValue)}
+        </span>
+        {changed && <span>{t(MSG.changed, { before: before || t(MSG.empty) })}</span>}
+        {off && <Badge className="bg-status-warn-bg text-status-warn">{t(OFF_SUGGESTED_LABEL)}</Badge>}
       </div>
       {field.suggested && field.suggested.length > 0 && (
-        <p className="text-xs text-muted">Đề xuất: {field.suggested.join(", ")}</p>
+        <p className="text-xs text-muted">{t(MSG.suggested, { list: field.suggested.join(", ") })}</p>
       )}
-      {field.note && <p className="text-xs text-muted">{field.note}</p>}
+      {field.note && <p className="text-xs text-muted" data-i18n="user-content">{field.note}</p>}
       {error && <p className="text-xs text-status-err" role="alert">{error}</p>}
     </div>
   );
@@ -91,12 +114,10 @@ export function ApprovalAmendFields({
 }) {
   if (fields.length === 0) return null;
   return (
-    <section className="flex flex-col gap-3 border-t border-line pt-4" aria-label="Sửa trước khi duyệt">
+    <section className="flex flex-col gap-3 border-t border-line pt-4" aria-label={t(MSG.section)}>
       <div>
-        <h3 className="text-sm font-semibold text-ink">Sửa trước khi duyệt</h3>
-        <p className="text-xs text-muted">
-          Chỉ các ô quy trình cho phép sửa. Giá trị mới được kiểm lại trước khi chạy tiếp và ghi vết (ai, lúc nào, cũ → mới).
-        </p>
+        <h3 className="text-sm font-semibold text-ink">{t(MSG.section)}</h3>
+        <p className="text-xs text-muted">{t(MSG.sectionHint)}</p>
       </div>
       {fields.map((field) => (
         <AmendField key={field.name} approvalId={approvalId} field={field}

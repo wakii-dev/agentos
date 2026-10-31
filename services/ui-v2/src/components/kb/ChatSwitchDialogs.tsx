@@ -18,6 +18,20 @@ import { DOC_TEXTAREA_CLS } from "@/components/kb/DocLifecycleShared";
 import { chatSwitchWriteError, useChatSwitchRefresh } from "@/components/kb/ChatSwitchShared";
 import { Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  offError: { id: "kb.chat-switch-dialogs.off-error", defaultMessage: "Không tắt được chatbot — vui lòng thử lại.", description: "Lỗi tắt" },
+  onError: { id: "kb.chat-switch-dialogs.on-error", defaultMessage: "Không bật lại được chatbot — vui lòng thử lại.", description: "Lỗi bật" },
+  cancel: { id: "kb.chat-switch-dialogs.cancel", defaultMessage: "Huỷ bỏ", description: "Nút" },
+  working: { id: "kb.chat-switch-dialogs.working", defaultMessage: "Đang thực hiện…", description: "Đang chạy" },
+  off: { id: "kb.chat-switch-dialogs.off", defaultMessage: "⏻ Tắt chatbot", description: "Nút tắt" },
+  on: { id: "kb.chat-switch-dialogs.on", defaultMessage: "▶ Bật lại", description: "Nút bật" },
+  reasonLabel: { id: "kb.chat-switch-dialogs.reason-label", defaultMessage: "Lý do tắt (bắt buộc)", description: "Nhãn" },
+  noteLabel: { id: "kb.chat-switch-dialogs.note-label", defaultMessage: "Ghi chú", description: "Nhãn" },
+  reasonHint: { id: "kb.chat-switch-dialogs.reason-hint", defaultMessage: "Bắt buộc. Ghi vào nhật ký và hiện trên dải cảnh báo.", description: "Gợi ý" },
+  noteHint: { id: "kb.chat-switch-dialogs.note-hint", defaultMessage: "Tuỳ chọn, ghi vào nhật ký.", description: "Gợi ý" },
+});
 
 export type ChatSwitchDialogMode = "off" | "on";
 
@@ -48,7 +62,7 @@ export function ChatSwitchDialog({
       onDone(off ? COPY.offDone : COPY.onDone, false);
     },
     onError: (err) => {
-      const out = chatSwitchWriteError(err, off ? "Không tắt được chatbot — vui lòng thử lại." : "Không bật lại được chatbot — vui lòng thử lại.");
+      const out = chatSwitchWriteError(err, off ? t(MSG.offError) : t(MSG.onError));
       if (out.conflict) {
         refresh();
         onDone(out.message, true);
@@ -72,9 +86,9 @@ export function ChatSwitchDialog({
       title={off ? COPY.offTitle : COPY.onTitle}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Huỷ bỏ</Button>
+          <Button variant="ghost" onClick={onClose}>{t(MSG.cancel)}</Button>
           <Button variant={off ? "danger" : "primary"} onClick={submit} disabled={act.isPending}>
-            {act.isPending ? "Đang thực hiện…" : off ? "⏻ Tắt chatbot" : "▶ Bật lại"}
+            {act.isPending ? t(MSG.working) : off ? t(MSG.off) : t(MSG.on)}
           </Button>
         </>
       }
@@ -90,7 +104,7 @@ export function ChatSwitchDialog({
         )}
         <div>
           <label htmlFor={reasonId} className="font-medium text-ink">
-            {off ? "Lý do tắt (bắt buộc)" : "Ghi chú"}
+            {off ? t(MSG.reasonLabel) : t(MSG.noteLabel)}
           </label>
           <textarea
             id={reasonId}
@@ -101,7 +115,7 @@ export function ChatSwitchDialog({
             className={DOC_TEXTAREA_CLS}
           />
           <p className="mt-1 text-xs text-muted">
-            {off ? "Bắt buộc. Ghi vào nhật ký và hiện trên dải cảnh báo." : "Tuỳ chọn, ghi vào nhật ký."}
+            {off ? t(MSG.reasonHint) : t(MSG.noteHint)}
           </p>
         </div>
         {off && (

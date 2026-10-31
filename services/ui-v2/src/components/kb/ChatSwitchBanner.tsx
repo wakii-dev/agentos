@@ -14,6 +14,11 @@ import { kbChatSwitchApi } from "@/lib/kbChatSwitchApi";
 import { CHAT_SWITCH_COPY as COPY, CHAT_SWITCH_KEYS } from "@/lib/kbChatSwitchLabels";
 import { useCanConfigure } from "@/components/kb/LifecycleConfigShared";
 import { Button } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  offBy: { id: "kb.chat-switch-banner.off-by", defaultMessage: "Tắt bởi {by} lúc {at} · Lý do: {reason}", description: "Ai tắt, lúc nào, lý do" },
+});
 
 export function ChatSwitchBanner({ onOpen, enabled = true }: { onOpen: () => void; enabled?: boolean }) {
   const canWrite = useCanConfigure();
@@ -33,7 +38,7 @@ export function ChatSwitchBanner({ onOpen, enabled = true }: { onOpen: () => voi
       <span className="font-semibold">{COPY.bannerTitle}</span>
       <span className="text-xs">
         {s.seeded
-          ? `Tắt bởi ${s.changed_by || "—"} lúc ${fmtDateTime(s.changed_at)} · Lý do: ${s.reason || "—"}`
+          ? t(MSG.offBy, { by: s.changed_by || "—", at: fmtDateTime(s.changed_at), reason: s.reason || "—" })
           : COPY.notSeeded}
       </span>
       <span className="grow" />

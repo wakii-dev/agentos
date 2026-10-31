@@ -18,27 +18,17 @@ import { Building2, Trash2, UserPlus, Users } from "lucide-react";
 import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
+import { t, tNode } from "@/lib/i18n";
 import { teachErrorMessage } from "@/lib/teachErrors";
+import {
+  KIND_LABELS, MEMBERS_MSG as MSG, ROLE_HINTS, ROLE_LABELS,
+} from "@/components/workforce/WorkerMembers.messages";
 import {
   workerMembersApi, type MemberKind, type MemberRole, type WorkerMember,
 } from "@/lib/workforceApi";
 
-const ROLE_LABELS: Record<MemberRole, string> = {
-  owner: "Quản lý",
-  user: "Người dùng",
-  approver: "Người duyệt",
-};
-
-const ROLE_HINTS: Record<MemberRole, string> = {
-  owner: "Sửa được hồ sơ và danh sách thành viên.",
-  user: "Chạy được các quy trình của nhân viên số này.",
-  approver: "Nhận phiếu duyệt của các bước cần duyệt.",
-};
-
-const KIND_LABELS: Record<MemberKind, string> = {
-  user: "Người",
-  org_unit: "Bộ phận",
-};
+/** Nhãn vai trò đã dịch; vai trò lạ ⇒ hiện mã thô. */
+const roleLabel = (r: MemberRole): string => (ROLE_LABELS[r] ? t(ROLE_LABELS[r]) : r);
 
 const ROLE_TONE: Record<MemberRole, string> = {
   owner: "bg-accent/10 text-accent",
@@ -90,27 +80,27 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
     <Card>
       <header className="flex items-center gap-2">
         <Users className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 className="text-base font-semibold text-ink">Người được giao</h2>
+        <h2 className="text-base font-semibold text-ink">{t(MSG.title)}</h2>
         {!members.isError && (
-          <span className="ml-auto text-xs text-muted">{rows.length} thành viên</span>
+          <span className="ml-auto text-xs text-muted">{t(MSG.count, { n: rows.length })}</span>
         )}
       </header>
       <p className="mt-1 text-sm leading-6 text-muted">
-        Chỉ người được giao mới thấy và chạy được quy trình của nhân viên số này.
+        {t(MSG.intro)}
       </p>
 
-      {members.isLoading && <div className="mt-4"><Spinner label="Đang tải danh sách người được giao…" /></div>}
+      {members.isLoading && <div className="mt-4"><Spinner label={t(MSG.loading)} /></div>}
       {members.isError && (
         <div className="mt-4">
           <ErrorNote
-            message={teachErrorMessage(members.error, "Không đọc được danh sách người được giao.")}
+            message={teachErrorMessage(members.error, t(MSG.loadError))}
           />
         </div>
       )}
 
       {!members.isLoading && !members.isError && rows.length === 0 && (
         <p className="mt-4 rounded-xl border border-dashed border-line bg-card-2 px-4 py-3 text-sm leading-6 text-muted">
-          Chưa giao cho ai. Thêm người hoặc bộ phận bên dưới.
+          {t(MSG.empty)}
         </p>
       )}
 
@@ -129,22 +119,22 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
               <div className="min-w-0 flex-1">
                 {/* `member_label` là chuỗi hiển thị do backend giải (bộ phận → tên
                     tiếng Việt). Không render `member_ref` thô cho người dùng. */}
-                <p className="truncate text-sm font-medium text-ink">
+                <p className="truncate text-sm font-medium text-ink" data-i18n="user-content">
                   {member.member_label || member.member_ref}
                 </p>
                 <p className="truncate text-xs text-muted">
-                  {KIND_LABELS[member.member_kind] ?? member.member_kind}
-                  {member.granted_by ? ` · do ${member.granted_by} giao` : ""}
+                  {KIND_LABELS[member.member_kind] ? t(KIND_LABELS[member.member_kind]) : member.member_kind}
+                  {member.granted_by ? t(MSG.grantedBy, { who: member.granted_by }) : ""}
                   {member.granted_at ? ` · ${fmtDateTime(member.granted_at)}` : ""}
                 </p>
               </div>
               <Badge className={`shrink-0 ${ROLE_TONE[member.role] ?? "bg-line-soft text-muted"}`}>
-                {ROLE_LABELS[member.role] ?? member.role}
+                {roleLabel(member.role)}
               </Badge>
               {canManage && (
                 <button
                   type="button"
-                  aria-label={`Thu hồi ${ROLE_LABELS[member.role] ?? member.role} của ${member.member_label || member.member_ref}`}
+                  aria-label={t(MSG.revokeAria, { role: roleLabel(member.role), name: member.member_label || member.member_ref })}
                   disabled={revoke.isPending}
                   onClick={() => { revoke.reset(); setPendingRevoke(member); }}
                   className="shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-status-err-bg hover:text-status-err disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -161,29 +151,29 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
         <Modal
           open
           onClose={() => setPendingRevoke(null)}
-          title="Thu hồi quyền"
+          title={t(MSG.revokeTitle)}
           footer={
             <>
-              {revoke.isPending && <Spinner label="Đang thu hồi…" />}
+              {revoke.isPending && <Spinner label={t(MSG.revoking)} />}
               <Button variant="ghost" onClick={() => setPendingRevoke(null)} disabled={revoke.isPending}>
-                Huỷ
+                {t(MSG.cancel)}
               </Button>
               <Button variant="danger" onClick={() => revoke.mutate(pendingRevoke)} disabled={revoke.isPending}>
-                Thu hồi
+                {t(MSG.revoke)}
               </Button>
             </>
           }
         >
           <p className="text-sm leading-6 text-muted">
-            Thu hồi vai trò {ROLE_LABELS[pendingRevoke.role] ?? pendingRevoke.role} của{" "}
-            <strong className="font-semibold text-ink">
-              {pendingRevoke.member_label || pendingRevoke.member_ref}
-            </strong>
-            ? Quyền mất ngay; muốn cấp lại thì giao việc lần nữa.
+            {tNode(MSG.revokeText, {
+              role: roleLabel(pendingRevoke.role),
+              name: pendingRevoke.member_label || pendingRevoke.member_ref,
+              b: (chunks) => <strong className="font-semibold text-ink">{chunks}</strong>,
+            })}
           </p>
           {revoke.isError && (
             <div className="mt-3">
-              <ErrorNote message={teachErrorMessage(revoke.error, "Không thu hồi được quyền của thành viên này.")} />
+              <ErrorNote message={teachErrorMessage(revoke.error, t(MSG.revokeError))} />
             </div>
           )}
         </Modal>
@@ -191,7 +181,7 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
 
       {!members.isLoading && !members.isError && !canManage && (
         <p className="mt-4 text-xs leading-5 text-muted">
-          Bạn chỉ có quyền xem danh sách này. Liên hệ người quản lý nhân viên số để thay đổi.
+          {t(MSG.readOnly)}
         </p>
       )}
 
@@ -204,7 +194,7 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
         }}
       >
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-sm font-medium text-ink">Giao cho</legend>
+          <legend className="text-sm font-medium text-ink">{t(MSG.assignTo)}</legend>
           <div className="flex gap-5">
             {(Object.keys(KIND_LABELS) as MemberKind[]).map((value) => (
               <label key={value} className="flex cursor-pointer items-center gap-2 text-sm text-ink">
@@ -215,7 +205,7 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
                   onChange={() => setKind(value)}
                   className="accent-accent"
                 />
-                {KIND_LABELS[value]}
+                {t(KIND_LABELS[value])}
               </label>
             ))}
           </div>
@@ -223,10 +213,10 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
 
         <Field
           id="member-ref"
-          label={kind === "user" ? "Tài khoản người dùng" : "Mã bộ phận"}
+          label={kind === "user" ? t(MSG.userRefLabel) : t(MSG.unitRefLabel)}
           hint={kind === "user"
-            ? "Tên đăng nhập trong hệ thống, ví dụ: finance.lead"
-            : "Mã bộ phận trong sơ đồ tổ chức, ví dụ: finance-reconciliation"}
+            ? t(MSG.userRefHint)
+            : t(MSG.unitRefHint)}
         >
           <TextInput
             id="member-ref"
@@ -236,7 +226,7 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
           />
         </Field>
 
-        <Field id="member-role" label="Vai trò" hint={ROLE_HINTS[role]}>
+        <Field id="member-role" label={t(MSG.roleLabel)} hint={t(ROLE_HINTS[role])}>
           <select
             id="member-role"
             value={role}
@@ -244,20 +234,20 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
             className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {(Object.keys(ROLE_LABELS) as MemberRole[]).map((value) => (
-              <option key={value} value={value}>{ROLE_LABELS[value]}</option>
+              <option key={value} value={value}>{t(ROLE_LABELS[value])}</option>
             ))}
           </select>
         </Field>
 
         {add.isError && (
-          <ErrorNote message={teachErrorMessage(add.error, "Không giao được cho thành viên này.")} />
+          <ErrorNote message={teachErrorMessage(add.error, t(MSG.addError))} />
         )}
 
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!canAdd}>
-            <UserPlus className="h-4 w-4" aria-hidden="true" /> Giao việc
+            <UserPlus className="h-4 w-4" aria-hidden="true" /> {t(MSG.assign)}
           </Button>
-          {add.isPending && <Spinner label="Đang giao…" />}
+          {add.isPending && <Spinner label={t(MSG.assigning)} />}
         </div>
       </form>
       )}

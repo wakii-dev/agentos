@@ -13,6 +13,13 @@
  *   • `SkillTypeProposal` ← services/runtime/skill_types/proposals.py::propose_type
  */
 import { ApiError, call, qs } from "@/lib/http";
+import { t, type MessageDescriptor } from "@/lib/i18n";
+import {
+  type ChipDef, ORG_UNIT_KIND_LABELS, PROPOSAL_ACTION_LABELS, PROPOSAL_STATUS, VISIBILITY_LABELS,
+  WORKER_STATUS, WORKFORCE_API_MSG, WORKPLACE_LABELS,
+} from "@/lib/workforceApi.messages";
+
+export { ORG_UNIT_KIND_LABELS, VISIBILITY_LABELS, WORKPLACE_LABELS };
 
 // ── Nhân viên số (worker roster) ────────────────────────────────────────────
 
@@ -220,29 +227,9 @@ export interface EditProposalBody {
   suggested_config_schema?: Record<string, unknown>;
 }
 
-// ── Nhãn tiếng Việt (nguồn DUY NHẤT — mọi màn cùng đọc) ─────────────────────
+// ── Nhãn (nguồn DUY NHẤT — mọi màn cùng đọc; descriptor ở workforceApi.messages.ts) ──
 
-/** `roster_store.VISIBILITIES` */
-export const VISIBILITY_LABELS: Record<string, string> = {
-  personal: "Riêng tôi",
-  department: "Trong bộ phận",
-  tenant: "Toàn chuỗi",
-  ho: "Toàn tập đoàn",
-};
-
-/** `roster_store.WORKPLACES` */
-export const WORKPLACE_LABELS: Record<string, string> = {
-  cluster: "Máy chủ nền tảng",
-  workstation: "Máy người dùng",
-  any: "Nơi nào cũng được",
-};
-
-/** `org_units.kind` — `org_seed._KINDS` */
-export const ORG_UNIT_KIND_LABELS: Record<string, string> = {
-  division: "Khối",
-  department: "Phòng",
-  unit: "Bộ phận",
-};
+const M = WORKFORCE_API_MSG;
 
 export interface StatusChip {
   text: string;
@@ -250,33 +237,15 @@ export interface StatusChip {
   cls: string;
 }
 
-/** `roster_store.STATUSES` */
-const WORKER_STATUS: Record<string, StatusChip> = {
-  active: { text: "Đang làm", cls: "bg-status-ok-bg text-status-ok" },
-  disabled: { text: "Tạm dừng", cls: "bg-status-warn-bg text-status-warn" },
-  deprecated: { text: "Sắp ngừng", cls: "bg-status-warn-bg text-status-warn" },
-  archived: { text: "Đã lưu trữ", cls: "bg-line-soft text-muted" },
-};
-
-/** Trạng thái đề xuất — `skill_types/proposals.py`. */
-const PROPOSAL_STATUS: Record<string, StatusChip> = {
-  pending: { text: "Chờ duyệt", cls: "bg-status-info-bg text-status-info" },
-  approved: { text: "Đã duyệt", cls: "bg-status-ok-bg text-status-ok" },
-  rejected: { text: "Bị từ chối", cls: "bg-status-err-bg text-status-err" },
-  withdrawn: { text: "Đã rút", cls: "bg-line-soft text-muted" },
-};
-
-const PROPOSAL_ACTION_LABELS: Record<string, string> = {
-  proposed: "Gửi đề xuất",
-  edited: "Sửa đề xuất",
-  approved: "Duyệt",
-  rejected: "Từ chối",
-  withdrawn: "Rút lại",
-};
-
-function chip(table: Record<string, StatusChip>, key: string | null | undefined): StatusChip {
+function chip(table: Record<string, ChipDef>, key: string | null | undefined): StatusChip {
   if (!key) return { text: "—", cls: "bg-line-soft text-muted" };
-  return table[key] ?? { text: key, cls: "bg-line-soft text-muted" };
+  const def = table[key];
+  return def ? { text: t(def.msg), cls: def.cls } : { text: key, cls: "bg-line-soft text-muted" };
+}
+
+function label(table: Record<string, MessageDescriptor>, key: string): string {
+  const msg = table[key];
+  return msg ? t(msg) : key;
 }
 
 export function workerStatusChip(status: string | null | undefined): StatusChip {
@@ -288,22 +257,22 @@ export function proposalStatusChip(status: string | null | undefined): StatusChi
 }
 
 export function proposalActionLabel(action: string): string {
-  return PROPOSAL_ACTION_LABELS[action] ?? action;
+  return label(PROPOSAL_ACTION_LABELS, action);
 }
 
 export function visibilityLabel(v: string | null | undefined): string {
   if (!v) return "—";
-  return VISIBILITY_LABELS[v] ?? v;
+  return label(VISIBILITY_LABELS, v);
 }
 
 export function workplaceLabel(v: string | null | undefined): string {
   if (!v) return "—";
-  return WORKPLACE_LABELS[v] ?? v;
+  return label(WORKPLACE_LABELS, v);
 }
 
 export function orgUnitKindLabel(kind: string | null | undefined): string {
-  if (!kind) return "Bộ phận";
-  return ORG_UNIT_KIND_LABELS[kind] ?? kind;
+  if (!kind) return t(M.kindUnit);
+  return label(ORG_UNIT_KIND_LABELS, kind);
 }
 
 /**
@@ -313,13 +282,13 @@ export function orgUnitKindLabel(kind: string | null | undefined): string {
  */
 export function delegationLabel(level: number | null | undefined): string {
   const n = typeof level === "number" ? level : 0;
-  return n >= 3 ? `L${n} · cần người duyệt` : `L${n} · tự chạy`;
+  return t(n >= 3 ? M.delegationApproval : M.delegationAuto, { n });
 }
 
 /** `ok_rate` 0..1 → phần trăm; `null` = chưa có ca nào (KHÔNG hiện 0%). */
 export function okRateLabel(rate: number | null | undefined): string {
-  if (rate == null) return "Chưa có ca";
-  return `${Math.round(rate * 100)}% đạt`;
+  if (rate == null) return t(M.noShift);
+  return t(M.okRate, { pct: Math.round(rate * 100) });
 }
 
 // ── Lỗi ─────────────────────────────────────────────────────────────────────
@@ -339,17 +308,18 @@ export function proposalErrorCode(error: unknown): string | null {
  * Thông điệp cho người dùng. Ưu tiên `detail.detail` tiếng Việt do backend soạn
  * (một nguồn chữ, FE không viết lại luật), rồi mới tới mặc định theo HTTP status.
  */
-export function workforceErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
-  if (!(error instanceof ApiError)) return fallback;
-  if (error.status === 403) return "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng.";
+export function workforceErrorMessage(error: unknown, fallback?: string): string {
+  const fb = fallback ?? t(M.errGeneric);
+  if (!(error instanceof ApiError)) return fb;
+  if (error.status === 403) return t(M.errForbidden);
   try {
     const body = JSON.parse(error.body) as { detail?: { detail?: string } };
     if (body.detail?.detail) return body.detail.detail;
   } catch {
     // không phải body canonical — dùng mặc định bên dưới
   }
-  if (error.status === 404) return "Không tìm thấy dữ liệu — có thể đã bị đổi hoặc bạn không có quyền xem.";
-  return fallback;
+  if (error.status === 404) return t(M.errNotFound);
+  return fb;
 }
 
 // ── Client ──────────────────────────────────────────────────────────────────

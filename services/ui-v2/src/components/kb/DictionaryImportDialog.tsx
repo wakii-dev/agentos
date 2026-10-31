@@ -19,6 +19,34 @@ import type {
 } from "@/lib/kbShorthandTypes";
 import { Badge, Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  current: { id: "kb.dictionary-import-dialog.current", defaultMessage: "nghĩa đang dùng: “{v}”", description: "Nghĩa hiện tại của từ" },
+  empty: { id: "kb.dictionary-import-dialog.empty", defaultMessage: "(trống)", description: "Nghĩa rỗng" },
+  merge: { id: "kb.dictionary-import-dialog.merge", defaultMessage: "gộp {terms} vào bộ #{id}", description: "Gộp từ vào bộ" },
+  set: { id: "kb.dictionary-import-dialog.set", defaultMessage: "bộ #{id}", description: "Tham chiếu bộ" },
+  readError: { id: "kb.dictionary-import-dialog.read-error", defaultMessage: "Không đọc được tệp — vui lòng thử lại.", description: "Lỗi đọc tệp" },
+  title: { id: "kb.dictionary-import-dialog.title", defaultMessage: "Nhập hàng loạt từ tệp", description: "Tiêu đề hộp thoại" },
+  close: { id: "kb.dictionary-import-dialog.close", defaultMessage: "Đóng", description: "Nút đóng" },
+  cancel: { id: "kb.dictionary-import-dialog.cancel", defaultMessage: "Huỷ", description: "Nút huỷ" },
+  reading: { id: "kb.dictionary-import-dialog.reading", defaultMessage: "Đang đọc tệp…", description: "Đang đọc" },
+  preview: { id: "kb.dictionary-import-dialog.preview", defaultMessage: "Xem trước", description: "Nút xem trước" },
+  importing: { id: "kb.dictionary-import-dialog.importing", defaultMessage: "Đang nhập…", description: "Đang nhập" },
+  confirm: { id: "kb.dictionary-import-dialog.confirm", defaultMessage: "Xác nhận nhập {n} dòng", description: "Nút xác nhận" },
+  file: { id: "kb.dictionary-import-dialog.file", defaultMessage: "Tệp danh sách", description: "Nhãn ô tệp" },
+  format: { id: "kb.dictionary-import-dialog.format", defaultMessage: "CSV hoặc Excel. Viết tắt: <code>từ | nghĩa</code>. Bộ đồng nghĩa: <code>từ ; từ ; từ</code>. Khi trùng: <b>{mode}</b> (đổi ở ô “Khi trùng nghĩa đang dùng”). Dòng mới vào Đề xuất.", description: "Hướng dẫn định dạng tệp; <code>/<b> là thẻ" },
+  done: { id: "kb.dictionary-import-dialog.done", defaultMessage: "Đã nhập tệp: ghi {n} dòng.", description: "Kết quả nhập" },
+  doneSummary: { id: "kb.dictionary-import-dialog.done-summary", defaultMessage: "{new} mục mới vào hàng Đề xuất · {overwrite} mục ghi đè / gộp (có hiệu lực ngay) · {skipped} dòng bỏ qua · {errors} dòng lỗi.", description: "Tóm tắt sau nhập" },
+  planSummary: { id: "kb.dictionary-import-dialog.plan-summary", defaultMessage: "{total} dòng: {new} thêm mới · {overwrite} ghi đè/gộp · {skip} bỏ qua · {error} lỗi.", description: "Tóm tắt xem trước" },
+  caption: { id: "kb.dictionary-import-dialog.caption", defaultMessage: "Xem trước từng dòng của tệp nhập từ điển", description: "Caption" },
+  colRow: { id: "kb.dictionary-import-dialog.col-row", defaultMessage: "Dòng", description: "Tiêu đề cột" },
+  colContent: { id: "kb.dictionary-import-dialog.col-content", defaultMessage: "Nội dung", description: "Tiêu đề cột" },
+  colResult: { id: "kb.dictionary-import-dialog.col-result", defaultMessage: "Kết quả", description: "Tiêu đề cột" },
+  colReason: { id: "kb.dictionary-import-dialog.col-reason", defaultMessage: "Lý do", description: "Tiêu đề cột" },
+  hidden: { id: "kb.dictionary-import-dialog.hidden", defaultMessage: "… và {n} dòng nữa (lỗi và ghi đè đã hiện ở trên).", description: "Số dòng bị ẩn" },
+  nothing: { id: "kb.dictionary-import-dialog.nothing", defaultMessage: "Không có dòng nào để nhập: tệp chỉ gồm dòng bỏ qua hoặc lỗi.", description: "Không có gì để nhập" },
+});
 
 /** Đuôi tệp backend nhận (`_kb_shorthand_import`). */
 const ACCEPT = ".csv,.tsv,.txt,.xlsx,.xlsm,.xls";
@@ -34,9 +62,9 @@ function sortedForReview(rows: KbDictionaryImportRow[]): KbDictionaryImportRow[]
 /** Lý do của một dòng: nhãn mã + phần cụ thể (nghĩa cũ, bộ đang có, từ được gộp). */
 function rowReason(r: KbDictionaryImportRow): string {
   const parts = [dictionaryImportReasonLabel(r.reason)];
-  if (r.current_expansion != null) parts.push(`nghĩa đang dùng: “${r.current_expansion || "(trống)"}”`);
-  if (r.merge_terms?.length) parts.push(`gộp ${r.merge_terms.join(", ")} vào bộ #${r.group_id}`);
-  else if (r.group_id != null) parts.push(`bộ #${r.group_id}${r.current_terms?.length ? ` (${r.current_terms.join(" · ")})` : ""}`);
+  if (r.current_expansion != null) parts.push(t(MSG.current, { v: r.current_expansion || t(MSG.empty) }));
+  if (r.merge_terms?.length) parts.push(t(MSG.merge, { terms: r.merge_terms.join(", "), id: r.group_id }));
+  else if (r.group_id != null) parts.push(`${t(MSG.set, { id: r.group_id })}${r.current_terms?.length ? ` (${r.current_terms.join(" · ")})` : ""}`);
   if (r.code) parts.push(r.code);
   return parts.filter(Boolean).join(" · ");
 }
@@ -55,7 +83,7 @@ export function DictionaryImportDialog({ mode, onClose, onApplied }: {
       setPlan(result);
       if (!result.dry_run) onApplied();
     },
-    onError: (err) => setError(faqErrorMessage(err, "Không đọc được tệp — vui lòng thử lại.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.readError))),
   });
 
   const summary = plan?.summary;
@@ -70,17 +98,17 @@ export function DictionaryImportDialog({ mode, onClose, onApplied }: {
       open
       size="lg"
       onClose={onClose}
-      title="Nhập hàng loạt từ tệp"
-      footer={applied ? <Button onClick={onClose}>Đóng</Button> : (
+      title={t(MSG.title)}
+      footer={applied ? <Button onClick={onClose}>{t(MSG.close)}</Button> : (
         <>
-          <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+          <Button variant="ghost" onClick={onClose}>{t(MSG.cancel)}</Button>
           {plan == null ? (
             <Button disabled={!file || run.isPending} onClick={() => run.mutate(true)}>
-              {run.isPending ? "Đang đọc tệp…" : "Xem trước"}
+              {run.isPending ? t(MSG.reading) : t(MSG.preview)}
             </Button>
           ) : (
             <Button disabled={writable === 0 || run.isPending} onClick={() => run.mutate(false)}>
-              {run.isPending ? "Đang nhập…" : `Xác nhận nhập ${writable} dòng`}
+              {run.isPending ? t(MSG.importing) : t(MSG.confirm, { n: writable })}
             </Button>
           )}
         </>
@@ -88,7 +116,7 @@ export function DictionaryImportDialog({ mode, onClose, onApplied }: {
     >
       <div className="flex flex-col gap-3 text-sm text-ink">
         <div className="flex flex-col gap-1">
-          <label htmlFor="kb-dict-import-file" className="text-xs font-medium text-ink">Tệp danh sách</label>
+          <label htmlFor="kb-dict-import-file" className="text-xs font-medium text-ink">{t(MSG.file)}</label>
           <input
             id="kb-dict-import-file"
             type="file"
@@ -101,8 +129,9 @@ export function DictionaryImportDialog({ mode, onClose, onApplied }: {
             className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <p className="text-xs text-muted">
-            CSV hoặc Excel. Viết tắt: <code>từ | nghĩa</code>. Bộ đồng nghĩa: <code>từ ; từ ; từ</code>.
-            Khi trùng: <strong>{modeLabel}</strong> (đổi ở ô “Khi trùng nghĩa đang dùng”). Dòng mới vào Đề xuất.
+            {tNode(MSG.format, {
+              mode: modeLabel, code: (c) => <code>{c}</code>, b: (c) => <strong>{c}</strong>,
+            })}
           </p>
         </div>
 
@@ -110,31 +139,34 @@ export function DictionaryImportDialog({ mode, onClose, onApplied }: {
 
         {applied && (
           <div className="rounded-xl bg-status-ok-bg px-3 py-2 text-status-ok" role="status">
-            <p className="font-semibold">Đã nhập tệp: ghi {applied.written} dòng.</p>
+            <p className="font-semibold">{t(MSG.done, { n: applied.written })}</p>
             <p className="mt-1 text-xs">
-              {summary?.new ?? 0} mục mới vào hàng Đề xuất · {summary?.overwrite ?? 0} mục ghi đè / gộp (có hiệu
-              lực ngay) · {applied.skipped} dòng bỏ qua · {applied.errors} dòng lỗi.
+              {t(MSG.doneSummary, {
+                new: summary?.new ?? 0, overwrite: summary?.overwrite ?? 0,
+                skipped: applied.skipped, errors: applied.errors,
+              })}
             </p>
           </div>
         )}
 
         {summary && !applied && (
           <p className="rounded-xl bg-card-2 px-3 py-2">
-            <span className="font-semibold">{plan?.filename}</span> · {summary.total} dòng: {summary.new} thêm mới ·{" "}
-            {summary.overwrite} ghi đè/gộp · {summary.skip} bỏ qua · {summary.error} lỗi.
+            <span className="font-semibold" data-i18n="user-content">{plan?.filename}</span> · {t(MSG.planSummary, {
+              total: summary.total, new: summary.new, overwrite: summary.overwrite, skip: summary.skip, error: summary.error,
+            })}
           </p>
         )}
 
         {plan && rows.length > 0 && (
           <div className="max-h-80 overflow-auto rounded-xl border border-line">
             <table className="w-full min-w-[40rem] text-left text-xs">
-              <caption className="sr-only">Xem trước từng dòng của tệp nhập từ điển</caption>
+              <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="bg-card-2 uppercase text-muted">
                 <tr>
-                  <th scope="col" className="px-3 py-2">Dòng</th>
-                  <th scope="col" className="px-3 py-2">Nội dung</th>
-                  <th scope="col" className="px-3 py-2">Kết quả</th>
-                  <th scope="col" className="px-3 py-2">Lý do</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colRow)}</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colContent)}</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colResult)}</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colReason)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -153,14 +185,14 @@ export function DictionaryImportDialog({ mode, onClose, onApplied }: {
             </table>
             {hidden > 0 && (
               <p className="border-t border-line-soft px-3 py-2 text-xs text-muted">
-                … và {hidden} dòng nữa (lỗi và ghi đè đã hiện ở trên).
+                {t(MSG.hidden, { n: hidden })}
               </p>
             )}
           </div>
         )}
 
         {plan && writable === 0 && !applied && (
-          <p className="text-xs text-muted">Không có dòng nào để nhập: tệp chỉ gồm dòng bỏ qua hoặc lỗi.</p>
+          <p className="text-xs text-muted">{t(MSG.nothing)}</p>
         )}
       </div>
     </Modal>

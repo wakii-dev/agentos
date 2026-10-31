@@ -14,15 +14,21 @@ import { ApiError } from "@/lib/http";
 import { teachErrorMessage } from "@/lib/teachApi";
 import { formDraftPatch } from "@/components/teach/teachFormDraft";
 import type { TeachAction, TeachState } from "@/components/teach/teachReducer";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 /** Nhịp gom các lần gõ trước khi ghi (cùng nhịp với tên/lịch ở biểu mẫu dự phòng). */
 export const FORM_DRAFT_DEBOUNCE_MS = 500;
 
-const KEY_LABELS: Record<string, string> = {
-  paramSets: "danh sách tham số của bước lặp",
-  notifyExtras: "người nhận thêm",
-  timezone: "múi giờ",
-};
+const KEY_LABELS: Record<string, MessageDescriptor> = defineMessages({
+  paramSets: { id: "teach.use-teach-form-draft.key.param-sets", defaultMessage: "danh sách tham số của bước lặp", description: "Tên phần biểu mẫu sai (chèn vào câu lỗi): tham số bước lặp" },
+  notifyExtras: { id: "teach.use-teach-form-draft.key.notify-extras", defaultMessage: "người nhận thêm", description: "Tên phần biểu mẫu sai: người nhận thêm" },
+  timezone: { id: "teach.use-teach-form-draft.key.timezone", defaultMessage: "múi giờ", description: "Tên phần biểu mẫu sai: múi giờ" },
+});
+
+const MSG = defineMessages({
+  invalid: { id: "teach.use-teach-form-draft.invalid", defaultMessage: "Chưa lưu được bản nháp: {fields} không hợp lệ.", description: "Lỗi lưu bản nháp biểu mẫu; {fields} = các phần sai" },
+  failed: { id: "teach.use-teach-form-draft.failed", defaultMessage: "Chưa lưu được bản nháp — thử lại sau ít phút.", description: "Lỗi lưu bản nháp biểu mẫu chung" },
+});
 
 /** 422 `{error: VALIDATION_ERROR, fields: {khoá: lý do}}` của PATCH ⇒ câu nêu đúng phần sai. */
 export function formDraftSaveError(error: unknown): string {
@@ -31,13 +37,13 @@ export function formDraftSaveError(error: unknown): string {
       const body = JSON.parse(error.body) as { detail?: { fields?: Record<string, unknown> }; fields?: Record<string, unknown> };
       const fields = Object.keys(body.detail?.fields ?? body.fields ?? {});
       if (fields.length > 0) {
-        return `Chưa lưu được bản nháp: ${fields.map((key) => KEY_LABELS[key] ?? key).join(", ")} không hợp lệ.`;
+        return t(MSG.invalid, { fields: fields.map((key) => (key in KEY_LABELS ? t(KEY_LABELS[key]) : key)).join(", ") });
       }
     } catch {
       // không phải body có `fields` — dùng định dạng chung bên dưới
     }
   }
-  return teachErrorMessage(error, "Chưa lưu được bản nháp — thử lại sau ít phút.");
+  return teachErrorMessage(error, t(MSG.failed));
 }
 
 export function useTeachFormDraft(input: {

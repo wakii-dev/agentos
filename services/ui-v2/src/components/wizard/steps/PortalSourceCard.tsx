@@ -5,6 +5,8 @@ import { Card, Button, Badge, Spinner, ErrorNote, TextInput } from "@/components
 import { RecordingDatePrompt } from "@/components/wizard/RecordingDatePrompt";
 import type { RecordingParam, RecordingParamMode, SampleColumnsData, TestRunStatus } from "@/lib/types";
 import type { TaughtRecording } from "@/components/wizard/wizardTypes";
+import { t, tNode } from "@/lib/i18n";
+import { PORTAL_SOURCE_MSG as MSG } from "@/components/wizard/steps/PortalSourceCard.messages";
 
 const RUNTIME_RE = /\{\{runtime\.([^}]+)\}\}/g;
 const RELATIVE_OPTS = ["today", "d-1", "mtd", "wtd", "last_month"] as const;
@@ -16,11 +18,11 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function extractParamKeys(steps: { value?: string | null; url?: string }[]): string[] {
   const keys = new Set<string>();
   for (const s of steps) {
-    for (const t of [s.value, s.url]) {
-      if (!t) continue;
+    for (const text of [s.value, s.url]) {
+      if (!text) continue;
       RUNTIME_RE.lastIndex = 0;
       let m: RegExpExecArray | null;
-      while ((m = RUNTIME_RE.exec(t))) keys.add(m[1].trim());
+      while ((m = RUNTIME_RE.exec(text))) keys.add(m[1].trim());
     }
   }
   return [...keys];
@@ -101,7 +103,7 @@ export function PortalSourceCard({
             if (st.error) throw new Error(st.error);
             break;
           }
-          if (Date.now() > deadline) throw new Error("Hết thời gian chờ tải về.");
+          if (Date.now() > deadline) throw new Error(t(MSG.timeout));
         }
       }
       const r = await api.recordingColumns(sessionId, rec.recordingId, rec.sourceKey);
@@ -118,17 +120,17 @@ export function PortalSourceCard({
   return (
     <Card>
       <div className="mb-3 flex items-center gap-2">
-        <Badge className="bg-status-info-bg text-status-info">Portal</Badge>
-        <span className="font-medium text-ink">{rec.name}</span>
+        <Badge className="bg-status-info-bg text-status-info">{t(MSG.portalBadge)}</Badge>
+        <span className="font-medium text-ink" data-i18n="user-content">{rec.name}</span>
       </div>
 
-      {detail.isLoading && <Spinner label="Đang đọc bản ghi…" />}
-      {detail.error && <ErrorNote message="Không đọc được bản ghi." />}
+      {detail.isLoading && <Spinner label={t(MSG.reading)} />}
+      {detail.error && <ErrorNote message={t(MSG.readError)} />}
 
       {/* Tham số động: cấu hình cách nhập (C7) + giá trị để chạy thử */}
       {paramKeys.length > 0 && (
         <div className="mb-4 rounded-xl bg-card-2 p-3">
-          <div className="mb-2 text-sm font-semibold text-ink">Tham số động</div>
+          <div className="mb-2 text-sm font-semibold text-ink">{t(MSG.params)}</div>
           <div className="flex flex-col gap-3">
             {paramKeys.map((k) => {
               const p = paramOf(k);
@@ -136,26 +138,26 @@ export function PortalSourceCard({
                 <div key={k} className="flex flex-wrap items-end gap-2">
                   <code className="rounded bg-card px-1.5 py-0.5 text-xs text-ink">{k}</code>
                   <select
-                    aria-label={`Cách nhập ${k}`}
+                    aria-label={t(MSG.modeFor, { key: k })}
                     value={p.mode}
                     onChange={(e) => setModes((m) => ({ ...m, [k]: { key: k, mode: e.target.value as RecordingParamMode } }))}
                     className="rounded-lg border border-line bg-card px-2 py-1.5 text-sm text-ink"
                   >
-                    <option value="runtime">Hỏi lúc chạy</option>
-                    <option value="fixed">Cố định</option>
-                    <option value="relative">Tự động (tương đối)</option>
+                    <option value="runtime">{t(MSG.modeRuntime)}</option>
+                    <option value="fixed">{t(MSG.modeFixed)}</option>
+                    <option value="relative">{t(MSG.modeRelative)}</option>
                   </select>
                   {p.mode === "fixed" && (
                     <TextInput
-                      className="w-40" aria-label={`Giá trị cố định ${k}`}
+                      className="w-40" aria-label={t(MSG.fixedFor, { key: k })}
                       value={p.value ?? ""}
                       onChange={(e) => setModes((m) => ({ ...m, [k]: { key: k, mode: "fixed", value: e.target.value } }))}
-                      placeholder="giá trị"
+                      placeholder={t(MSG.fixedPlaceholder)}
                     />
                   )}
                   {p.mode === "relative" && (
                     <select
-                      aria-label={`Mốc tương đối ${k}`}
+                      aria-label={t(MSG.relativeFor, { key: k })}
                       value={p.relative ?? "mtd"}
                       onChange={(e) => setModes((m) => ({ ...m, [k]: { key: k, mode: "relative", relative: e.target.value } }))}
                       className="rounded-lg border border-line bg-card px-2 py-1.5 text-sm text-ink"
@@ -164,10 +166,10 @@ export function PortalSourceCard({
                     </select>
                   )}
                   <TextInput
-                    className="w-40" aria-label={`Giá trị chạy thử ${k}`}
+                    className="w-40" aria-label={t(MSG.testFor, { key: k })}
                     value={testVals[k] ?? ""}
                     onChange={(e) => setTestVals((v) => ({ ...v, [k]: e.target.value }))}
-                    placeholder="giá trị chạy thử"
+                    placeholder={t(MSG.testPlaceholder)}
                   />
                 </div>
               );
@@ -175,7 +177,7 @@ export function PortalSourceCard({
           </div>
           <div className="mt-3">
             <Button variant="ghost" disabled={saveParams.isPending} onClick={() => saveParams.mutate()}>
-              {saveParams.isPending ? "Đang lưu…" : saveParams.isSuccess ? "Đã lưu cấu hình ✓" : "Lưu cấu hình tham số"}
+              {t(saveParams.isPending ? MSG.saving : saveParams.isSuccess ? MSG.saved : MSG.save)}
             </Button>
           </div>
         </div>
@@ -184,23 +186,22 @@ export function PortalSourceCard({
       {/* Chạy thử tải về thật */}
       <div className="flex flex-wrap items-center gap-3">
         <Button disabled={fetchNow.isPending} onClick={() => fetchNow.mutate()}>
-          {fetchNow.isPending ? "Đang tải về…" : cols ? "Tải lại" : "Chạy thử tải dữ liệu về →"}
+          {t(fetchNow.isPending ? MSG.fetching : cols ? MSG.refetch : MSG.fetch)}
         </Button>
         {onReteach && (
           <Button variant="ghost" disabled={fetchNow.isPending} onClick={() => onReteach(rec.sourceKey)}>
-            Dạy lại thao tác
+            {t(MSG.reteach)}
           </Button>
         )}
-        {fetchNow.isPending && <Spinner label="Đang đăng nhập & tải báo cáo…" />}
+        {fetchNow.isPending && <Spinner label={t(MSG.loggingIn)} />}
       </div>
       {fetchNow.isError && (
         <div className="mt-3 rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err">
           <div className="font-medium">
-            Không tải được dữ liệu — cổng có thể đã đổi giao diện hoặc phiên đăng nhập đã khác.
-            {onReteach ? <> Hãy bấm <b>Dạy lại thao tác</b> rồi thử tải lại.</> : " Hãy thử tải lại."}
+            {onReteach ? tNode(MSG.failReteach, { b: (chunks) => <b>{chunks}</b> }) : t(MSG.failRetry)}
           </div>
           <details className="mt-1 text-xs opacity-80">
-            <summary className="cursor-pointer">Chi tiết kỹ thuật</summary>
+            <summary className="cursor-pointer">{t(MSG.techDetail)}</summary>
             <div className="mt-1 break-words">{(fetchNow.error as Error).message}</div>
           </details>
         </div>
@@ -211,14 +212,14 @@ export function PortalSourceCard({
         <div className="mt-4">
           {compatible ? (
             <div className="rounded-xl bg-status-ok-bg px-4 py-3 text-sm font-medium text-status-ok">
-              ✓ Dữ liệu từ portal tương thích với file mẫu bạn đã cung cấp.
+              {t(MSG.compatible)}
             </div>
           ) : (
             <div className="rounded-xl bg-status-err-bg px-4 py-3 text-sm font-medium text-status-err">
-              ⚠ Cột từ portal KHÔNG khớp file mẫu. Thiếu: {missingCols(sampleColumns, cols).join(", ") || "—"}. Hãy quay lại bước 1 up lại file mẫu đúng cho cổng này.
+              {t(MSG.incompatible, { missing: missingCols(sampleColumns, cols).join(", ") || "—" })}
             </div>
           )}
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap gap-2" data-i18n="user-content">
             {cols.map((c) => <Badge key={c} className="bg-line-soft text-muted">{c}</Badge>)}
           </div>
         </div>

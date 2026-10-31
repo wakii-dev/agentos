@@ -11,6 +11,8 @@ import {
   MAX_EXAMPLES, MAX_NOT_THIS, capabilitiesApi, capabilityErrorMessage, capabilityKeys,
   type CapabilityCard, type CardLang, type CardLangEdit,
 } from "@/lib/capabilitiesApi";
+import { t } from "@/lib/i18n";
+import { CAP_MSG as M } from "./capabilities.messages";
 
 const TEXTAREA_CLS =
   "w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
@@ -41,12 +43,12 @@ export function toEdit(d: Draft, old: CardLang): CardLangEdit {
 
 /** Lỗi nhập trước khi gửi (khớp giới hạn của backend) — `null` = hợp lệ. */
 export function draftProblem(vi: Draft, en: Draft): string | null {
-  if (!vi.name.trim()) return "Tên tiếng Việt là bắt buộc.";
+  if (!vi.name.trim()) return t(M.viNameRequired);
   if (lines(vi.examples).length > MAX_EXAMPLES || lines(en.examples).length > MAX_EXAMPLES) {
-    return `Mỗi ngôn ngữ tối đa ${MAX_EXAMPLES} câu ví dụ.`;
+    return t(M.maxExamples, { n: MAX_EXAMPLES });
   }
   if (lines(vi.notThis).length > MAX_NOT_THIS || lines(en.notThis).length > MAX_NOT_THIS) {
-    return `Mỗi ngôn ngữ tối đa ${MAX_NOT_THIS} câu "không phải việc này".`;
+    return t(M.maxNotThis, { n: MAX_NOT_THIS });
   }
   return null;
 }
@@ -58,21 +60,21 @@ function LangFields({ id, title, value, onChange }: {
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl bg-card-2 p-4">
       <legend className="px-1 text-xs font-semibold uppercase text-muted">{title}</legend>
-      <Field label="Tên" id={`${id}-name`}>
+      <Field label={t(M.fieldName)} id={`${id}-name`}>
         <TextInput id={`${id}-name`} value={value.name} maxLength={500} onChange={(e) => set("name")(e.target.value)} />
       </Field>
-      <Field label="Mục đích (một câu)" id={`${id}-purpose`}>
+      <Field label={t(M.fieldPurpose)} id={`${id}-purpose`}>
         <textarea id={`${id}-purpose`} className={TEXTAREA_CLS} rows={2} maxLength={500}
           value={value.purpose} onChange={(e) => set("purpose")(e.target.value)} />
       </Field>
-      <Field label="Từ khoá (cách nhau bằng dấu phẩy)" id={`${id}-keys`}>
+      <Field label={t(M.fieldKeys)} id={`${id}-keys`}>
         <TextInput id={`${id}-keys`} value={value.keys} onChange={(e) => set("keys")(e.target.value)} />
       </Field>
-      <Field label={`Câu ví dụ (mỗi dòng một câu, tối đa ${MAX_EXAMPLES})`} id={`${id}-examples`}>
+      <Field label={t(M.fieldExamples, { n: MAX_EXAMPLES })} id={`${id}-examples`}>
         <textarea id={`${id}-examples`} className={TEXTAREA_CLS} rows={3}
           value={value.examples} onChange={(e) => set("examples")(e.target.value)} />
       </Field>
-      <Field label={`Không phải việc này (mỗi dòng một câu, tối đa ${MAX_NOT_THIS})`} id={`${id}-not`}>
+      <Field label={t(M.fieldNotThis, { n: MAX_NOT_THIS })} id={`${id}-not`}>
         <textarea id={`${id}-not`} className={TEXTAREA_CLS} rows={2}
           value={value.notThis} onChange={(e) => set("notThis")(e.target.value)} />
       </Field>
@@ -95,20 +97,20 @@ export function CardEditForm({ card, onDone, onCancel }: {
     }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: capabilityKeys.all });
-      onDone(r.created ? "Đã lưu thành bản nháp mới — kiểm tra rồi bấm Duyệt." : "Không có thay đổi nào để lưu.");
+      onDone(t(r.created ? M.savedDraft : M.noChanges));
     },
   });
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (!problem) save.mutate(); }}>
       <div className="grid gap-3 md:grid-cols-2">
-        <LangFields id={`edit-${card.id}-vi`} title="Tiếng Việt" value={vi} onChange={setVi} />
-        <LangFields id={`edit-${card.id}-en`} title="English" value={en} onChange={setEn} />
+        <LangFields id={`edit-${card.id}-vi`} title={t(M.langVi)} value={vi} onChange={setVi} />
+        <LangFields id={`edit-${card.id}-en`} title={t(M.langEn)} value={en} onChange={setEn} />
       </div>
       {problem && <p className="text-sm text-status-err" role="alert">{problem}</p>}
-      {save.isError && <ErrorNote message={capabilityErrorMessage(save.error, "Không lưu được thẻ.")} />}
+      {save.isError && <ErrorNote message={capabilityErrorMessage(save.error, t(M.saveFailed))} />}
       <div className="flex gap-2">
-        <Button type="submit" disabled={Boolean(problem) || save.isPending}>Lưu thành bản nháp</Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Huỷ</Button>
+        <Button type="submit" disabled={Boolean(problem) || save.isPending}>{t(M.saveDraft)}</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{t(M.cancel)}</Button>
       </div>
     </form>
   );

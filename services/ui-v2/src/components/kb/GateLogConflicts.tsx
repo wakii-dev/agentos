@@ -8,6 +8,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { conflictKindLabel, faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
 import { fmtDateTime } from "@/lib/format";
 import { Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  markError: { id: "kb.gate-log-conflicts.mark-error", defaultMessage: "Không đánh dấu được mâu thuẫn.", description: "Lỗi" },
+  loading: { id: "kb.gate-log-conflicts.loading", defaultMessage: "Đang tải mâu thuẫn…", description: "Spinner" },
+  loadError: { id: "kb.gate-log-conflicts.load-error", defaultMessage: "Không tải được danh sách mâu thuẫn.", description: "Lỗi" },
+  emptyTitle: { id: "kb.gate-log-conflicts.empty-title", defaultMessage: "Không có mâu thuẫn nào đang mở", description: "Rỗng" },
+  emptyHint: { id: "kb.gate-log-conflicts.empty-hint", defaultMessage: "Mâu thuẫn xuất hiện khi hai nguồn đang hiệu lực nói khác nhau cùng một phạm vi, hoặc khi hai bản văn bản không xếp được thứ tự theo ngày ghi trong văn bản.", description: "Rỗng" },
+  caption: { id: "kb.gate-log-conflicts.caption", defaultMessage: "Mâu thuẫn nội dung đang mở", description: "Caption" },
+  colKind: { id: "kb.gate-log-conflicts.col-kind", defaultMessage: "Loại", description: "Tiêu đề cột" },
+  colSubject: { id: "kb.gate-log-conflicts.col-subject", defaultMessage: "Đối tượng", description: "Tiêu đề cột" },
+  colDetail: { id: "kb.gate-log-conflicts.col-detail", defaultMessage: "Chi tiết", description: "Tiêu đề cột" },
+  colScope: { id: "kb.gate-log-conflicts.col-scope", defaultMessage: "Phạm vi", description: "Tiêu đề cột" },
+  colAt: { id: "kb.gate-log-conflicts.col-at", defaultMessage: "Thời điểm", description: "Tiêu đề cột" },
+  colActions: { id: "kb.gate-log-conflicts.col-actions", defaultMessage: "Thao tác", description: "Tiêu đề cột" },
+  resolved: { id: "kb.gate-log-conflicts.resolved", defaultMessage: "Đã xử lý", description: "Nút đánh dấu đã xử lý" },
+  note: { id: "kb.gate-log-conflicts.note", defaultMessage: "Đánh dấu \"đã xử lý\" chỉ đóng việc theo dõi — nội dung chỉ trở lại câu trả lời nhanh khi văn bản nguồn được sửa và chạy lại qua cổng.", description: "Giải thích đánh dấu đã xử lý" },
+});
 
 export function ConflictsPanel() {
   const qc = useQueryClient();
@@ -21,18 +39,18 @@ export function ConflictsPanel() {
     mutationFn: (id: number) => kbFaqApi.resolveConflict(id),
     onMutate: () => setError(""),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["kb", "conflicts"] }),
-    onError: (err) => setError(faqErrorMessage(err, "Không đánh dấu được mâu thuẫn.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.markError))),
   });
 
-  if (conflicts.isLoading) return <Spinner label="Đang tải mâu thuẫn…" />;
-  if (conflicts.isError) return <ErrorNote message="Không tải được danh sách mâu thuẫn." />;
+  if (conflicts.isLoading) return <Spinner label={t(MSG.loading)} />;
+  if (conflicts.isError) return <ErrorNote message={t(MSG.loadError)} />;
 
   const rows = conflicts.data ?? [];
   if (rows.length === 0) {
     return (
       <EmptyState
-        title="Không có mâu thuẫn nào đang mở"
-        hint="Mâu thuẫn xuất hiện khi hai nguồn đang hiệu lực nói khác nhau cùng một phạm vi, hoặc khi hai bản văn bản không xếp được thứ tự theo ngày ghi trong văn bản."
+        title={t(MSG.emptyTitle)}
+        hint={t(MSG.emptyHint)}
       />
     );
   }
@@ -42,15 +60,15 @@ export function ConflictsPanel() {
       {error && <ErrorNote message={error} />}
       <div className="overflow-x-auto rounded-2xl border border-line">
         <table className="w-full min-w-[48rem] text-left text-sm">
-          <caption className="sr-only">Mâu thuẫn nội dung đang mở</caption>
+          <caption className="sr-only">{t(MSG.caption)}</caption>
           <thead className="bg-card-2 text-xs uppercase text-muted">
             <tr>
-              <th scope="col" className="px-4 py-3">Loại</th>
-              <th scope="col" className="px-4 py-3">Đối tượng</th>
-              <th scope="col" className="px-4 py-3">Chi tiết</th>
-              <th scope="col" className="px-4 py-3">Phạm vi</th>
-              <th scope="col" className="px-4 py-3">Thời điểm</th>
-              <th scope="col" className="px-4 py-3">Thao tác</th>
+              <th scope="col" className="px-4 py-3">{t(MSG.colKind)}</th>
+              <th scope="col" className="px-4 py-3">{t(MSG.colSubject)}</th>
+              <th scope="col" className="px-4 py-3">{t(MSG.colDetail)}</th>
+              <th scope="col" className="px-4 py-3">{t(MSG.colScope)}</th>
+              <th scope="col" className="px-4 py-3">{t(MSG.colAt)}</th>
+              <th scope="col" className="px-4 py-3">{t(MSG.colActions)}</th>
             </tr>
           </thead>
           <tbody>
@@ -71,7 +89,7 @@ export function ConflictsPanel() {
                     disabled={resolve.isPending}
                     onClick={() => resolve.mutate(row.id)}
                   >
-                    Đã xử lý
+                    {t(MSG.resolved)}
                   </Button>
                 </td>
               </tr>
@@ -80,8 +98,7 @@ export function ConflictsPanel() {
         </table>
       </div>
       <p className="text-xs text-muted">
-        Đánh dấu "đã xử lý" chỉ đóng việc theo dõi — nội dung chỉ trở lại câu trả lời
-        nhanh khi văn bản nguồn được sửa và chạy lại qua cổng.
+        {t(MSG.note)}
       </p>
     </div>
   );

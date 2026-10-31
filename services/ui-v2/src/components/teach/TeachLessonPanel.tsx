@@ -30,6 +30,20 @@ import { TeachProcessGraph } from "@/components/teach/TeachProcessGraph";
 import { TeachRouteConfirm } from "@/components/teach/TeachRouteConfirm";
 import { TeachSkillCard } from "@/components/teach/TeachSkillCard";
 import { TeachWiringPanel } from "@/components/teach/TeachWiringPanel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  actionFailed: { id: "teach.lesson-panel.action-failed", defaultMessage: "Không thực hiện được thao tác này — vui lòng thử lại.", description: "Lỗi chung khi một thao tác bài dạy thất bại" },
+  openFailed: { id: "teach.lesson-panel.open-failed", defaultMessage: "Không mở được bài dạy của phiên này.", description: "Lỗi khi không mở được bài dạy" },
+  title: { id: "teach.lesson-panel.title", defaultMessage: "Dạy từng bước", description: "Tiêu đề khung dạy từng bước" },
+  savedAt: { id: "teach.lesson-panel.saved-at", defaultMessage: "Lưu lúc {time}", description: "Thời điểm lưu bài dạy; {time} đã định dạng" },
+  savedAtBy: { id: "teach.lesson-panel.saved-at-by", defaultMessage: "Lưu lúc {time} · {by}", description: "Thời điểm + người lưu bài dạy" },
+  planIntro: { id: "teach.lesson-panel.plan-intro", defaultMessage: "Em đã phác các bước bên dưới. Mình đi lần lượt từng bước: em giải thích, chạy thử trên dòng mẫu, anh/chị xác nhận hoặc sửa bằng lời.", description: "Giải thích ở pha lập kế hoạch" },
+  start: { id: "teach.lesson-panel.start", defaultMessage: "Bắt đầu dạy từng bước", description: "Nút bắt đầu dạy từng bước" },
+  next: { id: "teach.lesson-panel.next", defaultMessage: "Sang bước kế tiếp", description: "Nút sang bước kế tiếp" },
+  stepsNav: { id: "teach.lesson-panel.steps-nav", defaultMessage: "Các bước của bài dạy", description: "Nhãn thanh chọn bước của bài dạy" },
+  graph: { id: "teach.lesson-panel.graph", defaultMessage: "Đồ thị quy trình hiện tại", description: "Nhãn đồ thị quy trình" },
+});
 
 export interface TeachLessonPanelProps {
   sessionId: string | null;
@@ -41,7 +55,6 @@ export interface TeachLessonPanelProps {
   chatBusy: boolean;
 }
 
-const ACTION_FAILED = "Không thực hiện được thao tác này — vui lòng thử lại.";
 
 function lessonQueryKey(sessionId: string | null) {
   return ["teach", "lesson", sessionId] as const;
@@ -78,7 +91,7 @@ export function TeachLessonPanel({ sessionId, lesson, dispatch, onSay, chatBusy 
         return;
       }
       const code = lessonErrorCode(error);
-      dispatch({ type: "LESSON_FAILED", message: lessonErrorCopy(code) ?? formatApiError(error, ACTION_FAILED) });
+      dispatch({ type: "LESSON_FAILED", message: lessonErrorCopy(code) ?? formatApiError(error, t(MSG.actionFailed)) });
       // Digest kiểm tra đã cũ ⇒ bảng đang thấy không còn đúng ⇒ đọc lại.
       if (code === "SKILL_TEST_STALE") void queryClient.invalidateQueries({ queryKey });
     },
@@ -87,7 +100,7 @@ export function TeachLessonPanel({ sessionId, lesson, dispatch, onSay, chatBusy 
   const view = lesson.view;
   if (!sessionId || lesson.available === false) return null;
   if (lessonQuery.isError && !view) {
-    return <ErrorNote message={formatApiError(lessonQuery.error, "Không mở được bài dạy của phiên này.")} />;
+    return <ErrorNote message={formatApiError(lessonQuery.error, t(MSG.openFailed))} />;
   }
   if (!view) return null;
 
@@ -106,12 +119,14 @@ export function TeachLessonPanel({ sessionId, lesson, dispatch, onSay, chatBusy 
     <section className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]" aria-labelledby="teach-lesson-title" data-testid="lesson-panel" data-phase={view.phase}>
       <header className="flex flex-wrap items-center gap-2">
         <Network className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 id="teach-lesson-title" className="text-sm font-semibold text-ink">Dạy từng bước</h2>
+        <h2 id="teach-lesson-title" className="text-sm font-semibold text-ink">{t(MSG.title)}</h2>
         <Badge className={view.phase === "ready" ? "bg-status-ok-bg text-status-ok" : "bg-status-info-bg text-status-info"}>
           {PHASE_COPY[view.phase]}
         </Badge>
         <span className="ml-auto text-xs text-muted" data-testid="lesson-resume">
-          Lưu lúc {fmtDateTime(view.resume.updated_at)}{view.resume.updated_by ? ` · ${view.resume.updated_by}` : ""}
+          {view.resume.updated_by
+            ? t(MSG.savedAtBy, { time: fmtDateTime(view.resume.updated_at), by: view.resume.updated_by })
+            : t(MSG.savedAt, { time: fmtDateTime(view.resume.updated_at) })}
         </span>
       </header>
       {lesson.error && <ErrorNote message={lesson.error} />}
@@ -119,18 +134,18 @@ export function TeachLessonPanel({ sessionId, lesson, dispatch, onSay, chatBusy 
 
       {view.phase === "plan" && (
         <p className="text-xs leading-5 text-muted">
-          Em đã phác các bước bên dưới. Mình đi lần lượt từng bước: em giải thích, chạy thử trên dòng mẫu, anh/chị xác nhận hoặc sửa bằng lời.
+          {t(MSG.planIntro)}
         </p>
       )}
       {canAdvance(view) && (
         <Button className="self-start px-3 py-1.5 text-xs" disabled={busy} onClick={() => run(() => teachLessonApi.next(sessionId, version))}>
-          {view.phase === "plan" ? "Bắt đầu dạy từng bước" : "Sang bước kế tiếp"}
+          {t(view.phase === "plan" ? MSG.start : MSG.next)}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       )}
 
       {view.skills.length > 0 && (
-        <nav aria-label="Các bước của bài dạy" className="flex flex-wrap gap-1.5">
+        <nav aria-label={t(MSG.stepsNav)} className="flex flex-wrap gap-1.5">
           {view.skills.map((item) => (
             <button
               key={item.element_id}
@@ -157,7 +172,7 @@ export function TeachLessonPanel({ sessionId, lesson, dispatch, onSay, chatBusy 
         />
       )}
 
-      <TeachProcessGraph skills={view.skills} edges={irEdges(view)} label="Đồ thị quy trình hiện tại" cursor={view.cursor} onSelect={select} />
+      <TeachProcessGraph skills={view.skills} edges={irEdges(view)} label={t(MSG.graph)} cursor={view.cursor} onSelect={select} />
       {showWiring && (
         <TeachWiringPanel
           view={view}

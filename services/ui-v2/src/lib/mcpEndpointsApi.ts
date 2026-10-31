@@ -6,6 +6,7 @@
  * Kiểu khớp field-by-field với `runtime/tools/mcp_endpoints.py` (`_COLS`, `ActiveEndpoint`).
  */
 import { call } from "@/lib/http";
+import { defineMessages, type MessageDescriptor } from "@/lib/i18n";
 
 export type McpEnvironment = "ci" | "uat" | "prod";
 export type McpEndpointStatus = "planned" | "ready" | "verified";
@@ -101,11 +102,30 @@ export const mcpEndpointsApi = {
 
 export const MCP_ENDPOINTS_KEY = ["admin", "mcp", "endpoints"] as const;
 
+const MSG = defineMessages({
+  zoneInternal: { id: "admin.mcp.zone.internal", defaultMessage: "Nội bộ (hệ thống công ty)", description: "Vùng hệ thống: nội bộ công ty" },
+  zoneExternal: { id: "admin.mcp.zone.external", defaultMessage: "Hãng ngoài (qua cổng ngoài)", description: "Vùng hệ thống: hãng ngoài, gọi qua cổng ngoài" },
+  statusPlanned: { id: "admin.mcp.endpoint-status.planned", defaultMessage: "Chưa đủ thông tin", description: "Trạng thái địa chỉ môi trường: còn thiếu thông tin" },
+  statusReady: { id: "admin.mcp.endpoint-status.ready", defaultMessage: "Đã khai, chưa xác minh", description: "Trạng thái địa chỉ môi trường: đã khai, chưa xác minh" },
+  statusVerified: { id: "admin.mcp.endpoint-status.verified", defaultMessage: "Đã xác minh", description: "Trạng thái địa chỉ môi trường: đã xác minh" },
+  authUnknown: { id: "admin.mcp.auth-method.unknown", defaultMessage: "Chưa rõ", description: "Cách xác thực chưa khai" },
+  authPat: { id: "admin.mcp.auth-method.pat", defaultMessage: "Mã truy cập cá nhân (PAT)", description: "Cách xác thực: mã truy cập cá nhân (PAT)" },
+  authSso: { id: "admin.mcp.auth-method.sso-passthrough", defaultMessage: "Đăng nhập một lần (chuyển tiếp)", description: "Cách xác thực: chuyển tiếp đăng nhập một lần (SSO)" },
+  authService: { id: "admin.mcp.auth-method.service-account", defaultMessage: "Tài khoản dịch vụ", description: "Cách xác thực: tài khoản dịch vụ" },
+  authClient: { id: "admin.mcp.auth-method.client-credentials", defaultMessage: "Client credentials", description: "Cách xác thực: OAuth client credentials (giữ tiếng Anh)" },
+  authNone: { id: "admin.mcp.auth-method.none", defaultMessage: "Không xác thực", description: "Cách xác thực: không có" },
+  unresolvedNoRow: { id: "admin.mcp.unresolved.no-row", defaultMessage: "chưa khai môi trường này", description: "Lý do chưa có địa chỉ đang dùng: chưa khai môi trường (chữ thường, đứng sau dấu —)" },
+  unresolvedPlanned: { id: "admin.mcp.unresolved.planned", defaultMessage: "còn thiếu thông tin", description: "Lý do chưa có địa chỉ đang dùng: thiếu thông tin" },
+  unresolvedTargetMissing: { id: "admin.mcp.unresolved.cross-env-target-missing", defaultMessage: "môi trường được mượn chưa có URL", description: "Lý do chưa có địa chỉ: môi trường được mượn URL chưa có URL" },
+  unresolvedTargetPlanned: { id: "admin.mcp.unresolved.cross-env-target-planned", defaultMessage: "môi trường được mượn còn thiếu thông tin", description: "Lý do chưa có địa chỉ: môi trường được mượn còn thiếu thông tin" },
+  unresolvedUnsafe: { id: "admin.mcp.unresolved.unsafe-url", defaultMessage: "URL không an toàn", description: "Lý do chưa có địa chỉ: URL không an toàn" },
+});
+
 export const ENV_LABEL: Record<McpEnvironment, string> = { ci: "CI", uat: "UAT", prod: "Production" };
 
-export const ZONE_LABEL: Record<McpZone, string> = {
-  internal: "Nội bộ (hệ thống công ty)",
-  external: "Hãng ngoài (qua cổng ngoài)",
+export const ZONE_LABEL: Record<McpZone, MessageDescriptor> = {
+  internal: MSG.zoneInternal,
+  external: MSG.zoneExternal,
 };
 
 /** "a.com, b.com" → ["a.com", "b.com"] (chữ thường, bỏ trùng, bỏ rỗng). */
@@ -113,25 +133,25 @@ export function parseHosts(text: string): string[] {
   return [...new Set(text.split(/[\s,]+/).map((h) => h.trim().toLowerCase()).filter(Boolean))];
 }
 
-export const ENDPOINT_STATUS_LABEL: Record<McpEndpointStatus, { text: string; cls: string }> = {
-  planned: { text: "Chưa đủ thông tin", cls: "bg-line-soft text-muted" },
-  ready: { text: "Đã khai, chưa xác minh", cls: "bg-status-warn-bg text-status-warn" },
-  verified: { text: "Đã xác minh", cls: "bg-status-ok-bg text-status-ok" },
+export const ENDPOINT_STATUS_LABEL: Record<McpEndpointStatus, { text: MessageDescriptor; cls: string }> = {
+  planned: { text: MSG.statusPlanned, cls: "bg-line-soft text-muted" },
+  ready: { text: MSG.statusReady, cls: "bg-status-warn-bg text-status-warn" },
+  verified: { text: MSG.statusVerified, cls: "bg-status-ok-bg text-status-ok" },
 };
 
-export const AUTH_METHOD_LABEL: Record<string, string> = {
-  "": "Chưa rõ",
-  pat: "Mã truy cập cá nhân (PAT)",
-  sso_passthrough: "Đăng nhập một lần (chuyển tiếp)",
-  service_account: "Tài khoản dịch vụ",
-  client_credentials: "Client credentials",
-  none: "Không xác thực",
+export const AUTH_METHOD_LABEL: Record<string, MessageDescriptor> = {
+  "": MSG.authUnknown,
+  pat: MSG.authPat,
+  sso_passthrough: MSG.authSso,
+  service_account: MSG.authService,
+  client_credentials: MSG.authClient,
+  none: MSG.authNone,
 };
 
-export const UNRESOLVED_LABEL: Record<string, string> = {
-  no_row: "chưa khai môi trường này",
-  planned: "còn thiếu thông tin",
-  cross_env_target_missing: "môi trường được mượn chưa có URL",
-  cross_env_target_planned: "môi trường được mượn còn thiếu thông tin",
-  unsafe_url: "URL không an toàn",
+export const UNRESOLVED_LABEL: Record<string, MessageDescriptor> = {
+  no_row: MSG.unresolvedNoRow,
+  planned: MSG.unresolvedPlanned,
+  cross_env_target_missing: MSG.unresolvedTargetMissing,
+  cross_env_target_planned: MSG.unresolvedTargetPlanned,
+  unsafe_url: MSG.unresolvedUnsafe,
 };

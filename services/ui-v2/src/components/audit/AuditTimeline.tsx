@@ -14,18 +14,20 @@ import { useMemo, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import {
-  KNOWN_EVENT_TYPES,
   SEVERITY_DOT,
   auditApi,
   auditErrorMessage,
   auditEventLabel,
   auditEventSeverity,
   payloadSentence,
+  sortedEventTypes,
   summarizePayload,
   type AuditEvent,
 } from "@/lib/auditApi";
 import { EmptyState, ErrorNote, Spinner, TextInput } from "@/components/ui";
 import { cn, csvCell, fmtDateTime } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import { MSG } from "./AuditTimeline.messages";
 
 const PAGE_SIZE = 50;
 const SELECT_CLS =
@@ -91,7 +93,7 @@ function exportCsv(rows: AuditEvent[], runId?: string): void {
 function TimelineItem({ event }: { event: AuditEvent }) {
   const severity = auditEventSeverity(event.event_type);
   const label = auditEventLabel(event.event_type);
-  const who = event.actor || "Hệ thống";
+  const who = event.actor || t(MSG.system);
   const sentence = payloadSentence(event.payload);
   const payloadLine = sentence ? "" : summarizePayload(event.payload);
 
@@ -106,12 +108,12 @@ function TimelineItem({ event }: { event: AuditEvent }) {
       />
       <p className="text-xs text-muted">{fmtDateTime(event.created_at)}</p>
       <p className="text-sm font-semibold text-ink">{label}</p>
-      <p className="text-xs text-muted">
+      <p className="text-xs text-muted" data-i18n="user-content">
         {who}
-        {event.run_id ? ` · Ca làm ${event.run_id}` : ""}
+        {event.run_id ? t(MSG.runSuffix, { runId: event.run_id }) : ""}
       </p>
       {sentence && <p className="mt-0.5 text-xs leading-5 text-ink">{sentence}</p>}
-      {payloadLine && <p className="mt-0.5 truncate font-mono text-xs text-muted">{payloadLine}</p>}
+      {payloadLine && <p className="mt-0.5 truncate font-mono text-xs text-muted" data-i18n="user-content">{payloadLine}</p>}
     </li>
   );
 }
@@ -146,12 +148,12 @@ export function AuditTimeline({ runId }: { runId?: string }) {
   return (
     <section className="flex flex-col gap-4" aria-labelledby="audit-timeline-heading">
       <h2 id="audit-timeline-heading" className="sr-only">
-        Dòng thời gian nhật ký
+        {t(MSG.heading)}
       </h2>
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm text-muted" htmlFor="audit-from">
-          Từ ngày
+          {t(MSG.from)}
           <TextInput
             id="audit-from"
             type="date"
@@ -161,7 +163,7 @@ export function AuditTimeline({ runId }: { runId?: string }) {
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-muted" htmlFor="audit-to">
-          Đến ngày
+          {t(MSG.to)}
           <TextInput
             id="audit-to"
             type="date"
@@ -171,41 +173,41 @@ export function AuditTimeline({ runId }: { runId?: string }) {
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-muted" htmlFor="audit-search">
-          Tìm trong trang
+          {t(MSG.search)}
           <TextInput
             id="audit-search"
             type="search"
             value={filters.search}
             onChange={(e) => patch({ search: e.target.value })}
-            placeholder="người làm, mã ca làm, nội dung…"
+            placeholder={t(MSG.searchPlaceholder)}
             className="py-1"
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-muted" htmlFor="audit-event-type">
-          Loại sự kiện
+          {t(MSG.eventType)}
           <select
             id="audit-event-type"
             value={filters.eventType}
             onChange={(e) => patch({ eventType: e.target.value })}
             className={SELECT_CLS}
           >
-            <option value="">Tất cả</option>
-            {KNOWN_EVENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {auditEventLabel(t)}
+            <option value="">{t(MSG.all)}</option>
+            {sortedEventTypes().map((type) => (
+              <option key={type} value={type}>
+                {auditEventLabel(type)}
               </option>
             ))}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm text-muted" htmlFor="audit-actor">
-          Người làm
+          {t(MSG.actor)}
           <select
             id="audit-actor"
             value={filters.actor}
             onChange={(e) => patch({ actor: e.target.value })}
             className={SELECT_CLS}
           >
-            <option value="">Tất cả</option>
+            <option value="">{t(MSG.all)}</option>
             {actors.map((a) => (
               <option key={a} value={a}>
                 {a}
@@ -220,19 +222,19 @@ export function AuditTimeline({ runId }: { runId?: string }) {
           className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-accent transition hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
-          Xuất CSV
+          {t(MSG.exportCsv)}
         </button>
       </div>
 
-      {query.isLoading && <Spinner label="Đang tải nhật ký…" />}
+      {query.isLoading && <Spinner label={t(MSG.loading)} />}
       {query.isError && <ErrorNote message={auditErrorMessage(query.error)} />}
       {!query.isLoading && !query.isError && filtered.length === 0 && (
         <EmptyState
-          title="Không có sự kiện nào khớp"
+          title={t(MSG.emptyTitle)}
           hint={
             filterActive
-              ? "Bộ lọc chỉ áp cho trang đang xem. Thử nới bộ lọc hoặc sang trang khác."
-              : "Nhật ký ghi lại mọi thao tác quan trọng: đăng nhập, chạy quy trình, duyệt phiếu, tải dữ liệu."
+              ? t(MSG.emptyFiltered)
+              : t(MSG.emptyAll)
           }
         />
       )}
@@ -253,11 +255,11 @@ export function AuditTimeline({ runId }: { runId?: string }) {
             disabled={page <= 1 || query.isFetching}
             className="rounded-lg px-3 py-1.5 text-sm font-semibold text-accent transition hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
           >
-            ← Trang trước
+            {t(MSG.prev)}
           </button>
           <p className="text-xs text-muted">
-            Trang {page}/{lastPage} · {total} sự kiện
-            {filterActive && " · bộ lọc chỉ áp cho trang đang xem"}
+            {t(MSG.pager, { page, lastPage, total })}
+            {filterActive && t(MSG.pagerFiltered)}
           </p>
           <button
             type="button"
@@ -265,7 +267,7 @@ export function AuditTimeline({ runId }: { runId?: string }) {
             disabled={page >= lastPage || query.isFetching}
             className="rounded-lg px-3 py-1.5 text-sm font-semibold text-accent transition hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
           >
-            Trang sau →
+            {t(MSG.next)}
           </button>
         </div>
       )}

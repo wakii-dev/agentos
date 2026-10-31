@@ -12,6 +12,12 @@ import { Link } from "react-router-dom";
 import type { KbFeedbackAnswerSource } from "@/lib/kbFeedbackTypes";
 import { answerSourceCaption } from "@/lib/kbQualityLabels";
 import { kbDocumentSearch } from "@/components/kb/DocLifecycleShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  openFaq: { id: "kb.feedback-answer-source.open-faq", defaultMessage: "Mở FAQ {code}", description: "aria-label" },
+  openDoc: { id: "kb.feedback-answer-source.open-doc", defaultMessage: "Mở văn bản {code}", description: "aria-label" },
+});
 
 const LINK_CLS =
   "text-xs font-semibold text-accent underline-offset-2 hover:underline " +
@@ -33,7 +39,7 @@ export function FeedbackAnswerSource({ source, onOpenFaq }: {
         {caption}
         {onOpenFaq ? (
           <button type="button" className={LINK_CLS} onClick={() => onOpenFaq(faqId, code)}
-            aria-label={`Mở FAQ ${code}`}>
+            aria-label={t(MSG.openFaq, { code })}>
             {code}
           </button>
         ) : <span className="text-xs font-semibold text-ink">{code}</span>}
@@ -46,7 +52,7 @@ export function FeedbackAnswerSource({ source, onOpenFaq }: {
       <div>
         {caption}
         <Link to={{ search: kbDocumentSearch(source.document_id) }} className={LINK_CLS}
-          aria-label={`Mở văn bản ${code}`}>
+          aria-label={t(MSG.openDoc, { code })}>
           {code}
         </Link>
       </div>

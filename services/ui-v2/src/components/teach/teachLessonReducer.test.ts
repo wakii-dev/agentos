@@ -13,6 +13,7 @@ import {
   initialTeachLessonState, LESSON_STALE_MESSAGE, reduceLesson,
 } from "@/components/teach/teachLessonReducer";
 import type { TeachDraft } from "@/lib/teachApi";
+import { t } from "@/lib/i18n";
 import type { TeachLoopView } from "@/lib/teachLessonApi";
 
 function view(version: number, extra: Partial<TeachLoopView> = {}): TeachLoopView {
@@ -48,7 +49,7 @@ describe("reduceLesson", () => {
   it("409 stale ⇒ xin đọc lại + nói rõ", () => {
     const stale = reduceLesson(initialTeachLessonState, { type: "LESSON_STALE" });
     expect(stale.reloadNonce).toBe(1);
-    expect(stale.error).toBe(LESSON_STALE_MESSAGE);
+    expect(stale.error).toBe(t(LESSON_STALE_MESSAGE));
   });
 
   it("kỹ năng đang xem bị bỏ ⇒ về theo con trỏ", () => {

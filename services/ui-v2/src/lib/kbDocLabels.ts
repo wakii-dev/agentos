@@ -7,7 +7,7 @@
  * `serving`, `faq_counts`, `processing_warning`, `allowed_actions`…) — không suy luật
  * chuyển trạng thái hay quyền ở FE.
  */
-import { ApiError, isPermissionDenied, NO_PERMISSION_MESSAGE } from "@/lib/http";
+import { ApiError, isPermissionDenied, noPermissionMessage } from "@/lib/http";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbFaq } from "@/lib/kbFaqTypes";
 import {
@@ -15,6 +15,8 @@ import {
   type KbDocumentProcessingWarning, type KbLifecycleDocument,
 } from "@/lib/kbDocTypes";
 import type { KbMyPermissions } from "@/lib/kbLifecycleTypes";
+import { DLM } from "@/lib/kbDocLabels.messages";
+import { t } from "@/lib/i18n";
 
 // ── Dòng ⚠ dưới tên văn bản (R-49) ────────────────────────────────────────────
 
@@ -37,19 +39,19 @@ export function docWarnings(d: KbLifecycleDocument): DocWarning[] {
   if (isTerminal(d)) return [];
   const out: DocWarning[] = [];
   const counts = d.faq_counts;
-  if (d.lifecycle_status === "ocr_review") out.push({ tone: "warn", text: "Chờ duyệt OCR" });
+  if (d.lifecycle_status === "ocr_review") out.push({ tone: "warn", text: t(DLM.ocrReview) });
   if (d.status === "failed") {
     out.push({
       tone: "err",
-      text: "Lỗi xử lý sau 3 lần thử lại — người tải lên hoặc Trưởng bộ phận gỡ rồi tải lại",
+      text: t(DLM.failed),
     });
   }
   if (d.serving && (counts?.approved ?? 0) === 0) {
-    out.push({ tone: "err", text: "Đang tra cứu nhưng 0 FAQ Đã duyệt" });
+    out.push({ tone: "err", text: t(DLM.servingNoFaq) });
   }
-  if (d.ai_no_faq) out.push({ tone: "warn", text: "AI không sinh được FAQ — cần thêm FAQ thủ công" });
+  if (d.ai_no_faq) out.push({ tone: "warn", text: t(DLM.aiNoFaq) });
   if (d.supersedes_id != null && d.replace_confirmed === false) {
-    out.push({ tone: "warn", text: "Chờ Trưởng bộ phận xác nhận thay thế" });
+    out.push({ tone: "warn", text: t(DLM.confirmReplace) });
   }
   return out;
 }
@@ -59,14 +61,13 @@ export function partialWarningText(d: KbLifecycleDocument): string | null {
   const pw: KbDocumentProcessingWarning | null | undefined = d.processing_warning;
   if (!pw || isTerminal(d)) return null;
   const parts: string[] = [];
-  if (pw.tables_quarantined > 0) parts.push(`${pw.tables_quarantined} bảng bị giữ`);
-  if (pw.pages_unextracted > 0) parts.push(`${pw.pages_unextracted} trang không trích được chữ`);
+  if (pw.tables_quarantined > 0) parts.push(t(DLM.tablesHeld, { n: pw.tables_quarantined }));
+  if (pw.pages_unextracted > 0) parts.push(t(DLM.pagesNoText, { n: pw.pages_unextracted }));
   if (parts.length === 0) return null;
-  return `Xử lý một phần — ${parts.join(" · ")}`;
+  return t(DLM.partial, { parts: parts.join(" · ") });
 }
 
-export const PARTIAL_NOTE =
-  "Văn bản vẫn được coi là xử lý Hoàn tất; phần bị bỏ qua không dùng để trả lời.";
+export const partialNote = (): string => t(DLM.partialNote);
 
 // ── Cột Trạng thái: trạng thái văn bản + trạng thái tra cứu (2 dòng riêng) ───────
 
@@ -102,7 +103,7 @@ export function formatDay(iso: string | null | undefined): string {
 
 /** Hiệu lực của văn bản v2 (R-28: luôn có ngày hiệu lực) — "dd/mm/yyyy → vô thời hạn". */
 export function effectText(from: string | null, to: string | null): string {
-  return `${formatDay(from)} → ${to ? formatDay(to) : "vô thời hạn"}`;
+  return `${formatDay(from)} → ${to ? formatDay(to) : t(DLM.noEnd)}`;
 }
 
 // ── Số FAQ theo trạng thái ở trang chi tiết (R-49) ───────────────────────────────
@@ -152,9 +153,9 @@ export function docFaqStats(rows: KbFaq[]): DocFaqStats {
 /** Tab con của trang chi tiết văn bản — đi trên URL (`?doc_view=`), giá trị tiếng Anh. */
 export type DocView = "info" | "source" | "content";
 export const DOC_VIEWS: { id: DocView; label: string }[] = [
-  { id: "info", label: "Thông tin" },
-  { id: "source", label: "Bản gốc" },
-  { id: "content", label: "Nội dung đã trích" },
+  { id: "info", get label(): string { return t(DLM.viewInfo); } },
+  { id: "source", get label(): string { return t(DLM.viewSource); } },
+  { id: "content", get label(): string { return t(DLM.viewContent); } },
 ];
 export const KB_DOC_VIEW_PARAM = "doc_view";
 
@@ -183,9 +184,7 @@ export function parseDocumentIdParam(raw: string | null): number | undefined {
 
 // ── Biểu mẫu tải lên (R-28, R-31, R-33) ─────────────────────────────────────────
 
-export const QMS_LINK_HINT =
-  "Liên kết QMS: hệ thống đọc nội dung một lần lúc tải lên, không tự đồng bộ về sau. " +
-  "QMS có bản mới thì tải lên văn bản thay thế.";
+export const qmsLinkHint = (): string => t(DLM.qmsHint);
 
 /** SHA-256 (hex) của tệp, tính ở trình duyệt bằng Web Crypto — để kiểm trùng trước khi gửi. */
 export async function sha256Hex(file: Blob): Promise<string> {
@@ -199,15 +198,15 @@ export async function sha256Hex(file: Blob): Promise<string> {
 /** Lỗi của `POST /kb/documents`: ưu tiên `message_vi` của server. */
 export function uploadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
-    if (error.status === 403) return faqErrorMessage(error, "Bạn không có quyền tải văn bản lên.");
-    if (error.status === 409) return faqErrorMessage(error, "Không chọn được văn bản thay thế này.");
+    if (isPermissionDenied(error)) return noPermissionMessage();
+    if (error.status === 403) return faqErrorMessage(error, t(DLM.forbidden));
+    if (error.status === 409) return faqErrorMessage(error, t(DLM.conflict));
     if (error.status === 422) {
-      return faqErrorMessage(error, `Dữ liệu chưa hợp lệ: ${error.body || "kiểm tra lại các trường."}`);
+      return faqErrorMessage(error, t(DLM.invalid, { detail: error.body || t(DLM.checkFields) }));
     }
-    if (error.status === 413) return "Tệp vượt quá dung lượng cho phép.";
+    if (error.status === 413) return t(DLM.tooLarge);
   }
-  return "Không tải lên được — vui lòng thử lại.";
+  return t(DLM.uploadFailed);
 }
 
 /**
@@ -230,13 +229,13 @@ export function missingUploadField(f: {
 }): string | null {
   if (!f.hasSource) {
     return f.source === "file"
-      ? "Chọn tệp văn bản (PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT) trước khi tải lên."
-      : "Dán liên kết văn bản, bắt đầu bằng http:// hoặc https://";
+      ? t(DLM.needFile)
+      : t(DLM.needLink);
   }
-  if (!f.docCode.trim()) return "Nhập mã văn bản.";
-  if (!f.effectiveFrom) return "Ngày hiệu lực bắt buộc.";
-  if (!f.categoryId) return "Chọn danh mục nghiệp vụ.";
-  if (f.scopeCount === 0) return "Chọn ít nhất một phạm vi áp dụng.";
+  if (!f.docCode.trim()) return t(DLM.needCode);
+  if (!f.effectiveFrom) return t(DLM.needEffective);
+  if (!f.categoryId) return t(DLM.needCategory);
+  if (f.scopeCount === 0) return t(DLM.needScope);
   return null;
 }
 

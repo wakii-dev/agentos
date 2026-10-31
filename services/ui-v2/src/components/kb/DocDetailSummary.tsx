@@ -7,9 +7,17 @@ import { useNavigate } from "react-router-dom";
 import type { KbLifecycleDocumentDetail } from "@/lib/kbDocTypes";
 import { audienceLabel, docLifecycleLabel, docStatusLabel } from "@/lib/kbLabels";
 import {
-  docWarnings, effectText, kbQuarantineSearch, PARTIAL_NOTE, partialWarningText, servingView,
+  docWarnings, effectText, kbQuarantineSearch, partialNote, partialWarningText, servingView,
 } from "@/lib/kbDocLabels";
 import { Badge } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  notServing: { id: "kb.doc-detail-summary.not-serving", defaultMessage: "Chưa tra cứu", description: "Badge" },
+  serving: { id: "kb.doc-detail-summary.serving", defaultMessage: "● Đang tra cứu · {n} FAQ phục vụ", description: "Badge" },
+  download: { id: "kb.doc-detail-summary.download", defaultMessage: "Cho tải về", description: "Badge" },
+  held: { id: "kb.doc-detail-summary.held", defaultMessage: "Xem ở tab Bảng bị giữ →", description: "Liên kết" },
+});
 
 export function DocDetailSummary({ doc }: { doc: KbLifecycleDocumentDetail }) {
   const navigate = useNavigate();
@@ -21,27 +29,27 @@ export function DocDetailSummary({ doc }: { doc: KbLifecycleDocumentDetail }) {
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Badge className={label.cls}>{label.text}</Badge>
-        {sv.kind === "off" && <Badge className="bg-line-soft text-muted">Chưa tra cứu</Badge>}
+        {sv.kind === "off" && <Badge className="bg-line-soft text-muted">{t(MSG.notServing)}</Badge>}
         {sv.kind === "on" && (
           <Badge className={sv.faq === 0 ? "bg-status-err-bg text-status-err" : "bg-status-ok-bg text-status-ok"}>
-            ● Đang tra cứu · {sv.faq} FAQ phục vụ
+            {t(MSG.serving, { n: sv.faq })}
           </Badge>
         )}
         <span className="text-xs text-muted">
           {effectText(doc.effective_from, doc.effective_to)} · {audienceLabel(doc.audience)}
         </span>
-        {doc.allow_download && <Badge className="bg-status-info-bg text-status-info">Cho tải về</Badge>}
+        {doc.allow_download && <Badge className="bg-status-info-bg text-status-info">{t(MSG.download)}</Badge>}
       </div>
       {partial && (
         <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-xs text-status-warn" role="status">
-          ⚠ {partial}. {PARTIAL_NOTE}
+          ⚠ {partial}. {partialNote()}
           {(doc.processing_warning?.tables_quarantined ?? 0) > 0 && (
             <>
               {" "}
               <button type="button"
                 className="rounded font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 onClick={() => navigate({ search: kbQuarantineSearch(doc.id) })}>
-                Xem ở tab Bảng bị giữ →
+                {t(MSG.held)}
               </button>
             </>
           )}

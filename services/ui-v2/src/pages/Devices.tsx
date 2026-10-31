@@ -31,18 +31,15 @@ import { CoworkDownloadCard } from "@/components/devices/CoworkDownloadCard";
 import {
   type Device, capabilityLabel, deviceErrorMessage, deviceStatusChip, devicesApi, osLabel,
 } from "@/lib/devicesApi";
+import { t } from "@/lib/i18n";
+import { DEVICES_MSG as MSG } from "@/pages/Devices.messages";
 
 const SELECT_CLASS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-/** `registry.STATUS_VALUES` + mục "mọi trạng thái". */
-const STATUS_OPTIONS = [
-  { value: "", label: "Mọi trạng thái" },
-  { value: "pending", label: "Chờ liên kết" },
-  { value: "active", label: "Đang dùng" },
-  { value: "revoked", label: "Đã thu hồi" },
-  { value: "expired", label: "Hết hiệu lực" },
-];
+/** `registry.STATUS_VALUES` + mục "mọi trạng thái" — nhãn cùng nguồn với huy hiệu trạng thái. */
+const STATUS_VALUES = ["", "pending", "active", "revoked", "expired"];
+const statusOptionLabel = (value: string) => (value ? deviceStatusChip(value).text : t(MSG.allStatuses));
 
 const PAGE_LIMIT = 50;
 
@@ -64,20 +61,20 @@ function DeviceRow({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 id={headingId} className="truncate text-base font-semibold text-ink">
+                <h2 id={headingId} className="truncate text-base font-semibold text-ink" data-i18n="user-content">
                   {device.display_name}
                 </h2>
                 <Badge className={chip.cls}>{chip.text}</Badge>
                 {/* `online` do server tính theo cửa sổ 60s — không tự suy ở FE. */}
                 <Badge className={device.online ? "bg-status-ok-bg text-status-ok" : "bg-line-soft text-muted"}>
-                  {device.online ? "Đang kết nối" : "Không kết nối"}
+                  {device.online ? t(MSG.online) : t(MSG.offline)}
                 </Badge>
               </div>
               <p className="mt-1 text-sm text-muted">
-                {osLabel(device.os_info)} · chủ máy: {device.user_sub ?? "—"}
+                {t(MSG.osOwner, { os: osLabel(device.os_info), owner: device.user_sub ?? "—" })}
               </p>
               <p className="mt-0.5 text-xs text-muted">
-                Liên kết {fmtDateTime(device.created_at)} · thấy lần cuối {fmtDateTime(device.last_seen_at)}
+                {t(MSG.dates, { linked: fmtDateTime(device.created_at), lastSeen: fmtDateTime(device.last_seen_at) })}
               </p>
               {caps.length > 0 && (
                 <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -90,7 +87,7 @@ function DeviceRow({
               )}
               {device.status === "revoked" && (
                 <p className="mt-2 text-xs text-status-err">
-                  Thu hồi {fmtDateTime(device.revoked_at)}
+                  {t(MSG.revokedAt, { time: fmtDateTime(device.revoked_at) })}
                   {device.revoke_reason ? ` · ${device.revoke_reason}` : ""}
                 </p>
               )}
@@ -102,18 +99,18 @@ function DeviceRow({
               {device.status === "active" && (
                 <Button
                   variant="ghost"
-                  aria-label={`Cấp quyền thư mục cho máy ${device.display_name}`}
+                  aria-label={t(MSG.grantAria, { name: device.display_name })}
                   onClick={onGrant}
                 >
-                  Cấp quyền thư mục
+                  {t(MSG.grant)}
                 </Button>
               )}
               <Button
                 variant="danger"
-                aria-label={`Thu hồi máy ${device.display_name}`}
+                aria-label={t(MSG.revokeAria, { name: device.display_name })}
                 onClick={onRevoke}
               >
-                Thu hồi
+                {t(MSG.revoke)}
               </Button>
             </div>
           )}
@@ -167,11 +164,11 @@ export function DevicesPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title="Thiết bị"
-        desc="Những máy bạn đã liên kết để nhân viên số làm việc hộ ngay trên máy của bạn: máy nào đang kết nối, được phép làm gì, và được chạm vào thư mục nào."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
         actions={
           <Button onClick={() => setPairing(true)}>
-            <Plus className="h-4 w-4" aria-hidden="true" /> Liên kết máy mới
+            <Plus className="h-4 w-4" aria-hidden="true" /> {t(MSG.pair)}
           </Button>
         }
       />
@@ -180,7 +177,7 @@ export function DevicesPage() {
 
       <div className="mb-5 flex flex-wrap items-end gap-4">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="device-status" className="text-sm font-medium text-ink">Trạng thái</label>
+          <label htmlFor="device-status" className="text-sm font-medium text-ink">{t(MSG.statusLabel)}</label>
           <select
             id="device-status"
             className={SELECT_CLASS}
@@ -190,8 +187,8 @@ export function DevicesPage() {
               setStatus(e.target.value);
             }}
           >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
+            {STATUS_VALUES.map((v) => (
+              <option key={v} value={v}>{statusOptionLabel(v)}</option>
             ))}
           </select>
         </div>
@@ -206,7 +203,7 @@ export function DevicesPage() {
               setIncludeRevoked(e.target.checked);
             }}
           />
-          Hiện cả máy đã thu hồi
+          {t(MSG.includeRevoked)}
         </label>
 
         {mayManage && (
@@ -220,23 +217,23 @@ export function DevicesPage() {
                 setTenantScope(e.target.checked);
               }}
             />
-            Xem máy của cả đơn vị (IT)
+            {t(MSG.tenantScope)}
           </label>
         )}
       </div>
 
-      {page.isLoading && items.length === 0 && <Spinner label="Đang tải danh sách máy…" />}
+      {page.isLoading && items.length === 0 && <Spinner label={t(MSG.loading)} />}
       {page.isError && (
-        <ErrorNote message={deviceErrorMessage(page.error, "Không tải được danh sách máy.")} />
+        <ErrorNote message={deviceErrorMessage(page.error, t(MSG.loadError))} />
       )}
 
       {!page.isLoading && !page.isError && items.length === 0 && (
         <EmptyState
-          title="Chưa có máy nào được liên kết"
+          title={t(MSG.emptyTitle)}
           hint={
             status || includeRevoked
-              ? "Không có máy nào khớp bộ lọc. Thử xoá bớt điều kiện."
-              : "Bấm “Liên kết máy mới” để lấy link liên kết, rồi mở link đó trên máy cần dùng."
+              ? t(MSG.emptyFiltered)
+              : t(MSG.emptyHint)
           }
         />
       )}
@@ -263,10 +260,10 @@ export function DevicesPage() {
                   setCursor(page.data?.next_cursor ?? undefined);
                 }}
               >
-                {page.isFetching ? "Đang tải…" : "Xem thêm"}
+                {page.isFetching ? t(MSG.loadingMore) : t(MSG.more)}
               </Button>
             )}
-            <span className="text-xs text-muted">Đang hiện {items.length} máy</span>
+            <span className="text-xs text-muted">{t(MSG.shown, { n: items.length })}</span>
           </div>
         </>
       )}

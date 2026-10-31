@@ -2,6 +2,8 @@
  * Nhãn tiếng Việt cho trạng thái (zero-jargon — spec R-3). Trả về text + token class
  * (semantic token, không raw palette — rules.md §3.7).
  */
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
 export interface StatusLabel {
   text: string;
   /** class nền + chữ theo semantic token */
@@ -18,20 +20,66 @@ export interface StatusLabel {
  * `queued` / `success` là giá trị v2 còn sót trong dữ liệu cũ — giữ để hàng ETL
  * không hiện chuỗi thô, KHÔNG phải vốn từ v3.
  */
-const RUN_STATUS: Record<string, StatusLabel> = {
-  queued: { text: "Đang chờ", cls: "bg-status-info-bg text-status-info" },
-  pending: { text: "Chờ khởi động", cls: "bg-status-info-bg text-status-info" },
-  running: { text: "Đang chạy", cls: "bg-status-info-bg text-status-info" },
-  awaiting_approval: { text: "Chờ duyệt", cls: "bg-status-warn-bg text-status-warn" },
-  awaiting_login: { text: "Chờ đăng nhập", cls: "bg-status-warn-bg text-status-warn" },
-  degraded: { text: "Dừng có lý do", cls: "bg-status-warn-bg text-status-warn" },
-  succeeded: { text: "Hoàn thành", cls: "bg-status-ok-bg text-status-ok" },
+const MSG = defineMessages({
+  runQueued: { id: "misc.run-status.queued", defaultMessage: "Đang chờ", description: "Trạng thái ca làm: đang chờ (giá trị v2 queued)" },
+  runPending: { id: "misc.run-status.pending", defaultMessage: "Chờ khởi động", description: "Trạng thái ca làm: chưa khởi động" },
+  runRunning: { id: "misc.run-status.running", defaultMessage: "Đang chạy", description: "Trạng thái ca làm: đang chạy" },
+  runAwaitingApproval: { id: "misc.run-status.awaiting-approval", defaultMessage: "Chờ duyệt", description: "Trạng thái ca làm: chờ quản lý duyệt" },
+  runAwaitingLogin: { id: "misc.run-status.awaiting-login", defaultMessage: "Chờ đăng nhập", description: "Trạng thái ca làm: chờ người dùng đăng nhập" },
+  runDegraded: { id: "misc.run-status.degraded", defaultMessage: "Dừng có lý do", description: "Trạng thái ca làm: dừng có lý do (degraded)" },
+  runSucceeded: { id: "misc.run-status.succeeded", defaultMessage: "Hoàn thành", description: "Trạng thái ca làm: hoàn thành" },
+  runPartial: { id: "misc.run-status.partially-failed", defaultMessage: "Xong một phần", description: "Trạng thái ca làm: xong nhưng có dòng chưa làm được" },
+  runFailed: { id: "misc.run-status.failed", defaultMessage: "Lỗi", description: "Trạng thái ca làm: lỗi" },
+  runCancelled: { id: "misc.run-status.cancelled", defaultMessage: "Đã hủy", description: "Trạng thái ca làm: đã hủy" },
+  wfActive: { id: "misc.workflow-status.active", defaultMessage: "Đang hoạt động", description: "Trạng thái quy trình: đang hoạt động" },
+  wfDraft: { id: "misc.workflow-status.draft", defaultMessage: "Bản nháp", description: "Trạng thái quy trình: bản nháp" },
+  wfArchived: { id: "misc.workflow-status.archived", defaultMessage: "Đã lưu trữ", description: "Trạng thái quy trình: đã lưu trữ" },
+  wfInactive: { id: "misc.workflow-status.inactive", defaultMessage: "Tạm dừng", description: "Trạng thái quy trình: tạm dừng" },
+  typeText: { id: "misc.input-type.text", defaultMessage: "Chữ", description: "Kiểu dữ liệu input quy trình: chữ" },
+  typeNumber: { id: "misc.input-type.number", defaultMessage: "Số", description: "Kiểu dữ liệu input: số" },
+  typeInteger: { id: "misc.input-type.integer", defaultMessage: "Số nguyên", description: "Kiểu dữ liệu input: số nguyên" },
+  typeDate: { id: "misc.input-type.date", defaultMessage: "Ngày", description: "Kiểu dữ liệu input: ngày" },
+  typeDatetime: { id: "misc.input-type.datetime", defaultMessage: "Ngày giờ", description: "Kiểu dữ liệu input: ngày giờ" },
+  typeEnum: { id: "misc.input-type.enum", defaultMessage: "Danh sách chọn", description: "Kiểu dữ liệu input: danh sách chọn" },
+  typeBoolean: { id: "misc.input-type.boolean", defaultMessage: "Có/Không", description: "Kiểu dữ liệu input: có/không" },
+  typeFile: { id: "misc.input-type.file", defaultMessage: "Tệp", description: "Kiểu dữ liệu input: một tệp" },
+  typeFiles: { id: "misc.input-type.files", defaultMessage: "Nhiều tệp", description: "Kiểu dữ liệu input: nhiều tệp" },
+  typeTable: { id: "misc.input-type.table", defaultMessage: "Bảng dữ liệu", description: "Kiểu dữ liệu input: bảng dữ liệu" },
+  typeArray: { id: "misc.input-type.array", defaultMessage: "Danh sách", description: "Kiểu dữ liệu input: danh sách" },
+  typeObject: { id: "misc.input-type.object", defaultMessage: "Đối tượng", description: "Kiểu dữ liệu input: đối tượng" },
+  typeUnknown: { id: "misc.input-type.unknown", defaultMessage: "Dữ liệu", description: "Kiểu dữ liệu input không nhận ra" },
+  progressSteps: {
+    id: "misc.run-progress.with-steps",
+    defaultMessage: "{status} — {done}/{total} bước đã xong. Quy trình này không có bảng số liệu; diễn biến từng bước ở mục Nhật ký bên dưới.",
+    description: "Tóm tắt ca làm không có bảng số; {status} = nhãn trạng thái, {done}/{total} = số bước xong / tổng",
+  },
+  progressNoSteps: {
+    id: "misc.run-progress.no-steps",
+    defaultMessage: "{status}. Quy trình này không có bảng số liệu; diễn biến từng bước ở mục Nhật ký bên dưới.",
+    description: "Tóm tắt ca làm không có bảng số và chưa có bước; {status} = nhãn trạng thái",
+  },
+});
+
+const INFO = "bg-status-info-bg text-status-info";
+const WARN = "bg-status-warn-bg text-status-warn";
+const OK = "bg-status-ok-bg text-status-ok";
+const ERR = "bg-status-err-bg text-status-err";
+
+/** Bảng giữ DESCRIPTOR — dịch lúc gọi `runStatusLabel` (không gọi `t()` lúc nạp module). */
+const RUN_STATUS: Record<string, { text: MessageDescriptor; cls: string }> = {
+  queued: { text: MSG.runQueued, cls: INFO },
+  pending: { text: MSG.runPending, cls: INFO },
+  running: { text: MSG.runRunning, cls: INFO },
+  awaiting_approval: { text: MSG.runAwaitingApproval, cls: WARN },
+  awaiting_login: { text: MSG.runAwaitingLogin, cls: WARN },
+  degraded: { text: MSG.runDegraded, cls: WARN },
+  succeeded: { text: MSG.runSucceeded, cls: OK },
   // Xong việc nhưng có dòng chưa làm được (map `on_item_error=collect`) — cảnh
   // báo, không phải lỗi: kết quả vẫn có, từng dòng lỗi có lý do.
-  partially_failed: { text: "Xong một phần", cls: "bg-status-warn-bg text-status-warn" },
-  success: { text: "Hoàn thành", cls: "bg-status-ok-bg text-status-ok" },
-  failed: { text: "Lỗi", cls: "bg-status-err-bg text-status-err" },
-  cancelled: { text: "Đã hủy", cls: "bg-status-warn-bg text-status-warn" },
+  partially_failed: { text: MSG.runPartial, cls: WARN },
+  success: { text: MSG.runSucceeded, cls: OK },
+  failed: { text: MSG.runFailed, cls: ERR },
+  cancelled: { text: MSG.runCancelled, cls: WARN },
 };
 
 /**
@@ -53,30 +101,31 @@ export function isWaitingRunStatus(status: string | null | undefined): boolean {
 
 export function runStatusLabel(status: string | null | undefined): StatusLabel {
   if (!status) return { text: "—", cls: "bg-line-soft text-muted" };
-  return RUN_STATUS[status] ?? { text: status, cls: "bg-line-soft text-muted" };
+  const hit = RUN_STATUS[status];
+  return hit ? { text: t(hit.text), cls: hit.cls } : { text: status, cls: "bg-line-soft text-muted" };
 }
 
-const WORKFLOW_STATUS: Record<string, string> = {
-  active: "Đang hoạt động",
-  draft: "Bản nháp",
-  archived: "Đã lưu trữ",
-  inactive: "Tạm dừng",
+const WORKFLOW_STATUS: Record<string, MessageDescriptor> = {
+  active: MSG.wfActive,
+  draft: MSG.wfDraft,
+  archived: MSG.wfArchived,
+  inactive: MSG.wfInactive,
 };
-const INPUT_TYPE: Record<string, string> = {
-  "": "Chữ",
-  text: "Chữ",
-  string: "Chữ",
-  number: "Số",
-  integer: "Số nguyên",
-  date: "Ngày",
-  datetime: "Ngày giờ",
-  enum: "Danh sách chọn",
-  boolean: "Có/Không",
-  file: "Tệp",
-  "file[]": "Nhiều tệp",
-  table: "Bảng dữ liệu",
-  array: "Danh sách",
-  object: "Đối tượng",
+const INPUT_TYPE: Record<string, MessageDescriptor> = {
+  "": MSG.typeText,
+  text: MSG.typeText,
+  string: MSG.typeText,
+  number: MSG.typeNumber,
+  integer: MSG.typeInteger,
+  date: MSG.typeDate,
+  datetime: MSG.typeDatetime,
+  enum: MSG.typeEnum,
+  boolean: MSG.typeBoolean,
+  file: MSG.typeFile,
+  "file[]": MSG.typeFiles,
+  table: MSG.typeTable,
+  array: MSG.typeArray,
+  object: MSG.typeObject,
 };
 
 /**
@@ -85,8 +134,8 @@ const INPUT_TYPE: Record<string, string> = {
  * lựa chọn (`hasChoices`) ⇒ "Danh sách chọn" bất kể `type`; kiểu lạ ⇒ "Dữ liệu".
  */
 export function inputTypeLabel(type: string | null | undefined, opts?: { hasChoices?: boolean }): string {
-  if (opts?.hasChoices === true) return "Danh sách chọn";
-  return INPUT_TYPE[(type ?? "").trim().toLowerCase()] ?? "Dữ liệu";
+  if (opts?.hasChoices === true) return t(MSG.typeEnum);
+  return t(INPUT_TYPE[(type ?? "").trim().toLowerCase()] ?? MSG.typeUnknown);
 }
 
 /**
@@ -96,13 +145,14 @@ export function inputTypeLabel(type: string | null | undefined, opts?: { hasChoi
  */
 export function runProgressNote(statusText: string, steps: readonly { status: string | null }[]): string {
   const done = steps.filter((s) => s.status === "succeeded").length;
-  const progress = steps.length > 0 ? ` — ${done}/${steps.length} bước đã xong` : "";
-  return `${statusText}${progress}. Quy trình này không có bảng số liệu; diễn biến từng bước ở mục Nhật ký bên dưới.`;
+  if (steps.length === 0) return t(MSG.progressNoSteps, { status: statusText });
+  return t(MSG.progressSteps, { status: statusText, done, total: steps.length });
 }
 
 export function workflowStatusLabel(status: string | null | undefined): string {
   if (!status) return "—";
-  return WORKFLOW_STATUS[status] ?? status;
+  const msg = WORKFLOW_STATUS[status];
+  return msg ? t(msg) : status;
 }
 
 /**

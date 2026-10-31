@@ -15,7 +15,8 @@ import { Badge, Button, EmptyState, ErrorNote, Spinner, TextInput } from "@/comp
 import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { DomainCreateForm } from "@/components/admin/DomainCreateForm";
 
-const COLUMNS = ["Mã (slug)", "Tên", "Nhóm nghiệp vụ", "Vai trò chủ sở hữu / duyệt", "Trạng thái", ""];
+import { t } from "@/lib/i18n";
+import { COLUMNS, MSG } from "./DomainsPanel.messages";
 
 interface EditDraft {
   name: string;
@@ -46,8 +47,8 @@ export function DomainsPanel({
   const update = useMutation({
     mutationFn: ({ slug, body }: { slug: string; body: UpdateDomainBody }) => adminApi.updateDomain(slug, body),
     onMutate: () => { setError(""); setSaved(""); },
-    onSuccess: () => { setEditing(null); done("Đã cập nhật lĩnh vực."); },
-    onError: (e) => setError(adminErrorMessage(e, "Không cập nhật được lĩnh vực.")),
+    onSuccess: () => { setEditing(null); done(t(MSG.updated)); },
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.updateError))),
   });
 
   const openEdit = (d: DomainMeta) => {
@@ -62,7 +63,7 @@ export function DomainsPanel({
     if (draft.name.trim() && draft.name !== d.name) body.name = draft.name.trim();
     if (draft.vertical.trim() && draft.vertical !== d.vertical) body.vertical = draft.vertical.trim();
     if (Object.keys(body).length === 0) {
-      setError("Chưa có thay đổi nào để lưu.");
+      setError(t(MSG.noChange));
       return;
     }
     update.mutate({ slug: d.slug, body });
@@ -70,34 +71,34 @@ export function DomainsPanel({
 
   const domains = domainsQ.data ?? [];
 
-  if (domainsQ.isLoading) return <Spinner label="Đang tải danh mục lĩnh vực…" />;
+  if (domainsQ.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (domainsQ.isError) {
-    return <ErrorNote message={adminErrorMessage(domainsQ.error, "Không tải được danh mục lĩnh vực.")} />;
+    return <ErrorNote message={adminErrorMessage(domainsQ.error, t(MSG.loadError))} />;
   }
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-domains-heading">
-      <h2 id="admin-domains-heading" className="text-base font-semibold text-ink">Lĩnh vực ({domains.length})</h2>
+      <h2 id="admin-domains-heading" className="text-base font-semibold text-ink">{t(MSG.heading, { count: domains.length })}</h2>
 
       <Disclosure
         id="admin-domains-create"
         open={createOpen}
         onToggle={() => setCreateOpen((v) => !v)}
-        openLabel="+ Thêm lĩnh vực"
-        closeLabel="Đóng form thêm lĩnh vực"
+        openLabel={t(MSG.openCreate)}
+        closeLabel={t(MSG.closeCreate)}
       >
-        <DomainCreateForm onCreated={() => { setCreateOpen(false); done("Đã thêm lĩnh vực."); }} />
+        <DomainCreateForm onCreated={() => { setCreateOpen(false); done(t(MSG.added)); }} />
       </Disclosure>
 
       <SavedNote message={saved} />
       {error && <ErrorNote message={error} />}
 
       {domains.length === 0 ? (
-        <EmptyState title="Chưa có lĩnh vực nào" hint="Thêm lĩnh vực để gán quy trình, phòng ban và hồ sơ tuân thủ." />
+        <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint)} />
       ) : (
         <AdminTable
-          caption="Lĩnh vực: mã, tên, nhóm nghiệp vụ, vai trò, trạng thái"
-          columns={COLUMNS}
+          caption={t(MSG.caption)}
+          columns={COLUMNS.map((c) => (c ? t(c) : ""))}
           minWidth="60rem"
         >
           {domains.map((d) => (
@@ -106,18 +107,18 @@ export function DomainsPanel({
               <td className="px-4 py-2.5">
                 {editing === d.slug ? (
                   <TextInput
-                    aria-label={`Tên lĩnh vực ${d.slug}`}
+                    aria-label={t(MSG.nameOf, { slug: d.slug })}
                     value={draft.name}
                     onChange={(e) => setDraft((f) => ({ ...f, name: e.target.value }))}
                   />
                 ) : (
-                  <span className="text-ink">{d.name}</span>
+                  <span className="text-ink" data-i18n="user-content">{d.name}</span>
                 )}
               </td>
               <td className="px-4 py-2.5">
                 {editing === d.slug ? (
                   <TextInput
-                    aria-label={`Nhóm nghiệp vụ của ${d.slug}`}
+                    aria-label={t(MSG.verticalOf, { slug: d.slug })}
                     value={draft.vertical}
                     onChange={(e) => setDraft((f) => ({ ...f, vertical: e.target.value }))}
                   />
@@ -139,13 +140,13 @@ export function DomainsPanel({
                   {editing === d.slug ? (
                     <>
                       <Button type="button" disabled={update.isPending} onClick={() => saveEdit(d)}>
-                        {update.isPending ? "Đang lưu…" : "Lưu"}
+                        {update.isPending ? t(MSG.saving) : t(MSG.save)}
                       </Button>
-                      <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Huỷ</Button>
+                      <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t(MSG.cancel)}</Button>
                     </>
                   ) : (
                     <>
-                      <Button type="button" variant="ghost" onClick={() => openEdit(d)}>Sửa</Button>
+                      <Button type="button" variant="ghost" onClick={() => openEdit(d)}>{t(MSG.edit)}</Button>
                       <Button
                         type="button"
                         variant="ghost"
@@ -157,7 +158,7 @@ export function DomainsPanel({
                           })
                         }
                       >
-                        {d.status === "active" ? "Tắt" : "Bật"}
+                        {d.status === "active" ? t(MSG.disable) : t(MSG.enable)}
                       </Button>
                       <Button
                         type="button"
@@ -165,7 +166,7 @@ export function DomainsPanel({
                         aria-pressed={selected === d.slug}
                         onClick={() => onSelect(selected === d.slug ? null : d.slug)}
                       >
-                        {selected === d.slug ? "Đang xem tuân thủ" : "Quản trị tuân thủ"}
+                        {selected === d.slug ? t(MSG.viewingCompliance) : t(MSG.manageCompliance)}
                       </Button>
                     </>
                   )}

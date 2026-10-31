@@ -16,6 +16,7 @@ import {
   activationReadiness, draftSteps, draftUnderstanding, openRuleQuestions, trialView,
 } from "@/components/teach/teachDraftModel";
 import { PENDING_REASON_COPY, PENDING_REASON_FALLBACK, pendingReasonLabel } from "@/components/teach/teachPendingModel";
+import { t } from "@/lib/i18n";
 import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
 import type { TeachDraft, TeachGraphNode, TeachTrialVerdict } from "@/lib/teachApi";
 
@@ -67,12 +68,12 @@ describe("lý do chờ ↔ vốn từ hợp đồng (D-6)", () => {
 
   it("nguồn chưa gắn file mẫu có câu riêng, không rơi về câu chung", () => {
     expect(pendingReasonLabel("sample_unbound")).toContain("file mẫu");
-    expect(pendingReasonLabel("sample_unbound")).not.toBe(PENDING_REASON_FALLBACK);
+    expect(pendingReasonLabel("sample_unbound")).not.toBe(t(PENDING_REASON_FALLBACK));
   });
 
   it("lý do lạ ⇒ câu chung, không lộ chuỗi máy", () => {
-    expect(pendingReasonLabel("brand_new_reason")).toBe(PENDING_REASON_FALLBACK);
-    expect(pendingReasonLabel(undefined)).toBe(PENDING_REASON_FALLBACK);
+    expect(pendingReasonLabel("brand_new_reason")).toBe(t(PENDING_REASON_FALLBACK));
+    expect(pendingReasonLabel(undefined)).toBe(t(PENDING_REASON_FALLBACK));
   });
 });
 

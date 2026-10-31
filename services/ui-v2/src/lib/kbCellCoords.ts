@@ -40,7 +40,7 @@ const NOT_WORD_BEFORE = "(?<![\\p{L}\\p{N}_])";
 const NOT_WORD_AFTER = "(?![\\p{L}\\p{N}_])";
 
 /** MỘT địa chỉ ô — mirror `kb_cell_coords._ADDRESS`. */
-const ADDRESS = `(?:dòng\\s*\\d{1,6}|cột\\s*[A-Za-z]${NOT_WORD_AFTER}|sheet\\s*\\d{1,3})`;
+const ADDRESS = `(?:dòng\\s*\\d{1,6}|cột\\s*[A-Za-z]${NOT_WORD_AFTER}|sheet\\s*\\d{1,3})`; // i18n-ignore: regex khớp toạ độ ô trong dữ liệu (mirror kb_cell_coords), không phải chữ hiển thị
 
 /**
  * Một địa chỉ ô kèm giới từ dẫn vào nó ("ở dòng 4", "tại cột A") — mirror
@@ -52,8 +52,8 @@ const ADDRESS = `(?:dòng\\s*\\d{1,6}|cột\\s*[A-Za-z]${NOT_WORD_AFTER}|sheet\\
  * bản có `g` để `replace()` mọi lần xuất hiện.
  */
 const CELL_COORD_SOURCE =
-  `(?:${NOT_WORD_BEFORE}(?:ở|tại|trong|theo|xem)\\s+)?`
-  + `${NOT_WORD_BEFORE}${ADDRESS}(?:\\s*(?:,|và|&)?\\s*${ADDRESS})*`;
+  `(?:${NOT_WORD_BEFORE}(?:ở|tại|trong|theo|xem)\\s+)?` // i18n-ignore: regex dữ liệu (giới từ tiếng Việt)
+  + `${NOT_WORD_BEFORE}${ADDRESS}(?:\\s*(?:,|và|&)?\\s*${ADDRESS})*`; // i18n-ignore: regex khớp toạ độ ô trong dữ liệu (mirror kb_cell_coords), không phải chữ hiển thị
 
 export const CELL_COORD_RE = new RegExp(CELL_COORD_SOURCE, "iu");
 const CELL_COORD_RE_ALL = new RegExp(CELL_COORD_SOURCE, "giu");

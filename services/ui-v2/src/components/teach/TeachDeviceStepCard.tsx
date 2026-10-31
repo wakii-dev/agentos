@@ -28,6 +28,19 @@ import {
 } from "@/components/teach/teachDeviceModel";
 import type { TeachDeviceTestRef } from "@/components/teach/teachDeviceReducer";
 import { EMPTY_PARAM_SET, typedValues, type TeachParamSetDraft } from "@/components/teach/teachParamSetModel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  unnamed: { id: "teach.device-step-card.unnamed", defaultMessage: "Bước chưa đặt tên", description: "Tên thay thế khi bước máy chưa có tên" },
+  inMap: { id: "teach.device-step-card.in-map", defaultMessage: "Chạy lặp theo danh sách", description: "Nhãn: bước chạy lặp theo danh sách tham số" },
+  recorded: { id: "teach.device-step-card.recorded", defaultMessage: "Đã ghi: {count, plural, other {# bước}}", description: "Nhãn số bước đã ghi của bản ghi; {count} = số bước" },
+  notRecorded: { id: "teach.device-step-card.not-recorded", defaultMessage: "Chưa ghi", description: "Nhãn: bước chưa có bản ghi" },
+  reused: { id: "teach.device-step-card.reused", defaultMessage: "Dùng lại bản ghi “{name}”.", description: "Ghi chú bước đang dùng lại bản ghi khác; {name} = tên bản ghi" },
+  needRow: { id: "teach.device-step-card.need-row", defaultMessage: "Thêm ít nhất một dòng vào danh sách để chạy thử với giá trị của dòng đó.", description: "Gợi ý: bước lặp cần ít nhất một dòng để chạy thử" },
+  reRecord: { id: "teach.device-step-card.re-record", defaultMessage: "Ghi lại trên Cowork", description: "Nút ghi lại bước trên Cowork" },
+  record: { id: "teach.device-step-card.record", defaultMessage: "Ghi trên Cowork", description: "Nút ghi bước trên Cowork" },
+  saving: { id: "teach.device-step-card.saving", defaultMessage: "Đang lưu…", description: "Spinner khi đang lưu bước" },
+});
 
 export interface TeachDeviceStepCardProps {
   index: number;
@@ -83,14 +96,14 @@ export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
     <li className="rounded-xl border border-line bg-card-2 px-3 py-3" data-testid="device-step">
       <div className="flex items-center gap-2">
         <Laptop className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        <h3 className="min-w-0 truncate text-sm font-medium text-ink">{step.name || "Bước chưa đặt tên"}</h3>
-        {step.mapStepId && <Badge className="shrink-0 bg-status-info-bg text-status-info">Chạy lặp theo danh sách</Badge>}
+        <h3 className="min-w-0 truncate text-sm font-medium text-ink" data-i18n="user-content">{step.name || t(MSG.unnamed)}</h3>
+        {step.mapStepId && <Badge className="shrink-0 bg-status-info-bg text-status-info">{t(MSG.inMap)}</Badge>}
         <Badge className={`ml-auto shrink-0 ${step.recording ? "bg-status-ok-bg text-status-ok" : "bg-status-warn-bg text-status-warn"}`}>
-          {step.recording ? `Đã ghi: ${step.recording.step_count} bước` : "Chưa ghi"}
+          {step.recording ? t(MSG.recorded, { count: step.recording.step_count }) : t(MSG.notRecorded)}
         </Badge>
       </div>
       {step.recording && !step.recording.recorded_here && (
-        <p className="mt-1 text-xs text-muted">Dùng lại bản ghi “{step.recording.name || step.recording.recording_id}”.</p>
+        <p className="mt-1 text-xs text-muted">{t(MSG.reused, { name: step.recording.name || step.recording.recording_id })}</p>
       )}
       {step.recording && (
         <TeachDeviceEffectField
@@ -118,14 +131,14 @@ export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
         />
       )}
       {step.mapStepId && recordingId && !firstRow && (
-        <p className="mt-1 text-xs text-muted">Thêm ít nhất một dòng vào danh sách để chạy thử với giá trị của dòng đó.</p>
+        <p className="mt-1 text-xs text-muted">{t(MSG.needRow)}</p>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="ghost" onClick={recordOpen ? props.onCloseRecord : props.onOpenRecord} aria-expanded={recordOpen}>
-          <Video className="h-4 w-4" aria-hidden="true" /> {step.recording ? "Ghi lại trên Cowork" : "Ghi trên Cowork"}
+          <Video className="h-4 w-4" aria-hidden="true" /> {t(step.recording ? MSG.reRecord : MSG.record)}
         </Button>
-        {busy && <Spinner label="Đang lưu…" />}
+        {busy && <Spinner label={t(MSG.saving)} />}
       </div>
       {recordOpen && <TeachDeviceRecordBox idBase={idBase} link={link} submitsForm={step.submitsForm} />}
 

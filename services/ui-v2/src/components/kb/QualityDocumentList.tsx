@@ -11,6 +11,21 @@ import type { KbQualityFilters } from "@/lib/kbLifecycleTypes";
 import { formatRatio, METRIC_INFO } from "@/lib/kbQualityLabels";
 import { Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import { configErrorMessage } from "@/components/kb/LifecycleConfigShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  topNote: { id: "kb.quality-document-list.top-note", defaultMessage: "Văn bản có tỷ lệ huỷ cao nhất ở trên cùng.", description: "Ghi chú sắp xếp" },
+  loadError: { id: "kb.quality-document-list.load-error", defaultMessage: "Không tải được chỉ số theo văn bản.", description: "Lỗi" },
+  empty: { id: "kb.quality-document-list.empty", defaultMessage: "Chưa có văn bản nào có FAQ đã quyết định.", description: "Rỗng" },
+  caption: { id: "kb.quality-document-list.caption", defaultMessage: "Tỷ lệ huỷ và bổ sung thủ công theo văn bản", description: "Caption" },
+  colDoc: { id: "kb.quality-document-list.col-doc", defaultMessage: "Văn bản", description: "Tiêu đề cột" },
+  colDept: { id: "kb.quality-document-list.col-dept", defaultMessage: "Phòng ban", description: "Tiêu đề cột" },
+  colM8: { id: "kb.quality-document-list.col-m8", defaultMessage: "M8 huỷ", description: "Tiêu đề cột" },
+  colM9: { id: "kb.quality-document-list.col-m9", defaultMessage: "M9 thêm lẻ", description: "Tiêu đề cột" },
+  pager: { id: "kb.quality-document-list.pager", defaultMessage: "Phân trang văn bản", description: "aria-label" },
+  prev: { id: "kb.quality-document-list.prev", defaultMessage: "Trang trước", description: "Nút" },
+  next: { id: "kb.quality-document-list.next", defaultMessage: "Trang sau", description: "Nút" },
+});
 
 export const QUALITY_DOC_PAGE = 20;
 
@@ -36,29 +51,30 @@ export function QualityDocumentList({ filters }: { filters: KbQualityFilters }) 
     <Card>
       <section aria-labelledby="kb-quality-m8" className="flex flex-col gap-3">
         <div>
+          {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- metric code M8, same in every language */}
           <h4 id="kb-quality-m8" className="text-sm font-semibold text-ink">M8 — {METRIC_INFO.M8.name}</h4>
-          <p className="text-xs text-muted">{METRIC_INFO.M8.meaning} Văn bản có tỷ lệ huỷ cao nhất ở trên cùng.</p>
+          <p className="text-xs text-muted">{METRIC_INFO.M8.meaning} {t(MSG.topNote)}</p>
         </div>
         {q.isLoading && <Spinner />}
-        {q.isError && <ErrorNote message={configErrorMessage(q.error, "Không tải được chỉ số theo văn bản.")} />}
-        {q.data && items.length === 0 && <p className="text-sm text-muted">Chưa có văn bản nào có FAQ đã quyết định.</p>}
+        {q.isError && <ErrorNote message={configErrorMessage(q.error, t(MSG.loadError))} />}
+        {q.data && items.length === 0 && <p className="text-sm text-muted">{t(MSG.empty)}</p>}
         {items.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-sm">
-              <caption className="sr-only">Tỷ lệ huỷ và bổ sung thủ công theo văn bản</caption>
+              <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="bg-card-2 text-xs uppercase text-muted">
                 <tr>
-                  <th scope="col" className="px-3 py-2">Văn bản</th>
-                  <th scope="col" className="px-3 py-2">Phòng ban</th>
-                  <th scope="col" className="px-3 py-2">M8 huỷ</th>
-                  <th scope="col" className="px-3 py-2">M9 thêm lẻ</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colDoc)}</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colDept)}</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colM8)}</th>
+                  <th scope="col" className="px-3 py-2">{t(MSG.colM9)}</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((d) => (
                   <tr key={d.document_id} className="border-t border-line">
                     <td className="px-3 py-2">
-                      <Link className="font-medium text-accent hover:underline" to={documentHref(d.document_id)}>
+                      <Link className="font-medium text-accent hover:underline" to={documentHref(d.document_id)} data-i18n="user-content">
                         {d.display_code ? `${d.display_code} · ` : ""}{d.title}
                       </Link>
                     </td>
@@ -76,16 +92,16 @@ export function QualityDocumentList({ filters }: { filters: KbQualityFilters }) 
           </div>
         )}
         {total > QUALITY_DOC_PAGE && (
-          <nav className="flex items-center justify-between gap-2 text-sm" aria-label="Phân trang văn bản">
+          <nav className="flex items-center justify-between gap-2 text-sm" aria-label={t(MSG.pager)}>
             <span className="text-muted">
               {offset + 1}–{Math.min(offset + QUALITY_DOC_PAGE, total)} / {total}
             </span>
             <span className="flex gap-2">
               <Button variant="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - QUALITY_DOC_PAGE))}>
-                Trang trước
+                {t(MSG.prev)}
               </Button>
               <Button variant="ghost" disabled={offset + QUALITY_DOC_PAGE >= total} onClick={() => setOffset(offset + QUALITY_DOC_PAGE)}>
-                Trang sau
+                {t(MSG.next)}
               </Button>
             </span>
           </nav>

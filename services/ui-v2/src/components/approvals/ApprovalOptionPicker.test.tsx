@@ -7,6 +7,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApprovalOptionPicker } from "@/components/approvals/ApprovalOptionPicker";
 import { USE_TYPED_LABEL, approvalAmendmentsApi } from "@/lib/approvalAmendments";
+import { t } from "@/lib/i18n";
 
 vi.mock("@/lib/approvalAmendments", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/approvalAmendments")>();
@@ -62,7 +63,7 @@ describe("ApprovalOptionPicker — danh sách chỉ là đề xuất (T-22)", ()
     const onPick = renderPicker();
     fireEvent.change(screen.getByLabelText("Group Jira"), { target: { value: "  bo-typed " } });
     await screen.findByText(/chưa có kết nối Jira/);
-    const row = screen.getByRole("button", { name: new RegExp(`${USE_TYPED_LABEL}: «bo-typed»`) });
+    const row = screen.getByRole("button", { name: new RegExp(`${t(USE_TYPED_LABEL)}: «bo-typed»`) });
     expect(row.closest("li")?.getAttribute("role")).toBe("option");
     expect(row.closest("li")?.getAttribute("aria-selected")).toBe("false");
     fireEvent.click(row);
@@ -76,6 +77,6 @@ describe("ApprovalOptionPicker — danh sách chỉ là đề xuất (T-22)", ()
     renderPicker();
     fireEvent.change(screen.getByLabelText("Group Jira"), { target: { value: "bo-longchau" } });
     expect(await screen.findByRole("button", { name: "bo-longchau" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: new RegExp(USE_TYPED_LABEL) })).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(t(USE_TYPED_LABEL)) })).toBeNull();
   });
 });

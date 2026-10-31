@@ -10,9 +10,33 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Lightbulb, Send } from "lucide-react";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
 import {
   proposalErrorCode, type SkillType, workforceApi, workforceErrorMessage,
 } from "@/lib/workforceApi";
+
+const MSG = defineMessages({
+  duplicate: { id: "work.workforce.propose.duplicate", defaultMessage: "Mã này đang có một đề xuất chờ duyệt hoặc đã tồn tại — chọn mã khác.", description: "Lỗi khi mã loại kỹ năng đã có đề xuất chờ duyệt hoặc đã tồn tại" },
+  sendError: { id: "work.workforce.propose.send-error", defaultMessage: "Không gửi được đề xuất — vui lòng thử lại.", description: "Lỗi chung khi gửi đề xuất" },
+  needId: { id: "work.workforce.propose.need-id", defaultMessage: "Nhập mã cho loại kỹ năng mới.", description: "Lỗi khi chưa nhập mã loại kỹ năng" },
+  badJson: { id: "work.workforce.propose.bad-json", defaultMessage: "Khuôn cấu hình không phải JSON hợp lệ — kiểm tra lại dấu ngoặc và dấu phẩy.", description: "Lỗi khi khuôn cấu hình không phải JSON" },
+  title: { id: "work.workforce.propose.title", defaultMessage: "Đề xuất loại kỹ năng mới", description: "Tiêu đề form đề xuất loại kỹ năng" },
+  intro: { id: "work.workforce.propose.intro", defaultMessage: "Khi không có loại kỹ năng nào đúng với việc cần làm, gửi đề xuất ở đây. Người duyệt xem xét rồi loại kỹ năng mới sẽ xuất hiện trong lúc dựng quy trình.", description: "Giới thiệu form đề xuất loại kỹ năng" },
+  baseLabel: { id: "work.workforce.propose.base-label", defaultMessage: "Dựa trên loại kỹ năng đang có", description: "Nhãn ô chọn loại kỹ năng làm gốc" },
+  baseHint: { id: "work.workforce.propose.base-hint", defaultMessage: "Không bắt buộc — chọn để lấy sẵn khuôn cấu hình làm điểm khởi đầu.", description: "Gợi ý ô chọn loại kỹ năng làm gốc" },
+  loadingCatalog: { id: "work.workforce.propose.loading-catalog", defaultMessage: "Đang tải danh mục loại kỹ năng…", description: "Spinner khi tải danh mục loại kỹ năng" },
+  blank: { id: "work.workforce.propose.blank", defaultMessage: "Bắt đầu từ khuôn trống", description: "Lựa chọn bắt đầu từ khuôn cấu hình trống" },
+  prefilled: { id: "work.workforce.propose.prefilled", defaultMessage: "Đã lấy khuôn từ “{name}” và ghi đè nội dung bạn đang sửa.", description: "Cảnh báo đã ghi đè khuôn; {name} = tên loại kỹ năng gốc" },
+  idLabel: { id: "work.workforce.propose.id-label", defaultMessage: "Mã loại kỹ năng", description: "Nhãn ô mã loại kỹ năng" },
+  idHint: { id: "work.workforce.propose.id-hint", defaultMessage: "Chữ không dấu, nối bằng dấu gạch dưới. Ví dụ: tax_reconcile.", description: "Gợi ý cách đặt mã loại kỹ năng" },
+  reasonLabel: { id: "work.workforce.propose.reason-label", defaultMessage: "Lý do cần loại kỹ năng này", description: "Nhãn ô lý do đề xuất" },
+  reasonPlaceholder: { id: "work.workforce.propose.reason-placeholder", defaultMessage: "Việc gì đang không làm được với các loại kỹ năng hiện có…", description: "Placeholder ô lý do đề xuất" },
+  schemaLabel: { id: "work.workforce.propose.schema-label", defaultMessage: "Khuôn cấu hình (JSON)", description: "Nhãn ô khuôn cấu hình JSON" },
+  schemaHint: { id: "work.workforce.propose.schema-hint", defaultMessage: "Cần có “type” và “properties”.", description: "Gợi ý: khuôn cấu hình cần khoá type và properties" },
+  sent: { id: "work.workforce.propose.sent", defaultMessage: "Đã gửi đề xuất — chờ người duyệt xem xét.", description: "Thông báo đã gửi đề xuất" },
+  sending: { id: "work.workforce.propose.sending", defaultMessage: "Đang gửi…", description: "Nút gửi khi đang gửi" },
+  submit: { id: "work.workforce.propose.submit", defaultMessage: "Gửi đề xuất", description: "Nút gửi đề xuất" },
+});
 
 const DEFAULT_SCHEMA = '{\n  "type": "object",\n  "properties": {}\n}';
 const BASE_NONE = "";
@@ -35,7 +59,7 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
 
   const catalog = useQuery({ queryKey: ["skill-types"], queryFn: () => workforceApi.listSkillTypes() });
   const types: SkillType[] = catalog.data ?? [];
-  const base = types.find((t) => t.type_id === baseId);
+  const base = types.find((st) => st.type_id === baseId);
 
   const propose = useMutation({
     mutationFn: () =>
@@ -57,10 +81,10 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
     onError: (error: unknown) => {
       setDone(false);
       if (proposalErrorCode(error) === "PROPOSAL_INVALID") {
-        setFormError("Mã này đang có một đề xuất chờ duyệt hoặc đã tồn tại — chọn mã khác.");
+        setFormError(t(MSG.duplicate));
         return;
       }
-      setFormError(workforceErrorMessage(error, "Không gửi được đề xuất — vui lòng thử lại."));
+      setFormError(workforceErrorMessage(error, t(MSG.sendError)));
     },
   });
 
@@ -74,7 +98,7 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
       setPrefilledFrom(null);
       return;
     }
-    const picked = types.find((t) => t.type_id === value);
+    const picked = types.find((st) => st.type_id === value);
     if (!picked) return;
     const pristine = schemaText.trim() === "" || schemaText === DEFAULT_SCHEMA;
     setSchemaText(JSON.stringify(picked.config_schema ?? {}, null, 2));
@@ -84,13 +108,13 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
   const submit = () => {
     setDone(false);
     if (!proposedId.trim()) {
-      setFormError("Nhập mã cho loại kỹ năng mới.");
+      setFormError(t(MSG.needId));
       return;
     }
     try {
       JSON.parse(schemaText);
     } catch {
-      setFormError("Khuôn cấu hình không phải JSON hợp lệ — kiểm tra lại dấu ngoặc và dấu phẩy.");
+      setFormError(t(MSG.badJson));
       return;
     }
     setFormError(null);
@@ -104,26 +128,26 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
           <Lightbulb className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-ink">Đề xuất loại kỹ năng mới</h2>
+          <h2 className="text-base font-semibold text-ink">{t(MSG.title)}</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            Khi không có loại kỹ năng nào đúng với việc cần làm, gửi đề xuất ở đây. Người duyệt xem xét rồi loại kỹ năng mới sẽ xuất hiện trong lúc dựng quy trình.
+            {t(MSG.intro)}
           </p>
         </div>
       </div>
 
       <div className="mt-5 flex flex-col gap-4">
         <Field
-          label="Dựa trên loại kỹ năng đang có"
+          label={t(MSG.baseLabel)}
           id="propose-base"
-          hint="Không bắt buộc — chọn để lấy sẵn khuôn cấu hình làm điểm khởi đầu."
+          hint={t(MSG.baseHint)}
         >
           {catalog.isLoading ? (
-            <Spinner label="Đang tải danh mục loại kỹ năng…" />
+            <Spinner label={t(MSG.loadingCatalog)} />
           ) : (
             <select id="propose-base" className={SELECT_CLASS} value={baseId} onChange={(e) => pickBase(e.target.value)}>
-              <option value={BASE_NONE}>Bắt đầu từ khuôn trống</option>
-              {types.map((t) => (
-                <option key={t.type_id} value={t.type_id}>{t.display_name}</option>
+              <option value={BASE_NONE}>{t(MSG.blank)}</option>
+              {types.map((st) => (
+                <option key={st.type_id} value={st.type_id}>{st.display_name}</option>
               ))}
             </select>
           )}
@@ -138,11 +162,11 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
         )}
         {prefilledFrom && (
           <p role="status" className="text-xs text-status-warn">
-            Đã lấy khuôn từ “{prefilledFrom}” và ghi đè nội dung bạn đang sửa.
+            {t(MSG.prefilled, { name: prefilledFrom })}
           </p>
         )}
 
-        <Field label="Mã loại kỹ năng" id="propose-id" hint="Chữ không dấu, nối bằng dấu gạch dưới. Ví dụ: tax_reconcile.">
+        <Field label={t(MSG.idLabel)} id="propose-id" hint={t(MSG.idHint)}>
           <TextInput
             id="propose-id"
             className="font-mono"
@@ -152,18 +176,18 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
           />
         </Field>
 
-        <Field label="Lý do cần loại kỹ năng này" id="propose-reason">
+        <Field label={t(MSG.reasonLabel)} id="propose-reason">
           <textarea
             id="propose-reason"
             className={TEXTAREA_CLASS}
             rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Việc gì đang không làm được với các loại kỹ năng hiện có…"
+            placeholder={t(MSG.reasonPlaceholder)}
           />
         </Field>
 
-        <Field label="Khuôn cấu hình (JSON)" id="propose-schema" hint="Cần có “type” và “properties”.">
+        <Field label={t(MSG.schemaLabel)} id="propose-schema" hint={t(MSG.schemaHint)}>
           <textarea
             id="propose-schema"
             className={`${TEXTAREA_CLASS} font-mono`}
@@ -176,13 +200,13 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
 
         {formError && <ErrorNote message={formError} />}
         {done && (
-          <p role="status" className="text-sm text-status-ok">Đã gửi đề xuất — chờ người duyệt xem xét.</p>
+          <p role="status" className="text-sm text-status-ok">{t(MSG.sent)}</p>
         )}
 
         <div>
           <Button onClick={submit} disabled={!proposedId.trim() || propose.isPending}>
             <Send className="h-4 w-4" aria-hidden="true" />
-            {propose.isPending ? "Đang gửi…" : "Gửi đề xuất"}
+            {propose.isPending ? t(MSG.sending) : t(MSG.submit)}
           </Button>
         </div>
       </div>

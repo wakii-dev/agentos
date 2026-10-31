@@ -13,11 +13,13 @@ import { adminApi, adminErrorMessage } from "@/lib/adminApi";
 import { Button, ErrorNote, Field, Spinner } from "@/components/ui";
 import { SavedNote, SelectInput } from "@/components/admin/adminUi";
 
-const SOURCE_LABEL: Record<string, string> = {
-  tenant: "Do quản trị viên đặt",
-  tenant_users: "Mặc định: miền email của người dùng trong chuỗi",
-  unknown: "Chưa có miền nào — không gửi cho người nhận thêm",
-};
+import { t, tNode, type MessageDescriptor } from "@/lib/i18n";
+import { MSG, SOURCE_LABEL } from "./NotifyRecipientDomainsPanel.messages";
+
+function sourceText(source: string): string {
+  const msg = (SOURCE_LABEL as Record<string, MessageDescriptor>)[source];
+  return msg ? t(msg) : source;
+}
 
 const TEXTAREA_CLASS =
   "min-h-[7rem] w-full rounded-xl border border-line bg-card-2 px-3 py-2 font-mono text-xs leading-5 text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
@@ -54,44 +56,44 @@ export function NotifyRecipientDomainsPanel() {
     mutationFn: () => adminApi.setNotifyRecipientDomains(tenantId, parseLines(text)),
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: () => {
-      setSaved(`Đã lưu miền email được nhận thông báo cho chuỗi ${tenantId}.`);
+      setSaved(t(MSG.saved, { entity: tenantId }));
       qc.invalidateQueries({ queryKey: ["admin", "notify-recipient-domains", tenantId] });
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không lưu được danh sách miền email.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.saveError))),
   });
 
   const policy = policyQ.data;
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-notify-domains-heading">
       <h2 id="admin-notify-domains-heading" className="text-base font-semibold text-ink">
-        Miền email được nhận thông báo
+        {t(MSG.heading)}
       </h2>
       <p className="text-sm text-muted">
-        Kết quả ca làm luôn gửi cho chính chủ. Người nhận <strong>thêm</strong> chỉ được đề xuất, lưu và gửi
-        khi địa chỉ thuộc một miền dưới đây (kể cả miền con). Để trống để dùng mặc định.
+        {tNode(MSG.intro, { strong: (chunks) => <strong>{chunks}</strong> })}
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Chuỗi (tenant)" id="admin-notify-domains-tenant">
+        <Field label={t(MSG.tenant)} id="admin-notify-domains-tenant">
           <SelectInput
             id="admin-notify-domains-tenant"
             value={tenantId}
             onChange={(e) => { setTenantId(e.target.value); setSaved(""); setError(""); }}
           >
-            {(tenantRows ?? []).map((t) => (
-              <option key={t.slug} value={t.slug}>{t.sub_label || t.display_name || t.slug}</option>
+            {(tenantRows ?? []).map((tn) => (
+              <option key={tn.slug} value={tn.slug}>{tn.sub_label || tn.display_name || tn.slug}</option>
             ))}
           </SelectInput>
         </Field>
       </div>
-      {policyQ.isLoading && <Spinner label="Đang tải danh sách miền…" />}
-      {policyQ.isError && <ErrorNote message={adminErrorMessage(policyQ.error, "Không tải được danh sách miền.")} />}
+      {policyQ.isLoading && <Spinner label={t(MSG.loading)} />}
+      {policyQ.isError && <ErrorNote message={adminErrorMessage(policyQ.error, t(MSG.loadError))} />}
       {policy && (
         <p className="text-xs text-muted" data-testid="notify-domains-effective">
-          {SOURCE_LABEL[policy.source] ?? policy.source}
-          {policy.effective_domains.length > 0 && `: ${policy.effective_domains.join(", ")}`}
+          {policy.effective_domains.length > 0
+            ? t(MSG.effective, { source: sourceText(policy.source), domains: policy.effective_domains.join(", ") })
+            : sourceText(policy.source)}
         </p>
       )}
-      <Field label="Miền email (mỗi dòng một miền)" id="admin-notify-domains-list" hint="Ví dụ: fpt.com">
+      <Field label={t(MSG.listLabel)} id="admin-notify-domains-list" hint={t(MSG.listHint)}>
         <textarea
           id="admin-notify-domains-list"
           className={TEXTAREA_CLASS}
@@ -105,7 +107,7 @@ export function NotifyRecipientDomainsPanel() {
       {error && <ErrorNote message={error} />}
       <div>
         <Button type="button" disabled={!tenantId || !loaded || save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? "Đang lưu…" : "Lưu danh sách miền"}
+          {save.isPending ? t(MSG.saving) : t(MSG.save)}
         </Button>
       </div>
     </section>

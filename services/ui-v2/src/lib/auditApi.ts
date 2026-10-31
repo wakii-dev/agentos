@@ -15,6 +15,13 @@
  */
 import { ApiError, call, qs } from "@/lib/http";
 import { readableRunMessage } from "@/lib/labels";
+import { intlLocale } from "@/lib/format";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  forbidden: { id: "admin.audit.error.forbidden", defaultMessage: "Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.", description: "403 thiếu quyền audit.read" },
+  loadError: { id: "admin.audit.error.load", defaultMessage: "Không tải được nhật ký — vui lòng thử lại.", description: "Lỗi chung tải nhật ký" },
+});
 
 /**
  * Một sự kiện nhật ký — khớp bảng `audit_events`
@@ -54,7 +61,7 @@ export const AUDIT_PAGE_SIZE_MAX = 200;
 export type AuditSeverity = "ok" | "warn" | "err";
 
 interface AuditEventMeta {
-  label: string;
+  label: MessageDescriptor;
   severity: AuditSeverity;
 }
 
@@ -65,64 +72,117 @@ interface AuditEventMeta {
  * `approval.signal_failed`). Loại chưa biết vẫn hiện nguyên `event_type` — không
  * nuốt sự kiện lạ.
  */
+const EVENT_MSG = defineMessages({
+  login: { id: "admin.audit.event.login", defaultMessage: "Đăng nhập", description: "Nhãn loại sự kiện nhật ký `login`" },
+  logout: { id: "admin.audit.event.logout", defaultMessage: "Đăng xuất", description: "Nhãn loại sự kiện nhật ký `logout`" },
+  rbacCheck: { id: "admin.audit.event.rbac-check", defaultMessage: "Kiểm tra quyền", description: "Nhãn loại sự kiện nhật ký `rbac.check`" },
+  rbacDeny: { id: "admin.audit.event.rbac-deny", defaultMessage: "Từ chối quyền", description: "Nhãn loại sự kiện nhật ký `rbac.deny`" },
+  runCreated: { id: "admin.audit.event.run-created", defaultMessage: "Tạo ca làm", description: "Nhãn loại sự kiện nhật ký `run.created`" },
+  runCompleted: { id: "admin.audit.event.run-completed", defaultMessage: "Ca làm hoàn thành", description: "Nhãn loại sự kiện nhật ký `run.completed`" },
+  runFailed: { id: "admin.audit.event.run-failed", defaultMessage: "Ca làm lỗi", description: "Nhãn loại sự kiện nhật ký `run.failed`" },
+  runCancelled: { id: "admin.audit.event.run-cancelled", defaultMessage: "Ca làm bị hủy", description: "Nhãn loại sự kiện nhật ký `run.cancelled`" },
+  stepStart: { id: "admin.audit.event.step-start", defaultMessage: "Bắt đầu bước", description: "Nhãn loại sự kiện nhật ký `step.start`" },
+  stepSuccess: { id: "admin.audit.event.step-success", defaultMessage: "Bước xong", description: "Nhãn loại sự kiện nhật ký `step.success`" },
+  stepFailure: { id: "admin.audit.event.step-failure", defaultMessage: "Bước lỗi", description: "Nhãn loại sự kiện nhật ký `step.failure`" },
+  uploadCreated: { id: "admin.audit.event.upload-created", defaultMessage: "Tải dữ liệu lên", description: "Nhãn loại sự kiện nhật ký `upload.created`" },
+  uploadPreviewed: { id: "admin.audit.event.upload-previewed", defaultMessage: "Xem trước dữ liệu", description: "Nhãn loại sự kiện nhật ký `upload.previewed`" },
+  detectionFound: { id: "admin.audit.event.detection-found", defaultMessage: "Phát hiện chênh lệch", description: "Nhãn loại sự kiện nhật ký `detection.found`" },
+  artifactGenerated: { id: "admin.audit.event.artifact-generated", defaultMessage: "Sinh báo cáo", description: "Nhãn loại sự kiện nhật ký `artifact.generated`" },
+  approvalRequested: { id: "admin.audit.event.approval-requested", defaultMessage: "Xin duyệt", description: "Nhãn loại sự kiện nhật ký `approval.requested`" },
+  approvalDecided: { id: "admin.audit.event.approval-decided", defaultMessage: "Đã quyết định duyệt", description: "Nhãn loại sự kiện nhật ký `approval.decided`" },
+  approvalSigned: { id: "admin.audit.event.approval-signed", defaultMessage: "Đã ký duyệt (chưa đủ người)", description: "Nhãn loại sự kiện nhật ký `approval.signed`" },
+  approvalApproved: { id: "admin.audit.event.approval-approved", defaultMessage: "Duyệt đồng ý", description: "Nhãn loại sự kiện nhật ký `approval.approved`" },
+  approvalRejected: { id: "admin.audit.event.approval-rejected", defaultMessage: "Duyệt từ chối", description: "Nhãn loại sự kiện nhật ký `approval.rejected`" },
+  approvalSignalFailed: { id: "admin.audit.event.approval-signal-failed", defaultMessage: "Chưa báo được cho quy trình", description: "Nhãn loại sự kiện nhật ký `approval.signal_failed`" },
+  sessionCaptured: { id: "admin.audit.event.session-captured", defaultMessage: "Lưu phiên đăng nhập", description: "Nhãn loại sự kiện nhật ký `session.captured`" },
+  sessionExpired: { id: "admin.audit.event.session-expired", defaultMessage: "Phiên đăng nhập hết hạn", description: "Nhãn loại sự kiện nhật ký `session.expired`" },
+  inboxTaskCreated: { id: "admin.audit.event.inbox-task-created", defaultMessage: "Tạo việc", description: "Nhãn loại sự kiện nhật ký `inbox.task.created`" },
+  inboxTaskUpdated: { id: "admin.audit.event.inbox-task-updated", defaultMessage: "Cập nhật việc", description: "Nhãn loại sự kiện nhật ký `inbox.task.updated`" },
+  inboxTaskClaimed: { id: "admin.audit.event.inbox-task-claimed", defaultMessage: "Nhận việc", description: "Nhãn loại sự kiện nhật ký `inbox.task.claimed`" },
+  inboxTaskCompleted: { id: "admin.audit.event.inbox-task-completed", defaultMessage: "Hoàn thành việc", description: "Nhãn loại sự kiện nhật ký `inbox.task.completed`" },
+  inboxTaskCancelled: { id: "admin.audit.event.inbox-task-cancelled", defaultMessage: "Hủy việc", description: "Nhãn loại sự kiện nhật ký `inbox.task.cancelled`" },
+  runRunning: { id: "admin.audit.event.run-running", defaultMessage: "Ca làm chạy tiếp", description: "Nhãn loại sự kiện nhật ký `run.running`" },
+  runSucceeded: { id: "admin.audit.event.run-succeeded", defaultMessage: "Ca làm hoàn thành", description: "Nhãn loại sự kiện nhật ký `run.succeeded`" },
+  runPartiallyFailed: { id: "admin.audit.event.run-partially-failed", defaultMessage: "Ca làm xong một phần", description: "Nhãn loại sự kiện nhật ký `run.partially_failed`" },
+  runDegraded: { id: "admin.audit.event.run-degraded", defaultMessage: "Ca làm dừng có lý do", description: "Nhãn loại sự kiện nhật ký `run.degraded`" },
+  runAwaitingApproval: { id: "admin.audit.event.run-awaiting-approval", defaultMessage: "Chờ duyệt", description: "Nhãn loại sự kiện nhật ký `run.awaiting_approval`" },
+  runAwaitingLogin: { id: "admin.audit.event.run-awaiting-login", defaultMessage: "Chờ đăng nhập / đăng ký PAT", description: "Nhãn loại sự kiện nhật ký `run.awaiting_login`" },
+  runLoginResolved: { id: "admin.audit.event.run-login-resolved", defaultMessage: "Đã đăng nhập / đăng ký — chạy tiếp", description: "Nhãn loại sự kiện nhật ký `run.login_resolved`" },
+  runHandoff: { id: "admin.audit.event.run-handoff", defaultMessage: "Chuyển việc sang quy trình khác", description: "Nhãn loại sự kiện nhật ký `run.handoff`" },
+  runResult: { id: "admin.audit.event.run-result", defaultMessage: "Tổng kết ca làm", description: "Nhãn loại sự kiện nhật ký `run_result`" },
+  stepStarted: { id: "admin.audit.event.step-started", defaultMessage: "Bước bắt đầu", description: "Nhãn loại sự kiện nhật ký `step.started`" },
+  stepSucceeded: { id: "admin.audit.event.step-succeeded", defaultMessage: "Bước hoàn thành", description: "Nhãn loại sự kiện nhật ký `step.succeeded`" },
+  stepFailed: { id: "admin.audit.event.step-failed", defaultMessage: "Bước chưa làm được", description: "Nhãn loại sự kiện nhật ký `step.failed`" },
+  toolCallSucceeded: { id: "admin.audit.event.tool-call-succeeded", defaultMessage: "Gọi hệ thống thành công", description: "Nhãn loại sự kiện nhật ký `tool.call.succeeded`" },
+  toolCallFailed: { id: "admin.audit.event.tool-call-failed", defaultMessage: "Gọi hệ thống không thành công", description: "Nhãn loại sự kiện nhật ký `tool.call.failed`" },
+  approvalCreated: { id: "admin.audit.event.approval-created", defaultMessage: "Tạo phiếu duyệt", description: "Nhãn loại sự kiện nhật ký `approval.created`" },
+  artifactCreated: { id: "admin.audit.event.artifact-created", defaultMessage: "Tạo file kết quả", description: "Nhãn loại sự kiện nhật ký `artifact.created`" },
+  artifactDownloaded: { id: "admin.audit.event.artifact-downloaded", defaultMessage: "Tải file kết quả", description: "Nhãn loại sự kiện nhật ký `artifact.downloaded`" },
+});
+
 const EVENT_META: Record<string, AuditEventMeta> = {
-  login: { label: "Đăng nhập", severity: "ok" },
-  logout: { label: "Đăng xuất", severity: "ok" },
-  "rbac.check": { label: "Kiểm tra quyền", severity: "ok" },
-  "rbac.deny": { label: "Từ chối quyền", severity: "err" },
-  "run.created": { label: "Tạo ca làm", severity: "ok" },
-  "run.completed": { label: "Ca làm hoàn thành", severity: "ok" },
-  "run.failed": { label: "Ca làm lỗi", severity: "err" },
-  "run.cancelled": { label: "Ca làm bị hủy", severity: "warn" },
-  "step.start": { label: "Bắt đầu bước", severity: "ok" },
-  "step.success": { label: "Bước xong", severity: "ok" },
-  "step.failure": { label: "Bước lỗi", severity: "err" },
-  "upload.created": { label: "Tải dữ liệu lên", severity: "ok" },
-  "upload.previewed": { label: "Xem trước dữ liệu", severity: "ok" },
-  "detection.found": { label: "Phát hiện chênh lệch", severity: "warn" },
-  "artifact.generated": { label: "Sinh báo cáo", severity: "ok" },
-  "approval.requested": { label: "Xin duyệt", severity: "ok" },
-  "approval.decided": { label: "Đã quyết định duyệt", severity: "ok" },
-  "approval.signed": { label: "Đã ký duyệt (chưa đủ người)", severity: "warn" },
-  "approval.approved": { label: "Duyệt đồng ý", severity: "ok" },
-  "approval.rejected": { label: "Duyệt từ chối", severity: "err" },
-  "approval.signal_failed": { label: "Chưa báo được cho quy trình", severity: "err" },
-  "session.captured": { label: "Lưu phiên đăng nhập", severity: "ok" },
-  "session.expired": { label: "Phiên đăng nhập hết hạn", severity: "warn" },
-  "inbox.task.created": { label: "Tạo việc", severity: "ok" },
-  "inbox.task.updated": { label: "Cập nhật việc", severity: "ok" },
-  "inbox.task.claimed": { label: "Nhận việc", severity: "ok" },
-  "inbox.task.completed": { label: "Hoàn thành việc", severity: "ok" },
-  "inbox.task.cancelled": { label: "Hủy việc", severity: "warn" },
+  login: { label: EVENT_MSG.login, severity: "ok" },
+  logout: { label: EVENT_MSG.logout, severity: "ok" },
+  "rbac.check": { label: EVENT_MSG.rbacCheck, severity: "ok" },
+  "rbac.deny": { label: EVENT_MSG.rbacDeny, severity: "err" },
+  "run.created": { label: EVENT_MSG.runCreated, severity: "ok" },
+  "run.completed": { label: EVENT_MSG.runCompleted, severity: "ok" },
+  "run.failed": { label: EVENT_MSG.runFailed, severity: "err" },
+  "run.cancelled": { label: EVENT_MSG.runCancelled, severity: "warn" },
+  "step.start": { label: EVENT_MSG.stepStart, severity: "ok" },
+  "step.success": { label: EVENT_MSG.stepSuccess, severity: "ok" },
+  "step.failure": { label: EVENT_MSG.stepFailure, severity: "err" },
+  "upload.created": { label: EVENT_MSG.uploadCreated, severity: "ok" },
+  "upload.previewed": { label: EVENT_MSG.uploadPreviewed, severity: "ok" },
+  "detection.found": { label: EVENT_MSG.detectionFound, severity: "warn" },
+  "artifact.generated": { label: EVENT_MSG.artifactGenerated, severity: "ok" },
+  "approval.requested": { label: EVENT_MSG.approvalRequested, severity: "ok" },
+  "approval.decided": { label: EVENT_MSG.approvalDecided, severity: "ok" },
+  "approval.signed": { label: EVENT_MSG.approvalSigned, severity: "warn" },
+  "approval.approved": { label: EVENT_MSG.approvalApproved, severity: "ok" },
+  "approval.rejected": { label: EVENT_MSG.approvalRejected, severity: "err" },
+  "approval.signal_failed": { label: EVENT_MSG.approvalSignalFailed, severity: "err" },
+  "session.captured": { label: EVENT_MSG.sessionCaptured, severity: "ok" },
+  "session.expired": { label: EVENT_MSG.sessionExpired, severity: "warn" },
+  "inbox.task.created": { label: EVENT_MSG.inboxTaskCreated, severity: "ok" },
+  "inbox.task.updated": { label: EVENT_MSG.inboxTaskUpdated, severity: "ok" },
+  "inbox.task.claimed": { label: EVENT_MSG.inboxTaskClaimed, severity: "ok" },
+  "inbox.task.completed": { label: EVENT_MSG.inboxTaskCompleted, severity: "ok" },
+  "inbox.task.cancelled": { label: EVENT_MSG.inboxTaskCancelled, severity: "warn" },
   // Vòng đời ca làm v3 (`store.audit` ở `services/runtime` — workflow/activities/
   // session_resume): nhật ký của một ca làm gần như chỉ gồm các loại này, nên thiếu nhãn
   // là cả dòng thời gian hiện chuỗi máy (spec mcp-aegis-jira-confluence R-13).
-  "run.running": { label: "Ca làm chạy tiếp", severity: "ok" },
-  "run.succeeded": { label: "Ca làm hoàn thành", severity: "ok" },
-  "run.partially_failed": { label: "Ca làm xong một phần", severity: "warn" },
-  "run.degraded": { label: "Ca làm dừng có lý do", severity: "warn" },
-  "run.awaiting_approval": { label: "Chờ duyệt", severity: "warn" },
-  "run.awaiting_login": { label: "Chờ đăng nhập / đăng ký PAT", severity: "warn" },
-  "run.login_resolved": { label: "Đã đăng nhập / đăng ký — chạy tiếp", severity: "ok" },
-  "run.handoff": { label: "Chuyển việc sang quy trình khác", severity: "ok" },
-  run_result: { label: "Tổng kết ca làm", severity: "ok" },
-  "step.started": { label: "Bước bắt đầu", severity: "ok" },
-  "step.succeeded": { label: "Bước hoàn thành", severity: "ok" },
-  "step.failed": { label: "Bước chưa làm được", severity: "err" },
-  "tool.call.succeeded": { label: "Gọi hệ thống thành công", severity: "ok" },
-  "tool.call.failed": { label: "Gọi hệ thống không thành công", severity: "err" },
-  "approval.created": { label: "Tạo phiếu duyệt", severity: "ok" },
-  "artifact.created": { label: "Tạo file kết quả", severity: "ok" },
-  "artifact.downloaded": { label: "Tải file kết quả", severity: "ok" },
+  "run.running": { label: EVENT_MSG.runRunning, severity: "ok" },
+  "run.succeeded": { label: EVENT_MSG.runSucceeded, severity: "ok" },
+  "run.partially_failed": { label: EVENT_MSG.runPartiallyFailed, severity: "warn" },
+  "run.degraded": { label: EVENT_MSG.runDegraded, severity: "warn" },
+  "run.awaiting_approval": { label: EVENT_MSG.runAwaitingApproval, severity: "warn" },
+  "run.awaiting_login": { label: EVENT_MSG.runAwaitingLogin, severity: "warn" },
+  "run.login_resolved": { label: EVENT_MSG.runLoginResolved, severity: "ok" },
+  "run.handoff": { label: EVENT_MSG.runHandoff, severity: "ok" },
+  run_result: { label: EVENT_MSG.runResult, severity: "ok" },
+  "step.started": { label: EVENT_MSG.stepStarted, severity: "ok" },
+  "step.succeeded": { label: EVENT_MSG.stepSucceeded, severity: "ok" },
+  "step.failed": { label: EVENT_MSG.stepFailed, severity: "err" },
+  "tool.call.succeeded": { label: EVENT_MSG.toolCallSucceeded, severity: "ok" },
+  "tool.call.failed": { label: EVENT_MSG.toolCallFailed, severity: "err" },
+  "approval.created": { label: EVENT_MSG.approvalCreated, severity: "ok" },
+  "artifact.created": { label: EVENT_MSG.artifactCreated, severity: "ok" },
+  "artifact.downloaded": { label: EVENT_MSG.artifactDownloaded, severity: "ok" },
 };
 
-/** Danh sách loại sự kiện cho bộ lọc (sắp theo nhãn tiếng Việt). */
-export const KNOWN_EVENT_TYPES: string[] = Object.keys(EVENT_META).sort((a, b) =>
-  EVENT_META[a]!.label.localeCompare(EVENT_META[b]!.label, "vi"),
-);
+/** Mọi loại sự kiện đã biết (thứ tự khai báo). */
+export const KNOWN_EVENT_TYPES: string[] = Object.keys(EVENT_META);
+
+/** Danh sách loại sự kiện cho bộ lọc, sắp theo nhãn của ngôn ngữ đang dùng (tính lúc gọi). */
+export function sortedEventTypes(): string[] {
+  const locale = intlLocale();
+  return [...KNOWN_EVENT_TYPES].sort((a, b) => auditEventLabel(a).localeCompare(auditEventLabel(b), locale));
+}
 
 export function auditEventLabel(eventType: string): string {
-  return EVENT_META[eventType]?.label ?? eventType;
+  const meta = EVENT_META[eventType];
+  return meta ? t(meta.label) : eventType;
 }
 
 export function auditEventSeverity(eventType: string): AuditSeverity {
@@ -170,12 +230,12 @@ export function payloadSentence(payload: Record<string, unknown> | null | undefi
   return typeof error === "string" ? readableRunMessage(error) : "";
 }
 
-/** Thông điệp tiếng Việt khi không đọc được nhật ký. */
+/** Thông điệp khi không đọc được nhật ký (theo ngôn ngữ đang dùng). */
 export function auditErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 403) {
-    return "Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.";
+    return t(MSG.forbidden);
   }
-  return "Không tải được nhật ký — vui lòng thử lại.";
+  return t(MSG.loadError);
 }
 
 export const auditApi = {

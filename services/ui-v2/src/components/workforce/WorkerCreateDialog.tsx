@@ -21,11 +21,39 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { Modal } from "@/components/sessions/Modal";
 import { Button, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
 import { flattenOrgUnitOptions, jobRoleOptions } from "@/components/workforce/orgChartModel";
 import {
   delegationLabel, VISIBILITY_LABELS, WORKER_NAME_MAX, type Worker, type WorkerCreateBody,
   workforceApi, workforceErrorMessage, WORKPLACE_LABELS,
 } from "@/lib/workforceApi";
+
+const MSG = defineMessages({
+  title: { id: "work.workforce.create.title", defaultMessage: "Tạo nhân viên số", description: "Tiêu đề hộp tạo nhân viên số" },
+  nameLabel: { id: "work.workforce.create.name-label", defaultMessage: "Tên nhân viên số", description: "Nhãn ô tên nhân viên số" },
+  nameHint: { id: "work.workforce.create.name-hint", defaultMessage: "Tên để mọi người gọi, ví dụ: An Kế. Tối đa {max} ký tự.", description: "Gợi ý ô tên; {max} = số ký tự tối đa; An Kế là tên ví dụ" },
+  namePlaceholder: { id: "work.workforce.create.name-placeholder", defaultMessage: "An Kế", description: "Tên ví dụ trong ô tên nhân viên số" },
+  loadingOrg: { id: "work.workforce.create.loading-org", defaultMessage: "Đang tải sơ đồ tổ chức…", description: "Spinner khi tải sơ đồ tổ chức" },
+  orgError: { id: "work.workforce.create.org-error", defaultMessage: "Không tải được sơ đồ tổ chức — vẫn tạo được nhưng chưa gán bộ phận/chức danh.", description: "Lỗi tải sơ đồ tổ chức trong hộp tạo" },
+  unitLabel: { id: "work.workforce.create.unit-label", defaultMessage: "Bộ phận", description: "Nhãn ô chọn bộ phận" },
+  unitHint: { id: "work.workforce.create.unit-hint", defaultMessage: "Để trống nếu chưa biết — gán sau cũng được.", description: "Gợi ý ô chọn bộ phận" },
+  noUnit: { id: "work.workforce.create.no-unit", defaultMessage: "Chưa gán bộ phận", description: "Lựa chọn không gán bộ phận" },
+  roleLabel: { id: "work.workforce.create.role-label", defaultMessage: "Chức danh", description: "Nhãn ô chọn chức danh" },
+  roleHintPicked: { id: "work.workforce.create.role-hint-picked", defaultMessage: "Kỹ năng và mức uỷ quyền theo chức danh này: {level}.", description: "Gợi ý khi đã chọn chức danh; {level} = nhãn cấp uỷ quyền" },
+  roleHint: { id: "work.workforce.create.role-hint", defaultMessage: "Chức danh quyết định kỹ năng và mức uỷ quyền. Để trống thì gán sau.", description: "Gợi ý ô chọn chức danh khi chưa chọn" },
+  noRole: { id: "work.workforce.create.no-role", defaultMessage: "Chưa gán chức danh", description: "Lựa chọn không gán chức danh" },
+  advanced: { id: "work.workforce.create.advanced", defaultMessage: "Thiết lập nâng cao", description: "Tiêu đề phần thiết lập nâng cao (đóng sẵn)" },
+  visLabel: { id: "work.workforce.create.visibility-label", defaultMessage: "Phạm vi chia sẻ", description: "Nhãn ô phạm vi chia sẻ" },
+  visHint: { id: "work.workforce.create.visibility-hint", defaultMessage: "Mặc định chỉ bạn thấy. Chia sẻ rộng hơn cần quyền công bố ({perm}).", description: "Gợi ý ô phạm vi chia sẻ; {perm} = mã quyền workers.publish" },
+  wpLabel: { id: "work.workforce.create.workplace-label", defaultMessage: "Nơi làm việc", description: "Nhãn ô nơi làm việc" },
+  wpHint: { id: "work.workforce.create.workplace-hint", defaultMessage: "Chạy trên máy chủ nền tảng, hay trên máy của người dùng.", description: "Gợi ý ô nơi làm việc" },
+  managerLabel: { id: "work.workforce.create.manager-label", defaultMessage: "Người quản lý", description: "Nhãn ô người quản lý" },
+  managerHint: { id: "work.workforce.create.manager-hint", defaultMessage: "Tên đăng nhập trong hệ thống, ví dụ: finance.head. Người quản lý cũng sửa được nhân viên số này.", description: "Gợi ý ô người quản lý; finance.head là tên đăng nhập ví dụ" },
+  createError: { id: "work.workforce.create.error", defaultMessage: "Không tạo được nhân viên số.", description: "Lỗi khi tạo nhân viên số thất bại" },
+  creating: { id: "work.workforce.create.creating", defaultMessage: "Đang tạo…", description: "Spinner khi đang tạo" },
+  cancel: { id: "work.workforce.create.cancel", defaultMessage: "Huỷ", description: "Nút huỷ hộp tạo" },
+  submit: { id: "work.workforce.create.submit", defaultMessage: "Tạo", description: "Nút tạo nhân viên số" },
+});
 
 const SELECT_CLASS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -84,7 +112,7 @@ export function WorkerCreateDialog({
   const canSubmit = nameValid && !create.isPending;
 
   return (
-    <Modal open onClose={onClose} title="Tạo nhân viên số">
+    <Modal open onClose={onClose} title={t(MSG.title)}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -94,8 +122,8 @@ export function WorkerCreateDialog({
       >
         <Field
           id="worker-create-name"
-          label="Tên nhân viên số"
-          hint={`Tên để mọi người gọi, ví dụ: An Kế. Tối đa ${WORKER_NAME_MAX} ký tự.`}
+          label={t(MSG.nameLabel)}
+          hint={t(MSG.nameHint, { max: WORKER_NAME_MAX })}
         >
           <TextInput
             id="worker-create-name"
@@ -103,25 +131,25 @@ export function WorkerCreateDialog({
             required
             aria-required="true"
             maxLength={WORKER_NAME_MAX}
-            placeholder="An Kế"
+            placeholder={t(MSG.namePlaceholder)}
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
 
-        {orgChart.isLoading && <Spinner label="Đang tải sơ đồ tổ chức…" />}
+        {orgChart.isLoading && <Spinner label={t(MSG.loadingOrg)} />}
         {orgChart.isError && (
           <ErrorNote
             message={workforceErrorMessage(
               orgChart.error,
-              "Không tải được sơ đồ tổ chức — vẫn tạo được nhưng chưa gán bộ phận/chức danh.",
+              t(MSG.orgError),
             )}
           />
         )}
 
         <Field
           id="worker-create-org-unit"
-          label="Bộ phận"
-          hint="Để trống nếu chưa biết — gán sau cũng được."
+          label={t(MSG.unitLabel)}
+          hint={t(MSG.unitHint)}
         >
           <select
             id="worker-create-org-unit"
@@ -134,7 +162,7 @@ export function WorkerCreateDialog({
               setJobRoleId("");
             }}
           >
-            <option value="">Chưa gán bộ phận</option>
+            <option value="">{t(MSG.noUnit)}</option>
             {units.map((u) => (
               <option key={u.org_unit_id} value={u.org_unit_id}>{u.label}</option>
             ))}
@@ -143,11 +171,11 @@ export function WorkerCreateDialog({
 
         <Field
           id="worker-create-job-role"
-          label="Chức danh"
+          label={t(MSG.roleLabel)}
           hint={
             pickedRole
-              ? `Kỹ năng và mức uỷ quyền theo chức danh này: ${delegationLabel(pickedRole.delegation_level)}.`
-              : "Chức danh quyết định kỹ năng và mức uỷ quyền. Để trống thì gán sau."
+              ? t(MSG.roleHintPicked, { level: delegationLabel(pickedRole.delegation_level) })
+              : t(MSG.roleHint)
           }
         >
           <select
@@ -156,7 +184,7 @@ export function WorkerCreateDialog({
             value={jobRoleId}
             onChange={(event) => setJobRoleId(event.target.value)}
           >
-            <option value="">Chưa gán chức danh</option>
+            <option value="">{t(MSG.noRole)}</option>
             {roles.map((r) => (
               <option key={r.job_role_id} value={r.job_role_id}>{r.name}</option>
             ))}
@@ -165,13 +193,13 @@ export function WorkerCreateDialog({
 
         <details className="rounded-xl border border-line-soft bg-card-2 px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-ink">
-            Thiết lập nâng cao
+            {t(MSG.advanced)}
           </summary>
           <div className="mt-4 flex flex-col gap-4">
             <Field
               id="worker-create-visibility"
-              label="Phạm vi chia sẻ"
-              hint="Mặc định chỉ bạn thấy. Chia sẻ rộng hơn cần quyền công bố (workers.publish)."
+              label={t(MSG.visLabel)}
+              hint={t(MSG.visHint, { perm: "workers.publish" })}
             >
               <select
                 id="worker-create-visibility"
@@ -180,15 +208,15 @@ export function WorkerCreateDialog({
                 onChange={(event) => setVisibility(event.target.value)}
               >
                 {Object.entries(VISIBILITY_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
+                  <option key={value} value={value}>{t(label)}</option>
                 ))}
               </select>
             </Field>
 
             <Field
               id="worker-create-workplace"
-              label="Nơi làm việc"
-              hint="Chạy trên máy chủ nền tảng, hay trên máy của người dùng."
+              label={t(MSG.wpLabel)}
+              hint={t(MSG.wpHint)}
             >
               <select
                 id="worker-create-workplace"
@@ -197,15 +225,15 @@ export function WorkerCreateDialog({
                 onChange={(event) => setWorkplace(event.target.value)}
               >
                 {Object.entries(WORKPLACE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
+                  <option key={value} value={value}>{t(label)}</option>
                 ))}
               </select>
             </Field>
 
             <Field
               id="worker-create-manager"
-              label="Người quản lý"
-              hint="Tên đăng nhập trong hệ thống, ví dụ: finance.head. Người quản lý cũng sửa được nhân viên số này."
+              label={t(MSG.managerLabel)}
+              hint={t(MSG.managerHint)}
             >
               <TextInput
                 id="worker-create-manager"
@@ -218,16 +246,16 @@ export function WorkerCreateDialog({
         </details>
 
         {create.isError && (
-          <ErrorNote message={workforceErrorMessage(create.error, "Không tạo được nhân viên số.")} />
+          <ErrorNote message={workforceErrorMessage(create.error, t(MSG.createError))} />
         )}
 
         <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
-          {create.isPending && <Spinner label="Đang tạo…" />}
+          {create.isPending && <Spinner label={t(MSG.creating)} />}
           <Button type="button" variant="ghost" onClick={onClose} disabled={create.isPending}>
-            Huỷ
+            {t(MSG.cancel)}
           </Button>
           <Button type="submit" disabled={!canSubmit}>
-            <UserPlus className="h-4 w-4" aria-hidden="true" /> Tạo
+            <UserPlus className="h-4 w-4" aria-hidden="true" /> {t(MSG.submit)}
           </Button>
         </div>
       </form>

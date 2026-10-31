@@ -23,6 +23,7 @@
 import { api } from "@/lib/api";
 import { ApiError, call } from "@/lib/http";
 import { streamSse } from "@/lib/sse";
+import { chatFailedMessage } from "@/lib/teachApi.messages";
 import type {
   DescribeColumn, DeriveResponse, OutputConfig, SampleColumnsData, TrialOutputWire, WorkflowPresentation,
 } from "@/lib/types";
@@ -294,7 +295,6 @@ export interface TeachChatHandlers {
   onError?: (messageVi: string) => void;
 }
 
-const CHAT_FAILED_VI = "Cuộc trò chuyện bị gián đoạn — vui lòng thử lại.";
 
 function asRecord(data: unknown): Record<string, unknown> {
   return data && typeof data === "object" ? (data as Record<string, unknown>) : {};
@@ -333,7 +333,7 @@ export const teachApi = {
     form.set("description", input.description.trim() || input.name.trim());
     const envelope = unwrap<Record<string, unknown>>(await api.fromRequirement(form));
     const sessionId = (envelope.session_id as string) || (envelope.id as string);
-    if (!sessionId) throw new Error("phản hồi tạo phiên thiếu session_id");
+    if (!sessionId) throw new Error("create-session response has no session_id");
     return sessionId;
   },
 
@@ -429,7 +429,7 @@ export const teachApi = {
             break;
           case "error":
             settled = true;
-            handlers.onError?.(String(data.message_vi ?? data.error ?? CHAT_FAILED_VI));
+            handlers.onError?.(String(data.message_vi ?? data.error ?? chatFailedMessage()));
             controller.abort();
             break;
           default:
@@ -440,7 +440,7 @@ export const teachApi = {
       // Đã kết thúc bằng done/ask_user/error (hoặc chính ta abort) ⇒ không báo lại.
       if (settled) return;
       settled = true;
-      handlers.onError?.(teachErrorMessage(error, CHAT_FAILED_VI));
+      handlers.onError?.(teachErrorMessage(error, chatFailedMessage()));
     });
     return () => {
       settled = true;
@@ -494,7 +494,7 @@ export const teachApi = {
       { method: "POST", body },
     );
     const data = unwrap<TeachActivation>(response);
-    if (!data.workflow_id) throw new Error("phản hồi kích hoạt thiếu mã quy trình");
+    if (!data.workflow_id) throw new Error("activate response has no workflow_id");
     return data;
   },
 };

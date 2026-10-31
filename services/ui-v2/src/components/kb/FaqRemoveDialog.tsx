@@ -10,6 +10,18 @@ import type { KbFaq } from "@/lib/kbFaqTypes";
 import { Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { REASON_MAX, readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  error: { id: "kb.faq-remove-dialog.error", defaultMessage: "Không gỡ được FAQ.", description: "Lỗi gỡ FAQ" },
+  title: { id: "kb.faq-remove-dialog.title", defaultMessage: "Gỡ {code}", description: "Tiêu đề hộp thoại gỡ; {code} = mã FAQ" },
+  back: { id: "kb.faq-remove-dialog.back", defaultMessage: "Quay lại", description: "Nút quay lại" },
+  submit: { id: "kb.faq-remove-dialog.submit", defaultMessage: "Gỡ FAQ", description: "Nút xác nhận gỡ FAQ" },
+  reason: { id: "kb.faq-remove-dialog.reason", defaultMessage: "Lý do gỡ", description: "Nhãn ô lý do gỡ" },
+  required: { id: "kb.faq-remove-dialog.required", defaultMessage: "(bắt buộc)", description: "Đánh dấu trường bắt buộc" },
+  placeholder: { id: "kb.faq-remove-dialog.placeholder", defaultMessage: "Ví dụ: nội dung đã thay đổi theo thông báo mới.", description: "Ví dụ lý do gỡ" },
+  note: { id: "kb.faq-remove-dialog.note", defaultMessage: "FAQ rút khỏi tra cứu ngay, ghi mã GO_LE. Không khôi phục.", description: "Giải thích hậu quả gỡ FAQ" },
+});
 
 const TEXTAREA_CLS =
   "mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink " +
@@ -30,7 +42,7 @@ export function FaqRemoveDialog({ row, code, onClose }: {
     onMutate: () => setError(""),
     onSuccess: () => { refresh(); onClose(); },
     onError: (err) => {
-      const failure = readWriteError(err, "Không gỡ được FAQ.");
+      const failure = readWriteError(err, t(MSG.error));
       if (failure.stale) refresh();
       setError(failure.message);
     },
@@ -38,29 +50,29 @@ export function FaqRemoveDialog({ row, code, onClose }: {
 
   return (
     <Modal
-      open onClose={onClose} title={`Gỡ ${code}`}
+      open onClose={onClose} title={t(MSG.title, { code })}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Quay lại</Button>
+          <Button variant="ghost" onClick={onClose}>{t(MSG.back)}</Button>
           <Button variant="danger" disabled={!reason.trim() || remove.isPending}
             onClick={() => remove.mutate()}>
-            Gỡ FAQ
+            {t(MSG.submit)}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 text-sm">
-        <p className="text-ink">{row.question}</p>
+        <p className="text-ink" data-i18n="user-content">{row.question}</p>
         <div>
           <label htmlFor={id} className="text-xs font-medium text-ink">
-            Lý do gỡ <span className="text-status-err">(bắt buộc)</span>
+            {t(MSG.reason)} <span className="text-status-err">{t(MSG.required)}</span>
           </label>
           <textarea id={id} className={TEXTAREA_CLS} rows={3} maxLength={REASON_MAX} value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Ví dụ: nội dung đã thay đổi theo thông báo mới." />
+            placeholder={t(MSG.placeholder)} />
         </div>
         <p className="rounded-xl bg-card-2 px-3 py-2 text-xs text-muted">
-          FAQ rút khỏi tra cứu ngay, ghi mã GO_LE. Không khôi phục.
+          {t(MSG.note)}
         </p>
         {error && <ErrorNote message={error} />}
       </div>

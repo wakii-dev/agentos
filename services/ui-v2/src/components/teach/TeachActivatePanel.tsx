@@ -21,6 +21,7 @@
  * tạo quy trình thứ hai.
  */
 import { Rocket } from "lucide-react";
+import { defineMessages, t } from "@/lib/i18n";
 import { Button, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { SchedulePicker } from "@/components/wizard/schedule/SchedulePicker";
 import { DEFAULT_SCHEDULE } from "@/components/wizard/schedule/scheduleModel";
@@ -70,6 +71,19 @@ export interface TeachActivatePanelProps {
 /** `id` của dòng "vì sao chưa kích hoạt được" — nút trỏ tới nó (`aria-describedby`). */
 const BLOCKED_REASON_ID = "teach-activate-blocked-reason";
 
+const MSG = defineMessages({
+  activate: { id: "teach.activate-panel.activate", defaultMessage: "Kích hoạt quy trình", description: "Nút kích hoạt quy trình vừa dạy; cũng là nhãn vùng" },
+  activating: { id: "teach.activate-panel.activating", defaultMessage: "Đang kích hoạt…", description: "Spinner khi đang kích hoạt" },
+  needName: { id: "teach.activate-panel.need-name", defaultMessage: "Hãy đặt tên cho quy trình.", description: "Lý do chưa kích hoạt được: thiếu tên" },
+  needOwner: { id: "teach.activate-panel.need-owner", defaultMessage: "Hãy chọn nhân viên số phụ trách quy trình này.", description: "Lý do chưa kích hoạt được: thiếu nhân viên số phụ trách" },
+  title: { id: "teach.activate-panel.title", defaultMessage: "Kích hoạt", description: "Tiêu đề thẻ kích hoạt" },
+  nameLabel: { id: "teach.activate-panel.name-label", defaultMessage: "Tên quy trình", description: "Nhãn ô tên quy trình" },
+  namePlaceholder: { id: "teach.activate-panel.name-placeholder", defaultMessage: "VD: Đối soát sổ phụ MB hằng ngày", description: "Gợi ý ô tên quy trình" },
+  whenLegend: { id: "teach.activate-panel.when-legend", defaultMessage: "Khi nào chạy?", description: "Tiêu đề nhóm chọn cách chạy (tay / theo lịch)" },
+  manual: { id: "teach.activate-panel.mode-manual", defaultMessage: "Tôi tự bấm chạy khi cần", description: "Lựa chọn: chạy tay" },
+  auto: { id: "teach.activate-panel.mode-auto", defaultMessage: "Tự chạy theo lịch", description: "Lựa chọn: chạy theo lịch" },
+});
+
 export function TeachActivatePanel({
   form, onFormChange, owners, hasNotifyStep, blockedReason, formSaveError, activating, activateError, onActivate,
   previewInputs, held = null, onPublishHeld,
@@ -98,16 +112,16 @@ export function TeachActivatePanel({
             })
           }
         >
-          <Rocket className="h-4 w-4" aria-hidden="true" /> Kích hoạt quy trình
+          <Rocket className="h-4 w-4" aria-hidden="true" /> {t(MSG.activate)}
         </Button>
-        {activating && <Spinner label="Đang kích hoạt…" />}
+        {activating && <Spinner label={t(MSG.activating)} />}
       </div>
       {showBlocked && (
         <p id={BLOCKED_REASON_ID} className="text-xs leading-5 text-muted" data-testid="teach-activate-blocked">
           {!nameReady
-            ? "Hãy đặt tên cho quy trình."
+            ? t(MSG.needName)
             : !ownerReady
-              ? "Hãy chọn nhân viên số phụ trách quy trình này."
+              ? t(MSG.needOwner)
               : blockedReason}
         </p>
       )}
@@ -115,19 +129,19 @@ export function TeachActivatePanel({
   );
 
   return (
-    <section className="rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]" aria-label="Kích hoạt quy trình">
+    <section className="rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]" aria-label={t(MSG.activate)}>
       <header className="flex items-center gap-2">
         <Rocket className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 className="text-sm font-semibold text-ink">Kích hoạt</h2>
+        <h2 className="text-sm font-semibold text-ink">{t(MSG.title)}</h2>
       </header>
 
       <div className="mt-4 flex flex-col gap-4">
-        <Field id="teach-wf-name" label="Tên quy trình">
+        <Field id="teach-wf-name" label={t(MSG.nameLabel)}>
           <TextInput
             id="teach-wf-name"
             value={name}
             onChange={(event) => onFormChange({ name: event.target.value })}
-            placeholder="VD: Đối soát sổ phụ MB hằng ngày"
+            placeholder={t(MSG.namePlaceholder)}
           />
         </Field>
 
@@ -138,15 +152,15 @@ export function TeachActivatePanel({
         />
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-sm font-medium text-ink">Khi nào chạy?</legend>
+          <legend className="text-sm font-medium text-ink">{t(MSG.whenLegend)}</legend>
           {([
-            { value: "manual", label: "Tôi tự bấm chạy khi cần" },
-            { value: "auto", label: "Tự chạy theo lịch" },
+            { value: "manual", label: MSG.manual },
+            { value: "auto", label: MSG.auto },
           ] as const).map((option) => (
             <label key={option.value} className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input type="radio" name="teach-schedule-mode" checked={mode === option.value}
                 onChange={() => onFormChange({ scheduleMode: option.value })} className="accent-accent" />
-              {option.label}
+              {t(option.label)}
             </label>
           ))}
           {/* Lịch là dữ liệu (R-12): MỘT bộ chọn cron + múi giờ dùng chung (components/wizard/schedule). */}

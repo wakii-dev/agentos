@@ -3,6 +3,11 @@
  * Nhãn vai lấy từ cấu hình theo phòng ban (R-27, `role_label_author` / `role_label_lead`).
  */
 import { FAQ_SUB_TABS, type FaqRoleLabels, type FaqSubTab, subTabText } from "@/lib/kbFaqLabels";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  queue: { id: "kb.faq-sub-tabs.queue", defaultMessage: "Hàng chờ duyệt", description: "aria-label thanh tab con hàng chờ" },
+});
 
 const TAB = "flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold transition " +
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -15,7 +20,7 @@ export function FaqSubTabs({ value, onChange, counts, labels }: {
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div role="tablist" aria-label="Hàng chờ duyệt" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label={t(MSG.queue)} className="flex flex-wrap gap-2">
         {FAQ_SUB_TABS.map((sub) => {
           const selected = sub === value;
           return (

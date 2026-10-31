@@ -12,6 +12,13 @@ import { faqErrorMessage } from "@/lib/kbFaqApi";
 import { cn } from "@/lib/format";
 import { ErrorNote, Spinner } from "@/components/ui";
 import { WarningsList } from "@/components/kb/WarningsList";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  chip: { id: "kb.doc-needs-action.chip", defaultMessage: "Cần xử lý", description: "Chip lọc" },
+  loading: { id: "kb.doc-needs-action.loading", defaultMessage: "Đang tải văn bản cần xử lý…", description: "Spinner" },
+  error: { id: "kb.doc-needs-action.error", defaultMessage: "Không tải được danh sách cần xử lý — vui lòng thử lại.", description: "Lỗi" },
+});
 
 /** Cùng khoá với danh sách cảnh báo không lọc — làm tươi chung với mọi lần ghi văn bản. */
 const WARNINGS_KEY = ["kb", "warnings", "list", ""] as const;
@@ -29,16 +36,16 @@ export function DocNeedsActionChip({ on, onToggle }: { on: boolean; onToggle: ()
         "rounded-full border px-3 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         on ? "border-accent bg-accent/10 text-accent" : "border-line bg-card text-ink",
       )}>
-      Cần xử lý · <span className={n ? "text-status-warn" : "text-muted"}>{n ?? "…"}</span>
+      {t(MSG.chip)} · <span className={n ? "text-status-warn" : "text-muted"}>{n ?? "…"}</span>
     </button>
   );
 }
 
 export function DocNeedsActionList() {
   const w = useWarnings();
-  if (w.isLoading) return <Spinner label="Đang tải văn bản cần xử lý…" />;
+  if (w.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (w.isError) {
-    return <ErrorNote message={faqErrorMessage(w.error, "Không tải được danh sách cần xử lý — vui lòng thử lại.")} />;
+    return <ErrorNote message={faqErrorMessage(w.error, t(MSG.error))} />;
   }
   return <WarningsList items={w.data?.items ?? []} />;
 }

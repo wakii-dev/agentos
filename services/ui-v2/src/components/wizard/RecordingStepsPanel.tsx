@@ -2,6 +2,15 @@ import type { RecordingStep } from "@/lib/types";
 import type { StreamStatus } from "@/lib/useBrowserStream";
 import { Button, Card, Badge } from "@/components/ui";
 import { cn } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.recording-steps-panel.title", defaultMessage: "Các bước đã ghi", description: "Tiêu đề danh sách bước đã ghi" },
+  empty: { id: "teach.recording-steps-panel.empty", defaultMessage: "Bắt đầu tương tác với trình duyệt để ghi bước…", description: "Chưa có bước nào được ghi" },
+  sensitive: { id: "teach.recording-steps-panel.sensitive", defaultMessage: "Nhạy cảm", description: "Huy hiệu bước chứa dữ liệu nhạy cảm" },
+  discard: { id: "teach.recording-steps-panel.discard", defaultMessage: "Hủy", description: "Nút hủy bản ghi" },
+  stop: { id: "teach.recording-steps-panel.stop", defaultMessage: "Dừng & xem lại", description: "Nút dừng ghi và xem lại" },
+});
 
 export interface RecordingStepsPanelProps {
   steps: RecordingStep[];
@@ -30,7 +39,7 @@ export function RecordingStepsPanel({
     <div className="flex flex-[3] flex-col gap-4">
       <Card className="min-h-0 flex-1">
         <div className="mb-3 flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-ink">Các bước đã ghi</h2>
+          <h2 className="text-sm font-semibold text-ink">{t(MSG.title)}</h2>
           <Badge className={cn(
             status === "connected" ? "bg-status-ok-bg text-status-ok"
               : status === "connecting" ? "bg-status-info-bg text-status-info"
@@ -38,15 +47,15 @@ export function RecordingStepsPanel({
           )}>{statusLabel}</Badge>
         </div>
         {steps.length === 0 ? (
-          <p className="text-xs text-muted">Bắt đầu tương tác với trình duyệt để ghi bước…</p>
+          <p className="text-xs text-muted">{t(MSG.empty)}</p>
         ) : (
           <ul className="space-y-2" role="list">
             {steps.map((step) => (
               <li key={step.seq} className="flex items-start gap-2 border-b border-line-soft pb-2 text-xs">
                 <span className="w-5 shrink-0 font-mono text-muted">{step.seq}</span>
-                <span className="flex-1 text-ink">{step.description_auto}</span>
+                <span className="flex-1 text-ink" data-i18n="user-content">{step.description_auto}</span>
                 {step.sensitive && (
-                  <Badge className="bg-status-warn-bg text-status-warn">Nhạy cảm</Badge>
+                  <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.sensitive)}</Badge>
                 )}
               </li>
             ))}
@@ -59,12 +68,12 @@ export function RecordingStepsPanel({
           variant="ghost"
           disabled={status === "disconnected"}
           onClick={onDiscard}
-        >Hủy</Button>
+        >{t(MSG.discard)}</Button>
         <Button
           variant="danger"
           disabled={status === "disconnected" || !canStop}
           onClick={onStop}
-        >Dừng &amp; xem lại</Button>
+        >{t(MSG.stop)}</Button>
       </div>
     </div>
   );

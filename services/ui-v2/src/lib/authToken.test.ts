@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { authToken, csrfToken, hasSessionHint, locale, LOCALE_KEY } from "@/lib/authToken";
+import { setLocale } from "@/lib/i18n";
 
 /** Những gì BFF trả về trình duyệt khi đăng nhập thành công. */
 function simulateBffLoginCookies(): void {
@@ -107,10 +108,15 @@ describe("dấu hiệu phiên", () => {
     spy.mockRestore();
   });
 
-  it("locale mặc định là vi và đọc được từ localStorage", () => {
+  // ui-i18n-en T-1: locale do `lib/i18n.ts` sở hữu (một nguồn) — đổi qua `setLocale`,
+  // không còn đọc thẳng localStorage mỗi lần gọi (ghi tay vào storage không đổi được UI).
+  it("locale mặc định là vi và đi theo setLocale của lib/i18n", async () => {
     expect(locale()).toBe("vi");
-    localStorage.setItem(LOCALE_KEY, "en");
+    await setLocale("en");
     expect(locale()).toBe("en");
+    expect(localStorage.getItem(LOCALE_KEY)).toBe("en");
+    await setLocale("vi");
+    expect(locale()).toBe("vi");
   });
 });
 

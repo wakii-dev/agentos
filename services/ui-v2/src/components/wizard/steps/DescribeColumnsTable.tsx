@@ -3,6 +3,22 @@ import { Maximize2 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import type { DescribeColumn, DeriveColumnSource } from "@/lib/types";
 import { CalculationEditorDialog } from "@/components/wizard/steps/CalculationEditorDialog";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.describe-columns-table.title", defaultMessage: "🧩 Cách tính từng cột kết quả", description: "Tiêu đề thẻ bảng mô tả cách tính từng cột kết quả" },
+  openFull: { id: "teach.describe-columns-table.open-full", defaultMessage: "Xem & chỉnh sửa đầy đủ", description: "Nút mở hộp thoại sửa toàn bộ mô tả" },
+  intro: { id: "teach.describe-columns-table.intro", defaultMessage: "Nhân viên số mô tả cách tính từng cột. Chỉnh nguồn (thêm/xóa cột) và mô tả cho đúng ý — rồi bấm “Tạo nhân viên số”. Chưa chạy/đối chiếu ở bước này.", description: "Hướng dẫn dưới tiêu đề; nhắc tên nút Tạo nhân viên số" },
+  colOutput: { id: "teach.describe-columns-table.col-output", defaultMessage: "Cột kết quả", description: "Tiêu đề cột bảng: tên cột kết quả" },
+  colSources: { id: "teach.describe-columns-table.col-sources", defaultMessage: "Nguồn dữ liệu", description: "Tiêu đề cột bảng: các cột nguồn" },
+  colFormula: { id: "teach.describe-columns-table.col-formula", defaultMessage: "Cách tính", description: "Tiêu đề cột bảng: mô tả cách tính" },
+  removeSource: { id: "teach.describe-columns-table.remove-source", defaultMessage: "Bỏ nguồn {file} {col}", description: "aria-label nút xóa một cột nguồn; {file} tên file, {col} tên cột" },
+  addSourceFor: { id: "teach.describe-columns-table.add-source-for", defaultMessage: "Thêm nguồn cho {col}", description: "aria-label thêm cột nguồn cho cột kết quả {col}" },
+  pickSource: { id: "teach.describe-columns-table.pick-source", defaultMessage: "— chọn cột nguồn —", description: "Lựa chọn trống trong ô chọn cột nguồn" },
+  addSource: { id: "teach.describe-columns-table.add-source", defaultMessage: "Thêm nguồn", description: "Tooltip nút ＋ thêm cột nguồn" },
+  placeholder: { id: "teach.describe-columns-table.placeholder", defaultMessage: "Mô tả cách tính cột này…", description: "Gợi ý trong ô mô tả cách tính" },
+  formulaFor: { id: "teach.describe-columns-table.formula-for", defaultMessage: "Cách tính {col}", description: "aria-label ô mô tả cách tính của cột {col}" },
+});
 
 /**
  * Bước 3.1/3.2 — bảng MÔ TẢ BẰNG LỜI (spec §g.1), EDITABLE. Mỗi cột output:
@@ -43,7 +59,7 @@ export function DescribeColumnsTable({
   return (
     <Card className="mb-4">
       <div className="mb-1 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h3 className="font-semibold text-ink">🧩 Cách tính từng cột kết quả</h3>
+        <h3 className="font-semibold text-ink">{t(MSG.title)}</h3>
         <Button
           type="button"
           variant="ghost"
@@ -52,12 +68,11 @@ export function DescribeColumnsTable({
           onClick={() => setShowFullEditor(true)}
         >
           <Maximize2 className="h-4 w-4" aria-hidden="true" />
-          Xem &amp; chỉnh sửa đầy đủ
+          {t(MSG.openFull)}
         </Button>
       </div>
       <p className="mb-3 text-sm text-muted">
-        Trợ lý mô tả cách tính từng cột. Chỉnh nguồn (thêm/xóa cột) và mô tả cho đúng ý — rồi bấm
-        “Tạo nhân viên số”. Chưa chạy/đối chiếu ở bước này.
+        {t(MSG.intro)}
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[960px] table-fixed border-collapse text-sm">
@@ -68,27 +83,27 @@ export function DescribeColumnsTable({
           </colgroup>
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-muted">
-              <th className="border-b border-line py-2 pr-3">Cột kết quả</th>
-              <th className="border-b border-line py-2 pr-3">Nguồn dữ liệu</th>
-              <th className="border-b border-line py-2">Cách tính</th>
+              <th className="border-b border-line py-2 pr-3">{t(MSG.colOutput)}</th>
+              <th className="border-b border-line py-2 pr-3">{t(MSG.colSources)}</th>
+              <th className="border-b border-line py-2">{t(MSG.colFormula)}</th>
             </tr>
           </thead>
           <tbody>
             {columns.map((c, idx) => (
               <tr key={c.output_col}>
                 <td className="border-b border-line-soft py-2 pr-3 align-top">
-                  <code className="rounded bg-card-2 px-1.5 py-0.5 text-xs text-ink">{c.output_col}</code>
+                  <code className="rounded bg-card-2 px-1.5 py-0.5 text-xs text-ink" data-i18n="user-content">{c.output_col}</code>
                 </td>
                 <td className="border-b border-line-soft py-2 pr-3 align-top">
                   <div className="flex flex-wrap items-center gap-1">
                     {c.sources.map((s, si) => (
-                      <span key={`${s.file}-${s.col}-${si}`} className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2 py-0.5 text-xs text-ink">
+                      <span key={`${s.file}-${s.col}-${si}`} className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2 py-0.5 text-xs text-ink" data-i18n="user-content">
                         {s.file} › {s.col}
                         {!disabled && (
                           <button
                             type="button"
                             className="text-muted hover:text-status-err"
-                            aria-label={`Bỏ nguồn ${s.file} ${s.col}`}
+                            aria-label={t(MSG.removeSource, { file: s.file, col: s.col })}
                             onClick={() => removeSource(idx, si)}
                           >
                             ×
@@ -101,11 +116,11 @@ export function DescribeColumnsTable({
                         autoFocus
                         className="rounded-lg border border-line bg-card px-1.5 py-0.5 text-xs text-ink focus:border-accent focus:outline-none"
                         value=""
-                        aria-label={`Thêm nguồn cho ${c.output_col}`}
+                        aria-label={t(MSG.addSourceFor, { col: c.output_col })}
                         onBlur={() => setOpenIdx(null)}
                         onChange={(e) => { addSource(idx, e.target.value); setOpenIdx(null); }}
                       >
-                        <option value="">— chọn cột nguồn —</option>
+                        <option value="">{t(MSG.pickSource)}</option>
                         {available
                           .filter((a) => !c.sources.some((s) => s.file === a.file && s.col === a.col))
                           .map((a) => (
@@ -118,8 +133,8 @@ export function DescribeColumnsTable({
                       <button
                         type="button"
                         className="grid h-6 w-6 place-items-center rounded-full border border-dashed border-line text-muted hover:border-accent hover:text-accent"
-                        aria-label={`Thêm nguồn cho ${c.output_col}`}
-                        title="Thêm nguồn"
+                        aria-label={t(MSG.addSourceFor, { col: c.output_col })}
+                        title={t(MSG.addSource)}
                         onClick={() => setOpenIdx(idx)}
                       >
                         ＋
@@ -133,9 +148,9 @@ export function DescribeColumnsTable({
                     className="w-full resize-y rounded-xl border border-line bg-card px-3 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
                     value={c.description}
                     disabled={disabled}
-                    placeholder="Mô tả cách tính cột này…"
+                    placeholder={t(MSG.placeholder)}
                     onChange={(e) => patch(idx, { description: e.target.value })}
-                    aria-label={`Cách tính ${c.output_col}`}
+                    aria-label={t(MSG.formulaFor, { col: c.output_col })}
                   />
                 </td>
               </tr>

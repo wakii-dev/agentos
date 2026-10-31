@@ -93,6 +93,17 @@ export default defineConfig({
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // Scanner self-test of lane `i18n-en` — offline (`page.setContent`), no login, no cluster.
+    { name: "i18n-en-selftest", testMatch: /i18n-en\.selftest\.ts/, use: { ...devices["Desktop Chrome"] } },
+    {
+      // Portal in English (spec ui-i18n-en R-1 · R-6, T-11): switch in Settings → every sidebar
+      // page + tab of finance.lead and admin.platform has 0 Vietnamese letters outside
+      // `data-i18n="user-content"`; back to vi at the end. Lane `i18n_en` in e2e-local.sh.
+      name: "i18n-en",
+      testMatch: /i18n-en\.spec\.ts/,
+      dependencies: ["kb-auth", "i18n-en-selftest"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     {
       // Dạy việc (spec v3-teach-byot O-1 · O-2 · O-3 · O-7) — hội thoại dạy việc
       // chạy MODEL THẬT của cụm nên một bước có thể mất vài phút; timeout của

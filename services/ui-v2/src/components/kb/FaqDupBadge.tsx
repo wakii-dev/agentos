@@ -16,8 +16,18 @@
  */
 import { Badge } from "@/components/ui";
 import type { KbFaq } from "@/lib/kbFaqTypes";
+import { defineMessages, t } from "@/lib/i18n";
 
-export const DUP_REVIEW_LABEL = "Cần kiểm trùng";
+const MSG = defineMessages({
+  dupReview: { id: "kb.faq-dup-badge.dup-review", defaultMessage: "Cần kiểm trùng", description: "Badge FAQ nghi trùng" },
+  similar: { id: "kb.faq-dup-badge.similar", defaultMessage: "giống {score}", description: "Mức giống; {score} = phần trăm" },
+  withFaq: { id: "kb.faq-dup-badge.with-faq", defaultMessage: "với FAQ #{id}", description: "Nghi trùng với FAQ số; {id} = số FAQ" },
+  partnerGone: { id: "kb.faq-dup-badge.partner-gone", defaultMessage: "FAQ đối ứng đã bị xoá — xoá cờ nếu không cần kiểm nữa.", description: "Khi FAQ đối ứng đã xoá" },
+});
+
+/** Bản tiếng Việt gốc của badge — chỉ để test so; giao diện dùng `t(MSG.dupReview)`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
+export const DUP_REVIEW_LABEL = MSG.dupReview.defaultMessage as string;
 
 /**
  * Điểm giống ở dạng người đọc được: cosine `[-1, 1]` → phần trăm làm tròn.
@@ -36,15 +46,15 @@ export function FaqDupBadge({ row }: { row: KbFaq }) {
   const partner = (row.near_dup_question ?? "").trim();
   return (
     <div className="mt-1 rounded-lg bg-status-warn-bg px-2 py-1 text-xs text-status-warn">
-      <Badge className="bg-status-warn-bg text-status-warn">{DUP_REVIEW_LABEL}</Badge>
-      {score && <span className="ml-1">giống {score}</span>}
+      <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.dupReview)}</Badge>
+      {score && <span className="ml-1">{t(MSG.similar, { score })}</span>}
       {row.near_dup_of ? (
         <p className="mt-0.5">
-          với FAQ #{row.near_dup_of}
-          {partner && <>: “{partner}”</>}
+          {t(MSG.withFaq, { id: row.near_dup_of })}
+          {partner && <>: <span data-i18n="user-content">“{partner}”</span></>}
         </p>
       ) : (
-        <p className="mt-0.5">FAQ đối ứng đã bị xoá — xoá cờ nếu không cần kiểm nữa.</p>
+        <p className="mt-0.5">{t(MSG.partnerGone)}</p>
       )}
     </div>
   );

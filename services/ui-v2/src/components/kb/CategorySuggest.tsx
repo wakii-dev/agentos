@@ -14,6 +14,21 @@ import { kbApi } from "@/lib/kbApi";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbCategory } from "@/lib/kbDocTypes";
 import { Button, ErrorNote } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  error: { id: "kb.category-suggest.error", defaultMessage: "Chưa đề xuất được danh mục — thử lại sau.", description: "Lỗi" },
+  asking: { id: "kb.category-suggest.asking", defaultMessage: "Đang hỏi Tím…", description: "Đang chạy" },
+  suggest: { id: "kb.category-suggest.suggest", defaultMessage: "Gợi ý danh mục", description: "Nút" },
+  hint: { id: "kb.category-suggest.hint", defaultMessage: "Tím chỉ đề xuất — anh chị chọn rồi mới áp vào danh mục.", description: "Gợi ý" },
+  needTitle: { id: "kb.category-suggest.need-title", defaultMessage: "Nhập tiêu đề trước để Tím đề xuất danh mục.", description: "Gợi ý" },
+  none: { id: "kb.category-suggest.none", defaultMessage: "Chưa có đề xuất phù hợp — chọn danh mục thủ công nếu cần.", description: "Không có đề xuất" },
+  suggested: { id: "kb.category-suggest.suggested", defaultMessage: "Đề xuất:", description: "Tiền tố đề xuất" },
+  applied: { id: "kb.category-suggest.applied", defaultMessage: "Đã áp dụng", description: "Nút đã áp dụng" },
+  use: { id: "kb.category-suggest.use", defaultMessage: "Dùng đề xuất", description: "Nút" },
+  dismiss: { id: "kb.category-suggest.dismiss", defaultMessage: "Bỏ đề xuất", description: "Nút" },
+  editable: { id: "kb.category-suggest.editable", defaultMessage: "Có thể sửa lại ở ô danh mục bên trên trước khi tải lên.", description: "Ghi chú" },
+});
 
 export function CategorySuggest({
   title, categories, selectedId, onApply,
@@ -44,7 +59,7 @@ export function CategorySuggest({
       const match = categories.find((c) => c.slug === s.slug);
       if (match) setSuggested({ id: match.id, label: match.label, reason: s.reason });
     },
-    onError: (err) => setError(faqErrorMessage(err, "Chưa đề xuất được danh mục — thử lại sau.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.error))),
   });
 
   const alreadyApplied = suggested != null && selectedId === String(suggested.id);
@@ -60,25 +75,25 @@ export function CategorySuggest({
           disabled={ask.isPending || !title.trim()}
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          {ask.isPending ? "Đang hỏi Tím…" : "Gợi ý danh mục"}
+          {ask.isPending ? t(MSG.asking) : t(MSG.suggest)}
         </Button>
         <span className="text-xs text-muted">
           {title.trim()
-            ? "Tím chỉ đề xuất — anh chị chọn rồi mới áp vào danh mục."
-            : "Nhập tiêu đề trước để Tím đề xuất danh mục."}
+            ? t(MSG.hint)
+            : t(MSG.needTitle)}
         </span>
       </div>
 
       {error && <ErrorNote message={error} />}
 
       {asked && !suggested && !error && (
-        <p className="text-xs text-muted">Chưa có đề xuất phù hợp — chọn danh mục thủ công nếu cần.</p>
+        <p className="text-xs text-muted">{t(MSG.none)}</p>
       )}
 
       {suggested && (
         <div className="flex flex-col gap-2 rounded-lg border border-line bg-card p-2.5">
           <p className="text-sm text-ink">
-            Đề xuất: <span className="font-semibold">{suggested.label}</span>
+            {t(MSG.suggested)} <span className="font-semibold">{suggested.label}</span>
           </p>
           {suggested.reason && <p className="text-xs text-muted">{suggested.reason}</p>}
           <div className="flex flex-wrap items-center gap-2">
@@ -88,7 +103,7 @@ export function CategorySuggest({
               onClick={() => onApply(String(suggested.id))}
               disabled={alreadyApplied}
             >
-              {alreadyApplied ? "Đã áp dụng" : "Dùng đề xuất"}
+              {alreadyApplied ? t(MSG.applied) : t(MSG.use)}
             </Button>
             <Button
               type="button"
@@ -96,9 +111,9 @@ export function CategorySuggest({
               className="px-3 py-1.5 text-xs"
               onClick={() => setSuggested(null)}
             >
-              Bỏ đề xuất
+              {t(MSG.dismiss)}
             </Button>
-            <span className="text-xs text-muted">Có thể sửa lại ở ô danh mục bên trên trước khi tải lên.</span>
+            <span className="text-xs text-muted">{t(MSG.editable)}</span>
           </div>
         </div>
       )}

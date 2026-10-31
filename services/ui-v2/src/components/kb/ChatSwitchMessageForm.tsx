@@ -17,6 +17,18 @@ import {
 import { DOC_TEXTAREA_CLS } from "@/components/kb/DocLifecycleShared";
 import { chatSwitchWriteError, useChatSwitchRefresh } from "@/components/kb/ChatSwitchShared";
 import { Button, Card, ErrorNote, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  saveError: { id: "kb.chat-switch-message-form.save-error", defaultMessage: "Không lưu được thông báo — vui lòng thử lại.", description: "Lỗi" },
+  message: { id: "kb.chat-switch-message-form.message", defaultMessage: "Nội dung thông báo (bắt buộc)", description: "Nhãn" },
+  contact: { id: "kb.chat-switch-message-form.contact", defaultMessage: "Đầu mối liên hệ", description: "Nhãn" },
+  contactHint: { id: "kb.chat-switch-message-form.contact-hint", defaultMessage: "Hiện ngay dưới thông báo.", description: "Gợi ý" },
+  preview: { id: "kb.chat-switch-message-form.preview", defaultMessage: "Xem trước", description: "Tiêu đề xem trước" },
+  previewAria: { id: "kb.chat-switch-message-form.preview-aria", defaultMessage: "Xem trước thông báo", description: "aria-label" },
+  saving: { id: "kb.chat-switch-message-form.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  save: { id: "kb.chat-switch-message-form.save", defaultMessage: "Lưu thông báo", description: "Nút" },
+});
 
 interface Draft { message: string; contact: string }
 
@@ -45,7 +57,7 @@ export function ChatSwitchMessageForm({ current, canWrite }: { current: KbChatSw
       setSaved(COPY.messageSaved);
     },
     onError: (err) => {
-      const out = chatSwitchWriteError(err, "Không lưu được thông báo — vui lòng thử lại.");
+      const out = chatSwitchWriteError(err, t(MSG.saveError));
       if (out.conflict) refresh();
       setError(out.message);
     },
@@ -63,7 +75,7 @@ export function ChatSwitchMessageForm({ current, canWrite }: { current: KbChatSw
       <section aria-labelledby={`${messageId}-h`} className="flex flex-col gap-3">
         <h2 id={`${messageId}-h`} className="text-base font-semibold text-ink">{COPY.messageTitle}</h2>
         <div>
-          <label htmlFor={messageId} className="text-sm font-medium text-ink">Nội dung thông báo (bắt buộc)</label>
+          <label htmlFor={messageId} className="text-sm font-medium text-ink">{t(MSG.message)}</label>
           <textarea
             id={messageId}
             rows={3}
@@ -75,7 +87,7 @@ export function ChatSwitchMessageForm({ current, canWrite }: { current: KbChatSw
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={contactId} className="text-sm font-medium text-ink">Đầu mối liên hệ</label>
+          <label htmlFor={contactId} className="text-sm font-medium text-ink">{t(MSG.contact)}</label>
           <TextInput
             id={contactId}
             maxLength={CHAT_SWITCH_CONTACT_MAX}
@@ -83,13 +95,13 @@ export function ChatSwitchMessageForm({ current, canWrite }: { current: KbChatSw
             disabled={!canWrite}
             onChange={(e) => edit({ contact: e.target.value })}
           />
-          <p className="text-xs text-muted">Hiện ngay dưới thông báo.</p>
+          <p className="text-xs text-muted">{t(MSG.contactHint)}</p>
         </div>
         <div>
-          <p className="text-sm font-medium text-ink">Xem trước</p>
+          <p className="text-sm font-medium text-ink">{t(MSG.preview)}</p>
           <div
             className="mt-1 max-w-xl rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink"
-            aria-label="Xem trước thông báo"
+            aria-label={t(MSG.previewAria)}
             role="note"
           >
             <p className="whitespace-pre-wrap">{value.message}</p>
@@ -101,7 +113,7 @@ export function ChatSwitchMessageForm({ current, canWrite }: { current: KbChatSw
         {canWrite && (
           <div>
             <Button onClick={submit} disabled={save.isPending}>
-              {save.isPending ? "Đang lưu…" : "Lưu thông báo"}
+              {save.isPending ? t(MSG.saving) : t(MSG.save)}
             </Button>
           </div>
         )}

@@ -20,6 +20,14 @@ import { FaqCancelDialog } from "@/components/kb/FaqCancelDialog";
 import { FaqGateDialog } from "@/components/kb/FaqGateDialog";
 import { FaqRemoveDialog } from "@/components/kb/FaqRemoveDialog";
 import { useFaqApprove } from "@/components/kb/FaqGateFlow";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  actionAria: { id: "kb.faq-row-actions.action-aria", defaultMessage: "{action} FAQ #{id}", description: "aria-label nút thao tác trên một FAQ; {action} là tên thao tác" },
+  approvePublish: { id: "kb.faq-row-actions.approve-publish", defaultMessage: "Duyệt & phát hành", description: "Nút duyệt ở bước cuối" },
+  approveDirect: { id: "kb.faq-row-actions.approve-direct", defaultMessage: "Duyệt thẳng", description: "Nút Cấp 2 duyệt thẳng FAQ đang Mở" },
+  approvePublishAria: { id: "kb.faq-row-actions.approve-publish-aria", defaultMessage: "Duyệt và phát hành", description: "aria-label nút duyệt ở bước cuối" },
+});
 
 const BTN = "px-2 py-1 text-xs";
 
@@ -54,15 +62,15 @@ export function FaqRowActions({ row, code, finalStage, onEdit }: FaqRowActionsPr
 
   // Cấp 2 duyệt ở Mở = "Duyệt thẳng" (vào Đã duyệt) — biết được nhờ server trao
   // `override_gate` (chỉ người giữ bước cuối có), không nhờ đoán vai.
-  const approveText = finalStage ? "Duyệt & phát hành"
-    : state === "open" && has("override_gate") ? "Duyệt thẳng" : faqActionLabel("approve");
-  const approveAria = finalStage ? "Duyệt và phát hành" : approveText;
+  const approveText = finalStage ? t(MSG.approvePublish)
+    : state === "open" && has("override_gate") ? t(MSG.approveDirect) : faqActionLabel("approve");
+  const approveAria = finalStage ? t(MSG.approvePublishAria) : approveText;
 
   const btn = (kind: string, text: string, onClick: () => void,
     variant: "ghost" | "danger" | "primary" = "ghost", aria = text) => (
     <Button key={kind} variant={variant} className={BTN} disabled={busy}
       onClick={() => { reset(); onClick(); }}
-      aria-label={`${aria} FAQ #${row.id}`} data-testid={`faq-action-${kind}-${row.id}`}>
+      aria-label={t(MSG.actionAria, { action: aria, id: String(row.id) })} data-testid={`faq-action-${kind}-${row.id}`}>
       {text}
     </Button>
   );

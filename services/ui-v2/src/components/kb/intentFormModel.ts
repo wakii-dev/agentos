@@ -10,9 +10,19 @@
 import type { KbChatForm, KbFormCard, KbFormField } from "@/lib/kbTypes";
 import type { InputChoice, WorkflowInput } from "@/lib/types";
 import { typedRunPayload, type RunFieldValue } from "@/components/runs/runFormModel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  derived: { id: "kb.intent-form-model.derived", defaultMessage: "Em suy ra từ link anh chị đã dán — anh chị sửa được.", description: "Ghi chú ô suy ra từ link" },
+  tooLong: { id: "kb.intent-form-model.too-long", defaultMessage: "Dài quá {max} ký tự.", description: "Lỗi quá dài" },
+  needFile: { id: "kb.intent-form-model.need-file", defaultMessage: "Anh chị chọn tệp giúp em.", description: "Lỗi thiếu tệp" },
+});
 
 /** Câu dưới ô server đã suy ra mà không kèm `note` riêng. */
-export const DERIVED_NOTE = "Em suy ra từ link anh chị đã dán — anh chị sửa được.";
+/** Bản tiếng Việt gốc — để test so; màn dùng `derivedNote()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
+export const DERIVED_NOTE = MSG.derived.defaultMessage as string;
+export const derivedNote = (): string => t(MSG.derived);
 
 /** Mọi ô của thẻ, ô chính trước — đúng thứ tự thu giá trị. */
 export function cardFields(card: KbFormCard): KbFormField[] {
@@ -74,7 +84,7 @@ export function initialUploads(card: KbFormCard): Record<string, string> {
 export function fieldNote(field: KbFormField): string | null {
   const note = (field.note ?? "").trim();
   if (note) return note;
-  return field.source === "derived" ? DERIVED_NOTE : null;
+  return field.source === "derived" ? derivedNote() : null;
 }
 
 function lengthErrors(card: KbFormCard, values: Record<string, RunFieldValue>): Record<string, string> {
@@ -82,7 +92,7 @@ function lengthErrors(card: KbFormCard, values: Record<string, RunFieldValue>): 
   for (const field of cardFields(card)) {
     const raw = values[field.name];
     if (field.max_length != null && typeof raw === "string" && raw.trim().length > field.max_length) {
-      errors[field.name] = `Dài quá ${field.max_length} ký tự.`;
+      errors[field.name] = t(MSG.tooLong, { max: field.max_length });
     }
   }
   return errors;
@@ -101,7 +111,7 @@ export function formSubmission(
     fields.map(fieldInput), values, uploads, (input) => input.type === "file",
   );
   for (const field of fields) {
-    if (isFileField(field) && field.required && !uploads[field.name]) errors[field.name] = "Anh chị chọn tệp giúp em.";
+    if (isFileField(field) && field.required && !uploads[field.name]) errors[field.name] = t(MSG.needFile);
   }
   Object.assign(errors, lengthErrors(card, values));
   if (Object.keys(errors).length > 0) return { form: null, errors };

@@ -9,6 +9,24 @@ import { useEffect, useState } from "react";
 import { Button, TextInput } from "@/components/ui";
 import { AdminTable } from "@/components/admin/adminUi";
 import type { PackTableCell, PackTableColumn, PackTableRow } from "@/lib/adminPackTablesApi";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  typeString: { id: "admin.pack-tables.type-string", defaultMessage: "chữ", description: "Kiểu cột: chữ" },
+  typeNumber: { id: "admin.pack-tables.type-number", defaultMessage: "số", description: "Kiểu cột: số" },
+  typeInteger: { id: "admin.pack-tables.type-integer", defaultMessage: "số nguyên", description: "Kiểu cột: số nguyên" },
+  typeBoolean: { id: "admin.pack-tables.type-boolean", defaultMessage: "đúng/sai", description: "Kiểu cột: đúng/sai" },
+  typeArray: { id: "admin.pack-tables.type-array", defaultMessage: "danh sách, cách nhau dấu phẩy", description: "Kiểu cột: danh sách" },
+  problem: { id: "admin.pack-tables.cell-problem", defaultMessage: "Dòng {row}, cột “{column}”: cần {type}.", description: "Lỗi ô không đọc được; {row} = số dòng, {column} = tên cột, {type} = kiểu cột (chữ thường)" },
+  caption: { id: "admin.pack-tables.rows-caption", defaultMessage: "Các dòng của bảng {name}", description: "Caption lưới sửa bảng" },
+  colHeader: { id: "admin.pack-tables.column-header", defaultMessage: "{column} ({type})", description: "Tiêu đề cột kèm kiểu" },
+  cellLabel: { id: "admin.pack-tables.cell-label", defaultMessage: "Dòng {row} — {column}", description: "aria-label ô sửa" },
+  deleteAria: { id: "admin.pack-tables.delete-row-aria", defaultMessage: "Xoá dòng {row}", description: "aria-label nút xoá dòng" },
+  delete: { id: "admin.pack-tables.delete-row", defaultMessage: "Xoá", description: "Nút xoá dòng" },
+  addRow: { id: "admin.pack-tables.add-row", defaultMessage: "Thêm dòng", description: "Nút thêm dòng" },
+  saveVersion: { id: "admin.pack-tables.save-version", defaultMessage: "Lưu thành phiên bản mới", description: "Nút lưu thành phiên bản mới" },
+  note: { id: "admin.pack-tables.editing-note", defaultMessage: "Đang sửa trên phiên bản {version}. Lưu sẽ tạo phiên bản kế tiếp; quy trình đã phát hành giữ dữ liệu cũ cho tới khi được phát hành lại.", description: "Ghi chú phiên bản đang sửa" },
+});
 
 type Draft = Record<string, string | boolean>;
 
@@ -37,8 +55,8 @@ export function cellValue(type: PackTableColumn["type"], raw: string | boolean):
   return text;
 }
 
-const TYPE_HINT: Record<PackTableColumn["type"], string> = {
-  string: "chữ", number: "số", integer: "số nguyên", boolean: "đúng/sai", array: "danh sách, cách nhau dấu phẩy",
+const TYPE_HINT: Record<PackTableColumn["type"], MessageDescriptor> = {
+  string: MSG.typeString, number: MSG.typeNumber, integer: MSG.typeInteger, boolean: MSG.typeBoolean, array: MSG.typeArray,
 };
 
 export function PackTableEditor({
@@ -66,7 +84,7 @@ export function PackTableEditor({
       for (const c of columns) {
         const v = cellValue(c.type, r[c.name]);
         if (v === undefined) {
-          setProblem(`Dòng ${i + 1}, cột “${c.name}”: cần ${TYPE_HINT[c.type]}.`);
+          setProblem(t(MSG.problem, { row: i + 1, column: c.name, type: t(TYPE_HINT[c.type]) }));
           return;
         }
         row[c.name] = v;
@@ -79,12 +97,12 @@ export function PackTableEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      <AdminTable caption={`Các dòng của bảng ${name}`} columns={[...columns.map((c) => `${c.name} (${TYPE_HINT[c.type]})`), ""]} minWidth="40rem">
+      <AdminTable caption={t(MSG.caption, { name })} columns={[...columns.map((c) => t(MSG.colHeader, { column: c.name, type: t(TYPE_HINT[c.type]) })), ""]} minWidth="40rem">
         {draft.map((r, i) => (
           <tr key={i} className="border-t border-line">
             {columns.map((c) => {
               const id = `pt-${name}-${i}-${c.name}`;
-              const label = `Dòng ${i + 1} — ${c.name}`;
+              const label = t(MSG.cellLabel, { row: i + 1, column: c.name });
               return (
                 <td key={c.name} className="px-4 py-2 align-top">
                   {c.type === "boolean" ? (
@@ -99,19 +117,19 @@ export function PackTableEditor({
               );
             })}
             <td className="px-4 py-2 align-top">
-              <Button variant="ghost" aria-label={`Xoá dòng ${i + 1}`} disabled={draft.length <= 1}
-                onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>Xoá</Button>
+              <Button variant="ghost" aria-label={t(MSG.deleteAria, { row: i + 1 })} disabled={draft.length <= 1}
+                onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>{t(MSG.delete)}</Button>
             </td>
           </tr>
         ))}
       </AdminTable>
       {problem && <p className="text-sm text-status-err" role="alert">{problem}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="ghost" onClick={() => setDraft((d) => [...d, empty()])}>Thêm dòng</Button>
-        <Button onClick={save} disabled={busy}>Lưu thành phiên bản mới</Button>
+        <Button variant="ghost" onClick={() => setDraft((d) => [...d, empty()])}>{t(MSG.addRow)}</Button>
+        <Button onClick={save} disabled={busy}>{t(MSG.saveVersion)}</Button>
       </div>
       <p className="text-xs text-muted">
-        Đang sửa trên phiên bản {version}. Lưu sẽ tạo phiên bản kế tiếp; quy trình đã phát hành giữ dữ liệu cũ cho tới khi được phát hành lại.
+        {t(MSG.note, { version })}
       </p>
     </div>
   );

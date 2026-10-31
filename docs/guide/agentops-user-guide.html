@@ -184,7 +184,7 @@
   <li>Above the password form, <code>/login</code> shows one button per enabled company identity provider, for example <b>Đăng nhập FPTShop</b> and <b>Đăng nhập Long Châu</b>.</li>
   <li>Click your company's button: the browser goes to the company sign-in page (no Keycloak form) and comes back to the page you were opening.</li>
   <li>The username/password form stays available.</li>
-  <li>If you see <b>“Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống”</b>, your company account is not assigned to a chain yet. Ask an administrator, then sign in again.</li>
+  <li>If you see <b>“Tài khoản chưa được gán pháp nhân — liên hệ quản trị hệ thống”</b> (EN: “This account has not been assigned to a legal entity”), your company account is not assigned to a legal entity yet. Ask an administrator, then sign in again.</li>
   <li>Password sign-in shows the same “not assigned” message. If you see <b>“Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống”</b>, the sign-in configuration is wrong (not your password): do not retry, report it to an administrator.</li>
   <li>If you see <b>“Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.”</b>, that account has had too many sign-in attempts within a minute (password-guessing protection): wait about a minute, then sign in again.</li>
   <li>If you see <b>“Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác. Phiên đó đã được đóng — bấm lại nút đăng nhập bằng tài khoản công ty.”</b> (“This browser was holding another account's sign-in; it has been closed — press the company sign-in button again”), just press the SSO button again. Each SSO sign-in also closes any leftover sign-in session in the browser, so another company app sharing that browser (such as Cowork) may ask you to sign in again.</li>
@@ -260,7 +260,7 @@
   <li>Check the fields. <em>Xác nhận</em> (Confirm) lets the machine press submit and read the result; <em>Huỷ</em> (Cancel) means nothing is submitted and the step stops with reason <code>write_not_confirmed</code>. Letting it expire counts as a cancel (<code>write_confirm_timeout</code>): the step stops, nothing is submitted.</li>
   <li>If your tenant allows it, tick <em>Tự duyệt các lần sau cho quy trình này</em> (standing approval) before confirming: later runs of that exact step on that exact machine submit on their own, and every submit's summary is still kept for audit.</li>
 </ol>
-<p>Review and revoke standing approvals on <strong>Devices</strong> (<em>Thiết bị</em>, <code>/devices</code>), section <em>Tự duyệt gửi biểu mẫu</em>: click <em>Thu hồi</em> and give a reason (≥5 characters); the next run of that step asks again. IT users with <code>devices.manage</code> tick <em>Toàn đơn vị</em> to see and revoke everyone's in the tenant.</p>
+<p>Review and revoke standing approvals on <strong>Devices</strong> (<em>Thiết bị</em>, <code>/devices</code>), section <em>Tự duyệt gửi biểu mẫu</em>: click <em>Thu hồi</em> and give a reason (≥5 characters); the next run of that step asks again. IT users with <code>devices.manage</code> tick <em>Cả pháp nhân</em> (whole legal entity) to see and revoke everyone's in the legal entity.</p>
 <p>Any change to the workflow — editing a step or re-recording the form — <strong>invalidates</strong> the standing approval and the next run asks again. An admin can switch standing approval off for the whole tenant under <a href="#s7-flags">Admin → Cấu hình nền tảng → feature flags</a>, flag <code>devices.standing_approval_enabled</code> (<em>Cho phép tự duyệt gửi biểu mẫu trên máy</em>); while it is off, every form submit on a machine asks again and the Devices page says standing approvals are not being honoured.</p>
 <h4 id="s3-step-list">Recorded steps, typed parameters &amp; expectations</h4>
 <p>Open <em>Các bước đã ghi, tham số và kỳ vọng</em> on a machine-step card. It is the SAME recording editor as the Recording Studio screen (<code>/recording-studio/:skillId</code>; one editor, two hosts — it is recording data, not the digital worker's op-chain):</p>
@@ -482,9 +482,9 @@
 <h4 id="s6b-connections-shared">Digital workers shared across chains (HO)</h4>
 <p>A digital worker shared by HO (e.g. HR) has <b>one instance per chain</b> (FPTShop, Long Châu…). Connections and bindings always belong to <b>exactly one chain</b>, so the owner manages each instance:</p>
 <ul class="steps">
-  <li><b>Pick the chain</b> — on <b>Kết nối của tôi</b> a <b>Đơn vị</b> (chain) picker appears when you own a shared worker; choose a chain to list, register, replace or revoke its connections.</li>
-  <li><b>Different systems per chain</b> (one Jira each): register a separate token in each chain. <b>Same system</b>: when registering, tick <b>Đăng ký cùng mã cho cả đơn vị …</b> (register the same token for the other chains) — it is stored, encrypted, in every chain.</li>
-  <li><b>Bind per chain</b> — on the worker profile, <b>Kết nối hệ thống</b> is split by <b>Đơn vị</b>: each chain has its own <b>Gắn cho mọi bước</b>; for an instance in another chain, <b>Gắn từng bước</b> next to a workflow binds or unbinds single steps.</li>
+  <li><b>Pick the chain</b> — on <b>Kết nối của tôi</b> a <b>Pháp nhân</b> (legal entity) picker appears when you own a shared worker; choose a chain to list, register, replace or revoke its connections.</li>
+  <li><b>Different systems per chain</b> (one Jira each): register a separate token in each chain. <b>Same system</b>: when registering, tick <b>Đăng ký cùng mã cho cả pháp nhân …</b> (register the same token for the other legal entities) — it is stored, encrypted, in every chain.</li>
+  <li><b>Bind per chain</b> — on the worker profile, <b>Kết nối hệ thống</b> is split by <b>Pháp nhân</b> (legal entity): each chain has its own <b>Gắn cho mọi bước</b>; for an instance in another chain, <b>Gắn từng bước</b> next to a workflow binds or unbinds single steps.</li>
 </ul>
 <div class="callout role"><b>Who.</b> Only the <b>owner</b> of that very shared worker (or an admin with <code>mcp.credential.admin</code>) can act in another chain; anyone else — colleagues in the same chain included — sees nothing. The audit row is written in the chain that changed and records the actor's own chain.</div>
 <h4 id="s6b-connections-vendor">External vendor accounts (Facebook, TikTok, Zalo …)</h4>
@@ -594,10 +594,10 @@
 <h4 id="s6c-admin-documents">Documents tab — the list</h4>
 <p>A flat list, one row per document, with columns <b>"Văn bản"</b> (document) · <b>"Trạng thái"</b> (state) · <b>"Danh mục"</b> (category) · <b>"Phạm vi áp dụng"</b> (scope) · <b>"Hiệu lực"</b> (validity) · <b>"Quyền xem"</b> (who may read) · <b>"Thao tác"</b> (actions). Filter by state or category, or search by title / code.</p>
 <ul class="steps">
-  <li><b>Document column:</b> title and document code. Under the title a <b>⚠ warning</b> line appears when someone must act: <b>"Chờ duyệt OCR"</b> (awaiting OCR review), <b>"Lỗi xử lý sau 3 lần thử lại"</b> (processing failed after 3 retries), <b>"AI không sinh được FAQ — cần thêm FAQ thủ công"</b> (AI produced no FAQ — add one by hand), <b>"Chờ Trưởng bộ phận xác nhận thay thế"</b> (replacement awaits the lead), <b>"Đang tra cứu nhưng 0 FAQ Đã duyệt"</b> (serving with 0 approved FAQ). With several warnings the first one shows with "(+n)".</li>
+  <li><b>Document column:</b> title and document code. Under the title a <b>⚠ warning</b> line appears when someone must act: <b>"Chờ duyệt OCR"</b> (awaiting OCR review), <b>"Lỗi xử lý sau 3 lần thử lại"</b> (processing failed after 3 retries), <b>"AI không sinh được FAQ — cần thêm FAQ thủ công"</b> (AI produced no FAQ — add one by hand), <b>"Chờ Trưởng bộ phận xác nhận văn bản này thay văn bản cũ"</b> (the lead must confirm this document replaces the old one), <b>"Đang tra cứu nhưng 0 FAQ Đã duyệt"</b> (serving with 0 approved FAQ). With several warnings the first one shows with "(+n)".</li>
   <li><b>"Xử lý một phần"</b> (partly processed) is a warning, <b>not a state</b>: processing finished but some pages yielded no text or some tables were held by the ingest gate. Its own ⚠ line gives the held-table / page counts and a <b>"Xem Bảng bị giữ"</b> button (opens Held tables filtered to this document). The skipped parts are not used for answers.</li>
   <li><b>State column:</b> line 1 is the document state; line 2 is <b>"● Đang tra cứu"</b> (serving) and the FAQ count (always on its own line), or "Chưa tra cứu" (not serving).</li>
-  <li><b>Row actions:</b> <b>"Chi tiết"</b> (details); <b>"Đọc nội dung để duyệt OCR"</b> (read the content to review OCR — opens the detail page straight on "Nội dung đã trích"); <b>"Xác nhận thay thế"</b> (confirm replacement, Level 2). The list has <b>no</b> OCR approve or reject buttons.</li>
+  <li><b>Row actions:</b> <b>"Chi tiết"</b> (details); <b>"Đọc nội dung để duyệt OCR"</b> (read the content to review OCR — opens the detail page straight on "Nội dung đã trích"); <b>"Xác nhận thay văn bản cũ"</b> (confirm it replaces the old one, Level 2). The list has <b>no</b> OCR approve or reject buttons.</li>
   <li><b>"Cần xử lý · n" chip</b> (needs action) at the top: n is the number of distinct documents with a warning (serving with 0 FAQ, missing FAQ, overdue deferred cutover, OCR past SLA, FAQ past review SLA, expiring soon). Click it to see the warning list; each row opens its document. The separate "Cảnh báo" (Warnings) tab is gone.</li>
 </ul>
 
@@ -620,7 +620,7 @@
   <li><b>"Sửa ngày hiệu lực"</b> (edit dates) — the effective date may be in the past but <b>cannot be cleared</b>; expiry must be after today and after the effective date. Moving the effective date into the future takes the document out of serving (the screen warns first).</li>
   <li><b>"Tải lại file"</b> (re-upload file) — first shows "Sẽ gỡ N FAQ, trong đó M FAQ thêm thủ công" ("N FAQs will be removed, M of them manual"), then lets you pick the file. Old FAQs are removed; new ones are generated from the new file.</li>
   <li><b>"Gỡ văn bản"</b> (remove document) — reason required; all serving FAQs are withdrawn.</li>
-  <li><b>"Xác nhận thay thế"</b> / <b>"Từ chối thay thế"</b> (confirm / reject replacement, Level 2; rejecting needs a reason). On confirm the new document replaces the old one at once (<b>cutover</b>), unless the new one cannot serve yet while the old one still serves: then the cutover is <b>deferred</b> — the old document keeps answering and the system switches as soon as the new one qualifies. If the old document has already ended, the new one becomes independent.</li>
+  <li><b>"Xác nhận thay văn bản cũ"</b> / <b>"Từ chối thay văn bản cũ"</b> (confirm / reject that this new document replaces the old one, Level 2; rejecting needs a reason). On confirm the new document replaces the old one at once (<b>cutover</b>), unless the new one cannot serve yet while the old one still serves: then the cutover is <b>deferred</b> — the old document keeps answering and the system switches as soon as the new one qualifies. If the old document has already ended, the new one becomes independent.</li>
 </ul>
 
 <h4 id="s6c-admin-faq-tab">FAQ tab</h4>
@@ -712,7 +712,7 @@
   <li><b>Pause notice:</b> edit the notice text (required, cannot be empty) and the contact, with a live preview; save.</li>
   <li><b>"Nhật ký bật / tắt"</b> (on/off log): every off, on and notice edit adds a row (time, action, by whom, reason / note); <b>"Xem thêm"</b> loads older rows.</li>
 </ul>
-<p><b>What employees see while it is off:</b> <b>"Hỏi đáp quy định"</b> shows the pause notice and contact at the top of the chat; every question gets only that notice back, the bubble is labelled <b>"Chatbot tạm dừng"</b> (chatbot paused) and has no 👍/👎. If no switch has been set up for the unit yet, the screen says "Chưa có công tắc cho đơn vị — chatbot tạm dừng cho tới khi Quản trị bật." (no switch yet — the chatbot stays paused until an administrator turns it on). The off / on buttons appear for administrators only; other roles see the state, the log and a locked notice form with the "Chỉ xem" note.</p>
+<p><b>What employees see while it is off:</b> <b>"Hỏi đáp quy định"</b> shows the pause notice and contact at the top of the chat; every question gets only that notice back, the bubble is labelled <b>"Chatbot tạm dừng"</b> (chatbot paused) and has no 👍/👎. If no switch has been set up for the legal entity yet, the screen says "Pháp nhân chưa có công tắc chatbot — chatbot tạm dừng cho tới khi Quản trị bật." (no switch yet — the chatbot stays paused until an administrator turns it on). The off / on buttons appear for administrators only; other roles see the state, the log and a locked notice form with the "Chỉ xem" note.</p>
 <blockquote class="note"><b>Two people at once.</b> If someone else just switched it or edited the notice, the screen reports the conflict and reloads the current state; your draft notice is kept so you can save again.</blockquote>
 
 <h4 id="s6c-admin-daily-job">Daily job</h4>
@@ -1008,6 +1008,12 @@
   <tr><td><strong>Giao diện (Appearance)</strong></td><td>Theme: <code>auto</code> (theo hệ điều hành) / <code>light</code> / <code>dark</code>; mật độ hiển thị (compact / normal / loose); giảm chuyển động (reduce motion).</td></tr>
   <tr><td><strong>Thông báo</strong></td><td>Kênh nhận thông báo: trong ứng dụng (in-app) &amp; email (đồng bộ qua API <code>updateNotificationChannels</code>).</td></tr>
 </table>
+<h3 id="s10-language">Choosing the interface language</h3>
+<ol>
+  <li>Open <strong>Settings</strong> (<code>/settings</code>) and find the <strong>Language &amp; appearance</strong> card.</li>
+  <li>In <strong>Language</strong>, choose <strong>Vietnamese</strong> or <strong>English</strong>. The change applies immediately — no page reload; the page you are on and the data you are viewing stay as they are.</li>
+</ol>
+<p>The choice is saved <strong>in this browser</strong> only: another machine or browser keeps the default (Vietnamese) until you choose again. The app's own text (menus, buttons, labels) and messages returned by the server follow the chosen language; <strong>content</strong> such as documents in the document store, chat answers, and workflow or digital worker names that users typed stays in its original language.</p>
 <p>Đổi theme nhanh còn có nút mặt trời/mặt trăng trên thanh trên cùng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Admin → Settings</strong> (<code>/admin/settings</code>, xem §7.5) — đó là trang khác, chỉ cho admin.</p>
 
 <!-- ════════════════════ 11. VẬN HÀNH & THAM CHIẾU ════════════════════ -->

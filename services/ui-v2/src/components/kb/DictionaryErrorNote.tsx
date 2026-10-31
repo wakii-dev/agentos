@@ -5,6 +5,11 @@
  */
 import { useContext } from "react";
 import { type DictionaryRuleError, DictionaryShowSetContext } from "@/lib/kbShorthandApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  viewSet: { id: "kb.dictionary-error-note.view-set", defaultMessage: "Xem bộ #{id} đang giữ từ này", description: "Nút mở bộ giữ từ" },
+});
 
 export function DictionaryErrorNote(
   { error: rule, onNavigate }: { error: DictionaryRuleError; onNavigate?: () => void },
@@ -27,7 +32,7 @@ export function DictionaryErrorNote(
             showSet({ groupId, term: rule.term });
           }}
         >
-          Xem bộ #{groupId} đang giữ từ này
+          {t(MSG.viewSet, { id: groupId })}
         </button>
       )}
     </div>

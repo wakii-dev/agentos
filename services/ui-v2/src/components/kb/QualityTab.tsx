@@ -27,13 +27,29 @@ import { QualityReasonBars } from "@/components/kb/QualityReasonBars";
 import { QualityDocumentList } from "@/components/kb/QualityDocumentList";
 import { QualityBreachList } from "@/components/kb/QualityBreachList";
 import { ComponentHealthCard } from "@/components/kb/ComponentHealthCard";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  modelVersion: { id: "kb.quality-tab.model-version", defaultMessage: " · model {v}", description: "Bộ lọc phiên bản model (giữ dấu cách đầu)" },
+  promptVersion: { id: "kb.quality-tab.prompt-version", defaultMessage: " · prompt {v}", description: "Bộ lọc phiên bản prompt (giữ dấu cách đầu)" },
+  forbiddenDept: { id: "kb.quality-tab.forbidden-dept", defaultMessage: "Anh chị chỉ xem được số liệu của phòng ban mình.", description: "Lỗi 403 phòng ban" },
+  loadError: { id: "kb.quality-tab.load-error", defaultMessage: "Không tải được chỉ số AI.", description: "Lỗi" },
+  loading: { id: "kb.quality-tab.loading", defaultMessage: "Đang tính chỉ số…", description: "Spinner" },
+  range: { id: "kb.quality-tab.range", defaultMessage: "Khoảng xem: {since} → {until}", description: "Khoảng xem" },
+  dept: { id: "kb.quality-tab.dept", defaultMessage: " · phòng ban: {d}", description: "Hậu tố phòng ban (giữ dấu cách đầu)" },
+  allDept: { id: "kb.quality-tab.all-dept", defaultMessage: "tất cả", description: "Mọi phòng ban" },
+  ownDept: { id: "kb.quality-tab.own-dept", defaultMessage: "theo phòng ban của anh chị", description: "Phòng ban mình" },
+  source: { id: "kb.quality-tab.source", defaultMessage: " · nguồn {s}", description: "Hậu tố nguồn" },
+  emptyTitle: { id: "kb.quality-tab.empty-title", defaultMessage: "Chưa có FAQ nào có quyết định trong khoảng này", description: "Rỗng" },
+  emptyHint: { id: "kb.quality-tab.empty-hint", defaultMessage: "Chỉ số chỉ tính FAQ đã Đã duyệt hoặc Huỷ lần đầu. Thử nới khoảng thời gian hoặc bỏ bớt bộ lọc.", description: "Rỗng" },
+});
 
 /** Câu lỗi riêng của màn chỉ số (403 phòng ban ⇒ giải thích phạm vi). */
 export function qualityErrorMessage(err: unknown): string {
   if (faqErrorCode(err) === "FORBIDDEN_DEPARTMENT") {
-    return "Anh chị chỉ xem được số liệu của phòng ban mình.";
+    return t(MSG.forbiddenDept);
   }
-  return configErrorMessage(err, "Không tải được chỉ số AI.");
+  return configErrorMessage(err, t(MSG.loadError));
 }
 
 export function QualityTab() {
@@ -91,15 +107,15 @@ export function QualityTab() {
       <ComponentHealthCard />
       <QualityFilters value={draft} onChange={setDraft} onApply={() => setApplied(draft)} showDepartment={isAdmin} />
 
-      {metrics.isLoading && <Spinner label="Đang tính chỉ số…" />}
+      {metrics.isLoading && <Spinner label={t(MSG.loading)} />}
       {metrics.isError && <ErrorNote message={qualityErrorMessage(metrics.error)} />}
       {m && (
         <p className="text-xs text-muted">
-          Khoảng xem: {m.filters.since.slice(0, 10)} → {m.filters.until.slice(0, 10)}
-          {` · phòng ban: ${m.filters.department ?? (isAdmin ? "tất cả" : "theo phòng ban của anh chị")}`}
-          {m.filters.model_version ? ` · model ${m.filters.model_version}` : ""}
-          {m.filters.prompt_version ? ` · prompt ${m.filters.prompt_version}` : ""}
-          {m.filters.source_kind ? ` · nguồn ${m.filters.source_kind}` : ""}
+          {t(MSG.range, { since: m.filters.since.slice(0, 10), until: m.filters.until.slice(0, 10) })}
+          {t(MSG.dept, { d: m.filters.department ?? (isAdmin ? t(MSG.allDept) : t(MSG.ownDept)) })}
+          {m.filters.model_version ? t(MSG.modelVersion, { v: m.filters.model_version }) : ""}
+          {m.filters.prompt_version ? t(MSG.promptVersion, { v: m.filters.prompt_version }) : ""}
+          {m.filters.source_kind ? t(MSG.source, { s: m.filters.source_kind }) : ""}
         </p>
       )}
       {m && excludedDepartmentsNote(m.excluded_departments, isAdmin) && (
@@ -107,8 +123,8 @@ export function QualityTab() {
       )}
       {m && m.decided === 0 && m.M9.denominator === 0 && (
         <EmptyState
-          title="Chưa có FAQ nào có quyết định trong khoảng này"
-          hint="Chỉ số chỉ tính FAQ đã Đã duyệt hoặc Huỷ lần đầu. Thử nới khoảng thời gian hoặc bỏ bớt bộ lọc."
+          title={t(MSG.emptyTitle)}
+          hint={t(MSG.emptyHint)}
         />
       )}
       {m && <QualityMetricTiles metrics={m} breachedMetrics={breachedMetrics} />}

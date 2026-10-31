@@ -10,10 +10,19 @@
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
+import { defineMessages, t, tNode } from "@/lib/i18n";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
-import { approvalStatusLabel, egressBindingsOf, RISK_LABELS, type Approval } from "@/lib/approvalsApi";
+import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
+
+const MSG = defineMessages({
+  open: { id: "work.approvals.list.open", defaultMessage: "Mở phiếu duyệt: {title}", description: "aria-label nút mở một phiếu duyệt; {title} = tiêu đề phiếu" },
+  approver: { id: "work.approvals.list.approver", defaultMessage: "Người duyệt: <b>{role}</b>", description: "Vai trò người duyệt của phiếu; {role} in đậm qua thẻ <b>" },
+  submittedBy: { id: "work.approvals.list.submitted-by", defaultMessage: "Người gửi: {name}", description: "Người gửi phiếu; {name} = tên người gửi" },
+  viewRun: { id: "work.approvals.list.view-run", defaultMessage: "Xem ca làm →", description: "Liên kết tới ca làm của phiếu" },
+  list: { id: "work.approvals.list.aria", defaultMessage: "Danh sách phiếu duyệt", description: "aria-label danh sách phiếu duyệt" },
+});
 
 function StatusIcon({ status }: { status: string }) {
   if (status === "approved") {
@@ -28,7 +37,7 @@ function StatusIcon({ status }: { status: string }) {
 function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
   const title = useApprovalTitle(approval);
   const st = approvalStatusLabel(approval.status);
-  const risk = approval.payload?.risk ? RISK_LABELS[approval.payload.risk] : undefined;
+  const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
   // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
@@ -39,12 +48,12 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
         <button
           type="button"
           onClick={onOpen}
-          aria-label={`Mở phiếu duyệt: ${title}`}
+          aria-label={t(MSG.open, { title })}
           className="min-w-0 flex-1 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="flex items-center gap-2">
             <StatusIcon status={String(approval.status)} />
-            <span className="truncate font-semibold text-ink">{title}</span>
+            <span className="truncate font-semibold text-ink" data-i18n="user-content">{title}</span>
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
@@ -53,10 +62,13 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
             <QuorumProgress approvals={approval.approvals} required={approval.required} />
             {approval.approver_role && (
               <span>
-                Người duyệt: <strong className="font-medium text-ink">{approval.approver_role}</strong>
+                {tNode(MSG.approver, {
+                  role: approval.approver_role,
+                  b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
+                })}
               </span>
             )}
-            {typeof submittedBy === "string" && submittedBy && <span>Người gửi: {submittedBy}</span>}
+            {typeof submittedBy === "string" && submittedBy && <span>{t(MSG.submittedBy, { name: submittedBy })}</span>}
             <span>{fmtDateTime(approval.created_at)}</span>
           </span>
         </button>
@@ -68,7 +80,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
             to={`/runs/${approval.run_id}`}
             className="rounded text-xs text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Xem ca làm →
+            {t(MSG.viewRun)}
           </Link>
         </div>
       </div>
@@ -84,7 +96,7 @@ export function ApprovalList({
   onOpen: (approval: Approval) => void;
 }) {
   return (
-    <ul className="flex flex-col gap-2" aria-label="Danh sách phiếu duyệt">
+    <ul className="flex flex-col gap-2" aria-label={t(MSG.list)}>
       {items.map((a) => (
         <ApprovalRow key={a.approval_id} approval={a} onOpen={() => onOpen(a)} />
       ))}

@@ -17,6 +17,27 @@ import type { KbLifecycleDocument } from "@/lib/kbDocTypes";
 import { Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { DOC_TEXTAREA_CLS, REASON_MAX, docWriteError } from "@/components/kb/DocLifecycleShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  confirmAria: { id: "kb.doc-replacement-actions.confirm-aria", defaultMessage: "Xác nhận văn bản mới {title} thay văn bản cũ", description: "aria-label" },
+  rejectAria: { id: "kb.doc-replacement-actions.reject-aria", defaultMessage: "Từ chối để văn bản mới {title} thay văn bản cũ", description: "aria-label" },
+  confirm: { id: "kb.doc-replacement-actions.confirm", defaultMessage: "Xác nhận thay văn bản cũ", description: "Nút" },
+  reject: { id: "kb.doc-replacement-actions.reject", defaultMessage: "Từ chối thay văn bản cũ", description: "Nút" },
+  confirmed: { id: "kb.doc-replacement-actions.confirmed", defaultMessage: "Đã xác nhận văn bản mới thay văn bản cũ.", description: "Kết quả mặc định" },
+  rejected: { id: "kb.doc-replacement-actions.rejected", defaultMessage: "Đã từ chối — văn bản cũ giữ nguyên, văn bản mới này chuyển sang “Từ chối thay thế”.", description: "Kết quả" },
+  error: { id: "kb.doc-replacement-actions.error", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi" },
+  confirmTitle: { id: "kb.doc-replacement-actions.confirm-title", defaultMessage: "Xác nhận văn bản mới thay văn bản cũ", description: "Tiêu đề" },
+  close: { id: "kb.doc-replacement-actions.close", defaultMessage: "Đóng", description: "Nút" },
+  cancel: { id: "kb.doc-replacement-actions.cancel", defaultMessage: "Huỷ", description: "Nút" },
+  sending: { id: "kb.doc-replacement-actions.sending", defaultMessage: "Đang gửi…", description: "Đang gửi" },
+  rule1: { id: "kb.doc-replacement-actions.rule1", defaultMessage: "Bản mới đủ điều kiện tra cứu (hoặc bản cũ không còn phục vụ) ⇒ cutover ngay: bản cũ “Bị thay thế”, FAQ của bản cũ được gỡ.", description: "Luật cutover" },
+  rule2: { id: "kb.doc-replacement-actions.rule2", defaultMessage: "Bản mới chưa đủ điều kiện ⇒ cutover hoãn: bản cũ tiếp tục phục vụ, hệ thống tự cutover khi bản mới đủ điều kiện.", description: "Luật cutover" },
+  rule3: { id: "kb.doc-replacement-actions.rule3", defaultMessage: "Bản cũ đã kết thúc từ trước ⇒ văn bản mới này thành văn bản độc lập.", description: "Luật cutover" },
+  rejectNote: { id: "kb.doc-replacement-actions.reject-note", defaultMessage: "Văn bản cũ giữ nguyên. Văn bản mới này kết thúc ở “Từ chối thay thế”.", description: "Ghi chú" },
+  reason: { id: "kb.doc-replacement-actions.reason", defaultMessage: "Lý do từ chối", description: "Nhãn" },
+  required: { id: "kb.doc-replacement-actions.required", defaultMessage: "(bắt buộc)", description: "Đánh dấu" },
+});
 
 type Mode = "confirm" | "reject";
 
@@ -37,17 +58,17 @@ export function DocReplacementActions({
     <>
       {canConfirm && <Button
         variant="ghost" className={buttonCls} onClick={() => setMode("confirm")}
-        aria-label={`Xác nhận thay thế văn bản: ${doc.title}`}
+        aria-label={t(MSG.confirmAria, { title: doc.title })}
       >
         <Check className="h-3.5 w-3.5" aria-hidden="true" />
-        Xác nhận thay thế
+        {t(MSG.confirm)}
       </Button>}
       {canReject && <Button
         variant="ghost" className={buttonCls} onClick={() => setMode("reject")}
-        aria-label={`Từ chối thay thế văn bản: ${doc.title}`}
+        aria-label={t(MSG.rejectAria, { title: doc.title })}
       >
         <X className="h-3.5 w-3.5" aria-hidden="true" />
-        Từ chối thay thế
+        {t(MSG.reject)}
       </Button>}
       {mode && (
         <DocReplacementDialog doc={doc} mode={mode} onClose={() => setMode(null)} onChanged={onChanged} />
@@ -69,10 +90,10 @@ function DocReplacementDialog({
     mutationFn: async (): Promise<string> => {
       if (mode === "confirm") {
         const out = await kbLifecycleApi.confirmReplacement(doc.id, rowVersion);
-        return REPLACEMENT_OUTCOME_LABELS[out.result.outcome] ?? "Đã xác nhận thay thế.";
+        return REPLACEMENT_OUTCOME_LABELS[out.result.outcome] ?? t(MSG.confirmed);
       }
       await kbLifecycleApi.rejectReplacement(doc.id, { reason: reason.trim(), row_version: rowVersion });
-      return "Đã từ chối thay thế — văn bản cũ giữ nguyên, văn bản này chuyển sang “Từ chối thay thế”.";
+      return t(MSG.rejected);
     },
     onMutate: () => setError(""),
     onSuccess: (msg) => {
@@ -80,7 +101,7 @@ function DocReplacementDialog({
       onChanged();
     },
     onError: (err) => {
-      const out = docWriteError(err, "Không thực hiện được — vui lòng thử lại.");
+      const out = docWriteError(err, t(MSG.error));
       setError(out.message);
       if (out.stale) onChanged();
     },
@@ -91,39 +112,39 @@ function DocReplacementDialog({
     <Modal
       open
       onClose={onClose}
-      title={confirm ? "Xác nhận văn bản thay thế" : "Từ chối thay thế"}
+      title={confirm ? t(MSG.confirmTitle) : t(MSG.reject)}
       footer={
         done ? (
-          <Button onClick={onClose}>Đóng</Button>
+          <Button onClick={onClose}>{t(MSG.close)}</Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+            <Button variant="ghost" onClick={onClose}>{t(MSG.cancel)}</Button>
             <Button
               variant={confirm ? "primary" : "danger"}
               onClick={() => act.mutate()}
               disabled={act.isPending || (!confirm && !reason.trim())}
             >
-              {act.isPending ? "Đang gửi…" : confirm ? "Xác nhận thay thế" : "Từ chối thay thế"}
+              {act.isPending ? t(MSG.sending) : confirm ? t(MSG.confirm) : t(MSG.reject)}
             </Button>
           </>
         )
       }
     >
       <div className="flex flex-col gap-3 text-sm text-ink">
-        <p className="font-semibold">{doc.display_code ? `${doc.display_code} · ` : ""}{doc.title}</p>
+        <p className="font-semibold" data-i18n="user-content">{doc.display_code ? `${doc.display_code} · ` : ""}{doc.title}</p>
         {done ? (
           <p className="rounded-xl bg-status-ok-bg px-3 py-2 text-status-ok" role="status">{done}</p>
         ) : confirm ? (
           <ul className="list-disc pl-5 text-xs text-muted">
-            <li>Bản mới đủ điều kiện tra cứu (hoặc bản cũ không còn phục vụ) ⇒ cutover ngay: bản cũ “Bị thay thế”, FAQ của bản cũ được gỡ.</li>
-            <li>Bản mới chưa đủ điều kiện ⇒ cutover hoãn: bản cũ tiếp tục phục vụ, hệ thống tự cutover khi bản mới đủ điều kiện.</li>
-            <li>Bản cũ đã kết thúc từ trước ⇒ văn bản này thành văn bản độc lập.</li>
+            <li>{t(MSG.rule1)}</li>
+            <li>{t(MSG.rule2)}</li>
+            <li>{t(MSG.rule3)}</li>
           </ul>
         ) : (
           <div>
-            <p className="text-xs text-muted">Văn bản cũ giữ nguyên. Văn bản này kết thúc ở “Từ chối thay thế”.</p>
+            <p className="text-xs text-muted">{t(MSG.rejectNote)}</p>
             <label htmlFor={reasonId} className="mt-2 block text-xs font-medium text-ink">
-              Lý do từ chối <span className="text-status-err">(bắt buộc)</span>
+              {t(MSG.reason)} <span className="text-status-err">{t(MSG.required)}</span>
             </label>
             <textarea
               id={reasonId} className={DOC_TEXTAREA_CLS} rows={3} value={reason}

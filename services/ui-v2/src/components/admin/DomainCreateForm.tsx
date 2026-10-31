@@ -14,6 +14,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { adminApi, adminErrorMessage, type CreateDomainBody } from "@/lib/adminApi";
 import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
+import { t } from "@/lib/i18n";
+import { MSG } from "./DomainsPanel.messages";
 
 const EMPTY: CreateDomainBody = { slug: "", name: "", vertical: "", owner_role: "", default_approver_role: "" };
 
@@ -32,14 +34,14 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
     mutationFn: (body: CreateDomainBody) => adminApi.createDomain(body),
     onMutate: () => setError(""),
     onSuccess: () => { setForm(EMPTY); onCreated(); },
-    onError: (e) => setError(adminErrorMessage(e, "Không thêm được lĩnh vực.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.createAddError))),
   });
 
   return (
     <Card>
       <form
         className="flex flex-col gap-4"
-        aria-label="Thêm lĩnh vực"
+        aria-label={t(MSG.createForm)}
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate({
@@ -52,7 +54,7 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Mã (slug)" id="new-domain-slug" hint="Chữ thường, số, gạch dưới.">
+          <Field label={t(MSG.colSlug)} id="new-domain-slug" hint={t(MSG.createSlugHint)}>
             <TextInput
               id="new-domain-slug"
               value={form.slug}
@@ -60,7 +62,7 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
               required
             />
           </Field>
-          <Field label="Tên lĩnh vực" id="new-domain-name">
+          <Field label={t(MSG.createName)} id="new-domain-name">
             <TextInput
               id="new-domain-name"
               value={form.name}
@@ -69,9 +71,9 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
             />
           </Field>
           <Field
-            label="Nhóm nghiệp vụ (vertical)"
+            label={t(MSG.createVertical)}
             id="new-domain-vertical"
-            hint="Quyết định hồ sơ NIST và policy che dữ liệu áp dụng. Để trống = general."
+            hint={t(MSG.createVerticalHint)}
           >
             <TextInput
               id="new-domain-vertical"
@@ -79,22 +81,24 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
               onChange={(e) => setForm((f) => ({ ...f, vertical: e.target.value }))}
             />
           </Field>
-          <Field label="Vai trò chủ sở hữu" id="new-domain-owner" hint="Để trống = platform.admin.">
+          <Field label={t(MSG.createOwner)} id="new-domain-owner" hint={t(MSG.createRoleHint)}>
             <SelectInput
               id="new-domain-owner"
               value={form.owner_role ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, owner_role: e.target.value }))}
             >
+              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- default role code, not copy */}
               <option value="">platform.admin</option>
               {roles.map((r) => <option key={r} value={r}>{r}</option>)}
             </SelectInput>
           </Field>
-          <Field label="Vai trò duyệt mặc định" id="new-domain-approver" hint="Để trống = platform.admin.">
+          <Field label={t(MSG.createApprover)} id="new-domain-approver" hint={t(MSG.createRoleHint)}>
             <SelectInput
               id="new-domain-approver"
               value={form.default_approver_role ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, default_approver_role: e.target.value }))}
             >
+              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- default role code, not copy */}
               <option value="">platform.admin</option>
               {roles.map((r) => <option key={r} value={r}>{r}</option>)}
             </SelectInput>
@@ -105,7 +109,7 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
 
         <div>
           <Button type="submit" disabled={create.isPending}>
-            {create.isPending ? "Đang thêm…" : "Thêm lĩnh vực"}
+            {create.isPending ? t(MSG.createAdding) : t(MSG.createForm)}
           </Button>
         </div>
       </form>

@@ -32,7 +32,7 @@ describe("UC8 — chọn văn bản cũ khi tải lên", () => {
         <DocReplacementPicker value="" onChange={onChange} />
       </QueryClientProvider>,
     );
-    fireEvent.change(screen.getByLabelText("Văn bản thay thế"), { target: { value: "quy dinh" } });
+    fireEvent.change(screen.getByLabelText("Thay cho văn bản"), { target: { value: "quy dinh" } });
 
     const blocked = await screen.findByText(/Bị thay thế — không chọn được/, {}, { timeout: 2000 });
     expect((blocked.closest("button") as HTMLButtonElement).disabled).toBe(true);

@@ -11,9 +11,25 @@ import { useQuery } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { Badge, ErrorNote, Spinner } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
+import { defineMessages, t, tNode } from "@/lib/i18n";
 import {
   delegationLabel, proposalActionLabel, type SkillTypeProposal, workforceErrorMessage, workforceApi,
 } from "@/lib/workforceApi";
+
+const MSG = defineMessages({
+  loading: { id: "work.workforce.proposal-detail.loading", defaultMessage: "Đang tải chi tiết đề xuất…", description: "Spinner khi tải chi tiết đề xuất" },
+  loadError: { id: "work.workforce.proposal-detail.load-error", defaultMessage: "Không tải được chi tiết đề xuất.", description: "Lỗi tải chi tiết đề xuất" },
+  existing: { id: "work.workforce.proposal-detail.existing", defaultMessage: "Loại kỹ năng đang dùng: <b>{name}</b>", description: "Tên loại kỹ năng hiện có cùng mã; {name} in đậm qua thẻ <b>" },
+  defaultTools: { id: "work.workforce.proposal-detail.default-tools", defaultMessage: "· Công cụ mặc định:", description: "Nhãn danh sách công cụ mặc định (giữ dấu chấm giữa ở đầu)" },
+  newCode: { id: "work.workforce.proposal-detail.new-code", defaultMessage: "Mã này chưa tồn tại — duyệt sẽ tạo một loại kỹ năng mới.", description: "Khi mã đề xuất hoàn toàn mới" },
+  noChange: { id: "work.workforce.proposal-detail.no-change", defaultMessage: "Khuôn cấu hình không đổi ở cấp trường.", description: "Khi khuôn cấu hình không đổi trường nào" },
+  current: { id: "work.workforce.proposal-detail.current-schema", defaultMessage: "Khuôn đang dùng", description: "Tiêu đề khối khuôn cấu hình hiện tại" },
+  currentEmpty: { id: "work.workforce.proposal-detail.current-empty", defaultMessage: "Chưa có loại kỹ năng nào mang mã này.", description: "Khi chưa có loại kỹ năng với mã này" },
+  proposed: { id: "work.workforce.proposal-detail.proposed-schema", defaultMessage: "Khuôn đề xuất", description: "Tiêu đề khối khuôn cấu hình đề xuất" },
+  history: { id: "work.workforce.proposal-detail.history", defaultMessage: "Lịch sử", description: "Tiêu đề lịch sử đề xuất" },
+  noHistory: { id: "work.workforce.proposal-detail.no-history", defaultMessage: "Chưa có mốc lịch sử nào.", description: "Khi lịch sử đề xuất trống" },
+  editedFields: { id: "work.workforce.proposal-detail.edited-fields", defaultMessage: " · sửa: {fields}", description: "Các trường đã sửa (giữ dấu cách và dấu chấm giữa ở đầu); {fields} = danh sách trường" },
+});
 
 /** Khoá cấp 1 khác nhau giữa hai schema — thuần, không phụ thuộc thứ tự khoá. */
 export function schemaKeyDelta(before: Record<string, unknown>, after: Record<string, unknown>): {
@@ -53,8 +69,8 @@ export function ProposalDetailPanel({ proposal }: { proposal: SkillTypeProposal 
     queryFn: () => workforceApi.getProposal(proposal.id),
   });
 
-  if (detail.isLoading) return <Spinner label="Đang tải chi tiết đề xuất…" />;
-  if (detail.isError) return <ErrorNote message={workforceErrorMessage(detail.error, "Không tải được chi tiết đề xuất.")} />;
+  if (detail.isLoading) return <Spinner label={t(MSG.loading)} />;
+  if (detail.isError) return <ErrorNote message={workforceErrorMessage(detail.error, t(MSG.loadError))} />;
 
   // Bản từ `GET /{id}` là bản chuẩn; thẻ trong danh sách là bản dự phòng.
   const current = detail.data?.proposal ?? proposal;
@@ -70,20 +86,20 @@ export function ProposalDetailPanel({ proposal }: { proposal: SkillTypeProposal 
       {existing ? (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           {existing.display_name && (
-            <span>Loại kỹ năng đang dùng: <strong className="font-medium text-ink">{existing.display_name}</strong></span>
+            <span>{tNode(MSG.existing, { name: existing.display_name, b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong> })}</span>
           )}
           <span>· {delegationLabel(existing.delegation_level)}</span>
           {existing.default_tools.length > 0 && (
             <span className="flex flex-wrap items-center gap-1">
-              · Công cụ mặc định:
-              {existing.default_tools.map((t) => (
-                <Badge key={t} className="bg-line-soft text-[11px] text-muted">{t}</Badge>
+              {t(MSG.defaultTools)}
+              {existing.default_tools.map((tool) => (
+                <Badge key={tool} className="bg-line-soft text-[11px] text-muted">{tool}</Badge>
               ))}
             </span>
           )}
         </div>
       ) : (
-        <p className="text-xs text-muted">Mã này chưa tồn tại — duyệt sẽ tạo một loại kỹ năng mới.</p>
+        <p className="text-xs text-muted">{t(MSG.newCode)}</p>
       )}
 
       {existing && (
@@ -98,24 +114,24 @@ export function ProposalDetailPanel({ proposal }: { proposal: SkillTypeProposal 
             <Badge key={`c-${k}`} className="bg-status-warn-bg text-status-warn">~ {k}</Badge>
           ))}
           {delta.added.length === 0 && delta.removed.length === 0 && delta.changed.length === 0 && (
-            <span className="text-xs text-muted">Khuôn cấu hình không đổi ở cấp trường.</span>
+            <span className="text-xs text-muted">{t(MSG.noChange)}</span>
           )}
         </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SchemaBlock
-          title="Khuôn đang dùng"
+          title={t(MSG.current)}
           value={existing?.config_schema}
-          emptyHint="Chưa có loại kỹ năng nào mang mã này."
+          emptyHint={t(MSG.currentEmpty)}
         />
-        <SchemaBlock title="Khuôn đề xuất" value={current.suggested_config_schema} />
+        <SchemaBlock title={t(MSG.proposed)} value={current.suggested_config_schema} />
       </div>
 
       <div>
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Lịch sử</h4>
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">{t(MSG.history)}</h4>
         {history.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Chưa có mốc lịch sử nào.</p>
+          <p className="mt-2 text-sm text-muted">{t(MSG.noHistory)}</p>
         ) : (
           <ol className="mt-2 flex flex-col gap-2 border-l border-line-soft pl-4">
             {history.map((h, i) => (
@@ -129,8 +145,8 @@ export function ProposalDetailPanel({ proposal }: { proposal: SkillTypeProposal 
                 </div>
                 <div className="text-xs text-muted">
                   {fmtDateTime(h.at)}
-                  {h.reason && <span> · {h.reason}</span>}
-                  {h.fields && h.fields.length > 0 && <span> · sửa: {h.fields.join(", ")}</span>}
+                  {h.reason && <span data-i18n="user-content"> · {h.reason}</span>}
+                  {h.fields && h.fields.length > 0 && <span>{t(MSG.editedFields, { fields: h.fields.join(", ") })}</span>}
                 </div>
               </li>
             ))}

@@ -32,7 +32,7 @@ export function ScopeBanner({
     >
       <span className="min-w-0">
         {SCOPE_BANNER.viewingPrefix}{" "}
-        <strong className="font-semibold text-ink">{scope.label}</strong>
+        <strong className="font-semibold text-ink" data-i18n="user-content">{scope.label}</strong>
       </span>
       <span className="text-xs text-muted">{SCOPE_BANNER.hint}</span>
       <Button

@@ -15,27 +15,49 @@ import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { cn } from "@/lib/format";
 import { api } from "@/lib/api";
 import { useCapabilitySet } from "@/lib/useCapability";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 import { ProposalCard } from "@/components/workforce/ProposalCard";
 import { ProposeSkillTypeForm } from "@/components/workforce/ProposeSkillTypeForm";
 import { type EditProposalBody, workforceApi, workforceErrorMessage } from "@/lib/workforceApi";
 
+const MSG = defineMessages({
+  tabPending: { id: "admin.skill-type-proposals.tab-pending", defaultMessage: "Chờ duyệt", description: "Tab đề xuất chờ duyệt" },
+  tabApproved: { id: "admin.skill-type-proposals.tab-approved", defaultMessage: "Đã duyệt", description: "Tab đề xuất đã duyệt" },
+  tabRejected: { id: "admin.skill-type-proposals.tab-rejected", defaultMessage: "Bị từ chối", description: "Tab đề xuất bị từ chối" },
+  tabWithdrawn: { id: "admin.skill-type-proposals.tab-withdrawn", defaultMessage: "Đã rút", description: "Tab đề xuất đã rút" },
+  tabAll: { id: "admin.skill-type-proposals.tab-all", defaultMessage: "Tất cả", description: "Tab tất cả đề xuất" },
+  tabPropose: { id: "admin.skill-type-proposals.tab-propose", defaultMessage: "Gửi đề xuất", description: "Tab gửi đề xuất mới" },
+  emptyPending: { id: "admin.skill-type-proposals.empty-pending", defaultMessage: "Không có đề xuất nào đang chờ duyệt.", description: "Gợi ý trống tab chờ duyệt" },
+  emptyApproved: { id: "admin.skill-type-proposals.empty-approved", defaultMessage: "Chưa có đề xuất nào được duyệt.", description: "Gợi ý trống tab đã duyệt" },
+  emptyRejected: { id: "admin.skill-type-proposals.empty-rejected", defaultMessage: "Chưa có đề xuất nào bị từ chối.", description: "Gợi ý trống tab bị từ chối" },
+  emptyWithdrawn: { id: "admin.skill-type-proposals.empty-withdrawn", defaultMessage: "Chưa có đề xuất nào bị rút.", description: "Gợi ý trống tab đã rút" },
+  emptyAll: { id: "admin.skill-type-proposals.empty-all", defaultMessage: "Chưa có đề xuất loại kỹ năng nào.", description: "Gợi ý trống tab tất cả / mặc định" },
+  title: { id: "admin.skill-type-proposals.title", defaultMessage: "Đề xuất loại kỹ năng", description: "Tiêu đề trang" },
+  desc: { id: "admin.skill-type-proposals.desc", defaultMessage: "Khi việc cần làm chưa có loại kỹ năng phù hợp, người dựng quy trình gửi đề xuất ở đây. Người duyệt xem xét, và loại kỹ năng được duyệt sẽ dùng được ngay khi dựng quy trình.", description: "Mô tả trang" },
+  noAccess: { id: "admin.skill-type-proposals.no-access", defaultMessage: "Bạn chưa được cấp quyền xem đề xuất loại kỹ năng (skill_type.list). Liên hệ quản trị nền tảng.", description: "Cảnh báo thiếu quyền skill_type.list" },
+  tablist: { id: "admin.skill-type-proposals.tablist", defaultMessage: "Khu vực đề xuất loại kỹ năng", description: "aria-label thanh tab" },
+  loading: { id: "admin.skill-type-proposals.loading", defaultMessage: "Đang tải đề xuất…", description: "Spinner tải đề xuất" },
+  loadError: { id: "admin.skill-type-proposals.load-error", defaultMessage: "Không tải được danh sách đề xuất.", description: "Lỗi tải danh sách đề xuất" },
+  emptyTitle: { id: "admin.skill-type-proposals.empty-title", defaultMessage: "Chưa có đề xuất", description: "Tiêu đề trạng thái trống" },
+});
+
 const TABS = [
-  { id: "pending", label: "Chờ duyệt" },
-  { id: "approved", label: "Đã duyệt" },
-  { id: "rejected", label: "Bị từ chối" },
-  { id: "withdrawn", label: "Đã rút" },
-  { id: "all", label: "Tất cả" },
-  { id: "propose", label: "Gửi đề xuất" },
+  { id: "pending", label: MSG.tabPending },
+  { id: "approved", label: MSG.tabApproved },
+  { id: "rejected", label: MSG.tabRejected },
+  { id: "withdrawn", label: MSG.tabWithdrawn },
+  { id: "all", label: MSG.tabAll },
+  { id: "propose", label: MSG.tabPropose },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
 
-const EMPTY_HINT: Record<string, string> = {
-  pending: "Không có đề xuất nào đang chờ duyệt.",
-  approved: "Chưa có đề xuất nào được duyệt.",
-  rejected: "Chưa có đề xuất nào bị từ chối.",
-  withdrawn: "Chưa có đề xuất nào bị rút.",
-  all: "Chưa có đề xuất loại kỹ năng nào.",
+const EMPTY_HINT: Record<string, MessageDescriptor> = {
+  pending: MSG.emptyPending,
+  approved: MSG.emptyApproved,
+  rejected: MSG.emptyRejected,
+  withdrawn: MSG.emptyWithdrawn,
+  all: MSG.emptyAll,
 };
 
 export function SkillTypeProposalsPage() {
@@ -92,35 +114,35 @@ export function SkillTypeProposalsPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title="Đề xuất loại kỹ năng"
-        desc="Khi việc cần làm chưa có loại kỹ năng phù hợp, người dựng quy trình gửi đề xuất ở đây. Người duyệt xem xét, và loại kỹ năng được duyệt sẽ dùng được ngay khi dựng quy trình."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
       />
 
       {caps.resolved && !caps.can("skill_type.list") && (
         <div className="mb-5">
-          <ErrorNote message="Bạn chưa được cấp quyền xem đề xuất loại kỹ năng (skill_type.list). Liên hệ quản trị nền tảng." />
+          <ErrorNote message={t(MSG.noAccess)} />
         </div>
       )}
 
-      <div role="tablist" aria-label="Khu vực đề xuất loại kỹ năng" className="mb-5 flex gap-1 overflow-x-auto">
-        {TABS.map((t) => (
+      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+        {TABS.map((tb) => (
           <button
-            key={t.id}
+            key={tb.id}
             type="button"
             role="tab"
-            id={`proposal-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`proposal-panel-${t.id}`}
+            id={`proposal-tab-${tb.id}`}
+            aria-selected={tab === tb.id}
+            aria-controls={`proposal-panel-${tb.id}`}
             onClick={() => {
               setActionError(null);
-              setTab(t.id);
+              setTab(tb.id);
             }}
             className={cn(
               "shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              tab === t.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
+              tab === tb.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
             )}
           >
-            {t.label}
+            {t(tb.label)}
           </button>
         ))}
       </div>
@@ -132,14 +154,14 @@ export function SkillTypeProposalsPage() {
           <ProposeSkillTypeForm onProposed={invalidate} />
         ) : (
           <>
-            {list.isLoading && <Spinner label="Đang tải đề xuất…" />}
+            {list.isLoading && <Spinner label={t(MSG.loading)} />}
             {list.isError && (
-              <ErrorNote message={workforceErrorMessage(list.error, "Không tải được danh sách đề xuất.")} />
+              <ErrorNote message={workforceErrorMessage(list.error, t(MSG.loadError))} />
             )}
             {!list.isLoading && !list.isError && items.length === 0 && (
               <EmptyState
-                title="Chưa có đề xuất"
-                hint={EMPTY_HINT[tab] ?? "Chưa có đề xuất loại kỹ năng nào."}
+                title={t(MSG.emptyTitle)}
+                hint={t(EMPTY_HINT[tab] ?? MSG.emptyAll)}
               />
             )}
             <div className="flex flex-col gap-4">
