@@ -107,14 +107,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="mt-4 hidden border-t border-sidebar-line pt-4 lg:block">
-          <div className="mb-3 flex items-center gap-2 rounded-xl bg-sidebar-hover px-3 py-2.5">
+        {/* Footer tài khoản: nút Đăng xuất luôn hiện (mobile + desktop, #1638); thẻ tên người dùng chỉ ở desktop cho sidebar gọn. */}
+        <div className="mt-3 border-t border-sidebar-line pt-3 lg:mt-4 lg:pt-4">
+          <div className="mb-3 hidden items-center gap-2 rounded-xl bg-sidebar-hover px-3 py-2.5 lg:flex">
             <ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />
             <div><div className="text-sm font-medium text-sidebar-ink" data-i18n={user?.name || user?.username ? "user-content" : undefined}>{user?.name || user?.username || t(MSG.userFallback)}</div><div className="text-xs text-sidebar-muted">{t(MSG.secureSession)}</div></div>
           </div>
           <button
             onClick={onLogout}
-            className="mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-sidebar-muted transition hover:bg-sidebar-hover hover:text-sidebar-ink"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm lg:mt-2 text-sidebar-muted transition hover:bg-sidebar-hover hover:text-sidebar-ink"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             {t(MSG.logout)}
