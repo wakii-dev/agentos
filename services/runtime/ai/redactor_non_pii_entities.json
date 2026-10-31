@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-25.1",
+  "version": "2026-10-31.1",
   "owner": "Security component (ai/redactor) — additions need review; every entry widens the un-masked surface",
   "rule": "A recognised NAME span is left in the clear only when the WHOLE span equals an entry with >= 2 words, after an optional ONE leading unit_prefixes word. A span WITH diacritics is compared accent-sensitively (lower case), so 'Bảo Hồng' never matches 'Báo Hồng'; a span typed without diacritics is compared folded. One-word entries are never loaded.",
   "unit_prefixes": [
@@ -12,6 +12,7 @@
     "entries": [
       "Hà Nội",
       "Thành phố Hồ Chí Minh",
+      "Hồ Chí Minh",
       "Hải Phòng",
       "Đà Nẵng",
       "Cần Thơ",

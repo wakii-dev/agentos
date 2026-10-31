@@ -46,6 +46,7 @@ SK = "jira-confluence"
 TENANTS = ("fptshop", "long_chau")
 AEGIS_KEY = "AGENTOS_MCP_AEGIS_BASE_URL"
 HR12 = "wf_hr_bhxh_decrease"  # HR-12 (báo giảm BHXH do nghỉ việc), pack hr-bhxh-decrease
+HR12_SERVER = "lc-inside-hr"  # its one MCP server, aegis (spec hr-12-bhxh-decrease-resigned R-14)
 
 
 def _load(path: Path) -> dict:
@@ -479,7 +480,7 @@ def test_every_shipped_workflow_assesses_without_raising(shipped_ctx):
 
 def _hr12_sources(status: str) -> Sources:
     """``export-planned.json`` adapted to the registry rows HR-12 needs: its servers on
-    its tenants (transport aegis, credential present) and ``inside/ci`` = ``status``."""
+    its tenants (transport aegis, credential present) and ``lc-inside-hr/ci`` = ``status``."""
     found = find_workflow(HR12, shipped_pack_paths())
     assert found is not None, f"{HR12} is not in the shipped packs"
     _path, pack, workflow = found
@@ -487,8 +488,8 @@ def _hr12_sources(status: str) -> Sources:
     servers = sorted({str(s.get("server_key")) for s in pack.get("mcp_servers") or []})
     doc = _load(FIX / "export-planned.json")
     doc["endpoints"] = [{"server_key": s, "environment": "ci",
-                         "status": status if s == "inside" else "verified",
-                         "base_url_set": s != "inside" or status != "planned",
+                         "status": status if s == HR12_SERVER else "verified",
+                         "base_url_set": s != HR12_SERVER or status != "planned",
                          "cross_env_of": None} for s in servers]
     doc["servers"] = [{"tenant_id": t, "server_key": s, "transport": "aegis", "enabled": True}
                       for t in tenants for s in servers]
@@ -498,18 +499,18 @@ def _hr12_sources(status: str) -> Sources:
 
 def test_wf_hr_12_reports_every_known_stage_2_gap(shipped_ctx):
     """R-6: the HR-12 workflow reports its known gaps with layer + owner — the registry
-    endpoint (inside/ci planned), the 3 synthetic reference tables, the synthetic D02-LT
+    endpoint (lc-inside-hr/ci planned), the 3 synthetic reference tables, the synthetic D02-LT
     template input (all from ``provenance`` in the shipped pack), and no e2e lane."""
     _path, pack, workflow = find_workflow(HR12, shipped_pack_paths())
     doc = wf_readiness.assess(pack, workflow, shipped_ctx, _hr12_sources("planned"))
     opened = _opened(doc)
-    # tool: inside/ci still planned on the registry ⇒ missing, owned by the MCP team
-    assert ("tool", "mcp_team", "missing", "mcp_endpoints[inside,ci]") in opened
-    assert not any(g["status"] == "ok" and g["subject"] == "mcp_endpoints[inside,ci]"
+    # tool: lc-inside-hr/ci still planned on the registry ⇒ missing, owned by the MCP team
+    assert ("tool", "mcp_team", "missing", f"mcp_endpoints[{HR12_SERVER},ci]") in opened
+    assert not any(g["status"] == "ok" and g["subject"] == f"mcp_endpoints[{HR12_SERVER},ci]"
                    for g in doc["gaps"])
     tables = {o[3] for o in opened if o[:3] == ("table", "data_owner", "missing")}
-    assert tables == {"hr_bhxh_insurance_rate_codes", "hr_bhxh_bo_workplace",
-                      "hr_bhxh_ward_region"}  # the job-title map is real ⇒ ok
+    assert tables == {"hr_bhxh_insurance_rate_codes",
+                      "hr_bhxh_store_region"}  # job-title + address maps are real ⇒ ok
     assert ("table", "data_owner", "ok") in {(g["layer"], g["owner"], g["status"])
                                              for g in doc["gaps"]
                                              if g["subject"] == "hr_bhxh_job_title_map"}
@@ -522,7 +523,8 @@ def test_wf_hr_12_verified_inside_closes_only_the_endpoint_gap(shipped_ctx):
     planned = _opened(wf_readiness.assess(pack, workflow, shipped_ctx, _hr12_sources("planned")))
     verified = _opened(wf_readiness.assess(pack, workflow, shipped_ctx,
                                            _hr12_sources("verified")))
-    assert planned - verified == {("tool", "mcp_team", "missing", "mcp_endpoints[inside,ci]")}
+    assert planned - verified == {("tool", "mcp_team", "missing",
+                                   f"mcp_endpoints[{HR12_SERVER},ci]")}
     assert verified <= planned
 
 

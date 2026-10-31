@@ -1,13 +1,13 @@
 {
   "pack_id": "hr-bhxh-decrease",
-  "pack_version": "1.0.0",
+  "pack_version": "2.1.0",
   "schema": 2,
   "_comment": [
     "HAND-WRITTEN worker pack (spec hr-12-bhxh-decrease-resigned T-5″, B 2026-10-30): no workbook row exists for it, so it is NOT a factory pack (no drafts/ or authoring/ file; precedent hr-leave-request.json). DATA, not code: no production file or function is named after this use case (rules §3.2).",
-    "Báo giảm BHXH do nghỉ việc (mẫu D02-LT): Inside list_resigned_employees (L0, chỉ đọc, qua aegis — ADR-0095) → 4 bảng tham chiếu của pack (${table.*}) → cột tính bằng biểu thức cố định → row_rule_check@1.2.0 ghi lý do lỗi vào cột ghi_chu (AJ) → template_report_fill@1.1.0 mode marker điền file mẫu của HR → HR duyệt (hr.approver). Không có bước LLM; dòng lỗi / không tra được không bao giờ bị bỏ.",
-    "Thứ tự kiểm rồi chọn trường (s06_check trước s07_select): bước kiểm đọc cả cột thô (boFoFlag, mã tỷ lệ, MAQH…) và tạo cột ghi_chu; bước chọn giữ đúng 17 trường của dòng đánh dấu (kể cả ghi_chu). Ngày (Z, AA, AD, D) ghi dạng chữ dd/MM/yyyy, MM/yyyy vì bảng đi qua ranh giới bước dưới dạng JSON.",
-    "The worker NEVER submits to the BHXH software (R-8): the run ends on the filled file + the HR approval. The pack has no write tool. Tables hr_bhxh_insurance_rate_codes, hr_bhxh_bo_workplace, hr_bhxh_ward_region are SYNTHETIC until OQ-1/OQ-2/OQ-10; hr_bhxh_job_title_map is the HR sheet (job titles, no personal data).",
-    "Lịch ngày 1 lúc 08:00 điền from_date = M-2:EOM, to_date = D-2 (đúng vì lịch chạy ngày 1). File mẫu là đầu vào bắt buộc: tới khi có kho mẫu cố định (R-11, T-11) lượt theo lịch không có file và dừng báo thiếu đầu vào."
+    "Báo giảm BHXH do nghỉ việc (mẫu D02-LT): aegis lc-inside-hr.getResignedEmployees (L0, chỉ đọc, token của người chạy — R-14) → 4 bảng tham chiếu của pack (${table.*}: chức danh theo mã, tỷ lệ đóng, vùng theo mã kho, chuẩn hoá địa chỉ) → cột tính bằng biểu thức cố định → row_rule_check@1.2.0 ghi lý do lỗi vào cột ghi_chu (AJ) → template_report_fill@1.1.0 mode marker điền file mẫu của HR (mẫu lưu sẵn, R-11) → HR duyệt (hr.approver). Không có bước LLM; dòng lỗi / không tra được không bao giờ bị bỏ.",
+    "Thứ tự kiểm rồi chọn trường (s06_check trước s07_select): bước kiểm đọc cả cột thô (mã tỷ lệ, Mã QH…) và tạo cột ghi_chu; s06b ghi mã kho vào lý do 'Không tra được mã kho' (lý do của luật là chữ cố định); bước chọn giữ đúng 17 trường của dòng đánh dấu (kể cả ghi_chu; AC không có marker — R-18). Ngày (Z, AA, AD, D) ghi dạng chữ dd/MM/yyyy, MM/yyyy vì bảng đi qua ranh giới bước dưới dạng JSON.",
+    "The worker NEVER submits to the BHXH software (R-8): the run ends on the filled file + the HR approval. The pack has no write tool. Tables hr_bhxh_insurance_rate_codes (OQ-2) and hr_bhxh_store_region (OQ-12: the real 3,321-store table is loaded per tenant as a table version, never committed) are SYNTHETIC; hr_bhxh_job_title_map and hr_bhxh_address_normalize are the HR sheets 'Mapping chức danh' / 'Mapping tỉnh' (job titles and place names, no personal data).",
+    "Lịch ngày 1 lúc 08:00 điền from_date = M-2:EOM, to_date = D-2 (đúng vì lịch chạy ngày 1). File mẫu là input 'stored' (R-11): chủ quy trình lưu mẫu một lần trên trang cấu hình; lượt theo lịch và lượt chạy tay không chọn file dùng bản mới nhất, chưa lưu mẫu thì dừng báo thiếu đầu vào. Lượt theo lịch còn chờ OQ-14 (token cho lượt không người chạy qua aegis)."
   ],
   "requested_by": "khoipd",
   "deployment": {
@@ -26,17 +26,20 @@
     "workplace": "cluster",
     "delegation_level": 3,
     "status": "active",
-    "version": "1.0.0"
+    "version": "2.1.0"
   },
   "mcp_servers": [
     {
-      "server_key": "inside",
-      "display_name": "Inside (HR)",
-      "allow_tools": [
-        "list_resigned_employees"
-      ],
+      "server_key": "lc-inside-hr",
+      "display_name": "Inside — nhân viên nghỉ việc (aegis lc-inside-hr)",
+      "base_url": "http://mcp-mock-lc-inside-hr.agentos.svc.cluster.local:8000/mcp/lc-inside-hr",
+      "transport": "aegis",
+      "token_strategy": "user",
       "delegation_level": "L0",
-      "token_strategy": "skill_owner_secret"
+      "timeout_s": 30,
+      "allow_tools": [
+        "getResignedEmployees"
+      ]
     }
   ],
   "intent_labels": [
@@ -47,9 +50,13 @@
       "name": "hr_bhxh_job_title_map",
       "provenance": "real",
       "owner": "HR QHLĐ",
-      "version": "1.0.0",
-      "description": "Chức danh trên Inside → chức danh khai BHXH (sheet 'CHỨC DANH CHUYỂN ĐỔI' của HR, 20 dòng, khoá theo tên chức danh; tên chức danh, không phải dữ liệu cá nhân — OQ-10). Chức danh không có trong bảng ⇒ giữ nguyên tên Inside, không lỗi (OQ-9). HR sửa bảng = đổi dữ liệu, không đổi code.",
+      "version": "2.0.0",
+      "description": "Mã chức danh trên Inside (jobCode) → chức danh khai BHXH (sheet 'Mapping chức danh' của HR, 20 dòng, khoá theo MÃ chức danh dạng chữ, giữ số 0 đầu — R-16; job_name chỉ để HR đọc). Tên chức danh, không phải dữ liệu cá nhân (OQ-10). Mã không có trong bảng ⇒ giữ nguyên jobName của Inside, không lỗi (OQ-9). HR sửa bảng = đổi dữ liệu, không đổi code.",
       "columns": [
+        {
+          "name": "job_code",
+          "type": "string"
+        },
         {
           "name": "job_name",
           "type": "string"
@@ -61,82 +68,102 @@
       ],
       "rows": [
         {
+          "job_code": "00791",
           "job_name": "Nhân viên bán thuốc báo hồng",
           "bhxh_title": "Nhân viên bán thuốc"
         },
         {
+          "job_code": "00790",
           "job_name": "Trưởng nhóm Báo hồng",
           "bhxh_title": "Nhân viên bán thuốc"
         },
         {
+          "job_code": "00991",
           "job_name": "Điều Dưỡng",
           "bhxh_title": "Nhân viên thực hành tiêm chủng"
         },
         {
+          "job_code": "00992",
           "job_name": "Bác Sĩ",
           "bhxh_title": "Nhân sự khám sàng lọc"
         },
         {
+          "job_code": "00993",
           "job_name": "Nhân viên tư vấn bán hàng",
           "bhxh_title": "Tư vấn bán hàng"
         },
         {
+          "job_code": "01070",
           "job_name": "Nhân viên Tư vấn bán hàng BK",
           "bhxh_title": "Tư vấn bán hàng"
         },
         {
+          "job_code": "01071",
           "job_name": "Sale Báo hồng",
           "bhxh_title": "Tư vấn bán hàng"
         },
         {
+          "job_code": "01068",
           "job_name": "Bác sĩ BK",
           "bhxh_title": "Nhân sự khám sàng lọc"
         },
         {
+          "job_code": "01029",
           "job_name": "Bác sĩ Partime",
           "bhxh_title": "Nhân sự khám sàng lọc"
         },
         {
+          "job_code": "01092",
           "job_name": "Trưởng nhóm Điều dưỡng",
           "bhxh_title": "Trưởng nhóm Điều dưỡng"
         },
         {
+          "job_code": "01016",
           "job_name": "Bác sĩ trưởng",
           "bhxh_title": "Bác sĩ trưởng"
         },
         {
+          "job_code": "00999",
           "job_name": "Bác sĩ dự bị",
           "bhxh_title": "Nhân sự khám sàng lọc"
         },
         {
+          "job_code": "01031",
           "job_name": "Điều dưỡng dự bị - Partime",
           "bhxh_title": "Nhân viên thực hành tiêm chủng"
         },
         {
+          "job_code": "01030",
           "job_name": "Điều dưỡng Partime",
           "bhxh_title": "Nhân viên thực hành tiêm chủng"
         },
         {
+          "job_code": "01032",
           "job_name": "Bác sĩ dự bị - Partime",
           "bhxh_title": "Nhân sự khám sàng lọc"
         },
         {
+          "job_code": "01001",
           "job_name": "Điều dưỡng dự bị",
           "bhxh_title": "Nhân viên thực hành tiêm chủng"
         },
         {
+          "job_code": "01047",
           "job_name": "Điều dưỡng báo hồng",
           "bhxh_title": "Nhân viên thực hành tiêm chủng"
         },
         {
+          "job_code": "01046",
           "job_name": "Bác sĩ báo hồng",
           "bhxh_title": "Nhân sự khám sàng lọc"
         },
         {
+          "job_code": "01069",
           "job_name": "Điều dưỡng BK",
           "bhxh_title": "Nhân viên thực hành tiêm chủng"
         },
         {
+          "job_code": "01045",
           "job_name": "Trưởng nhóm Báo Hồng Vaccine",
           "bhxh_title": "Nhân sự khám sàng lọc"
         }
@@ -170,59 +197,14 @@
       ]
     },
     {
-      "name": "hr_bhxh_bo_workplace",
+      "name": "hr_bhxh_store_region",
       "provenance": "synthetic",
       "owner": "HR QHLĐ",
       "version": "1.0.0",
-      "description": "SYNTHETIC — nơi làm việc của nhân viên BO: khoá workplace_key là mã phòng ban (key_kind = department) hoặc mã vùng miền (key_kind = region); tra theo phòng ban trước, không có thì theo vùng miền. Mỗi khoá một dòng (khoá trùng sẽ nhân dòng). Thay bằng dữ liệu 'Xét cho BO' của HR khi B đồng ý (OQ-10).",
+      "description": "SYNTHETIC — mã kho Inside (shopOrganCode, cả FO lẫn BO) → Mã QH (cột AI) và vùng BHXH ('Vùng 1'…'Vùng 4', ghép vào chức danh cột G) — R-15. Repo chỉ có dòng giả khớp mock; bảng thật (sheet 'Mapping vùng bảo hiểm' của HR, 3.321 kho, dữ liệu doanh nghiệp) nạp theo tenant bằng phiên bản bảng POST /admin/pack-tables/hr_bhxh_store_region/versions (OQ-12), store_code dạng chữ. Mã kho không có trong bảng ⇒ dòng lỗi 'Không tra được mã kho … trong bảng vùng bảo hiểm', dòng vẫn có trong file.",
       "columns": [
         {
-          "name": "workplace_key",
-          "type": "string"
-        },
-        {
-          "name": "key_kind",
-          "type": "string"
-        },
-        {
-          "name": "address",
-          "type": "string"
-        },
-        {
-          "name": "ward_code",
-          "type": "string"
-        }
-      ],
-      "rows": [
-        {
-          "workplace_key": "PB-MOCK-01",
-          "key_kind": "department",
-          "address": "Tầng 3 Toà Mock Một, Phường Mock, TP Mock",
-          "ward_code": "99903"
-        },
-        {
-          "workplace_key": "RG-MOCK-01",
-          "key_kind": "region",
-          "address": "Văn phòng Mock Miền Bắc, Phường Mock, TP Mock",
-          "ward_code": "99903"
-        },
-        {
-          "workplace_key": "RG-MOCK-02",
-          "key_kind": "region",
-          "address": "Văn phòng Mock Miền Nam, Phường Mock, TP Mock",
-          "ward_code": "99904"
-        }
-      ]
-    },
-    {
-      "name": "hr_bhxh_ward_region",
-      "provenance": "synthetic",
-      "owner": "HR QHLĐ",
-      "version": "1.0.0",
-      "description": "SYNTHETIC — mã phường Inside → MAQH (cột AI) và vùng lương tối thiểu (ghép vào chức danh cột G). Chờ sheet MA_VUNG thật của HR (OQ-1). Mã phường không có trong bảng ⇒ dòng lỗi.",
-      "columns": [
-        {
-          "name": "ward_code",
+          "name": "store_code",
           "type": "string"
         },
         {
@@ -230,30 +212,151 @@
           "type": "string"
         },
         {
-          "name": "wage_region",
+          "name": "vung_bhxh",
           "type": "string"
         }
       ],
       "rows": [
         {
-          "ward_code": "99901",
+          "store_code": "SHOP-MOCK-11",
           "maqh": "MQH-MOCK-01",
-          "wage_region": "I"
+          "vung_bhxh": "Vùng 1"
         },
         {
-          "ward_code": "99902",
+          "store_code": "SHOP-MOCK-12",
           "maqh": "MQH-MOCK-02",
-          "wage_region": "II"
+          "vung_bhxh": "Vùng 2"
         },
         {
-          "ward_code": "99903",
-          "maqh": "MQH-MOCK-03",
-          "wage_region": "I"
+          "store_code": "SHOP-MOCK-13",
+          "maqh": "MQH-MOCK-01",
+          "vung_bhxh": "Vùng 1"
         },
         {
-          "ward_code": "99904",
+          "store_code": "SHOP-MOCK-14",
+          "maqh": "MQH-MOCK-01",
+          "vung_bhxh": "Vùng 1"
+        },
+        {
+          "store_code": "SHOP-MOCK-15",
           "maqh": "MQH-MOCK-04",
-          "wage_region": "III"
+          "vung_bhxh": "Vùng 4"
+        },
+        {
+          "store_code": "SHOP-MOCK-18",
+          "maqh": "MQH-MOCK-01",
+          "vung_bhxh": "Vùng 1"
+        },
+        {
+          "store_code": "SHOP-MOCK-20",
+          "maqh": "MQH-MOCK-01",
+          "vung_bhxh": "Vùng 1"
+        },
+        {
+          "store_code": "SHOP-MOCK-21",
+          "maqh": "MQH-MOCK-01",
+          "vung_bhxh": "Vùng 1"
+        },
+        {
+          "store_code": "SHOP-MOCK-31",
+          "maqh": "MQH-MOCK-02",
+          "vung_bhxh": "Vùng 2"
+        },
+        {
+          "store_code": "PB-MOCK-01",
+          "maqh": "MQH-MOCK-03",
+          "vung_bhxh": "Vùng 3"
+        }
+      ]
+    },
+    {
+      "name": "hr_bhxh_address_normalize",
+      "provenance": "real",
+      "owner": "HR QHLĐ",
+      "version": "1.0.0",
+      "description": "Chuẩn hoá địa chỉ nơi làm việc (cột L) — R-17: cặp chữ trên Inside → chữ khai BHXH (sheet 'Mapping tỉnh' của HR: tỉnh → tên mới, 13 phường/xã viết lại dấu, vd 'Hoà' → 'Hòa'). Đủ 18 cặp của sheet (5 tỉnh + 13 phường/xã); 'Hồ Chí Minh' là địa danh trong danh mục không-PII của redactor.",
+      "columns": [
+        {
+          "name": "from_text",
+          "type": "string"
+        },
+        {
+          "name": "to_text",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "from_text": "Cần Thơ",
+          "to_text": "Thành phố Cần Thơ"
+        },
+        {
+          "from_text": "Đà Nẵng",
+          "to_text": "Thành phố Đà Nẵng"
+        },
+        {
+          "from_text": "Hà Nội",
+          "to_text": "Thành phố Hà Nội"
+        },
+        {
+          "from_text": "Hải Phòng",
+          "to_text": "Thành phố Hải Phòng"
+        },
+        {
+          "from_text": "Hồ Chí Minh",
+          "to_text": "Thành phố Hồ Chí Minh"
+        },
+        {
+          "from_text": "Phường Hoà Bình",
+          "to_text": "Phường Hòa Bình"
+        },
+        {
+          "from_text": "Phường Hoà Thành",
+          "to_text": "Phường Hòa Thành"
+        },
+        {
+          "from_text": "Phường Phú Thuỷ",
+          "to_text": "Phường Phú Thủy"
+        },
+        {
+          "from_text": "Phường Thuỷ Nguyên",
+          "to_text": "Phường Thủy Nguyên"
+        },
+        {
+          "from_text": "Xã Chiêm Hoá",
+          "to_text": "Xã Chiêm Hóa"
+        },
+        {
+          "from_text": "Xã Giao Thuỷ",
+          "to_text": "Xã Giao Thủy"
+        },
+        {
+          "from_text": "Xã Hiệp Hoà",
+          "to_text": "Xã Hiệp Hòa"
+        },
+        {
+          "from_text": "Xã Hoà Khánh",
+          "to_text": "Xã Hòa Khánh"
+        },
+        {
+          "from_text": "Xã Lương Hoà",
+          "to_text": "Xã Lương Hòa"
+        },
+        {
+          "from_text": "Xã M’Drắk",
+          "to_text": "Xã M'Drắk"
+        },
+        {
+          "from_text": "Xã Mộc Hoá",
+          "to_text": "Xã Mộc Hóa"
+        },
+        {
+          "from_text": "Xã Sơn Thuỷ",
+          "to_text": "Xã Sơn Thủy"
+        },
+        {
+          "from_text": "Xã Thanh Thuỷ",
+          "to_text": "Xã Thanh Thủy"
         }
       ]
     }
@@ -261,11 +364,11 @@
   "workflows": [
     {
       "id": "wf_hr_bhxh_decrease",
-      "version": "1.0.0",
+      "version": "2.1.0",
       "status": "published",
       "domain": "hr",
       "name": "Báo giảm BHXH do nghỉ việc (D02-LT)",
-      "description": "Lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (API resigned), tra bảng chức danh khai BHXH, tỷ lệ đóng, nơi làm việc BO và mã vùng, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã đánh dấu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: lịch ngày 1 hằng tháng (kỳ tháng trước) hoặc chạy tay với từ ngày / đến ngày.",
+      "description": "Lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), tra chức danh khai BHXH theo mã chức danh, giải mã tỷ lệ đóng, tra Mã QH và vùng BHXH theo mã kho, chuẩn hoá địa chỉ nơi làm việc theo bảng, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: lịch ngày 1 hằng tháng (kỳ tháng trước) hoặc chạy tay với từ ngày / đến ngày.",
       "source_ref": "docs/specs/hr-12-bhxh-decrease-resigned.html",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_decrease.jsonl",
       "data_classes": [
@@ -343,9 +446,11 @@
             "owner": "HR QHLĐ",
             "type": "file",
             "required": true,
+            "stored": true,
+            "accept": ".xlsx",
             "advanced": false,
-            "label": "File mẫu D02-LT đã đánh dấu (sheet Giảm - BHXH)",
-            "note": "File mẫu của HR có một dòng ô {{tên_trường}} (ma_nv, ho_ten, … ghi_chu). Mọi phần khác của file giữ nguyên."
+            "label": "File mẫu D02-LT đã đánh dấu (sheet Giảm BHXH)",
+            "note": "Lưu một lần trên trang cấu hình (mẫu cố định, có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. File mẫu của HR có một dòng ô {{tên_trường}} (ma_nv, ho_ten, … ghi_chu) ở 16 cột vàng + AJ. Mọi phần khác của file giữ nguyên."
           }
         ],
         "steps": [
@@ -355,7 +460,7 @@
             "type": "ai_generated",
             "depends_on": [],
             "skill_ref": {
-              "skill_id": "mcp_inside_list_resigned_employees",
+              "skill_id": "mcp_lc_inside_hr_get_resigned_employees",
               "version": "1.0.0"
             },
             "params": {
@@ -365,7 +470,7 @@
           },
           {
             "id": "s02a_job_title",
-            "title": "Tra chức danh khai BHXH",
+            "title": "Tra chức danh khai BHXH theo mã chức danh",
             "type": "ai_generated",
             "depends_on": [
               "s01_list_resigned"
@@ -380,10 +485,10 @@
             },
             "params": {
               "left_on": [
-                "jobName"
+                "jobCode"
               ],
               "right_on": [
-                "job_name"
+                "job_code"
               ]
             }
           },
@@ -412,8 +517,8 @@
             }
           },
           {
-            "id": "s03a_bo_by_department",
-            "title": "Tra nơi làm việc BO theo phòng ban",
+            "id": "s03_store_region",
+            "title": "Tra Mã QH và vùng BHXH theo mã kho (FO và BO)",
             "type": "ai_generated",
             "depends_on": [
               "s02b_rate_code"
@@ -424,90 +529,43 @@
             },
             "inputs": {
               "rows": "${s02b_rate_code.rows_mapped}",
-              "reference": "${table.hr_bhxh_bo_workplace}"
+              "reference": "${table.hr_bhxh_store_region}"
             },
             "params": {
               "left_on": [
                 "shopOrganCode"
               ],
               "right_on": [
-                "workplace_key"
+                "store_code"
               ]
             }
           },
           {
-            "id": "s03b_bo_by_region",
-            "title": "Tra nơi làm việc BO theo vùng miền",
+            "id": "s04_address",
+            "title": "Chuẩn hoá địa chỉ nơi làm việc theo bảng",
             "type": "ai_generated",
             "depends_on": [
-              "s03a_bo_by_department"
-            ],
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "inputs": {
-              "rows": "${s03a_bo_by_department.rows_mapped}",
-              "reference": "${table.hr_bhxh_bo_workplace}"
-            },
-            "params": {
-              "left_on": [
-                "regionCode"
-              ],
-              "right_on": [
-                "workplace_key"
-              ]
-            }
-          },
-          {
-            "id": "s04a_workplace",
-            "title": "Chọn nơi làm việc và mã phường (FO: shop; BO: phòng ban, không có thì vùng miền)",
-            "type": "ai_generated",
-            "depends_on": [
-              "s03b_bo_by_region"
+              "s03_store_region"
             ],
             "skill_ref": {
               "skill_id": "column_derive",
-              "version": "1.0.1"
+              "version": "1.1.0"
             },
             "inputs": {
-              "rows": "${s03b_bo_by_region.rows_mapped}"
+              "rows": "${s03_store_region.rows_mapped}",
+              "replacements": "${table.hr_bhxh_address_normalize}"
             },
             "params": {
               "column_formats": {},
               "derivations": [
                 {
+                  "op": "replace_by_table",
                   "as": "noi_lam_viec",
-                  "expr": "(address_x if not_null(address_x) else address_y) if boFoFlag == 'BO' else shopOrganAddress"
-                },
-                {
-                  "as": "ma_phuong",
-                  "expr": "(ward_code_x if not_null(ward_code_x) else ward_code_y) if boFoFlag == 'BO' else wardCode"
+                  "column": "shopOrganAddress",
+                  "table": "replacements",
+                  "from": "from_text",
+                  "to": "to_text"
                 }
-              ]
-            }
-          },
-          {
-            "id": "s04b_ward_region",
-            "title": "Tra mã vùng (MAQH) và vùng lương theo mã phường",
-            "type": "ai_generated",
-            "depends_on": [
-              "s04a_workplace"
-            ],
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "inputs": {
-              "rows": "${s04a_workplace.rows_derived}",
-              "reference": "${table.hr_bhxh_ward_region}"
-            },
-            "params": {
-              "left_on": [
-                "ma_phuong"
-              ],
-              "right_on": [
-                "ward_code"
               ]
             }
           },
@@ -516,14 +574,14 @@
             "title": "Tính các cột vàng D02-LT",
             "type": "ai_generated",
             "depends_on": [
-              "s04b_ward_region"
+              "s04_address"
             ],
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "inputs": {
-              "rows": "${s04b_ward_region.rows_mapped}"
+              "rows": "${s04_address.rows_derived}"
             },
             "params": {
               "column_formats": {
@@ -557,7 +615,7 @@
                 },
                 {
                   "as": "chuc_danh",
-                  "expr": "(bhxh_title if not_null(bhxh_title) else jobName) & (', Vùng ' & wage_region if not_null(wage_region) else '')"
+                  "expr": "(bhxh_title if not_null(bhxh_title) else jobName) & (', ' & vung_bhxh if not_null(vung_bhxh) else '')"
                 },
                 {
                   "as": "ly_do",
@@ -644,7 +702,7 @@
                   "severity": "error"
                 },
                 {
-                  "id": "khong_tra_duoc_ma_vung",
+                  "id": "khong_tra_duoc_ma_kho",
                   "conditions": [
                     {
                       "column": "maqh",
@@ -652,24 +710,7 @@
                       "value": ""
                     }
                   ],
-                  "reason": "Không tra được mã vùng từ mã phường",
-                  "severity": "error"
-                },
-                {
-                  "id": "bo_khong_tra_duoc_noi_lam_viec",
-                  "conditions": [
-                    {
-                      "column": "boFoFlag",
-                      "op": "==",
-                      "value": "BO"
-                    },
-                    {
-                      "column": "noi_lam_viec",
-                      "op": "==",
-                      "value": ""
-                    }
-                  ],
-                  "reason": "Nhân viên BO không tra được nơi làm việc",
+                  "reason": "Không tra được mã kho trong bảng vùng bảo hiểm",
                   "severity": "error"
                 },
                 {
@@ -688,18 +729,42 @@
             }
           },
           {
+            "id": "s06b_store_note",
+            "title": "Ghi mã kho không tra được vào lý do lỗi",
+            "type": "ai_generated",
+            "depends_on": [
+              "s06_check"
+            ],
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "inputs": {
+              "rows": "${s06_check.checked}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ghi_chu",
+                  "expr": "text_replace(ghi_chu, 'Không tra được mã kho trong bảng vùng bảo hiểm', 'Không tra được mã kho ' & shopOrganCode & ' trong bảng vùng bảo hiểm')"
+                }
+              ]
+            }
+          },
+          {
             "id": "s07_select",
             "title": "Chọn đúng các trường đánh dấu của mẫu D02-LT",
             "type": "ai_generated",
             "depends_on": [
-              "s06_check"
+              "s06b_store_note"
             ],
             "skill_ref": {
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
             "inputs": {
-              "rows": "${s06_check.checked}"
+              "rows": "${s06b_store_note.rows_derived}"
             },
             "params": {
               "columns": [
@@ -790,7 +855,7 @@
             },
             "params": {
               "template_input": "bhxh_template",
-              "sheet": "Giảm - BHXH",
+              "sheet": "Giảm BHXH",
               "mode": "marker",
               "filename": "d02-lt-bao-giam-bhxh.xlsx"
             }
