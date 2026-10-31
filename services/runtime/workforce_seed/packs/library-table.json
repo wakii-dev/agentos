@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.8.0",
+  "pack_version": "1.9.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -12,7 +12,8 @@
     "1.5.0 (spec mcp-aegis-jira-confluence R-4): entry_link_id — from a name → link table (key, value; e.g. a tool contract read as entries, mcp_wire.contract_view) keep the row whose name equals the usage's key and take the number at the end of its link (Jira project role id). Deterministic; an unknown name yields an empty table. Contract case: packs/trials/library-table.json.",
     "1.6.0 (spec mcp-aegis-jira-confluence R-21): entry_by_name — from a table with a `name` column (e.g. the actors of a Jira project role read as the hub's contract view) keep the rows whose name equals the usage's name (the employee code just granted). Deterministic; an unknown name yields an empty table, never a guess. Contract case: packs/trials/library-table.json.",
     "1.7.0 (spec access-request-chat-self-service R-6, T-14): entry_link_ids — from a name → link table (key, value) keep EVERY row except the names the usage excludes (a list it declares, e.g. the admin roles of a Jira project — data, never in code) and take the number at the end of each link (the Jira role id: the LAST path segment, whatever the project part of the link is — live a numeric project id, the mock the key). Deterministic; an empty table stays empty (an unknown project reads no role); an empty exclusion list fails loud (it would mean 'read every role', say so with a name). Contract case: packs/trials/library-table.json.",
-    "1.8.0 (spec hr-12-bhxh-decrease-resigned R-17, T-14): column_derive@1.1.0 — 1.0.x + the OPTIONAL table input `replacements` (a reference table of phrase pairs, bound by the usage, e.g. ${table.<name>}) and the derivation {op: replace_by_table, as, column, table: \"replacements\", from, to}: rewrite the phrases of a text column from the table (longest first, one pass, whole phrase, already-target text kept; operations/_replace_by_table.py) — the pairs are DATA the business owner edits, never code. Hand-authored packs only: 1.1.0 declares NO library key, so the template generator (and the H2 follow-up) keep resolving column_derive to 1.0.x and every generated pack stays byte-identical; 1.0.0 / 1.0.1 unchanged (immutable). Contract case: packs/trials/library-table.json."
+    "1.8.0 (spec hr-12-bhxh-decrease-resigned R-17, T-14): column_derive@1.1.0 — 1.0.x + the OPTIONAL table input `replacements` (a reference table of phrase pairs, bound by the usage, e.g. ${table.<name>}) and the derivation {op: replace_by_table, as, column, table: \"replacements\", from, to}: rewrite the phrases of a text column from the table (longest first, one pass, whole phrase, already-target text kept; operations/_replace_by_table.py) — the pairs are DATA the business owner edits, never code. Hand-authored packs only: 1.1.0 declares NO library key, so the template generator (and the H2 follow-up) keep resolving column_derive to 1.0.x and every generated pack stays byte-identical; 1.0.0 / 1.0.1 unchanged (immutable). Contract case: packs/trials/library-table.json.",
+    "1.9.0 (spec hr-12-bhxh-decrease-resigned R-20, T-19): uploaded_table_intake@1.1.0 — 1.0.0 + OPTIONAL usage params `sheet` (the exact workbook sheet THIS step reads: the upload bridge specs/upload_data.py reads it from the ingest op, so one definition reads any sheet of a multi-sheet file), `required_columns` (missing ⇒ stop naming sheet + columns), `text_columns` (Excel number 57013 ⇒ \"57013\", text \"00791\" kept) and `unique_key` (duplicate ⇒ stop naming the value) — merge op checks, operations/_intake_checks.py. The file may be the saved version of a workflow input declared \"stored\": true (R-20, report_delivery/template_store.choose_for_run). Hand-authored packs only: 1.1.0 declares NO library key, so the template generator keeps resolving form_upload:file to 1.0.0 (unchanged, immutable) and every generated pack stays byte-identical. Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -473,6 +474,112 @@
         "provenance": {
           "library_key": "form_upload:file"
         }
+      }
+    },
+    {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "sheet",
+          "description": "Tên sheet cần đọc (đúng tên trong file; bỏ trống ⇒ như 1.0.0)",
+          "required": false
+        },
+        {
+          "name": "required_columns",
+          "description": "Tên cột bắt buộc ở dòng tiêu đề; thiếu ⇒ dừng, nêu sheet và cột thiếu",
+          "required": false
+        },
+        {
+          "name": "text_columns",
+          "description": "Tên cột đọc dạng chữ (mã kho, mã chức danh…): số 57013 ⇒ \"57013\", chữ \"00791\" giữ nguyên",
+          "required": false
+        },
+        {
+          "name": "unique_key",
+          "description": "Tên cột khoá không được trùng (sau khi đọc dạng chữ); trùng ⇒ dừng, nêu giá trị",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "uploaded_table_intake",
+        "name": "Nhận file người dùng tải lên",
+        "skill_type": "form_upload",
+        "mission": "Nhận bảng từ file người nghiệp vụ tải lên cho lượt chạy (đủ dòng, không đổi dữ liệu); bước dùng có thể chọn sheet, khai cột bắt buộc, cột đọc dạng chữ và cột khoá không trùng — file không đúng như khai thì dừng trước khi dùng.",
+        "inputs": [
+          {
+            "name": "file",
+            "type": "table",
+            "source": "upload",
+            "required": true,
+            "description": "File dữ liệu tải lên (Excel/CSV) — hoặc bản đã lưu của ô dữ liệu \"stored\" của quy trình"
+          },
+          {
+            "name": "sheet",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Sheet cần đọc (do lượt dùng khai)"
+          },
+          {
+            "name": "required_columns",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột bắt buộc (do lượt dùng khai)"
+          },
+          {
+            "name": "text_columns",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột đọc dạng chữ (do lượt dùng khai)"
+          },
+          {
+            "name": "unique_key",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột khoá không trùng (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "ingest",
+            "kind": "merge",
+            "input_ref": "file",
+            "description": "Nhận nguyên bảng tải lên (sheet đã chọn); thiếu cột, trùng khoá ⇒ dừng; cột khai dạng chữ đọc thành chữ.",
+            "params": {
+              "mode": "concat",
+              "sheet": "${sheet}",
+              "required_columns": "${required_columns}",
+              "text_columns": "${text_columns}",
+              "unique_key": "${unique_key}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_row_kept",
+            "kind": "row_count",
+            "expect": "Đủ mọi dòng của file tải lên."
+          },
+          {
+            "id": "declared_shape_or_stop",
+            "kind": "invariant",
+            "expect": "Thiếu cột bắt buộc hoặc trùng khoá thì dừng, nêu đúng sheet, cột, giá trị; không ra bảng sai."
+          }
+        ],
+        "version": 1
       }
     },
     {

@@ -13,7 +13,9 @@ carry a template the owner saved once (``template_store``). A run that supplies 
 it uses the newest stored version (scheduled runs included); a run that uploads its own file
 uses that file for this run only. Either way, in ``marker`` mode the header block must match
 the saved fingerprint, else the run stops naming the first differing cell. The version used
-is audited on the run (``workflow_template.used``).
+is audited on the run (``workflow_template.used``). Which version a run uses is the ONE rule
+``template_store.choose_for_run`` (shared with data inputs, R-20); the header check is this
+path's only (a data file is checked by its required columns instead).
 """
 
 from __future__ import annotations
@@ -41,14 +43,15 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
         if isinstance(ref, (bytes, bytearray)):
             return _bounded(bytes(ref), name)
         client_supplied = isinstance(ref, str) and bool(ref.strip())
-        stored = template_store.for_run(
-            store, run_id=extra.get("run_id"), tenant_id=extra.get("tenant_id"), input_name=name)
-        if not client_supplied and stored is not None:
+        stored, source = template_store.choose_for_run(
+            store, run_id=extra.get("run_id"), tenant_id=extra.get("tenant_id"),
+            input_name=name, client_supplied=client_supplied)
+        if source == template_store.SOURCE_STORED:
             # R-11: no file this run ⇒ the owner's newest saved template.
-            return _checked(template_store.read_stored(store, stored), template, stored, "stored")
-        if client_supplied and stored is not None:
+            return _checked(template_store.read_stored(store, stored), template, stored, source)
+        if source == template_store.SOURCE_RUN_UPLOAD:
             # R-12: a file uploaded for THIS run must keep the saved header block.
-            return _checked(_read_ref(ref, name), template, stored, "run_upload")
+            return _checked(_read_ref(ref, name), template, stored, source)
         if not client_supplied:
             # Not a run-form upload ⇒ a PORTAL source: its download was registered as a run
             # artifact by the browser worker. Use it only when it is the ONE workbook the run
