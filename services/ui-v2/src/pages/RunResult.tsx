@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Card, PageHeader, Spinner, ErrorNote, Badge } from "@/components/ui";
+import { Download } from "lucide-react";
+import { Button, Card, PageHeader, Spinner, ErrorNote, Badge } from "@/components/ui";
 import { fmtDateTime, fmtBytes } from "@/lib/format";
 import { readableRunMessage, runProgressNote, runStatusLabel } from "@/lib/labels";
 import { TrustReconciliation } from "@/components/trust/TrustReconciliation";
@@ -10,6 +11,7 @@ import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { RunLiveView } from "@/components/runs/RunLiveView";
 import { RunSummaryCard } from "@/components/runs/RunSummaryCard";
 import { useRunLive } from "@/components/runs/useRunLive";
+import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -23,7 +25,9 @@ const MSG = defineMessages({
   rejectedReason: { id: "work.run-result.rejected-reason", defaultMessage: ": {reason}", description: "Mảnh lý do từ chối; {reason} = lý do người duyệt nhập" },
   failed: { id: "work.run-result.failed", defaultMessage: "Ca làm này bị lỗi{detail} Chưa có kết quả tin cậy.", description: "Ca làm lỗi; {detail} = ': <thông báo lỗi>' hoặc '.'" },
   reports: { id: "work.run-result.reports", defaultMessage: "Báo cáo", description: "Tiêu đề thẻ báo cáo (artifact)" },
-  reportsNote: { id: "work.run-result.reports-note", defaultMessage: "Tải file từ chi tiết báo cáo (link ký sẵn qua API).", description: "Ghi chú cách tải file báo cáo" },
+  download: { id: "work.run-result.download", defaultMessage: "Tải về", description: "Nút tải một file kết quả của ca làm" },
+  downloadLabel: { id: "work.run-result.download-label", defaultMessage: "Tải {name}", description: "Nhãn đọc màn hình của nút tải; {name} = tên file" },
+  downloadError: { id: "work.run-result.download-error", defaultMessage: "Không lấy được link tải file — thử lại.", description: "Lỗi khi xin link tải file kết quả" },
   sources: { id: "work.run-result.sources", defaultMessage: "Dữ liệu nguồn", description: "Tiêu đề thẻ dữ liệu nguồn" },
   log: { id: "work.run-result.log", defaultMessage: "Nhật ký", description: "Tiêu đề thẻ nhật ký ca làm" },
   back: { id: "work.run-result.back", defaultMessage: "← Về lịch sử", description: "Liên kết về danh sách ca làm" },
@@ -50,6 +54,7 @@ export function RunResultPage() {
   const terminal = TERMINAL.has((data?.status ?? "") as string);
   // Stream sống (R-16) chỉ khi lượt chưa kết thúc; lượt đã xong đọc tóm tắt trực tiếp.
   const { live, connection } = useRunLive(id, !!data && !terminal);
+  const download = useArtifactDownload();
 
   if (isLoading) return <Spinner />;
   if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
@@ -106,13 +111,17 @@ export function RunResultPage() {
           <h2 className="mb-3 font-semibold text-ink">{t(MSG.reports)}</h2>
           <ul className="flex flex-col gap-2">
             {data.artifacts.map((a) => (
-              <li key={a.id} className="flex items-center justify-between text-sm">
+              <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
                 <span className="text-ink" data-i18n="user-content">{a.name}</span>
-                <span className="text-xs text-muted">{a.content_type || ""}</span>
+                <Button variant="ghost" disabled={download.pending}
+                  aria-label={t(MSG.downloadLabel, { name: a.name })}
+                  onClick={() => download.start({ artifact_id: a.id })}>
+                  <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.download)}
+                </Button>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">{t(MSG.reportsNote)}</p>
+          {download.error && <ErrorNote message={t(MSG.downloadError)} />}
         </Card>
       )}
 

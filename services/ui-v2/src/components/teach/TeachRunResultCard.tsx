@@ -10,11 +10,12 @@
  *   • Câu kể CHỈ hiện khi `narrative_status === "verified"`; bị giữ ⇒ nói rõ, chỉ hiện bảng số.
  *   • Tải file: xin link ký sẵn ngắn hạn qua API có kiểm chủ — không có URL công khai.
  */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Download, FileCheck2 } from "lucide-react";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
-import { teachRunResultApi, type RunSummary, type RunSummaryArtifact } from "@/lib/teachRunResultApi";
+import { teachRunResultApi, type RunSummary } from "@/lib/teachRunResultApi";
+import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
 import { RunSummaryNumbers } from "@/components/runs/RunSummaryNumbers";
 import { teachErrorMessage } from "@/lib/teachApi";
 import { defineMessages, t } from "@/lib/i18n";
@@ -51,26 +52,7 @@ export function TeachRunResultCard({
     queryFn: () => teachRunResultApi.summary(runId),
     placeholderData: previewFromCard(card, runId),
   });
-  // Link ký sẵn của kho file (bên ngoài app) — tab mới, không phải điều hướng trong app (§3.7).
-  // Tab mở NGAY trong cú bấm (còn "user activation"), link gán khi có: mở sau hai lần chờ API
-  // thì trình chặn popup chặn im lặng (review UI-10). Lỗi ⇒ đóng tab, hiện lỗi.
-  const download = useMutation({
-    mutationFn: async ({ artifact, tab }: { artifact: RunSummaryArtifact; tab: Window | null }) => {
-      try {
-        const url = await teachRunResultApi.downloadUrl(artifact);
-        if (tab) tab.location.href = url;
-        else if (!window.open(url, "_blank", "noopener")) throw new Error("popup_blocked");
-      } catch (error) {
-        tab?.close();
-        throw error;
-      }
-    },
-  });
-  const startDownload = (artifact: RunSummaryArtifact) => {
-    const tab = window.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
-    download.mutate({ artifact, tab });
-  };
+  const download = useArtifactDownload();
   const summary = query.data;
 
   return (
@@ -88,14 +70,14 @@ export function TeachRunResultCard({
           {(summary.artifacts ?? []).length > 0 && (
             <div className="flex flex-wrap gap-2">
               {(summary.artifacts ?? []).map((artifact) => (
-                <Button key={artifact.artifact_id} variant="ghost" disabled={download.isPending}
-                  onClick={() => startDownload(artifact)}>
+                <Button key={artifact.artifact_id} variant="ghost" disabled={download.pending}
+                  onClick={() => download.start(artifact)}>
                   <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.download, { name: artifact.name })}
                 </Button>
               ))}
             </div>
           )}
-          {download.isError && <ErrorNote message={teachErrorMessage(download.error, t(MSG.downloadError))} />}
+          {download.error && <ErrorNote message={teachErrorMessage(download.error, t(MSG.downloadError))} />}
         </div>
       )}
     </section>
