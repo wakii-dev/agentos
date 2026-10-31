@@ -291,3 +291,48 @@ describe("lỗi SSO từ ?error=", () => {
     expect(ssoErrorMessage("no_tenant")).not.toBe(ssoErrorMessage("x"));
   });
 });
+
+// ── Bố cục mobile (issue #1635) ─────────────────────────────────────────────
+//
+// Trên viewport hẹp (390×844) tác vụ chính — đăng nhập — phải nằm trong fold
+// đầu: form đứng TRƯỚC khối giới thiệu. jsdom không tính layout thật, nên ta
+// khẳng định cơ chế: hai `<section>` dùng `order` để đảo thứ tự ở mobile và
+// `lg:order-none` để desktop giữ nguyên; khối giới thiệu chỉ ép chiều cao từ
+// `lg` trở lên (không chiếm trọn fold mobile).
+
+describe("bố cục mobile ưu tiên form (issue #1635)", () => {
+  function sectionOf(el: Element | null): HTMLElement {
+    const section = el?.closest("section");
+    if (!section) throw new Error("không tìm thấy <section> bao quanh phần tử");
+    return section;
+  }
+
+  it("form đứng trước khối giới thiệu ở mobile, trả về thứ tự DOM từ lg", () => {
+    routeFetch({ providers: [] });
+    renderLogin();
+
+    const formSection = sectionOf(screen.getByRole("button", { name: "Đăng nhập" }));
+    const heroSection = sectionOf(screen.getByText("Nhân viên số tự động hóa"));
+
+    expect(formSection).not.toBe(heroSection);
+    // Form order thấp hơn hero ⇒ hiện trước trên mobile.
+    expect(formSection.className).toContain("order-1");
+    expect(heroSection.className).toContain("order-2");
+    // Desktop (lg) trả về thứ tự DOM — hero trái, form phải.
+    expect(formSection.className).toContain("lg:order-none");
+    expect(heroSection.className).toContain("lg:order-none");
+  });
+
+  it("khối giới thiệu chỉ ép chiều cao tối thiểu từ lg (không chiếm trọn fold mobile)", () => {
+    routeFetch({ providers: [] });
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={createMemoryRouter([{ path: "/login", element: <LoginPage /> }], { initialEntries: ["/login"] })} />
+      </QueryClientProvider>,
+    );
+    // min-h chỉ áp ở lg: không có `min-h-80` trần, chỉ `lg:min-h-80`.
+    const heroInner = container.querySelector(".lg\\:min-h-80");
+    expect(heroInner).not.toBeNull();
+    expect(container.querySelector(".min-h-80:not(.lg\\:min-h-80)")).toBeNull();
+  });
+});

@@ -158,15 +158,22 @@ export function LoginPage() {
       <div className="pointer-events-none absolute -bottom-40 right-0 h-[30rem] w-[30rem] rounded-full bg-domain-operations/20 blur-3xl" aria-hidden="true" />
       <div className="relative w-full max-w-5xl rounded-[25px] bg-gradient-ai p-px shadow-[var(--glow-ai-strong)]">
       <div className="grid overflow-hidden rounded-3xl bg-card lg:grid-cols-[1fr_0.82fr]">
-        <section className="bg-sidebar-gradient relative overflow-hidden p-8 text-on-ai sm:p-10 lg:p-12">
+        {/*
+          Thứ tự fold mobile (issue #1635): tác vụ chính là đăng nhập, nên form
+          đứng TRƯỚC (order-1) và khối giới thiệu xếp SAU (order-2) ở màn hình
+          hẹp; từ `lg` trở lên trả về thứ tự DOM (hero trái, form phải) nên
+          desktop không đổi. Khối giới thiệu cũng thu gọn chiều cao ở mobile
+          (`min-h-80`/`py-10`/`mt-8` chỉ áp từ `lg`) để không chiếm trọn fold.
+        */}
+        <section className="order-2 bg-sidebar-gradient relative overflow-hidden p-8 text-on-ai sm:p-10 lg:order-none lg:p-12">
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-accent/35 blur-3xl" aria-hidden="true" />
           <div className="pointer-events-none absolute -bottom-24 left-16 h-56 w-56 rounded-full bg-domain-operations/25 blur-3xl" aria-hidden="true" />
-          <div className="relative flex h-full min-h-80 flex-col">
+          <div className="relative flex h-full flex-col lg:min-h-80">
             {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- logo monogram + product brand name, same in every language */}
             <div className="flex items-center justify-center gap-3 text-center"><div className="bg-gradient-ai glow-ai grid h-11 w-11 place-items-center rounded-xl font-bold">A</div><div className="text-2xl font-bold tracking-[-0.03em] text-on-ai drop-shadow-[0_0_14px_rgba(32,199,217,0.32)]">AgentOS</div></div>
-            <div className="my-auto py-10">
+            <div className="my-auto py-4 lg:py-10">
               <h1 className="text-center text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl"><span className="text-gradient-ai ao-shimmer">{t(MSG.headline)}</span></h1>
-              <div className="mt-8 grid gap-3">
+              <div className="mt-5 grid gap-3 lg:mt-8">
                 <Benefit icon={Workflow} text={t(MSG.benefit1)} />
                 <Benefit icon={FileCheck2} text={t(MSG.benefit2)} />
                 <Benefit icon={ShieldCheck} text={t(MSG.benefit3)} />
@@ -175,7 +182,7 @@ export function LoginPage() {
           </div>
         </section>
 
-        <section className="relative flex items-center p-7 sm:p-10 lg:p-12">
+        <section className="order-1 relative flex items-center p-7 sm:p-10 lg:order-none lg:p-12">
           <span className="absolute left-0 top-0 h-1 w-full bg-gradient-ai lg:h-full lg:w-1" aria-hidden="true" />
           <div className="w-full">
             <div className="mb-8">
