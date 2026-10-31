@@ -169,7 +169,15 @@ export function ApprovalsPage() {
           >
             {t(item.label)}
             {item.id === "pending" && count !== undefined && count > 0 && (
-              <span className="ml-2 rounded-full bg-status-warn-bg px-1.5 py-0.5 text-xs text-status-warn">
+              <span
+                data-testid="approvals-pending-count"
+                className={cn(
+                  "ml-2 rounded-full px-1.5 py-0.5 text-xs",
+                  // Tab đang chọn nằm trên gradient xanh: cặp warn không đạt 4.5:1 (1.28 light /
+                  // 2.03 dark, #1658) ⇒ dùng viên trắng cố định + mực on-ai-action (6.08:1).
+                  tab === item.id ? "bg-on-ai text-on-ai-action" : "bg-status-warn-bg text-status-warn",
+                )}
+              >
                 {count}
               </span>
             )}

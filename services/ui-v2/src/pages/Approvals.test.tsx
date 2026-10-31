@@ -100,6 +100,22 @@ describe("ApprovalsPage — danh sách", () => {
     expect(screen.getByText("finance.approver")).toBeTruthy();
   });
 
+  it("#1658: số đếm trên tab Chờ duyệt đang chọn dùng viên trắng + mực on-ai-action (đủ tương phản trên gradient)", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    const pill = await screen.findByTestId("approvals-pending-count");
+    expect(pill.textContent).toBe("1");
+    expect(pill.className).toContain("bg-on-ai");
+    expect(pill.className).toContain("text-on-ai-action");
+    expect(pill.className).not.toContain("text-status-warn");
+
+    // Tab khác được chọn ⇒ nút nền thẻ: giữ cặp warn (đã đạt trên card, #1646).
+    fireEvent.click(screen.getByRole("tab", { name: "Tất cả" }));
+    const idle = await screen.findByTestId("approvals-pending-count");
+    expect(idle.className).toContain("bg-status-warn-bg");
+    expect(idle.className).toContain("text-status-warn");
+  });
+
   it("tab Tất cả gọi list KHÔNG kèm status", async () => {
     renderPage();
     await screen.findByText("Duyệt bảng đối soát tháng 9");
