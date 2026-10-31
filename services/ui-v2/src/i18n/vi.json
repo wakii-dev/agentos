@@ -9495,6 +9495,10 @@
     "defaultMessage": "Đoạn trích không đủ căn cứ",
     "description": "Lý do câu hỏi vào backlog `evidence_below_threshold`"
   },
+  "kb.labels.unanswered-followup-off-topic": {
+    "defaultMessage": "Câu hỏi nối tiếp lạc khỏi chủ đề đang hỏi",
+    "description": "Lý do câu hỏi vào backlog `followup_off_topic`"
+  },
   "kb.labels.unanswered-kb-conflict-open": {
     "defaultMessage": "Hai văn bản đang hiệu lực nói khác nhau",
     "description": "Lý do câu hỏi vào backlog `kb_conflict_open`"
@@ -9511,6 +9515,10 @@
     "defaultMessage": "Không tìm thấy văn bản liên quan",
     "description": "Lý do câu hỏi vào backlog `no_retrieval_hits`"
   },
+  "kb.labels.unanswered-no-valid-citation": {
+    "defaultMessage": "Câu trả lời không có nguồn trích dẫn hợp lệ",
+    "description": "Lý do câu hỏi vào backlog `no_valid_citation`"
+  },
   "kb.labels.unanswered-redaction-sentinel-leftover": {
     "defaultMessage": "Lỗi khôi phục dữ liệu đã che",
     "description": "Lý do câu hỏi vào backlog `redaction_sentinel_leftover`"
@@ -9522,6 +9530,14 @@
   "kb.labels.unanswered-section-no-evidence": {
     "defaultMessage": "Mục được chọn không còn căn cứ",
     "description": "Lý do câu hỏi vào backlog `section_no_evidence`"
+  },
+  "kb.labels.unanswered-subject-mismatch": {
+    "defaultMessage": "Câu trả lời nói về đối tượng khác với câu hỏi",
+    "description": "Lý do câu hỏi vào backlog `subject_mismatch`"
+  },
+  "kb.labels.unanswered-uncited-content-sentence": {
+    "defaultMessage": "Câu trả lời có câu nội dung không kèm trích dẫn",
+    "description": "Lý do câu hỏi vào backlog `uncited_content_sentence`"
   },
   "kb.labels.verdict-abstained": {
     "defaultMessage": "Không đủ căn cứ",

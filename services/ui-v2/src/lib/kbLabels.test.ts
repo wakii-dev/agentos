@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KbRunPhase } from "@/lib/kbCardTypes";
 import {
@@ -315,5 +315,53 @@ describe("v2 — nhãn kill switch, huỷ bởi, nguồn nhật ký cổng, mã 
     "SWITCH_NOT_INITIALISED", "INVALID_TRANSITION", "STALE_VERSION",
   ])("mã lỗi %s có câu tiếng Việt", (code) => {
     expect(ERROR_CODE_MESSAGES[code]?.trim()).toBeTruthy();
+  });
+});
+
+describe("unansweredReasonLabel — mọi mã lý do backend đều có nhãn (#1668)", () => {
+  // Đọc NGUỒN backend, không giữ danh sách tay: mã REASON_* mới ở các file trả lời KB mà chưa có nhãn ⇒ đỏ.
+  const REPO = join(process.cwd(), "..", "..");
+  const AI_DIR = join(REPO, "services/runtime/ai");
+  const SOURCES = [
+    ...readdirSync(AI_DIR)
+      .filter((f) => /^(kb_answer.*|kb_verify.*|kb_evidence_admit)\.py$/.test(f))
+      .map((f) => join(AI_DIR, f)),
+    join(REPO, "services/runtime/knowledge/conflict_gate.py"),
+  ];
+
+  /** REASON_* KHÔNG ghi vào `kb_unanswered.reason` — lý do loại trừ nằm ở đây, mã khác bắt buộc có nhãn. */
+  const NOT_BACKLOG: Record<string, string> = {
+    REASON_OFF_CORPUS: "kb_answer_frames._not_a_gap: refusal is NOT a documentation gap ⇒ log_unanswered bị bỏ qua",
+    REASON_OWN_RECORD: "kb_answer_frames._not_a_gap: refusal is NOT a documentation gap ⇒ log_unanswered bị bỏ qua",
+    REASON_REWRITE_SENTINEL: "chi tiết (detail) của kết quả viết lại câu hỏi, không phải lý do từ chối",
+  };
+
+  const found = new Map<string, string>(); // tên hằng → giá trị
+  for (const file of SOURCES) {
+    for (const m of readFileSync(file, "utf8").matchAll(/^(REASON_[A-Z_]+)\s*=\s*"([^"]+)"/gm)) {
+      found.set(m[1]!, m[2]!);
+    }
+  }
+
+  it("quét được nguồn backend (không rỗng) và danh sách loại trừ không lỗi thời", () => {
+    expect(found.size).toBeGreaterThanOrEqual(12);
+    for (const name of Object.keys(NOT_BACKLOG)) expect(found.has(name), `${name} không còn trong backend`).toBe(true);
+  });
+
+  it("mọi REASON_* ghi vào backlog đều có nhãn người đọc, không phải mã máy", () => {
+    const missing = [...found]
+      .filter(([name]) => !(name in NOT_BACKLOG))
+      .filter(([, code]) => unansweredReasonLabel(code) === code)
+      .map(([name, code]) => `${name}=${code}`);
+    expect(missing).toEqual([]);
+  });
+
+  it("mã của bộ kiểm chứng (OFFENCE_CODES) đều có nhãn", () => {
+    const src = readFileSync(join(AI_DIR, "kb_verify_subject.py"), "utf8");
+    const block = /OFFENCE_CODES\s*=\s*frozenset\(\{([^}]*)\}\)/.exec(src)?.[1] ?? "";
+    const codes = [...block.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]!);
+    codes.push(found.get("REASON_SUBJECT_MISMATCH")!); // phần tử viết bằng tên hằng
+    expect(codes.length).toBeGreaterThanOrEqual(6);
+    for (const code of codes) expect(unansweredReasonLabel(code), code).not.toBe(code);
   });
 });
