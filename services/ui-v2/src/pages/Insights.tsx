@@ -18,6 +18,7 @@ import { BottlenecksPanel } from "@/components/insights/BottlenecksPanel";
 import { GoalsPanel } from "@/components/insights/GoalsPanel";
 import { WINDOW_DAYS, isoDaysAgo, type Bottleneck } from "@/lib/insightsApi";
 import { defineMessages, t } from "@/lib/i18n";
+import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 
 const MSG = defineMessages({
   tabValue: { id: "misc.insights.page.tab.value", defaultMessage: "Giá trị", description: "Tab giá trị" },
@@ -43,6 +44,7 @@ function tabFromParam(raw: string | undefined): InsightsTabId {
 }
 
 export function InsightsPage() {
+  const tabStripRef = useTabStrip();
   const { tab: tabParam } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
   const tab = tabFromParam(tabParam);
@@ -83,7 +85,7 @@ export function InsightsPage() {
         }
       />
 
-      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+      <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tablist)} className={`mb-5 flex gap-1 ${TAB_STRIP_CLASS}`}>
         {TABS.map((tb) => (
           <button
             key={tb.id}

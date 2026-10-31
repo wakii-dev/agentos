@@ -16,6 +16,7 @@ import { cn } from "@/lib/format";
 import { api } from "@/lib/api";
 import { useCapabilitySet } from "@/lib/useCapability";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { ProposalCard } from "@/components/workforce/ProposalCard";
 import { ProposeSkillTypeForm } from "@/components/workforce/ProposeSkillTypeForm";
 import { type EditProposalBody, workforceApi, workforceErrorMessage } from "@/lib/workforceApi";
@@ -61,6 +62,7 @@ const EMPTY_HINT: Record<string, MessageDescriptor> = {
 };
 
 export function SkillTypeProposalsPage() {
+  const tabStripRef = useTabStrip();
   const [tab, setTab] = useState<TabId>("pending");
   const [actionError, setActionError] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -124,7 +126,7 @@ export function SkillTypeProposalsPage() {
         </div>
       )}
 
-      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+      <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tablist)} className={`mb-5 flex gap-1 ${TAB_STRIP_CLASS}`}>
         {TABS.map((tb) => (
           <button
             key={tb.id}

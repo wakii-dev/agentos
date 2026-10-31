@@ -19,6 +19,7 @@ import { type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/format";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { ErrorNote, PageHeader } from "@/components/ui";
 import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 
@@ -78,11 +79,12 @@ export const ADMIN_SECTIONS: AdminSection[] = [
 ];
 
 function AdminSectionNav() {
+  const tabStripRef = useTabStrip();
   const { can } = useCapabilitySet();
   const items = ADMIN_SECTIONS.filter((s) => can(s.capability));
   if (items.length === 0) return null;
   return (
-    <nav aria-label={t(MSG.navLabel)} className="mb-6 flex gap-1 overflow-x-auto">
+    <nav ref={tabStripRef} aria-label={t(MSG.navLabel)} className={`mb-6 flex gap-1 ${TAB_STRIP_CLASS}`}>
       {items.map((s) => (
         <NavLink
           key={s.to}
