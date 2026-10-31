@@ -230,14 +230,21 @@ def public_view(row: dict) -> dict:
             "header_sheets": sorted((row.get("header_fingerprint") or {}).keys())}
 
 
+def latest_in(conn, *, tenant_id: str, workflow_id: str, input_name: str) -> dict | None:
+    """The newest ``active`` version of the input read on an open connection, or ``None``
+    (callers that hold a connection, not a store — the chat slot schema, issue #1628)."""
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT {_COLUMNS} FROM workflow_stored_templates WHERE tenant_id = %s "
+                    "AND workflow_id = %s AND input_name = %s AND status = 'active' "
+                    "ORDER BY version DESC LIMIT 1", (tenant_id, workflow_id, input_name))
+        return _full(cur.fetchone())
+
+
 def latest(store, *, tenant_id: str, workflow_id: str, input_name: str) -> dict | None:
     """The newest ``active`` version of the input, or ``None``."""
     with store._conn() as conn:
-        row = store._fetchone(
-            conn, f"SELECT {_COLUMNS} FROM workflow_stored_templates WHERE tenant_id = %s "
-                  "AND workflow_id = %s AND input_name = %s AND status = 'active' "
-                  "ORDER BY version DESC LIMIT 1", (tenant_id, workflow_id, input_name))
-    return _full(row)
+        return latest_in(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                         input_name=input_name)
 
 
 def history(store, *, tenant_id: str, workflow_id: str, input_name: str,
@@ -418,6 +425,6 @@ __all__ = [
     "StoredTemplateError", "StoredTemplateStorageError", "TemplateChanged",
     "bound_workflow_input", "check_header", "choose_for_run", "first_difference",
     "fingerprint_digest", "for_run", "has_database", "header_fingerprint", "history",
-    "is_stored_input", "latest", "public_view", "read_stored", "record_use", "safe_filename",
+    "is_stored_input", "latest", "latest_in", "public_view", "read_stored", "record_use", "safe_filename",
     "save_version", "stored_input_of_step", "stored_inputs", "summaries", "validate_workbook",
 ]

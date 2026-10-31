@@ -128,6 +128,98 @@ def test_a_workflow_in_another_tenant_is_not_visible(pg_conn):
                                   tenant_id="fptshop")
 
 
+# ── a "stored": true file input with a saved version is not asked (issue #1628) ──
+
+_STORED_INPUTS = [
+    {"name": "bhxh_mapping", "type": "file", "stored": True, "required": True},
+    {"name": "resigned", "type": "file", "required": True},
+]
+
+
+class _Cursor:
+    """A cursor that answers the workflow row, then the saved-version lookups."""
+
+    def __init__(self, conn):
+        self.conn, self._row = conn, None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=()):
+        self.conn.queries.append((sql, tuple(params)))
+        if "FROM workflows" in sql:
+            self._row = {"name": "Giảm BHXH", "definition_json": {"inputs": _STORED_INPUTS}}
+        else:  # workflow_stored_templates, keyed by (tenant, workflow, input)
+            self._row = self.conn.saved.get(tuple(params))
+
+    def fetchone(self):
+        return self._row
+
+
+class _Conn:
+    def __init__(self, saved=None):
+        self.saved, self.queries = dict(saved or {}), []
+
+    def cursor(self):
+        return _Cursor(self)
+
+
+def _saved_row(tenant, workflow, name):
+    return {"template_id": "wst_1", "tenant_id": tenant, "workflow_id": workflow,
+            "input_name": name, "version": 1, "header_fingerprint": "{}"}
+
+
+def test_a_stored_input_with_a_saved_version_is_optional_in_chat():
+    conn = _Conn({("fptshop", "wf_bhxh", "bhxh_mapping"):
+                  _saved_row("fptshop", "wf_bhxh", "bhxh_mapping")})
+    schema = intent_plan.target_schema(conn, "workflow:wf_bhxh", tenant_id="fptshop")
+    assert schema.required == ("resigned",)  # a plain file input is still asked
+    assert schema.optional == ("bhxh_mapping",)
+    built = _plan("workflow:wf_bhxh", schema=schema, effects="write")
+    assert built.missing == ("resigned",)
+    lookups = [p for sql, p in conn.queries if "workflow_stored_templates" in sql]
+    assert lookups == [("fptshop", "wf_bhxh", "bhxh_mapping")]  # tenant-scoped, stored only
+
+
+def test_a_stored_input_without_a_saved_version_stays_required():
+    schema = intent_plan.target_schema(_Conn(), "workflow:wf_bhxh", tenant_id="fptshop")
+    assert schema.required == ("bhxh_mapping", "resigned")
+    assert schema.optional == ()
+
+
+def test_another_tenants_saved_version_does_not_make_the_input_optional():
+    conn = _Conn({("long_chau", "wf_bhxh", "bhxh_mapping"):
+                  _saved_row("long_chau", "wf_bhxh", "bhxh_mapping")})
+    schema = intent_plan.target_schema(conn, "workflow:wf_bhxh", tenant_id="fptshop")
+    assert schema.required == ("bhxh_mapping", "resigned")
+
+
+def test_stored_input_with_a_saved_version_on_postgres(pg_conn):
+    import json
+
+    with pg_conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO workflows (id, tenant_id, name, owner_sub, status, "
+            "definition_json) VALUES ('wf_st1', 'fptshop', 'Giảm BHXH', 'me', "
+            "'published', %s::jsonb)", [json.dumps({"inputs": _STORED_INPUTS})])
+    pg_conn.commit()
+    schema = intent_plan.target_schema(pg_conn, "workflow:wf_st1", tenant_id="fptshop")
+    assert schema.required == ("bhxh_mapping", "resigned")
+    with pg_conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO workflow_stored_templates (template_id, tenant_id, workflow_id, "
+            "input_name, version, object_key, filename, size_bytes, content_sha256, "
+            "header_digest, uploaded_by) VALUES ('wst_t1', 'fptshop', 'wf_st1', "
+            "'bhxh_mapping', 1, 'k', 'm.xlsx', 1, 'sha', 'd', 'me')")
+    pg_conn.commit()
+    schema = intent_plan.target_schema(pg_conn, "workflow:wf_st1", tenant_id="fptshop")
+    assert schema.required == ("resigned",)
+    assert schema.optional == ("bhxh_mapping",)
+
+
 def test_tool_schema_comes_from_the_registry():
     from services.runtime.tools.builtin_tools import register_builtin_tools
 

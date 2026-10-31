@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Mapping
 
 from .labels import KINDS, ref_of, split
@@ -122,13 +122,34 @@ def _workflow_schema(conn: Any, workflow_id: str, tenant_id: str) -> TargetSchem
         raise PlanError(f"workflow {workflow_id!r} not visible in this tenant")
     name, definition = row["name"], row["definition_json"] or {}
     inputs = definition.get("inputs") if isinstance(definition, dict) else None
-    from .slots import spec_from_input
-
-    specs = [s for s in (spec_from_input(i) for i in inputs or ()) if s is not None]
+    specs = _workflow_slot_specs(conn, inputs, workflow_id=workflow_id, tenant_id=tenant_id)
     required = [s.name for s in specs if s.required]
     optional = [s.name for s in specs if not s.required]
     return TargetSchema(tuple(required), tuple(optional), "workflow",
                         str(name or workflow_id), tuple(specs))
+
+
+def _workflow_slot_specs(conn: Any, inputs: Any, *, workflow_id: str,
+                         tenant_id: str) -> list[Any]:
+    """Slot specs of a workflow's inputs. A ``"stored": true`` file input with a saved
+    version in this tenant is OPTIONAL — the run falls back to that version
+    (``template_store.choose_for_run``, spec hr-12-bhxh-decrease-resigned R-11 / R-20), the
+    same rule as the run page; with none saved it stays as declared (issue #1628)."""
+    from services.runtime.report_delivery import template_store
+
+    from .slots import spec_from_input
+
+    specs = []
+    for item in inputs or ():
+        spec = spec_from_input(item)
+        if spec is None:
+            continue
+        if spec.required and template_store.is_stored_input(item) and \
+                template_store.latest_in(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                                         input_name=spec.name) is not None:
+            spec = replace(spec, required=False)
+        specs.append(spec)
+    return specs
 
 
 def _tool_schema(tool_name: str) -> TargetSchema:
