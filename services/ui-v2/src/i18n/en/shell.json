@@ -202,5 +202,6 @@
   "shell.role.show-codes-hint": "Show each role's original code next to its display name",
   "shell.role.finance-director": "Finance director",
   "shell.role.finance-controller": "Finance controller",
-  "shell.role.finance-lead": "Finance team lead"
+  "shell.role.finance-lead": "Finance team lead",
+  "shell.search-box.clear": "Clear search text"
 }
