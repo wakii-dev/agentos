@@ -194,7 +194,49 @@ def resolve_workbook_sheet(
     return 0
 
 
+def read_sheet_table(
+    source: "str | Path | io.BytesIO | bytes", *, sheet_name: "int | str", dtype=None,
+    max_rows: int | None = None, header_names: "Iterable[str] | None" = None,
+):
+    """Read one sheet into a table — ``csv_io.read_excel_robust`` with one addition: when
+    the reading op declares the columns it requires (``header_names``), the header is the
+    FIRST row that carries every one of them, not the heuristic guess. A one-row header
+    whose next row is text-heavy (an HR mapping sheet: row 2 is all words) is otherwise
+    read as a two-row header and every name gets the first data cell appended
+    ("Mã kho 80303"), so no required column matches. No row has them all ⇒ the heuristic
+    read, unchanged; the op's required-column check then names what is missing."""
+    from services.runtime.csv_io import read_excel_robust
+
+    header = _row_with_columns(source, sheet_name, header_names) if header_names else None
+    if header is None:
+        return read_excel_robust(source, max_rows=max_rows, sheet_name=sheet_name, dtype=dtype)
+    return read_excel_robust(source, max_rows=max_rows, sheet_name=sheet_name, dtype=dtype,
+                             header=header)
+
+
 # ── internals ────────────────────────────────────────────────────────────────────
+
+
+#: Rows scanned for a declared header (an HR sheet with a title block stays well inside).
+_HEADER_SCAN_ROWS = 30
+
+
+def _row_with_columns(source, sheet_name: "int | str", names: Iterable[str]) -> int | None:
+    from services.runtime.csv_io import read_excel_robust
+
+    wanted = {str(n).strip() for n in names if str(n).strip()}
+    if not wanted:
+        return None
+    _rewind(source)
+    grid = read_excel_robust(source, header=None, max_rows=_HEADER_SCAN_ROWS, dtype=str,
+                             sheet_name=sheet_name)
+    _rewind(source)
+    for idx in range(len(grid)):
+        cells = {str(v).strip() for v in grid.iloc[idx].tolist()
+                 if isinstance(v, str) and v.strip()}
+        if wanted <= cells:
+            return idx
+    return None
 
 
 def _enum_member(value: object) -> str:
