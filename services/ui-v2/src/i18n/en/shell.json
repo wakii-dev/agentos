@@ -167,5 +167,8 @@
   "shell.ui.loading": "Loading…",
   "shell.ui.required": "(required)",
   "shell.http.noPermission": "Your account does not have permission to use this feature — contact your administrator",
-  "shell.format.version": "v{n}"
+  "shell.format.version": "v{n}",
+  "settings.role.platform-admin": "Platform administrator",
+  "settings.role.workflow-publish": "Publish workflows",
+  "settings.role.tenant-member": "Chain member"
 }

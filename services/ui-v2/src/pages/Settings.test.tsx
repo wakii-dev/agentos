@@ -87,6 +87,17 @@ describe("SettingsPage", () => {
     expect(screen.getByText("finance.tax_lead")).toBeTruthy();
   });
 
+  it("Vai trò: ẩn vai trò kỹ thuật của Keycloak, đổi nhãn vai trò nghiệp vụ (#1671)", async () => {
+    vi.mocked(api.me).mockResolvedValue({
+      id: "u1", username: "finance.lead", name: "Lê Tài Chính", email: "finance.lead@local",
+      roles: ["offline_access", "uma_authorization", "default-roles-ain-dev", "workflow.publish", "platform.admin", "tenant.member"],
+      capabilities: ["runs.read"],
+    });
+    renderWithClient();
+    expect(await screen.findByText("Xuất bản quy trình, Quản trị nền tảng, Thành viên chuỗi")).toBeTruthy();
+    expect(screen.queryByText(/offline_access|uma_authorization|ain-dev/)).toBeNull();
+  });
+
   it("nạp tuỳ chọn thông báo từ server", async () => {
     renderWithClient();
     const inApp = await screen.findByLabelText("Thông báo trong ứng dụng");

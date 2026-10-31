@@ -14023,6 +14023,18 @@
     "defaultMessage": "Cài đặt",
     "description": "Tiêu đề trang Cài đặt cá nhân"
   },
+  "settings.role.platform-admin": {
+    "defaultMessage": "Quản trị nền tảng",
+    "description": "Nhãn vai trò platform.admin"
+  },
+  "settings.role.tenant-member": {
+    "defaultMessage": "Thành viên chuỗi",
+    "description": "Nhãn vai trò tenant.member"
+  },
+  "settings.role.workflow-publish": {
+    "defaultMessage": "Xuất bản quy trình",
+    "description": "Nhãn vai trò workflow.publish"
+  },
   "settings.security.account-link": {
     "defaultMessage": "Mở trang quản lý tài khoản ↗",
     "description": "Liên kết ra trang tự quản tài khoản của IdP (mở tab mới)"

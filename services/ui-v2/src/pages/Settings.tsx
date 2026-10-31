@@ -25,6 +25,7 @@ import { Badge, Button, Card, ErrorNote, Field, PageHeader, Spinner } from "@/co
 import { CheckboxField, SavedNote, SelectInput } from "@/components/admin/adminUi";
 import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
 import { useCapabilitySet } from "@/lib/useCapability";
+import { displayRoles } from "@/lib/roleLabels";
 
 const MSG = defineMessages({
   saved: { id: "settings.notify.saved", defaultMessage: "Đã lưu tuỳ chọn thông báo.", description: "Thông báo sau khi lưu kênh thông báo" },
@@ -145,7 +146,7 @@ export function SettingsPage() {
               </div>
               <div className="flex gap-2">
                 <dt className="w-32 shrink-0 text-muted">{t(MSG.roles)}</dt>
-                <dd className="text-ink">{(user.roles ?? []).join(", ") || "—"}</dd>
+                <dd className="text-ink">{displayRoles(user.roles).join(", ") || "—"}</dd>
               </div>
             </dl>
           )}
