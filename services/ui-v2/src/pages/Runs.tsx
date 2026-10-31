@@ -71,6 +71,7 @@ export function RunsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: 8000, // live-update (polling)
   });
+  const loadFailed = error != null && data === undefined;
   const runs: RunBrief[] = useMemo(() => data?.items ?? [], [data]);
   const total = data?.total ?? 0;
 
@@ -171,7 +172,9 @@ export function RunsPage() {
 
       {error && <ErrorNote message={t(MSG.loadError)} />}
       {isLoading && <Spinner />}
-      {!isLoading && filtered.length === 0 && <EmptyState title={t(MSG.empty)} />}
+      {/* Chỉ kết luận "không có ca nào khớp" khi ĐÃ có phản hồi thành công (kể cả items=[]);
+          GET lỗi mà chưa có dữ liệu thì chỉ hiện lỗi tải (#1653). */}
+      {!isLoading && !loadFailed && filtered.length === 0 && <EmptyState title={t(MSG.empty)} />}
 
       {filtered.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-line">
