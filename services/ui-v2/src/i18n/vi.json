@@ -21327,6 +21327,22 @@
     "defaultMessage": "Không tải được danh sách quy trình.",
     "description": "Lỗi tải danh sách quy trình"
   },
+  "work.workflows.list.load-more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút tải trang quy trình kế tiếp"
+  },
+  "work.workflows.list.load-more-error": {
+    "defaultMessage": "Không tải thêm được quy trình. Thử lại.",
+    "description": "Lỗi khi tải trang kế tiếp; các quy trình đã tải vẫn giữ nguyên"
+  },
+  "work.workflows.list.loading-more": {
+    "defaultMessage": "Đang tải…",
+    "description": "Nút xem thêm khi đang tải"
+  },
+  "work.workflows.list.showing": {
+    "defaultMessage": "Đang hiện {n} / {total} quy trình",
+    "description": "Số quy trình đang hiện trên tổng số; {n} = đã tải, {total} = tổng theo máy chủ"
+  },
   "work.workflows.list.steps": {
     "defaultMessage": "{n, plural, other {# bước xử lý}}",
     "description": "Số bước xử lý của quy trình; {n} = số bước (plural)"
