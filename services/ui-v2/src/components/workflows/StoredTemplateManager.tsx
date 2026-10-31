@@ -20,7 +20,7 @@ const MSG = defineMessages({
   current: { id: "work.workflows.stored-template.current", defaultMessage: "Mẫu đã lưu: phiên bản {version} · {filename} · {date}", description: "Mẫu cố định đang dùng; {version} = số phiên bản, {filename} = tên tệp, {date} = ngày lưu" },
   upload: { id: "work.workflows.stored-template.upload", defaultMessage: "Tải mẫu lên", description: "Nhãn ô chọn tệp khi chưa có mẫu cố định" },
   replace: { id: "work.workflows.stored-template.replace", defaultMessage: "Thay mẫu (tạo phiên bản mới, bản cũ vẫn giữ)", description: "Nhãn ô chọn tệp để thay mẫu cố định" },
-  hint: { id: "work.workflows.stored-template.hint", defaultMessage: "Tệp Excel .xlsx có một dòng ô {marker}. Mọi lượt chạy không chọn tệp sẽ dùng phiên bản mới nhất.", description: "Gợi ý tải mẫu cố định; {marker} = ví dụ ô đánh dấu" },
+  hint: { id: "work.workflows.stored-template.hint", defaultMessage: "Tệp Excel .xlsx. Mọi lượt chạy không chọn tệp sẽ dùng phiên bản mới nhất.", description: "Gợi ý tải tệp lưu một lần (dùng chung cho tệp mẫu và tệp dữ liệu; yêu cầu riêng nằm ở ghi chú của ô)" },
   saving: { id: "work.workflows.stored-template.saving", defaultMessage: "Đang lưu mẫu…", description: "Đang tải mẫu cố định lên" },
   saved: { id: "work.workflows.stored-template.saved", defaultMessage: "Đã lưu phiên bản {version}.", description: "Đã lưu mẫu cố định; {version} = số phiên bản" },
   saveError: { id: "work.workflows.stored-template.save-error", defaultMessage: "Không lưu được mẫu.", description: "Lỗi chung khi lưu mẫu cố định" },
@@ -66,7 +66,7 @@ export function StoredTemplateManager({ workflowId, input, canEdit }: {
             }}
             className="block w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
           />
-          <p className="text-xs text-muted">{t(MSG.hint, { marker: "{{ma_nv}}" })}</p>
+          <p className="text-xs text-muted">{t(MSG.hint)}</p>
           {save.isPending && <p className="text-xs text-muted">{t(MSG.saving)}</p>}
           {save.isSuccess && <p className="text-xs text-status-ok" role="status">{t(MSG.saved, { version: save.data.version })}</p>}
           {save.isError && <p className="text-xs text-status-err" role="alert">{formatApiError(save.error, t(MSG.saveError))}</p>}
