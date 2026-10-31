@@ -41,7 +41,9 @@ export const CONFIG_SECTIONS: readonly ConfigSectionEntry[] = (
     ["thresholds", ThresholdSection],
     ["sla-schedule", LifecycleSettingSection],
   ] as const satisfies readonly (readonly [ConfigSectionId, ComponentType])[]
-).map(([id, Panel]) => ({ id, label: CONFIG_SECTION_LABELS[id], Panel }));
+// `label` là getter: bảng này dựng MỘT lần lúc nạp module, đọc `CONFIG_SECTION_LABELS[id]` ngay ở đó
+// sẽ chốt chữ theo ngôn ngữ lúc nạp (#1670). Getter dịch lại mỗi lần render.
+).map(([id, Panel]) => ({ id, get label() { return CONFIG_SECTION_LABELS[id]; }, Panel }));
 
 export function LifecycleConfigTab({ section, onSectionChange, leading = [] }: {
   /** Sub-tab đang mở (id lạ / thiếu ⇒ sub-tab đầu). */
