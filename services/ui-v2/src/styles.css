@@ -9,7 +9,7 @@
   --color-card: #ffffff;
   --color-card-2: #eef3fa;
   --color-ink: #152238;
-  --color-muted: #64748b;
+  --color-muted: #5d6c82; /* ≥4.5:1 trên card/card-2/bg/line-soft (#1640; trước #64748b = 4.27 trên card-2) */
   --color-line: #dbe4ef;
   --color-line-soft: #e9eff6;
   --color-accent: #3157d5;
@@ -23,7 +23,8 @@
   --color-sidebar-scrollbar: rgba(170, 185, 210, 0.22);
   --color-sidebar-scrollbar-hover: rgba(32, 199, 217, 0.55);
 
-  --color-status-ok: #1d8a4e;
+  /* status-ok: chữ ≥4.5:1 trên chính nền badge rgba(29,138,78,.12) đè lên card-2 (#1640; trước #1d8a4e = 3.39). */
+  --color-status-ok: #157340;
   --color-status-ok-bg: rgba(29, 138, 78, 0.12);
   --color-status-warn: #b25000;
   --color-status-warn-bg: rgba(178, 80, 0, 0.14);
@@ -43,6 +44,9 @@
 
   /* Mực chữ trên bề mặt neon/gradient tối (luôn sáng, không theo theme). */
   --color-on-ai: #ffffff;
+  /* Mực chữ/icon trên nút NỀN TRẮNG cố định (bg-on-ai) đặt trong hero tối — không theo theme,
+     nên không dùng text-accent (dark #7ea2ff chỉ 2.47:1 trên trắng, #1639). 6.08:1 trên trắng. */
+  --color-on-ai-action: #3157d5;
 
   /* Elevation — v2 trước đây phẳng (không bóng). Token bóng mềm dùng chung;
      áp qua utility shadow-[var(--shadow-*)] để dark-mode override runtime. */
@@ -76,7 +80,8 @@
     --color-line: #22344c;
     --color-line-soft: #182b43;
     --color-accent: #7ea2ff;
-    --color-accent-ink: #ffffff;
+    /* Mực trên nền bg-accent: trắng trên #7ea2ff chỉ 2.47:1 (#1639) → xanh đêm 7.30:1. */
+    --color-accent-ink: #0b1530;
     --color-sidebar: #111f43;
     --color-sidebar-2: #11324f;
     --color-sidebar-ink: #f7faff;
