@@ -15,6 +15,7 @@ import { CardLangView } from "./CardLangView";
 import { CardEditForm } from "./CardEditForm";
 import { RejectControl } from "./reviewShared";
 import { t } from "@/lib/i18n";
+import { enumLabel } from "@/lib/enumLabel";
 import { CAP_MSG as M } from "./capabilities.messages";
 
 function shortHash(hash: string): string {
@@ -53,7 +54,7 @@ export function CardReviewItem({ card, onMessage }: { card: CapabilityCard; onMe
             <p className="break-all text-xs text-muted">{card.label}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="bg-status-info-bg text-status-info">{t(CARD_KIND_LABEL[card.kind])}</Badge>
+            <Badge className="bg-status-info-bg text-status-info">{enumLabel(CARD_KIND_LABEL, card.kind)}</Badge>
             <Badge className={status.cls}>{t(status.message)}</Badge>
           </div>
         </header>

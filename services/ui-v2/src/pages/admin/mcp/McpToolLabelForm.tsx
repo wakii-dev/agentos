@@ -7,6 +7,7 @@
  * backend vẫn là cổng kiểm cuối. "Trả về nhãn gốc" xoá override của quản trị.
  */
 import { defineMessages, t } from "@/lib/i18n";
+import { enumLabel } from "@/lib/enumLabel";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field } from "@/components/ui";
@@ -50,7 +51,7 @@ export function McpToolLabelForm({
     onMutate: () => setError(""),
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: mcpServersKey(tenantId) });
-      onDone(t(MSG.saved, { tool: saved.tool_name, effects: t(EFFECTS_LABEL[saved.effects]), level: saved.delegation_level }));
+      onDone(t(MSG.saved, { tool: saved.tool_name, effects: enumLabel(EFFECTS_LABEL, saved.effects), level: saved.delegation_level }));
     },
     onError: (e) => setError(adminErrorMessage(e, t(MSG.error))),
   });

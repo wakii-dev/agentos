@@ -14,8 +14,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
 import { adminErrorMessage } from "@/lib/adminApi";
+import { enumLabel } from "@/lib/enumLabel";
 import {
-  mcpAdminApi, TOKEN_STRATEGY_LABEL, type McpServer, type McpServerUpdate, type McpTokenStrategy,
+  mcpAdminApi, MCP_WRITABLE_TOKEN_STRATEGIES, TOKEN_STRATEGY_LABEL, type McpServer, type McpServerUpdate, type McpTokenStrategy,
 } from "@/lib/mcpAdminApi";
 import { mcpServersKey, ReasonField, reasonOk } from "./mcpShared";
 import { headerNamesProblem, parseHeaderNames } from "./credentialHeaders";
@@ -123,8 +124,9 @@ export function McpServerForm({
         </Field>
         <Field label={t(MSG.strategy)} id={`${idp}-strategy`}>
           <SelectInput id={`${idp}-strategy`} value={strategy} onChange={(e) => setStrategy(e.target.value as McpTokenStrategy)}>
-            {(Object.keys(TOKEN_STRATEGY_LABEL) as McpTokenStrategy[]).map((k) => (
-              <option key={k} value={k}>{t(TOKEN_STRATEGY_LABEL[k])}</option>
+            {/* Admin chỉ chọn được 3 cách; cách do hệ thống đặt (runner_pat/approver_pat) vẫn hiện để không đổi ngầm. */}
+            {(MCP_WRITABLE_TOKEN_STRATEGIES.includes(strategy) ? MCP_WRITABLE_TOKEN_STRATEGIES : [...MCP_WRITABLE_TOKEN_STRATEGIES, strategy]).map((k) => (
+              <option key={k} value={k}>{enumLabel(TOKEN_STRATEGY_LABEL, k)}</option>
             ))}
           </SelectInput>
         </Field>
