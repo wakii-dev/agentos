@@ -158,7 +158,7 @@ function SectionHeading({ id, title, desc }: { id: string; title: string; desc: 
 }
 
 function PrimaryLink({ to, children }: { to: string; children: string }) {
-  return <Link to={to} className="inline-flex items-center gap-2 rounded-xl bg-on-ai px-4 py-2.5 text-sm font-semibold text-accent shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-on-ai">{children}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>;
+  return <Link to={to} className="inline-flex items-center gap-2 rounded-xl bg-on-ai px-4 py-2.5 text-sm font-semibold text-on-ai-action shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-on-ai">{children}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>;
 }
 
 function Term({ name, meaning }: { name: string; meaning: string }) {

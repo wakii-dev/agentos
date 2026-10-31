@@ -10,6 +10,9 @@
  * trích các điểm màu của `--gradient-ai-text` và khẳng định MỌI điểm đạt ≥ 3:1
  * trên nền hero tối NHẤT. Đỏ nếu ai trỏ lại `--gradient-ai` (tối) hoặc hạ sáng
  * điểm đầu gradient.
+ *
+ * Issue #1639/#1640 mở rộng cùng file: đo các cặp token chữ/nền (light + dark) ở
+ * mức WCAG AA chữ thường (≥ 4.5:1) — xem khối `describe` thứ hai bên dưới.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -83,5 +86,85 @@ describe("tiêu đề gradient trang đăng nhập đạt WCAG AA (issue #1636)"
     }
     // 3:1 là ngưỡng AA cho chữ lớn (≥ 24px, hoặc ≥ 18.66px đậm). h1 là 36px.
     expect(worst).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// ── Issue #1639 + #1640: cặp token chữ/nền (chữ thường 12–14px ⇒ AA ≥ 4.5:1) ──
+
+const OVERVIEW = readFileSync(path.resolve(process.cwd(), "src/pages/Overview.tsx"), "utf8");
+
+/** Khối `@media (prefers-color-scheme: dark) { :root { … } }` đầu tiên của styles.css. */
+const DARK_BLOCK = (() => {
+  const start = CSS.indexOf("@media (prefers-color-scheme: dark)");
+  const open = CSS.indexOf(":root {", start);
+  const close = CSS.indexOf("\n  }\n}", open);
+  if (start < 0 || open < 0 || close < 0) throw new Error("không tìm thấy khối dark :root");
+  return CSS.slice(open, close);
+})();
+/** Khối @theme (giá trị light) — phần trước khối dark. */
+const LIGHT_BLOCK = CSS.slice(0, CSS.indexOf("@media (prefers-color-scheme: dark)"));
+
+function tokenIn(block: string, name: string): string {
+  const m = block.match(new RegExp(`${name}\\s*:\\s*([^;]+);`));
+  if (!m) throw new Error(`không tìm thấy ${name}`);
+  return m[1].trim();
+}
+
+type RGBA = { rgb: RGB; a: number };
+
+function parseColor(value: string): RGBA {
+  const hex = value.match(/^#[0-9a-fA-F]{6}/);
+  if (hex) return { rgb: hexToRgb(hex[0]), a: 1 };
+  const m = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
+  if (!m) throw new Error(`không parse được màu: ${value}`);
+  return { rgb: [Number(m[1]), Number(m[2]), Number(m[3])], a: m[4] === undefined ? 1 : Number(m[4]) };
+}
+
+/** Alpha-composite `fg` lên nền đặc `bg` (đúng cách trình duyệt trộn badge trong suốt). */
+function over(fg: RGBA, bg: RGB): RGB {
+  return fg.rgb.map((c, i) => Math.round(c * fg.a + bg[i] * (1 - fg.a))) as RGB;
+}
+
+const solid = (block: string, name: string): RGB => parseColor(tokenIn(block, name)).rgb;
+const AA_TEXT = 4.5;
+
+describe.each([
+  ["light", LIGHT_BLOCK],
+  ["dark", DARK_BLOCK],
+] as const)("cặp token chữ/nền đạt WCAG AA (%s) — issue #1639, #1640", (_theme, block) => {
+  it("--color-muted ≥ 4.5:1 trên card, card-2, bg, line-soft", () => {
+    // light tuột ở card-2 (#64748b/#eef3fa = 4.27, #1640); dark giữ để chặn hồi quy.
+    const muted = solid(block, "--color-muted");
+    for (const surface of ["--color-card", "--color-card-2", "--color-bg", "--color-line-soft"]) {
+      expect(contrast(muted, solid(block, surface)), surface).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+
+  it("--color-status-ok ≥ 4.5:1 trên nền badge status-ok-bg đè lên card, card-2, bg", () => {
+    // Badge "Có kiểm soát": nền trong suốt nên phải trộn alpha trước khi đo (#1640: 3.39).
+    const ok = solid(block, "--color-status-ok");
+    const badge = parseColor(tokenIn(block, "--color-status-ok-bg"));
+    for (const surface of ["--color-card", "--color-card-2", "--color-bg"]) {
+      expect(contrast(ok, over(badge, solid(block, surface))), surface).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+
+  it("--color-accent-ink ≥ 4.5:1 trên --color-accent (nút Tiếp tục, số bước active wizard)", () => {
+    // dark: trắng trên #7ea2ff = 2.47 (#1639).
+    expect(contrast(solid(block, "--color-accent-ink"), solid(block, "--color-accent"))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+});
+
+describe("nút Dạy việc ở hero Giới thiệu chung (issue #1639)", () => {
+  it("--color-on-ai-action ≥ 4.5:1 trên --color-on-ai (nền trắng cố định) và không bị dark override", () => {
+    expect(contrast(solid(LIGHT_BLOCK, "--color-on-ai-action"), solid(LIGHT_BLOCK, "--color-on-ai"))).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(DARK_BLOCK).not.toContain("--color-on-ai");
+  });
+
+  it("PrimaryLink (bg-on-ai) dùng text-on-ai-action, không dùng text-accent theo theme", () => {
+    const line = OVERVIEW.split("\n").find((l) => l.includes("bg-on-ai px-4 py-2.5"));
+    expect(line, "PrimaryLink phải tồn tại").toBeDefined();
+    expect(line).toContain("text-on-ai-action");
+    expect(line).not.toMatch(/text-accent\b/);
   });
 });
