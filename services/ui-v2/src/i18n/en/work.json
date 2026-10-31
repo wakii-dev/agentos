@@ -998,5 +998,13 @@
   "work.skill-type.db-insert": "Save to database",
   "work.skill-type.dataset-sink": "Save to period data store",
   "work.skill-type.dataset-source": "Read from period data store",
-  "work.skill-type.extractor": "Extract data fields"
+  "work.skill-type.extractor": "Extract data fields",
+  "work.workflows.list.search-label": "Search workflows",
+  "work.workflows.list.search-placeholder": "Search by workflow name or description…",
+  "work.workflows.list.count": "{n, plural, one {# workflow} other {# workflows}}",
+  "work.workflows.list.count-matching": "{n, plural, one {# workflow} other {# workflows}} matching “{q}”",
+  "work.workflows.list.no-match-title": "No workflows match “{q}”",
+  "work.workflows.list.no-match-hint": "Try a shorter keyword, or clear the search to see all workflows.",
+  "work.workflows.list.clear-search": "Clear search",
+  "work.workflows.list.retry": "Retry"
 }

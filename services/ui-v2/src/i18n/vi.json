@@ -14327,6 +14327,10 @@
     "defaultMessage": "Xuất bản quy trình",
     "description": "Vai trò workflow.publish"
   },
+  "shell.search-box.clear": {
+    "defaultMessage": "Xoá nội dung tìm kiếm",
+    "description": "aria-label/tooltip nút xoá ô tìm kiếm"
+  },
   "shell.ui.loading": {
     "defaultMessage": "Đang tải…",
     "description": "Chữ mặc định của Spinner khi không truyền label"
@@ -21659,6 +21663,18 @@
     "defaultMessage": "Tự động",
     "description": "Huy hiệu quy trình chạy theo lịch tự động"
   },
+  "work.workflows.list.clear-search": {
+    "defaultMessage": "Xoá tìm kiếm",
+    "description": "Nút xoá từ khoá khi tìm không ra"
+  },
+  "work.workflows.list.count": {
+    "defaultMessage": "{n, plural, other {# quy trình}}",
+    "description": "Số quy trình theo tổng của máy chủ; {n} = tổng"
+  },
+  "work.workflows.list.count-matching": {
+    "defaultMessage": "{n, plural, other {# quy trình}} khớp “{q}”",
+    "description": "Số quy trình khớp từ khoá tìm; {n} = tổng khớp, {q} = từ khoá"
+  },
   "work.workflows.list.desc": {
     "defaultMessage": "Các quy trình của bạn. Mở một quy trình để xem cách hoạt động và chạy.",
     "description": "Mô tả trang danh sách quy trình"
@@ -21694,6 +21710,26 @@
   "work.workflows.list.loading-more": {
     "defaultMessage": "Đang tải…",
     "description": "Nút xem thêm khi đang tải"
+  },
+  "work.workflows.list.no-match-hint": {
+    "defaultMessage": "Thử từ khoá ngắn hơn, hoặc xoá tìm kiếm để xem tất cả quy trình.",
+    "description": "Gợi ý khi tìm không ra quy trình"
+  },
+  "work.workflows.list.no-match-title": {
+    "defaultMessage": "Không có quy trình nào khớp “{q}”",
+    "description": "Tiêu đề khi tìm không ra quy trình; {q} = từ khoá"
+  },
+  "work.workflows.list.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút tải lại danh sách quy trình khi lỗi"
+  },
+  "work.workflows.list.search-label": {
+    "defaultMessage": "Tìm quy trình",
+    "description": "Nhãn ô tìm quy trình"
+  },
+  "work.workflows.list.search-placeholder": {
+    "defaultMessage": "Tìm theo tên hoặc mô tả quy trình…",
+    "description": "Placeholder ô tìm quy trình (máy chủ tìm theo tên và mô tả)"
   },
   "work.workflows.list.showing": {
     "defaultMessage": "Đang hiện {n} / {total} quy trình",
