@@ -19,6 +19,7 @@ import { Badge, Button, EmptyState, ErrorNote, Field, Spinner, TextInput } from 
 import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
 import { UserCreateForm } from "@/components/admin/UserCreateForm";
+import { Modal } from "@/components/sessions/Modal";
 import { t } from "@/lib/i18n";
 import { USERS_MSG as M } from "@/components/admin/usersRbac.messages";
 
@@ -33,6 +34,8 @@ export function UsersPanel() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  // Vô hiệu hoá khoá đăng nhập của người khác ngay ⇒ phải qua hộp xác nhận (mở lại thì không cần).
+  const [confirmDisable, setConfirmDisable] = useState<AdminUser | null>(null);
 
   const usersQ = useQuery({
     queryKey: ["admin", "users", search],
@@ -164,7 +167,7 @@ export function UsersPanel() {
                       type="button"
                       variant={u.enabled ? "danger" : "ghost"}
                       disabled={setEnabled.isPending}
-                      onClick={() => setEnabled.mutate({ userId: u.id, enabled: !u.enabled })}
+                      onClick={() => (u.enabled ? setConfirmDisable(u) : setEnabled.mutate({ userId: u.id, enabled: true }))}
                     >
                       {t(u.enabled ? M.disable : M.enable)}
                     </Button>
@@ -192,6 +195,32 @@ export function UsersPanel() {
           ))}
         </AdminTable>
       )}
+
+      <Modal
+        open={confirmDisable !== null}
+        onClose={() => setConfirmDisable(null)}
+        title={t(M.disableTitle, { user: confirmDisable?.username || confirmDisable?.id || "" })}
+        footer={
+          <>
+            <Button type="button" variant="ghost" onClick={() => setConfirmDisable(null)}>{t(M.disableCancel)}</Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={setEnabled.isPending}
+              onClick={() => {
+                if (confirmDisable) setEnabled.mutate({ userId: confirmDisable.id, enabled: false });
+                setConfirmDisable(null);
+              }}
+            >
+              {t(M.disableConfirm)}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-ink">
+          {t(M.disableBody, { user: confirmDisable?.username || confirmDisable?.id || "" })}
+        </p>
+      </Modal>
     </section>
   );
 }

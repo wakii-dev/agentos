@@ -114,12 +114,44 @@ describe("UsersPanel", () => {
     expect(await screen.findByText(/platform.admin của chính mình/)).toBeTruthy();
   });
 
-  it("vô hiệu hoá tài khoản gọi PUT enabled=false", async () => {
+  it("bấm Vô hiệu hoá chỉ mở hộp xác nhận — chưa gửi PUT (#1667)", async () => {
     renderWithClient(<UsersPanel />);
     await screen.findByText("finance.lead");
     fireEvent.click(screen.getByRole("button", { name: "Vô hiệu hoá" }));
+    const dialog = await screen.findByRole("dialog", { name: /Vô hiệu hoá tài khoản finance\.lead\?/ });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(adminApi.setUserEnabled).not.toHaveBeenCalled();
+  });
+
+  it("Esc / Huỷ đóng hộp xác nhận và KHÔNG gửi PUT (#1667)", async () => {
+    renderWithClient(<UsersPanel />);
+    await screen.findByText("finance.lead");
+    fireEvent.click(screen.getByRole("button", { name: "Vô hiệu hoá" }));
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Vô hiệu hoá" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Huỷ" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(adminApi.setUserEnabled).not.toHaveBeenCalled();
+  });
+
+  it("xác nhận trong hộp mới gọi PUT enabled=false", async () => {
+    renderWithClient(<UsersPanel />);
+    await screen.findByText("finance.lead");
+    fireEvent.click(screen.getByRole("button", { name: "Vô hiệu hoá" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Vô hiệu hoá tài khoản" }));
     await waitFor(() => expect(adminApi.setUserEnabled).toHaveBeenCalledWith("u1", false));
     expect(await screen.findByText("Đã vô hiệu hoá tài khoản.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Mở lại tài khoản không cần xác nhận", async () => {
+    renderWithClient(<UsersPanel />);
+    await screen.findByText("finance.lead");
+    fireEvent.click(screen.getByRole("button", { name: "Mở lại" }));
+    await waitFor(() => expect(adminApi.setUserEnabled).toHaveBeenCalledWith("u2", true));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("Keycloak chết (503) nói rõ là lỗi hạ tầng, KHÔNG hiện danh sách trống", async () => {
