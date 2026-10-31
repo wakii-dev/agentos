@@ -183,6 +183,61 @@ class TestWorkflowsPagination:
         assert c.get("/workflows", params={"page_size": 0}).status_code == 422
         assert c.get("/workflows", params={"page_size": 201}).status_code == 422
 
+    def test_tied_sort_keys_page_deterministically_by_id(self, app_mod):
+        """#1647: rows sharing ``updated_at`` (or ``name``) must slice in a fixed order
+        (unique-key tiebreak ``id DESC``) — no row duplicated or skipped across pages.
+        Ids are inserted ASCENDING so heap/insert order is the opposite of the contract."""
+        from datetime import datetime, timezone
+        store = app_mod._store
+        tied = datetime(2099, 1, 1, tzinfo=timezone.utc)  # newer than every seed row
+        ids = [f"wf_1647_{ch}" for ch in "abcdefg"]
+        with store._conn() as c:
+            for wf_id in ids:
+                store._exec(c, "INSERT INTO workflows (id, name, status, tenant_id, created_at, "
+                            "updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                            (wf_id, "0000 tie 1647", "published", "fptshop", tied, tied))
+        client = _client_for(app_mod, "finance.lead")  # chain=fptshop
+
+        def first_seven(**extra) -> list[str]:
+            got: list[str] = []
+            for page in (1, 2, 3):
+                body = client.get("/workflows", params={"page": page, "page_size": 3, **extra})
+                assert body.status_code == 200, body.text
+                got += [w["id"] for w in body.json()["items"]]
+            return got[:7]
+
+        assert first_seven() == sorted(ids, reverse=True)
+        # Same guarantee under an explicit sort whose key ties (equal names).
+        assert first_seven(sort="name_asc") == sorted(ids, reverse=True)
+
+    def test_paginate_query_appends_unique_tiebreak(self):
+        """The shared helper owns the tiebreak for EVERY caller (fail-loud if missing)."""
+        from contextlib import contextmanager
+        from services.runtime._store_base import paginate_query
+
+        class _Spy:
+            sql: list[str] = []
+
+            @contextmanager
+            def _conn(self):
+                yield None
+
+            def _fetchone(self, _c, sql, _params):
+                return {"n": 0}
+
+            def _fetchall(self, _c, sql, _params):
+                self.sql.append(sql)
+                return []
+
+        spy = _Spy()
+        common = dict(select_cols="*", from_where="FROM t", page=1, page_size=5)
+        paginate_query(spy, order_by="ORDER BY updated_at DESC", tiebreak="id DESC", **common)
+        paginate_query(spy, order_by="ORDER BY id DESC", tiebreak="id  DESC", **common)
+        assert "ORDER BY updated_at DESC, id DESC LIMIT" in spy.sql[0]
+        assert "ORDER BY id DESC LIMIT" in spy.sql[1]  # already unique-last → unchanged
+        with pytest.raises(ValueError):
+            paginate_query(spy, order_by="ORDER BY name ASC", tiebreak=" ", **common)
+
 
 # ── GET /teach ────────────────────────────────────────────────────────────
 

@@ -24,6 +24,7 @@ Contract preserved exactly:
 """
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, TypeVar
 
@@ -64,12 +65,24 @@ class PgConnMixin:
             yield con
 
 
+def _with_tiebreak(order_by: str, tiebreak: str) -> str:
+    """Append the unique-key ``tiebreak`` to ``order_by`` (fail-loud when it is empty)."""
+    key = " ".join(tiebreak.split())
+    if not key:
+        raise ValueError("paginate_query: tiebreak must name a unique key, e.g. 'id DESC'")
+    terms = re.split(r",|\bORDER\s+BY\b", order_by, flags=re.IGNORECASE)
+    if " ".join(terms[-1].split()).lower() == key.lower():
+        return order_by
+    return f"{order_by}, {key}"
+
+
 def paginate_query(
     store: Any,
     *,
     select_cols: str,
     from_where: str,
     order_by: str,
+    tiebreak: str,
     page: int,
     page_size: int,
     params: "list[Any] | tuple[Any, ...]" = (),
@@ -97,7 +110,11 @@ def paginate_query(
                     explicit column list). NOT used by the COUNT.
       from_where:   ``"FROM <table> [JOIN…] [WHERE …]"`` — shared verbatim by both
                     queries so the predicate is applied identically.
-      order_by:     the ``ORDER BY …`` clause for the page (deterministic order).
+      order_by:     the ``ORDER BY …`` clause for the page (the user-facing sort).
+      tiebreak:     REQUIRED unique-key sort term (e.g. ``"id DESC"``), appended after
+                    ``order_by`` so LIMIT/OFFSET slices are deterministic when the sort
+                    keys tie (#1647: same ``updated_at`` ⇒ rows duplicated/skipped
+                    across pages). Skipped when ``order_by`` already ends with it.
       page:         1-based page number (caller clamps to ``>= 1``).
       page_size:    rows per page (caller clamps to ``1..200``).
       params:       bound params for the WHERE in ``from_where`` (same order for
@@ -112,6 +129,7 @@ def paginate_query(
     still unpaginated. When they migrate they should call THIS helper too (same
     envelope, same tenant-in-both-COUNT-and-page rule) — do not re-invent it.
     """
+    order_by = _with_tiebreak(order_by, tiebreak)
     page = max(1, int(page))
     page_size = max(1, min(int(page_size), 200))
     offset = (page - 1) * page_size

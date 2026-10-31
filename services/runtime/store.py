@@ -437,8 +437,8 @@ class PgStore:
         rows, total = paginate_query(
             self, select_cols="r.*, w.name AS workflow_name, w.created_by AS workflow_created_by",
             from_where=f"FROM runs r LEFT JOIN workflows w ON r.workflow_id = w.id{where}",
-            order_by="ORDER BY r.started_at DESC", page=page, page_size=page_size,
-            params=params)
+            order_by="ORDER BY r.started_at DESC", tiebreak="r.run_id DESC", page=page,
+            page_size=page_size, params=params)
         items = [self._row(r, json_cols=["inputs_json", "outputs_json"]) for r in rows]
         return items, total
 
@@ -874,7 +874,7 @@ class PgStore:
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         rows, total = paginate_query(
             self, select_cols="*", from_where=f"FROM audit_events{where}",
-            order_by="ORDER BY id DESC", page=page, page_size=page_size, params=params)
+            order_by="ORDER BY id DESC", tiebreak="id DESC", page=page, page_size=page_size, params=params)
         items = [self._row(r, json_cols=["payload_json"]) for r in rows]
         return items, total
 
