@@ -45,7 +45,7 @@ const OTP_TASK: HumanTask = {
   recording_id: null,
   step_seq: 3,
   created_at: "2026-10-16T08:00:00Z",
-  expires_at: "2026-10-16T08:05:00Z",
+  expires_at: "2099-10-16T08:05:00Z",
   input_fields: [
     { name: "otp", label: "Mã OTP", type: "number", required: true },
     { name: "pin", label: "Mã PIN", type: "password", required: false },
@@ -259,5 +259,36 @@ describe("TasksPage — việc chỉ cần một hành động (chờ đăng ký
     renderPage();
     await screen.findByText("Cần đăng nhập cổng thuế");
     expect(screen.getByRole("button", { name: /Gửi/ })).toBeTruthy();
+  });
+
+  it("#1656: việc đã hết hạn ⇒ có nhãn 'Đã hết hạn', giải thích, KHÔNG có nút Gửi / ô nhập", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([
+      { ...OTP_TASK, id: "ht_old", expires_at: "2020-10-26T08:05:00Z" },
+    ]);
+    renderPage();
+    await screen.findByText("Nhập mã OTP cổng thuế");
+    expect(screen.getByText("Đã hết hạn")).toBeTruthy();
+    expect(screen.getByText(/đã hết hạn nên không thể gửi nữa/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gửi" })).toBeNull();
+    expect(screen.queryByLabelText("Mã OTP *")).toBeNull();
+  });
+
+  it("#1656: thẻ hành động (chờ PAT) đã hết hạn ⇒ không còn nút Đăng ký", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([
+      { ...PAT_TASK, expires_at: "2020-10-26T08:05:00Z" },
+    ]);
+    renderPage();
+    await screen.findByText("Cần đăng ký PAT Jira");
+    expect(screen.getByText("Đã hết hạn")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Đăng ký PAT/ })).toBeNull();
+  });
+
+  it("#1656: việc chưa hết hạn hoặc không có hạn ⇒ vẫn gửi được, không có nhãn hết hạn", async () => {
+    vi.mocked(humanTasksApi.listPending).mockResolvedValue([OTP_TASK, { ...PAT_TASK, id: "ht_nolimit" }]);
+    renderPage();
+    await screen.findByText("Nhập mã OTP cổng thuế");
+    expect(screen.queryByText("Đã hết hạn")).toBeNull();
+    expect(screen.getByRole("button", { name: "Gửi" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Đăng ký PAT/ })).toBeTruthy();
   });
 });

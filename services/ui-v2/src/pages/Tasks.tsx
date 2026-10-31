@@ -16,7 +16,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import { Button, Card, EmptyState, ErrorNote, Field, PageHeader, Spinner, TextInput } from "@/components/ui";
-import { TaskActionCard, TaskHeader } from "@/components/approvals/TaskActionCard";
+import { TaskActionCard, TaskExpiredNote, TaskHeader, isTaskExpired } from "@/components/approvals/TaskActionCard";
 import { useCapability } from "@/lib/useCapability";
 import { fieldLabel } from "@/lib/labels";
 import { defineMessages, t } from "@/lib/i18n";
@@ -86,6 +86,16 @@ function TaskCard({
   // của `chat_confirm`) — không dựng ô, không in nhãn "undefined".
   const fields = taskInputFields(task);
   const [values, setValues] = useState<Record<string, string>>(() => seedValues(fields));
+
+  // Việc đã hết hạn: không mời gửi (#1656) — giải thích thay cho form.
+  if (isTaskExpired(task)) {
+    return (
+      <Card>
+        <TaskHeader task={task} />
+        <TaskExpiredNote />
+      </Card>
+    );
+  }
 
   return (
     <Card>

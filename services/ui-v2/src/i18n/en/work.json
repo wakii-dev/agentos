@@ -646,6 +646,8 @@
   "work.sessions.status.expired": "Expired",
   "work.sessions.status.revoked": "Revoked",
   "work.tasks.card.created-at": "Created {time}",
+  "work.tasks.card.expired-badge": "Expired",
+  "work.tasks.card.expired-note": "This task has expired and can no longer be submitted. Run the workflow again or create the request again from where you started.",
   "work.tasks.card.expires-at": "Expires {time}",
   "work.tasks.card.open-fallback": "Open page to continue",
   "work.tasks.card.open-nav": "Open {name}",
