@@ -1,4 +1,5 @@
-"""scripts/check-commit-ref.sh — issue reference + claim check (rules G10, P8.2; issue #1571).
+"""scripts/check-commit-ref.sh — issue reference + claim check (rules G10, P8.2; issues #1571,
+#1623: labels + milestone).
 
 Each case runs the real hook in a throwaway git repo with a forge-shaped `origin` and a fake
 `glab` (COMMIT_REF_GLAB) that answers `api user` / `api projects/:id/issues/<n>` from a JSON map,
@@ -28,8 +29,12 @@ iid = path.rsplit("/", 1)[-1]
 issue = data["issues"].get(iid)
 if issue is None:
     sys.stderr.write("404 Not Found\\n"); sys.exit(1)
+ms = issue.get("milestone", "backlog")
 print(json.dumps({"iid": int(iid), "state": issue.get("state", "opened"),
-                  "assignees": [{"username": u} for u in issue.get("assignees", [])]}))
+                  "assignees": [{"username": u} for u in issue.get("assignees", [])],
+                  "labels": issue.get("labels", ["kind::feature", "P2", "area::tooling",
+                                                 "status::doing"]),
+                  "milestone": {"title": ms} if ms else None}))
 """
 
 
@@ -71,7 +76,7 @@ def test_branch_issue_assigned_to_me_passes(repo):
 def test_unassigned_issue_blocks_with_claim_command(repo):
     rc, out = _run(repo, "feat: x\n", {"me": "khoi", "issues": {"12": {"assignees": []}}})
     assert rc == 1
-    assert "glab issue update 12 --assignee @me" in out
+    assert "bash scripts/gitlab/claim.sh 12 --spec <slug>" in out
 
 
 def test_issue_of_someone_else_blocks(repo):
@@ -113,3 +118,99 @@ def test_skip_env_bypasses_claim(repo):
     rc, out = _run(repo, "feat: x\n", {"me": "khoi", "issues": {"12": {"assignees": []}}},
                    AGENTOS_STATUS_SKIP="handover in progress")
     assert rc == 0 and "skipped" in out
+
+
+# --- labels + milestone (issue #1623; the #1485 case) -------------------------------------------
+MINE = {"assignees": ["khoi"]}
+
+
+def _with_vocab(repo):
+    r = repo[0]
+    (r / "scripts/gitlab").mkdir(parents=True, exist_ok=True)
+    (r / "scripts/gitlab/labels.json").write_text(
+        (ROOT / "scripts/gitlab/labels.json").read_text(encoding="utf-8"), encoding="utf-8")
+
+
+def _spec(repo, slug: str, stage: bool = False):
+    r, _, _, env = repo
+    (r / "docs/specs").mkdir(parents=True, exist_ok=True)
+    (r / f"docs/specs/{slug}.html").write_text("<html></html>\n", encoding="utf-8")
+    if stage:
+        subprocess.run(["git", "add", f"docs/specs/{slug}.html"], cwd=r, check=True, env=env)
+
+
+def _issue(**kw):
+    return {"me": "khoi", "issues": {"12": {**MINE, **kw}}}
+
+
+def test_missing_area_label_blocks_with_label_fix(repo):
+    _with_vocab(repo)
+    rc, out = _run(repo, "feat: x\n", _issue(labels=["kind::feature", "P2", "status::doing"]))
+    assert rc == 1, out
+    assert "area:: missing" in out and 'glab issue update 12 --label "area::<' in out
+
+
+def test_label_outside_vocabulary_blocks(repo):
+    _with_vocab(repo)
+    rc, out = _run(repo, "feat: x\n",
+                   _issue(labels=["kind::feature", "P2", "area::payments", "status::doing"]))
+    assert rc == 1 and "not in labels.json: area::payments" in out, out
+    assert '--unlabel "area::payments"' in out
+
+
+def test_two_kind_labels_block(repo):
+    _with_vocab(repo)
+    rc, out = _run(repo, "feat: x\n",
+                   _issue(labels=["kind::feature", "kind::bug", "P2", "area::ui", "status::doing"]))
+    assert rc == 1 and "exactly one allowed" in out, out
+
+
+def test_shape_only_without_labels_json(repo):
+    # no labels.json in the repo: any one kind::/P/area:: passes, a missing group still blocks
+    rc, out = _run(repo, "feat: x\n", _issue(labels=["kind::x", "P9", "area::whatever"]))
+    assert rc == 0, out
+    rc, out = _run(repo, "feat: x\n", _issue(labels=["kind::x", "area::whatever"]))
+    assert rc == 1 and "P missing" in out, out
+
+
+def test_no_milestone_blocks_with_claim_command(repo):
+    _with_vocab(repo)
+    rc, out = _run(repo, "feat: x\n", _issue(milestone=None))
+    assert rc == 1 and "has no milestone" in out, out
+    assert "bash scripts/gitlab/claim.sh 12 --spec <slug>" in out
+
+
+def test_milestone_without_spec_file_blocks(repo):
+    _with_vocab(repo)
+    rc, out = _run(repo, "feat: x\n", _issue(milestone="sprint-42"))
+    assert rc == 1 and "neither backlog nor a spec slug" in out, out
+
+
+def test_milestone_matching_existing_spec_passes(repo):
+    _with_vocab(repo)
+    _spec(repo, "ui-i18n-en")
+    rc, out = _run(repo, "feat: x\n", _issue(milestone="ui-i18n-en"))
+    assert rc == 0, out
+
+
+def test_staged_spec_with_backlog_milestone_blocks(repo):
+    """#1485: the commit edits docs/specs/ui-i18n-en.html, the issue stayed on `backlog`."""
+    _with_vocab(repo)
+    _spec(repo, "ui-i18n-en", stage=True)
+    rc, out = _run(repo, "feat: x\n", _issue(milestone="backlog"))
+    assert rc == 1, out
+    assert "bash scripts/gitlab/claim.sh 12 --spec ui-i18n-en" in out
+
+
+def test_staged_spec_matching_milestone_passes(repo):
+    _with_vocab(repo)
+    _spec(repo, "ui-i18n-en", stage=True)
+    _spec(repo, "_template")
+    rc, out = _run(repo, "feat: x\n", _issue(milestone="ui-i18n-en"))
+    assert rc == 0, out
+
+
+def test_closed_issue_skips_metadata(repo):
+    _with_vocab(repo)
+    rc, out = _run(repo, "feat: x\n", _issue(state="closed", labels=[], milestone=None))
+    assert rc == 0, out
