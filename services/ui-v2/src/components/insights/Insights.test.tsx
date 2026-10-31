@@ -179,6 +179,20 @@ describe("tab Điểm nghẽn", () => {
     expect(await screen.findByText("Ít mẫu — chỉ là dấu hiệu")).toBeTruthy();
   });
 
+  // jsdom không đo layout: khoá lớp xuống dòng để chuỗi ref/nhãn dài không làm trang cuộn ngang ở mobile (#1663).
+  it("chuỗi ref và nhãn dài được phép xuống dòng (không tràn khung mobile)", async () => {
+    const longRef = "platform.admin::s05_jira_add_comment_notice_approval_extra_long_identifier";
+    vi.mocked(insightsApi.bottlenecks).mockResolvedValue({
+      ...DIAGNOSIS,
+      bottlenecks: [{ ...DIAGNOSIS.bottlenecks[0], ref: longRef, label: longRef }],
+    });
+    renderAt("/insights/bottlenecks");
+    const refLine = (await screen.findAllByText(longRef)).find((el) => el.tagName === "P");
+    expect(refLine?.className).toContain("break-all");
+    const heading = screen.getByRole("heading", { level: 3, name: longRef });
+    expect(heading.className).toContain("break-words");
+  });
+
   it("bấm 'Đặt mục tiêu' chuyển sang tab Mục tiêu với form điền sẵn tên điểm nghẽn", async () => {
     renderAt("/insights/bottlenecks");
     fireEvent.click(await screen.findByRole("button", { name: "Đặt mục tiêu" }));
