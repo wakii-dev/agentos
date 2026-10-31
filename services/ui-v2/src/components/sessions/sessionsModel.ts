@@ -14,7 +14,7 @@ const MSG = defineMessages({
   revoked: { id: "work.sessions.status.revoked", defaultMessage: "Đã thu hồi", description: "Trạng thái phiên đăng nhập: đã thu hồi" },
   expiryUnknown: { id: "work.sessions.expiry.unknown", defaultMessage: "Chưa rõ hạn dùng", description: "Hạn dùng của phiên chưa biết" },
   expiryPast: { id: "work.sessions.expiry.past", defaultMessage: "Đã hết hạn", description: "Phiên đã quá hạn dùng" },
-  expiryDays: { id: "work.sessions.expiry.days", defaultMessage: "Còn {days} ngày", description: "Số ngày còn lại của phiên; {days} là số ngày" },
+  expiryDays: { id: "work.sessions.expiry.days", defaultMessage: "Còn {days, plural, other {{days} ngày}}", description: "Số ngày còn lại của phiên; {days} là số ngày" },
   expiryTtl: { id: "work.sessions.expiry.ttl", defaultMessage: "Còn {ttl}", description: "Thời gian còn lại của phiên; {ttl} là chuỗi thời lượng từ máy chủ" },
   probeAlive: { id: "work.sessions.probe.alive", defaultMessage: "Còn đăng nhập", description: "Kết quả kiểm tra phiên: vẫn còn đăng nhập" },
   probeDead: { id: "work.sessions.probe.dead", defaultMessage: "Đã đăng xuất", description: "Kết quả kiểm tra phiên: đã bị đăng xuất" },

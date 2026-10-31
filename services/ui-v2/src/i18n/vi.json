@@ -20584,7 +20584,7 @@
     "description": "aria-label nút chuyển chủ sở hữu phiên"
   },
   "work.sessions.card.workflow-count": {
-    "defaultMessage": "{count} quy trình dùng",
+    "defaultMessage": "{count, plural, other {{count} quy trình}} dùng",
     "description": "Số quy trình đang dùng phiên này; {count} là số"
   },
   "work.sessions.dialog.cancel": {
@@ -20656,7 +20656,7 @@
     "description": "Tiêu đề hộp thoại chuyển chủ phiên"
   },
   "work.sessions.expiry.days": {
-    "defaultMessage": "Còn {days} ngày",
+    "defaultMessage": "Còn {days, plural, other {{days} ngày}}",
     "description": "Số ngày còn lại của phiên; {days} là số ngày"
   },
   "work.sessions.expiry.past": {

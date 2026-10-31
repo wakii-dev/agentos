@@ -20,7 +20,7 @@ import {
 
 const MSG = defineMessages({
   expiresAt: { id: "work.sessions.card.expires-at", defaultMessage: "Hết hạn: {when}", description: "Mốc hết hạn của phiên; {when} là ngày giờ đã định dạng" },
-  wfCount: { id: "work.sessions.card.workflow-count", defaultMessage: "{count} quy trình dùng", description: "Số quy trình đang dùng phiên này; {count} là số" },
+  wfCount: { id: "work.sessions.card.workflow-count", defaultMessage: "{count, plural, other {{count} quy trình}} dùng", description: "Số quy trình đang dùng phiên này; {count} là số" },
   probe: { id: "work.sessions.card.probe", defaultMessage: "Kiểm tra: {result}", description: "Kết quả kiểm tra phiên; {result} là nhãn kết quả" },
   renameAria: { id: "work.sessions.card.rename-aria", defaultMessage: "Đổi tên phiên", description: "aria-label nút đổi tên phiên" },
   rename: { id: "work.sessions.card.rename", defaultMessage: "Đổi tên", description: "Tooltip nút đổi tên phiên" },
