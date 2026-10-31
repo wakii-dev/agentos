@@ -75,6 +75,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-31</td><td><b>v2.2 — bảng quy đổi lấy từ file Excel HR đã lưu (B chọn phương án 2).</b> Lý do: bảng kho có 3.190 kho, vượt giới hạn 500 dòng của bảng pack (<code>pack_tables.MAX_ROWS</code>), và màn quản trị bảng chỉ sửa từng ô; công thức Excel bị loại (bộ điền chỉ ghi giá trị, chặn ô <code>=</code>; công thức không có giá trị khi file chưa mở bằng Excel; mất lý do lỗi ở AJ); MCP tạm qua aegis bị loại (aegis chỉ sinh tool từ REST có sẵn; nguồn của bảng là HR). Thêm R-19, R-20, T-18…T-20; đóng OQ-12; thêm OQ-16. File đã tách (ngoài repo, máy dev): mẫu D02-LT đánh dấu + <code>hr12-bhxh-mapping.xlsx</code> (4 sheet). <span class="gate">CHỜ <code>approve spec hr-12-bhxh-decrease-resigned</code> (v2.2)</span></td></tr>
       <tr><td>2026-10-31</td><td><b>B chốt sau review Pass 2:</b>
           <ul>
             <li>(1) Bảng <code>hr_bhxh_address_normalize</code> giữ đúng 18 cặp của sheet "Mapping tỉnh", <b>không</b> thêm cặp "TP./TP/Tỉnh &lt;tỉnh&gt;". Đã biết: địa chỉ Inside dạng "…, TP. Hồ Chí Minh" sẽ ra "TP. Thành phố Hồ Chí Minh" — đo lại ở T-17;</li>
@@ -190,6 +191,10 @@
           <td>Test: mỗi cặp trong bảng thay đúng; chuỗi không có cụm nào thì giữ nguyên byte; không thay chồng (kết quả của cặp này không bị cặp khác thay tiếp).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-18</td><td><b>Chỉ ghi ô vàng.</b> File mẫu chỉ có marker ở 16 cột vàng (A–G, L, M, Z, AA, AB, AD, AE, AG, AI) + AJ (lý do lỗi, R-13). AC và mọi cột xám để trống.</td>
           <td>Test marker trên mẫu thật đã đánh dấu: các cột ngoài danh sách giữ nguyên byte.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>Bảng quy đổi từ file Excel của HR (v2.2).</b> Input mới <code>bhxh_mapping</code> (file, bắt buộc, <code>"stored": true</code> — HR tải một lần, thay khi đổi). Ba sheet, đọc theo <b>tên cột ở dòng tiêu đề</b> (không theo vị trí): "Mapping vùng bảo hiểm" (<code>Mã kho</code>, <code>Mã QH</code>, <code>Vùng BHXH…</code>) thay <code>hr_bhxh_store_region</code>; "Mapping chức danh" (<code>Mã chức danh</code>, <code>Chức danh chuyển đổi</code>) thay <code>hr_bhxh_job_title_map</code>; "Mapping tỉnh" (<code>Chữ trên Inside</code>, <code>Chữ chuẩn BHXH</code>) thay <code>hr_bhxh_address_normalize</code>. Mã kho / mã chức danh so dạng chữ (Excel lưu số <code>57013</code> ⇒ <code>"57013"</code>; mã chức danh giữ số 0 đầu). Thiếu sheet / thiếu cột / trùng khoá ⇒ dừng trước khi tra, nêu đúng sheet + cột + giá trị.</td>
+          <td>Golden trên file mapping giả (repo); test: thiếu cột, trùng mã kho, mã dạng số ⇒ đúng hành vi. Trên CI: chạy kỳ 09 ⇒ AI + ", Vùng N" có giá trị từ file thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td><b>"Lưu một lần" cho mọi input file (năng lực chung).</b> Cờ <code>"stored": true</code> có hiệu lực cả với file DỮ LIỆU đọc thành bảng (<code>specs/upload_data.py</code>), không chỉ file mẫu báo cáo — <b>một</b> hàm chọn phiên bản dùng chung cho <code>template_source</code> và <code>upload_data</code>. Skill nhận file có thể chọn sheet theo từng bước (tham số <code>sheet</code>), thay vì sheet cố định trong skill. Dấu vân tay tiêu đề (R-12) chỉ áp cho mẫu marker; file dữ liệu kiểm bằng cột bắt buộc (R-19).</td>
+          <td>Test: lượt chạy không gửi file ⇒ đọc bản đã lưu mới nhất; gửi file ⇒ dùng file đó; không có bản lưu ⇒ lỗi như hiện nay. Phiên bản cũ của skill nhận file không đổi hành vi.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -350,6 +355,9 @@
 
     <h3>Autonomous Decisions</h3>
     <ul>
+      <li><b>v2.2:</b> cột vùng của sheet kho dùng tên ổn định <b>"Vùng BHXH"</b> — file HR gốc ghi "Vùng BHXH -HongVTX check 29/10/2026" (có ngày + người kiểm, sẽ đổi ⇒ workflow gãy); đã đổi tên trong file tách <code>hr12-bhxh-mapping.xlsx</code>, fixture và pack. HR giữ đúng tên này khi cập nhật.</li>
+      <li><b>v2.2:</b> bỏ trigger <code>schedule</code> khỏi pack (B: tạm chưa chạy theo lịch). Publish 2.2.0 chạy hook đồng bộ trigger ⇒ tắt lịch đã cài (<code>arming.py:172,186-197</code>); kiểm <code>workflow_schedules</code> sau deploy.</li>
+      <li><b>v2.2:</b> Mã QH (AI) ghi dạng chữ (đọc <code>text_columns</code>) — giữ đúng 8 số.</li>
       <li><b>v2.1 (2026-10-31):</b> các bước sau khi làm là <code>s01</code> (aegis) · <code>s02a</code> chức danh theo <code>jobCode</code> · <code>s02b</code> tỷ lệ · <code>s03_store_region</code> tra kho theo <code>shopOrganCode</code> · <code>s04_address</code> <code>column_derive@1.1.0</code> <code>replace_by_table</code> → <code>noi_lam_viec</code> · <code>s05_derive</code> · <code>s06_check</code> · <code>s06b_store_note</code> · <code>s07_select</code> · <code>s08_fill</code> (sheet "Giảm BHXH") · <code>s09_approval</code>.</li>
       <li><code>s06b_store_note</code> (thêm): lý do của <code>row_rule_check</code> là chữ cố định, nên bước này ghi mã kho vào đúng lý do "Không tra được mã kho …" để HR biết bổ sung dòng nào. B muốn lý do cố định thì bỏ bước này, nối <code>s07</code> lại <code>${s06_check.checked}</code>.</li>
       <li>Cặp "Hồ Chí Minh" → "Thành phố Hồ Chí Minh": kiểm tên người của bảng pack (<code>pack_tables.person_like</code>) chặn "Hồ Chí Minh" vì danh mục địa danh không-PII chỉ có "Thành phố Hồ Chí Minh" (khớp nguyên cụm). Thêm "Hồ Chí Minh" vào <code>services/runtime/ai/redactor_non_pii_entities.json</code> (danh mục chung, test chỉ kiểm ⊇ danh sách tỉnh) ⇒ đủ 18 cặp.</li>
@@ -467,6 +475,15 @@
       <tr><td>T-17</td><td>Nạp dữ liệu thật trên CI: bảng kho 3.321 dòng + chức danh + chuẩn hoá địa chỉ (theo OQ-12); HR tải mẫu D02-LT thật; chạy kỳ 09/2026 và so từng ô với file HR đã nộp (= T-10)</td>
           <td>Không file repo (dữ liệu chỉ trên CI)</td><td>T-15, T-16, build CI</td>
           <td>Bảng so ô: 100% khớp hoặc mọi ô lệch có giải thích B ký</td><td>⬜</td></tr>
+      <tr><td>T-18</td><td>R-20: hàm chọn bản đã lưu dùng chung (tách khỏi <code>template_source</code>) + <code>upload_data.materialize_upload_inputs</code> dùng nó cho input <code>"stored": true</code>; audit <code>workflow_template.used</code> cho cả hai</td>
+          <td><code>report_delivery/template_store.py</code>, <code>template_source.py</code>, <code>specs/upload_data.py</code>, test cạnh test hiện có</td><td>—</td>
+          <td>Test đỏ khi gỡ; lượt không có input stored ra kết quả như cũ</td><td>🔄 code + test không-PG xanh (<code>template_store.choose_for_run</code> dùng chung); PG chưa chạy — <code>…-v22-stage-1-done.md</code></td></tr>
+      <tr><td>T-19</td><td>R-20: <code>uploaded_table_intake@1.1.0</code> — tham số <code>sheet</code> theo bước + kiểm cột bắt buộc (<code>required_columns</code>) + chuẩn hoá khoá dạng chữ; 1.0.0 giữ nguyên</td>
+          <td>code đọc upload (<code>upload_data</code> / op <code>merge</code> nếu cần), <code>library-table.json</code> + trial, test mới</td><td>T-18</td>
+          <td>Test: chọn đúng sheet, thiếu cột ⇒ lỗi nêu cột, số <code>57013</code> ⇒ <code>"57013"</code></td><td>🔄 <code>uploaded_table_intake@1.1.0</code>, library-table 1.9.0, test không-PG xanh — <code>…-v22-stage-1-done.md</code></td></tr>
+      <tr><td>T-20</td><td>Pack v2.2 (R-19): input <code>bhxh_mapping</code>; 3 bước đọc sheet → <code>table_lookup</code> / <code>replace_by_table</code> nhận bảng từ bước đó; bỏ 3 bảng pack tương ứng (giữ <code>hr_bhxh_insurance_rate_codes</code>); golden + file mapping GIẢ trong fixture; hướng dẫn VN/EN (thêm file mapping)</td>
+          <td><code>hr-bhxh-decrease.json</code>, golden + <code>files/</code>, <code>test_hr_bhxh_decrease_pack.py</code>, <code>docs/guide/*</code></td><td>T-18, T-19</td>
+          <td>Golden 2 tenant xanh; không dữ liệu thật trong repo</td><td>🔄 pack 2.2.0, golden 2 tenant xanh offline, bỏ trigger lịch; PG chưa chạy — <code>…-v22-stage-2-done.md</code></td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. T-1…T-8 làm được ngay trên mock. Phải có T-9 thì mới chạy với dữ liệu thật.</p>
   </section>
@@ -507,10 +524,11 @@
       <tr><td>OQ-9</td><td>Chức danh không có trong bảng chuyển đổi: giữ nguyên tên, hay đánh lỗi để HR bổ sung bảng? Bảng khoá theo <b>tên</b>, trong khi ghi chú nói "theo mã"</td><td>HR BHXH</td><td>B 2026-10-31: giữ tên Inside; bảng khoá theo <b>mã</b> (R-16)</td></tr>
       <tr><td>OQ-10</td><td>Đưa bảng chức danh chuyển đổi và địa chỉ BO (dữ liệu doanh nghiệp, không PII) vào pack trong repo được không?</td><td>B</td><td>—</td></tr>
       <tr><td>OQ-11</td><td>Dịch dòng khi dưới bảng có chân ký hoặc tổng: để đợt sau (hiện tại dừng và báo)?</td><td>B</td><td>Đề xuất: để sau</td></tr>
-      <tr><td>OQ-12</td><td>Bảng kho 3.321 dòng (địa chỉ kho, mã QH, mã bệnh viện — dữ liệu doanh nghiệp, không PII): đưa vào repo, hay repo chỉ seed dòng giả và nạp bản thật theo tenant qua phiên bản bảng (đã có API)? Cần kiểm pack sync không ghi đè phiên bản admin đã nạp.</td><td>B</td><td>Đề xuất: nạp qua phiên bản bảng, không vào repo</td></tr>
+      <tr><td>OQ-12</td><td>Bảng kho 3.321 dòng (địa chỉ kho, mã QH, mã bệnh viện — dữ liệu doanh nghiệp, không PII): đưa vào repo, hay repo chỉ seed dòng giả và nạp bản thật theo tenant qua phiên bản bảng (đã có API)? Cần kiểm pack sync không ghi đè phiên bản admin đã nạp.</td><td>B</td><td>Đóng 2026-10-31 (v2.2): bảng pack giới hạn 500 dòng ⇒ không nạp được; dùng file Excel HR đã lưu (R-19), không vào repo</td></tr>
       <tr><td>OQ-13</td><td>Địa chỉ shop trên Inside CI còn theo địa giới cũ (phường/quận cũ); "Mapping tỉnh" không đổi phường cũ sang mới. Inside prod đã cập nhật địa giới mới chưa? Nếu chưa, cột L dùng cột "Địa chỉ theo quốc gia" của bảng kho?</td><td>Inside + HR BHXH</td><td>B 2026-10-31: dùng địa chỉ Inside + chuẩn hoá; đo lại ở T-17</td></tr>
       <tr><td>OQ-14</td><td>Lượt chạy theo lịch (không có người yêu cầu) gọi aegis bằng token nào? Server tool khai <code>token_strategy: user</code>; ADR-0095: "run không người chưa chạy được qua aegis".</td><td>B + team aegis</td><td>B 2026-10-31: hoãn — tạm chỉ chạy tay</td></tr>
       <tr><td>OQ-15</td><td>BO: <code>shopOrganCode</code> của nhân viên BO có luôn là một mã kho trong bảng (vd HO 80000) không? Nếu không, giữ luật lỗi "Không tra được mã kho" hay cần bảng BO riêng như v2.0?</td><td>HR BHXH</td><td>Mặc định: dòng lỗi, HR bổ sung bảng</td></tr>
+      <tr><td>OQ-16</td><td>Sheet "Mapping vùng bảo hiểm" gốc có 131 dòng cuối (3192–3322) không có mã kho (Tỉnh, Xã, Vùng, Mã QH — lệch cột). Đã tách sang sheet "Xã - vùng (HR xem lại)". Dùng vào việc gì (BO? kho chưa có mã?) hay bỏ?</td><td>HR BHXH</td><td>Mặc định: không dùng</td></tr>
     </table>
   </section>
 
