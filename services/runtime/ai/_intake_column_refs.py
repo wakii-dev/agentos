@@ -59,6 +59,11 @@ CLOSED_VALUE_DOMAINS: dict[str, tuple[str, ...]] = {
     "_match": RECONCILE_MATCH_VALUES,
 }
 
+#: The ``derive_column`` derivation op that rewrites a text ``column`` from a bound table.
+#: SoT: ``services/runtime/operations/_replace_by_table.py::OP`` — duplicated (not imported)
+#: for the same reason as :data:`RECONCILE_MATCH_VALUES`: the op module pulls pandas.
+_REPLACE_BY_TABLE_OP = "replace_by_table"
+
 # ── expression parsing ───────────────────────────────────────────────────────────────
 
 
@@ -283,15 +288,26 @@ def _derive_columns(params: dict) -> set[str]:
     """INPUT column refs of a derive/derive_column op — the expr IDENTIFIERS only; the
     derived OUTPUT name (``field``/``as``) is EXCLUDED. Covers the explicit
     ``derivations``/``rules`` list, the structured no-expression ``{left,right}`` builder,
-    and the single ``{field|as, expr}`` shape."""
+    and the single ``{field|as, expr}`` shape.
+
+    A ``{"op": "replace_by_table", "column", "table", "from", "to", "as"}`` derivation
+    (``column_derive@1.1.0``, ``operations/_replace_by_table.py``) READS its source
+    ``column``; ``from``/``to`` name columns of the bound ``table`` input (not the rows), so
+    they are not refs here. Any other ``op`` is ignored."""
     cols: set[str] = set()
     explicit = params.get("derivations")
     if not isinstance(explicit, list):
         explicit = params.get("rules")
     if isinstance(explicit, list):
         for d in explicit:
-            if isinstance(d, dict) and isinstance(d.get("expr"), str):
+            if not isinstance(d, dict):
+                continue
+            if isinstance(d.get("expr"), str):
                 cols |= _identifiers_in_expr(d["expr"])
+            elif d.get("op") == _REPLACE_BY_TABLE_OP:
+                src = d.get("column")
+                if isinstance(src, str) and src.strip():
+                    cols.add(src.strip())
         # The structured/single shapes are mutually exclusive with an explicit list.
         if explicit:
             return cols
