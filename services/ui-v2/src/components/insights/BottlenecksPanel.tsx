@@ -101,17 +101,17 @@ function BottleneckRow({
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="bg-line-soft text-muted">#{item.rank}</Badge>
             <Badge className="bg-tab-runs-bg text-tab-runs">{bottleneckKindLabel(item.kind)}</Badge>
-            <h3 className="text-base font-semibold text-ink" data-i18n="user-content">{item.label}</h3>
+            <h3 className="min-w-0 break-words text-base font-semibold text-ink" data-i18n="user-content">{item.label}</h3>
             {item.low_confidence && (
               <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.lowConfidence)}</Badge>
             )}
           </div>
-          <p className="mt-1 font-mono text-xs text-muted">{item.ref}</p>
+          <p className="mt-1 break-all font-mono text-xs text-muted">{item.ref}</p>
           {item.top_reasons.length > 0 && (
             <p className="mt-2 text-sm leading-6 text-muted">{t(MSG.topReasons, { reasons: item.top_reasons.join(" · ") })}</p>
           )}
           {item.dominant_error_code && (
-            <p className="mt-1 text-sm text-status-err">{t(MSG.errorCode, { code: item.dominant_error_code })}</p>
+            <p className="mt-1 break-words text-sm text-status-err">{t(MSG.errorCode, { code: item.dominant_error_code })}</p>
           )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-2">
