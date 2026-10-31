@@ -115,7 +115,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <h3>Cách ly đa khách hàng (Multi-Tenant) — cứng, không ngoại lệ</h3>
 <p>FPT Shop và Long Châu là hai khách hàng (tenant) tách biệt hoàn toàn.</p>
 <ol class="steps">
-  <li>Chuỗi bạn làm việc được <b>gắn theo tài khoản</b> khi đăng nhập — giao diện không có bộ chọn để đổi chuỗi giữa chừng. Muốn làm việc với chuỗi khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc chuỗi đó (ví dụ nút <b>Đăng nhập FPTShop</b> hoặc <b>Đăng nhập Long Châu</b>).</li>
+  <li>Chuỗi bạn làm việc được <b>gắn theo tài khoản</b> khi đăng nhập — giao diện không có bộ chọn để đổi chuỗi giữa chừng. Muốn làm việc với chuỗi khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc chuỗi đó (dùng nút đăng nhập của chuỗi đó trên trang đăng nhập — tên nút do quản trị đặt, ví dụ <b>Đăng nhập FPTShop</b>).</li>
   <li>Hiểu rằng dữ liệu hai bên <b>không bao giờ nhìn thấy nhau</b>: cách ly ở cơ sở dữ liệu, bộ nhớ, khóa mã hóa (KMS) và mạng — không phải hàng rào logic.</li>
   <li>Mọi dữ liệu (Công việc, Lần chạy, Phê duyệt, Nhật ký) đều gắn theo tenant; bí mật/cấu hình của mỗi tenant được mã hóa bằng khóa KMS riêng.</li>
 </ol>
@@ -179,7 +179,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <h3 id="login-sso">Đăng nhập bằng tài khoản công ty (SSO)</h3>
 <ol class="steps">
-  <li>Trên <code>/login</code>, phía trên form mật khẩu có một nút cho mỗi hệ thống định danh công ty đang bật, ví dụ <b>Đăng nhập FPTShop</b> và <b>Đăng nhập Long Châu</b>.</li>
+  <li>Trên <code>/login</code>, phía trên form mật khẩu có một nút cho mỗi hệ thống định danh công ty đang bật, tên nút có dạng <b>Đăng nhập &lt;tên hệ thống&gt;</b> do quản trị đặt (ví dụ <b>Đăng nhập FPTShop</b>, <b>Đăng nhập Long Châu</b> — chỉ là ví dụ).</li>
   <li>Bấm nút của công ty bạn → trình duyệt chuyển sang trang đăng nhập của công ty (không qua form Keycloak).</li>
   <li>Đăng nhập xong, bạn quay lại đúng trang đang mở dở trước đó.</li>
   <li>Form <b>Tài khoản / Mật khẩu</b> vẫn dùng được như cũ.</li>
@@ -238,7 +238,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <table class="ref">
   <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
   <tbody>
-    <tr><td><b>Nút Đăng nhập</b></td><td>Gửi tên đăng nhập và mật khẩu để xác thực; thành công thì chuyển đến Tổng quan.</td></tr>
+    <tr><td><b>Nút Đăng nhập</b></td><td>Gửi tên đăng nhập và mật khẩu để xác thực; thành công thì đưa bạn về trang đang mở dở trước đó, nếu không có thì vào <b>Chạy quy trình</b> (<code>/workflows</code>).</td></tr>
     <tr><td><b>Menu bên (Điều hướng chính)</b></td><td>Cột bên trái (máy tính) hoặc hàng ngang ở đầu trang (điện thoại) với các mục chuyển trang; mục đang xem được tô đậm.</td></tr>
     <tr><td><b>Nút Đăng xuất</b> (chân thanh điều hướng)</td><td>Thoát phiên và về trang đăng nhập; hiện sẵn cả trên máy tính lẫn điện thoại, không cần mở menu. Thẻ tên của bạn nằm ngay phía trên (chỉ trên máy tính).</td></tr>
     <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Tài khoản (chỉ đọc), Ngôn ngữ &amp; giao diện, Thông báo, Bảo mật.</td></tr>
@@ -248,13 +248,13 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <div class="callout warn"><b>Lưu ý.</b> Nếu phiên hết hạn khi đang làm việc, hệ thống tự đưa bạn về <code>/login</code> kèm thông báo phiên đã hết hạn — chỉ cần đăng nhập lại để tiếp tục. Nếu hệ thống bất ngờ yêu cầu đăng nhập lại do thiếu thông tin chuỗi, hãy đăng nhập lại để làm mới phiên.</div>
 <div class="callout tip"><b>Mẹo.</b> Ngôn ngữ mặc định là <b>Tiếng Việt</b>. Muốn dùng English, hãy chọn trong <b>Cài đặt → Ngôn ngữ &amp; giao diện</b>; lựa chọn có hiệu lực ngay và lưu trên trình duyệt này.</div></section></div><div class="group" id="grp-daily"><div class="group-band">Vận hành hằng ngày</div><section id="dashboard" class="feature"><h2>Tổng quan (Dashboard)</h2>
 
-<p class="meta">Vị trí: <b>Tổng quan</b> · Đường dẫn <code>/dashboard</code> · Vai trò: <b>Mọi người</b> (không cần quyền quản trị)</p>
+<p class="meta">Vị trí: <b>Tổng quan</b> · Đường dẫn <code>/overview</code> · Vai trò: <b>Mọi người</b> (không cần quyền quản trị)</p>
 
 <p class="lead">Trang Tổng quan là nơi bạn nắm nhanh tình hình công việc trong ngày: số liệu tuần này, các yêu cầu đang chờ bạn duyệt, và những lần chạy gần đây — từ đó bấm thẳng tới công cụ cần dùng.</p>
 
 <h3>1. Xem tóm tắt công việc hôm nay</h3>
 <ol class="steps">
-  <li>Mở menu <b>Tổng quan</b> hoặc vào đường dẫn <code>/dashboard</code>.</li>
+  <li>Mở menu <b>Tổng quan</b> hoặc vào đường dẫn <code>/overview</code>.</li>
   <li>Nhìn khung số liệu ở trên cùng — có 3 thẻ của tuần này: <b>Lần thực hiện</b>, <b>Phê duyệt</b>, <b>Tỷ lệ tự động</b>.</li>
   <li>Xem đường cong nhỏ (sparkline 7 ngày) trên thẻ <b>Lần thực hiện</b> để theo dõi xu hướng hoạt động.</li>
 </ol>
@@ -2098,97 +2098,70 @@ Lưu tệp này <b>một lần</b> ở cùng chỗ với tệp mẫu (trang <cod
 </table>
 
 <div class="callout role"><b>Quyền.</b> Người xem (read-only) có thể xem tất cả ba trang nhưng không thể sửa giả định ROI hoặc tạo mục tiêu. Để có quyền sửa, bạn cần vai trò chứa quyền <em>"write:goals"</em> hoặc <em>"admin"</em>.</div></section><section id="settings" class="feature"><h2>Cài đặt cá nhân (Settings)</h2>
-<p class="meta">Vị trí: <b>Cài đặt</b> · Đường dẫn <code>/settings</code> · Vai trò: <b>Mọi người dùng</b> (quản trị viên nền tảng có thêm phần Quản trị hệ thống)</p>
-<p class="lead">Trang Cài đặt giúp bạn điều chỉnh giao diện, thông báo, ngôn ngữ, định dạng ngày, mật độ thông tin, xem thông tin bảo mật và hồ sơ cá nhân của mình.</p>
+<p class="meta">Vị trí: <b>Cài đặt</b> · Đường dẫn <code>/settings</code> · Vai trò: <b>Mọi người dùng</b> (người có quyền quản trị còn thấy thêm thẻ Quản trị hệ thống)</p>
+<p class="lead">Trang Cài đặt cho bạn xem thông tin tài khoản, đổi ngôn ngữ, chọn kênh nhận thông báo và biết nơi quản lý bảo mật tài khoản. Trang chỉ hiện những gì nền tảng thật sự có.</p>
 
-<h3>Ngôn ngữ &amp; giao diện (🌐)</h3>
-<p class="lead">Đổi ngôn ngữ giao diện và cách hiển thị ngày tháng.</p>
+<h3>Tài khoản</h3>
+<p class="lead">Xem nhanh thông tin đăng nhập của bạn (chỉ đọc).</p>
 <ol class="steps">
-  <li>Tìm thẻ <b>Ngôn ngữ &amp; giao diện</b> (🌐).</li>
+  <li>Tìm thẻ <b>Tài khoản</b>.</li>
+  <li>Xem bốn dòng: <b>Họ tên</b>, <b>Tên đăng nhập</b>, <b>Email</b> và <b>Vai trò</b> (danh sách vai trò, cách nhau bằng dấu phẩy). Mục nào chưa có thông tin sẽ hiện dấu “—”.</li>
+</ol>
+
+<h3>Ngôn ngữ &amp; giao diện</h3>
+<p class="lead">Đổi ngôn ngữ giao diện.</p>
+<ol class="steps">
+  <li>Tìm thẻ <b>Ngôn ngữ &amp; giao diện</b>.</li>
   <li>Mở ô <b>Ngôn ngữ</b> rồi chọn <b>Tiếng Việt</b> hoặc <b>English</b>. Giao diện đổi ngay, không cần tải lại trang; trang đang mở và dữ liệu đang xem vẫn giữ nguyên.</li>
-  <li>Mở ô <b>Định dạng ngày</b> rồi chọn <kbd>dd/MM/yyyy</kbd> hoặc <kbd>yyyy-MM-dd</kbd>; thay đổi được lưu tự động.</li>
-  <li>Xem ô <b>Múi giờ</b> (chỉ đọc) — hiển thị <b>Asia/Ho_Chi_Minh (UTC+7)</b> do quản trị viên cấu hình.</li>
+  <li>Đọc ghi chú bên dưới: giao diện sáng/tối <b>đi theo cài đặt của hệ điều hành</b> — ứng dụng chưa có công tắc chủ đề riêng. Muốn đổi sáng/tối, hãy đổi ở cài đặt của hệ điều hành hoặc trình duyệt.</li>
 </ol>
 <div class="callout tip"><b>Chọn ngôn ngữ giao diện.</b> Lựa chọn có hiệu lực ngay và được lưu <b>trên trình duyệt này</b> — máy hoặc trình duyệt khác vẫn dùng ngôn ngữ mặc định (Tiếng Việt) cho tới khi bạn chọn lại. Chữ của ứng dụng (menu, nút, nhãn) và thông báo do máy chủ trả về đổi theo ngôn ngữ đã chọn; còn <b>nội dung</b> như văn bản trong kho, câu trả lời hỏi đáp, tên quy trình hay tên nhân viên số mà người dùng đặt thì giữ nguyên ngôn ngữ gốc.</div>
 
-<h3>Giao diện (🎨)</h3>
-<p class="lead">Chọn chủ đề sáng/tối, mật độ thông tin và giảm hoạt ảnh.</p>
-<ol class="steps">
-  <li>Tìm thẻ <b>Giao diện</b> (🎨).</li>
-  <li>Mở ô <b>Chủ đề</b> và chọn <b>Theo hệ thống (auto)</b>, <b>Sáng</b> hoặc <b>Tối</b>.</li>
-  <li>Bên dưới <b>Mật độ thông tin</b>, nhấn nút để chọn <b>Dày đặc (cho power user)</b>, <b>Vừa phải (mặc định)</b> hoặc <b>Thoáng (truy cập)</b>.</li>
-  <li>Đánh dấu ô <b>Giảm hoạt ảnh</b> nếu muốn tắt hoạt ảnh; tùy chọn được lưu tự động.</li>
-</ol>
-
-<h3>Thông báo (🔔)</h3>
+<h3>Thông báo</h3>
 <p class="lead">Bật/tắt các kênh nhận thông báo và xem trạng thái FPT Chat.</p>
 <ol class="steps">
-  <li>Tìm thẻ <b>Thông báo</b> (🔔).</li>
-  <li>Đánh dấu hoặc bỏ đánh dấu ô <b>In-app</b> để bật/tắt thông báo hiện trong ứng dụng.</li>
-  <li>Đánh dấu hoặc bỏ đánh dấu ô <b>Email</b> để bật/tắt thông báo qua email.</li>
-  <li>Xem khung <b>FPT Chat</b> (chỉ đọc) — trạng thái có thể là <b>Đang hoạt động</b>, <b>Bật · chưa cấu hình</b> hoặc <b>Đang tắt</b>.</li>
+  <li>Tìm thẻ <b>Thông báo</b>.</li>
+  <li>Đánh dấu hoặc bỏ đánh dấu ô <b>Thông báo trong ứng dụng</b> để bật/tắt thông báo hiện trong ứng dụng.</li>
+  <li>Đánh dấu hoặc bỏ đánh dấu ô <b>Thông báo qua email</b> để bật/tắt thông báo qua email. Mỗi lần đổi được lưu ngay, hệ thống báo <b>Đã lưu tuỳ chọn thông báo.</b>; nếu lưu lỗi sẽ báo <b>Không lưu được tuỳ chọn thông báo.</b></li>
+  <li>Xem khung <b>FPT Chat (kênh của tổ chức)</b> (chỉ đọc) — trạng thái là <b>Đang bật</b>, <b>Đang tắt</b>, hoặc <b>Đang bật · chưa cấu hình</b>. Đây là kênh gửi thật do quản trị cấu hình theo chuỗi; bạn không tự bật/tắt ở đây.</li>
 </ol>
 
-<h3>Bảo mật (🔐)</h3>
-<p class="lead">Xem và quản lý xác thực 2 lớp, đăng nhập SSO, phiên đăng nhập.</p>
+<h3>Bảo mật</h3>
+<p class="lead">Biết nơi đổi mật khẩu, xác thực hai bước và xem phiên đăng nhập.</p>
 <ol class="steps">
-  <li>Tìm thẻ <b>Bảo mật</b> (🔐).</li>
-  <li>Nếu hệ thống dùng Keycloak: xem ba mục <b>MFA</b>, <b>SSO</b>, <b>Phiên &amp; thiết bị</b> kèm nhãn <b>Quản lý qua Keycloak</b>.</li>
-  <li>Nhấn <b>Quản lý trong Keycloak →</b> để mở tài khoản Keycloak bên ngoài và chỉnh ở đó.</li>
-  <li>Nếu hệ thống dùng dev-auth: bạn sẽ thấy thông báo <b>Đang dùng xác thực phát triển — không khả dụng</b>.</li>
+  <li>Tìm thẻ <b>Bảo mật</b>.</li>
+  <li>Đọc dòng giải thích: bạn đăng nhập qua hệ thống định danh nào (ví dụ <b>Keycloak</b>); xác thực hai bước, đổi mật khẩu và danh sách phiên đăng nhập được quản lý tại trang tài khoản của hệ thống đó — nền tảng này không giữ các thiết lập ấy.</li>
+  <li>Bấm <b>Mở trang quản lý tài khoản ↗</b> để mở trang đó ở tab mới và chỉnh ở đó.</li>
+  <li>Môi trường nào không có trang tự quản tài khoản (đang chạy chế độ định danh nội bộ) sẽ hiện ghi chú thay cho liên kết.</li>
 </ol>
 
-<h3>Hồ sơ của tôi (👤)</h3>
-<p class="lead">Xem nhanh thông tin tài khoản của bạn.</p>
+<h3>Quản trị hệ thống (chỉ người có quyền quản trị)</h3>
+<p class="lead">Lối tắt tới các màn quản trị mà tài khoản của bạn được phép vào.</p>
 <ol class="steps">
-  <li>Tìm thẻ <b>Hồ sơ của tôi</b> (👤).</li>
-  <li>Xem avatar (chữ viết tắt của tên), <b>Tên</b>, <b>Vai trò</b> (dạng code) và <b>Email</b> — đây là thông tin chỉ đọc.</li>
+  <li>Cuộn xuống cuối trang và tìm thẻ <b>Quản trị hệ thống</b> (“Bạn có quyền vào các khu vực quản trị sau.”).</li>
+  <li>Bấm nút của màn cần dùng, ví dụ <b>Người dùng</b>, <b>Quyền theo vai trò</b>, <b>Ngưỡng duyệt</b>, <b>Phòng ban</b>, <b>Chuỗi (tenant)</b>, <b>Lĩnh vực &amp; tuân thủ</b>, <b>Cấu hình nền tảng</b>, <b>Kết nối hệ thống</b>, <b>Năng lực &amp; thẻ mô tả</b>, <b>Bảng tra cứu</b>.</li>
 </ol>
-
-<h3>Hoạt động</h3>
-<p class="lead">Xem chính sách lưu dữ liệu telemetry.</p>
-<ol class="steps">
-  <li>Tìm thẻ <b>Hoạt động</b>.</li>
-  <li>Đọc thông tin: dữ liệu telemetry được lưu tối đa <b>90 ngày</b> và sau đó tự động xoá.</li>
-</ol>
-
-<h3>Quản trị hệ thống (🛡 — chỉ quản trị viên)</h3>
-<p class="lead">Lối tắt tới các công cụ quản trị nền tảng (chỉ hiện khi tài khoản của bạn có vai trò <code>platform.admin</code>).</p>
-<ol class="steps">
-  <li>Đăng nhập bằng tài khoản có vai trò <b>platform.admin</b>.</li>
-  <li>Cuộn xuống cuối trang và tìm thẻ <b>Quản trị hệ thống</b> (🛡).</li>
-  <li>Nhấn liên kết tới công cụ cần dùng: <b>Tenant</b>, <b>Lĩnh vực</b>, <b>Ma trận RBAC</b> hoặc <b>Cờ tính năng</b>.</li>
-</ol>
-<div class="callout role"><b>Quyền.</b> Thẻ <b>Quản trị hệ thống</b> và 4 liên kết công cụ chỉ hiển thị với người có vai trò <code>platform.admin</code>. Người dùng thường không thấy phần này.</div>
+<div class="callout role"><b>Quyền.</b> Thẻ <b>Quản trị hệ thống</b> chỉ hiện khi bạn có ít nhất một quyền quản trị, và mỗi nút chỉ hiện nếu tài khoản có quyền tương ứng với màn đó. Người dùng thường không thấy thẻ này.</div>
 
 <h3>Bảng điều khiển</h3>
 <table class="ref">
   <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
   <tbody>
-    <tr><td><b>Ngôn ngữ</b></td><td>Chọn Tiếng Việt hoặc English — đổi ngôn ngữ toàn ứng dụng (cần tải lại trang để áp dụng).</td></tr>
-    <tr><td><b>Định dạng ngày</b></td><td>Chọn <kbd>dd/MM/yyyy</kbd> hoặc <kbd>yyyy-MM-dd</kbd> — đổi cách hiển thị ngày/tháng/năm trên toàn ứng dụng.</td></tr>
-    <tr><td><b>Múi giờ</b></td><td>Chỉ đọc, hiển thị <b>Asia/Ho_Chi_Minh (UTC+7)</b> — do quản trị viên cấu hình.</td></tr>
-    <tr><td><b>Chủ đề</b></td><td>Chọn <b>Theo hệ thống (auto)</b>, <b>Sáng</b> hoặc <b>Tối</b> — lưu trên thiết bị này.</td></tr>
-    <tr><td><b>Mật độ thông tin</b></td><td>3 nút: <b>Dày đặc (cho power user)</b>, <b>Vừa phải (mặc định)</b>, <b>Thoáng (truy cập)</b> — thay đổi khoảng cách/độ thoáng của giao diện.</td></tr>
-    <tr><td><b>Giảm hoạt ảnh</b></td><td>Ô đánh dấu (<code>prefers-reduced-motion</code>) — tắt hoạt ảnh cho người nhạy cảm với chuyển động.</td></tr>
-    <tr><td><b>In-app</b></td><td>Ô đánh dấu — bật/tắt thông báo hiện trong ứng dụng (lưu trên máy chủ).</td></tr>
-    <tr><td><b>Email</b></td><td>Ô đánh dấu — bật/tắt thông báo qua email (lưu lựa chọn trên máy chủ).</td></tr>
-    <tr><td><b>FPT Chat</b></td><td>Khung chỉ đọc, hiển thị trạng thái kênh cấp tổ chức — người dùng không tự bật/tắt.</td></tr>
-    <tr><td><b>Xác thực 2 lớp (MFA)</b></td><td>Hàng chỉ đọc kèm nhãn <b>Quản lý qua Keycloak</b> — cấu hình ở tài khoản Keycloak bên ngoài.</td></tr>
-    <tr><td><b>Đăng nhập SSO</b></td><td>Hàng chỉ đọc kèm nhãn <b>Quản lý qua Keycloak</b> — xác thực được ủy quyền cho Keycloak.</td></tr>
-    <tr><td><b>Phiên &amp; thiết bị</b></td><td>Hàng chỉ đọc kèm liên kết <b>Quản lý trong Keycloak →</b> — xem/thu hồi phiên ở tài khoản Keycloak.</td></tr>
-    <tr><td><b>Hồ sơ của tôi</b></td><td>Hiển thị avatar, tên, vai trò (dạng code), email — thông tin cá nhân chỉ đọc.</td></tr>
-    <tr><td><b>Quản trị hệ thống</b></td><td>4 liên kết: Tenant, Lĩnh vực, Ma trận RBAC, Cờ tính năng — chỉ hiển thị với vai trò <code>platform.admin</code>.</td></tr>
+    <tr><td><b>Tài khoản</b></td><td>Thẻ chỉ đọc: Họ tên, Tên đăng nhập, Email, Vai trò.</td></tr>
+    <tr><td><b>Ngôn ngữ</b></td><td>Chọn Tiếng Việt hoặc English — có hiệu lực ngay, không cần tải lại trang; lưu trên trình duyệt này.</td></tr>
+    <tr><td><b>Ghi chú giao diện sáng/tối</b></td><td>Chỉ là ghi chú: sáng/tối đi theo hệ điều hành, chưa có công tắc chủ đề riêng trong ứng dụng.</td></tr>
+    <tr><td><b>Thông báo trong ứng dụng</b></td><td>Ô đánh dấu — bật/tắt thông báo hiện trong ứng dụng (lưu trên máy chủ).</td></tr>
+    <tr><td><b>Thông báo qua email</b></td><td>Ô đánh dấu — bật/tắt thông báo qua email (lưu lựa chọn trên máy chủ).</td></tr>
+    <tr><td><b>FPT Chat (kênh của tổ chức)</b></td><td>Khung chỉ đọc, hiển thị Đang bật / Đang tắt (kèm “· chưa cấu hình” nếu bật mà chưa cấu hình) — người dùng không tự bật/tắt.</td></tr>
+    <tr><td><b>Mở trang quản lý tài khoản ↗</b></td><td>Liên kết mở trang tự quản tài khoản của hệ thống định danh (MFA, mật khẩu, phiên đăng nhập) ở tab mới.</td></tr>
+    <tr><td><b>Quản trị hệ thống</b></td><td>Các nút tắt tới màn quản trị bạn có quyền vào — chỉ hiển thị với người có quyền quản trị.</td></tr>
   </tbody>
 </table>
 
 <h3>Mẹo &amp; lưu ý</h3>
-<div class="callout tip"><b>Mẹo.</b> Bạn có thể đổi nhanh <b>Chủ đề</b> sáng/tối ngay ở thanh trên cùng mà không cần vào Cài đặt.</div>
-<div class="callout tip"><b>Mẹo.</b> Chọn <b>Dày đặc</b> khi có nhiều dữ liệu cần xem; chọn <b>Thoáng (truy cập)</b> nếu bạn gặp khó khăn khi đọc. <b>Giảm hoạt ảnh</b> sẽ tự bật theo tùy chọn hệ thống (<code>prefers-reduced-motion</code>) nếu bạn không tắt thủ công.</div>
-<div class="callout warn"><b>Lưu ý.</b> Đổi <b>Ngôn ngữ</b> phải <b>tải lại trang</b> mới có hiệu lực. Nếu bạn đổi ngôn ngữ qua menu bên cạnh mà Cài đặt chưa đồng bộ, hãy làm mới trang.</div>
-<div class="callout warn"><b>Lưu ý.</b> Hiện <b>FPT Chat</b> là kênh gửi thông báo thực tế duy nhất. Lựa chọn <b>Email</b> được lưu nhưng pipeline gửi email chưa được kết nối. Nếu FPT Chat ở trạng thái <b>Bật · chưa cấu hình</b>, thông báo có thể không gửi được do thiếu cấu hình.</div>
-<div class="callout warn"><b>Lưu ý.</b> Phần <b>Bảo mật</b> được quản lý hoàn toàn bên ngoài ứng dụng ở Keycloak — trang Cài đặt chỉ hiển thị trạng thái và liên kết, không có nút chỉnh trực tiếp.</div>
-<div class="callout warn"><b>Lưu ý.</b> Khi bật/tắt thông báo, hệ thống hiện thông báo <b>Đã lưu cài đặt</b>; nếu lưu lỗi sẽ báo <b>Lỗi</b>. <b>Định dạng ngày</b> chỉ áp dụng cho phần hiển thị — một số bộ chọn ngày vẫn có thể dùng định dạng khác tùy ngữ cảnh.</div></section><section id="marketplace" class="feature"><h2>Gói nghiệp vụ (Domain pack) — cách bật & quản lý</h2>
+<div class="callout tip"><b>Mẹo.</b> Muốn đổi sáng/tối, hãy đổi ở cài đặt hệ điều hành hoặc trình duyệt — ứng dụng đi theo cài đặt đó, không có nút đổi riêng ở thanh trên cùng hay trong Cài đặt.</div>
+<div class="callout warn"><b>Lưu ý.</b> Hiện <b>FPT Chat</b> là kênh gửi thông báo thực tế duy nhất. Lựa chọn <b>Thông báo qua email</b> được lưu nhưng pipeline gửi email chưa được kết nối. Nếu FPT Chat ở trạng thái <b>Đang bật · chưa cấu hình</b>, thông báo có thể không gửi được do thiếu cấu hình.</div>
+<div class="callout warn"><b>Lưu ý.</b> Phần <b>Bảo mật</b> được quản lý hoàn toàn ở hệ thống định danh bên ngoài ứng dụng — trang Cài đặt chỉ giải thích và dẫn liên kết, không có nút chỉnh trực tiếp.</div></section><section id="marketplace" class="feature"><h2>Gói nghiệp vụ (Domain pack) — cách bật & quản lý</h2>
 <p class="meta">Vị trí: <b>Quản trị → Domain</b> · Đường dẫn <code>/admin/domains</code> · Vai trò: <b>Quản trị viên</b></p>
 <p class="lead">Gói nghiệp vụ (domain pack) là tập hợp các quy trình, mẫu agent, và chính sách tuân thủ cho từng lĩnh vực kinh doanh (tài chính, pháp lý, thương mại điện tử…). Tại đây, bạn có thể cấu hình danh sách các gói, bật/tắt chúng cho từng khách hàng, và quản lý tuân thủ pháp lý.</p>
 
@@ -2412,7 +2385,7 @@ Lưu tệp này <b>một lần</b> ở cùng chỗ với tệp mẫu (trang <cod
 </ol>
 
 <div class="callout role">
-  <b>Quyền.</b> Chỉ người dùng có vai trò <b>platform.admin</b> mới có thể truy cập trang này và thực hiện các thao tác quản lý. Nếu bạn không thấy nút "Người dùng mới" hoặc không thể click vào vai trò, hãy kiểm tra xem bạn có quyền quản trị không bằng cách xem hồ sơ cá nhân (Cài đặt → Hồ sơ của tôi).
+  <b>Quyền.</b> Chỉ người dùng có vai trò <b>platform.admin</b> mới có thể truy cập trang này và thực hiện các thao tác quản lý. Nếu bạn không thấy nút "Người dùng mới" hoặc không thể click vào vai trò, hãy kiểm tra xem bạn có quyền quản trị không bằng cách xem hồ sơ cá nhân (Cài đặt → Tài khoản).
 </div></section><section id="admin-policies" class="feature"><h2>Quản trị · Chính sách phê duyệt</h2>
 <p class="meta">Vị trí: <b>Quản trị → Chính sách phê duyệt</b> · Đường dẫn <code>/admin/policies</code> · Vai trò: <b>Quản trị viên hệ thống</b></p>
 <p class="lead">Cấu hình ba ngưỡng số kiểm soát cách hệ thống phê duyệt xử lý giao dịch theo giá trị: tự động duyệt, leo thang, và số người duyệt tối đa. Chính sách áp dụng cho toàn nền tảng.</p>
