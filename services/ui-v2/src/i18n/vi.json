@@ -716,7 +716,7 @@
     "description": "Ô trống khi thẻ chưa có nội dung"
   },
   "admin.capabilities.missing-examples": {
-    "defaultMessage": "{n} quy trình chưa có câu ví dụ nào — router chưa thể giao việc tới: {list}.",
+    "defaultMessage": "{n, plural, other {{n} quy trình}} chưa có câu ví dụ nào — router chưa thể giao việc tới: {list}.",
     "description": "Số quy trình thiếu câu ví dụ; {n} số, {list} danh sách id"
   },
   "admin.capabilities.no-cards": {
@@ -852,7 +852,7 @@
     "description": "aria-label dải tab của màn năng lực"
   },
   "admin.capabilities.uncovered": {
-    "defaultMessage": "{n} quy trình chưa có thẻ đã duyệt cho phiên bản đang chạy: {list}.",
+    "defaultMessage": "{n, plural, other {{n} quy trình}} chưa có thẻ đã duyệt cho phiên bản đang chạy: {list}.",
     "description": "Số quy trình thiếu thẻ đã duyệt; {n} số, {list} danh sách id"
   },
   "admin.capabilities.vi-name-required": {
@@ -2716,7 +2716,7 @@
     "description": "Thông báo sau khi lưu: pháp nhân được dùng mọi công cụ; {entity} = mã pháp nhân, {server} = tên máy chủ"
   },
   "admin.mcp.tools.allowed-some": {
-    "defaultMessage": "Chuỗi {entity} được dùng {count} công cụ của “{server}”.",
+    "defaultMessage": "Chuỗi {entity} được dùng {count, plural, other {{count} công cụ}} của “{server}”.",
     "description": "Thông báo sau khi lưu: pháp nhân được dùng một số công cụ; {count} = số công cụ"
   },
   "admin.mcp.tools.block-all": {
@@ -17992,8 +17992,8 @@
     "description": "Huy hiệu khớp trên dữ liệu mẫu; {pct} = ' (95%)' hoặc rỗng, dính liền"
   },
   "teach.understanding-table.sample-title": {
-    "defaultMessage": "Kiểm chứng trên dữ liệu mẫu. Chạy 'Kiểm chứng toàn bộ' bên dưới để xác nhận toàn bộ dữ liệu.",
-    "description": "Tooltip huy hiệu khớp trên dữ liệu mẫu (giữ dấu nháy đơn)"
+    "defaultMessage": "Kiểm chứng trên dữ liệu mẫu. Chạy “Kiểm chứng trên dữ liệu thật” bên dưới để xác nhận toàn bộ dữ liệu.",
+    "description": "Tooltip huy hiệu khớp trên dữ liệu mẫu; tên nút khớp teach.full-validate-panel.start"
   },
   "teach.understanding-table.title": {
     "defaultMessage": "🧩 Cách tính từng cột kết quả",
@@ -18628,7 +18628,7 @@
     "description": "Cảnh báo khi thiếu quyền approvals.decide (giữ nguyên tên quyền)"
   },
   "work.approvals.page.quorum-pending": {
-    "defaultMessage": "Đã ghi chữ ký của bạn. Phiếu cần thêm {n} người duyệt nữa mới chạy tiếp.",
+    "defaultMessage": "Đã ghi chữ ký của bạn. Phiếu cần thêm {n, plural, other {{n} người duyệt}} nữa mới chạy tiếp.",
     "description": "Thông báo khi chưa đủ quorum; {n} = số người duyệt còn thiếu"
   },
   "work.approvals.page.rejected": {
@@ -18776,7 +18776,7 @@
     "description": "Lỗi khi thu hồi kết nối"
   },
   "work.connections.list.revoked": {
-    "defaultMessage": "Đã thu hồi “{name}” và gỡ khỏi {count} bước.",
+    "defaultMessage": "Đã thu hồi “{name}” và gỡ khỏi {count, plural, other {{count} bước}}.",
     "description": "Sau khi thu hồi kết nối; {name} tên kết nối, {count} số bước bị gỡ"
   },
   "work.connections.list.rotate": {
@@ -19096,7 +19096,7 @@
     "description": "Lỗi khi ngắt kết nối hãng"
   },
   "work.connections.vendor-table.dropped": {
-    "defaultMessage": "Đã ngắt “{name}” và gỡ khỏi {count} bước.",
+    "defaultMessage": "Đã ngắt “{name}” và gỡ khỏi {count, plural, other {{count} bước}}.",
     "description": "Sau khi ngắt kết nối hãng; {name} tên kết nối, {count} số bước bị gỡ"
   },
   "work.connections.vendor-table.refreshable": {

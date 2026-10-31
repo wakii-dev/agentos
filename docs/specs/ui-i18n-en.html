@@ -198,7 +198,11 @@
       <li>Câu "thiếu quyền" dùng chung: <code>lib/http.ts::noPermissionMessage()</code> (id <code>shell.http.noPermission</code>); hằng <code>NO_PERMISSION_MESSAGE</code> chỉ còn là bản vi để test so sánh. Stage 2 đổi chỗ dùng trong nhóm mình sang hàm.</li>
       <li>Luật đếm chuỗi cứng tính cả thuộc tính JSX + template ⇒ baseline 5.688 chuỗi / 381 file (spec đếm 4.957 vì chỉ tính literal thường).</li>
       <li>Exit gate stage 2 không dùng bước (a) "vi.json khớp extract" (agent không ghi vi.json); orchestrator chạy <code>npm run i18n:extract</code> sau khi gộp.</li>
-    </ul>
+          <li>Rà bản EN độc lập (T-11): 452/5.529 chuỗi sửa (36 sai nghĩa, 75 thuật ngữ, 133 tự nhiên, 208 nhất quán); luật cấm danh từ "run" sửa để không chặn động từ "runs" (<code>scripts/fe-i18n-rules.json</code>). Chi tiết <code>docs/_handoff/ui-i18n-en-stage-3-review.md</code>.</li>
+      <li>6 bộ đếm thiếu số nhiều ⇒ vi thêm <code>{n, plural, other {…}}</code> (hiển thị tiếng Việt không đổi), EN có <code>one/other</code>.</li>
+      <li>Sửa lỗi copy tiếng Việt <code>teach.understanding-table.sample-title</code>: nhắc nút "Kiểm chứng toàn bộ" không tồn tại ⇒ đổi thành tên nút thật "Kiểm chứng trên dữ liệu thật".</li>
+      <li>Giữ nguyên, chờ B xác nhận: "Văn bản thay thế" = văn bản cũ bị thay (EN "Document to replace"); "đội" ở 2 câu cũ giữ "team"; "Đơn vị" ở 2 câu = "unit"; Marketplace "Đơn vị của bạn" = "your organisation".</li>
+</ul>
   </section>
 
   <h2>Tasks</h2>
@@ -216,8 +220,8 @@
       <tr><td>T-8</td><td>Nhóm <b>teach</b>: <code>components/{teach,wizard,recording}</code>, <code>pages/TeamCreate.tsx</code>, <code>lib/teach*</code>, <code>lib/recording*</code> → <code>en/teach.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
       <tr><td>T-9</td><td>Nhóm <b>work</b>: <code>components/{workforce,runs,workflows,approvals,devices,sessions,connections}</code> và các page tương ứng, cùng <code>lib</code> API của chúng → <code>en/work.json</code>. Kiểm kê chữ backend chưa có EN và mở issue.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
       <tr><td>T-10</td><td>Nhóm <b>misc</b>: <code>components/{insights,templates,trust,…}</code> và phần còn lại (theo baseline, file nào chưa thuộc nhóm nào) → <code>en/misc.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
-      <tr><td>T-11</td><td>Gộp: sinh lại <code>vi.json</code> và baseline; agent độc lập rà bản EN theo glossary; lane Playwright <code>i18n-en</code> (<code>e2e/i18n-en.spec.ts</code>, thêm vào <code>playwright.config.ts</code> và <code>e2e-local.sh</code>).</td><td>3</td><td>T-6..T-10</td><td>⬜</td></tr>
-      <tr><td>T-12</td><td>Ratchet về 0 ⇒ bật <code>no-literal-string-in-jsx</code> mức <code>error</code>; user guide VN/EN; tracker T-37 và #1485.</td><td>3</td><td>T-11</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Gộp: sinh lại <code>vi.json</code> và baseline; agent độc lập rà bản EN theo glossary; lane Playwright <code>i18n-en</code> (<code>e2e/i18n-en.spec.ts</code>, thêm vào <code>playwright.config.ts</code> và <code>e2e-local.sh</code>).</td><td>3</td><td>T-6..T-10</td><td>✅ (lane chạy EKS ở T-13)</td></tr>
+      <tr><td>T-12</td><td>Ratchet về 0 ⇒ bật <code>no-literal-string-in-jsx</code> mức <code>error</code>; user guide VN/EN; tracker T-37 và #1485.</td><td>3</td><td>T-11</td><td>✅</td></tr>
       <tr><td>T-13</td><td>Merge vào <code>ci</code> (tự deploy EKS) → chạy <code>i18n-en</code>, <code>parity</code>, <code>kb</code>, <code>teach</code> trên EKS → senior review → scan → MR <code>Closes #1485</code>.</td><td>3</td><td>T-12</td><td>⬜</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>

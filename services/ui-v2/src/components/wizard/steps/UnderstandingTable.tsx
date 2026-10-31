@@ -10,7 +10,7 @@ const MSG = defineMessages({
   colVerify: { id: "teach.understanding-table.col-verify", defaultMessage: "Kết quả đối chiếu với data mẫu", description: "Tiêu đề cột bảng: kết quả đối chiếu trên dữ liệu mẫu" },
   mismatches: { id: "teach.understanding-table.mismatches", defaultMessage: "⚠ {n} cột chưa khớp", description: "Huy hiệu: số cột chưa khớp" },
   unknowns: { id: "teach.understanding-table.unknowns", defaultMessage: "{n} cột chưa rõ nguồn", description: "Huy hiệu: số cột chưa suy được nguồn" },
-  sampleTitle: { id: "teach.understanding-table.sample-title", defaultMessage: "Kiểm chứng trên dữ liệu mẫu. Chạy 'Kiểm chứng toàn bộ' bên dưới để xác nhận toàn bộ dữ liệu.", description: "Tooltip huy hiệu khớp trên dữ liệu mẫu (giữ dấu nháy đơn)" },
+  sampleTitle: { id: "teach.understanding-table.sample-title", defaultMessage: "Kiểm chứng trên dữ liệu mẫu. Chạy “Kiểm chứng trên dữ liệu thật” bên dưới để xác nhận toàn bộ dữ liệu.", description: "Tooltip huy hiệu khớp trên dữ liệu mẫu; tên nút khớp teach.full-validate-panel.start" },
   sampleMatch: { id: "teach.understanding-table.sample-match", defaultMessage: "✓ Khớp trên dữ liệu mẫu{pct}", description: "Huy hiệu khớp trên dữ liệu mẫu; {pct} = ' (95%)' hoặc rỗng, dính liền" },
   match: { id: "teach.understanding-table.match", defaultMessage: "✓ Khớp", description: "Trạng thái cột: khớp" },
   matchTitle: { id: "teach.understanding-table.match-title", defaultMessage: "Khớp giá trị mẫu mong muốn", description: "Tooltip trạng thái khớp" },

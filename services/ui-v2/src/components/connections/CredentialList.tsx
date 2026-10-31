@@ -22,7 +22,7 @@ const MSG = defineMessages({
   saving: { id: "work.connections.list.saving", defaultMessage: "Đang lưu…", description: "Nút lưu mã khi đang lưu" },
   saveSecret: { id: "work.connections.list.save-secret", defaultMessage: "Lưu mã mới", description: "Nút lưu mã truy cập mới" },
   rotateError: { id: "work.connections.list.rotate-error", defaultMessage: "Không thay được mã.", description: "Lỗi khi thay mã" },
-  revoked: { id: "work.connections.list.revoked", defaultMessage: "Đã thu hồi “{name}” và gỡ khỏi {count} bước.", description: "Sau khi thu hồi kết nối; {name} tên kết nối, {count} số bước bị gỡ" },
+  revoked: { id: "work.connections.list.revoked", defaultMessage: "Đã thu hồi “{name}” và gỡ khỏi {count, plural, other {{count} bước}}.", description: "Sau khi thu hồi kết nối; {name} tên kết nối, {count} số bước bị gỡ" },
   revokeError: { id: "work.connections.list.revoke-error", defaultMessage: "Không thu hồi được.", description: "Lỗi khi thu hồi kết nối" },
   close: { id: "work.connections.list.close", defaultMessage: "Đóng", description: "Nút đóng form thay mã" },
   rotate: { id: "work.connections.list.rotate", defaultMessage: "Thay mã", description: "Nút mở form thay mã" },

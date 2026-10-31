@@ -20,7 +20,7 @@ import { mcpServersKey, ReasonField, reasonOk } from "./mcpShared";
 const MSG = defineMessages({
   gone: { id: "admin.mcp.tools.gone", defaultMessage: "Không còn trên cổng MCP — đang tắt.", description: "Ghi chú: công cụ không còn trên cổng nên đang tắt" },
   allowedAll: { id: "admin.mcp.tools.allowed-all", defaultMessage: "Chuỗi {entity} được dùng mọi công cụ của “{server}”.", description: "Thông báo sau khi lưu: pháp nhân được dùng mọi công cụ; {entity} = mã pháp nhân, {server} = tên máy chủ" },
-  allowedSome: { id: "admin.mcp.tools.allowed-some", defaultMessage: "Chuỗi {entity} được dùng {count} công cụ của “{server}”.", description: "Thông báo sau khi lưu: pháp nhân được dùng một số công cụ; {count} = số công cụ" },
+  allowedSome: { id: "admin.mcp.tools.allowed-some", defaultMessage: "Chuỗi {entity} được dùng {count, plural, other {{count} công cụ}} của “{server}”.", description: "Thông báo sau khi lưu: pháp nhân được dùng một số công cụ; {count} = số công cụ" },
   saveError: { id: "admin.mcp.tools.save-error", defaultMessage: "Không lưu được danh sách cho phép.", description: "Lỗi chung khi lưu danh sách công cụ cho phép" },
   none: { id: "admin.mcp.tools.none", defaultMessage: "Chưa có công cụ nào — bấm “Làm mới danh mục” để lấy từ cổng MCP.", description: "Trạng thái rỗng bảng công cụ (tên nút trong ngoặc kép khớp nút Làm mới danh mục)" },
   legend: { id: "admin.mcp.tools.legend", defaultMessage: "Chuỗi {entity} được dùng", description: "Tiêu đề nhóm chọn công cụ pháp nhân được dùng; {entity} = mã pháp nhân" },

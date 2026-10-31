@@ -44,7 +44,7 @@ const MSG = defineMessages({
   emptyAll: { id: "work.approvals.page.empty-all", defaultMessage: "Chưa có phiếu duyệt nào.", description: "Trống: chưa có phiếu nào" },
   quorumPending: {
     id: "work.approvals.page.quorum-pending",
-    defaultMessage: "Đã ghi chữ ký của bạn. Phiếu cần thêm {n} người duyệt nữa mới chạy tiếp.",
+    defaultMessage: "Đã ghi chữ ký của bạn. Phiếu cần thêm {n, plural, other {{n} người duyệt}} nữa mới chạy tiếp.",
     description: "Thông báo khi chưa đủ quorum; {n} = số người duyệt còn thiếu",
   },
   approved: { id: "work.approvals.page.approved", defaultMessage: "Đã duyệt phiếu.", description: "Thông báo sau khi duyệt" },

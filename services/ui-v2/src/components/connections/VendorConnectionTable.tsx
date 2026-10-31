@@ -17,7 +17,7 @@ import {
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
-  dropped: { id: "work.connections.vendor-table.dropped", defaultMessage: "Đã ngắt “{name}” và gỡ khỏi {count} bước.", description: "Sau khi ngắt kết nối hãng; {name} tên kết nối, {count} số bước bị gỡ" },
+  dropped: { id: "work.connections.vendor-table.dropped", defaultMessage: "Đã ngắt “{name}” và gỡ khỏi {count, plural, other {{count} bước}}.", description: "Sau khi ngắt kết nối hãng; {name} tên kết nối, {count} số bước bị gỡ" },
   dropError: { id: "work.connections.vendor-table.drop-error", defaultMessage: "Không ngắt được kết nối.", description: "Lỗi khi ngắt kết nối hãng" },
   refreshable: { id: "work.connections.vendor-table.refreshable", defaultMessage: "Tự làm mới", description: "Ghi chú: token tự làm mới" },
   confirmAria: { id: "work.connections.vendor-table.confirm-aria", defaultMessage: "Xác nhận ngắt {name}", description: "aria-label nút xác nhận ngắt; {name} tên kết nối" },
