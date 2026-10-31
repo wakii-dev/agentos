@@ -43,9 +43,14 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
         if isinstance(ref, (bytes, bytearray)):
             return _bounded(bytes(ref), name)
         client_supplied = isinstance(ref, str) and bool(ref.strip())
+        # The saved version counts only while the definition THIS run executes still
+        # declares ``name`` stored (GitLab #1629); no resolvable definition (no database /
+        # run / tenant) ⇒ ``None`` ⇒ choose_for_run fails closed (no stored fallback).
+        definition = template_store.run_definition(
+            store, run_id=extra.get("run_id"), tenant_id=extra.get("tenant_id"))
         stored, source = template_store.choose_for_run(
             store, run_id=extra.get("run_id"), tenant_id=extra.get("tenant_id"),
-            input_name=name, client_supplied=client_supplied)
+            input_name=name, client_supplied=client_supplied, definition=definition)
         if source == template_store.SOURCE_STORED:
             # R-11: no file this run ⇒ the owner's newest saved template.
             return _checked(template_store.read_stored(store, stored), template, stored, source)

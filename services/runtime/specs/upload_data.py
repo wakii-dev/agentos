@@ -419,13 +419,15 @@ def _stored_choice(store, *, run_id: str, tenant_id: str | None, step_id: str,
 
     if not (template_store.has_database(store) and tenant_id):
         return None
-    workflow_input = template_store.stored_input_of_step(
-        store, run_id=run_id, tenant_id=tenant_id, step_id=step_id, skill_input=input_name)
+    # The definition the run executes, loaded once; unresolvable ⇒ ``None`` ⇒ no stored
+    # input (choose_for_run fails closed, GitLab #1629).
+    definition = template_store.run_definition(store, run_id=run_id, tenant_id=tenant_id)
+    workflow_input = template_store.stored_input_bound(definition, step_id, input_name)
     if workflow_input is None:
         return None
     row, source = template_store.choose_for_run(
         store, run_id=run_id, tenant_id=tenant_id, input_name=workflow_input,
-        client_supplied=not _no_file(value))
+        client_supplied=not _no_file(value), definition=definition)
     return None if row is None else (row, str(source), workflow_input)
 
 

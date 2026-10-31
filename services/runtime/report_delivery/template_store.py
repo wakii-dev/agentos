@@ -8,7 +8,8 @@ a ``workflow_stored_templates`` row records the version, who/when, the content s
 header fingerprint. Replacing = a NEW version; older rows stay (soft-delete by ``status``).
 Use: ``template_source`` (report templates) and ``specs.upload_data`` (DATA files read into a
 table, R-20) read the newest active version when the run supplies no file for that input (so
-scheduled runs work too) — one rule, :func:`choose_for_run`; every use is audited with the
+scheduled runs work too) — only while the definition the run executes still declares that
+input stored (GitLab #1629) — one rule, :func:`choose_for_run`; every use is audited with the
 version (``workflow_template.used``). Check (R-12): the fingerprint is, per sheet that has exactly one
 marker row, the cell values of the header block above it. A run whose template differs stops
 with "mẫu đã đổi, cần xác nhận lại", naming the first differing cell — the owner confirms the
@@ -341,8 +342,22 @@ def _run_workflow_id(store, run_id: Any, tenant_id: Any) -> str | None:
     return None if run is None else str(dict(run)["workflow_id"])
 
 
+def run_definition(store, *, run_id: Any, tenant_id: Any) -> dict | None:
+    """The workflow definition ``run_id`` executes (the pinned version, else the live one),
+    inside ``tenant_id``; ``None`` when it cannot be resolved (no database, no run, another
+    tenant's run, no definition) — callers then treat NO input as stored (fail closed)."""
+    workflow_id = _run_workflow_id(store, run_id, tenant_id)
+    if workflow_id is None:
+        return None
+    from services.runtime.workflow_versions.runtime_load import definition_for_activity
+
+    definition, _source = definition_for_activity(store, workflow_id, run_id=str(run_id))
+    return definition if isinstance(definition, dict) else None
+
+
 def for_run(store, *, run_id: Any, tenant_id: Any, input_name: str) -> dict | None:
-    """The newest stored version of ``input_name`` for the workflow of ``run_id``."""
+    """The newest stored version of ``input_name`` for the workflow of ``run_id`` (raw lookup
+    by name — whether the run may USE it is :func:`choose_for_run`'s rule)."""
     workflow_id = _run_workflow_id(store, run_id, tenant_id)
     if workflow_id is None:
         return None
@@ -351,17 +366,26 @@ def for_run(store, *, run_id: Any, tenant_id: Any, input_name: str) -> dict | No
 
 
 def choose_for_run(store, *, run_id: Any, tenant_id: Any, input_name: str,
-                   client_supplied: bool) -> tuple[dict | None, str | None]:
+                   client_supplied: bool, definition: Any) -> tuple[dict | None, str | None]:
     """Which stored version a run uses for workflow input ``input_name`` — the ONE rule
     shared by report templates (``template_source``) and data inputs (``specs.upload_data``),
     spec R-11 / R-20.
 
+    ``definition`` is the workflow definition the run executes (:func:`run_definition`).
+    A saved version counts ONLY while that definition still declares ``input_name`` a stored
+    file input (:func:`is_stored_input`, GitLab #1629): a later version that dropped
+    ``"stored": true`` — or the input itself — never falls back to a file saved for an older
+    one. ``definition`` unavailable (``None``) ⇒ fail closed: no input is stored.
+
     ``(row, SOURCE_STORED)``: the run sent no file ⇒ read the newest stored version.
     ``(row, SOURCE_RUN_UPLOAD)``: the run sent its own file ⇒ use THAT file for this run
     (the row is the saved version it overrides — audited, and the template path checks
-    the header against it). ``(None, None)``: nothing saved ⇒ the caller behaves exactly
-    as before stored inputs existed (a required input without a file fails loud there).
+    the header against it). ``(None, None)``: not a stored input of this definition, or
+    nothing saved ⇒ the caller behaves exactly as before stored inputs existed (a required
+    input without a file fails loud there).
     """
+    if input_name not in {str(d["name"]) for d in stored_inputs(definition)}:
+        return None, None
     row = for_run(store, run_id=run_id, tenant_id=tenant_id, input_name=input_name)
     if row is None:
         return None, None
@@ -383,20 +407,20 @@ def bound_workflow_input(definition: Any, step_id: Any, skill_input: str) -> str
     return None
 
 
-def stored_input_of_step(store, *, run_id: Any, tenant_id: Any, step_id: Any,
-                         skill_input: str) -> str | None:
-    """The workflow input declared ``"stored": true`` (in the definition the run executes —
-    the pinned version, else the live one) that the run's step binds to ``skill_input``;
-    ``None`` when the step's input is not such a binding (today's behaviour)."""
-    workflow_id = _run_workflow_id(store, run_id, tenant_id)
-    if workflow_id is None:
-        return None
-    from services.runtime.workflow_versions.runtime_load import definition_for_activity
-
-    definition, _source = definition_for_activity(store, workflow_id, run_id=str(run_id))
+def stored_input_bound(definition: Any, step_id: Any, skill_input: str) -> str | None:
+    """The workflow input declared ``"stored": true`` in ``definition`` that step
+    ``step_id`` binds to ``skill_input``; ``None`` when the step's input is not such a
+    binding (today's behaviour)."""
     name = bound_workflow_input(definition, step_id, skill_input)
     stored = {str(d["name"]) for d in stored_inputs(definition)}
     return name if name in stored else None
+
+
+def stored_input_of_step(store, *, run_id: Any, tenant_id: Any, step_id: Any,
+                         skill_input: str) -> str | None:
+    """:func:`stored_input_bound` on the definition the run executes."""
+    return stored_input_bound(run_definition(store, run_id=run_id, tenant_id=tenant_id),
+                              step_id, skill_input)
 
 
 def read_stored(store, row: dict) -> bytes:
@@ -425,6 +449,7 @@ __all__ = [
     "StoredTemplateError", "StoredTemplateStorageError", "TemplateChanged",
     "bound_workflow_input", "check_header", "choose_for_run", "first_difference",
     "fingerprint_digest", "for_run", "has_database", "header_fingerprint", "history",
-    "is_stored_input", "latest", "latest_in", "public_view", "read_stored", "record_use", "safe_filename",
-    "save_version", "stored_input_of_step", "stored_inputs", "summaries", "validate_workbook",
+    "is_stored_input", "latest", "latest_in", "public_view", "read_stored", "record_use",
+    "run_definition", "safe_filename", "save_version", "stored_input_bound",
+    "stored_input_of_step", "stored_inputs", "summaries", "validate_workbook",
 ]
