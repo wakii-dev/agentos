@@ -93,7 +93,9 @@ export function KbChatPage() {
   return (
     <>
       <PageHeader title={t(MSG.title)} desc={TIM.pageDesc} />
-      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      {/* Mobile khai cột tường minh `minmax(0,1fr)`: cột implicit `auto` lấy min-content của
+          tiêu đề lịch sử dài ⇒ cột rộng hơn viewport, đẩy ô soạn + nút Gửi ra ngoài (#1637). */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <ConversationList
           items={chat.conversationItems}
           activeId={conversationId}

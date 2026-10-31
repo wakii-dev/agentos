@@ -77,7 +77,7 @@ export function ConversationList({
   }, [term]);
 
   return (
-    <aside className="flex flex-col gap-3" aria-label={t(MSG.aside)}>
+    <aside className="flex min-w-0 flex-col gap-3" aria-label={t(MSG.aside)}>
       <Button type="button" variant="ghost" onClick={onCreate} className="w-full justify-start">
         <Plus className="h-4 w-4" aria-hidden="true" />
         {t(MSG.new)}
@@ -120,7 +120,7 @@ export function ConversationList({
       <div className="flex max-h-[calc(100vh-22rem)] min-h-0 flex-col gap-1 overflow-y-auto pr-0.5">
         <ul className="flex flex-col gap-1">
           {items.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="min-w-0">
               <button
                 type="button"
                 onClick={() => onSelect(c.id)}
@@ -130,7 +130,7 @@ export function ConversationList({
                   c.id === activeId ? "bg-accent/10 text-ink" : "text-muted hover:bg-card-2 hover:text-ink",
                 )}
               >
-                <span className="flex items-center gap-1.5">
+                <span className="flex min-w-0 items-center gap-1.5">
                   <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate text-sm font-medium" data-i18n="user-content">{c.title || t(MSG.untitled)}</span>
                 </span>
