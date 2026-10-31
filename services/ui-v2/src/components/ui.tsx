@@ -103,12 +103,17 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-export function PageHeader({ title, desc, actions }: { title: string; desc?: string; actions?: ReactNode }) {
+/** `titleIsUserContent` / `descIsUserContent`: the text is a name/description the user typed
+ * (template, workflow, digital worker) — tagged `data-i18n="user-content"` so it is not judged
+ * as untranslated copy in English mode. */
+export function PageHeader({ title, desc, actions, titleIsUserContent, descIsUserContent }: {
+  title: string; desc?: string; actions?: ReactNode; titleIsUserContent?: boolean; descIsUserContent?: boolean;
+}) {
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
-        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink">{title}</h1>
-        {desc && <p className="mt-2 max-w-2xl text-base leading-6 text-muted">{desc}</p>}
+        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink" data-i18n={titleIsUserContent ? "user-content" : undefined}>{title}</h1>
+        {desc && <p className="mt-2 max-w-2xl text-base leading-6 text-muted" data-i18n={descIsUserContent ? "user-content" : undefined}>{desc}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>

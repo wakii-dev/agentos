@@ -16,6 +16,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 
 const MSG = defineMessages({
+  latency: { id: "kb.regression-run-report.latency", defaultMessage: "· {ms} ms", description: "Độ trễ của câu; {ms} đã định dạng" },
   noPrev: { id: "kb.regression-run-report.no-prev", defaultMessage: "Chưa có lần chạy trước để so sánh.", description: "Không có lần trước" },
   vs: { id: "kb.regression-run-report.vs", defaultMessage: "So với lần #{id}", description: "So với lần trước" },
   compared: { id: "kb.regression-run-report.compared", defaultMessage: "{n} ca so được", description: "Số ca so được" },
@@ -115,7 +116,7 @@ export function RegressionRunReportBody({ report, groups }: {
                   {RESULT_OUTCOME_LABELS[x.outcome] ?? x.outcome}
                 </Badge>
                 <span className="text-xs text-muted">{t(MSG.caseLine, { id: x.case_id, kind: expectedKindLabel(x.expected_kind) })}</span>
-                {x.latency_ms != null && <span className="text-xs text-muted">· {Math.round(x.latency_ms)} ms</span>}
+                {x.latency_ms != null && <span className="text-xs text-muted">{t(MSG.latency, { ms: String(Math.round(x.latency_ms)) })}</span>}
               </div>
               <p className="mt-1 text-ink">{x.question_redacted}</p>
               <p className="text-xs text-muted">

@@ -70,10 +70,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div
             className="bg-gradient-ai glow-ai grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold text-on-ai"
             aria-hidden="true"
-          >
-            A
-          </div>
+            // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- logo monogram, not copy
+          >A</div>
           <div>
+            {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- product brand name, same in every language */}
             <div className="text-xl font-bold leading-tight tracking-[-0.03em] text-sidebar-ink drop-shadow-[0_0_12px_rgba(32,199,217,0.28)]">AgentOS</div>
           </div>
         </div>
@@ -110,7 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-4 hidden border-t border-sidebar-line pt-4 lg:block">
           <div className="mb-3 flex items-center gap-2 rounded-xl bg-sidebar-hover px-3 py-2.5">
             <ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />
-            <div><div className="text-sm font-medium text-sidebar-ink">{user?.name || user?.username || t(MSG.userFallback)}</div><div className="text-xs text-sidebar-muted">{t(MSG.secureSession)}</div></div>
+            <div><div className="text-sm font-medium text-sidebar-ink" data-i18n={user?.name || user?.username ? "user-content" : undefined}>{user?.name || user?.username || t(MSG.userFallback)}</div><div className="text-xs text-sidebar-muted">{t(MSG.secureSession)}</div></div>
           </div>
           <button
             onClick={onLogout}

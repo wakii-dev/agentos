@@ -13,7 +13,7 @@ import {
 } from "@/lib/kbFaqLabels";
 import { PARAPHRASES_SHOWN } from "@/lib/kbFaqFilters";
 import { faqSectionLabel } from "@/lib/kbFaqApi";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtVersion } from "@/lib/format";
 import { Linkify } from "@/components/kb/Linkify";
 import { FaqDupBadge } from "@/components/kb/FaqDupBadge";
 import { FaqRowActions } from "@/components/kb/FaqRowActions";
@@ -126,7 +126,7 @@ export function FaqListRow({ row, labels, categoryLabel, onEdit, onHistory }: {
       </td>
       <td className="px-4 py-3" data-testid={`faq-status-${row.id}`}>
         <FaqStateBadge row={row} />
-        <p className="mt-1 text-xs text-muted">v{row.revision}</p>
+        <p className="mt-1 text-xs text-muted">{fmtVersion(row.revision)}</p>
       </td>
       <td className="px-4 py-3 text-xs text-muted">
         <p>{fmtDateTime(row.updated_at)}</p>

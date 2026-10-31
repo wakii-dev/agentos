@@ -1,6 +1,10 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { currentLocale, INTL_TAG } from "@/lib/i18n";
+import { currentLocale, defineMessages, INTL_TAG, t } from "@/lib/i18n";
+
+const FORMAT_MSG = defineMessages({
+  version: { id: "shell.format.version", defaultMessage: "v{n}", description: "Nhãn số phiên bản ngắn (v3); {n} là số phiên bản" },
+});
 
 /** Gộp class Tailwind an toàn (dedupe conflict). */
 export function cn(...inputs: ClassValue[]): string {
@@ -58,4 +62,9 @@ export function csvCell(v: string): string {
   const needsQuote = /[",\n]/.test(s);
   const inj = /^[=+\-@]/.test(s) ? `'${s}` : s; // neutralize formula-trigger
   return needsQuote ? `"${inj.replace(/"/g, '""')}"` : inj;
+}
+
+/** Short version label ("v3") — one descriptor for every screen. */
+export function fmtVersion(n: number | string): string {
+  return t(FORMAT_MSG.version, { n: String(n) });
 }

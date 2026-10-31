@@ -13,6 +13,7 @@ import { kbDocumentSearch } from "@/components/kb/DocLifecycleShared";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
+  supersedes: { id: "kb.warnings-list.supersedes", defaultMessage: "Thay cho: {code}", description: "Văn bản mới thay cho văn bản cũ; {code} là mã văn bản cũ" },
   emptyTitle: { id: "kb.warnings-list.empty-title", defaultMessage: "Không có cảnh báo", description: "Rỗng" },
   emptyHint: { id: "kb.warnings-list.empty-hint", defaultMessage: "Mọi văn bản trong phạm vi của bạn đang ổn.", description: "Rỗng" },
   list: { id: "kb.warnings-list.list", defaultMessage: "Danh sách cảnh báo", description: "aria-label" },
@@ -57,7 +58,7 @@ export function WarningsList({ items }: { items: KbWarningItem[] }) {
               {label.hint && <p className="mt-1 text-xs text-muted">{label.hint}</p>}
               {it.kind === "cutover_overdue" && (
                 <div className="mt-1 text-xs text-ink">
-                  {it.supersedes_display_code && <p>Thay cho: {it.supersedes_display_code}</p>}
+                  {it.supersedes_display_code && <p>{t(MSG.supersedes, { code: it.supersedes_display_code })}</p>}
                   {(it.pending_faq?.length ?? 0) > 0 && (
                     <p>
                       {t(MSG.pending, { n: it.pending_faq?.length })}{" "}

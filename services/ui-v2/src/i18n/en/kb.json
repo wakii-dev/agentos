@@ -1988,5 +1988,12 @@
   "kb.worklist-api.quarantine-cell-not-in-source": "Cell not found in the source document",
   "kb.worklist-api.quarantine-duplicate-run": "Duplicates an earlier ingestion",
   "kb.worklist-api.quarantine-measure-not-numeric": "Value is not a number",
-  "kb.worklist-api.quarantine-noise-token": "Contains noise characters"
+  "kb.worklist-api.quarantine-noise-token": "Contains noise characters",
+  "kb.faq-add-dialog.created-status": "FAQ #{id} → <strong>{status}</strong>.",
+  "kb.faq-row-actions.action-aria": "{action} FAQ #{id}",
+  "kb.feedback-detail-dialog.tier": "Tier {tier}",
+  "kb.quality-tab.model-version": " · model {v}",
+  "kb.quality-tab.prompt-version": " · prompt {v}",
+  "kb.regression-run-report.latency": "· {ms} ms",
+  "kb.warnings-list.supersedes": "Replaces: {code}"
 }

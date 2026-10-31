@@ -120,7 +120,7 @@ export function PortalSourceCard({
   return (
     <Card>
       <div className="mb-3 flex items-center gap-2">
-        <Badge className="bg-status-info-bg text-status-info">Portal</Badge>
+        <Badge className="bg-status-info-bg text-status-info">{t(MSG.portalBadge)}</Badge>
         <span className="font-medium text-ink" data-i18n="user-content">{rec.name}</span>
       </div>
 

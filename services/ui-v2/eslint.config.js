@@ -4,6 +4,37 @@ import tsparser from "@typescript-eslint/parser";
 import reactHooks from "eslint-plugin-react-hooks";
 import formatjs from "eslint-plugin-formatjs";
 
+// spec ui-i18n-en T-12: `formatjs/no-literal-string-in-jsx` báo MỌI chữ trong JSX, kể cả ký hiệu
+// trình bày ("—", "·", "/", "→", "#", số, emoji). Chữ không chứa chữ cái nào không phải copy cần dịch
+// ⇒ không báo. Luật là dữ liệu (một regex), không phải danh sách ngoại lệ theo chỗ.
+const NOT_COPY = /^[^\p{L}]*$/u;
+function literalText(node) {
+  if (!node) return null;
+  if (node.type === "JSXAttribute") return literalText(node.value);
+  if (node.type === "JSXText") return node.value;
+  if (node.type === "Literal") return typeof node.value === "string" ? node.value : null;
+  if (node.type === "TemplateLiteral") return node.quasis.map((q) => q.value.cooked ?? q.value.raw).join("");
+  return null;
+}
+const baseNoLiteral = formatjs.rules["no-literal-string-in-jsx"];
+const noLiteralCopyInJsx = {
+  ...baseNoLiteral,
+  create(context) {
+    const filtered = Object.create(context, {
+      report: {
+        value: (descriptor) => {
+          const text = literalText(descriptor.node);
+          if (text !== null && NOT_COPY.test(text)) return;
+          context.report(descriptor);
+        },
+      },
+    });
+    return baseNoLiteral.create(filtered);
+  },
+};
+// Cùng id `formatjs/...` (inline disable dùng đúng tên rule gốc); chỉ lọc báo cáo theo NOT_COPY.
+const formatjsPlugin = { ...formatjs, rules: { ...formatjs.rules, "no-literal-string-in-jsx": noLiteralCopyInJsx } };
+
 export default [
   { ignores: ["dist/**", "node_modules/**"] },
   js.configs.recommended,
@@ -14,7 +45,7 @@ export default [
       parserOptions: { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } },
       globals: { window: "readonly", document: "readonly", localStorage: "readonly", fetch: "readonly", WebSocket: "readonly", console: "readonly", setTimeout: "readonly", FormData: "readonly", URLSearchParams: "readonly", atob: "readonly", URL: "readonly", crypto: "readonly" },
     },
-    plugins: { "@typescript-eslint": tseslint, "react-hooks": reactHooks, formatjs },
+    plugins: { "@typescript-eslint": tseslint, "react-hooks": reactHooks, formatjs: formatjsPlugin },
     // ADR-0100: copy đi qua t()/tNode() của @/lib/i18n — khai cho plugin biết hai hàm này.
     settings: { formatjs: { additionalFunctionNames: ["t", "tNode"] } },
     rules: {
@@ -31,9 +62,15 @@ export default [
       "react-hooks/set-state-in-effect": "off",
       "react-hooks/purity": "off",
       // spec ui-i18n-en T-4: mọi message có description (ngữ cảnh cho người dịch) và đủ biến.
-      // `no-literal-string-in-jsx` CHƯA bật — ratchet `check:i18n` là cổng chính tới khi về 0 (T-12).
       "formatjs/enforce-description": ["error", "literal"],
       "formatjs/enforce-placeholders": "error",
+      // T-12: không còn chữ cứng trong JSX (text, aria-*, title, placeholder, alt). Lọc NOT_COPY ở trên.
+      "formatjs/no-literal-string-in-jsx": "error",
     },
+  },
+  {
+    // Test được viết chữ cứng (fixture, nhãn giả) — không phải UI.
+    files: ["src/**/*.test.{ts,tsx}", "src/**/*.spec.{ts,tsx}", "src/test/**", "src/**/__tests__/**", "src/**/__fixtures__/**"],
+    rules: { "formatjs/no-literal-string-in-jsx": "off" },
   },
 ];

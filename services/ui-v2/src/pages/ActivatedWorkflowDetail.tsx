@@ -36,6 +36,7 @@ export function ActivatedWorkflowDetailPage() {
     <div className="ao-rise">
       <PageHeader
         title={data.name}
+        titleIsUserContent
         desc={t(MSG.desc)}
         actions={
           <div className="flex gap-2">

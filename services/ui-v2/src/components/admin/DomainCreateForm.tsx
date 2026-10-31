@@ -87,6 +87,7 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
               value={form.owner_role ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, owner_role: e.target.value }))}
             >
+              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- default role code, not copy */}
               <option value="">platform.admin</option>
               {roles.map((r) => <option key={r} value={r}>{r}</option>)}
             </SelectInput>
@@ -97,6 +98,7 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
               value={form.default_approver_role ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, default_approver_role: e.target.value }))}
             >
+              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- default role code, not copy */}
               <option value="">platform.admin</option>
               {roles.map((r) => <option key={r} value={r}>{r}</option>)}
             </SelectInput>

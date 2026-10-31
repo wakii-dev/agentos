@@ -4,7 +4,7 @@
  */
 import { Link } from "react-router-dom";
 import { Badge, EmptyState, ErrorNote, Spinner } from "@/components/ui";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtVersion } from "@/lib/format";
 import { recordingStatusLabel, type RecordingSummary } from "@/lib/recordingApi";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -66,7 +66,7 @@ export function RecordingLibraryTable({ skillId, recordings, loading, error }: R
             const status = recordingStatusLabel(r.status);
             return (
               <tr key={r.id} className="border-t border-line-soft">
-                <td className="px-4 py-2.5 font-semibold text-ink">v{r.version}</td>
+                <td className="px-4 py-2.5 font-semibold text-ink">{fmtVersion(r.version)}</td>
                 <td className="px-4 py-2.5"><Badge className={status.cls}>{status.text}</Badge></td>
                 <td className="px-4 py-2.5 text-muted">{r.step_count ?? "—"}</td>
                 <td className="px-4 py-2.5 text-muted">{fmtDateTime(r.recorded_at)}</td>

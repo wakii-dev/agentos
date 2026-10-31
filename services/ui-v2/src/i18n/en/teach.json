@@ -55,7 +55,7 @@
   "teach.describe-columns-table.col-output": "Result column",
   "teach.describe-columns-table.col-sources": "Data sources",
   "teach.describe-columns-table.formula-for": "Calculation for {col}",
-  "teach.describe-columns-table.intro": "The assistant describes how each column is calculated. Adjust the sources (add/remove columns) and the description to match your intent — then click “Create digital worker”. Nothing is run or compared at this step.",
+  "teach.describe-columns-table.intro": "The digital worker describes how each column is calculated. Adjust the sources (add/remove columns) and the description to match your intent — then click “Create digital worker”. Nothing is run or compared at this step.",
   "teach.describe-columns-table.open-full": "View & edit in full",
   "teach.describe-columns-table.pick-source": "— choose a source column —",
   "teach.describe-columns-table.placeholder": "Describe how this column is calculated…",
@@ -881,7 +881,7 @@
   "teach.step3-build-trial.built": "✓ Digital worker created from the calculation you confirmed. The comparison with the sample data is below.",
   "teach.step3-build-trial.describe-error": "Couldn't describe the calculations from the data. Check the input/sample result files and try again.",
   "teach.step3-build-trial.describing": "Reading the data and describing the calculations…",
-  "teach.step3-build-trial.fix-intro": "Click “Apply suggestion” (or choose an option) to let the assistant fix it and compare again, or “Revise calculation” to adjust the sources/description.",
+  "teach.step3-build-trial.fix-intro": "Click “Apply suggestion” (or choose an option) to let the digital worker fix it and compare again, or “Revise calculation” to adjust the sources/description.",
   "teach.step3-build-trial.fix-title": "Needs fixing — suggestions below",
   "teach.step3-build-trial.intro": "The digital worker reads the data you provided and describes how each result column is calculated. Check it, adjust the sources/calculation, then click “Create digital worker”.",
   "teach.step3-build-trial.notes": "Please note",
@@ -1051,5 +1051,7 @@
   "teach.wizard-shell.step-provide-info": "Provide information",
   "teach.wizard-shell.step-read-data": "Digital worker reads the data",
   "teach.wizard-shell.step-review-schedule": "Review & schedule",
-  "teach.wizard-shell.steps-aria": "Steps to create a workflow"
+  "teach.wizard-shell.steps-aria": "Steps to create a workflow",
+  "teach.step2-read-data.file-badge": "File",
+  "teach.portal-source-card.portal-badge": "Portal"
 }

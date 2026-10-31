@@ -108,6 +108,7 @@ export function QualityMetricTiles({
 
       <Card>
         <section aria-labelledby="kb-quality-m3a" className="flex flex-col gap-2">
+          {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- metric code M3a, same in every language */}
           <h4 id="kb-quality-m3a" className="text-sm font-semibold text-ink">M3a — {m3a.name}</h4>
           <p className="text-xs text-muted">{m3a.meaning}</p>
           <div className="grid gap-3 sm:grid-cols-2">

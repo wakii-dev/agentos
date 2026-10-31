@@ -8,7 +8,7 @@ import { defineMessages, t } from "@/lib/i18n";
 const MSG = defineMessages({
   title: { id: "teach.describe-columns-table.title", defaultMessage: "🧩 Cách tính từng cột kết quả", description: "Tiêu đề thẻ bảng mô tả cách tính từng cột kết quả" },
   openFull: { id: "teach.describe-columns-table.open-full", defaultMessage: "Xem & chỉnh sửa đầy đủ", description: "Nút mở hộp thoại sửa toàn bộ mô tả" },
-  intro: { id: "teach.describe-columns-table.intro", defaultMessage: "Trợ lý mô tả cách tính từng cột. Chỉnh nguồn (thêm/xóa cột) và mô tả cho đúng ý — rồi bấm “Tạo nhân viên số”. Chưa chạy/đối chiếu ở bước này.", description: "Hướng dẫn dưới tiêu đề; nhắc tên nút Tạo nhân viên số" }, // lint-copy-jargon-ignore: wording kept byte-identical (i18n move only; old multi-line JSX text was not scanned) — owner to reword
+  intro: { id: "teach.describe-columns-table.intro", defaultMessage: "Nhân viên số mô tả cách tính từng cột. Chỉnh nguồn (thêm/xóa cột) và mô tả cho đúng ý — rồi bấm “Tạo nhân viên số”. Chưa chạy/đối chiếu ở bước này.", description: "Hướng dẫn dưới tiêu đề; nhắc tên nút Tạo nhân viên số" },
   colOutput: { id: "teach.describe-columns-table.col-output", defaultMessage: "Cột kết quả", description: "Tiêu đề cột bảng: tên cột kết quả" },
   colSources: { id: "teach.describe-columns-table.col-sources", defaultMessage: "Nguồn dữ liệu", description: "Tiêu đề cột bảng: các cột nguồn" },
   colFormula: { id: "teach.describe-columns-table.col-formula", defaultMessage: "Cách tính", description: "Tiêu đề cột bảng: mô tả cách tính" },

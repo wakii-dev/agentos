@@ -11,6 +11,7 @@ import type { TaughtRecording } from "@/components/wizard/wizardTypes";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
+  fileBadge: { id: "teach.step2-read-data.file-badge", defaultMessage: "File", description: "Nhãn nguồn dữ liệu là tệp tải lên" },
   title: { id: "teach.step2-read-data.title", defaultMessage: "Kiểm tra các nguồn dữ liệu", description: "Tiêu đề bước 2 của trình dạy việc" },
   intro: { id: "teach.step2-read-data.intro", defaultMessage: "Xác nhận dữ liệu nào được tự lấy và dữ liệu nào bạn cần cung cấp khi chạy.", description: "Mô tả bước 2" },
   portalTitle: { id: "teach.step2-read-data.portal-title", defaultMessage: "Dữ liệu từ portal", description: "Tiêu đề khối nguồn dữ liệu từ cổng web" },
@@ -193,7 +194,7 @@ function FileColumns({ file }: { file: SampleColumnsData }) {
   return (
     <Card>
       <div className="mb-3 flex items-center gap-2">
-        <Badge className="bg-line-soft text-muted">File</Badge>
+        <Badge className="bg-line-soft text-muted">{t(MSG.fileBadge)}</Badge>
         <span className="font-mono text-sm font-semibold text-ink" data-i18n="user-content">{file.filename}</span>
       </div>
       <div className="overflow-x-auto">

@@ -2,6 +2,7 @@
 import { defineMessages } from "@/lib/i18n";
 
 export const PORTAL_SOURCE_MSG = defineMessages({
+  portalBadge: { id: "teach.portal-source-card.portal-badge", defaultMessage: "Portal", description: "Nhãn nguồn dữ liệu lấy từ cổng web (bản ghi thao tác)" },
   timeout: { id: "teach.portal-source-card.timeout", defaultMessage: "Hết thời gian chờ tải về.", description: "Lỗi khi chờ tải dữ liệu từ cổng quá thời gian" },
   reading: { id: "teach.portal-source-card.reading", defaultMessage: "Đang đọc bản ghi…", description: "Spinner khi đang đọc thao tác đã dạy" },
   readError: { id: "teach.portal-source-card.read-error", defaultMessage: "Không đọc được bản ghi.", description: "Lỗi đọc thao tác đã dạy" },

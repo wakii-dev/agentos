@@ -24,6 +24,7 @@ export function QualityReasonBars({
     <Card>
       <section aria-labelledby="kb-quality-m7" className="flex flex-col gap-3">
         <div>
+          {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- metric code M7, same in every language */}
           <h4 id="kb-quality-m7" className="text-sm font-semibold text-ink">M7 — {info.name}</h4>
           <p className="text-xs text-muted">
             {info.meaning} {t(MSG.basis, { n: fmtNumber(m7.total) })}

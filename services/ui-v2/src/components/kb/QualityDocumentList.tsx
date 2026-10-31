@@ -51,6 +51,7 @@ export function QualityDocumentList({ filters }: { filters: KbQualityFilters }) 
     <Card>
       <section aria-labelledby="kb-quality-m8" className="flex flex-col gap-3">
         <div>
+          {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- metric code M8, same in every language */}
           <h4 id="kb-quality-m8" className="text-sm font-semibold text-ink">M8 — {METRIC_INFO.M8.name}</h4>
           <p className="text-xs text-muted">{METRIC_INFO.M8.meaning} {t(MSG.topNote)}</p>
         </div>

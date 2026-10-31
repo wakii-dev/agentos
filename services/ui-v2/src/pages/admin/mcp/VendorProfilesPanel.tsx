@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { adminErrorMessage } from "@/lib/adminApi";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtVersion } from "@/lib/format";
 import { vendorKeys, vendorOAuthApi, type VendorProfileRow } from "@/lib/vendorOAuthApi";
 import { ReasonField, reasonOk } from "./mcpShared";
 import { VendorProfileForm } from "./VendorProfileForm";
@@ -93,7 +93,7 @@ function Versions({ serverKey }: { serverKey: string }) {
   return (
     <ol className="flex flex-col gap-1 text-xs text-muted" aria-label={t(MSG.historyAria, { server: serverKey })}>
       {q.data?.versions.map((v) => (
-        <li key={v.version} data-i18n="user-content"><span className="font-semibold text-ink">v{v.version}</span> · {v.action} · {v.actor} · {fmtDateTime(v.created_at)}{v.reason ? ` — ${v.reason}` : ""}</li>
+        <li key={v.version} data-i18n="user-content"><span className="font-semibold text-ink">{fmtVersion(v.version)}</span> · {v.action} · {v.actor} · {fmtDateTime(v.created_at)}{v.reason ? ` — ${v.reason}` : ""}</li>
       ))}
     </ol>
   );
@@ -140,7 +140,7 @@ export function VendorProfilesPanel() {
                 <td className="px-4 py-3 text-ink" data-i18n="user-content"><p className="font-semibold">{name}</p><p className="text-xs text-muted">{r.server_key}</p></td>
                 <td className="px-4 py-3 text-muted">{r.kind}</td>
                 <td className="px-4 py-3"><Badge className={STATUS[r.status].cls}>{t(STATUS[r.status].text)}</Badge></td>
-                <td className="px-4 py-3 text-muted">v{r.version} · {r.source} · {fmtDateTime(r.updated_at)}</td>
+                <td className="px-4 py-3 text-muted">{fmtVersion(r.version)} · {r.source} · {fmtDateTime(r.updated_at)}</td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-2">
                     <Button variant="ghost" aria-label={t(MSG.editAria, { server: r.server_key })} onClick={() => open(r.server_key, "edit")}>{t(MSG.edit)}</Button>

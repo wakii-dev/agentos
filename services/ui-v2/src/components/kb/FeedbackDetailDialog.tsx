@@ -20,6 +20,7 @@ import { departmentLabel } from "@/lib/kbQualityLabels";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
+  tier: { id: "kb.feedback-detail-dialog.tier", defaultMessage: "tier {tier}", description: "Tầng trả lời (FAQ T1/…) của lượt; {tier} là mã tầng" },
   title: { id: "kb.feedback-detail-dialog.title", defaultMessage: "Chi tiết lượt đánh giá", description: "Tiêu đề" },
   close: { id: "kb.feedback-detail-dialog.close", defaultMessage: "Đóng", description: "Nút" },
   note: { id: "kb.feedback-detail-dialog.note", defaultMessage: "Ghi chú của người gửi", description: "Tiêu đề mục" },
@@ -60,7 +61,7 @@ export function FeedbackDetailDialog({
             <Badge className="bg-card-2 text-ink">{feedbackReasonLabel(row.feedback_reason)}</Badge>
           )}
           {verdict && <Badge className={verdict.cls}>{verdict.text}</Badge>}
-          {row.tier && <span className="text-xs text-muted">tier {row.tier}</span>}
+          {row.tier && <span className="text-xs text-muted">{t(MSG.tier, { tier: row.tier })}</span>}
           <span className="text-xs text-muted">· {fmtDateTime(row.created_at)}</span>
           {row.user_sub && <span className="text-xs text-muted">· {row.user_sub}</span>}
         </div>

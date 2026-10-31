@@ -59,6 +59,7 @@ export function RecordingSetupPanel({
             inputMode="url"
             autoFocus
             className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- example URL, not copy
             placeholder="https://portal.example.vn/login"
             value={targetUrl}
             onChange={(e) => setTargetUrl(e.target.value)}

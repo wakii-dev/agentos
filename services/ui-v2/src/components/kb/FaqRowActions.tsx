@@ -23,6 +23,7 @@ import { useFaqApprove } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
+  actionAria: { id: "kb.faq-row-actions.action-aria", defaultMessage: "{action} FAQ #{id}", description: "aria-label nút thao tác trên một FAQ; {action} là tên thao tác" },
   approvePublish: { id: "kb.faq-row-actions.approve-publish", defaultMessage: "Duyệt & phát hành", description: "Nút duyệt ở bước cuối" },
   approveDirect: { id: "kb.faq-row-actions.approve-direct", defaultMessage: "Duyệt thẳng", description: "Nút Cấp 2 duyệt thẳng FAQ đang Mở" },
   approvePublishAria: { id: "kb.faq-row-actions.approve-publish-aria", defaultMessage: "Duyệt và phát hành", description: "aria-label nút duyệt ở bước cuối" },
@@ -69,7 +70,7 @@ export function FaqRowActions({ row, code, finalStage, onEdit }: FaqRowActionsPr
     variant: "ghost" | "danger" | "primary" = "ghost", aria = text) => (
     <Button key={kind} variant={variant} className={BTN} disabled={busy}
       onClick={() => { reset(); onClick(); }}
-      aria-label={`${aria} FAQ #${row.id}`} data-testid={`faq-action-${kind}-${row.id}`}>
+      aria-label={t(MSG.actionAria, { action: aria, id: String(row.id) })} data-testid={`faq-action-${kind}-${row.id}`}>
       {text}
     </Button>
   );

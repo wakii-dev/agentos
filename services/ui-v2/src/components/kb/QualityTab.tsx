@@ -30,6 +30,8 @@ import { ComponentHealthCard } from "@/components/kb/ComponentHealthCard";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
+  modelVersion: { id: "kb.quality-tab.model-version", defaultMessage: " · model {v}", description: "Bộ lọc phiên bản model (giữ dấu cách đầu)" },
+  promptVersion: { id: "kb.quality-tab.prompt-version", defaultMessage: " · prompt {v}", description: "Bộ lọc phiên bản prompt (giữ dấu cách đầu)" },
   forbiddenDept: { id: "kb.quality-tab.forbidden-dept", defaultMessage: "Anh chị chỉ xem được số liệu của phòng ban mình.", description: "Lỗi 403 phòng ban" },
   loadError: { id: "kb.quality-tab.load-error", defaultMessage: "Không tải được chỉ số AI.", description: "Lỗi" },
   loading: { id: "kb.quality-tab.loading", defaultMessage: "Đang tính chỉ số…", description: "Spinner" },
@@ -111,8 +113,8 @@ export function QualityTab() {
         <p className="text-xs text-muted">
           {t(MSG.range, { since: m.filters.since.slice(0, 10), until: m.filters.until.slice(0, 10) })}
           {t(MSG.dept, { d: m.filters.department ?? (isAdmin ? t(MSG.allDept) : t(MSG.ownDept)) })}
-          {m.filters.model_version ? ` · model ${m.filters.model_version}` : ""}
-          {m.filters.prompt_version ? ` · prompt ${m.filters.prompt_version}` : ""}
+          {m.filters.model_version ? t(MSG.modelVersion, { v: m.filters.model_version }) : ""}
+          {m.filters.prompt_version ? t(MSG.promptVersion, { v: m.filters.prompt_version }) : ""}
           {m.filters.source_kind ? t(MSG.source, { s: m.filters.source_kind }) : ""}
         </p>
       )}

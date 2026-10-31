@@ -48,6 +48,7 @@ export function UnderstandingTable({
               <th className="border-b border-line py-2 pr-3">{t(MSG.colSources)}</th>
               <th className="border-b border-line py-2 pr-3">{t(MSG.colFormula)}</th>
               <th className="border-b border-line py-2 pr-3">{t(MSG.colVerify)}</th>
+              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- formula symbol, not copy */}
               <th className="border-b border-line py-2">ƒx</th>
             </tr>
           </thead>
@@ -75,6 +76,7 @@ export function UnderstandingTable({
                 <td className="border-b border-line-soft py-2">
                   {c.formula ? (
                     <details className="text-xs">
+                      {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- formula symbol, not copy */}
                       <summary className="cursor-pointer text-accent">ƒx</summary>
                       <code className="mt-1 block rounded bg-card-2 px-1.5 py-0.5 text-xs text-accent">{c.formula}</code>
                     </details>

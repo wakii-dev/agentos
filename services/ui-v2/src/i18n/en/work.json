@@ -269,7 +269,7 @@
   "work.devices-api.replay.code-account-param": "A value needed to check the account is missing.",
   "work.devices-api.replay.code-account-unbound": "The account-check step is not linked to any step of the recording.",
   "work.devices-api.replay.code-busy": "The browser is busy with something else — wait for it to finish, then test again.",
-  "work.devices-api.replay.code-cancelled": "The test shift (replay) was cancelled.",
+  "work.devices-api.replay.code-cancelled": "The test replay was cancelled.",
   "work.devices-api.replay.code-date-readback": "The date field did not keep the date that was entered (it may still show the page's default date) — stopped, no search/download with the wrong date.",
   "work.devices-api.replay.code-download-timeout": "Waited too long and no file was downloaded.",
   "work.devices-api.replay.code-download-watcher": "Could not track the file download in the browser.",

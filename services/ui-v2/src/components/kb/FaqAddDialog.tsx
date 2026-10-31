@@ -20,9 +20,10 @@ import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { FaqGatePanel } from "@/components/kb/FaqGatePanel";
 import { readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, tNode } from "@/lib/i18n";
 
 const MSG = defineMessages({
+  createdStatus: { id: "kb.faq-add-dialog.created-status", defaultMessage: "FAQ #{id} → <strong>{status}</strong>.", description: "Kết quả thêm FAQ: số FAQ và trạng thái (in đậm)" },
   serving: { id: "kb.faq-add-dialog.serving", defaultMessage: " (đang tra cứu)", description: "Hậu tố văn bản đang dùng để trả lời (giữ dấu cách đầu)" },
   addError: { id: "kb.faq-add-dialog.add-error", defaultMessage: "Không thêm được FAQ.", description: "Lỗi thêm FAQ" },
   needDoc: { id: "kb.faq-add-dialog.need-doc", defaultMessage: "Chọn văn bản gốc — FAQ thêm lẻ luôn phải dẫn nguồn.", description: "Lỗi: thiếu văn bản gốc" },
@@ -135,7 +136,7 @@ export function FaqAddDialog({
       <Modal open onClose={onClose} title={t(MSG.added)}
         footer={<Button onClick={onClose}>{t(MSG.close)}</Button>}>
         <div className="flex flex-col gap-2 text-sm" role="status">
-          <p className="text-ink">FAQ #{created.id} → <strong>{faqStatusLabel(created.status)}</strong>.</p>
+          <p className="text-ink">{tNode(MSG.createdStatus, { id: String(created.id), status: faqStatusLabel(created.status), strong: (c) => <strong>{c}</strong> })}</p>
           {(created.warnings ?? []).map((w) => (
             <p key={`${w.code}-${w.faq_id}`} className="rounded-xl bg-status-warn-bg px-3 py-2 text-status-warn">
               {t(MSG.dup, { message: w.message_vi, id: w.faq_id })}

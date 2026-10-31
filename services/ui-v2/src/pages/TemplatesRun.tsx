@@ -86,7 +86,7 @@ export function TemplatesRunPage() {
 
   return (
     <div className="ao-rise">
-      <PageHeader title={listing.name} desc={listing.description || undefined} actions={back} />
+      <PageHeader title={listing.name} titleIsUserContent desc={listing.description || undefined} descIsUserContent actions={back} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge className="bg-tab-teams-bg text-tab-teams">{verticalLabel(listing.vertical)}</Badge>

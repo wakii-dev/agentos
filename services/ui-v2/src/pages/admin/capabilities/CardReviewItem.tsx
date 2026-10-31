@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, ErrorNote } from "@/components/ui";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtVersion } from "@/lib/format";
 import {
   CARD_KIND_LABEL, CARD_STATUS_LABEL, capabilitiesApi, capabilityErrorMessage, capabilityKeys,
   isConflict, workflowIdOf, type CapabilityCard,
@@ -58,7 +58,7 @@ export function CardReviewItem({ card, onMessage }: { card: CapabilityCard; onMe
           </div>
         </header>
         <dl className="grid gap-x-6 gap-y-1 text-xs text-muted sm:grid-cols-2">
-          <div><dt className="inline">{t(M.metaCard)}</dt><dd className="inline text-ink">v{card.card_version} · {shortHash(card.card_hash)}</dd></div>
+          <div><dt className="inline">{t(M.metaCard)}</dt><dd className="inline text-ink">{fmtVersion(card.card_version)} · {shortHash(card.card_hash)}</dd></div>
           <div><dt className="inline">{t(M.metaVersion)}</dt><dd className="inline text-ink">{card.version_ref || "—"}{card.version_hash && ` · ${shortHash(card.version_hash)}`}</dd></div>
           <div><dt className="inline">{t(M.metaGenerated)}</dt><dd className="inline text-ink">{card.generated_by ?? "—"} · {fmtDateTime(card.created_at)}</dd></div>
           {card.approved_by && <div><dt className="inline">{t(M.metaApproved)}</dt><dd className="inline text-ink">{card.approved_by} · {fmtDateTime(card.approved_at)}</dd></div>}

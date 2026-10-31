@@ -63,6 +63,7 @@ export function RunResultPage() {
     <div>
       <PageHeader
         title={data.workflow_name || t(MSG.titleFallback)}
+        titleIsUserContent={Boolean(data.workflow_name)}
         desc={t(MSG.started, { at: fmtDateTime(data.started_at) })}
         actions={<Badge className={st.cls}>{statusText}</Badge>}
       />

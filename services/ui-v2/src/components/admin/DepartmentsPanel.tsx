@@ -139,6 +139,7 @@ export function DepartmentsPanel() {
                   value={newDept.domain ?? ""}
                   onChange={(e) => setNewDept((f) => ({ ...f, domain: e.target.value }))}
                 >
+                  {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- default domain slug (code value), not copy */}
                   <option value="">general</option>
                   {domains.map((d) => (
                     <option key={d.slug} value={d.slug}>{d.name} ({d.slug})</option>

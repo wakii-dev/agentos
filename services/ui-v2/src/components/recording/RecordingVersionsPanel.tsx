@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtVersion } from "@/lib/format";
 import {
   recordingApi, recordingErrorMessage, recordingStatusLabel, type RecordingRollbackResult,
 } from "@/lib/recordingApi";
@@ -119,7 +119,7 @@ export function RecordingVersionsPanel({ skillId, recordingId }: { skillId: stri
             const current = v.id === recordingId;
             return (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-2.5">
-                <span className="font-semibold text-ink">v{v.version}</span>
+                <span className="font-semibold text-ink">{fmtVersion(v.version)}</span>
                 <Badge className={status.cls}>{status.text}</Badge>
                 {current && <Badge className="bg-accent/10 text-accent">{t(MSG.open)}</Badge>}
                 <span className="text-xs text-muted">{fmtDateTime(v.recorded_at)}</span>

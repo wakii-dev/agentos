@@ -166,5 +166,6 @@
   "shell.no-permission.title": "No permission",
   "shell.ui.loading": "Loading…",
   "shell.ui.required": "(required)",
-  "shell.http.noPermission": "Your account does not have permission to use this feature — contact your administrator"
+  "shell.http.noPermission": "Your account does not have permission to use this feature — contact your administrator",
+  "shell.format.version": "v{n}"
 }

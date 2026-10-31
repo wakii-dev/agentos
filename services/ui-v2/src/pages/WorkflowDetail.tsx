@@ -36,7 +36,9 @@ export function WorkflowDetailPage() {
     <div className="ao-rise">
       <PageHeader
         title={data.name}
+        titleIsUserContent
         desc={data.description || t(MSG.descFallback)}
+        descIsUserContent={Boolean(data.description)}
         actions={<Button onClick={() => navigate(`/workflows/${encodeURIComponent(id)}/run`)}>{t(MSG.run)}</Button>}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">

@@ -63,6 +63,8 @@
         "why": "Pháp nhân = Legal entity (glossary §2)"
       }
     ],
-    "allow": {}
+    "allow": {
+      "work.devices-api.replay.code-cancelled": "Lượt chạy thử thiết bị (device test replay) không phải ca làm — EN nói 'test replay', không 'shift'"
+    }
   }
 }

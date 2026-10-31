@@ -7063,6 +7063,10 @@
     "defaultMessage": "Đóng",
     "description": "Nút đóng"
   },
+  "kb.faq-add-dialog.created-status": {
+    "defaultMessage": "FAQ #{id} → <strong>{status}</strong>.",
+    "description": "Kết quả thêm FAQ: số FAQ và trạng thái (in đậm)"
+  },
   "kb.faq-add-dialog.doc": {
     "defaultMessage": "Văn bản gốc",
     "description": "Nhãn ô chọn văn bản"
@@ -8483,6 +8487,10 @@
     "defaultMessage": "Gỡ {code}",
     "description": "Tiêu đề hộp thoại gỡ; {code} = mã FAQ"
   },
+  "kb.faq-row-actions.action-aria": {
+    "defaultMessage": "{action} FAQ #{id}",
+    "description": "aria-label nút thao tác trên một FAQ; {action} là tên thao tác"
+  },
   "kb.faq-row-actions.approve-direct": {
     "defaultMessage": "Duyệt thẳng",
     "description": "Nút Cấp 2 duyệt thẳng FAQ đang Mở"
@@ -8618,6 +8626,10 @@
   "kb.feedback-detail-dialog.source": {
     "defaultMessage": "Nguồn trả lời",
     "description": "Tiêu đề mục"
+  },
+  "kb.feedback-detail-dialog.tier": {
+    "defaultMessage": "tier {tier}",
+    "description": "Tầng trả lời (FAQ T1/…) của lượt; {tier} là mã tầng"
   },
   "kb.feedback-detail-dialog.title": {
     "defaultMessage": "Chi tiết lượt đánh giá",
@@ -10687,9 +10699,17 @@
     "defaultMessage": "Đang tính chỉ số…",
     "description": "Spinner"
   },
+  "kb.quality-tab.model-version": {
+    "defaultMessage": " · model {v}",
+    "description": "Bộ lọc phiên bản model (giữ dấu cách đầu)"
+  },
   "kb.quality-tab.own-dept": {
     "defaultMessage": "theo phòng ban của anh chị",
     "description": "Phòng ban mình"
+  },
+  "kb.quality-tab.prompt-version": {
+    "defaultMessage": " · prompt {v}",
+    "description": "Bộ lọc phiên bản prompt (giữ dấu cách đầu)"
   },
   "kb.quality-tab.range": {
     "defaultMessage": "Khoảng xem: {since} → {until}",
@@ -11054,6 +11074,10 @@
   "kb.regression-run-report.green": {
     "defaultMessage": "Chuyển xanh ({n})",
     "description": "Ca chuyển đạt"
+  },
+  "kb.regression-run-report.latency": {
+    "defaultMessage": "· {ms} ms",
+    "description": "Độ trễ của câu; {ms} đã định dạng"
   },
   "kb.regression-run-report.load-error": {
     "defaultMessage": "Không tải được báo cáo.",
@@ -12078,6 +12102,10 @@
   "kb.warnings-list.pending": {
     "defaultMessage": "Còn {n} FAQ chưa duyệt:",
     "description": "Số FAQ chưa duyệt"
+  },
+  "kb.warnings-list.supersedes": {
+    "defaultMessage": "Thay cho: {code}",
+    "description": "Văn bản mới thay cho văn bản cũ; {code} là mã văn bản cũ"
   },
   "kb.warnings-list.uploaded-by": {
     "defaultMessage": " · tải lên bởi {user}",
@@ -14003,6 +14031,10 @@
     "defaultMessage": "Đã xảy ra lỗi hiển thị",
     "description": "Tiêu đề khung lỗi render toàn app"
   },
+  "shell.format.version": {
+    "defaultMessage": "v{n}",
+    "description": "Nhãn số phiên bản ngắn (v3); {n} là số phiên bản"
+  },
   "shell.http.noPermission": {
     "defaultMessage": "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
     "description": "Câu chung khi tài khoản có đơn vị nhưng thiếu quyền (403 cổng quyền + khung NoPermission)"
@@ -14252,7 +14284,7 @@
     "description": "aria-label ô mô tả cách tính của cột {col}"
   },
   "teach.describe-columns-table.intro": {
-    "defaultMessage": "Trợ lý mô tả cách tính từng cột. Chỉnh nguồn (thêm/xóa cột) và mô tả cho đúng ý — rồi bấm “Tạo nhân viên số”. Chưa chạy/đối chiếu ở bước này.",
+    "defaultMessage": "Nhân viên số mô tả cách tính từng cột. Chỉnh nguồn (thêm/xóa cột) và mô tả cho đúng ý — rồi bấm “Tạo nhân viên số”. Chưa chạy/đối chiếu ở bước này.",
     "description": "Hướng dẫn dưới tiêu đề; nhắc tên nút Tạo nhân viên số"
   },
   "teach.describe-columns-table.open-full": {
@@ -15939,6 +15971,10 @@
     "defaultMessage": "Tham số động",
     "description": "Tiêu đề khối tham số động của thao tác đã dạy"
   },
+  "teach.portal-source-card.portal-badge": {
+    "defaultMessage": "Portal",
+    "description": "Nhãn nguồn dữ liệu lấy từ cổng web (bản ghi thao tác)"
+  },
   "teach.portal-source-card.read-error": {
     "defaultMessage": "Không đọc được bản ghi.",
     "description": "Lỗi đọc thao tác đã dạy"
@@ -17447,6 +17483,10 @@
     "defaultMessage": "Kết quả mong đợi",
     "description": "Tiêu đề khối file kết quả mong đợi"
   },
+  "teach.step2-read-data.file-badge": {
+    "defaultMessage": "File",
+    "description": "Nhãn nguồn dữ liệu là tệp tải lên"
+  },
   "teach.step2-read-data.input-badge": {
     "defaultMessage": "Tải lại mỗi ca làm",
     "description": "Huy hiệu: file đầu vào cần tải lại mỗi ca làm"
@@ -17556,7 +17596,7 @@
     "description": "Spinner khi đang mô tả cách tính các cột"
   },
   "teach.step3-build-trial.fix-intro": {
-    "defaultMessage": "Bấm “Áp dụng gợi ý” (hoặc chọn một phương án) để trợ lý tự sửa rồi đối chiếu lại, hoặc “Sửa lại cách tính” nếu muốn chỉnh nguồn/mô tả.",
+    "defaultMessage": "Bấm “Áp dụng gợi ý” (hoặc chọn một phương án) để nhân viên số tự sửa rồi đối chiếu lại, hoặc “Sửa lại cách tính” nếu muốn chỉnh nguồn/mô tả.",
     "description": "Hướng dẫn thẻ cần sửa; nhắc tên hai nút"
   },
   "teach.step3-build-trial.fix-title": {

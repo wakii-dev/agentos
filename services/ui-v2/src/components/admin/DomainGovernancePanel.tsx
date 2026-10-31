@@ -21,6 +21,7 @@ import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/com
 import { AdminTable, CheckboxField, SavedNote, SelectInput } from "@/components/admin/adminUi";
 import { t, tNode } from "@/lib/i18n";
 import { MSG, REDACTION_COLUMNS } from "./DomainGovernancePanel.messages";
+import { fmtVersion } from "@/lib/format";
 
 const DELEGATION_LEVELS = ["L1", "L2", "L3", "L4", "L5"] as const;
 
@@ -227,7 +228,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
                     onChange={(e) => patchRow(p, { preserve_deidentified_amounts: e.target.checked })}
                   />
                 </td>
-                <td className="px-4 py-2.5 text-xs text-muted">v{p.version}</td>
+                <td className="px-4 py-2.5 text-xs text-muted">{fmtVersion(p.version)}</td>
                 <td className="px-4 py-2.5">
                   <Button type="button" disabled={saveRedaction.isPending} onClick={() => saveRedaction.mutate(row)}>
                     {saveRedaction.isPending ? t(MSG.saving) : t(MSG.save)}
