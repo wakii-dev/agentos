@@ -25,6 +25,7 @@ import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionD
 import { WriteConfirmationsSection } from "@/components/devices/WriteConfirmationsSection";
 import {
   approvalErrorMessage,
+  listLoadErrorMessage,
   approvalsApi,
   isQuorumPending,
   quorumRemaining,
@@ -185,7 +186,7 @@ export function ApprovalsPage() {
 
       <div role="tabpanel" id="approvals-panel" aria-labelledby={`approvals-tab-${tab}`}>
         {list.isLoading && <Spinner label={t(MSG.loading)} />}
-        {list.isError && <ErrorNote message={approvalErrorMessage(list.error)} />}
+        {list.isError && <ErrorNote message={listLoadErrorMessage(list.error)} />}
         {!list.isLoading && !list.isError && items.length === 0 && (
           <EmptyState
             title={t(activeTab.empty)}

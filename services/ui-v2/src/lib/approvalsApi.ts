@@ -324,6 +324,18 @@ export function approvalErrorMessage(error: unknown): string {
   return fromServer || t(M.errRetry);
 }
 
+/**
+ * Thông điệp cho lỗi TẢI danh sách (GET phiếu / việc chờ). Khác `approvalErrorMessage` /
+ * `taskErrorMessage` (lỗi khi GHI quyết định / gửi việc): lỗi đọc không được nói về một
+ * quyết định hay một lần gửi chưa từng xảy ra (#1657). Lời canonical của backend vẫn được ưu tiên.
+ */
+export function listLoadErrorMessage(error: unknown): string {
+  if (isPermissionDenied(error) || (error instanceof ApiError && error.status === 403)) {
+    return noPermissionMessage();
+  }
+  return serverMessage(problemOf(error)) || t(M.listLoadError);
+}
+
 export const approvalsApi = {
   /** `GET /approvals?status=` — mảng phẳng, mới nhất trước. */
   list(status?: ApprovalStatus | string): Promise<Approval[]> {

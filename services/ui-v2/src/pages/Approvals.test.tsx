@@ -117,7 +117,15 @@ describe("ApprovalsPage — danh sách", () => {
     const { ApiError } = await import("@/lib/http");
     vi.mocked(approvalsApi.list).mockRejectedValue(new ApiError(403, "Forbidden", "{}"));
     renderPage();
-    expect(await screen.findByText(/approvals.decide/)).toBeTruthy();
+    expect(await screen.findByText(/chưa có quyền dùng chức năng này/)).toBeTruthy();
+  });
+
+  it("#1657: GET 503 (legacy) ⇒ nói không tải được danh sách, KHÔNG nói đã ghi quyết định", async () => {
+    const { ApiError } = await import("@/lib/http");
+    vi.mocked(approvalsApi.list).mockRejectedValue(new ApiError(503, "Service Unavailable", '{"detail":"upstream"}'));
+    renderPage();
+    expect(await screen.findByText("Không tải được danh sách — vui lòng thử lại.")).toBeTruthy();
+    expect(screen.queryByText(/Đã ghi quyết định/)).toBeNull();
   });
 });
 

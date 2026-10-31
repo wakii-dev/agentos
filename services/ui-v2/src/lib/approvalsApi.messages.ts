@@ -31,6 +31,7 @@ export const APPROVALS_API_MSG = defineMessages({
     defaultMessage: "Bạn là người tạo yêu cầu này nên không thể tự duyệt. Nhờ một người duyệt khác xử lý phiếu này.",
     description: "Lỗi khi người tạo yêu cầu tự duyệt phiếu của mình",
   },
+  listLoadError: { id: "work.approvals-api.list-load-error", defaultMessage: "Không tải được danh sách — vui lòng thử lại.", description: "Lỗi chung khi tải danh sách phiếu duyệt / việc chờ (thao tác ĐỌC, chưa ghi gì)" },
   errRetry: { id: "work.approvals-api.error-retry", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung khi quyết định phiếu thất bại" },
   errNoDecide: { id: "work.approvals-api.error-no-decide", defaultMessage: "Bạn không có quyền quyết định phiếu này (cần quyền approvals.decide).", description: "Lỗi 403 khi quyết định phiếu (giữ nguyên tên quyền approvals.decide)" },
   errNotFound: { id: "work.approvals-api.error-not-found", defaultMessage: "Không tìm thấy phiếu duyệt này — có thể nó vừa bị xoá.", description: "Lỗi 404 phiếu duyệt" },
