@@ -62,7 +62,8 @@ Applying it literally does not fit this tree:
   +163.5 kB gzip** (379.2 → 542.7 kB, `vite build`, review Pass 1 2026-10-31) — explicit ids and
   translator `description`s ship in every descriptor. Spec R-10 (≤ 25 kB) is NOT met; stripping
   `description` at build time (FormatJS build transform) measured −52.7 kB, still +110.8 kB, so
-  the threshold or the design needs B's decision (spec Reviewer Log Pass 1).
+  the threshold or the design needs B's decision (spec Reviewer Log Pass 1). B chose the design
+  (spec Rev 2): see **Build-time compilation** below for the measured result.
 - One gate (`check:i18n`) makes completeness, ICU structure, glossary terms and the remaining
   hardcoded literals measurable (hold-or-shrink ratchet, target 0).
 
@@ -74,7 +75,82 @@ Applying it literally does not fit this tree:
   (`const tr = t`) hides messages from the catalog (the vi.json check then fails loud).
 
 ### Neutral
-- Messages are parsed at runtime (no precompiled AST); can be revisited if the main bundle grows.
+- ~~Messages are parsed at runtime~~ — superseded by **Build-time compilation** (Rev 2): the
+  production bundle ships pre-parsed AST and no ICU parser; dev/vitest still parse at runtime.
+
+## Build-time compilation (spec Rev 2 / R-10, 2026-10-31)
+
+**Decision.** The SOURCE stays exactly as authored (readable id, Vietnamese `defaultMessage`,
+`description`; `vi.json` / `en/*.json` keyed by readable ids). All size work happens in
+`vite build` only (`command === "build"` in `vite.config.ts`; dev server and vitest run the
+readable source untouched — 211 test files green with zero assertion changes):
+
+1. **Transform** — `@formatjs/unplugin` (Vite) with `additionalFunctionNames: ["t","tNode"]`,
+   `removeDefaultMessage: true`, `description` always dropped, `preserveWhitespace: true`,
+   `flatten: false` (= exactly how `check-fe-i18n.mjs` extracts) and an `overrideIdFn` that
+   (a) fails the build when the id is missing from `vi.json` or `vi.json` has different text
+   (stale extract), (b) returns the **build id**.
+2. **Build id = position of the readable id in the sorted `vi.json` id list** ("0" … "5528").
+   A 6-char `sha512` hash was built first and measured: random ids do not compress (+23 kB gzip in
+   main, +37 kB in each catalog just for keys). An index needs no collision handling, keeps one
+   module's ids adjacent, and lets each catalog be a **plain array without keys** (`messages[id]`
+   with a decimal id is an own property of the array, which is what `@formatjs/intl` looks up).
+   Ids are stable within one build; bundle and catalogs are built and deployed together
+   (content-hashed chunk names). This is not A4 below: the source and the review diff keep
+   readable ids.
+3. **Catalogs** — `scripts/build-fe-i18n.mjs::compileCatalogs` compiles `vi.json` and the merged
+   `en/*.json` with `parse()` of `@formatjs/icu-messageformat-parser` 3.5.22 — byte-identical to
+   `formatjs compile --ast --format simple` (checked on all 5,529 × 2 messages; pure JS, so the
+   Linux image does not need the native `formatjs` binary). Fail-loud: missing/extra EN id, ICU
+   parse error. A Vite `load` hook replaces the content of `src/i18n/viMessages.ts` (source: `{}`)
+   and `src/i18n/enMessages.ts` (source: merged JSON) with the compiled arrays — no generated
+   files on disk (`npm run i18n:compile` writes them to the git-ignored
+   `services/ui-v2/.i18n-compiled/` for inspection only).
+4. **Loading** — vi: static import from `lib/i18n.ts`, own chunk `i18n-vi-*.js` (manualChunks),
+   `<link rel="modulepreload">` in `index.html` ⇒ parallel with main, present before the first
+   render (no flash of ids). en: `import()` on `setLocale("en")` (unchanged).
+5. **No runtime parser** — alias `@formatjs/icu-messageformat-parser` →
+   `…/no-parser.js` (formatjs "Remove the parser"): `@formatjs/intl` runtime 13.0 → 5.8 kB gzip.
+6. **Missing key at runtime** (`t()` / `tNode()` check the catalog before formatjs): dev/test ⇒
+   `console.error` once per id and the **id is shown**; prod ⇒ Vietnamese text (or the id if vi
+   is missing too), `missingTranslationCount()` + `console.warn` once per id.
+7. **Bundle guard** — `npm run build` ends with `scripts/check-fe-bundle-i18n.mjs`: no readable
+   id in any chunk; no `description` text and no Vietnamese message text in any code chunk; no
+   `defaultMessage:`/`description:` literal property; the vi/en catalogs load as arrays with one
+   entry per id and the vi catalog holds every text. Fails (exit 1) on the pre-Rev-2 bundle.
+
+**Verified versions (G3, `npm view` + Context7 `/formatjs/formatjs`, 2026-10-31):**
+`@formatjs/unplugin` 1.2.15 (latest; options `overrideIdFn`, `removeDefaultMessage`,
+`additionalFunctionNames`, `preserveWhitespace`, `flatten`) · `@formatjs/icu-messageformat-parser`
+3.5.22 (latest; `./no-parser.js` export) · `@formatjs/intl` 6.1.4 · `@formatjs/cli` 6.16.36.
+`babel-plugin-formatjs` 13.0.9 not needed (the unplugin covers it, no Babel pass).
+
+**Measured (`vite build`, gzip as reported by Vite; same `node_modules`):**
+
+| Build | main `index-*.js` | vi catalog | main + vi | Δ vs pre-i18n | en chunk (lazy) |
+|---|---|---|---|---|---|
+| pre-i18n (`origin/ci` merge-base `f236e9c3`) | 379.19 | — | 379.19 | 0 | — |
+| before Rev 2 (HEAD `2f39af7f`) | 542.71 | (inline) | 542.71 | +163.52 | 92.44 |
+| Rev 2, 6-char sha512 ids (rejected) | 399.57 | 107.94 | 507.51 | +128.32 | 107.65 |
+| **Rev 2, build ids + array catalogs** | **377.92** | **67.68** | **445.60** | **+66.41** | **67.92** |
+
+**R-10 (≤ +25 kB) is NOT met: residual +66.4 kB.** What it is (node gzip −9 estimates on the
+built files; parts are not strictly additive):
+- vi catalog 67.7 kB = the Vietnamese text itself ≈ 58.7 kB (all 5,529 texts gzipped alone) +
+  AST/array framing ≈ 9 kB. In the pre-i18n bundle the same text cost ≈ 40–45 kB, compressed in
+  context next to its code.
+- main is −1.3 kB vs pre-i18n although it carries no Vietnamese text, because it gained:
+  build ids `{id:"123"}` × 5,504 ≈ 16.8 kB; descriptor-table property names (`noPermission:{…}`
+  × ≈ 5,480, avg 9 chars — kept by every minifier) ≈ 21.8 kB; `@formatjs/intl` runtime 5.8 kB;
+  call-site wrappers (`t(MSG.x)`) the rest.
+
+**Next options (not done here):** (1) per-route code splitting — the planned follow-up MR — so
+the first page loads only its own code + messages (not measured); (2) a build plugin that
+collapses `defineMessages` tables (`MSG.key` → the descriptor literal) across modules, ≈ −22 kB;
+(3) inline each vi message as AST at its descriptor (formatjs `ast: true`, no separate vi catalog)
+— text compresses in context, est. −20 kB, but contradicts R-10's "no `defaultMessage` in the
+bundle" ⇒ needs B; (4) literal-only messages as plain strings with a `t()` fast path,
+≈ −2.4 kB per catalog. Relaxing the threshold is B's call and was not done.
 
 ## Alternatives Considered
 
@@ -83,7 +159,7 @@ Applying it literally does not fit this tree:
 | A1 | `react-intl` `<IntlProvider>` + `useIntl()` (convention §8 as written) | Hooks unusable in `lib/*Labels.ts`, `nav.ts`, API error mappers; 141 test files would need a provider wrapper (violates R-7). |
 | A2 | i18next / Lingui | No reason to leave the FormatJS/ICU convention; same tooling for extract/verify/lint. |
 | A3 | One `en.json` | Write conflict across the parallel stage-2 agents; per-area files merge into one chunk anyway. |
-| A4 | Hashed ids (`[sha512:contenthash]`) | Unreadable diffs/review; id changes whenever the Vietnamese copy changes. |
+| A4 | Hashed ids (`[sha512:contenthash]`) in the source | Unreadable diffs/review; id changes whenever the Vietnamese copy changes. (Build-time-only ids: see Build-time compilation — readable in source, short in the bundle.) |
 
 ## Implementation Tasks
 

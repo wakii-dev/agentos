@@ -101,9 +101,9 @@ const MSG = defineMessages({
   archived: { id: "misc.templates.status.archived", defaultMessage: "Đã lưu trữ", description: "Trạng thái mẫu: đã lưu trữ" },
   errFallback: { id: "misc.templates.error.fallback", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung khi thao tác với mẫu" },
   err400: { id: "misc.templates.error.not-published", defaultMessage: "Mẫu này chưa được phát hành nên chưa cài được.", description: "Lỗi 400: mẫu chưa phát hành" },
-  err403: { id: "misc.templates.error.install-first", defaultMessage: "Phải cài mẫu vào đơn vị trước khi đánh giá.", description: "Lỗi 403: phải cài mẫu trước khi đánh giá" },
+  err403: { id: "misc.templates.error.install-first", defaultMessage: "Phải cài mẫu cho pháp nhân trước khi đánh giá.", description: "Lỗi 403: phải cài mẫu trước khi đánh giá" },
   err404: { id: "misc.templates.error.not-found", defaultMessage: "Không tìm thấy mẫu này — có thể đã bị thu hồi.", description: "Lỗi 404: không còn mẫu" },
-  err409: { id: "misc.templates.error.already", defaultMessage: "Mẫu này đã được cài (hoặc bạn đã đánh giá) cho đơn vị của bạn.", description: "Lỗi 409: đã cài hoặc đã đánh giá" },
+  err409: { id: "misc.templates.error.already", defaultMessage: "Mẫu này đã được cài (hoặc bạn đã đánh giá) cho pháp nhân của bạn.", description: "Lỗi 409: đã cài hoặc đã đánh giá" },
 });
 
 /** Nhãn lĩnh vực (nguồn DUY NHẤT — danh sách lọc + thẻ mẫu cùng đọc). Giữ descriptor, dịch lúc render. */

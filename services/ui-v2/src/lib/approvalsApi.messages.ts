@@ -28,7 +28,7 @@ export const APPROVALS_API_MSG = defineMessages({
   riskHigh: { id: "work.approvals-api.risk-high", defaultMessage: "Rủi ro cao", description: "Huy hiệu mức rủi ro cao" },
   errSelfApproval: {
     id: "work.approvals-api.error-self-approval",
-    defaultMessage: "Bạn là người tạo yêu cầu này nên không thể tự duyệt. Nhờ người duyệt khác trong đơn vị xử lý phiếu này.",
+    defaultMessage: "Bạn là người tạo yêu cầu này nên không thể tự duyệt. Nhờ một người duyệt khác xử lý phiếu này.",
     description: "Lỗi khi người tạo yêu cầu tự duyệt phiếu của mình",
   },
   errRetry: { id: "work.approvals-api.error-retry", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung khi quyết định phiếu thất bại" },

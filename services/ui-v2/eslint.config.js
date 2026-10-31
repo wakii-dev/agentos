@@ -66,11 +66,22 @@ export default [
       "formatjs/enforce-placeholders": "error",
       // T-12: không còn chữ cứng trong JSX (text, aria-*, title, placeholder, alt). Lọc NOT_COPY ở trên.
       "formatjs/no-literal-string-in-jsx": "error",
+      // Rev 2 (build-time compile): bản build xoá `defaultMessage` ⇒ đọc `.defaultMessage` lúc chạy
+      // ra undefined trong prod (âm thầm sai). Chỉ lib/i18n.ts được đọc; hằng tham chiếu cho test
+      // phải disable từng dòng kèm lý do.
+      "no-restricted-syntax": ["error", {
+        selector: "MemberExpression[property.name='defaultMessage']",
+        message: "Bản build xoá defaultMessage (ADR-0100) — dùng t(msg); hằng chỉ dành cho test thì disable dòng này kèm lý do.",
+      }],
     },
+  },
+  {
+    files: ["src/lib/i18n.ts", "src/i18n/**"],
+    rules: { "no-restricted-syntax": "off" },
   },
   {
     // Test được viết chữ cứng (fixture, nhãn giả) — không phải UI.
     files: ["src/**/*.test.{ts,tsx}", "src/**/*.spec.{ts,tsx}", "src/test/**", "src/**/__tests__/**", "src/**/__fixtures__/**"],
-    rules: { "formatjs/no-literal-string-in-jsx": "off" },
+    rules: { "formatjs/no-literal-string-in-jsx": "off", "no-restricted-syntax": "off" },
   },
 ];

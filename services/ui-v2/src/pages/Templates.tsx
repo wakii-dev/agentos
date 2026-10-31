@@ -21,7 +21,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   title: { id: "misc.templates.page.title", defaultMessage: "Mẫu quy trình", description: "Tiêu đề trang Mẫu quy trình" },
-  desc: { id: "misc.templates.page.desc", defaultMessage: "Các mẫu quy trình đã phát hành. Chọn một mẫu để xem chi tiết và cài vào đơn vị của bạn, sau đó chạy ở tab Chạy quy trình.", description: "Mô tả trang Mẫu quy trình" },
+  desc: { id: "misc.templates.page.desc", defaultMessage: "Các mẫu quy trình đã phát hành. Chọn một mẫu để xem chi tiết và cài cho pháp nhân của bạn, sau đó chạy ở tab Chạy quy trình.", description: "Mô tả trang Mẫu quy trình" },
   featured: { id: "misc.templates.page.featured.title", defaultMessage: "Mẫu được kiểm duyệt", description: "Hàng mẫu nổi bật: đã kiểm duyệt" },
   featuredHint: { id: "misc.templates.page.featured.hint", defaultMessage: "Mẫu do nền tảng xác nhận nội dung.", description: "Gợi ý hàng mẫu kiểm duyệt" },
   trending: { id: "misc.templates.page.trending.title", defaultMessage: "Được dùng nhiều trong 7 ngày", description: "Hàng mẫu: dùng nhiều 7 ngày" },
@@ -35,7 +35,7 @@ const MSG = defineMessages({
   noMatch: { id: "misc.templates.page.no-match", defaultMessage: "Không có mẫu nào khớp bộ lọc", description: "Trạng thái rỗng khi có lọc" },
   none: { id: "misc.templates.page.none", defaultMessage: "Chưa có mẫu quy trình nào được phát hành", description: "Trạng thái rỗng khi không có mẫu" },
   noMatchHint: { id: "misc.templates.page.no-match-hint", defaultMessage: "Thử bỏ một vài điều kiện lọc.", description: "Gợi ý khi không khớp lọc" },
-  noneHint: { id: "misc.templates.page.none-hint", defaultMessage: "Khi có mẫu được phát hành cho đơn vị của bạn, mẫu sẽ xuất hiện ở đây.", description: "Gợi ý khi chưa có mẫu" },
+  noneHint: { id: "misc.templates.page.none-hint", defaultMessage: "Khi có mẫu được phát hành cho pháp nhân của bạn, mẫu sẽ xuất hiện ở đây.", description: "Gợi ý khi chưa có mẫu" },
   prev: { id: "misc.templates.page.prev", defaultMessage: "← Trang trước", description: "Nút trang trước" },
   next: { id: "misc.templates.page.next", defaultMessage: "Trang sau →", description: "Nút trang sau" },
 });

@@ -20,15 +20,15 @@ import { defineMessages, t, tNode } from "@/lib/i18n";
 
 const MSG = defineMessages({
   heading: { id: "misc.templates.install.heading", defaultMessage: "Dùng mẫu này", description: "Tiêu đề khối cài mẫu" },
-  intro: { id: "misc.templates.install.intro", defaultMessage: "Cài mẫu sẽ thêm mẫu vào đơn vị của bạn (bản {version}). Sau khi cài, mẫu được dựng thành quy trình để chạy — mở tab <b>Chạy quy trình</b> để chọn và chạy.", description: "Giải thích cài mẫu; {version} = phiên bản; <b> = tên tab in đậm" },
+  intro: { id: "misc.templates.install.intro", defaultMessage: "Cài mẫu sẽ thêm mẫu cho pháp nhân của bạn (bản {version}). Sau khi cài, mẫu được dựng thành quy trình để chạy — mở tab <b>Chạy quy trình</b> để chọn và chạy.", description: "Giải thích cài mẫu; {version} = phiên bản; <b> = tên tab in đậm" },
   notPublished: { id: "misc.templates.install.not-published", defaultMessage: "Mẫu này chưa được phát hành nên chưa cài được.", description: "Mẫu chưa phát hành" },
   installError: { id: "misc.templates.install.install-error", defaultMessage: "Không cài được mẫu — vui lòng thử lại.", description: "Lỗi chung khi cài mẫu" },
-  already: { id: "misc.templates.install.already", defaultMessage: "Mẫu này đã có trong đơn vị của bạn.", description: "Mẫu đã cài trước đó (409)" },
-  installedAt: { id: "misc.templates.install.installed-at", defaultMessage: "Đã cài vào đơn vị lúc {at}.", description: "Đã cài, kèm thời điểm; {at} = ngày giờ" },
-  installed: { id: "misc.templates.install.installed", defaultMessage: "Đã cài vào đơn vị.", description: "Đã cài, không có thời điểm" },
+  already: { id: "misc.templates.install.already", defaultMessage: "Mẫu này đã được cài cho pháp nhân của bạn.", description: "Mẫu đã cài trước đó (409)" },
+  installedAt: { id: "misc.templates.install.installed-at", defaultMessage: "Đã cài cho pháp nhân lúc {at}.", description: "Đã cài, kèm thời điểm; {at} = ngày giờ" },
+  installed: { id: "misc.templates.install.installed", defaultMessage: "Đã cài cho pháp nhân.", description: "Đã cài, không có thời điểm" },
   installing: { id: "misc.templates.install.installing", defaultMessage: "Đang cài…", description: "Nút cài khi đang cài" },
   installedBtn: { id: "misc.templates.install.installed-button", defaultMessage: "Đã cài", description: "Nút cài sau khi đã cài" },
-  install: { id: "misc.templates.install.install", defaultMessage: "Cài vào đơn vị", description: "Nút cài mẫu" },
+  install: { id: "misc.templates.install.install", defaultMessage: "Cài cho pháp nhân", description: "Nút cài mẫu" },
   goRun: { id: "misc.templates.install.go-run", defaultMessage: "Sang Chạy quy trình", description: "Liên kết sang trang Chạy quy trình" },
 });
 

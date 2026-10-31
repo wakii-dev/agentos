@@ -20,7 +20,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   docN: { id: "kb.doc-replacement-picker.doc-n", defaultMessage: "Văn bản #{id}", description: "Tên thay thế" },
-  label: { id: "kb.doc-replacement-picker.label", defaultMessage: "Văn bản thay thế", description: "Nhãn" },
+  label: { id: "kb.doc-replacement-picker.label", defaultMessage: "Thay cho văn bản", description: "Nhãn" },
   clearAria: { id: "kb.doc-replacement-picker.clear-aria", defaultMessage: "Bỏ chọn văn bản {line}", description: "aria-label" },
   ph: { id: "kb.doc-replacement-picker.ph", defaultMessage: "Gõ mã hiệu hoặc tên văn bản cũ…", description: "Placeholder" },
   list: { id: "kb.doc-replacement-picker.list", defaultMessage: "Văn bản có thể bị thay", description: "aria-label" },

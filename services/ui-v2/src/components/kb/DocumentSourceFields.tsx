@@ -20,7 +20,7 @@ const MSG = defineMessages({
   fileLabel: { id: "kb.document-source-fields.file-label", defaultMessage: "Tệp văn bản", description: "Nhãn" },
   fileFieldHint: { id: "kb.document-source-fields.file-field-hint", defaultMessage: "PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT. Định dạng Office cũ (.doc/.ppt/.xls) cần lưu lại thành bản mới.", description: "Gợi ý" },
   url: { id: "kb.document-source-fields.url", defaultMessage: "Liên kết văn bản", description: "Nhãn" },
-  urlHint: { id: "kb.document-source-fields.url-hint", defaultMessage: "Dán link trên QMS. Không đọc được nội dung (cần đăng nhập, chuyển hướng, quá lớn…) thì văn bản không được tạo — tải tệp lên thay thế.", description: "Gợi ý" },
+  urlHint: { id: "kb.document-source-fields.url-hint", defaultMessage: "Dán link trên QMS. Không đọc được nội dung (cần đăng nhập, chuyển hướng, quá lớn…) thì văn bản không được tạo — hãy tải tệp lên thay vì dán link.", description: "Gợi ý" },
 });
 
 export type KbDocSource = "file" | "link";

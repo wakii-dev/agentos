@@ -12,9 +12,15 @@
  * (R-10). Locale là state của module này — nguồn DUY NHẤT; `authToken.locale()`
  * (header `Accept-Language`) đọc từ đây.
  *
- * Fail-loud / degrade-to-resolvable: thiếu khoá EN lúc chạy ⇒ hiện câu tiếng Việt
- * (không bao giờ chữ trống), đếm lại và cảnh báo một lần mỗi id khi dev; cổng
- * `check:i18n` chặn chuyện đó trước khi tới người dùng.
+ * Bản build (Rev 2, ADR-0100 "Build-time compilation"): descriptor trong bundle chỉ còn id
+ * băm (không `defaultMessage`/`description`); catalog vi (`@/i18n/viMessages`, import tĩnh ⇒
+ * có trước lần render đầu) và en (`@/i18n/enMessages`, `import()` khi chọn) là AST biên dịch
+ * sẵn, nên runtime không cần parser ICU. Dev/vitest chạy nguồn đọc được (vi = `defaultMessage`).
+ *
+ * Fail-loud / degrade-to-resolvable khi thiếu khoá lúc chạy (cổng `check:i18n` + bước build
+ * chặn trước): dev/test ⇒ `console.error` một lần mỗi id và HIỆN id (lộ ngay khi test); prod ⇒
+ * hiện câu tiếng Việt (không chữ trống, không id), đếm (`missingTranslationCount`) và
+ * `console.warn` một lần mỗi id.
  */
 import {
   createIntl,
@@ -24,7 +30,9 @@ import {
   type MessageDescriptor,
 } from "@formatjs/intl";
 import { createElement, Fragment, type ReactElement, type ReactNode, useSyncExternalStore } from "react";
+import type { MessageFormatElement } from "@formatjs/icu-messageformat-parser";
 import { queryClient } from "@/lib/queryClient";
+import { VI_MESSAGES } from "@/i18n/viMessages";
 
 export { defineMessages };
 export type { MessageDescriptor };
@@ -42,14 +50,17 @@ export const INTL_TAG: Readonly<Record<Locale, string>> = { vi: "vi-VN", en: "en
 type Primitive = string | number | boolean | null | undefined | Date;
 export type MessageValues = Record<string, Primitive>;
 export type RichValues = Record<string, Primitive | ReactElement | ((chunks: ReactNode[]) => ReactNode)>;
-type Messages = Record<string, string>;
+/** Nguồn (dev/test): chuỗi ICU; bản build: AST biên dịch sẵn (mảng theo build id). */
+type Messages = Record<string, string> | Record<string, MessageFormatElement[]>;
 
 const cache = createIntlCache();
-const loaded: Partial<Record<Locale, Messages>> = { vi: {} };
+const loaded: Partial<Record<Locale, Messages>> = { vi: VI_MESSAGES };
 const warned = new Set<string>();
+let missingCount = 0;
 const listeners = new Set<() => void>();
 let current: Locale = DEFAULT_LOCALE;
-let intl: IntlShape<ReactNode> = build(DEFAULT_LOCALE);
+const viIntl: IntlShape<ReactNode> = build(DEFAULT_LOCALE);
+let intl: IntlShape<ReactNode> = viIntl;
 let pending = 0;
 
 function isLocale(value: unknown): value is Locale {
@@ -63,15 +74,8 @@ function build(l: Locale): IntlShape<ReactNode> {
       defaultLocale: INTL_TAG[DEFAULT_LOCALE],
       messages: loaded[l] ?? {},
       onError: (err) => {
-        if (err.code === "MISSING_TRANSLATION") {
-          const id = (err as { descriptor?: MessageDescriptor }).descriptor?.id ?? "?";
-          if (!warned.has(id)) {
-            warned.add(id);
-            if (import.meta.env.DEV) console.warn(`[i18n] missing ${l} translation for "${id}" — showing the Vietnamese source`);
-          }
-          return;
-        }
-        // Lỗi cú pháp ICU / thiếu biến: fail-loud ở dev, câu vẫn hiện theo fallback của formatjs.
+        // Thiếu khoá đã được `format()` xử lý trước khi gọi formatjs; còn lại là lỗi cú pháp ICU /
+        // thiếu biến: fail-loud, câu vẫn hiện theo fallback của formatjs.
         console.error("[i18n]", err);
       },
     },
@@ -160,9 +164,35 @@ export async function initLocale(): Promise<void> {
   }
 }
 
+/** Khoá có trong bộ chữ của `l` không (vi ở dev/test: `defaultMessage` của nguồn là bản gốc). */
+function has(msg: MessageDescriptor, l: Locale): boolean {
+  const id = msg.id;
+  if (id !== undefined && id in (loaded[l] ?? {})) return true;
+  return l === DEFAULT_LOCALE && msg.defaultMessage !== undefined;
+}
+
+/**
+ * Chọn bộ dịch cho một descriptor: bình thường là `intl` hiện tại. Thiếu khoá ⇒ ghi nhận rồi
+ * dev/test trả `null` (người gọi hiện id), prod rơi về tiếng Việt (hoặc id nếu cả vi cũng thiếu).
+ */
+function pick(msg: MessageDescriptor): IntlShape<ReactNode> | null {
+  if (has(msg, current)) return intl;
+  const id = msg.id ?? "?";
+  missingCount += 1;
+  const first = !warned.has(id);
+  warned.add(id);
+  if (import.meta.env.DEV) {
+    if (first) console.error(`[i18n] missing ${current} message "${id}"`);
+    return null;
+  }
+  if (first) console.warn(`[i18n] missing ${current} message "${id}" — showing the Vietnamese text`);
+  return current !== DEFAULT_LOCALE && has(msg, DEFAULT_LOCALE) ? viIntl : null;
+}
+
 /** Dịch một descriptor thành chuỗi (dùng được ở cả bảng hằng số, aria-label, title…). */
 export function t(msg: MessageDescriptor, values?: MessageValues): string {
-  return String(intl.formatMessage(msg, values));
+  const use = pick(msg);
+  return use ? String(use.formatMessage(msg, values)) : (msg.id ?? "?");
 }
 
 /**
@@ -171,11 +201,18 @@ export function t(msg: MessageDescriptor, values?: MessageValues): string {
  * thành children nên React không đòi `key`.
  */
 export function tNode(msg: MessageDescriptor, values: RichValues): ReactNode {
-  const out = intl.formatMessage(msg, values as Record<string, ReactNode>);
+  const use = pick(msg);
+  if (!use) return msg.id ?? "?";
+  const out = use.formatMessage(msg, values as Record<string, ReactNode>);
   return Array.isArray(out) ? createElement(Fragment, null, ...out) : out;
 }
 
 /** Các id thiếu bản dịch đã gặp lúc chạy (chẩn đoán + test). */
 export function missingTranslationIds(): readonly string[] {
   return [...warned];
+}
+
+/** Số lần đã phải dùng fallback vì thiếu khoá (quan sát được ở prod). */
+export function missingTranslationCount(): number {
+  return missingCount;
 }

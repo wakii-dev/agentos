@@ -27,7 +27,7 @@ const MSG = defineMessages({
   save: { id: "kb.category-row-owner.save", defaultMessage: "Lưu đầu mối", description: "Nút" },
   updateError: { id: "kb.category-row-owner.update-error", defaultMessage: "Không cập nhật được danh mục.", description: "Lỗi" },
   sharedRo: { id: "kb.category-row-owner.shared-ro", defaultMessage: "Dùng chung — chỉ đọc.", description: "Nhãn" },
-  override: { id: "kb.category-row-owner.override", defaultMessage: "Thêm danh mục cùng mã “{slug}” ở biểu mẫu trên để có bản riêng của đơn vị.", description: "Gợi ý" },
+  override: { id: "kb.category-row-owner.override", defaultMessage: "Thêm danh mục cùng mã “{slug}” ở biểu mẫu trên để có bản riêng của pháp nhân.", description: "Gợi ý" },
   archiveAria: { id: "kb.category-row-owner.archive-aria", defaultMessage: "Lưu trữ danh mục {label}", description: "aria-label" },
   reuseAria: { id: "kb.category-row-owner.reuse-aria", defaultMessage: "Dùng lại danh mục {label}", description: "aria-label" },
   archive: { id: "kb.category-row-owner.archive", defaultMessage: "Lưu trữ", description: "Nút" },

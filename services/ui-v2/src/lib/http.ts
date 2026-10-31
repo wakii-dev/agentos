@@ -79,6 +79,7 @@ export function noPermissionMessage(): string {
 }
 
 /** Bản tiếng Việt gốc của câu trên — chỉ để test và so sánh; giao diện dùng `noPermissionMessage()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
 export const NO_PERMISSION_MESSAGE = HTTP_MESSAGES.noPermission.defaultMessage as string;
 
 /**

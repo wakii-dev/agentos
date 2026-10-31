@@ -265,7 +265,7 @@ describe("lỗi SSO từ ?error=", () => {
     renderLogin("/login?error=no_tenant");
 
     expect(await screen.findByText(t(NO_TENANT_MESSAGE))).toBeTruthy();
-    expect(t(NO_TENANT_MESSAGE)).toMatch(/chưa được gán đơn vị/);
+    expect(t(NO_TENANT_MESSAGE)).toMatch(/chưa được gán pháp nhân/);
   });
 
   it("sso_identity_mismatch ⇒ báo phiên tài khoản khác đã đóng, bảo bấm lại", async () => {

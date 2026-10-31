@@ -127,6 +127,7 @@ export function settingLabel(key: string): string {
 
 /** Dòng không thuộc phòng ban nào (câu / lượt chưa phân loại) — mọi Cấp 1 / Cấp 2 đều thấy (OQ-15). */
 /** Bản tiếng Việt gốc — để test so; giao diện dùng `departmentLabel()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
 export const NO_DEPARTMENT_LABEL = QLM.noDept.defaultMessage as string;
 
 export const departmentLabel = (slug: string | null | undefined): string => slug || t(QLM.noDept);
@@ -176,6 +177,7 @@ export const CONFIG_SECTION_LABELS: Record<ConfigSectionId, string> = translated
 
 /** Ghi chú "chỉ đọc" cho vai không có `kb.config` (mockup `roLock`). */
 /** Bản tiếng Việt gốc — để test so; giao diện dùng `configReadOnlyText()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
 export const CONFIG_READ_ONLY_TEXT = QLM.readOnly.defaultMessage as string;
 export const configReadOnlyText = (): string => t(QLM.readOnly);
 

@@ -243,7 +243,7 @@ const MSG = defineMessages({
   goalOnTrack: { id: "misc.insights.goal-status.on-track", defaultMessage: "Đúng lộ trình", description: "Trạng thái mục tiêu: đúng lộ trình" },
   goalAtRisk: { id: "misc.insights.goal-status.at-risk", defaultMessage: "Có rủi ro", description: "Trạng thái mục tiêu: có rủi ro" },
   goalOffTrack: { id: "misc.insights.goal-status.off-track", defaultMessage: "Chệch mục tiêu", description: "Trạng thái mục tiêu: chệch mục tiêu" },
-  tierExplicit: { id: "misc.insights.baseline.explicit", defaultMessage: "mốc so sánh do đơn vị khai", description: "Loại mốc so sánh: do đơn vị khai báo (chữ thường, ghép vào câu)" },
+  tierExplicit: { id: "misc.insights.baseline.explicit", defaultMessage: "mốc so sánh do pháp nhân khai", description: "Loại mốc so sánh: do pháp nhân khai báo (chữ thường, ghép vào câu)" },
   tierColdStart: { id: "misc.insights.baseline.cold-start", defaultMessage: "mốc so sánh tạm (chưa đủ ca làm)", description: "Loại mốc so sánh: tạm, chưa đủ ca làm (chữ thường, ghép vào câu)" },
   tierNone: { id: "misc.insights.baseline.none", defaultMessage: "chưa có mốc so sánh", description: "Không có mốc so sánh (chữ thường, ghép vào câu)" },
   invalidValue: { id: "misc.insights.error.invalid-value", defaultMessage: "Giá trị không hợp lệ.", description: "Lỗi validate chung của một trường mục tiêu" },

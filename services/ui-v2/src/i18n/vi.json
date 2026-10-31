@@ -2008,7 +2008,7 @@
     "description": "Hậu tố gợi ý khoảng giá trị; giữ dấu cách đầu; {range} ví dụ ≥ 1, ≤ 500"
   },
   "admin.kb-settings.regression-max-hint": {
-    "defaultMessage": "Mỗi đơn vị, tối đa 300 (gọi model thật). 0 = tạm dừng chạy lại hằng đêm.",
+    "defaultMessage": "Mỗi pháp nhân chạy lại tối đa 300 câu mỗi đêm (gọi model thật). 0 = tạm dừng chạy lại hằng đêm.",
     "description": "Gợi ý kb.regression.max_cases_per_night"
   },
   "admin.kb-settings.regression-max-label": {
@@ -4276,12 +4276,12 @@
     "description": "Tiêu đề mục"
   },
   "kb.approval-stages-labels.unit-default": {
-    "defaultMessage": "Cả đơn vị (mặc định)",
-    "description": "Lựa chọn cả đơn vị"
+    "defaultMessage": "Cả pháp nhân (mặc định)",
+    "description": "Lựa chọn cả pháp nhân (tenant)"
   },
   "kb.approval-stages-labels.unit-where": {
-    "defaultMessage": "cả đơn vị",
-    "description": "Phạm vi lưu: cả đơn vị"
+    "defaultMessage": "cả pháp nhân",
+    "description": "Phạm vi lưu: cả pháp nhân (tenant)"
   },
   "kb.approval-stages-labels.what": {
     "defaultMessage": "nhãn chuỗi duyệt",
@@ -4524,7 +4524,7 @@
     "description": "Tiêu đề cột bảng mã lý do"
   },
   "kb.cancel-reason-section.desc": {
-    "defaultMessage": "Người huỷ FAQ phải chọn một mã. Mã dùng chung chỉ đọc — bấm “Tạo bản riêng” để đổi nhãn hoặc tắt cho đơn vị. Mã {code} luôn hoạt động và bắt buộc ghi chú.",
+    "defaultMessage": "Người huỷ FAQ phải chọn một mã. Mã dùng chung chỉ đọc — bấm “Tạo bản riêng” để đổi nhãn hoặc tắt cho pháp nhân của bạn. Mã {code} luôn hoạt động và bắt buộc ghi chú.",
     "description": "Mô tả mục; {code} = mã luôn hoạt động"
   },
   "kb.cancel-reason-section.edit": {
@@ -4628,7 +4628,7 @@
     "description": "Tiêu đề cột"
   },
   "kb.categories-tab.default-owner": {
-    "defaultMessage": "Theo đầu mối chung của đơn vị.",
+    "defaultMessage": "Theo đầu mối chung của pháp nhân.",
     "description": "Đầu mối mặc định"
   },
   "kb.categories-tab.empty-hint": {
@@ -4652,7 +4652,7 @@
     "description": "Thiếu mã phòng ban"
   },
   "kb.categories-tab.own": {
-    "defaultMessage": " · riêng của đơn vị",
+    "defaultMessage": " · riêng của pháp nhân",
     "description": "Hậu tố"
   },
   "kb.categories-tab.shared": {
@@ -4676,7 +4676,7 @@
     "description": "Gợi ý"
   },
   "kb.category-create-form.intro": {
-    "defaultMessage": "Nhập lại đúng mã của một danh mục dùng chung để tạo bản riêng của đơn vị.",
+    "defaultMessage": "Nhập lại đúng mã của một danh mục dùng chung để tạo bản riêng của pháp nhân.",
     "description": "Gợi ý"
   },
   "kb.category-create-form.label": {
@@ -4760,7 +4760,7 @@
     "description": "Lỗi"
   },
   "kb.category-row-owner.override": {
-    "defaultMessage": "Thêm danh mục cùng mã “{slug}” ở biểu mẫu trên để có bản riêng của đơn vị.",
+    "defaultMessage": "Thêm danh mục cùng mã “{slug}” ở biểu mẫu trên để có bản riêng của pháp nhân.",
     "description": "Gợi ý"
   },
   "kb.category-row-owner.owner": {
@@ -5004,7 +5004,7 @@
     "description": "Chữ màn Kill switch `messageTitle`"
   },
   "kb.chat-switch-labels.copy-not-seeded": {
-    "defaultMessage": "Chưa có công tắc cho đơn vị — chatbot tạm dừng cho tới khi Quản trị bật.",
+    "defaultMessage": "Pháp nhân chưa có công tắc chatbot — chatbot tạm dừng cho tới khi Quản trị bật.",
     "description": "Chữ màn Kill switch `notSeeded`"
   },
   "kb.chat-switch-labels.copy-off-ack": {
@@ -5996,7 +5996,7 @@
     "description": "Nút"
   },
   "kb.doc-duplicate-warnings.suggest": {
-    "defaultMessage": "Nếu văn bản này thay văn bản trên: gỡ văn bản này rồi tải lại, chọn văn bản trên ở ô “Văn bản thay thế” để Cấp 2 xác nhận thay thế.",
+    "defaultMessage": "Nếu văn bản này thay văn bản trên: gỡ văn bản này rồi tải lại, chọn văn bản trên ở ô “Thay cho văn bản” để Cấp 2 xác nhận văn bản mới thay văn bản cũ.",
     "description": "Gợi ý thay thế"
   },
   "kb.doc-labels.ai-no-faq": {
@@ -6008,11 +6008,11 @@
     "description": "Mặc định khi không có chi tiết"
   },
   "kb.doc-labels.confirm-replace": {
-    "defaultMessage": "Chờ Trưởng bộ phận xác nhận thay thế",
+    "defaultMessage": "Chờ Trưởng bộ phận xác nhận văn bản này thay văn bản cũ",
     "description": "Cảnh báo"
   },
   "kb.doc-labels.conflict": {
-    "defaultMessage": "Không chọn được văn bản thay thế này.",
+    "defaultMessage": "Không chọn được văn bản này làm văn bản cũ (bị thay).",
     "description": "Lỗi 409"
   },
   "kb.doc-labels.failed": {
@@ -6072,7 +6072,7 @@
     "description": "Ghi chú xử lý một phần"
   },
   "kb.doc-labels.qms-hint": {
-    "defaultMessage": "Liên kết QMS: hệ thống đọc nội dung một lần lúc tải lên, không tự đồng bộ về sau. QMS có bản mới thì tải lên văn bản thay thế.",
+    "defaultMessage": "Liên kết QMS: hệ thống đọc nội dung một lần lúc tải lên, không tự đồng bộ về sau. QMS có bản mới thì tải bản đó lên thành văn bản mới và chọn văn bản này ở ô “Thay cho văn bản”.",
     "description": "Gợi ý liên kết QMS"
   },
   "kb.doc-labels.serving-no-faq": {
@@ -6344,19 +6344,19 @@
     "description": "Nút"
   },
   "kb.doc-replacement-actions.confirm": {
-    "defaultMessage": "Xác nhận thay thế",
+    "defaultMessage": "Xác nhận thay văn bản cũ",
     "description": "Nút"
   },
   "kb.doc-replacement-actions.confirm-aria": {
-    "defaultMessage": "Xác nhận thay thế văn bản: {title}",
+    "defaultMessage": "Xác nhận văn bản mới {title} thay văn bản cũ",
     "description": "aria-label"
   },
   "kb.doc-replacement-actions.confirm-title": {
-    "defaultMessage": "Xác nhận văn bản thay thế",
+    "defaultMessage": "Xác nhận văn bản mới thay văn bản cũ",
     "description": "Tiêu đề"
   },
   "kb.doc-replacement-actions.confirmed": {
-    "defaultMessage": "Đã xác nhận thay thế.",
+    "defaultMessage": "Đã xác nhận văn bản mới thay văn bản cũ.",
     "description": "Kết quả mặc định"
   },
   "kb.doc-replacement-actions.error": {
@@ -6368,19 +6368,19 @@
     "description": "Nhãn"
   },
   "kb.doc-replacement-actions.reject": {
-    "defaultMessage": "Từ chối thay thế",
+    "defaultMessage": "Từ chối thay văn bản cũ",
     "description": "Nút"
   },
   "kb.doc-replacement-actions.reject-aria": {
-    "defaultMessage": "Từ chối thay thế văn bản: {title}",
+    "defaultMessage": "Từ chối để văn bản mới {title} thay văn bản cũ",
     "description": "aria-label"
   },
   "kb.doc-replacement-actions.reject-note": {
-    "defaultMessage": "Văn bản cũ giữ nguyên. Văn bản này kết thúc ở “Từ chối thay thế”.",
+    "defaultMessage": "Văn bản cũ giữ nguyên. Văn bản mới này kết thúc ở “Từ chối thay thế”.",
     "description": "Ghi chú"
   },
   "kb.doc-replacement-actions.rejected": {
-    "defaultMessage": "Đã từ chối thay thế — văn bản cũ giữ nguyên, văn bản này chuyển sang “Từ chối thay thế”.",
+    "defaultMessage": "Đã từ chối — văn bản cũ giữ nguyên, văn bản mới này chuyển sang “Từ chối thay thế”.",
     "description": "Kết quả"
   },
   "kb.doc-replacement-actions.required": {
@@ -6396,7 +6396,7 @@
     "description": "Luật cutover"
   },
   "kb.doc-replacement-actions.rule3": {
-    "defaultMessage": "Bản cũ đã kết thúc từ trước ⇒ văn bản này thành văn bản độc lập.",
+    "defaultMessage": "Bản cũ đã kết thúc từ trước ⇒ văn bản mới này thành văn bản độc lập.",
     "description": "Luật cutover"
   },
   "kb.doc-replacement-actions.sending": {
@@ -6420,7 +6420,7 @@
     "description": "Gợi ý"
   },
   "kb.doc-replacement-picker.label": {
-    "defaultMessage": "Văn bản thay thế",
+    "defaultMessage": "Thay cho văn bản",
     "description": "Nhãn"
   },
   "kb.doc-replacement-picker.list": {
@@ -6544,7 +6544,7 @@
     "description": "Lỗi"
   },
   "kb.doc-upload-duplicates.pick": {
-    "defaultMessage": "Chọn {code} làm văn bản thay thế",
+    "defaultMessage": "Chọn {code} làm văn bản cũ (bị thay)",
     "description": "Nút"
   },
   "kb.doc-upload-duplicates.title": {
@@ -6608,7 +6608,7 @@
     "description": "Tên thay thế"
   },
   "kb.document-detail-panel.error": {
-    "defaultMessage": "Không tải được văn bản này — có thể nó thuộc đơn vị khác hoặc đã bị xoá.",
+    "defaultMessage": "Không tải được văn bản này — có thể nó thuộc pháp nhân khác hoặc đã bị xoá.",
     "description": "Lỗi"
   },
   "kb.document-detail-panel.loading": {
@@ -6888,7 +6888,7 @@
     "description": "Nhãn"
   },
   "kb.document-source-fields.url-hint": {
-    "defaultMessage": "Dán link trên QMS. Không đọc được nội dung (cần đăng nhập, chuyển hướng, quá lớn…) thì văn bản không được tạo — tải tệp lên thay thế.",
+    "defaultMessage": "Dán link trên QMS. Không đọc được nội dung (cần đăng nhập, chuyển hướng, quá lớn…) thì văn bản không được tạo — hãy tải tệp lên thay vì dán link.",
     "description": "Gợi ý"
   },
   "kb.document-source-preview.download": {
@@ -6948,7 +6948,7 @@
     "description": "Nhãn"
   },
   "kb.document-upload-form.code-hint": {
-    "defaultMessage": "Bắt buộc. Ví dụ: QĐ-2026-015. Trùng mã sẽ được gợi ý tạo văn bản thay thế.",
+    "defaultMessage": "Bắt buộc. Ví dụ: QĐ-2026-015. Trùng mã với văn bản đang mở thì hệ thống gợi ý dùng văn bản mới này để thay văn bản cũ.",
     "description": "Gợi ý"
   },
   "kb.document-upload-form.doc-title": {
@@ -7932,7 +7932,7 @@
     "description": "Câu lỗi khi backend không kèm message_vi, mã `EXPIRY_PASSED`"
   },
   "kb.faq-labels.error-faq-not-found": {
-    "defaultMessage": "Không tìm thấy FAQ này (có thể đã bị xoá hoặc thuộc đơn vị khác).",
+    "defaultMessage": "Không tìm thấy FAQ này (có thể đã bị xoá hoặc thuộc pháp nhân khác).",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `FAQ_NOT_FOUND`"
   },
   "kb.faq-labels.error-faq-terminal": {
@@ -7988,7 +7988,7 @@
     "description": "Câu lỗi khi backend không kèm message_vi, mã `MEMBER_ALREADY_ACTIVE`"
   },
   "kb.faq-labels.error-no-chain": {
-    "defaultMessage": "Đơn vị chưa cấu hình chuỗi phê duyệt FAQ.",
+    "defaultMessage": "Pháp nhân chưa cấu hình chuỗi phê duyệt FAQ.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `NO_CHAIN`"
   },
   "kb.faq-labels.error-not-a-replacement": {
@@ -8024,11 +8024,11 @@
     "description": "Câu lỗi khi backend không kèm message_vi, mã `QMS_UNREADABLE`"
   },
   "kb.faq-labels.error-replacement-in-progress": {
-    "defaultMessage": "Văn bản cũ đang có một bản thay thế khác chờ xử lý.",
+    "defaultMessage": "Văn bản cũ đang có một văn bản mới khác chờ thay.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `REPLACEMENT_IN_PROGRESS`"
   },
   "kb.faq-labels.error-replacement-not-ready": {
-    "defaultMessage": "Văn bản thay thế chưa đủ điều kiện (chưa xử lý xong hoặc còn FAQ chưa duyệt).",
+    "defaultMessage": "Văn bản mới (thay thế) chưa đủ điều kiện (chưa xử lý xong hoặc còn FAQ chưa duyệt).",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `REPLACEMENT_NOT_READY`"
   },
   "kb.faq-labels.error-replacement-resolved": {
@@ -8080,7 +8080,7 @@
     "description": "Câu lỗi khi backend không kèm message_vi, mã `STAGE_AMBIGUOUS`"
   },
   "kb.faq-labels.error-stage-is-shared": {
-    "defaultMessage": "Bước dùng chung không sửa trực tiếp được — tạo bước riêng của đơn vị với cùng mã.",
+    "defaultMessage": "Bước dùng chung không sửa trực tiếp được — tạo bước riêng của pháp nhân với cùng mã.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `STAGE_IS_SHARED`"
   },
   "kb.faq-labels.error-stage-not-editable": {
@@ -8096,7 +8096,7 @@
     "description": "Câu lỗi khi backend không kèm message_vi, mã `STALE_VERSION`"
   },
   "kb.faq-labels.error-switch-not-initialised": {
-    "defaultMessage": "Đơn vị chưa có công tắc chatbot — hãy Bật hoặc Tắt một lần trước khi sửa thông báo.",
+    "defaultMessage": "Pháp nhân chưa có công tắc chatbot — hãy Bật hoặc Tắt một lần trước khi sửa thông báo.",
     "description": "Câu lỗi khi backend không kèm message_vi, mã `SWITCH_NOT_INITIALISED`"
   },
   "kb.faq-labels.error-synonym-set-not-found": {
@@ -8284,11 +8284,11 @@
     "description": "Lý do FAQ rời tra cứu `CASCADE_HET_HL`"
   },
   "kb.faq-labels.removal-cascade-thay-the": {
-    "defaultMessage": "Văn bản bị thay thế",
+    "defaultMessage": "Văn bản cũ đã bị thay",
     "description": "Lý do FAQ rời tra cứu `CASCADE_THAY_THE`"
   },
   "kb.faq-labels.removal-cascade-tu-choi-thay-the": {
-    "defaultMessage": "Từ chối văn bản thay thế",
+    "defaultMessage": "Văn bản mới bị từ chối thay văn bản cũ",
     "description": "Lý do FAQ rời tra cứu `CASCADE_TU_CHOI_THAY_THE`"
   },
   "kb.faq-labels.removal-cascade-vb-go": {
@@ -9496,7 +9496,7 @@
     "description": "Nhãn verdict lượt hỏi `verify_failed`"
   },
   "kb.labels.warn-hint-cutover-overdue": {
-    "defaultMessage": "Bản thay thế đã tới ngày hiệu lực nhưng còn FAQ chưa duyệt — bản cũ vẫn đang phục vụ.",
+    "defaultMessage": "Văn bản mới (thay thế) đã tới ngày hiệu lực nhưng còn FAQ chưa duyệt — văn bản cũ vẫn đang phục vụ.",
     "description": "Giải thích loại cảnh báo `cutover_overdue`"
   },
   "kb.labels.warn-hint-empty-faq-not-serving": {
@@ -9508,7 +9508,7 @@
     "description": "Giải thích loại cảnh báo `empty_faq_serving`"
   },
   "kb.labels.warn-hint-expiring-soon": {
-    "defaultMessage": "Văn bản sẽ hết hiệu lực trong vài ngày tới — cân nhắc tải bản thay thế.",
+    "defaultMessage": "Văn bản sẽ hết hiệu lực trong vài ngày tới — cân nhắc tải lên văn bản mới để thay.",
     "description": "Giải thích loại cảnh báo `expiring_soon`"
   },
   "kb.labels.warn-hint-faq-over-sla": {
@@ -9896,7 +9896,7 @@
     "description": "Lý do dừng lần chạy kiểm `kill_switch`"
   },
   "kb.learning-labels.stop-replayidentityunavailable": {
-    "defaultMessage": "Chưa cấp danh tính chạy lại cho đơn vị",
+    "defaultMessage": "Chưa cấp danh tính chạy lại cho pháp nhân",
     "description": "Lý do dừng lần chạy kiểm `ReplayIdentityUnavailable`"
   },
   "kb.learning-labels.stop-time-budget": {
@@ -10000,7 +10000,7 @@
     "description": "Lỗi"
   },
   "kb.lifecycle-setting-section.dept": {
-    "defaultMessage": "Phòng ban (trống = cả đơn vị)",
+    "defaultMessage": "Phòng ban (trống = cả pháp nhân)",
     "description": "Nhãn"
   },
   "kb.lifecycle-setting-section.dept-format": {
@@ -10012,7 +10012,7 @@
     "description": "Phạm vi"
   },
   "kb.lifecycle-setting-section.desc": {
-    "defaultMessage": "Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho đơn vị hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả hệ thống (múi giờ Asia/Ho_Chi_Minh) và đổi lịch chạy ngay.",
+    "defaultMessage": "Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho pháp nhân của bạn hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả hệ thống (múi giờ Asia/Ho_Chi_Minh) và đổi lịch chạy ngay.",
     "description": "Mô tả"
   },
   "kb.lifecycle-setting-section.empty": {
@@ -10060,11 +10060,11 @@
     "description": "Tiêu đề"
   },
   "kb.lifecycle-setting-section.unit": {
-    "defaultMessage": "Cả đơn vị",
+    "defaultMessage": "Cả pháp nhân",
     "description": "Phạm vi"
   },
   "kb.lifecycle-setting-section.unit-only": {
-    "defaultMessage": "Khoá này chỉ cấu hình cho cả đơn vị — để trống phòng ban.",
+    "defaultMessage": "Khoá này chỉ cấu hình cho cả pháp nhân — để trống phòng ban.",
     "description": "Lỗi"
   },
   "kb.lifecycle-setting-section.value": {
@@ -10752,7 +10752,7 @@
     "description": "Tiêu đề cột"
   },
   "kb.quarantine-tab.col-unit": {
-    "defaultMessage": "Đơn vị",
+    "defaultMessage": "Đơn vị tính",
     "description": "Tiêu đề cột"
   },
   "kb.quarantine-tab.dept": {
@@ -11116,7 +11116,7 @@
     "description": "So với lần trước"
   },
   "kb.scope-multi-select.hint": {
-    "defaultMessage": "Văn bản này đúng cho đơn vị nào? Bắt buộc chọn ít nhất một — thiếu phạm vi thì văn bản không được dùng để trả lời.",
+    "defaultMessage": "Văn bản này áp dụng cho nhóm người hỏi nào? Chọn ít nhất một phạm vi — thiếu phạm vi thì văn bản không được dùng để trả lời.",
     "description": "Gợi ý"
   },
   "kb.scope-multi-select.legend": {
@@ -11164,7 +11164,7 @@
     "description": "Nhãn"
   },
   "kb.scopes-tab.bu-hint": {
-    "defaultMessage": "Để trống nếu áp dụng toàn tenant.",
+    "defaultMessage": "Để trống nếu áp dụng cho cả pháp nhân.",
     "description": "Gợi ý"
   },
   "kb.scopes-tab.caption": {
@@ -11204,7 +11204,7 @@
     "description": "Gợi ý"
   },
   "kb.scopes-tab.empty-hint": {
-    "defaultMessage": "Phạm vi mô tả nội dung đúng cho đơn vị nào.",
+    "defaultMessage": "Phạm vi cho biết nội dung áp dụng cho nhóm người hỏi nào.",
     "description": "Rỗng"
   },
   "kb.scopes-tab.empty-title": {
@@ -11232,7 +11232,7 @@
     "description": "Lỗi"
   },
   "kb.scopes-tab.note": {
-    "defaultMessage": "Phạm vi áp dụng = văn bản dùng cho đơn vị nào (người hỏi). Khác với phòng ban sở hữu (ai được quản lý văn bản), lấy theo mã phòng ban của danh mục.",
+    "defaultMessage": "Phạm vi áp dụng = văn bản dùng cho nhóm người hỏi nào. Khác với phòng ban sở hữu (ai được quản lý văn bản), lấy theo mã phòng ban của danh mục.",
     "description": "Ghi chú"
   },
   "kb.scopes-tab.patch-error": {
@@ -11256,7 +11256,7 @@
     "description": "Hậu tố phạm vi dùng chung (giữ dấu cách đầu)"
   },
   "kb.scopes-tab.whole-tenant": {
-    "defaultMessage": " · toàn tenant",
+    "defaultMessage": " · cả pháp nhân",
     "description": "Hậu tố phạm vi toàn pháp nhân (giữ dấu cách đầu)"
   },
   "kb.shorthand-api.filter-active": {
@@ -11488,11 +11488,11 @@
     "description": "Nút"
   },
   "kb.threshold-form.dept": {
-    "defaultMessage": "Phòng ban (trống = toàn đơn vị)",
+    "defaultMessage": "Phòng ban (trống = cả pháp nhân)",
     "description": "Nhãn ô"
   },
   "kb.threshold-form.dept-format": {
-    "defaultMessage": "Mã phòng ban là chữ thường không dấu, nối bằng “-” (để trống = toàn đơn vị).",
+    "defaultMessage": "Mã phòng ban là chữ thường không dấu, nối bằng “-” (để trống = cả pháp nhân).",
     "description": "Lỗi"
   },
   "kb.threshold-form.edit-title": {
@@ -11644,7 +11644,7 @@
     "description": "Tiêu đề mục"
   },
   "kb.threshold-section.unit": {
-    "defaultMessage": "Toàn đơn vị",
+    "defaultMessage": "Cả pháp nhân",
     "description": "Không gắn phòng ban"
   },
   "kb.threshold-section.update-error": {
@@ -12152,8 +12152,8 @@
     "description": "Lỗi mạng/không phải ApiError khi đăng nhập"
   },
   "login.error.no-tenant": {
-    "defaultMessage": "Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống.",
-    "description": "Tài khoản đăng nhập được nhưng chưa thuộc pháp nhân/đơn vị nào"
+    "defaultMessage": "Tài khoản chưa được gán pháp nhân — liên hệ quản trị hệ thống.",
+    "description": "Tài khoản đăng nhập được nhưng chưa thuộc pháp nhân/pháp nhân nào"
   },
   "login.error.rate-limited": {
     "defaultMessage": "Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.",
@@ -12236,7 +12236,7 @@
     "description": "Lỗi chung khi áp dụng gợi ý sửa thất bại"
   },
   "misc.api.build-error": {
-    "defaultMessage": "Không dựng được đội từ cách tính đã chốt.",
+    "defaultMessage": "Không dựng được nhân viên số từ cách tính đã chốt.",
     "description": "Lỗi chung khi dựng đội nhân viên số từ cách tính đã chốt thất bại"
   },
   "misc.api.derive-error": {
@@ -12356,8 +12356,8 @@
     "description": "Loại mốc so sánh: tạm, chưa đủ ca làm (chữ thường, ghép vào câu)"
   },
   "misc.insights.baseline.explicit": {
-    "defaultMessage": "mốc so sánh do đơn vị khai",
-    "description": "Loại mốc so sánh: do đơn vị khai báo (chữ thường, ghép vào câu)"
+    "defaultMessage": "mốc so sánh do pháp nhân khai",
+    "description": "Loại mốc so sánh: do pháp nhân khai báo (chữ thường, ghép vào câu)"
   },
   "misc.insights.baseline.none": {
     "defaultMessage": "chưa có mốc so sánh",
@@ -12984,7 +12984,7 @@
     "description": "Phiên bản + giá; {version} = số phiên bản, {pricing} = hình thức giá"
   },
   "misc.templates.error.already": {
-    "defaultMessage": "Mẫu này đã được cài (hoặc bạn đã đánh giá) cho đơn vị của bạn.",
+    "defaultMessage": "Mẫu này đã được cài (hoặc bạn đã đánh giá) cho pháp nhân của bạn.",
     "description": "Lỗi 409: đã cài hoặc đã đánh giá"
   },
   "misc.templates.error.fallback": {
@@ -12992,7 +12992,7 @@
     "description": "Lỗi chung khi thao tác với mẫu"
   },
   "misc.templates.error.install-first": {
-    "defaultMessage": "Phải cài mẫu vào đơn vị trước khi đánh giá.",
+    "defaultMessage": "Phải cài mẫu cho pháp nhân trước khi đánh giá.",
     "description": "Lỗi 403: phải cài mẫu trước khi đánh giá"
   },
   "misc.templates.error.not-found": {
@@ -13040,7 +13040,7 @@
     "description": "Nhãn ô lọc lĩnh vực"
   },
   "misc.templates.install.already": {
-    "defaultMessage": "Mẫu này đã có trong đơn vị của bạn.",
+    "defaultMessage": "Mẫu này đã được cài cho pháp nhân của bạn.",
     "description": "Mẫu đã cài trước đó (409)"
   },
   "misc.templates.install.go-run": {
@@ -13052,7 +13052,7 @@
     "description": "Tiêu đề khối cài mẫu"
   },
   "misc.templates.install.install": {
-    "defaultMessage": "Cài vào đơn vị",
+    "defaultMessage": "Cài cho pháp nhân",
     "description": "Nút cài mẫu"
   },
   "misc.templates.install.install-error": {
@@ -13060,11 +13060,11 @@
     "description": "Lỗi chung khi cài mẫu"
   },
   "misc.templates.install.installed": {
-    "defaultMessage": "Đã cài vào đơn vị.",
+    "defaultMessage": "Đã cài cho pháp nhân.",
     "description": "Đã cài, không có thời điểm"
   },
   "misc.templates.install.installed-at": {
-    "defaultMessage": "Đã cài vào đơn vị lúc {at}.",
+    "defaultMessage": "Đã cài cho pháp nhân lúc {at}.",
     "description": "Đã cài, kèm thời điểm; {at} = ngày giờ"
   },
   "misc.templates.install.installed-button": {
@@ -13076,7 +13076,7 @@
     "description": "Nút cài khi đang cài"
   },
   "misc.templates.install.intro": {
-    "defaultMessage": "Cài mẫu sẽ thêm mẫu vào đơn vị của bạn (bản {version}). Sau khi cài, mẫu được dựng thành quy trình để chạy — mở tab <b>Chạy quy trình</b> để chọn và chạy.",
+    "defaultMessage": "Cài mẫu sẽ thêm mẫu cho pháp nhân của bạn (bản {version}). Sau khi cài, mẫu được dựng thành quy trình để chạy — mở tab <b>Chạy quy trình</b> để chọn và chạy.",
     "description": "Giải thích cài mẫu; {version} = phiên bản; <b> = tên tab in đậm"
   },
   "misc.templates.install.not-published": {
@@ -13088,7 +13088,7 @@
     "description": "Tiêu đề danh sách khi không lọc"
   },
   "misc.templates.page.desc": {
-    "defaultMessage": "Các mẫu quy trình đã phát hành. Chọn một mẫu để xem chi tiết và cài vào đơn vị của bạn, sau đó chạy ở tab Chạy quy trình.",
+    "defaultMessage": "Các mẫu quy trình đã phát hành. Chọn một mẫu để xem chi tiết và cài cho pháp nhân của bạn, sau đó chạy ở tab Chạy quy trình.",
     "description": "Mô tả trang Mẫu quy trình"
   },
   "misc.templates.page.featured.hint": {
@@ -13124,7 +13124,7 @@
     "description": "Trạng thái rỗng khi không có mẫu"
   },
   "misc.templates.page.none-hint": {
-    "defaultMessage": "Khi có mẫu được phát hành cho đơn vị của bạn, mẫu sẽ xuất hiện ở đây.",
+    "defaultMessage": "Khi có mẫu được phát hành cho pháp nhân của bạn, mẫu sẽ xuất hiện ở đây.",
     "description": "Gợi ý khi chưa có mẫu"
   },
   "misc.templates.page.prev": {
@@ -13172,7 +13172,7 @@
     "description": "Hình thức giá kèm số tiền; {base} = hình thức, {price} = số tiền đã định dạng (VND)"
   },
   "misc.templates.reviews.comment.hint": {
-    "defaultMessage": "Không bắt buộc. Mỗi đơn vị gửi được một đánh giá.",
+    "defaultMessage": "Không bắt buộc. Mỗi pháp nhân gửi được một đánh giá.",
     "description": "Gợi ý ô nhận xét"
   },
   "misc.templates.reviews.comment.label": {
@@ -13184,7 +13184,7 @@
     "description": "Gợi ý trong ô nhận xét"
   },
   "misc.templates.reviews.duplicate": {
-    "defaultMessage": "Đơn vị của bạn đã đánh giá mẫu này.",
+    "defaultMessage": "Pháp nhân của bạn đã đánh giá mẫu này.",
     "description": "Lỗi 409: đã đánh giá"
   },
   "misc.templates.reviews.empty": {
@@ -13248,7 +13248,7 @@
     "description": "Mẫu chưa có đánh giá"
   },
   "misc.templates.run.note": {
-    "defaultMessage": "Mẫu đã cài sẽ xuất hiện trong danh sách quy trình của đơn vị. Nếu chưa thấy, xem <link>Chạy quy trình</link> hoặc hỏi quản trị nền tảng.",
+    "defaultMessage": "Mẫu đã cài sẽ xuất hiện trong danh sách quy trình của pháp nhân. Nếu chưa thấy, xem <link>Chạy quy trình</link> hoặc hỏi quản trị nền tảng.",
     "description": "Ghi chú cuối thẻ; <link> = liên kết sang trang Chạy quy trình"
   },
   "misc.templates.run.open-error": {
@@ -13264,7 +13264,7 @@
     "description": "Nhãn ngày phát hành"
   },
   "misc.templates.run.publisher": {
-    "defaultMessage": "Đơn vị phát hành",
+    "defaultMessage": "Bên phát hành",
     "description": "Nhãn đơn vị phát hành"
   },
   "misc.templates.run.rating": {
@@ -15440,7 +15440,7 @@
     "description": "Cảnh báo danh sách bị cắt"
   },
   "teach.owners.in-unit": {
-    "defaultMessage": "Nhân viên số trong đơn vị",
+    "defaultMessage": "Nhân viên số trong pháp nhân",
     "description": "Nhóm nhân viên số khi không có gợi ý"
   },
   "teach.owners.others": {
@@ -17664,7 +17664,7 @@
     "description": "Nút quay lại sửa cách tính (bỏ đội đã dựng)"
   },
   "teach.step3-build-trial.steps-intro": {
-    "defaultMessage": "Ngoài cách tính từng cột, đội còn tự thực hiện các bước dưới đây (suy từ dữ liệu mẫu). Kiểm tra xem có đúng ý không — sai thì bấm “Sửa lại cách tính”.",
+    "defaultMessage": "Ngoài cách tính từng cột, nhân viên số còn tự thực hiện các bước dưới đây (suy từ dữ liệu mẫu). Kiểm tra xem có đúng ý không — sai thì bấm “Sửa lại cách tính”.",
     "description": "Giải thích các bước xử lý; nhắc tên nút Sửa lại cách tính"
   },
   "teach.step3-build-trial.steps-title": {
@@ -18304,7 +18304,7 @@
     "description": "Lỗi chung khi quyết định phiếu thất bại"
   },
   "work.approvals-api.error-self-approval": {
-    "defaultMessage": "Bạn là người tạo yêu cầu này nên không thể tự duyệt. Nhờ người duyệt khác trong đơn vị xử lý phiếu này.",
+    "defaultMessage": "Bạn là người tạo yêu cầu này nên không thể tự duyệt. Nhờ một người duyệt khác xử lý phiếu này.",
     "description": "Lỗi khi người tạo yêu cầu tự duyệt phiếu của mình"
   },
   "work.approvals-api.external-content": {
@@ -18836,12 +18836,12 @@
     "description": "Tiêu đề trang Kết nối của tôi"
   },
   "work.connections.page.unit": {
-    "defaultMessage": "Đơn vị",
-    "description": "Nhãn ô chọn đơn vị"
+    "defaultMessage": "Pháp nhân",
+    "description": "Nhãn ô chọn pháp nhân"
   },
   "work.connections.page.unit-hint": {
-    "defaultMessage": "Nhân viên số dùng chung cho nhiều đơn vị: mỗi đơn vị có kết nối riêng.",
-    "description": "Gợi ý ô chọn đơn vị"
+    "defaultMessage": "Nhân viên số dùng chung cho nhiều pháp nhân: mỗi pháp nhân có kết nối riêng.",
+    "description": "Gợi ý ô chọn pháp nhân"
   },
   "work.connections.readiness.bind-all": {
     "defaultMessage": "Gắn cho mọi bước",
@@ -18876,8 +18876,8 @@
     "description": "Bản nhân viên số ở đơn vị khác không có bước cần kết nối"
   },
   "work.connections.readiness.instance-error": {
-    "defaultMessage": "Không tải được kết nối của đơn vị {unit}.",
-    "description": "Lỗi tải kết nối của một đơn vị; {unit} mã đơn vị"
+    "defaultMessage": "Không tải được kết nối của pháp nhân {unit}.",
+    "description": "Lỗi tải kết nối của một pháp nhân; {unit} mã pháp nhân"
   },
   "work.connections.readiness.missing": {
     "defaultMessage": "Thiếu kết nối",
@@ -18896,8 +18896,8 @@
     "description": "Badge: mọi bước đã có kết nối"
   },
   "work.connections.readiness.shared-note": {
-    "defaultMessage": "Nhân viên số dùng chung cho nhiều đơn vị: mỗi đơn vị có kết nối và bản ghi gắn riêng. Dùng mã riêng nếu hệ thống của các đơn vị khác nhau, hoặc đăng ký cùng mã ở Kết nối của tôi nếu dùng chung một hệ thống.",
-    "description": "Giải thích nhân viên số dùng chung nhiều đơn vị"
+    "defaultMessage": "Nhân viên số dùng chung cho nhiều pháp nhân: mỗi pháp nhân có kết nối và bản ghi gắn riêng. Dùng mã riêng nếu hệ thống của các pháp nhân khác nhau, hoặc đăng ký cùng mã ở Kết nối của tôi nếu dùng chung một hệ thống.",
+    "description": "Giải thích nhân viên số dùng chung nhiều pháp nhân"
   },
   "work.connections.readiness.system-connections": {
     "defaultMessage": "Kết nối hệ thống:",
@@ -18908,20 +18908,20 @@
     "description": "Tiêu đề khối kết nối trên trang nhân viên số"
   },
   "work.connections.readiness.unit-aria": {
-    "defaultMessage": "Đơn vị {unit}",
-    "description": "aria-label khối của một đơn vị; {unit} mã đơn vị"
+    "defaultMessage": "Pháp nhân {unit}",
+    "description": "aria-label khối của một pháp nhân; {unit} mã pháp nhân"
   },
   "work.connections.readiness.unit-heading": {
-    "defaultMessage": "Đơn vị <code>{unit}</code>",
-    "description": "Tiêu đề khối một đơn vị; <code> bọc mã đơn vị (font mono)"
+    "defaultMessage": "Pháp nhân <code>{unit}</code>",
+    "description": "Tiêu đề khối một pháp nhân; <code> bọc mã pháp nhân (font mono)"
   },
   "work.connections.register.also-others": {
-    "defaultMessage": "Đăng ký cùng mã cho cả đơn vị {units}",
-    "description": "Ô chọn đăng ký cùng mã cho các đơn vị khác; {units} danh sách mã đơn vị"
+    "defaultMessage": "Đăng ký cùng mã cho cả pháp nhân {units}",
+    "description": "Ô chọn đăng ký cùng mã cho các pháp nhân khác; {units} danh sách mã pháp nhân"
   },
   "work.connections.register.also-others-hint": {
-    "defaultMessage": "Chỉ dùng khi các đơn vị cùng một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng đơn vị.",
-    "description": "Gợi ý ô đăng ký cho các đơn vị khác"
+    "defaultMessage": "Chỉ dùng khi các pháp nhân dùng chung một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng pháp nhân.",
+    "description": "Gợi ý ô đăng ký cho các pháp nhân khác"
   },
   "work.connections.register.consent-version": {
     "defaultMessage": "Văn bản ủy quyền phiên bản {version}.",
@@ -18964,8 +18964,8 @@
     "description": "Sau khi lưu kết nối; {name} tên kết nối"
   },
   "work.connections.register.saved-units": {
-    "defaultMessage": "Đã lưu kết nối “{name}” (cả đơn vị {units}). Mã truy cập không hiển thị lại.",
-    "description": "Sau khi lưu kết nối cho cả các đơn vị khác; {name} tên kết nối, {units} danh sách mã đơn vị"
+    "defaultMessage": "Đã lưu kết nối “{name}” (cả pháp nhân {units}). Mã truy cập không hiển thị lại.",
+    "description": "Sau khi lưu kết nối cho cả các pháp nhân khác; {name} tên kết nối, {units} danh sách mã pháp nhân"
   },
   "work.connections.register.saving": {
     "defaultMessage": "Đang lưu…",
@@ -19028,7 +19028,7 @@
     "description": "Gợi ý ô tên gợi nhớ"
   },
   "work.connections.vendor-form.no-vendors": {
-    "defaultMessage": "Chưa có hãng ngoài nào được bật cho đơn vị này — quản trị cần thêm hồ sơ hãng và làm mới danh mục.",
+    "defaultMessage": "Chưa có hãng ngoài nào được bật cho pháp nhân này — quản trị cần thêm hồ sơ hãng và làm mới danh mục.",
     "description": "Khi chưa có hãng ngoài nào được bật"
   },
   "work.connections.vendor-form.pending": {
@@ -19704,8 +19704,8 @@
     "description": "Nhãn ô lọc trạng thái máy"
   },
   "work.devices.page.tenant-scope": {
-    "defaultMessage": "Xem máy của cả đơn vị (IT)",
-    "description": "Ô chọn xem máy của cả đơn vị (quyền devices.manage)"
+    "defaultMessage": "Xem máy của cả pháp nhân (IT)",
+    "description": "Ô chọn xem máy của cả pháp nhân (quyền devices.manage)"
   },
   "work.devices.page.title": {
     "defaultMessage": "Thiết bị",
@@ -19864,7 +19864,7 @@
     "description": "Dòng tên máy của một tự duyệt; <b> bọc tên máy {name}"
   },
   "work.devices.standing.disabled": {
-    "defaultMessage": "Quản trị viên đã tắt tự duyệt cho đơn vị: mọi lần gửi biểu mẫu trên máy đều phải xác nhận lại, các tự duyệt dưới đây đang không được áp dụng.",
+    "defaultMessage": "Quản trị viên đã tắt tự duyệt cho pháp nhân: mọi lần gửi biểu mẫu trên máy đều phải xác nhận lại, các tự duyệt dưới đây đang không được áp dụng.",
     "description": "Cảnh báo khi admin tắt cờ tự duyệt"
   },
   "work.devices.standing.empty-hint": {
@@ -19908,8 +19908,8 @@
     "description": "aria-label nút thu hồi; {title} = quy trình · bước"
   },
   "work.devices.standing.tenant-scope": {
-    "defaultMessage": "Toàn đơn vị",
-    "description": "Ô chọn xem tự duyệt của cả đơn vị (quyền devices.manage)"
+    "defaultMessage": "Cả pháp nhân",
+    "description": "Ô chọn xem tự duyệt của cả pháp nhân (quyền devices.manage)"
   },
   "work.devices.write.cancel": {
     "defaultMessage": "Huỷ",
@@ -20660,8 +20660,8 @@
     "description": "Nút huỷ tạo phiên"
   },
   "work.sessions.new.entity": {
-    "defaultMessage": "Đơn vị (entity)",
-    "description": "Nhãn nhóm nút chọn đơn vị (entity) của cổng"
+    "defaultMessage": "Pháp nhân",
+    "description": "Nhãn nhóm nút chọn pháp nhân (entity) của cổng"
   },
   "work.sessions.new.how-1": {
     "defaultMessage": "Mở trình duyệt nhúng tới trang đăng nhập của cổng.",
@@ -21844,7 +21844,7 @@
     "description": "Gợi ý khi lọc không ra kết quả"
   },
   "work.workforce.list.empty-hint": {
-    "defaultMessage": "Sang tab “{tab}” để dựng đội nhân viên số đầu tiên.",
+    "defaultMessage": "Sang tab “{tab}” để dựng nhân viên số đầu tiên.",
     "description": "Gợi ý khi chưa có nhân viên số; {tab} = tên tab Dạy việc"
   },
   "work.workforce.list.empty-title": {

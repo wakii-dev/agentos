@@ -17,7 +17,7 @@ import { defineMessages, t } from "@/lib/i18n";
 const MSG = defineMessages({
   suggested: { id: "teach.owners.suggested", defaultMessage: "Gợi ý theo bộ phận của bạn", description: "Nhóm nhân viên số chủ được gợi ý theo bộ phận người dùng" },
   others: { id: "teach.owners.others", defaultMessage: "Nhân viên số khác", description: "Nhóm nhân viên số còn lại (khi có nhóm gợi ý)" },
-  inUnit: { id: "teach.owners.in-unit", defaultMessage: "Nhân viên số trong đơn vị", description: "Nhóm nhân viên số khi không có gợi ý" },
+  inUnit: { id: "teach.owners.in-unit", defaultMessage: "Nhân viên số trong pháp nhân", description: "Nhóm nhân viên số khi không có gợi ý" },
 });
 
 export interface OwnerGroup {

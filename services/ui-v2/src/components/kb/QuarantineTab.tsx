@@ -41,7 +41,7 @@ const MSG = defineMessages({
   colReason: { id: "kb.quarantine-tab.col-reason", defaultMessage: "Lý do giữ", description: "Tiêu đề cột" },
   colMeasure: { id: "kb.quarantine-tab.col-measure", defaultMessage: "Đại lượng", description: "Tiêu đề cột" },
   colRows: { id: "kb.quarantine-tab.col-rows", defaultMessage: "Số dòng", description: "Tiêu đề cột" },
-  colUnit: { id: "kb.quarantine-tab.col-unit", defaultMessage: "Đơn vị", description: "Tiêu đề cột" },
+  colUnit: { id: "kb.quarantine-tab.col-unit", defaultMessage: "Đơn vị tính", description: "Tiêu đề cột" },
   colAt: { id: "kb.quarantine-tab.col-at", defaultMessage: "Thời điểm", description: "Tiêu đề cột" },
   dept: { id: "kb.quarantine-tab.dept", defaultMessage: "Phòng ban: {d}", description: "Phòng ban" },
   loadingMore: { id: "kb.quarantine-tab.loading-more", defaultMessage: "Đang tải…", description: "Đang tải" },

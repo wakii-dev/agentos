@@ -20,7 +20,7 @@ export const DEVICES_MSG = defineMessages({
   pair: { id: "work.devices.page.pair", defaultMessage: "Liên kết máy mới", description: "Nút mở hộp thoại liên kết máy mới" },
   statusLabel: { id: "work.devices.page.status-label", defaultMessage: "Trạng thái", description: "Nhãn ô lọc trạng thái máy" },
   includeRevoked: { id: "work.devices.page.include-revoked", defaultMessage: "Hiện cả máy đã thu hồi", description: "Ô chọn hiện cả máy đã thu hồi" },
-  tenantScope: { id: "work.devices.page.tenant-scope", defaultMessage: "Xem máy của cả đơn vị (IT)", description: "Ô chọn xem máy của cả đơn vị (quyền devices.manage)" },
+  tenantScope: { id: "work.devices.page.tenant-scope", defaultMessage: "Xem máy của cả pháp nhân (IT)", description: "Ô chọn xem máy của cả pháp nhân (quyền devices.manage)" },
   loading: { id: "work.devices.page.loading", defaultMessage: "Đang tải danh sách máy…", description: "Spinner khi tải danh sách máy" },
   loadError: { id: "work.devices.page.load-error", defaultMessage: "Không tải được danh sách máy.", description: "Lỗi tải danh sách máy" },
   emptyTitle: { id: "work.devices.page.empty-title", defaultMessage: "Chưa có máy nào được liên kết", description: "Trạng thái trống danh sách máy" },

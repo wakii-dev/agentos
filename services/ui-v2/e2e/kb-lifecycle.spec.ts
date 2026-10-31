@@ -345,12 +345,12 @@ test("UC7 + UC8 · job ngày: hết hiệu lực + cutover hoãn; chạy lại l
     docCode: `QD-${S.m}-E`, categorySlug: HR, from: businessDay(1), replaces: S.title("D") });
   await waitFaqs(op, S.e, (r) => only(r).length > 0, "AI chưa sinh FAQ cho E");
   await openDocRow(lead, S.title("E"), S.e);
-  await expect(lead.getByTestId(`doc-warning-${S.e}`)).toContainText("xác nhận thay thế");
+  await expect(lead.getByTestId(`doc-warning-${S.e}`)).toContainText("xác nhận văn bản này thay văn bản cũ");
   await approveAll(S.e, S.title("E"));
   const eRow2 = await openDocRow(lead, S.title("E"), S.e);
-  await eRow2.getByRole("button", { name: `Xác nhận thay thế văn bản: ${S.title("E")}` }).click();
-  const dialog = lead.getByRole("dialog", { name: "Xác nhận văn bản thay thế" });
-  await dialog.getByRole("button", { name: "Xác nhận thay thế" }).click();
+  await eRow2.getByRole("button", { name: `Xác nhận văn bản mới ${S.title("E")} thay văn bản cũ` }).click();
+  const dialog = lead.getByRole("dialog", { name: "Xác nhận văn bản mới thay văn bản cũ" });
+  await dialog.getByRole("button", { name: "Xác nhận thay văn bản cũ" }).click();
   await expect(dialog.getByRole("status")).toContainText("Cutover đang hoãn", { timeout: 30_000 });
   expect((await getDoc(lead, S.d)).serving, "cutover hoãn: bản cũ vẫn phục vụ").toBe(true);
   const dFaq = only(await faqsOf(lead, S.d)).map((f) => f.id);

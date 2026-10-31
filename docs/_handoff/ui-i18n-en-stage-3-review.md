@@ -79,8 +79,7 @@ Each id is counted once, under the category of its first fix.
 | Riêng tenant (nguồn giá trị) | Legal entity override |
 | Phòng ban · Bộ phận · Khối | department · unit · division |
 | Trưởng bộ phận (vai KB) | Department lead |
-| Đơn vị (tổ chức) · Đơn vị (đích cài mẫu ở Marketplace) | unit · organisation |
-| Đơn vị (khi mang tenant id: Connections, Devices IT, đăng nhập) | legal entity |
+| ~~Đơn vị~~ — retired in vi 2026-10-31 (`ui-i18n-en-copy-scope-terms.md`): tenant scope ⇒ Pháp nhân · Cả pháp nhân; measure unit ⇒ Đơn vị tính | legal entity · whole legal entity · unit of measure |
 | Chức danh · Vai trò · Người dùng | job role · role · user |
 | Sơ đồ tổ chức | org chart |
 | Mức / Cấp uỷ quyền | delegation level |
@@ -95,7 +94,8 @@ Each id is counted once, under the category of its first fix.
 | Sửa trước khi duyệt · Yêu cầu chỉnh sửa | Edit before approving · Request changes |
 | Kho văn bản · Quản trị kho văn bản | knowledge base · Knowledge base admin(istration) |
 | Văn bản · Văn bản gốc / nguồn · Mục văn bản nguồn | document · source document · source section |
-| Văn bản thay thế (ô chọn) · Bản thay thế | Document to replace · replacement |
+| Thay cho văn bản (ô chọn văn bản cũ) · văn bản cũ (bị thay) · văn bản mới (thay thế) | Replaces document · document being replaced · new (replacement) document |
+| Đội (nhân viên số được dựng) — retired 2026-10-31 ⇒ Nhân viên số | digital worker |
 | Bị thay thế | Superseded |
 | Hỏi đáp quy định · Câu hỏi đáp · FAQ | Policy Q&A · Q&A · FAQ |
 | Câu hỏi · Câu trả lời · Đáp án | question · answer · answer |
@@ -215,13 +215,13 @@ Each id is counted once, under the category of its first fix.
 
 ## Needs a product-owner decision (B)
 
-1. **"Văn bản thay thế" (KB replace picker)** is ambiguous in vi too. EN now reads it as the old document ("Document to replace"), as its hint and list label suggest. If B means the new document, revert item 2 above. Renaming the vi label to "Văn bản bị thay" would remove the ambiguity.
+1. ~~Resolved 2026-10-31~~ (B: fix both languages) — picker now "Thay cho văn bản" / "Replaces document"; see `ui-i18n-en-copy-scope-terms.md`. Was: **"Văn bản thay thế" (KB replace picker)** is ambiguous in vi too. EN now reads it as the old document ("Document to replace"), as its hint and list label suggest. If B means the new document, revert item 2 above. Renaming the vi label to "Văn bản bị thay" would remove the ambiguity.
 2. **Plurals missing in vi.** Some counts have no ICU plural in vi, so EN reads "1 workflows" or "1 steps": `admin.capabilities.missing-examples`, `admin.capabilities.uncovered`, `admin.mcp.tools.allowed-some`, `work.approvals.page.quorum-pending`, `work.connections.list.revoked`, `work.connections.vendor-table.dropped`, plus the teach counters that were reworded to "Label: {n}". Fixing them needs `{n, plural, other {…}}` in the vi `defaultMessage`, which the gate's structural check requires to match. That is a src change.
 3. **`work.approvals.decision.settled`** builds "Request {status} by …" from a capitalised status label, so EN reads "Request Approved by …". It needs a lowercase status variant in code.
-4. **Legacy vi wording "đội" (team)** in `teach.step3-build-trial.steps-intro` and `misc.api.build-error`. EN keeps "team"; both languages should probably say "digital worker".
+4. ~~Resolved 2026-10-31~~ — now "nhân viên số" / "digital worker". Was: **Legacy vi wording "đội" (team)** in `teach.step3-build-trial.steps-intro` and `misc.api.build-error`. EN keeps "team"; both languages should probably say "digital worker".
 5. **`teach.understanding-table.sample-title`** names a button 'Kiểm chứng toàn bộ' that does not exist. The real one is "Kiểm chứng trên dữ liệu thật". This is a vi copy bug, and EN follows the vi.
-6. **"Đơn vị" in `admin.kb-settings.regression-max-hint` and `work.approvals-api.error-self-approval`** was kept as "unit". Confirm whether these mean an org unit or the legal entity.
-7. **Marketplace "Đơn vị của bạn" → "your organisation"** (misc/templates, 13 strings) was kept as the stage-2 writer chose. If templates install per legal entity, switch them to "legal entity" for consistency.
+6. ~~Resolved 2026-10-31~~ — regression cap = per legal entity; self-approval drops the scope. Was: **"Đơn vị" in `admin.kb-settings.regression-max-hint` and `work.approvals-api.error-self-approval`** was kept as "unit". Confirm whether these mean an org unit or the legal entity.
+7. ~~Resolved 2026-10-31~~ — installs are tenant-scoped (`routes_marketplace.py:84`) ⇒ legal entity. Was: **Marketplace "Đơn vị của bạn" → "your organisation"** (misc/templates, 13 strings) was kept as the stage-2 writer chose. If templates install per legal entity, switch them to "legal entity" for consistency.
 8. Stage-2 writer's "Sàn admin → Admin floor" was overruled to **"Admin required"**. The badge means platform.admin can never be removed from that permission.
 
 ## Sample for B's spot-check (OQ-1): 52 pairs across the main screens (current values)

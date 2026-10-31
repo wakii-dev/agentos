@@ -20,7 +20,7 @@ import { dateInDays } from "./CredentialRegisterForm";
 
 const MSG = defineMessages({
   saved: { id: "work.connections.vendor-form.saved", defaultMessage: "Đã lưu kết nối “{name}”. Token không hiển thị lại.", description: "Sau khi lưu token hãng; {name} tên kết nối" },
-  noVendors: { id: "work.connections.vendor-form.no-vendors", defaultMessage: "Chưa có hãng ngoài nào được bật cho đơn vị này — quản trị cần thêm hồ sơ hãng và làm mới danh mục.", description: "Khi chưa có hãng ngoài nào được bật" },
+  noVendors: { id: "work.connections.vendor-form.no-vendors", defaultMessage: "Chưa có hãng ngoài nào được bật cho pháp nhân này — quản trị cần thêm hồ sơ hãng và làm mới danh mục.", description: "Khi chưa có hãng ngoài nào được bật" },
   formAria: { id: "work.connections.vendor-form.form-aria", defaultMessage: "Kết nối hãng ngoài", description: "aria-label form kết nối hãng ngoài" },
   vendor: { id: "work.connections.vendor-form.vendor", defaultMessage: "Hãng", description: "Nhãn ô chọn hãng" },
   label: { id: "work.connections.vendor-form.label", defaultMessage: "Tên gợi nhớ", description: "Nhãn ô tên gợi nhớ" },

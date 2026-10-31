@@ -122,7 +122,7 @@ describe("DocumentLifecycleActions — chỉ hiện khi văn bản theo vòng đ
     expect(screen.getByRole("button", { name: /^Sửa ngày hiệu lực/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Tải lại tệp/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Gỡ văn bản/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Xác nhận thay thế/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Xác nhận văn bản mới .* thay văn bản cũ$/ })).toBeNull();
   });
 });
 
@@ -275,16 +275,16 @@ describe("UC8 / R-22 — thay thế + trùng", () => {
       supersedes_id: 3, replace_confirmed: false, serving: false,
       allowed_actions: ["dates", "replacement_confirm", "replacement_reject"],
     }));
-    expect(screen.getByRole("button", { name: /^Xác nhận thay thế/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Từ chối thay thế/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Xác nhận văn bản mới .* thay văn bản cũ$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Từ chối để văn bản mới .* thay văn bản cũ$/ })).toBeTruthy();
   });
 
   it("bản thay thế đang chờ (chưa sẵn sàng) ⇒ server chỉ trao reject ⇒ không có Xác nhận", () => {
     renderActions(lifecycleDoc({
       supersedes_id: 3, replace_confirmed: false, serving: false, allowed_actions: ["replacement_reject"],
     }));
-    expect(screen.queryByRole("button", { name: /^Xác nhận thay thế/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /^Từ chối thay thế/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Xác nhận văn bản mới .* thay văn bản cũ$/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Từ chối để văn bản mới .* thay văn bản cũ$/ })).toBeTruthy();
   });
 
   it("đã xác nhận nhưng chưa tra cứu ⇒ banner cutover hoãn", () => {
@@ -301,7 +301,7 @@ describe("UC8 / R-22 — thay thế + trùng", () => {
       }],
     }));
     expect(screen.getByText("Trùng số hiệu với VB-2025-00031 — văn bản thay thế?")).toBeTruthy();
-    expect(screen.getByText(/ở ô “Văn bản thay thế”/)).toBeTruthy();
+    expect(screen.getByText(/ở ô “Thay cho văn bản”/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mở văn bản trùng" })).toBeTruthy();
   });
 });

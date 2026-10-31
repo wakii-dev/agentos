@@ -34,7 +34,7 @@ const MSG = defineMessages({
   stopKillSwitch: { id: "kb.learning-labels.stop-kill-switch", defaultMessage: "Chatbot đang tắt (kill switch)", description: "Lý do dừng lần chạy kiểm `kill_switch`" },
   stopTimeBudget: { id: "kb.learning-labels.stop-time-budget", defaultMessage: "Hết thời gian cho phép", description: "Lý do dừng lần chạy kiểm `time_budget`" },
   stopDispatchFailed: { id: "kb.learning-labels.stop-dispatch-failed", defaultMessage: "Không gửi được việc vào hàng đợi", description: "Lý do dừng lần chạy kiểm `dispatch_failed`" },
-  stopReplayidentityunavailable: { id: "kb.learning-labels.stop-replayidentityunavailable", defaultMessage: "Chưa cấp danh tính chạy lại cho đơn vị", description: "Lý do dừng lần chạy kiểm `ReplayIdentityUnavailable`" },
+  stopReplayidentityunavailable: { id: "kb.learning-labels.stop-replayidentityunavailable", defaultMessage: "Chưa cấp danh tính chạy lại cho pháp nhân", description: "Lý do dừng lần chạy kiểm `ReplayIdentityUnavailable`" },
   outcomePass: { id: "kb.learning-labels.outcome-pass", defaultMessage: "Đạt", description: "Kết quả một ca kiểm `pass`" },
   outcomeFail: { id: "kb.learning-labels.outcome-fail", defaultMessage: "Không đạt", description: "Kết quả một ca kiểm `fail`" },
   outcomeError: { id: "kb.learning-labels.outcome-error", defaultMessage: "Lỗi", description: "Kết quả một ca kiểm `error`" },

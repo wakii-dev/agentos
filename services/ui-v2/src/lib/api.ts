@@ -74,7 +74,7 @@ export function endSessionUrlOf(body: unknown): string | null {
 const MSG = defineMessages({
   deriveError: { id: "misc.api.derive-error", defaultMessage: "Không dựng được cách tính từ dữ liệu.", description: "Lỗi chung khi dựng cách tính từ dữ liệu thất bại" },
   describeError: { id: "misc.api.describe-error", defaultMessage: "Không mô tả được cột từ dữ liệu.", description: "Lỗi chung khi mô tả cột từ dữ liệu thất bại" },
-  buildError: { id: "misc.api.build-error", defaultMessage: "Không dựng được đội từ cách tính đã chốt.", description: "Lỗi chung khi dựng đội nhân viên số từ cách tính đã chốt thất bại" },
+  buildError: { id: "misc.api.build-error", defaultMessage: "Không dựng được nhân viên số từ cách tính đã chốt.", description: "Lỗi chung khi dựng đội nhân viên số từ cách tính đã chốt thất bại" },
   applyFixError: { id: "misc.api.apply-fix-error", defaultMessage: "Không áp dụng được gợi ý sửa.", description: "Lỗi chung khi áp dụng gợi ý sửa thất bại" },
   fullValidateError: { id: "misc.api.full-validate-error", defaultMessage: "Không bắt đầu được kiểm chứng toàn bộ.", description: "Lỗi chung khi bắt đầu kiểm chứng toàn bộ dữ liệu thất bại" },
 });

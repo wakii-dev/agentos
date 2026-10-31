@@ -30,7 +30,7 @@ interface AuthMe { username: string; tenant_id: string | null; identity_provider
 
 const AUTHORIZE = /\/protocol\/openid-connect\/auth\?/;
 const MISCONFIGURED_TEXT = "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.";
-const NO_TENANT_TEXT = "Tài khoản chưa được gán đơn vị";
+const NO_TENANT_TEXT = "Tài khoản chưa được gán pháp nhân";
 const MISMATCH_TEXT = "Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác.";
 /** Longest a lane waits for a token to really expire (the kind realm's TTL was 90 s). */
 const MAX_REFRESH_WAIT_S = 600;

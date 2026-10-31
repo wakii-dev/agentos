@@ -28,8 +28,8 @@ import { defineMessages, t } from "@/lib/i18n";
 const MSG = defineMessages({
   title: { id: "work.connections.page.title", defaultMessage: "Kết nối của tôi", description: "Tiêu đề trang Kết nối của tôi" },
   desc: { id: "work.connections.page.desc", defaultMessage: "Mã truy cập cá nhân để nhân viên số của bạn gọi hệ thống công ty thay bạn. Mã được mã hoá và không bao giờ hiển thị lại; mọi lượt dùng đều ghi nhật ký.", description: "Mô tả trang Kết nối của tôi" },
-  unit: { id: "work.connections.page.unit", defaultMessage: "Đơn vị", description: "Nhãn ô chọn đơn vị" },
-  unitHint: { id: "work.connections.page.unit-hint", defaultMessage: "Nhân viên số dùng chung cho nhiều đơn vị: mỗi đơn vị có kết nối riêng.", description: "Gợi ý ô chọn đơn vị" },
+  unit: { id: "work.connections.page.unit", defaultMessage: "Pháp nhân", description: "Nhãn ô chọn pháp nhân" },
+  unitHint: { id: "work.connections.page.unit-hint", defaultMessage: "Nhân viên số dùng chung cho nhiều pháp nhân: mỗi pháp nhân có kết nối riêng.", description: "Gợi ý ô chọn pháp nhân" },
   loading: { id: "work.connections.page.loading", defaultMessage: "Đang tải kết nối…", description: "Spinner khi tải kết nối" },
   loadError: { id: "work.connections.page.load-error", defaultMessage: "Không tải được kết nối của bạn.", description: "Lỗi tải kết nối của tôi" },
   patHeading: { id: "work.connections.page.pat-heading", defaultMessage: "Hệ thống công ty (mã truy cập cá nhân)", description: "Tiêu đề khối mã truy cập cá nhân" },

@@ -1,11 +1,13 @@
 /**
  * Bộ dịch dùng chung (spec ui-i18n-en T-1): mặc định vi, đổi ngay không reload, lazy EN,
- * html lang, làm mới query, fallback câu tiếng Việt khi thiếu khoá EN, storage phòng thủ.
+ * html lang, làm mới query, thiếu khoá (dev/test: lộ id + console.error; prod: câu tiếng Việt,
+ * đếm, console.warn), storage phòng thủ.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import {
-  currentLocale, defineMessages, initLocale, LOCALE_KEY, missingTranslationIds, setLocale, t, tNode, useLocale,
+  currentLocale, defineMessages, initLocale, LOCALE_KEY, missingTranslationCount, missingTranslationIds, setLocale, t, tNode,
+  useLocale,
 } from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
 import { NAV_ITEMS, navLabel, TEACH_PATH } from "@/lib/nav";
@@ -62,10 +64,33 @@ describe("lib/i18n", () => {
     probe.unmount();
   });
 
-  it("thiếu khoá EN lúc chạy ⇒ hiện câu tiếng Việt (không chữ trống) và được đếm", async () => {
+  it("dev/test: thiếu khoá EN ⇒ fail-loud — hiện id, console.error một lần mỗi id, được đếm", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await setLocale("en");
-    expect(t(MSG.missing, { n: 2 })).toBe("Chỉ có tiếng Việt 2");
+    const before = missingTranslationCount();
+    expect(t(MSG.missing, { n: 2 })).toBe("test.only.missing-en");
+    expect(tNode(MSG.missing, { n: 2 })).toBe("test.only.missing-en");
     expect(missingTranslationIds()).toContain("test.only.missing-en");
+    expect(missingTranslationCount()).toBe(before + 2);
+    expect(error.mock.calls.filter(([m]) => String(m).includes("test.only.missing-en"))).toHaveLength(1);
+  });
+
+  it("prod: thiếu khoá EN ⇒ câu tiếng Việt (không id, không chữ trống), đếm, console.warn một lần", async () => {
+    vi.stubEnv("DEV", false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const prodOnly = defineMessages({
+      m: { id: "test.only.prod-missing-en", defaultMessage: "Chỉ bản Việt {n}", description: "test" },
+    });
+    try {
+      await setLocale("en");
+      const before = missingTranslationCount();
+      expect(t(prodOnly.m, { n: 1 })).toBe("Chỉ bản Việt 1");
+      expect(t(prodOnly.m, { n: 2 })).toBe("Chỉ bản Việt 2");
+      expect(missingTranslationCount()).toBe(before + 2);
+      expect(warn.mock.calls.filter(([m]) => String(m).includes("test.only.prod-missing-en"))).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("tNode: thẻ rich text và biến thành React node", () => {

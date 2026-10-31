@@ -72,7 +72,7 @@ const C = defineMessages({
   conditionAuditLabel: { id: "admin.kb-settings.condition-audit-label", defaultMessage: "Kiểm điều kiện bị bỏ sót", description: "Nhãn kb.answer.condition_audit" },
   conditionAuditHint: { id: "admin.kb-settings.condition-audit-hint", defaultMessage: "Đọc lại câu trả lời đã kiểm chứng để bổ sung điều kiện.", description: "Gợi ý kb.answer.condition_audit" },
   regressionMaxLabel: { id: "admin.kb-settings.regression-max-label", defaultMessage: "Số ca kiểm chạy lại tối đa mỗi đêm", description: "Nhãn kb.regression.max_cases_per_night (ca kiểm = test case, không phải Ca làm)" },
-  regressionMaxHint: { id: "admin.kb-settings.regression-max-hint", defaultMessage: "Mỗi đơn vị, tối đa 300 (gọi model thật). 0 = tạm dừng chạy lại hằng đêm.", description: "Gợi ý kb.regression.max_cases_per_night" },
+  regressionMaxHint: { id: "admin.kb-settings.regression-max-hint", defaultMessage: "Mỗi pháp nhân chạy lại tối đa 300 câu mỗi đêm (gọi model thật). 0 = tạm dừng chạy lại hằng đêm.", description: "Gợi ý kb.regression.max_cases_per_night" },
   evidenceGateLabel: { id: "admin.kb-settings.evidence-gate-label", defaultMessage: "Dùng model quyết định ở cổng bằng chứng", description: "Nhãn kb.answer.evidence_gate_decision" },
   evidenceGateHint: { id: "admin.kb-settings.evidence-gate-hint", defaultMessage: "Tắt (mặc định, như v2) = dùng ngưỡng điểm truy xuất. Bật chỉ có tác dụng khi tier decision đã bật.", description: "Gợi ý kb.answer.evidence_gate_decision" },
   embeddingLabel: { id: "admin.kb-settings.embedding-label", defaultMessage: "Bộ tạo vector (embedding)", description: "Nhãn kb.embedding.backend" },

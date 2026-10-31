@@ -15,7 +15,7 @@ import { defineMessages, t } from "@/lib/i18n";
 const MSG = defineMessages({
   pctRange: { id: "kb.threshold-form.pct-range", defaultMessage: "Ngưỡng tỷ lệ phải từ 0 đến 100 %.", description: "Lỗi" },
   minFormat: { id: "kb.threshold-form.min-format", defaultMessage: "Cỡ mẫu tối thiểu là số nguyên không âm.", description: "Lỗi" },
-  deptFormat: { id: "kb.threshold-form.dept-format", defaultMessage: "Mã phòng ban là chữ thường không dấu, nối bằng “-” (để trống = toàn đơn vị).", description: "Lỗi" },
+  deptFormat: { id: "kb.threshold-form.dept-format", defaultMessage: "Mã phòng ban là chữ thường không dấu, nối bằng “-” (để trống = cả pháp nhân).", description: "Lỗi" },
   newTitle: { id: "kb.threshold-form.new-title", defaultMessage: "Thêm ngưỡng", description: "Tiêu đề" },
   overrideTitle: { id: "kb.threshold-form.override-title", defaultMessage: "Tạo bản riêng của ngưỡng {metric}", description: "Tiêu đề" },
   editTitle: { id: "kb.threshold-form.edit-title", defaultMessage: "Sửa ngưỡng {metric}", description: "Tiêu đề" },
@@ -23,7 +23,7 @@ const MSG = defineMessages({
   period: { id: "kb.threshold-form.period", defaultMessage: "Kỳ", description: "Nhãn ô" },
   pct: { id: "kb.threshold-form.pct", defaultMessage: "Ngưỡng tối đa (%)", description: "Nhãn ô" },
   min: { id: "kb.threshold-form.min", defaultMessage: "Cỡ mẫu tối thiểu", description: "Nhãn ô" },
-  dept: { id: "kb.threshold-form.dept", defaultMessage: "Phòng ban (trống = toàn đơn vị)", description: "Nhãn ô" },
+  dept: { id: "kb.threshold-form.dept", defaultMessage: "Phòng ban (trống = cả pháp nhân)", description: "Nhãn ô" },
   save: { id: "kb.threshold-form.save", defaultMessage: "Lưu ngưỡng", description: "Nút" },
   close: { id: "kb.threshold-form.close", defaultMessage: "Đóng", description: "Nút" },
 });

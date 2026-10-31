@@ -163,6 +163,7 @@ export function verdictLabel(
  * lại nút này khi danh sách nhận được thiếu nó (R-7, xem docstring component),
  * và chữ của persona chỉ sống một chỗ trên FE.
  */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
 export const CLARIFY_ESCAPE_LABEL = KBL.clarifyEscape.defaultMessage as string;
 
 /** Nhãn lối thoát theo ngôn ngữ hiện hành (giao diện dùng hàm này; hằng ở trên là bản vi để so với backend). */

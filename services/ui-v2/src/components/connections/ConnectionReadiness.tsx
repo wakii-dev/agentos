@@ -35,12 +35,12 @@ const MSG = defineMessages({
   bindError: { id: "work.connections.readiness.bind-error", defaultMessage: "Không gắn được kết nối.", description: "Lỗi khi gắn kết nối" },
   close: { id: "work.connections.readiness.close", defaultMessage: "Đóng", description: "Nút đóng phần gắn từng bước" },
   perStep: { id: "work.connections.readiness.per-step", defaultMessage: "Gắn từng bước", description: "Nút mở phần gắn kết nối từng bước" },
-  instanceError: { id: "work.connections.readiness.instance-error", defaultMessage: "Không tải được kết nối của đơn vị {unit}.", description: "Lỗi tải kết nối của một đơn vị; {unit} mã đơn vị" },
+  instanceError: { id: "work.connections.readiness.instance-error", defaultMessage: "Không tải được kết nối của pháp nhân {unit}.", description: "Lỗi tải kết nối của một pháp nhân; {unit} mã pháp nhân" },
   instanceEmpty: { id: "work.connections.readiness.instance-empty", defaultMessage: "Bản này không có bước nào cần kết nối cá nhân.", description: "Bản nhân viên số ở đơn vị khác không có bước cần kết nối" },
-  unitAria: { id: "work.connections.readiness.unit-aria", defaultMessage: "Đơn vị {unit}", description: "aria-label khối của một đơn vị; {unit} mã đơn vị" },
-  unitHeading: { id: "work.connections.readiness.unit-heading", defaultMessage: "Đơn vị <code>{unit}</code>", description: "Tiêu đề khối một đơn vị; <code> bọc mã đơn vị (font mono)" },
+  unitAria: { id: "work.connections.readiness.unit-aria", defaultMessage: "Pháp nhân {unit}", description: "aria-label khối của một pháp nhân; {unit} mã pháp nhân" },
+  unitHeading: { id: "work.connections.readiness.unit-heading", defaultMessage: "Pháp nhân <code>{unit}</code>", description: "Tiêu đề khối một pháp nhân; <code> bọc mã pháp nhân (font mono)" },
   title: { id: "work.connections.readiness.title", defaultMessage: "Kết nối hệ thống", description: "Tiêu đề khối kết nối trên trang nhân viên số" },
-  sharedNote: { id: "work.connections.readiness.shared-note", defaultMessage: "Nhân viên số dùng chung cho nhiều đơn vị: mỗi đơn vị có kết nối và bản ghi gắn riêng. Dùng mã riêng nếu hệ thống của các đơn vị khác nhau, hoặc đăng ký cùng mã ở Kết nối của tôi nếu dùng chung một hệ thống.", description: "Giải thích nhân viên số dùng chung nhiều đơn vị" },
+  sharedNote: { id: "work.connections.readiness.shared-note", defaultMessage: "Nhân viên số dùng chung cho nhiều pháp nhân: mỗi pháp nhân có kết nối và bản ghi gắn riêng. Dùng mã riêng nếu hệ thống của các pháp nhân khác nhau, hoặc đăng ký cùng mã ở Kết nối của tôi nếu dùng chung một hệ thống.", description: "Giải thích nhân viên số dùng chung nhiều pháp nhân" },
 });
 
 function readyBadge(ready: boolean) {

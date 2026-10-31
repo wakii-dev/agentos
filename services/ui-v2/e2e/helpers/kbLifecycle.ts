@@ -135,7 +135,7 @@ export async function uploadDoc(page: Page, input: UploadInput, waitReady = true
   if (input.to) await page.locator("#kb-eff-to").fill(input.to);
   if (input.replaces) {
     // combobox, không getByLabel: mô tả của lựa chọn "Liên kết QMS" cũng nhắc "văn bản thay thế".
-    await page.getByRole("combobox", { name: "Văn bản thay thế" }).fill(input.replaces);
+    await page.getByRole("combobox", { name: "Thay cho văn bản" }).fill(input.replaces);
     await page.getByRole("listbox", { name: "Văn bản có thể bị thay" })
       .getByRole("option").filter({ hasText: input.replaces }).first().click();
   }

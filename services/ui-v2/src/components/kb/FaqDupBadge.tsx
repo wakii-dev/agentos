@@ -26,6 +26,7 @@ const MSG = defineMessages({
 });
 
 /** Bản tiếng Việt gốc của badge — chỉ để test so; giao diện dùng `t(MSG.dupReview)`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
 export const DUP_REVIEW_LABEL = MSG.dupReview.defaultMessage as string;
 
 /**

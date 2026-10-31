@@ -73,7 +73,7 @@ describe("Kết nối của tôi — nhiều đơn vị", () => {
   it("chọn đơn vị rồi thu hồi gửi đúng tenant", async () => {
     api.revoke.mockResolvedValue({ status: "revoked", credential_id: "mcpc_lc", bindings_revoked: 0 });
     wrap(<MyConnectionsPage />);
-    fireEvent.change(await screen.findByLabelText("Đơn vị"), { target: { value: "long_chau" } });
+    fireEvent.change(await screen.findByLabelText("Pháp nhân"), { target: { value: "long_chau" } });
     await screen.findByText("Jira long_chau");
     expect(api.listMine).toHaveBeenLastCalledWith("long_chau");
     fireEvent.click(screen.getByRole("button", { name: "Thu hồi Jira long_chau" }));
@@ -86,9 +86,9 @@ describe("Kết nối của tôi — nhiều đơn vị", () => {
     wrap(<MyConnectionsPage />);
     fireEvent.change(await screen.findByLabelText("Mã truy cập cá nhân (PAT)"), { target: { value: PAT } });
     fireEvent.click(screen.getByLabelText(/gọi Jira/));
-    fireEvent.click(screen.getByLabelText("Đăng ký cùng mã cho cả đơn vị long_chau"));
+    fireEvent.click(screen.getByLabelText("Đăng ký cùng mã cho cả pháp nhân long_chau"));
     fireEvent.click(screen.getByRole("button", { name: "Lưu kết nối" }));
-    await screen.findByText(/cả đơn vị long_chau/);
+    await screen.findByText(/cả pháp nhân long_chau/);
     expect(api.register).toHaveBeenCalledTimes(2);
     expect(api.register.mock.calls[0][0]).not.toHaveProperty("tenant");
     expect(api.register.mock.calls[1][0]).toMatchObject({ tenant: "long_chau", secret: PAT, server_key: "jira" });
@@ -100,8 +100,8 @@ describe("kết nối của nhân viên số dùng chung", () => {
     api.worker.mockImplementation(async (id: string, t?: string) => worker(id, t ?? "fptshop"));
     api.bindWorkerServer.mockResolvedValue({ ...worker("wk.long_chau", "long_chau"), bound: 1 });
     wrap(<WorkerConnectionsPanel workerId="wk.fptshop" />);
-    const away = await screen.findByRole("region", { name: "Đơn vị long_chau" });
-    expect(screen.getByRole("region", { name: "Đơn vị fptshop" })).toBeTruthy();
+    const away = await screen.findByRole("region", { name: "Pháp nhân long_chau" });
+    expect(screen.getByRole("region", { name: "Pháp nhân fptshop" })).toBeTruthy();
     expect(api.worker).toHaveBeenCalledWith("wk.long_chau", "long_chau");
     await within(away).findByText("Tra ticket long_chau");
     const bulk = within(away).getByRole("button", { name: "Gắn cho mọi bước" });

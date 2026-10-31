@@ -11,7 +11,7 @@ import { kbDocumentSearch } from "@/components/kb/DocLifecycleShared";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
-  suggest: { id: "kb.doc-duplicate-warnings.suggest", defaultMessage: "Nếu văn bản này thay văn bản trên: gỡ văn bản này rồi tải lại, chọn văn bản trên ở ô “Văn bản thay thế” để Cấp 2 xác nhận thay thế.", description: "Gợi ý thay thế" },
+  suggest: { id: "kb.doc-duplicate-warnings.suggest", defaultMessage: "Nếu văn bản này thay văn bản trên: gỡ văn bản này rồi tải lại, chọn văn bản trên ở ô “Thay cho văn bản” để Cấp 2 xác nhận văn bản mới thay văn bản cũ.", description: "Gợi ý thay thế" },
   open: { id: "kb.doc-duplicate-warnings.open", defaultMessage: "Mở văn bản trùng", description: "Nút" },
 });
 

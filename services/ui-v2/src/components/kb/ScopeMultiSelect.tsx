@@ -7,7 +7,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   legend: { id: "kb.scope-multi-select.legend", defaultMessage: "Phạm vi áp dụng", description: "Tiêu đề nhóm chọn phạm vi" },
-  hint: { id: "kb.scope-multi-select.hint", defaultMessage: "Văn bản này đúng cho đơn vị nào? Bắt buộc chọn ít nhất một — thiếu phạm vi thì văn bản không được dùng để trả lời.", description: "Gợi ý" },
+  hint: { id: "kb.scope-multi-select.hint", defaultMessage: "Văn bản này áp dụng cho nhóm người hỏi nào? Chọn ít nhất một phạm vi — thiếu phạm vi thì văn bản không được dùng để trả lời.", description: "Gợi ý" },
   none: { id: "kb.scope-multi-select.none", defaultMessage: "Chưa có phạm vi nào. Tạo ở tab “Phạm vi” trước khi tải văn bản lên.", description: "Không có phạm vi" },
 });
 

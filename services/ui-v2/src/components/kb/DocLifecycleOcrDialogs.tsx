@@ -52,6 +52,7 @@ interface OcrDialogProps extends OcrDialogBase {
 
 /** Câu khi lưu chữ còn ô che (422 `OCR_TEXT_REDACTED`) — server không ghi gì. */
 /** Bản tiếng Việt gốc — để test so; màn hiện `t(MSG.redacted)`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
 export const OCR_REDACTED_TEXT = MSG.redacted.defaultMessage as string;
 
 function useWrite<T>(fn: () => Promise<T>, fallback: string, onChanged: () => void, onDone: () => void) {

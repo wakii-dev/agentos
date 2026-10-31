@@ -3,7 +3,7 @@
  *
  *  • danh sách hiện quy trình, bước, máy, ngày tạo/dùng, trạng thái bằng tiếng Việt;
  *  • Thu hồi = POST lý do (≥5 ký tự, nút tắt khi ngắn hơn);
- *  • "Toàn đơn vị" (scope=tenant) CHỈ có với `devices.manage`;
+ *  • "Cả pháp nhân" (scope=tenant) CHỈ có với `devices.manage`;
  *  • cờ tenant tắt ⇒ nói rõ tự duyệt đang không được áp.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,18 +93,18 @@ describe("Tự duyệt gửi biểu mẫu", () => {
       expect(deviceWriteApi.revokeStanding).toHaveBeenCalledWith("dsa_0123abcd", "abc đổi máy"));
   });
 
-  it("người dùng thường không có 'Toàn đơn vị'", async () => {
+  it("người dùng thường không có 'Cả pháp nhân'", async () => {
     renderSection();
     await screen.findByText("Nộp hoá đơn đầu vào · Gửi biểu mẫu kê khai");
     await waitFor(() => expect(api.me).toHaveBeenCalled());
     // Chờ /auth/me trả về (fail-open ⇒ trước đó vẫn hiện).
-    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Toàn đơn vị" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Cả pháp nhân" })).toBeNull());
   });
 
-  it("devices.manage thấy 'Toàn đơn vị' ⇒ xin scope=tenant", async () => {
+  it("devices.manage thấy 'Cả pháp nhân' ⇒ xin scope=tenant", async () => {
     asIt();
     renderSection();
-    const toggle = await screen.findByRole("checkbox", { name: "Toàn đơn vị" });
+    const toggle = await screen.findByRole("checkbox", { name: "Cả pháp nhân" });
     await userEvent.click(toggle);
     await waitFor(() =>
       expect(deviceWriteApi.listStanding).toHaveBeenCalledWith({ status: "active", scope: "tenant" }));
@@ -113,6 +113,6 @@ describe("Tự duyệt gửi biểu mẫu", () => {
   it("cờ tenant tắt ⇒ báo tự duyệt đang không được áp dụng", async () => {
     vi.mocked(deviceWriteApi.listStanding).mockResolvedValue({ items: [STANDING], standing_enabled: false });
     renderSection();
-    expect(await screen.findByText(/Quản trị viên đã tắt tự duyệt cho đơn vị/)).toBeTruthy();
+    expect(await screen.findByText(/Quản trị viên đã tắt tự duyệt cho pháp nhân/)).toBeTruthy();
   });
 });

@@ -36,7 +36,7 @@ const MSG = defineMessages({
   noCategory: { id: "kb.document-detail-panel.no-category", defaultMessage: " · chưa phân loại", description: "Hậu tố" },
   ocr: { id: "kb.document-detail-panel.ocr", defaultMessage: " · ảnh / OCR", description: "Hậu tố" },
   loading: { id: "kb.document-detail-panel.loading", defaultMessage: "Đang tải văn bản…", description: "Spinner" },
-  error: { id: "kb.document-detail-panel.error", defaultMessage: "Không tải được văn bản này — có thể nó thuộc đơn vị khác hoặc đã bị xoá.", description: "Lỗi" },
+  error: { id: "kb.document-detail-panel.error", defaultMessage: "Không tải được văn bản này — có thể nó thuộc pháp nhân khác hoặc đã bị xoá.", description: "Lỗi" },
   tabs: { id: "kb.document-detail-panel.tabs", defaultMessage: "Phần của văn bản", description: "aria-label" },
 });
 

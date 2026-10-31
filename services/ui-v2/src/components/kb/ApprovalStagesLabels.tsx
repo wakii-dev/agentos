@@ -24,7 +24,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   deptWhere: { id: "kb.approval-stages-labels.dept-where", defaultMessage: "phòng ban {dept}", description: "Phạm vi lưu: một phòng ban" },
-  unitWhere: { id: "kb.approval-stages-labels.unit-where", defaultMessage: "cả đơn vị", description: "Phạm vi lưu: cả đơn vị" },
+  unitWhere: { id: "kb.approval-stages-labels.unit-where", defaultMessage: "cả pháp nhân", description: "Phạm vi lưu: cả pháp nhân (tenant)" },
   savedMsg: { id: "kb.approval-stages-labels.saved-msg", defaultMessage: "Đã lưu nhãn cho {where}: {changes}.", description: "Thông báo đã lưu; {where} = phạm vi, {changes} = danh sách thay đổi" },
   change: { id: "kb.approval-stages-labels.change", defaultMessage: "“{from}” → “{to}”", description: "Một thay đổi nhãn" },
   default: { id: "kb.approval-stages-labels.default", defaultMessage: "mặc định", description: "Nhãn trước đó là mặc định" },
@@ -33,7 +33,7 @@ const MSG = defineMessages({
   noChange: { id: "kb.approval-stages-labels.no-change", defaultMessage: "Chưa có nhãn nào thay đổi.", description: "Lỗi chưa đổi gì" },
   title: { id: "kb.approval-stages-labels.title", defaultMessage: "Nhãn hiển thị theo phòng ban", description: "Tiêu đề mục" },
   dept: { id: "kb.approval-stages-labels.dept", defaultMessage: "Phòng ban", description: "Nhãn ô phòng ban" },
-  unitDefault: { id: "kb.approval-stages-labels.unit-default", defaultMessage: "Cả đơn vị (mặc định)", description: "Lựa chọn cả đơn vị" },
+  unitDefault: { id: "kb.approval-stages-labels.unit-default", defaultMessage: "Cả pháp nhân (mặc định)", description: "Lựa chọn cả pháp nhân (tenant)" },
   what: { id: "kb.approval-stages-labels.what", defaultMessage: "nhãn chuỗi duyệt", description: "Tên dữ liệu trong câu từ chối" },
   caption: { id: "kb.approval-stages-labels.caption", defaultMessage: "Hai cấp duyệt cố định và nhãn hiển thị", description: "Caption bảng" },
   colStep: { id: "kb.approval-stages-labels.col-step", defaultMessage: "Bước", description: "Tiêu đề cột" },

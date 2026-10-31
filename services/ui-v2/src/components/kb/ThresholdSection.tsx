@@ -37,7 +37,7 @@ const MSG = defineMessages({
   colDept: { id: "kb.threshold-section.col-dept", defaultMessage: "Phòng ban", description: "Tiêu đề cột" },
   colStatus: { id: "kb.threshold-section.col-status", defaultMessage: "Trạng thái", description: "Tiêu đề cột" },
   colActions: { id: "kb.threshold-section.col-actions", defaultMessage: "Thao tác", description: "Tiêu đề cột" },
-  unit: { id: "kb.threshold-section.unit", defaultMessage: "Toàn đơn vị", description: "Không gắn phòng ban" },
+  unit: { id: "kb.threshold-section.unit", defaultMessage: "Cả pháp nhân", description: "Không gắn phòng ban" },
   active: { id: "kb.threshold-section.active", defaultMessage: "Đang dùng", description: "Trạng thái" },
   archivedState: { id: "kb.threshold-section.archived-state", defaultMessage: "Đã lưu trữ", description: "Trạng thái" },
   shared: { id: "kb.threshold-section.shared", defaultMessage: "Dùng chung", description: "Nhãn" },

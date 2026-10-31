@@ -501,7 +501,7 @@
   "admin.kb-settings.off": "Off",
   "admin.kb-settings.on": "On",
   "admin.kb-settings.range": " Allowed range: {range}.",
-  "admin.kb-settings.regression-max-hint": "Per unit, at most 300 (calls the real model). 0 = pause the nightly re-check.",
+  "admin.kb-settings.regression-max-hint": "Each legal entity re-checks at most 300 questions a night (calls the real model). 0 = pause the nightly re-check.",
   "admin.kb-settings.regression-max-label": "Max regression cases re-checked per night",
   "admin.kb-settings.rerank-backend-hint": "off = disabled. Turning it on needs an endpoint configured at deployment.",
   "admin.kb-settings.rerank-backend-label": "Reranker",

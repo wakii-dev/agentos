@@ -21,7 +21,7 @@ import { defineMessages, t } from "@/lib/i18n";
 const MSG = defineMessages({
   checkError: { id: "kb.doc-upload-duplicates.check-error", defaultMessage: "Không kiểm trùng được — vui lòng bấm Tải lên lần nữa.", description: "Lỗi" },
   title: { id: "kb.doc-upload-duplicates.title", defaultMessage: "Trùng với văn bản đã có — chưa tải lên.", description: "Cảnh báo" },
-  pick: { id: "kb.doc-upload-duplicates.pick", defaultMessage: "Chọn {code} làm văn bản thay thế", description: "Nút" },
+  pick: { id: "kb.doc-upload-duplicates.pick", defaultMessage: "Chọn {code} làm văn bản cũ (bị thay)", description: "Nút" },
   ack: { id: "kb.doc-upload-duplicates.ack", defaultMessage: "Vẫn tải lên như văn bản mới", description: "Ô chọn" },
 });
 

@@ -40,7 +40,7 @@ const MSG = defineMessages({
   loadError: { id: "work.workforce.list.load-error", defaultMessage: "Không tải được danh sách nhân viên số.", description: "Lỗi tải danh sách" },
   emptyTitle: { id: "work.workforce.list.empty-title", defaultMessage: "Chưa có nhân viên số nào", description: "Tiêu đề trạng thái rỗng" },
   emptyFiltered: { id: "work.workforce.list.empty-filtered", defaultMessage: "Không có kết quả khớp bộ lọc. Thử xoá bớt điều kiện tìm.", description: "Gợi ý khi lọc không ra kết quả" },
-  emptyHint: { id: "work.workforce.list.empty-hint", defaultMessage: "Sang tab “{tab}” để dựng đội nhân viên số đầu tiên.", description: "Gợi ý khi chưa có nhân viên số; {tab} = tên tab Dạy việc" },
+  emptyHint: { id: "work.workforce.list.empty-hint", defaultMessage: "Sang tab “{tab}” để dựng nhân viên số đầu tiên.", description: "Gợi ý khi chưa có nhân viên số; {tab} = tên tab Dạy việc" },
   loadingMore: { id: "work.workforce.list.loading-more", defaultMessage: "Đang tải…", description: "Nút xem thêm khi đang tải" },
   loadMore: { id: "work.workforce.list.load-more", defaultMessage: "Xem thêm", description: "Nút tải trang kế" },
   showing: { id: "work.workforce.list.showing", defaultMessage: "Đang hiện {n, plural, other {# nhân viên số}}", description: "Số nhân viên số đang hiện" },

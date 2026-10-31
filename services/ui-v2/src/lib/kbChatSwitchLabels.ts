@@ -21,7 +21,7 @@ const MSG = defineMessages({
   copyBannerTitle: { id: "kb.chat-switch-labels.copy-banner-title", defaultMessage: "⏻ Chatbot đang TẮT — nhân viên chỉ nhận thông báo tạm dừng.", description: "Chữ màn Kill switch `bannerTitle`" },
   copyBannerOpenAdmin: { id: "kb.chat-switch-labels.copy-banner-open-admin", defaultMessage: "Mở Kill switch để bật lại", description: "Chữ màn Kill switch `bannerOpenAdmin`" },
   copyBannerOpenOther: { id: "kb.chat-switch-labels.copy-banner-open-other", defaultMessage: "Xem chi tiết", description: "Chữ màn Kill switch `bannerOpenOther`" },
-  copyNotSeeded: { id: "kb.chat-switch-labels.copy-not-seeded", defaultMessage: "Chưa có công tắc cho đơn vị — chatbot tạm dừng cho tới khi Quản trị bật.", description: "Chữ màn Kill switch `notSeeded`" },
+  copyNotSeeded: { id: "kb.chat-switch-labels.copy-not-seeded", defaultMessage: "Pháp nhân chưa có công tắc chatbot — chatbot tạm dừng cho tới khi Quản trị bật.", description: "Chữ màn Kill switch `notSeeded`" },
   copyOnHint: { id: "kb.chat-switch-labels.copy-on-hint", defaultMessage: "Tắt = dừng toàn bộ phần trả lời của chatbot (FAQ và tìm trong văn bản) cho mọi nhân viên. Tải văn bản, duyệt FAQ, duyệt OCR vẫn làm bình thường. Bật lại thủ công, không hẹn giờ.", description: "Chữ màn Kill switch `onHint`" },
   copyTurnOff: { id: "kb.chat-switch-labels.copy-turn-off", defaultMessage: "⏻ Tắt chatbot ngay", description: "Chữ màn Kill switch `turnOff`" },
   copyTurnOn: { id: "kb.chat-switch-labels.copy-turn-on", defaultMessage: "▶ Bật lại chatbot", description: "Chữ màn Kill switch `turnOn`" },

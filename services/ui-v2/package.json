@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run check:bundle-i18n",
     "preview": "vite preview",
     "lint": "eslint src --max-warnings=0",
     "check:ts": "tsc --noEmit",
@@ -13,6 +13,8 @@
     "check:tokens": "node ../../scripts/check-fe-tokens.mjs",
     "check:i18n": "node ../../scripts/check-fe-i18n.mjs",
     "i18n:extract": "node ../../scripts/check-fe-i18n.mjs --update",
+    "i18n:compile": "node ../../scripts/build-fe-i18n.mjs",
+    "check:bundle-i18n": "node ../../scripts/check-fe-bundle-i18n.mjs",
     "check:fe": "npm run lint && npm run check:tokens && npm run check:i18n && npm run check:ts && npm run check:e2e",
     "test": "vitest run",
     "e2e:kb": "playwright test --project=kb"
@@ -30,6 +32,8 @@
   "devDependencies": {
     "@eslint/js": "^9.27.0",
     "@formatjs/cli": "6.16.36",
+    "@formatjs/icu-messageformat-parser": "3.5.22",
+    "@formatjs/unplugin": "1.2.15",
     "@playwright/test": "1.60.0",
     "@tailwindcss/vite": "^4.1.0",
     "@testing-library/dom": "^10.4.2",

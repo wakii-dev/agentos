@@ -67,6 +67,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-31 (Rev 2)</td><td>Review Pass 1: bundle chính +163,5 KB gzip, vượt R-10. B: <i>"làm tử tế em, ko compromise"</i> → <i>"ok"</i>: giữ cách viết nguồn (id đọc được + <code>defaultMessage</code> vi + <code>description</code>), tối ưu ở bước build — bỏ <code>description</code>/<code>defaultMessage</code> khỏi bundle, id băm ngắn lúc build (<code>overrideIdFn</code>), biên dịch sẵn catalog vi + en sang AST, vi nạp lúc mở trang, en khi chọn. <b>R-10 đổi:</b> tổng tải lúc mở trang (bundle chính + catalog vi) tăng ≤ 25 KB gzip so với trước i18n; vượt thì báo số thật, không nới. Tách bundle theo trang = issue/MR riêng ngay sau.</td></tr>
       <tr><td>2026-10-31</td><td>Stage 2 xong: T-6..T-10, 5.519 id vi = en, chuỗi cứng 5.688 → 0 (handoff <code>docs/_handoff/ui-i18n-en-stage-2-done.md</code>).</td></tr>
       <tr><td>2026-10-31</td><td>B duyệt (<code>approve spec ui-i18n-en</code>). Stage 1 xong: T-1..T-5 (handoff <code>docs/_handoff/ui-i18n-en-stage-1-done.md</code>).</td></tr>
       <tr><td>2026-10-31</td><td>Bản nháp đầu. <span class="gate">CHỜ <code>approve spec ui-i18n-en</code></span></td></tr>
@@ -99,7 +100,7 @@
       <tr><td>R-7</td><td>Không ảnh hưởng người dùng tiếng Việt: mặc định vẫn <code>vi</code>, chữ tiếng Việt giữ nguyên từng ký tự, test hiện có không phải sửa.</td><td>Vitest và mọi lane Playwright cũ xanh như trước; <code>vi.json</code> giữ đúng chuỗi cũ.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-8</td><td><code>&lt;html lang&gt;</code> đổi theo ngôn ngữ (cho trình đọc màn hình và trình duyệt).</td><td>Test: <code>document.documentElement.lang</code> = locale.</td><td><span class="pill p2">Should</span></td></tr>
       <tr><td>R-9</td><td>Tài liệu: convention §8 khớp với cách làm thật (có ADR); user guide VN/EN có mục đổi ngôn ngữ; sửa câu "tải lại trang" sai.</td><td>Diff có ADR-0100, <code>frontend-architecture.md</code> §8, <code>user-guide.html</code> và <code>agentops-user-guide.html</code>.</td><td><span class="pill p2">Should</span></td></tr>
-      <tr><td>R-10</td><td>Bộ chữ EN chỉ tải khi cần, người dùng tiếng Việt không phải tải thêm.</td><td>Build: <code>en</code> nằm ở chunk riêng; bundle chính tăng ≤ 25 KB gzip (ghi số đo trước/sau).</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-10</td><td>Người dùng tiếng Việt không tải thêm đáng kể: tổng dung lượng tải lúc mở trang (bundle chính + catalog vi) tăng ≤ 25 KB gzip so với trước i18n; catalog en chỉ tải khi chọn English. Nguồn vẫn đọc được (id rõ nghĩa, <code>defaultMessage</code>, <code>description</code>); tối ưu làm ở bước build (Rev 2).</td><td>Build: ghi số đo trước/sau của (bundle chính + catalog vi) và chunk en; bundle không chứa <code>description</code>, <code>defaultMessage</code> hay id dạng đọc được.</td><td><span class="pill p2">Should</span></td></tr>
     </table>
     <p><b>Ngoài phạm vi:</b></p>
     <ul>

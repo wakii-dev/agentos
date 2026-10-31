@@ -34,11 +34,11 @@ const MSG = defineMessages({
   colOwner: { id: "kb.categories-tab.col-owner", defaultMessage: "Đầu mối", description: "Tiêu đề cột" },
   colActions: { id: "kb.categories-tab.col-actions", defaultMessage: "Thao tác", description: "Tiêu đề cột" },
   shared: { id: "kb.categories-tab.shared", defaultMessage: " · dùng chung toàn FRT", description: "Hậu tố (giữ dấu cách đầu)" },
-  own: { id: "kb.categories-tab.own", defaultMessage: " · riêng của đơn vị", description: "Hậu tố" },
+  own: { id: "kb.categories-tab.own", defaultMessage: " · riêng của pháp nhân", description: "Hậu tố" },
   missing: { id: "kb.categories-tab.missing", defaultMessage: "Chưa có — cần bổ sung", description: "Thiếu mã phòng ban" },
   active: { id: "kb.categories-tab.active", defaultMessage: "Đang dùng", description: "Trạng thái" },
   archived: { id: "kb.categories-tab.archived", defaultMessage: "Đã lưu trữ", description: "Trạng thái" },
-  defaultOwner: { id: "kb.categories-tab.default-owner", defaultMessage: "Theo đầu mối chung của đơn vị.", description: "Đầu mối mặc định" },
+  defaultOwner: { id: "kb.categories-tab.default-owner", defaultMessage: "Theo đầu mối chung của pháp nhân.", description: "Đầu mối mặc định" },
 });
 
 export function CategoriesTab() {

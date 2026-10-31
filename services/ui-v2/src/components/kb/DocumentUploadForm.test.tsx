@@ -217,7 +217,7 @@ describe("Quản trị kho văn bản — biểu mẫu tải lên", () => {
   it("không còn ô nhập ID văn bản thay thế, chỉ còn ô tìm (R-7)", () => {
     renderForm();
     expect(screen.queryByLabelText("Thay thế văn bản (ID)")).toBeNull();
-    expect(screen.getByLabelText("Văn bản thay thế").getAttribute("role")).toBe("combobox");
+    expect(screen.getByLabelText("Thay cho văn bản").getAttribute("role")).toBe("combobox");
   });
 
   // S11 F-3: server ghi danh mục lên job và đặt vào dòng lúc tạo ⇒ không còn PATCH bước 2.
@@ -275,7 +275,7 @@ describe("v2 R-49 — kiểm trùng trước khi tải lên", () => {
     renderForm();
     fillRequired();
     submit();
-    fireEvent.click(await screen.findByRole("button", { name: "Chọn VB-2026-00031 làm văn bản thay thế" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Chọn VB-2026-00031 làm văn bản cũ (bị thay)" }));
     expect(screen.getByText("VB-2026-00031 · Quy định nghỉ phép cũ")).toBeTruthy();
     submit();
     await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(
@@ -380,9 +380,9 @@ describe("v2 R-33 — thêm văn bản bằng liên kết QMS", () => {
 
   it("ẩn ô “Văn bản thay thế” khi nguồn là liên kết (endpoint không nhận supersedes_id)", () => {
     renderForm();
-    expect(screen.getByLabelText("Văn bản thay thế")).toBeTruthy();
+    expect(screen.getByLabelText("Thay cho văn bản")).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/Liên kết QMS/));
-    expect(screen.queryByLabelText("Văn bản thay thế")).toBeNull();
+    expect(screen.queryByLabelText("Thay cho văn bản")).toBeNull();
   });
 });
 

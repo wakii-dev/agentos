@@ -147,8 +147,8 @@ describe("UC8 — xác nhận / từ chối thay thế", () => {
       document: replacement,
     });
     wrap(<DocReplacementActions doc={replacement} onChanged={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Xác nhận thay thế văn bản/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận thay thế" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Xác nhận văn bản mới .* thay văn bản cũ$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận thay văn bản cũ" }));
     await waitFor(() => expect(kbLifecycleApi.confirmReplacement).toHaveBeenCalledWith(7, 4));
     expect(await screen.findByText(/Cutover đang hoãn/)).toBeTruthy();
   });
@@ -159,8 +159,8 @@ describe("UC8 — xác nhận / từ chối thay thế", () => {
       document: replacement,
     });
     wrap(<DocReplacementActions doc={replacement} onChanged={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Từ chối thay thế văn bản/ }));
-    const submit = await screen.findByRole("button", { name: "Từ chối thay thế" }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole("button", { name: /^Từ chối để văn bản mới .* thay văn bản cũ$/ }));
+    const submit = await screen.findByRole("button", { name: "Từ chối thay văn bản cũ" }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Lý do từ chối/), { target: { value: "Sai văn bản cũ" } });
     fireEvent.click(submit);
@@ -171,6 +171,6 @@ describe("UC8 — xác nhận / từ chối thay thế", () => {
 
   it("không phải bản thay thế chờ xác nhận ⇒ không có nút", () => {
     wrap(<DocReplacementActions doc={doc({ supersedes_id: 3, replace_confirmed: true })} onChanged={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: /Xác nhận thay thế/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Xác nhận văn bản mới .* thay văn bản cũ$/ })).toBeNull();
   });
 });

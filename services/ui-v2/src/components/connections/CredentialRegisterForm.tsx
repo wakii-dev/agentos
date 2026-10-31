@@ -24,7 +24,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   saved: { id: "work.connections.register.saved", defaultMessage: "Đã lưu kết nối “{name}”. Mã truy cập không hiển thị lại.", description: "Sau khi lưu kết nối; {name} tên kết nối" },
-  savedUnits: { id: "work.connections.register.saved-units", defaultMessage: "Đã lưu kết nối “{name}” (cả đơn vị {units}). Mã truy cập không hiển thị lại.", description: "Sau khi lưu kết nối cho cả các đơn vị khác; {name} tên kết nối, {units} danh sách mã đơn vị" },
+  savedUnits: { id: "work.connections.register.saved-units", defaultMessage: "Đã lưu kết nối “{name}” (cả pháp nhân {units}). Mã truy cập không hiển thị lại.", description: "Sau khi lưu kết nối cho cả các pháp nhân khác; {name} tên kết nối, {units} danh sách mã pháp nhân" },
   noServers: { id: "work.connections.register.no-servers", defaultMessage: "Chưa có hệ thống nào nhận kết nối cá nhân — quản trị cần bật cho hệ thống trước.", description: "Khi chưa có hệ thống nào nhận mã cá nhân" },
   formAria: { id: "work.connections.register.form-aria", defaultMessage: "Đăng ký kết nối", description: "aria-label form đăng ký kết nối" },
   system: { id: "work.connections.register.system", defaultMessage: "Hệ thống", description: "Nhãn ô chọn hệ thống" },
@@ -35,8 +35,8 @@ const MSG = defineMessages({
   expiry: { id: "work.connections.register.expiry", defaultMessage: "Hạn dùng (ngày cuối)", description: "Nhãn ô hạn dùng" },
   expiryHint: { id: "work.connections.register.expiry-hint", defaultMessage: "Tối đa {days} ngày; hệ thống nhắc trước 7 ngày.", description: "Gợi ý ô hạn dùng; {days} số ngày tối đa" },
   consentVersion: { id: "work.connections.register.consent-version", defaultMessage: "Văn bản ủy quyền phiên bản {version}.", description: "Phiên bản văn bản uỷ quyền; {version} mã phiên bản" },
-  alsoOthers: { id: "work.connections.register.also-others", defaultMessage: "Đăng ký cùng mã cho cả đơn vị {units}", description: "Ô chọn đăng ký cùng mã cho các đơn vị khác; {units} danh sách mã đơn vị" },
-  alsoOthersHint: { id: "work.connections.register.also-others-hint", defaultMessage: "Chỉ dùng khi các đơn vị cùng một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng đơn vị.", description: "Gợi ý ô đăng ký cho các đơn vị khác" },
+  alsoOthers: { id: "work.connections.register.also-others", defaultMessage: "Đăng ký cùng mã cho cả pháp nhân {units}", description: "Ô chọn đăng ký cùng mã cho các pháp nhân khác; {units} danh sách mã pháp nhân" },
+  alsoOthersHint: { id: "work.connections.register.also-others-hint", defaultMessage: "Chỉ dùng khi các pháp nhân dùng chung một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng pháp nhân.", description: "Gợi ý ô đăng ký cho các pháp nhân khác" },
   saveError: { id: "work.connections.register.save-error", defaultMessage: "Không lưu được kết nối.", description: "Lỗi khi lưu kết nối" },
   saving: { id: "work.connections.register.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang lưu" },
   save: { id: "work.connections.register.save", defaultMessage: "Lưu kết nối", description: "Nút lưu kết nối" },

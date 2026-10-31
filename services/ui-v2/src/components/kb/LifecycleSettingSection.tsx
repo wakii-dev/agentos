@@ -25,7 +25,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   empty: { id: "kb.lifecycle-setting-section.empty", defaultMessage: "(trống)", description: "Giá trị rỗng" },
-  unitOnly: { id: "kb.lifecycle-setting-section.unit-only", defaultMessage: "Khoá này chỉ cấu hình cho cả đơn vị — để trống phòng ban.", description: "Lỗi" },
+  unitOnly: { id: "kb.lifecycle-setting-section.unit-only", defaultMessage: "Khoá này chỉ cấu hình cho cả pháp nhân — để trống phòng ban.", description: "Lỗi" },
   needValue: { id: "kb.lifecycle-setting-section.need-value", defaultMessage: "Nhập giá trị.", description: "Lỗi" },
   cron: { id: "kb.lifecycle-setting-section.cron", defaultMessage: "Cron phải có đúng 5 trường, ví dụ: 5 0 * * *.", description: "Lỗi" },
   deptFormat: { id: "kb.lifecycle-setting-section.dept-format", defaultMessage: "Mã phòng ban là chữ thường không dấu, nối bằng “-”.", description: "Lỗi" },
@@ -33,13 +33,13 @@ const MSG = defineMessages({
   savedDept: { id: "kb.lifecycle-setting-section.saved-dept", defaultMessage: "Đã lưu “{label}” = {value} (phòng ban {dept}).", description: "Thông báo kèm phòng ban" },
   saveError: { id: "kb.lifecycle-setting-section.save-error", defaultMessage: "Không lưu được thiết lập.", description: "Lỗi" },
   title: { id: "kb.lifecycle-setting-section.title", defaultMessage: "SLA & lịch job", description: "Tiêu đề" },
-  desc: { id: "kb.lifecycle-setting-section.desc", defaultMessage: "Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho đơn vị hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả hệ thống (múi giờ Asia/Ho_Chi_Minh) và đổi lịch chạy ngay.", description: "Mô tả" },
+  desc: { id: "kb.lifecycle-setting-section.desc", defaultMessage: "Giá trị dùng chung là mặc định của nền tảng. Lưu ở đây tạo giá trị riêng cho pháp nhân của bạn hoặc một phòng ban; giờ chạy và múi giờ job ngày áp cho cả hệ thống (múi giờ Asia/Ho_Chi_Minh) và đổi lịch chạy ngay.", description: "Mô tả" },
   what: { id: "kb.lifecycle-setting-section.what", defaultMessage: "thiết lập vòng đời", description: "Tên dữ liệu trong câu từ chối" },
   form: { id: "kb.lifecycle-setting-section.form", defaultMessage: "Lưu thiết lập", description: "aria-label" },
   key: { id: "kb.lifecycle-setting-section.key", defaultMessage: "Thiết lập", description: "Nhãn" },
   recipients: { id: "kb.lifecycle-setting-section.recipients", defaultMessage: "Người nhận (tên đăng nhập)", description: "Nhãn" },
   value: { id: "kb.lifecycle-setting-section.value", defaultMessage: "Giá trị", description: "Nhãn" },
-  dept: { id: "kb.lifecycle-setting-section.dept", defaultMessage: "Phòng ban (trống = cả đơn vị)", description: "Nhãn" },
+  dept: { id: "kb.lifecycle-setting-section.dept", defaultMessage: "Phòng ban (trống = cả pháp nhân)", description: "Nhãn" },
   save: { id: "kb.lifecycle-setting-section.save", defaultMessage: "Lưu thiết lập", description: "Nút" },
   caption: { id: "kb.lifecycle-setting-section.caption", defaultMessage: "Thiết lập vòng đời hiện có", description: "Caption" },
   colSetting: { id: "kb.lifecycle-setting-section.col-setting", defaultMessage: "Thiết lập", description: "Tiêu đề cột" },
@@ -48,7 +48,7 @@ const MSG = defineMessages({
   colUpdated: { id: "kb.lifecycle-setting-section.col-updated", defaultMessage: "Cập nhật", description: "Tiêu đề cột" },
   sharedDefault: { id: "kb.lifecycle-setting-section.shared-default", defaultMessage: "Mặc định dùng chung", description: "Phạm vi" },
   deptScope: { id: "kb.lifecycle-setting-section.dept-scope", defaultMessage: "Phòng ban {d}", description: "Phạm vi" },
-  unit: { id: "kb.lifecycle-setting-section.unit", defaultMessage: "Cả đơn vị", description: "Phạm vi" },
+  unit: { id: "kb.lifecycle-setting-section.unit", defaultMessage: "Cả pháp nhân", description: "Phạm vi" },
 });
 
 const QK = ["kb", "lifecycle-config", "settings"] as const;

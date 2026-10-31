@@ -17,7 +17,7 @@ const MSG = defineMessages({
   generic: { id: "login.error.generic", defaultMessage: "Đăng nhập thất bại. Thử lại sau.", description: "Lỗi đăng nhập còn lại (500…)" },
   misconfigured: { id: "login.error.misconfigured", defaultMessage: "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.", description: "503 login_misconfigured — client Keycloak cấu hình sai" },
   rateLimited: { id: "login.error.rate-limited", defaultMessage: "Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.", description: "429 — thử sai quá nhiều lần" },
-  noTenant: { id: "login.error.no-tenant", defaultMessage: "Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống.", description: "Tài khoản đăng nhập được nhưng chưa thuộc pháp nhân/đơn vị nào" },
+  noTenant: { id: "login.error.no-tenant", defaultMessage: "Tài khoản chưa được gán pháp nhân — liên hệ quản trị hệ thống.", description: "Tài khoản đăng nhập được nhưng chưa thuộc pháp nhân/pháp nhân nào" },
   ssoMismatch: { id: "login.error.sso-identity-mismatch", defaultMessage: "Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác. Phiên đó đã được đóng — bấm lại nút đăng nhập bằng tài khoản công ty.", description: "SSO trả về tài khoản khác IdP đã chọn" },
   ssoGeneric: { id: "login.error.sso-generic", defaultMessage: "Đăng nhập bằng tài khoản công ty không thành công. Thử lại, hoặc dùng tài khoản và mật khẩu.", description: "Lỗi SSO chung (mã ?error= khác)" },
   headline: { id: "login.hero.headline", defaultMessage: "Nhân viên số tự động hóa", description: "Khẩu hiệu lớn ở cột trái trang đăng nhập" },

@@ -28,7 +28,7 @@ const MSG = defineMessages({
   archived: { id: "kb.cancel-reason-section.archived", defaultMessage: "Đã lưu trữ mã {code}.", description: "Thông báo lưu trữ mã" },
   updateError: { id: "kb.cancel-reason-section.update-error", defaultMessage: "Không cập nhật được mã.", description: "Lỗi cập nhật mã" },
   title: { id: "kb.cancel-reason-section.title", defaultMessage: "Mã lý do huỷ FAQ", description: "Tiêu đề mục cấu hình" },
-  desc: { id: "kb.cancel-reason-section.desc", defaultMessage: "Người huỷ FAQ phải chọn một mã. Mã dùng chung chỉ đọc — bấm “Tạo bản riêng” để đổi nhãn hoặc tắt cho đơn vị. Mã {code} luôn hoạt động và bắt buộc ghi chú.", description: "Mô tả mục; {code} = mã luôn hoạt động" },
+  desc: { id: "kb.cancel-reason-section.desc", defaultMessage: "Người huỷ FAQ phải chọn một mã. Mã dùng chung chỉ đọc — bấm “Tạo bản riêng” để đổi nhãn hoặc tắt cho pháp nhân của bạn. Mã {code} luôn hoạt động và bắt buộc ghi chú.", description: "Mô tả mục; {code} = mã luôn hoạt động" },
   what: { id: "kb.cancel-reason-section.what", defaultMessage: "mã lý do huỷ", description: "Tên dữ liệu trong câu từ chối (chèn vào câu)" },
   add: { id: "kb.cancel-reason-section.add", defaultMessage: "Thêm mã lý do", description: "Nút thêm mã" },
   caption: { id: "kb.cancel-reason-section.caption", defaultMessage: "Mã lý do huỷ FAQ", description: "Caption bảng" },

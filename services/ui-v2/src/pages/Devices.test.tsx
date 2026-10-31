@@ -237,11 +237,11 @@ describe("trang Thiết bị — phạm vi IT", () => {
     vi.mocked(devicesApi.listDevices).mockResolvedValue(page([device("dev_1", "Laptop công ty")]));
   });
 
-  it("không có devices.manage thì KHÔNG mời bấm 'cả đơn vị' (route sẽ trả 403)", async () => {
+  it("không có devices.manage thì KHÔNG mời bấm 'cả pháp nhân' (route sẽ trả 403)", async () => {
     asUser();
     renderPage();
     await screen.findByText("Laptop công ty");
-    expect(screen.queryByLabelText("Xem máy của cả đơn vị (IT)")).toBeNull();
+    expect(screen.queryByLabelText("Xem máy của cả pháp nhân (IT)")).toBeNull();
   });
 
   it("có devices.manage thì bật được scope=tenant", async () => {
@@ -249,7 +249,7 @@ describe("trang Thiết bị — phạm vi IT", () => {
     renderPage();
     await screen.findByText("Laptop công ty");
 
-    await userEvent.click(await screen.findByLabelText("Xem máy của cả đơn vị (IT)"));
+    await userEvent.click(await screen.findByLabelText("Xem máy của cả pháp nhân (IT)"));
     await waitFor(() =>
       expect(vi.mocked(devicesApi.listDevices)).toHaveBeenLastCalledWith(
         expect.objectContaining({ scope: "tenant" }),

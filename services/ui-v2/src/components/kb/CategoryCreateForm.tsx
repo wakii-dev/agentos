@@ -24,7 +24,7 @@ const MSG = defineMessages({
   needDept: { id: "kb.category-create-form.need-dept", defaultMessage: "Nhập mã phòng ban sở hữu danh mục — bắt buộc (ví dụ: human-resources).", description: "Lỗi" },
   deptFormat: { id: "kb.category-create-form.dept-format", defaultMessage: "Mã phòng ban phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: human-resources).", description: "Lỗi" },
   title: { id: "kb.category-create-form.title", defaultMessage: "Thêm / đổi nhãn danh mục", description: "Tiêu đề" },
-  intro: { id: "kb.category-create-form.intro", defaultMessage: "Nhập lại đúng mã của một danh mục dùng chung để tạo bản riêng của đơn vị.", description: "Gợi ý" },
+  intro: { id: "kb.category-create-form.intro", defaultMessage: "Nhập lại đúng mã của một danh mục dùng chung để tạo bản riêng của pháp nhân.", description: "Gợi ý" },
   slug: { id: "kb.category-create-form.slug", defaultMessage: "Mã danh mục", description: "Nhãn" },
   slugHint: { id: "kb.category-create-form.slug-hint", defaultMessage: "Tiếng Anh, chữ thường, ví dụ: payroll-ops.", description: "Gợi ý" },
   label: { id: "kb.category-create-form.label", defaultMessage: "Nhãn tiếng Việt", description: "Nhãn" },

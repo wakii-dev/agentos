@@ -22,7 +22,7 @@ const MSG = defineMessages({
   noPortals: { id: "work.sessions.new.no-portals", defaultMessage: "Chưa có cổng nào trong danh mục portal.", description: "Khi danh mục cổng rỗng" },
   portalLabel: { id: "work.sessions.new.portal-label", defaultMessage: "Cổng cần đăng nhập", description: "Nhãn ô chọn cổng web" },
   portalHint: { id: "work.sessions.new.portal-hint", defaultMessage: "Chọn cổng web để lưu phiên đăng nhập.", description: "Gợi ý dưới ô chọn cổng" },
-  entity: { id: "work.sessions.new.entity", defaultMessage: "Đơn vị (entity)", description: "Nhãn nhóm nút chọn đơn vị (entity) của cổng" },
+  entity: { id: "work.sessions.new.entity", defaultMessage: "Pháp nhân", description: "Nhãn nhóm nút chọn pháp nhân (entity) của cổng" },
   nameLabel: { id: "work.sessions.new.name-label", defaultMessage: "Tên phiên (tuỳ chọn)", description: "Nhãn ô tên phiên (không bắt buộc)" },
   nameHint: { id: "work.sessions.new.name-hint", defaultMessage: "Để trống sẽ tự đặt tên theo cổng + thời điểm.", description: "Gợi ý dưới ô tên phiên" },
   namePlaceholder: { id: "work.sessions.new.name-placeholder", defaultMessage: "Tên phiên", description: "Placeholder ô tên phiên khi chưa chọn cổng" },

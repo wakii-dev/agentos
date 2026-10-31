@@ -252,9 +252,9 @@ describe("R-30 / §6 #1 — danh sách không có nút duyệt / từ chối OCR
     })]));
     renderTab();
     const row = await screen.findByTestId("doc-row-41");
-    expect(within(row).getByRole("button", { name: /^Xác nhận thay thế/ })).toBeTruthy();
-    expect(within(row).queryByRole("button", { name: /^Từ chối thay thế/ })).toBeNull();
-    expect(within(row).getByText("⚠ Chờ Trưởng bộ phận xác nhận thay thế")).toBeTruthy();
+    expect(within(row).getByRole("button", { name: /^Xác nhận văn bản mới .* thay văn bản cũ$/ })).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: /^Từ chối để văn bản mới .* thay văn bản cũ$/ })).toBeNull();
+    expect(within(row).getByText("⚠ Chờ Trưởng bộ phận xác nhận văn bản này thay văn bản cũ")).toBeTruthy();
   });
 });
 

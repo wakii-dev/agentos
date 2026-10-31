@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -135,5 +136,108 @@ describe("check:i18n (scripts/check-fe-i18n.mjs)", { timeout: 60_000 }, () => {
     expect(run().stdout).toMatch(/must use "Shift"/);
     write(EN, JSON.stringify({ "shell.demo.hi": "Shift of {name}" }));
     expect(run().status).toBe(0);
+  });
+});
+
+// spec ui-i18n-en Rev 2 / R-10 (ADR-0100 "Build-time compilation"): bước build biên dịch catalog
+// (scripts/build-fe-i18n.mjs) và cổng bundle (scripts/check-fe-bundle-i18n.mjs) ĐỎ khi bị phá.
+// Chạy script thật trong tiến trình node riêng (như các khối trên), trên thư mục ui giả.
+describe("i18n build (scripts/build-fe-i18n.mjs + check-fe-bundle-i18n.mjs)", { timeout: 60_000 }, () => {
+  const repo = resolve(__dirname, "../../../..");
+  const ui = resolve(__dirname, "../..");
+  const buildScript = resolve(repo, "scripts/build-fe-i18n.mjs");
+  const bundleScript = resolve(repo, "scripts/check-fe-bundle-i18n.mjs");
+  const pkg = JSON.parse(readFileSync(resolve(ui, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  let root = "";
+  const write = (rel: string, text: string) => {
+    mkdirSync(dirname(resolve(root, rel)), { recursive: true });
+    writeFileSync(resolve(root, rel), text);
+  };
+  /** Chạy `body` (ESM, có sẵn `b` = module build-fe-i18n, `root`) ⇒ { status, out, err }. */
+  const node = (body: string) => {
+    const code = `import * as b from ${JSON.stringify(pathToFileURL(buildScript).href)};\nconst root = ${JSON.stringify(root)};\n${body}`;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
+    return { status: r.status, out: r.stdout.trim(), err: r.stderr };
+  };
+  const VI = {
+    "shell.b.title": { defaultMessage: "Tiêu đề trang tổng quan", description: "Tiêu đề chính của trang demo" },
+    "shell.a.count": { defaultMessage: "Có {n, plural, other {# mục}} — <b>đậm</b>", description: "Đếm số mục trên trang" },
+  };
+  const EN = { "shell.b.title": "Overview page title", "shell.a.count": "{n, plural, other {# items}} — <b>bold</b>" };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "fe-i18n-build-"));
+    write("src/i18n/vi.json", JSON.stringify(VI));
+    write("src/i18n/en/shell.json", JSON.stringify(EN));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it("build chạy cổng bundle; có lệnh i18n:compile", () => {
+    expect(pkg.scripts.build.split("&&").map((s) => s.trim())).toEqual(["tsc -b", "vite build", "npm run check:bundle-i18n"]);
+    expect(pkg.scripts["check:bundle-i18n"]).toBe("node ../../scripts/check-fe-bundle-i18n.mjs");
+    expect(pkg.scripts["i18n:compile"]).toBe("node ../../scripts/build-fe-i18n.mjs");
+  });
+
+  it("catalog = mảng AST theo thứ tự id đã sắp, đúng như `formatjs compile --ast`", () => {
+    const r = node("const c = b.compileCatalogs(root); console.log(JSON.stringify({ ids: c.ids, id: c.buildId.get('shell.b.title'), en: c.en, mod: b.catalogModule('X', c.vi).slice(0, 60) }));");
+    expect(r.status, r.err).toBe(0);
+    const c = JSON.parse(r.out) as { ids: string[]; id: string; en: unknown[]; mod: string };
+    expect(c.ids).toEqual(["shell.a.count", "shell.b.title"]);
+    expect(c.id).toBe("1");
+    const cli = spawnSync(resolve(ui, "node_modules/.bin/formatjs"), [
+      "compile", join(root, "src/i18n/en/shell.json"), "--ast", "--format", "simple",
+    ], { encoding: "utf8" });
+    expect(cli.status).toBe(0);
+    const ast = JSON.parse(cli.stdout) as Record<string, unknown>;
+    expect(c.en).toEqual([ast["shell.a.count"], ast["shell.b.title"]]);
+    expect(c.mod).toMatch(/^export const X = \/\*#__PURE__\*\/ JSON\.parse\(/);
+  });
+
+  it("thiếu / thừa khoá EN, lỗi cú pháp ICU ⇒ ném lỗi (không catalog dở)", () => {
+    const compile = () => node("b.compileCatalogs(root);");
+    write("src/i18n/en/shell.json", JSON.stringify({ "shell.b.title": "x" }));
+    expect(compile().err).toMatch(/missing 1/);
+    write("src/i18n/en/shell.json", JSON.stringify({ ...EN, "shell.c.extra": "x" }));
+    expect(compile().err).toMatch(/extra 1/);
+    write("src/i18n/en/shell.json", JSON.stringify({ ...EN, "shell.b.title": "Broken {" }));
+    expect(compile().err).toMatch(/ICU parse error/);
+    expect(compile().status).not.toBe(0);
+  });
+
+  it("overrideIdFn: id → build id; descriptor không có trong vi.json hoặc vi.json cũ ⇒ ném lỗi", () => {
+    const call = (args: string) => node(`const c = b.compileCatalogs(root); const fn = b.makeOverrideIdFn(c.viText, c.buildId); console.log(fn(${args}));`);
+    expect(call('"shell.b.title", "Tiêu đề trang tổng quan", "x", "a.tsx"').out).toBe("1");
+    expect(call('"shell.z.unknown", "Gì đó", "x", "a.tsx"').err).toMatch(/not in src\/i18n\/vi\.json/);
+    expect(call('"shell.b.title", "Tiêu đề đã sửa", "x", "a.tsx"').err).toMatch(/stale/);
+    expect(call('undefined, "Gì đó", "x", "a.tsx"').err).toMatch(/without an id/);
+  });
+
+  it("cổng bundle: bundle sạch ⇒ 0; id đọc được / description / chữ vi trong code / thiếu catalog ⇒ đỏ", () => {
+    const assets = join(root, "dist/assets");
+    const main = 'const M={title:{id:"1"},count:{id:"0"}};export{M};';
+    const r = node(`import { mkdirSync, writeFileSync } from "node:fs"; const c = b.compileCatalogs(root);
+      mkdirSync(${JSON.stringify(assets)}, { recursive: true });
+      writeFileSync(${JSON.stringify(join(assets, "i18n-vi-abc.js"))}, b.catalogModule("VI_MESSAGES", c.vi));
+      writeFileSync(${JSON.stringify(join(assets, "enMessages-abc.js"))}, b.catalogModule("EN_MESSAGES", c.en));`);
+    expect(r.status, r.err).toBe(0);
+    const setMain = (extra = "") => writeFileSync(join(assets, "index-abc.js"), main + extra);
+    const run = () => spawnSync(process.execPath, [bundleScript, "--dist", join(root, "dist"), "--ui", root], { encoding: "utf8" });
+    setMain();
+    const clean = run();
+    expect(clean.status, clean.stdout).toBe(0);
+    expect(clean.stdout).toMatch(/sample vi text \(only in the vi catalog\): "Tiêu đề trang tổng quan"/);
+    setMain('const x="shell.b.title";');
+    expect(run().stdout).toMatch(/\(a\) index-abc\.js: 1 readable id/);
+    setMain('const x="Tiêu đề chính của trang demo";');
+    expect(run().stdout).toMatch(/\(b\)/);
+    setMain('const x="Ti\\u00eau \\u0111\\u1ec1 trang t\\u1ed5ng quan";');
+    expect(run().stdout).toMatch(/\(c\) index-abc\.js/);
+    setMain('const d={id:"0",defaultMessage:"x"};');
+    expect(run().stdout).toMatch(/\(d\)/);
+    setMain();
+    rmSync(join(assets, "i18n-vi-abc.js"));
+    const broken = run();
+    expect(broken.stdout).toMatch(/\(e\)/);
+    expect(broken.status).toBe(1);
   });
 });

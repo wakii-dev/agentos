@@ -4,7 +4,7 @@ import { defineMessages, type MessageDescriptor } from "@/lib/i18n";
 export const STEP3_MSG = defineMessages({
   built: { id: "teach.step3-build-trial.built", defaultMessage: "✓ Đã tạo nhân viên số từ cách tính bạn chốt. Kết quả đối chiếu với dữ liệu mẫu bên dưới.", description: "Thông báo sau khi dựng xong nhân viên số" },
   stepsTitle: { id: "teach.step3-build-trial.steps-title", defaultMessage: "⚙️ Các bước xử lý (theo dòng)", description: "Tiêu đề thẻ các bước xử lý theo dòng" },
-  stepsIntro: { id: "teach.step3-build-trial.steps-intro", defaultMessage: "Ngoài cách tính từng cột, đội còn tự thực hiện các bước dưới đây (suy từ dữ liệu mẫu). Kiểm tra xem có đúng ý không — sai thì bấm “Sửa lại cách tính”.", description: "Giải thích các bước xử lý; nhắc tên nút Sửa lại cách tính" },
+  stepsIntro: { id: "teach.step3-build-trial.steps-intro", defaultMessage: "Ngoài cách tính từng cột, nhân viên số còn tự thực hiện các bước dưới đây (suy từ dữ liệu mẫu). Kiểm tra xem có đúng ý không — sai thì bấm “Sửa lại cách tính”.", description: "Giải thích các bước xử lý; nhắc tên nút Sửa lại cách tính" },
   fixTitle: { id: "teach.step3-build-trial.fix-title", defaultMessage: "Cần sửa — gợi ý bên dưới", description: "Tiêu đề thẻ các nhóm cần sửa" },
   fixIntro: { id: "teach.step3-build-trial.fix-intro", defaultMessage: "Bấm “Áp dụng gợi ý” (hoặc chọn một phương án) để nhân viên số tự sửa rồi đối chiếu lại, hoặc “Sửa lại cách tính” nếu muốn chỉnh nguồn/mô tả.", description: "Hướng dẫn thẻ cần sửa; nhắc tên hai nút" },
   applyError: { id: "teach.step3-build-trial.apply-error", defaultMessage: "Không áp dụng được gợi ý. Thử lại hoặc sửa lại cách tính.", description: "Lỗi mặc định khi áp dụng gợi ý thất bại" },

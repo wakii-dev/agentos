@@ -234,6 +234,15 @@ intl.formatMessage({ id: "x" })  /  useIntl()        // không dùng provider (A
   (b) EN đủ khoá, không thừa, cùng cấu trúc ICU; (c) ratchet chuỗi cứng tiếng Việt mỗi file
   hold-or-shrink (`scripts/.fe-i18n-baseline.tsv`, file mới = 0); (d) thuật ngữ glossary.
   Theo nhóm (chỉ đọc): `node scripts/check-fe-i18n.mjs --area <area>`.
+- **Biên dịch lúc build (ADR-0100 "Build-time compilation", spec R-10):** nguồn giữ nguyên id đọc
+  được + `defaultMessage` + `description`; CHỈ `vite build` chạy `@formatjs/unplugin` (bỏ
+  `defaultMessage`/`description`, id → build id = vị trí trong danh sách id đã sắp của `vi.json`)
+  và `scripts/build-fe-i18n.mjs` (catalog vi + en → mảng AST, thay nội dung `src/i18n/viMessages.ts`
+  / `enMessages.ts`; bỏ parser ICU khỏi runtime). Dev server + vitest chạy nguồn đọc được. Build
+  fail-loud khi `vi.json` cũ hoặc thiếu id; `npm run build` kết thúc bằng
+  `scripts/check-fe-bundle-i18n.mjs` (bundle không còn id đọc được / `description` / chữ vi ngoài
+  catalog). Vì bundle không còn `defaultMessage`, code KHÔNG được đọc `MSG.x.defaultMessage` lúc
+  chạy (ở bản build nó là `undefined`) — luôn qua `t()`.
 
 ---
 

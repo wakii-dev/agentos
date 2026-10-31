@@ -20,6 +20,7 @@ const MSG = defineMessages({
 
 /** Câu dưới ô server đã suy ra mà không kèm `note` riêng. */
 /** Bản tiếng Việt gốc — để test so; màn dùng `derivedNote()`. */
+// eslint-disable-next-line no-restricted-syntax -- test-only Vietnamese reference (undefined in the prod build, never rendered)
 export const DERIVED_NOTE = MSG.derived.defaultMessage as string;
 export const derivedNote = (): string => t(MSG.derived);
 

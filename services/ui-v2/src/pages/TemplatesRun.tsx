@@ -27,7 +27,7 @@ const MSG = defineMessages({
   verified: { id: "misc.templates.run.verified", defaultMessage: "Đã kiểm duyệt", description: "Huy hiệu mẫu đã kiểm duyệt" },
   info: { id: "misc.templates.run.info", defaultMessage: "Thông tin mẫu", description: "Tiêu đề thẻ thông tin mẫu" },
   pack: { id: "misc.templates.run.pack", defaultMessage: "Mã gói", description: "Nhãn mã gói" },
-  publisher: { id: "misc.templates.run.publisher", defaultMessage: "Đơn vị phát hành", description: "Nhãn đơn vị phát hành" },
+  publisher: { id: "misc.templates.run.publisher", defaultMessage: "Bên phát hành", description: "Nhãn đơn vị phát hành" },
   region: { id: "misc.templates.run.region", defaultMessage: "Khu vực", description: "Nhãn khu vực" },
   reviews: { id: "misc.templates.run.reviews", defaultMessage: "Đánh giá", description: "Nhãn đánh giá" },
   rating: { id: "misc.templates.run.rating", defaultMessage: "{rating} / 5 · {count} đánh giá", description: "Điểm đánh giá; {rating} = điểm 1 chữ số thập phân, {count} = số đánh giá" },
@@ -35,7 +35,7 @@ const MSG = defineMessages({
   installs: { id: "misc.templates.run.installs", defaultMessage: "Số lần cài", description: "Nhãn số lần cài" },
   published: { id: "misc.templates.run.published", defaultMessage: "Phát hành", description: "Nhãn ngày phát hành" },
   updated: { id: "misc.templates.run.updated", defaultMessage: "Cập nhật", description: "Nhãn ngày cập nhật" },
-  note: { id: "misc.templates.run.note", defaultMessage: "Mẫu đã cài sẽ xuất hiện trong danh sách quy trình của đơn vị. Nếu chưa thấy, xem <link>Chạy quy trình</link> hoặc hỏi quản trị nền tảng.", description: "Ghi chú cuối thẻ; <link> = liên kết sang trang Chạy quy trình" },
+  note: { id: "misc.templates.run.note", defaultMessage: "Mẫu đã cài sẽ xuất hiện trong danh sách quy trình của pháp nhân. Nếu chưa thấy, xem <link>Chạy quy trình</link> hoặc hỏi quản trị nền tảng.", description: "Ghi chú cuối thẻ; <link> = liên kết sang trang Chạy quy trình" },
 });
 
 export function TemplatesRunPage() {
