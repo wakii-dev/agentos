@@ -291,4 +291,12 @@ describe("TasksPage — việc chỉ cần một hành động (chờ đăng ký
     expect(screen.getByRole("button", { name: "Gửi" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Đăng ký PAT/ })).toBeTruthy();
   });
+
+  it("#1657: GET pending lỗi 503 ⇒ báo không tải được danh sách, KHÔNG nói 'Không gửi được'", async () => {
+    const { ApiError } = await import("@/lib/http");
+    vi.mocked(humanTasksApi.listPending).mockRejectedValue(new ApiError(503, "Service Unavailable", '{"detail":"upstream"}'));
+    renderPage();
+    expect(await screen.findByText("Không tải được danh sách — vui lòng thử lại.")).toBeTruthy();
+    expect(screen.queryByText(/Không gửi được/)).toBeNull();
+  });
 });

@@ -23,6 +23,7 @@ import { defineMessages, t } from "@/lib/i18n";
 import {
   humanTasksApi,
   taskAction,
+  listLoadErrorMessage,
   taskErrorMessage,
   taskInputFields,
   type HumanTask,
@@ -190,7 +191,7 @@ export function TasksPage() {
       )}
 
       {query.isLoading && <Spinner label={t(MSG.loading)} />}
-      {query.isError && <ErrorNote message={taskErrorMessage(query.error)} />}
+      {query.isError && <ErrorNote message={listLoadErrorMessage(query.error)} />}
       {!query.isLoading && !query.isError && tasks.length === 0 && (
         <EmptyState
           title={t(MSG.emptyTitle)}

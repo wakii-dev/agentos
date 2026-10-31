@@ -26,6 +26,7 @@
   "work.approvals-api.task-error-no-manage": "You don't have permission to handle this task (requires tasks.manage).",
   "work.approvals-api.task-error-not-found": "This task was not found — it may have expired.",
   "work.approvals-api.task-error-not-pending": "This task is no longer pending — someone else may have handled it.",
+  "work.approvals-api.list-load-error": "Could not load the list. Try again.",
   "work.approvals-api.task-error-retry": "Could not send. Try again.",
   "work.approvals-api.task-input": "Enter data",
   "work.approvals-api.task-login-required": "Sign-in / connection required",

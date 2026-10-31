@@ -18319,6 +18319,10 @@
     "defaultMessage": "Bài/trả lời này dựa trên dữ liệu đọc từ hãng ngoài (comment, tin nhắn) — dữ liệu không tin cậy, đọc kỹ trước khi duyệt.",
     "description": "Giải thích huy hiệu nội dung từ bên ngoài (dữ liệu không tin cậy)"
   },
+  "work.approvals-api.list-load-error": {
+    "defaultMessage": "Không tải được danh sách — vui lòng thử lại.",
+    "description": "Lỗi chung khi tải danh sách phiếu duyệt / việc chờ (thao tác ĐỌC, chưa ghi gì)"
+  },
   "work.approvals-api.reason-compliance": {
     "defaultMessage": "Tuân thủ quy định",
     "description": "Nhóm lý do quyết định: tuân thủ"
