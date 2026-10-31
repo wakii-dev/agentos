@@ -20236,7 +20236,7 @@
     "description": "aria-label ô lọc theo quy trình"
   },
   "work.runs.list.filtered-note": {
-    "defaultMessage": "Đang lọc trên trang hiện tại. Xóa bộ lọc để xem đủ các trang.",
+    "defaultMessage": "Bộ lọc chỉ áp dụng cho trang đang xem. Dùng Trước / Sau để xem các trang còn lại.",
     "description": "Ghi chú khi lọc phía client trên một trang"
   },
   "work.runs.list.load-error": {

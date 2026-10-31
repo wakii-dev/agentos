@@ -36,7 +36,7 @@ const MSG = defineMessages({
   prev: { id: "work.runs.list.prev", defaultMessage: "Trước", description: "Nút trang trước" },
   page: { id: "work.runs.list.page", defaultMessage: "Trang {page} / {pages}", description: "Số trang hiện tại / tổng số trang" },
   next: { id: "work.runs.list.next", defaultMessage: "Sau", description: "Nút trang sau" },
-  filteredNote: { id: "work.runs.list.filtered-note", defaultMessage: "Đang lọc trên trang hiện tại. Xóa bộ lọc để xem đủ các trang.", description: "Ghi chú khi lọc phía client trên một trang" },
+  filteredNote: { id: "work.runs.list.filtered-note", defaultMessage: "Bộ lọc chỉ áp dụng cho trang đang xem. Dùng Trước / Sau để xem các trang còn lại.", description: "Ghi chú khi lọc phía client trên một trang" },
 });
 
 type TabKey = "mine" | "team" | "pending" | "errors";
@@ -212,8 +212,9 @@ export function RunsPage() {
         </div>
       )}
 
-      {/* Pagination — chỉ hiện khi không lọc client-side (total span toàn bộ) */}
-      {!filterActive && total > PAGE_SIZE && (
+      {/* Pagination — luôn hiện khi có nhiều trang: bộ lọc chạy phía client trên TỪNG trang nên
+          không được giấu điều hướng, nếu không ca khớp ở trang sau không với tới được (#1654). */}
+      {total > PAGE_SIZE && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm">
           <Button variant="ghost" disabled={page <= 1 || isPlaceholderData} onClick={() => setPage((p) => p - 1)}>{t(MSG.prev)}</Button>
           <span className="text-muted">{t(MSG.page, { page, pages: Math.ceil(total / PAGE_SIZE) })}</span>
