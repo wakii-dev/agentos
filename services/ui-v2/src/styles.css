@@ -5,6 +5,9 @@
    bg-bg, bg-card, text-ink, text-muted, border-line, bg-accent, text-accent,
    bg-status-ok-bg/text-status-ok, ... Dark-mode override bằng prefers-color-scheme. */
 @theme {
+  /* Khung nội dung theo bậc độ rộng route (lib/pageWidth.ts): standard = 72rem như max-w-6xl cũ. */
+  --container-page: 72rem;
+  --container-page-wide: 100rem;
   --color-bg: #f5f7fc;
   --color-card: #ffffff;
   --color-card-2: #eef3fa;

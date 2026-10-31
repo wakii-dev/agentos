@@ -4,6 +4,7 @@ import { LogOut, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/format";
 import { activeNavPath, NAV_ITEMS } from "@/lib/nav";
+import { PAGE_WIDTH_CLASS, pageWidthTier } from "@/lib/pageWidth";
 import { useCapabilitySet } from "@/lib/useCapability";
 import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
 import { NoPermission } from "@/components/NoPermission";
@@ -47,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { can, resolved, loading } = useCapabilitySet();
   const items = NAV_ITEMS.filter((item) => !item.capability || can(item.capability));
   const activeTo = activeNavPath(pathname, items);
+  const widthTier = pageWidthTier(pathname);
   // Cùng fail-open với nav: chỉ chặn khi server ĐÃ trả `capabilities` chắc chắn.
   // Đang tải ⇒ chưa render màn (không bắn API để rồi 403), cũng không vội báo thiếu quyền.
   const gate = requiredCapability(pathname);
@@ -123,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto px-4 py-7 sm:px-7 lg:px-10 lg:py-9">
-        <div className="mx-auto max-w-6xl">{content}</div>
+        <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>
       </main>
     </div>
   );
