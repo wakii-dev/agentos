@@ -112,6 +112,21 @@ describe("tab Giá trị", () => {
     expect(screen.getByText("65.0%")).toBeTruthy();                 // bảng tách — số riêng, không lẫn KPI
   });
 
+  it("thời gian xử lý tăng (reduction < 0) ⇒ nói 'chậm hơn' với số dương, không 'nhanh hơn -x%'", async () => {
+    vi.mocked(insightsApi.valueSummary).mockResolvedValue({
+      ...SUMMARY, cycle_time: { ...SUMMARY.cycle_time, reduction: -0.07 },
+    });
+    renderAt("/insights");
+    expect(await screen.findByText(/Chậm hơn 7\.0% so với/)).toBeTruthy();
+    expect(screen.queryByText(/Nhanh hơn/)).toBeNull();
+    expect(screen.queryByText(/-7\.0%/)).toBeNull();
+  });
+
+  it("thời gian xử lý giảm (reduction > 0) ⇒ vẫn 'nhanh hơn'", async () => {
+    renderAt("/insights");
+    expect(await screen.findByText(/Nhanh hơn 70\.0% so với/)).toBeTruthy();
+  });
+
   it("đổi số đo xu hướng gọi lại API với metric mới", async () => {
     renderAt("/insights");
     await screen.findByText("80.0%");

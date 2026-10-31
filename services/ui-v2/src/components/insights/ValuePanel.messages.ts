@@ -7,6 +7,7 @@ export const MSG = defineMessages({
   notConfigured: { id: "misc.insights.value.not-configured", defaultMessage: "Chưa khai giả định quy đổi tiền nên các số tiền hiển thị là “—”. Mở “Số này tính thế nào?” bên dưới để khai.", description: "Băng cảnh báo khi chưa khai giả định ROI" },
   stepsRatio: { id: "misc.insights.value.steps-ratio", defaultMessage: "{done}/{total} bước", description: "Số bước tự động / tổng số bước quyết định" },
   faster: { id: "misc.insights.value.faster", defaultMessage: "Nhanh hơn {pct} so với {baseline}", description: "Mức nhanh hơn so với mốc; {pct} = phần trăm, {baseline} = loại mốc so sánh" },
+  slower: { id: "misc.insights.value.slower", defaultMessage: "Chậm hơn {pct} so với {baseline}", description: "Mức chậm hơn so với mốc khi thời gian xử lý tăng; {pct} = phần trăm (giá trị tuyệt đối), {baseline} = loại mốc so sánh" },
   escalationHint: { id: "misc.insights.value.escalation-hint", defaultMessage: "{raised}/{total} bước · còn chờ {pending}", description: "Số bước phải xin duyệt / tổng, kèm số còn chờ" },
   netValue: { id: "misc.insights.value.net-value", defaultMessage: "Giá trị ròng (ước tính)", description: "Nhãn thẻ giá trị ròng ước tính" },
   costHint: { id: "misc.insights.value.cost-hint", defaultMessage: "Chi phí {cost}", description: "Gợi ý chi phí; {cost} = số tiền USD" },

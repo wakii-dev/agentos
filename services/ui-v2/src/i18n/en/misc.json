@@ -163,6 +163,7 @@
   "misc.insights.value.net-value": "Net value (estimate)",
   "misc.insights.value.no-assumptions": "Assumptions not set",
   "misc.insights.value.not-configured": "Money conversion assumptions are not set, so money figures show “—”. Open “How is this calculated?” below to set them.",
+  "misc.insights.value.slower": "{pct} slower than {baseline}",
   "misc.insights.value.steps-ratio": "{done}/{total} steps",
   "misc.insights.value.trend.heading": "Trend",
   "misc.insights.value.trend.loading": "Loading trend…",
