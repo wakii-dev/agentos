@@ -295,6 +295,35 @@
       },
       "additionalProperties": false
     },
+    "derivation": {
+      "description": "One `derive_column` derivation: an expression (`{as, expr, _vec?}`) or a structured `replace_by_table` (spec hr-12-bhxh-decrease-resigned R-17).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["as", "expr"],
+          "properties": {
+            "as": { "$ref": "#/$defs/fieldName" },
+            "expr": { "$ref": "#/$defs/expr" },
+            "_vec": { "$ref": "#/$defs/derivVec" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Rewrite the phrases of text column `column` into `as` (may equal `column`) from the (`from`, `to`) rows of the definition input `table` (a reference table, e.g. bound to ${table.<name>}). Longest `from` first, one left-to-right pass (replaced text is never re-scanned), whole phrase only (bounded by the cell edge or a non letter/digit, Unicode-aware); text that already reads as an expansion pair's `to` is kept; null/empty/no-match cells unchanged. An unbound table, an absent column, a blank `from` or a `from` mapped twice fails loud (operations/_replace_by_table.py).",
+          "required": ["op", "as", "column", "table", "from", "to"],
+          "properties": {
+            "op": { "const": "replace_by_table" },
+            "as": { "$ref": "#/$defs/fieldName" },
+            "column": { "$ref": "#/$defs/fieldName" },
+            "table": { "$ref": "#/$defs/fieldName" },
+            "from": { "$ref": "#/$defs/fieldName" },
+            "to": { "$ref": "#/$defs/fieldName" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "params_derive_column": {
       "type": "object",
       "description": "Parameters for the `derive_column` op (đối-soát domain). Adds/overwrites computed columns from safe `expr_engine` expressions, evaluated per row in declared order (a later derivation may reference an earlier one). `derivations` is canonical; `rules` is an accepted alias (exactly one may be present).",
@@ -302,30 +331,12 @@
         "derivations": {
           "type": "array",
           "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["as", "expr"],
-            "properties": {
-              "as": { "$ref": "#/$defs/fieldName" },
-              "expr": { "$ref": "#/$defs/expr" },
-              "_vec": { "$ref": "#/$defs/derivVec" }
-            },
-            "additionalProperties": false
-          }
+          "items": { "$ref": "#/$defs/derivation" }
         },
         "rules": {
           "type": "array",
           "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["as", "expr"],
-            "properties": {
-              "as": { "$ref": "#/$defs/fieldName" },
-              "expr": { "$ref": "#/$defs/expr" },
-              "_vec": { "$ref": "#/$defs/derivVec" }
-            },
-            "additionalProperties": false
-          }
+          "items": { "$ref": "#/$defs/derivation" }
         },
         "column_formats": {
           "type": "object",

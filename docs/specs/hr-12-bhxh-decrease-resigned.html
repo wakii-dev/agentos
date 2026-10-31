@@ -75,6 +75,21 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-31</td><td><b>B chốt sau review Pass 2:</b>
+          <ul>
+            <li>(1) Bảng <code>hr_bhxh_address_normalize</code> giữ đúng 18 cặp của sheet "Mapping tỉnh", <b>không</b> thêm cặp "TP./TP/Tỉnh &lt;tỉnh&gt;". Đã biết: địa chỉ Inside dạng "…, TP. Hồ Chí Minh" sẽ ra "TP. Thành phố Hồ Chí Minh" — đo lại ở T-17;</li>
+            <li>(2) phiên bản mẫu đã dùng chỉ ghi ở audit event <code>workflow_template.used</code>, không hiện trên trang kết quả;</li>
+            <li>(3) <b>tạm chưa chạy theo lịch</b>: chỉ chạy tay; OQ-14 hoãn tới khi chạy tay ổn;</li>
+            <li>(4) đưa thẳng lên CI để test (MR vào <code>ci</code>, build nhánh lên môi trường CI); test PG trên EKS bổ sung sau.</li>
+          </ul></td></tr>
+      <tr><td>2026-10-31</td><td><b>v2.1 — nguồn aegis, mapping thật của HR, mẫu cố định.</b> Căn cứ: file HR "Bảng mô tả chi tiết tăng-giảm BHXH.xlsx" (ngoài repo, có dòng dữ liệu thật — không chép vào repo) và lần gọi thật <code>lc-inside-hr.getResignedEmployees</code> qua aegis CI (token client <code>agentos-bff</code>, HTTP 200). B chốt cùng ngày:
+          <ul>
+            <li>(1) cột L = địa chỉ Inside, chuẩn hoá theo sheet "Mapping tỉnh";</li>
+            <li>(2) chỉ điền các cột tô vàng; AC để trống (đã khớp: A–G, L, M, Z, AA, AB, AD, AE, AG, AI + AJ lý do lỗi theo R-13);</li>
+            <li>(3) chức danh không có trong bảng ⇒ giữ nguyên tên Inside (đóng OQ-9);</li>
+            <li>(4) làm <b>giảm</b> trước; sheet "Tăng BHXH" là spec riêng sau khi giảm đạt.</li>
+          </ul>
+          Thêm R-14…R-18, T-13…T-17; R-11 nâng lên Must (B: "config mẫu một lần, chỉ sửa khi cần"). R-1 (server <code>inside</code> qua agentgateway) được thay bằng R-14. Bảng <code>hr_bhxh_ward_region</code> + <code>hr_bhxh_bo_workplace</code> thay bằng bảng theo mã kho (R-15). <span class="gate">CHỜ <code>approve spec hr-12-bhxh-decrease-resigned</code> (v2.1)</span></td></tr>
       <tr><td>2026-10-30</td><td>B chốt: không có workbook nguồn ⇒ <b>tạo workflow mới, viết tay</b>, trong pack riêng <code>hr-bhxh-decrease.json</code> (theo tiền lệ <code>hr-leave-request.json</code>). Workflow <code>wf_hr_bhxh_decrease</code> "Báo giảm BHXH do nghỉ việc (D02-LT)". Pack sinh tự động <code>hr-h6</code> giữ nguyên; <code>wf_hr_12</code> cũ được thu hẹp ý định qua authoring nếu có cơ chế. T-5′ thay bằng T-5″.</td></tr>
       <tr><td>2026-10-30</td><td>B chốt 3 điểm khi stage 2 bị chặn:
           <ul>
@@ -160,11 +175,21 @@
       <tr><td>R-10</td><td><b>Định danh workflow đúng phạm vi mới.</b> Tên đổi thành "Báo giảm BHXH do nghỉ việc". Câu ví dụ intent chỉ nói về giảm. Câu "báo tăng BHXH" vào danh sách ví dụ âm cho tới khi có đợt tăng.</td>
           <td>Golden intent: "báo tăng…" không vào <code>wf_hr_12</code>.</td><td><span class="pill p2">Should</span></td></tr>
       <tr><td>R-11</td><td><b>Mẫu cố định cho lượt chạy theo lịch.</b> HR tải file mẫu đã đánh dấu lên một lần, lưu MinIO có phiên bản. Lượt chạy theo lịch dùng bản mới nhất. Lượt chạy tay được tải file khác đè lên.</td>
-          <td>Lượt theo lịch chạy được mà không cần ai tải file. Kết quả ghi lại phiên bản mẫu đã dùng.</td><td><span class="pill p2">Should</span></td></tr>
+          <td>Lượt theo lịch chạy được mà không cần ai tải file. Kết quả ghi lại phiên bản mẫu đã dùng.</td><td><span class="pill p1">Must</span> (v2.1)</td></tr>
       <tr><td>R-13</td><td><b>Lý do lỗi ghi vào dòng (năng lực chung, B chốt 2026-10-30).</b> Thêm phiên bản mới của <code>row_rule_check</code> có tham số tuỳ chọn để ghi lý do của mọi luật vi phạm vào một cột của chính dòng đó, nối bằng <code>"; "</code>. Bảng vi phạm riêng vẫn giữ như cũ. Phiên bản cũ không đổi hành vi.</td>
           <td>Test: dòng vi phạm 2 luật thì cột có đủ 2 lý do; dòng sạch thì cột rỗng; số dòng không đổi. Các pack đang dùng phiên bản cũ có kết quả giống từng byte.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-12</td><td><b>Dấu vân tay mẫu.</b> Lúc lưu mẫu, ghi lại nội dung khối tiêu đề. Lúc chạy mà khác thì dừng, báo "mẫu đã đổi, cần xác nhận lại".</td>
           <td>Test: đổi một ô tiêu đề thì lượt chạy dừng và nêu đúng ô đó.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-14</td><td><b>Nguồn qua aegis (thay R-1).</b> Bước s01 gọi <code>lc-inside-hr.getResignedEmployees(fromDate, toDate)</code> (transport <code>aegis</code>, L0, PII, chỉ đọc), tham số <code>YYYY-MM-DD</code>. Response giữ nguyên hợp đồng 18 trường của R-1 nên các bước sau không đổi. Tool cũ <code>inside.list_resigned_employees</code> rời khỏi pack này.</td>
+          <td>Test pack: s01 trỏ đúng server/tool/tham số. Mock <code>lc-inside-hr</code> cùng shape với response thật (so từng trường, T-13). Trên CI: lượt chạy tay gọi aegis thành công.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Tra theo mã kho.</b> Bảng <code>hr_bhxh_store_region</code> (sheet "Mapping vùng bảo hiểm": mã kho → Mã QH, Vùng BHXH) khoá theo <code>shopOrganCode</code>. Cột AI = Mã QH; cột G ghép <code>", Vùng N"</code> (số thường, như file mẫu "Vùng 3"). Áp cho cả FO và BO. Không tra được ⇒ dòng lỗi "Không tra được mã kho …" ở AJ, dòng vẫn có trong file.</td>
+          <td>Golden: mã kho có / không có trong bảng; FO và BO. Kiểm trên CI: <code>shopOrganCode</code> thật có trong bảng còn <code>wardCode</code> thật thì không (2026-10-31).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Chức danh theo mã.</b> <code>hr_bhxh_job_title_map</code> khoá theo <code>job_code</code> (sheet "Mapping chức danh", 20 dòng). Không có ⇒ giữ <code>jobName</code> của Inside, không đánh lỗi (B, OQ-9).</td>
+          <td>Golden: mã có trong bảng ⇒ tên chuyển đổi; mã không có ⇒ tên Inside, AJ rỗng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Chuẩn hoá địa chỉ.</b> Cột L = <code>shopOrganAddress</code> sau khi thay theo bảng <code>hr_bhxh_address_normalize</code> (sheet "Mapping tỉnh": tên tỉnh trên Inside → tên mới; tên phường viết lại dấu, vd "Hoà" → "Hòa"). Thay đúng cả cụm (không thay nửa từ). Bảng là dữ liệu, HR sửa được, không hardcode trong code.</td>
+          <td>Test: mỗi cặp trong bảng thay đúng; chuỗi không có cụm nào thì giữ nguyên byte; không thay chồng (kết quả của cặp này không bị cặp khác thay tiếp).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><b>Chỉ ghi ô vàng.</b> File mẫu chỉ có marker ở 16 cột vàng (A–G, L, M, Z, AA, AB, AD, AE, AG, AI) + AJ (lý do lỗi, R-13). AC và mọi cột xám để trống.</td>
+          <td>Test marker trên mẫu thật đã đánh dấu: các cột ngoài danh sách giữ nguyên byte.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -228,6 +253,36 @@
     </table>
     <p class="muted">H–K, N–Y (trừ các cột đã nêu), AC, AF, AH: HR ghi "trống", nên không đặt marker và engine không chạm vào.</p>
 
+    <h3>v2.1 — thay đổi so với bảng trên (2026-10-31)</h3>
+    <p><b>Đã kiểm trên CI (2026-10-31):</b> aegis <code>lc-inside-hr</code> <code>tools/list</code> 200, một tool <code>getResignedEmployees</code>, input <code>{fromDate, toDate}</code> bắt buộc; <code>tools/call</code> trả <code>{totalEmployee, data[]}</code> trong <code>content[0].text</code>, đúng 18 trường như fixture hiện có. Một dòng thật (chỉ so mã, không đọc dữ liệu cá nhân): <code>shopOrganCode</code> có trong bảng kho; <code>wardCode</code> <b>không</b> có trong cột "Mã phường Inside"; <code>jobCode</code> không có trong bảng 20 dòng; <code>socialInsuranceRate = "0PT"</code>; <code>positionSalary = null</code>. Địa chỉ shop trên Inside CI còn theo địa giới cũ ("P. …, Q. 3, TP. Hồ Chí Minh") trong khi bảng kho đã theo địa giới mới — "Mapping tỉnh" chỉ sửa tên tỉnh / chính tả phường, <b>không</b> đổi phường cũ sang phường mới (OQ-13).</p>
+    <table>
+      <tr><th>Cột / bước</th><th>v2.0 (bảng trên)</th><th>v2.1</th><th>R</th></tr>
+      <tr><td>s01</td><td><code>inside.list_resigned_employees(from_date, to_date)</code> qua agentgateway</td><td><code>lc-inside-hr.getResignedEmployees(fromDate, toDate)</code> qua aegis; <code>${from_date}</code>/<code>${to_date}</code> map sang tên tham số mới</td><td>R-14</td></tr>
+      <tr><td>G Chức danh</td><td>tra theo <code>jobName</code>; <code>", Vùng " + wage_region</code> (La Mã)</td><td>tra theo <code>jobCode</code>; không có ⇒ <code>jobName</code>; ghép <code>", " + vung_bhxh</code> lấy từ bảng kho ("Vùng 3")</td><td>R-15, R-16</td></tr>
+      <tr><td>L Nơi làm việc</td><td>FO: <code>shopOrganAddress</code>; BO: tra phòng ban → vùng miền</td><td><code>shopOrganAddress</code> chuẩn hoá theo <code>hr_bhxh_address_normalize</code>, cho cả FO và BO</td><td>R-17</td></tr>
+      <tr><td>AI Mã vùng</td><td>Mã QH tra theo mã phường (bảng giả)</td><td>Mã QH tra theo <code>shopOrganCode</code> trong <code>hr_bhxh_store_region</code></td><td>R-15</td></tr>
+      <tr><td>s02a…s04b</td><td>6 bước tra (chức danh, tỷ lệ, BO phòng ban, BO vùng, chọn nơi làm việc, mã phường)</td><td>4 bước: tra chức danh theo mã · giải mã tỷ lệ · tra kho · chuẩn hoá địa chỉ. Bỏ <code>hr_bhxh_bo_workplace</code>, <code>hr_bhxh_ward_region</code> và luật lỗi "BO không tra được nơi làm việc"; thêm luật "Không tra được mã kho"</td><td>R-15, R-17</td></tr>
+      <tr><td>AC</td><td>không marker</td><td>giữ nguyên: không marker (B, cột xám)</td><td>R-18</td></tr>
+    </table>
+    <p><b>Bảng tham chiếu v2.1:</b></p>
+    <table>
+      <tr><th>Bảng</th><th>Khoá → cột</th><th>Nguồn (sheet file HR)</th><th>Dữ liệu trong repo</th></tr>
+      <tr><td><code>hr_bhxh_job_title_map</code></td><td><code>job_code</code> → <code>bhxh_title</code> (giữ <code>job_name</code> để HR đọc)</td><td>Mapping chức danh (20 dòng)</td><td>Thật — tên chức danh, không PII (như v2.0)</td></tr>
+      <tr><td><code>hr_bhxh_store_region</code> (mới)</td><td><code>store_code</code> → <code>maqh</code>, <code>vung_bhxh</code></td><td>Mapping vùng bảo hiểm (3.321 kho)</td><td>OQ-12: mặc định chỉ seed dòng SYNTHETIC trong repo; dữ liệu thật nạp theo tenant bằng phiên bản bảng (<code>POST /admin/pack-tables/{name}/versions</code>, đã có)</td></tr>
+      <tr><td><code>hr_bhxh_address_normalize</code> (mới)</td><td><code>from_text</code> → <code>to_text</code></td><td>Mapping tỉnh (5 tỉnh + 13 phường)</td><td>Thật — tên địa danh, không PII</td></tr>
+      <tr><td><code>hr_bhxh_insurance_rate_codes</code></td><td>giữ như v2.0</td><td>— (OQ-2 còn mở)</td><td>SYNTHETIC</td></tr>
+    </table>
+    <p><b>Chuẩn hoá địa chỉ (R-17) — năng lực chung, tạo mới.</b> Hiện chưa có operation thay chuỗi theo bảng (đã kiểm: biểu thức có <code>text_replace(value, old, new)</code> cho <b>một</b> cặp; <code>table_lookup</code> chỉ so khớp nguyên ô). Đề xuất: phiên bản mới của <code>column_derive</code> nhận một phép <code>replace_by_table</code> (<code>column</code>, <code>table</code>, <code>from</code>, <code>to</code>): thay theo cụm dài nhất trước, một lượt quét, không thay chồng; phiên bản cũ không đổi hành vi (khuôn: R-13 với <code>row_rule_check@1.2.0</code>). Phương án rẻ hơn bị loại: nối 18 lời gọi <code>text_replace</code> trong biểu thức — dữ liệu HR thành code cấu hình, HR không sửa được bằng bảng.</p>
+    <p><b>Mẫu cố định (R-11, R-12) — năng lực chung, tạo mới.</b> Đã kiểm: <code>report_delivery/template_source.py</code> chỉ đọc file từ input của lượt chạy (hoặc file portal tải về); chưa có nguồn mẫu lưu sẵn. Thiết kế:</p>
+    <ol>
+      <li><b>Khai báo:</b> input kiểu file của workflow được đánh dấu <code>"stored": true</code> (input <code>bhxh_template</code>). Không thêm input mới, không thêm loại skill mới.</li>
+      <li><b>Lưu:</b> chủ sở hữu (quyền <code>workflow.edit</code>) tải mẫu một lần trên trang cấu hình workflow (<code>/workflows/:id/detail</code>, mục "Dữ liệu cần cung cấp khi chạy"). File vào MinIO dưới khoá theo tenant + workflow + phiên bản; DB ghi phiên bản, người tải, ngày, và dấu vân tay khối tiêu đề (R-12). Thay mẫu = tải bản mới (bản cũ giữ lại, không xoá cứng).</li>
+      <li><b>Dùng:</b> lượt chạy theo lịch và lượt chạy tay không chọn file ⇒ dùng bản mới nhất. Form chạy tay hiện "Đang dùng mẫu đã lưu (phiên bản N, ngày …)" kèm nút tải file khác cho riêng lượt đó. Bản đã dùng ghi vào kết quả lượt chạy.</li>
+      <li><b>Kiểm:</b> dấu vân tay khác lúc chạy ⇒ dừng, báo "mẫu đã đổi, cần xác nhận lại" (R-12). Chưa có mẫu lưu mà input bắt buộc ⇒ dừng như hiện nay (fail-loud).</li>
+      <li><b>Mẫu D02-LT thật:</b> từ sheet "Giảm BHXH" của file HR — bỏ 2 dòng dữ liệu thật và dòng ghi chú 9–11, đặt dòng marker ngay dưới dòng mã cột (dòng 6) ở 16 cột vàng + AJ; tên sheet giữ "Giảm BHXH" (pack hiện ghi "Giảm - BHXH" ⇒ sửa). HR tự tải lên bằng màn ở bước 2; repo chỉ giữ mẫu giả cho test.</li>
+    </ol>
+    <p><b>File sẽ tạo / sửa (§13.1, xác nhận lại khi code):</b> <code>packs/hr-bhxh-decrease.json</code>, <code>packs/library-inside.json</code> (skill aegis), <code>packs/library-table.json</code> (skill <code>column_derive</code>, phiên bản mới) + code operation tương ứng, <code>tools/mcp_mock/fixtures/lc-inside-hr.json</code> (mới) + <code>infra/eks/mcp-mocks.yaml</code>, golden <code>wf_hr_bhxh_decrease*.jsonl</code>, <code>report_delivery/template_source.py</code>, kho mẫu (module + migration idempotent, tạo mới), route trong <code>services/api/routes_workflows*</code> cạnh route cấu hình workflow, <code>services/ui-v2</code> trang <code>ActivatedWorkflowDetailPage</code> + form chạy, <code>docs/guide/user-guide.html</code> + bản EN. Khuôn: commit <code>e3d2f0c9</code> (chuyển pack sang server aegis), <code>row_rule_check@1.2.0</code> (phiên bản mới của operation), <code>routes_admin_pack_tables.py</code> (lưu có phiên bản + audit).</p>
+
     <h3>Bảng tham chiếu (dữ liệu pack)</h3>
     <table>
       <tr><th>Bảng</th><th>Cột</th><th>Nguồn</th><th>Trạng thái</th></tr>
@@ -239,9 +294,8 @@
     <h3>Năng lực mới: chế độ <code>marker</code> trong report_delivery</h3>
     <p><b>Hợp đồng deliverable</b> (thêm vào <code>template</code> bên cạnh <code>replace</code> và <code>update_by_key</code>):</p>
 <pre>{"format": "xlsx", "template": {
-   "input": "bhxh_template",          // file của lượt chạy, hoặc
-   "stored": "hr_bhxh_d02lt",         // R-11: mẫu cố định trong kho (MinIO, có phiên bản)
-   "sheet": "Giảm - BHXH",
+   "input": "bhxh_template",          // file của lượt chạy; input khai "stored": true ⇒ thiếu file thì dùng mẫu đã lưu (R-11, v2.1)
+   "sheet": "Giảm BHXH",
    "mode": "marker"}}                 // ô {{field}} ở dòng đánh dấu ⇐ cột cùng tên của bảng</pre>
     <p><b>Cách ghi (ghi trực tiếp XML, không mở rồi lưu lại bằng openpyxl):</b></p>
     <ol>
@@ -263,7 +317,7 @@
     <ul>
       <li>tạo mới <code>services/runtime/report_delivery/template_marker.py</code>;</li>
       <li>sửa <code>renderers.py</code>: thêm nhánh <code>mode == "marker"</code> cạnh nhánh <code>update_by_key</code> (dòng 141);</li>
-      <li>sửa <code>template_source.py</code>: thêm nguồn <code>stored</code> (R-11);</li>
+      <li>sửa <code>template_source.py</code>: thiếu file ở input <code>"stored": true</code> ⇒ đọc mẫu đã lưu (R-11, v2.1 — cờ đặt ở input, không ở <code>template</code>);</li>
       <li>khuôn tham khảo: <code>template_update.py</code> (sửa một bản sao, fail-loud, test cạnh <code>test_template_update*</code>).</li>
     </ul>
 
@@ -296,6 +350,12 @@
 
     <h3>Autonomous Decisions</h3>
     <ul>
+      <li><b>v2.1 (2026-10-31):</b> các bước sau khi làm là <code>s01</code> (aegis) · <code>s02a</code> chức danh theo <code>jobCode</code> · <code>s02b</code> tỷ lệ · <code>s03_store_region</code> tra kho theo <code>shopOrganCode</code> · <code>s04_address</code> <code>column_derive@1.1.0</code> <code>replace_by_table</code> → <code>noi_lam_viec</code> · <code>s05_derive</code> · <code>s06_check</code> · <code>s06b_store_note</code> · <code>s07_select</code> · <code>s08_fill</code> (sheet "Giảm BHXH") · <code>s09_approval</code>.</li>
+      <li><code>s06b_store_note</code> (thêm): lý do của <code>row_rule_check</code> là chữ cố định, nên bước này ghi mã kho vào đúng lý do "Không tra được mã kho …" để HR biết bổ sung dòng nào. B muốn lý do cố định thì bỏ bước này, nối <code>s07</code> lại <code>${s06_check.checked}</code>.</li>
+      <li>Cặp "Hồ Chí Minh" → "Thành phố Hồ Chí Minh": kiểm tên người của bảng pack (<code>pack_tables.person_like</code>) chặn "Hồ Chí Minh" vì danh mục địa danh không-PII chỉ có "Thành phố Hồ Chí Minh" (khớp nguyên cụm). Thêm "Hồ Chí Minh" vào <code>services/runtime/ai/redactor_non_pii_entities.json</code> (danh mục chung, test chỉ kiểm ⊇ danh sách tỉnh) ⇒ đủ 18 cặp.</li>
+      <li>Token aegis: server <code>lc-inside-hr</code> khai <code>token_strategy: user</code> theo khuôn <code>e3d2f0c9</code>. Lượt chạy tay / chat của người đăng nhập chạy được; lượt theo lịch chờ OQ-14.</li>
+      <li>Cờ mẫu cố định đặt ở input (<code>"stored": true</code> trên <code>bhxh_template</code>), không đặt trong <code>template</code> của deliverable — mọi report op đọc file qua <code>template_source</code> nên một chỗ là đủ.</li>
+      <li>Ô <code>shopOrganAddress</code> rỗng ⇒ cột L rỗng, chưa có luật lỗi (v2.1 không yêu cầu). Ghi thành câu hỏi cho B nếu HR muốn đánh lỗi.</li>
       <li>OQ-10: bảng chức danh chuyển đổi dùng dữ liệu thật. Đây là tên chức danh, không phải PII. Bảng có <b>20 dòng</b>; con số 37 trong bản nháp tính cả các dòng trống. Bảng BO, MA_VUNG và bảng mã tỷ lệ dùng dữ liệu giả (SYNTHETIC).</li>
       <li>OQ-2: mã <code>socialInsuranceRate</code> được giải qua bảng pack <code>hr_bhxh_insurance_rate_codes</code> (giả: <code>32PT</code>→32, <code>05PT</code>→0,5). Mã lạ thì dòng lỗi.</li>
       <li>Nhân viên BO tra nơi làm việc theo phòng ban, không có thì theo vùng: tra 2 lần trên cùng bảng, rồi dùng <code>column_derive</code> lấy kết quả có trúng. Không có code mới.</li>
@@ -389,6 +449,25 @@
           <td><code>packs/hr-bhxh-decrease.json</code>, test pack mới, golden <code>wf_hr_bhxh_decrease*.jsonl</code>, có thể <code>authoring/hr-h6-social-insurance.json</code> + pack hr-h6 ghép lại bằng <code>--finish</code>/module finish</td><td>T-1, T-3, T-12</td>
           <td>Test nạp pack + test pack mới xanh; tài liệu MCP sinh lại có tool resigned</td><td>🔄 pack + golden + <code>test_hr_bhxh_decrease_pack.py</code> (17 offline xanh, 1 PG chưa chạy); <code>wf_hr_12</code> thu hẹp intent qua authoring + ghép lại bằng module finish; tài liệu MCP đã sinh lại. Còn mở: rule gateway <code>inside</code> thiếu <code>list_resigned_employees</code>, bản ký RAI (A) — <code>docs/_handoff/hr-12-bhxh-decrease-resigned-stage-2c-done.md</code></td></tr>
     </table>
+    <p><b>v2.1 (2026-10-31)</b></p>
+    <table>
+      <tr><th>T</th><th>Việc</th><th>File</th><th>Phụ thuộc</th><th>Exit gate</th><th>Status</th></tr>
+      <tr><td>T-13</td><td>Skill aegis <code>lc-inside-hr.getResignedEmployees</code> (R-14): server trong pack (transport aegis), skill thư viện, mock <code>lc-inside-hr</code> cùng shape response thật, catalog + tài liệu MCP sinh lại</td>
+          <td><code>library-inside.json</code>, <code>hr-bhxh-decrease.json</code> (<code>mcp_servers</code>, s01), <code>tools/mcp_mock/fixtures/lc-inside-hr.json</code>, <code>infra/eks/mcp-mocks.yaml</code>, <code>docs/specs/_tools/dwf_catalog.py</code>, test aegis của pack</td><td>—</td>
+          <td>Test pack + mock contract xanh (Job EKS); trên CI <code>tools/call</code> qua nền tảng trả 200</td><td>🔄 code xong; test không-PG xanh (464); PG chưa chạy — <code>docs/_handoff/hr-12-bhxh-decrease-resigned-v21-stage-1a-done.md</code></td></tr>
+      <tr><td>T-14</td><td><code>column_derive</code> phiên bản mới: phép <code>replace_by_table</code> (R-17)</td>
+          <td>code operation <code>column_derive</code>, <code>library-table.json</code>, trial, test cạnh test hiện có</td><td>—</td>
+          <td>Test đỏ khi gỡ; pack đang dùng phiên bản cũ ra kết quả giống từng byte</td><td>🔄 <code>column_derive@1.1.0</code>, 32 test mới xanh (không cần PG) — <code>…-v21-stage-1b-done.md</code></td></tr>
+      <tr><td>T-15</td><td>Pack v2.1: 3 bảng (R-15, R-16, R-17), bước tra theo mã kho / mã chức danh, chuẩn hoá địa chỉ, luật lỗi mới, sheet "Giảm BHXH"; golden viết lại theo luật mới (dữ liệu giả)</td>
+          <td><code>hr-bhxh-decrease.json</code>, golden <code>wf_hr_bhxh_decrease*.jsonl</code> + file mẫu giả, <code>test_hr_bhxh_decrease_pack.py</code></td><td>T-13, T-14</td>
+          <td>Golden + test pack xanh; không dòng dữ liệu thật nào trong repo (<code>secret-scan.sh</code> + grep)</td><td>🔄 pack 2.1.0, golden 2 tenant xanh offline, 18/18 cặp địa chỉ (thêm "Hồ Chí Minh" vào danh mục địa danh không-PII của redactor); PG chưa chạy — <code>…-v21-stage-2-done.md</code></td></tr>
+      <tr><td>T-16</td><td>Mẫu cố định (= T-11, R-11, R-12): kho mẫu có phiên bản, <code>template_source</code> đọc <code>stored</code>, route lưu/đọc mẫu, UI tải/thay mẫu trên trang cấu hình + form chạy dùng mẫu đã lưu, hướng dẫn VN/EN</td>
+          <td>Như §Design v2.1 "Mẫu cố định"</td><td>T-1</td>
+          <td>Test BE (Job EKS) + vitest; E2E Playwright trên ingress: lưu mẫu một lần, chạy tay không tải file, đổi tiêu đề ⇒ dừng</td><td>🔄 BE + FE xong; <code>check:fe</code> + vitest xanh; test PG + E2E chưa chạy — <code>…-v21-stage-1c-done.md</code></td></tr>
+      <tr><td>T-17</td><td>Nạp dữ liệu thật trên CI: bảng kho 3.321 dòng + chức danh + chuẩn hoá địa chỉ (theo OQ-12); HR tải mẫu D02-LT thật; chạy kỳ 09/2026 và so từng ô với file HR đã nộp (= T-10)</td>
+          <td>Không file repo (dữ liệu chỉ trên CI)</td><td>T-15, T-16, build CI</td>
+          <td>Bảng so ô: 100% khớp hoặc mọi ô lệch có giải thích B ký</td><td>⬜</td></tr>
+    </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. T-1…T-8 làm được ngay trên mock. Phải có T-9 thì mới chạy với dữ liệu thật.</p>
   </section>
 
@@ -417,7 +496,7 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Question</th><th>Hỏi ai</th><th>Decision</th></tr>
-      <tr><td>OQ-1</td><td>Bảng MA_VUNG (mã phường → MAQH + vùng lương) ở đâu? Mã phường Inside có trùng mã phường của BHXH không?</td><td>HR BHXH</td><td>—</td></tr>
+      <tr><td>OQ-1</td><td>Bảng MA_VUNG (mã phường → MAQH + vùng lương) ở đâu? Mã phường Inside có trùng mã phường của BHXH không?</td><td>HR BHXH</td><td>2026-10-31: sheet "Mapping vùng bảo hiểm" khoá theo <b>mã kho</b>; <code>wardCode</code> thật không khớp cột mã phường ⇒ tra theo mã kho (R-15)</td></tr>
       <tr><td>OQ-2</td><td><code>socialInsuranceRate</code> dạng <code>"&lt;n&gt;PT"</code> (CI trả <code>"0PT"</code>) ứng với 32% và 0,5% thế nào?</td><td>Inside</td><td>—</td></tr>
       <tr><td>OQ-3</td><td><code>positionSalary</code> có đúng là "lương chức danh kỳ chi gần nhất" không? <code>socialInsuranceCode</code> và <code>positionSalary</code> trống trên CI là do dữ liệu test, hay phải lấy từ bảng lương?</td><td>Inside + HR C&amp;B</td><td>—</td></tr>
       <tr><td>OQ-4</td><td>Cửa sổ lastDay cho kỳ N (đề xuất ở R-2) và ngày chạy (hiện là ngày 1, kỳ M-1). Chạy một file toàn quốc hay tách 6 vùng?</td><td>HR BHXH</td><td>—</td></tr>
@@ -425,9 +504,13 @@
       <tr><td>OQ-6</td><td>Tiêu đề cột Z ghi "không nhập cho GH/GD", nhưng HR vẫn điền lastDay + 1. Làm theo luật HR?</td><td>HR BHXH</td><td>—</td></tr>
       <tr><td>OQ-7</td><td>Phần mềm BHXH nhập file có nhận ngày dạng số Excel và chuỗi <code>inlineStr</code> không?</td><td>HR BHXH (thử 1 file)</td><td>—</td></tr>
       <tr><td>OQ-8</td><td>Đổi thứ tự thành điền file rồi mới duyệt. HR đồng ý?</td><td>B</td><td>—</td></tr>
-      <tr><td>OQ-9</td><td>Chức danh không có trong bảng chuyển đổi: giữ nguyên tên, hay đánh lỗi để HR bổ sung bảng? Bảng khoá theo <b>tên</b>, trong khi ghi chú nói "theo mã"</td><td>HR BHXH</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Chức danh không có trong bảng chuyển đổi: giữ nguyên tên, hay đánh lỗi để HR bổ sung bảng? Bảng khoá theo <b>tên</b>, trong khi ghi chú nói "theo mã"</td><td>HR BHXH</td><td>B 2026-10-31: giữ tên Inside; bảng khoá theo <b>mã</b> (R-16)</td></tr>
       <tr><td>OQ-10</td><td>Đưa bảng chức danh chuyển đổi và địa chỉ BO (dữ liệu doanh nghiệp, không PII) vào pack trong repo được không?</td><td>B</td><td>—</td></tr>
       <tr><td>OQ-11</td><td>Dịch dòng khi dưới bảng có chân ký hoặc tổng: để đợt sau (hiện tại dừng và báo)?</td><td>B</td><td>Đề xuất: để sau</td></tr>
+      <tr><td>OQ-12</td><td>Bảng kho 3.321 dòng (địa chỉ kho, mã QH, mã bệnh viện — dữ liệu doanh nghiệp, không PII): đưa vào repo, hay repo chỉ seed dòng giả và nạp bản thật theo tenant qua phiên bản bảng (đã có API)? Cần kiểm pack sync không ghi đè phiên bản admin đã nạp.</td><td>B</td><td>Đề xuất: nạp qua phiên bản bảng, không vào repo</td></tr>
+      <tr><td>OQ-13</td><td>Địa chỉ shop trên Inside CI còn theo địa giới cũ (phường/quận cũ); "Mapping tỉnh" không đổi phường cũ sang mới. Inside prod đã cập nhật địa giới mới chưa? Nếu chưa, cột L dùng cột "Địa chỉ theo quốc gia" của bảng kho?</td><td>Inside + HR BHXH</td><td>B 2026-10-31: dùng địa chỉ Inside + chuẩn hoá; đo lại ở T-17</td></tr>
+      <tr><td>OQ-14</td><td>Lượt chạy theo lịch (không có người yêu cầu) gọi aegis bằng token nào? Server tool khai <code>token_strategy: user</code>; ADR-0095: "run không người chưa chạy được qua aegis".</td><td>B + team aegis</td><td>B 2026-10-31: hoãn — tạm chỉ chạy tay</td></tr>
+      <tr><td>OQ-15</td><td>BO: <code>shopOrganCode</code> của nhân viên BO có luôn là một mã kho trong bảng (vd HO 80000) không? Nếu không, giữ luật lỗi "Không tra được mã kho" hay cần bảng BO riêng như v2.0?</td><td>HR BHXH</td><td>Mặc định: dòng lỗi, HR bổ sung bảng</td></tr>
     </table>
   </section>
 
@@ -508,6 +591,65 @@
     <h4>Test</h4>
     <p><code>pytest --noconftest</code> (không PG): <code>test_template_marker.py</code> 46 ✅ · <code>test_detect_reason_column.py</code> 14 ✅ · <code>test_hr_bhxh_decrease_pack.py</code> 18 ✅ + 1 PG lỗi fixture · <code>test_s2a_library_defs.py</code> ✅ + 1 PG. Bộ rộng (15 file: report_delivery, template_update, detect_column_gate, mcp_mock_contract, mcp docs, intent golden, s1d_finish, dwf schema, env_importer…): <b>511 passed, 2 failed, 19 errors</b>. 2 failed (<code>test_mcp_mock_contract[lc-leave-request]</code>, <code>test_s1d_finish::test_an_omitted_last_step…</code>) đỏ y hệt trên worktree sạch HEAD <code>10f57cad</code> ⇒ có sẵn, đã có TD-2327/TD-2326; 19 errors = fixture PG/conftest (<code>--noconftest</code>). Ruff sạch trên file Python đã đổi.</p>
     <p><b>Verdict: CHƯA SẴN SÀNG</b> — 0 P0–P1 còn mở; còn: E2E kind (T-7), PG test, T-8 tài liệu, quyết định B về tóm tắt R-8, R-11/R-12 (T-11), rule gateway CI + aegis (T-9).</p>
+  </section>
+
+  <section class="card">
+    <h3>Pass 2 — 2026-10-31 — senior review v2.1</h3>
+    <p>Phạm vi: toàn bộ thay đổi chưa commit của nhánh <code>feat/1627-hr-12-aegis-d02lt</code> (<code>git diff</code> + file mới) cho R-11, R-12, R-14…R-18 / T-13…T-16 và các handoff <code>docs/_handoff/hr-12-bhxh-decrease-resigned-v21*.md</code>. Không commit. <b>PG test, E2E trên cluster và lượt gọi aegis CI KHÔNG chạy</b>: máy review không có Postgres/cluster. T-17 (dữ liệu thật trên CI) nằm ngoài phạm vi.</p>
+    <h4>Findings</h4>
+    <table>
+      <tr><th>Sev</th><th>file:line</th><th>Mô tả</th><th>Action</th></tr>
+      <tr><td>P1</td><td><code>packs/hr-bhxh-decrease.json</code> bảng <code>hr_bhxh_address_normalize</code> (dữ liệu)</td><td>Địa chỉ Inside CI có dạng <code>"…, Q. 3, TP. Hồ Chí Minh"</code>. Cặp mở rộng <code>Hồ Chí Minh</code> → <code>Thành phố Hồ Chí Minh</code> vẫn khớp sau tiền tố viết tắt, nên cột L ra <code>"TP. Thành phố Hồ Chí Minh"</code>. Tương tự <code>"TP Hải Phòng"</code> → <code>"TP Thành phố Hải Phòng"</code>, <code>"Tỉnh Cần Thơ"</code> → <code>"Tỉnh Thành phố Cần Thơ"</code>. Đã chạy thử <code>replace_text</code> với 18 cặp của pack. Code làm đúng R-17; thiếu ở dữ liệu. Đây là sai âm thầm trên dạng địa chỉ thật.</td><td><b>Báo B/HR</b> (không tự sửa, vì sẽ đổi đầu ra so với sheet "Mapping tỉnh"). Đề xuất: thêm vào bảng các cặp <code>"TP. &lt;tỉnh&gt;"</code> / <code>"TP &lt;tỉnh&gt;"</code> → <code>"Thành phố &lt;tỉnh&gt;"</code>. Cặp dài nhất thắng nên không cần sửa code. Đo lại trên địa chỉ thật ở T-17 (OQ-13).</td></tr>
+      <tr><td>P2</td><td><code>services/runtime/intent/slots.py:136</code></td><td>Pack có trigger <code>chat</code>. Slot của input <code>bhxh_template</code> tính "bắt buộc" chỉ theo <code>required</code>, nên lượt chạy qua chat vẫn đòi tệp dù đã có mẫu lưu. Trang chạy và lượt theo lịch thì dùng được mẫu lưu (R-11). Không sai âm thầm: người dùng vẫn được hỏi tệp.</td><td>Ghi sổ <code>#1628</code> (file ngoài danh sách T-16).</td></tr>
+      <tr><td>P2</td><td><code>report_delivery/template_store.py</code> <code>record_use</code></td><td>R-11 yêu cầu "kết quả ghi lại phiên bản mẫu đã dùng". Hiện chỉ có sự kiện audit <code>workflow_template.used</code> (run_id, version, template_id, source), chưa hiện trên trang kết quả lượt chạy.</td><td>Báo B: audit đủ làm bằng chứng. Nếu cần hiện trên UI thì làm việc riêng.</td></tr>
+      <tr><td>P2</td><td>OQ-14</td><td><code>token_strategy: user</code> nên lượt theo lịch (không có người chạy) không gọi được aegis. Phần mẫu lưu của lượt theo lịch chạy được ở tầng loader, nhưng R-11 "lượt theo lịch chạy được" end-to-end còn chặn ở s01.</td><td>Chờ B + team aegis (OQ-14 vẫn mở).</td></tr>
+      <tr><td>P3</td><td><code>ai/redactor_non_pii_entities.json:2</code></td><td>Đã thêm mục "Hồ Chí Minh" nhưng chưa tăng <code>version</code> của danh mục (file ghi "versioned, reviewed").</td><td>Đã sửa: <code>2026-10-25.1</code> → <code>2026-10-31.1</code>. Đã xem lại mục mới: là tên địa danh, ≥ 2 từ, so khớp nguyên cụm; vùng không che chỉ rộng thêm đúng cụm này. Chấp nhận.</td></tr>
+      <tr><td>P3</td><td><code>packs/library-table.json</code> <code>column_derive@1.1.0</code> <code>acceptance_criteria[1]</code></td><td>Tiêu chí "ô không khớp giữ nguyên từng ký tự" khai <code>kind: row_count</code>, không phải phép đếm dòng.</td><td>Đã sửa thành <code>invariant</code> (enum của <code>skill_spec.schema.json</code>, cùng cách các định nghĩa khác trong pack dùng).</td></tr>
+      <tr><td>P3</td><td><code>operations/_replace_by_table.py</code> <code>load_pairs</code></td><td>Bảng cặp truyền dạng list có phần tử không phải record (vd <code>[{…}, 7]</code>) làm nổ <code>TypeError</code> khi lấy tên cột, thay vì <code>OperationError</code> nêu tên bảng.</td><td>Đã sửa: dừng sớm, báo "row N is not a record". Test tham số mới trong <code>test_a_bad_table_or_derivation_fails_loud</code> (đỏ nếu gỡ bản sửa).</td></tr>
+      <tr><td>P3</td><td><code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code> (mục mẫu cố định)</td><td>Hướng dẫn ghi "chỉ chủ quy trình… mới thấy ô này". Thực tế FE hiện ô cho người có <code>workflow.edit</code>, còn BE chỉ cho chủ quy trình hoặc quản trị viên lưu (<code>load_for_write</code>), giống <code>WorkflowParamSetsEditor</code>.</td><td>Đã sửa câu này ở cả bản VN và EN.</td></tr>
+      <tr><td>P3</td><td><code>docs/integrations/inside-hr-api-requests.md:9</code></td><td>Tài liệu còn ghi AgentOS dùng <code>inside.list_resigned_employees</code> (lệch code, rules §1.10).</td><td>Đã sửa thành <code>lc-inside-hr.getResignedEmployees</code> qua aegis.</td></tr>
+      <tr><td>P3</td><td>pack <code>s06b_store_note</code></td><td><code>shopOrganCode</code> rỗng/null ⇒ lý do ra "mã kho␣␣trong…" (hai dấu cách). Lý do vẫn có, chỉ xấu chữ (liên quan OQ-15).</td><td>Ghi nhận, chưa sửa (thuần trình bày).</td></tr>
+      <tr><td>P3</td><td><code>template_store.for_run</code></td><td>Mẫu lưu được tìm theo tên input. Nếu một phiên bản workflow sau bỏ <code>"stored": true</code> thì mẫu cũ vẫn được dùng khi lượt chạy không gửi tệp.</td><td>Ghi sổ <code>#1629</code>.</td></tr>
+      <tr><td>P3</td><td><code>ai/_intake_column_refs.py</code>; dòng thư viện cũ + allow-list gateway</td><td>(từ handoff 1a/1b) cột <code>column</code> của <code>replace_by_table</code> chưa được báo là cột tham chiếu. Dòng <code>mcp_inside_list_resigned_employees@1.0.0</code> đã cài vẫn còn trên CI. Rule CEL vẫn còn tên <code>list_resigned_employees</code>.</td><td>Ghi sổ <code>#1630</code>, <code>#1631</code>.</td></tr>
+      <tr><td>P3</td><td><code>template_store._put_object</code></td><td>Ghi S3 chưa có metric latency / lỗi riêng (§6.7). Lỗi vẫn fail-loud (503, không ghi dòng).</td><td>Ghi nhận.</td></tr>
+    </table>
+    <h4>§8.2.5</h4>
+    <ul>
+      <li>(a) Vá triệu chứng / case đặc biệt trong code? Không. <code>replace_by_table</code> là phép chung, không biết gì về địa chỉ hay biểu mẫu. Mẫu cố định là năng lực chung của <code>report_delivery</code>. <code>s06b</code> là dữ liệu của pack (đã ghi ở Autonomous Decisions), không phải code. Mục "Hồ Chí Minh" là dữ liệu của danh mục dùng chung, không phải <code>if</code> riêng.</li>
+      <li>(b) Có drift không? Không thấy file nào không trace được về T-13…T-16. <code>redactor_non_pii_entities.json</code> đã có trong Autonomous Decisions. Các test mock/catalog/readiness/s2a/s2b/role-groups đổi theo việc bỏ tool cũ và việc tăng <code>pack_version</code>. Route nằm ở <code>routes_workflow_templates.py</code> (cùng họ <code>routes_workflow_*</code>, đăng ký cạnh <code>routes_workflow_param_sets</code>) chứ không ở <code>routes_workflows*</code> như bản thảo §Design: khác tên file, không khác thiết kế. Cờ <code>"stored"</code> đặt ở input, đúng §Design v2.1. Lượt review này thêm: <code>TECHDEBT.md</code> (#1628…2332), <code>inside-hr-api-requests.md</code> (đồng bộ tài liệu).</li>
+      <li>(c) Symbol chưa xác nhận? Đã đọc từng cái: <code>require_lifecycle_permission</code>, <code>_load</code>/<code>load_for_write</code>/<code>WorkflowNotFound</code>, <code>read_bounded</code> (413), <code>tenant_key_prefix</code>/<code>require_tenant_scoped_key</code>, <code>get_s3_bucket_if_set</code>, <code>get_s3_client</code>, <code>resolve_artifact_bytes(max_bytes=…)</code>, <code>template_writer._zip_parts</code> (chặn zip-bomb theo luồng), <code>tenant_rls_statements</code> (có điều kiện), <code>store._conn</code> (commit khi thoát ⇒ <code>pg_advisory_xact_lock</code> giữ tới hết giao dịch), <code>store.audit</code>, <code>_rule_rows.table_records</code>, blackboard <code>ctx.extra["_blackboard"]</code> (cùng đường với <code>detect.py:63</code>). Phía FE: <code>WorkflowInput</code> có index signature nên <code>input.stored</code> có kiểu.</li>
+      <li>(d) Theo khuôn của module? Có: route theo <code>routes_workflow_param_sets</code>; khoá MinIO theo tenant qua <code>object_key_scope</code>; một client factory; migration theo khuôn <code>_apply_device_layer_postgres</code>; phiên bản thư viện mới theo khuôn <code>row_rule_check@1.2.0</code> (1.0.0/1.0.1 không đổi, 1.1.0 không khai library key); FE gọi qua <code>lib/http.call</code> + TanStack Query, dùng semantic token.</li>
+    </ul>
+    <h4>Bảo mật / dữ liệu</h4>
+    <ul>
+      <li>Upload: <code>safe_filename</code> (<code>Path(x).name</code>, từ chối rỗng / <code>..</code> / chấm đầu / <code>\</code>, chỉ <code>.xlsx</code>); <code>read_bounded</code> đọc theo luồng tới <code>TEMPLATE_MAX_BYTES</code>+1 ⇒ 413; chặn zip-bomb theo dung lượng giải nén thật; từ chối macro (<code>xl/vbaProject.bin</code>); phải có <code>xl/workbook.xml</code>; XML đọc qua <code>defusedxml</code> (<code>xlsx_sheet_xml.parse_xml</code>).</li>
+      <li>Tenant: khoá đối tượng <code>tenants/{tenant}/workflow-templates/{wf}/{input}/v{n}/template.xlsx</code>, đọc lại qua <code>require_tenant_scoped_key(…, "workflow-templates")</code>, sha256 phải khớp dòng. Mọi query có <code>tenant_id</code>, kèm RLS. Workflow của tenant khác trả 404.</li>
+      <li>Phân quyền: GET cần <code>workflow.read</code>; POST cần <code>workflow.edit</code> + chủ quy trình/quản trị. Mặc định từ chối. Không có prefix <code>/api/</code>.</li>
+      <li>Migration: <code>IF NOT EXISTS</code>, <code>TIMESTAMPTZ</code>, xoá mềm qua <code>status</code> (không có đường xoá cứng), UNIQUE theo version, ghi đối tượng TRƯỚC dòng.</li>
+      <li>PII: grep diff + file mới tìm dãy 9–13 chữ số ⇒ không có. Họ tên/CCCD/sổ BHXH đều dạng <code>*-MOCK-*</code> / "… Mock NN". File mẫu xlsx giả chỉ có tiêu đề cột + mã CT, creator <code>openpyxl</code>. Bảng thật đưa vào repo chỉ có chức danh (20) và địa danh (18). Bảng kho 3.321 dòng không vào repo (OQ-12). <code>scripts/secret-scan.sh</code> trên mọi file đổi/mới: <b>BLOCK=0 WARN=0 INFO=2</b> — CLEAN.</li>
+    </ul>
+    <h4>Biên (§8.5)</h4>
+    <table>
+      <tr><th>Biên</th><th>Hai phía</th><th>Kết quả</th></tr>
+      <tr><td>(a) aegis ↔ thư viện ↔ mock</td><td>Tool <code>getResignedEmployees</code>, <code>required [fromDate, toDate]</code>, <code>YYYY-MM-DD</code> ↔ định nghĩa <code>mcp_lc_inside_hr_get_resigned_employees@1.0.0</code> (<code>arguments {fromDate: ${from_date}, toDate: ${to_date}}</code>, outputs <code>totalEmployee</code>, <code>data</code>) ↔ mock <code>lc-inside-hr.json</code> (<code>wire /mcp/lc-inside-hr</code>, <code>output_schema</code> 18 trường, <code>fixture_by_argument: fromDate</code>)</td><td>Khớp từng trường. <code>positionSalary</code> number|null, <code>socialInsuranceRate</code> chữ (CI "0PT" hợp lệ). Test aegis/mock contract offline xanh. Lượt gọi CI qua nền tảng chưa chạy.</td></tr>
+      <tr><td>(b) API mẫu lưu ↔ ui-v2</td><td><code>public_view</code>/<code>summaries</code> ↔ <code>StoredTemplateVersion</code>/<code>StoredTemplateInput</code>/<code>StoredTemplatesView</code></td><td>Khớp từng trường (snake_case, version/size_bytes int, uploaded_at ISO, header_sheets mảng, latest nullable). Lỗi 422/413/503 hiện qua <code>formatApiError</code>.</td></tr>
+      <tr><td>(c) <code>"stored": true</code> ↔ loader ↔ lúc bắt đầu chạy</td><td>Pack input ↔ <code>v2 workflow_detail.inputs</code> (truyền nguyên dict đã khai) ↔ <code>template_source</code> ↔ <code>routes_runs.start_run</code></td><td><code>start_run</code>/<code>require_owned_uploads</code> không kiểm input bắt buộc (đã đọc), nên lượt chạy không có tệp luôn được nhận. Có mẫu lưu ⇒ loader dùng bản mới nhất (test PG). Không có mẫu lưu ⇒ <code>ValueError</code> ở s08, như hiện nay: fail-loud, nhưng chỉ sau khi s01…s07 đã chạy. Form chạy vẫn bắt chọn tệp khi chưa có mẫu, kể cả khi API mẫu lỗi (fail-closed).</td></tr>
+      <tr><td>(d) cột bảng ↔ table_lookup ↔ biểu thức ↔ s07 ↔ marker</td><td><code>job_code/bhxh_title</code>, <code>store_code/maqh/vung_bhxh</code>, <code>from_text/to_text</code> ↔ <code>left_on jobCode/shopOrganCode</code>, <code>replace_by_table(from_text,to_text)</code> ↔ <code>chuc_danh</code>/<code>noi_lam_viec</code>/<code>maqh</code> ↔ 17 cột của <code>s07</code> ↔ 17 ô <code>{{…}}</code> dòng 7 sheet "Giảm BHXH" (AC không có)</td><td>Khớp; test pack <code>test_the_selected_fields_are_exactly_the_template_markers</code> + golden 2 tenant xanh offline.</td></tr>
+    </table>
+    <h4>Scope</h4>
+    <table>
+      <tr><th>R/T</th><th>Trạng thái</th></tr>
+      <tr><td>R-11 / T-16</td><td>✅ offline: kho mẫu + route + loader + UI cấu hình + form chạy + hướng dẫn VN/EN. ❌ chưa có E2E Playwright và test PG. Lượt theo lịch end-to-end còn chặn ở OQ-14. Lượt qua chat: #1628.</td></tr>
+      <tr><td>R-12 / T-16</td><td>✅ offline (test thuần: đổi ô tiêu đề / dời dòng đánh dấu ⇒ dừng và nêu ô)</td></tr>
+      <tr><td>R-14 / T-13</td><td>✅ offline (pack, thư viện, mock, catalog, tài liệu MCP). ❌ lượt <code>tools/call</code> qua nền tảng trên CI chưa chạy.</td></tr>
+      <tr><td>R-15, R-16 / T-15</td><td>✅ golden (kho có / không có, FO+BO; mã chức danh có / không có ⇒ giữ tên Inside, AJ rỗng)</td></tr>
+      <tr><td>R-17 / T-14, T-15</td><td>✅ op + 33 test + golden. ⚠️ dữ liệu: P1 tiền tố "TP." (chờ B/HR)</td></tr>
+      <tr><td>R-18 / T-15</td><td>✅ 17 marker = 17 cột s07, AC không có</td></tr>
+      <tr><td>T-17</td><td>— ngoài phạm vi (dữ liệu CI)</td></tr>
+    </table>
+    <h4>Test</h4>
+    <p><code>pytest --noconftest</code> (không PG), 17 file đổi/lân cận: <b>940 passed, 38 error</b>. Cả 38 error đều là <code>fixture 'pg_store'/'pg_conn' not found</code> (test DB, chạy sau trên EKS). Sau khi vá: <code>test_derive_replace_by_table</code> + s2b + op_derive_column + wl_gen + h2_follow_up + redactor + pack: <b>228 passed, 2 error PG</b>. Lân cận chạy riêng (<code>-n 0</code>): wl_gen 34, h2 14, derive_date 67, locale 6, golden_run 279, pack_lint 40, intent_golden 34, object_key_scope 30, report_template 23, migration_registry 13 (+3 skip), kind_egress 1, mock_multi 23 (+8 skip), pack_sync 16, redactor_entities 18 đều xanh; phần còn lại chỉ lỗi vì thiếu fixture PG. <code>test_upload_bounded_read</code> không import được khi thiếu <code>AGENTOS_DB_URL</code> (env). FE: <code>npm run check:fe</code> OK (tokens 0 violation, i18n en=vi 5544), <code>npm run test</code> <b>213 file / 1978 test xanh</b>. <code>ruff</code> sạch; JSON hợp lệ; <code>lint-guardrails.sh</code> PASSED WITH WARNINGS (cảnh báo có sẵn). <code>secret-scan.sh</code> CLEAN.</p>
+    <p><b>Verdict: CHƯA SẴN SÀNG</b> — còn 1 P1 dữ liệu (tiền tố "TP." ở cột L) chờ B/HR; còn PG test (EKS), E2E Playwright T-16, lượt gọi aegis CI (R-14), OQ-14 cho lượt theo lịch. Không có P0. Code không còn P1 nào mở.</p>
   </section>
 
 </div>

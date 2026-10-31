@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Card } from "@/components/ui";
 import { inputTypeLabel } from "@/lib/labels";
 import { hasOptionsSource } from "@/components/runs/runFormModel";
@@ -15,7 +16,10 @@ const MSG = defineMessages({
   stepFallback: { id: "work.workflows.structure.step-fallback", defaultMessage: "Bước {n}", description: "Tên bước khi không có tên; {n} = số thứ tự" },
 });
 
-export function WorkflowInputSummary({ inputs }: { inputs: WorkflowInput[] }) {
+/** `renderExtra` — nội dung thêm dưới một ô (vd mẫu cố định của ô tệp `stored`, R-11). */
+export function WorkflowInputSummary({ inputs, renderExtra }: {
+  inputs: WorkflowInput[]; renderExtra?: (input: WorkflowInput) => ReactNode;
+}) {
   return (
     <Card className="mb-4">
       <h2 className="font-semibold text-ink">{t(MSG.inputsTitle)}</h2>
@@ -28,6 +32,7 @@ export function WorkflowInputSummary({ inputs }: { inputs: WorkflowInput[] }) {
             <div key={input.name} className="rounded-xl border border-line bg-card-2/55 px-4 py-3">
               <div className="font-medium text-ink" data-i18n="user-content">{input.label || input.name}</div>
               <div className="mt-1 text-xs text-muted">{inputTypeLabel(input.type, { hasChoices: hasOptionsSource(input) })}{t(input.required ? MSG.required : MSG.optional)}</div>
+              {renderExtra?.(input)}
             </div>
           ))}
         </div>

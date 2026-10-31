@@ -640,3 +640,83 @@ def test_unannotated_refresh_keeps_the_seeded_hints(pg_conn):
     assert rows["createLeaveRequest"]["annotations"] == hints
     assert rows["createLeaveRequest"]["delegation_level"] == "L2"
     assert rows["other"]["annotations"]["destructiveHint"] is True
+
+
+# ── lc-inside-hr (hr-12-bhxh-decrease-resigned R-14 / T-13) ─────────────────────────────
+#: aegis ``lc-inside-hr`` tools/list as probed on CI 2026-10-31 (the ONE tool, verbatim).
+LC_INSIDE_HR_TOOLS_LIST = [{
+    "name": "getResignedEmployees",
+    "description": (
+        "Liệt kê nhân viên Long Châu có ngày làm việc cuối cùng trong khoảng fromDate..toDate. "
+        "Mỗi dòng: mã nhân viên, tên, ngày làm việc cuối (dd/MM/yyyy), ngày sinh, giới tính, "
+        "số CCCD, mã và mức BHXH, mã và tên chức danh, mã, tên và địa chỉ cửa hàng, vùng, "
+        "lương vị trí. Trả totalEmployee và data. Hai ngày là bắt buộc (thiếu thì dịch vụ trả "
+        "400); dùng khoảng ngắn (một vài tháng). Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả "
+        "lời đúng trường người dùng hỏi, không liệt kê CCCD hay lương khi không được yêu cầu."),
+    "inputSchema": {"type": "object", "required": ["fromDate", "toDate"], "properties": {
+        "fromDate": {"type": "string",
+                     "description": "Ngày đầu khoảng, YYYY-MM-DD, ví dụ 2026-09-01"},
+        "toDate": {"type": "string",
+                   "description": "Ngày cuối khoảng, YYYY-MM-DD, ví dụ 2026-10-31"}}},
+}]
+
+
+def test_lc_inside_hr_mock_publishes_the_real_tools_list():
+    """The wire is aegis's (no annotations, no outputSchema); the only addition is the mock
+    contract's ``additionalProperties: false`` (a misspelt argument fails on the mock)."""
+    from tools import mcp_mock
+
+    assert not mcp_mock.wire_config("lc-inside-hr")["annotations"]
+    assert "lc-inside-hr" not in mcp_mock.contract_server_keys()
+    (wire,) = mcp_mock.wire_tools("lc-inside-hr")
+    real = copy.deepcopy(LC_INSIDE_HR_TOOLS_LIST[0])
+    real["inputSchema"]["additionalProperties"] = False
+    assert wire == real
+
+
+#: The 18 fields of one row of the aegis answer (CI probe 2026-10-31) — the R-1 contract of
+#: inside.list_resigned_employees, which this tool replaces, so no later step changes.
+LC_INSIDE_HR_ROW_FIELDS = {
+    "employeeCode", "employeeName", "lastDay", "socialInsuranceCode", "dateOfBirth", "gender",
+    "idCardNumber", "jobCode", "jobName", "shopOrganCode", "shopOrganName", "shopOrganAddress",
+    "wardCode", "boFoFlag", "regionCode", "regionName", "positionSalary", "socialInsuranceRate"}
+
+
+def test_lc_inside_hr_answers_the_resigned_contract_field_for_field():
+    """R-14: ``{totalEmployee, data[]}`` with exactly the 18 fields, every canned answer
+    valid against the platform contract; the golden periods are keyed by ``fromDate``."""
+    import jsonschema
+
+    from tools import mcp_mock
+
+    (tool,) = mcp_mock.load_fixture("lc-inside-hr")["tools"]
+    assert (tool["effects"], tool["delegation_level"], tool["idempotency"]) == (
+        "read", "L0", "none")
+    schema = tool["output_schema"]
+    assert set(schema["required"]) == {"totalEmployee", "data"}
+    assert set(schema["properties"]["data"]["items"]["required"]) == LC_INSIDE_HR_ROW_FIELDS
+    assert tool["fixture_by_argument"] == "fromDate"
+    assert set(tool["fixture_overrides"]) == {"2026-08-31", "2026-09-30", "2026-12-31"}
+    for day in ("2026-10-01", *tool["fixture_overrides"]):
+        answer = mcp_mock.resolve_output("lc-inside-hr", "getResignedEmployees",
+                                         {"fromDate": day, "toDate": "2026-12-31"})
+        jsonschema.validate(answer, schema)
+        assert answer["totalEmployee"] == len(answer["data"]) > 0, day
+        assert all(set(row) == LC_INSIDE_HR_ROW_FIELDS for row in answer["data"]), day
+    assert mcp_mock.resolve_output("lc-inside-hr", "getResignedEmployees", {
+        "fromDate": "2026-08-31", "toDate": "2026-09-29"})["totalEmployee"] == 10
+
+
+@pytest.mark.parametrize("arguments", [
+    {"from_date": "2026-08-31", "to_date": "2026-09-29"},  # the old inside names
+    {"fromDate": "2026-08-31"},                            # aegis answers 400 without toDate
+])
+def test_lc_inside_hr_mock_refuses_the_arguments_aegis_refuses(arguments):
+    import jsonschema
+
+    from tools import mcp_mock
+
+    mcp_mock.validate_arguments("lc-inside-hr", "getResignedEmployees",
+                                {"fromDate": "2026-08-31", "toDate": "2026-09-29"})
+    with pytest.raises(jsonschema.ValidationError):
+        mcp_mock.validate_arguments("lc-inside-hr", "getResignedEmployees", arguments)

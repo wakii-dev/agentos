@@ -4,7 +4,9 @@ Pilot (B): WF-HR-02 (H4 C&B file checks) · WF-HR-08 + WF-HR-12 (H6 BHXH). HR is
 shared service ⇒ every definition installs in BOTH tenants. Generic only (rules §3.2):
 
 * **MCP** (4) — ``mcp_<family>_<tool>`` read definitions, trialled on the generic mock
-  (+ ``mcp_inside_list_resigned_employees``, spec hr-12-bhxh-decrease-resigned R-1);
+  (``mcp_inside_list_resigned_employees`` of R-1 was replaced by the aegis definition
+  ``mcp_lc_inside_hr_get_resigned_employees``, spec hr-12-bhxh-decrease-resigned R-14 —
+  pinned in test_hr_bhxh_decrease_pack.py);
 * **generic** (7) — uploaded file intake, row rule check, row duplicate flag, document
   field reading with a deterministic per-field confidence (< 0.95 on a required field ⇒
   a person), result file, template columns, template file a PERSON submits (R-11).
@@ -39,8 +41,7 @@ MAINTAINER = "maint.sub-s2a"
 #: pack → the S2a definitions it ships (extended packs keep their earlier entries).
 S2A_DEFS = {
     "library-payroll": ("mcp_payroll_list_payroll_rows",),
-    "library-inside": ("mcp_inside_list_leave_records", "mcp_inside_list_employee_changes",
-                       "mcp_inside_list_resigned_employees"),
+    "library-inside": ("mcp_inside_list_leave_records", "mcp_inside_list_employee_changes"),
     "library-report": ("table_report_file", "template_report_fill"),
     "library-rules": ("row_rule_check",),
     "library-reconcile": ("row_duplicate_flag",),

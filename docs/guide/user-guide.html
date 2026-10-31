@@ -474,6 +474,16 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <p><b>Trang chi tiết quy trình</b> (<code>/workflows/:id</code>), mục <b>Dữ liệu cần cung cấp khi chạy</b> ghi kiểu của từng ô bằng tiếng Việt — <i>Chữ</i>, <i>Số</i>, <i>Số nguyên</i>, <i>Ngày</i>, <i>Ngày giờ</i>, <i>Danh sách chọn</i>, <i>Có/Không</i>, <i>Tệp</i>, <i>Nhiều tệp</i>, <i>Bảng dữ liệu</i>, <i>Danh sách</i>, <i>Đối tượng</i> — kèm <i>Bắt buộc</i> / <i>Không bắt buộc</i>, thay cho mã kỹ thuật như <code>string</code>, <code>date</code>. Kiểu lạ hiện <i>Dữ liệu</i>. Form chạy cũng dùng cùng bộ nhãn này làm gợi ý dưới tên ô.</p>
 <div class="callout tip"><b>Ví dụ — quy trình “Xin nghỉ phép”</b> (nhân viên số <b>An Phép</b>). Mở <b>Chạy</b>: ô <b>Loại phép</b> là danh sách lấy từ Inside bằng tài khoản của bạn, mỗi dòng kèm số ngày tối đa (<i>Phép năm · tối đa 12 ngày</i>); <b>Từ ngày</b> / <b>Đến ngày</b> chọn bằng lịch (hoặc gõ <i>dd/MM/yyyy</i>); <b>Lý do</b> nhập chữ. Nếu chưa đăng nhập Inside, ô Loại phép nêu đúng câu đó và nút Chạy khoá cho tới khi bạn bấm <b>Thử lại</b> sau khi đăng nhập. Cơ chế này là chung: bất kỳ quy trình nào khai ô “lấy danh sách từ hệ thống nguồn” đều chạy y như vậy, không riêng nghỉ phép.</div>
 
+<h3 id="workflow-stored-template">Mẫu cố định: lưu tệp mẫu một lần, mọi ca làm dùng lại</h3>
+<p>Một số quy trình điền kết quả vào <b>tệp mẫu của phòng ban</b> (ví dụ mẫu D02-LT báo giảm BHXH). Nếu ô tệp đó được khai là <b>mẫu cố định</b>, bạn chỉ cần tải mẫu lên <b>một lần</b>; các ca làm sau — kể cả ca làm chạy theo lịch — tự dùng mẫu đã lưu.</p>
+<ol class="steps">
+  <li><b>Lưu mẫu.</b> Mở trang thông tin quy trình (<code>/workflows/:id/detail</code>), mục <b>Dữ liệu cần cung cấp khi chạy</b>. Dưới ô tệp mẫu có dòng <i>Chưa lưu mẫu…</i> và ô <b>Tải mẫu lên</b> (ô này hiện với người có quyền sửa quy trình; chỉ chủ quy trình hoặc quản trị viên lưu được). Chọn tệp Excel <b>.xlsx</b> có một dòng ô đánh dấu dạng <code>{{ma_nv}}</code>. Hệ thống kiểm tệp (đúng .xlsx, không quá dung lượng, không có macro) rồi báo <i>Đã lưu phiên bản 1.</i></li>
+  <li><b>Thay mẫu.</b> Khi phòng ban đổi mẫu, chọn tệp mới ở ô <b>Thay mẫu (tạo phiên bản mới, bản cũ vẫn giữ)</b>. Mỗi lần thay là một phiên bản mới; bản cũ không bị xoá và xem được ở <i>Các phiên bản đã lưu</i>.</li>
+  <li><b>Chạy tay.</b> Trên form chạy, ô tệp mẫu hiện <i>Đang dùng mẫu đã lưu (phiên bản N, ngày …)</i> và <b>không bắt buộc chọn tệp</b> — bấm <b>Chạy</b> là đủ. Muốn dùng tệp khác cho riêng ca làm này thì chọn tệp ở ô đó; mẫu đã lưu giữ nguyên.</li>
+  <li><b>Chạy theo lịch.</b> Ca làm theo lịch luôn dùng phiên bản mới nhất. Phiên bản đã dùng được ghi vào nhật ký kiểm toán của ca làm.</li>
+</ol>
+<div class="callout"><b>Mẫu đã đổi, cần xác nhận lại.</b> Lúc lưu, hệ thống ghi lại <b>khối tiêu đề</b> của mẫu (các ô phía trên dòng đánh dấu). Nếu lúc chạy tệp mẫu có tiêu đề khác — ví dụ bạn chọn một tệp khác cho ca làm mà dòng tiêu đề đã bị sửa — ca làm <b>dừng</b> và báo <i>mẫu đã đổi, cần xác nhận lại</i> kèm <b>ô đầu tiên khác</b> (ví dụ <i>ô A1 của sheet …</i>). Nếu tiêu đề mới là đúng, hãy lưu tệp đó làm phiên bản mới ở trang thông tin quy trình rồi chạy lại. Quy trình chưa lưu mẫu mà ô tệp bắt buộc thì ca làm theo lịch dừng và báo thiếu tệp, như trước.</div>
+
 <h3>Nhân bản quy trình</h3>
 
 <ol class="steps">

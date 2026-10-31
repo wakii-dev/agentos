@@ -215,6 +215,8 @@ def _apply_device_layer_postgres(conn) -> None:
        see :func:`_apply_teach_recorded_workflow_postgres`.
     5. The sheet-row page-read tables (spec cowork-sheet-row-enrich H8/H9) — see
        :func:`_apply_cowork_sheet_row_enrich_postgres`.
+    6. ``workflow_stored_templates`` (spec hr-12-bhxh-decrease-resigned R-11/R-12) — a
+       workflow file input kept once by its owner; FK → ``workflows`` (core DDL).
     """
     from .edge_pairing_display import apply_postgres as _apply_pairing_display
     from .edge_write_approvals import apply_postgres as _apply_edge_write_approvals
@@ -226,6 +228,9 @@ def _apply_device_layer_postgres(conn) -> None:
     _apply_teach_recorded_workflow_postgres(conn)
     _apply_cowork_sheet_row_enrich_postgres(conn)
     _apply_cowork_chat_sessions_postgres(conn)
+    from .workflow_stored_templates import apply_postgres as _apply_stored_templates
+
+    _apply_stored_templates(conn)
 
 
 def _apply_cowork_chat_sessions_postgres(conn) -> None:
