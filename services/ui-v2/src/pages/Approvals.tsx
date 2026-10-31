@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
+import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
@@ -76,6 +77,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export function ApprovalsPage() {
+  const tabStripRef = useTabStrip();
   const [tab, setTab] = useState<TabId>("pending");
   const [selected, setSelected] = useState<Approval | null>(null);
   const [notice, setNotice] = useState<string>("");
@@ -150,7 +152,7 @@ export function ApprovalsPage() {
         </div>
       )}
 
-      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+      <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tablist)} className={`mb-5 flex gap-1 ${TAB_STRIP_CLASS}`}>
         {TABS.map((item) => (
           <button
             key={item.id}

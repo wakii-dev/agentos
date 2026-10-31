@@ -28,6 +28,7 @@ import { DocumentMetaForm } from "@/components/kb/DocumentMetaForm";
 import { DocumentSourcePreview } from "@/components/kb/DocumentSourcePreview";
 import { FaqEditDialog } from "@/components/kb/FaqEditDialog";
 import { defineMessages, t } from "@/lib/i18n";
+import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 
 const MSG = defineMessages({
   back: { id: "kb.document-detail-panel.back", defaultMessage: "Về danh sách", description: "Nút" },
@@ -47,6 +48,7 @@ export function DocumentDetailPanel({ documentId, categories, view, onView, onBa
   onView: (view: DocView) => void;
   onBack: () => void;
 }) {
+  const tabStripRef = useTabStrip();
   const [adding, setAdding] = useState(false);
   const detail = useQuery({
     queryKey: ["kb", "documents", documentId, "detail"],
@@ -90,7 +92,7 @@ export function DocumentDetailPanel({ documentId, categories, view, onView, onBa
           <DocDetailSummary doc={doc} />
           <DocDetailStats doc={doc} />
 
-          <div role="tablist" aria-label={t(MSG.tabs)} className="flex gap-1 overflow-x-auto">
+          <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tabs)} className={`flex gap-1 ${TAB_STRIP_CLASS}`}>
             {DOC_VIEWS.map((s) => (
               <button key={s.id} type="button" role="tab" id={`kb-doc-tab-${s.id}`}
                 aria-selected={view === s.id} aria-controls={`kb-doc-panel-${s.id}`}

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useCapability } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
+import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { ErrorNote, PageHeader } from "@/components/ui";
 import { GuardStatsCards } from "@/components/guard/GuardStatsCards";
 import { GuardPolicyEditor } from "@/components/guard/GuardPolicyEditor";
@@ -33,6 +34,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export function GuardAdminPage() {
+  const tabStripRef = useTabStrip();
   const [tab, setTab] = useState<TabId>("stats");
   const capability = useCapability("guard.admin");
 
@@ -49,7 +51,7 @@ export function GuardAdminPage() {
         </div>
       )}
 
-      <div role="tablist" aria-label={t(MSG.tablist)} className="mb-5 flex gap-1 overflow-x-auto">
+      <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tablist)} className={`mb-5 flex gap-1 ${TAB_STRIP_CLASS}`}>
         {TABS.map((tb) => (
           <button
             key={tb.id}

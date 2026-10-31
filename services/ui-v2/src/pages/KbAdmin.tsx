@@ -43,6 +43,7 @@ import {
   isKbTabId, legacyTabTarget, type KbTabId,
 } from "@/pages/KbAdminTabs";
 import { defineMessages, t } from "@/lib/i18n";
+import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 
 const MSG = defineMessages({
   title: { id: "kb.admin-page.title", defaultMessage: "Quản trị kho văn bản", description: "Tiêu đề trang" },
@@ -84,6 +85,7 @@ const TAB_PANELS: Record<KbTabId, ComponentType> = {
 };
 
 export function KbAdminPage() {
+  const tabStripRef = useTabStrip();
   const [params, setParams] = useSearchParams();
   const raw = params.get(KB_TAB_PARAM);
   const legacy = legacyTabTarget(raw);
@@ -131,7 +133,7 @@ export function KbAdminPage() {
         <ChatSwitchBanner onOpen={openKillSwitch} enabled={capability.allowed} />
       </div>
 
-      <div role="tablist" aria-label={t(MSG.tabs)} className="mb-5 flex gap-1 overflow-x-auto">
+      <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tabs)} className={`mb-5 flex gap-1 ${TAB_STRIP_CLASS}`}>
         {KB_TABS.map((tb) => {
           // `counts[tb.id] ?? 0` — tab không có tín hiệu worklist vắng mặt khỏi map ⇒ không badge.
           const badge = counts[tb.id] ?? 0;
