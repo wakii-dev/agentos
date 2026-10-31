@@ -12,6 +12,7 @@
  * họ route đó được thay.
  */
 import { call, qs } from "@/lib/http";
+import { defineMessages, t } from "@/lib/i18n";
 import { clearSessionHint, csrfToken, CSRF_HEADER, hasSessionHint } from "@/lib/authToken";
 import type {
   AnswersAcceptedResponse, AnswersRequest, ApplyFixBody, DeriveResponse, DescribeColumn, DescribeResponse, OutputConfig,
@@ -68,6 +69,15 @@ export function endSessionUrlOf(body: unknown): string | null {
     return null;
   }
 }
+
+// Câu lỗi dự phòng khi engine trả ok:false mà không kèm thông điệp (dịch lúc ném lỗi).
+const MSG = defineMessages({
+  deriveError: { id: "misc.api.derive-error", defaultMessage: "Không dựng được cách tính từ dữ liệu.", description: "Lỗi chung khi dựng cách tính từ dữ liệu thất bại" },
+  describeError: { id: "misc.api.describe-error", defaultMessage: "Không mô tả được cột từ dữ liệu.", description: "Lỗi chung khi mô tả cột từ dữ liệu thất bại" },
+  buildError: { id: "misc.api.build-error", defaultMessage: "Không dựng được đội từ cách tính đã chốt.", description: "Lỗi chung khi dựng đội nhân viên số từ cách tính đã chốt thất bại" },
+  applyFixError: { id: "misc.api.apply-fix-error", defaultMessage: "Không áp dụng được gợi ý sửa.", description: "Lỗi chung khi áp dụng gợi ý sửa thất bại" },
+  fullValidateError: { id: "misc.api.full-validate-error", defaultMessage: "Không bắt đầu được kiểm chứng toàn bộ.", description: "Lỗi chung khi bắt đầu kiểm chứng toàn bộ dữ liệu thất bại" },
+});
 
 export const api = {
   // ── Phiên (route của chính BFF — KHÔNG đi qua proxy /api) ──────────────────
@@ -305,7 +315,7 @@ export const api = {
     // Engine trả ok:false ở HTTP 200 (FEATURE_DISABLED / LLM_UNAVAILABLE) → không có `data`.
     // Ném lỗi để consumer hiện thông báo, tránh render bảng với columns undefined.
     if (r && r.ok === false) {
-      throw new Error(r.message_vi || r.message || r.error || "Không dựng được cách tính từ dữ liệu.");
+      throw new Error(r.message_vi || r.message || r.error || t(MSG.deriveError));
     }
     return (r.data ?? r) as unknown as DeriveResponse;
   },
@@ -318,7 +328,7 @@ export const api = {
       `/v2/setup/teach/${encodeURIComponent(id)}/describe-columns`, { method: "POST", body },
     );
     if (r && r.ok === false) {
-      throw new Error(r.message_vi || r.message || r.error || "Không mô tả được cột từ dữ liệu.");
+      throw new Error(r.message_vi || r.message || r.error || t(MSG.describeError));
     }
     return (r.data ?? r) as unknown as DescribeResponse;
   },
@@ -331,7 +341,7 @@ export const api = {
       `/v2/setup/teach/${encodeURIComponent(id)}/build-from-columns`, { method: "POST", body },
     );
     if (r && r.ok === false) {
-      throw new Error(r.message_vi || r.message || r.error || "Không dựng được đội từ cách tính đã chốt.");
+      throw new Error(r.message_vi || r.message || r.error || t(MSG.buildError));
     }
     return (r.data ?? r) as unknown as DeriveResponse;
   },
@@ -342,7 +352,7 @@ export const api = {
       `/v2/setup/teach/${encodeURIComponent(id)}/apply-fix`, { method: "POST", body },
     );
     if (r && r.ok === false) {
-      throw new Error(r.message_vi || r.message || r.error || "Không áp dụng được gợi ý sửa.");
+      throw new Error(r.message_vi || r.message || r.error || t(MSG.applyFixError));
     }
     return (r.data ?? r) as unknown as DeriveResponse;
   },
@@ -352,7 +362,7 @@ export const api = {
       `/v2/setup/teach/${encodeURIComponent(id)}/full-validate`, { method: "POST" },
     );
     if (r && r.ok === false) {
-      throw new Error(r.message_vi || r.error || "Không bắt đầu được kiểm chứng toàn bộ.");
+      throw new Error(r.message_vi || r.error || t(MSG.fullValidateError));
     }
     return (r.data ?? r) as unknown as FullValidateResult;
   },

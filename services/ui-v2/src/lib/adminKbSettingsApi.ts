@@ -8,6 +8,16 @@
  * Tên file KHÔNG bắt đầu bằng `kb` để không rơi vào vùng file của T-17 (`lib/kb*.ts`).
  */
 import { call } from "@/lib/http";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  needNumber: { id: "admin.kb-settings.input-need-number", defaultMessage: "Cần một số.", description: "Lỗi nhập: ô cần số" },
+  needInteger: { id: "admin.kb-settings.input-need-integer", defaultMessage: "Cần một số nguyên.", description: "Lỗi nhập: ô cần số nguyên" },
+  min: { id: "admin.kb-settings.input-min", defaultMessage: "Phải {op} {min}.", description: "Lỗi nhập dưới ngưỡng; {op} = > hoặc ≥, {min} = số" },
+  max: { id: "admin.kb-settings.input-max", defaultMessage: "Phải ≤ {max}.", description: "Lỗi nhập vượt ngưỡng; {max} = số" },
+  notInList: { id: "admin.kb-settings.input-not-in-list", defaultMessage: "Giá trị không có trong danh sách.", description: "Lỗi nhập: giá trị không thuộc danh sách lựa chọn" },
+  maxLen: { id: "admin.kb-settings.input-max-len", defaultMessage: "Tối đa {n} ký tự.", description: "Lỗi nhập quá dài; {n} = số ký tự" },
+});
 
 export type KbSettingKind = "int" | "float" | "bool" | "enum" | "str";
 export type KbSettingValue = number | boolean | string;
@@ -38,17 +48,17 @@ export interface KbSetting {
 /** Kiểm sớm phía client — cùng luật với `admin_settings.coerce_setting`. Trả `""` khi hợp lệ. */
 export function settingInputError(s: KbSetting, value: KbSettingValue): string {
   if (s.kind === "int" || s.kind === "float") {
-    if (typeof value !== "number" || !Number.isFinite(value)) return "Cần một số.";
-    if (s.kind === "int" && !Number.isInteger(value)) return "Cần một số nguyên.";
+    if (typeof value !== "number" || !Number.isFinite(value)) return t(MSG.needNumber);
+    if (s.kind === "int" && !Number.isInteger(value)) return t(MSG.needInteger);
     if (s.minimum !== null && (s.min_exclusive ? value <= s.minimum : value < s.minimum)) {
-      return `Phải ${s.min_exclusive ? ">" : "≥"} ${s.minimum}.`;
+      return t(MSG.min, { op: s.min_exclusive ? ">" : "≥", min: String(s.minimum) });
     }
-    if (s.maximum !== null && value > s.maximum) return `Phải ≤ ${s.maximum}.`;
+    if (s.maximum !== null && value > s.maximum) return t(MSG.max, { max: String(s.maximum) });
     return "";
   }
-  if (s.kind === "enum") return s.choices.includes(String(value)) ? "" : "Giá trị không có trong danh sách.";
+  if (s.kind === "enum") return s.choices.includes(String(value)) ? "" : t(MSG.notInList);
   if (s.kind === "str" && s.max_len !== null && String(value).length > s.max_len) {
-    return `Tối đa ${s.max_len} ký tự.`;
+    return t(MSG.maxLen, { n: String(s.max_len) });
   }
   return "";
 }

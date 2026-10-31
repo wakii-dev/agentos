@@ -14,6 +14,21 @@ import { Sparkles } from "lucide-react";
 import { faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
 import { MAX_PARAPHRASES } from "@/lib/kbFaqTypes";
 import { Button, ErrorNote, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  noneNew: { id: "kb.faq-paraphrase-suggest.none-new", defaultMessage: "Chưa có cách hỏi nào mới so với những cách hỏi đang lưu.", description: "Tím không có cách hỏi mới" },
+  error: { id: "kb.faq-paraphrase-suggest.error", defaultMessage: "Chưa đề xuất được cách hỏi — vui lòng thử lại sau.", description: "Lỗi đề xuất cách hỏi" },
+  asking: { id: "kb.faq-paraphrase-suggest.asking", defaultMessage: "Đang hỏi Tím…", description: "Nút khi đang gọi Tím" },
+  suggest: { id: "kb.faq-paraphrase-suggest.suggest", defaultMessage: "Gợi ý cách hỏi", description: "Nút gợi ý cách hỏi" },
+  full: { id: "kb.faq-paraphrase-suggest.full", defaultMessage: "Đã đủ {max} cách hỏi — bỏ bớt rồi mới thêm được.", description: "Đã đủ số cách hỏi tối đa" },
+  slots: { id: "kb.faq-paraphrase-suggest.slots", defaultMessage: "Còn {n} chỗ. Tím chỉ đề xuất, anh chị chọn rồi lưu mới có hiệu lực.", description: "Số chỗ còn lại" },
+  use: { id: "kb.faq-paraphrase-suggest.use", defaultMessage: "Dùng cách hỏi: {text}", description: "Nhãn ẩn ô chọn đề xuất" },
+  editAria: { id: "kb.faq-paraphrase-suggest.edit-aria", defaultMessage: "Sửa cách hỏi đề xuất: {text}", description: "aria-label ô sửa đề xuất" },
+  addChosen: { id: "kb.faq-paraphrase-suggest.add-chosen", defaultMessage: "Thêm cách hỏi đã chọn", description: "Nút thêm khi chưa chọn" },
+  addChosenN: { id: "kb.faq-paraphrase-suggest.add-chosen-n", defaultMessage: "Thêm {n} cách hỏi đã chọn", description: "Nút thêm kèm số đã chọn" },
+  dismiss: { id: "kb.faq-paraphrase-suggest.dismiss", defaultMessage: "Bỏ", description: "Nút bỏ đề xuất" },
+});
 
 interface Candidate {
   /** Chữ gốc model đề xuất — giữ để người duyệt biết mình đã sửa gì. */
@@ -45,11 +60,11 @@ export function FaqParaphraseSuggest({
       setCandidates(rows);
       if (rows.length === 0) {
         // Backend đã lọc trùng + bỏ câu hỏi gốc, nên rỗng = "không có gì mới".
-        setError("Chưa có cách hỏi nào mới so với những cách hỏi đang lưu.");
+        setError(t(MSG.noneNew));
       }
     },
     onError: (err) =>
-      setError(faqErrorMessage(err, "Chưa đề xuất được cách hỏi — vui lòng thử lại sau.")),
+      setError(faqErrorMessage(err, t(MSG.error))),
   });
 
   const slots = Math.max(0, MAX_PARAPHRASES - existingCount);
@@ -78,12 +93,12 @@ export function FaqParaphraseSuggest({
           disabled={ask.isPending || slots === 0}
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          {ask.isPending ? "Đang hỏi Tím…" : "Gợi ý cách hỏi"}
+          {ask.isPending ? t(MSG.asking) : t(MSG.suggest)}
         </Button>
         <span className="text-xs text-muted">
           {slots === 0
-            ? `Đã đủ ${MAX_PARAPHRASES} cách hỏi — bỏ bớt rồi mới thêm được.`
-            : `Còn ${slots} chỗ. Tím chỉ đề xuất, anh chị chọn rồi lưu mới có hiệu lực.`}
+            ? t(MSG.full, { max: MAX_PARAPHRASES })
+            : t(MSG.slots, { n: slots })}
         </span>
       </div>
 
@@ -102,11 +117,11 @@ export function FaqParaphraseSuggest({
                   className="mt-2 h-4 w-4 rounded border-line text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 />
                 <label htmlFor={`faq-${faqId}-sg-${i}`} className="sr-only">
-                  Dùng cách hỏi: {c.original}
+                  {t(MSG.use, { text: c.original })}
                 </label>
                 <TextInput
                   className="min-w-0 flex-1"
-                  aria-label={`Sửa cách hỏi đề xuất: ${c.original}`}
+                  aria-label={t(MSG.editAria, { text: c.original })}
                   value={c.text}
                   maxLength={200}
                   onChange={(e) => edit(i, e.target.value)}
@@ -121,7 +136,7 @@ export function FaqParaphraseSuggest({
               onClick={add}
               disabled={chosen.length === 0}
             >
-              Thêm {chosen.length > 0 ? `${chosen.length} ` : ""}cách hỏi đã chọn
+              {chosen.length > 0 ? t(MSG.addChosenN, { n: chosen.length }) : t(MSG.addChosen)}
             </Button>
             <Button
               type="button"
@@ -129,7 +144,7 @@ export function FaqParaphraseSuggest({
               className="px-3 py-1.5 text-xs"
               onClick={() => setCandidates(null)}
             >
-              Bỏ
+              {t(MSG.dismiss)}
             </Button>
           </div>
         </>

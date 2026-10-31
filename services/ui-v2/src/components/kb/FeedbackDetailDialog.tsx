@@ -17,6 +17,20 @@ import { Modal } from "@/components/sessions/Modal";
 import { CitationList } from "@/components/kb/CitationList";
 import { FeedbackAnswerSource } from "@/components/kb/FeedbackAnswerSource";
 import { departmentLabel } from "@/lib/kbQualityLabels";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "kb.feedback-detail-dialog.title", defaultMessage: "Chi tiết lượt đánh giá", description: "Tiêu đề" },
+  close: { id: "kb.feedback-detail-dialog.close", defaultMessage: "Đóng", description: "Nút" },
+  note: { id: "kb.feedback-detail-dialog.note", defaultMessage: "Ghi chú của người gửi", description: "Tiêu đề mục" },
+  question: { id: "kb.feedback-detail-dialog.question", defaultMessage: "Câu hỏi của nhân viên", description: "Tiêu đề mục" },
+  noQuestion: { id: "kb.feedback-detail-dialog.no-question", defaultMessage: "(không lấy được câu hỏi)", description: "Không có câu hỏi" },
+  understood: { id: "kb.feedback-detail-dialog.understood", defaultMessage: "Tím hiểu thành:", description: "Tiền tố câu Tím hiểu" },
+  answer: { id: "kb.feedback-detail-dialog.answer", defaultMessage: "Câu trả lời của Tím", description: "Tiêu đề mục" },
+  source: { id: "kb.feedback-detail-dialog.source", defaultMessage: "Nguồn trả lời", description: "Tiêu đề mục" },
+  dept: { id: "kb.feedback-detail-dialog.dept", defaultMessage: "Phòng ban: {d}", description: "Phòng ban" },
+  conversation: { id: "kb.feedback-detail-dialog.conversation", defaultMessage: "Hội thoại: {c}", description: "Hội thoại gốc" },
+});
 
 export function FeedbackDetailDialog({
   row, onClose,
@@ -31,9 +45,9 @@ export function FeedbackDetailDialog({
     <Modal
       open
       onClose={onClose}
-      title="Chi tiết lượt đánh giá"
+      title={t(MSG.title)}
       size="lg"
-      footer={<Button onClick={onClose}>Đóng</Button>}
+      footer={<Button onClick={onClose}>{t(MSG.close)}</Button>}
     >
       <div className="flex flex-col gap-4 text-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -53,8 +67,8 @@ export function FeedbackDetailDialog({
 
         {row.feedback_note && (
           <section>
-            <h4 className="text-xs font-semibold uppercase text-muted">Ghi chú của người gửi</h4>
-            <p className="mt-1 whitespace-pre-wrap rounded-xl bg-card-2 px-3 py-2 text-ink">
+            <h4 className="text-xs font-semibold uppercase text-muted">{t(MSG.note)}</h4>
+            <p className="mt-1 whitespace-pre-wrap rounded-xl bg-card-2 px-3 py-2 text-ink" data-i18n="user-content">
               {/* R-14: ghi chú có thể chứa link người gửi dán vào. */}
               <Linkify text={row.feedback_note} />
             </p>
@@ -62,31 +76,31 @@ export function FeedbackDetailDialog({
         )}
 
         <section>
-          <h4 className="text-xs font-semibold uppercase text-muted">Câu hỏi của nhân viên</h4>
-          <p className="mt-1 whitespace-pre-wrap text-ink">{row.question || "(không lấy được câu hỏi)"}</p>
+          <h4 className="text-xs font-semibold uppercase text-muted">{t(MSG.question)}</h4>
+          <p className="mt-1 whitespace-pre-wrap text-ink" data-i18n="user-content">{row.question || t(MSG.noQuestion)}</p>
           {row.standalone_question && row.standalone_question !== row.question && (
             <p className="mt-1 text-xs text-muted">
-              Tím hiểu thành: <span className="text-ink">{row.standalone_question}</span>
+              {t(MSG.understood)} <span className="text-ink" data-i18n="user-content">{row.standalone_question}</span>
             </p>
           )}
         </section>
 
         <section>
-          <h4 className="text-xs font-semibold uppercase text-muted">Câu trả lời của Tím</h4>
-          <p className="mt-1 whitespace-pre-wrap text-ink">
+          <h4 className="text-xs font-semibold uppercase text-muted">{t(MSG.answer)}</h4>
+          <p className="mt-1 whitespace-pre-wrap text-ink" data-i18n="user-content">
             <Linkify text={row.answer} />
           </p>
           <CitationList citations={row.citations ?? []} />
         </section>
 
         <section>
-          <h4 className="text-xs font-semibold uppercase text-muted">Nguồn trả lời</h4>
+          <h4 className="text-xs font-semibold uppercase text-muted">{t(MSG.source)}</h4>
           <div className="mt-1"><FeedbackAnswerSource source={row.answer_source} /></div>
-          <p className="mt-1 text-xs text-muted">Phòng ban: {departmentLabel(row.department_slug)}</p>
+          <p className="mt-1 text-xs text-muted">{t(MSG.dept, { d: departmentLabel(row.department_slug) })}</p>
         </section>
 
         <p className="text-xs text-muted">
-          Hội thoại: {row.conversation_title || row.conversation_id}
+          {t(MSG.conversation, { c: row.conversation_title || row.conversation_id })}
         </p>
       </div>
     </Modal>

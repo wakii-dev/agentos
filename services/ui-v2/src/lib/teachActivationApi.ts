@@ -12,6 +12,7 @@
  */
 import { ApiError, call } from "@/lib/http";
 import type { TeachDraft } from "@/lib/teachApi";
+import { defineMessages, t } from "@/lib/i18n";
 
 /** Một lượt dùng kỹ năng chưa sẵn sàng kết nối (danh sách `missing` của server). */
 export interface MissingConnection {
@@ -40,7 +41,9 @@ interface PendingWire {
   missing?: MissingConnection[];
 }
 
-const HELD_MESSAGE = "Đã lưu quy trình nhưng chưa phát hành — cần gắn kết nối hệ thống cho các bước dưới đây.";
+const HELD_MESSAGE = defineMessages({
+  held: { id: "teach.teach-activation-api.held", defaultMessage: "Đã lưu quy trình nhưng chưa phát hành — cần gắn kết nối hệ thống cho các bước dưới đây.", description: "Kích hoạt bị giữ: quy trình đã lưu, thiếu kết nối hệ thống" },
+}).held;
 
 function mode(value: unknown): "manual" | "auto" {
   return value === "auto" ? "auto" : "manual";
@@ -60,7 +63,7 @@ export function heldActivationOf(error: unknown, scheduleMode: "manual" | "auto"
   return {
     workflowId,
     reason: String(body.reason ?? ""),
-    message: typeof body.detail === "string" && body.detail ? body.detail : HELD_MESSAGE,
+    message: typeof body.detail === "string" && body.detail ? body.detail : t(HELD_MESSAGE),
     missing: Array.isArray(body.missing) ? (body.missing as MissingConnection[]) : [],
     scheduleMode,
   };
@@ -74,7 +77,7 @@ export function heldActivationFromDraft(draft: TeachDraft | null): HeldActivatio
   return {
     workflowId: pending.workflow_id,
     reason: pending.reason ?? "",
-    message: HELD_MESSAGE,
+    message: t(HELD_MESSAGE),
     missing: Array.isArray(pending.missing) ? pending.missing : [],
     scheduleMode: mode(pending.schedule_mode),
   };

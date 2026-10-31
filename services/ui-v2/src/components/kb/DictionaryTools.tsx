@@ -15,6 +15,18 @@ import type { KbDictionaryImportMode } from "@/lib/kbShorthandTypes";
 import { Button, ErrorNote } from "@/components/ui";
 import { DictionaryImportDialog } from "@/components/kb/DictionaryImportDialog";
 import { DICTIONARY_SELECT_CLS } from "@/components/kb/DictionaryToolbar";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  suggestError: { id: "kb.dictionary-tools.suggest-error", defaultMessage: "Không lấy được gợi ý đồng nghĩa — vui lòng thử lại.", description: "Lỗi" },
+  mineError: { id: "kb.dictionary-tools.mine-error", defaultMessage: "Không tìm được từ mới — vui lòng thử lại.", description: "Lỗi" },
+  mode: { id: "kb.dictionary-tools.mode", defaultMessage: "Khi trùng nghĩa đang dùng", description: "Nhãn ô chọn cách nhập" },
+  import: { id: "kb.dictionary-tools.import", defaultMessage: "Nhập hàng loạt từ tệp", description: "Nút" },
+  reading: { id: "kb.dictionary-tools.reading", defaultMessage: "Đang đọc kho văn bản…", description: "Đang chạy" },
+  suggest: { id: "kb.dictionary-tools.suggest", defaultMessage: "Gợi ý đồng nghĩa từ kho", description: "Nút" },
+  scanning: { id: "kb.dictionary-tools.scanning", defaultMessage: "Đang quét…", description: "Đang chạy" },
+  mine: { id: "kb.dictionary-tools.mine", defaultMessage: "Tìm từ mới từ câu chưa trả lời được", description: "Nút" },
+});
 
 export function DictionaryTools({ onSuggested, onMined, onImported }: {
   onSuggested: () => void; onMined: () => void; onImported: () => void;
@@ -35,7 +47,7 @@ export function DictionaryTools({ onSuggested, onMined, onImported }: {
       setNote(suggestNote(r));
       onSuggested();
     },
-    onError: (err) => setError(faqErrorMessage(err, "Không lấy được gợi ý đồng nghĩa — vui lòng thử lại.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.suggestError))),
   });
 
   const mine = useMutation({
@@ -45,7 +57,7 @@ export function DictionaryTools({ onSuggested, onMined, onImported }: {
       setNote(mineNote(r));
       onMined();
     },
-    onError: (err) => setError(faqErrorMessage(err, "Không tìm được từ mới — vui lòng thử lại.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.mineError))),
   });
 
   return (
@@ -53,7 +65,7 @@ export function DictionaryTools({ onSuggested, onMined, onImported }: {
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1">
           <label htmlFor="kb-dict-import-mode" className="text-xs font-medium text-ink">
-            Khi trùng nghĩa đang dùng
+            {t(MSG.mode)}
           </label>
           <select
             id="kb-dict-import-mode"
@@ -69,7 +81,7 @@ export function DictionaryTools({ onSuggested, onMined, onImported }: {
         </div>
         <Button variant="ghost" className="px-3 py-1.5 text-xs" onClick={() => setImportOpen(true)}>
           <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
-          Nhập hàng loạt từ tệp
+          {t(MSG.import)}
         </Button>
         <Button
           variant="ghost"
@@ -78,7 +90,7 @@ export function DictionaryTools({ onSuggested, onMined, onImported }: {
           onClick={() => suggest.mutate()}
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          {suggest.isPending ? "Đang đọc kho văn bản…" : "Gợi ý đồng nghĩa từ kho"}
+          {suggest.isPending ? t(MSG.reading) : t(MSG.suggest)}
         </Button>
         <Button
           variant="ghost"
@@ -87,7 +99,7 @@ export function DictionaryTools({ onSuggested, onMined, onImported }: {
           onClick={() => mine.mutate()}
         >
           <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          {mine.isPending ? "Đang quét…" : "Tìm từ mới từ câu chưa trả lời được"}
+          {mine.isPending ? t(MSG.scanning) : t(MSG.mine)}
         </Button>
       </div>
       <p id="kb-dict-import-mode-hint" className="text-xs text-muted">{DICTIONARY_IMPORT_MODES.find((m) => m.id === mode)?.hint}</p>

@@ -1,0 +1,31 @@
+/** Descriptor chữ (tách riêng cho budget kích thước, rules G5). Bản EN: `src/i18n/en/kb.json`. */
+import { defineMessages } from "@/lib/i18n";
+
+export const DLM = defineMessages({
+  ocrReview: { id: "kb.doc-labels.ocr-review", defaultMessage: "Chờ duyệt OCR", description: "Cảnh báo văn bản" },
+  failed: { id: "kb.doc-labels.failed", defaultMessage: "Lỗi xử lý sau 3 lần thử lại — người tải lên hoặc Trưởng bộ phận gỡ rồi tải lại", description: "Cảnh báo" },
+  servingNoFaq: { id: "kb.doc-labels.serving-no-faq", defaultMessage: "Đang tra cứu nhưng 0 FAQ Đã duyệt", description: "Cảnh báo" },
+  aiNoFaq: { id: "kb.doc-labels.ai-no-faq", defaultMessage: "AI không sinh được FAQ — cần thêm FAQ thủ công", description: "Cảnh báo" },
+  confirmReplace: { id: "kb.doc-labels.confirm-replace", defaultMessage: "Chờ Trưởng bộ phận xác nhận thay thế", description: "Cảnh báo" },
+  tablesHeld: { id: "kb.doc-labels.tables-held", defaultMessage: "{n} bảng bị giữ", description: "Phần xử lý thiếu" },
+  pagesNoText: { id: "kb.doc-labels.pages-no-text", defaultMessage: "{n} trang không trích được chữ", description: "Phần xử lý thiếu" },
+  partial: { id: "kb.doc-labels.partial", defaultMessage: "Xử lý một phần — {parts}", description: "Cảnh báo xử lý một phần" },
+  partialNote: { id: "kb.doc-labels.partial-note", defaultMessage: "Văn bản vẫn được coi là xử lý Hoàn tất; phần bị bỏ qua không dùng để trả lời.", description: "Ghi chú xử lý một phần" },
+  noEnd: { id: "kb.doc-labels.no-end", defaultMessage: "vô thời hạn", description: "Không có ngày hết hiệu lực" },
+  viewInfo: { id: "kb.doc-labels.view-info", defaultMessage: "Thông tin", description: "Tab con chi tiết văn bản" },
+  viewSource: { id: "kb.doc-labels.view-source", defaultMessage: "Bản gốc", description: "Tab con chi tiết văn bản" },
+  viewContent: { id: "kb.doc-labels.view-content", defaultMessage: "Nội dung đã trích", description: "Tab con chi tiết văn bản" },
+  qmsHint: { id: "kb.doc-labels.qms-hint", defaultMessage: "Liên kết QMS: hệ thống đọc nội dung một lần lúc tải lên, không tự đồng bộ về sau. QMS có bản mới thì tải lên văn bản thay thế.", description: "Gợi ý liên kết QMS" },
+  forbidden: { id: "kb.doc-labels.forbidden", defaultMessage: "Bạn không có quyền tải văn bản lên.", description: "Lỗi 403" },
+  conflict: { id: "kb.doc-labels.conflict", defaultMessage: "Không chọn được văn bản thay thế này.", description: "Lỗi 409" },
+  invalid: { id: "kb.doc-labels.invalid", defaultMessage: "Dữ liệu chưa hợp lệ: {detail}", description: "Lỗi 422; {detail} = thân lỗi" },
+  checkFields: { id: "kb.doc-labels.check-fields", defaultMessage: "kiểm tra lại các trường.", description: "Mặc định khi không có chi tiết" },
+  tooLarge: { id: "kb.doc-labels.too-large", defaultMessage: "Tệp vượt quá dung lượng cho phép.", description: "Lỗi 413" },
+  uploadFailed: { id: "kb.doc-labels.upload-failed", defaultMessage: "Không tải lên được — vui lòng thử lại.", description: "Lỗi chung" },
+  needFile: { id: "kb.doc-labels.need-file", defaultMessage: "Chọn tệp văn bản (PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT) trước khi tải lên.", description: "Thiếu tệp" },
+  needLink: { id: "kb.doc-labels.need-link", defaultMessage: "Dán liên kết văn bản, bắt đầu bằng http:// hoặc https://", description: "Thiếu liên kết" },
+  needCode: { id: "kb.doc-labels.need-code", defaultMessage: "Nhập mã văn bản.", description: "Thiếu mã" },
+  needEffective: { id: "kb.doc-labels.need-effective", defaultMessage: "Ngày hiệu lực bắt buộc.", description: "Thiếu ngày" },
+  needCategory: { id: "kb.doc-labels.need-category", defaultMessage: "Chọn danh mục nghiệp vụ.", description: "Thiếu danh mục" },
+  needScope: { id: "kb.doc-labels.need-scope", defaultMessage: "Chọn ít nhất một phạm vi áp dụng.", description: "Thiếu phạm vi" },
+});

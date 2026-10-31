@@ -10,6 +10,13 @@ import { Rocket } from "lucide-react";
 import { Button, Spinner } from "@/components/ui";
 import { WorkflowConnectionsPanel } from "@/components/connections/WorkflowConnectionsPanel";
 import type { HeldActivation } from "@/lib/teachActivationApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  publish: { id: "teach.held-activation.publish", defaultMessage: "Phát hành quy trình", description: "Nút phát hành quy trình đang được giữ" },
+  publishing: { id: "teach.held-activation.publishing", defaultMessage: "Đang phát hành…", description: "Spinner khi đang phát hành" },
+  note: { id: "teach.held-activation.note", defaultMessage: "Quy trình đã được lưu với nhân viên số phụ trách; lịch tự chạy (nếu có) bật khi phát hành.", description: "Ghi chú dưới nút phát hành" },
+});
 
 export function TeachHeldActivation({ held, publishing, onPublish }: {
   held: HeldActivation;
@@ -31,12 +38,12 @@ export function TeachHeldActivation({ held, publishing, onPublish }: {
       <WorkflowConnectionsPanel workflowId={held.workflowId} />
       <div className="flex flex-wrap items-center gap-3">
         <Button disabled={publishing} onClick={onPublish}>
-          <Rocket className="h-4 w-4" aria-hidden="true" /> Phát hành quy trình
+          <Rocket className="h-4 w-4" aria-hidden="true" /> {t(MSG.publish)}
         </Button>
-        {publishing && <Spinner label="Đang phát hành…" />}
+        {publishing && <Spinner label={t(MSG.publishing)} />}
       </div>
       <p className="text-xs leading-5 text-muted">
-        Quy trình đã được lưu với nhân viên số phụ trách; lịch tự chạy (nếu có) bật khi phát hành.
+        {t(MSG.note)}
       </p>
     </div>
   );

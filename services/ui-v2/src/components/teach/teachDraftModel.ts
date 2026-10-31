@@ -20,6 +20,8 @@ import {
   dryRunView, elementQuestions, graphNode, graphNodeIds, isPendingNode, pendingNodes, pendingQuestions,
   pendingSkillType, pendingView, type TeachDryRunView, type TeachPendingView,
 } from "@/components/teach/teachPendingModel";
+import { t, type MessageDescriptor } from "@/lib/i18n";
+import { DRAFT_MSG, KIND_MSG, ROW_STATUS_MSG, TRIAL_BLOCK_MSG, TRIAL_MSG } from "@/components/teach/teachDraftModel.messages";
 
 /** Một bước của quy trình, đã sẵn sàng để render. */
 export interface TeachStepView {
@@ -63,23 +65,14 @@ export interface TeachStepSystem {
 }
 
 /** Nhãn tiếng Việt cho loại kỹ năng (không dùng từ kỹ thuật ở bề mặt người dùng). */
-const KIND_LABELS: Record<string, string> = {
-  fetch: "Lấy dữ liệu",
-  upload: "Nhận file",
-  api: "Gọi hệ thống",
-  transform: "Xử lý dữ liệu",
-  reconcile: "Đối soát",
-  report: "Lập báo cáo",
-  approval: "Chờ duyệt",
-  notify: "Thông báo",
-  db_insert: "Ghi vào hệ thống",
-  action: "Ghi vào hệ thống",
-  map: "Chạy lặp",
+const KIND_LABELS: Record<string, MessageDescriptor> = {
+  fetch: KIND_MSG.fetch, upload: KIND_MSG.upload, api: KIND_MSG.api, transform: KIND_MSG.transform,
+  reconcile: KIND_MSG.reconcile, report: KIND_MSG.report, approval: KIND_MSG.approval, notify: KIND_MSG.notify,
+  db_insert: KIND_MSG.write, action: KIND_MSG.write, map: KIND_MSG.map,
 };
 
 export function stepKindLabel(skillType: string | undefined): string {
-  if (!skillType) return "Việc khác";
-  return KIND_LABELS[skillType] ?? "Việc khác";
+  return t((skillType && KIND_LABELS[skillType]) || KIND_MSG.other);
 }
 
 const MCP_TOOL = /^mcp:([a-z][a-z0-9-]*)\.([A-Za-z0-9][A-Za-z0-9_.-]*)$/;
@@ -95,7 +88,7 @@ export function stepSystem(card: TeachSkillCard): TeachStepSystem | null {
     tool,
     label: `${match[1]} · ${match[2]}`,
     effects,
-    effectsLabel: effects === "read" ? "Chỉ đọc" : "Ghi — cần duyệt trước",
+    effectsLabel: t(effects === "read" ? DRAFT_MSG.effectsRead : DRAFT_MSG.effectsWrite),
   };
 }
 
@@ -115,8 +108,8 @@ type GraphNode = NonNullable<NonNullable<TeachDraft["current_graph"]>["nodes"]>[
 function mapStepView(node: GraphNode, body: TeachStepView[]): TeachStepView {
   return {
     id: node.id,
-    name: (node.data?.label ?? "").trim() || "Lặp theo danh sách",
-    mission: "Chạy bước bên trong một lần cho mỗi dòng của danh sách tham số.",
+    name: (node.data?.label ?? "").trim() || t(DRAFT_MSG.mapName),
+    mission: t(DRAFT_MSG.mapMission),
     kindLabel: stepKindLabel("map"),
     sources: [],
     system: null,
@@ -297,13 +290,7 @@ export interface TeachTrialRowView {
   upstreamPending?: boolean;
 }
 
-const TRIAL_LABELS: Record<string, string> = {
-  pass: "Chạy thử đạt",
-  error: "Chạy thử có bước lỗi",
-  simulated: "Chạy thử chưa dùng dữ liệu thật",
-  partial: "Chạy thử chưa trọn vẹn",
-  not_ready: "Chưa đủ điều kiện chạy thử",
-};
+const TRIAL_LABELS: Record<string, MessageDescriptor> = TRIAL_MSG;
 
 /**
  * Từ vựng `status` của MỖI BƯỚC do BE phát (`trial_runner` `pass|error|warning`,
@@ -312,14 +299,7 @@ const TRIAL_LABELS: Record<string, string> = {
  * KHÔNG mượn nhãn của trạng thái khác. Trước đây mọi thứ không-phải-pass/error đều hiện
  * "Chưa dùng dữ liệu thật", nên một bước THẤT BẠI hay BỊ BỎ trông như chỉ là mô phỏng.
  */
-const ROW_STATUS_LABELS: Record<string, string> = {
-  pass: "Đạt",
-  error: "Lỗi",
-  warning: "Cảnh báo",
-  skipped: "Chưa chạy",
-  simulated: "Chưa dùng dữ liệu thật",
-  unknown: "Chưa rõ",
-};
+const ROW_STATUS_LABELS: Record<string, MessageDescriptor> = ROW_STATUS_MSG;
 
 export function trialRowStatus(raw: string | undefined): string {
   const status = String(raw ?? "");
@@ -328,7 +308,7 @@ export function trialRowStatus(raw: string | undefined): string {
 }
 
 export function trialRowLabel(status: string): string {
-  return ROW_STATUS_LABELS[status] ?? ROW_STATUS_LABELS.unknown;
+  return t(ROW_STATUS_LABELS[status] ?? ROW_STATUS_MSG.unknown);
 }
 
 /**
@@ -348,7 +328,7 @@ export function trialView(verdict: TeachTrialVerdict | null): TeachTrialView | n
   const status = trialStatus(verdict);
   return {
     status,
-    label: TRIAL_LABELS[status] ?? "Đã chạy thử",
+    label: t(TRIAL_LABELS[status] ?? DRAFT_MSG.trialDone),
     rows: (verdict.results ?? []).map((row) => {
       const rowStatus = trialRowStatus(row.status);
       return {
@@ -381,10 +361,10 @@ export function deviceEvidenceProblem(draft: TeachDraft, trial: TeachTrialVerdic
     const ids = [card.id, card.skill_spec?.skill_id].filter(Boolean);
     const status = rows.find((row) => ids.includes(row.skill_id))?.device_evidence?.status;
     if (status === "pass") continue;
-    const name = (card.name ?? "").trim() || "làm trên máy";
+    const name = (card.name ?? "").trim() || t(DRAFT_MSG.deviceStepFallback);
     return status === "stale"
-      ? `Bước “${name}” đã đổi sau lần chạy thử — bấm “Chạy thử bước này” rồi chạy thử lại quy trình.`
-      : `Bước “${name}” chưa chạy thử — bấm “Chạy thử bước này” trên máy, rồi chạy thử lại quy trình.`;
+      ? t(DRAFT_MSG.deviceStale, { name })
+      : t(DRAFT_MSG.deviceUntested, { name });
   }
   return "";
 }
@@ -404,11 +384,7 @@ export interface TeachReadiness {
 const ACTIVATABLE_TRIAL_STATUS = new Set(["pass", "simulated"]);
 
 /** Lý do chưa kích hoạt được, theo trạng thái BE đã biết. */
-const TRIAL_BLOCK_REASONS: Record<string, string> = {
-  not_ready: "Lần chạy thử gần nhất báo chưa đủ điều kiện — xem chi tiết bên dưới.",
-  error: "Lần chạy thử gần nhất có bước lỗi — sửa rồi chạy lại.",
-  partial: "Lần chạy thử gần nhất có bước chưa chạy được — xem chi tiết bên dưới.",
-};
+const TRIAL_BLOCK_REASONS: Record<string, MessageDescriptor> = TRIAL_BLOCK_MSG;
 
 /**
  * Có được kích hoạt chưa. Cố ý KHÔNG tự suy "chắc là xanh": chưa chạy thử thì
@@ -420,37 +396,36 @@ export function activationReadiness(input: {
   trialStale: boolean;
 }): TeachReadiness {
   const { draft, trial, trialStale } = input;
-  if (!draft) return { ready: false, reason: "Hãy mô tả việc cần làm để bắt đầu." };
+  if (!draft) return { ready: false, reason: t(DRAFT_MSG.noDraft) };
   if (draftSteps(draft).length === 0) {
-    return { ready: false, reason: "Chưa có bước nào — hãy mô tả thêm để hệ thống dựng các bước." };
+    return { ready: false, reason: t(DRAFT_MSG.noSteps) };
   }
   const waiting = pendingNodes(draft).length;
   if (waiting > 0) {
-    return { ready: false, reason: `Còn ${waiting} bước đang chờ bạn trả lời — trả lời câu hỏi trong hội thoại rồi mới kích hoạt được.` };
+    return { ready: false, reason: t(DRAFT_MSG.waiting, { waiting }) };
   }
   const held = openRuleQuestions(draft).length;
-  if (held > 0) return { ready: false, reason: `Còn ${held} câu hỏi về quy tắc chưa trả lời.` };
-  if (!trial) return { ready: false, reason: "Hãy chạy thử một lần trước khi kích hoạt." };
-  if (trialStale) return { ready: false, reason: "Bản nháp vừa thay đổi — hãy chạy thử lại." };
+  if (held > 0) return { ready: false, reason: t(DRAFT_MSG.held, { held }) };
+  if (!trial) return { ready: false, reason: t(DRAFT_MSG.noTrial) };
+  if (trialStale) return { ready: false, reason: t(DRAFT_MSG.trialStale) };
   const status = trialStatus(trial);
   if (!ACTIVATABLE_TRIAL_STATUS.has(status)) {
     return {
       ready: false,
-      reason: TRIAL_BLOCK_REASONS[status]
-        ?? "Chưa đọc được kết quả lần chạy thử gần nhất — hãy chạy thử lại.",
+      reason: t(TRIAL_BLOCK_REASONS[status] ?? DRAFT_MSG.trialUnreadable),
     };
   }
   const deviceProblem = deviceEvidenceProblem(draft, trial);
   if (deviceProblem) return { ready: false, reason: deviceProblem };
   if (draft.publish_gate_enabled && !trial.real_pass) {
-    return { ready: false, reason: "Cần một lần chạy thử THẬT đạt yêu cầu trước khi kích hoạt." };
+    return { ready: false, reason: t(DRAFT_MSG.realPassRequired) };
   }
   if (status === "simulated") {
     // Cổng xuất bản tắt ⇒ được kích hoạt, nhưng KHÔNG để nhãn "chưa dùng dữ liệu thật"
     // đứng một mình như thể đã đạt: nói rõ phần nào còn mô phỏng (fail-loud, rules §0).
     return {
       ready: true,
-      reason: "Chạy thử còn bước mô phỏng (chưa dùng dữ liệu thật) — kích hoạt được, kết quả thật có khi quy trình chạy.",
+      reason: t(DRAFT_MSG.simulated),
     };
   }
   return { ready: true, reason: "" };

@@ -24,6 +24,18 @@ import { DictionaryAddForm } from "@/components/kb/DictionaryAddForm";
 import { DictionaryToolbar } from "@/components/kb/DictionaryToolbar";
 import { DictionaryTools } from "@/components/kb/DictionaryTools";
 import { DictionaryTable } from "@/components/kb/DictionaryTable";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  noLevel: { id: "kb.dictionary-tab.no-level", defaultMessage: "Anh chị chưa có cấp để dùng từ điển.", description: "Lỗi thiếu cấp" },
+  level: { id: "kb.dictionary-tab.level", defaultMessage: "Cấp của anh chị trong từ điển: <b>{level}</b>. Từ điển dùng chung toàn công ty; mục dùng chung chỉ đọc.", description: "Cấp của người xem; <b> in đậm" },
+  loading: { id: "kb.dictionary-tab.loading", defaultMessage: "Đang tải từ điển…", description: "Spinner" },
+  loadError: { id: "kb.dictionary-tab.load-error", defaultMessage: "Không tải được từ điển.", description: "Lỗi" },
+  noneFound: { id: "kb.dictionary-tab.none-found", defaultMessage: "Không tìm thấy mục nào", description: "Rỗng khi tìm" },
+  noneMatch: { id: "kb.dictionary-tab.none-match", defaultMessage: "Không có mục khớp bộ lọc", description: "Rỗng khi lọc" },
+  noneFoundHint: { id: "kb.dictionary-tab.none-found-hint", defaultMessage: "Không có từ nào khớp “{q}”. Thử từ khoá ngắn hơn hoặc xoá ô tìm.", description: "Gợi ý rỗng khi tìm" },
+  noneMatchHint: { id: "kb.dictionary-tab.none-match-hint", defaultMessage: "Thêm cách gọi của nhân viên để chatbot hiểu đúng câu hỏi.", description: "Gợi ý rỗng" },
+});
 
 export function DictionaryTab() {
   const qc = useQueryClient();
@@ -68,7 +80,7 @@ export function DictionaryTab() {
   const empty = !loading && !failed && abbreviations.length === 0 && setList.length === 0;
 
   if (forbidden) {
-    return <ErrorNote message={faqErrorMessage(failed, "Anh chị chưa có cấp để dùng từ điển.")} />;
+    return <ErrorNote message={faqErrorMessage(failed, t(MSG.noLevel))} />;
   }
 
   return (
@@ -76,8 +88,9 @@ export function DictionaryTab() {
       <div className="flex flex-col gap-5">
         {level && (
           <p className="text-xs text-muted">
-            Cấp của anh chị trong từ điển: <strong className="text-ink">{dictionaryLevelLabel(level)}</strong>.
-            Từ điển dùng chung toàn công ty; mục dùng chung chỉ đọc.
+            {tNode(MSG.level, {
+              level: dictionaryLevelLabel(level), b: (c) => <strong className="text-ink">{c}</strong>,
+            })}
           </p>
         )}
         {level && <DictionaryAddForm level={level} onDone={refresh} />}
@@ -110,14 +123,14 @@ export function DictionaryTab() {
           />
         )}
 
-        {loading && <Spinner label="Đang tải từ điển…" />}
-        {failed && <ErrorNote message={faqErrorMessage(failed, "Không tải được từ điển.")} />}
+        {loading && <Spinner label={t(MSG.loading)} />}
+        {failed && <ErrorNote message={faqErrorMessage(failed, t(MSG.loadError))} />}
         {empty && (
           <EmptyState
-            title={q ? "Không tìm thấy mục nào" : "Không có mục khớp bộ lọc"}
+            title={q ? t(MSG.noneFound) : t(MSG.noneMatch)}
             hint={q
-              ? `Không có từ nào khớp “${q}”. Thử từ khoá ngắn hơn hoặc xoá ô tìm.`
-              : "Thêm cách gọi của nhân viên để chatbot hiểu đúng câu hỏi."}
+              ? t(MSG.noneFoundHint, { q })
+              : t(MSG.noneMatchHint)}
           />
         )}
         {!loading && !empty && level && (

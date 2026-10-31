@@ -14,15 +14,17 @@ import {
   fieldHint, fieldType, hasOptionsSource, ruleOf, staticChoices, type FieldChoices, type RunFieldValue,
 } from "@/components/runs/runFormModel";
 import { htmlInputType } from "@/components/recording/paramRules";
+import { defineMessages, t } from "@/lib/i18n";
 
 const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60";
 
-export const RUN_FIELD = {
-  pickOne: "— Chọn —",
-  loading: "Đang lấy danh sách…",
-  retry: "Thử lại",
-} as const;
+export const RUN_FIELD = defineMessages({
+  pickOne: { id: "work.runs.field.pick-one", defaultMessage: "— Chọn —", description: "Lựa chọn trống đầu danh sách của ô chọn" },
+  loading: { id: "work.runs.field.loading", defaultMessage: "Đang lấy danh sách…", description: "Ô chọn đang nạp danh sách lựa chọn" },
+  retry: { id: "work.runs.field.retry", defaultMessage: "Thử lại", description: "Nút nạp lại danh sách lựa chọn" },
+  retryLabel: { id: "work.runs.field.retry-label", defaultMessage: "Thử lại lấy danh sách {label}", description: "aria-label nút nạp lại danh sách; {label} = nhãn ô" },
+});
 
 /** Chữ của một lựa chọn trong dropdown: nhãn, kèm gợi ý nếu có (R-2 — chỉ hiển thị). */
 export function choiceText(choice: InputChoice): string {
@@ -76,15 +78,15 @@ function SelectControl({ id, label, state, text, required, disabled, a11y, onCha
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
       >
-        <option value="">{state.loading ? RUN_FIELD.loading : RUN_FIELD.pickOne}</option>
+        <option value="">{t(state.loading ? RUN_FIELD.loading : RUN_FIELD.pickOne)}</option>
         {state.choices.map((c) => <option key={c.value} value={c.value}>{choiceText(c)}</option>)}
       </select>
       {state.error && (
         <div className="flex flex-wrap items-center gap-2">
           <p id={loadErrorId} className="text-xs text-status-err" role="alert">{state.error}</p>
           {onRetry && (
-            <Button type="button" variant="ghost" className="px-3 py-1 text-xs" aria-label={`${RUN_FIELD.retry} lấy danh sách ${label}`} onClick={onRetry}>
-              {RUN_FIELD.retry}
+            <Button type="button" variant="ghost" className="px-3 py-1 text-xs" aria-label={t(RUN_FIELD.retryLabel, { label })} onClick={onRetry}>
+              {t(RUN_FIELD.retry)}
             </Button>
           )}
         </div>

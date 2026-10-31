@@ -19,6 +19,22 @@ import { ScopeBanner } from "@/components/kb/ScopeBanner";
 import { TimGreeting } from "@/components/kb/TimGreeting";
 import { liveCards, useKbChat } from "@/components/kb/useKbChat";
 import { useTranscriptScroll } from "@/components/kb/useTranscriptScroll";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  notFound: { id: "kb.chat-page.not-found", defaultMessage: "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).", description: "Lỗi 404 hội thoại" },
+  forbidden: { id: "kb.chat-page.forbidden", defaultMessage: "Bạn chưa được cấp quyền hỏi đáp quy định (kb.read).", description: "Lỗi 403" },
+  loadError: { id: "kb.chat-page.load-error", defaultMessage: "Không tải được hội thoại — vui lòng thử lại.", description: "Lỗi tải hội thoại" },
+  title: { id: "kb.chat-page.title", defaultMessage: "Hỏi đáp quy định", description: "Tiêu đề trang" },
+  scopesError: { id: "kb.chat-page.scopes-error", defaultMessage: "Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần.", description: "Lỗi tải phạm vi" },
+  transcript: { id: "kb.chat-page.transcript", defaultMessage: "Nội dung hội thoại", description: "aria-label vùng hội thoại" },
+  loading: { id: "kb.chat-page.loading", defaultMessage: "Đang tải hội thoại…", description: "Spinner" },
+  older: { id: "kb.chat-page.older", defaultMessage: "Xem tin cũ hơn", description: "Nút tải tin cũ" },
+  loadingOlder: { id: "kb.chat-page.loading-older", defaultMessage: "Đang tải tin cũ hơn…", description: "Spinner" },
+  olderError: { id: "kb.chat-page.older-error", defaultMessage: "Không tải được tin cũ hơn.", description: "Lỗi tải tin cũ" },
+  retryAria: { id: "kb.chat-page.retry-aria", defaultMessage: "Thử tải lại tin cũ hơn", description: "aria-label" },
+  retry: { id: "kb.chat-page.retry", defaultMessage: "Thử lại", description: "Nút thử lại" },
+});
 
 /** Nhãn "Áp dụng cho" của CHÍNH tin đó (persist trên kb_message.scope_id). */
 function messageScope(m: KbMessage): KbScopeOption | null {
@@ -42,12 +58,12 @@ function messageCards(m: KbMessage) {
 
 function detailErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) {
-    return "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).";
+    return t(MSG.notFound);
   }
   if (error instanceof ApiError && error.status === 403) {
-    return "Bạn chưa được cấp quyền hỏi đáp quy định (kb.read).";
+    return t(MSG.forbidden);
   }
-  return "Không tải được hội thoại — vui lòng thử lại.";
+  return t(MSG.loadError);
 }
 
 export function KbChatPage() {
@@ -76,7 +92,7 @@ export function KbChatPage() {
 
   return (
     <>
-      <PageHeader title="Hỏi đáp quy định" desc={TIM.pageDesc} />
+      <PageHeader title={t(MSG.title)} desc={TIM.pageDesc} />
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <ConversationList
           items={chat.conversationItems}
@@ -101,7 +117,7 @@ export function KbChatPage() {
           {/* v2 R-41: chatbot đang tạm dừng ⇒ thông báo + đầu mối ngay đầu khung chat. */}
           <ChatSwitchNotice />
           {chat.myScopes.isError && (
-            <ErrorNote message="Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần." />
+            <ErrorNote message={t(MSG.scopesError)} />
           )}
 
           {/* Nhãn phạm vi bền vững (R-5 phương án B): nói rõ "ống kính" đang áp
@@ -115,9 +131,9 @@ export function KbChatPage() {
             className="flex max-h-[calc(100vh-24rem)] min-h-0 flex-col gap-4 overflow-y-auto"
             aria-live="polite"
             aria-busy={streaming}
-            aria-label="Nội dung hội thoại"
+            aria-label={t(MSG.transcript)}
           >
-            {chat.detail.isLoading && <Spinner label="Đang tải hội thoại…" />}
+            {chat.detail.isLoading && <Spinner label={t(MSG.loading)} />}
 
             {chat.detail.hasNextPage && !chat.detail.isFetchNextPageError && (
               <Button
@@ -125,29 +141,29 @@ export function KbChatPage() {
                 variant="ghost"
                 onClick={loadOlder}
                 disabled={chat.detail.isFetchingNextPage}
-                aria-label="Xem tin cũ hơn"
+                aria-label={t(MSG.older)}
                 className="w-full justify-center border-dashed text-xs"
               >
                 {chat.detail.isFetchingNextPage
-                  ? <Spinner label="Đang tải tin cũ hơn…" />
-                  : "Xem tin cũ hơn"}
+                  ? <Spinner label={t(MSG.loadingOlder)} />
+                  : t(MSG.older)}
               </Button>
             )}
 
             {chat.detail.isFetchNextPageError && (
               <div className="flex flex-col gap-2">
-                <ErrorNote message="Không tải được tin cũ hơn." />
+                <ErrorNote message={t(MSG.olderError)} />
                 <Button
                   type="button"
                   variant="ghost"
                   onClick={loadOlder}
                   disabled={chat.detail.isFetchingNextPage}
-                  aria-label="Thử tải lại tin cũ hơn"
+                  aria-label={t(MSG.retryAria)}
                   className="w-full justify-center text-xs"
                 >
                   {chat.detail.isFetchingNextPage
-                    ? <Spinner label="Đang tải tin cũ hơn…" />
-                    : "Thử lại"}
+                    ? <Spinner label={t(MSG.loadingOlder)} />
+                    : t(MSG.retry)}
                 </Button>
               </div>
             )}

@@ -12,6 +12,21 @@ import { useRef, useState } from "react";
 import { ChevronRight, FileSpreadsheet, Upload } from "lucide-react";
 import { Spinner } from "@/components/ui";
 import type { TeachSamplePreview } from "@/lib/teachApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  region: { id: "teach.file-drop.region", defaultMessage: "File mẫu", description: "Nhãn vùng file mẫu" },
+  drop: { id: "teach.file-drop.drop", defaultMessage: "Kéo file mẫu vào đây", description: "Tiêu đề ô thả file mẫu" },
+  dropHint: { id: "teach.file-drop.drop-hint", defaultMessage: "File .xlsx, .csv bạn vẫn làm hằng ngày.", description: "Gợi ý loại file mẫu" },
+  choose: { id: "teach.file-drop.choose", defaultMessage: "Chọn file từ máy", description: "Nút chọn file từ máy" },
+  chooseLabel: { id: "teach.file-drop.choose-label", defaultMessage: "Chọn file mẫu", description: "Nhãn (ẩn) ô chọn file mẫu" },
+  reading: { id: "teach.file-drop.reading", defaultMessage: "Đang đọc file mẫu…", description: "Spinner khi đang đọc file mẫu" },
+  columnCount: { id: "teach.file-drop.column-count", defaultMessage: "{count, plural, other {# cột}}", description: "Số cột của file mẫu" },
+  previewCaption: { id: "teach.file-drop.preview-caption", defaultMessage: "Xem trước dữ liệu của {filename}", description: "Chú thích (ẩn) bảng xem trước dữ liệu file" },
+  columnsCaption: { id: "teach.file-drop.columns-caption", defaultMessage: "Các cột đã đọc được từ {filename}", description: "Chú thích (ẩn) bảng cột khi không có dòng xem trước" },
+  columnsOnly: { id: "teach.file-drop.columns-only", defaultMessage: "Các cột trên đọc từ file bạn đã nạp. Nạp lại file này nếu muốn xem vài dòng đầu.", description: "Ghi chú khi mở lại phiên: chỉ còn tên cột" },
+  moreColumns: { id: "teach.file-drop.more-columns", defaultMessage: "… và {count, plural, other {# cột}} nữa.", description: "Số cột còn lại không hiện" },
+});
 
 export interface TeachFileDropProps {
   samples: TeachSamplePreview[];
@@ -32,7 +47,7 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
   };
 
   return (
-    <section aria-label="File mẫu" className="flex flex-col gap-3">
+    <section aria-label={t(MSG.region)} className="flex flex-col gap-3">
       <div
         onDragOver={(event) => {
           event.preventDefault();
@@ -54,9 +69,9 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
             <Upload className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-ink">Kéo file mẫu vào đây</p>
+            <p className="text-sm font-semibold text-ink">{t(MSG.drop)}</p>
             <p className="truncate text-xs text-muted">
-              File .xlsx, .csv bạn vẫn làm hằng ngày.
+              {t(MSG.dropHint)}
             </p>
           </div>
           <button
@@ -64,9 +79,9 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
             onClick={() => inputRef.current?.click()}
             className="shrink-0 rounded-xl border border-line bg-card-2 px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Chọn file từ máy
+            {t(MSG.choose)}
           </button>
-          <label htmlFor="teach-sample-files" className="sr-only">Chọn file mẫu</label>
+          <label htmlFor="teach-sample-files" className="sr-only">{t(MSG.chooseLabel)}</label>
           <input
             id="teach-sample-files"
             ref={inputRef}
@@ -80,7 +95,7 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
             }}
           />
         </div>
-        {busy && <div className="mt-3"><Spinner label="Đang đọc file mẫu…" /></div>}
+        {busy && <div className="mt-3"><Spinner label={t(MSG.reading)} /></div>}
       </div>
 
       {/* Mỗi file một dòng (tên · số cột · vài tên cột đầu), bấm mới mở bảng xem trước:
@@ -93,9 +108,9 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
               <details className="group">
                 <summary className="flex cursor-pointer list-none items-center gap-2 rounded-2xl px-4 py-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
                   <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                  <h3 className="max-w-[45%] shrink-0 truncate text-sm font-semibold text-ink">{sample.filename}</h3>
-                  <span className="shrink-0 text-xs text-muted">{sample.columns.length} cột</span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{sample.columns.join(", ")}</span>
+                  <h3 className="max-w-[45%] shrink-0 truncate text-sm font-semibold text-ink" data-i18n="user-content">{sample.filename}</h3>
+                  <span className="shrink-0 text-xs text-muted">{t(MSG.columnCount, { count: sample.columns.length })}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted" data-i18n="user-content">{sample.columns.join(", ")}</span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted transition group-open:rotate-90" aria-hidden="true" />
                 </summary>
                 <div className="px-4 pb-3">
@@ -104,10 +119,10 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
                       <table className="w-full min-w-max text-left text-xs">
                         <caption className="sr-only">
                           {sample.rows.length > 0
-                            ? `Xem trước dữ liệu của ${sample.filename}`
-                            : `Các cột đã đọc được từ ${sample.filename}`}
+                            ? t(MSG.previewCaption, { filename: sample.filename })
+                            : t(MSG.columnsCaption, { filename: sample.filename })}
                         </caption>
-                        <thead>
+                        <thead data-i18n="user-content">
                           <tr>
                             {sample.columns.slice(0, 6).map((column) => (
                               <th key={column} scope="col" className="whitespace-nowrap px-2 py-1 font-semibold text-ink">
@@ -116,7 +131,7 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
                             ))}
                           </tr>
                         </thead>
-                        <tbody>
+                        <tbody data-i18n="user-content">
                           {sample.rows.map((row, index) => (
                             <tr key={index} className="border-t border-line">
                               {sample.columns.slice(0, 6).map((column) => (
@@ -135,11 +150,11 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
                       chỉ có tiêu đề và tưởng file của mình rỗng. */}
                   {sample.columns.length > 0 && sample.rows.length === 0 && (
                     <p className="mt-1 text-xs text-muted">
-                      Các cột trên đọc từ file bạn đã nạp. Nạp lại file này nếu muốn xem vài dòng đầu.
+                      {t(MSG.columnsOnly)}
                     </p>
                   )}
                   {sample.columns.length > 6 && (
-                    <p className="mt-1 text-xs text-muted">… và {sample.columns.length - 6} cột nữa.</p>
+                    <p className="mt-1 text-xs text-muted">{t(MSG.moreColumns, { count: sample.columns.length - 6 })}</p>
                   )}
                 </div>
               </details>

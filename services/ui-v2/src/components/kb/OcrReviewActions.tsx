@@ -19,6 +19,19 @@ import { kbApi } from "@/lib/kbApi";
 import { Button } from "@/components/ui";
 import { DocLifecycleOcrRejectDialog, DocLifecycleOcrTextDialog } from "@/components/kb/DocLifecycleOcrDialogs";
 import { docWriteError, todayLocal } from "@/components/kb/DocLifecycleShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  error: { id: "kb.ocr-review-actions.error", defaultMessage: "Không duyệt được văn bản — vui lòng thử lại.", description: "Lỗi" },
+  approveAria: { id: "kb.ocr-review-actions.approve-aria", defaultMessage: "Duyệt văn bản OCR: {title}", description: "aria-label" },
+  approve: { id: "kb.ocr-review-actions.approve", defaultMessage: "Duyệt OCR", description: "Nút" },
+  editAria: { id: "kb.ocr-review-actions.edit-aria", defaultMessage: "Sửa chữ OCR: {title}", description: "aria-label" },
+  edit: { id: "kb.ocr-review-actions.edit", defaultMessage: "Sửa chữ OCR", description: "Nút" },
+  rejectAria: { id: "kb.ocr-review-actions.reject-aria", defaultMessage: "Từ chối duyệt OCR: {title}", description: "aria-label" },
+  reject: { id: "kb.ocr-review-actions.reject", defaultMessage: "Từ chối OCR", description: "Nút" },
+  expired: { id: "kb.ocr-review-actions.expired", defaultMessage: "Chưa duyệt được: ngày hết hiệu lực ({date}) không sau hôm nay — sửa ngày trước.", description: "Cảnh báo" },
+  sending: { id: "kb.ocr-review-actions.sending", defaultMessage: "Đang gửi quyết định…", description: "Đang gửi" },
+});
 
 /** Cột vòng đời cần cho duyệt OCR (lấy từ hàng văn bản API trả). */
 export interface OcrLifecycleProps {
@@ -49,7 +62,7 @@ export function OcrReviewActions({
       lifecycle.onChanged();
     },
     onError: (err) => {
-      const out = docWriteError(err, "Không duyệt được văn bản — vui lòng thử lại.");
+      const out = docWriteError(err, t(MSG.error));
       setError(out.message);
       if (out.stale) lifecycle.onChanged();
     },
@@ -63,29 +76,29 @@ export function OcrReviewActions({
       <div className="flex flex-wrap gap-1">
         {allowed.approve && (
           <Button variant="ghost" className={BTN} disabled={approve.isPending}
-            aria-label={`Duyệt văn bản OCR: ${title}`} onClick={() => approve.mutate()}>
+            aria-label={t(MSG.approveAria, { title })} onClick={() => approve.mutate()}>
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Duyệt OCR
+            {t(MSG.approve)}
           </Button>
         )}
         {allowed.edit && (
           <Button variant="ghost" className={BTN} disabled={approve.isPending}
-            aria-label={`Sửa chữ OCR: ${title}`} onClick={() => setDialog("text")}>
+            aria-label={t(MSG.editAria, { title })} onClick={() => setDialog("text")}>
             <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
-            Sửa chữ OCR
+            {t(MSG.edit)}
           </Button>
         )}
         {allowed.reject && (
           <Button variant="ghost" className={BTN} disabled={approve.isPending}
-            aria-label={`Từ chối duyệt OCR: ${title}`} onClick={() => setDialog("reject")}>
+            aria-label={t(MSG.rejectAria, { title })} onClick={() => setDialog("reject")}>
             <X className="h-3.5 w-3.5" aria-hidden="true" />
-            Từ chối OCR
+            {t(MSG.reject)}
           </Button>
         )}
       </div>
       {!allowed.approve && expiryPassed && (
         <p className="max-w-xs text-xs text-status-warn">
-          Chưa duyệt được: ngày hết hiệu lực ({lifecycle.effectiveTo}) không sau hôm nay — sửa ngày trước.
+          {t(MSG.expired, { date: lifecycle.effectiveTo })}
         </p>
       )}
       {dialog === "text" && (
@@ -100,7 +113,7 @@ export function OcrReviewActions({
           onClose={() => setDialog(null)} onChanged={lifecycle.onChanged}
         />
       )}
-      {approve.isPending && <p className="text-xs text-muted">Đang gửi quyết định…</p>}
+      {approve.isPending && <p className="text-xs text-muted">{t(MSG.sending)}</p>}
       {error && <p className="max-w-xs text-xs text-status-err">{error}</p>}
     </div>
   );

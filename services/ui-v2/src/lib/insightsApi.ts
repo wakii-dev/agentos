@@ -14,6 +14,7 @@
  * Tenant luôn do backend suy từ danh tính đã xác thực — FE không bao giờ gửi tenant.
  */
 import { ApiError, call, qs } from "@/lib/http";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 // ── Giá trị / ROI (routes_metrics.py) ────────────────────────────────────────
 export interface ValueAutomation {
@@ -217,47 +218,95 @@ export const TREND_METRICS = [
 ] as const;
 export const TREND_BUCKETS = ["day", "week", "month"] as const;
 
-/** Nhãn theo `MetricKey` của catalog (`services/runtime/metrics/catalog.py:40`). */
-export const METRIC_LABELS: Record<string, string> = {
-  automation_rate: "Tỷ lệ tự động",
-  escalation_rate: "Tỷ lệ phải xin duyệt",
-  cycle_time_p50_seconds: "Thời gian một ca (p50)",
-  cycle_time_p90_seconds: "Thời gian một ca (p90)",
-  cycle_time_p95_seconds: "Thời gian một ca (p95)",
-  cycle_time_mean_seconds: "Thời gian một ca (trung bình)",
-  cycle_time_reduction: "Mức giảm thời gian",
-  cost_usd: "Chi phí",
-  value_usd: "Giá trị tạo ra",
-  net_value_usd: "Giá trị ròng",
-  roi_ratio: "Tỷ suất ROI",
-  hours_saved: "Giờ tiết kiệm",
+const MSG = defineMessages({
+  automationRate: { id: "misc.insights.metric.automation-rate", defaultMessage: "Tỷ lệ tự động", description: "Tên chỉ số: tỷ lệ ca làm tự động hoàn toàn" },
+  escalationRate: { id: "misc.insights.metric.escalation-rate", defaultMessage: "Tỷ lệ phải xin duyệt", description: "Tên chỉ số: tỷ lệ phải chuyển người duyệt" },
+  cycleP50: { id: "misc.insights.metric.cycle-p50", defaultMessage: "Thời gian một ca (p50)", description: "Tên chỉ số: thời gian một ca làm, trung vị" },
+  cycleP90: { id: "misc.insights.metric.cycle-p90", defaultMessage: "Thời gian một ca (p90)", description: "Tên chỉ số: thời gian một ca làm, p90" },
+  cycleP95: { id: "misc.insights.metric.cycle-p95", defaultMessage: "Thời gian một ca (p95)", description: "Tên chỉ số: thời gian một ca làm, p95" },
+  cycleMean: { id: "misc.insights.metric.cycle-mean", defaultMessage: "Thời gian một ca (trung bình)", description: "Tên chỉ số: thời gian một ca làm, trung bình" },
+  cycleReduction: { id: "misc.insights.metric.cycle-reduction", defaultMessage: "Mức giảm thời gian", description: "Tên chỉ số: mức giảm thời gian xử lý" },
+  cost: { id: "misc.insights.metric.cost", defaultMessage: "Chi phí", description: "Tên chỉ số: chi phí" },
+  value: { id: "misc.insights.metric.value", defaultMessage: "Giá trị tạo ra", description: "Tên chỉ số: giá trị tạo ra" },
+  netValue: { id: "misc.insights.metric.net-value", defaultMessage: "Giá trị ròng", description: "Tên chỉ số: giá trị ròng (giá trị trừ chi phí)" },
+  roi: { id: "misc.insights.metric.roi", defaultMessage: "Tỷ suất ROI", description: "Tên chỉ số: tỷ suất ROI" },
+  hoursSaved: { id: "misc.insights.metric.hours-saved", defaultMessage: "Giờ tiết kiệm", description: "Tên chỉ số: số giờ tiết kiệm" },
+  bucketDay: { id: "misc.insights.bucket.day", defaultMessage: "Theo ngày", description: "Gom xu hướng theo ngày" },
+  bucketWeek: { id: "misc.insights.bucket.week", defaultMessage: "Theo tuần", description: "Gom xu hướng theo tuần" },
+  bucketMonth: { id: "misc.insights.bucket.month", defaultMessage: "Theo tháng", description: "Gom xu hướng theo tháng" },
+  groupWorkflow: { id: "misc.insights.group-by.workflow", defaultMessage: "Theo quy trình", description: "Chia nhỏ số đo theo quy trình" },
+  groupDomain: { id: "misc.insights.group-by.domain", defaultMessage: "Theo nghiệp vụ", description: "Chia nhỏ số đo theo nghiệp vụ" },
+  kindGate: { id: "misc.insights.bottleneck-kind.gate", defaultMessage: "Cổng duyệt", description: "Loại điểm nghẽn: cổng duyệt" },
+  kindWorker: { id: "misc.insights.bottleneck-kind.worker", defaultMessage: "Nhân viên số", description: "Loại điểm nghẽn: nhân viên số" },
+  kindHandoff: { id: "misc.insights.bottleneck-kind.handoff", defaultMessage: "Bàn giao", description: "Loại điểm nghẽn: bàn giao giữa các bước" },
+  kindStep: { id: "misc.insights.bottleneck-kind.step", defaultMessage: "Bước xử lý", description: "Loại điểm nghẽn: một bước xử lý" },
+  goalOnTrack: { id: "misc.insights.goal-status.on-track", defaultMessage: "Đúng lộ trình", description: "Trạng thái mục tiêu: đúng lộ trình" },
+  goalAtRisk: { id: "misc.insights.goal-status.at-risk", defaultMessage: "Có rủi ro", description: "Trạng thái mục tiêu: có rủi ro" },
+  goalOffTrack: { id: "misc.insights.goal-status.off-track", defaultMessage: "Chệch mục tiêu", description: "Trạng thái mục tiêu: chệch mục tiêu" },
+  tierExplicit: { id: "misc.insights.baseline.explicit", defaultMessage: "mốc so sánh do đơn vị khai", description: "Loại mốc so sánh: do đơn vị khai báo (chữ thường, ghép vào câu)" },
+  tierColdStart: { id: "misc.insights.baseline.cold-start", defaultMessage: "mốc so sánh tạm (chưa đủ ca làm)", description: "Loại mốc so sánh: tạm, chưa đủ ca làm (chữ thường, ghép vào câu)" },
+  tierNone: { id: "misc.insights.baseline.none", defaultMessage: "chưa có mốc so sánh", description: "Không có mốc so sánh (chữ thường, ghép vào câu)" },
+  invalidValue: { id: "misc.insights.error.invalid-value", defaultMessage: "Giá trị không hợp lệ.", description: "Lỗi validate chung của một trường mục tiêu" },
+  forbidden: { id: "misc.insights.error.forbidden", defaultMessage: "Bạn chưa được cấp quyền {permission} — số liệu này do backend chặn, không phải màn hình trống.", description: "Lỗi 403; {permission} = mã quyền (vd metrics.read)" },
+  loadError: { id: "misc.insights.error.load", defaultMessage: "Không tải được số liệu — vui lòng thử lại.", description: "Lỗi chung khi tải số liệu" },
+});
+
+/** Nhãn theo `MetricKey` của catalog (`services/runtime/metrics/catalog.py:40`) — giữ descriptor, dịch lúc gọi. */
+export const METRIC_LABELS: Record<string, MessageDescriptor> = {
+  automation_rate: MSG.automationRate,
+  escalation_rate: MSG.escalationRate,
+  cycle_time_p50_seconds: MSG.cycleP50,
+  cycle_time_p90_seconds: MSG.cycleP90,
+  cycle_time_p95_seconds: MSG.cycleP95,
+  cycle_time_mean_seconds: MSG.cycleMean,
+  cycle_time_reduction: MSG.cycleReduction,
+  cost_usd: MSG.cost,
+  value_usd: MSG.value,
+  net_value_usd: MSG.netValue,
+  roi_ratio: MSG.roi,
+  hours_saved: MSG.hoursSaved,
 };
-export const BUCKET_LABELS: Record<string, string> = { day: "Theo ngày", week: "Theo tuần", month: "Theo tháng" };
-export const GROUP_BY_LABELS: Record<string, string> = { workflow_id: "Theo quy trình", domain: "Theo nghiệp vụ" };
-export const BOTTLENECK_KIND_LABELS: Record<string, string> = {
-  gate: "Cổng duyệt",
-  worker: "Nhân viên số", // bottleneck_scorer.py emits kind="worker" (v3 name)
-  handoff: "Bàn giao",
-  step: "Bước xử lý",
+export const BUCKET_LABELS: Record<string, MessageDescriptor> = { day: MSG.bucketDay, week: MSG.bucketWeek, month: MSG.bucketMonth };
+export const GROUP_BY_LABELS: Record<string, MessageDescriptor> = { workflow_id: MSG.groupWorkflow, domain: MSG.groupDomain };
+export const BOTTLENECK_KIND_LABELS: Record<string, MessageDescriptor> = {
+  gate: MSG.kindGate,
+  worker: MSG.kindWorker, // bottleneck_scorer.py emits kind="worker" (v3 name)
+  handoff: MSG.kindHandoff,
+  step: MSG.kindStep,
 };
-export const GOAL_STATUS_LABELS: Record<GoalStatus, { text: string; cls: string }> = {
-  on_track: { text: "Đúng lộ trình", cls: "bg-status-ok-bg text-status-ok" },
-  at_risk: { text: "Có rủi ro", cls: "bg-status-warn-bg text-status-warn" },
-  off_track: { text: "Chệch mục tiêu", cls: "bg-status-err-bg text-status-err" },
+export const GOAL_STATUS_LABELS: Record<GoalStatus, { text: MessageDescriptor; cls: string }> = {
+  on_track: { text: MSG.goalOnTrack, cls: "bg-status-ok-bg text-status-ok" },
+  at_risk: { text: MSG.goalAtRisk, cls: "bg-status-warn-bg text-status-warn" },
+  off_track: { text: MSG.goalOffTrack, cls: "bg-status-err-bg text-status-err" },
 };
-export const BASELINE_TIER_LABELS: Record<string, string> = {
-  explicit: "mốc so sánh do đơn vị khai",
-  cold_start: "mốc so sánh tạm (chưa đủ ca làm)",
-  none: "chưa có mốc so sánh",
+export const BASELINE_TIER_LABELS: Record<string, MessageDescriptor> = {
+  explicit: MSG.tierExplicit,
+  cold_start: MSG.tierColdStart,
+  none: MSG.tierNone,
 };
 
-export function metricLabel(key: string | null | undefined): string {
+/** Dịch một mục trong bảng nhãn; khoá lạ ⇒ in nguyên khoá, rỗng ⇒ "—". */
+function lookup(table: Record<string, MessageDescriptor>, key: string | null | undefined): string {
   if (!key) return "—";
-  return METRIC_LABELS[key] ?? key;
+  const msg = table[key];
+  return msg ? t(msg) : key;
+}
+
+export function metricLabel(key: string | null | undefined): string {
+  return lookup(METRIC_LABELS, key);
 }
 export function bottleneckKindLabel(kind: string | null | undefined): string {
-  if (!kind) return "—";
-  return BOTTLENECK_KIND_LABELS[kind] ?? kind;
+  return lookup(BOTTLENECK_KIND_LABELS, kind);
+}
+export function baselineTierLabel(tier: string | null | undefined): string {
+  return lookup(BASELINE_TIER_LABELS, tier);
+}
+export function groupByLabel(group: string | null | undefined): string {
+  return lookup(GROUP_BY_LABELS, group);
+}
+export function goalStatusLabel(status: string): { text: string; cls: string } {
+  const hit = (GOAL_STATUS_LABELS as Record<string, { text: MessageDescriptor; cls: string }>)[status];
+  return hit ? { text: t(hit.text), cls: hit.cls } : { text: status, cls: "bg-line-soft text-muted" };
 }
 
 /** Lỗi validate theo TỪNG trường của `/goals*`: `{error:"VALIDATION", field, message}`. */
@@ -271,7 +320,7 @@ export function parseGoalFieldError(error: unknown): GoalFieldError | null {
   try {
     const body = JSON.parse(error.body) as { detail?: { error?: string; field?: string; message?: string } };
     const d = body.detail;
-    if (d?.error === "VALIDATION" && d.field) return { field: d.field, message: d.message ?? "Giá trị không hợp lệ." };
+    if (d?.error === "VALIDATION" && d.field) return { field: d.field, message: d.message ?? t(MSG.invalidValue) };
   } catch {
     return null;
   }
@@ -280,7 +329,7 @@ export function parseGoalFieldError(error: unknown): GoalFieldError | null {
 
 export function insightsErrorMessage(error: unknown, permission: string): string {
   if (error instanceof ApiError && error.status === 403) {
-    return `Bạn chưa được cấp quyền ${permission} — số liệu này do backend chặn, không phải màn hình trống.`;
+    return t(MSG.forbidden, { permission });
   }
   if (error instanceof ApiError && error.status === 400) {
     try {
@@ -290,7 +339,7 @@ export function insightsErrorMessage(error: unknown, permission: string): string
       /* dùng thông điệp chung bên dưới */
     }
   }
-  return "Không tải được số liệu — vui lòng thử lại.";
+  return t(MSG.loadError);
 }
 
 /** ISO của mốc "N ngày trước" (cửa sổ trượt, khớp preset `WINDOW_DAYS`). */

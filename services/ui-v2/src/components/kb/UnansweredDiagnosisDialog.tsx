@@ -13,11 +13,57 @@ import { unansweredReasonLabel } from "@/lib/kbLabels";
 import { groupLabel, learningErrorMessage, traceRerankLabel } from "@/lib/kbLearningLabels";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  yes: { id: "kb.unanswered-diagnosis-dialog.yes", defaultMessage: "có", description: "Giá trị có" },
+  no: { id: "kb.unanswered-diagnosis-dialog.no", defaultMessage: "không", description: "Giá trị không" },
+  stages: { id: "kb.unanswered-diagnosis-dialog.stages", defaultMessage: "Các bước đã chạy", description: "Tiêu đề mục" },
+  retrieval: { id: "kb.unanswered-diagnosis-dialog.retrieval", defaultMessage: "Kết quả truy xuất ({n})", description: "Tiêu đề mục" },
+  noHits: { id: "kb.unanswered-diagnosis-dialog.no-hits", defaultMessage: "Không có kết quả nào.", description: "Rỗng" },
+  caption: { id: "kb.unanswered-diagnosis-dialog.caption", defaultMessage: "Các đoạn truy xuất được", description: "Caption" },
+  colChunk: { id: "kb.unanswered-diagnosis-dialog.col-chunk", defaultMessage: "Đoạn", description: "Tiêu đề cột" },
+  colDoc: { id: "kb.unanswered-diagnosis-dialog.col-doc", defaultMessage: "Văn bản", description: "Tiêu đề cột" },
+  colScore: { id: "kb.unanswered-diagnosis-dialog.col-score", defaultMessage: "Điểm", description: "Tiêu đề cột" },
+  colVector: { id: "kb.unanswered-diagnosis-dialog.col-vector", defaultMessage: "Vector", description: "Tiêu đề cột" },
+  colKeyword: { id: "kb.unanswered-diagnosis-dialog.col-keyword", defaultMessage: "Từ khoá", description: "Tiêu đề cột" },
+  colRerank: { id: "kb.unanswered-diagnosis-dialog.col-rerank", defaultMessage: "Xếp hạng lại", description: "Tiêu đề cột" },
+  evidence: { id: "kb.unanswered-diagnosis-dialog.evidence", defaultMessage: "Bằng chứng và cổng", description: "Tiêu đề mục" },
+  factAdmitted: { id: "kb.unanswered-diagnosis-dialog.fact-admitted", defaultMessage: "Đoạn được nhận", description: "Nhãn dòng chẩn đoán" },
+  factEvidenceGate: { id: "kb.unanswered-diagnosis-dialog.fact-evidence-gate", defaultMessage: "Cổng bằng chứng", description: "Nhãn dòng chẩn đoán" },
+  factCompose: { id: "kb.unanswered-diagnosis-dialog.fact-compose", defaultMessage: "Soạn câu trả lời", description: "Nhãn dòng chẩn đoán" },
+  factClarify: { id: "kb.unanswered-diagnosis-dialog.fact-clarify", defaultMessage: "Hỏi lại", description: "Nhãn dòng chẩn đoán" },
+  factConflicts: { id: "kb.unanswered-diagnosis-dialog.fact-conflicts", defaultMessage: "Mâu thuẫn chặn", description: "Nhãn dòng chẩn đoán" },
+  factNearestFaq: { id: "kb.unanswered-diagnosis-dialog.fact-nearest-faq", defaultMessage: "FAQ gần nhất", description: "Nhãn dòng chẩn đoán" },
+  factRerank: { id: "kb.unanswered-diagnosis-dialog.fact-rerank", defaultMessage: "Xếp hạng lại", description: "Nhãn dòng chẩn đoán" },
+  factEmbedding: { id: "kb.unanswered-diagnosis-dialog.fact-embedding", defaultMessage: "Embedding", description: "Nhãn dòng chẩn đoán" },
+  factUnaccented: { id: "kb.unanswered-diagnosis-dialog.fact-unaccented", defaultMessage: "Câu hỏi không dấu", description: "Nhãn dòng chẩn đoán" },
+  factRedaction: { id: "kb.unanswered-diagnosis-dialog.fact-redaction", defaultMessage: "Che dữ liệu", description: "Nhãn dòng chẩn đoán" },
+  factGroup: { id: "kb.unanswered-diagnosis-dialog.fact-group", defaultMessage: "Nhóm nguyên nhân", description: "Nhãn dòng chẩn đoán" },
+  factReason: { id: "kb.unanswered-diagnosis-dialog.fact-reason", defaultMessage: "Lý do", description: "Nhãn dòng chẩn đoán" },
+  factStopStage: { id: "kb.unanswered-diagnosis-dialog.fact-stop-stage", defaultMessage: "Dừng ở bước", description: "Nhãn dòng chẩn đoán" },
+  factTierVerdict: { id: "kb.unanswered-diagnosis-dialog.fact-tier-verdict", defaultMessage: "Tầng · kết luận", description: "Nhãn dòng chẩn đoán" },
+  factAt: { id: "kb.unanswered-diagnosis-dialog.fact-at", defaultMessage: "Thời điểm", description: "Nhãn dòng chẩn đoán" },
+  factVersion: { id: "kb.unanswered-diagnosis-dialog.fact-version", defaultMessage: "Phiên bản", description: "Nhãn dòng chẩn đoán" },
+  gateValue: { id: "kb.unanswered-diagnosis-dialog.gate-value", defaultMessage: "điểm {score} / ngưỡng {threshold} · yếu: {weak}", description: "Giá trị cổng bằng chứng" },
+  clarifyValue: { id: "kb.unanswered-diagnosis-dialog.clarify-value", defaultMessage: "{kind} · {n} lựa chọn", description: "Giá trị hỏi lại" },
+  conflictValue: { id: "kb.unanswered-diagnosis-dialog.conflict-value", defaultMessage: "{ids} · văn bản {docs}", description: "Giá trị mâu thuẫn" },
+  coverage: { id: "kb.unanswered-diagnosis-dialog.coverage", defaultMessage: "Độ phủ từ chủ đề", description: "Tiêu đề mục" },
+  components: { id: "kb.unanswered-diagnosis-dialog.components", defaultMessage: "Thành phần và che dữ liệu", description: "Tiêu đề mục" },
+  redactionValue: { id: "kb.unanswered-diagnosis-dialog.redaction-value", defaultMessage: "{n} chỗ · {kinds}", description: "Giá trị che dữ liệu" },
+  title: { id: "kb.unanswered-diagnosis-dialog.title", defaultMessage: "Chẩn đoán câu #{id}", description: "Tiêu đề hộp thoại" },
+  close: { id: "kb.unanswered-diagnosis-dialog.close", defaultMessage: "Đóng", description: "Nút" },
+  markCase: { id: "kb.unanswered-diagnosis-dialog.mark-case", defaultMessage: "Đánh dấu ca kiểm", description: "Nút" },
+  loading: { id: "kb.unanswered-diagnosis-dialog.loading", defaultMessage: "Đang tải chẩn đoán…", description: "Spinner" },
+  loadError: { id: "kb.unanswered-diagnosis-dialog.load-error", defaultMessage: "Không tải được chẩn đoán.", description: "Lỗi" },
+  privacy: { id: "kb.unanswered-diagnosis-dialog.privacy", defaultMessage: "Chẩn đoán chỉ chứa mã, số hiệu và điểm — không lưu chữ của câu hỏi hay đoạn văn bản.", description: "Ghi chú riêng tư" },
+  noDiag: { id: "kb.unanswered-diagnosis-dialog.no-diag", defaultMessage: "Câu này được ghi trước khi có chẩn đoán — chưa có dữ liệu.", description: "Không có chẩn đoán" },
+});
 
 const num = (v: number | null | undefined, digits = 3) =>
   (v === null || v === undefined ? "—" : Number(v).toFixed(digits));
 const ids = (v: number[] | null | undefined) => (v && v.length ? v.map((n) => `#${n}`).join(", ") : "—");
-const yes = (v: boolean | null | undefined) => (v ? "có" : "không");
+const yes = (v: boolean | null | undefined) => (v ? t(MSG.yes) : t(MSG.no));
 
 function Facts({ items }: { items: [string, ReactNode][] }) {
   return (
@@ -45,18 +91,18 @@ function TraceBody({ d }: { d: KbTurnDiagnosis }) {
   const hits = d.retrieval?.hits ?? [];
   return (
     <>
-      <Section title="Các bước đã chạy">
+      <Section title={t(MSG.stages)}>
         <p className="font-mono text-xs text-ink">{(d.stages ?? []).join(" → ") || "—"}</p>
       </Section>
-      <Section title={`Kết quả truy xuất (${d.retrieval?.count ?? 0})`}>
-        {hits.length === 0 ? <p className="text-xs text-muted">Không có kết quả nào.</p> : (
+      <Section title={t(MSG.retrieval, { n: d.retrieval?.count ?? 0 })}>
+        {hits.length === 0 ? <p className="text-xs text-muted">{t(MSG.noHits)}</p> : (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs">
-              <caption className="sr-only">Các đoạn truy xuất được</caption>
+              <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="bg-card-2 text-muted">
                 <tr>
-                  {["Đoạn", "Văn bản", "Điểm", "Vector", "Từ khoá", "Xếp hạng lại"].map((h) => (
-                    <th key={h} scope="col" className="px-3 py-2 font-medium">{h}</th>
+                  {[MSG.colChunk, MSG.colDoc, MSG.colScore, MSG.colVector, MSG.colKeyword, MSG.colRerank].map((h) => (
+                    <th key={h.id} scope="col" className="px-3 py-2 font-medium">{t(h)}</th>
                   ))}
                 </tr>
               </thead>
@@ -76,29 +122,29 @@ function TraceBody({ d }: { d: KbTurnDiagnosis }) {
           </div>
         )}
       </Section>
-      <Section title="Bằng chứng và cổng">
+      <Section title={t(MSG.evidence)}>
         <Facts items={[
-          ["Đoạn được nhận", `${d.admission?.admitted ?? "—"} (${d.admission?.reason ?? "—"})`],
-          ["Cổng bằng chứng", d.evidence_gate
-            ? `điểm ${num(d.evidence_gate.top_score)} / ngưỡng ${num(d.evidence_gate.threshold)} · yếu: ${yes(d.evidence_gate.weak)}`
+          [t(MSG.factAdmitted), `${d.admission?.admitted ?? "—"} (${d.admission?.reason ?? "—"})`],
+          [t(MSG.factEvidenceGate), d.evidence_gate
+            ? t(MSG.gateValue, { score: num(d.evidence_gate.top_score), threshold: num(d.evidence_gate.threshold), weak: yes(d.evidence_gate.weak) })
             : "—"],
-          ["Soạn câu trả lời", d.compose ? `${d.compose.outcome ?? "—"}${d.compose.reason ? ` · ${d.compose.reason}` : ""}` : "—"],
-          ["Hỏi lại", d.clarify ? `${d.clarify.kind ?? "—"} · ${d.clarify.options ?? 0} lựa chọn` : "—"],
-          ["Mâu thuẫn chặn", `${ids(d.conflicts)} · văn bản ${ids(d.conflict_documents)}`],
-          ["FAQ gần nhất", (d.faq?.nearest ?? []).map((f) => `#${f.id} (${num(f.sim, 2)})`).join(", ") || "—"],
+          [t(MSG.factCompose), d.compose ? `${d.compose.outcome ?? "—"}${d.compose.reason ? ` · ${d.compose.reason}` : ""}` : "—"],
+          [t(MSG.factClarify), d.clarify ? t(MSG.clarifyValue, { kind: d.clarify.kind ?? "—", n: d.clarify.options ?? 0 }) : "—"],
+          [t(MSG.factConflicts), t(MSG.conflictValue, { ids: ids(d.conflicts), docs: ids(d.conflict_documents) })],
+          [t(MSG.factNearestFaq), (d.faq?.nearest ?? []).map((f) => `#${f.id} (${num(f.sim, 2)})`).join(", ") || "—"],
         ]} />
       </Section>
       {d.coverage && (
-        <Section title="Độ phủ từ chủ đề">
+        <Section title={t(MSG.coverage)}>
           <Facts items={Object.entries(d.coverage).map(([k, v]) => [k, v === null ? "—" : String(v)])} />
         </Section>
       )}
-      <Section title="Thành phần và che dữ liệu">
+      <Section title={t(MSG.components)}>
         <Facts items={[
-          ["Xếp hạng lại", traceRerankLabel(d.backends?.rerank_status ?? d.backends?.rerank)],
-          ["Embedding", d.backends?.embedding ?? "—"],
-          ["Câu hỏi không dấu", yes(d.query?.unaccented)],
-          ["Che dữ liệu", d.redaction ? `${d.redaction.placeholders ?? 0} chỗ · ${(d.redaction.kinds ?? []).join(", ") || "—"}` : "—"],
+          [t(MSG.factRerank), traceRerankLabel(d.backends?.rerank_status ?? d.backends?.rerank)],
+          [t(MSG.factEmbedding), d.backends?.embedding ?? "—"],
+          [t(MSG.factUnaccented), yes(d.query?.unaccented)],
+          [t(MSG.factRedaction), d.redaction ? t(MSG.redactionValue, { n: d.redaction.placeholders ?? 0, kinds: (d.redaction.kinds ?? []).join(", ") || "—" }) : "—"],
         ]} />
       </Section>
     </>
@@ -119,32 +165,32 @@ export function UnansweredDiagnosisDialog({ rowId, groups, onClose, onMarkCase }
 
   return (
     <Modal
-      open size="lg" onClose={onClose} title={`Chẩn đoán câu #${rowId}`}
+      open size="lg" onClose={onClose} title={t(MSG.title, { id: rowId })}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Đóng</Button>
-          <Button onClick={onMarkCase}>Đánh dấu ca kiểm</Button>
+          <Button variant="ghost" onClick={onClose}>{t(MSG.close)}</Button>
+          <Button onClick={onMarkCase}>{t(MSG.markCase)}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        {diag.isLoading && <Spinner label="Đang tải chẩn đoán…" />}
-        {diag.isError && <ErrorNote message={learningErrorMessage(diag.error, "Không tải được chẩn đoán.")} />}
+        {diag.isLoading && <Spinner label={t(MSG.loading)} />}
+        {diag.isError && <ErrorNote message={learningErrorMessage(diag.error, t(MSG.loadError))} />}
         {row && (
           <>
             <Facts items={[
-              ["Nhóm nguyên nhân", groupLabel(row.diagnosis_group, groups)],
-              ["Lý do", unansweredReasonLabel(row.reason)],
-              ["Dừng ở bước", row.diagnosis?.stop?.stage ?? "—"],
-              ["Tầng · kết luận", `${row.stopped_at_tier ?? "—"} · ${row.diagnosis?.stop?.verdict ?? "—"}`],
-              ["Thời điểm", fmtDateTime(row.created_at)],
-              ["Phiên bản", row.diagnosis_version ?? "—"],
+              [t(MSG.factGroup), groupLabel(row.diagnosis_group, groups)],
+              [t(MSG.factReason), unansweredReasonLabel(row.reason)],
+              [t(MSG.factStopStage), row.diagnosis?.stop?.stage ?? "—"],
+              [t(MSG.factTierVerdict), `${row.stopped_at_tier ?? "—"} · ${row.diagnosis?.stop?.verdict ?? "—"}`],
+              [t(MSG.factAt), fmtDateTime(row.created_at)],
+              [t(MSG.factVersion), row.diagnosis_version ?? "—"],
             ]} />
             <p className="rounded-xl bg-card-2 px-3 py-2 text-xs text-muted">
-              Chẩn đoán chỉ chứa mã, số hiệu và điểm — không lưu chữ của câu hỏi hay đoạn văn bản.
+              {t(MSG.privacy)}
             </p>
             {row.diagnosis ? <TraceBody d={row.diagnosis} /> : (
-              <p className="text-sm text-muted">Câu này được ghi trước khi có chẩn đoán — chưa có dữ liệu.</p>
+              <p className="text-sm text-muted">{t(MSG.noDiag)}</p>
             )}
           </>
         )}

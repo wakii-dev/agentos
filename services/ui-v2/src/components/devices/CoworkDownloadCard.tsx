@@ -14,12 +14,29 @@ import {
   detectCoworkTarget, readClientPlatform,
 } from "@/lib/coworkDownload";
 import { fmtDateTime } from "@/lib/format";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  unsupportedOs: { id: "work.cowork.card.unsupported-os", defaultMessage: "RAI Cowork chạy trên Windows và macOS. Hãy mở trang này trên máy Windows hoặc Mac để tải.", description: "Hệ điều hành của trình duyệt không được Cowork hỗ trợ" },
+  feedMissing: { id: "work.cowork.card.feed-missing", defaultMessage: "Chưa có bản RAI Cowork cho môi trường này — liên hệ quản trị.", description: "Feed cập nhật Cowork thiếu/hỏng" },
+  downloadAria: { id: "work.cowork.card.download-aria", defaultMessage: "Tải RAI Cowork {version} cho {platform}", description: "aria-label nút tải; {version} = số bản, {platform} = nhãn nền tảng" },
+  downloadButton: { id: "work.cowork.card.download-button", defaultMessage: "Tải bản {version}", description: "Nút tải bộ cài Cowork; {version} = số bản" },
+  released: { id: "work.cowork.card.released", defaultMessage: " · phát hành {date}", description: "Hậu tố ngày phát hành (giữ dấu cách + chấm giữa ở đầu); {date} đã định dạng" },
+  shaLabel: { id: "work.cowork.card.sha-label", defaultMessage: "Mã kiểm SHA-256 của file cài", description: "Nhãn ô mã SHA-256 của bộ cài" },
+  verifyWindows: { id: "work.cowork.card.verify-windows", defaultMessage: "Sau khi tải, chạy <code>{command}</code> trong PowerShell và so với mã trên — khác dù một ký tự thì đừng cài, báo quản trị.", description: "Hướng dẫn kiểm SHA-256 trên Windows; <code> bọc lệnh {command}" },
+  verifyMac: { id: "work.cowork.card.verify-mac", defaultMessage: "Sau khi tải, chạy <code>{command}</code> trong Terminal và so với mã trên — khác dù một ký tự thì đừng cài, báo quản trị.", description: "Hướng dẫn kiểm SHA-256 trên macOS; <code> bọc lệnh {command}" },
+  title: { id: "work.cowork.card.title", defaultMessage: "Tải RAI Cowork", description: "Tiêu đề thẻ tải Cowork trên trang Thiết bị" },
+  intro: { id: "work.cowork.card.intro", defaultMessage: "Cài app RAI Cowork trên máy cần liên kết trước, rồi bấm “Liên kết máy mới”.", description: "Mô tả thẻ tải Cowork; “Liên kết máy mới” là tên nút trên trang" },
+  checking: { id: "work.cowork.card.checking", defaultMessage: "Đang kiểm bản RAI Cowork mới nhất…", description: "Spinner khi đọc feed cập nhật" },
+  techDetail: { id: "work.cowork.card.tech-detail", defaultMessage: "Chi tiết kỹ thuật: {detail}", description: "Dòng chi tiết kỹ thuật lỗi feed; {detail} = mã + chi tiết" },
+});
 
 const LINK_CLASS =
   "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition duration-200 bg-gradient-ai text-on-ai glow-ai hover:-translate-y-px hover:glow-ai-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-export const COWORK_UNSUPPORTED_OS = "RAI Cowork chạy trên Windows và macOS. Hãy mở trang này trên máy Windows hoặc Mac để tải.";
-export const COWORK_FEED_MISSING = "Chưa có bản RAI Cowork cho môi trường này — liên hệ quản trị.";
+/** Descriptor (test so `t(...)`). */
+export const COWORK_UNSUPPORTED_OS = MSG.unsupportedOs;
+export const COWORK_FEED_MISSING = MSG.feedMissing;
 
 function verifyCommand(release: CoworkRelease): string {
   return release.target === "windows-x86_64"
@@ -35,17 +52,17 @@ function ReleaseBody({ release }: { release: CoworkRelease }) {
           className={LINK_CLASS}
           href={release.downloadUrl}
           download={release.fileName}
-          aria-label={`Tải RAI Cowork ${release.version} cho ${COWORK_TARGET_LABEL[release.target]}`}
+          aria-label={t(MSG.downloadAria, { version: release.version, platform: t(COWORK_TARGET_LABEL[release.target]) })}
         >
-          <Download className="h-4 w-4" aria-hidden="true" /> Tải bản {release.version}
+          <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.downloadButton, { version: release.version })}
         </a>
         <span className="text-sm text-muted">
-          {COWORK_TARGET_LABEL[release.target]}
-          {release.pubDate ? ` · phát hành ${fmtDateTime(release.pubDate)}` : ""}
+          {t(COWORK_TARGET_LABEL[release.target])}
+          {release.pubDate ? t(MSG.released, { date: fmtDateTime(release.pubDate) }) : ""}
         </span>
       </div>
       <div>
-        <p className="text-xs font-medium text-ink" id="cowork-sha-label">Mã kiểm SHA-256 của file cài</p>
+        <p className="text-xs font-medium text-ink" id="cowork-sha-label">{t(MSG.shaLabel)}</p>
         <code
           aria-labelledby="cowork-sha-label"
           className="mt-1 block select-all break-all rounded-lg bg-card-2 px-3 py-2 font-mono text-xs text-ink"
@@ -53,9 +70,10 @@ function ReleaseBody({ release }: { release: CoworkRelease }) {
           {release.sha256}
         </code>
         <p className="mt-1 text-xs text-muted">
-          Sau khi tải, chạy <code className="font-mono">{verifyCommand(release)}</code>{" "}
-          {release.target === "windows-x86_64" ? "trong PowerShell" : "trong Terminal"} và so với mã trên —
-          khác dù một ký tự thì đừng cài, báo quản trị.
+          {tNode(release.target === "windows-x86_64" ? MSG.verifyWindows : MSG.verifyMac, {
+            command: verifyCommand(release),
+            code: (chunks) => <code className="font-mono">{chunks}</code>,
+          })}
         </p>
       </div>
     </div>
@@ -75,22 +93,22 @@ export function CoworkDownloadCard() {
   return (
     <section aria-labelledby="cowork-download-heading" className="mb-6">
       <Card>
-        <h2 id="cowork-download-heading" className="text-base font-semibold text-ink">Tải RAI Cowork</h2>
+        <h2 id="cowork-download-heading" className="text-base font-semibold text-ink">{t(MSG.title)}</h2>
         <p className="mt-1 text-sm text-muted">
-          Cài app RAI Cowork trên máy cần liên kết trước, rồi bấm “Liên kết máy mới”.
+          {t(MSG.intro)}
         </p>
 
-        {target === null && <p className="mt-3 text-sm text-ink">{COWORK_UNSUPPORTED_OS}</p>}
+        {target === null && <p className="mt-3 text-sm text-ink">{t(COWORK_UNSUPPORTED_OS)}</p>}
 
         {target !== null && release.isLoading && (
-          <div className="mt-3"><Spinner label="Đang kiểm bản RAI Cowork mới nhất…" /></div>
+          <div className="mt-3"><Spinner label={t(MSG.checking)} /></div>
         )}
 
         {target !== null && release.isError && (
           <div className="mt-3 rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="alert">
-            <p className="font-semibold">{COWORK_FEED_MISSING}</p>
+            <p className="font-semibold">{t(COWORK_FEED_MISSING)}</p>
             <p className="mt-1 break-words font-mono text-xs [overflow-wrap:anywhere]">
-              Chi tiết kỹ thuật: {coworkFeedErrorDetail(release.error)}
+              {t(MSG.techDetail, { detail: coworkFeedErrorDetail(release.error) })}
             </p>
           </div>
         )}

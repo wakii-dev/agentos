@@ -21,7 +21,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Archive, UserCog } from "lucide-react";
 import { Modal } from "@/components/sessions/Modal";
 import { Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import { t, tNode } from "@/lib/i18n";
 import { useCapabilitySet } from "@/lib/useCapability";
+import { LIFECYCLE_MSG as MSG } from "@/components/workforce/WorkerLifecycle.messages";
 import { type Worker, workforceApi, workforceErrorMessage } from "@/lib/workforceApi";
 
 type Action = "transfer" | "archive" | null;
@@ -78,7 +80,7 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
     mutationFn: () => workforceApi.transferWorker(workerId, toSub.trim()),
     onSuccess: async (updated) => {
       await applyTransferred(updated);
-      setDone(`Đã chuyển ${worker.display_name} cho ${updated.owner_sub ?? toSub.trim()}.`);
+      setDone(t(MSG.transferred, { name: worker.display_name, to: updated.owner_sub ?? toSub.trim() }));
       close();
     },
   });
@@ -87,7 +89,7 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
     mutationFn: () => workforceApi.archiveWorker(workerId, reason),
     onSuccess: async () => {
       await refresh();
-      setDone(`Đã lưu trữ ${worker.display_name}. Dữ liệu vẫn còn, có thể tra lại.`);
+      setDone(t(MSG.archived, { name: worker.display_name }));
       close();
     },
   });
@@ -98,10 +100,10 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
     <Card>
       <header className="flex items-center gap-2">
         <UserCog className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 className="text-base font-semibold text-ink">Vòng đời</h2>
+        <h2 className="text-base font-semibold text-ink">{t(MSG.title)}</h2>
       </header>
       <p className="mt-1 text-sm leading-6 text-muted">
-        Chuyển nhân viên số cho người khác phụ trách, hoặc lưu trữ khi không dùng nữa.
+        {t(MSG.intro)}
       </p>
 
       {done && (
@@ -112,8 +114,7 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
 
       {!canWrite && (
         <p className="mt-4 text-xs leading-5 text-muted">
-          Bạn chỉ có quyền xem. Chỉ người sở hữu, người quản lý hoặc quản trị mới chuyển hay lưu
-          trữ được nhân viên số này.
+          {t(MSG.readOnly)}
         </p>
       )}
 
@@ -123,23 +124,23 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
           variant="ghost"
           onClick={() => { setDone(null); transfer.reset(); setAction("transfer"); }}
         >
-          <UserCog className="h-4 w-4" aria-hidden="true" /> Chuyển người sở hữu
+          <UserCog className="h-4 w-4" aria-hidden="true" /> {t(MSG.transferBtn)}
         </Button>
         {archived ? (
-          <span className="text-sm text-muted">Nhân viên số này đã được lưu trữ.</span>
+          <span className="text-sm text-muted">{t(MSG.alreadyArchived)}</span>
         ) : (
           <Button
             variant="danger"
             onClick={() => { setDone(null); archive.reset(); setAction("archive"); }}
           >
-            <Archive className="h-4 w-4" aria-hidden="true" /> Lưu trữ nhân viên số
+            <Archive className="h-4 w-4" aria-hidden="true" /> {t(MSG.archiveBtn)}
           </Button>
         )}
       </div>
       )}
 
       {action === "transfer" && (
-        <Modal open onClose={close} title="Chuyển người sở hữu">
+        <Modal open onClose={close} title={t(MSG.transferBtn)}>
           <form
             className="flex flex-col gap-4"
             onSubmit={(event) => {
@@ -148,13 +149,12 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
             }}
           >
             <p className="text-sm leading-6 text-muted">
-              {worker.display_name} sẽ do người bạn chọn sở hữu. Nếu phạm vi chia sẻ là
-              “Riêng tôi”, nhân viên số này sẽ không còn trong danh sách của bạn.
+              {t(MSG.transferText, { name: worker.display_name })}
             </p>
             <Field
               id="worker-transfer-to"
-              label="Người sở hữu mới"
-              hint="Tên đăng nhập trong hệ thống, ví dụ: finance.lead"
+              label={t(MSG.newOwner)}
+              hint={t(MSG.newOwnerHint)}
             >
               <TextInput
                 id="worker-transfer-to"
@@ -166,21 +166,21 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
               />
             </Field>
             {transfer.isError && (
-              <ErrorNote message={workforceErrorMessage(transfer.error, "Không chuyển được người sở hữu.")} />
+              <ErrorNote message={workforceErrorMessage(transfer.error, t(MSG.transferError))} />
             )}
             <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
-              {transfer.isPending && <Spinner label="Đang chuyển…" />}
+              {transfer.isPending && <Spinner label={t(MSG.transferring)} />}
               <Button type="button" variant="ghost" onClick={close} disabled={transfer.isPending}>
-                Huỷ
+                {t(MSG.cancel)}
               </Button>
-              <Button type="submit" disabled={!canTransfer}>Chuyển</Button>
+              <Button type="submit" disabled={!canTransfer}>{t(MSG.transferSubmit)}</Button>
             </div>
           </form>
         </Modal>
       )}
 
       {action === "archive" && (
-        <Modal open onClose={close} title="Lưu trữ nhân viên số">
+        <Modal open onClose={close} title={t(MSG.archiveBtn)}>
           <form
             className="flex flex-col gap-4"
             onSubmit={(event) => {
@@ -189,39 +189,37 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
             }}
           >
             <p className="text-sm leading-6 text-muted">
-              Lưu trữ <strong className="font-semibold text-ink">{worker.display_name}</strong>: nhân
-              viên số dừng nhận việc mới và biến mất khỏi danh sách đang làm. Dữ liệu KHÔNG bị xoá —
-              hồ sơ và vết chạy vẫn tra lại được, và bạn có thể lọc theo trạng thái “Đã lưu trữ”.
+              {tNode(MSG.archiveText, { name: worker.display_name, b: (chunks) => <strong className="font-semibold text-ink">{chunks}</strong> })}
             </p>
             {worker.workflows.length > 0 && (
               <p className="rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="status">
-                Đang phụ trách {worker.workflows.length} quy trình — hãy giao lại trước khi lưu trữ.
+                {t(MSG.busyWorkflows, { n: worker.workflows.length })}
               </p>
             )}
             <Field
               id="worker-archive-reason"
-              label="Lý do (không bắt buộc)"
-              hint="Ghi vào vết kiểm toán để người sau biết vì sao."
+              label={t(MSG.reasonLabel)}
+              hint={t(MSG.reasonHint)}
             >
               <textarea
                 id="worker-archive-reason"
                 value={reason}
                 rows={3}
-                placeholder="Quy trình đã chuyển sang nhân viên số khác."
+                placeholder={t(MSG.reasonPlaceholder)}
                 onChange={(event) => setReason(event.target.value)}
                 className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
               />
             </Field>
             {archive.isError && (
-              <ErrorNote message={workforceErrorMessage(archive.error, "Không lưu trữ được nhân viên số.")} />
+              <ErrorNote message={workforceErrorMessage(archive.error, t(MSG.archiveError))} />
             )}
             <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
-              {archive.isPending && <Spinner label="Đang lưu trữ…" />}
+              {archive.isPending && <Spinner label={t(MSG.archiving)} />}
               <Button type="button" variant="ghost" onClick={close} disabled={archive.isPending}>
-                Huỷ
+                {t(MSG.cancel)}
               </Button>
               <Button type="submit" variant="danger" disabled={archive.isPending}>
-                Lưu trữ
+                {t(MSG.archiveSubmit)}
               </Button>
             </div>
           </form>

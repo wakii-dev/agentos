@@ -13,6 +13,11 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { faqErrorMessage, gateBlockedOf, kbFaqApi, staleVersionOf } from "@/lib/kbFaqApi";
 import type { KbFaq, KbFaqGateOverride, KbGateBlocked } from "@/lib/kbFaqTypes";
 import { staleVersionText } from "@/lib/kbFaqLabels";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  error: { id: "kb.faq-gate-flow.error", defaultMessage: "Không duyệt được FAQ.", description: "Lỗi duyệt FAQ" },
+});
 
 /** Trần lý do vượt cổng / huỷ / gỡ (backend chốt 500). */
 export const REASON_MAX = 500;
@@ -73,7 +78,7 @@ export function useFaqApprove(row: KbFaq, handlers: {
     mutationFn: (override?: KbFaqGateOverride) => approveRequest(row, override),
     onSuccess: (saved) => { refresh(); handlers.onDone?.(saved); },
     onError: (err) => {
-      const e = readWriteError(err, "Không duyệt được FAQ.");
+      const e = readWriteError(err, t(MSG.error));
       if (e.stale) refresh();
       handlers.onError(e);
     },

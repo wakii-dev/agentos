@@ -19,6 +19,28 @@ import {
 } from "@/lib/useBrowserStream";
 import { useSelectOverlay } from "@/lib/useSelectOverlay";
 import { SelectOverlay } from "@/components/SelectOverlay";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  connecting: { id: "work.sessions.capture.connecting", defaultMessage: "Đang kết nối tới phiên trình duyệt…", description: "Thông điệp vẽ trên khung khi đang kết nối tới trình duyệt" },
+  noFrame: { id: "work.sessions.capture.no-frame", defaultMessage: "Trình duyệt chưa gửi khung hình.", description: "Khi trình duyệt chưa gửi khung hình nào sau thời gian chờ" },
+  noFrameHint: { id: "work.sessions.capture.no-frame-hint", defaultMessage: "Worker có thể đang khởi động hoặc chưa truy cập được cổng.", description: "Dòng phụ: dịch vụ trình duyệt có thể đang khởi động hoặc không tới được cổng" },
+  lost: { id: "work.sessions.capture.lost", defaultMessage: "Mất kết nối (mã {code})", description: "Mất kết nối WebSocket; {code} là mã đóng" },
+  lostHint: { id: "work.sessions.capture.lost-hint", defaultMessage: "Worker phiên có thể chưa sẵn sàng.", description: "Dòng phụ khi mất kết nối mà máy chủ không nêu lý do" },
+  launching: { id: "work.sessions.capture.launching", defaultMessage: "Đang khởi động trình duyệt…", description: "Trạng thái: đang khởi động trình duyệt" },
+  navigating: { id: "work.sessions.capture.navigating", defaultMessage: "Đang mở trang đăng nhập…", description: "Trạng thái: đang mở trang đăng nhập" },
+  ready: { id: "work.sessions.capture.ready", defaultMessage: "Sẵn sàng.", description: "Trạng thái: trình duyệt sẵn sàng" },
+  loading: { id: "work.sessions.capture.loading", defaultMessage: "Đang tải…", description: "Trạng thái: đang tải" },
+  remoteError: { id: "work.sessions.capture.remote-error", defaultMessage: "Lỗi từ phiên trình duyệt:", description: "Tiêu đề khi phiên trình duyệt báo lỗi (chi tiết ở dòng dưới)" },
+  noDetail: { id: "work.sessions.capture.no-detail", defaultMessage: "(không có chi tiết)", description: "Khi lỗi không kèm chi tiết" },
+  connected: { id: "work.sessions.capture.connected", defaultMessage: "Đã kết nối", description: "Nhãn trạng thái kết nối: đã kết nối" },
+  connectingShort: { id: "work.sessions.capture.connecting-short", defaultMessage: "Đang kết nối…", description: "Nhãn trạng thái kết nối: đang kết nối" },
+  disconnected: { id: "work.sessions.capture.disconnected", defaultMessage: "Mất kết nối", description: "Nhãn trạng thái kết nối: mất kết nối" },
+  reconnect: { id: "work.sessions.capture.reconnect", defaultMessage: "Kết nối lại", description: "Nút kết nối lại trình duyệt" },
+  save: { id: "work.sessions.capture.save", defaultMessage: "Lưu phiên", description: "Nút chụp và lưu phiên đăng nhập" },
+  canvasAria: { id: "work.sessions.capture.canvas-aria", defaultMessage: "Khung trình duyệt trực tiếp — bấm và gõ để đăng nhập", description: "aria-label khung trình duyệt trực tiếp" },
+  inputAria: { id: "work.sessions.capture.input-aria", defaultMessage: "Nhập văn bản vào trình duyệt", description: "aria-label ô nhập ẩn chuyển chữ vào trình duyệt" },
+});
 
 function getCSSVar(name: string): string {
   if (typeof document === "undefined") return "";
@@ -63,15 +85,15 @@ export function LiveBrowserCapture({
     canvasRef,
     firstFrameTimeoutMs: 15_000,
     onBeforeConnect: () =>
-      paintMessage("Đang kết nối tới phiên trình duyệt…", getCSSVar("--color-muted"), []),
+      paintMessage(t(MSG.connecting), getCSSVar("--color-muted"), []),
     onFirstFrameTimeout: () =>
-      paintMessage("Trình duyệt chưa gửi khung hình.", getCSSVar("--color-status-warn"), [
-        "Worker có thể đang khởi động hoặc chưa truy cập được cổng.",
+      paintMessage(t(MSG.noFrame), getCSSVar("--color-status-warn"), [
+        t(MSG.noFrameHint),
       ]),
     onClose: (code, reason) => {
       selectOverlay.dismiss();
-      paintMessage(`Mất kết nối (mã ${code})`, getCSSVar("--color-status-err"), [
-        reason || "Worker phiên có thể chưa sẵn sàng.",
+      paintMessage(t(MSG.lost, { code }), getCSSVar("--color-status-err"), [
+        reason || t(MSG.lostHint),
       ]);
     },
     onText: (msg: BrowserStreamMessage) => {
@@ -84,17 +106,17 @@ export function LiveBrowserCapture({
         const phase = String((msg as { phase?: string }).phase ?? "");
         const label =
           phase === "launching"
-            ? "Đang khởi động trình duyệt…"
+            ? t(MSG.launching)
             : phase === "navigating"
-              ? "Đang mở trang đăng nhập…"
+              ? t(MSG.navigating)
               : phase === "ready"
-                ? "Sẵn sàng."
-                : "Đang tải…";
+                ? t(MSG.ready)
+                : t(MSG.loading);
         paintMessage(label, getCSSVar("--color-muted"), []);
       } else if (msg.type === "error") {
         setStatus("disconnected");
-        paintMessage("Lỗi từ phiên trình duyệt:", getCSSVar("--color-status-err"), [
-          String(msg.message ?? "(không có chi tiết)").slice(0, 80),
+        paintMessage(t(MSG.remoteError), getCSSVar("--color-status-err"), [
+          String(msg.message ?? t(MSG.noDetail)).slice(0, 80),
         ]);
       }
     },
@@ -110,7 +132,7 @@ export function LiveBrowserCapture({
   };
 
   const statusLabel =
-    status === "connected" ? "Đã kết nối" : status === "connecting" ? "Đang kết nối…" : "Mất kết nối";
+    t(status === "connected" ? MSG.connected : status === "connecting" ? MSG.connectingShort : MSG.disconnected);
 
   return (
     <div className="flex flex-col gap-3">
@@ -123,7 +145,7 @@ export function LiveBrowserCapture({
               onClick={reconnect}
               className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-3 py-1 text-xs text-ink hover:bg-line-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" /> Kết nối lại
+              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" /> {t(MSG.reconnect)}
             </button>
           )}
           <button
@@ -132,7 +154,7 @@ export function LiveBrowserCapture({
             onClick={() => send({ type: "capture" })}
             className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <Check className="h-3.5 w-3.5" aria-hidden="true" /> Lưu phiên
+            <Check className="h-3.5 w-3.5" aria-hidden="true" /> {t(MSG.save)}
           </button>
           <span
             className="rounded-full bg-line-soft px-2.5 py-0.5 text-xs font-medium text-muted"
@@ -151,7 +173,7 @@ export function LiveBrowserCapture({
             width={W}
             height={H}
             tabIndex={0}
-            aria-label="Khung trình duyệt trực tiếp — bấm và gõ để đăng nhập"
+            aria-label={t(MSG.canvasAria)}
             className="block h-auto w-full"
             onMouseDown={(e) => {
               // Overlay `<select>` đang mở → click bất kỳ đâu đóng overlay, không forward click lạc.
@@ -175,7 +197,7 @@ export function LiveBrowserCapture({
       {/* Ô nhập ẩn: gõ text được forward qua {type:'type'} (a11y: có aria-label). */}
       <input
         ref={inputRef}
-        aria-label="Nhập văn bản vào trình duyệt"
+        aria-label={t(MSG.inputAria)}
         className="sr-only"
         onChange={(e) => {
           send({ type: "type", text: e.target.value });

@@ -19,6 +19,7 @@
  *     (lời sửa đi qua chat ⇒ IrEdit ở server) ⇒ LoopView cũ hết hiệu lực ⇒ nạp lại.
  */
 import type { TeachLoopView } from "@/lib/teachLessonApi";
+import { defineMessages, t } from "@/lib/i18n";
 
 export interface TeachLessonState {
   /** LoopView đang thấy; `null` = chưa đọc, hoặc phiên không dạy theo vòng. */
@@ -52,8 +53,9 @@ export function isLessonAction(action: { type: string }): action is TeachLessonA
   return LESSON_ACTIONS.has(action.type);
 }
 
-export const LESSON_STALE_MESSAGE =
-  "Bài dạy vừa được cập nhật ở nơi khác — em đã nạp lại, anh/chị xem rồi thao tác lại nhé.";
+export const LESSON_STALE_MESSAGE = defineMessages({
+  stale: { id: "teach.lesson-reducer.stale", defaultMessage: "Bài dạy vừa được cập nhật ở nơi khác — em đã nạp lại, anh/chị xem rồi thao tác lại nhé.", description: "Lỗi bài dạy: bản đang thấy đã cũ (409), đã nạp lại" },
+}).stale;
 
 /** Xin đọc lại LoopView (bản nháp phiên đổi, lượt hội thoại xong, 409 của cửa kia). */
 export function lessonReload(lesson: TeachLessonState): TeachLessonState {
@@ -86,7 +88,7 @@ export function reduceLesson(lesson: TeachLessonState, action: TeachLessonAction
     case "LESSON_FAILED":
       return { ...lesson, error: action.message };
     case "LESSON_STALE":
-      return { ...lessonReload(lesson), error: LESSON_STALE_MESSAGE };
+      return { ...lessonReload(lesson), error: t(LESSON_STALE_MESSAGE) };
     case "LESSON_SELECT":
       return { ...lesson, selected: action.elementId };
     case "LESSON_ERROR_CLEARED":

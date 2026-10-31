@@ -12,12 +12,26 @@ import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
 import { KB_LEVEL_LABELS } from "@/lib/kbFaqLabels";
 import type { KbMyPermissions } from "@/lib/kbLifecycleTypes";
 import { Badge } from "@/components/ui";
+import { translatedTable } from "@/lib/kbI18n";
+import { defineMessages, t } from "@/lib/i18n";
 
-const SOURCE_LABELS: Record<KbMyPermissions["source"], string> = {
-  groups: "Nhóm quyền KB trong hệ thống định danh",
-  roles_departments: "Vai KB chung × phòng ban trong tài khoản",
-  none: "Chưa có quyền KB nào",
-};
+const MSG = defineMessages({
+  sourceGroups: { id: "kb.my-permissions-card.source-groups", defaultMessage: "Nhóm quyền KB trong hệ thống định danh", description: "Nguồn quyền KB `groups`" },
+  sourceRolesDepartments: { id: "kb.my-permissions-card.source-roles-departments", defaultMessage: "Vai KB chung × phòng ban trong tài khoản", description: "Nguồn quyền KB `roles_departments`" },
+  sourceNone: { id: "kb.my-permissions-card.source-none", defaultMessage: "Chưa có quyền KB nào", description: "Nguồn quyền KB `none`" },
+  title: { id: "kb.my-permissions-card.title", defaultMessage: "Quyền của tôi", description: "Tiêu đề thẻ" },
+  adminRo: { id: "kb.my-permissions-card.admin-ro", defaultMessage: "Quản trị: chỉ xem + cấu hình", description: "Badge" },
+  loading: { id: "kb.my-permissions-card.loading", defaultMessage: "Đang đọc quyền của bạn…", description: "Đang tải" },
+  loadError: { id: "kb.my-permissions-card.load-error", defaultMessage: "Không đọc được quyền của bạn — các nút thao tác vẫn theo quyết định của máy chủ.", description: "Lỗi đọc quyền" },
+  byDept: { id: "kb.my-permissions-card.by-dept", defaultMessage: "Cấp theo phòng ban", description: "aria-label" },
+  noLevel: { id: "kb.my-permissions-card.no-level", defaultMessage: "Bạn chưa là Nhân viên soạn hay Trưởng bộ phận của phòng ban nào.", description: "Không có cấp" },
+});
+
+const SOURCE_LABELS: Record<KbMyPermissions["source"], string> = translatedTable({
+  groups: MSG.sourceGroups,
+  roles_departments: MSG.sourceRolesDepartments,
+  none: MSG.sourceNone,
+});
 
 export function MyPermissionsCard() {
   const me = useQuery({
@@ -31,22 +45,22 @@ export function MyPermissionsCard() {
     <section aria-labelledby="kb-my-permissions-title" data-testid="kb-my-permissions"
       className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id="kb-my-permissions-title" className="text-sm font-semibold text-ink">Quyền của tôi</h3>
+        <h3 id="kb-my-permissions-title" className="text-sm font-semibold text-ink">{t(MSG.title)}</h3>
         {data && <span className="text-xs text-muted">· {SOURCE_LABELS[data.source] ?? data.source}</span>}
         {data?.admin_read_only && (
-          <Badge className="bg-status-info-bg text-status-info">Quản trị: chỉ xem + cấu hình</Badge>
+          <Badge className="bg-status-info-bg text-status-info">{t(MSG.adminRo)}</Badge>
         )}
       </div>
-      {me.isLoading && <p className="text-xs text-muted">Đang đọc quyền của bạn…</p>}
+      {me.isLoading && <p className="text-xs text-muted">{t(MSG.loading)}</p>}
       {me.isError && (
         <p className="text-xs text-status-err" role="alert">
-          Không đọc được quyền của bạn — các nút thao tác vẫn theo quyết định của máy chủ.
+          {t(MSG.loadError)}
         </p>
       )}
       {data && (
         <>
           {data.departments.length > 0 ? (
-            <ul className="flex flex-wrap gap-2" aria-label="Cấp theo phòng ban">
+            <ul className="flex flex-wrap gap-2" aria-label={t(MSG.byDept)}>
               {data.departments.map((d) => (
                 <li key={`${d.department}:${d.level}`}
                   className="rounded-full bg-card-2 px-3 py-1 text-xs text-ink">
@@ -56,7 +70,7 @@ export function MyPermissionsCard() {
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-muted">Bạn chưa là Nhân viên soạn hay Trưởng bộ phận của phòng ban nào.</p>
+            <p className="text-xs text-muted">{t(MSG.noLevel)}</p>
           )}
           {data.notice && <p className="text-xs text-muted">{data.notice}</p>}
         </>

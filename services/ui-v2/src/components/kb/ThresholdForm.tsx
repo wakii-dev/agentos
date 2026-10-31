@@ -10,6 +10,23 @@ import type { KbQualityPeriod, KbQualityThreshold } from "@/lib/kbLifecycleTypes
 import { metricLabel, PERIOD_LABELS } from "@/lib/kbQualityLabels";
 import { Button, Field, TextInput } from "@/components/ui";
 import { ConfigLock, DEPT_RE, SelectInput } from "@/components/kb/LifecycleConfigShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  pctRange: { id: "kb.threshold-form.pct-range", defaultMessage: "Ngưỡng tỷ lệ phải từ 0 đến 100 %.", description: "Lỗi" },
+  minFormat: { id: "kb.threshold-form.min-format", defaultMessage: "Cỡ mẫu tối thiểu là số nguyên không âm.", description: "Lỗi" },
+  deptFormat: { id: "kb.threshold-form.dept-format", defaultMessage: "Mã phòng ban là chữ thường không dấu, nối bằng “-” (để trống = toàn đơn vị).", description: "Lỗi" },
+  newTitle: { id: "kb.threshold-form.new-title", defaultMessage: "Thêm ngưỡng", description: "Tiêu đề" },
+  overrideTitle: { id: "kb.threshold-form.override-title", defaultMessage: "Tạo bản riêng của ngưỡng {metric}", description: "Tiêu đề" },
+  editTitle: { id: "kb.threshold-form.edit-title", defaultMessage: "Sửa ngưỡng {metric}", description: "Tiêu đề" },
+  metric: { id: "kb.threshold-form.metric", defaultMessage: "Chỉ số", description: "Nhãn ô" },
+  period: { id: "kb.threshold-form.period", defaultMessage: "Kỳ", description: "Nhãn ô" },
+  pct: { id: "kb.threshold-form.pct", defaultMessage: "Ngưỡng tối đa (%)", description: "Nhãn ô" },
+  min: { id: "kb.threshold-form.min", defaultMessage: "Cỡ mẫu tối thiểu", description: "Nhãn ô" },
+  dept: { id: "kb.threshold-form.dept", defaultMessage: "Phòng ban (trống = toàn đơn vị)", description: "Nhãn ô" },
+  save: { id: "kb.threshold-form.save", defaultMessage: "Lưu ngưỡng", description: "Nút" },
+  close: { id: "kb.threshold-form.close", defaultMessage: "Đóng", description: "Nút" },
+});
 
 /** Cùng mẫu với server (`METRIC_PATTERN`). */
 export const THRESHOLD_METRICS = [
@@ -41,10 +58,10 @@ export function thresholdDraftFor(mode: ThresholdMode): ThresholdDraft {
 
 export function thresholdError(d: ThresholdDraft): string {
   const pct = Number(d.percent.replace(",", "."));
-  if (!d.percent.trim() || Number.isNaN(pct) || pct < 0 || pct > 100) return "Ngưỡng tỷ lệ phải từ 0 đến 100 %.";
-  if (!/^\d{1,6}$/.test(d.min_count.trim())) return "Cỡ mẫu tối thiểu là số nguyên không âm.";
+  if (!d.percent.trim() || Number.isNaN(pct) || pct < 0 || pct > 100) return t(MSG.pctRange);
+  if (!/^\d{1,6}$/.test(d.min_count.trim())) return t(MSG.minFormat);
   if (d.department.trim() && !DEPT_RE.test(d.department.trim())) {
-    return "Mã phòng ban là chữ thường không dấu, nối bằng “-” (để trống = toàn đơn vị).";
+    return t(MSG.deptFormat);
   }
   return "";
 }
@@ -65,8 +82,8 @@ export function ThresholdForm({
   const [error, setError] = useState("");
   const set = <K extends keyof ThresholdDraft>(k: K, v: ThresholdDraft[K]) => setD({ ...d, [k]: v });
   const keyLocked = mode.kind !== "new";
-  const title = mode.kind === "new" ? "Thêm ngưỡng" : mode.kind === "override"
-    ? `Tạo bản riêng của ngưỡng ${mode.from.metric}` : `Sửa ngưỡng ${mode.row.metric}`;
+  const title = mode.kind === "new" ? t(MSG.newTitle) : mode.kind === "override"
+    ? t(MSG.overrideTitle, { metric: mode.from.metric }) : t(MSG.editTitle, { metric: mode.row.metric });
 
   return (
     <form
@@ -82,12 +99,12 @@ export function ThresholdForm({
       <p className="text-sm font-semibold text-ink">{title}</p>
       <ConfigLock locked={locked} className="flex flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-5">
-          <Field label="Chỉ số" id={`${ids}-metric`}>
+          <Field label={t(MSG.metric)} id={`${ids}-metric`}>
             <SelectInput id={`${ids}-metric`} value={d.metric} disabled={keyLocked} onChange={(e) => set("metric", e.target.value)}>
               {THRESHOLD_METRICS.map((m) => <option key={m} value={m}>{metricLabel(m)}</option>)}
             </SelectInput>
           </Field>
-          <Field label="Kỳ" id={`${ids}-period`}>
+          <Field label={t(MSG.period)} id={`${ids}-period`}>
             <SelectInput
               id={`${ids}-period`} value={d.period} disabled={keyLocked}
               onChange={(e) => set("period", e.target.value as KbQualityPeriod)}
@@ -95,13 +112,13 @@ export function ThresholdForm({
               {(["week", "document"] as const).map((p) => <option key={p} value={p}>{PERIOD_LABELS[p]}</option>)}
             </SelectInput>
           </Field>
-          <Field label="Ngưỡng tối đa (%)" id={`${ids}-pct`}>
+          <Field label={t(MSG.pct)} id={`${ids}-pct`}>
             <TextInput id={`${ids}-pct`} inputMode="decimal" value={d.percent} onChange={(e) => set("percent", e.target.value)} placeholder="25" />
           </Field>
-          <Field label="Cỡ mẫu tối thiểu" id={`${ids}-min`}>
+          <Field label={t(MSG.min)} id={`${ids}-min`}>
             <TextInput id={`${ids}-min`} inputMode="numeric" value={d.min_count} onChange={(e) => set("min_count", e.target.value)} />
           </Field>
-          <Field label="Phòng ban (trống = toàn đơn vị)" id={`${ids}-dept`}>
+          <Field label={t(MSG.dept)} id={`${ids}-dept`}>
             <TextInput
               id={`${ids}-dept`} list={`${ids}-dept-list`} value={d.department} readOnly={keyLocked}
               onChange={(e) => set("department", e.target.value)}
@@ -111,8 +128,8 @@ export function ThresholdForm({
         </div>
         {(error || serverError) && <p className="text-sm text-status-err" role="alert">{error || serverError}</p>}
         <div className="flex gap-2">
-          <Button type="submit" disabled={pending}>Lưu ngưỡng</Button>
-          <Button type="button" variant="ghost" onClick={onCancel}>Đóng</Button>
+          <Button type="submit" disabled={pending}>{t(MSG.save)}</Button>
+          <Button type="button" variant="ghost" onClick={onCancel}>{t(MSG.close)}</Button>
         </div>
       </ConfigLock>
     </form>

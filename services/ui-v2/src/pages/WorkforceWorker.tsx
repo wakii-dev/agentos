@@ -19,7 +19,17 @@ import { WorkerFacts, WorkerSkills, WorkerWorkflows } from "@/components/workfor
 import { WorkerLifecycle } from "@/components/workforce/WorkerLifecycle";
 import { WorkerMembers } from "@/components/workforce/WorkerMembers";
 import { WorkerConnectionsPanel } from "@/components/connections/ConnectionReadiness";
+import { defineMessages, t } from "@/lib/i18n";
 import { workerStatusChip, workforceApi, workforceErrorMessage } from "@/lib/workforceApi";
+
+const MSG = defineMessages({
+  loading: { id: "work.worker.page.loading", defaultMessage: "Đang tải hồ sơ nhân viên số…", description: "Spinner khi tải hồ sơ" },
+  loadError: { id: "work.worker.page.load-error", defaultMessage: "Không tải được hồ sơ nhân viên số.", description: "Lỗi tải hồ sơ" },
+  jobRole: { id: "work.worker.page.job-role", defaultMessage: "Chức danh: {name}", description: "Mô tả dưới tiêu đề hồ sơ; {name} = tên chức danh" },
+  noJobRole: { id: "work.worker.page.no-job-role", defaultMessage: "Chưa gán chức danh", description: "Khi nhân viên số chưa có chức danh" },
+  orgError: { id: "work.worker.page.org-error", defaultMessage: "Không tra được kỹ năng theo chức danh (không tải được sơ đồ tổ chức).", description: "Lỗi tải sơ đồ tổ chức trên hồ sơ" },
+  back: { id: "work.worker.page.back", defaultMessage: "Danh sách nhân viên số", description: "Liên kết quay về danh sách nhân viên số" },
+});
 
 export function WorkforceWorkerPage() {
   const { workerId = "" } = useParams();
@@ -44,12 +54,12 @@ export function WorkforceWorkerPage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  if (worker.isLoading) return <Spinner label="Đang tải hồ sơ nhân viên số…" />;
+  if (worker.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (worker.isError) {
     return (
       <div className="ao-rise">
         <BackLink />
-        <ErrorNote message={workforceErrorMessage(worker.error, "Không tải được hồ sơ nhân viên số.")} />
+        <ErrorNote message={workforceErrorMessage(worker.error, t(MSG.loadError))} />
       </div>
     );
   }
@@ -66,14 +76,14 @@ export function WorkforceWorkerPage() {
       <BackLink />
       <PageHeader
         title={data.display_name}
-        desc={data.job_role?.name ? `Chức danh: ${data.job_role.name}` : "Chưa gán chức danh"}
+        desc={data.job_role?.name ? t(MSG.jobRole, { name: data.job_role.name }) : t(MSG.noJobRole)}
         actions={<Badge className={status.cls}>{status.text}</Badge>}
       />
 
       {/* Org chart chỉ phục vụ mảng "Kỹ năng" — lỗi ở đây KHÔNG được che hồ sơ. */}
       {jobRoleId && orgChart.isError && (
         <div className="mb-5">
-          <ErrorNote message={workforceErrorMessage(orgChart.error, "Không tra được kỹ năng theo chức danh (không tải được sơ đồ tổ chức).")} />
+          <ErrorNote message={workforceErrorMessage(orgChart.error, t(MSG.orgError))} />
         </div>
       )}
 
@@ -105,7 +115,7 @@ function BackLink() {
       to="/workforce"
       className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Danh sách nhân viên số
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t(MSG.back)}
     </Link>
   );
 }

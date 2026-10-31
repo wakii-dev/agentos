@@ -21,6 +21,18 @@ import { IntentFormFileField } from "@/components/kb/IntentFormFileField";
 import {
   fieldInput, fieldNote, formSubmission, initialFormValues, initialUploads, isFileField,
 } from "@/components/kb/intentFormModel";
+import { translatedTable } from "@/lib/kbI18n";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  sending: { id: "kb.intent-form-card.sending", defaultMessage: "Đang gửi…", description: "Chữ thẻ biểu mẫu ý định" },
+  sent: { id: "kb.intent-form-card.sent", defaultMessage: "Đã gửi — em đang kiểm thông tin.", description: "Chữ thẻ biểu mẫu ý định" },
+  fixErrors: { id: "kb.intent-form-card.fix-errors", defaultMessage: "Anh chị kiểm lại các ô đánh dấu giúp em.", description: "Chữ thẻ biểu mẫu ý định" },
+  uploading: { id: "kb.intent-form-card.uploading", defaultMessage: "Đang tải tệp lên…", description: "Chữ thẻ biểu mẫu ý định" },
+  requiredLegend: { id: "kb.intent-form-card.required-legend", defaultMessage: "là ô bắt buộc", description: "Chữ thẻ biểu mẫu ý định" },
+  star: { id: "kb.intent-form-card.star", defaultMessage: "Dấu sao", description: "Chữ ẩn cho dấu * bắt buộc" },
+  more: { id: "kb.intent-form-card.more", defaultMessage: "Tuỳ chọn thêm", description: "Tiêu đề mục tuỳ chọn thêm" },
+});
 
 export interface IntentFormCardProps {
   card: KbFormCard;
@@ -29,13 +41,10 @@ export interface IntentFormCardProps {
   onSubmit?: (title: string, form: KbChatForm) => void;
 }
 
-export const FORM_CARD = {
-  sending: "Đang gửi…",
-  sent: "Đã gửi — em đang kiểm thông tin.",
-  fixErrors: "Anh chị kiểm lại các ô đánh dấu giúp em.",
-  uploading: "Đang tải tệp lên…",
-  requiredLegend: "là ô bắt buộc",
-} as const;
+export const FORM_CARD = translatedTable({
+  sending: MSG.sending, sent: MSG.sent, fixErrors: MSG.fixErrors, uploading: MSG.uploading,
+  requiredLegend: MSG.requiredLegend,
+});
 
 export function IntentFormCard({ card, disabled, onSubmit }: IntentFormCardProps) {
   const [values, setValues] = useState<Record<string, RunFieldValue>>(() => initialFormValues(card));
@@ -119,13 +128,13 @@ export function IntentFormCard({ card, disabled, onSubmit }: IntentFormCardProps
       {[...card.fields, ...card.advanced].some((f) => f.required) && (
         <p className="text-xs text-muted" data-required-legend>
           <span aria-hidden="true" className="text-status-err">*</span>
-          <span className="sr-only">Dấu sao</span> {FORM_CARD.requiredLegend}
+          <span className="sr-only">{t(MSG.star)}</span> {FORM_CARD.requiredLegend}
         </p>
       )}
       <div className="grid gap-3">{card.fields.map(row)}</div>
       {card.advanced.length > 0 && (
         <details className="rounded-xl border border-line-soft bg-card px-3 py-2">
-          <summary className="cursor-pointer text-sm font-medium text-muted">Tuỳ chọn thêm</summary>
+          <summary className="cursor-pointer text-sm font-medium text-muted">{t(MSG.more)}</summary>
           <div className="mt-3 grid gap-3">{card.advanced.map(row)}</div>
         </details>
       )}

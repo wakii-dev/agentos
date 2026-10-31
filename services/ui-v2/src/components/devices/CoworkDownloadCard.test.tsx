@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CoworkDownloadCard, COWORK_FEED_MISSING, COWORK_UNSUPPORTED_OS } from "@/components/devices/CoworkDownloadCard";
+import { t } from "@/lib/i18n";
 import { readClientPlatform } from "@/lib/coworkDownload";
 
 vi.mock("@/lib/coworkDownload", async (importOriginal) => {
@@ -89,7 +90,7 @@ describe("CoworkDownloadCard — fail-loud, không có nút", () => {
     renderCard();
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(COWORK_FEED_MISSING);
+    expect(alert.textContent).toContain(t(COWORK_FEED_MISSING));
     expect(alert.textContent).toContain(`Chi tiết kỹ thuật: ${code}`);
     expect(screen.queryByRole("link")).toBeNull();
   });
@@ -100,7 +101,7 @@ describe("CoworkDownloadCard — hệ điều hành chưa hỗ trợ", () => {
     vi.mocked(readClientPlatform).mockReturnValue({ uaDataPlatform: "Linux" });
     renderCard();
 
-    expect(screen.getByText(COWORK_UNSUPPORTED_OS)).toBeTruthy();
+    expect(screen.getByText(t(COWORK_UNSUPPORTED_OS))).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("link")).toBeNull();
   });

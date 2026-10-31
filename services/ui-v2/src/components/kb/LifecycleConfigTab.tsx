@@ -19,6 +19,11 @@ import { CategoriesTab } from "@/components/kb/CategoriesTab";
 import { LifecycleSettingSection } from "@/components/kb/LifecycleSettingSection";
 import { ScopesTab } from "@/components/kb/ScopesTab";
 import { ThresholdSection } from "@/components/kb/ThresholdSection";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  tabs: { id: "kb.lifecycle-config-tab.tabs", defaultMessage: "Mục cấu hình", description: "aria-label" },
+});
 
 export interface ConfigSectionEntry {
   id: string;
@@ -54,7 +59,7 @@ export function LifecycleConfigTab({ section, onSectionChange, leading = [] }: {
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label="Mục cấu hình" className="flex flex-wrap gap-1">
+      <div role="tablist" aria-label={t(MSG.tabs)} className="flex flex-wrap gap-1">
         {all.map((s) => (
           <button
             key={s.id} type="button" role="tab" id={`kb-config-tab-${s.id}`}

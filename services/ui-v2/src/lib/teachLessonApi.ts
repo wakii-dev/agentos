@@ -227,7 +227,7 @@ export function asLoopView(response: unknown): TeachLoopView {
   const candidate = (record.data && typeof record.data === "object" ? record.data : record) as Record<string, unknown>;
   if (typeof candidate.phase !== "string" || !Array.isArray(candidate.skills)
       || typeof candidate.draft_version !== "number") {
-    throw new Error("phản hồi bài dạy không đúng hình LoopView");
+    throw new Error("lesson response is not a LoopView");
   }
   return candidate as unknown as TeachLoopView;
 }
@@ -291,7 +291,7 @@ export const teachLessonApi = {
     form.set("file", file);
     const uploaded = await api.uploadSample(form);
     const uploadId = uploaded.upload_id;
-    if (typeof uploadId !== "string" || !uploadId) throw new Error("phản hồi tải file thiếu upload_id");
+    if (typeof uploadId !== "string" || !uploadId) throw new Error("upload response has no upload_id");
     return post(lessonPath(sessionId, "/exam"), { expected_upload_id: uploadId, keys });
   },
 };

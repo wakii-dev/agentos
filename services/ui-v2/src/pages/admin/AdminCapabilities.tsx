@@ -5,29 +5,32 @@
  * (`ADMIN_SECTIONS`), không thêm mục sidebar.
  */
 import { useState } from "react";
-import { AdminPage } from "@/components/admin/AdminPage";
+import { AdminPage, ADMIN_SECTION_MESSAGES } from "@/components/admin/AdminPage";
+import { t, type MessageDescriptor } from "@/lib/i18n";
+import { CAP_MSG as M } from "@/pages/admin/capabilities/capabilities.messages";
 import { CardReviewPanel } from "@/pages/admin/capabilities/CardReviewPanel";
 import { CurationQueuePanel } from "@/pages/admin/capabilities/CurationQueuePanel";
 import { RegistryPanel } from "@/pages/admin/capabilities/RegistryPanel";
 import { FilterTabs } from "@/pages/admin/capabilities/reviewShared";
 
 type Tab = "cards" | "curation" | "registry";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "cards", label: "Thẻ năng lực" },
-  { id: "curation", label: "Câu ví dụ đề xuất" },
-  { id: "registry", label: "Danh mục năng lực" },
+const TABS: { id: Tab; message: MessageDescriptor }[] = [
+  { id: "cards", message: M.tabCards },
+  { id: "curation", message: M.tabCuration },
+  { id: "registry", message: M.tabRegistry },
 ];
 
 export function AdminCapabilitiesPage() {
   const [tab, setTab] = useState<Tab>("cards");
   return (
     <AdminPage
-      title="Năng lực & thẻ mô tả"
-      desc="Duyệt thẻ mô tả song ngữ mà router dùng để hiểu mỗi quy trình làm gì, sửa câu chữ, và chọn câu người dùng đã xác nhận làm ví dụ chung. Mọi quyết định được ghi kiểm toán."
+      title={t(ADMIN_SECTION_MESSAGES.capabilities)}
+      desc={t(M.pageDesc)}
       capability="capabilities.admin"
     >
       <div className="mb-5">
-        <FilterTabs label="Phần của màn năng lực" options={TABS} value={tab} onChange={setTab} />
+        <FilterTabs label={t(M.tabsLabel)} options={TABS.map((o) => ({ id: o.id, label: t(o.message) }))}
+          value={tab} onChange={setTab} />
       </div>
       {tab === "cards" && <CardReviewPanel />}
       {tab === "curation" && <CurationQueuePanel />}

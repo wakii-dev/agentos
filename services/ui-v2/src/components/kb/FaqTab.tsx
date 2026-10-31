@@ -29,6 +29,18 @@ import { FaqFilters } from "@/components/kb/FaqFilters";
 import { FaqHistoryDialog } from "@/components/kb/FaqHistoryDialog";
 import { FaqSubTabs } from "@/components/kb/FaqSubTabs";
 import { FaqGroupTable } from "@/components/kb/FaqGroupTable";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  readOnly: { id: "kb.faq-tab.read-only", defaultMessage: "Chỉ xem", description: "Badge: quản trị chỉ xem" },
+  add: { id: "kb.faq-tab.add", defaultMessage: "Thêm FAQ", description: "Nút thêm FAQ" },
+  capped: { id: "kb.faq-tab.capped", defaultMessage: "Đang xem {n} FAQ cập nhật gần nhất — số đếm và nhóm chỉ tính trên chúng. Thu hẹp bằng từ khoá, văn bản hoặc danh mục để xem đủ.", description: "Cảnh báo danh sách bị cắt ở trần; {n} = trần" },
+  loading: { id: "kb.faq-tab.loading", defaultMessage: "Đang tải FAQ…", description: "Spinner tải FAQ" },
+  loadError: { id: "kb.faq-tab.load-error", defaultMessage: "Không tải được danh sách FAQ — có thể bạn thiếu quyền kb.admin.", description: "Lỗi tải FAQ" },
+  slaError: { id: "kb.faq-tab.sla-error", defaultMessage: "Không tải được danh sách FAQ quá hạn duyệt.", description: "Lỗi tải FAQ quá hạn" },
+  emptyTitle: { id: "kb.faq-tab.empty-title", defaultMessage: "Không có FAQ nào trong hàng chờ này khớp bộ lọc", description: "Tiêu đề trạng thái rỗng" },
+  emptyHint: { id: "kb.faq-tab.empty-hint", defaultMessage: "FAQ được AI sinh sau khi văn bản xử lý xong, rồi qua duyệt Cấp 1 / Cấp 2. Bạn cũng có thể thêm FAQ lẻ.", description: "Gợi ý trạng thái rỗng" },
+});
 
 type Editing = { id: number | null; row?: KbFaq; documentId?: number };
 
@@ -98,10 +110,10 @@ export function FaqTab() {
         />
         <div className="flex">
           {readOnly ? (
-            <Badge className="ml-auto bg-line-soft text-muted">Chỉ xem</Badge>
+            <Badge className="ml-auto bg-line-soft text-muted">{t(MSG.readOnly)}</Badge>
           ) : (
             <Button className="ml-auto" onClick={() => setEditing({ id: null })}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> Thêm FAQ
+              <Plus className="h-4 w-4" aria-hidden="true" /> {t(MSG.add)}
             </Button>
           )}
         </div>
@@ -110,8 +122,7 @@ export function FaqTab() {
       <FaqSubTabs value={sub} onChange={setPicked} counts={counts} labels={viewerLabels} />
       {(list.data?.faq.length ?? 0) >= FAQ_PAGE_LIMIT && (
         <p className="text-xs text-status-warn" role="status" data-testid="faq-list-capped">
-          Đang xem {FAQ_PAGE_LIMIT} FAQ cập nhật gần nhất — số đếm và nhóm chỉ tính trên chúng. Thu hẹp
-          bằng từ khoá, văn bản hoặc danh mục để xem đủ.
+          {t(MSG.capped, { n: FAQ_PAGE_LIMIT })}
         </p>
       )}
 
@@ -123,19 +134,19 @@ export function FaqTab() {
         <FaqHistoryDialog faqId={history.id} code={history.code} onClose={() => setHistory(null)} />
       )}
 
-      {(list.isLoading || waitingSla) && <Spinner label="Đang tải FAQ…" />}
+      {(list.isLoading || waitingSla) && <Spinner label={t(MSG.loading)} />}
       {list.isError && (
-        <ErrorNote message={faqErrorMessage(list.error, "Không tải được danh sách FAQ — có thể bạn thiếu quyền kb.admin.")} />
+        <ErrorNote message={faqErrorMessage(list.error, t(MSG.loadError))} />
       )}
       {overSla.isError && (
-        <ErrorNote message={faqErrorMessage(overSla.error, "Không tải được danh sách FAQ quá hạn duyệt.")} />
+        <ErrorNote message={faqErrorMessage(overSla.error, t(MSG.slaError))} />
       )}
 
       <div role="tabpanel" aria-labelledby={`faq-sub-${sub}`}>
         {!list.isLoading && !list.isError && !waitingSla && groups.length === 0 && (
           <EmptyState
-            title="Không có FAQ nào trong hàng chờ này khớp bộ lọc"
-            hint="FAQ được AI sinh sau khi văn bản xử lý xong, rồi qua duyệt Cấp 1 / Cấp 2. Bạn cũng có thể thêm FAQ lẻ."
+            title={t(MSG.emptyTitle)}
+            hint={t(MSG.emptyHint)}
           />
         )}
         {groups.length > 0 && (

@@ -9,6 +9,8 @@ import { RecordingSetupPanel } from "./RecordingSetupPanel";
 import { RecordingStepsPanel } from "./RecordingStepsPanel";
 import type { RecordingStep } from "@/lib/types";
 import { Button, Card, PageHeader, ErrorNote } from "@/components/ui";
+import { t, type MessageDescriptor } from "@/lib/i18n";
+import { RECORDING_STUDIO_MSG as MSG } from "./RecordingStudio.messages";
 
 /** WS close codes (khớp engine): 4010 = state ghi hình mất (api restart) → dạy lại;
  * 4003 = từ chối quyền recording.manage tại cổng stream. Không import v1 — định nghĩa cục bộ. */
@@ -17,11 +19,11 @@ const RECORDING_FORBIDDEN_CLOSE_CODE = 4003;
 
 type StartError = "invalid_url" | "forbidden" | "nav_failed" | "generic";
 
-const START_ERROR_MESSAGE: Record<StartError, string> = {
-  invalid_url: "URL cổng không hợp lệ. Nhập dạng https://ten-cong.vn/login.",
-  forbidden: "Bạn không có quyền ghi thao tác (recording.manage) cho kỹ năng này.",
-  nav_failed: "Không mở được trang cổng — kiểm tra lại URL rồi thử lại.",
-  generic: "Không bắt đầu ghi được. Vui lòng thử lại.",
+const START_ERROR_MESSAGE: Record<StartError, MessageDescriptor> = {
+  invalid_url: MSG.invalidUrl,
+  forbidden: MSG.forbidden,
+  nav_failed: MSG.navFailed,
+  generic: MSG.generic,
 };
 
 export interface RecordingStudioProps {
@@ -126,8 +128,8 @@ export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: R
 
       // Chỉ chấp nhận path /v2; WS xác thực DUY NHẤT bằng vé ngắn hạn (TD-0148). Không
       // mint được vé ⇒ rơi vào catch dưới (báo lỗi), KHÔNG bao giờ gắn token đăng nhập.
-      const t = await api.recordingStreamTicket(skillId, res.recording_id);
-      setWsUrl(v2TicketedWebSocketUrl(res.ws_url, t.ticket));
+      const minted = await api.recordingStreamTicket(skillId, res.recording_id);
+      setWsUrl(v2TicketedWebSocketUrl(res.ws_url, minted.ticket));
       setConnectKey((k) => k + 1);
     } catch (e) {
       const httpStatus = (e as { status?: number } | null)?.status;
@@ -180,19 +182,19 @@ export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: R
   }, [skillId]);
 
   const statusLabel =
-    status === "connected" ? "Đang ghi…" : status === "connecting" ? "Đang kết nối…" : "Đã dừng";
+    status === "connected" ? t(MSG.recording) : status === "connecting" ? t(MSG.connecting) : t(MSG.stopped);
 
   return (
     <div>
       <PageHeader
-        title="Dạy portal (ghi thao tác)"
-        desc="Mở cổng web và ghi lại thao tác của bạn để nhân viên số học cách lấy dữ liệu."
-        actions={<Button variant="ghost" onClick={() => void handleDiscard()}>← Quay lại</Button>}
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
+        actions={<Button variant="ghost" onClick={() => void handleDiscard()}>{t(MSG.back)}</Button>}
       />
 
       {startError && phase === "init" && (
         <div className="mb-4">
-          <ErrorNote message={START_ERROR_MESSAGE[startError]} />
+          <ErrorNote message={t(START_ERROR_MESSAGE[startError])} />
         </div>
       )}
 
@@ -219,7 +221,7 @@ export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: R
                 width={STREAM_W}
                 height={STREAM_H}
                 tabIndex={0}
-                aria-label="Khung ghi thao tác trên cổng — dùng chuột và bàn phím để tương tác"
+                aria-label={t(MSG.canvasAria)}
                 className="absolute inset-0 h-full w-full outline-none"
                 onMouseDown={(e) => {
                   // Overlay `<select>` đang mở → click bất kỳ đâu đóng overlay, không forward click lạc.
@@ -242,16 +244,16 @@ export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: R
               {status === "connecting" && !lostOnRestart && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/70 text-card" role="status" aria-live="polite">
                   <span className="h-8 w-8 animate-spin rounded-full border-2 border-card border-t-transparent" aria-hidden="true" />
-                  <p className="text-sm">Đang mở trình duyệt ghi hình…</p>
+                  <p className="text-sm">{t(MSG.opening)}</p>
                 </div>
               )}
               {lostOnRestart && (
                 <div className="absolute inset-0 flex items-center justify-center bg-ink/80 p-6" role="alert">
                   <div className="w-full max-w-sm space-y-3 rounded-2xl border border-line bg-card p-6 text-center">
-                    <h2 className="text-base font-semibold text-ink">Phiên ghi hình đã mất</h2>
-                    <p className="text-sm text-muted">Hệ thống vừa khởi động lại nên phiên ghi trước không còn. Vui lòng ghi lại.</p>
-                    <Button className="w-full justify-center" disabled={!targetUrl.trim()} onClick={handleReRecord}>Ghi lại</Button>
-                    <Button variant="ghost" className="w-full justify-center" onClick={() => void handleDiscard()}>Hủy</Button>
+                    <h2 className="text-base font-semibold text-ink">{t(MSG.lostTitle)}</h2>
+                    <p className="text-sm text-muted">{t(MSG.lostDesc)}</p>
+                    <Button className="w-full justify-center" disabled={!targetUrl.trim()} onClick={handleReRecord}>{t(MSG.reRecord)}</Button>
+                    <Button variant="ghost" className="w-full justify-center" onClick={() => void handleDiscard()}>{t(MSG.discard)}</Button>
                   </div>
                 </div>
               )}

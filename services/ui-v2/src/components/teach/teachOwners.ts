@@ -12,6 +12,13 @@
  * bao giờ trả về rỗng vì một heuristic.
  */
 import type { Worker } from "@/lib/workforceApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  suggested: { id: "teach.owners.suggested", defaultMessage: "Gợi ý theo bộ phận của bạn", description: "Nhóm nhân viên số chủ được gợi ý theo bộ phận người dùng" },
+  others: { id: "teach.owners.others", defaultMessage: "Nhân viên số khác", description: "Nhóm nhân viên số còn lại (khi có nhóm gợi ý)" },
+  inUnit: { id: "teach.owners.in-unit", defaultMessage: "Nhân viên số trong đơn vị", description: "Nhóm nhân viên số khi không có gợi ý" },
+});
 
 export interface OwnerGroup {
   /** `suggested` = cùng khối chức năng với người dùng; `other` = còn lại. */
@@ -46,12 +53,12 @@ export function groupOwnerCandidates(workers: Worker[], groups: string[] | undef
   const others = active.filter((worker) => !domains.has(orgDomain(worker)));
   const result: OwnerGroup[] = [];
   if (suggested.length > 0) {
-    result.push({ kind: "suggested", label: "Gợi ý theo bộ phận của bạn", workers: suggested });
+    result.push({ kind: "suggested", label: t(MSG.suggested), workers: suggested });
   }
   if (others.length > 0) {
     result.push({
       kind: "other",
-      label: suggested.length > 0 ? "Nhân viên số khác" : "Nhân viên số trong đơn vị",
+      label: t(suggested.length > 0 ? MSG.others : MSG.inUnit),
       workers: others,
     });
   }

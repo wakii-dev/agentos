@@ -6,6 +6,33 @@ import { v2DownloadUrl } from "@/lib/v2ResourceUrl";
 import type { RecordingStep, TestRunStatus } from "@/lib/types";
 import { Button, Card, PageHeader, Spinner, ErrorNote, Badge, Field, TextInput } from "@/components/ui";
 import { cn, fmtBytes } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  timeout: { id: "teach.recording-review.timeout", defaultMessage: "Hết thời gian chờ (60 phút) — báo cáo có thể vẫn đang được tạo trên cổng.", description: "Lỗi chạy thử quá 60 phút" },
+  title: { id: "teach.recording-review.title", defaultMessage: "Xem lại bản ghi", description: "Tiêu đề màn xem lại thao tác đã ghi" },
+  desc: { id: "teach.recording-review.desc", defaultMessage: "Kiểm tra các bước đã ghi và chạy thử để xác nhận nhân viên số lấy đúng dữ liệu.", description: "Mô tả màn xem lại" },
+  back: { id: "teach.recording-review.back", defaultMessage: "← Quay lại", description: "Nút quay lại" },
+  openError: { id: "teach.recording-review.open-error", defaultMessage: "Không mở được bản ghi.", description: "Lỗi mở thao tác đã ghi" },
+  version: { id: "teach.recording-review.version", defaultMessage: "Phiên bản v{version}", description: "Huy hiệu phiên bản bản ghi" },
+  stepCount: { id: "teach.recording-review.step-count", defaultMessage: "{n, plural, other {# bước}}", description: "Số bước của bản ghi" },
+  stepsTitle: { id: "teach.recording-review.steps-title", defaultMessage: "Các bước đã ghi", description: "Tiêu đề danh sách bước" },
+  noSteps: { id: "teach.recording-review.no-steps", defaultMessage: "Bản ghi chưa có bước nào.", description: "Bản ghi trống" },
+  sensitive: { id: "teach.recording-review.sensitive", defaultMessage: "Nhạy cảm", description: "Huy hiệu bước nhạy cảm" },
+  paramsTitle: { id: "teach.recording-review.params-title", defaultMessage: "Tham số chạy thử", description: "Tiêu đề khung tham số chạy thử" },
+  paramsHint: { id: "teach.recording-review.params-hint", defaultMessage: "Bản ghi có tham số động (vd. khoảng ngày). Điền giá trị trước khi chạy thử.", description: "Gợi ý điền tham số động" },
+  running: { id: "teach.recording-review.running", defaultMessage: "Đang chạy…", description: "Trạng thái chạy thử đang chạy" },
+  succeeded: { id: "teach.recording-review.succeeded", defaultMessage: "Chạy thử thành công", description: "Trạng thái chạy thử thành công" },
+  failed: { id: "teach.recording-review.failed", defaultMessage: "Chạy thử thất bại", description: "Trạng thái chạy thử thất bại" },
+  failedAt: { id: "teach.recording-review.failed-at", defaultMessage: "Lỗi tại bước {seq}", description: "Bước bị lỗi khi chạy thử" },
+  downloads: { id: "teach.recording-review.downloads", defaultMessage: "Tệp đã tải về", description: "Tiêu đề danh sách tệp tải về" },
+  file: { id: "teach.recording-review.file", defaultMessage: "tệp", description: "Tên tệp mặc định khi thiếu tên" },
+  notSaved: { id: "teach.recording-review.not-saved", defaultMessage: "{filename} (không lưu được)", description: "Tệp tải về nhưng không lưu được" },
+  runError: { id: "teach.recording-review.run-error", defaultMessage: "Không chạy thử được: {error}", description: "Lỗi gọi chạy thử; {error} = chi tiết" },
+  testing: { id: "teach.recording-review.testing", defaultMessage: "Đang chạy thử…", description: "Nút chạy thử đang bận" },
+  test: { id: "teach.recording-review.test", defaultMessage: "Chạy thử", description: "Nút chạy thử bản ghi" },
+  testingPortal: { id: "teach.recording-review.testing-portal", defaultMessage: "Đang chạy thử trên cổng…", description: "Đang chạy thử trên cổng" },
+});
 
 /** Bước ghi tham số hoá input runtime dạng `{{runtime.date_from}}`. Test Run phải cấp
  * giá trị cho từng placeholder nếu không preflight fail. Trích key để hỏi trước khi chạy. */
@@ -105,7 +132,7 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
         setResultIfAlive(st);
         if (st.status && st.status !== "running") return st;
         if (Date.now() > deadline) {
-          return { ...st, status: "failed", error: "Hết thời gian chờ (60 phút) — báo cáo có thể vẫn đang được tạo trên cổng." };
+          return { ...st, status: "failed", error: t(MSG.timeout) };
         }
       }
     },
@@ -116,8 +143,8 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
   if (error || !data) {
     return (
       <div>
-        <PageHeader title="Xem lại bản ghi" actions={<Button variant="ghost" onClick={onBack}>← Quay lại</Button>} />
-        <ErrorNote message="Không mở được bản ghi." />
+        <PageHeader title={t(MSG.title)} actions={<Button variant="ghost" onClick={onBack}>{t(MSG.back)}</Button>} />
+        <ErrorNote message={t(MSG.openError)} />
       </div>
     );
   }
@@ -128,30 +155,30 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
   return (
     <div>
       <PageHeader
-        title="Xem lại bản ghi"
-        desc="Kiểm tra các bước đã ghi và chạy thử để xác nhận nhân viên số lấy đúng dữ liệu."
-        actions={<Button variant="ghost" onClick={onBack}>← Quay lại</Button>}
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
+        actions={<Button variant="ghost" onClick={onBack}>{t(MSG.back)}</Button>}
       />
 
       <div className="mb-4 flex items-center gap-2">
-        <Badge className="bg-line-soft text-muted">Phiên bản v{data.version}</Badge>
+        <Badge className="bg-line-soft text-muted">{t(MSG.version, { version: data.version })}</Badge>
         <Badge className="bg-line-soft text-muted">{data.status}</Badge>
-        <Badge className="bg-line-soft text-muted">{steps.length} bước</Badge>
+        <Badge className="bg-line-soft text-muted">{t(MSG.stepCount, { n: steps.length })}</Badge>
       </div>
 
       {/* Danh sách bước */}
       <Card className="mb-4">
-        <h2 className="mb-3 text-sm font-semibold text-ink">Các bước đã ghi</h2>
+        <h2 className="mb-3 text-sm font-semibold text-ink">{t(MSG.stepsTitle)}</h2>
         {steps.length === 0 ? (
-          <p className="text-sm text-muted">Bản ghi chưa có bước nào.</p>
+          <p className="text-sm text-muted">{t(MSG.noSteps)}</p>
         ) : (
           <ul role="list" className="divide-y divide-line-soft">
             {steps.map((step) => (
               <li key={step.seq} className="flex items-center gap-3 py-2">
                 <span className="w-6 shrink-0 font-mono text-xs text-muted">{step.seq}</span>
                 <Badge className="bg-line-soft text-muted">{step.action}</Badge>
-                <span className="flex-1 text-sm text-ink">{step.description_auto}</span>
-                {step.sensitive && <Badge className="bg-status-warn-bg text-status-warn">Nhạy cảm</Badge>}
+                <span className="flex-1 text-sm text-ink" data-i18n="user-content">{step.description_auto}</span>
+                {step.sensitive && <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.sensitive)}</Badge>}
               </li>
             ))}
           </ul>
@@ -161,8 +188,8 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
       {/* Tham số chạy thử */}
       {dynParams.length > 0 && (
         <Card className="mb-4">
-          <h2 className="mb-1 text-sm font-semibold text-ink">Tham số chạy thử</h2>
-          <p className="mb-3 text-xs text-muted">Bản ghi có tham số động (vd. khoảng ngày). Điền giá trị trước khi chạy thử.</p>
+          <h2 className="mb-1 text-sm font-semibold text-ink">{t(MSG.paramsTitle)}</h2>
+          <p className="mb-3 text-xs text-muted">{t(MSG.paramsHint)}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {dynParams.map((k) => (
               <Field key={k} id={`param-${k}`} label={k}>
@@ -187,13 +214,13 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
                 : succeeded ? "bg-status-ok-bg text-status-ok"
                 : "bg-status-err-bg text-status-err",
             )}>
-              {running ? "Đang chạy…" : succeeded ? "Chạy thử thành công" : "Chạy thử thất bại"}
+              {running ? t(MSG.running) : succeeded ? t(MSG.succeeded) : t(MSG.failed)}
             </Badge>
             {testResult.total_steps != null && (
-              <span className="text-xs text-muted">{testResult.total_steps} bước</span>
+              <span className="text-xs text-muted">{t(MSG.stepCount, { n: testResult.total_steps })}</span>
             )}
             {testResult.failed_step_seq != null && (
-              <span className="text-xs text-status-err">Lỗi tại bước {testResult.failed_step_seq}</span>
+              <span className="text-xs text-status-err">{t(MSG.failedAt, { seq: testResult.failed_step_seq })}</span>
             )}
           </div>
 
@@ -203,10 +230,10 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
 
           {(testResult.downloads?.length ?? 0) > 0 && (
             <div className="flex flex-col items-start gap-1.5">
-              <span className="text-xs text-muted">Tệp đã tải về</span>
+              <span className="text-xs text-muted">{t(MSG.downloads)}</span>
               {testResult.downloads.map((dl, i) => {
                 const url = dl.download_url as string | undefined;
-                const filename = (dl.filename as string | undefined) ?? "tệp";
+                const filename = (dl.filename as string | undefined) ?? t(MSG.file);
                 const size = dl.size_bytes as number | undefined;
                 return url ? (
                   <a
@@ -216,12 +243,12 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
                     className="inline-flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink hover:bg-line-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <Download className="h-4 w-4" aria-hidden="true" />
-                    <span>{filename}</span>
+                    <span data-i18n="user-content">{filename}</span>
                     {size != null && <span className="text-muted">{fmtBytes(size)}</span>}
                   </a>
                 ) : (
                   <span key={i} className="inline-flex items-center gap-2 text-xs text-muted">
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" /> {filename} (không lưu được)
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" /> {t(MSG.notSaved, { filename })}
                   </span>
                 );
               })}
@@ -233,15 +260,15 @@ export function RecordingReview({ skillId, recordingId, onBack }: RecordingRevie
       {/* Fail-loud cho lỗi mutation (mạng / cấp phát) ngoài terminal status */}
       {testRun.isError && !testResult?.error && (
         <div className="mb-4">
-          <ErrorNote message={`Không chạy thử được: ${(testRun.error as Error).message}`} />
+          <ErrorNote message={t(MSG.runError, { error: (testRun.error as Error).message })} />
         </div>
       )}
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line-soft pt-3">
         <Button disabled={testRun.isPending || running} onClick={() => testRun.mutate()}>
-          {running ? "Đang chạy thử…" : "Chạy thử"}
+          {running ? t(MSG.testing) : t(MSG.test)}
         </Button>
-        {testRun.isPending && <Spinner label="Đang chạy thử trên cổng…" />}
+        {testRun.isPending && <Spinner label={t(MSG.testingPortal)} />}
       </div>
     </div>
   );

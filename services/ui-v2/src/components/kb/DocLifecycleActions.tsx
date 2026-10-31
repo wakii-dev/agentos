@@ -26,6 +26,20 @@ import { DocReplacementBanner } from "@/components/kb/DocReplacementBanner";
 import { DocReuploadDialog } from "@/components/kb/DocReuploadDialog";
 import { DocumentRetireDialog } from "@/components/kb/DocumentRetireDialog";
 import { useDocLifecycleRefresh } from "@/components/kb/DocLifecycleShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  ocr: { id: "kb.doc-lifecycle-actions.ocr", defaultMessage: "Đọc nội dung để duyệt OCR", description: "Nút thao tác văn bản" },
+  ocrAria: { id: "kb.doc-lifecycle-actions.ocr-aria", defaultMessage: "Đọc nội dung để duyệt OCR: {title}", description: "aria-label" },
+  addFaq: { id: "kb.doc-lifecycle-actions.add-faq", defaultMessage: "Thêm FAQ", description: "Nút thao tác văn bản" },
+  addFaqAria: { id: "kb.doc-lifecycle-actions.add-faq-aria", defaultMessage: "Thêm FAQ vào văn bản: {title}", description: "aria-label" },
+  dates: { id: "kb.doc-lifecycle-actions.dates", defaultMessage: "Sửa ngày hiệu lực", description: "Nút thao tác văn bản" },
+  datesAria: { id: "kb.doc-lifecycle-actions.dates-aria", defaultMessage: "Sửa ngày hiệu lực: {title}", description: "aria-label" },
+  reupload: { id: "kb.doc-lifecycle-actions.reupload", defaultMessage: "Tải lại file", description: "Nút thao tác văn bản" },
+  reuploadAria: { id: "kb.doc-lifecycle-actions.reupload-aria", defaultMessage: "Tải lại tệp: {title}", description: "aria-label" },
+  remove: { id: "kb.doc-lifecycle-actions.remove", defaultMessage: "Gỡ văn bản", description: "Nút thao tác văn bản" },
+  removeAria: { id: "kb.doc-lifecycle-actions.remove-aria", defaultMessage: "Gỡ văn bản: {title}", description: "aria-label" },
+});
 
 const BTN = "px-2 py-1 text-xs";
 
@@ -61,37 +75,37 @@ export function DocumentLifecycleActions({ doc, onChanged, onReadOcr, onAddFaq }
       <DocDuplicateWarnings warnings={doc.duplicate_warnings} />
       <div className="flex flex-wrap items-start gap-1">
         {onReadOcr && canReviewOcr(doc) && (
-          <Button className={BTN} onClick={onReadOcr} aria-label={`Đọc nội dung để duyệt OCR: ${doc.title}`}>
+          <Button className={BTN} onClick={onReadOcr} aria-label={t(MSG.ocrAria, { title: doc.title })}>
             <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
-            Đọc nội dung để duyệt OCR
+            {t(MSG.ocr)}
           </Button>
         )}
         <DocReplacementActions doc={doc} onChanged={changed} buttonCls={BTN} />
         {onAddFaq && has("add_faq") && (
-          <Button variant="ghost" className={BTN} onClick={onAddFaq} aria-label={`Thêm FAQ vào văn bản: ${doc.title}`}>
+          <Button variant="ghost" className={BTN} onClick={onAddFaq} aria-label={t(MSG.addFaqAria, { title: doc.title })}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Thêm FAQ
+            {t(MSG.addFaq)}
           </Button>
         )}
         {has("dates") && (
           <Button variant="ghost" className={BTN} onClick={() => setDialog("dates")}
-            aria-label={`Sửa ngày hiệu lực: ${doc.title}`}>
+            aria-label={t(MSG.datesAria, { title: doc.title })}>
             <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-            Sửa ngày hiệu lực
+            {t(MSG.dates)}
           </Button>
         )}
         {has("reupload") && (
           <Button variant="ghost" className={BTN} onClick={() => setDialog("reupload")}
-            aria-label={`Tải lại tệp: ${doc.title}`}>
+            aria-label={t(MSG.reuploadAria, { title: doc.title })}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Tải lại file
+            {t(MSG.reupload)}
           </Button>
         )}
         {has("remove") && (
           <Button variant="ghost" className={BTN} onClick={() => setDialog("remove")}
-            aria-label={`Gỡ văn bản: ${doc.title}`}>
+            aria-label={t(MSG.removeAria, { title: doc.title })}>
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Gỡ văn bản
+            {t(MSG.remove)}
           </Button>
         )}
       </div>

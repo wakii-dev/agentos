@@ -107,7 +107,7 @@ export function TeachProcessGraph({ skills, edges, label, cursor, onSelect }: Te
                 strokeWidth={current ? 2.5 : 1.5}
               />
               <text x={10} y={18} fontSize={12} fontWeight={700} fill="var(--color-accent)">{skill.letter}</text>
-              <text x={28} y={18} fontSize={12} fill="var(--color-ink)">{shortName(skill.name)}</text>
+              <text x={28} y={18} fontSize={12} fill="var(--color-ink)" data-i18n="user-content">{shortName(skill.name)}</text>
               <text x={10} y={35} fontSize={10} fill="var(--color-muted)">{SKILL_STATE_COPY[skill.state]}</text>
             </g>
           );

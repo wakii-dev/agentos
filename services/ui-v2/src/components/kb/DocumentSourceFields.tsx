@@ -8,16 +8,28 @@
  * Presentational: không state, không gọi API. Biểu mẫu sở hữu dữ liệu và quyết
  * định gọi endpoint nào (rules.md §13.1: không mở đường thứ hai).
  */
-import { QMS_LINK_HINT } from "@/lib/kbDocLabels";
+import { qmsLinkHint } from "@/lib/kbDocLabels";
 import { Field, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  file: { id: "kb.document-source-fields.file", defaultMessage: "Tệp tải lên", description: "Nguồn: tệp" },
+  fileHint: { id: "kb.document-source-fields.file-hint", defaultMessage: "PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT.", description: "Gợi ý nguồn tệp" },
+  link: { id: "kb.document-source-fields.link", defaultMessage: "Liên kết QMS", description: "Nguồn: liên kết" },
+  legend: { id: "kb.document-source-fields.legend", defaultMessage: "Nguồn văn bản", description: "Tiêu đề nhóm" },
+  fileLabel: { id: "kb.document-source-fields.file-label", defaultMessage: "Tệp văn bản", description: "Nhãn" },
+  fileFieldHint: { id: "kb.document-source-fields.file-field-hint", defaultMessage: "PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT. Định dạng Office cũ (.doc/.ppt/.xls) cần lưu lại thành bản mới.", description: "Gợi ý" },
+  url: { id: "kb.document-source-fields.url", defaultMessage: "Liên kết văn bản", description: "Nhãn" },
+  urlHint: { id: "kb.document-source-fields.url-hint", defaultMessage: "Dán link trên QMS. Không đọc được nội dung (cần đăng nhập, chuyển hướng, quá lớn…) thì văn bản không được tạo — tải tệp lên thay thế.", description: "Gợi ý" },
+});
 
 export type KbDocSource = "file" | "link";
 
 /** Nguồn nội dung. Mặc định `file` — đường đang dùng hằng ngày. */
 const SOURCES: { id: KbDocSource; label: string; hint: string }[] = [
-  { id: "file", label: "Tệp tải lên", hint: "PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT." },
+  { id: "file", get label() { return t(MSG.file); }, get hint() { return t(MSG.fileHint); } },
   // v2 R-33 / OQ-12: đọc MỘT lần lúc tải lên; không đọc được ⇒ từ chối (422 QMS_UNREADABLE).
-  { id: "link", label: "Liên kết QMS", hint: QMS_LINK_HINT },
+  { id: "link", get label() { return t(MSG.link); }, get hint() { return qmsLinkHint(); } },
 ];
 
 export function DocumentSourceFields({
@@ -32,7 +44,7 @@ export function DocumentSourceFields({
   return (
     <>
       <fieldset className="flex flex-wrap gap-5">
-        <legend className="text-xs font-medium text-ink">Nguồn văn bản</legend>
+        <legend className="text-xs font-medium text-ink">{t(MSG.legend)}</legend>
         {SOURCES.map((s) => (
           <label key={s.id} className="mt-1 flex max-w-sm items-start gap-2 text-sm text-ink">
             <input
@@ -53,9 +65,9 @@ export function DocumentSourceFields({
 
       {source === "file" ? (
         <Field
-          label="Tệp văn bản"
+          label={t(MSG.fileLabel)}
           id="kb-file"
-          hint="PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT. Định dạng Office cũ (.doc/.ppt/.xls) cần lưu lại thành bản mới."
+          hint={t(MSG.fileFieldHint)}
         >
           <input
             id="kb-file"
@@ -68,9 +80,9 @@ export function DocumentSourceFields({
         </Field>
       ) : (
         <Field
-          label="Liên kết văn bản"
+          label={t(MSG.url)}
           id="kb-url"
-          hint="Dán link trên QMS. Không đọc được nội dung (cần đăng nhập, chuyển hướng, quá lớn…) thì văn bản không được tạo — tải tệp lên thay thế."
+          hint={t(MSG.urlHint)}
         >
           <TextInput
             id="kb-url"

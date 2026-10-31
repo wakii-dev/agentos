@@ -14,7 +14,8 @@ import { adminApi, adminErrorMessage } from "@/lib/adminApi";
 import { Button, ErrorNote, Field, Spinner } from "@/components/ui";
 import { AdminTable, SavedNote, SelectInput } from "@/components/admin/adminUi";
 
-const COLUMNS = ["Lĩnh vực", "Trạng thái cho chuỗi này", ""];
+import { t, tNode } from "@/lib/i18n";
+import { COLUMNS, MSG } from "./TenantDomainsPanel.messages";
 
 export function TenantDomainsPanel() {
   const qc = useQueryClient();
@@ -44,10 +45,10 @@ export function TenantDomainsPanel() {
       adminApi.setTenantDomain(tenantId, domainId, enabled),
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: (b) => {
-      setSaved(`Đã ${b.enabled ? "bật" : "tắt"} lĩnh vực ${b.domain_id} cho chuỗi ${b.tenant_id}.`);
+      setSaved(t(MSG.saved, { state: b.enabled ? "on" : "off", domain: b.domain_id, entity: b.tenant_id }));
       qc.invalidateQueries({ queryKey: ["admin", "tenant-domains", tenantId] });
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không cập nhật được ràng buộc lĩnh vực.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.saveError))),
   });
 
   const bindings = bindingsQ.data ?? [];
@@ -57,18 +58,18 @@ export function TenantDomainsPanel() {
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-tenant-domains-heading">
       <h2 id="admin-tenant-domains-heading" className="text-base font-semibold text-ink">
-        Lĩnh vực theo chuỗi
+        {t(MSG.heading)}
       </h2>
 
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Chuỗi (tenant)" id="tenant-domains-tenant">
+        <Field label={t(MSG.tenant)} id="tenant-domains-tenant">
           <SelectInput
             id="tenant-domains-tenant"
             value={tenantId}
             onChange={(e) => { setTenantId(e.target.value); setSaved(""); setError(""); }}
           >
-            {tenants.map((t) => (
-              <option key={t.slug} value={t.slug}>{t.sub_label || t.display_name || t.slug}</option>
+            {tenants.map((tn) => (
+              <option key={tn.slug} value={tn.slug}>{tn.sub_label || tn.display_name || tn.slug}</option>
             ))}
           </SelectInput>
         </Field>
@@ -76,21 +77,20 @@ export function TenantDomainsPanel() {
 
       {bindings.length === 0 && !bindingsQ.isLoading && (
         <div className="rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info">
-          Chuỗi này chưa có ràng buộc nào ⇒ theo quy ước của hệ thống, nó được dùng <strong>mọi lĩnh vực</strong>.
-          Bật/tắt một dòng dưới đây sẽ bắt đầu giới hạn theo danh sách.
+          {tNode(MSG.emptyNote, { strong: (chunks) => <strong>{chunks}</strong> })}
         </div>
       )}
 
       <SavedNote message={saved} />
       {error && <ErrorNote message={error} />}
 
-      {bindingsQ.isLoading && <Spinner label="Đang tải ràng buộc lĩnh vực…" />}
+      {bindingsQ.isLoading && <Spinner label={t(MSG.loading)} />}
       {bindingsQ.isError && (
-        <ErrorNote message={adminErrorMessage(bindingsQ.error, "Không tải được ràng buộc lĩnh vực.")} />
+        <ErrorNote message={adminErrorMessage(bindingsQ.error, t(MSG.loadError))} />
       )}
 
       {tenantId && !bindingsQ.isLoading && domains.length > 0 && (
-        <AdminTable caption="Ràng buộc lĩnh vực của chuỗi đang chọn" columns={COLUMNS} minWidth="44rem">
+        <AdminTable caption={t(MSG.caption)} columns={COLUMNS.map((c) => (c ? t(c) : ""))} minWidth="44rem">
           {domains.map((d) => {
             const b = bindingOf(d.slug);
             const enabled = b?.enabled ?? false;
@@ -101,7 +101,7 @@ export function TenantDomainsPanel() {
                   <div className="font-mono text-xs text-muted">{d.slug}</div>
                 </td>
                 <td className="px-4 py-2.5 text-muted">
-                  {b ? (enabled ? "Đang bật" : "Đã tắt") : "Chưa ràng buộc (mặc định được dùng)"}
+                  {b ? (enabled ? t(MSG.on) : t(MSG.off)) : t(MSG.unbound)}
                 </td>
                 <td className="px-4 py-2.5">
                   <Button
@@ -110,7 +110,7 @@ export function TenantDomainsPanel() {
                     disabled={setBinding.isPending}
                     onClick={() => setBinding.mutate({ domainId: d.slug, enabled: !enabled })}
                   >
-                    {enabled ? "Tắt cho chuỗi này" : "Bật cho chuỗi này"}
+                    {enabled ? t(MSG.disable) : t(MSG.enable)}
                   </Button>
                 </td>
               </tr>

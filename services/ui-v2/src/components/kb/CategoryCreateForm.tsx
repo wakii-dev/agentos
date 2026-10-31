@@ -15,6 +15,29 @@ import { faqErrorMessage } from "@/lib/kbFaqApi";
 import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
 import { SLUG_RE } from "@/components/kb/CategoryRowOwner";
 import { ConfigLock } from "@/components/kb/LifecycleConfigShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  createError: { id: "kb.category-create-form.create-error", defaultMessage: "Không tạo được danh mục.", description: "Lỗi" },
+  slugFormat: { id: "kb.category-create-form.slug-format", defaultMessage: "Mã danh mục phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: payroll-ops).", description: "Lỗi" },
+  needLabel: { id: "kb.category-create-form.need-label", defaultMessage: "Nhập nhãn tiếng Việt để hiển thị.", description: "Lỗi" },
+  needDept: { id: "kb.category-create-form.need-dept", defaultMessage: "Nhập mã phòng ban sở hữu danh mục — bắt buộc (ví dụ: human-resources).", description: "Lỗi" },
+  deptFormat: { id: "kb.category-create-form.dept-format", defaultMessage: "Mã phòng ban phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: human-resources).", description: "Lỗi" },
+  title: { id: "kb.category-create-form.title", defaultMessage: "Thêm / đổi nhãn danh mục", description: "Tiêu đề" },
+  intro: { id: "kb.category-create-form.intro", defaultMessage: "Nhập lại đúng mã của một danh mục dùng chung để tạo bản riêng của đơn vị.", description: "Gợi ý" },
+  slug: { id: "kb.category-create-form.slug", defaultMessage: "Mã danh mục", description: "Nhãn" },
+  slugHint: { id: "kb.category-create-form.slug-hint", defaultMessage: "Tiếng Anh, chữ thường, ví dụ: payroll-ops.", description: "Gợi ý" },
+  label: { id: "kb.category-create-form.label", defaultMessage: "Nhãn tiếng Việt", description: "Nhãn" },
+  labelHint: { id: "kb.category-create-form.label-hint", defaultMessage: "Chữ hiện trên văn bản và bộ lọc.", description: "Gợi ý" },
+  dept: { id: "kb.category-create-form.dept", defaultMessage: "Mã phòng ban", description: "Nhãn" },
+  deptHint: { id: "kb.category-create-form.dept-hint", defaultMessage: "Bắt buộc. Tiếng Anh chữ thường, khớp mã phòng ban trên SSO (ví dụ: human-resources). Quyết định ai được thao tác văn bản / FAQ thuộc danh mục.", description: "Gợi ý" },
+  ord: { id: "kb.category-create-form.ord", defaultMessage: "Thứ tự", description: "Nhãn" },
+  ordHint: { id: "kb.category-create-form.ord-hint", defaultMessage: "Số nhỏ hiện trước. Để trống = 0.", description: "Gợi ý" },
+  owner: { id: "kb.category-create-form.owner", defaultMessage: "Đầu mối liên hệ", description: "Nhãn" },
+  ownerHint: { id: "kb.category-create-form.owner-hint", defaultMessage: "Tuỳ chọn — hiện trong lời từ chối khi câu thuộc danh mục này thiếu căn cứ.", description: "Gợi ý" },
+  saving: { id: "kb.category-create-form.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  save: { id: "kb.category-create-form.save", defaultMessage: "Lưu danh mục", description: "Nút" },
+});
 
 export function CategoryCreateForm({ locked = false }: { locked?: boolean }) {
   const qc = useQueryClient();
@@ -41,7 +64,7 @@ export function CategoryCreateForm({ locked = false }: { locked?: boolean }) {
       setSlug(""); setLabel(""); setOrd(""); setOwnerContact(""); setOwnerDept("");
       void qc.invalidateQueries({ queryKey: ["kb", "categories"] });
     },
-    onError: (err) => setError(faqErrorMessage(err, "Không tạo được danh mục.")),
+    onError: (err) => setError(faqErrorMessage(err, t(MSG.createError))),
   });
 
   const submit = () => {
@@ -49,20 +72,20 @@ export function CategoryCreateForm({ locked = false }: { locked?: boolean }) {
     setError("");
     const s = slug.trim().toLowerCase();
     if (!s || !SLUG_RE.test(s)) {
-      setError("Mã danh mục phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: payroll-ops).");
+      setError(t(MSG.slugFormat));
       return;
     }
     if (!label.trim()) {
-      setError("Nhập nhãn tiếng Việt để hiển thị.");
+      setError(t(MSG.needLabel));
       return;
     }
     const dept = ownerDept.trim().toLowerCase();
     if (!dept) {
-      setError("Nhập mã phòng ban sở hữu danh mục — bắt buộc (ví dụ: human-resources).");
+      setError(t(MSG.needDept));
       return;
     }
     if (!SLUG_RE.test(dept)) {
-      setError("Mã phòng ban phải là tiếng Anh, chữ thường, nối bằng dấu “-” (ví dụ: human-resources).");
+      setError(t(MSG.deptFormat));
       return;
     }
     create.mutate();
@@ -70,28 +93,28 @@ export function CategoryCreateForm({ locked = false }: { locked?: boolean }) {
 
   return (
     <Card>
-      <h3 className="text-base font-semibold text-ink">Thêm / đổi nhãn danh mục</h3>
+      <h3 className="text-base font-semibold text-ink">{t(MSG.title)}</h3>
       <p className="mt-1 text-xs text-muted">
-        Nhập lại đúng mã của một danh mục dùng chung để tạo bản riêng của đơn vị.
+        {t(MSG.intro)}
       </p>
       <form className="mt-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <ConfigLock locked={locked} className="grid gap-4 sm:grid-cols-3">
-          <Field id="kb-cat-slug" label="Mã danh mục" hint="Tiếng Anh, chữ thường, ví dụ: payroll-ops.">
+          <Field id="kb-cat-slug" label={t(MSG.slug)} hint={t(MSG.slugHint)}>
             <TextInput id="kb-cat-slug" value={slug} maxLength={80} onChange={(e) => setSlug(e.target.value)} />
           </Field>
-          <Field id="kb-cat-label" label="Nhãn tiếng Việt" hint="Chữ hiện trên văn bản và bộ lọc.">
+          <Field id="kb-cat-label" label={t(MSG.label)} hint={t(MSG.labelHint)}>
             <TextInput id="kb-cat-label" value={label} maxLength={200} onChange={(e) => setLabel(e.target.value)} />
           </Field>
-          <Field id="kb-cat-new-dept" label="Mã phòng ban"
-            hint="Bắt buộc. Tiếng Anh chữ thường, khớp mã phòng ban trên SSO (ví dụ: human-resources). Quyết định ai được thao tác văn bản / FAQ thuộc danh mục.">
+          <Field id="kb-cat-new-dept" label={t(MSG.dept)}
+            hint={t(MSG.deptHint)}>
             <TextInput id="kb-cat-new-dept" value={ownerDept} maxLength={80} aria-required="true"
               onChange={(e) => setOwnerDept(e.target.value)} />
           </Field>
-          <Field id="kb-cat-ord" label="Thứ tự" hint="Số nhỏ hiện trước. Để trống = 0.">
+          <Field id="kb-cat-ord" label={t(MSG.ord)} hint={t(MSG.ordHint)}>
             <TextInput id="kb-cat-ord" inputMode="numeric" value={ord} onChange={(e) => setOrd(e.target.value)} />
           </Field>
-          <Field id="kb-cat-new-owner" label="Đầu mối liên hệ"
-            hint="Tuỳ chọn — hiện trong lời từ chối khi câu thuộc danh mục này thiếu căn cứ.">
+          <Field id="kb-cat-new-owner" label={t(MSG.owner)}
+            hint={t(MSG.ownerHint)}>
             <TextInput id="kb-cat-new-owner" value={ownerContact} maxLength={200}
               onChange={(e) => setOwnerContact(e.target.value)} />
           </Field>
@@ -99,7 +122,7 @@ export function CategoryCreateForm({ locked = false }: { locked?: boolean }) {
             {error && <ErrorNote message={error} />}
             <Button type="submit" className="self-start" disabled={create.isPending}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              {create.isPending ? "Đang lưu…" : "Lưu danh mục"}
+              {create.isPending ? t(MSG.saving) : t(MSG.save)}
             </Button>
           </div>
         </ConfigLock>

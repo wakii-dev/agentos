@@ -15,6 +15,21 @@ import type { WizardStep } from "@/components/teach/teachReducer";
 import type { UseTeachSession } from "@/components/teach/useTeachSession";
 import type { FullValidateStatus } from "@/lib/types";
 import type { TeachActivation } from "@/lib/teachApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  missingWorkflowId: { id: "teach.wizard-flow.missing-workflow-id", defaultMessage: "Phản hồi kích hoạt thiếu mã quy trình.", description: "Lỗi: phản hồi kích hoạt không có mã quy trình" },
+  openingDraft: { id: "teach.wizard-flow.opening-draft", defaultMessage: "Đang mở bản nháp…", description: "Đang tải bản nháp dạy việc" },
+  draftError: { id: "teach.wizard-flow.draft-error", defaultMessage: "Không mở được bản nháp.", description: "Lỗi mở bản nháp" },
+  scheduleAuto: { id: "teach.wizard-flow.schedule-auto", defaultMessage: "Tự động: {freq} lúc {time}.", description: "Tóm tắt lịch tự động; {freq} = tần suất viết thường, {time} = HH:mm" },
+  scheduleManual: { id: "teach.wizard-flow.schedule-manual", defaultMessage: "Chạy thủ công — bạn tự bấm chạy mỗi khi cần.", description: "Tóm tắt lịch: chạy thủ công" },
+  backToList: { id: "teach.wizard-flow.back-to-list", defaultMessage: "← Về danh sách", description: "Nút thoát biểu mẫu về danh sách" },
+  activating: { id: "teach.wizard-flow.activating", defaultMessage: "Đang kích hoạt…", description: "Đang kích hoạt quy trình" },
+  activateError: { id: "teach.wizard-flow.activate-error", defaultMessage: "Không kích hoạt được — kiểm tra tên, lịch và trạng thái chạy thử rồi thử lại.", description: "Lỗi kích hoạt quy trình" },
+  noActivated: { id: "teach.wizard-flow.no-activated", defaultMessage: "Chưa tìm thấy quy trình đã kích hoạt.", description: "Không có mã quy trình sau kích hoạt" },
+  loadingActivated: { id: "teach.wizard-flow.loading-activated", defaultMessage: "Đang tải quy trình đã kích hoạt…", description: "Đang tải quy trình vừa kích hoạt" },
+  activatedError: { id: "teach.wizard-flow.activated-error", defaultMessage: "Không tải được thông tin quy trình đã kích hoạt.", description: "Lỗi tải quy trình vừa kích hoạt" },
+});
 
 /** Bước 2 không nhận bản ghi portal nào từ biểu mẫu (xem chỗ dùng). Hằng để tham chiếu ổn định. */
 const NO_PORTAL_RECORDINGS: never[] = [];
@@ -145,7 +160,7 @@ export function WizardFlow({
         schedule_mode: form.scheduleMode,
       });
       const data = (response.data ?? response) as TeachActivation;
-      if (!data.workflow_id) throw new Error("Phản hồi kích hoạt thiếu mã quy trình.");
+      if (!data.workflow_id) throw new Error(t(MSG.missingWorkflowId));
       return data;
     },
     onSuccess: (result) => {
@@ -154,18 +169,18 @@ export function WizardFlow({
     },
   });
 
-  if (teach.loadingDraft) return <Spinner label="Đang mở bản nháp…" />;
-  if (teach.draftError || !draft) return <ErrorNote message="Không mở được bản nháp." />;
+  if (teach.loadingDraft) return <Spinner label={t(MSG.openingDraft)} />;
+  if (teach.draftError || !draft) return <ErrorNote message={t(MSG.draftError)} />;
 
   const scheduleLabel =
     form.scheduleMode === "auto"
-      ? `Tự động: ${FREQ_LABELS[form.scheduleFreq].toLowerCase()} lúc ${form.scheduleTime}.`
-      : "Chạy thủ công — bạn tự bấm chạy mỗi khi cần.";
+      ? t(MSG.scheduleAuto, { freq: t(FREQ_LABELS[form.scheduleFreq]).toLowerCase(), time: form.scheduleTime })
+      : t(MSG.scheduleManual);
 
   return (
     <WizardShell
       step={step}
-      actions={<Button variant="ghost" onClick={onExit}>← Về danh sách</Button>}
+      actions={<Button variant="ghost" onClick={onExit}>{t(MSG.backToList)}</Button>}
     >
       {step === 2 && (
         // Biểu mẫu mở từ trang Dạy việc không mang bản ghi portal nào theo (bản nháp
@@ -213,19 +228,19 @@ export function WizardFlow({
             onBack={() => goToStep(3)}
             onNext={() => activate.mutate()}
           />
-          {activate.isPending && <div className="mt-3"><Spinner label="Đang kích hoạt…" /></div>}
+          {activate.isPending && <div className="mt-3"><Spinner label={t(MSG.activating)} /></div>}
           {activate.isError && (
             <div className="mt-3">
-              <ErrorNote message="Không kích hoạt được — kiểm tra tên, lịch và trạng thái chạy thử rồi thử lại." />
+              <ErrorNote message={t(MSG.activateError)} />
             </div>
           )}
         </>
       )}
 
       {step === 5 && (
-        !activatedWorkflowId ? <ErrorNote message="Chưa tìm thấy quy trình đã kích hoạt." />
-          : loadingWorkflow ? <Spinner label="Đang tải quy trình đã kích hoạt…" />
-            : workflowError || !activatedWorkflow ? <ErrorNote message="Không tải được thông tin quy trình đã kích hoạt." />
+        !activatedWorkflowId ? <ErrorNote message={t(MSG.noActivated)} />
+          : loadingWorkflow ? <Spinner label={t(MSG.loadingActivated)} />
+            : workflowError || !activatedWorkflow ? <ErrorNote message={t(MSG.activatedError)} />
               : <Step5Activated
                 workflow={activatedWorkflow}
                 // `schedule_mode` của hợp đồng là chuỗi mở; màn này chỉ phân biệt

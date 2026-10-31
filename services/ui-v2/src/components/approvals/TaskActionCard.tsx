@@ -12,24 +12,33 @@ import { useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowRight, Clock } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
 import { NAV_ITEMS } from "@/lib/nav";
 import { taskTypeLabel, type HumanTask, type TaskAction } from "@/lib/approvalsApi";
 import { credentialKeys, mcpCredentialsApi, type OwnerSecretServer } from "@/lib/mcpCredentialsApi";
+
+const MSG = defineMessages({
+  createdAt: { id: "work.tasks.card.created-at", defaultMessage: "Tạo lúc {time}", description: "Thời điểm tạo việc; {time} đã định dạng" },
+  expiresAt: { id: "work.tasks.card.expires-at", defaultMessage: "Hết hạn {time}", description: "Thời điểm hết hạn việc; {time} đã định dạng" },
+  registerPat: { id: "work.tasks.card.register-pat", defaultMessage: "Đăng ký PAT {system}", description: "Nút dẫn tới đăng ký PAT; {system} = tên hệ thống" },
+  openPage: { id: "work.tasks.card.open-nav", defaultMessage: "Mở {name}", description: "Nút mở một trang trong Portal; {name} = tên mục điều hướng" },
+  openFallback: { id: "work.tasks.card.open-fallback", defaultMessage: "Mở trang để làm tiếp", description: "Nút mở trang khi không biết tên mục điều hướng" },
+});
 
 export function TaskHeader({ task }: { task: HumanTask }) {
   return (
     <div className="flex items-start gap-3">
       <Clock className="mt-0.5 h-5 w-5 shrink-0 text-status-warn" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <h2 className="font-semibold text-ink">{task.title}</h2>
-        {task.description && <p className="mt-1 text-sm leading-6 text-muted">{task.description}</p>}
+        <h2 className="font-semibold text-ink" data-i18n="user-content">{task.title}</h2>
+        {task.description && <p className="mt-1 text-sm leading-6 text-muted" data-i18n="user-content">{task.description}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge className="bg-card-2 text-muted">{taskTypeLabel(task.task_type)}</Badge>
-          <span>Tạo lúc {fmtDateTime(task.created_at)}</span>
+          <span>{t(MSG.createdAt, { time: fmtDateTime(task.created_at) })}</span>
           {task.expires_at && (
             <span className="inline-flex items-center gap-1 text-status-warn">
               <AlertCircle className="h-3 w-3" aria-hidden="true" />
-              Hết hạn {fmtDateTime(task.expires_at)}
+              {t(MSG.expiresAt, { time: fmtDateTime(task.expires_at) })}
             </span>
           )}
         </div>
@@ -45,11 +54,11 @@ export function TaskHeader({ task }: { task: HumanTask }) {
 export function taskActionLabel(action: TaskAction, servers: readonly OwnerSecretServer[] = []): string {
   if (action.system) {
     const server = servers.find((s) => s.credential_system === action.system || s.server_key === action.system);
-    return `Đăng ký PAT ${server?.display_name ?? action.system}`;
+    return t(MSG.registerPat, { system: server?.display_name ?? action.system });
   }
   const path = action.to.split("?", 1)[0];
   const item = NAV_ITEMS.find((i) => i.to === path);
-  return item ? `Mở ${item.label}` : "Mở trang để làm tiếp";
+  return item ? t(MSG.openPage, { name: t(item.message) }) : t(MSG.openFallback);
 }
 
 export function TaskActionCard({ task, action }: { task: HumanTask; action: TaskAction }) {

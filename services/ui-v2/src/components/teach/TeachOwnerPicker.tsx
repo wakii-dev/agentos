@@ -6,6 +6,17 @@ import { Search, UserCheck } from "lucide-react";
 import { ErrorNote, Spinner } from "@/components/ui";
 import { groupOwnerCandidates, ownerSubtitle } from "@/components/teach/teachOwners";
 import type { OwnerCandidates } from "@/components/wizard/ownerCandidates";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.owner-picker.title", defaultMessage: "Ai phụ trách quy trình này?", description: "Tiêu đề bộ chọn nhân viên số phụ trách" },
+  hint: { id: "teach.owner-picker.hint", defaultMessage: "Bắt buộc chọn. Người phụ trách quyết định ai được chạy và ai duyệt các bước cần duyệt.", description: "Giải thích vai trò người phụ trách" },
+  search: { id: "teach.owner-picker.search", defaultMessage: "Tìm nhân viên số theo tên", description: "Nhãn + gợi ý ô tìm nhân viên số" },
+  truncated: { id: "teach.owner-picker.truncated", defaultMessage: "Danh sách chưa hiện hết nhân viên số. Gõ tên để tìm người không có ở dưới.", description: "Cảnh báo danh sách bị cắt" },
+  loading: { id: "teach.owner-picker.loading", defaultMessage: "Đang tải danh sách nhân viên số…", description: "Spinner khi tải ứng viên" },
+  notFound: { id: "teach.owner-picker.not-found", defaultMessage: "Không tìm thấy nhân viên số nào khớp “{query}”.", description: "Khi tìm không ra; {query} = chữ đã gõ" },
+  none: { id: "teach.owner-picker.none", defaultMessage: "Chưa có nhân viên số nào để giao. Hãy tạo một nhân viên số ở mục “Nhân viên số” trước.", description: "Khi chưa có nhân viên số nào" },
+});
 
 export interface TeachOwnerPickerProps {
   /** Ứng viên + trạng thái tải + ô tìm — từ `useOwnerCandidates` (một hook cho cả hai bề mặt). */
@@ -37,14 +48,14 @@ export function TeachOwnerPicker({
     <div className="flex flex-col gap-2">
       <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
         <UserCheck className="h-4 w-4 text-accent" aria-hidden="true" />
-        Ai phụ trách quy trình này?
+        {t(MSG.title)}
       </p>
       <p className="text-xs leading-5 text-muted">
-        Bắt buộc chọn. Người phụ trách quyết định ai được chạy và ai duyệt các bước cần duyệt.
+        {t(MSG.hint)}
       </p>
       {(truncated || searching) && (
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${idPrefix}-search`} className="sr-only">Tìm nhân viên số theo tên</label>
+          <label htmlFor={`${idPrefix}-search`} className="sr-only">{t(MSG.search)}</label>
           <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2 focus-within:ring-2 focus-within:ring-accent">
             <Search className="h-4 w-4 text-muted" aria-hidden="true" />
             <input
@@ -52,27 +63,27 @@ export function TeachOwnerPicker({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Tìm nhân viên số theo tên"
+              placeholder={t(MSG.search)}
               className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
             />
           </div>
           {truncated && (
             <p className="text-xs leading-5 text-status-warn" role="status" data-testid={`${idPrefix}-truncated`}>
-              Danh sách chưa hiện hết nhân viên số. Gõ tên để tìm người không có ở dưới.
+              {t(MSG.truncated)}
             </p>
           )}
         </div>
       )}
-      {loading && <Spinner label="Đang tải danh sách nhân viên số…" />}
+      {loading && <Spinner label={t(MSG.loading)} />}
       {error && <ErrorNote message={error} />}
       {!loading && !error && candidates.length === 0 && searching && (
         <p className="rounded-xl border border-dashed border-line bg-card-2 px-3 py-2 text-sm leading-6 text-muted">
-          Không tìm thấy nhân viên số nào khớp “{query.trim()}”.
+          {t(MSG.notFound, { query: query.trim() })}
         </p>
       )}
       {!loading && !error && candidates.length === 0 && !searching && (
         <p className="rounded-xl border border-dashed border-line bg-card-2 px-3 py-2 text-sm leading-6 text-muted">
-          Chưa có nhân viên số nào để giao. Hãy tạo một nhân viên số ở mục “Nhân viên số” trước.
+          {t(MSG.none)}
         </p>
       )}
       {groups.map((group) => (
@@ -103,7 +114,7 @@ export function TeachOwnerPicker({
                   className="mt-1 accent-accent"
                 />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-ink">{worker.display_name}</span>
+                  <span className="block truncate text-sm font-medium text-ink" data-i18n="user-content">{worker.display_name}</span>
                   {subtitle && <span className="block truncate text-xs text-muted">{subtitle}</span>}
                 </span>
               </label>

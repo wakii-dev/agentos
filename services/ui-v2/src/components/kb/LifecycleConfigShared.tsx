@@ -13,7 +13,16 @@ import { isPermissionDenied } from "@/lib/http";
 import { useCapability } from "@/lib/useCapability";
 import { Card } from "@/components/ui";
 import { cn } from "@/lib/format";
-import { CONFIG_READ_ONLY_TEXT } from "@/lib/kbQualityLabels";
+import { configReadOnlyText } from "@/lib/kbQualityLabels";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  noConfig: { id: "kb.lifecycle-config-shared.no-config", defaultMessage: "Anh chị chưa có quyền cấu hình vòng đời (kb.config) — chỉ xem được, không lưu được.", description: "Lỗi quyền" },
+  noAdmin: { id: "kb.lifecycle-config-shared.no-admin", defaultMessage: "Anh chị chưa có quyền quản trị kho văn bản (kb.admin) — chỉ xem được, không lưu được.", description: "Lỗi quyền" },
+  selfGrant: { id: "kb.lifecycle-config-shared.self-grant", defaultMessage: "Không thể tự cấp hoặc đổi quyền cho chính mình — nhờ quản trị khác thực hiện.", description: "Lỗi" },
+  refused: { id: "kb.lifecycle-config-shared.refused", defaultMessage: "Anh chị không có quyền xem {what}. Cần quyền quản trị kho văn bản (kb.admin).", description: "Từ chối xem; {what} = tên dữ liệu" },
+  loadError: { id: "kb.lifecycle-config-shared.load-error", defaultMessage: "Không tải được {what}.", description: "Lỗi tải; {what} = tên dữ liệu" },
+});
 
 export const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
@@ -78,7 +87,7 @@ export function useCanConfigure(): boolean {
 export function ConfigReadOnlyNote() {
   return (
     <p className="rounded-xl bg-card-2 px-3 py-2 text-sm text-muted" role="note" data-testid="kb-config-read-only">
-      {CONFIG_READ_ONLY_TEXT}
+      {configReadOnlyText()}
     </p>
   );
 }
@@ -119,11 +128,11 @@ function deniedKey(err: unknown): string {
 export function configErrorMessage(err: unknown, fallback: string): string {
   if (isPermissionDenied(err)) {
     return deniedKey(err) === CONFIG_PERMISSION
-      ? "Anh chị chưa có quyền cấu hình vòng đời (kb.config) — chỉ xem được, không lưu được."
-      : "Anh chị chưa có quyền quản trị kho văn bản (kb.admin) — chỉ xem được, không lưu được.";
+      ? t(MSG.noConfig)
+      : t(MSG.noAdmin);
   }
   if (faqErrorCode(err) === "SELF_GRANT_FORBIDDEN") {
-    return faqErrorMessage(err, "Không thể tự cấp hoặc đổi quyền cho chính mình — nhờ quản trị khác thực hiện.");
+    return faqErrorMessage(err, t(MSG.selfGrant));
   }
   return faqErrorMessage(err, fallback);
 }
@@ -131,8 +140,8 @@ export function configErrorMessage(err: unknown, fallback: string): string {
 /** Thông báo khi danh sách cấu hình không đọc được (403 ⇒ chỉ đọc / không có quyền). */
 export function RefusedNote({ err, what }: { err: unknown; what: string }) {
   const text = isRefused(err)
-    ? `Anh chị không có quyền xem ${what}. Cần quyền quản trị kho văn bản (kb.admin).`
-    : configErrorMessage(err, `Không tải được ${what}.`);
+    ? t(MSG.refused, { what })
+    : configErrorMessage(err, t(MSG.loadError, { what }));
   return (
     <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-sm text-status-warn" role="alert">{text}</p>
   );

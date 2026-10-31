@@ -6,6 +6,13 @@
  * Khoảng trống (`value === null`, backend phát ra cho bucket rỗng) được **ngắt đoạn**
  * chứ không nối thẳng — nối thẳng là vẽ ra số liệu không tồn tại.
  */
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  empty: { id: "misc.insights.sparkline.empty", defaultMessage: "Không có số liệu trong khoảng này.", description: "Biểu đồ xu hướng không có điểm dữ liệu" },
+  aria: { id: "misc.insights.sparkline.aria", defaultMessage: "{label}: từ {first} ({firstLabel}) tới {last} ({lastLabel})", description: "Mô tả biểu đồ cho trình đọc màn hình; {label} = tên chỉ số, {first}/{last} = giá trị đầu/cuối, {firstLabel}/{lastLabel} = mốc thời gian" },
+});
+
 export interface SparkPoint {
   label: string;
   value: number | null;
@@ -57,7 +64,7 @@ export function Sparkline({
   if (paths.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-line bg-card-2 px-4 py-10 text-center text-sm text-muted">
-        Không có số liệu trong khoảng này.
+        {t(MSG.empty)}
       </p>
     );
   }
@@ -68,7 +75,7 @@ export function Sparkline({
         viewBox={`0 0 ${W} ${H}`}
         className="h-40 w-full text-accent"
         role="img"
-        aria-label={`${label}: từ ${fmt(first.value)} (${first.label}) tới ${fmt(last.value)} (${last.label})`}
+        aria-label={t(MSG.aria, { label, first: fmt(first.value), firstLabel: first.label, last: fmt(last.value), lastLabel: last.label })}
         preserveAspectRatio="none"
       >
         {paths.map((d, i) => (

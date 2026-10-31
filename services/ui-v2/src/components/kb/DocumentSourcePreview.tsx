@@ -14,6 +14,21 @@ import { Download, ExternalLink } from "lucide-react";
 import { kbApi } from "@/lib/kbApi";
 import type { KbDocument } from "@/lib/kbTypes";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  noFile: { id: "kb.document-source-preview.no-file", defaultMessage: "Văn bản này không có tệp gốc trong kho (được nạp từ nguồn đồng bộ).", description: "Không có tệp gốc" },
+  loading: { id: "kb.document-source-preview.loading", defaultMessage: "Đang lấy link xem văn bản…", description: "Spinner" },
+  error: { id: "kb.document-source-preview.error", defaultMessage: "Không lấy được link xem bản gốc — có thể bạn không thuộc nhóm được xem văn bản này.", description: "Lỗi" },
+  openAria: { id: "kb.document-source-preview.open-aria", defaultMessage: "Mở bản gốc trong tab mới: {title}", description: "aria-label" },
+  open: { id: "kb.document-source-preview.open", defaultMessage: "Mở tab mới", description: "Nút" },
+  downloadAria: { id: "kb.document-source-preview.download-aria", defaultMessage: "Tải về bản gốc: {title}", description: "aria-label" },
+  download: { id: "kb.document-source-preview.download", defaultMessage: "Tải về", description: "Nút" },
+  unknownType: { id: "kb.document-source-preview.unknown-type", defaultMessage: "không rõ định dạng", description: "Định dạng không rõ" },
+  expires: { id: "kb.document-source-preview.expires", defaultMessage: "{type} · link hết hạn sau {min} phút", description: "Định dạng + hạn link" },
+  frameTitle: { id: "kb.document-source-preview.frame-title", defaultMessage: "Bản gốc: {title}", description: "title iframe" },
+  noInline: { id: "kb.document-source-preview.no-inline", defaultMessage: "Định dạng này không xem được trong khung — bấm “Mở tab mới” để đọc bản gốc.", description: "Ghi chú" },
+});
 
 /** Định dạng nhúng được trong khung xem của trình duyệt. */
 const EMBEDDABLE = new Set(["application/pdf"]);
@@ -38,14 +53,14 @@ export function DocumentSourcePreview({ doc }: { doc: KbDocument }) {
   if (!doc.object_key) {
     return (
       <p className="text-sm text-muted">
-        Văn bản này không có tệp gốc trong kho (được nạp từ nguồn đồng bộ).
+        {t(MSG.noFile)}
       </p>
     );
   }
-  if (source.isLoading) return <Spinner label="Đang lấy link xem văn bản…" />;
+  if (source.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (source.isError || !source.data) {
     return (
-      <ErrorNote message="Không lấy được link xem bản gốc — có thể bạn không thuộc nhóm được xem văn bản này." />
+      <ErrorNote message={t(MSG.error)} />
     );
   }
 
@@ -60,10 +75,10 @@ export function DocumentSourcePreview({ doc }: { doc: KbDocument }) {
           variant="ghost"
           className="px-3 py-1.5 text-xs"
           onClick={() => window.open(viewUrl, "_blank", "noopener,noreferrer")}
-          aria-label={`Mở bản gốc trong tab mới: ${doc.title}`}
+          aria-label={t(MSG.openAria, { title: doc.title })}
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          Mở tab mới
+          {t(MSG.open)}
         </Button>
         {/* R-5: chỉ có nút khi backend thật sự cấp link tải. */}
         {data.download_url && (
@@ -71,27 +86,27 @@ export function DocumentSourcePreview({ doc }: { doc: KbDocument }) {
             variant="ghost"
             className="px-3 py-1.5 text-xs"
             onClick={() => window.open(data.download_url as string, "_blank", "noopener,noreferrer")}
-            aria-label={`Tải về bản gốc: ${doc.title}`}
+            aria-label={t(MSG.downloadAria, { title: doc.title })}
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Tải về
+            {t(MSG.download)}
           </Button>
         )}
         <span className="text-xs text-muted">
-          {data.mime_type || "không rõ định dạng"} · link hết hạn sau {Math.round((data.expires_in || 0) / 60)} phút
+          {t(MSG.expires, { type: data.mime_type || t(MSG.unknownType), min: Math.round((data.expires_in || 0) / 60) })}
         </span>
       </div>
 
       {embeddable ? (
         <iframe
-          title={`Bản gốc: ${doc.title}`}
+          title={t(MSG.frameTitle, { title: doc.title })}
           src={viewUrl}
           sandbox={SANDBOX}
           className="h-[60vh] w-full rounded-xl border border-line bg-card-2"
         />
       ) : (
         <p className="rounded-xl bg-card-2 px-3 py-2 text-xs text-muted">
-          Định dạng này không xem được trong khung — bấm “Mở tab mới” để đọc bản gốc.
+          {t(MSG.noInline)}
         </p>
       )}
     </div>

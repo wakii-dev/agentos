@@ -9,7 +9,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import type { ProbeOutcome, SessionItem, StartSessionResponse } from "@/lib/types";
+import { defineMessages, t } from "@/lib/i18n";
 import { normalizeProbe, resolveBrowserWsUrl } from "./sessionsModel";
+
+const MSG = defineMessages({
+  captureOpenError: { id: "work.sessions.capture.open-error", defaultMessage: "Không mở được màn chụp trình duyệt. Thử lại.", description: "Lỗi khi không mở được màn chụp trình duyệt cho phiên mới" },
+  captureSaveError: { id: "work.sessions.capture.save-error", defaultMessage: "Lưu phiên thất bại. Kiểm tra kết nối rồi thử lại.", description: "Lỗi khi lưu phiên đăng nhập vừa chụp" },
+  reloginError: { id: "work.sessions.capture.relogin-error", defaultMessage: "Không mở được phiên đăng nhập lại. Thử lại.", description: "Lỗi khi không mở được phiên đăng nhập lại" },
+});
 
 const SESSIONS_KEY = ["sessions"] as const;
 
@@ -108,7 +115,7 @@ export function useSessionsPage() {
           mode: "new",
         });
       } catch {
-        setCaptureError("Không mở được màn chụp trình duyệt. Thử lại.");
+        setCaptureError(t(MSG.captureOpenError));
       }
     },
     [invalidateSessions, ticketedWsUrl],
@@ -140,7 +147,7 @@ export function useSessionsPage() {
         setReloggingId(null);
         setCapture(null);
       } catch {
-        setCaptureError("Lưu phiên thất bại. Kiểm tra kết nối rồi thử lại.");
+        setCaptureError(t(MSG.captureSaveError));
       } finally {
         captureBusyRef.current = false;
       }
@@ -171,7 +178,7 @@ export function useSessionsPage() {
         });
       } catch {
         setReloggingId(null);
-        setCaptureError("Không mở được phiên đăng nhập lại. Thử lại.");
+        setCaptureError(t(MSG.reloginError));
       }
     },
     [reloggingId, invalidateSessions, ticketedWsUrl],

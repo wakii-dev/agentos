@@ -11,6 +11,8 @@ import { adminErrorMessage } from "@/lib/adminApi";
 import { IDP_ALIAS_PATTERN, isAliasFieldError, LABEL_MAX, ORDER_MAX, ssoApi, type SsoProvider } from "@/lib/ssoApi";
 import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
 import { CheckboxField } from "@/components/admin/adminUi";
+import { t } from "@/lib/i18n";
+import { MSG } from "./SsoProvidersPanel.messages";
 
 export function SsoProviderCreateForm({ onCreated }: { onCreated: (p: SsoProvider) => void }) {
   const [alias, setAlias] = useState("");
@@ -33,7 +35,7 @@ export function SsoProviderCreateForm({ onCreated }: { onCreated: (p: SsoProvide
       onCreated(p);
     },
     onError: (e) => {
-      const msg = adminErrorMessage(e, "Không thêm được nhà cung cấp SSO.");
+      const msg = adminErrorMessage(e, t(MSG.addError));
       if (isAliasFieldError(e)) setAliasError(msg);
       else setError(msg);
     },
@@ -47,9 +49,9 @@ export function SsoProviderCreateForm({ onCreated }: { onCreated: (p: SsoProvide
   return (
     <Card>
       <form onSubmit={onSubmit} className="flex flex-col gap-4" aria-labelledby="sso-create-heading">
-        <h3 id="sso-create-heading" className="text-sm font-semibold text-ink">Thêm nhà cung cấp</h3>
+        <h3 id="sso-create-heading" className="text-sm font-semibold text-ink">{t(MSG.createHeading)}</h3>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Alias trên realm" id="sso-new-alias" hint="Đúng alias của Identity provider trên Keycloak.">
+          <Field label={t(MSG.aliasLabel)} id="sso-new-alias" hint={t(MSG.aliasHint)}>
             <TextInput
               id="sso-new-alias" value={alias} required pattern={IDP_ALIAS_PATTERN} maxLength={64}
               className="font-mono"
@@ -58,13 +60,13 @@ export function SsoProviderCreateForm({ onCreated }: { onCreated: (p: SsoProvide
               onChange={(e) => { setAlias(e.target.value); setAliasError(""); }}
             />
           </Field>
-          <Field label="Nhãn trên nút" id="sso-new-label" hint="Nút hiện là “Đăng nhập <nhãn>”.">
+          <Field label={t(MSG.btnLabel)} id="sso-new-label" hint={t(MSG.btnLabelHint)}>
             <TextInput
               id="sso-new-label" value={label} required maxLength={LABEL_MAX}
               onChange={(e) => setLabel(e.target.value)}
             />
           </Field>
-          <Field label="Thứ tự" id="sso-new-order" hint="Bỏ trống = xếp cuối.">
+          <Field label={t(MSG.colOrder)} id="sso-new-order" hint={t(MSG.orderHint)}>
             <TextInput
               id="sso-new-order" type="number" min={0} max={ORDER_MAX} value={order}
               onChange={(e) => setOrder(e.target.value)}
@@ -75,13 +77,13 @@ export function SsoProviderCreateForm({ onCreated }: { onCreated: (p: SsoProvide
           <p id="sso-new-alias-error" className="text-sm text-status-err" role="alert">{aliasError}</p>
         )}
         <CheckboxField
-          id="sso-new-enabled" label="Bật ngay (hiện nút trên trang đăng nhập)"
+          id="sso-new-enabled" label={t(MSG.enableNow)}
           checked={enabled} onChange={(e) => setEnabled(e.target.checked)}
         />
         {error && <ErrorNote message={error} />}
         <div>
           <Button type="submit" disabled={create.isPending}>
-            {create.isPending ? "Đang kiểm tra alias…" : "Thêm nhà cung cấp"}
+            {create.isPending ? t(MSG.checking) : t(MSG.createHeading)}
           </Button>
         </div>
       </form>

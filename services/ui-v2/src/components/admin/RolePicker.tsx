@@ -9,6 +9,8 @@
  * ô chọn vai trò nào" khi di chuyển giữa các checkbox.
  */
 import { CheckboxField } from "@/components/admin/adminUi";
+import { t } from "@/lib/i18n";
+import { USERS_MSG as M } from "@/components/admin/usersRbac.messages";
 
 export function RolePicker({
   idPrefix, legend, roles, selected, onToggle, disabled = false,
@@ -22,7 +24,7 @@ export function RolePicker({
   disabled?: boolean;
 }) {
   if (roles.length === 0) {
-    return <p className="text-sm text-muted">Chưa tải được danh mục vai trò.</p>;
+    return <p className="text-sm text-muted">{t(M.rolesUnavailable)}</p>;
   }
   return (
     <fieldset className="flex flex-col gap-2" disabled={disabled}>

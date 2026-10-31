@@ -18,6 +18,41 @@ import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbScope } from "@/lib/kbTypes";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { ConfigLock, ConfigReadOnlyNote, useCanConfigure } from "@/components/kb/LifecycleConfigShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  needLabel: { id: "kb.scopes-tab.need-label", defaultMessage: "Nhập tên phạm vi (ví dụ: Long Châu · Nhà thuốc).", description: "Lỗi" },
+  add: { id: "kb.scopes-tab.add", defaultMessage: "Thêm phạm vi", description: "Tiêu đề / nút" },
+  label: { id: "kb.scopes-tab.label", defaultMessage: "Tên phạm vi", description: "Nhãn" },
+  labelHint: { id: "kb.scopes-tab.label-hint", defaultMessage: "Hiện trong nhãn “Áp dụng cho”.", description: "Gợi ý" },
+  bu: { id: "kb.scopes-tab.bu", defaultMessage: "Ngành (business unit)", description: "Nhãn" },
+  buHint: { id: "kb.scopes-tab.bu-hint", defaultMessage: "Để trống nếu áp dụng toàn tenant.", description: "Gợi ý" },
+  aliases: { id: "kb.scopes-tab.aliases", defaultMessage: "Tên gọi khác", description: "Nhãn" },
+  aliasesHint: { id: "kb.scopes-tab.aliases-hint", defaultMessage: "Cách nhau bằng dấu phẩy.", description: "Gợi ý" },
+  depts: { id: "kb.scopes-tab.depts", defaultMessage: "Mã bộ phận (SSO)", description: "Nhãn" },
+  deptsHint: { id: "kb.scopes-tab.depts-hint", defaultMessage: "Cách nhau bằng dấu phẩy. Chỉ dùng làm gợi ý.", description: "Gợi ý" },
+  createError: { id: "kb.scopes-tab.create-error", defaultMessage: "Không tạo được phạm vi — vui lòng thử lại.", description: "Lỗi" },
+  saving: { id: "kb.scopes-tab.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  note: { id: "kb.scopes-tab.note", defaultMessage: "Phạm vi áp dụng = văn bản dùng cho đơn vị nào (người hỏi). Khác với phòng ban sở hữu (ai được quản lý văn bản), lấy theo mã phòng ban của danh mục.", description: "Ghi chú" },
+  loading: { id: "kb.scopes-tab.loading", defaultMessage: "Đang tải phạm vi…", description: "Spinner" },
+  loadError: { id: "kb.scopes-tab.load-error", defaultMessage: "Không tải được danh mục phạm vi — có thể bạn thiếu quyền kb.admin.", description: "Lỗi" },
+  emptyTitle: { id: "kb.scopes-tab.empty-title", defaultMessage: "Chưa có phạm vi", description: "Rỗng" },
+  emptyHint: { id: "kb.scopes-tab.empty-hint", defaultMessage: "Phạm vi mô tả nội dung đúng cho đơn vị nào.", description: "Rỗng" },
+  caption: { id: "kb.scopes-tab.caption", defaultMessage: "Danh mục phạm vi áp dụng", description: "Caption" },
+  colScope: { id: "kb.scopes-tab.col-scope", defaultMessage: "Phạm vi", description: "Tiêu đề cột" },
+  colAliases: { id: "kb.scopes-tab.col-aliases", defaultMessage: "Tên gọi khác", description: "Tiêu đề cột" },
+  colDepts: { id: "kb.scopes-tab.col-depts", defaultMessage: "Mã bộ phận", description: "Tiêu đề cột" },
+  colStatus: { id: "kb.scopes-tab.col-status", defaultMessage: "Trạng thái", description: "Tiêu đề cột" },
+  colActions: { id: "kb.scopes-tab.col-actions", defaultMessage: "Thao tác", description: "Tiêu đề cột" },
+  wholeTenant: { id: "kb.scopes-tab.whole-tenant", defaultMessage: " · toàn tenant", description: "Hậu tố phạm vi toàn pháp nhân (giữ dấu cách đầu)" },
+  wholeFrt: { id: "kb.scopes-tab.whole-frt", defaultMessage: " · toàn FRT", description: "Hậu tố phạm vi dùng chung (giữ dấu cách đầu)" },
+  active: { id: "kb.scopes-tab.active", defaultMessage: "Đang dùng", description: "Trạng thái" },
+  archived: { id: "kb.scopes-tab.archived", defaultMessage: "Đã lưu trữ", description: "Trạng thái" },
+  archive: { id: "kb.scopes-tab.archive", defaultMessage: "Lưu trữ", description: "Nút" },
+  reuse: { id: "kb.scopes-tab.reuse", defaultMessage: "Dùng lại", description: "Nút" },
+  readOnly: { id: "kb.scopes-tab.read-only", defaultMessage: "Chỉ đọc", description: "Nhãn" },
+  patchError: { id: "kb.scopes-tab.patch-error", defaultMessage: "Không cập nhật được phạm vi.", description: "Lỗi" },
+});
 
 function splitList(raw: string): string[] {
   return raw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -65,7 +100,7 @@ export function ScopesTab() {
     if (!canConfigure) return;
     setFormError("");
     if (!label.trim()) {
-      setFormError("Nhập tên phạm vi (ví dụ: Long Châu · Nhà thuốc).");
+      setFormError(t(MSG.needLabel));
       return;
     }
     create.mutate();
@@ -75,7 +110,7 @@ export function ScopesTab() {
     <div className="flex flex-col gap-5">
       {!canConfigure && <ConfigReadOnlyNote />}
       <Card>
-        <h3 className="text-base font-semibold text-ink">Thêm phạm vi</h3>
+        <h3 className="text-base font-semibold text-ink">{t(MSG.add)}</h3>
         <form
           className="mt-4"
           onSubmit={(e) => {
@@ -84,51 +119,50 @@ export function ScopesTab() {
           }}
         >
           <ConfigLock locked={!canConfigure} className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tên phạm vi" id="kb-scope-label" hint="Hiện trong nhãn “Áp dụng cho”.">
+            <Field label={t(MSG.label)} id="kb-scope-label" hint={t(MSG.labelHint)}>
               <TextInput id="kb-scope-label" value={label} onChange={(e) => setLabel(e.target.value)} />
             </Field>
-            <Field label="Ngành (business unit)" id="kb-scope-bu" hint="Để trống nếu áp dụng toàn tenant.">
+            <Field label={t(MSG.bu)} id="kb-scope-bu" hint={t(MSG.buHint)}>
               <TextInput id="kb-scope-bu" value={businessUnit} onChange={(e) => setBusinessUnit(e.target.value)} />
             </Field>
-            <Field label="Tên gọi khác" id="kb-scope-aliases" hint="Cách nhau bằng dấu phẩy.">
+            <Field label={t(MSG.aliases)} id="kb-scope-aliases" hint={t(MSG.aliasesHint)}>
               <TextInput id="kb-scope-aliases" value={aliases} onChange={(e) => setAliases(e.target.value)} />
             </Field>
-            <Field label="Mã bộ phận (SSO)" id="kb-scope-depts" hint="Cách nhau bằng dấu phẩy. Chỉ dùng làm gợi ý.">
+            <Field label={t(MSG.depts)} id="kb-scope-depts" hint={t(MSG.deptsHint)}>
               <TextInput id="kb-scope-depts" value={departments} onChange={(e) => setDepartments(e.target.value)} />
             </Field>
             <div className="sm:col-span-2 flex flex-col gap-3">
               {formError && <ErrorNote message={formError} />}
-              {create.isError && <ErrorNote message={faqErrorMessage(create.error, "Không tạo được phạm vi — vui lòng thử lại.")} />}
+              {create.isError && <ErrorNote message={faqErrorMessage(create.error, t(MSG.createError))} />}
               <Button type="submit" disabled={create.isPending} className="self-start">
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                {create.isPending ? "Đang lưu…" : "Thêm phạm vi"}
+                {create.isPending ? t(MSG.saving) : t(MSG.add)}
               </Button>
             </div>
           </ConfigLock>
         </form>
       </Card>
       <p className="rounded-xl bg-card-2 px-3 py-2 text-xs text-muted" role="note">
-        Phạm vi áp dụng = văn bản dùng cho đơn vị nào (người hỏi). Khác với phòng ban sở hữu (ai được
-        quản lý văn bản), lấy theo mã phòng ban của danh mục.
+        {t(MSG.note)}
       </p>
 
-      {scopes.isLoading && <Spinner label="Đang tải phạm vi…" />}
-      {scopes.isError && <ErrorNote message="Không tải được danh mục phạm vi — có thể bạn thiếu quyền kb.admin." />}
+      {scopes.isLoading && <Spinner label={t(MSG.loading)} />}
+      {scopes.isError && <ErrorNote message={t(MSG.loadError)} />}
       {scopes.data?.length === 0 && (
-        <EmptyState title="Chưa có phạm vi" hint="Phạm vi mô tả nội dung đúng cho đơn vị nào." />
+        <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint)} />
       )}
 
       {!!scopes.data?.length && (
         <div className="overflow-x-auto rounded-2xl border border-line">
           <table className="w-full min-w-[48rem] text-left text-sm">
-            <caption className="sr-only">Danh mục phạm vi áp dụng</caption>
+            <caption className="sr-only">{t(MSG.caption)}</caption>
             <thead className="bg-card-2 text-xs uppercase text-muted">
               <tr>
-                <th scope="col" className="px-4 py-3">Phạm vi</th>
-                <th scope="col" className="px-4 py-3">Tên gọi khác</th>
-                <th scope="col" className="px-4 py-3">Mã bộ phận</th>
-                <th scope="col" className="px-4 py-3">Trạng thái</th>
-                <th scope="col" className="px-4 py-3">Thao tác</th>
+                <th scope="col" className="px-4 py-3">{t(MSG.colScope)}</th>
+                <th scope="col" className="px-4 py-3">{t(MSG.colAliases)}</th>
+                <th scope="col" className="px-4 py-3">{t(MSG.colDepts)}</th>
+                <th scope="col" className="px-4 py-3">{t(MSG.colStatus)}</th>
+                <th scope="col" className="px-4 py-3">{t(MSG.colActions)}</th>
               </tr>
             </thead>
             <tbody>
@@ -138,15 +172,15 @@ export function ScopesTab() {
                     <p className="font-medium text-ink">{s.label}</p>
                     <p className="text-xs text-muted">
                       #{s.id}
-                      {s.business_unit ? ` · ${s.business_unit}` : " · toàn tenant"}
-                      {s.shared ? " · toàn FRT" : ""}
+                      {s.business_unit ? ` · ${s.business_unit}` : t(MSG.wholeTenant)}
+                      {s.shared ? t(MSG.wholeFrt) : ""}
                     </p>
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">{s.aliases?.join(", ") || "—"}</td>
                   <td className="px-4 py-3 text-xs text-muted">{s.source_department_codes?.join(", ") || "—"}</td>
                   <td className="px-4 py-3">
                     <Badge className={s.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-line-soft text-muted"}>
-                      {s.status === "active" ? "Đang dùng" : "Đã lưu trữ"}
+                      {s.status === "active" ? t(MSG.active) : t(MSG.archived)}
                     </Badge>
                   </td>
                   <td className="px-4 py-3">
@@ -159,17 +193,17 @@ export function ScopesTab() {
                         disabled={!canConfigure || patch.isPending}
                         className="rounded-lg px-2 py-1 text-xs font-semibold text-accent transition hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
                       >
-                        {s.status === "active" ? "Lưu trữ" : "Dùng lại"}
+                        {s.status === "active" ? t(MSG.archive) : t(MSG.reuse)}
                       </button>
                     ) : (
-                      <span className="text-xs text-muted">Chỉ đọc</span>
+                      <span className="text-xs text-muted">{t(MSG.readOnly)}</span>
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {patch.isError && <div className="p-3"><ErrorNote message={faqErrorMessage(patch.error, "Không cập nhật được phạm vi.")} /></div>}
+          {patch.isError && <div className="p-3"><ErrorNote message={faqErrorMessage(patch.error, t(MSG.patchError))} /></div>}
         </div>
       )}
     </div>

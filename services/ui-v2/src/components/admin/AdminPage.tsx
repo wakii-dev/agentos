@@ -18,29 +18,63 @@
 import { type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/format";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 import { ErrorNote, PageHeader } from "@/components/ui";
 import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 
 export interface AdminSection {
   to: string;
-  label: string;
+  /** Descriptor của nhãn — dịch lúc hiển thị. */
+  message: MessageDescriptor;
+  /** Nhãn ĐÃ dịch theo ngôn ngữ đang chọn — getter `t(message)`, tính lại mỗi lần đọc. */
+  readonly label: string;
   /** Permission key backend yêu cầu (`require_permission`). */
   capability: string;
 }
 
+/** Nhãn các màn quản trị — cũng là tiêu đề trang của từng màn (`pages/admin/*`). */
+export const ADMIN_SECTION_MESSAGES = defineMessages({
+  users: { id: "admin.shell.section-users", defaultMessage: "Người dùng", description: "Mục nội khu Quản trị + tiêu đề màn /admin/users" },
+  rbac: { id: "admin.shell.section-rbac", defaultMessage: "Quyền theo vai trò", description: "Mục nội khu Quản trị + tiêu đề màn /admin/rbac" },
+  policies: { id: "admin.shell.section-policies", defaultMessage: "Ngưỡng duyệt", description: "Mục nội khu Quản trị + tiêu đề màn /admin/policies" },
+  departments: { id: "admin.shell.section-departments", defaultMessage: "Phòng ban", description: "Mục nội khu Quản trị + tiêu đề màn /admin/departments" },
+  tenants: { id: "admin.shell.section-tenants", defaultMessage: "Chuỗi (tenant)", description: "Mục nội khu Quản trị /admin/tenants (pháp nhân / chuỗi)" },
+  domains: { id: "admin.shell.section-domains", defaultMessage: "Lĩnh vực & tuân thủ", description: "Mục nội khu Quản trị + tiêu đề màn /admin/domains" },
+  settings: { id: "admin.shell.section-settings", defaultMessage: "Cấu hình nền tảng", description: "Mục nội khu Quản trị + tiêu đề màn /admin/settings" },
+  mcp: { id: "admin.shell.section-mcp", defaultMessage: "Kết nối hệ thống", description: "Mục nội khu Quản trị /admin/mcp-servers (kết nối MCP)" },
+  capabilities: { id: "admin.shell.section-capabilities", defaultMessage: "Năng lực & thẻ mô tả", description: "Mục nội khu Quản trị + tiêu đề màn /admin/capabilities" },
+  referenceTables: { id: "admin.shell.section-reference-tables", defaultMessage: "Bảng tra cứu", description: "Mục nội khu Quản trị + tiêu đề màn /admin/reference-tables" },
+});
+
+const MSG = defineMessages({
+  navLabel: { id: "admin.shell.nav-label", defaultMessage: "Khu vực quản trị hệ thống", description: "aria-label của thanh điều hướng nội khu Quản trị" },
+  noCapability: { id: "admin.shell.no-capability", defaultMessage: "Bạn chưa được cấp quyền {capability}. Liên hệ quản trị nền tảng — các thao tác bên dưới sẽ bị từ chối.", description: "Cảnh báo khi người dùng thiếu quyền vào màn quản trị; {capability} = mã quyền" },
+});
+
+/** Dựng một mục: `label` là getter dịch `message` lúc đọc (cùng mẫu `lib/nav.ts`). */
+function adminSection(item: Omit<AdminSection, "label">): AdminSection {
+  return {
+    ...item,
+    get label() {
+      return t(item.message);
+    },
+  };
+}
+
+const S = ADMIN_SECTION_MESSAGES;
 export const ADMIN_SECTIONS: AdminSection[] = [
-  { to: "/admin/users", label: "Người dùng", capability: "rbac.admin" },
-  { to: "/admin/rbac", label: "Quyền theo vai trò", capability: "rbac.admin" },
-  { to: "/admin/policies", label: "Ngưỡng duyệt", capability: "rbac.admin" },
-  { to: "/admin/departments", label: "Phòng ban", capability: "departments.admin" },
-  { to: "/admin/tenants", label: "Chuỗi (tenant)", capability: "tenants.admin" },
-  { to: "/admin/domains", label: "Lĩnh vực & tuân thủ", capability: "domains.admin" },
-  { to: "/admin/settings", label: "Cấu hình nền tảng", capability: "admin_flags.manage" },
-  { to: "/admin/mcp-servers", label: "Kết nối hệ thống", capability: "mcp.admin" },
+  adminSection({ to: "/admin/users", message: S.users, capability: "rbac.admin" }),
+  adminSection({ to: "/admin/rbac", message: S.rbac, capability: "rbac.admin" }),
+  adminSection({ to: "/admin/policies", message: S.policies, capability: "rbac.admin" }),
+  adminSection({ to: "/admin/departments", message: S.departments, capability: "departments.admin" }),
+  adminSection({ to: "/admin/tenants", message: S.tenants, capability: "tenants.admin" }),
+  adminSection({ to: "/admin/domains", message: S.domains, capability: "domains.admin" }),
+  adminSection({ to: "/admin/settings", message: S.settings, capability: "admin_flags.manage" }),
+  adminSection({ to: "/admin/mcp-servers", message: S.mcp, capability: "mcp.admin" }),
   // capability-registry T-4b / R-3: duyệt thẻ năng lực + câu ví dụ (cùng khu quản trị).
-  { to: "/admin/capabilities", label: "Năng lực & thẻ mô tả", capability: "capabilities.admin" },
+  adminSection({ to: "/admin/capabilities", message: S.capabilities, capability: "capabilities.admin" }),
   // factory S1e TD-1976: masterdata của gói nhân viên số (pack tables), sửa theo phiên bản.
-  { to: "/admin/reference-tables", label: "Bảng tra cứu", capability: "admin_flags.manage" },
+  adminSection({ to: "/admin/reference-tables", message: S.referenceTables, capability: "admin_flags.manage" }),
 ];
 
 function AdminSectionNav() {
@@ -48,7 +82,7 @@ function AdminSectionNav() {
   const items = ADMIN_SECTIONS.filter((s) => can(s.capability));
   if (items.length === 0) return null;
   return (
-    <nav aria-label="Khu vực quản trị hệ thống" className="mb-6 flex gap-1 overflow-x-auto">
+    <nav aria-label={t(MSG.navLabel)} className="mb-6 flex gap-1 overflow-x-auto">
       {items.map((s) => (
         <NavLink
           key={s.to}
@@ -60,7 +94,7 @@ function AdminSectionNav() {
             )
           }
         >
-          {s.label}
+          {t(s.message)}
         </NavLink>
       ))}
     </nav>
@@ -84,7 +118,7 @@ export function AdminPage({
       {cap.resolved && !cap.allowed && (
         <div className="mb-5">
           <ErrorNote
-            message={`Bạn chưa được cấp quyền ${capability}. Liên hệ quản trị nền tảng — các thao tác bên dưới sẽ bị từ chối.`}
+            message={t(MSG.noCapability, { capability })}
           />
         </div>
       )}

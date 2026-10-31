@@ -9,19 +9,28 @@
 import { RotateCcw } from "lucide-react";
 import type { KbApprovalCard, KbNextStepOption } from "@/lib/kbTypes";
 import { Badge, Button } from "@/components/ui";
+import { translatedTable } from "@/lib/kbI18n";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  following: { id: "kb.intent-run-cards.following", defaultMessage: "Đang theo dõi lượt chạy", description: "Chữ theo dõi ca làm trong chat" },
+  approver: { id: "kb.intent-run-cards.approver", defaultMessage: "Người duyệt", description: "Chữ theo dõi ca làm trong chat" },
+  pending: { id: "kb.intent-run-cards.pending", defaultMessage: "Chờ duyệt", description: "Chữ theo dõi ca làm trong chat" },
+  approved: { id: "kb.intent-run-cards.approved", defaultMessage: "Đã duyệt", description: "Chữ theo dõi ca làm trong chat" },
+  rejected: { id: "kb.intent-run-cards.rejected", defaultMessage: "Không được duyệt", description: "Chữ theo dõi ca làm trong chat" },
+  rechecks: { id: "kb.intent-run-cards.rechecks", defaultMessage: "Kiểm lại yêu cầu", description: "Chữ theo dõi ca làm trong chat" },
+});
 
 /** Chữ giao diện của phần theo dõi lượt chạy — một chỗ duy nhất trên FE. */
 export const RUN_FOLLOW = {
   /** Dòng trạng thái khi chat đang theo dõi lượt chạy (chưa có tin kết quả). */
-  following: "Đang theo dõi lượt chạy",
-  approver: "Người duyệt",
-  approvalState: {
-    pending: "Chờ duyệt",
-    approved: "Đã duyệt",
-    rejected: "Không được duyệt",
-  } as Record<KbApprovalCard["state"], string>,
-  rechecks: "Kiểm lại yêu cầu",
-} as const;
+  get following(): string { return t(MSG.following); },
+  get approver(): string { return t(MSG.approver); },
+  approvalState: translatedTable({
+    pending: MSG.pending, approved: MSG.approved, rejected: MSG.rejected,
+  }) as Record<KbApprovalCard["state"], string>,
+  get rechecks(): string { return t(MSG.rechecks); },
+};
 
 /** Chip `recheck:<run_id>` — cùng luật ký tự với server (`_RECHECK_RE`). */
 export function isRecheckChip(option: KbNextStepOption): boolean {

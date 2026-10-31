@@ -10,6 +10,23 @@ import {
 } from "@/lib/kbQualityLabels";
 import { Card, ErrorNote, Spinner } from "@/components/ui";
 import { documentHref } from "@/components/kb/QualityDocumentList";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  code: { id: "kb.quality-breach-list.code", defaultMessage: "mã {code}", description: "Mã lý do" },
+  dept: { id: "kb.quality-breach-list.dept", defaultMessage: "· phòng ban {d}", description: "Phòng ban" },
+  value: { id: "kb.quality-breach-list.value", defaultMessage: "Giá trị {v}", description: "Giá trị chỉ số" },
+  max: { id: "kb.quality-breach-list.max", defaultMessage: " > ngưỡng {v}", description: "Hậu tố ngưỡng (giữ dấu cách đầu)" },
+  sample: { id: "kb.quality-breach-list.sample", defaultMessage: ", cỡ mẫu {n}", description: "Hậu tố cỡ mẫu" },
+  notConfigured: { id: "kb.quality-breach-list.not-configured", defaultMessage: "Chưa có ngưỡng đang dùng — thêm ở Cấu hình → Ngưỡng cảnh báo AI.", description: "Chưa cấu hình" },
+  title: { id: "kb.quality-breach-list.title", defaultMessage: "Ngưỡng cảnh báo", description: "Tiêu đề" },
+  checked: { id: "kb.quality-breach-list.checked", defaultMessage: "Kiểm theo ngưỡng đang cấu hình. Chỉ “Vượt ngưỡng” mới gửi thông báo.", description: "Mô tả (không có ngày)" },
+  checkedAt: { id: "kb.quality-breach-list.checked-at", defaultMessage: "Kiểm theo ngưỡng đang cấu hình, ngày {d}. Chỉ “Vượt ngưỡng” mới gửi thông báo.", description: "Mô tả kèm ngày" },
+  period: { id: "kb.quality-breach-list.period", defaultMessage: "Kỳ kiểm ngưỡng", description: "aria-label" },
+  breaches: { id: "kb.quality-breach-list.breaches", defaultMessage: "{n} chỉ số vượt ngưỡng.", description: "Số chỉ số vượt" },
+  none: { id: "kb.quality-breach-list.none", defaultMessage: "Không có chỉ số nào vượt ngưỡng.", description: "Không vượt" },
+  results: { id: "kb.quality-breach-list.results", defaultMessage: "Kết quả kiểm ngưỡng", description: "aria-label" },
+});
 
 const KIND_CLS: Record<KbQualityBreach["kind"], string> = {
   breach: "bg-status-err-bg text-status-err",
@@ -36,20 +53,20 @@ function BreachRow({ b }: { b: KbQualityBreach }) {
           {BREACH_KIND_LABELS[b.kind]}
         </span>
         <span className="font-medium text-ink">{metricLabel(b.metric)}</span>
-        {b.reason_code && <span className="text-xs text-muted">mã {b.reason_code}</span>}
-        {b.department && <span className="text-xs text-muted">· phòng ban {b.department}</span>}
+        {b.reason_code && <span className="text-xs text-muted">{t(MSG.code, { code: b.reason_code })}</span>}
+        {b.department && <span className="text-xs text-muted">{t(MSG.dept, { d: b.department })}</span>}
       </div>
       {b.kind === "breach" && (
         <p className="text-xs text-muted">
-          Giá trị {b.value === null || b.value === undefined ? "—" : formatShare(b.value)}
-          {b.max_ratio !== undefined && ` > ngưỡng ${formatShare(b.max_ratio)}`}
+          {t(MSG.value, { v: b.value === null || b.value === undefined ? "—" : formatShare(b.value) })}
+          {b.max_ratio !== undefined && t(MSG.max, { v: formatShare(b.max_ratio) })}
           {b.numerator !== undefined && ` (${b.numerator}/${b.denominator})`}
-          {b.sample !== undefined && `, cỡ mẫu ${b.sample}${b.min_count !== undefined ? ` ≥ ${b.min_count}` : ""}`}
+          {b.sample !== undefined && `${t(MSG.sample, { n: b.sample })}${b.min_count !== undefined ? ` ≥ ${b.min_count}` : ""}`}
           {" · "}{scopeText(b)}
         </p>
       )}
       {b.kind === "not_configured" && (
-        <p className="text-xs text-muted">Chưa có ngưỡng đang dùng — thêm ở Cấu hình → Ngưỡng cảnh báo AI.</p>
+        <p className="text-xs text-muted">{t(MSG.notConfigured)}</p>
       )}
     </li>
   );
@@ -71,12 +88,12 @@ export function QualityBreachList({
       <section aria-labelledby="kb-quality-breaches" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h4 id="kb-quality-breaches" className="text-sm font-semibold text-ink">Ngưỡng cảnh báo</h4>
+            <h4 id="kb-quality-breaches" className="text-sm font-semibold text-ink">{t(MSG.title)}</h4>
             <p className="text-xs text-muted">
-              Kiểm theo ngưỡng đang cấu hình{data ? `, ngày ${data.today}` : ""}. Chỉ “Vượt ngưỡng” mới gửi thông báo.
+              {data ? t(MSG.checkedAt, { d: data.today }) : t(MSG.checked)}
             </p>
           </div>
-          <div role="group" aria-label="Kỳ kiểm ngưỡng" className="flex gap-1">
+          <div role="group" aria-label={t(MSG.period)} className="flex gap-1">
             {(["week", "document"] as const).map((p) => (
               <button
                 key={p} type="button" aria-pressed={period === p} onClick={() => onPeriod(p)}
@@ -92,11 +109,11 @@ export function QualityBreachList({
         {error && <ErrorNote message={error} />}
         {data && (
           <p className="text-sm text-ink" role="status">
-            {breaches > 0 ? `${breaches} chỉ số vượt ngưỡng.` : "Không có chỉ số nào vượt ngưỡng."}
+            {breaches > 0 ? t(MSG.breaches, { n: breaches }) : t(MSG.none)}
           </p>
         )}
         {items.length > 0 && (
-          <ul className="flex flex-col gap-2" aria-label="Kết quả kiểm ngưỡng">
+          <ul className="flex flex-col gap-2" aria-label={t(MSG.results)}>
             {items.map((b, i) => <BreachRow key={`${b.kind}-${b.metric}-${b.reason_code ?? ""}-${i}`} b={b} />)}
           </ul>
         )}

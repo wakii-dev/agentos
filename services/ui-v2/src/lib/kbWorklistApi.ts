@@ -13,6 +13,15 @@
  * page/component gọi qua đây (rules.md §3.7: cấm raw fetch ngoài lib).
  */
 import { call, qs } from "@/lib/http";
+import { translatedTable } from "@/lib/kbI18n";
+import { defineMessages } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  quarantineDuplicateRun: { id: "kb.worklist-api.quarantine-duplicate-run", defaultMessage: "Trùng lần nạp trước", description: "Lý do bảng bị giữ `duplicate_run`" },
+  quarantineNoiseToken: { id: "kb.worklist-api.quarantine-noise-token", defaultMessage: "Lẫn ký tự nhiễu", description: "Lý do bảng bị giữ `noise_token`" },
+  quarantineCellNotInSource: { id: "kb.worklist-api.quarantine-cell-not-in-source", defaultMessage: "Ô không có trong văn bản nguồn", description: "Lý do bảng bị giữ `cell_not_in_source`" },
+  quarantineMeasureNotNumeric: { id: "kb.worklist-api.quarantine-measure-not-numeric", defaultMessage: "Giá trị không phải số", description: "Lý do bảng bị giữ `measure_not_numeric`" },
+});
 
 /**
  * Map đếm việc-cần-làm theo **id tab** của `KbAdmin.tsx` (`faq`/`unanswered`/
@@ -95,12 +104,12 @@ export const kbWorklistApi = {
 // ── Nhãn tiếng Việt cho từ vựng đóng của backend (một chỗ — rules.md §3.7) ────
 
 /** `table_verify.QUARANTINE_REASONS` → tiếng Việt. Mã lạ hiện nguyên trạng. */
-const QUARANTINE_REASON_LABELS: Record<string, string> = {
-  duplicate_run: "Trùng lần nạp trước",
-  noise_token: "Lẫn ký tự nhiễu",
-  cell_not_in_source: "Ô không có trong văn bản nguồn",
-  measure_not_numeric: "Giá trị không phải số",
-};
+const QUARANTINE_REASON_LABELS: Record<string, string> = translatedTable({
+  duplicate_run: MSG.quarantineDuplicateRun,
+  noise_token: MSG.quarantineNoiseToken,
+  cell_not_in_source: MSG.quarantineCellNotInSource,
+  measure_not_numeric: MSG.quarantineMeasureNotNumeric,
+});
 
 export const quarantineReasonLabel = (v: string): string =>
   QUARANTINE_REASON_LABELS[v] ?? (v || "—");

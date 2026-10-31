@@ -21,6 +21,23 @@ import {
 import { Badge, Button } from "@/components/ui";
 import { DocReplacementActions } from "@/components/kb/DocReplacementActions";
 import { useDocLifecycleRefresh } from "@/components/kb/DocLifecycleShared";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  notServing: { id: "kb.doc-list-row.not-serving", defaultMessage: "Chưa tra cứu", description: "Trạng thái" },
+  serving: { id: "kb.doc-list-row.serving", defaultMessage: "● Đang tra cứu", description: "Trạng thái" },
+  faqN: { id: "kb.doc-list-row.faq-n", defaultMessage: "{n} FAQ", description: "Số FAQ phục vụ" },
+  noCode: { id: "kb.doc-list-row.no-code", defaultMessage: "Chưa có mã VB", description: "Văn bản chưa có mã hiển thị" },
+  rev: { id: "kb.doc-list-row.rev", defaultMessage: " · bản {n}", description: "Hậu tố bản tệp" },
+  active: { id: "kb.doc-list-row.active", defaultMessage: " · {n} FAQ còn hoạt động", description: "Hậu tố số FAQ hoạt động" },
+  replaces: { id: "kb.doc-list-row.replaces", defaultMessage: "Thay thế cho văn bản #{id}", description: "Văn bản được thay thế" },
+  held: { id: "kb.doc-list-row.held", defaultMessage: "Xem Bảng bị giữ", description: "Liên kết" },
+  noCategory: { id: "kb.doc-list-row.no-category", defaultMessage: "Chưa phân loại", description: "Danh mục rỗng" },
+  detailAria: { id: "kb.doc-list-row.detail-aria", defaultMessage: "Xem chi tiết văn bản: {title}", description: "aria-label" },
+  detail: { id: "kb.doc-list-row.detail", defaultMessage: "Chi tiết", description: "Nút" },
+  ocrAria: { id: "kb.doc-list-row.ocr-aria", defaultMessage: "Đọc nội dung để duyệt OCR: {title}", description: "aria-label" },
+  ocr: { id: "kb.doc-list-row.ocr", defaultMessage: "Đọc nội dung để duyệt OCR", description: "Nút" },
+});
 
 const BTN = "px-2 py-1 text-xs";
 const LINK = "rounded font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -31,11 +48,11 @@ export function DocStatusCell({ doc }: { doc: KbLifecycleDocument }) {
   return (
     <div className="flex flex-col items-start gap-1 text-xs" data-testid={`doc-status-${doc.id}`}>
       <Badge className={label.cls}>{label.text}</Badge>
-      {sv.kind === "off" && <p className="text-muted">Chưa tra cứu</p>}
+      {sv.kind === "off" && <p className="text-muted">{t(MSG.notServing)}</p>}
       {sv.kind === "on" && (
         <div className={sv.faq === 0 ? "font-semibold text-status-err" : "text-status-ok"}>
-          <p className="whitespace-nowrap">● Đang tra cứu</p>
-          <p className="whitespace-nowrap">{sv.faq} FAQ</p>
+          <p className="whitespace-nowrap">{t(MSG.serving)}</p>
+          <p className="whitespace-nowrap">{t(MSG.faqN, { n: sv.faq })}</p>
         </div>
       )}
     </div>
@@ -57,7 +74,7 @@ export function DocListRow({ doc, focused = false, onOpen }: {
 
   const warns = docWarnings(doc);
   const partial = partialWarningText(doc);
-  const code = doc.display_code || "Chưa có mã VB";
+  const code = doc.display_code || t(MSG.noCode);
   const scopes = doc.scopes ?? [];
 
   return (
@@ -65,17 +82,17 @@ export function DocListRow({ doc, focused = false, onOpen }: {
       className={`border-t border-line align-top ${focused ? "bg-status-info-bg/40" : ""}`}>
       <td className="px-3 py-3">
         <button type="button" onClick={() => onOpen()}
-          className="text-left font-medium text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          className="text-left font-medium text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-i18n="user-content">
           {doc.title}
         </button>
         <p className="text-xs text-muted">
           <span className="font-mono">{code}</span>
           {doc.doc_code ? ` · ${doc.doc_code}` : ""}
-          {doc.file_revision != null ? ` · bản ${doc.file_revision}` : ""}
-          {` · ${activeFaqCount(doc.faq_counts)} FAQ còn hoạt động`}
+          {doc.file_revision != null ? t(MSG.rev, { n: doc.file_revision }) : ""}
+          {t(MSG.active, { n: activeFaqCount(doc.faq_counts) })}
         </p>
         {doc.supersedes_id != null && (
-          <p className="text-xs text-muted">Thay thế cho văn bản #{doc.supersedes_id}</p>
+          <p className="text-xs text-muted">{t(MSG.replaces, { id: doc.supersedes_id })}</p>
         )}
         {warns.length > 0 && (
           <p data-testid={`doc-warning-${doc.id}`}
@@ -91,7 +108,7 @@ export function DocListRow({ doc, focused = false, onOpen }: {
                 {" · "}
                 <button type="button" className={LINK}
                   onClick={() => navigate({ search: kbQuarantineSearch(doc.id) })}>
-                  Xem Bảng bị giữ
+                  {t(MSG.held)}
                 </button>
               </>
             )}
@@ -99,7 +116,7 @@ export function DocListRow({ doc, focused = false, onOpen }: {
         )}
       </td>
       <td className="px-3 py-3"><DocStatusCell doc={doc} /></td>
-      <td className="px-3 py-3 text-xs text-ink">{doc.category_label || "Chưa phân loại"}</td>
+      <td className="px-3 py-3 text-xs text-ink">{doc.category_label || t(MSG.noCategory)}</td>
       <td className="px-3 py-3 text-xs text-ink">
         {scopes.length ? scopes.map((s) => s.label).join(", ") : <span className="text-muted">—</span>}
       </td>
@@ -108,13 +125,13 @@ export function DocListRow({ doc, focused = false, onOpen }: {
       <td className="px-3 py-3">
         <div className="flex flex-col items-end gap-1">
           <Button variant="ghost" className={BTN} onClick={() => onOpen()}
-            aria-label={`Xem chi tiết văn bản: ${doc.title}`}>
-            <FileSearch className="h-3.5 w-3.5" aria-hidden="true" /> Chi tiết
+            aria-label={t(MSG.detailAria, { title: doc.title })}>
+            <FileSearch className="h-3.5 w-3.5" aria-hidden="true" /> {t(MSG.detail)}
           </Button>
           {canReviewOcr(doc) && (
             <Button variant="ghost" className={BTN} onClick={() => onOpen("content")}
-              aria-label={`Đọc nội dung để duyệt OCR: ${doc.title}`}>
-              <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" /> Đọc nội dung để duyệt OCR
+              aria-label={t(MSG.ocrAria, { title: doc.title })}>
+              <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" /> {t(MSG.ocr)}
             </Button>
           )}
           <DocReplacementActions doc={doc} onChanged={refresh} buttonCls={BTN} confirmOnly />

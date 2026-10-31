@@ -15,6 +15,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi, adminErrorMessage } from "@/lib/adminApi";
 import { Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { SavedNote } from "@/components/admin/adminUi";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  saved: { id: "admin.policies.saved", defaultMessage: "Đã lưu ngưỡng duyệt.", description: "Thông báo lưu ngưỡng xong" },
+  saveError: { id: "admin.policies.save-error", defaultMessage: "Không lưu được ngưỡng duyệt.", description: "Lỗi lưu ngưỡng" },
+  loading: { id: "admin.policies.loading", defaultMessage: "Đang tải ngưỡng duyệt…", description: "Spinner tải ngưỡng" },
+  loadError: { id: "admin.policies.load-error", defaultMessage: "Không tải được ngưỡng duyệt.", description: "Lỗi tải ngưỡng" },
+  title: { id: "admin.policies.title", defaultMessage: "Ngưỡng phê duyệt", description: "Tiêu đề khối + aria-label form" },
+  warn: { id: "admin.policies.not-enforced", defaultMessage: "Ba ngưỡng này được lưu bền và dùng chung cho cả nền tảng, nhưng bộ chạy quy trình hiện<strong> chưa áp dụng tự động</strong> — nó vẫn chặn theo cấu hình duyệt của từng bước. Đây là cấu hình khai báo, không phải công tắc đang có hiệu lực.", description: "Cảnh báo: ngưỡng chưa được bộ chạy áp dụng; thẻ <strong> in đậm, giữ dấu cách đầu bên trong thẻ" },
+  autoLabel: { id: "admin.policies.auto-approve-label", defaultMessage: "Tự động duyệt khi giá trị dưới", description: "Nhãn ô auto_approve_below" },
+  autoHint: { id: "admin.policies.auto-approve-hint", defaultMessage: "Số tiền (VND). 0 nghĩa là không tự động duyệt.", description: "Gợi ý ô auto_approve_below" },
+  escLabel: { id: "admin.policies.escalation-label", defaultMessage: "Chuyển cấp trên khi giá trị vượt", description: "Nhãn ô escalation_threshold" },
+  escHint: { id: "admin.policies.escalation-hint", defaultMessage: "Số tiền (VND) khiến yêu cầu phải chuyển lên cấp duyệt cao hơn.", description: "Gợi ý ô escalation_threshold" },
+  maxLabel: { id: "admin.policies.max-approvers-label", defaultMessage: "Số người duyệt tối đa", description: "Nhãn ô max_approvers" },
+  maxHint: { id: "admin.policies.max-approvers-hint", defaultMessage: "Phải từ 1 trở lên.", description: "Gợi ý ô max_approvers" },
+  saving: { id: "admin.policies.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang gửi" },
+  save: { id: "admin.policies.save", defaultMessage: "Lưu ngưỡng", description: "Nút lưu ngưỡng" },
+});
 
 interface Form {
   auto_approve_below: string;
@@ -52,24 +70,22 @@ export function PolicyThresholdsPanel() {
       }),
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: () => {
-      setSaved("Đã lưu ngưỡng duyệt.");
+      setSaved(t(MSG.saved));
       qc.invalidateQueries({ queryKey: ["admin", "policies"] });
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không lưu được ngưỡng duyệt.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.saveError))),
   });
 
-  if (policyQ.isLoading) return <Spinner label="Đang tải ngưỡng duyệt…" />;
+  if (policyQ.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (policyQ.isError) {
-    return <ErrorNote message={adminErrorMessage(policyQ.error, "Không tải được ngưỡng duyệt.")} />;
+    return <ErrorNote message={adminErrorMessage(policyQ.error, t(MSG.loadError))} />;
   }
 
   return (
     <section className="flex max-w-xl flex-col gap-4" aria-labelledby="admin-policies-heading">
-      <h2 id="admin-policies-heading" className="text-base font-semibold text-ink">Ngưỡng phê duyệt</h2>
+      <h2 id="admin-policies-heading" className="text-base font-semibold text-ink">{t(MSG.title)}</h2>
       <div className="rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn">
-        Ba ngưỡng này được lưu bền và dùng chung cho cả nền tảng, nhưng bộ chạy quy trình hiện
-        <strong> chưa áp dụng tự động</strong> — nó vẫn chặn theo cấu hình duyệt của từng bước. Đây là cấu hình
-        khai báo, không phải công tắc đang có hiệu lực.
+        {tNode(MSG.warn, { strong: (chunks) => <strong>{chunks}</strong> })}
       </div>
 
       <SavedNote message={saved} />
@@ -78,13 +94,13 @@ export function PolicyThresholdsPanel() {
       <Card>
         <form
           className="flex flex-col gap-4"
-          aria-label="Ngưỡng phê duyệt"
+          aria-label={t(MSG.title)}
           onSubmit={(e) => { e.preventDefault(); save.mutate(); }}
         >
           <Field
-            label="Tự động duyệt khi giá trị dưới"
+            label={t(MSG.autoLabel)}
             id="policy-auto-approve"
-            hint="Số tiền (VND). 0 nghĩa là không tự động duyệt."
+            hint={t(MSG.autoHint)}
           >
             <TextInput
               id="policy-auto-approve"
@@ -96,9 +112,9 @@ export function PolicyThresholdsPanel() {
             />
           </Field>
           <Field
-            label="Chuyển cấp trên khi giá trị vượt"
+            label={t(MSG.escLabel)}
             id="policy-escalation"
-            hint="Số tiền (VND) khiến yêu cầu phải chuyển lên cấp duyệt cao hơn."
+            hint={t(MSG.escHint)}
           >
             <TextInput
               id="policy-escalation"
@@ -109,7 +125,7 @@ export function PolicyThresholdsPanel() {
               onChange={(e) => setForm((f) => ({ ...f, escalation_threshold: e.target.value }))}
             />
           </Field>
-          <Field label="Số người duyệt tối đa" id="policy-max-approvers" hint="Phải từ 1 trở lên.">
+          <Field label={t(MSG.maxLabel)} id="policy-max-approvers" hint={t(MSG.maxHint)}>
             <TextInput
               id="policy-max-approvers"
               type="number"
@@ -121,7 +137,7 @@ export function PolicyThresholdsPanel() {
           </Field>
           <div>
             <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? "Đang lưu…" : "Lưu ngưỡng"}
+              {save.isPending ? t(MSG.saving) : t(MSG.save)}
             </Button>
           </div>
         </form>

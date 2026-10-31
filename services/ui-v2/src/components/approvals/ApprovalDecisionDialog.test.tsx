@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
 import { approvalAmendmentsApi, OFF_SUGGESTED_LABEL } from "@/lib/approvalAmendments";
+import { t } from "@/lib/i18n";
 import type { Approval } from "@/lib/approvalsApi";
 
 vi.mock("@/lib/approvalAmendments", async (importOriginal) => {
@@ -71,7 +72,7 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
     // tìm phía server: gõ xong (debounce) mới gọi, với đúng phiếu + ô + chữ đã gõ
     await waitFor(() => expect(approvalAmendmentsApi.options).toHaveBeenCalledWith("ap_9", "jira_group", "longchau"));
     fireEvent.click(await screen.findByRole("button", { name: "bo-longchau" }));
-    expect(screen.queryByText(OFF_SUGGESTED_LABEL)).toBeNull();
+    expect(screen.queryByText(t(OFF_SUGGESTED_LABEL))).toBeNull();
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
     expect(onDecide).toHaveBeenCalledWith("approved", "compliance", expect.any(String),
@@ -82,7 +83,7 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
     const onDecide = renderDialog(EDITABLE);
     fireEvent.focus(screen.getByLabelText("Group Jira"));
     fireEvent.click(await screen.findByRole("button", { name: "bo-ketoan-qa" }));
-    expect(screen.getByText(OFF_SUGGESTED_LABEL)).toBeTruthy();
+    expect(screen.getByText(t(OFF_SUGGESTED_LABEL))).toBeTruthy();
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
     expect(onDecide).toHaveBeenCalledWith("approved", "compliance", expect.any(String),

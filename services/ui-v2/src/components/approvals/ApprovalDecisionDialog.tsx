@@ -22,6 +22,8 @@
  * không dựng HTML từ chuỗi. Mã Jira trần (ABC-123) giữ là chữ — FE không biết host.
  */
 import { useEffect, useState } from "react";
+import { t, tNode } from "@/lib/i18n";
+import { DECISION_MSG as M } from "@/components/approvals/ApprovalDecisionDialog.messages";
 import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote, Field } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
@@ -37,12 +39,12 @@ import {
   REASON_CATEGORIES,
   REASON_CATEGORY_LABELS,
   REASON_NOTE_MIN,
-  RISK_LABELS,
   approvalStatusLabel,
+  riskLabel,
   type Approval,
   type ReasonCategory,
 } from "@/lib/approvalsApi";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtNumber } from "@/lib/format";
 
 /** Đưa con trỏ về ô tìm của một ô sửa (Modal có thể portal ⇒ tìm trên cả document). */
 function focusPicker(name: string) {
@@ -96,7 +98,7 @@ export function ApprovalDecisionDialog({
   const categoryValid = category !== "";
   const settled = approval.status === "approved" || approval.status === "rejected";
   const st = approvalStatusLabel(approval.status);
-  const risk = approval.payload?.risk ? RISK_LABELS[approval.payload.risk] : undefined;
+  const risk = riskLabel(approval.payload?.risk);
   const editable = editableInputsOf(approval);
   const amendmentProblem = amendmentProblemOf(approval);
 
@@ -124,34 +126,34 @@ export function ApprovalDecisionDialog({
           {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
           {approval.escalated && <EscalatedBadge />}
           <QuorumProgress approvals={approval.approvals} required={approval.required} />
-          <span>Ca làm: {approval.run_id}</span>
-          <span>Tạo lúc {fmtDateTime(approval.created_at)}</span>
+          <span>{t(M.run, { id: approval.run_id })}</span>
+          <span>{t(M.createdAt, { time: fmtDateTime(approval.created_at) })}</span>
           {approval.amount != null && (
             <span>
-              Số tiền:{" "}
-              <strong className="font-medium text-ink">{approval.amount.toLocaleString("vi-VN")} ₫</strong>
+              {tNode(M.amount, {
+                amount: fmtNumber(approval.amount),
+                b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
+              })}
             </span>
           )}
         </div>
 
         {/* Tóm tắt đã làm tiêu đề (phiếu không có `title`) ⇒ không lặp lại lần hai. */}
         {approval.payload?.summary && approval.payload.summary.trim() !== title && (
-          <p className="rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink">
+          <p className="rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink" data-i18n="user-content">
             <Linkify text={approval.payload.summary} />
           </p>
         )}
         {approval.payload?.why && (
           <section>
-            <h3 className="mb-1 text-sm font-semibold text-ink">Vì sao cần duyệt</h3>
-            <p className="text-sm leading-6 text-muted"><Linkify text={approval.payload.why} /></p>
+            <h3 className="mb-1 text-sm font-semibold text-ink">{t(M.why)}</h3>
+            <p className="text-sm leading-6 text-muted" data-i18n="user-content"><Linkify text={approval.payload.why} /></p>
           </section>
         )}
         {approval.payload?.ai_summary?.text && (
           <section className="rounded-xl border border-line bg-card-2 px-4 py-3">
-            <h3 className="mb-1 text-sm font-semibold text-ink">
-              AI tóm tắt (không thay quyết định của bạn)
-            </h3>
-            <p className="text-sm leading-6 text-muted">{approval.payload.ai_summary.text}</p>
+            <h3 className="mb-1 text-sm font-semibold text-ink">{t(M.aiSummary)}</h3>
+            <p className="text-sm leading-6 text-muted" data-i18n="user-content">{approval.payload.ai_summary.text}</p>
           </section>
         )}
 
@@ -159,17 +161,22 @@ export function ApprovalDecisionDialog({
 
         {settled && (
           <p className="rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info" role="status">
-            Phiếu đã {st.text.toLowerCase()}
-            {approval.decided_by ? ` bởi ${approval.decided_by}` : ""}
-            {approval.decided_at ? ` lúc ${fmtDateTime(approval.decided_at)}` : ""}.
-            {approval.comment ? ` Ghi chú: ${approval.comment}` : ""}
+            {t(M.settled, {
+              status: st.text.toLowerCase(),
+              hasBy: approval.decided_by ? "yes" : "no",
+              by: approval.decided_by ?? "",
+              hasAt: approval.decided_at ? "yes" : "no",
+              at: approval.decided_at ? fmtDateTime(approval.decided_at) : "",
+              hasComment: approval.comment ? "yes" : "no",
+              comment: approval.comment ?? "",
+            })}
           </p>
         )}
 
         {/* Phiếu mở lại sau khi sửa: lượt chạy kiểm lại thấy không còn đủ điều kiện (A5). */}
         {!settled && amendmentProblem && (
           <p className="rounded-xl bg-status-warn-bg px-4 py-3 text-sm leading-6 text-status-warn"
-            role="alert">
+            role="alert" data-i18n="user-content">
             {amendmentProblem}
           </p>
         )}
@@ -190,7 +197,7 @@ export function ApprovalDecisionDialog({
 
         {!settled && (
           <section className="flex flex-col gap-3 border-t border-line pt-4">
-            <Field label="Nhóm lý do" id="approval-reason-category">
+            <Field label={t(M.reasonCategory)} id="approval-reason-category">
               <select
                 id="approval-reason-category"
                 required
@@ -199,24 +206,22 @@ export function ApprovalDecisionDialog({
                 onChange={(e) => setCategory(e.target.value as ReasonCategory)}
                 className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <option value="">— Chọn nhóm lý do —</option>
+                <option value="">{t(M.chooseCategory)}</option>
                 {REASON_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {REASON_CATEGORY_LABELS[c]}
+                    {t(REASON_CATEGORY_LABELS[c])}
                   </option>
                 ))}
               </select>
             </Field>
             {showValidation && !categoryValid && (
-              <p className="text-xs text-status-err" role="alert">
-                Hãy chọn nhóm lý do.
-              </p>
+              <p className="text-xs text-status-err" role="alert">{t(M.categoryRequired)}</p>
             )}
 
             <Field
-              label="Ghi chú lý do"
+              label={t(M.reasonNote)}
               id="approval-reason-note"
-              hint={`Đã nhập ${note.trim().length}/${REASON_NOTE_MIN} ký tự tối thiểu.`}
+              hint={t(M.noteCount, { count: note.trim().length, min: REASON_NOTE_MIN })}
             >
               <textarea
                 id="approval-reason-note"
@@ -227,12 +232,12 @@ export function ApprovalDecisionDialog({
                 onChange={(e) => setNote(e.target.value)}
                 rows={3}
                 className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
-                placeholder="Nói rõ căn cứ quyết định để người sau tra lại được."
+                placeholder={t(M.notePlaceholder)}
               />
             </Field>
             {showValidation && !noteValid && (
               <p className="text-xs text-status-err" role="alert">
-                Ghi chú cần ít nhất {REASON_NOTE_MIN} ký tự.
+                {t(M.noteTooShort, { min: REASON_NOTE_MIN })}
               </p>
             )}
           </section>
@@ -243,10 +248,10 @@ export function ApprovalDecisionDialog({
         {!settled && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
             <Button variant="danger" disabled={deciding} onClick={() => decide("rejected")}>
-              Từ chối
+              {t(M.reject)}
             </Button>
             <Button disabled={deciding} onClick={() => decide("approved")}>
-              {deciding ? "Đang gửi…" : "Đồng ý duyệt"}
+              {deciding ? t(M.sending) : t(M.approve)}
             </Button>
           </div>
         )}

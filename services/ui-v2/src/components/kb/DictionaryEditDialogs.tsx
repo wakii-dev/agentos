@@ -18,12 +18,28 @@ import { Button, Field, TextInput } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { DictionaryErrorNote } from "@/components/kb/DictionaryErrorNote";
 import { SynonymTermRows } from "@/components/kb/SynonymTermRows";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  cancel: { id: "kb.dictionary-edit-dialogs.cancel", defaultMessage: "Huỷ bỏ", description: "Nút" },
+  saving: { id: "kb.dictionary-edit-dialogs.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
+  save: { id: "kb.dictionary-edit-dialogs.save", defaultMessage: "Lưu", description: "Nút" },
+  saveMeaningError: { id: "kb.dictionary-edit-dialogs.save-meaning-error", defaultMessage: "Không lưu được nghĩa.", description: "Lỗi" },
+  abbrTitle: { id: "kb.dictionary-edit-dialogs.abbr-title", defaultMessage: "Viết tắt #{id} — {term}", description: "Tiêu đề hộp thoại sửa viết tắt" },
+  expansion: { id: "kb.dictionary-edit-dialogs.expansion", defaultMessage: "Nghĩa đầy đủ", description: "Nhãn ô" },
+  expansionHint: { id: "kb.dictionary-edit-dialogs.expansion-hint", defaultMessage: "Viết tắt chỉ có 1 nghĩa.", description: "Gợi ý" },
+  saveSetError: { id: "kb.dictionary-edit-dialogs.save-set-error", defaultMessage: "Không lưu được bộ đồng nghĩa.", description: "Lỗi" },
+  setSize: { id: "kb.dictionary-edit-dialogs.set-size", defaultMessage: "{rule} (đang có {n} từ khác nhau).", description: "Lỗi số từ trong bộ" },
+  setTitle: { id: "kb.dictionary-edit-dialogs.set-title", defaultMessage: "Sửa bộ đồng nghĩa #{id}", description: "Tiêu đề" },
+  setNote: { id: "kb.dictionary-edit-dialogs.set-note", defaultMessage: "Các từ ngang nhau, không có từ chuẩn. Từ bị xoá khỏi danh sách chuyển sang Đã bỏ.", description: "Ghi chú" },
+  setLive: { id: "kb.dictionary-edit-dialogs.set-live", defaultMessage: " Lưu xong có hiệu lực ngay cho chatbot.", description: "Hậu tố (giữ dấu cách đầu)" },
+});
 
 function Footer({ pending, onSave, onClose }: { pending: boolean; onSave: () => void; onClose: () => void }) {
   return (
     <>
-      <Button variant="ghost" onClick={onClose}>Huỷ bỏ</Button>
-      <Button disabled={pending} onClick={onSave}>{pending ? "Đang lưu…" : "Lưu"}</Button>
+      <Button variant="ghost" onClick={onClose}>{t(MSG.cancel)}</Button>
+      <Button disabled={pending} onClick={onSave}>{pending ? t(MSG.saving) : t(MSG.save)}</Button>
     </>
   );
 }
@@ -39,17 +55,17 @@ export function DictionaryAbbrEditDialog({ row, onClose }: { row: KbShorthand; o
       void qc.invalidateQueries({ queryKey: ["kb", "shorthand"] });
       onClose();
     },
-    onError: (err) => setError(dictionaryRuleErrorOf(err, "Không lưu được nghĩa.")),
+    onError: (err) => setError(dictionaryRuleErrorOf(err, t(MSG.saveMeaningError))),
   });
   return (
     <Modal
       open
       onClose={onClose}
-      title={`Viết tắt #${row.id} — ${row.term}`}
+      title={t(MSG.abbrTitle, { id: row.id, term: row.term })}
       footer={<Footer pending={save.isPending} onSave={() => save.mutate()} onClose={onClose} />}
     >
       <div className="flex flex-col gap-3">
-        <Field id="kb-dict-edit-expansion" label="Nghĩa đầy đủ" hint="Viết tắt chỉ có 1 nghĩa.">
+        <Field id="kb-dict-edit-expansion" label={t(MSG.expansion)} hint={t(MSG.expansionHint)}>
           <TextInput
             id="kb-dict-edit-expansion"
             value={expansion}
@@ -80,12 +96,12 @@ export function DictionarySetEditDialog({ set, onClose }: { set: KbSynonymSet; o
       void qc.invalidateQueries({ queryKey: ["kb", "shorthand"] });
       onClose();
     },
-    onError: (err) => setError(dictionaryRuleErrorOf(err, "Không lưu được bộ đồng nghĩa.")),
+    onError: (err) => setError(dictionaryRuleErrorOf(err, t(MSG.saveSetError))),
   });
   const submit = () => {
     const n = normalizeTerms(terms).length;
     if (n < SYNONYM_SET_MIN || n > SYNONYM_SET_MAX) {
-      setError({ code: null, message: `${ERROR_CODE_MESSAGES.SYNONYM_SET_SIZE} (đang có ${n} từ khác nhau).` });
+      setError({ code: null, message: t(MSG.setSize, { rule: ERROR_CODE_MESSAGES.SYNONYM_SET_SIZE, n }) });
       return;
     }
     save.mutate();
@@ -94,14 +110,14 @@ export function DictionarySetEditDialog({ set, onClose }: { set: KbSynonymSet; o
     <Modal
       open
       onClose={onClose}
-      title={`Sửa bộ đồng nghĩa #${set.group_id}`}
+      title={t(MSG.setTitle, { id: set.group_id })}
       footer={<Footer pending={save.isPending} onSave={submit} onClose={onClose} />}
     >
       <div className="flex flex-col gap-3">
         <SynonymTermRows idPrefix="kb-dict-edit" terms={terms} onChange={setTerms} />
         <p className="text-xs text-muted">
-          Các từ ngang nhau, không có từ chuẩn. Từ bị xoá khỏi danh sách chuyển sang Đã bỏ.
-          {set.status === "active" ? " Lưu xong có hiệu lực ngay cho chatbot." : ""}
+          {t(MSG.setNote)}
+          {set.status === "active" ? t(MSG.setLive) : ""}
         </p>
         {error && <DictionaryErrorNote error={error} onNavigate={onClose} />}
       </div>

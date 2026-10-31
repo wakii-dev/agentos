@@ -16,6 +16,14 @@ import type { KbDocumentDuplicateWarning } from "@/lib/kbDocTypes";
 import { sha256Hex } from "@/lib/kbDocLabels";
 import { docLifecycleLabel } from "@/lib/kbLabels";
 import { ErrorNote } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  checkError: { id: "kb.doc-upload-duplicates.check-error", defaultMessage: "Không kiểm trùng được — vui lòng bấm Tải lên lần nữa.", description: "Lỗi" },
+  title: { id: "kb.doc-upload-duplicates.title", defaultMessage: "Trùng với văn bản đã có — chưa tải lên.", description: "Cảnh báo" },
+  pick: { id: "kb.doc-upload-duplicates.pick", defaultMessage: "Chọn {code} làm văn bản thay thế", description: "Nút" },
+  ack: { id: "kb.doc-upload-duplicates.ack", defaultMessage: "Vẫn tải lên như văn bản mới", description: "Ô chọn" },
+});
 
 export interface DuplicateCheckInput {
   categoryId: string;
@@ -60,7 +68,7 @@ export function useDocDuplicateGate() {
   return {
     found, ack, setAck, passes, reset,
     checking: check.isPending,
-    error: check.isError ? faqErrorMessage(check.error, "Không kiểm trùng được — vui lòng bấm Tải lên lần nữa.") : "",
+    error: check.isError ? faqErrorMessage(check.error, t(MSG.checkError)) : "",
   };
 }
 
@@ -78,19 +86,19 @@ export function DocDuplicateNotice({ found, ack, onAck, onReplace, error }: {
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-status-warn-bg px-3 py-2 text-xs text-status-warn"
       role="alert" data-testid="doc-upload-duplicates">
-      <p className="font-semibold">Trùng với văn bản đã có — chưa tải lên.</p>
+      <p className="font-semibold">{t(MSG.title)}</p>
       {found.map((d) => {
         const code = d.display_code || `#${d.document_id}`;
         return (
           <div key={d.document_id} className="flex flex-col gap-1">
             <p>{d.message_vi}</p>
-            <p className="text-ink">
+            <p className="text-ink" data-i18n="user-content">
               {code} · {d.title}{d.doc_code ? ` · ${d.doc_code}` : ""} · {docLifecycleLabel(d.lifecycle_status).text}
             </p>
             {onReplace && d.suggest_replacement && (
               <button type="button" onClick={() => onReplace(d)}
                 className="self-start rounded-lg px-1 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                Chọn {code} làm văn bản thay thế
+                {t(MSG.pick, { code })}
               </button>
             )}
           </div>
@@ -98,7 +106,7 @@ export function DocDuplicateNotice({ found, ack, onAck, onReplace, error }: {
       })}
       <label htmlFor={ackId} className="flex items-center gap-2 text-ink">
         <input id={ackId} type="checkbox" checked={ack} onChange={(e) => onAck(e.target.checked)} />
-        Vẫn tải lên như văn bản mới
+        {t(MSG.ack)}
       </label>
     </div>
   );

@@ -16,13 +16,23 @@ import { CONTENT_GAP_GROUP } from "@/lib/kbLearningLabels";
 import { KB_TAB_PARAM } from "@/components/kb/DocLifecycleShared";
 import { UnansweredList } from "@/components/kb/UnansweredList";
 import { RegressionPanel } from "@/components/kb/RegressionPanel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  list: { id: "kb.unanswered-tab.list", defaultMessage: "Danh sách câu", description: "Tên mục con" },
+  gaps: { id: "kb.unanswered-tab.gaps", defaultMessage: "Lỗ hổng nội dung", description: "Tên mục con" },
+  regression: { id: "kb.unanswered-tab.regression", defaultMessage: "Ca kiểm hồi quy", description: "Tên mục con" },
+  tabs: { id: "kb.unanswered-tab.tabs", defaultMessage: "Mục của câu chưa trả lời", description: "aria-label" },
+  gapsDesc: { id: "kb.unanswered-tab.gaps-desc", defaultMessage: "Câu Tím không trả lời được vì kho chưa có nội dung — gửi cho phòng ban chủ quản để bổ sung văn bản. Cấp 1 / Cấp 2 chỉ thấy câu thuộc danh mục của phòng mình.", description: "Mô tả mục lỗ hổng" },
+  gapsEmpty: { id: "kb.unanswered-tab.gaps-empty", defaultMessage: "Chưa có câu nào được chẩn đoán là thiếu nội dung.", description: "Rỗng" },
+});
 
 export const UNANSWERED_VIEW_PARAM = "view";
 
 export const UNANSWERED_VIEWS = [
-  { id: "list", label: "Danh sách câu" },
-  { id: "gaps", label: "Lỗ hổng nội dung" },
-  { id: "regression", label: "Ca kiểm hồi quy" },
+  { id: "list", get label(): string { return t(MSG.list); } },
+  { id: "gaps", get label(): string { return t(MSG.gaps); } },
+  { id: "regression", get label(): string { return t(MSG.regression); } },
 ] as const;
 
 export type UnansweredViewId = (typeof UNANSWERED_VIEWS)[number]["id"];
@@ -38,7 +48,7 @@ export function UnansweredTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label="Mục của câu chưa trả lời" className="flex flex-wrap gap-1">
+      <div role="tablist" aria-label={t(MSG.tabs)} className="flex flex-wrap gap-1">
         {UNANSWERED_VIEWS.map((v) => (
           <button
             key={v.id} type="button" role="tab" id={`kb-unanswered-view-${v.id}`}
@@ -58,12 +68,11 @@ export function UnansweredTab() {
         {view === "gaps" && (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-muted">
-              Câu Tím không trả lời được vì kho chưa có nội dung — gửi cho phòng ban chủ quản để bổ sung văn bản.
-              Cấp 1 / Cấp 2 chỉ thấy câu thuộc danh mục của phòng mình.
+              {t(MSG.gapsDesc)}
             </p>
             <UnansweredList
               key="gaps" fixedGroup={CONTENT_GAP_GROUP}
-              emptyHint="Chưa có câu nào được chẩn đoán là thiếu nội dung."
+              emptyHint={t(MSG.gapsEmpty)}
             />
           </div>
         )}

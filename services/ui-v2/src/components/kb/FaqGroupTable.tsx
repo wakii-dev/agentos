@@ -9,6 +9,23 @@ import type { KbFaq } from "@/lib/kbFaqTypes";
 import type { FaqDocGroup } from "@/lib/kbFaqFilters";
 import type { FaqRoleLabels } from "@/lib/kbFaqLabels";
 import { FaqListRow } from "@/components/kb/FaqListRow";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  caption: { id: "kb.faq-group-table.caption", defaultMessage: "Danh sách FAQ nhóm theo văn bản gốc", description: "Caption ẩn của bảng FAQ" },
+  colQa: { id: "kb.faq-group-table.col-qa", defaultMessage: "Câu hỏi / đáp án", description: "Tiêu đề cột" },
+  colOrigin: { id: "kb.faq-group-table.col-origin", defaultMessage: "Nguồn sinh", description: "Tiêu đề cột" },
+  colStatus: { id: "kb.faq-group-table.col-status", defaultMessage: "Trạng thái", description: "Tiêu đề cột" },
+  colUpdated: { id: "kb.faq-group-table.col-updated", defaultMessage: "Cập nhật", description: "Tiêu đề cột" },
+  colActions: { id: "kb.faq-group-table.col-actions", defaultMessage: "Thao tác", description: "Tiêu đề cột" },
+  collapse: { id: "kb.faq-group-table.collapse", defaultMessage: "Thu gọn {name}", description: "aria-label nút thu gọn nhóm; {name} = mã hoặc tên văn bản" },
+  expand: { id: "kb.faq-group-table.expand", defaultMessage: "Mở {name}", description: "aria-label nút mở nhóm; {name} = mã hoặc tên văn bản" },
+  serving: { id: "kb.faq-group-table.serving", defaultMessage: "● Đang tra cứu", description: "Badge: văn bản đang dùng để trả lời" },
+  notServing: { id: "kb.faq-group-table.not-serving", defaultMessage: "Chưa tra cứu", description: "Badge: văn bản chưa dùng để trả lời" },
+  count: { id: "kb.faq-group-table.count", defaultMessage: "{n} FAQ", description: "Số FAQ trong nhóm; {n} = số" },
+  addAria: { id: "kb.faq-group-table.add-aria", defaultMessage: "Thêm FAQ vào văn bản {name}", description: "aria-label nút thêm FAQ; {name} = mã · tên văn bản" },
+  add: { id: "kb.faq-group-table.add", defaultMessage: "+ Thêm FAQ vào văn bản này", description: "Nút thêm FAQ vào văn bản của nhóm" },
+});
 
 const TOGGLE_CLS = "rounded-lg px-1 text-muted hover:text-ink focus:outline-none " +
   "focus-visible:ring-2 focus-visible:ring-accent";
@@ -33,14 +50,14 @@ export function FaqGroupTable({ groups, labelsFor, canAdd, onAdd, onEdit, onHist
   return (
     <div className="overflow-x-auto rounded-2xl border border-line" data-testid="faq-table">
       <table className="w-full min-w-[60rem] text-left text-sm">
-        <caption className="sr-only">Danh sách FAQ nhóm theo văn bản gốc</caption>
+        <caption className="sr-only">{t(MSG.caption)}</caption>
         <thead className="bg-card-2 text-xs uppercase text-muted">
           <tr>
-            <th scope="col" className="w-[44%] px-4 py-3">Câu hỏi / đáp án</th>
-            <th scope="col" className="px-4 py-3">Nguồn sinh</th>
-            <th scope="col" className="px-4 py-3">Trạng thái</th>
-            <th scope="col" className="px-4 py-3">Cập nhật</th>
-            <th scope="col" className="px-4 py-3">Thao tác</th>
+            <th scope="col" className="w-[44%] px-4 py-3">{t(MSG.colQa)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colOrigin)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colStatus)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colUpdated)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colActions)}</th>
           </tr>
         </thead>
         {groups.map((g) => {
@@ -52,21 +69,21 @@ export function FaqGroupTable({ groups, labelsFor, canAdd, onAdd, onEdit, onHist
                 <td colSpan={5} className="px-4 py-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" className={TOGGLE_CLS} aria-expanded={open}
-                      aria-label={`${open ? "Thu gọn" : "Mở"} ${g.code || g.title}`}
+                      aria-label={t(open ? MSG.collapse : MSG.expand, { name: g.code || g.title })}
                       onClick={() => toggle(g.key)}>
                       {open ? "▾" : "▸"}
                     </button>
                     {g.code && <span className="font-mono text-xs text-muted">{g.code}</span>}
-                    <span className="font-medium text-ink">{g.title}</span>
+                    <span className="font-medium text-ink" data-i18n="user-content">{g.title}</span>
                     {g.documentId != null && (g.serving
-                      ? <Badge className="bg-status-ok-bg text-status-ok">● Đang tra cứu</Badge>
-                      : <Badge className="bg-line-soft text-muted">Chưa tra cứu</Badge>)}
-                    <span className="ml-auto text-xs text-muted">{g.rows.length} FAQ</span>
+                      ? <Badge className="bg-status-ok-bg text-status-ok">{t(MSG.serving)}</Badge>
+                      : <Badge className="bg-line-soft text-muted">{t(MSG.notServing)}</Badge>)}
+                    <span className="ml-auto text-xs text-muted">{t(MSG.count, { n: g.rows.length })}</span>
                     {canAdd && g.documentId != null && !g.terminal && (
                       <Button variant="ghost" className="px-2 py-1 text-xs"
-                        aria-label={`Thêm FAQ vào văn bản ${name}`}
+                        aria-label={t(MSG.addAria, { name })}
                         onClick={() => onAdd(g.documentId as number)}>
-                        + Thêm FAQ vào văn bản này
+                        {t(MSG.add)}
                       </Button>
                     )}
                   </div>

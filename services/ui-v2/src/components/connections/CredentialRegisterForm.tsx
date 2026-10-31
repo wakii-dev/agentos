@@ -20,6 +20,27 @@ import {
   connectionErrorMessage, credentialKeys, endOfDayIso, foreignTenant, mcpCredentialsApi,
   type MyCredentials,
 } from "@/lib/mcpCredentialsApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  saved: { id: "work.connections.register.saved", defaultMessage: "Đã lưu kết nối “{name}”. Mã truy cập không hiển thị lại.", description: "Sau khi lưu kết nối; {name} tên kết nối" },
+  savedUnits: { id: "work.connections.register.saved-units", defaultMessage: "Đã lưu kết nối “{name}” (cả đơn vị {units}). Mã truy cập không hiển thị lại.", description: "Sau khi lưu kết nối cho cả các đơn vị khác; {name} tên kết nối, {units} danh sách mã đơn vị" },
+  noServers: { id: "work.connections.register.no-servers", defaultMessage: "Chưa có hệ thống nào nhận kết nối cá nhân — quản trị cần bật cho hệ thống trước.", description: "Khi chưa có hệ thống nào nhận mã cá nhân" },
+  formAria: { id: "work.connections.register.form-aria", defaultMessage: "Đăng ký kết nối", description: "aria-label form đăng ký kết nối" },
+  system: { id: "work.connections.register.system", defaultMessage: "Hệ thống", description: "Nhãn ô chọn hệ thống" },
+  label: { id: "work.connections.register.label", defaultMessage: "Tên gợi nhớ", description: "Nhãn ô tên gợi nhớ của kết nối" },
+  labelHint: { id: "work.connections.register.label-hint", defaultMessage: "Ví dụ: Jira của tôi (tuỳ chọn).", description: "Gợi ý ô tên gợi nhớ" },
+  secret: { id: "work.connections.register.secret", defaultMessage: "Mã truy cập cá nhân (PAT)", description: "Nhãn ô mã truy cập cá nhân" },
+  secretHint: { id: "work.connections.register.secret-hint", defaultMessage: "Dán mã lấy từ hệ thống. Sau khi lưu, mã không bao giờ hiển thị lại.", description: "Gợi ý ô mã truy cập" },
+  expiry: { id: "work.connections.register.expiry", defaultMessage: "Hạn dùng (ngày cuối)", description: "Nhãn ô hạn dùng" },
+  expiryHint: { id: "work.connections.register.expiry-hint", defaultMessage: "Tối đa {days} ngày; hệ thống nhắc trước 7 ngày.", description: "Gợi ý ô hạn dùng; {days} số ngày tối đa" },
+  consentVersion: { id: "work.connections.register.consent-version", defaultMessage: "Văn bản ủy quyền phiên bản {version}.", description: "Phiên bản văn bản uỷ quyền; {version} mã phiên bản" },
+  alsoOthers: { id: "work.connections.register.also-others", defaultMessage: "Đăng ký cùng mã cho cả đơn vị {units}", description: "Ô chọn đăng ký cùng mã cho các đơn vị khác; {units} danh sách mã đơn vị" },
+  alsoOthersHint: { id: "work.connections.register.also-others-hint", defaultMessage: "Chỉ dùng khi các đơn vị cùng một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng đơn vị.", description: "Gợi ý ô đăng ký cho các đơn vị khác" },
+  saveError: { id: "work.connections.register.save-error", defaultMessage: "Không lưu được kết nối.", description: "Lỗi khi lưu kết nối" },
+  saving: { id: "work.connections.register.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang lưu" },
+  save: { id: "work.connections.register.save", defaultMessage: "Lưu kết nối", description: "Nút lưu kết nối" },
+});
 
 /** yyyy-mm-dd của hôm nay + `days` (giờ địa phương) — giá trị cho `<input type="date">`. */
 export function dateInDays(days: number, from: Date = new Date()): string {
@@ -67,14 +88,14 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
     },
     onSuccess: ({ row, extra }) => {
       setSecret(""); setLabel(""); setAgreed(false); setAlsoOthers(false);
-      const where = extra.length ? ` (cả đơn vị ${extra.join(", ")})` : "";
-      onDone(`Đã lưu kết nối “${row.label || serverName}”${where}. Mã truy cập không hiển thị lại.`);
+      const name = row.label || serverName;
+      onDone(extra.length ? t(MSG.savedUnits, { name, units: extra.join(", ") }) : t(MSG.saved, { name }));
     },
     onSettled: () => qc.invalidateQueries({ queryKey: credentialKeys.all }),
   });
 
   if (servers.length === 0) {
-    return <p className="text-sm text-muted">Chưa có hệ thống nào nhận kết nối cá nhân — quản trị cần bật cho hệ thống trước.</p>;
+    return <p className="text-sm text-muted">{t(MSG.noServers)}</p>;
   }
 
   const submit = (e: FormEvent) => {
@@ -83,21 +104,21 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
   };
 
   return (
-    <form className="flex flex-col gap-4" aria-label="Đăng ký kết nối" onSubmit={submit}>
+    <form className="flex flex-col gap-4" aria-label={t(MSG.formAria)} onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Hệ thống" id="cred-server">
+        <Field label={t(MSG.system)} id="cred-server">
           <SelectInput id="cred-server" value={server} onChange={(e) => { setServer(e.target.value); setAgreed(false); }}>
             {servers.map((s) => <option key={s.server_key} value={s.server_key}>{s.display_name}</option>)}
           </SelectInput>
         </Field>
-        <Field label="Tên gợi nhớ" id="cred-label" hint="Ví dụ: Jira của tôi (tuỳ chọn).">
+        <Field label={t(MSG.label)} id="cred-label" hint={t(MSG.labelHint)}>
           <TextInput id="cred-label" value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
         </Field>
-        <Field label="Mã truy cập cá nhân (PAT)" id="cred-secret" hint="Dán mã lấy từ hệ thống. Sau khi lưu, mã không bao giờ hiển thị lại.">
+        <Field label={t(MSG.secret)} id="cred-secret" hint={t(MSG.secretHint)}>
           <TextInput id="cred-secret" type="password" autoComplete="off" spellCheck={false}
             value={secret} onChange={(e) => setSecret(e.target.value)} />
         </Field>
-        <Field label="Hạn dùng (ngày cuối)" id="cred-expiry" hint={`Tối đa ${data.max_days} ngày; hệ thống nhắc trước 7 ngày.`}>
+        <Field label={t(MSG.expiry)} id="cred-expiry" hint={t(MSG.expiryHint, { days: data.max_days })}>
           <TextInput id="cred-expiry" type="date" value={expiry} min={dateInDays(1)} max={dateInDays(data.max_days - 1)}
             onChange={(e) => setExpiry(e.target.value)} />
         </Field>
@@ -105,17 +126,17 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
       {consent && (
         <CheckboxField id="cred-consent" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
           label={consent.text.replaceAll("{server}", serverName)}
-          hint={`Văn bản ủy quyền phiên bản ${consent.version}.`} />
+          hint={t(MSG.consentVersion, { version: consent.version })} />
       )}
       {others.length > 0 && (
         <CheckboxField id="cred-also-others" checked={alsoOthers} onChange={(e) => setAlsoOthers(e.target.checked)}
-          label={`Đăng ký cùng mã cho cả đơn vị ${others.join(", ")}`}
-          hint="Chỉ dùng khi các đơn vị cùng một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng đơn vị." />
+          label={t(MSG.alsoOthers, { units: others.join(", ") })}
+          hint={t(MSG.alsoOthersHint)} />
       )}
-      {save.isError && <ErrorNote message={connectionErrorMessage(save.error, "Không lưu được kết nối.")} />}
+      {save.isError && <ErrorNote message={connectionErrorMessage(save.error, t(MSG.saveError))} />}
       <div>
         <Button type="submit" disabled={!secret.trim() || !agreed || !expiry || save.isPending}>
-          {save.isPending ? "Đang lưu…" : "Lưu kết nối"}
+          {save.isPending ? t(MSG.saving) : t(MSG.save)}
         </Button>
       </div>
     </form>

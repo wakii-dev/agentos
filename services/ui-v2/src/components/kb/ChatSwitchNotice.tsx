@@ -25,7 +25,7 @@ export function ChatSwitchNotice() {
     <div role="status" className="flex items-start gap-2 rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn">
       <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div>
-        <p className="whitespace-pre-wrap font-semibold">{n.message}</p>
+        <p className="whitespace-pre-wrap font-semibold" data-i18n="user-content">{n.message}</p>
         {n.contact.trim() && <p className="mt-1 text-xs">{COPY.contactLabel} {n.contact}</p>}
       </div>
     </div>

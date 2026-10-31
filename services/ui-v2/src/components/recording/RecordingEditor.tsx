@@ -27,6 +27,28 @@ import {
 import { RecordingParamsPanel } from "@/components/recording/RecordingParamsPanel";
 import { errorsByIndex, paramFromStep, toSchemaPayload } from "@/components/recording/paramSchemaModel";
 import { PARAM_REASON_LABELS, schemaIssues } from "@/components/recording/paramRules";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  invalid: { id: "teach.recording-editor.recording-invalid", defaultMessage: "Bản ghi không hợp lệ (recording_invalid): {msg}", description: "Lỗi server: danh sách bước không hợp lệ; {msg} = thông điệp gốc của server" },
+  stepsSaveError: { id: "teach.recording-editor.steps-save-error", defaultMessage: "Không lưu được danh sách bước.", description: "Lỗi chung khi lưu danh sách bước" },
+  paramsSaveError: { id: "teach.recording-editor.params-save-error", defaultMessage: "Không lưu được tham số.", description: "Lỗi chung khi lưu tham số" },
+  invalidValue: { id: "teach.recording-editor.invalid-value", defaultMessage: "Không hợp lệ.", description: "Lỗi tham số chung khi không biết lý do" },
+  loading: { id: "teach.recording-editor.loading", defaultMessage: "Đang tải bản ghi…", description: "Spinner khi tải thao tác đã dạy" },
+  openError: { id: "teach.recording-editor.open-error", defaultMessage: "Không mở được bản ghi.", description: "Lỗi mở thao tác đã dạy" },
+  titleTeach: { id: "teach.recording-editor.title-teach", defaultMessage: "Các bước đã ghi", description: "Tiêu đề danh sách bước (màn Dạy việc)" },
+  titleStudio: { id: "teach.recording-editor.title-studio", defaultMessage: "Các bước", description: "Tiêu đề danh sách bước (màn thư viện)" },
+  version: { id: "teach.recording-editor.version", defaultMessage: "Bản v{version}", description: "Huy hiệu số phiên bản; {version} = số phiên bản" },
+  effectRead: { id: "teach.recording-editor.effect-read", defaultMessage: "Chỉ đọc", description: "Huy hiệu: bản ghi chỉ đọc dữ liệu" },
+  effectWrite: { id: "teach.recording-editor.effect-write", defaultMessage: "Có ghi / gửi", description: "Huy hiệu: bản ghi có ghi / gửi dữ liệu" },
+  dropNoise: { id: "teach.recording-editor.drop-noise", defaultMessage: "Bỏ {n, plural, other {# bước}} có vẻ là nhiễu", description: "Nút bỏ các bước nhiễu; {n} = số bước" },
+  savedNewVersion: { id: "teach.recording-editor.saved-new-version", defaultMessage: "Đã lưu thành phiên bản mới v{version}. Bằng chứng chạy thử của bản cũ không còn hiệu lực — hãy chạy thử lại.", description: "Thông báo lưu danh sách bước tạo phiên bản mới; {version} = số phiên bản" },
+  saveParamsFirst: { id: "teach.recording-editor.save-params-first", defaultMessage: "Lưu hoặc hoàn tác tham số trước khi lưu danh sách bước.", description: "Cảnh báo: còn tham số chưa lưu" },
+  saving: { id: "teach.recording-editor.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang lưu" },
+  saveSteps: { id: "teach.recording-editor.save-steps", defaultMessage: "Lưu danh sách bước", description: "Nút lưu danh sách bước" },
+  reset: { id: "teach.recording-editor.reset", defaultMessage: "Hoàn tác", description: "Nút hoàn tác thay đổi danh sách bước" },
+  stepsUnsaved: { id: "teach.recording-editor.steps-unsaved", defaultMessage: "Danh sách bước có thay đổi chưa lưu — lưu trước rồi mới sửa tham số.", description: "Lý do khoá bảng tham số khi danh sách bước chưa lưu" },
+});
 
 export interface RecordingEditorProps {
   recordingId: string;
@@ -39,16 +61,16 @@ export interface RecordingEditorProps {
 function stepSaveError(error: unknown): string {
   const coded = codedFieldErrors(error);
   if (coded.length > 0) {
-    return coded.map((e) => (e.type === "recording_invalid" ? `Bản ghi không hợp lệ (recording_invalid): ${e.msg}` : e.msg)).join(" ");
+    return coded.map((e) => (e.type === "recording_invalid" ? t(MSG.invalid, { msg: e.msg }) : e.msg)).join(" ");
   }
-  return formatApiError(error, "Không lưu được danh sách bước.");
+  return formatApiError(error, t(MSG.stepsSaveError));
 }
 
 /** Lỗi lưu tham số KHÔNG thuộc dòng nào (kỳ vọng, schema) — lỗi theo dòng hiện tại dòng. */
 function paramSaveError(error: unknown, params: RecordingParam[]): string | null {
   if (!error) return null;
   const coded = codedFieldErrors(error);
-  if (coded.length === 0) return formatApiError(error, "Không lưu được tham số.");
+  if (coded.length === 0) return formatApiError(error, t(MSG.paramsSaveError));
   const loose = coded.filter((e) => !(e.loc[1] === "params" && typeof e.loc[2] === "number") && !params.some((p) => p.key === e.key));
   return loose.length > 0 ? loose.map((e) => e.msg).join(" ") : null;
 }
@@ -96,13 +118,13 @@ export function RecordingEditor({ recordingId, host = "teach", onVersionChange, 
   const noise = useMemo(() => new Map((stepsQ.data?.suggestions ?? []).map((h) => [h.seq, h.reason])), [stepsQ.data]);
   const issues = useMemo(() => schemaIssues(params ?? []), [params]);
   const paramErrors = useMemo(
-    () => errorsByIndex(params ?? [], issues, codedFieldErrors(saveParams.error), (r) => PARAM_REASON_LABELS[r ?? ""] ?? "Không hợp lệ."),
+    () => errorsByIndex(params ?? [], issues, codedFieldErrors(saveParams.error), (r) => PARAM_REASON_LABELS[r ?? ""] ?? t(MSG.invalidValue)),
     [params, issues, saveParams.error],
   );
 
-  if (stepsQ.isLoading || paramsQ.isLoading) return <Spinner label="Đang tải bản ghi…" />;
+  if (stepsQ.isLoading || paramsQ.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (stepsQ.isError || paramsQ.isError || !stepsQ.data || !steps || !params) {
-    return <ErrorNote message={formatApiError(stepsQ.error ?? paramsQ.error, "Không mở được bản ghi.")} />;
+    return <ErrorNote message={formatApiError(stepsQ.error ?? paramsQ.error, t(MSG.openError))} />;
   }
 
   const view = stepsQ.data;
@@ -116,16 +138,16 @@ export function RecordingEditor({ recordingId, host = "teach", onVersionChange, 
       <section aria-labelledby="recording-steps-title" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="recording-steps-title" className="text-sm font-semibold text-ink">
-            {host === "teach" ? "Các bước đã ghi" : "Các bước"}
+            {t(host === "teach" ? MSG.titleTeach : MSG.titleStudio)}
           </h3>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="bg-line-soft text-muted">Bản v{view.version ?? "?"}</Badge>
+            <Badge className="bg-line-soft text-muted">{t(MSG.version, { version: String(view.version ?? "?") })}</Badge>
             <Badge className={view.effect === "read" ? "bg-status-ok-bg text-status-ok" : "bg-status-warn-bg text-status-warn"}>
-              {view.effect === "read" ? "Chỉ đọc" : "Có ghi / gửi"}
+              {t(view.effect === "read" ? MSG.effectRead : MSG.effectWrite)}
             </Badge>
             {visibleNoise.length > 0 && (
               <Button variant="ghost" disabled={locked} onClick={() => setSteps(removeSeqs(steps, visibleNoise))}>
-                Bỏ {visibleNoise.length} bước có vẻ là nhiễu
+                {t(MSG.dropNoise, { n: visibleNoise.length })}
               </Button>
             )}
           </div>
@@ -146,15 +168,15 @@ export function RecordingEditor({ recordingId, host = "teach", onVersionChange, 
         {saveSteps.isError && <ErrorNote message={stepSaveError(saveSteps.error)} />}
         {saveSteps.isSuccess && !stepsDirty && (
           <p className="text-xs text-status-ok" role="status">
-            Đã lưu thành phiên bản mới v{saveSteps.data.version}. Bằng chứng chạy thử của bản cũ không còn hiệu lực — hãy chạy thử lại.
+            {t(MSG.savedNewVersion, { version: String(saveSteps.data.version) })}
           </p>
         )}
-        {paramsDirty && stepsDirty && <p className="text-xs text-status-warn" role="status">Lưu hoặc hoàn tác tham số trước khi lưu danh sách bước.</p>}
+        {paramsDirty && stepsDirty && <p className="text-xs text-status-warn" role="status">{t(MSG.saveParamsFirst)}</p>}
         <div className="flex flex-wrap gap-2">
           <Button disabled={locked || !stepsDirty || paramsDirty} onClick={() => saveSteps.mutate()}>
-            {saveSteps.isPending ? "Đang lưu…" : "Lưu danh sách bước"}
+            {t(saveSteps.isPending ? MSG.saving : MSG.saveSteps)}
           </Button>
-          <Button variant="ghost" disabled={locked || !stepsDirty} onClick={() => setSteps(fromStepsView(view))}>Hoàn tác</Button>
+          <Button variant="ghost" disabled={locked || !stepsDirty} onClick={() => setSteps(fromStepsView(view))}>{t(MSG.reset)}</Button>
         </div>
       </section>
 
@@ -165,7 +187,7 @@ export function RecordingEditor({ recordingId, host = "teach", onVersionChange, 
         onExpectationsChange={setExpectations}
         stepOptions={stepOptions}
         errorsByIndex={paramErrors}
-        lockedReason={stepsDirty ? "Danh sách bước có thay đổi chưa lưu — lưu trước rồi mới sửa tham số." : null}
+        lockedReason={stepsDirty ? t(MSG.stepsUnsaved) : null}
         dirty={paramsDirty}
         saving={saveParams.isPending}
         saved={saveParams.isSuccess}

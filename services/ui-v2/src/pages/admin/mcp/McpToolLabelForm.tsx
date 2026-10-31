@@ -6,6 +6,7 @@
  * ghi không được đặt dưới L3 (cổng duyệt) — các mức đó bị khoá trong ô chọn, và
  * backend vẫn là cổng kiểm cuối. "Trả về nhãn gốc" xoá override của quản trị.
  */
+import { defineMessages, t } from "@/lib/i18n";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNote, Field } from "@/components/ui";
@@ -15,6 +16,19 @@ import {
   EFFECTS_LABEL, MCP_LEVELS, mcpAdminApi, WRITE_FLOOR, type McpEffects, type McpLevel, type McpTool,
 } from "@/lib/mcpAdminApi";
 import { mcpServersKey, ReasonField, reasonOk } from "./mcpShared";
+
+const MSG = defineMessages({
+  saved: { id: "admin.mcp.tools.label.saved", defaultMessage: "Đã đặt “{tool}”: {effects} · {level}.", description: "Thông báo sau khi chỉnh nhãn công cụ; {tool} = tên công cụ, {effects} = loại thao tác, {level} = mức uỷ quyền" },
+  error: { id: "admin.mcp.tools.label.error", defaultMessage: "Không đổi được nhãn công cụ.", description: "Lỗi chung khi chỉnh nhãn công cụ" },
+  aria: { id: "admin.mcp.tools.label.aria", defaultMessage: "Chỉnh nhãn {tool}", description: "aria-label form chỉnh nhãn; {tool} = tên công cụ" },
+  effects: { id: "admin.mcp.tools.label.effects", defaultMessage: "Loại thao tác", description: "Nhãn ô loại thao tác (đọc/ghi)" },
+  level: { id: "admin.mcp.tools.label.level", defaultMessage: "Mức uỷ quyền", description: "Nhãn ô mức uỷ quyền (L0–L5)" },
+  floor: { id: "admin.mcp.tools.label.write-floor", defaultMessage: "Công cụ ghi tối thiểu {level} (cần duyệt).", description: "Gợi ý: công cụ ghi cần mức tối thiểu; {level} = mức sàn" },
+  saving: { id: "admin.mcp.tools.label.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang gửi" },
+  save: { id: "admin.mcp.tools.label.save", defaultMessage: "Lưu nhãn", description: "Nút lưu nhãn công cụ" },
+  reset: { id: "admin.mcp.tools.label.reset", defaultMessage: "Trả về nhãn gốc", description: "Nút xoá chỉnh tay, trả về nhãn gốc" },
+  cancel: { id: "admin.mcp.tools.label.cancel", defaultMessage: "Huỷ", description: "Nút huỷ chỉnh nhãn" },
+});
 
 const belowFloor = (l: McpLevel) => MCP_LEVELS.indexOf(l) < MCP_LEVELS.indexOf(WRITE_FLOOR);
 
@@ -34,11 +48,11 @@ export function McpToolLabelForm({
         ? { tenant_id: tenantId, reason: reason.trim(), clear: true }
         : { tenant_id: tenantId, effects, delegation_level: level, reason: reason.trim() }),
     onMutate: () => setError(""),
-    onSuccess: (t) => {
+    onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: mcpServersKey(tenantId) });
-      onDone(`Đã đặt “${t.tool_name}”: ${EFFECTS_LABEL[t.effects]} · ${t.delegation_level}.`);
+      onDone(t(MSG.saved, { tool: saved.tool_name, effects: t(EFFECTS_LABEL[saved.effects]), level: saved.delegation_level }));
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không đổi được nhãn công cụ.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.error))),
   });
 
   const changeEffects = (v: McpEffects) => {
@@ -52,15 +66,15 @@ export function McpToolLabelForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={`Chỉnh nhãn ${tool.tool_name}`}>
+    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={t(MSG.aria, { tool: tool.tool_name })}>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Loại thao tác" id={`${idp}-effects`}>
+        <Field label={t(MSG.effects)} id={`${idp}-effects`}>
           <SelectInput id={`${idp}-effects`} value={effects} onChange={(e) => changeEffects(e.target.value as McpEffects)}>
-            <option value="read">{EFFECTS_LABEL.read}</option>
-            <option value="write">{EFFECTS_LABEL.write}</option>
+            <option value="read">{t(EFFECTS_LABEL.read)}</option>
+            <option value="write">{t(EFFECTS_LABEL.write)}</option>
           </SelectInput>
         </Field>
-        <Field label="Mức uỷ quyền" id={`${idp}-level`} hint={effects === "write" ? `Công cụ ghi tối thiểu ${WRITE_FLOOR} (cần duyệt).` : undefined}>
+        <Field label={t(MSG.level)} id={`${idp}-level`} hint={effects === "write" ? t(MSG.floor, { level: WRITE_FLOOR }) : undefined}>
           <SelectInput id={`${idp}-level`} value={level} onChange={(e) => setLevel(e.target.value as McpLevel)}>
             {MCP_LEVELS.map((l) => (
               <option key={l} value={l} disabled={effects === "write" && belowFloor(l)}>{l}</option>
@@ -71,13 +85,13 @@ export function McpToolLabelForm({
       <ReasonField id={`${idp}-reason`} value={reason} onChange={setReason} />
       {error && <ErrorNote message={error} />}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={!ready || save.isPending}>{save.isPending ? "Đang lưu…" : "Lưu nhãn"}</Button>
+        <Button type="submit" disabled={!ready || save.isPending}>{save.isPending ? t(MSG.saving) : t(MSG.save)}</Button>
         {tool.override && (
           <Button type="button" variant="ghost" disabled={!reasonOk(reason) || save.isPending} onClick={() => save.mutate(true)}>
-            Trả về nhãn gốc
+            {t(MSG.reset)}
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onCancel}>Huỷ</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{t(MSG.cancel)}</Button>
       </div>
     </form>
   );

@@ -6,6 +6,16 @@
 import { Search, X } from "lucide-react";
 import { DICTIONARY_STATUS_FILTERS, DICTIONARY_TYPES } from "@/lib/kbShorthandApi";
 import type { KbShorthandKind, KbShorthandStatus } from "@/lib/kbShorthandTypes";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  search: { id: "kb.dictionary-toolbar.search", defaultMessage: "Tìm trong từ điển", description: "Nhãn ô tìm" },
+  searchPh: { id: "kb.dictionary-toolbar.search-ph", defaultMessage: "Gõ một từ bất kỳ…", description: "Placeholder" },
+  clear: { id: "kb.dictionary-toolbar.clear", defaultMessage: "Xoá ô tìm", description: "aria-label" },
+  byType: { id: "kb.dictionary-toolbar.by-type", defaultMessage: "Lọc theo loại", description: "Nhãn ô lọc" },
+  bothTypes: { id: "kb.dictionary-toolbar.both-types", defaultMessage: "Cả hai loại", description: "Lựa chọn" },
+  byStatus: { id: "kb.dictionary-toolbar.by-status", defaultMessage: "Lọc theo trạng thái", description: "aria-label" },
+});
 
 export const DICTIONARY_SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
@@ -26,7 +36,7 @@ export function DictionaryToolbar(props: DictionaryToolbarProps) {
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1">
         <label htmlFor="kb-dict-search" className="text-xs font-medium text-ink">
-          Tìm trong từ điển
+          {t(MSG.search)}
         </label>
         <div className="relative">
           <Search
@@ -38,14 +48,14 @@ export function DictionaryToolbar(props: DictionaryToolbarProps) {
             type="search"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Gõ một từ bất kỳ…"
+            placeholder={t(MSG.searchPh)}
             className="w-64 rounded-xl border border-line bg-card-2 py-2 pl-9 pr-9 text-sm text-ink transition placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
           />
           {query && (
             <button
               type="button"
               onClick={() => onQueryChange("")}
-              aria-label="Xoá ô tìm"
+              aria-label={t(MSG.clear)}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -56,7 +66,7 @@ export function DictionaryToolbar(props: DictionaryToolbarProps) {
 
       <div className="flex flex-col gap-1">
         <label htmlFor="kb-dict-filter-type" className="text-xs font-medium text-ink">
-          Lọc theo loại
+          {t(MSG.byType)}
         </label>
         <select
           id="kb-dict-filter-type"
@@ -64,14 +74,14 @@ export function DictionaryToolbar(props: DictionaryToolbarProps) {
           value={type}
           onChange={(e) => onTypeChange(e.target.value as "" | KbShorthandKind)}
         >
-          <option value="">Cả hai loại</option>
+          <option value="">{t(MSG.bothTypes)}</option>
           {DICTIONARY_TYPES.map((t) => (
             <option key={t.id} value={t.id}>{t.label}</option>
           ))}
         </select>
       </div>
 
-      <div role="tablist" aria-label="Lọc theo trạng thái" className="flex gap-1">
+      <div role="tablist" aria-label={t(MSG.byStatus)} className="flex gap-1">
         {DICTIONARY_STATUS_FILTERS.map((f) => (
           <button
             key={f.id || "all"}

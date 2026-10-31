@@ -12,6 +12,15 @@ import { Lock, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui";
 import type { TeachLoopView, TeachSkillView } from "@/lib/teachLessonApi";
 import { routeReplyText, skillById, skillLabel } from "@/components/teach/teachLessonModel";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  talkingAbout: { id: "teach.route-confirm.talking-about", defaultMessage: "Đang nói về {skill}", description: "Chip: lời sửa sẽ nhắm bước này; {skill} = nhãn bước" },
+  proposed: { id: "teach.route-confirm.proposed", defaultMessage: "Em hiểu câu vừa rồi nói về bước {skill} — đúng không? Chưa chọn thì em chưa đổi gì.", description: "Hỏi xác nhận bước mà câu vừa rồi nói tới" },
+  which: { id: "teach.route-confirm.which", defaultMessage: "Anh/chị đang nói về bước nào? Chưa chọn thì em chưa đổi gì.", description: "Hỏi người dạy đang nói về bước nào" },
+  locked: { id: "teach.route-confirm.locked", defaultMessage: "Bước {skill} đã khoá. Mở khoá để em áp lời sửa vừa rồi? Không mở thì bước giữ nguyên.", description: "Hỏi mở khoá bước đã khoá để áp lời sửa" },
+  unlock: { id: "teach.route-confirm.unlock", defaultMessage: "Mở khoá {letter}", description: "Nút mở khoá bước; {letter} = chữ cái bước" },
+});
 
 export interface TeachRouteConfirmProps {
   view: TeachLoopView;
@@ -38,15 +47,15 @@ export function TeachRouteConfirm({ view, busy, onSay, onUnlock }: TeachRouteCon
           data-cursor-letter={cursor.letter}
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-          Đang nói về {skillLabel(cursor)}
+          {t(MSG.talkingAbout, { skill: skillLabel(cursor) })}
         </p>
       )}
       {route && (
         <div className="rounded-xl border border-status-info/40 bg-status-info-bg p-3" role="group" aria-labelledby="teach-route-question" data-testid="pending-route">
           <p id="teach-route-question" className="text-xs leading-5 text-ink">
             {proposed
-              ? `Em hiểu câu vừa rồi nói về bước ${skillLabel(proposed)} — đúng không? Chưa chọn thì em chưa đổi gì.`
-              : "Anh/chị đang nói về bước nào? Chưa chọn thì em chưa đổi gì."}
+              ? t(MSG.proposed, { skill: skillLabel(proposed) })
+              : t(MSG.which)}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {candidates.map((skill) => (
@@ -60,11 +69,11 @@ export function TeachRouteConfirm({ view, busy, onSay, onUnlock }: TeachRouteCon
       {unlock && (
         <div className="rounded-xl border border-status-warn/40 bg-status-warn-bg p-3" role="group" aria-labelledby="teach-unlock-question" data-testid="pending-unlock">
           <p id="teach-unlock-question" className="text-xs leading-5 text-ink">
-            Bước {skillLabel(unlock)} đã khoá. Mở khoá để em áp lời sửa vừa rồi? Không mở thì bước giữ nguyên.
+            {t(MSG.locked, { skill: skillLabel(unlock) })}
           </p>
           <Button variant="ghost" className="mt-2 px-2 py-1 text-xs" disabled={busy} onClick={() => onUnlock(unlock.element_id)}>
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            Mở khoá {unlock.letter}
+            {t(MSG.unlock, { letter: unlock.letter })}
           </Button>
         </div>
       )}

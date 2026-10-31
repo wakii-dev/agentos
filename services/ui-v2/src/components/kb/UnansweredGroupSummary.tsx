@@ -7,8 +7,20 @@
  */
 import type { KbUnansweredGroups } from "@/lib/kbLearningTypes";
 import { groupLabel, UNDIAGNOSED } from "@/lib/kbLearningLabels";
-import { cn } from "@/lib/format";
+import { cn, fmtNumber } from "@/lib/format";
 import { Card } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "kb.unanswered-group-summary.title", defaultMessage: "Nhóm nguyên nhân · {days} ngày qua", description: "Tiêu đề" },
+  range: { id: "kb.unanswered-group-summary.range", defaultMessage: "{since} → {until} · bộ luật {version} · tính cả câu đã xử lý. Bấm tên nhóm để lọc danh sách.", description: "Mô tả khoảng" },
+  empty: { id: "kb.unanswered-group-summary.empty", defaultMessage: "Chưa có câu nào trong khoảng này.", description: "Rỗng" },
+  caption: { id: "kb.unanswered-group-summary.caption", defaultMessage: "Số câu chưa trả lời theo nhóm nguyên nhân và theo ngày", description: "Caption" },
+  colGroup: { id: "kb.unanswered-group-summary.col-group", defaultMessage: "Nhóm", description: "Tiêu đề cột" },
+  colTotal: { id: "kb.unanswered-group-summary.col-total", defaultMessage: "Tổng", description: "Tiêu đề cột" },
+  colByDay: { id: "kb.unanswered-group-summary.col-by-day", defaultMessage: "Theo ngày", description: "Tiêu đề cột" },
+  dayAria: { id: "kb.unanswered-group-summary.day-aria", defaultMessage: "{d}: {n} câu", description: "aria-label cột ngày" },
+});
 
 /** Các ngày `since..until` (YYYY-MM-DD, lịch làm việc do server chốt). */
 export function dayRange(since: string, until: string): string[] {
@@ -37,23 +49,23 @@ export function UnansweredGroupSummary({ data, selected, onSelect }: {
       <section aria-labelledby="kb-unanswered-groups" className="flex flex-col gap-3">
         <div>
           <h3 id="kb-unanswered-groups" className="text-sm font-semibold text-ink">
-            Nhóm nguyên nhân · {data.days} ngày qua
+            {t(MSG.title, { days: data.days })}
           </h3>
           <p className="text-xs text-muted">
-            {data.since} → {data.until} · bộ luật {data.version} · tính cả câu đã xử lý. Bấm tên nhóm để lọc danh sách.
+            {t(MSG.range, { since: data.since, until: data.until, version: data.version })}
           </p>
         </div>
         {codes.length === 0 ? (
-          <p className="text-sm text-muted">Chưa có câu nào trong khoảng này.</p>
+          <p className="text-sm text-muted">{t(MSG.empty)}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <caption className="sr-only">Số câu chưa trả lời theo nhóm nguyên nhân và theo ngày</caption>
+              <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="text-muted">
                 <tr>
-                  <th scope="col" className="py-1 pr-3 font-medium">Nhóm</th>
-                  <th scope="col" className="py-1 pr-3 text-right font-medium">Tổng</th>
-                  <th scope="col" className="py-1 font-medium">Theo ngày</th>
+                  <th scope="col" className="py-1 pr-3 font-medium">{t(MSG.colGroup)}</th>
+                  <th scope="col" className="py-1 pr-3 text-right font-medium">{t(MSG.colTotal)}</th>
+                  <th scope="col" className="py-1 font-medium">{t(MSG.colByDay)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -79,7 +91,7 @@ export function UnansweredGroupSummary({ data, selected, onSelect }: {
                         )}
                       </th>
                       <td className="py-1.5 pr-3 text-right font-semibold text-ink">
-                        {(data.totals[code] ?? 0).toLocaleString("vi-VN")}
+                        {fmtNumber(data.totals[code] ?? 0)}
                       </td>
                       <td className="py-1.5">
                         <div className="flex h-6 items-end gap-0.5">
@@ -87,7 +99,7 @@ export function UnansweredGroupSummary({ data, selected, onSelect }: {
                             const n = perDay.get(`${code}|${d}`) ?? 0;
                             return (
                               <span
-                                key={d} title={`${d}: ${n}`} aria-label={`${d}: ${n} câu`} role="img"
+                                key={d} title={`${d}: ${n}`} aria-label={t(MSG.dayAria, { d, n })} role="img"
                                 className={cn("w-2 rounded-sm", n > 0 ? "bg-accent" : "bg-card-2")}
                                 style={{ height: `${Math.max(8, Math.round((n / max) * 100))}%` }}
                               />

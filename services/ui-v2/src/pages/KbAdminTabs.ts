@@ -11,18 +11,31 @@
  * phải chuỗi `if` theo tên tab.
  */
 import type { ConfigSectionId } from "@/lib/kbQualityLabels";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  documents: { id: "kb.admin-tabs.documents", defaultMessage: "Văn bản", description: "Tên tab quản trị kho văn bản" },
+  faq: { id: "kb.admin-tabs.faq", defaultMessage: "FAQ", description: "Tên tab quản trị kho văn bản" },
+  feedback: { id: "kb.admin-tabs.feedback", defaultMessage: "Đánh giá", description: "Tên tab quản trị kho văn bản" },
+  aiDashboard: { id: "kb.admin-tabs.ai-dashboard", defaultMessage: "Dashboard AI", description: "Tên tab quản trị kho văn bản" },
+  dictionary: { id: "kb.admin-tabs.dictionary", defaultMessage: "Từ điển", description: "Tên tab quản trị kho văn bản" },
+  unanswered: { id: "kb.admin-tabs.unanswered", defaultMessage: "Câu chưa trả lời được", description: "Tên tab quản trị kho văn bản" },
+  quarantine: { id: "kb.admin-tabs.quarantine", defaultMessage: "Bảng bị giữ", description: "Tên tab quản trị kho văn bản" },
+  gate: { id: "kb.admin-tabs.gate", defaultMessage: "Nhật ký cổng", description: "Tên tab quản trị kho văn bản" },
+  config: { id: "kb.admin-tabs.config", defaultMessage: "Cấu hình", description: "Tên tab quản trị kho văn bản" },
+});
 
 export const KB_TABS = [
-  { id: "documents", label: "Văn bản" },
-  { id: "faq", label: "FAQ" },
-  { id: "feedback", label: "Đánh giá" },
-  { id: "ai-dashboard", label: "Dashboard AI" },
-  { id: "dictionary", label: "Từ điển" },
-  { id: "unanswered", label: "Câu chưa trả lời được" },
+  { id: "documents", get label(): string { return t(MSG.documents); } },
+  { id: "faq", get label(): string { return t(MSG.faq); } },
+  { id: "feedback", get label(): string { return t(MSG.feedback); } },
+  { id: "ai-dashboard", get label(): string { return t(MSG.aiDashboard); } },
+  { id: "dictionary", get label(): string { return t(MSG.dictionary); } },
+  { id: "unanswered", get label(): string { return t(MSG.unanswered); } },
   // R-27 (b) / AD-4: bảng bị cổng nạp giữ lại là một TAB, không thêm nav.
-  { id: "quarantine", label: "Bảng bị giữ" },
-  { id: "gate", label: "Nhật ký cổng" },
-  { id: "config", label: "Cấu hình" },
+  { id: "quarantine", get label(): string { return t(MSG.quarantine); } },
+  { id: "gate", get label(): string { return t(MSG.gate); } },
+  { id: "config", get label(): string { return t(MSG.config); } },
 ] as const;
 
 export type KbTabId = (typeof KB_TABS)[number]["id"];

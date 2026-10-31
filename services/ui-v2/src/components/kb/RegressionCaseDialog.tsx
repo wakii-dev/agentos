@@ -14,12 +14,32 @@ import { EXPECTED_KIND_LABELS, learningErrorMessage } from "@/lib/kbLearningLabe
 import { Button, ErrorNote } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { DocumentPicker } from "@/components/kb/DocumentPicker";
+import { translatedTable } from "@/lib/kbI18n";
+import { defineMessages, t } from "@/lib/i18n";
 
-const KIND_HINT: Record<KbRegressionExpectedKind, string> = {
-  answer_from_document: "Tím phải trả lời, có trích dẫn (văn bản dưới đây nếu chọn).",
-  ask_back: "Tím phải hỏi lại để làm rõ câu hỏi.",
-  refuse_correctly: "Kho không có căn cứ — Tím phải từ chối.",
-};
+const MSG = defineMessages({
+  hintAnswerFromDocument: { id: "kb.regression-case-dialog.hint-answer-from-document", defaultMessage: "Tím phải trả lời, có trích dẫn (văn bản dưới đây nếu chọn).", description: "Giải thích kết cục kỳ vọng `answer_from_document`" },
+  hintAskBack: { id: "kb.regression-case-dialog.hint-ask-back", defaultMessage: "Tím phải hỏi lại để làm rõ câu hỏi.", description: "Giải thích kết cục kỳ vọng `ask_back`" },
+  hintRefuseCorrectly: { id: "kb.regression-case-dialog.hint-refuse-correctly", defaultMessage: "Kho không có căn cứ — Tím phải từ chối.", description: "Giải thích kết cục kỳ vọng `refuse_correctly`" },
+  saveError: { id: "kb.regression-case-dialog.save-error", defaultMessage: "Không lưu được ca kiểm.", description: "Lỗi" },
+  createTitle: { id: "kb.regression-case-dialog.create-title", defaultMessage: "Đánh dấu ca kiểm", description: "Tiêu đề" },
+  editTitle: { id: "kb.regression-case-dialog.edit-title", defaultMessage: "Sửa kỳ vọng ca #{id}", description: "Tiêu đề" },
+  back: { id: "kb.regression-case-dialog.back", defaultMessage: "Quay lại", description: "Nút" },
+  saveCase: { id: "kb.regression-case-dialog.save-case", defaultMessage: "Lưu ca kiểm", description: "Nút" },
+  saveExpected: { id: "kb.regression-case-dialog.save-expected", defaultMessage: "Lưu kỳ vọng", description: "Nút" },
+  legend: { id: "kb.regression-case-dialog.legend", defaultMessage: "Kỳ vọng khi chạy lại", description: "Tiêu đề nhóm" },
+  doc: { id: "kb.regression-case-dialog.doc", defaultMessage: "Văn bản kỳ vọng (tuỳ chọn)", description: "Nhãn" },
+  docHint: { id: "kb.regression-case-dialog.doc-hint", defaultMessage: "Bỏ trống = chỉ cần Tím trả lời có trích dẫn, văn bản nào cũng được.", description: "Gợi ý" },
+  docDefault: { id: "kb.regression-case-dialog.doc-default", defaultMessage: "Văn bản", description: "Tên mặc định" },
+  repick: { id: "kb.regression-case-dialog.repick", defaultMessage: "Chọn văn bản khác", description: "Nút" },
+  note: { id: "kb.regression-case-dialog.note", defaultMessage: "Ca kiểm được chạy lại hằng đêm qua đúng cửa hỏi đáp của nhân viên và so với lần trước.", description: "Ghi chú" },
+});
+
+const KIND_HINT: Record<KbRegressionExpectedKind, string> = translatedTable({
+  answer_from_document: MSG.hintAnswerFromDocument,
+  ask_back: MSG.hintAskBack,
+  refuse_correctly: MSG.hintRefuseCorrectly,
+});
 
 export type RegressionCaseTarget =
   | { mode: "create"; unansweredId: number; question: string }
@@ -51,28 +71,28 @@ export function RegressionCaseDialog({ target, onClose, onSaved }: {
       onSaved?.(out.case);
       onClose();
     },
-    onError: (err) => setError(learningErrorMessage(err, "Không lưu được ca kiểm.")),
+    onError: (err) => setError(learningErrorMessage(err, t(MSG.saveError))),
   });
 
   const question = target.mode === "create" ? target.question : target.case.question_redacted;
-  const title = target.mode === "create" ? "Đánh dấu ca kiểm" : `Sửa kỳ vọng ca #${target.case.id}`;
+  const title = target.mode === "create" ? t(MSG.createTitle) : t(MSG.editTitle, { id: target.case.id });
 
   return (
     <Modal
       open onClose={onClose} title={title}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Quay lại</Button>
+          <Button variant="ghost" onClick={onClose}>{t(MSG.back)}</Button>
           <Button disabled={save.isPending} onClick={() => save.mutate()}>
-            {target.mode === "create" ? "Lưu ca kiểm" : "Lưu kỳ vọng"}
+            {target.mode === "create" ? t(MSG.saveCase) : t(MSG.saveExpected)}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4 text-sm">
-        <p className="rounded-xl bg-card-2 px-3 py-2 text-ink">{question}</p>
+        <p className="rounded-xl bg-card-2 px-3 py-2 text-ink" data-i18n="user-content">{question}</p>
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-xs font-medium text-ink">Kỳ vọng khi chạy lại</legend>
+          <legend className="mb-1 text-xs font-medium text-ink">{t(MSG.legend)}</legend>
           {REGRESSION_EXPECTED_KINDS.map((k) => (
             <label key={k} htmlFor={`${ids}-${k}`} className="flex items-start gap-2">
               <input
@@ -89,22 +109,22 @@ export function RegressionCaseDialog({ target, onClose, onSaved }: {
         {kind === "answer_from_document" && (
           repick ? (
             <DocumentPicker
-              value={docId} onChange={setDocId} label="Văn bản kỳ vọng (tuỳ chọn)"
-              hint="Bỏ trống = chỉ cần Tím trả lời có trích dẫn, văn bản nào cũng được."
+              value={docId} onChange={setDocId} label={t(MSG.doc)}
+              hint={t(MSG.docHint)}
             />
           ) : (
             <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2">
               <span className="min-w-0 flex-1 truncate text-ink">
-                {current?.expected_document_title || "Văn bản"} <span className="text-muted">· #{docId}</span>
+                {current?.expected_document_title || t(MSG.docDefault)} <span className="text-muted">· #{docId}</span>
               </span>
               <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => { setDocId(""); setRepick(true); }}>
-                Chọn văn bản khác
+                {t(MSG.repick)}
               </Button>
             </div>
           )
         )}
         <p className="text-xs text-muted">
-          Ca kiểm được chạy lại hằng đêm qua đúng cửa hỏi đáp của nhân viên và so với lần trước.
+          {t(MSG.note)}
         </p>
         {error && <ErrorNote message={error} />}
       </div>

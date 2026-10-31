@@ -8,6 +8,19 @@
  */
 import { Badge, Button } from "@/components/ui";
 import type { TeachStepView } from "@/components/teach/teachDraftModel";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  notBuilt: { id: "teach.step-item.not-built", defaultMessage: "Bước chưa dựng được", description: "Tên thay thế cho bước đang chờ chưa dựng được" },
+  unnamed: { id: "teach.step-item.unnamed", defaultMessage: "Bước chưa đặt tên", description: "Tên thay thế khi bước chưa có tên" },
+  waiting: { id: "teach.step-item.waiting", defaultMessage: "Đang chờ bạn trả lời", description: "Nhãn bước đang chờ người dạy trả lời" },
+  youSaid: { id: "teach.step-item.you-said", defaultMessage: "Bạn đã nói: “{quote}”", description: "Trích lời người dạy gắn với bước chờ" },
+  readsFrom: { id: "teach.step-item.reads-from", defaultMessage: "Đọc từ: {sources}", description: "Nguồn dữ liệu của bước" },
+  system: { id: "teach.step-item.system", defaultMessage: "Hệ thống: <x>{label}</x>", description: "Hệ thống bước làm việc trên; thẻ <x> tô đậm tên hệ thống" },
+  questions: { id: "teach.step-item.questions", defaultMessage: "Câu hỏi cho bước này", description: "Tiêu đề câu hỏi gắn với bước" },
+  answerInChat: { id: "teach.step-item.answer-in-chat", defaultMessage: "Trả lời trong hội thoại", description: "Nút đưa con trỏ về ô hội thoại để trả lời" },
+  innerSteps: { id: "teach.step-item.inner-steps", defaultMessage: "Bước bên trong “{name}”", description: "Nhãn danh sách bước bên trong bước lặp; {name} = tên bước lặp" },
+});
 
 /** Id ô nhập hội thoại (`TeachChatPanel`) — đích của nút trả lời. */
 const CHAT_INPUT_ID = "teach-message";
@@ -37,24 +50,24 @@ export function TeachStepItem({ step, index }: { step: TeachStepView; index: num
         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-accent/10 text-xs font-semibold text-accent">
           {index + 1}
         </span>
-        <h3 className="min-w-0 truncate text-sm font-medium text-ink">
-          {step.name || (pending ? "Bước chưa dựng được" : "Bước chưa đặt tên")}
+        <h3 className="min-w-0 truncate text-sm font-medium text-ink" data-i18n="user-content">
+          {step.name || t(pending ? MSG.notBuilt : MSG.unnamed)}
         </h3>
         {pending ? (
-          <Badge className="ml-auto shrink-0 bg-status-warn-bg text-status-warn">Đang chờ bạn trả lời</Badge>
+          <Badge className="ml-auto shrink-0 bg-status-warn-bg text-status-warn">{t(MSG.waiting)}</Badge>
         ) : (
           <Badge className="ml-auto shrink-0 bg-line-soft text-muted">{step.kindLabel}</Badge>
         )}
       </div>
       {pending && <p className="mt-1 text-xs leading-5 text-ink">{pending.reasonLabel}</p>}
-      {pending?.quote && <p className="mt-1 text-xs leading-5 text-muted">Bạn đã nói: “{pending.quote}”</p>}
-      {step.mission && <p className="mt-1 text-xs leading-5 text-muted">{step.mission}</p>}
+      {pending?.quote && <p className="mt-1 text-xs leading-5 text-muted">{t(MSG.youSaid, { quote: pending.quote })}</p>}
+      {step.mission && <p className="mt-1 text-xs leading-5 text-muted" data-i18n="user-content">{step.mission}</p>}
       {step.sources.length > 0 && (
-        <p className="mt-1 text-xs text-muted">Đọc từ: {step.sources.join(", ")}</p>
+        <p className="mt-1 text-xs text-muted">{t(MSG.readsFrom, { sources: step.sources.join(", ") })}</p>
       )}
       {step.system && (
         <p className="mt-1 text-xs text-muted" data-step-system={step.system.effects}>
-          Hệ thống: <span className="text-ink">{step.system.label}</span>
+          {tNode(MSG.system, { label: step.system.label, x: (chunks) => <span className="text-ink">{chunks}</span> })}
           {" · "}{step.system.effectsLabel}
         </p>
       )}
@@ -65,25 +78,25 @@ export function TeachStepItem({ step, index }: { step: TeachStepView; index: num
       )}
       {questions.length > 0 && (
         <div className="mt-2">
-          <p className="text-xs font-semibold text-status-warn">Câu hỏi cho bước này</p>
-          <ul className="mt-1 flex flex-col gap-1" data-testid="step-questions">
+          <p className="text-xs font-semibold text-status-warn">{t(MSG.questions)}</p>
+          <ul className="mt-1 flex flex-col gap-1" data-testid="step-questions" data-i18n="user-content">
             {questions.map((question) => (
               <li key={question} className="text-xs leading-5 text-ink">• {question}</li>
             ))}
           </ul>
           <Button variant="ghost" className="mt-1 px-2 py-1 text-xs" onClick={focusChat}>
-            Trả lời trong hội thoại
+            {t(MSG.answerInChat)}
           </Button>
         </div>
       )}
       {step.body && step.body.length > 0 && (
         // Thân bước lặp chạy BÊN TRONG map (S2-H) — không phải một bước cấp trên riêng.
-        <ol className="mt-2 flex flex-col gap-1 border-l-2 border-line pl-3" aria-label={`Bước bên trong “${step.name}”`}>
+        <ol className="mt-2 flex flex-col gap-1 border-l-2 border-line pl-3" aria-label={t(MSG.innerSteps, { name: step.name })}>
           {step.body.map((inner) => (
             <li key={inner.id} className="text-xs leading-5 text-ink" data-testid="map-body-step">
-              <span className="font-medium">{inner.name || "Bước chưa đặt tên"}</span>
+              <span className="font-medium" data-i18n="user-content">{inner.name || t(MSG.unnamed)}</span>
               <span className="text-muted"> · {inner.kindLabel}</span>
-              {inner.mission && <span className="block text-muted">{inner.mission}</span>}
+              {inner.mission && <span className="block text-muted" data-i18n="user-content">{inner.mission}</span>}
             </li>
           ))}
         </ol>

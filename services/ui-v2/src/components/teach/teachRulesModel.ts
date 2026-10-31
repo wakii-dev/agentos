@@ -12,6 +12,8 @@
  * silent-wrong). Không có gì riêng cho một nghiệp vụ cụ thể.
  */
 import type { TeachDraft, TeachSpecOperation } from "@/lib/teachApi";
+import { t, type MessageDescriptor } from "@/lib/i18n";
+import { AGG_MSG, COMPARATOR_MSG, NORMALIZE_MSG, RULE_MSG } from "@/components/teach/teachRulesModel.messages";
 
 /** Loại thao tác là "quy tắc xử lý" (không phải lấy dữ liệu / báo cáo). */
 export const RULE_KINDS: ReadonlySet<string> = new Set([
@@ -26,60 +28,64 @@ function list(value: unknown): string[] {
 
 function cols(value: unknown): string {
   const names = list(value);
-  return names.length > 0 ? names.map((name) => `“${name}”`).join(", ") : "(chưa chọn cột)";
+  return names.length > 0 ? names.map((name) => `“${name}”`).join(", ") : t(RULE_MSG.noColumns);
 }
 
 function expr(value: unknown): string {
-  return String(value ?? "").replace(/^expr:\s*/, "").trim() || "(chưa có điều kiện)";
+  return String(value ?? "").replace(/^expr:\s*/, "").trim() || t(RULE_MSG.noCondition);
 }
 
-const COMPARATORS: Record<string, string> = {
-  "==": "bằng", "!=": "khác", ">": "lớn hơn", ">=": "từ", "<": "nhỏ hơn", "<=": "tới",
-  contains: "có chứa", not_contains: "không chứa", startswith: "bắt đầu bằng", in: "thuộc",
+const COMPARATORS: Record<string, MessageDescriptor> = {
+  "==": COMPARATOR_MSG.eq, "!=": COMPARATOR_MSG.ne, ">": COMPARATOR_MSG.gt, ">=": COMPARATOR_MSG.gte,
+  "<": COMPARATOR_MSG.lt, "<=": COMPARATOR_MSG.lte, contains: COMPARATOR_MSG.contains,
+  not_contains: COMPARATOR_MSG.notContains, startswith: COMPARATOR_MSG.startsWith, in: COMPARATOR_MSG.in,
 };
+
+/** Nhãn của một khoá trong bảng; khoá lạ ⇒ nguyên tên (không bịa nghĩa). */
+function word(table: Record<string, MessageDescriptor>, key: string): string {
+  return Object.prototype.hasOwnProperty.call(table, key) ? t(table[key]) : key;
+}
 
 function conditions(rule: Params): string {
   const items = Array.isArray(rule.conditions) ? (rule.conditions as Params[]) : [];
   if (items.length === 0) return expr(rule.predicate);
-  const joiner = rule.match === "any" ? " hoặc " : " và ";
+  const joiner = ` ${t(rule.match === "any" ? RULE_MSG.or : RULE_MSG.and)} `;
   return items
-    .map((c) => `“${String(c.column ?? "")}” ${COMPARATORS[String(c.op)] ?? String(c.op)} ${JSON.stringify(c.value ?? "")}`)
+    .map((c) => `“${String(c.column ?? "")}” ${word(COMPARATORS, String(c.op))} ${JSON.stringify(c.value ?? "")}`)
     .join(joiner);
 }
 
-const NORMALIZE: Record<string, string> = {
-  trim: "bỏ khoảng trắng thừa", upper: "viết hoa", lower: "viết thường",
-  strip_leading_zeros: "bỏ số 0 ở đầu", lstrip_zeros: "bỏ số 0 ở đầu", digits_only: "chỉ giữ chữ số",
-  strip_apostrophe: "bỏ dấu nháy đơn", alnum: "chỉ giữ chữ và số", date: "đổi về ngày",
+const NORMALIZE: Record<string, MessageDescriptor> = {
+  trim: NORMALIZE_MSG.trim, upper: NORMALIZE_MSG.upper, lower: NORMALIZE_MSG.lower,
+  strip_leading_zeros: NORMALIZE_MSG.leadingZeros, lstrip_zeros: NORMALIZE_MSG.leadingZeros,
+  digits_only: NORMALIZE_MSG.digitsOnly, strip_apostrophe: NORMALIZE_MSG.apostrophe,
+  alnum: NORMALIZE_MSG.alnum, date: NORMALIZE_MSG.date,
 };
 
 function normalizeWords(value: unknown): string {
-  return list(value).map((op) => NORMALIZE[op] ?? op).join(", ");
+  return list(value).map((op) => word(NORMALIZE, op)).join(", ");
 }
 
 function transformRule(rule: Params): string {
   switch (rule.type) {
-    case "drop_rows": return `Bỏ các dòng khi ${conditions(rule)}.`;
-    case "keep_rows": return `Chỉ giữ các dòng khi ${conditions(rule)}.`;
+    case "drop_rows": return t(RULE_MSG.dropRows, { condition: conditions(rule) });
+    case "keep_rows": return t(RULE_MSG.keepRows, { condition: conditions(rule) });
     case "rename": {
       const map = (rule.map ?? {}) as Record<string, unknown>;
       const pairs = Object.entries(map).map(([from, to]) => `“${from}” → “${String(to)}”`);
-      return `Đổi tên cột: ${pairs.join(", ") || "(chưa có)"}.`;
+      return t(RULE_MSG.rename, { pairs: pairs.join(", ") || t(RULE_MSG.renameNone) });
     }
-    case "cast": return `Đổi kiểu cột “${String(rule.field ?? "")}” sang ${String(rule.to_type ?? "")}.`;
-    case "derive": return `Tính cột “${String(rule.field ?? "")}” = ${expr(rule.value)}.`;
-    case "fill": return `Điền giá trị trống ở cột “${String(rule.field ?? "")}”.`;
-    case "dedupe": return "Bỏ các dòng trùng lặp.";
+    case "cast": return t(RULE_MSG.cast, { field: String(rule.field ?? ""), type: String(rule.to_type ?? "") });
+    case "derive": return t(RULE_MSG.derive, { field: String(rule.field ?? ""), expr: expr(rule.value) });
+    case "fill": return t(RULE_MSG.fill, { field: String(rule.field ?? "") });
+    case "dedupe": return t(RULE_MSG.dedupe);
     case "normalize":
-      return `Chuẩn hoá cột “${String(rule.field ?? "")}”: ${normalizeWords(rule.ops)}.`;
-    default: return `Quy tắc “${String(rule.type ?? "?")}” — chưa diễn đạt được bằng lời.`;
+      return t(RULE_MSG.normalize, { field: String(rule.field ?? ""), ops: normalizeWords(rule.ops) });
+    default: return t(RULE_MSG.unknown, { type: String(rule.type ?? "?") });
   }
 }
 
-const AGG: Record<string, string> = {
-  sum: "tổng", count: "số dòng", mean: "trung bình", min: "nhỏ nhất", max: "lớn nhất",
-  nunique: "số giá trị khác nhau", first: "giá trị đầu", last: "giá trị cuối",
-};
+const AGG: Record<string, MessageDescriptor> = AGG_MSG;
 
 /** Các câu quy tắc của MỘT thao tác (rỗng nếu không phải thao tác quy tắc). */
 export function ruleSentences(op: TeachSpecOperation): string[] {
@@ -91,35 +97,35 @@ export function ruleSentences(op: TeachSpecOperation): string[] {
       const mode = String(p.mode ?? "concat");
       const parts = typeof p.expected_parts === "number" ? `${p.expected_parts} ` : "";
       const head = mode === "join"
-        ? `Ghép các bảng theo khoá ${cols(p.join_key ?? p.left_on)}.`
-        : `Gộp ${parts}bảng đầu vào thành một bảng.`;
+        ? t(RULE_MSG.mergeJoin, { columns: cols(p.join_key ?? p.left_on) })
+        : t(RULE_MSG.mergeConcat, { parts });
       const out = [head];
-      if (list(p.dedupe_key).length > 0) out.push(`Bỏ dòng trùng theo ${cols(p.dedupe_key)}.`);
-      if (list(p.key_normalize).length > 0) out.push(`Chuẩn hoá khoá trước khi ghép: ${normalizeWords(p.key_normalize)}.`);
+      if (list(p.dedupe_key).length > 0) out.push(t(RULE_MSG.dedupeKey, { columns: cols(p.dedupe_key) }));
+      if (list(p.key_normalize).length > 0) out.push(t(RULE_MSG.mergeNormalize, { ops: normalizeWords(p.key_normalize) }));
       return out;
     }
     case "reconcile": {
-      const out = [`Đối soát hai bảng theo khoá ${cols(p.key)}.`];
+      const out = [t(RULE_MSG.reconcile, { columns: cols(p.key) })];
       if (list(p.compare_fields).length > 0) {
-        const tol = typeof p.tolerance === "number" && p.tolerance > 0 ? ` (lệch tối đa ${p.tolerance})` : "";
-        out.push(`So sánh ${cols(p.compare_fields)}${tol}; dòng khác nhau là “lệch”.`);
+        const tol = typeof p.tolerance === "number" && p.tolerance > 0 ? ` ${t(RULE_MSG.tolerance, { tolerance: String(p.tolerance) })}` : "";
+        out.push(t(RULE_MSG.compare, { columns: cols(p.compare_fields), tolerance: tol }));
       }
-      if (list(p.key_normalize).length > 0) out.push(`Chuẩn hoá khoá trước khi so: ${normalizeWords(p.key_normalize)}.`);
-      out.push("Dòng chỉ có ở một bên được liệt kê riêng.");
+      if (list(p.key_normalize).length > 0) out.push(t(RULE_MSG.reconcileNormalize, { ops: normalizeWords(p.key_normalize) }));
+      out.push(t(RULE_MSG.onlyOneSide));
       return out;
     }
     case "aggregate": {
       const aggs = Array.isArray(p.aggregations) ? (p.aggregations as Params[]) : [];
-      const what = aggs.map((a) => `${AGG[String(a.func)] ?? String(a.func)} “${String(a.field ?? "")}”`).join(", ");
-      return [`Cộng gộp theo ${cols(p.group_by)}: ${what || "(chưa chọn)"}.`];
+      const what = aggs.map((a) => `${word(AGG, String(a.func))} “${String(a.field ?? "")}”`).join(", ");
+      return [t(RULE_MSG.aggregate, { columns: cols(p.group_by), what: what || t(RULE_MSG.noneChosen) })];
     }
     case "derive_column": {
       const items = (Array.isArray(p.derivations) ? p.derivations : p.rules) as Params[] | undefined;
-      return (items ?? []).map((d) => `Tính cột “${String(d.as ?? "")}” = ${expr(d.expr)}.`);
+      return (items ?? []).map((d) => t(RULE_MSG.derive, { field: String(d.as ?? ""), expr: expr(d.expr) }));
     }
     case "detect": {
       const checks = Array.isArray(p.checks) ? (p.checks as Params[]) : [];
-      return checks.map((c) => `Đánh dấu dòng khi ${conditions(c)}${c.reason ? ` — ${String(c.reason)}` : ""}.`);
+      return checks.map((c) => t(RULE_MSG.detect, { condition: conditions(c), reason: c.reason ? ` — ${String(c.reason)}` : "" }));
     }
     default:
       return [];

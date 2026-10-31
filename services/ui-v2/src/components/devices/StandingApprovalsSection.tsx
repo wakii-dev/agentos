@@ -18,6 +18,24 @@ import { fmtDateTime } from "@/lib/format";
 import { deviceErrorMessage } from "@/lib/devicesApi";
 import { type DeviceStandingApproval, deviceWriteApi, standingStatusChip } from "@/lib/deviceWriteApi";
 import { StandingRevokeDialog, standingTitle } from "@/components/devices/StandingRevokeDialog";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  device: { id: "work.devices.standing.device", defaultMessage: "Máy <b>{name}</b>", description: "Dòng tên máy của một tự duyệt; <b> bọc tên máy {name}" },
+  owner: { id: "work.devices.standing.owner", defaultMessage: " · người dùng {user}", description: "Hậu tố chủ sở hữu tự duyệt (giữ dấu cách + chấm giữa); {user} = định danh người dùng" },
+  dates: { id: "work.devices.standing.dates", defaultMessage: "Tạo {created} · dùng lần cuối {lastUsed}", description: "Ngày tạo và ngày dùng lần cuối; giá trị đã định dạng" },
+  reason: { id: "work.devices.standing.reason", defaultMessage: "Lý do: {reason}", description: "Lý do kết thúc tự duyệt; {reason} do người dùng nhập" },
+  revokeAria: { id: "work.devices.standing.revoke-aria", defaultMessage: "Thu hồi tự duyệt: {title}", description: "aria-label nút thu hồi; {title} = quy trình · bước" },
+  revoke: { id: "work.devices.standing.revoke", defaultMessage: "Thu hồi", description: "Nút thu hồi một tự duyệt" },
+  heading: { id: "work.devices.standing.heading", defaultMessage: "Tự duyệt gửi biểu mẫu", description: "Tiêu đề khu tự duyệt gửi biểu mẫu trên trang Thiết bị" },
+  intro: { id: "work.devices.standing.intro", defaultMessage: "Những bước gửi biểu mẫu bạn đã chọn “Tự duyệt các lần sau”: máy tự gửi mà không dừng hỏi (tóm tắt vẫn được lưu). Sửa quy trình hoặc biểu mẫu thì tự duyệt mất hiệu lực và hệ thống hỏi lại.", description: "Giải thích khu tự duyệt; “Tự duyệt các lần sau” là tên tuỳ chọn ở trang Phiếu duyệt" },
+  tenantScope: { id: "work.devices.standing.tenant-scope", defaultMessage: "Toàn đơn vị", description: "Ô chọn xem tự duyệt của cả đơn vị (quyền devices.manage)" },
+  disabled: { id: "work.devices.standing.disabled", defaultMessage: "Quản trị viên đã tắt tự duyệt cho đơn vị: mọi lần gửi biểu mẫu trên máy đều phải xác nhận lại, các tự duyệt dưới đây đang không được áp dụng.", description: "Cảnh báo khi admin tắt cờ tự duyệt" },
+  loading: { id: "work.devices.standing.loading", defaultMessage: "Đang tải tự duyệt…", description: "Spinner khi tải danh sách tự duyệt" },
+  loadError: { id: "work.devices.standing.load-error", defaultMessage: "Không tải được danh sách tự duyệt.", description: "Lỗi tải danh sách tự duyệt" },
+  emptyTitle: { id: "work.devices.standing.empty-title", defaultMessage: "Chưa có tự duyệt nào.", description: "Trạng thái trống của danh sách tự duyệt" },
+  emptyHint: { id: "work.devices.standing.empty-hint", defaultMessage: "Khi xác nhận gửi biểu mẫu ở trang Phiếu duyệt, chọn “Tự duyệt các lần sau cho quy trình này” để tạo.", description: "Gợi ý cách tạo tự duyệt" },
+});
 
 function StandingRow({
   item, showOwner, onRevoke,
@@ -29,23 +47,26 @@ function StandingRow({
       <Card className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold text-ink">{title}</h3>
+            <h3 className="font-semibold text-ink" data-i18n="user-content">{title}</h3>
             <Badge className={chip.cls}>{chip.text}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted">
-            Máy <span className="font-medium text-ink">{item.device_name || item.device_id}</span>
-            {showOwner && <> · người dùng {item.user_sub}</>}
+            {tNode(MSG.device, {
+              name: item.device_name || item.device_id,
+              b: (chunks) => <span className="font-medium text-ink" data-i18n="user-content">{chunks}</span>,
+            })}
+            {showOwner && t(MSG.owner, { user: item.user_sub })}
           </p>
           <p className="mt-0.5 text-xs text-muted">
-            Tạo {fmtDateTime(item.created_at)} · dùng lần cuối {fmtDateTime(item.last_used_at)}
+            {t(MSG.dates, { created: fmtDateTime(item.created_at), lastUsed: fmtDateTime(item.last_used_at) })}
           </p>
           {item.status !== "active" && item.end_reason && (
-            <p className="mt-0.5 text-xs text-muted">Lý do: {item.end_reason}</p>
+            <p className="mt-0.5 text-xs text-muted" data-i18n="user-content">{t(MSG.reason, { reason: item.end_reason })}</p>
           )}
         </div>
         {item.status === "active" && (
-          <Button variant="danger" aria-label={`Thu hồi tự duyệt: ${title}`} onClick={onRevoke}>
-            Thu hồi
+          <Button variant="danger" aria-label={t(MSG.revokeAria, { title })} onClick={onRevoke}>
+            {t(MSG.revoke)}
           </Button>
         )}
       </Card>
@@ -69,10 +90,9 @@ export function StandingApprovalsSection() {
 
   return (
     <section aria-labelledby="standing-heading" className="mt-10">
-      <h2 id="standing-heading" className="mb-1 text-base font-semibold text-ink">Tự duyệt gửi biểu mẫu</h2>
+      <h2 id="standing-heading" className="mb-1 text-base font-semibold text-ink">{t(MSG.heading)}</h2>
       <p className="mb-4 text-sm text-muted">
-        Những bước gửi biểu mẫu bạn đã chọn “Tự duyệt các lần sau”: máy tự gửi mà không dừng hỏi (tóm tắt
-        vẫn được lưu). Sửa quy trình hoặc biểu mẫu thì tự duyệt mất hiệu lực và hệ thống hỏi lại.
+        {t(MSG.intro)}
       </p>
 
       {mayManage && (
@@ -83,23 +103,22 @@ export function StandingApprovalsSection() {
             checked={tenantScope}
             onChange={(e) => setTenantScope(e.target.checked)}
           />
-          Toàn đơn vị
+          {t(MSG.tenantScope)}
         </label>
       )}
 
       {list.data && !list.data.standing_enabled && (
         <p className="mb-4 rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="note">
-          Quản trị viên đã tắt tự duyệt cho đơn vị: mọi lần gửi biểu mẫu trên máy đều phải xác nhận lại, các tự
-          duyệt dưới đây đang không được áp dụng.
+          {t(MSG.disabled)}
         </p>
       )}
 
-      {list.isLoading && <Spinner label="Đang tải tự duyệt…" />}
-      {list.isError && <ErrorNote message={deviceErrorMessage(list.error, "Không tải được danh sách tự duyệt.")} />}
+      {list.isLoading && <Spinner label={t(MSG.loading)} />}
+      {list.isError && <ErrorNote message={deviceErrorMessage(list.error, t(MSG.loadError))} />}
       {!list.isLoading && !list.isError && items.length === 0 && (
         <EmptyState
-          title="Chưa có tự duyệt nào."
-          hint="Khi xác nhận gửi biểu mẫu ở trang Phiếu duyệt, chọn “Tự duyệt các lần sau cho quy trình này” để tạo."
+          title={t(MSG.emptyTitle)}
+          hint={t(MSG.emptyHint)}
         />
       )}
       {items.length > 0 && (

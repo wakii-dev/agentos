@@ -14,6 +14,8 @@ import { adminApi, adminErrorMessage, type CreateUserBody } from "@/lib/adminApi
 import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
+import { t } from "@/lib/i18n";
+import { USERS_MSG as M } from "@/components/admin/usersRbac.messages";
 
 interface CreateForm {
   username: string;
@@ -40,7 +42,7 @@ export function UserCreateForm({ roles, onCreated }: { roles: string[]; onCreate
       setForm(EMPTY);
       onCreated();
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không tạo được người dùng.")),
+    onError: (e) => setError(adminErrorMessage(e, t(M.createFailed))),
   });
 
   const submit = (e: React.FormEvent) => {
@@ -57,9 +59,9 @@ export function UserCreateForm({ roles, onCreated }: { roles: string[]; onCreate
 
   return (
     <Card>
-      <form onSubmit={submit} className="flex flex-col gap-4" aria-label="Tạo người dùng mới">
+      <form onSubmit={submit} className="flex flex-col gap-4" aria-label={t(M.createForm)}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Tên đăng nhập" id="new-user-username">
+          <Field label={t(M.username)} id="new-user-username">
             <TextInput
               id="new-user-username"
               value={form.username}
@@ -67,7 +69,7 @@ export function UserCreateForm({ roles, onCreated }: { roles: string[]; onCreate
               required
             />
           </Field>
-          <Field label="Email" id="new-user-email" hint="Realm nội bộ chấp nhận địa chỉ không có TLD (vd user@local).">
+          <Field label={t(M.email)} id="new-user-email" hint={t(M.emailHint)}>
             <TextInput
               id="new-user-email"
               type="email"
@@ -76,14 +78,14 @@ export function UserCreateForm({ roles, onCreated }: { roles: string[]; onCreate
               required
             />
           </Field>
-          <Field label="Họ tên" id="new-user-name">
+          <Field label={t(M.name)} id="new-user-name">
             <TextInput
               id="new-user-name"
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             />
           </Field>
-          <Field label="Chuỗi (tenant)" id="new-user-chain">
+          <Field label={t(M.chain)} id="new-user-chain">
             <SelectInput
               id="new-user-chain"
               value={form.chain || chains[0]?.slug || ""}
@@ -95,9 +97,9 @@ export function UserCreateForm({ roles, onCreated }: { roles: string[]; onCreate
             </SelectInput>
           </Field>
           <Field
-            label="Mật khẩu tạm"
+            label={t(M.password)}
             id="new-user-password"
-            hint="Để trống thì hệ thống tự sinh. Người dùng buộc phải đổi khi đăng nhập lần đầu."
+            hint={t(M.passwordHint)}
           >
             <TextInput
               id="new-user-password"
@@ -111,7 +113,7 @@ export function UserCreateForm({ roles, onCreated }: { roles: string[]; onCreate
 
         <RolePicker
           idPrefix="new-user-role"
-          legend="Vai trò"
+          legend={t(M.rolesLegend)}
           roles={roles}
           selected={form.roles}
           onToggle={(role, checked) =>
@@ -123,13 +125,13 @@ export function UserCreateForm({ roles, onCreated }: { roles: string[]; onCreate
         />
 
         {chains.length === 0 && !tenantsQ.isLoading && (
-          <ErrorNote message="Không tải được danh sách chuỗi (tenant) — chưa tạo được người dùng." />
+          <ErrorNote message={t(M.chainsFailed)} />
         )}
         {error && <ErrorNote message={error} />}
 
         <div>
           <Button type="submit" disabled={create.isPending || chains.length === 0}>
-            {create.isPending ? "Đang tạo…" : "Tạo người dùng"}
+            {t(create.isPending ? M.creating : M.create)}
           </Button>
         </div>
       </form>

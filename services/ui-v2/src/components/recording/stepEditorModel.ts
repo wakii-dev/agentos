@@ -14,6 +14,11 @@
 import type { RecordingStep } from "@/lib/types";
 import { runtimeParamOf, runtimePlaceholder } from "@/lib/recordingApi";
 import type { RecordingEffect, RecordingStepsView, StoredStep } from "@/lib/recordingStepsApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loginEnd: { id: "teach.step-editor-model.login-end", defaultMessage: "Hết pha đăng nhập", description: "Mô tả dòng mốc kết thúc phần đăng nhập (chỉ hiển thị, không gửi server)" },
+});
 
 /** Dòng giả đánh dấu "hết pha đăng nhập" — KHÔNG bao giờ được ghi xuống backend. */
 export const LOGIN_BOUNDARY_ACTION = "__login_phase_end";
@@ -68,7 +73,7 @@ export function makeBoundary(): EditableStep {
     timeout_seconds: 0,
     dynamic: false,
     sensitive: false,
-    description_auto: "Hết pha đăng nhập",
+    description_auto: t(MSG.loginEnd),
   };
 }
 

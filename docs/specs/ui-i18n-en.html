@@ -67,6 +67,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-31</td><td>Stage 2 xong: T-6..T-10, 5.519 id vi = en, chuỗi cứng 5.688 → 0 (handoff <code>docs/_handoff/ui-i18n-en-stage-2-done.md</code>).</td></tr>
       <tr><td>2026-10-31</td><td>B duyệt (<code>approve spec ui-i18n-en</code>). Stage 1 xong: T-1..T-5 (handoff <code>docs/_handoff/ui-i18n-en-stage-1-done.md</code>).</td></tr>
       <tr><td>2026-10-31</td><td>Bản nháp đầu. <span class="gate">CHỜ <code>approve spec ui-i18n-en</code></span></td></tr>
     </table>
@@ -210,11 +211,11 @@
       <tr><td>T-3</td><td>Chuyển nhóm khung: <code>AppShell</code>, <code>lib/nav.ts</code>, <code>components/ui</code>, <code>pages/Settings.tsx</code> (đổi ngay, bỏ câu sai), <code>pages/Login.tsx</code>, <code>pages/Overview.tsx</code>; tạo <code>en/shell.json</code>.</td><td>1</td><td>T-1</td><td>✅ stage 1</td></tr>
       <tr><td>T-4</td><td><code>scripts/check-fe-i18n.mjs</code> + baseline + <code>npm run check:i18n</code> trong <code>check:fe</code> + bước pre-commit; script <code>i18n:extract</code>; ESLint formatjs (2 rule); test của script trong <code>src/test/checkFeScripts.test.ts</code>.</td><td>1</td><td>T-1</td><td>✅ stage 1</td></tr>
       <tr><td>T-5</td><td>ADR-0100 + sửa <code>frontend-architecture.md</code> §8 và bảng §14; rules §3.7 (luật cân bằng en==vi áp lại, kèm lệnh).</td><td>1</td><td>—</td><td>✅ stage 1</td></tr>
-      <tr><td>T-6</td><td>Nhóm <b>kb</b>: <code>components/kb</code>, <code>pages/Kb*</code>, <code>lib/kb*Labels.ts</code>, <code>lib/kb*Api.ts</code> → <code>en/kb.json</code>.</td><td>2</td><td>T-1..T-4</td><td>⬜</td></tr>
-      <tr><td>T-7</td><td>Nhóm <b>admin</b>: <code>components/admin</code>, <code>pages/admin</code>, <code>lib/admin*Api.ts</code>, <code>components/guard</code>, <code>lib/auditApi.ts</code> → <code>en/admin.json</code>.</td><td>2</td><td>T-1..T-4</td><td>⬜</td></tr>
-      <tr><td>T-8</td><td>Nhóm <b>teach</b>: <code>components/{teach,wizard,recording}</code>, <code>pages/TeamCreate.tsx</code>, <code>lib/teach*</code>, <code>lib/recording*</code> → <code>en/teach.json</code>.</td><td>2</td><td>T-1..T-4</td><td>⬜</td></tr>
-      <tr><td>T-9</td><td>Nhóm <b>work</b>: <code>components/{workforce,runs,workflows,approvals,devices,sessions,connections}</code> và các page tương ứng, cùng <code>lib</code> API của chúng → <code>en/work.json</code>. Kiểm kê chữ backend chưa có EN và mở issue.</td><td>2</td><td>T-1..T-4</td><td>⬜</td></tr>
-      <tr><td>T-10</td><td>Nhóm <b>misc</b>: <code>components/{insights,templates,trust,…}</code> và phần còn lại (theo baseline, file nào chưa thuộc nhóm nào) → <code>en/misc.json</code>.</td><td>2</td><td>T-1..T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Nhóm <b>kb</b>: <code>components/kb</code>, <code>pages/Kb*</code>, <code>lib/kb*Labels.ts</code>, <code>lib/kb*Api.ts</code> → <code>en/kb.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-7</td><td>Nhóm <b>admin</b>: <code>components/admin</code>, <code>pages/admin</code>, <code>lib/admin*Api.ts</code>, <code>components/guard</code>, <code>lib/auditApi.ts</code> → <code>en/admin.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-8</td><td>Nhóm <b>teach</b>: <code>components/{teach,wizard,recording}</code>, <code>pages/TeamCreate.tsx</code>, <code>lib/teach*</code>, <code>lib/recording*</code> → <code>en/teach.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-9</td><td>Nhóm <b>work</b>: <code>components/{workforce,runs,workflows,approvals,devices,sessions,connections}</code> và các page tương ứng, cùng <code>lib</code> API của chúng → <code>en/work.json</code>. Kiểm kê chữ backend chưa có EN và mở issue.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-10</td><td>Nhóm <b>misc</b>: <code>components/{insights,templates,trust,…}</code> và phần còn lại (theo baseline, file nào chưa thuộc nhóm nào) → <code>en/misc.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
       <tr><td>T-11</td><td>Gộp: sinh lại <code>vi.json</code> và baseline; agent độc lập rà bản EN theo glossary; lane Playwright <code>i18n-en</code> (<code>e2e/i18n-en.spec.ts</code>, thêm vào <code>playwright.config.ts</code> và <code>e2e-local.sh</code>).</td><td>3</td><td>T-6..T-10</td><td>⬜</td></tr>
       <tr><td>T-12</td><td>Ratchet về 0 ⇒ bật <code>no-literal-string-in-jsx</code> mức <code>error</code>; user guide VN/EN; tracker T-37 và #1485.</td><td>3</td><td>T-11</td><td>⬜</td></tr>
       <tr><td>T-13</td><td>Merge vào <code>ci</code> (tự deploy EKS) → chạy <code>i18n-en</code>, <code>parity</code>, <code>kb</code>, <code>teach</code> trên EKS → senior review → scan → MR <code>Closes #1485</code>.</td><td>3</td><td>T-12</td><td>⬜</td></tr>

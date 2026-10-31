@@ -17,9 +17,11 @@ import { Sparkline } from "@/components/insights/Sparkline";
 import { MetricCard, byUnit, pct, secs, usd } from "@/components/insights/format";
 import { ValueAssumptionsForm } from "@/components/insights/ValueAssumptionsForm";
 import {
-  BASELINE_TIER_LABELS, GROUP_BY_LABELS, TREND_BUCKETS, TREND_METRICS, insightsApi,
+  BUCKET_LABELS, baselineTierLabel, groupByLabel, TREND_BUCKETS, TREND_METRICS, insightsApi,
   insightsErrorMessage, metricLabel, type ValueBreakdownGroup,
 } from "@/lib/insightsApi";
+import { t, tNode } from "@/lib/i18n";
+import { MSG } from "./ValuePanel.messages";
 
 const SELECT_CLS =
   "rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -62,14 +64,14 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
 
   return (
     <section className="flex flex-col gap-5" aria-labelledby="value-heading">
-      <h2 id="value-heading" className="sr-only">Giá trị và ROI</h2>
+      <h2 id="value-heading" className="sr-only">{t(MSG.heading)}</h2>
 
-      {summary.isLoading && <Spinner label="Đang tải số liệu giá trị…" />}
+      {summary.isLoading && <Spinner label={t(MSG.loading)} />}
       {summary.isError && <ErrorNote message={insightsErrorMessage(summary.error, "metrics.read")} />}
 
       {s && !configured && (
         <div className="rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="status">
-          Chưa khai giả định quy đổi tiền nên các số tiền hiển thị là “—”. Mở “Số này tính thế nào?” bên dưới để khai.
+          {t(MSG.notConfigured)}
         </div>
       )}
       {s?.warnings?.map((w) => (
@@ -79,50 +81,50 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
       {s && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
-            label="Tỷ lệ tự động"
+            label={metricLabel("automation_rate")}
             value={pct(s.automation.rate)}
-            hint={`${s.automation.auto_steps}/${s.automation.decision_steps} bước`}
+            hint={t(MSG.stepsRatio, { done: s.automation.auto_steps, total: s.automation.decision_steps })}
           />
           <MetricCard
-            label="Thời gian một ca (p50)"
+            label={metricLabel("cycle_time_p50_seconds")}
             value={secs(s.cycle_time.p50_seconds)}
             hint={
               s.cycle_time.reduction != null
-                ? `Nhanh hơn ${pct(s.cycle_time.reduction)} so với ${BASELINE_TIER_LABELS[s.cycle_time.baseline_tier] ?? s.cycle_time.baseline_tier}`
-                : BASELINE_TIER_LABELS[s.cycle_time.baseline_tier] ?? s.cycle_time.baseline_tier
+                ? t(MSG.faster, { pct: pct(s.cycle_time.reduction), baseline: baselineTierLabel(s.cycle_time.baseline_tier) })
+                : baselineTierLabel(s.cycle_time.baseline_tier)
             }
           />
           <MetricCard
-            label="Tỷ lệ phải xin duyệt"
+            label={metricLabel("escalation_rate")}
             value={pct(s.escalation.rate)}
-            hint={`${s.escalation.approvals_raised}/${s.escalation.decision_steps} bước · còn chờ ${s.escalation.pending}`}
+            hint={t(MSG.escalationHint, { raised: s.escalation.approvals_raised, total: s.escalation.decision_steps, pending: s.escalation.pending })}
             tone="text-status-warn"
           />
           <MetricCard
-            label="Giá trị ròng (ước tính)"
+            label={t(MSG.netValue)}
             value={usd(s.cost_value.net_value_usd)}
-            hint={configured ? `Chi phí ${usd(s.cost_value.cost_usd)}` : "Chưa khai giả định"}
+            hint={configured ? t(MSG.costHint, { cost: usd(s.cost_value.cost_usd) }) : t(MSG.noAssumptions)}
           />
         </div>
       )}
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-ink">Xu hướng</h3>
+          <h3 className="text-sm font-semibold text-ink">{t(MSG.trend)}</h3>
           <div className="flex items-center gap-2">
-            <select aria-label="Chọn số đo cho đường xu hướng" className={SELECT_CLS} value={metric} onChange={(e) => setMetric(e.target.value)}>
+            <select aria-label={t(MSG.pickMetric)} className={SELECT_CLS} value={metric} onChange={(e) => setMetric(e.target.value)}>
               {TREND_METRICS.map((m) => (
                 <option key={m} value={m}>{metricLabel(m)}</option>
               ))}
             </select>
-            <select aria-label="Chọn mức gộp thời gian" className={SELECT_CLS} value={bucket} onChange={(e) => setBucket(e.target.value)}>
+            <select aria-label={t(MSG.pickBucket)} className={SELECT_CLS} value={bucket} onChange={(e) => setBucket(e.target.value)}>
               {TREND_BUCKETS.map((b) => (
-                <option key={b} value={b}>{b === "day" ? "Theo ngày" : b === "week" ? "Theo tuần" : "Theo tháng"}</option>
+                <option key={b} value={b}>{t(BUCKET_LABELS[b])}</option>
               ))}
             </select>
           </div>
         </div>
-        {trend.isLoading && <Spinner label="Đang tải xu hướng…" />}
+        {trend.isLoading && <Spinner label={t(MSG.loadingTrend)} />}
         {trend.isError && <ErrorNote message={insightsErrorMessage(trend.error, "metrics.read")} />}
         {trend.data && (
           <Sparkline
@@ -135,7 +137,7 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-ink">Tách theo</h3>
+          <h3 className="text-sm font-semibold text-ink">{t(MSG.splitBy)}</h3>
           <div className="flex items-center gap-1">
             {(["workflow_id", "domain"] as const).map((g) => (
               <button
@@ -148,34 +150,34 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
                   groupBy === g ? "bg-accent/10 text-accent" : "text-muted hover:text-ink",
                 )}
               >
-                {GROUP_BY_LABELS[g]}
+                {groupByLabel(g)}
               </button>
             ))}
           </div>
         </div>
-        {breakdown.isLoading && <Spinner label="Đang tải bảng tách…" />}
+        {breakdown.isLoading && <Spinner label={t(MSG.loadingBreakdown)} />}
         {breakdown.isError && <ErrorNote message={insightsErrorMessage(breakdown.error, "metrics.read")} />}
         {breakdown.data && (breakdown.data.groups?.length ?? 0) === 0 && (
-          <p className="text-sm text-muted">Không có quy trình nào chạy trong khoảng này.</p>
+          <p className="text-sm text-muted">{t(MSG.noWorkflows)}</p>
         )}
         {(breakdown.data?.groups?.length ?? 0) > 0 && (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full min-w-[40rem] text-left text-sm">
-              <caption className="sr-only">Số đo giá trị theo {GROUP_BY_LABELS[groupBy]}</caption>
+              <caption className="sr-only">{t(MSG.caption, { group: groupByLabel(groupBy) })}</caption>
               <thead className="bg-card-2 text-xs uppercase text-muted">
                 <tr>
-                  <th scope="col" className="px-4 py-3">{groupBy === "domain" ? "Nghiệp vụ" : "Quy trình"}</th>
-                  <th scope="col" className="px-4 py-3">Tự động</th>
-                  <th scope="col" className="px-4 py-3">Xin duyệt</th>
-                  <th scope="col" className="px-4 py-3">Thời gian p50</th>
-                  <th scope="col" className="px-4 py-3 text-right">Chi phí</th>
-                  <th scope="col" className="px-4 py-3 text-right">Giá trị ròng</th>
+                  <th scope="col" className="px-4 py-3">{groupBy === "domain" ? t(MSG.colDomain) : t(MSG.colWorkflow)}</th>
+                  <th scope="col" className="px-4 py-3">{t(MSG.colAuto)}</th>
+                  <th scope="col" className="px-4 py-3">{t(MSG.colEscalation)}</th>
+                  <th scope="col" className="px-4 py-3">{t(MSG.colP50)}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{t(MSG.colCost)}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{t(MSG.colNet)}</th>
                 </tr>
               </thead>
               <tbody>
                 {(breakdown.data?.groups ?? []).map((g: ValueBreakdownGroup) => (
                   <tr key={g.group} className="border-t border-line-soft">
-                    <td className="px-4 py-2.5 text-ink">{g.group}</td>
+                    <td className="px-4 py-2.5 text-ink" data-i18n="user-content">{g.group}</td>
                     <td className="px-4 py-2.5 text-muted">{pct(g.automation_rate)}</td>
                     <td className="px-4 py-2.5 text-muted">{pct(g.escalation_rate)}</td>
                     <td className="px-4 py-2.5 text-muted">{secs(g.cycle_time_p50_seconds)}</td>
@@ -197,11 +199,11 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
           className="flex items-center gap-2 text-sm font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ChevronDown className={cn("h-4 w-4 transition", showHow && "rotate-180")} aria-hidden="true" />
-          Số này tính thế nào?
+          {t(MSG.how)}
         </button>
         {showHow && (
           <div className="mt-4 flex flex-col gap-4">
-            {definitions.isLoading && <Spinner label="Đang tải định nghĩa…" />}
+            {definitions.isLoading && <Spinner label={t(MSG.loadingDefs)} />}
             {definitions.isError && <ErrorNote message={insightsErrorMessage(definitions.error, "metrics.read")} />}
             {definitions.data && (
               <dl className="grid gap-3 md:grid-cols-2">
@@ -213,7 +215,7 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
                     </dt>
                     <dd className="mt-1 text-xs leading-5 text-muted">{d.description}</dd>
                     {s && d.key === "net_value_usd" && (
-                      <dd className="mt-1 text-xs text-muted">Hiện tại: {byUnit(d.unit, s.cost_value.net_value_usd)}</dd>
+                      <dd className="mt-1 text-xs text-muted">{t(MSG.currentValue, { value: byUnit(d.unit, s.cost_value.net_value_usd) })}</dd>
                     )}
                   </div>
                 ))}
@@ -221,7 +223,7 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
             )}
             {s && (
               <p className="text-xs leading-5 text-muted">
-                Ghi chú của hệ thống về giả định: <span className="italic">{s.assumptions.note}</span>
+                {tNode(MSG.note, { note: s.assumptions.note, i: (chunks) => <span className="italic">{chunks}</span> })}
               </p>
             )}
             {canWrite.allowed && (

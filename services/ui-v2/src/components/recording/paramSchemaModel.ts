@@ -15,6 +15,13 @@ import type {
   RecordingExpectations, RecordingParam, RecordingParamSchema, StoredStep,
 } from "@/lib/recordingStepsApi";
 import { LAST_MONTH_END, LAST_MONTH_START } from "@/components/recording/paramRules";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  stepN: { id: "teach.param-schema-model.step-n", defaultMessage: "Bước {n}", description: "Nhãn mặc định của tham số tạo từ bước không có mô tả; {n} = số thứ tự bước (seq)" },
+  dateFrom: { id: "teach.param-schema-model.date-from", defaultMessage: "Từ ngày", description: "Nhãn mặc định của tham số ngày đầu tiên" },
+  dateTo: { id: "teach.param-schema-model.date-to", defaultMessage: "Đến ngày", description: "Nhãn mặc định của tham số ngày thứ hai" },
+});
 
 const DATE_SHAPES: { re: RegExp; format: string }[] = [
   { re: /^\d{4}-\d{2}-\d{2}$/, format: "yyyy-MM-dd" },
@@ -46,13 +53,13 @@ export function paramFromStep(step: StoredStep, params: RecordingParam[]): Recor
   const field: "value" | "url" = step.action === "navigate" || step.action === "goto" ? "url" : "value";
   const literal = field === "url" ? step.url ?? "" : step.value ?? "";
   const taken = new Set(params.map((p) => p.key));
-  const label = (step.description_auto || `Bước ${step.seq}`).slice(0, 120);
+  const label = (step.description_auto || t(MSG.stepN, { n: String(step.seq) })).slice(0, 120);
   const format = field === "value" ? dateFormatOf(literal) : null;
   if (format) {
     const dates = params.filter((p) => p.type === "date").length;
     const key = freeKey(dates === 0 ? "date_from" : "date_to", taken);
     return {
-      key, label: dates === 0 ? "Từ ngày" : "Đến ngày", type: "date", format, required: true, mode: "relative",
+      key, label: t(dates === 0 ? MSG.dateFrom : MSG.dateTo), type: "date", format, required: true, mode: "relative",
       default: { relative: dates === 0 ? LAST_MONTH_START : LAST_MONTH_END }, enum_values: null, min: null, max: null,
       bind: { step_seq: step.seq, field }, check: null,
     };

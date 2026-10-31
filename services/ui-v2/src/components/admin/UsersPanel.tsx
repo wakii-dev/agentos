@@ -19,8 +19,11 @@ import { Badge, Button, EmptyState, ErrorNote, Field, Spinner, TextInput } from 
 import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
 import { UserCreateForm } from "@/components/admin/UserCreateForm";
+import { t } from "@/lib/i18n";
+import { USERS_MSG as M } from "@/components/admin/usersRbac.messages";
 
-const COLUMNS = ["Người dùng", "Chuỗi / phòng ban", "Vai trò", "Trạng thái", ""];
+const COLUMN_COUNT = 5;
+const columns = () => [t(M.colUser), t(M.colChainDept), t(M.colRoles), t(M.colStatus), ""];
 
 export function UsersPanel() {
   const qc = useQueryClient();
@@ -47,13 +50,13 @@ export function UsersPanel() {
 
   const setRoles = useMutation({
     mutationFn: ({ userId, roles }: { userId: string; roles: string[] }) => adminApi.setUserRoles(userId, roles),
-    onSuccess: () => { note("Đã cập nhật vai trò."); refresh(); },
-    onError: (e) => fail(e, "Không cập nhật được vai trò."),
+    onSuccess: () => { note(t(M.rolesUpdated)); refresh(); },
+    onError: (e) => fail(e, t(M.rolesFailed)),
   });
   const setEnabled = useMutation({
     mutationFn: ({ userId, enabled }: { userId: string; enabled: boolean }) => adminApi.setUserEnabled(userId, enabled),
-    onSuccess: (_d, vars) => { note(vars.enabled ? "Đã mở lại tài khoản." : "Đã vô hiệu hoá tài khoản."); refresh(); },
-    onError: (e) => fail(e, "Không đổi được trạng thái tài khoản."),
+    onSuccess: (_d, vars) => { note(t(vars.enabled ? M.reEnabled : M.disabled)); refresh(); },
+    onError: (e) => fail(e, t(M.statusFailed)),
   });
 
   const toggleRole = (user: AdminUser, role: string, checked: boolean) => {
@@ -65,15 +68,15 @@ export function UsersPanel() {
   const users = usersQ.data ?? [];
   const roles = rolesQ.data ?? [];
 
-  if (usersQ.isLoading) return <Spinner label="Đang tải danh sách người dùng…" />;
+  if (usersQ.isLoading) return <Spinner label={t(M.loading)} />;
   if (usersQ.isError) {
     const unavailable = adminErrorCode(usersQ.error) === "KEYCLOAK_UNAVAILABLE";
     return (
       <ErrorNote
         message={
           unavailable
-            ? "Không kết nối được dịch vụ định danh (Keycloak) nên chưa tải được người dùng. Đây là lỗi hạ tầng, không phải danh sách trống — thử lại sau hoặc liên hệ quản trị hệ thống."
-            : adminErrorMessage(usersQ.error, "Không tải được danh sách người dùng.")
+            ? t(M.keycloakDown)
+            : adminErrorMessage(usersQ.error, t(M.loadFailed))
         }
       />
     );
@@ -81,24 +84,24 @@ export function UsersPanel() {
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-users-heading">
-      <h2 id="admin-users-heading" className="sr-only">Danh sách người dùng</h2>
+      <h2 id="admin-users-heading" className="sr-only">{t(M.heading)}</h2>
 
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => { e.preventDefault(); setSearch(draftSearch.trim()); }}
       >
-        <Field label="Tìm người dùng" id="admin-users-search" hint="Tìm theo tên đăng nhập, họ tên hoặc email.">
+        <Field label={t(M.search)} id="admin-users-search" hint={t(M.searchHint)}>
           <TextInput
             id="admin-users-search"
             value={draftSearch}
             onChange={(e) => setDraftSearch(e.target.value)}
-            placeholder="vd: finance.lead"
+            placeholder={t(M.searchPlaceholder)}
           />
         </Field>
-        <Button type="submit" variant="ghost">Tìm</Button>
+        <Button type="submit" variant="ghost">{t(M.searchSubmit)}</Button>
         {search && (
           <Button type="button" variant="ghost" onClick={() => { setDraftSearch(""); setSearch(""); }}>
-            Bỏ lọc
+            {t(M.clearFilter)}
           </Button>
         )}
       </form>
@@ -107,12 +110,12 @@ export function UsersPanel() {
         id="admin-users-create"
         open={createOpen}
         onToggle={() => setCreateOpen((v) => !v)}
-        openLabel="+ Thêm người dùng"
-        closeLabel="Đóng form thêm người dùng"
+        openLabel={t(M.openCreate)}
+        closeLabel={t(M.closeCreate)}
       >
         <UserCreateForm
           roles={roles}
-          onCreated={() => { setCreateOpen(false); note("Đã tạo người dùng."); refresh(); }}
+          onCreated={() => { setCreateOpen(false); note(t(M.created)); refresh(); }}
         />
       </Disclosure>
 
@@ -121,29 +124,29 @@ export function UsersPanel() {
 
       {users.length === 0 ? (
         <EmptyState
-          title="Không có người dùng nào khớp"
-          hint="Thử bỏ lọc tìm kiếm, hoặc thêm người dùng mới."
+          title={t(M.empty)}
+          hint={t(M.emptyHint)}
         />
       ) : (
-        <AdminTable caption="Người dùng realm: chuỗi, phòng ban, vai trò, trạng thái" columns={COLUMNS} minWidth="56rem">
+        <AdminTable caption={t(M.caption)} columns={columns()} minWidth="56rem">
           {users.map((u) => (
             <Fragment key={u.id}>
               <tr className="border-t border-line-soft align-top">
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-2.5" data-i18n="user-content">
                   <div className="font-medium text-ink">{u.username || "—"}</div>
                   <div className="text-xs text-muted">{u.name || "—"}</div>
                   <div className="text-xs text-muted">{u.email || "—"}</div>
                 </td>
-                <td className="px-4 py-2.5 text-muted">
+                <td className="px-4 py-2.5 text-muted" data-i18n="user-content">
                   <div>{u.chain || "—"}</div>
                   <div className="text-xs">{u.department || "—"}</div>
                 </td>
                 <td className="px-4 py-2.5 text-ink">
-                  {u.roles.length > 0 ? u.roles.join(", ") : <span className="text-muted">Chưa gán</span>}
+                  {u.roles.length > 0 ? u.roles.join(", ") : <span className="text-muted">{t(M.noRoles)}</span>}
                 </td>
                 <td className="px-4 py-2.5">
                   <Badge className={u.enabled ? "bg-status-ok-bg text-status-ok" : "bg-status-err-bg text-status-err"}>
-                    {u.enabled ? "Đang hoạt động" : "Đã vô hiệu hoá"}
+                    {t(u.enabled ? M.active : M.inactive)}
                   </Badge>
                 </td>
                 <td className="px-4 py-2.5">
@@ -155,7 +158,7 @@ export function UsersPanel() {
                       aria-controls={`admin-user-roles-${u.id}`}
                       onClick={() => setExpanded((v) => (v === u.id ? null : u.id))}
                     >
-                      {expanded === u.id ? "Đóng" : "Sửa vai trò"}
+                      {t(expanded === u.id ? M.close : M.editRoles)}
                     </Button>
                     <Button
                       type="button"
@@ -163,24 +166,24 @@ export function UsersPanel() {
                       disabled={setEnabled.isPending}
                       onClick={() => setEnabled.mutate({ userId: u.id, enabled: !u.enabled })}
                     >
-                      {u.enabled ? "Vô hiệu hoá" : "Mở lại"}
+                      {t(u.enabled ? M.disable : M.enable)}
                     </Button>
                   </div>
                 </td>
               </tr>
               {expanded === u.id && (
                 <tr className="border-t border-line-soft bg-card-2">
-                  <td colSpan={COLUMNS.length} className="px-4 py-3" id={`admin-user-roles-${u.id}`}>
+                  <td colSpan={COLUMN_COUNT} className="px-4 py-3" id={`admin-user-roles-${u.id}`}>
                     <RolePicker
                       idPrefix={`admin-user-${u.id}`}
-                      legend={`Vai trò của ${u.username || u.id}`}
+                      legend={t(M.rolesOf, { user: u.username || u.id })}
                       roles={roles}
                       selected={u.roles}
                       disabled={setRoles.isPending}
                       onToggle={(role, checked) => toggleRole(u, role, checked)}
                     />
                     <p className="mt-2 text-xs text-muted">
-                      Mỗi lần tích/bỏ tích sẽ lưu ngay. Không thể tự bỏ vai trò platform.admin của chính mình.
+                      {t(M.rolesNote)}
                     </p>
                   </td>
                 </tr>

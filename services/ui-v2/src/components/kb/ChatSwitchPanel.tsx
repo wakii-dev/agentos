@@ -20,6 +20,14 @@ import { ChatSwitchLog } from "@/components/kb/ChatSwitchLog";
 import { ChatSwitchMessageForm } from "@/components/kb/ChatSwitchMessageForm";
 import { ConfigReadOnlyNote, RefusedNote, useCanConfigure } from "@/components/kb/LifecycleConfigShared";
 import { Badge, Button, Card, Spinner } from "@/components/ui";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loading: { id: "kb.chat-switch-panel.loading", defaultMessage: "Đang tải trạng thái chatbot…", description: "Spinner" },
+  what: { id: "kb.chat-switch-panel.what", defaultMessage: "công tắc chatbot", description: "Tên dữ liệu trong câu từ chối" },
+  title: { id: "kb.chat-switch-panel.title", defaultMessage: "Trạng thái chatbot", description: "Tiêu đề" },
+  offBy: { id: "kb.chat-switch-panel.off-by", defaultMessage: "Tắt bởi <b>{by}</b> lúc {at} · Lý do: {reason}", description: "Ai tắt, lúc nào, lý do; <b> in đậm" },
+});
 
 export function ChatSwitchPanel() {
   const canWrite = useCanConfigure();
@@ -27,8 +35,8 @@ export function ChatSwitchPanel() {
   const [note, setNote] = useState<{ text: string; conflict: boolean } | null>(null);
   const state = useQuery({ queryKey: CHAT_SWITCH_KEYS.state, queryFn: () => kbChatSwitchApi.getSwitch() });
 
-  if (state.isLoading) return <Spinner label="Đang tải trạng thái chatbot…" />;
-  if (state.isError || !state.data) return <RefusedNote err={state.error} what="công tắc chatbot" />;
+  if (state.isLoading) return <Spinner label={t(MSG.loading)} />;
+  if (state.isError || !state.data) return <RefusedNote err={state.error} what={t(MSG.what)} />;
   const s = state.data;
   const off = s.state === "off";
   const badge = CHAT_SWITCH_STATE_LABEL[s.state];
@@ -39,7 +47,7 @@ export function ChatSwitchPanel() {
       <Card>
         <section aria-labelledby="kb-chat-switch-state" className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 id="kb-chat-switch-state" className="text-base font-semibold text-ink">Trạng thái chatbot</h2>
+            <h2 id="kb-chat-switch-state" className="text-base font-semibold text-ink">{t(MSG.title)}</h2>
             <Badge className={badge.cls}>{badge.text}</Badge>
             <span className="grow" />
             {canWrite && (
@@ -54,7 +62,7 @@ export function ChatSwitchPanel() {
           {off && (
             <p className="rounded-xl bg-status-err-bg px-3 py-2 text-sm text-status-err">
               {s.seeded
-                ? <>Tắt bởi <b>{s.changed_by || "—"}</b> lúc {fmtDateTime(s.changed_at)} · Lý do: {s.reason || "—"}</>
+                ? tNode(MSG.offBy, { by: s.changed_by || "—", at: fmtDateTime(s.changed_at), reason: s.reason || "—", b: (c) => <b>{c}</b> })
                 : COPY.notSeeded}
             </p>
           )}

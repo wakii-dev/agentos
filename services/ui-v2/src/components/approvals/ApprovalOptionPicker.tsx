@@ -11,11 +11,23 @@
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
+import { defineMessages, t } from "@/lib/i18n";
 import { useDebouncedValue } from "@/lib/kbDebounce";
 import { formatApiError } from "@/lib/teachErrors";
 import { USE_TYPED_LABEL, approvalAmendmentsApi, type ApprovalOption } from "@/lib/approvalAmendments";
 import { cn } from "@/lib/format";
 import { Spinner, TextInput } from "@/components/ui";
+
+const MSG = defineMessages({
+  placeholderSelected: { id: "work.approvals.picker.placeholder-selected", defaultMessage: "Đang chọn: {value} — gõ để tìm giá trị khác…", description: "Placeholder ô tìm khi đã có giá trị; {value} = giá trị đang chọn" },
+  placeholder: { id: "work.approvals.picker.placeholder", defaultMessage: "Gõ để tìm…", description: "Placeholder ô tìm lựa chọn" },
+  results: { id: "work.approvals.picker.results", defaultMessage: "Kết quả tìm", description: "aria-label danh sách kết quả tìm" },
+  searching: { id: "work.approvals.picker.searching", defaultMessage: "Đang tìm…", description: "Spinner khi đang tìm lựa chọn" },
+  loadError: { id: "work.approvals.picker.load-error", defaultMessage: "Không tải được lựa chọn — kiểm tra kết nối cá nhân của bạn rồi thử lại.", description: "Lỗi khi nạp lựa chọn từ server" },
+  noMatch: { id: "work.approvals.picker.no-match", defaultMessage: "Không có lựa chọn nào khớp.", description: "Không có lựa chọn khớp chữ đã gõ" },
+  typedHint: { id: "work.approvals.picker.typed-hint", defaultMessage: "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.", description: "Ghi chú dưới dòng Dùng giá trị đã gõ" },
+  hasMore: { id: "work.approvals.picker.has-more", defaultMessage: "Còn nữa — gõ thêm để thu hẹp.", description: "Còn nhiều kết quả hơn — gõ thêm để lọc" },
+});
 
 export function ApprovalOptionPicker({
   approvalId, inputName, inputId, value, disabled, describedBy, invalid, onPick, onTermChange,
@@ -75,7 +87,7 @@ export function ApprovalOptionPicker({
         autoComplete="off"
         disabled={disabled}
         value={term}
-        placeholder={value ? `Đang chọn: ${value} — gõ để tìm giá trị khác…` : "Gõ để tìm…"}
+        placeholder={value ? t(MSG.placeholderSelected, { value }) : t(MSG.placeholder)}
         onFocus={() => setOpen(true)}
         onChange={(e) => {
           changeTerm(e.target.value);
@@ -89,22 +101,22 @@ export function ApprovalOptionPicker({
         }}
       />
       {open && (
-        <ul id={listId} role="listbox" aria-label="Kết quả tìm"
+        <ul id={listId} role="listbox" aria-label={t(MSG.results)}
           className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-line bg-card p-1 shadow-[var(--shadow-card)]">
-          {results.isLoading && <li className="px-3 py-2"><Spinner label="Đang tìm…" /></li>}
+          {results.isLoading && <li className="px-3 py-2"><Spinner label={t(MSG.searching)} /></li>}
           {results.isError && (
             <li className="px-3 py-2 text-xs text-status-err" role="alert">
-              {formatApiError(results.error, "Không tải được lựa chọn — kiểm tra kết nối cá nhân của bạn rồi thử lại.")}
+              {formatApiError(results.error, t(MSG.loadError))}
             </li>
           )}
           {results.isSuccess && rows.length === 0 && (reason ? (
             // Server trả 200 + `reason` khi không nạp được nguồn (vd thiếu PAT) — nêu lý do,
             // KHÔNG giả làm "không khớp".
-            <li className="px-3 py-2 text-xs text-status-warn" role="status" aria-live="polite">
+            <li className="px-3 py-2 text-xs text-status-warn" role="status" aria-live="polite" data-i18n="user-content">
               {reason}
             </li>
           ) : (
-            <li className="px-3 py-2 text-xs text-muted">Không có lựa chọn nào khớp.</li>
+            <li className="px-3 py-2 text-xs text-muted">{t(MSG.noMatch)}</li>
           ))}
           {rows.map((option) => (
             <li key={option.value} role="option" aria-selected={option.value === value}>
@@ -113,7 +125,7 @@ export function ApprovalOptionPicker({
                   "w-full rounded-lg px-3 py-2 text-left text-sm text-ink transition",
                   "hover:bg-card-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                 )}>
-                <span className="block truncate font-medium">{option.label}</span>
+                <span className="block truncate font-medium" data-i18n="user-content">{option.label}</span>
                 {option.label !== option.value && <span className="block text-xs text-muted">{option.value}</span>}
               </button>
             </li>
@@ -125,13 +137,13 @@ export function ApprovalOptionPicker({
                   "w-full rounded-lg px-3 py-2 text-left text-sm text-ink transition",
                   "hover:bg-card-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                 )}>
-                <span className="block truncate font-medium">{USE_TYPED_LABEL}: «{typed}»</span>
-                <span className="block text-xs text-muted">Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.</span>
+                <span className="block truncate font-medium">{t(USE_TYPED_LABEL)}: «{typed}»</span>
+                <span className="block text-xs text-muted">{t(MSG.typedHint)}</span>
               </button>
             </li>
           )}
           {results.data?.has_more && (
-            <li className="px-3 py-2 text-xs text-muted">Còn nữa — gõ thêm để thu hẹp.</li>
+            <li className="px-3 py-2 text-xs text-muted">{t(MSG.hasMore)}</li>
           )}
         </ul>
       )}

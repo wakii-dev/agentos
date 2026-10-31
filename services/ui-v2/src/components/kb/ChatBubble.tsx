@@ -18,6 +18,11 @@ import { FeedbackButtons } from "@/components/kb/FeedbackButtons";
 import { IntentCards } from "@/components/kb/IntentCards";
 import { ScopeOptions } from "@/components/kb/ScopeOptions";
 import { TimAvatar } from "@/components/kb/TimAvatar";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  appliesTo: { id: "kb.chat-bubble.applies-to", defaultMessage: "Áp dụng cho: {scope}", description: "Badge phạm vi câu trả lời" },
+});
 
 export interface ChatBubbleProps {
   role: "user" | "assistant";
@@ -80,7 +85,7 @@ export function ChatBubble({
     return (
       <div className="flex justify-end">
         <div className="flex max-w-[85%] items-start gap-2">
-          <p className="whitespace-pre-wrap rounded-2xl bg-accent/10 px-4 py-2.5 text-sm leading-6 text-ink">{text}</p>
+          <p className="whitespace-pre-wrap rounded-2xl bg-accent/10 px-4 py-2.5 text-sm leading-6 text-ink" data-i18n="user-content">{text}</p>
           <span className="mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-card-2 text-muted" aria-hidden="true">
             <UserRound className="h-4 w-4" />
           </span>
@@ -102,7 +107,7 @@ export function ChatBubble({
           </Badge>
         )}
         {scope && (
-          <Badge className="bg-status-info-bg text-status-info">Áp dụng cho: {scope.label}</Badge>
+          <Badge className="bg-status-info-bg text-status-info">{t(MSG.appliesTo, { scope: scope.label })}</Badge>
         )}
       </div>
 
@@ -121,7 +126,7 @@ export function ChatBubble({
           trùng `kb_persona.UNDERSTOOD_AS_PREFIX` ở BE. */}
       {standaloneQuestion && (
         <p className="mb-2 rounded-xl bg-card-2 px-3 py-2 text-xs text-muted">
-          {TIM.understoodAs} <span className="font-semibold text-ink">{standaloneQuestion}</span>
+          {TIM.understoodAs} <span className="font-semibold text-ink" data-i18n="user-content">{standaloneQuestion}</span>
         </p>
       )}
 
@@ -129,14 +134,14 @@ export function ChatBubble({
         {/* R-14: URL trong câu trả lời của Tím phải bấm được, mở tab mới. Tách
             chuỗi thành text + <a> bằng React (không dangerouslySetInnerHTML) nên
             chữ đang stream cũng an toàn. */}
-        <Linkify text={text} />
+        <span data-i18n="user-content"><Linkify text={text} /></span>
         {streaming && !text && !progress && !toolNote && <span className="text-muted">{TIM.composing}</span>}
         {streaming && text && <span className="ml-0.5 animate-pulse text-accent">▍</span>}
       </p>
 
       {refused && contact && (
         <p className="mt-2 rounded-xl bg-card-2 px-3 py-2 text-xs text-ink">
-          {TIM.contactPrefix} <span className="font-semibold">{contact}</span>
+          {TIM.contactPrefix} <span className="font-semibold" data-i18n="user-content">{contact}</span>
         </p>
       )}
 

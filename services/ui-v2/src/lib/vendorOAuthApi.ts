@@ -11,6 +11,7 @@
  * cho nhà phát triển trực tiếp) chỉ ĐI VÀO một lần (`staticToken`).
  */
 import { call, qs } from "@/lib/http";
+import { defineMessages, type MessageDescriptor } from "@/lib/i18n";
 
 export type VendorConnectMode = "oauth" | "static_token";
 export type VendorConnectionStatus = "active" | "expired" | "revoked";
@@ -102,18 +103,23 @@ export interface VendorProfileVersion {
   created_at: string;
 }
 
-/** Câu cho người dùng sau khi hãng chuyển trình duyệt về Portal (`?outcome=`). */
-export const CALLBACK_OUTCOME_LABEL: Record<string, string> = {
-  denied: "Bạn đã huỷ hoặc hãng từ chối cấp quyền — chưa có kết nối nào được tạo.",
-  invalid_state: "Phiên kết nối không hợp lệ hoặc đã hết hạn — hãy bấm \"Kết nối\" lại.",
+const MSG = defineMessages({
+  denied: { id: "work.connections-api.callback.denied", defaultMessage: "Bạn đã huỷ hoặc hãng từ chối cấp quyền — chưa có kết nối nào được tạo.", description: "Kết quả OAuth: người dùng huỷ hoặc hãng từ chối" },
+  invalidState: { id: "work.connections-api.callback.invalid-state", defaultMessage: "Phiên kết nối không hợp lệ hoặc đã hết hạn — hãy bấm \"Kết nối\" lại.", description: "Kết quả OAuth: state không hợp lệ/hết hạn (nhắc nút Kết nối)" },
+});
+
+/** Câu cho người dùng sau khi hãng chuyển trình duyệt về Portal (`?outcome=`) — descriptor, dịch lúc hiển thị. */
+export const CALLBACK_OUTCOME_LABEL: Record<string, MessageDescriptor> = {
+  denied: MSG.denied,
+  invalid_state: MSG.invalidState,
 };
 
 const enc = encodeURIComponent;
-const t = (tenant?: string) => qs({ tenant });
+const tq = (tenant?: string) => qs({ tenant });
 
 export const vendorOAuthApi = {
   list(tenant?: string): Promise<VendorConnectionList> {
-    return call<VendorConnectionList>(`/integrations/vendor-oauth${t(tenant)}`);
+    return call<VendorConnectionList>(`/integrations/vendor-oauth${tq(tenant)}`);
   },
   start(serverKey: string, body: { consent_text_version: string; label: string; tenant?: string }):
     Promise<{ authorize_url: string; expires_in: number }> {
@@ -126,7 +132,7 @@ export const vendorOAuthApi = {
     return call<VendorConnection>(`/integrations/vendor-oauth/${enc(serverKey)}/static-token`, { method: "POST", body });
   },
   disconnect(id: string, tenant?: string): Promise<VendorDisconnectResult> {
-    return call<VendorDisconnectResult>(`/integrations/vendor-oauth/connections/${enc(id)}${t(tenant)}`, { method: "DELETE" });
+    return call<VendorDisconnectResult>(`/integrations/vendor-oauth/connections/${enc(id)}${tq(tenant)}`, { method: "DELETE" });
   },
   profiles(): Promise<{ kinds: string[]; statuses: string[]; items: VendorProfileRow[] }> {
     return call(`/admin/vendor-profiles`);

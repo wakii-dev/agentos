@@ -27,6 +27,18 @@ import { DocDetailSummary } from "@/components/kb/DocDetailSummary";
 import { DocumentMetaForm } from "@/components/kb/DocumentMetaForm";
 import { DocumentSourcePreview } from "@/components/kb/DocumentSourcePreview";
 import { FaqEditDialog } from "@/components/kb/FaqEditDialog";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  back: { id: "kb.document-detail-panel.back", defaultMessage: "Về danh sách", description: "Nút" },
+  docN: { id: "kb.document-detail-panel.doc-n", defaultMessage: "Văn bản #{id}", description: "Tên thay thế" },
+  rev: { id: "kb.document-detail-panel.rev", defaultMessage: " · bản {n}", description: "Hậu tố" },
+  noCategory: { id: "kb.document-detail-panel.no-category", defaultMessage: " · chưa phân loại", description: "Hậu tố" },
+  ocr: { id: "kb.document-detail-panel.ocr", defaultMessage: " · ảnh / OCR", description: "Hậu tố" },
+  loading: { id: "kb.document-detail-panel.loading", defaultMessage: "Đang tải văn bản…", description: "Spinner" },
+  error: { id: "kb.document-detail-panel.error", defaultMessage: "Không tải được văn bản này — có thể nó thuộc đơn vị khác hoặc đã bị xoá.", description: "Lỗi" },
+  tabs: { id: "kb.document-detail-panel.tabs", defaultMessage: "Phần của văn bản", description: "aria-label" },
+});
 
 export function DocumentDetailPanel({ documentId, categories, view, onView, onBack }: {
   documentId: number;
@@ -49,22 +61,22 @@ export function DocumentDetailPanel({ documentId, categories, view, onView, onBa
         <div className="min-w-0">
           <Button variant="ghost" className="mb-2 px-2 py-1 text-xs" onClick={onBack}>
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Về danh sách
+            {t(MSG.back)}
           </Button>
-          <h3 className="text-base font-semibold text-ink">{doc ? doc.title : `Văn bản #${documentId}`}</h3>
+          <h3 className="text-base font-semibold text-ink" data-i18n="user-content">{doc ? doc.title : t(MSG.docN, { id: documentId })}</h3>
           <p className="mt-0.5 text-xs text-muted">
             <span className="font-mono">{doc?.display_code || `#${documentId}`}</span>
             {doc?.doc_code ? ` · ${doc.doc_code}` : ""}
-            {doc?.file_revision != null ? ` · bản ${doc.file_revision}` : ""}
-            {doc?.category_label ? ` · ${doc.category_label}` : " · chưa phân loại"}
-            {doc?.provenance === "ocr" ? " · ảnh / OCR" : ""}
+            {doc?.file_revision != null ? t(MSG.rev, { n: doc.file_revision }) : ""}
+            {doc?.category_label ? ` · ${doc.category_label}` : t(MSG.noCategory)}
+            {doc?.provenance === "ocr" ? t(MSG.ocr) : ""}
           </p>
         </div>
       </div>
 
-      {detail.isLoading && <Spinner label="Đang tải văn bản…" />}
+      {detail.isLoading && <Spinner label={t(MSG.loading)} />}
       {detail.isError && (
-        <ErrorNote message="Không tải được văn bản này — có thể nó thuộc đơn vị khác hoặc đã bị xoá." />
+        <ErrorNote message={t(MSG.error)} />
       )}
 
       {doc && (
@@ -78,7 +90,7 @@ export function DocumentDetailPanel({ documentId, categories, view, onView, onBa
           <DocDetailSummary doc={doc} />
           <DocDetailStats doc={doc} />
 
-          <div role="tablist" aria-label="Phần của văn bản" className="flex gap-1 overflow-x-auto">
+          <div role="tablist" aria-label={t(MSG.tabs)} className="flex gap-1 overflow-x-auto">
             {DOC_VIEWS.map((s) => (
               <button key={s.id} type="button" role="tab" id={`kb-doc-tab-${s.id}`}
                 aria-selected={view === s.id} aria-controls={`kb-doc-panel-${s.id}`}

@@ -12,6 +12,22 @@
  * bộ chữ — hai bản copy là cách chúng lệch nhau.
  */
 import type { KbCitation, KbFeedbackReason, KbVerdict } from "@/lib/kbTypes";
+import { translatedTable } from "@/lib/kbI18n";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  reasonWrongInfo: { id: "kb.feedback-types.reason-wrong-info", defaultMessage: "Sai thông tin", description: "Lý do đánh giá 👎" },
+  reasonMissingInfo: { id: "kb.feedback-types.reason-missing-info", defaultMessage: "Thiếu thông tin", description: "Lý do đánh giá 👎" },
+  reasonIrrelevant: { id: "kb.feedback-types.reason-irrelevant", defaultMessage: "Không liên quan", description: "Lý do đánh giá 👎" },
+  reasonHardToUnderstand: { id: "kb.feedback-types.reason-hard-to-understand", defaultMessage: "Khó hiểu", description: "Lý do đánh giá 👎" },
+  reasonOther: { id: "kb.feedback-types.reason-other", defaultMessage: "Khác", description: "Lý do đánh giá 👎" },
+  helpful: { id: "kb.feedback-types.helpful", defaultMessage: "Hữu ích", description: "Đánh giá 👍" },
+  notHelpful: { id: "kb.feedback-types.not-helpful", defaultMessage: "Chưa hữu ích", description: "Đánh giá 👎" },
+  unrated: { id: "kb.feedback-types.unrated", defaultMessage: "Chưa đánh giá", description: "Chưa đánh giá" },
+  sourceFaq: { id: "kb.feedback-types.source-faq", defaultMessage: "Từ FAQ", description: "Nguồn câu trả lời `faq`" },
+  sourceDocument: { id: "kb.feedback-types.source-document", defaultMessage: "Từ văn bản", description: "Nguồn câu trả lời `document`" },
+  sourceNone: { id: "kb.feedback-types.source-none", defaultMessage: "Không có nguồn", description: "Nguồn câu trả lời `none`" },
+});
 
 /**
  * Lý do nhanh + nhãn tiếng Việt, THEO THỨ TỰ hiển thị (R-9).
@@ -21,11 +37,11 @@ import type { KbCitation, KbFeedbackReason, KbVerdict } from "@/lib/kbTypes";
  * mặc định.
  */
 export const FEEDBACK_REASONS: { id: KbFeedbackReason; label: string }[] = [
-  { id: "wrong_info", label: "Sai thông tin" },
-  { id: "missing_info", label: "Thiếu thông tin" },
-  { id: "irrelevant", label: "Không liên quan" },
-  { id: "hard_to_understand", label: "Khó hiểu" },
-  { id: "other", label: "Khác" },
+  { id: "wrong_info", get label(): string { return t(MSG.reasonWrongInfo); } },
+  { id: "missing_info", get label(): string { return t(MSG.reasonMissingInfo); } },
+  { id: "irrelevant", get label(): string { return t(MSG.reasonIrrelevant); } },
+  { id: "hard_to_understand", get label(): string { return t(MSG.reasonHardToUnderstand); } },
+  { id: "other", get label(): string { return t(MSG.reasonOther); } },
 ];
 
 /** Nhãn tiếng Việt của một lý do; mã lạ hiện nguyên trạng (không ẩn đi). */
@@ -36,9 +52,9 @@ export function feedbackReasonLabel(reason: string | null | undefined): string {
 
 /** Nhãn 👍/👎 — dùng chung cho bảng và thẻ tổng hợp. */
 export function feedbackValueLabel(value: number | null | undefined): string {
-  if (value === 1) return "Hữu ích";
-  if (value === -1) return "Chưa hữu ích";
-  return "Chưa đánh giá";
+  if (value === 1) return t(MSG.helpful);
+  if (value === -1) return t(MSG.notHelpful);
+  return t(MSG.unrated);
 }
 
 /**
@@ -93,11 +109,11 @@ export interface KbFeedbackAnswerSource {
 }
 
 /** Nhãn nguồn câu trả lời (R-39) — mã lạ hiện nguyên trạng. */
-const ANSWER_SOURCE_LABELS: Record<string, string> = {
-  faq: "Từ FAQ",
-  document: "Từ văn bản",
-  none: "Không có nguồn",
-};
+const ANSWER_SOURCE_LABELS: Record<string, string> = translatedTable({
+  faq: MSG.sourceFaq,
+  document: MSG.sourceDocument,
+  none: MSG.sourceNone,
+});
 
 export const answerSourceLabel = (kind: string | null | undefined): string =>
   (kind ? ANSWER_SOURCE_LABELS[kind] ?? kind : "—");

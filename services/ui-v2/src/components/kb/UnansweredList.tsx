@@ -28,6 +28,21 @@ import { UnansweredTable } from "@/components/kb/UnansweredTable";
 import { UnansweredGroupSummary } from "@/components/kb/UnansweredGroupSummary";
 import { UnansweredDiagnosisDialog } from "@/components/kb/UnansweredDiagnosisDialog";
 import { RegressionCaseDialog } from "@/components/kb/RegressionCaseDialog";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  groupsError: { id: "kb.unanswered-list.groups-error", defaultMessage: "Không tải được bảng nhóm nguyên nhân.", description: "Lỗi" },
+  dept: { id: "kb.unanswered-list.dept", defaultMessage: "Phòng ban", description: "Nhãn" },
+  anyDept: { id: "kb.unanswered-list.any-dept", defaultMessage: "Mọi phòng ban", description: "Lựa chọn" },
+  pickCategory: { id: "kb.unanswered-list.pick-category", defaultMessage: "Chọn một danh mục của phòng {dept} để chỉ xem câu của phòng đó.", description: "Gợi ý chọn danh mục" },
+  total: { id: "kb.unanswered-list.total", defaultMessage: "{n} câu khớp bộ lọc", description: "Số câu khớp" },
+  showing: { id: "kb.unanswered-list.showing", defaultMessage: " · đang xem {n} câu mới nhất", description: "Hậu tố (giữ dấu cách đầu)" },
+  saved: { id: "kb.unanswered-list.saved", defaultMessage: "Đã lưu ca kiểm #{id} — xem ở mục \"Ca kiểm hồi quy\".", description: "Thông báo" },
+  loading: { id: "kb.unanswered-list.loading", defaultMessage: "Đang tải backlog…", description: "Spinner" },
+  loadError: { id: "kb.unanswered-list.load-error", defaultMessage: "Không tải được backlog — có thể bạn thiếu quyền kb.admin.", description: "Lỗi" },
+  emptyTitle: { id: "kb.unanswered-list.empty-title", defaultMessage: "Không có câu hỏi nào khớp bộ lọc", description: "Rỗng" },
+  emptyHint: { id: "kb.unanswered-list.empty-hint", defaultMessage: "Mỗi lần Tím không đủ căn cứ để trả lời, câu hỏi sẽ xuất hiện ở đây.", description: "Rỗng" },
+});
 
 export function UnansweredList({ fixedGroup, emptyHint }: {
   /** Nhóm cố định (R-5 "Lỗ hổng nội dung") — ẩn ô lọc nhóm và bảng đếm nhóm. */
@@ -79,17 +94,17 @@ export function UnansweredList({ fixedGroup, emptyHint }: {
           onSelect={(group) => setFilters({ ...filters, group })}
         />
       )}
-      {groups.isError && <ErrorNote message="Không tải được bảng nhóm nguyên nhân." />}
+      {groups.isError && <ErrorNote message={t(MSG.groupsError)} />}
 
       <div className="flex flex-wrap items-end gap-3">
         {fixedGroup && isAdmin && departments.length > 0 && (
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${ids}-dept`} className="text-xs font-medium text-ink">Phòng ban</label>
+            <label htmlFor={`${ids}-dept`} className="text-xs font-medium text-ink">{t(MSG.dept)}</label>
             <select
               id={`${ids}-dept`} className={SELECT_CLS} value={department}
               onChange={(e) => { setDepartment(e.target.value); setFilters({ ...filters, category_id: undefined }); }}
             >
-              <option value="">Mọi phòng ban</option>
+              <option value="">{t(MSG.anyDept)}</option>
               {departments.map((d) => <option key={d} value={d}>{departmentLabel(d)}</option>)}
             </select>
           </div>
@@ -101,14 +116,14 @@ export function UnansweredList({ fixedGroup, emptyHint }: {
       </div>
       {fixedGroup && department && !filters.category_id && (
         <p className="text-xs text-muted" role="note">
-          Chọn một danh mục của phòng {departmentLabel(department)} để chỉ xem câu của phòng đó.
+          {t(MSG.pickCategory, { dept: departmentLabel(department) })}
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
         <p className="text-sm text-muted">
-          {total} câu khớp bộ lọc
-          {rows.length < total && ` · đang xem ${rows.length} câu mới nhất`}
+          {t(MSG.total, { n: total })}
+          {rows.length < total && t(MSG.showing, { n: rows.length })}
           {` · ${readScopeNote(isAdmin)}`}
         </p>
         <div className="ml-auto"><ExportButtons filters={applied} /></div>
@@ -130,18 +145,18 @@ export function UnansweredList({ fixedGroup, emptyHint }: {
         <RegressionCaseDialog
           target={{ mode: "create", unansweredId: marking.id, question: marking.question_redacted }}
           onClose={() => setMarking(null)}
-          onSaved={(c) => setNotice(`Đã lưu ca kiểm #${c.id} — xem ở mục "Ca kiểm hồi quy".`)}
+          onSaved={(c) => setNotice(t(MSG.saved, { id: c.id }))}
         />
       )}
 
-      {backlog.isLoading && <Spinner label="Đang tải backlog…" />}
+      {backlog.isLoading && <Spinner label={t(MSG.loading)} />}
       {backlog.isError && (
-        <ErrorNote message={faqErrorMessage(backlog.error, "Không tải được backlog — có thể bạn thiếu quyền kb.admin.")} />
+        <ErrorNote message={faqErrorMessage(backlog.error, t(MSG.loadError))} />
       )}
       {!backlog.isLoading && !backlog.isError && rows.length === 0 && (
         <EmptyState
-          title="Không có câu hỏi nào khớp bộ lọc"
-          hint={emptyHint ?? "Mỗi lần Tím không đủ căn cứ để trả lời, câu hỏi sẽ xuất hiện ở đây."}
+          title={t(MSG.emptyTitle)}
+          hint={emptyHint ?? t(MSG.emptyHint)}
         />
       )}
       {rows.length > 0 && (

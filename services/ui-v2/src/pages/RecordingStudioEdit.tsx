@@ -21,6 +21,27 @@ import {
   toPayloadSteps, type DateParam, type EditableStep,
 } from "@/components/recording/stepEditorModel";
 import { recordingApi, recordingErrorMessage, type RecordingUpdateResult } from "@/lib/recordingApi";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.recording-studio-edit-page.title", defaultMessage: "Sửa các bước", description: "Tiêu đề màn sửa các bước của thao tác đã dạy" },
+  missingIds: { id: "teach.recording-studio-edit-page.missing-ids", defaultMessage: "Thiếu mã kỹ năng hoặc mã bản ghi trên đường dẫn.", description: "Lỗi: URL thiếu mã kỹ năng hoặc mã bản ghi" },
+  back: { id: "teach.recording-studio-edit-page.back", defaultMessage: "← Xem lại bản ghi", description: "Nút quay về màn xem lại bản ghi" },
+  desc: { id: "teach.recording-studio-edit-page.desc", defaultMessage: "Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, hoặc bỏ bước không cần.", description: "Mô tả màn sửa các bước" },
+  loading: { id: "teach.recording-studio-edit-page.loading", defaultMessage: "Đang tải bản ghi…", description: "Spinner khi tải bản ghi" },
+  openError: { id: "teach.recording-studio-edit-page.open-error", defaultMessage: "Không mở được bản ghi.", description: "Lỗi mở bản ghi" },
+  forked: { id: "teach.recording-studio-edit-page.forked", defaultMessage: "Bản đang dùng không bị ghi đè. Hệ thống đã tạo <b>bản nháp v{version}</b> với thay đổi của bạn — bạn đang sửa tiếp trên bản nháp đó. Muốn đưa vào dùng thì vào “Xem lại bản ghi” và chọn “Dùng bản này”.", description: "Thông báo đã tạo bản nháp mới thay vì ghi đè; {version} = số phiên bản, <b> = chữ đậm" },
+  saveError: { id: "teach.recording-studio-edit-page.save-error", defaultMessage: "Không lưu được thay đổi.", description: "Lỗi lưu thay đổi" },
+  saved: { id: "teach.recording-studio-edit-page.saved", defaultMessage: "Đã lưu thay đổi.", description: "Thông báo đã lưu" },
+  version: { id: "teach.recording-studio-edit-page.version", defaultMessage: "Bản v{version}", description: "Huy hiệu số phiên bản" },
+  stepCount: { id: "teach.recording-studio-edit-page.step-count", defaultMessage: "{n, plural, other {# bước}}", description: "Huy hiệu số bước; {n} = số bước" },
+  steps: { id: "teach.recording-studio-edit-page.steps", defaultMessage: "Các bước", description: "Tiêu đề thẻ danh sách bước" },
+  addMarker: { id: "teach.recording-studio-edit-page.add-marker", defaultMessage: "Thêm mốc “hết pha đăng nhập”", description: "Nút thêm mốc kết thúc phần đăng nhập" },
+  markerAt: { id: "teach.recording-studio-edit-page.marker-at", defaultMessage: "Mốc “hết pha đăng nhập” đang ở vị trí {pos}. Di chuyển được bằng nút lên/xuống; bỏ hẳn mốc thì cần ghi lại bản mới (API hiện chưa có đường xóa mốc).", description: "Giải thích vị trí mốc đăng nhập; {pos} = vị trí (từ 1)" },
+  saving: { id: "teach.recording-studio-edit-page.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang lưu" },
+  save: { id: "teach.recording-studio-edit-page.save", defaultMessage: "Lưu thay đổi", description: "Nút lưu thay đổi" },
+  reset: { id: "teach.recording-studio-edit-page.reset", defaultMessage: "Hoàn tác về bản đã lưu", description: "Nút hoàn tác về bản đã lưu" },
+});
 
 export function RecordingStudioEditPage() {
   const { skillId, recordingId } = useParams<{ skillId: string; recordingId: string }>();
@@ -67,60 +88,58 @@ export function RecordingStudioEditPage() {
   if (!skillId || !recordingId) {
     return (
       <div className="ao-rise">
-        <PageHeader title="Sửa các bước" />
-        <ErrorNote message="Thiếu mã kỹ năng hoặc mã bản ghi trên đường dẫn." />
+        <PageHeader title={t(MSG.title)} />
+        <ErrorNote message={t(MSG.missingIds)} />
       </div>
     );
   }
 
   const reviewPath = `/recording-studio/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}/review`;
-  const back = <Button variant="ghost" onClick={() => navigate(reviewPath)}>← Xem lại bản ghi</Button>;
+  const back = <Button variant="ghost" onClick={() => navigate(reviewPath)}>{t(MSG.back)}</Button>;
   const marker = steps ? boundaryIndex(steps) : -1;
 
   return (
     <div className="ao-rise">
       <PageHeader
-        title="Sửa các bước"
-        desc="Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, hoặc bỏ bước không cần."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
         actions={back}
       />
 
-      {detail.isLoading && <Spinner label="Đang tải bản ghi…" />}
-      {detail.isError && <ErrorNote message={recordingErrorMessage(detail.error, "Không mở được bản ghi.")} />}
+      {detail.isLoading && <Spinner label={t(MSG.loading)} />}
+      {detail.isError && <ErrorNote message={recordingErrorMessage(detail.error, t(MSG.openError))} />}
 
       {forked?.recording_id && (
         <div className="mb-4 rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info" role="status">
-          Bản đang dùng không bị ghi đè. Hệ thống đã tạo <span className="font-semibold">bản nháp v{forked.version}</span>{" "}
-          với thay đổi của bạn — bạn đang sửa tiếp trên bản nháp đó. Muốn đưa vào dùng thì vào “Xem lại bản ghi” và chọn
-          “Dùng bản này”.
+          {tNode(MSG.forked, { version: String(forked.version ?? ""), b: (chunks) => <span className="font-semibold">{chunks}</span> })}
         </div>
       )}
 
       {save.isError && (
         <div className="mb-4">
-          <ErrorNote message={recordingErrorMessage(save.error, "Không lưu được thay đổi.")} />
+          <ErrorNote message={recordingErrorMessage(save.error, t(MSG.saveError))} />
         </div>
       )}
       {save.isSuccess && !forked && (
         <div className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">
-          Đã lưu thay đổi.
+          {t(MSG.saved)}
         </div>
       )}
 
       {detail.data && steps && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Badge className="bg-line-soft text-muted">Bản v{detail.data.version}</Badge>
+            <Badge className="bg-line-soft text-muted">{t(MSG.version, { version: String(detail.data.version) })}</Badge>
             <Badge className="bg-line-soft text-muted">{detail.data.status}</Badge>
-            <Badge className="bg-line-soft text-muted">{steps.filter((s) => s.seq >= 0).length} bước</Badge>
+            <Badge className="bg-line-soft text-muted">{t(MSG.stepCount, { n: steps.filter((s) => s.seq >= 0).length })}</Badge>
           </div>
 
           <Card className="mb-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-ink">Các bước</h2>
+              <h2 className="text-sm font-semibold text-ink">{t(MSG.steps)}</h2>
               {marker < 0 && (
                 <Button variant="ghost" onClick={() => setSteps([...steps, makeBoundary()])}>
-                  Thêm mốc “hết pha đăng nhập”
+                  {t(MSG.addMarker)}
                 </Button>
               )}
             </div>
@@ -134,18 +153,17 @@ export function RecordingStudioEditPage() {
             />
             {marker >= 0 && (
               <p className="mt-3 border-t border-line-soft pt-3 text-xs text-muted">
-                Mốc “hết pha đăng nhập” đang ở vị trí {marker + 1}. Di chuyển được bằng nút lên/xuống; bỏ hẳn mốc thì
-                cần ghi lại bản mới (API hiện chưa có đường xóa mốc).
+                {t(MSG.markerAt, { pos: marker + 1 })}
               </p>
             )}
           </Card>
 
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={save.isPending} onClick={() => save.mutate()}>
-              {save.isPending ? "Đang lưu…" : "Lưu thay đổi"}
+              {t(save.isPending ? MSG.saving : MSG.save)}
             </Button>
             <Button variant="ghost" onClick={() => setSteps(fromRecording(detail.data.recorded_steps ?? []))}>
-              Hoàn tác về bản đã lưu
+              {t(MSG.reset)}
             </Button>
           </div>
         </>

@@ -26,18 +26,23 @@
  *     duy nhất là lựa chọn giả; lời hỏi lại trong `reply` vẫn còn đó để người
  *     dùng nói lại cho rõ.
  */
-import { CLARIFY_ESCAPE_LABEL, TIM } from "@/lib/kbLabels";
+import { clarifyEscapeLabel, TIM } from "@/lib/kbLabels";
 import { withoutCellCoords } from "@/lib/kbCellCoords";
 import {
   CLARIFY_ESCAPE_SECTION_ID, isClarifyEscape, type KbClarifyOption,
 } from "@/lib/kbTypes";
 import { Button } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  group: { id: "kb.clarify-options.group", defaultMessage: "Chọn mục quy định", description: "aria-label nhóm lựa chọn mục" },
+});
 
 /** Lối thoát R-4 dựng ở FE khi danh sách nhận được không có — xem §2 docstring. */
 function escapeOption(): KbClarifyOption {
   return {
     section_id: CLARIFY_ESCAPE_SECTION_ID,
-    label: CLARIFY_ESCAPE_LABEL,
+    label: clarifyEscapeLabel(),
     document_title: "",
   };
 }
@@ -63,7 +68,7 @@ export function ClarifyOptions({
   return (
     <div className="mt-3 rounded-xl bg-status-info-bg/50 p-3">
       <p className="text-xs font-semibold text-ink">{TIM.clarifyTitle}</p>
-      <div className="mt-2 flex flex-col items-start gap-2" role="group" aria-label="Chọn mục quy định">
+      <div className="mt-2 flex flex-col items-start gap-2" role="group" aria-label={t(MSG.group)}>
         {cases.map((option) => {
           const label = optionLabel(option);
           const title = withoutCellCoords(option.document_title).trim();

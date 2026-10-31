@@ -17,6 +17,29 @@ import {
 import type { KbDictionaryLevel, KbShorthand, KbSynonymSet } from "@/lib/kbShorthandTypes";
 import { Button } from "@/components/ui";
 import { DictionaryErrorNote } from "@/components/kb/DictionaryErrorNote";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  updateError: { id: "kb.dictionary-row-actions.update-error", defaultMessage: "Không cập nhật được mục này.", description: "Lỗi" },
+  sharedRo: { id: "kb.dictionary-row-actions.shared-ro", defaultMessage: "Dùng chung — chỉ đọc", description: "Mục dùng chung" },
+  rowLabel: { id: "kb.dictionary-row-actions.row-label", defaultMessage: "mục từ điển {term}", description: "Tên mục cho aria-label" },
+  setLabel: { id: "kb.dictionary-row-actions.set-label", defaultMessage: "mục từ điển bộ #{id}", description: "Tên bộ cho aria-label" },
+  approveAria: { id: "kb.dictionary-row-actions.approve-aria", defaultMessage: "Duyệt {label}", description: "aria-label" },
+  rejectAria: { id: "kb.dictionary-row-actions.reject-aria", defaultMessage: "Bỏ {label}", description: "aria-label" },
+  reuseAria: { id: "kb.dictionary-row-actions.reuse-aria", defaultMessage: "Dùng lại {label}", description: "aria-label" },
+  approve: { id: "kb.dictionary-row-actions.approve", defaultMessage: "Duyệt", description: "Nút duyệt" },
+  reject: { id: "kb.dictionary-row-actions.reject", defaultMessage: "Bỏ", description: "Nút bỏ" },
+  reuse: { id: "kb.dictionary-row-actions.reuse", defaultMessage: "Dùng lại", description: "Nút dùng lại" },
+  editMeaningAria: { id: "kb.dictionary-row-actions.edit-meaning-aria", defaultMessage: "Sửa nghĩa {term}", description: "aria-label" },
+  editMeaning: { id: "kb.dictionary-row-actions.edit-meaning", defaultMessage: "Sửa nghĩa", description: "Nút" },
+  fillMeaning: { id: "kb.dictionary-row-actions.fill-meaning", defaultMessage: "Điền nghĩa", description: "Nút" },
+  editSetAria: { id: "kb.dictionary-row-actions.edit-set-aria", defaultMessage: "Sửa bộ #{id}", description: "aria-label" },
+  editSet: { id: "kb.dictionary-row-actions.edit-set", defaultMessage: "Sửa bộ", description: "Nút" },
+  approveAddAria: { id: "kb.dictionary-row-actions.approve-add-aria", defaultMessage: "Duyệt thêm {terms} vào bộ #{id}", description: "aria-label" },
+  approveAdd: { id: "kb.dictionary-row-actions.approve-add", defaultMessage: "Duyệt thêm", description: "Nút duyệt thêm từ" },
+  dropAria: { id: "kb.dictionary-row-actions.drop-aria", defaultMessage: "Bỏ đề xuất thêm {term}", description: "aria-label" },
+  drop: { id: "kb.dictionary-row-actions.drop", defaultMessage: "Bỏ “{term}”", description: "Nút bỏ một từ đề xuất" },
+});
 
 const BTN = "px-2 py-1 text-xs";
 
@@ -27,13 +50,13 @@ function useDictionaryWrite<T>(fn: (arg: T) => Promise<unknown>) {
     mutationFn: fn,
     onMutate: () => setError(null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["kb", "shorthand"] }),
-    onError: (err) => setError(dictionaryRuleErrorOf(err, "Không cập nhật được mục này.")),
+    onError: (err) => setError(dictionaryRuleErrorOf(err, t(MSG.updateError))),
   });
   return { run: m.mutate, pending: m.isPending, error };
 }
 
 function ReadOnly({ shared, level }: { shared: boolean; level: KbDictionaryLevel }) {
-  if (shared) return <span className="text-xs text-muted">Dùng chung — chỉ đọc</span>;
+  if (shared) return <span className="text-xs text-muted">{t(MSG.sharedRo)}</span>;
   return dictionaryCanReview(level) ? null : <span className="text-xs text-muted">—</span>;
 }
 
@@ -42,28 +65,28 @@ export function DictionaryAbbrActions(
 ) {
   const w = useDictionaryWrite((status: "active" | "rejected") => kbShorthandApi.patchShorthand(row.id, { status }));
   if (row.shared || !dictionaryCanReview(level)) return <ReadOnly shared={row.shared} level={level} />;
-  const label = `mục từ điển ${row.term}`;
+  const label = t(MSG.rowLabel, { term: row.term });
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap gap-1">
         {row.status === "proposed" && (
-          <Button className={BTN} disabled={w.pending} onClick={() => w.run("active")} aria-label={`Duyệt ${label}`}>
-            Duyệt
+          <Button className={BTN} disabled={w.pending} onClick={() => w.run("active")} aria-label={t(MSG.approveAria, { label })}>
+            {t(MSG.approve)}
           </Button>
         )}
         {row.status !== "rejected" && (
-          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("rejected")} aria-label={`Bỏ ${label}`}>
-            Bỏ
+          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("rejected")} aria-label={t(MSG.rejectAria, { label })}>
+            {t(MSG.reject)}
           </Button>
         )}
         {row.status !== "rejected" && (
-          <Button variant="ghost" className={BTN} onClick={onEdit} aria-label={`Sửa nghĩa ${row.term}`}>
-            {row.expansion ? "Sửa nghĩa" : "Điền nghĩa"}
+          <Button variant="ghost" className={BTN} onClick={onEdit} aria-label={t(MSG.editMeaningAria, { term: row.term })}>
+            {row.expansion ? t(MSG.editMeaning) : t(MSG.fillMeaning)}
           </Button>
         )}
         {row.status === "rejected" && (
-          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("active")} aria-label={`Dùng lại ${label}`}>
-            Dùng lại
+          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("active")} aria-label={t(MSG.reuseAria, { label })}>
+            {t(MSG.reuse)}
           </Button>
         )}
       </div>
@@ -80,30 +103,30 @@ export function DictionarySetActions(
   const w = useDictionaryWrite((verb: SetVerb) => kbShorthandApi.transitionSynonymSet(set.group_id, verb, set.row_version));
   const drop = useDictionaryWrite((id: number) => kbShorthandApi.patchShorthand(id, { status: "rejected" }));
   if (set.shared || !dictionaryCanReview(level)) return <ReadOnly shared={set.shared} level={level} />;
-  const label = `mục từ điển bộ #${set.group_id}`;
+  const label = t(MSG.setLabel, { id: set.group_id });
   const pending = setPendingMembers(set);
   const error = w.error ?? drop.error;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap gap-1">
         {set.status === "proposed" && (
-          <Button className={BTN} disabled={w.pending} onClick={() => w.run("approve")} aria-label={`Duyệt ${label}`}>
-            Duyệt
+          <Button className={BTN} disabled={w.pending} onClick={() => w.run("approve")} aria-label={t(MSG.approveAria, { label })}>
+            {t(MSG.approve)}
           </Button>
         )}
         {set.status !== "rejected" && (
-          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("reject")} aria-label={`Bỏ ${label}`}>
-            Bỏ
+          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("reject")} aria-label={t(MSG.rejectAria, { label })}>
+            {t(MSG.reject)}
           </Button>
         )}
         {set.status !== "rejected" && (
-          <Button variant="ghost" className={BTN} onClick={onEdit} aria-label={`Sửa bộ #${set.group_id}`}>
-            Sửa bộ
+          <Button variant="ghost" className={BTN} onClick={onEdit} aria-label={t(MSG.editSetAria, { id: set.group_id })}>
+            {t(MSG.editSet)}
           </Button>
         )}
         {set.status === "rejected" && (
-          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("reuse")} aria-label={`Dùng lại ${label}`}>
-            Dùng lại
+          <Button variant="ghost" className={BTN} disabled={w.pending} onClick={() => w.run("reuse")} aria-label={t(MSG.reuseAria, { label })}>
+            {t(MSG.reuse)}
           </Button>
         )}
       </div>
@@ -113,9 +136,9 @@ export function DictionarySetActions(
             className={BTN}
             disabled={w.pending}
             onClick={() => w.run("approve")}
-            aria-label={`Duyệt thêm ${pending.map((p) => p.term).join(", ")} vào bộ #${set.group_id}`}
+            aria-label={t(MSG.approveAddAria, { terms: pending.map((p) => p.term).join(", "), id: set.group_id })}
           >
-            Duyệt thêm
+            {t(MSG.approveAdd)}
           </Button>
           {pending.filter((p) => p.id != null).map((p) => (
             <Button
@@ -124,9 +147,9 @@ export function DictionarySetActions(
               className={BTN}
               disabled={drop.pending}
               onClick={() => drop.run(p.id as number)}
-              aria-label={`Bỏ đề xuất thêm ${p.term}`}
+              aria-label={t(MSG.dropAria, { term: p.term })}
             >
-              Bỏ “{p.term}”
+              {t(MSG.drop, { term: p.term })}
             </Button>
           ))}
         </div>

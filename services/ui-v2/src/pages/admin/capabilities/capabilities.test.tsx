@@ -181,6 +181,7 @@ describe("Danh mục năng lực + vị trí IA", () => {
 
   it("màn nằm trong khu Quản trị hệ thống với quyền capabilities.admin", () => {
     expect(ADMIN_SECTIONS).toContainEqual(
-      { to: "/admin/capabilities", label: "Năng lực & thẻ mô tả", capability: "capabilities.admin" });
+      // AdminSection có thêm `message` (descriptor i18n) — so các field cũ, `label` vẫn là chuỗi đã dịch.
+      expect.objectContaining({ to: "/admin/capabilities", label: "Năng lực & thẻ mô tả", capability: "capabilities.admin" }));
   });
 });

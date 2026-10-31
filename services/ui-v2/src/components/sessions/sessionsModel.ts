@@ -5,6 +5,22 @@
  */
 import type { PortalCatalogItem, ProbeOutcome, SessionItem } from "@/lib/types";
 import { v2TicketedWebSocketUrl } from "@/lib/v2ResourceUrl";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  captured: { id: "work.sessions.status.captured", defaultMessage: "Đã lưu", description: "Trạng thái phiên đăng nhập: đã chụp và lưu" },
+  active: { id: "work.sessions.status.active", defaultMessage: "Đang hoạt động", description: "Trạng thái phiên đăng nhập: đang hoạt động" },
+  expired: { id: "work.sessions.status.expired", defaultMessage: "Hết hạn", description: "Trạng thái phiên đăng nhập: hết hạn" },
+  revoked: { id: "work.sessions.status.revoked", defaultMessage: "Đã thu hồi", description: "Trạng thái phiên đăng nhập: đã thu hồi" },
+  expiryUnknown: { id: "work.sessions.expiry.unknown", defaultMessage: "Chưa rõ hạn dùng", description: "Hạn dùng của phiên chưa biết" },
+  expiryPast: { id: "work.sessions.expiry.past", defaultMessage: "Đã hết hạn", description: "Phiên đã quá hạn dùng" },
+  expiryDays: { id: "work.sessions.expiry.days", defaultMessage: "Còn {days} ngày", description: "Số ngày còn lại của phiên; {days} là số ngày" },
+  expiryTtl: { id: "work.sessions.expiry.ttl", defaultMessage: "Còn {ttl}", description: "Thời gian còn lại của phiên; {ttl} là chuỗi thời lượng từ máy chủ" },
+  probeAlive: { id: "work.sessions.probe.alive", defaultMessage: "Còn đăng nhập", description: "Kết quả kiểm tra phiên: vẫn còn đăng nhập" },
+  probeDead: { id: "work.sessions.probe.dead", defaultMessage: "Đã đăng xuất", description: "Kết quả kiểm tra phiên: đã bị đăng xuất" },
+  probeError: { id: "work.sessions.probe.error", defaultMessage: "Lỗi kiểm tra", description: "Kết quả kiểm tra phiên: lỗi khi kiểm tra" },
+  probeUnknown: { id: "work.sessions.probe.unknown", defaultMessage: "Chưa xác định", description: "Kết quả kiểm tra phiên: chưa xác định" },
+});
 
 export type SessionStatusTone = "ok" | "warn" | "neutral";
 
@@ -23,16 +39,17 @@ export function sessionStatusCls(status?: string): string {
   return "bg-line-soft text-muted";
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  captured: "Đã lưu",
-  active: "Đang hoạt động",
-  expired: "Hết hạn",
-  revoked: "Đã thu hồi",
+const STATUS_LABELS: Record<string, MessageDescriptor> = {
+  captured: MSG.captured,
+  active: MSG.active,
+  expired: MSG.expired,
+  revoked: MSG.revoked,
 };
 
 export function sessionStatusLabel(status?: string): string {
   if (!status) return "—";
-  return STATUS_LABELS[status] ?? status;
+  const label = STATUS_LABELS[status];
+  return label ? t(label) : status;
 }
 
 /** Hết hạn (không dùng lại được) — theo status hoặc số ngày còn lại ≤ 0. */
@@ -43,11 +60,11 @@ export function isSessionExpired(s: SessionItem): boolean {
 
 /** Chuỗi mô tả hạn dùng — ưu tiên số ngày (server-derived) → ttl → mốc hết hạn. */
 export function sessionExpiryText(s: SessionItem): string | null {
-  if (s.expiry_unknown) return "Chưa rõ hạn dùng";
+  if (s.expiry_unknown) return t(MSG.expiryUnknown);
   if (s.expires_in_days != null) {
-    return s.expires_in_days <= 0 ? "Đã hết hạn" : `Còn ${s.expires_in_days} ngày`;
+    return s.expires_in_days <= 0 ? t(MSG.expiryPast) : t(MSG.expiryDays, { days: s.expires_in_days });
   }
-  if (s.ttl_remaining) return `Còn ${s.ttl_remaining}`;
+  if (s.ttl_remaining) return t(MSG.expiryTtl, { ttl: s.ttl_remaining });
   return null;
 }
 
@@ -63,10 +80,10 @@ export function portalDisplayName(
 
 /** Nhãn kết quả probe (three-valued: alive/dead/unknown) + lỗi mạng. */
 export function probeStatusText(status: string): string {
-  if (status === "alive") return "Còn đăng nhập";
-  if (status === "dead") return "Đã đăng xuất";
-  if (status === "error") return "Lỗi kiểm tra";
-  return "Chưa xác định";
+  if (status === "alive") return t(MSG.probeAlive);
+  if (status === "dead") return t(MSG.probeDead);
+  if (status === "error") return t(MSG.probeError);
+  return t(MSG.probeUnknown);
 }
 
 export function probeStatusCls(status: string): string {

@@ -6,6 +6,23 @@ import { Link } from "react-router-dom";
 import { Badge, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { recordingStatusLabel, type RecordingSummary } from "@/lib/recordingApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loading: { id: "teach.recording-library-table.loading", defaultMessage: "Đang tải bản ghi…", description: "Spinner khi tải danh sách thao tác đã dạy" },
+  error: { id: "teach.recording-library-table.load-error", defaultMessage: "Không tải được danh sách bản ghi — có thể bạn thiếu quyền recording.manage.", description: "Lỗi tải danh sách thao tác đã dạy (thường do thiếu quyền)" },
+  emptyTitle: { id: "teach.recording-library-table.empty-title", defaultMessage: "Kỹ năng này chưa có bản ghi nào", description: "Tiêu đề trạng thái rỗng" },
+  emptyHint: { id: "teach.recording-library-table.empty-hint", defaultMessage: "Bấm “Ghi thao tác mới” để mở cổng web và dạy nhân viên số cách lấy dữ liệu.", description: "Gợi ý trạng thái rỗng" },
+  caption: { id: "teach.recording-library-table.caption", defaultMessage: "Các bản ghi của kỹ năng, bản mới nhất ở trên", description: "Chú thích bảng (chỉ cho trình đọc màn hình)" },
+  colVersion: { id: "teach.recording-library-table.col-version", defaultMessage: "Bản", description: "Cột phiên bản" },
+  colStatus: { id: "teach.recording-library-table.col-status", defaultMessage: "Trạng thái", description: "Cột trạng thái" },
+  colSteps: { id: "teach.recording-library-table.col-steps", defaultMessage: "Số bước", description: "Cột số bước" },
+  colRecordedAt: { id: "teach.recording-library-table.col-recorded-at", defaultMessage: "Ghi lúc", description: "Cột thời điểm ghi" },
+  colRecordedBy: { id: "teach.recording-library-table.col-recorded-by", defaultMessage: "Người ghi", description: "Cột người ghi" },
+  colOpen: { id: "teach.recording-library-table.col-open", defaultMessage: "Mở", description: "Cột liên kết mở" },
+  review: { id: "teach.recording-library-table.review", defaultMessage: "Xem lại", description: "Liên kết xem lại bản ghi" },
+  edit: { id: "teach.recording-library-table.edit", defaultMessage: "Sửa bước", description: "Liên kết sửa các bước của bản ghi" },
+});
 
 export interface RecordingLibraryTableProps {
   skillId: string;
@@ -15,15 +32,15 @@ export interface RecordingLibraryTableProps {
 }
 
 export function RecordingLibraryTable({ skillId, recordings, loading, error }: RecordingLibraryTableProps) {
-  if (loading) return <Spinner label="Đang tải bản ghi…" />;
+  if (loading) return <Spinner label={t(MSG.loading)} />;
   if (error) {
-    return <ErrorNote message="Không tải được danh sách bản ghi — có thể bạn thiếu quyền recording.manage." />;
+    return <ErrorNote message={t(MSG.error)} />;
   }
   if (!recordings || recordings.length === 0) {
     return (
       <EmptyState
-        title="Kỹ năng này chưa có bản ghi nào"
-        hint="Bấm “Ghi thao tác mới” để mở cổng web và dạy nhân viên số cách lấy dữ liệu."
+        title={t(MSG.emptyTitle)}
+        hint={t(MSG.emptyHint)}
       />
     );
   }
@@ -33,15 +50,15 @@ export function RecordingLibraryTable({ skillId, recordings, loading, error }: R
   return (
     <div className="overflow-x-auto rounded-2xl border border-line">
       <table className="w-full min-w-[44rem] text-left text-sm">
-        <caption className="sr-only">Các bản ghi của kỹ năng, bản mới nhất ở trên</caption>
+        <caption className="sr-only">{t(MSG.caption)}</caption>
         <thead className="bg-card-2 text-xs uppercase text-muted">
           <tr>
-            <th scope="col" className="px-4 py-3">Bản</th>
-            <th scope="col" className="px-4 py-3">Trạng thái</th>
-            <th scope="col" className="px-4 py-3">Số bước</th>
-            <th scope="col" className="px-4 py-3">Ghi lúc</th>
-            <th scope="col" className="px-4 py-3">Người ghi</th>
-            <th scope="col" className="px-4 py-3 text-right">Mở</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colVersion)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colStatus)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colSteps)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colRecordedAt)}</th>
+            <th scope="col" className="px-4 py-3">{t(MSG.colRecordedBy)}</th>
+            <th scope="col" className="px-4 py-3 text-right">{t(MSG.colOpen)}</th>
           </tr>
         </thead>
         <tbody>
@@ -53,20 +70,20 @@ export function RecordingLibraryTable({ skillId, recordings, loading, error }: R
                 <td className="px-4 py-2.5"><Badge className={status.cls}>{status.text}</Badge></td>
                 <td className="px-4 py-2.5 text-muted">{r.step_count ?? "—"}</td>
                 <td className="px-4 py-2.5 text-muted">{fmtDateTime(r.recorded_at)}</td>
-                <td className="px-4 py-2.5 text-muted">{r.recorded_by ?? "—"}</td>
+                <td className="px-4 py-2.5 text-muted" data-i18n="user-content">{r.recorded_by ?? "—"}</td>
                 <td className="px-4 py-2.5 text-right">
                   <Link
                     to={`${base}/${encodeURIComponent(r.id)}/review`}
                     className="font-semibold text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    Xem lại
+                    {t(MSG.review)}
                   </Link>
                   <span className="px-2 text-line" aria-hidden="true">|</span>
                   <Link
                     to={`${base}/${encodeURIComponent(r.id)}/edit`}
                     className="font-semibold text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    Sửa bước
+                    {t(MSG.edit)}
                   </Link>
                 </td>
               </tr>

@@ -18,6 +18,7 @@
  * dùng chung của surface `/devices` (một bộ bóc, không chép).
  */
 import { call, qs } from "@/lib/http";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 // ── Shape ───────────────────────────────────────────────────────────────────
 
@@ -142,7 +143,23 @@ export const deviceWriteApi = {
   },
 };
 
-// ── Nhãn tiếng Việt (nguồn DUY NHẤT cho R-13) ───────────────────────────────
+// ── Nhãn (nguồn DUY NHẤT cho R-13) — descriptor, dịch lúc gọi ──────────────
+
+const MSG = defineMessages({
+  pending: { id: "work.devices-api.write.status-pending", defaultMessage: "Đang chờ bạn xác nhận", description: "Trạng thái xác nhận gửi biểu mẫu: đang chờ người dùng" },
+  confirmed: { id: "work.devices-api.write.status-confirmed", defaultMessage: "Đã xác nhận", description: "Trạng thái xác nhận gửi biểu mẫu: đã xác nhận" },
+  cancelled: { id: "work.devices-api.write.status-cancelled", defaultMessage: "Đã huỷ", description: "Trạng thái xác nhận gửi biểu mẫu: đã huỷ" },
+  expired: { id: "work.devices-api.write.status-expired", defaultMessage: "Hết giờ — không gửi", description: "Trạng thái xác nhận gửi biểu mẫu: hết giờ, không gửi" },
+  autoApproved: { id: "work.devices-api.write.status-auto-approved", defaultMessage: "Tự duyệt", description: "Trạng thái xác nhận gửi biểu mẫu: được tự duyệt" },
+  refused: { id: "work.devices-api.write.status-refused", defaultMessage: "Bị từ chối — không gửi", description: "Trạng thái xác nhận gửi biểu mẫu: bị từ chối" },
+  modeManual: { id: "work.devices-api.write.mode-manual", defaultMessage: "Người dùng xác nhận", description: "Cách xác nhận: người dùng tự bấm" },
+  modeStanding: { id: "work.devices-api.write.mode-standing", defaultMessage: "Theo tự duyệt", description: "Cách xác nhận: theo quy tắc tự duyệt" },
+  active: { id: "work.devices-api.standing.status-active", defaultMessage: "Đang áp dụng", description: "Trạng thái quy tắc tự duyệt: đang áp dụng" },
+  revoked: { id: "work.devices-api.standing.status-revoked", defaultMessage: "Đã thu hồi", description: "Trạng thái quy tắc tự duyệt: đã thu hồi" },
+  invalidated: { id: "work.devices-api.standing.status-invalidated", defaultMessage: "Mất hiệu lực (quy trình đã đổi)", description: "Trạng thái quy tắc tự duyệt: mất hiệu lực vì quy trình đổi" },
+  sensitiveMask: { id: "work.devices-api.write.sensitive-mask", defaultMessage: "•••• (ẩn)", description: "Chữ thay giá trị ô nhạy cảm của biểu mẫu" },
+  emptyValue: { id: "work.devices-api.write.empty-value", defaultMessage: "(để trống)", description: "Giá trị ô biểu mẫu rỗng" },
+});
 
 export interface StatusChip {
   text: string;
@@ -150,43 +167,50 @@ export interface StatusChip {
   cls: string;
 }
 
+interface ChipDef {
+  message: MessageDescriptor;
+  cls: string;
+}
+
 const MUTED = "bg-line-soft text-muted";
 
-export const CONFIRMATION_STATUS: Record<WriteConfirmationStatus, StatusChip> = {
-  pending: { text: "Đang chờ bạn xác nhận", cls: "bg-status-warn-bg text-status-warn" },
-  confirmed: { text: "Đã xác nhận", cls: "bg-status-ok-bg text-status-ok" },
-  cancelled: { text: "Đã huỷ", cls: "bg-status-err-bg text-status-err" },
-  expired: { text: "Hết giờ — không gửi", cls: MUTED },
-  auto_approved: { text: "Tự duyệt", cls: "bg-status-info-bg text-status-info" },
-  refused: { text: "Bị từ chối — không gửi", cls: "bg-status-err-bg text-status-err" },
+export const CONFIRMATION_STATUS: Record<WriteConfirmationStatus, ChipDef> = {
+  pending: { message: MSG.pending, cls: "bg-status-warn-bg text-status-warn" },
+  confirmed: { message: MSG.confirmed, cls: "bg-status-ok-bg text-status-ok" },
+  cancelled: { message: MSG.cancelled, cls: "bg-status-err-bg text-status-err" },
+  expired: { message: MSG.expired, cls: MUTED },
+  auto_approved: { message: MSG.autoApproved, cls: "bg-status-info-bg text-status-info" },
+  refused: { message: MSG.refused, cls: "bg-status-err-bg text-status-err" },
 };
 
-export const CONFIRMATION_MODE_LABEL: Record<WriteConfirmationMode, string> = {
-  manual: "Người dùng xác nhận",
-  standing: "Theo tự duyệt",
+export const CONFIRMATION_MODE_LABEL: Record<WriteConfirmationMode, MessageDescriptor> = {
+  manual: MSG.modeManual,
+  standing: MSG.modeStanding,
 };
 
-export const STANDING_STATUS: Record<StandingApprovalStatus, StatusChip> = {
-  active: { text: "Đang áp dụng", cls: "bg-status-ok-bg text-status-ok" },
-  revoked: { text: "Đã thu hồi", cls: MUTED },
-  invalidated: { text: "Mất hiệu lực (quy trình đã đổi)", cls: MUTED },
+export const STANDING_STATUS: Record<StandingApprovalStatus, ChipDef> = {
+  active: { message: MSG.active, cls: "bg-status-ok-bg text-status-ok" },
+  revoked: { message: MSG.revoked, cls: MUTED },
+  invalidated: { message: MSG.invalidated, cls: MUTED },
 };
 
 /** Giá trị lạ hiện NGUYÊN VĂN — im lặng bỏ thì người dùng không biết trạng thái thật. */
 export function confirmationStatusChip(status: string): StatusChip {
-  return CONFIRMATION_STATUS[status as WriteConfirmationStatus] ?? { text: status, cls: MUTED };
+  const def = CONFIRMATION_STATUS[status as WriteConfirmationStatus];
+  return def ? { text: t(def.message), cls: def.cls } : { text: status, cls: MUTED };
 }
 
 export function standingStatusChip(status: string): StatusChip {
-  return STANDING_STATUS[status as StandingApprovalStatus] ?? { text: status, cls: MUTED };
+  const def = STANDING_STATUS[status as StandingApprovalStatus];
+  return def ? { text: t(def.message), cls: def.cls } : { text: status, cls: MUTED };
 }
 
 /** Chữ hiện thay giá trị ô nhạy cảm (server đã gửi `null`). */
-export const SENSITIVE_MASK = "•••• (ẩn)";
+export const SENSITIVE_MASK: MessageDescriptor = MSG.sensitiveMask;
 
 /** Giá trị một ô để hiện: ô nhạy cảm luôn che, ô rỗng hiện "(để trống)". */
 export function fieldDisplayValue(field: DeviceWriteFormField): string {
   // A null value is withheld, never "empty" — same rule as Cowork (review Pass 2).
-  if (field.sensitive || field.value == null) return SENSITIVE_MASK;
-  return field.value === "" ? "(để trống)" : field.value;
+  if (field.sensitive || field.value == null) return t(SENSITIVE_MASK);
+  return field.value === "" ? t(MSG.emptyValue) : field.value;
 }

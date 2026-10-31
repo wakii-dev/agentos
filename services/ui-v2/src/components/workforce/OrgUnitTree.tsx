@@ -10,9 +10,16 @@ import { Building2, ChevronDown, ChevronRight, UserRound, Users } from "lucide-r
 import { Badge } from "@/components/ui";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
 import {
   delegationLabel, type OrgChartWorker, type OrgUnitNode, orgUnitKindLabel, workerStatusChip,
 } from "@/lib/workforceApi";
+
+const MSG = defineMessages({
+  jobRole: { id: "work.org-chart.tree.job-role", defaultMessage: "Chức danh", description: "Nhãn nhỏ phía trên tên chức danh trong cây tổ chức" },
+  workerCount: { id: "work.org-chart.tree.worker-count", defaultMessage: "{n, plural, other {# nhân viên số}}", description: "Số nhân viên số trong một đơn vị tổ chức" },
+  unassigned: { id: "work.org-chart.tree.unassigned", defaultMessage: "Chưa gán chức danh", description: "Nhóm nhân viên số chưa gán chức danh trong một đơn vị" },
+});
 
 function WorkerChip({ worker }: { worker: OrgChartWorker }) {
   const status = workerStatusChip(worker.status);
@@ -23,7 +30,7 @@ function WorkerChip({ worker }: { worker: OrgChartWorker }) {
         className="flex items-center gap-2 rounded-lg bg-card-2 px-2.5 py-1.5 transition hover:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <UserRound className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-sm text-ink">{worker.display_name}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-ink" data-i18n="user-content">{worker.display_name}</span>
         <Badge className={cn("shrink-0 text-[11px]", status.cls)}>{status.text}</Badge>
       </Link>
     </li>
@@ -49,8 +56,8 @@ function JobRoleBlock({ role, open, onToggle }: {
       >
         <Users className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] uppercase tracking-wide text-muted">Chức danh</div>
-          <div className="text-sm font-medium text-ink">{role.name}</div>
+          <div className="text-[10px] uppercase tracking-wide text-muted">{t(MSG.jobRole)}</div>
+          <div className="text-sm font-medium text-ink" data-i18n="user-content">{role.name}</div>
           <div className="mt-1 text-xs text-muted">{delegationLabel(role.delegation_level)}</div>
           {role.default_skill_types.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
@@ -99,9 +106,9 @@ export function OrgUnitTree({
               <Building2 className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <div className="text-[10px] uppercase tracking-wide text-muted">{orgUnitKindLabel(node.kind)}</div>
-                <h3 className={cn("truncate font-semibold text-ink", depth === 0 ? "text-lg" : "text-base")}>{node.name}</h3>
+                <h3 className={cn("truncate font-semibold text-ink", depth === 0 ? "text-lg" : "text-base")} data-i18n="user-content">{node.name}</h3>
               </div>
-              <div className="shrink-0 text-xs text-muted">{node.worker_count} nhân viên số</div>
+              <div className="shrink-0 text-xs text-muted">{t(MSG.workerCount, { n: node.worker_count })}</div>
             </div>
 
             {(node.job_roles.length > 0 || unassigned.length > 0 || node.children.length > 0) && (
@@ -121,7 +128,7 @@ export function OrgUnitTree({
 
                 {unassigned.length > 0 && (
                   <div className="rounded-xl border border-dashed border-line bg-card px-4 py-3">
-                    <div className="text-xs font-medium text-muted">Chưa gán chức danh</div>
+                    <div className="text-xs font-medium text-muted">{t(MSG.unassigned)}</div>
                     <ul className="mt-2 flex flex-col gap-1.5">
                       {unassigned.map((w) => <WorkerChip key={w.worker_id} worker={w} />)}
                     </ul>

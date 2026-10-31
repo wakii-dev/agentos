@@ -13,6 +13,31 @@ import {
 } from "@/lib/kbLearningLabels";
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  noPrev: { id: "kb.regression-run-report.no-prev", defaultMessage: "Chưa có lần chạy trước để so sánh.", description: "Không có lần trước" },
+  vs: { id: "kb.regression-run-report.vs", defaultMessage: "So với lần #{id}", description: "So với lần trước" },
+  compared: { id: "kb.regression-run-report.compared", defaultMessage: "{n} ca so được", description: "Số ca so được" },
+  green: { id: "kb.regression-run-report.green", defaultMessage: "Chuyển xanh ({n})", description: "Ca chuyển đạt" },
+  red: { id: "kb.regression-run-report.red", defaultMessage: "Chuyển đỏ ({n})", description: "Ca chuyển trượt" },
+  cases: { id: "kb.regression-run-report.cases", defaultMessage: " · {n}/{cap} ca", description: "Hậu tố số ca" },
+  passRate: { id: "kb.regression-run-report.pass-rate", defaultMessage: "Tỉ lệ đạt: <b>{rate}</b> · đạt {passed} · không đạt {failed} · lỗi {errored}", description: "Tỉ lệ đạt; <b> in đậm" },
+  byGroup: { id: "kb.regression-run-report.by-group", defaultMessage: "Theo nhóm nguyên nhân", description: "Tiêu đề" },
+  noResults: { id: "kb.regression-run-report.no-results", defaultMessage: "Chưa có kết quả.", description: "Rỗng" },
+  caption: { id: "kb.regression-run-report.caption", defaultMessage: "Tỉ lệ đạt theo nhóm nguyên nhân", description: "Caption" },
+  colGroup: { id: "kb.regression-run-report.col-group", defaultMessage: "Nhóm", description: "Tiêu đề cột" },
+  colPassed: { id: "kb.regression-run-report.col-passed", defaultMessage: "Đạt / tổng", description: "Tiêu đề cột" },
+  colRate: { id: "kb.regression-run-report.col-rate", defaultMessage: "Tỉ lệ", description: "Tiêu đề cột" },
+  colPrev: { id: "kb.regression-run-report.col-prev", defaultMessage: "Lần trước", description: "Tiêu đề cột" },
+  perCase: { id: "kb.regression-run-report.per-case", defaultMessage: "Từng ca ({n})", description: "Tiêu đề" },
+  caseLine: { id: "kb.regression-run-report.case-line", defaultMessage: "Ca #{id} · kỳ vọng {kind}", description: "Dòng ca" },
+  cited: { id: "kb.regression-run-report.cited", defaultMessage: " · trích văn bản {ids}", description: "Hậu tố văn bản đã trích" },
+  title: { id: "kb.regression-run-report.title", defaultMessage: "Báo cáo lần chạy #{id}", description: "Tiêu đề hộp thoại" },
+  close: { id: "kb.regression-run-report.close", defaultMessage: "Đóng", description: "Nút" },
+  loading: { id: "kb.regression-run-report.loading", defaultMessage: "Đang tải báo cáo…", description: "Spinner" },
+  loadError: { id: "kb.regression-run-report.load-error", defaultMessage: "Không tải được báo cáo.", description: "Lỗi" },
+});
 
 const OUTCOME_TONE: Record<string, string> = {
   pass: "bg-status-ok-bg text-status-ok",
@@ -22,15 +47,15 @@ const OUTCOME_TONE: Record<string, string> = {
 
 function DeltaSummary({ report }: { report: KbRegressionRunReport }) {
   const d = report.delta;
-  if (!d) return <p className="text-xs text-muted">Chưa có lần chạy trước để so sánh.</p>;
+  if (!d) return <p className="text-xs text-muted">{t(MSG.noPrev)}</p>;
   const ids = (xs: number[]) => (xs.length ? xs.map((x) => `#${x}`).join(", ") : "—");
   return (
     <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
-      <dt className="text-muted">So với lần #{report.previous_run_id}</dt>
-      <dd className="text-ink">{passRateText(d.previous_pass_rate)} → {passRateText(d.pass_rate)} · {d.compared_cases} ca so được</dd>
-      <dt className="text-muted">Chuyển xanh ({d.turned_green.length})</dt>
+      <dt className="text-muted">{t(MSG.vs, { id: report.previous_run_id })}</dt>
+      <dd className="text-ink">{passRateText(d.previous_pass_rate)} → {passRateText(d.pass_rate)} · {t(MSG.compared, { n: d.compared_cases })}</dd>
+      <dt className="text-muted">{t(MSG.green, { n: d.turned_green.length })}</dt>
       <dd className="text-status-ok">{ids(d.turned_green)}</dd>
-      <dt className="text-muted">Chuyển đỏ ({d.turned_red.length})</dt>
+      <dt className="text-muted">{t(MSG.red, { n: d.turned_red.length })}</dt>
       <dd className="text-status-err">{ids(d.turned_red)}</dd>
     </dl>
   );
@@ -46,24 +71,24 @@ export function RegressionRunReportBody({ report, groups }: {
       <p className="text-xs text-muted">
         {runTriggerLabel(r.trigger)} · {runStatusLabel(r.status)}
         {r.stop_reason && ` (${stopReasonLabel(r.stop_reason)})`} · {fmtDateTime(r.started_at ?? r.created_at)}
-        {` · ${r.case_count}/${r.case_cap} ca`}
+        {t(MSG.cases, { n: r.case_count, cap: r.case_cap })}
       </p>
       <p className="text-ink">
-        Tỉ lệ đạt: <strong>{passRateText(report.pass_rate)}</strong> · đạt {r.passed} · không đạt {r.failed} · lỗi {r.errored}
+        {tNode(MSG.passRate, { rate: passRateText(report.pass_rate), passed: r.passed, failed: r.failed, errored: r.errored, b: (c) => <strong>{c}</strong> })}
       </p>
       <DeltaSummary report={report} />
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold text-ink">Theo nhóm nguyên nhân</h3>
-        {groupRows.length === 0 ? <p className="text-xs text-muted">Chưa có kết quả.</p> : (
+        <h3 className="text-sm font-semibold text-ink">{t(MSG.byGroup)}</h3>
+        {groupRows.length === 0 ? <p className="text-xs text-muted">{t(MSG.noResults)}</p> : (
           <table className="w-full text-left text-xs">
-            <caption className="sr-only">Tỉ lệ đạt theo nhóm nguyên nhân</caption>
+            <caption className="sr-only">{t(MSG.caption)}</caption>
             <thead className="text-muted">
               <tr>
-                <th scope="col" className="py-1 pr-3 font-medium">Nhóm</th>
-                <th scope="col" className="py-1 pr-3 font-medium">Đạt / tổng</th>
-                <th scope="col" className="py-1 pr-3 font-medium">Tỉ lệ</th>
-                <th scope="col" className="py-1 font-medium">Lần trước</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{t(MSG.colGroup)}</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{t(MSG.colPassed)}</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{t(MSG.colRate)}</th>
+                <th scope="col" className="py-1 font-medium">{t(MSG.colPrev)}</th>
               </tr>
             </thead>
             <tbody>
@@ -81,7 +106,7 @@ export function RegressionRunReportBody({ report, groups }: {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold text-ink">Từng ca ({report.results.length})</h3>
+        <h3 className="text-sm font-semibold text-ink">{t(MSG.perCase, { n: report.results.length })}</h3>
         <ul className="flex flex-col gap-2">
           {report.results.map((x) => (
             <li key={x.case_id} className="rounded-xl border border-line px-3 py-2">
@@ -89,13 +114,13 @@ export function RegressionRunReportBody({ report, groups }: {
                 <Badge className={OUTCOME_TONE[x.outcome] ?? "bg-card-2 text-muted"}>
                   {RESULT_OUTCOME_LABELS[x.outcome] ?? x.outcome}
                 </Badge>
-                <span className="text-xs text-muted">Ca #{x.case_id} · kỳ vọng {expectedKindLabel(x.expected_kind)}</span>
+                <span className="text-xs text-muted">{t(MSG.caseLine, { id: x.case_id, kind: expectedKindLabel(x.expected_kind) })}</span>
                 {x.latency_ms != null && <span className="text-xs text-muted">· {Math.round(x.latency_ms)} ms</span>}
               </div>
               <p className="mt-1 text-ink">{x.question_redacted}</p>
               <p className="text-xs text-muted">
                 {resultReasonLabel(x.reason)}
-                {x.cited_document_ids.length > 0 && ` · trích văn bản ${x.cited_document_ids.map((n) => `#${n}`).join(", ")}`}
+                {x.cited_document_ids.length > 0 && t(MSG.cited, { ids: x.cited_document_ids.map((n) => `#${n}`).join(", ") })}
               </p>
             </li>
           ))}
@@ -113,10 +138,10 @@ export function RegressionRunReport({ runId, groups, onClose }: {
     queryFn: () => kbLearningApi.runReport(runId),
   });
   return (
-    <Modal open size="lg" onClose={onClose} title={`Báo cáo lần chạy #${runId}`}
-      footer={<Button variant="ghost" onClick={onClose}>Đóng</Button>}>
-      {report.isLoading && <Spinner label="Đang tải báo cáo…" />}
-      {report.isError && <ErrorNote message={learningErrorMessage(report.error, "Không tải được báo cáo.")} />}
+    <Modal open size="lg" onClose={onClose} title={t(MSG.title, { id: runId })}
+      footer={<Button variant="ghost" onClick={onClose}>{t(MSG.close)}</Button>}>
+      {report.isLoading && <Spinner label={t(MSG.loading)} />}
+      {report.isError && <ErrorNote message={learningErrorMessage(report.error, t(MSG.loadError))} />}
       {report.data && <RegressionRunReportBody report={report.data} groups={groups} />}
     </Modal>
   );

@@ -16,7 +16,8 @@ import {
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { AdminTable, Disclosure, SavedNote, SelectInput } from "@/components/admin/adminUi";
 
-const COLUMNS = ["Mã (slug)", "Tên", "Lĩnh vực", "Thứ tự", "Trạng thái", ""];
+import { t } from "@/lib/i18n";
+import { COLUMNS, MSG } from "./DepartmentsPanel.messages";
 
 interface EditDraft {
   name: string;
@@ -49,17 +50,17 @@ export function DepartmentsPanel() {
     onSuccess: () => {
       setNewDept({ slug: "", name: "", domain: "" });
       setCreateOpen(false);
-      done("Đã thêm phòng ban.");
+      done(t(MSG.added));
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không thêm được phòng ban.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.addError))),
   });
 
   const update = useMutation({
     mutationFn: ({ slug, body }: { slug: string; body: UpdateDepartmentBody }) =>
       adminApi.updateDepartment(slug, body),
     onMutate: () => { setError(""); setSaved(""); },
-    onSuccess: () => { setEditing(null); done("Đã cập nhật phòng ban."); },
-    onError: (e) => setError(adminErrorMessage(e, "Không cập nhật được phòng ban.")),
+    onSuccess: () => { setEditing(null); done(t(MSG.updated)); },
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.updateError))),
   });
 
   const openEdit = (d: Department) => {
@@ -77,7 +78,7 @@ export function DepartmentsPanel() {
     if (draft.display_order !== "" && !Number.isNaN(order) && order !== d.display_order) body.display_order = order;
     if (draft.enabled !== d.enabled) body.enabled = draft.enabled;
     if (Object.keys(body).length === 0) {
-      setError("Chưa có thay đổi nào để lưu.");
+      setError(t(MSG.noChange));
       return;
     }
     update.mutate({ slug: d.slug, body });
@@ -86,26 +87,26 @@ export function DepartmentsPanel() {
   const departments = deptQ.data ?? [];
   const domains = domainsQ.data ?? [];
 
-  if (deptQ.isLoading) return <Spinner label="Đang tải phòng ban…" />;
-  if (deptQ.isError) return <ErrorNote message={adminErrorMessage(deptQ.error, "Không tải được phòng ban.")} />;
+  if (deptQ.isLoading) return <Spinner label={t(MSG.loading)} />;
+  if (deptQ.isError) return <ErrorNote message={adminErrorMessage(deptQ.error, t(MSG.loadError))} />;
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-departments-heading">
       <h2 id="admin-departments-heading" className="text-base font-semibold text-ink">
-        Phòng ban ({departments.length})
+        {t(MSG.heading, { count: departments.length })}
       </h2>
 
       <Disclosure
         id="admin-departments-create"
         open={createOpen}
         onToggle={() => setCreateOpen((v) => !v)}
-        openLabel="+ Thêm phòng ban"
-        closeLabel="Đóng form thêm phòng ban"
+        openLabel={t(MSG.openCreate)}
+        closeLabel={t(MSG.closeCreate)}
       >
         <Card>
           <form
             className="flex flex-col gap-4"
-            aria-label="Thêm phòng ban"
+            aria-label={t(MSG.createForm)}
             onSubmit={(e) => {
               e.preventDefault();
               create.mutate({
@@ -116,7 +117,7 @@ export function DepartmentsPanel() {
             }}
           >
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Mã (slug)" id="new-dept-slug" hint="Chữ thường, số, gạch dưới.">
+              <Field label={t(MSG.colSlug)} id="new-dept-slug" hint={t(MSG.slugHint)}>
                 <TextInput
                   id="new-dept-slug"
                   value={newDept.slug}
@@ -124,7 +125,7 @@ export function DepartmentsPanel() {
                   required
                 />
               </Field>
-              <Field label="Tên phòng ban" id="new-dept-name">
+              <Field label={t(MSG.nameLabel)} id="new-dept-name">
                 <TextInput
                   id="new-dept-name"
                   value={newDept.name}
@@ -132,7 +133,7 @@ export function DepartmentsPanel() {
                   required
                 />
               </Field>
-              <Field label="Lĩnh vực" id="new-dept-domain" hint="Để trống = general.">
+              <Field label={t(MSG.colDomain)} id="new-dept-domain" hint={t(MSG.domainHint)}>
                 <SelectInput
                   id="new-dept-domain"
                   value={newDept.domain ?? ""}
@@ -147,7 +148,7 @@ export function DepartmentsPanel() {
             </div>
             <div>
               <Button type="submit" disabled={create.isPending}>
-                {create.isPending ? "Đang thêm…" : "Thêm phòng ban"}
+                {create.isPending ? t(MSG.adding) : t(MSG.createForm)}
               </Button>
             </div>
           </form>
@@ -158,16 +159,16 @@ export function DepartmentsPanel() {
       {error && <ErrorNote message={error} />}
 
       {departments.length === 0 ? (
-        <EmptyState title="Chưa có phòng ban nào" hint="Thêm phòng ban để các màn khác dùng làm danh mục." />
+        <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint)} />
       ) : (
-        <AdminTable caption="Phòng ban: mã, tên, lĩnh vực, thứ tự, trạng thái" columns={COLUMNS} minWidth="52rem">
+        <AdminTable caption={t(MSG.caption)} columns={COLUMNS.map((c) => (c ? t(c) : ""))} minWidth="52rem">
           {departments.map((d) => (
             <tr key={d.slug} className="border-t border-line-soft align-top">
               <td className="px-4 py-2.5 font-mono text-xs text-ink">{d.slug}</td>
               <td className="px-4 py-2.5">
                 {editing === d.slug ? (
                   <TextInput
-                    aria-label={`Tên phòng ban ${d.slug}`}
+                    aria-label={t(MSG.nameOf, { slug: d.slug })}
                     value={draft.name}
                     onChange={(e) => setDraft((f) => ({ ...f, name: e.target.value }))}
                   />
@@ -178,7 +179,7 @@ export function DepartmentsPanel() {
               <td className="px-4 py-2.5">
                 {editing === d.slug ? (
                   <SelectInput
-                    aria-label={`Lĩnh vực của ${d.slug}`}
+                    aria-label={t(MSG.domainOf, { slug: d.slug })}
                     value={draft.domain}
                     onChange={(e) => setDraft((f) => ({ ...f, domain: e.target.value }))}
                   >
@@ -194,7 +195,7 @@ export function DepartmentsPanel() {
               <td className="px-4 py-2.5">
                 {editing === d.slug ? (
                   <TextInput
-                    aria-label={`Thứ tự hiển thị của ${d.slug}`}
+                    aria-label={t(MSG.orderOf, { slug: d.slug })}
                     type="number"
                     className="w-24"
                     value={draft.display_order}
@@ -209,16 +210,16 @@ export function DepartmentsPanel() {
                   <label className="flex items-center gap-2 text-sm text-ink">
                     <input
                       type="checkbox"
-                      aria-label={`Đang dùng phòng ban ${d.slug}`}
+                      aria-label={t(MSG.enabledOf, { slug: d.slug })}
                       checked={draft.enabled}
                       onChange={(e) => setDraft((f) => ({ ...f, enabled: e.target.checked }))}
                       className="h-4 w-4 rounded border-line text-accent focus:ring-accent"
                     />
-                    Đang dùng
+                    {t(MSG.active)}
                   </label>
                 ) : (
                   <Badge className={d.enabled ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}>
-                    {d.enabled ? "Đang dùng" : "Đã tắt"}
+                    {d.enabled ? t(MSG.active) : t(MSG.inactive)}
                   </Badge>
                 )}
               </td>
@@ -226,12 +227,12 @@ export function DepartmentsPanel() {
                 {editing === d.slug ? (
                   <div className="flex gap-2">
                     <Button type="button" disabled={update.isPending} onClick={() => saveEdit(d)}>
-                      {update.isPending ? "Đang lưu…" : "Lưu"}
+                      {update.isPending ? t(MSG.saving) : t(MSG.save)}
                     </Button>
-                    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Huỷ</Button>
+                    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t(MSG.cancel)}</Button>
                   </div>
                 ) : (
-                  <Button type="button" variant="ghost" onClick={() => openEdit(d)}>Sửa</Button>
+                  <Button type="button" variant="ghost" onClick={() => openEdit(d)}>{t(MSG.edit)}</Button>
                 )}
               </td>
             </tr>

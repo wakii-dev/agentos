@@ -10,6 +10,11 @@
 import { useState } from "react";
 import { RecordingEditor } from "@/components/recording/RecordingEditor";
 import type { RecordingStepListSaved } from "@/lib/recordingStepsApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  summary: { id: "teach.recording-disclosure.summary", defaultMessage: "Các bước đã ghi, tham số và kỳ vọng", description: "Tiêu đề mục gập trình sửa bản ghi" },
+});
 
 export function TeachRecordingDisclosure({
   recordingId, onSaved,
@@ -21,7 +26,7 @@ export function TeachRecordingDisclosure({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer text-sm font-medium text-ink">Các bước đã ghi, tham số và kỳ vọng</summary>
+      <summary className="cursor-pointer text-sm font-medium text-ink">{t(MSG.summary)}</summary>
       {open && (
         <div className="mt-2">
           <RecordingEditor recordingId={recordingId} host="teach" onVersionChange={onSaved} />

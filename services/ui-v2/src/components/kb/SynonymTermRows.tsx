@@ -5,6 +5,15 @@
 import { Plus, X } from "lucide-react";
 import { Button, TextInput } from "@/components/ui";
 import { SYNONYM_SET_MAX, SYNONYM_SET_MIN } from "@/lib/kbShorthandApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  legend: { id: "kb.synonym-term-rows.legend", defaultMessage: "Các từ trong bộ", description: "Tiêu đề nhóm ô" },
+  termAria: { id: "kb.synonym-term-rows.term-aria", defaultMessage: "Từ {n} trong bộ", description: "aria-label ô từ" },
+  removeAria: { id: "kb.synonym-term-rows.remove-aria", defaultMessage: "Xoá từ {n}", description: "aria-label nút xoá" },
+  add: { id: "kb.synonym-term-rows.add", defaultMessage: "Thêm từ", description: "Nút thêm từ" },
+  left: { id: "kb.synonym-term-rows.left", defaultMessage: "Còn {n} chỗ", description: "Số chỗ còn lại" },
+});
 
 export function SynonymTermRows({
   idPrefix, terms, onChange,
@@ -13,20 +22,20 @@ export function SynonymTermRows({
   const set = (i: number, v: string) => onChange(terms.map((t, j) => (j === i ? v : t)));
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium text-ink">Các từ trong bộ</legend>
-      {terms.map((t, i) => (
+      <legend className="text-sm font-medium text-ink">{t(MSG.legend)}</legend>
+      {terms.map((term, i) => (
         <div key={i} className="flex items-center gap-2">
           <TextInput
             id={`${idPrefix}-term-${i}`}
-            aria-label={`Từ ${i + 1} trong bộ`}
+            aria-label={t(MSG.termAria, { n: i + 1 })}
             className="w-72"
-            value={t}
+            value={term}
             maxLength={64}
             onChange={(e) => set(i, e.target.value)}
           />
           <button
             type="button"
-            aria-label={`Xoá từ ${i + 1}`}
+            aria-label={t(MSG.removeAria, { n: i + 1 })}
             disabled={terms.length <= SYNONYM_SET_MIN}
             onClick={() => onChange(terms.filter((_, j) => j !== i))}
             className="rounded-md p-1 text-muted transition hover:text-ink disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -44,9 +53,9 @@ export function SynonymTermRows({
           onClick={() => onChange([...terms, ""])}
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          Thêm từ
+          {t(MSG.add)}
         </Button>
-        <span className="text-xs text-muted">Còn {SYNONYM_SET_MAX - terms.length} chỗ</span>
+        <span className="text-xs text-muted">{t(MSG.left, { n: SYNONYM_SET_MAX - terms.length })}</span>
       </div>
     </fieldset>
   );

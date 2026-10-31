@@ -8,6 +8,8 @@
  * `/marketplace/listings`. `MARKETPLACE_BASE` giữ prefix ở MỘT chỗ.
  */
 import { ApiError, call, qs } from "@/lib/http";
+import { fmtNumber } from "@/lib/format";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 /** Prefix của router marketplace trên core (đăng ký trần — xem ghi chú đầu file). */
 export const MARKETPLACE_BASE = "/marketplace";
@@ -81,44 +83,70 @@ export interface TemplateListResponse {
   count: number;
 }
 
-/** Nhãn lĩnh vực (nguồn DUY NHẤT — danh sách lọc + thẻ mẫu cùng đọc). */
-export const VERTICAL_LABELS: Record<string, string> = {
-  finance: "Tài chính",
-  tax: "Thuế",
-  retail: "Bán lẻ",
-  pharma: "Dược",
-  hr: "Nhân sự",
-  logistics: "Vận hành / kho",
-  general: "Dùng chung",
+const MSG = defineMessages({
+  finance: { id: "misc.templates.vertical.finance", defaultMessage: "Tài chính", description: "Lĩnh vực mẫu: tài chính" },
+  tax: { id: "misc.templates.vertical.tax", defaultMessage: "Thuế", description: "Lĩnh vực mẫu: thuế" },
+  retail: { id: "misc.templates.vertical.retail", defaultMessage: "Bán lẻ", description: "Lĩnh vực mẫu: bán lẻ" },
+  pharma: { id: "misc.templates.vertical.pharma", defaultMessage: "Dược", description: "Lĩnh vực mẫu: dược" },
+  hr: { id: "misc.templates.vertical.hr", defaultMessage: "Nhân sự", description: "Lĩnh vực mẫu: nhân sự" },
+  logistics: { id: "misc.templates.vertical.logistics", defaultMessage: "Vận hành / kho", description: "Lĩnh vực mẫu: vận hành / kho" },
+  general: { id: "misc.templates.vertical.general", defaultMessage: "Dùng chung", description: "Lĩnh vực mẫu: dùng chung" },
+  free: { id: "misc.templates.pricing.free", defaultMessage: "Miễn phí", description: "Hình thức giá: miễn phí" },
+  paid: { id: "misc.templates.pricing.paid", defaultMessage: "Trả phí", description: "Hình thức giá: trả phí" },
+  subscription: { id: "misc.templates.pricing.subscription", defaultMessage: "Thuê theo kỳ", description: "Hình thức giá: thuê theo kỳ" },
+  withPrice: { id: "misc.templates.pricing.with-price", defaultMessage: "{base} · {price} đ", description: "Hình thức giá kèm số tiền; {base} = hình thức, {price} = số tiền đã định dạng (VND)" },
+  published: { id: "misc.templates.status.published", defaultMessage: "Đang phát hành", description: "Trạng thái mẫu: đang phát hành" },
+  pendingReview: { id: "misc.templates.status.pending-review", defaultMessage: "Chờ kiểm duyệt", description: "Trạng thái mẫu: chờ kiểm duyệt" },
+  rejected: { id: "misc.templates.status.rejected", defaultMessage: "Bị từ chối", description: "Trạng thái mẫu: bị từ chối" },
+  archived: { id: "misc.templates.status.archived", defaultMessage: "Đã lưu trữ", description: "Trạng thái mẫu: đã lưu trữ" },
+  errFallback: { id: "misc.templates.error.fallback", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung khi thao tác với mẫu" },
+  err400: { id: "misc.templates.error.not-published", defaultMessage: "Mẫu này chưa được phát hành nên chưa cài được.", description: "Lỗi 400: mẫu chưa phát hành" },
+  err403: { id: "misc.templates.error.install-first", defaultMessage: "Phải cài mẫu vào đơn vị trước khi đánh giá.", description: "Lỗi 403: phải cài mẫu trước khi đánh giá" },
+  err404: { id: "misc.templates.error.not-found", defaultMessage: "Không tìm thấy mẫu này — có thể đã bị thu hồi.", description: "Lỗi 404: không còn mẫu" },
+  err409: { id: "misc.templates.error.already", defaultMessage: "Mẫu này đã được cài (hoặc bạn đã đánh giá) cho đơn vị của bạn.", description: "Lỗi 409: đã cài hoặc đã đánh giá" },
+});
+
+/** Nhãn lĩnh vực (nguồn DUY NHẤT — danh sách lọc + thẻ mẫu cùng đọc). Giữ descriptor, dịch lúc render. */
+export const VERTICAL_LABELS: Record<string, MessageDescriptor> = {
+  finance: MSG.finance,
+  tax: MSG.tax,
+  retail: MSG.retail,
+  pharma: MSG.pharma,
+  hr: MSG.hr,
+  logistics: MSG.logistics,
+  general: MSG.general,
 };
 
-export const PRICING_LABELS: Record<string, string> = {
-  free: "Miễn phí",
-  paid: "Trả phí",
-  subscription: "Thuê theo kỳ",
+export const PRICING_LABELS: Record<string, MessageDescriptor> = {
+  free: MSG.free,
+  paid: MSG.paid,
+  subscription: MSG.subscription,
 };
 
-export const LISTING_STATUS_LABELS: Record<string, string> = {
-  published: "Đang phát hành",
-  pending_review: "Chờ kiểm duyệt",
-  rejected: "Bị từ chối",
-  archived: "Đã lưu trữ",
+export const LISTING_STATUS_LABELS: Record<string, MessageDescriptor> = {
+  published: MSG.published,
+  pending_review: MSG.pendingReview,
+  rejected: MSG.rejected,
+  archived: MSG.archived,
 };
 
 export function verticalLabel(key: string | null | undefined): string {
   if (!key) return "—";
-  return VERTICAL_LABELS[key] ?? key;
+  const msg = VERTICAL_LABELS[key];
+  return msg ? t(msg) : key;
 }
 
 export function pricingLabel(listing: Pick<TemplateListing, "pricing_model" | "price">): string {
-  const base = PRICING_LABELS[listing.pricing_model] ?? listing.pricing_model;
+  const msg = PRICING_LABELS[listing.pricing_model];
+  const base = msg ? t(msg) : listing.pricing_model;
   if (!listing.price) return base;
-  return `${base} · ${listing.price.toLocaleString("vi-VN")} đ`;
+  return t(MSG.withPrice, { base, price: fmtNumber(listing.price) });
 }
 
 export function listingStatusLabel(status: string | null | undefined): string {
   if (!status) return "—";
-  return LISTING_STATUS_LABELS[status] ?? status;
+  const msg = LISTING_STATUS_LABELS[status];
+  return msg ? t(msg) : status;
 }
 
 /**
@@ -126,13 +154,14 @@ export function listingStatusLabel(status: string | null | undefined): string {
  * 400 chưa phát hành · 403 phải cài trước khi đánh giá · 404 không còn mẫu ·
  * 409 đã cài / đã đánh giá.
  */
-export function templatesErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
-  if (!(error instanceof ApiError)) return fallback;
-  if (error.status === 400) return "Mẫu này chưa được phát hành nên chưa cài được.";
-  if (error.status === 403) return "Phải cài mẫu vào đơn vị trước khi đánh giá.";
-  if (error.status === 404) return "Không tìm thấy mẫu này — có thể đã bị thu hồi.";
-  if (error.status === 409) return "Mẫu này đã được cài (hoặc bạn đã đánh giá) cho đơn vị của bạn.";
-  return fallback;
+export function templatesErrorMessage(error: unknown, fallback?: string): string {
+  const fb = fallback ?? t(MSG.errFallback);
+  if (!(error instanceof ApiError)) return fb;
+  if (error.status === 400) return t(MSG.err400);
+  if (error.status === 403) return t(MSG.err403);
+  if (error.status === 404) return t(MSG.err404);
+  if (error.status === 409) return t(MSG.err409);
+  return fb;
 }
 
 export const templatesApi = {

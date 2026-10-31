@@ -11,18 +11,20 @@ import {
   capabilitiesApi, capabilityErrorMessage, capabilityKeys, type RegistryKind,
 } from "@/lib/capabilitiesApi";
 import { FilterTabs } from "./reviewShared";
+import { t, type MessageDescriptor } from "@/lib/i18n";
+import { CAP_MSG as M } from "./capabilities.messages";
 
 type KindFilter = RegistryKind | "";
-const KIND_FILTERS: { id: KindFilter; label: string }[] = [
-  { id: "", label: "Tất cả" },
-  { id: "workflow", label: "Quy trình" },
-  { id: "worker", label: "Nhân viên số" },
-  { id: "skill", label: "Kỹ năng" },
-  { id: "tool", label: "Công cụ" },
-];
-const KIND_TEXT: Record<RegistryKind, string> = {
-  workflow: "Quy trình", worker: "Nhân viên số", skill: "Kỹ năng", tool: "Công cụ",
+const KIND_TEXT: Record<RegistryKind, MessageDescriptor> = {
+  workflow: M.kindWorkflow, worker: M.kindWorker, skill: M.kindSkill, tool: M.kindTool,
 };
+const KIND_FILTERS: { id: KindFilter; message: MessageDescriptor }[] = [
+  { id: "", message: M.all },
+  { id: "workflow", message: KIND_TEXT.workflow },
+  { id: "worker", message: KIND_TEXT.worker },
+  { id: "skill", message: KIND_TEXT.skill },
+  { id: "tool", message: KIND_TEXT.tool },
+];
 
 export function RegistryPanel() {
   const [kind, setKind] = useState<KindFilter>("");
@@ -35,17 +37,19 @@ export function RegistryPanel() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <section className="flex flex-col gap-4" aria-labelledby="registry-heading">
-      <h2 id="registry-heading" className="text-base font-semibold text-ink">Danh mục năng lực</h2>
-      <FilterTabs label="Lọc theo loại năng lực" options={KIND_FILTERS} value={kind} onChange={setKind} />
-      {q.isLoading && <Spinner label="Đang tải danh mục…" />}
-      {q.isError && <ErrorNote message={capabilityErrorMessage(q.error, "Không tải được danh mục năng lực.")} />}
-      {q.isSuccess && items.length === 0 && <EmptyState title="Chưa có năng lực nào trong nhóm này" />}
+      <h2 id="registry-heading" className="text-base font-semibold text-ink">{t(M.tabRegistry)}</h2>
+      <FilterTabs label={t(M.kindFilterLabel)} options={KIND_FILTERS.map((o) => ({ id: o.id, label: t(o.message) }))}
+        value={kind} onChange={setKind} />
+      {q.isLoading && <Spinner label={t(M.loadingRegistry)} />}
+      {q.isError && <ErrorNote message={capabilityErrorMessage(q.error, t(M.registryError))} />}
+      {q.isSuccess && items.length === 0 && <EmptyState title={t(M.registryEmpty)} />}
       {items.length > 0 && (
-        <AdminTable caption="Danh mục năng lực" columns={["Năng lực", "Loại", "Phiên bản", "Thông tin cần", "Trạng thái"]}>
+        <AdminTable caption={t(M.tabRegistry)}
+          columns={[t(M.colCapability), t(M.colKind), t(M.colVersion), t(M.colInputs), t(M.colStatus)]}>
           {items.map((i) => (
             <tr key={`${i.kind}:${i.id}`} className="border-t border-line-soft align-top">
-              <td className="px-4 py-3 text-ink">{i.name}<p className="text-xs text-muted">{i.purpose}</p></td>
-              <td className="px-4 py-3 text-muted">{KIND_TEXT[i.kind]}</td>
+              <td className="px-4 py-3 text-ink" data-i18n="user-content">{i.name}<p className="text-xs text-muted">{i.purpose}</p></td>
+              <td className="px-4 py-3 text-muted">{t(KIND_TEXT[i.kind])}</td>
               <td className="break-all px-4 py-3 text-xs text-muted">{i.ref}</td>
               <td className="px-4 py-3 text-xs text-muted">{i.inputs.map((x) => x.name).join(", ") || "—"}</td>
               <td className="px-4 py-3 text-muted">{i.status}</td>
@@ -55,7 +59,7 @@ export function RegistryPanel() {
       )}
       {q.hasNextPage && (
         <Button variant="ghost" className="self-center" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
-          Tải thêm
+          {t(M.loadMore)}
         </Button>
       )}
     </section>

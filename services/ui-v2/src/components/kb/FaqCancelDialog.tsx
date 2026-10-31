@@ -15,6 +15,27 @@ import type { FaqLifecycleState } from "@/lib/kbFaqLabels";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { Modal } from "@/components/sessions/Modal";
 import { REASON_MAX, readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  error: { id: "kb.faq-cancel-dialog.error", defaultMessage: "Không huỷ được FAQ.", description: "Lỗi huỷ FAQ" },
+  title: { id: "kb.faq-cancel-dialog.title", defaultMessage: "Huỷ {code}", description: "Tiêu đề hộp thoại huỷ; {code} = mã FAQ" },
+  back: { id: "kb.faq-cancel-dialog.back", defaultMessage: "Quay lại", description: "Nút quay lại" },
+  submit: { id: "kb.faq-cancel-dialog.submit", defaultMessage: "Huỷ FAQ", description: "Nút xác nhận huỷ FAQ" },
+  questionRev: { id: "kb.faq-cancel-dialog.question-rev", defaultMessage: "Câu hỏi (bản {rev})", description: "Nhãn câu hỏi kèm số bản" },
+  answer: { id: "kb.faq-cancel-dialog.answer", defaultMessage: "Câu trả lời", description: "Nhãn câu trả lời" },
+  loading: { id: "kb.faq-cancel-dialog.loading", defaultMessage: "Đang tải mã lý do…", description: "Spinner" },
+  loadError: { id: "kb.faq-cancel-dialog.load-error", defaultMessage: "Không tải được danh sách mã lý do huỷ.", description: "Lỗi tải mã lý do" },
+  code: { id: "kb.faq-cancel-dialog.code", defaultMessage: "Mã lý do huỷ", description: "Nhãn ô mã lý do" },
+  required: { id: "kb.faq-cancel-dialog.required", defaultMessage: "(bắt buộc)", description: "Đánh dấu bắt buộc" },
+  pick: { id: "kb.faq-cancel-dialog.pick", defaultMessage: "— Chọn lý do —", description: "Lựa chọn rỗng" },
+  ocrOnly: { id: "kb.faq-cancel-dialog.ocr-only", defaultMessage: "Mã lỗi OCR chỉ có với văn bản nguồn OCR.", description: "Ghi chú mã lỗi OCR" },
+  note: { id: "kb.faq-cancel-dialog.note", defaultMessage: "Ghi chú", description: "Nhãn ô ghi chú" },
+  at: { id: "kb.faq-cancel-dialog.at", defaultMessage: "Huỷ ở", description: "Nhãn: huỷ ở cấp nào" },
+  atLevel2: { id: "kb.faq-cancel-dialog.at-level2", defaultMessage: "Cấp 2 (đang Chờ duyệt)", description: "Huỷ ở cấp 2" },
+  atLevel1: { id: "kb.faq-cancel-dialog.at-level1", defaultMessage: "Cấp 1 (đang Mở)", description: "Huỷ ở cấp 1" },
+  final: { id: "kb.faq-cancel-dialog.final", defaultMessage: "Huỷ là trạng thái cuối, không khôi phục; thông tin huỷ không sửa được sau khi lưu.", description: "Cảnh báo huỷ là cuối" },
+});
 
 const FIELD_CLS =
   "mt-1 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink " +
@@ -55,7 +76,7 @@ export function FaqCancelDialog({ row, code, state, onClose }: {
     onMutate: () => setError(""),
     onSuccess: () => { refresh(); onClose(); },
     onError: (err) => {
-      const failure = readWriteError(err, "Không huỷ được FAQ.");
+      const failure = readWriteError(err, t(MSG.error));
       if (failure.stale) refresh();
       setError(failure.message);
     },
@@ -63,46 +84,46 @@ export function FaqCancelDialog({ row, code, state, onClose }: {
 
   return (
     <Modal
-      open onClose={onClose} title={`Huỷ ${code}`}
+      open onClose={onClose} title={t(MSG.title, { code })}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Quay lại</Button>
+          <Button variant="ghost" onClick={onClose}>{t(MSG.back)}</Button>
           <Button variant="danger" disabled={!ready || cancel.isPending} onClick={() => cancel.mutate()}>
-            Huỷ FAQ
+            {t(MSG.submit)}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 text-sm">
         <div className="rounded-xl bg-card-2 p-3">
-          <p className="text-xs font-semibold uppercase text-muted">Câu hỏi (bản {row.revision})</p>
-          <p className="text-ink">{row.question}</p>
-          <p className="mt-2 text-xs font-semibold uppercase text-muted">Câu trả lời</p>
-          <p className="text-ink">{row.answer}</p>
+          <p className="text-xs font-semibold uppercase text-muted">{t(MSG.questionRev, { rev: row.revision })}</p>
+          <p className="text-ink" data-i18n="user-content">{row.question}</p>
+          <p className="mt-2 text-xs font-semibold uppercase text-muted">{t(MSG.answer)}</p>
+          <p className="text-ink" data-i18n="user-content">{row.answer}</p>
         </div>
 
-        {reasons.isLoading && <Spinner label="Đang tải mã lý do…" />}
-        {reasons.isError && <ErrorNote message="Không tải được danh sách mã lý do huỷ." />}
+        {reasons.isLoading && <Spinner label={t(MSG.loading)} />}
+        {reasons.isError && <ErrorNote message={t(MSG.loadError)} />}
         <div>
           <label htmlFor={selectId} className="text-xs font-medium text-ink">
-            Mã lý do huỷ <span className="text-status-err">(bắt buộc)</span>
+            {t(MSG.code)} <span className="text-status-err">{t(MSG.required)}</span>
           </label>
           <select id={selectId} className={FIELD_CLS} value={reasonCode}
             onChange={(e) => setReasonCode(e.target.value)}>
-            <option value="">— Chọn lý do —</option>
+            <option value="">{t(MSG.pick)}</option>
             {options.map((r) => (
-              <option key={r.code} value={r.code}>{r.code} · {r.label}</option>
+              <option key={r.code} value={r.code} data-i18n="user-content">{r.code} · {r.label}</option>
             ))}
           </select>
           {row.source_kind !== "OCR" && (
-            <p className="mt-1 text-xs text-muted">Mã lỗi OCR chỉ có với văn bản nguồn OCR.</p>
+            <p className="mt-1 text-xs text-muted">{t(MSG.ocrOnly)}</p>
           )}
         </div>
 
         {needsNote && (
           <div>
             <label htmlFor={noteId} className="text-xs font-medium text-ink">
-              Ghi chú <span className="text-status-err">(bắt buộc)</span>
+              {t(MSG.note)} <span className="text-status-err">{t(MSG.required)}</span>
             </label>
             <textarea id={noteId} className={FIELD_CLS} rows={3} maxLength={REASON_MAX}
               value={note} onChange={(e) => setNote(e.target.value)} />
@@ -111,13 +132,13 @@ export function FaqCancelDialog({ row, code, state, onClose }: {
         )}
 
         <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-xs">
-          <dt className="text-muted">Huỷ ở</dt>
+          <dt className="text-muted">{t(MSG.at)}</dt>
           <dd className="text-ink">
-            {state === "pending" ? "Cấp 2 (đang Chờ duyệt)" : "Cấp 1 (đang Mở)"}
+            {state === "pending" ? t(MSG.atLevel2) : t(MSG.atLevel1)}
           </dd>
         </dl>
         <p className="rounded-xl bg-card-2 px-3 py-2 text-xs text-muted">
-          Huỷ là trạng thái cuối, không khôi phục; thông tin huỷ không sửa được sau khi lưu.
+          {t(MSG.final)}
         </p>
         {error && <ErrorNote message={error} />}
       </div>

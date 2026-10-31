@@ -13,6 +13,23 @@ import { MessageSquare, Plus, Search } from "lucide-react";
 import { cn, fmtDateTime } from "@/lib/format";
 import type { KbConversationBrief } from "@/lib/kbTypes";
 import { Button, ErrorNote, Spinner, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  aside: { id: "kb.conversation-list.aside", defaultMessage: "Hội thoại của bạn", description: "aria-label danh sách hội thoại" },
+  new: { id: "kb.conversation-list.new", defaultMessage: "Câu hỏi mới", description: "Nút tạo hội thoại mới" },
+  search: { id: "kb.conversation-list.search", defaultMessage: "Tìm hội thoại", description: "Nhãn ô tìm" },
+  searchPh: { id: "kb.conversation-list.search-ph", defaultMessage: "Theo tiêu đề hoặc câu đã hỏi (gõ không dấu cũng được)…", description: "Placeholder" },
+  loading: { id: "kb.conversation-list.loading", defaultMessage: "Đang tải hội thoại…", description: "Spinner" },
+  noMatch: { id: "kb.conversation-list.no-match", defaultMessage: "Không có hội thoại nào khớp “{q}”.", description: "Không có kết quả" },
+  none: { id: "kb.conversation-list.none", defaultMessage: "Chưa có hội thoại nào.", description: "Danh sách rỗng" },
+  untitled: { id: "kb.conversation-list.untitled", defaultMessage: "Hội thoại", description: "Tiêu đề mặc định" },
+  more: { id: "kb.conversation-list.more", defaultMessage: "Xem thêm hội thoại", description: "Nút xem thêm" },
+  loadingMore: { id: "kb.conversation-list.loading-more", defaultMessage: "Đang tải thêm…", description: "Spinner" },
+  moreError: { id: "kb.conversation-list.more-error", defaultMessage: "Không tải được thêm hội thoại.", description: "Lỗi" },
+  retryAria: { id: "kb.conversation-list.retry-aria", defaultMessage: "Thử tải lại hội thoại", description: "aria-label" },
+  retry: { id: "kb.conversation-list.retry", defaultMessage: "Thử lại", description: "Nút" },
+});
 
 /** Chờ gõ xong mới đổi query (mỗi phím một request là tự DDoS) — như DocumentFilters. */
 const DEBOUNCE_MS = 300;
@@ -60,10 +77,10 @@ export function ConversationList({
   }, [term]);
 
   return (
-    <aside className="flex flex-col gap-3" aria-label="Hội thoại của bạn">
+    <aside className="flex flex-col gap-3" aria-label={t(MSG.aside)}>
       <Button type="button" variant="ghost" onClick={onCreate} className="w-full justify-start">
         <Plus className="h-4 w-4" aria-hidden="true" />
-        Câu hỏi mới
+        {t(MSG.new)}
       </Button>
 
       {/* R-28: tìm lại hội thoại cũ. Khớp tiêu đề + chữ trong câu hỏi của chính
@@ -71,7 +88,7 @@ export function ConversationList({
           chuỗi — gõ "cong tac phi" vẫn ra "công tác phí". */}
       <div>
         <label htmlFor={`${ids}-q`} className="text-xs font-medium text-ink">
-          Tìm hội thoại
+          {t(MSG.search)}
         </label>
         <div className="relative mt-1">
           <Search
@@ -84,17 +101,17 @@ export function ConversationList({
             className="w-full pl-9"
             value={term}
             onChange={(e) => setTerm(e.target.value)}
-            placeholder="Theo tiêu đề hoặc câu đã hỏi (gõ không dấu cũng được)…"
+            placeholder={t(MSG.searchPh)}
           />
         </div>
       </div>
 
-      {loading && <Spinner label="Đang tải hội thoại…" />}
+      {loading && <Spinner label={t(MSG.loading)} />}
       {!loading && items.length === 0 && (
         <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-muted">
           {query
-            ? `Không có hội thoại nào khớp “${query}”.`
-            : "Chưa có hội thoại nào."}
+            ? t(MSG.noMatch, { q: query })
+            : t(MSG.none)}
         </p>
       )}
 
@@ -115,7 +132,7 @@ export function ConversationList({
               >
                 <span className="flex items-center gap-1.5">
                   <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate text-sm font-medium">{c.title || "Hội thoại"}</span>
+                  <span className="truncate text-sm font-medium" data-i18n="user-content">{c.title || t(MSG.untitled)}</span>
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-muted">
                   {c.scope_label ? `${c.scope_label} · ` : ""}
@@ -132,25 +149,25 @@ export function ConversationList({
             variant="ghost"
             onClick={onLoadMore}
             disabled={loadingMore}
-            aria-label="Xem thêm hội thoại"
+            aria-label={t(MSG.more)}
             className="w-full justify-center border-dashed text-xs"
           >
-            {loadingMore ? <Spinner label="Đang tải thêm…" /> : "Xem thêm hội thoại"}
+            {loadingMore ? <Spinner label={t(MSG.loadingMore)} /> : t(MSG.more)}
           </Button>
         )}
 
         {loadMoreError && (
           <div className="flex flex-col gap-2">
-            <ErrorNote message="Không tải được thêm hội thoại." />
+            <ErrorNote message={t(MSG.moreError)} />
             <Button
               type="button"
               variant="ghost"
               onClick={onLoadMore}
               disabled={loadingMore}
-              aria-label="Thử tải lại hội thoại"
+              aria-label={t(MSG.retryAria)}
               className="w-full justify-center text-xs"
             >
-              {loadingMore ? <Spinner label="Đang tải thêm…" /> : "Thử lại"}
+              {loadingMore ? <Spinner label={t(MSG.loadingMore)} /> : t(MSG.retry)}
             </Button>
           </div>
         )}

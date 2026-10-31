@@ -11,6 +11,20 @@ import {
 } from "@/lib/kbChatSwitchLabels";
 import { configErrorMessage } from "@/components/kb/LifecycleConfigShared";
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loading: { id: "kb.chat-switch-log.loading", defaultMessage: "Đang tải nhật ký…", description: "Spinner" },
+  loadError: { id: "kb.chat-switch-log.load-error", defaultMessage: "Không tải được nhật ký.", description: "Lỗi" },
+  empty: { id: "kb.chat-switch-log.empty", defaultMessage: "Chưa có thao tác nào.", description: "Rỗng" },
+  colAt: { id: "kb.chat-switch-log.col-at", defaultMessage: "Thời điểm", description: "Tiêu đề cột" },
+  colAction: { id: "kb.chat-switch-log.col-action", defaultMessage: "Thao tác", description: "Tiêu đề cột" },
+  colBy: { id: "kb.chat-switch-log.col-by", defaultMessage: "Người thực hiện", description: "Tiêu đề cột" },
+  colReason: { id: "kb.chat-switch-log.col-reason", defaultMessage: "Lý do / ghi chú", description: "Tiêu đề cột" },
+  nextError: { id: "kb.chat-switch-log.next-error", defaultMessage: "Không tải được trang nhật ký tiếp theo.", description: "Lỗi" },
+  loadingMore: { id: "kb.chat-switch-log.loading-more", defaultMessage: "Đang tải…", description: "Đang tải" },
+  more: { id: "kb.chat-switch-log.more", defaultMessage: "Xem thêm", description: "Nút" },
+});
 
 export function ChatSwitchLog() {
   const log = useInfiniteQuery({
@@ -24,20 +38,20 @@ export function ChatSwitchLog() {
   return (
     <section aria-labelledby="kb-chat-switch-log" className="flex flex-col gap-2">
       <h2 id="kb-chat-switch-log" className="text-base font-semibold text-ink">{COPY.logTitle}</h2>
-      {log.isLoading && <Spinner label="Đang tải nhật ký…" />}
+      {log.isLoading && <Spinner label={t(MSG.loading)} />}
       {log.isError && !log.isFetchNextPageError && (
-        <ErrorNote message={configErrorMessage(log.error, "Không tải được nhật ký.")} />
+        <ErrorNote message={configErrorMessage(log.error, t(MSG.loadError))} />
       )}
-      {log.isSuccess && entries.length === 0 && <p className="text-sm text-muted">Chưa có thao tác nào.</p>}
+      {log.isSuccess && entries.length === 0 && <p className="text-sm text-muted">{t(MSG.empty)}</p>}
       {entries.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-line">
           <table className="w-full text-left text-sm">
             <thead className="bg-card-2 text-xs text-muted">
               <tr>
-                <th scope="col" className="px-3 py-2">Thời điểm</th>
-                <th scope="col" className="px-3 py-2">Thao tác</th>
-                <th scope="col" className="px-3 py-2">Người thực hiện</th>
-                <th scope="col" className="px-3 py-2">Lý do / ghi chú</th>
+                <th scope="col" className="px-3 py-2">{t(MSG.colAt)}</th>
+                <th scope="col" className="px-3 py-2">{t(MSG.colAction)}</th>
+                <th scope="col" className="px-3 py-2">{t(MSG.colBy)}</th>
+                <th scope="col" className="px-3 py-2">{t(MSG.colReason)}</th>
               </tr>
             </thead>
             <tbody>
@@ -56,7 +70,7 @@ export function ChatSwitchLog() {
           </table>
         </div>
       )}
-      {log.isFetchNextPageError && <ErrorNote message="Không tải được trang nhật ký tiếp theo." />}
+      {log.isFetchNextPageError && <ErrorNote message={t(MSG.nextError)} />}
       {log.hasNextPage && (
         <Button
           variant="ghost"
@@ -64,7 +78,7 @@ export function ChatSwitchLog() {
           onClick={() => void log.fetchNextPage()}
           disabled={log.isFetchingNextPage}
         >
-          {log.isFetchingNextPage ? "Đang tải…" : "Xem thêm"}
+          {log.isFetchingNextPage ? t(MSG.loadingMore) : t(MSG.more)}
         </Button>
       )}
     </section>

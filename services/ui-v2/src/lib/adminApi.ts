@@ -17,6 +17,8 @@
  * bật/tắt hiển thị.
  */
 import { ApiError, call, qs } from "@/lib/http";
+import { t } from "@/lib/i18n";
+import { ADMIN_API_MSG, FLAG_DESCRIPTIONS, FLAG_LABELS, SOURCE_LABELS } from "@/lib/adminApi.messages";
 
 // ── Kiểu dữ liệu (biên: khớp services/api/routes_admin_users · _rbac · _tenants ·
 //    _departments · _domains · _admin_policies · _admin_flags · _me) ───────────
@@ -223,80 +225,32 @@ export interface IdentityInfo {
   account_url: string | null;
 }
 
-// ── Nhãn tiếng Việt (nguồn DUY NHẤT cho khu vực quản trị) ────────────────────
+// ── Nhãn hiển thị (descriptor ở `adminApi.messages.ts`, dịch lúc gọi) ────────
 
-/**
- * Nhãn cờ theo **key cờ** (không theo i18n key): backend trả `label` là id
- * message của v2 mà ui-v2 không có bảng i18n. Chép từ `services/ui/src/i18n/vi.json`
- * @54d9eed để giữ đúng chữ người dùng đã quen; cờ chưa có nhãn thì hiện key
- * (thật thà hơn là bịa chữ).
- */
-export const FLAG_LABELS: Record<string, string> = {
-  "validation.strict_output_schema": "Ràng buộc schema đầu ra",
-  "orchestration.cross_domain_enabled": "Điều phối liên miền",
-  "frtai.resubmit_live": "FRTAI · nộp lại thật",
-  "frtai.cancel_live": "FRTAI · hủy thật",
-  "redaction.enabled": "Bật che PII",
-  "redaction.strict": "Chế độ che PII nghiêm ngặt",
-  "memory.runtime_enabled": "Bộ nhớ nhân viên số lúc chạy",
-  "integrations.fptchat_enabled": "Tích hợp FPT Chat",
-  "ff.rerun_worker": "Chạy lại theo nhân viên số",
-  "ai.synthetic_only": "Chế độ chỉ dữ liệu tổng hợp",
-  "price.crawler_live": "Dò giá · crawl thật",
-  "social.publish_live": "Đăng bài · đăng thật",
-  "intake.structured": "Cổng vào · nhập liệu có cấu trúc",
-  "teams.publish_gate": "Cổng xuất bản (chạy thử thật)",
-  "intake.mask_open": "Cổng vào · giữ nguyên định danh",
-  "devices.standing_approval_enabled": "Cho phép tự duyệt gửi biểu mẫu trên máy",
-  "teach.compose_v2": "Dạy việc · bộ soạn quy trình mới (v2)",
-};
-
-/**
- * Mô tả cờ theo **key cờ** (backend trả `description` là i18n key của v2). Chỉ cờ
- * có mô tả tiếng Việt ở đây mới hiện mô tả dưới công tắc; cờ khác trả `null`.
- */
-export const FLAG_DESCRIPTIONS: Record<string, string> = {
-  "devices.standing_approval_enabled":
-    "Cho người dùng chọn “Tự duyệt các lần sau” khi xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13). " +
-    "Tắt cờ thì mọi lần gửi biểu mẫu trên máy đều dừng hỏi lại, và các tự duyệt đang có thôi được áp dụng.",
-  "teach.compose_v2":
-    "Phiên Dạy việc MỚI của chuỗi dùng bộ soạn quy trình v2 (spec teach-compose-v2). " +
-    "Bản nháp đã mở giữ nguyên bộ soạn của nó; tắt cờ thì phiên mới quay về bộ soạn cũ ngay.",
-};
+export { REDACTION_FIELD_LABELS } from "@/lib/adminApi.messages";
 
 export function flagDescription(flag: TenantFlag): string | null {
-  return FLAG_DESCRIPTIONS[flag.key] ?? null;
+  const msg = FLAG_DESCRIPTIONS[flag.key];
+  return msg ? t(msg) : null;
 }
 
 export function flagLabel(flag: TenantFlag): string {
   // Truthy-fallback (không dùng `??`): backend có thể trả `label: ""`, và một ô
   // chọn không có nhãn là lỗi a11y — thà hiện key còn hơn hiện chuỗi rỗng.
-  return FLAG_LABELS[flag.key] || flag.label || flag.key;
+  const msg = FLAG_LABELS[flag.key];
+  return (msg && t(msg)) || flag.label || flag.key;
 }
 
 /** Nguồn giá trị đang có hiệu lực của một cờ / một dòng RBAC. */
-export const SOURCE_LABELS: Record<string, string> = {
-  tenant: "Riêng tenant",
-  env: "Biến môi trường",
-  default: "Mặc định nền tảng",
-  db: "Đã tuỳ chỉnh",
-  open_all: "Mọi vai trò",
-};
-
 export function sourceLabel(source: string): string {
-  return SOURCE_LABELS[source] ?? source;
+  const msg = SOURCE_LABELS[source];
+  return msg ? t(msg) : source;
 }
-
-export const REDACTION_FIELD_LABELS = {
-  mask_identity: "Che danh tính (tên, MST, số hóa đơn)",
-  mask_sample_values: "Che giá trị mẫu",
-  preserve_deidentified_amounts: "Giữ lại số tiền đã ẩn danh",
-} as const;
 
 /** Nhãn trạng thái tenant/domain (`active` / `inactive`). */
 export function statusLabel(status: string | null | undefined): string {
-  if (status === "active") return "Đang dùng";
-  if (status === "inactive") return "Đã tắt";
+  if (status === "active") return t(ADMIN_API_MSG.statusActive);
+  if (status === "inactive") return t(ADMIN_API_MSG.statusInactive);
   return status || "—";
 }
 
@@ -325,19 +279,20 @@ function parseProblem(error: ApiError): ProblemBody | null {
  * biết vì sao từ chối (SELF_LOCKOUT, INVALID_CHAIN, VERSION…). Không parse được
  * thì nói theo status, không bao giờ im lặng.
  */
-export function adminErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
-  if (!(error instanceof ApiError)) return fallback;
+export function adminErrorMessage(error: unknown, fallback?: string): string {
+  const fb = fallback ?? t(ADMIN_API_MSG.errorFallback);
+  if (!(error instanceof ApiError)) return fb;
   const body = parseProblem(error);
   // `detail` của FastAPI RequestValidationError là MẢNG → không render thô.
   const detail = typeof body?.detail === "string" ? body.detail : undefined;
   const resolution = body?.resolution?.detail;
   if (detail) return resolution ? `${detail} ${resolution}` : detail;
   if (typeof body?.message === "string" && body.message) return body.message;
-  if (error.status === 403) return "Bạn chưa được cấp quyền cho thao tác này. Liên hệ quản trị nền tảng.";
-  if (error.status === 422) return "Dữ liệu chưa hợp lệ — kiểm tra lại các trường rồi thử lại.";
-  if (error.status === 409) return "Dữ liệu đã tồn tại hoặc vừa được người khác thay đổi — tải lại rồi thử lại.";
-  if (error.status === 503) return "Dịch vụ phụ thuộc tạm thời không khả dụng. Thử lại sau ít phút.";
-  return fallback;
+  if (error.status === 403) return t(ADMIN_API_MSG.error403);
+  if (error.status === 422) return t(ADMIN_API_MSG.error422);
+  if (error.status === 409) return t(ADMIN_API_MSG.error409);
+  if (error.status === 503) return t(ADMIN_API_MSG.error503);
+  return fb;
 }
 
 /** Mã lỗi canonical (nếu có) — dùng để phân biệt 503 Keycloak với 503 khác. */

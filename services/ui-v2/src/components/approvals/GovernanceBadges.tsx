@@ -10,7 +10,15 @@
  */
 import { ShieldAlert, TriangleAlert, Users } from "lucide-react";
 import { cn } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
 import { EXTERNAL_CONTENT_HINT, EXTERNAL_CONTENT_LABEL } from "@/lib/approvalsApi";
+
+const MSG = defineMessages({
+  quorum: { id: "work.approvals.badges.quorum", defaultMessage: "Đã {got}/{need} người duyệt", description: "Tiến độ quorum; {got} đã duyệt / {need} cần" },
+  escalatedTip: { id: "work.approvals.badges.escalated-tip", defaultMessage: "Số tiền vượt ngưỡng nên phiếu cần người duyệt cấp cao hơn.", description: "Giải thích huy hiệu Vượt ngưỡng" },
+  escalated: { id: "work.approvals.badges.escalated", defaultMessage: "Vượt ngưỡng", description: "Huy hiệu phiếu vượt ngưỡng số tiền" },
+  labelWithHint: { id: "work.approvals.badges.label-with-hint", defaultMessage: "{label}: {hint}", description: "aria-label huy hiệu = nhãn + giải thích (giữ dấu hai chấm)" },
+});
 
 /**
  * Trả `null` khi quorum tầm thường (`required ≤ 1`) để phiếu một-người-duyệt trông
@@ -31,25 +39,25 @@ export function QuorumProgress({
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs font-medium text-muted", className)}>
       <Users className="h-3 w-3" aria-hidden="true" />
-      Đã {got}/{need} người duyệt
+      {t(MSG.quorum, { got, need })}
     </span>
   );
 }
 
 /** Nhãn "Vượt ngưỡng" — caller chỉ render khi `escalated` là true. */
 export function EscalatedBadge({ className }: { className?: string }) {
-  const tip = "Số tiền vượt ngưỡng nên phiếu cần người duyệt cấp cao hơn.";
+  const tip = t(MSG.escalatedTip);
   return (
     <span
       title={tip}
-      aria-label={`Vượt ngưỡng: ${tip}`}
+      aria-label={t(MSG.labelWithHint, { label: t(MSG.escalated), hint: tip })}
       className={cn(
         "inline-flex items-center gap-1 rounded-full bg-status-warn-bg px-2 py-0.5 text-xs font-semibold text-status-warn",
         className,
       )}
     >
       <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-      Vượt ngưỡng
+      {t(MSG.escalated)}
     </span>
   );
 }
@@ -62,15 +70,15 @@ export function EscalatedBadge({ className }: { className?: string }) {
 export function ExternalContentBadge({ className }: { className?: string }) {
   return (
     <span
-      title={EXTERNAL_CONTENT_HINT}
-      aria-label={`${EXTERNAL_CONTENT_LABEL}: ${EXTERNAL_CONTENT_HINT}`}
+      title={t(EXTERNAL_CONTENT_HINT)}
+      aria-label={t(MSG.labelWithHint, { label: t(EXTERNAL_CONTENT_LABEL), hint: t(EXTERNAL_CONTENT_HINT) })}
       className={cn(
         "inline-flex items-center gap-1 rounded-full bg-status-err-bg px-2 py-0.5 text-xs font-semibold text-status-err",
         className,
       )}
     >
       <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-      {EXTERNAL_CONTENT_LABEL}
+      {t(EXTERNAL_CONTENT_LABEL)}
     </span>
   );
 }

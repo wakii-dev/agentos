@@ -20,7 +20,8 @@ import {
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { AdminTable, Disclosure, SavedNote, SelectInput } from "@/components/admin/adminUi";
 
-const COLUMNS = ["Mã (slug)", "Tên hiển thị", "Nhãn phụ", "Chuỗi cha", "Múi giờ", "Trạng thái", ""];
+import { t, tNode } from "@/lib/i18n";
+import { COLUMNS, MSG } from "./TenantsPanel.messages";
 
 interface EditDraft {
   display_name: string;
@@ -56,68 +57,67 @@ export function TenantsPanel() {
     onSuccess: () => {
       setNewTenant({ slug: "", display_name: "", sub_label: "" });
       setCreateOpen(false);
-      done("Đã thêm chuỗi.");
+      done(t(MSG.added));
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không thêm được chuỗi.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.addError))),
   });
 
   const update = useMutation({
     mutationFn: ({ slug, body }: { slug: string; body: UpdateTenantBody }) => adminApi.updateTenant(slug, body),
     onMutate: () => { setError(""); setSaved(""); },
-    onSuccess: () => { setEditing(null); done("Đã cập nhật chuỗi."); },
-    onError: (e) => setError(adminErrorMessage(e, "Không cập nhật được chuỗi.")),
+    onSuccess: () => { setEditing(null); done(t(MSG.updated)); },
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.updateError))),
   });
 
-  const openEdit = (t: TenantMeta) => {
-    setEditing(t.slug);
+  const openEdit = (row: TenantMeta) => {
+    setEditing(row.slug);
     setDraft({
-      display_name: t.display_name, sub_label: t.sub_label, brand_color: t.brand_color, status: t.status || "active",
-      parent_slug: t.parent_slug ?? "",
+      display_name: row.display_name, sub_label: row.sub_label, brand_color: row.brand_color, status: row.status || "active",
+      parent_slug: row.parent_slug ?? "",
     });
     setError("");
     setSaved("");
   };
 
-  const saveEdit = (t: TenantMeta) => {
+  const saveEdit = (row: TenantMeta) => {
     const body: UpdateTenantBody = {};
-    if (draft.display_name.trim() && draft.display_name !== t.display_name) body.display_name = draft.display_name.trim();
-    if (draft.sub_label !== t.sub_label) body.sub_label = draft.sub_label;
-    if (draft.brand_color !== t.brand_color) body.brand_color = draft.brand_color;
-    if (draft.status !== t.status) body.status = draft.status;
-    if (draft.parent_slug !== (t.parent_slug ?? "")) body.parent_slug = draft.parent_slug;
+    if (draft.display_name.trim() && draft.display_name !== row.display_name) body.display_name = draft.display_name.trim();
+    if (draft.sub_label !== row.sub_label) body.sub_label = draft.sub_label;
+    if (draft.brand_color !== row.brand_color) body.brand_color = draft.brand_color;
+    if (draft.status !== row.status) body.status = draft.status;
+    if (draft.parent_slug !== (row.parent_slug ?? "")) body.parent_slug = draft.parent_slug;
     if (Object.keys(body).length === 0) {
-      setError("Chưa có thay đổi nào để lưu.");
+      setError(t(MSG.noChange));
       return;
     }
-    update.mutate({ slug: t.slug, body });
+    update.mutate({ slug: row.slug, body });
   };
 
   const tenants = tenantsQ.data ?? [];
 
-  if (tenantsQ.isLoading) return <Spinner label="Đang tải danh sách chuỗi…" />;
+  if (tenantsQ.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (tenantsQ.isError) {
-    return <ErrorNote message={adminErrorMessage(tenantsQ.error, "Không tải được danh sách chuỗi.")} />;
+    return <ErrorNote message={adminErrorMessage(tenantsQ.error, t(MSG.loadError))} />;
   }
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-tenants-heading">
-      <h2 id="admin-tenants-heading" className="text-base font-semibold text-ink">Chuỗi ({tenants.length})</h2>
+      <h2 id="admin-tenants-heading" className="text-base font-semibold text-ink">{t(MSG.heading, { count: tenants.length })}</h2>
       <p className="text-sm text-muted">
-        Danh sách này là metadata, <strong>không</strong> phải ranh giới bảo mật: quyền truy cập dữ liệu của một
-        chuỗi vẫn do định danh đã xác thực quyết định. Không xoá được chuỗi — chuyển trạng thái sang “Đã tắt”.
+        {tNode(MSG.intro, { strong: (chunks) => <strong>{chunks}</strong> })}
       </p>
 
       <Disclosure
         id="admin-tenants-create"
         open={createOpen}
         onToggle={() => setCreateOpen((v) => !v)}
-        openLabel="+ Thêm chuỗi"
-        closeLabel="Đóng form thêm chuỗi"
+        openLabel={t(MSG.openCreate)}
+        closeLabel={t(MSG.closeCreate)}
       >
         <Card>
           <form
             className="flex flex-col gap-4"
-            aria-label="Thêm chuỗi"
+            aria-label={t(MSG.createForm)}
             onSubmit={(e) => {
               e.preventDefault();
               create.mutate({
@@ -128,7 +128,7 @@ export function TenantsPanel() {
             }}
           >
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Mã (slug)" id="new-tenant-slug" hint="Chữ thường, số, gạch dưới.">
+              <Field label={t(MSG.colSlug)} id="new-tenant-slug" hint={t(MSG.slugHint)}>
                 <TextInput
                   id="new-tenant-slug"
                   value={newTenant.slug}
@@ -136,7 +136,7 @@ export function TenantsPanel() {
                   required
                 />
               </Field>
-              <Field label="Tên hiển thị" id="new-tenant-name">
+              <Field label={t(MSG.colName)} id="new-tenant-name">
                 <TextInput
                   id="new-tenant-name"
                   value={newTenant.display_name}
@@ -144,7 +144,7 @@ export function TenantsPanel() {
                   required
                 />
               </Field>
-              <Field label="Nhãn phụ" id="new-tenant-sub" hint="Ví dụ: FRT · FPT Shop.">
+              <Field label={t(MSG.colSub)} id="new-tenant-sub" hint={t(MSG.subHint)}>
                 <TextInput
                   id="new-tenant-sub"
                   value={newTenant.sub_label ?? ""}
@@ -154,7 +154,7 @@ export function TenantsPanel() {
             </div>
             <div>
               <Button type="submit" disabled={create.isPending}>
-                {create.isPending ? "Đang thêm…" : "Thêm chuỗi"}
+                {create.isPending ? t(MSG.adding) : t(MSG.createForm)}
               </Button>
             </div>
           </form>
@@ -165,77 +165,77 @@ export function TenantsPanel() {
       {error && <ErrorNote message={error} />}
 
       {tenants.length === 0 ? (
-        <EmptyState title="Chưa có chuỗi nào" hint="Thêm chuỗi để gán người dùng và lĩnh vực theo chuỗi." />
+        <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint)} />
       ) : (
-        <AdminTable caption="Chuỗi: mã, tên hiển thị, nhãn phụ, chuỗi cha, múi giờ, trạng thái" columns={COLUMNS} minWidth="64rem">
-          {tenants.map((t) => (
-            <tr key={t.slug} className="border-t border-line-soft align-top">
-              <td className="px-4 py-2.5 font-mono text-xs text-ink">{t.slug}</td>
+        <AdminTable caption={t(MSG.caption)} columns={COLUMNS.map((c) => (c ? t(c) : ""))} minWidth="64rem">
+          {tenants.map((row) => (
+            <tr key={row.slug} className="border-t border-line-soft align-top">
+              <td className="px-4 py-2.5 font-mono text-xs text-ink">{row.slug}</td>
               <td className="px-4 py-2.5">
-                {editing === t.slug ? (
+                {editing === row.slug ? (
                   <TextInput
-                    aria-label={`Tên hiển thị của ${t.slug}`}
+                    aria-label={t(MSG.nameOf, { slug: row.slug })}
                     value={draft.display_name}
                     onChange={(e) => setDraft((f) => ({ ...f, display_name: e.target.value }))}
                   />
                 ) : (
-                  <span className="text-ink">{t.display_name || "—"}</span>
+                  <span className="text-ink">{row.display_name || "—"}</span>
                 )}
               </td>
               <td className="px-4 py-2.5">
-                {editing === t.slug ? (
+                {editing === row.slug ? (
                   <TextInput
-                    aria-label={`Nhãn phụ của ${t.slug}`}
+                    aria-label={t(MSG.subOf, { slug: row.slug })}
                     value={draft.sub_label}
                     onChange={(e) => setDraft((f) => ({ ...f, sub_label: e.target.value }))}
                   />
                 ) : (
-                  <span className="text-muted">{t.sub_label || "—"}</span>
+                  <span className="text-muted">{row.sub_label || "—"}</span>
                 )}
               </td>
               <td className="px-4 py-2.5">
-                {editing === t.slug ? (
+                {editing === row.slug ? (
                   <SelectInput
-                    aria-label={`Chuỗi cha của ${t.slug}`}
+                    aria-label={t(MSG.parentOf, { slug: row.slug })}
                     value={draft.parent_slug}
                     onChange={(e) => setDraft((f) => ({ ...f, parent_slug: e.target.value }))}
                   >
-                    <option value="">Không có</option>
-                    {tenants.filter((o) => o.slug !== t.slug).map((o) => (
+                    <option value="">{t(MSG.noParent)}</option>
+                    {tenants.filter((o) => o.slug !== row.slug).map((o) => (
                       <option key={o.slug} value={o.slug}>{o.slug}</option>
                     ))}
                   </SelectInput>
                 ) : (
-                  <span className="font-mono text-xs text-muted">{t.parent_slug || "—"}</span>
+                  <span className="font-mono text-xs text-muted">{row.parent_slug || "—"}</span>
                 )}
               </td>
-              <td className="px-4 py-2.5 text-muted">{t.timezone || "—"}</td>
+              <td className="px-4 py-2.5 text-muted">{row.timezone || "—"}</td>
               <td className="px-4 py-2.5">
-                {editing === t.slug ? (
+                {editing === row.slug ? (
                   <SelectInput
-                    aria-label={`Trạng thái của ${t.slug}`}
+                    aria-label={t(MSG.statusOf, { slug: row.slug })}
                     value={draft.status}
                     onChange={(e) => setDraft((f) => ({ ...f, status: e.target.value }))}
                   >
-                    <option value="active">Đang dùng</option>
-                    <option value="inactive">Đã tắt</option>
+                    <option value="active">{t(MSG.active)}</option>
+                    <option value="inactive">{t(MSG.inactive)}</option>
                   </SelectInput>
                 ) : (
-                  <Badge className={t.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}>
-                    {statusLabel(t.status)}
+                  <Badge className={row.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}>
+                    {statusLabel(row.status)}
                   </Badge>
                 )}
               </td>
               <td className="px-4 py-2.5">
-                {editing === t.slug ? (
+                {editing === row.slug ? (
                   <div className="flex gap-2">
-                    <Button type="button" disabled={update.isPending} onClick={() => saveEdit(t)}>
-                      {update.isPending ? "Đang lưu…" : "Lưu"}
+                    <Button type="button" disabled={update.isPending} onClick={() => saveEdit(row)}>
+                      {update.isPending ? t(MSG.saving) : t(MSG.save)}
                     </Button>
-                    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Huỷ</Button>
+                    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t(MSG.cancel)}</Button>
                   </div>
                 ) : (
-                  <Button type="button" variant="ghost" onClick={() => openEdit(t)}>Sửa</Button>
+                  <Button type="button" variant="ghost" onClick={() => openEdit(row)}>{t(MSG.edit)}</Button>
                 )}
               </td>
             </tr>

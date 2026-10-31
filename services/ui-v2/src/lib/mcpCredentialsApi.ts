@@ -14,6 +14,16 @@
  */
 import { ApiError, call, qs } from "@/lib/http";
 import { adminErrorMessage } from "@/lib/adminApi";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  active: { id: "work.connections-api.status.active", defaultMessage: "Đang dùng", description: "Trạng thái mã kết nối: đang dùng" },
+  expired: { id: "work.connections-api.status.expired", defaultMessage: "Hết hạn", description: "Trạng thái mã kết nối: hết hạn" },
+  revoked: { id: "work.connections-api.status.revoked", defaultMessage: "Đã thu hồi", description: "Trạng thái mã kết nối: đã thu hồi" },
+  usageReady: { id: "work.connections-api.usage.ready", defaultMessage: "✓ Đã có kết nối", description: "Chip: bước đã có kết nối sẵn sàng" },
+  usageMissing: { id: "work.connections-api.usage.missing", defaultMessage: "Thiếu kết nối", description: "Chip: bước còn thiếu kết nối" },
+  notFound: { id: "work.connections-api.not-found", defaultMessage: "Không tìm thấy — mục này không thuộc quyền của bạn hoặc đã bị xoá.", description: "Lỗi 404 của bề mặt Kết nối của tôi" },
+});
 
 export type CredentialStatus = "active" | "expired" | "revoked";
 /** `ready` hoặc một lý do của `USAGE_REASONS` (`mcp_credentials_resolve.py`). */
@@ -160,16 +170,23 @@ export interface RevokeResult {
   bindings_revoked: number;
 }
 
-export const CREDENTIAL_STATUS_LABEL: Record<CredentialStatus, { text: string; cls: string }> = {
-  active: { text: "Đang dùng", cls: "bg-status-ok-bg text-status-ok" },
-  expired: { text: "Hết hạn", cls: "bg-status-warn-bg text-status-warn" },
-  revoked: { text: "Đã thu hồi", cls: "bg-line-soft text-muted" },
+/** Nhãn + class token. `text` là getter (dịch lúc đọc theo ngôn ngữ hiện tại), `message` là descriptor gốc. */
+export interface StatusLabel { readonly text: string; readonly message: MessageDescriptor; readonly cls: string }
+
+function statusLabel(message: MessageDescriptor, cls: string): StatusLabel {
+  return { get text() { return t(message); }, message, cls };
+}
+
+export const CREDENTIAL_STATUS_LABEL: Record<CredentialStatus, StatusLabel> = {
+  active: statusLabel(MSG.active, "bg-status-ok-bg text-status-ok"),
+  expired: statusLabel(MSG.expired, "bg-status-warn-bg text-status-warn"),
+  revoked: statusLabel(MSG.revoked, "bg-line-soft text-muted"),
 };
 
 export function usageStatusChip(status: UsageStatus): { text: string; cls: string } {
-  if (status === "ready") return { text: "✓ Đã có kết nối", cls: "bg-status-ok-bg text-status-ok" };
-  if (status === "expired") return { text: "Hết hạn", cls: "bg-status-warn-bg text-status-warn" };
-  return { text: "Thiếu kết nối", cls: "bg-status-err-bg text-status-err" };
+  if (status === "ready") return { text: t(MSG.usageReady), cls: "bg-status-ok-bg text-status-ok" };
+  if (status === "expired") return { text: t(MSG.expired), cls: "bg-status-warn-bg text-status-warn" };
+  return { text: t(MSG.usageMissing), cls: "bg-status-err-bg text-status-err" };
 }
 
 /** Ngày cuối (yyyy-mm-dd, giờ địa phương) → ISO cuối ngày đó, có múi giờ. */
@@ -188,33 +205,33 @@ export function foreignTenant(data: Pick<MyCredentials, "tenant_id" | "tenants">
 /** Câu lỗi cho người dùng: 404 của bề mặt này = không thuộc quyền của bạn. */
 export function connectionErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError && error.status === 404) {
-    return "Không tìm thấy — mục này không thuộc quyền của bạn hoặc đã bị xoá.";
+    return t(MSG.notFound);
   }
   return adminErrorMessage(error, fallback);
 }
 
 const enc = encodeURIComponent;
 /** `?tenant=` chỉ khi có (bỏ trống = đơn vị của mình; `qs` bỏ giá trị rỗng). */
-const t = (tenant?: string) => qs({ tenant });
+const tq = (tenant?: string) => qs({ tenant });
 
 export const mcpCredentialsApi = {
   listMine(tenant?: string): Promise<MyCredentials> {
-    return call<MyCredentials>(`/mcp/credentials${t(tenant)}`);
+    return call<MyCredentials>(`/mcp/credentials${tq(tenant)}`);
   },
   register(body: CredentialRegister): Promise<McpCredential> {
     return call<McpCredential>("/mcp/credentials", { method: "POST", body });
   },
   rotate(id: string, body: { secret: string; expires_at: string }, tenant?: string): Promise<McpCredential> {
-    return call<McpCredential>(`/mcp/credentials/${enc(id)}${t(tenant)}`, { method: "PUT", body });
+    return call<McpCredential>(`/mcp/credentials/${enc(id)}${tq(tenant)}`, { method: "PUT", body });
   },
   revoke(id: string, tenant?: string): Promise<RevokeResult> {
-    return call<RevokeResult>(`/mcp/credentials/${enc(id)}${t(tenant)}`, { method: "DELETE" });
+    return call<RevokeResult>(`/mcp/credentials/${enc(id)}${tq(tenant)}`, { method: "DELETE" });
   },
   workflow(workflowId: string, tenant?: string): Promise<WorkflowReadiness> {
-    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}${t(tenant)}`);
+    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}${tq(tenant)}`);
   },
   bind(workflowId: string, usageId: string, serverKey: string, credentialId: string, tenant?: string): Promise<WorkflowReadiness> {
-    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}/usages/${enc(usageId)}${t(tenant)}`, {
+    return call<WorkflowReadiness>(`/mcp/credentials/workflows/${enc(workflowId)}/usages/${enc(usageId)}${tq(tenant)}`, {
       method: "PUT", body: { server_key: serverKey, credential_id: credentialId },
     });
   },
@@ -225,10 +242,10 @@ export const mcpCredentialsApi = {
     );
   },
   worker(workerId: string, tenant?: string): Promise<WorkerReadiness> {
-    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}${t(tenant)}`);
+    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}${tq(tenant)}`);
   },
   bindWorkerServer(workerId: string, serverKey: string, credentialId: string, tenant?: string): Promise<WorkerReadiness> {
-    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}/servers/${enc(serverKey)}${t(tenant)}`, {
+    return call<WorkerReadiness>(`/mcp/credentials/workers/${enc(workerId)}/servers/${enc(serverKey)}${tq(tenant)}`, {
       method: "PUT", body: { credential_id: credentialId },
     });
   },

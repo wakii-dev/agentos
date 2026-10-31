@@ -22,6 +22,33 @@ import { FaqParaphraseSuggest } from "@/components/kb/FaqParaphraseSuggest";
 import { FaqAddDialog } from "@/components/kb/FaqAddDialog";
 import { FaqGatePanel } from "@/components/kb/FaqGatePanel";
 import { readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  saveError: { id: "kb.faq-edit-dialog.save-error", defaultMessage: "Không lưu được FAQ. Kiểm tra lại câu hỏi và đáp án.", description: "Lỗi lưu FAQ" },
+  empty: { id: "kb.faq-edit-dialog.empty", defaultMessage: "Câu hỏi và đáp án không được để trống.", description: "Lỗi kiểm tra: thiếu câu hỏi/đáp án" },
+  needReason: { id: "kb.faq-edit-dialog.need-reason", defaultMessage: "Nhập lý do vượt cổng.", description: "Lỗi kiểm tra: thiếu lý do vượt cổng" },
+  effectPublished: { id: "kb.faq-edit-dialog.effect-published", defaultMessage: "Áp dụng vào tra cứu ngay, không qua duyệt lại — cổng bám văn bản vẫn kiểm.", description: "Hệ quả khi sửa FAQ đã duyệt" },
+  effectOther: { id: "kb.faq-edit-dialog.effect-other", defaultMessage: "FAQ giữ nguyên trạng thái, không trả về người soạn.", description: "Hệ quả khi sửa FAQ chưa duyệt" },
+  title: { id: "kb.faq-edit-dialog.title", defaultMessage: "Sửa FAQ #{id}", description: "Tiêu đề hộp thoại sửa; {id} = số FAQ" },
+  editing: { id: "kb.faq-edit-dialog.editing", defaultMessage: "Đang sửa bản <b>{rev}</b> → lưu thành bản {next}.", description: "Dòng phiên bản đang sửa; {rev}/{next} = số bản, <b> in đậm" },
+  loading: { id: "kb.faq-edit-dialog.loading", defaultMessage: "Đang tải FAQ…", description: "Spinner" },
+  loadError: { id: "kb.faq-edit-dialog.load-error", defaultMessage: "Không tải được FAQ này.", description: "Lỗi tải FAQ" },
+  needsReview: { id: "kb.faq-edit-dialog.needs-review", defaultMessage: "Mục văn bản nguồn đã thay đổi nên FAQ này đang tạm bị gỡ khỏi câu trả lời nhanh. Sửa lại cho khớp nguồn rồi lưu, hoặc bấm “Xác nhận vẫn đúng”.", description: "Cảnh báo FAQ cần xem lại" },
+  question: { id: "kb.faq-edit-dialog.question", defaultMessage: "Câu hỏi", description: "Nhãn ô câu hỏi" },
+  questionHint: { id: "kb.faq-edit-dialog.question-hint", defaultMessage: "Chỉ dùng làm khoá tìm kiếm, không hiện như một khẳng định.", description: "Gợi ý ô câu hỏi" },
+  answer: { id: "kb.faq-edit-dialog.answer", defaultMessage: "Đáp án", description: "Nhãn ô đáp án" },
+  paraphrases: { id: "kb.faq-edit-dialog.paraphrases", defaultMessage: "Cách hỏi khác", description: "Nhãn ô cách hỏi khác" },
+  paraphrasesHint: { id: "kb.faq-edit-dialog.paraphrases-hint", defaultMessage: "Phân tách bằng dấu |. Chỉ để tìm kiếm.", description: "Gợi ý ô cách hỏi khác" },
+  paraphrasesPh: { id: "kb.faq-edit-dialog.paraphrases-ph", defaultMessage: "nghỉ phép mấy ngày | số ngày phép năm", description: "Ví dụ cách hỏi khác" },
+  sourceSection: { id: "kb.faq-edit-dialog.source-section", defaultMessage: "Mục văn bản nguồn", description: "Tiêu đề khối mục nguồn" },
+  noSection: { id: "kb.faq-edit-dialog.no-section", defaultMessage: "(không lấy được nội dung mục nguồn)", description: "Khi không lấy được nội dung mục nguồn" },
+  feedback: { id: "kb.faq-edit-dialog.feedback", defaultMessage: "{down}/{threshold} lượt 👎 trong {days} ngày · bản {rev}", description: "Thống kê 👎; {down}/{threshold} = số lượt/ngưỡng, {days} = số ngày, {rev} = bản" },
+  saving: { id: "kb.faq-edit-dialog.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang lưu" },
+  overrideSave: { id: "kb.faq-edit-dialog.override-save", defaultMessage: "Vượt cổng & lưu", description: "Nút lưu kèm vượt cổng" },
+  save: { id: "kb.faq-edit-dialog.save", defaultMessage: "Lưu", description: "Nút lưu" },
+  cancel: { id: "kb.faq-edit-dialog.cancel", defaultMessage: "Huỷ", description: "Nút huỷ" },
+});
 
 /** Ô "Cách hỏi khác" là một chuỗi phân tách bằng `|` — một chỗ tách, một chỗ ghép. */
 function splitParaphrases(raw: string): string[] {
@@ -88,7 +115,7 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
     }),
     onSuccess: (row) => { refresh(); onSaved?.(row); onClose(); },
     onError: (err) => {
-      const failure = readWriteError(err, "Không lưu được FAQ. Kiểm tra lại câu hỏi và đáp án.");
+      const failure = readWriteError(err, t(MSG.saveError));
       if (failure.stale) void detail.refetch();
       if (failure.gate) setGate({ blocked: failure.gate, answer: answer.trim() });
       else setError(failure.message);
@@ -97,8 +124,8 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
 
   const submit = () => {
     setError("");
-    if (!question.trim() || !answer.trim()) return setError("Câu hỏi và đáp án không được để trống.");
-    if (gateStillApplies && canOverride && !reason.trim()) return setError("Nhập lý do vượt cổng.");
+    if (!question.trim() || !answer.trim()) return setError(t(MSG.empty));
+    if (gateStillApplies && canOverride && !reason.trim()) return setError(t(MSG.needReason));
     if (!gateStillApplies) setGate(null);
     save.mutate();
   };
@@ -128,38 +155,37 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
   const row = detail.data;
   const sourceSection = faqSectionLabel(row?.source_section_label, row?.source_section_path);
   const effect = row?.status === "published"
-    ? "Áp dụng vào tra cứu ngay, không qua duyệt lại — cổng bám văn bản vẫn kiểm."
-    : "FAQ giữ nguyên trạng thái, không trả về người soạn.";
+    ? t(MSG.effectPublished)
+    : t(MSG.effectOther);
 
   return (
-    <Modal open onClose={onClose} size="lg" title={`Sửa FAQ #${faqId}`}>
+    <Modal open onClose={onClose} size="lg" title={t(MSG.title, { id: faqId })}>
       <div className="flex flex-col gap-4">
         {row && (
           <p className="text-xs text-muted">
-            Đang sửa bản <strong>{row.revision}</strong> → lưu thành bản {row.revision + 1}. {effect}
+            {tNode(MSG.editing, { rev: row.revision, next: row.revision + 1, b: (c) => <strong>{c}</strong> })} {effect}
           </p>
         )}
-        {detail.isLoading && <Spinner label="Đang tải FAQ…" />}
-        {detail.isError && <ErrorNote message="Không tải được FAQ này." />}
+        {detail.isLoading && <Spinner label={t(MSG.loading)} />}
+        {detail.isError && <ErrorNote message={t(MSG.loadError)} />}
 
         {row?.needs_review && (
-          <ErrorNote message={"Mục văn bản nguồn đã thay đổi nên FAQ này đang tạm bị gỡ khỏi câu "
-            + "trả lời nhanh. Sửa lại cho khớp nguồn rồi lưu, hoặc bấm “Xác nhận vẫn đúng”."} />
+          <ErrorNote message={t(MSG.needsReview)} />
         )}
 
         {row && (
           <>
-            <Field id="faq-question" label="Câu hỏi" hint="Chỉ dùng làm khoá tìm kiếm, không hiện như một khẳng định.">
+            <Field id="faq-question" label={t(MSG.question)} hint={t(MSG.questionHint)}>
               <TextInput id="faq-question" value={question} onChange={(e) => setQuestion(e.target.value)} />
             </Field>
-            <Field id="faq-answer" label="Đáp án">
+            <Field id="faq-answer" label={t(MSG.answer)}>
               <textarea id="faq-answer" className={TEXTAREA_CLS} rows={6} value={answer}
                 onChange={(e) => setAnswer(e.target.value)} />
             </Field>
-            <Field id="faq-paraphrases" label="Cách hỏi khác" hint="Phân tách bằng dấu |. Chỉ để tìm kiếm.">
+            <Field id="faq-paraphrases" label={t(MSG.paraphrases)} hint={t(MSG.paraphrasesHint)}>
               <TextInput id="faq-paraphrases" value={paraphrases}
                 onChange={(e) => setParaphrases(e.target.value)}
-                placeholder="nghỉ phép mấy ngày | số ngày phép năm" />
+                placeholder={t(MSG.paraphrasesPh)} />
             </Field>
             {/* R-11: Tím ĐỀ XUẤT, người chốt — chọn xong mới nối vào ô trên. */}
             <FaqParaphraseSuggest faqId={faqId}
@@ -175,14 +201,16 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
         {row && (
           <section className="rounded-xl border border-line-soft bg-card-2 p-3">
             <h4 className="text-xs font-semibold uppercase text-muted">
-              Mục văn bản nguồn{sourceSection ? ` · ${sourceSection}` : ""}
+              {t(MSG.sourceSection)}{sourceSection ? ` · ${sourceSection}` : ""}
             </h4>
-            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs text-ink">
-              {row.source_section_text || "(không lấy được nội dung mục nguồn)"}
+            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs text-ink" data-i18n="user-content">
+              {row.source_section_text || t(MSG.noSection)}
             </pre>
             <p className="mt-2 text-xs text-muted">
-              {row.unhelpful_in_window}/{row.retract_threshold} lượt 👎 trong{" "}
-              {row.retract_window_days} ngày · bản {row.revision}
+              {t(MSG.feedback, {
+                down: row.unhelpful_in_window, threshold: row.retract_threshold,
+                days: row.retract_window_days, rev: row.revision,
+              })}
             </p>
           </section>
         )}
@@ -190,10 +218,10 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
         <div className="flex gap-2">
           {row && (
             <Button onClick={submit} disabled={save.isPending}>
-              {save.isPending ? "Đang lưu…" : gateStillApplies && canOverride ? "Vượt cổng & lưu" : "Lưu"}
+              {save.isPending ? t(MSG.saving) : gateStillApplies && canOverride ? t(MSG.overrideSave) : t(MSG.save)}
             </Button>
           )}
-          <Button variant="ghost" onClick={onClose}>Huỷ</Button>
+          <Button variant="ghost" onClick={onClose}>{t(MSG.cancel)}</Button>
         </div>
       </div>
     </Modal>

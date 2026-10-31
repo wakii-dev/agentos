@@ -7,6 +7,21 @@ import { ScheduleControls } from "@/components/wizard/ScheduleControls";
 import { buildScheduleNL, scheduleFieldsFromCron, type ScheduleFreq } from "@/components/wizard/schedule";
 import { cn } from "@/lib/format";
 import type { ScheduleBrief } from "@/lib/types";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "work.workflows.schedule-editor.title", defaultMessage: "Lịch chạy", description: "Tiêu đề thẻ sửa lịch chạy quy trình" },
+  desc: { id: "work.workflows.schedule-editor.desc", defaultMessage: "Chọn chạy thủ công hoặc để hệ thống tự chạy theo lịch.", description: "Mô tả thẻ sửa lịch chạy" },
+  auto: { id: "work.workflows.schedule-editor.mode-auto", defaultMessage: "Tự động", description: "Huy hiệu chế độ lịch: tự động" },
+  manual: { id: "work.workflows.schedule-editor.mode-manual", defaultMessage: "Thủ công", description: "Huy hiệu chế độ lịch: thủ công" },
+  current: { id: "work.workflows.schedule-editor.current", defaultMessage: "Lịch hiện tại:", description: "Nhãn biểu thức cron hiện tại" },
+  notAuto: { id: "work.workflows.schedule-editor.not-auto", defaultMessage: "Không tự động", description: "Khi chưa có biểu thức cron" },
+  timezone: { id: "work.workflows.schedule-editor.timezone", defaultMessage: "Múi giờ:", description: "Nhãn múi giờ của lịch" },
+  saveError: { id: "work.workflows.schedule-editor.save-error", defaultMessage: "Không cập nhật được lịch chạy. Kiểm tra nội dung lịch và thử lại.", description: "Lỗi khi lưu lịch chạy" },
+  saved: { id: "work.workflows.schedule-editor.saved", defaultMessage: "Đã cập nhật lịch chạy.", description: "Thông báo đã lưu lịch chạy" },
+  saving: { id: "work.workflows.schedule-editor.saving", defaultMessage: "Đang lưu…", description: "Nút đang lưu lịch" },
+  save: { id: "work.workflows.schedule-editor.save", defaultMessage: "Lưu lịch chạy", description: "Nút lưu lịch chạy" },
+});
 
 type ScheduleMode = "manual" | "auto";
 
@@ -43,15 +58,15 @@ export function ScheduleEditor({ workflowId, schedule }: {
             <CalendarClock className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="font-semibold text-ink">Lịch chạy</h2>
-            <p className="mt-0.5 text-sm text-muted">Chọn chạy thủ công hoặc để hệ thống tự chạy theo lịch.</p>
+            <h2 className="font-semibold text-ink">{t(MSG.title)}</h2>
+            <p className="mt-0.5 text-sm text-muted">{t(MSG.desc)}</p>
           </div>
         </div>
         <span className={cn(
           "w-fit rounded-full px-2.5 py-1 text-xs font-semibold",
           mode === "auto" ? "bg-status-ok-bg text-status-ok" : "bg-line-soft text-muted",
         )}>
-          {mode === "auto" ? "Tự động" : "Thủ công"}
+          {t(mode === "auto" ? MSG.auto : MSG.manual)}
         </span>
       </div>
 
@@ -60,21 +75,21 @@ export function ScheduleEditor({ workflowId, schedule }: {
 
         {schedule && (
           <div className="mt-4 grid gap-2 rounded-xl border border-line bg-card-2/50 p-3 text-sm sm:grid-cols-2">
-            <div><span className="text-muted">Lịch hiện tại:</span> <span className="font-mono text-xs text-ink">{schedule.cron_expression || "Không tự động"}</span></div>
-            <div><span className="text-muted">Múi giờ:</span> <span className="text-ink">{schedule.timezone}</span></div>
+            <div><span className="text-muted">{t(MSG.current)}</span> <span className="font-mono text-xs text-ink">{schedule.cron_expression || t(MSG.notAuto)}</span></div>
+            <div><span className="text-muted">{t(MSG.timezone)}</span> <span className="text-ink">{schedule.timezone}</span></div>
           </div>
         )}
 
-        {save.isError && <div className="mt-4"><ErrorNote message="Không cập nhật được lịch chạy. Kiểm tra nội dung lịch và thử lại." /></div>}
+        {save.isError && <div className="mt-4"><ErrorNote message={t(MSG.saveError)} /></div>}
         {save.isSuccess && (
           <p className="mt-4 flex items-center gap-2 text-sm text-status-ok" role="status">
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Đã cập nhật lịch chạy.
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> {t(MSG.saved)}
           </p>
         )}
 
         <div className="mt-4 flex justify-end">
           <Button onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending ? "Đang lưu…" : "Lưu lịch chạy"}
+            {save.isPending ? t(MSG.saving) : t(MSG.save)}
           </Button>
         </div>
       </div>

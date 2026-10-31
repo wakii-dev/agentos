@@ -6,6 +6,8 @@
 import { useState } from "react";
 import { Button, Field, TextInput } from "@/components/ui";
 import { MIN_REJECT_REASON } from "@/lib/capabilitiesApi";
+import { t } from "@/lib/i18n";
+import { CAP_MSG as M } from "./capabilities.messages";
 
 export function RejectControl({ id, subject, pending, onReject }: {
   id: string;
@@ -19,21 +21,21 @@ export function RejectControl({ id, subject, pending, onReject }: {
   const ok = reason.trim().length >= MIN_REJECT_REASON;
   if (!open) {
     return (
-      <Button variant="danger" onClick={() => setOpen(true)} aria-label={`Từ chối ${subject}`}>
-        Từ chối
+      <Button variant="danger" onClick={() => setOpen(true)} aria-label={t(M.rejectAria, { subject })}>
+        {t(M.reject)}
       </Button>
     );
   }
   return (
     <div className="flex min-w-[16rem] flex-col gap-2">
-      <Field label="Lý do từ chối (ghi vào nhật ký kiểm toán)" id={id} hint={`Tối thiểu ${MIN_REJECT_REASON} ký tự.`}>
+      <Field label={t(M.rejectReason)} id={id} hint={t(M.rejectMin, { n: MIN_REJECT_REASON })}>
         <TextInput id={id} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
       </Field>
       <div className="flex gap-2">
         <Button variant="danger" disabled={!ok || pending} onClick={() => onReject(reason.trim())}>
-          Xác nhận từ chối
+          {t(M.rejectConfirm)}
         </Button>
-        <Button variant="ghost" onClick={() => setOpen(false)}>Huỷ</Button>
+        <Button variant="ghost" onClick={() => setOpen(false)}>{t(M.cancel)}</Button>
       </div>
     </div>
   );

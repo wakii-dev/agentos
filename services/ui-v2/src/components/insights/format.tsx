@@ -6,6 +6,14 @@
  */
 import { type ReactNode } from "react";
 import { Card } from "@/components/ui";
+import { fmtNumber } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  seconds: { id: "misc.insights.unit.seconds", defaultMessage: "{n} giây", description: "Thời lượng theo giây; {n} = số đã định dạng (1 chữ số thập phân)" },
+  minutes: { id: "misc.insights.unit.minutes", defaultMessage: "{n} phút", description: "Thời lượng theo phút; {n} = số phút" },
+  hours: { id: "misc.insights.unit.hours", defaultMessage: "{n} giờ", description: "Thời lượng theo giờ; {n} = số đã định dạng (1 chữ số thập phân)" },
+});
 
 export function pct(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
@@ -14,9 +22,9 @@ export function pct(v: number | null | undefined): string {
 
 export function secs(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
-  if (v < 60) return `${v.toFixed(1)} giây`;
-  if (v < 3600) return `${Math.round(v / 60)} phút`;
-  return `${(v / 3600).toFixed(1)} giờ`;
+  if (v < 60) return t(MSG.seconds, { n: v.toFixed(1) });
+  if (v < 3600) return t(MSG.minutes, { n: String(Math.round(v / 60)) });
+  return t(MSG.hours, { n: (v / 3600).toFixed(1) });
 }
 
 export function ms(v: number | null | undefined): string {
@@ -30,8 +38,7 @@ export function usd(v: number | null | undefined): string {
 }
 
 export function num(v: number | null | undefined): string {
-  if (v == null || Number.isNaN(v)) return "—";
-  return v.toLocaleString("vi-VN");
+  return fmtNumber(v);
 }
 
 /** Định dạng theo `unit` của catalog số đo (`ratio|seconds|usd|hours|count`). */
@@ -44,7 +51,7 @@ export function byUnit(unit: string | null | undefined, v: number | null | undef
     case "usd":
       return usd(v);
     case "hours":
-      return v == null ? "—" : `${v.toFixed(1)} giờ`;
+      return v == null ? "—" : t(MSG.hours, { n: v.toFixed(1) });
     default:
       return num(v);
   }

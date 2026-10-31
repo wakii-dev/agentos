@@ -11,6 +11,16 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { PageHeader, ErrorNote } from "@/components/ui";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { useCapability } from "@/lib/useCapability";
+import { defineMessages, t, tNode } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "admin.audit.page.title", defaultMessage: "Nhật ký", description: "Tiêu đề trang Nhật ký" },
+  descRun: { id: "admin.audit.page.desc-run", defaultMessage: "Mọi thao tác đã ghi lại cho ca làm này — ai làm, lúc nào, kết quả ra sao.", description: "Mô tả trang khi lọc theo một ca làm" },
+  descAll: { id: "admin.audit.page.desc-all", defaultMessage: "Mọi thao tác quan trọng trong hệ thống: đăng nhập, chạy quy trình, duyệt phiếu, tải dữ liệu. Chỉ đọc, không sửa được.", description: "Mô tả trang nhật ký toàn hệ thống" },
+  noAccess: { id: "admin.audit.page.no-access", defaultMessage: "Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.", description: "Cảnh báo thiếu quyền audit.read" },
+  viewingRun: { id: "admin.audit.page.viewing-run", defaultMessage: "Đang xem nhật ký của ca làm <code>{runId}</code>", description: "Dòng cho biết đang lọc theo ca làm; <code> bọc mã ca làm" },
+  backToRun: { id: "admin.audit.page.back-to-run", defaultMessage: "← Về chi tiết ca làm", description: "Liên kết về trang chi tiết ca làm" },
+});
 
 export function AuditPage() {
   // Nhận cả hai đường: `/runs/:id/audit` (route param) và `/audit?run_id=…`.
@@ -22,30 +32,30 @@ export function AuditPage() {
   return (
     <>
       <PageHeader
-        title="Nhật ký"
+        title={t(MSG.title)}
         desc={
           runId
-            ? "Mọi thao tác đã ghi lại cho ca làm này — ai làm, lúc nào, kết quả ra sao."
-            : "Mọi thao tác quan trọng trong hệ thống: đăng nhập, chạy quy trình, duyệt phiếu, tải dữ liệu. Chỉ đọc, không sửa được."
+            ? t(MSG.descRun)
+            : t(MSG.descAll)
         }
       />
 
       {capability.resolved && !capability.allowed && (
         <div className="mb-5">
-          <ErrorNote message="Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng." />
+          <ErrorNote message={t(MSG.noAccess)} />
         </div>
       )}
 
       {runId && (
         <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
           <span>
-            Đang xem nhật ký của ca làm <span className="font-mono text-ink">{runId}</span>
+            {tNode(MSG.viewingRun, { runId, code: (chunks) => <span className="font-mono text-ink">{chunks}</span> })}
           </span>
           <Link
             to={`/runs/${runId}`}
             className="rounded text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            ← Về chi tiết ca làm
+            {t(MSG.backToRun)}
           </Link>
         </p>
       )}

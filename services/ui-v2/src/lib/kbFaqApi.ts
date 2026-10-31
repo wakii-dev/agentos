@@ -17,6 +17,11 @@ import type {
   KbUnansweredPage,
 } from "@/lib/kbFaqTypes";
 import { ERROR_CODE_MESSAGES } from "@/lib/kbFaqLabels";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  failed: { id: "kb.faq-api.failed", defaultMessage: "Không thực hiện được.", description: "Lỗi chung khi thao tác FAQ thất bại" },
+});
 
 /**
  * spec kb-doc-faq-lifecycle D-12 — MỌI thao tác ghi FAQ mang `row_version` của hàng
@@ -443,7 +448,8 @@ export function gateBlockedOf(err: unknown): KbGateBlocked | null {
  *  4. `fields` — lỗi theo trường của pydantic.
  *  5. `fallback` của nơi gọi.
  */
-export function faqErrorMessage(err: unknown, fallback = "Không thực hiện được."): string {
+export function faqErrorMessage(err: unknown, fallbackText?: string): string {
+  const fallback = fallbackText ?? t(MSG.failed);
   const body = errorBody(err);
   if (!body) return fallback;
   if (body.message_vi?.trim()) return body.message_vi;

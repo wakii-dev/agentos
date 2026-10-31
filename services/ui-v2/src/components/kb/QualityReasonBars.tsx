@@ -6,6 +6,15 @@
 import type { KbQualityMetrics } from "@/lib/kbLifecycleTypes";
 import { formatShare, METRIC_INFO } from "@/lib/kbQualityLabels";
 import { Card } from "@/components/ui";
+import { fmtNumber } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  basis: { id: "kb.quality-reason-bars.basis", defaultMessage: "Tính trên {n} FAQ huỷ do AI sinh, kể cả mã không tính vào đánh giá AI.", description: "Cơ sở tính M7" },
+  empty: { id: "kb.quality-reason-bars.empty", defaultMessage: "Chưa có FAQ bị huỷ trong khoảng lọc.", description: "Rỗng" },
+  list: { id: "kb.quality-reason-bars.list", defaultMessage: "Phân bổ lý do huỷ", description: "aria-label" },
+  notAi: { id: "kb.quality-reason-bars.not-ai", defaultMessage: "không tính vào AI", description: "Badge" },
+});
 
 export function QualityReasonBars({
   m7, reasonLabels,
@@ -17,13 +26,13 @@ export function QualityReasonBars({
         <div>
           <h4 id="kb-quality-m7" className="text-sm font-semibold text-ink">M7 — {info.name}</h4>
           <p className="text-xs text-muted">
-            {info.meaning} Tính trên {m7.total.toLocaleString("vi-VN")} FAQ huỷ do AI sinh, kể cả mã không tính vào đánh giá AI.
+            {info.meaning} {t(MSG.basis, { n: fmtNumber(m7.total) })}
           </p>
         </div>
         {m7.reasons.length === 0 ? (
-          <p className="text-sm text-muted">Chưa có FAQ bị huỷ trong khoảng lọc.</p>
+          <p className="text-sm text-muted">{t(MSG.empty)}</p>
         ) : (
-          <ul className="flex flex-col gap-2" aria-label="Phân bổ lý do huỷ">
+          <ul className="flex flex-col gap-2" aria-label={t(MSG.list)}>
             {m7.reasons.map((r) => {
               const pct = r.share === null ? 0 : Math.round(r.share * 1000) / 10;
               const label = reasonLabels[r.code] ?? r.code;
@@ -34,12 +43,12 @@ export function QualityReasonBars({
                       {label} <span className="text-xs text-muted">({r.code})</span>
                       {!r.counts_for_ai && (
                         <span className="ml-2 rounded-full bg-card-2 px-2 py-0.5 text-xs text-muted">
-                          không tính vào AI
+                          {t(MSG.notAi)}
                         </span>
                       )}
                     </span>
                     <span className="shrink-0 text-xs text-muted">
-                      {r.count.toLocaleString("vi-VN")} · {r.share === null ? "—" : formatShare(r.share)}
+                      {fmtNumber(r.count)} · {r.share === null ? "—" : formatShare(r.share)}
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-card-2" aria-hidden="true">

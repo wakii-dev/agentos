@@ -16,6 +16,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
 import { ErrorNote, Spinner } from "@/components/ui";
 import { teachApi } from "@/lib/teachApi";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  upload: { id: "teach.expected-result-upload.upload", defaultMessage: "Nạp file kết quả mong đợi", description: "Nút nạp file kết quả mong đợi (chưa có file)" },
+  reupload: { id: "teach.expected-result-upload.reupload", defaultMessage: "Nạp lại file kết quả mong đợi", description: "Nút nạp lại file kết quả mong đợi (đã có file)" },
+  hint: { id: "teach.expected-result-upload.hint", defaultMessage: "File báo cáo bạn muốn quy trình tạo ra trên chính dữ liệu mẫu ở trên. Hệ thống suy cách tính từng cột rồi đối chiếu với file này.", description: "Giải thích file kết quả mong đợi là gì" },
+  pick: { id: "teach.expected-result-upload.pick", defaultMessage: "Chọn file kết quả mong đợi", description: "Nhãn ẩn (sr-only) của ô chọn file" },
+  reading: { id: "teach.expected-result-upload.reading", defaultMessage: "Đang đọc file kết quả…", description: "Spinner khi đang nạp/đọc file kết quả" },
+  error: { id: "teach.expected-result-upload.error", defaultMessage: "Không đọc được file kết quả. Kiểm tra định dạng rồi thử lại.", description: "Lỗi khi nạp file kết quả thất bại" },
+});
 
 /** Slot server đọc làm kết quả mong đợi — khớp `sampleSlotSelection` + `_v2_setup_derive`. */
 export const EXPECTED_SLOT = "expected";
@@ -44,12 +54,12 @@ export function ExpectedResultUpload({ sessionId, hasFile }: { sessionId: string
         className="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
       >
         <Upload className="h-4 w-4" aria-hidden="true" />
-        {hasFile ? "Nạp lại file kết quả mong đợi" : "Nạp file kết quả mong đợi"}
+        {t(hasFile ? MSG.reupload : MSG.upload)}
       </button>
       <p className="mt-1 text-xs text-muted">
-        File báo cáo bạn muốn quy trình tạo ra trên chính dữ liệu mẫu ở trên. Hệ thống suy cách tính từng cột rồi đối chiếu với file này.
+        {t(MSG.hint)}
       </p>
-      <label htmlFor="wizard-expected-file" className="sr-only">Chọn file kết quả mong đợi</label>
+      <label htmlFor="wizard-expected-file" className="sr-only">{t(MSG.pick)}</label>
       <input
         id="wizard-expected-file"
         ref={inputRef}
@@ -62,9 +72,9 @@ export function ExpectedResultUpload({ sessionId, hasFile }: { sessionId: string
           event.target.value = "";
         }}
       />
-      {upload.isPending && <div className="mt-2"><Spinner label="Đang đọc file kết quả…" /></div>}
+      {upload.isPending && <div className="mt-2"><Spinner label={t(MSG.reading)} /></div>}
       {upload.isError && (
-        <div className="mt-2"><ErrorNote message="Không đọc được file kết quả. Kiểm tra định dạng rồi thử lại." /></div>
+        <div className="mt-2"><ErrorNote message={t(MSG.error)} /></div>
       )}
     </div>
   );

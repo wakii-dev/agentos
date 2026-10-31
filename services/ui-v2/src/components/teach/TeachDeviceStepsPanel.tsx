@@ -11,6 +11,14 @@ import { TeachMapFoldCard } from "@/components/teach/TeachMapFoldCard";
 import { deviceSteps, foldBusyKey, foldProposals, reusableRecordings } from "@/components/teach/teachDeviceModel";
 import type { TeachState } from "@/components/teach/teachReducer";
 import type { UseTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  region: { id: "teach.device-steps-panel.region", defaultMessage: "Bước làm trên máy", description: "Nhãn vùng các bước làm trên máy" },
+  title: { id: "teach.device-steps-panel.title", defaultMessage: "Bước làm trên máy của bạn", description: "Tiêu đề khung các bước làm trên máy" },
+  count: { id: "teach.device-steps-panel.count", defaultMessage: "{count, plural, other {# bước}}", description: "Số bước máy; {count} = số bước" },
+  intro: { id: "teach.device-steps-panel.intro", defaultMessage: "Các bước này mở trang web để tải file hoặc gửi biểu mẫu ngay trên máy bạn (đăng nhập vẫn do bạn gõ). Ghi mỗi trang một lần trên Cowork; bước nào chỉ khác một giá trị thì dùng lại bản ghi và sửa tham số. Mỗi bước cần một lần “Chạy thử bước này” đạt trước khi kích hoạt.", description: "Giải thích các bước làm trên máy" },
+});
 
 export function TeachDeviceStepsPanel({
   state, actions,
@@ -23,17 +31,15 @@ export function TeachDeviceStepsPanel({
   return (
     <article
       className="rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]"
-      aria-label="Bước làm trên máy"
+      aria-label={t(MSG.region)}
     >
       <header className="flex items-center gap-2">
         <Laptop className="h-4 w-4 text-accent" aria-hidden="true" />
-        <h2 className="text-sm font-semibold text-ink">Bước làm trên máy của bạn</h2>
-        <span className="ml-auto text-xs text-muted">{steps.length} bước</span>
+        <h2 className="text-sm font-semibold text-ink">{t(MSG.title)}</h2>
+        <span className="ml-auto text-xs text-muted">{t(MSG.count, { count: steps.length })}</span>
       </header>
       <p className="mt-2 text-xs leading-5 text-muted">
-        Các bước này mở trang web để tải file hoặc gửi biểu mẫu ngay trên máy bạn (đăng nhập vẫn do bạn gõ). Ghi mỗi
-        trang một lần trên Cowork; bước nào chỉ khác một giá trị thì dùng lại bản ghi và sửa tham số. Mỗi bước cần một
-        lần “Chạy thử bước này” đạt trước khi kích hoạt.
+        {t(MSG.intro)}
       </p>
       {device.error && <div className="mt-3"><ErrorNote message={device.error} /></div>}
       {foldProposals(state.draft).map((proposal) => (

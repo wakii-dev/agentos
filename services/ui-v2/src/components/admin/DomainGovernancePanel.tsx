@@ -19,9 +19,10 @@ import {
 } from "@/lib/adminApi";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { AdminTable, CheckboxField, SavedNote, SelectInput } from "@/components/admin/adminUi";
+import { t, tNode } from "@/lib/i18n";
+import { MSG, REDACTION_COLUMNS } from "./DomainGovernancePanel.messages";
 
 const DELEGATION_LEVELS = ["L1", "L2", "L3", "L4", "L5"] as const;
-const REDACTION_COLUMNS = ["Tính năng", "Che danh tính", "Che giá trị mẫu", "Giữ số tiền ẩn danh", "Phiên bản", ""];
 
 interface NistDraft {
   mandatory_controls: string;
@@ -71,10 +72,10 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
     },
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: (updated) => {
-      setSaved(`Đã lưu hồ sơ NIST — phiên bản ${updated.version}.`);
+      setSaved(t(MSG.nistSaved, { version: updated.version }));
       qc.invalidateQueries({ queryKey: ["admin", "nist", slug] });
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không lưu được hồ sơ NIST.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.nistSaveError))),
   });
 
   const saveRedaction = useMutation({
@@ -87,10 +88,10 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
       }),
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: (updated) => {
-      setSaved(`Đã lưu policy che dữ liệu “${updated.feature}” — phiên bản ${updated.version}.`);
+      setSaved(t(MSG.redactionSaved, { feature: updated.feature, version: updated.version }));
       qc.invalidateQueries({ queryKey: ["admin", "redaction", slug] });
     },
-    onError: (e) => setError(adminErrorMessage(e, "Không lưu được policy che dữ liệu.")),
+    onError: (e) => setError(adminErrorMessage(e, t(MSG.redactionSaveError))),
   });
 
   // Nháp theo từng dòng policy: sửa tại chỗ rồi Lưu (mỗi dòng một phiên bản).
@@ -103,37 +104,36 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-governance-heading">
       <h2 id="admin-governance-heading" className="text-base font-semibold text-ink">
-        Tuân thủ của lĩnh vực <span className="font-mono text-sm">{slug}</span>
+        {tNode(MSG.heading, { slug, code: (chunks) => <span className="font-mono text-sm">{chunks}</span> })}
       </h2>
       <div className="rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info">
-        Mỗi lần sửa ở đây được ghi kiểm toán và lưu phiên bản cũ vào lịch sử. Hồ sơ NIST áp theo
-        <strong> nhóm nghiệp vụ</strong>, nên mọi lĩnh vực cùng nhóm sẽ dùng chung bản vừa sửa.
+        {tNode(MSG.intro, { strong: (chunks) => <strong>{chunks}</strong> })}
       </div>
 
       <SavedNote message={saved} />
       {error && <ErrorNote message={error} />}
 
-      {nistQ.isLoading && <Spinner label="Đang tải hồ sơ NIST…" />}
-      {nistQ.isError && <ErrorNote message={adminErrorMessage(nistQ.error, "Không tải được hồ sơ NIST.")} />}
+      {nistQ.isLoading && <Spinner label={t(MSG.nistLoading)} />}
+      {nistQ.isError && <ErrorNote message={adminErrorMessage(nistQ.error, t(MSG.nistLoadError))} />}
       {profile && (
         <Card>
           <form
             className="flex flex-col gap-4"
-            aria-label={`Hồ sơ NIST của nhóm ${profile.vertical}`}
+            aria-label={t(MSG.nistForm, { vertical: profile.vertical })}
             onSubmit={(e) => { e.preventDefault(); saveNist.mutate(); }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-ink">{profile.name || profile.vertical}</span>
               <Badge className="bg-card-2 text-muted">
-                Nhóm {profile.vertical} · phiên bản {profile.version}
-                {profile.updated_by ? ` · sửa bởi ${profile.updated_by}` : ""}
+                {t(MSG.badge, { vertical: profile.vertical, version: profile.version })}
+                {profile.updated_by ? t(MSG.editedBy, { who: profile.updated_by }) : ""}
               </Badge>
             </div>
 
             <Field
-              label="Control bắt buộc (mỗi dòng một mã)"
+              label={t(MSG.controls)}
               id="nist-controls"
-              hint="Ví dụ: AC-2, AU-6. Để trống nghĩa là không có control bắt buộc."
+              hint={t(MSG.controlsHint)}
             >
               <textarea
                 id="nist-controls"
@@ -144,7 +144,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
               />
             </Field>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Mức uỷ quyền tối đa" id="nist-delegation" hint="L1 thấp nhất → L5 cao nhất.">
+              <Field label={t(MSG.delegation)} id="nist-delegation" hint={t(MSG.delegationHint)}>
                 <SelectInput
                   id="nist-delegation"
                   value={draft.delegation_max}
@@ -153,7 +153,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
                   {DELEGATION_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
                 </SelectInput>
               </Field>
-              <Field label="Ngưỡng tin cậy" id="nist-confidence" hint="0–1. Để trống = không đặt.">
+              <Field label={t(MSG.confidence)} id="nist-confidence" hint={t(MSG.confidenceHint)}>
                 <TextInput
                   id="nist-confidence"
                   type="number"
@@ -164,7 +164,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
                   onChange={(e) => setDraft((f) => ({ ...f, confidence_threshold: e.target.value }))}
                 />
               </Field>
-              <Field label="Ngưỡng số tiền (VND)" id="nist-amount" hint="Số nguyên. Để trống = không đặt.">
+              <Field label={t(MSG.amount)} id="nist-amount" hint={t(MSG.amountHint)}>
                 <TextInput
                   id="nist-amount"
                   type="number"
@@ -177,25 +177,25 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
             </div>
             <div>
               <Button type="submit" disabled={saveNist.isPending}>
-                {saveNist.isPending ? "Đang lưu…" : "Lưu hồ sơ NIST"}
+                {saveNist.isPending ? t(MSG.saving) : t(MSG.saveNist)}
               </Button>
             </div>
           </form>
         </Card>
       )}
 
-      <h3 className="text-base font-semibold text-ink">Policy che dữ liệu (PII)</h3>
-      {redactionQ.isLoading && <Spinner label="Đang tải policy che dữ liệu…" />}
+      <h3 className="text-base font-semibold text-ink">{t(MSG.redactionTitle)}</h3>
+      {redactionQ.isLoading && <Spinner label={t(MSG.redactionLoading)} />}
       {redactionQ.isError && (
-        <ErrorNote message={adminErrorMessage(redactionQ.error, "Không tải được policy che dữ liệu.")} />
+        <ErrorNote message={adminErrorMessage(redactionQ.error, t(MSG.redactionLoadError))} />
       )}
       {!redactionQ.isLoading && !redactionQ.isError && policies.length === 0 && (
-        <p className="text-sm text-muted">Lĩnh vực này chưa có policy che dữ liệu riêng.</p>
+        <p className="text-sm text-muted">{t(MSG.redactionEmpty)}</p>
       )}
       {policies.length > 0 && (
         <AdminTable
-          caption="Policy che dữ liệu theo tính năng của lĩnh vực"
-          columns={REDACTION_COLUMNS}
+          caption={t(MSG.redactionCaption)}
+          columns={REDACTION_COLUMNS.map((c) => (c ? t(c) : ""))}
           minWidth="56rem"
         >
           {policies.map((p) => {
@@ -206,7 +206,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
                 <td className="px-4 py-2.5">
                   <CheckboxField
                     id={`redaction-${p.feature}-identity`}
-                    label={REDACTION_FIELD_LABELS.mask_identity}
+                    label={t(REDACTION_FIELD_LABELS.mask_identity)}
                     checked={row.mask_identity}
                     onChange={(e) => patchRow(p, { mask_identity: e.target.checked })}
                   />
@@ -214,7 +214,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
                 <td className="px-4 py-2.5">
                   <CheckboxField
                     id={`redaction-${p.feature}-sample`}
-                    label={REDACTION_FIELD_LABELS.mask_sample_values}
+                    label={t(REDACTION_FIELD_LABELS.mask_sample_values)}
                     checked={row.mask_sample_values}
                     onChange={(e) => patchRow(p, { mask_sample_values: e.target.checked })}
                   />
@@ -222,7 +222,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
                 <td className="px-4 py-2.5">
                   <CheckboxField
                     id={`redaction-${p.feature}-amounts`}
-                    label={REDACTION_FIELD_LABELS.preserve_deidentified_amounts}
+                    label={t(REDACTION_FIELD_LABELS.preserve_deidentified_amounts)}
                     checked={row.preserve_deidentified_amounts}
                     onChange={(e) => patchRow(p, { preserve_deidentified_amounts: e.target.checked })}
                   />
@@ -230,7 +230,7 @@ export function DomainGovernancePanel({ slug }: { slug: string }) {
                 <td className="px-4 py-2.5 text-xs text-muted">v{p.version}</td>
                 <td className="px-4 py-2.5">
                   <Button type="button" disabled={saveRedaction.isPending} onClick={() => saveRedaction.mutate(row)}>
-                    {saveRedaction.isPending ? "Đang lưu…" : "Lưu"}
+                    {saveRedaction.isPending ? t(MSG.saving) : t(MSG.save)}
                   </Button>
                 </td>
               </tr>
