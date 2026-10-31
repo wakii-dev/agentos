@@ -30,7 +30,7 @@ function WorkerChip({ worker }: { worker: OrgChartWorker }) {
         className="flex items-center gap-2 rounded-lg bg-card-2 px-2.5 py-1.5 transition hover:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <UserRound className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-sm text-ink" data-i18n="user-content">{worker.display_name}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-ink" title={worker.display_name} data-i18n="user-content">{worker.display_name}</span>
         <Badge className={cn("shrink-0 text-[11px]", status.cls)}>{status.text}</Badge>
       </Link>
     </li>
@@ -106,7 +106,7 @@ export function OrgUnitTree({
               <Building2 className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <div className="text-[10px] uppercase tracking-wide text-muted">{orgUnitKindLabel(node.kind)}</div>
-                <h3 className={cn("truncate font-semibold text-ink", depth === 0 ? "text-lg" : "text-base")} data-i18n="user-content">{node.name}</h3>
+                <h3 className={cn("break-words font-semibold text-ink", depth === 0 ? "text-lg" : "text-base")} title={node.name} data-i18n="user-content">{node.name}</h3>
               </div>
               <div className="shrink-0 text-xs text-muted">{t(MSG.workerCount, { n: node.worker_count })}</div>
             </div>
