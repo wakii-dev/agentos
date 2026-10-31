@@ -10,6 +10,7 @@
  * đó — nợ TD ghi trong handoff, không sửa trong phạm vi việc này). Nên test tự
  * gắn một bản `localStorage` trong RAM để vẫn kiểm được hành vi lưu ngôn ngữ.
  */
+import { setShowRoleCodes } from "@/lib/roleLabels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -75,6 +76,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setShowRoleCodes(false);
   await setLocale("vi");
 });
 
@@ -84,18 +86,40 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("Lê Tài Chính")).toBeTruthy();
     expect(screen.getByText("finance.lead")).toBeTruthy();
     expect(screen.getByText("finance.lead@local")).toBeTruthy();
-    expect(screen.getByText("finance.tax_lead")).toBeTruthy();
+    expect(screen.getByText("Trưởng nhóm Thuế")).toBeTruthy();
   });
 
-  it("Vai trò: ẩn vai trò kỹ thuật của Keycloak, đổi nhãn vai trò nghiệp vụ (#1671)", async () => {
+  it("Vai trò: tên hiển thị, vai trò kỹ thuật Keycloak gom thành một nhóm, không lộ mã/realm (#1671)", async () => {
     vi.mocked(api.me).mockResolvedValue({
       id: "u1", username: "finance.lead", name: "Lê Tài Chính", email: "finance.lead@local",
-      roles: ["offline_access", "uma_authorization", "default-roles-ain-dev", "workflow.publish", "platform.admin", "tenant.member"],
+      roles: ["offline_access", "uma_authorization", "default-roles-ain-dev", "workflow.publish", "platform.admin", "tenant.member", "finance.new_role"],
       capabilities: ["runs.read"],
     });
     renderWithClient();
-    expect(await screen.findByText("Xuất bản quy trình, Quản trị nền tảng, Thành viên chuỗi")).toBeTruthy();
-    expect(screen.queryByText(/offline_access|uma_authorization|ain-dev/)).toBeNull();
+    expect(await screen.findByText("Xuất bản quy trình")).toBeTruthy();
+    expect(screen.getByText("Quản trị nền tảng")).toBeTruthy();
+    expect(screen.getByText("Thành viên chuỗi")).toBeTruthy();
+    expect(screen.getByText("Finance new role")).toBeTruthy(); // mã lạ: đã làm đẹp, không rỗng
+    expect(screen.getByText("Vai trò hệ thống")).toBeTruthy();
+    expect(screen.queryByText(/offline_access|uma_authorization|ain-dev|platform\.admin/)).toBeNull();
+    // mã gốc luôn tra lại được: tooltip
+    expect(screen.getByText("Quản trị nền tảng").getAttribute("title")).toBe("platform.admin");
+  });
+
+  it("Công tắc “Hiện mã” hiện mã gốc cạnh tên (bàn phím được: nút có aria-pressed)", async () => {
+    vi.mocked(api.me).mockResolvedValue({
+      id: "u1", username: "u", name: "N", email: "e@local",
+      roles: ["platform.admin", "offline_access"], capabilities: [],
+    });
+    renderWithClient();
+    const toggle = await screen.findByRole("button", { name: /Hiện mã gốc của vai trò/ });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("platform.admin")).toBeTruthy();
+    expect(screen.getByText("offline_access")).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.queryByText("platform.admin")).toBeNull();
   });
 
   it("nạp tuỳ chọn thông báo từ server", async () => {

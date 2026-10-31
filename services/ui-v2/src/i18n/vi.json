@@ -14023,18 +14023,6 @@
     "defaultMessage": "Cài đặt",
     "description": "Tiêu đề trang Cài đặt cá nhân"
   },
-  "settings.role.platform-admin": {
-    "defaultMessage": "Quản trị nền tảng",
-    "description": "Nhãn vai trò platform.admin"
-  },
-  "settings.role.tenant-member": {
-    "defaultMessage": "Thành viên chuỗi",
-    "description": "Nhãn vai trò tenant.member"
-  },
-  "settings.role.workflow-publish": {
-    "defaultMessage": "Xuất bản quy trình",
-    "description": "Nhãn vai trò workflow.publish"
-  },
   "settings.security.account-link": {
     "defaultMessage": "Mở trang quản lý tài khoản ↗",
     "description": "Liên kết ra trang tự quản tài khoản của IdP (mở tab mới)"
@@ -14182,6 +14170,134 @@
   "shell.no-permission.title": {
     "defaultMessage": "Chưa có quyền",
     "description": "Tiêu đề khung thiếu quyền dùng chung"
+  },
+  "shell.role.builder-finance": {
+    "defaultMessage": "Người xây dựng Tài chính",
+    "description": "Vai trò builder.finance"
+  },
+  "shell.role.builder-tax": {
+    "defaultMessage": "Người xây dựng Thuế",
+    "description": "Vai trò builder.tax"
+  },
+  "shell.role.ecommerce-approver": {
+    "defaultMessage": "Người duyệt Thương mại điện tử",
+    "description": "Vai trò ecommerce.approver"
+  },
+  "shell.role.ecommerce-auditor": {
+    "defaultMessage": "Kiểm toán Thương mại điện tử",
+    "description": "Vai trò ecommerce.auditor"
+  },
+  "shell.role.ecommerce-lead": {
+    "defaultMessage": "Trưởng nhóm Thương mại điện tử",
+    "description": "Vai trò ecommerce.lead"
+  },
+  "shell.role.ecommerce-operator": {
+    "defaultMessage": "Vận hành Thương mại điện tử",
+    "description": "Vai trò ecommerce.operator"
+  },
+  "shell.role.finance-approver": {
+    "defaultMessage": "Người duyệt Tài chính",
+    "description": "Vai trò finance.approver"
+  },
+  "shell.role.finance-auditor": {
+    "defaultMessage": "Kiểm toán Tài chính",
+    "description": "Vai trò finance.auditor"
+  },
+  "shell.role.finance-bank-ops": {
+    "defaultMessage": "Vận hành ngân hàng (Tài chính)",
+    "description": "Vai trò finance.bank_ops"
+  },
+  "shell.role.finance-operator": {
+    "defaultMessage": "Vận hành Tài chính",
+    "description": "Vai trò finance.operator"
+  },
+  "shell.role.finance-tax-lead": {
+    "defaultMessage": "Trưởng nhóm Thuế",
+    "description": "Vai trò finance.tax_lead"
+  },
+  "shell.role.hr-approver": {
+    "defaultMessage": "Người duyệt Nhân sự",
+    "description": "Vai trò hr.approver"
+  },
+  "shell.role.hr-auditor": {
+    "defaultMessage": "Kiểm toán Nhân sự",
+    "description": "Vai trò hr.auditor"
+  },
+  "shell.role.hr-lead": {
+    "defaultMessage": "Trưởng nhóm Nhân sự",
+    "description": "Vai trò hr.lead"
+  },
+  "shell.role.hr-operator": {
+    "defaultMessage": "Vận hành Nhân sự",
+    "description": "Vai trò hr.operator"
+  },
+  "shell.role.kb-author": {
+    "defaultMessage": "Nhân viên soạn (Kho văn bản)",
+    "description": "Vai trò kb.author"
+  },
+  "shell.role.kb-lead": {
+    "defaultMessage": "Trưởng bộ phận (Kho văn bản)",
+    "description": "Vai trò kb.lead"
+  },
+  "shell.role.legal-approver": {
+    "defaultMessage": "Người duyệt Pháp chế",
+    "description": "Vai trò legal.approver"
+  },
+  "shell.role.legal-auditor": {
+    "defaultMessage": "Kiểm toán Pháp chế",
+    "description": "Vai trò legal.auditor"
+  },
+  "shell.role.legal-lead": {
+    "defaultMessage": "Trưởng nhóm Pháp chế",
+    "description": "Vai trò legal.lead"
+  },
+  "shell.role.legal-operator": {
+    "defaultMessage": "Vận hành Pháp chế",
+    "description": "Vai trò legal.operator"
+  },
+  "shell.role.marketing-analyst": {
+    "defaultMessage": "Phân tích Marketing",
+    "description": "Vai trò marketing.analyst"
+  },
+  "shell.role.marketing-editor": {
+    "defaultMessage": "Biên tập Marketing",
+    "description": "Vai trò marketing.editor"
+  },
+  "shell.role.marketing-lead": {
+    "defaultMessage": "Trưởng nhóm Marketing",
+    "description": "Vai trò marketing.lead"
+  },
+  "shell.role.marketing-planner": {
+    "defaultMessage": "Lập kế hoạch Marketing",
+    "description": "Vai trò marketing.planner"
+  },
+  "shell.role.marketing-publisher": {
+    "defaultMessage": "Đăng bài Marketing",
+    "description": "Vai trò marketing.publisher"
+  },
+  "shell.role.platform-admin": {
+    "defaultMessage": "Quản trị nền tảng",
+    "description": "Vai trò platform.admin"
+  },
+  "shell.role.show-codes": {
+    "defaultMessage": "Hiện mã",
+    "description": "Công tắc nhỏ: hiện mã gốc của vai trò cạnh tên"
+  },
+  "shell.role.show-codes-hint": {
+    "defaultMessage": "Hiện mã gốc của vai trò cạnh tên hiển thị",
+    "description": "aria-label/tooltip công tắc Hiện mã"
+  },
+  "shell.role.system": {
+    "defaultMessage": "Vai trò hệ thống",
+    "description": "Nhóm vai trò kỹ thuật của hệ thống đăng nhập (offline_access, uma_authorization, default-roles-*)"
+  },
+  "shell.role.tenant-member": {
+    "defaultMessage": "Thành viên chuỗi",
+    "description": "Vai trò tenant.member"
+  },
+  "shell.role.workflow-publish": {
+    "defaultMessage": "Xuất bản quy trình",
+    "description": "Vai trò workflow.publish"
   },
   "shell.ui.loading": {
     "defaultMessage": "Đang tải…",

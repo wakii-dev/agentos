@@ -56,7 +56,7 @@ export function SelectInput({ className, children, ...props }: SelectHTMLAttribu
 /** Checkbox + nhãn gắn bằng `htmlFor` (a11y bắt buộc — rules §3.7). */
 export function CheckboxField({
   id, label, hint, className, ...props
-}: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; hint?: string }) {
+}: InputHTMLAttributes<HTMLInputElement> & { id: string; label: ReactNode; hint?: string }) {
   return (
     <div className="flex items-start gap-2">
       <input

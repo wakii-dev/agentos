@@ -67,7 +67,8 @@ describe("UsersPanel", () => {
     const table = screen.getByRole("table");
     expect(table.textContent).toContain("Lê Tài Chính");
     expect(table.textContent).toContain("fptshop");
-    expect(table.textContent).toContain("finance.tax_lead");
+    expect(table.textContent).toContain("Trưởng nhóm Thuế");
+    expect(table.textContent).not.toContain("finance.tax_lead");
     expect(table.textContent).toContain("Đang hoạt động");
     expect(table.textContent).toContain("Đã vô hiệu hoá");
     expect(table.textContent).toContain("Chưa gán");
@@ -85,7 +86,7 @@ describe("UsersPanel", () => {
     renderWithClient(<UsersPanel />);
     await screen.findByText("finance.lead");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa vai trò" })[0]);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "hr.lead" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Trưởng nhóm Nhân sự" }));
     await waitFor(() =>
       expect(adminApi.setUserRoles).toHaveBeenCalledWith("u1", ["finance.tax_lead", "hr.lead"]));
     expect(await screen.findByText("Đã cập nhật vai trò.")).toBeTruthy();
@@ -95,7 +96,7 @@ describe("UsersPanel", () => {
     renderWithClient(<UsersPanel />);
     await screen.findByText("finance.lead");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa vai trò" })[0]);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "finance.tax_lead" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Trưởng nhóm Thuế" }));
     await waitFor(() => expect(adminApi.setUserRoles).toHaveBeenCalledWith("u1", []));
   });
 
@@ -110,7 +111,7 @@ describe("UsersPanel", () => {
     renderWithClient(<UsersPanel />);
     await screen.findByText("finance.lead");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa vai trò" })[0]);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "hr.lead" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Trưởng nhóm Nhân sự" }));
     expect(await screen.findByText(/platform.admin của chính mình/)).toBeTruthy();
   });
 

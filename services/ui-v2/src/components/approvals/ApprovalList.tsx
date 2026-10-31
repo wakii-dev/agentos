@@ -15,6 +15,7 @@ import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/componen
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
+import { RoleName } from "@/components/admin/RoleName";
 
 const MSG = defineMessages({
   open: { id: "work.approvals.list.open", defaultMessage: "Mở phiếu duyệt: {title}", description: "aria-label nút mở một phiếu duyệt; {title} = tiêu đề phiếu" },
@@ -63,7 +64,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
             {approval.approver_role && (
               <span>
                 {tNode(MSG.approver, {
-                  role: approval.approver_role,
+                  role: <RoleName code={approval.approver_role} />,
                   b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
                 })}
               </span>

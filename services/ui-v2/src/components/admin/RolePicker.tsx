@@ -9,6 +9,7 @@
  * ô chọn vai trò nào" khi di chuyển giữa các checkbox.
  */
 import { CheckboxField } from "@/components/admin/adminUi";
+import { RoleName } from "@/components/admin/RoleName";
 import { t } from "@/lib/i18n";
 import { USERS_MSG as M } from "@/components/admin/usersRbac.messages";
 
@@ -34,7 +35,7 @@ export function RolePicker({
           <CheckboxField
             key={role}
             id={`${idPrefix}-${role}`}
-            label={role}
+            label={<RoleName code={role} />}
             checked={selected.includes(role)}
             onChange={(e) => onToggle(role, e.target.checked)}
           />

@@ -1,33 +1,63 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { displayRoles, isIdpSystemRole, roleLabel } from "@/lib/roleLabels";
+import {
+  describeRole, isIdpSystemRole, KNOWN_ROLE_CODES, roleLabel, roleOptionText, setShowRoleCodes, splitRoles,
+} from "@/lib/roleLabels";
 import { setLocale } from "@/lib/i18n";
 
-afterEach(async () => { await setLocale("vi"); });
+const REPO = join(process.cwd(), "..", "..");
 
-describe("roleLabels — vai trò hiển thị ở Cài đặt (#1671)", () => {
-  it("ẩn vai trò kỹ thuật của Keycloak (kể cả default-roles-<realm>)", () => {
-    expect(isIdpSystemRole("offline_access")).toBe(true);
-    expect(isIdpSystemRole("uma_authorization")).toBe(true);
-    expect(isIdpSystemRole("default-roles-ain-dev")).toBe(true);
+afterEach(async () => {
+  setShowRoleCodes(false);
+  await setLocale("vi");
+});
+
+describe("roleLabels — vai trò hiển thị bằng tên, mã tra lại được (#1671)", () => {
+  it("vai trò kỹ thuật của Keycloak gom thành nhóm hệ thống (kể cả default-roles-<realm>)", () => {
+    for (const code of ["offline_access", "uma_authorization", "default-roles-ain-dev"]) {
+      expect(isIdpSystemRole(code)).toBe(true);
+      expect(describeRole(code)).toMatchObject({ system: true, label: "Vai trò hệ thống", code });
+    }
     expect(isIdpSystemRole("platform.admin")).toBe(false);
   });
 
-  it("giữ vai trò nghiệp vụ, đổi nhãn khi có, nguyên khoá khi chưa có nhãn", () => {
-    const out = displayRoles([
-      "offline_access", "uma_authorization", "default-roles-ain-dev",
-      "workflow.publish", "platform.admin", "tenant.member", "finance.tax_lead",
+  it("splitRoles: nghiệp vụ đổi nhãn giữ thứ tự; hệ thống tách riêng, không lộ tên realm trong nhãn", () => {
+    const { business, system } = splitRoles([
+      "offline_access", "workflow.publish", "default-roles-ain-dev", "platform.admin", "tenant.member", "finance.tax_lead",
     ]);
-    expect(out).toEqual(["Xuất bản quy trình", "Quản trị nền tảng", "Thành viên chuỗi", "finance.tax_lead"]);
-    expect(out.join(" ")).not.toMatch(/ain-dev|offline_access|uma_authorization/);
+    expect(business.map((r) => r.label)).toEqual(["Xuất bản quy trình", "Quản trị nền tảng", "Thành viên chuỗi", "Trưởng nhóm Thuế"]);
+    expect(business.map((r) => r.code)).toEqual(["workflow.publish", "platform.admin", "tenant.member", "finance.tax_lead"]);
+    expect(system).toEqual(["offline_access", "default-roles-ain-dev"]);
+    expect(business.map((r) => r.label).join(" ")).not.toMatch(/ain-dev|offline_access/);
   });
 
-  it("danh sách rỗng / null ⇒ rỗng", () => {
-    expect(displayRoles(null)).toEqual([]);
-    expect(displayRoles([])).toEqual([]);
+  it("mã chưa có nhãn ⇒ mã đã làm đẹp, KHÔNG rỗng; chuỗi đã là chữ người đọc giữ nguyên", () => {
+    expect(describeRole("finance.new_role")).toMatchObject({ label: "Finance new role", known: false });
+    expect(describeRole("Kế toán trưởng").label).toBe("Kế toán trưởng");
+    expect(describeRole("").label).toBe("—");
   });
 
-  it("nhãn đổi theo ngôn ngữ", async () => {
+  it("nhãn đổi theo ngôn ngữ; tuỳ chọn <option> kèm mã khi bật Hiện mã", async () => {
     await setLocale("en");
     expect(roleLabel("platform.admin")).toBe("Platform administrator");
+    expect(roleOptionText("hr.lead", false)).toBe("HR team lead");
+    expect(roleOptionText("hr.lead", true)).toBe("HR team lead (hr.lead)");
+  });
+
+  it("MỌI vai trò seed trong repo đều có nhãn (realm Keycloak + VALID_ROLES + tenant.member)", () => {
+    const realm = JSON.parse(readFileSync(join(REPO, "infra/keycloak/realm-export.json"), "utf8")) as {
+      roles: { realm: { name: string }[] };
+    };
+    const realmRoles = realm.roles.realm.map((r) => r.name).filter((n) => !isIdpSystemRole(n));
+    const auth = readFileSync(join(REPO, "services/api/auth.py"), "utf8");
+    const block = auth.slice(auth.indexOf("VALID_ROLES: frozenset"), auth.indexOf("}) | IMPLICIT_ROLES"));
+    const validRoles = [...block.matchAll(/^\s+"([a-z_.]+)",\s*(?:#.*)?$/gm)].map((m) => m[1]!);
+    const expected = new Set([...realmRoles, ...validRoles, "tenant.member"]);
+    expect(expected.size).toBeGreaterThanOrEqual(29);
+    const missing = [...expected].filter((code) => !describeRole(code).known);
+    expect(missing).toEqual([]);
+    // Bảng nhãn không chứa mã không còn tồn tại.
+    expect(KNOWN_ROLE_CODES.filter((c) => !expected.has(c))).toEqual([]);
   });
 });

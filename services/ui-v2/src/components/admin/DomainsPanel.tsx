@@ -15,6 +15,7 @@ import { Badge, Button, EmptyState, ErrorNote, Spinner, TextInput } from "@/comp
 import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { DomainCreateForm } from "@/components/admin/DomainCreateForm";
 
+import { RoleCodeToggle, RoleName } from "@/components/admin/RoleName";
 import { t } from "@/lib/i18n";
 import { COLUMNS, MSG } from "./DomainsPanel.messages";
 
@@ -79,6 +80,7 @@ export function DomainsPanel({
   return (
     <section className="flex flex-col gap-4" aria-labelledby="admin-domains-heading">
       <h2 id="admin-domains-heading" className="text-base font-semibold text-ink">{t(MSG.heading, { count: domains.length })}</h2>
+      <div><RoleCodeToggle /></div>
 
       <Disclosure
         id="admin-domains-create"
@@ -127,8 +129,8 @@ export function DomainsPanel({
                 )}
               </td>
               <td className="px-4 py-2.5 text-xs text-muted">
-                <div>{d.owner_role}</div>
-                <div>{d.default_approver_role}</div>
+                <div><RoleName code={d.owner_role} /></div>
+                <div><RoleName code={d.default_approver_role} /></div>
               </td>
               <td className="px-4 py-2.5">
                 <Badge className={d.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}>
