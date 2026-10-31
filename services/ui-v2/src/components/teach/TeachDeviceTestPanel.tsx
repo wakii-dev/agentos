@@ -149,7 +149,7 @@ export function TeachDeviceTestPanel({
           <FlaskConical className="h-4 w-4" aria-hidden="true" /> {t(MSG.region)}
         </Button>
         {replay?.stale && (
-          <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.stale)}</Badge>
+          <Badge className="whitespace-normal bg-status-warn-bg text-status-warn">{t(MSG.stale)}</Badge>
         )}
         {pending && <Spinner label={t(MSG.testing)} />}
       </div>

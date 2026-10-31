@@ -68,7 +68,7 @@ export function StepTeachCells({
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge className="bg-line-soft text-muted">{stepActionLabel(step.action)}</Badge>
           {step.sensitive && <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.sensitive)}</Badge>}
-          {reason && <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.noise, { reason: enumLabel(NOISE_REASON_LABELS, reason) })}</Badge>}
+          {reason && <Badge wrap className="bg-status-warn-bg text-status-warn">{t(MSG.noise, { reason: enumLabel(NOISE_REASON_LABELS, reason) })}</Badge>}
           {isSubmit && <Badge className="bg-status-err-bg text-status-err">{t(MSG.submitPoint)}</Badge>}
           {paramLabel && <Badge className="bg-status-info-bg text-status-info">{t(MSG.param, { label: paramLabel })}</Badge>}
         </div>

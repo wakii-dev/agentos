@@ -34,9 +34,14 @@ export function Card({ className, children }: { className?: string; children: Re
   );
 }
 
+/**
+ * Viên nhãn trạng thái: MỘT dòng (`whitespace-nowrap`) để cột bảng hẹp không bẻ "Đang hoạt động" thành
+ * 3 dòng (#1681). Nhãn dài do máy chủ/ngữ cảnh quyết định (câu, lý do) thì truyền `whitespace-normal`
+ * trong `className` — `cn` (tailwind-merge) cho lớp truyền vào thắng.
+ */
 export function Badge({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", className)}>
+    <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", className)}>
       {children}
     </span>
   );

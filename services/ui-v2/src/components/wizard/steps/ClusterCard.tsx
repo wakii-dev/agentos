@@ -39,7 +39,7 @@ export function ClusterCard({ cluster }: { cluster: DiscrepancyCluster }) {
   return (
     <Card>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Badge className="bg-status-warn-bg text-status-warn">{REASON_LABEL[cluster.reason_code] ? t(REASON_LABEL[cluster.reason_code]) : cluster.reason_code}</Badge>
+        <Badge className="whitespace-normal bg-status-warn-bg text-status-warn">{REASON_LABEL[cluster.reason_code] ? t(REASON_LABEL[cluster.reason_code]) : cluster.reason_code}</Badge>
         <span className="text-sm text-muted">{t(MSG.rows, { n: cluster.rows?.length ?? 0 })}</span>
       </div>
 
