@@ -2719,9 +2719,17 @@
     "defaultMessage": "Gọi trực tiếp (chế độ chuyển tiếp)",
     "description": "Huy hiệu: gọi trực tiếp, chế độ chuyển tiếp"
   },
+  "admin.mcp.token-strategy.approver-pat": {
+    "defaultMessage": "Mã truy cập cá nhân của người duyệt bước",
+    "description": "Cách lấy mã truy cập: PAT của người đã duyệt bước (do hệ thống đặt)"
+  },
   "admin.mcp.token-strategy.client-credentials": {
     "defaultMessage": "Tài khoản dịch vụ của nền tảng",
     "description": "Cách lấy mã truy cập: tài khoản dịch vụ"
+  },
+  "admin.mcp.token-strategy.runner-pat": {
+    "defaultMessage": "Mã truy cập cá nhân của người chạy bước",
+    "description": "Cách lấy mã truy cập: PAT của người mà lần chạy hành động thay (do hệ thống đặt)"
   },
   "admin.mcp.token-strategy.skill-owner-secret": {
     "defaultMessage": "Mã truy cập cá nhân của chủ sở hữu nhân viên số",

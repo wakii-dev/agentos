@@ -15,6 +15,7 @@ import {
 } from "@/lib/coworkDownload";
 import { fmtDateTime } from "@/lib/format";
 import { defineMessages, t, tNode } from "@/lib/i18n";
+import { enumLabel } from "@/lib/enumLabel";
 
 const MSG = defineMessages({
   unsupportedOs: { id: "work.cowork.card.unsupported-os", defaultMessage: "RAI Cowork chạy trên Windows và macOS. Hãy mở trang này trên máy Windows hoặc Mac để tải.", description: "Hệ điều hành của trình duyệt không được Cowork hỗ trợ" },
@@ -52,12 +53,12 @@ function ReleaseBody({ release }: { release: CoworkRelease }) {
           className={LINK_CLASS}
           href={release.downloadUrl}
           download={release.fileName}
-          aria-label={t(MSG.downloadAria, { version: release.version, platform: t(COWORK_TARGET_LABEL[release.target]) })}
+          aria-label={t(MSG.downloadAria, { version: release.version, platform: enumLabel(COWORK_TARGET_LABEL, release.target) })}
         >
           <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.downloadButton, { version: release.version })}
         </a>
         <span className="text-sm text-muted">
-          {t(COWORK_TARGET_LABEL[release.target])}
+          {enumLabel(COWORK_TARGET_LABEL, release.target)}
           {release.pubDate ? t(MSG.released, { date: fmtDateTime(release.pubDate) }) : ""}
         </span>
       </div>

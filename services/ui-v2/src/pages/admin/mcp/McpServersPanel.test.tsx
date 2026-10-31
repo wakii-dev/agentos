@@ -84,6 +84,39 @@ describe("McpServersPanel", () => {
     expect(screen.getByText(/Mặc định an toàn/)).toBeTruthy();
   });
 
+  it("#1682: token_strategy do hệ thống đặt (runner_pat/approver_pat) hiện nhãn, KHÔNG sập cả trang", async () => {
+    vi.mocked(mcpAdminApi.listServers).mockResolvedValue({
+      ...LIST,
+      servers: [
+        { ...SERVER, server_key: "a", display_name: "Máy chủ A", token_strategy: "runner_pat" },
+        { ...SERVER, server_key: "b", display_name: "Máy chủ B", token_strategy: "approver_pat" },
+      ],
+    });
+    renderPanel();
+    expect(await screen.findByRole("heading", { name: "Máy chủ A" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Máy chủ B" })).toBeTruthy();
+    expect(screen.getByText(/mã truy cập cá nhân của người chạy bước/i)).toBeTruthy();
+    expect(screen.getByText(/mã truy cập cá nhân của người duyệt bước/i)).toBeTruthy();
+  });
+
+  it("#1682: giá trị enum LẠ từ máy chủ (strategy/source/effects/label_source) không làm sập trang", async () => {
+    vi.mocked(mcpAdminApi.listServers).mockResolvedValue({
+      ...LIST,
+      servers: [{
+        ...SERVER,
+        token_strategy: "brand_new_strategy" as never,
+        source: "future_source" as never,
+        tools: [tool("odd", { effects: "future_effect" as never, label_source: "future_label" as never })],
+      }],
+    });
+    renderPanel();
+    expect(await screen.findByRole("heading", { name: "Inside" })).toBeTruthy();
+    expect(screen.getByText(/Brand new strategy/)).toBeTruthy();
+    expect(screen.getByText("Future source")).toBeTruthy();
+    expect(screen.getByText("Future effect")).toBeTruthy();
+    expect(screen.getByText("Future label")).toBeTruthy();
+  });
+
   it("làm mới danh mục gọi API và hiện tóm tắt", async () => {
     vi.mocked(mcpAdminApi.refresh).mockResolvedValue({
       tenant_id: "fptshop", seen: 3, upserted: ["mcp:inside.leave_balance"], disabled: ["mcp:ssc.old"], skipped: [],
