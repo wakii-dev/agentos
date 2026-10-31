@@ -53,7 +53,7 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
   const status = (
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm text-ink"
       data-card="run_status">
-      <Badge className={`whitespace-normal ${runPhaseCls(card.phase)}`}>{card.status_text}</Badge>
+      <Badge wrap className={runPhaseCls(card.phase)}>{card.status_text}</Badge>
       {steps && <span className="text-xs text-muted">{steps}</span>}
       {card.degraded_reason && <span className="text-xs text-muted" data-i18n="user-content">{card.degraded_reason}</span>}
       <Link to={`/runs/${encodeURIComponent(card.run_id)}`}

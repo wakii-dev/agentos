@@ -220,7 +220,7 @@ export function PortalSourceCard({
             </div>
           )}
           <div className="mt-2 flex flex-wrap gap-2" data-i18n="user-content">
-            {cols.map((c) => <Badge key={c} className="bg-line-soft text-muted">{c}</Badge>)}
+            {cols.map((c) => <Badge wrap key={c} className="bg-line-soft text-muted">{c}</Badge>)}
           </div>
         </div>
       )}

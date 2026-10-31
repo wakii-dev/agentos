@@ -11,10 +11,17 @@ describe("Badge — một dòng theo mặc định (#1681)", () => {
     expect(el.className).toContain("bg-status-ok-bg"); // lớp truyền vào vẫn giữ
   });
 
-  it("nhãn dài chủ động truyền whitespace-normal ⇒ thắng whitespace-nowrap (không tràn khung)", () => {
-    render(<Badge className="whitespace-normal bg-status-warn-bg">Bản ghi đã đổi sau lần chạy thử — chạy thử lại</Badge>);
-    const el = screen.getByText(/Bản ghi đã đổi/);
+  it("wrap: nội dung dài/tuỳ ý được xuống dòng và bẻ chuỗi không khoảng trắng, không còn nowrap", () => {
+    render(<Badge wrap className="bg-status-warn-bg">mcp:inside.leave_balance_with_a_very_long_tool_identifier_that_never_breaks</Badge>);
+    const el = screen.getByText(/mcp:inside\.leave_balance/);
     expect(el.className).toContain("whitespace-normal");
+    expect(el.className).toContain("max-w-full");
+    expect(el.className).toMatch(/break-words|overflow-wrap:anywhere/);
     expect(el.className).not.toContain("whitespace-nowrap");
+  });
+
+  it("không truyền wrap ⇒ vẫn nowrap dù className có lớp khác", () => {
+    render(<Badge className="text-[11px]">Đang hoạt động</Badge>);
+    expect(screen.getByText("Đang hoạt động").className).toContain("whitespace-nowrap");
   });
 });
