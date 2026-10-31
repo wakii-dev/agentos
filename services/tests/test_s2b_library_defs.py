@@ -41,7 +41,8 @@ def entry(skill_id: str) -> dict:
 def test_pack_versions_moved_forward_and_stay_ho_shared():
     # Wave L (WL-gen) bumped both again for alias patch versions (1.0.1); S2b entries unchanged
     # 1.6.0: entry_by_name (R-21); 1.7.0: entry_link_ids (access-request R-6)
-    assert load_pack("library-table")["pack_version"] == "1.8.0"
+    # 1.8.0: column_derive@1.1.0 (hr-12 R-17); 1.9.0: uploaded_table_intake@1.1.0 (hr-12 R-20)
+    assert load_pack("library-table")["pack_version"] == "1.9.0"
     assert load_pack("library-text")["pack_version"] == "1.3.0"
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}

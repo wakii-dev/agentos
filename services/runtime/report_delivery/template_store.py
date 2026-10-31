@@ -6,9 +6,10 @@ skill type). Save: the owner uploads the workbook on the workflow settings page;
 MinIO under ``tenants/{tenant}/workflow-templates/{workflow}/{input}/v{n}/template.xlsx`` and
 a ``workflow_stored_templates`` row records the version, who/when, the content sha256 and the
 header fingerprint. Replacing = a NEW version; older rows stay (soft-delete by ``status``).
-Use: ``template_source`` reads the newest active version when the run supplies no file for
-that input (so scheduled runs work too); every use is audited with the version
-(``workflow_template.used``). Check (R-12): the fingerprint is, per sheet that has exactly one
+Use: ``template_source`` (report templates) and ``specs.upload_data`` (DATA files read into a
+table, R-20) read the newest active version when the run supplies no file for that input (so
+scheduled runs work too) — one rule, :func:`choose_for_run`; every use is audited with the
+version (``workflow_template.used``). Check (R-12): the fingerprint is, per sheet that has exactly one
 marker row, the cell values of the header block above it. A run whose template differs stops
 with "mẫu đã đổi, cần xác nhận lại", naming the first differing cell — the owner confirms the
 new layout by saving it as a new version.
@@ -22,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -38,10 +40,16 @@ KEY_SCOPE = "workflow-templates"
 OBJECT_NAME = "template.xlsx"
 AUDIT_SAVED = "workflow_template.saved"
 AUDIT_USED = "workflow_template.used"
+#: ``workflow_template.used`` sources (``choose_for_run``).
+SOURCE_STORED = "stored"
+SOURCE_RUN_UPLOAD = "run_upload"
 #: Only a macro-free OOXML workbook is a template (the marker writer refuses ``.xlsm``).
 ALLOWED_SUFFIXES = (".xlsx",)
 #: Version history returned with a summary (newest first).
 HISTORY_LIMIT = 20
+
+#: A WHOLE workflow-input ref of a step binding: ``${name}`` / ``${name?}`` (no dots).
+_WHOLE_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\??\}")
 
 _COLUMNS = ("template_id, tenant_id, workflow_id, input_name, version, object_key, filename, "
             "size_bytes, content_sha256, header_fingerprint, header_digest, uploaded_by, "
@@ -308,7 +316,7 @@ def save_version(store, *, tenant_id: str, workflow_id: str, input_name: str, fi
     return public_view(saved)
 
 
-# ── run side (template_source) ───────────────────────────────────────────────────
+# ── run side (template_source + specs.upload_data, R-11 / R-20) ─────────────────────────
 
 
 def has_database(store: Any) -> bool:
@@ -316,17 +324,72 @@ def has_database(store: Any) -> bool:
     return store is not None and callable(getattr(store, "_conn", None))
 
 
-def for_run(store, *, run_id: Any, tenant_id: Any, input_name: str) -> dict | None:
-    """The newest stored version of ``input_name`` for the workflow of ``run_id``."""
+def _run_workflow_id(store, run_id: Any, tenant_id: Any) -> str | None:
+    """The workflow of ``run_id`` inside ``tenant_id`` (another tenant's run ⇒ ``None``)."""
     if not (has_database(store) and run_id and tenant_id):
         return None
     with store._conn() as conn:
         run = store._fetchone(conn, "SELECT workflow_id FROM runs WHERE run_id = %s "
                                     "AND tenant_id = %s", (str(run_id), str(tenant_id)))
-    if run is None:
+    return None if run is None else str(dict(run)["workflow_id"])
+
+
+def for_run(store, *, run_id: Any, tenant_id: Any, input_name: str) -> dict | None:
+    """The newest stored version of ``input_name`` for the workflow of ``run_id``."""
+    workflow_id = _run_workflow_id(store, run_id, tenant_id)
+    if workflow_id is None:
         return None
-    return latest(store, tenant_id=str(tenant_id), workflow_id=str(dict(run)["workflow_id"]),
+    return latest(store, tenant_id=str(tenant_id), workflow_id=workflow_id,
                   input_name=input_name)
+
+
+def choose_for_run(store, *, run_id: Any, tenant_id: Any, input_name: str,
+                   client_supplied: bool) -> tuple[dict | None, str | None]:
+    """Which stored version a run uses for workflow input ``input_name`` — the ONE rule
+    shared by report templates (``template_source``) and data inputs (``specs.upload_data``),
+    spec R-11 / R-20.
+
+    ``(row, SOURCE_STORED)``: the run sent no file ⇒ read the newest stored version.
+    ``(row, SOURCE_RUN_UPLOAD)``: the run sent its own file ⇒ use THAT file for this run
+    (the row is the saved version it overrides — audited, and the template path checks
+    the header against it). ``(None, None)``: nothing saved ⇒ the caller behaves exactly
+    as before stored inputs existed (a required input without a file fails loud there).
+    """
+    row = for_run(store, run_id=run_id, tenant_id=tenant_id, input_name=input_name)
+    if row is None:
+        return None, None
+    return row, (SOURCE_RUN_UPLOAD if client_supplied else SOURCE_STORED)
+
+
+def bound_workflow_input(definition: Any, step_id: Any, skill_input: str) -> str | None:
+    """Name of the workflow input that step ``step_id`` binds WHOLE to its skill input
+    ``skill_input`` (``"file": "${bhxh_mapping}"`` or ``"${bhxh_mapping?}"``), else ``None``
+    (a step output, a table, a literal, an embedded ref — never a stored input)."""
+    steps = (definition or {}).get("steps") if isinstance(definition, dict) else None
+    for step in steps or []:
+        if not isinstance(step, dict) or str(step.get("id")) != str(step_id):
+            continue
+        value = (step.get("inputs") or {}).get(skill_input) \
+            if isinstance(step.get("inputs"), dict) else None
+        match = _WHOLE_REF.fullmatch(value) if isinstance(value, str) else None
+        return match.group(1) if match else None
+    return None
+
+
+def stored_input_of_step(store, *, run_id: Any, tenant_id: Any, step_id: Any,
+                         skill_input: str) -> str | None:
+    """The workflow input declared ``"stored": true`` (in the definition the run executes —
+    the pinned version, else the live one) that the run's step binds to ``skill_input``;
+    ``None`` when the step's input is not such a binding (today's behaviour)."""
+    workflow_id = _run_workflow_id(store, run_id, tenant_id)
+    if workflow_id is None:
+        return None
+    from services.runtime.workflow_versions.runtime_load import definition_for_activity
+
+    definition, _source = definition_for_activity(store, workflow_id, run_id=str(run_id))
+    name = bound_workflow_input(definition, step_id, skill_input)
+    stored = {str(d["name"]) for d in stored_inputs(definition)}
+    return name if name in stored else None
 
 
 def read_stored(store, row: dict) -> bytes:
@@ -351,9 +414,10 @@ def record_use(store, *, run_id: Any, tenant_id: Any, row: dict, source: str) ->
 
 
 __all__ = [
-    "AUDIT_SAVED", "AUDIT_USED", "KEY_SCOPE", "StoredTemplateError",
-    "StoredTemplateStorageError", "TemplateChanged", "check_header", "first_difference",
+    "AUDIT_SAVED", "AUDIT_USED", "KEY_SCOPE", "SOURCE_RUN_UPLOAD", "SOURCE_STORED",
+    "StoredTemplateError", "StoredTemplateStorageError", "TemplateChanged",
+    "bound_workflow_input", "check_header", "choose_for_run", "first_difference",
     "fingerprint_digest", "for_run", "has_database", "header_fingerprint", "history",
     "is_stored_input", "latest", "public_view", "read_stored", "record_use", "safe_filename",
-    "save_version", "stored_inputs", "summaries", "validate_workbook",
+    "save_version", "stored_input_of_step", "stored_inputs", "summaries", "validate_workbook",
 ]

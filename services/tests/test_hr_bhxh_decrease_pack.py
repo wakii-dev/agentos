@@ -1,22 +1,26 @@
 """Hand-written worker pack ``hr-bhxh-decrease`` — báo giảm BHXH do nghỉ việc (D02-LT).
 
-Spec ``docs/specs/hr-12-bhxh-decrease-resigned.html`` (T-4, T-5″, T-6; v2.1 T-15). The pack
-is NOT a factory pack (no workbook row ⇒ no ``drafts/`` / ``authoring/`` file, B 2026-10-30).
+Spec ``docs/specs/hr-12-bhxh-decrease-resigned.html`` (T-4, T-5″, T-6; v2.1 T-15; v2.2
+T-20). The pack is NOT a factory pack (no workbook row ⇒ no ``drafts/`` / ``authoring/``
+file, B 2026-10-30).
 
 Pinned (red when the property breaks):
   * a v2 pack the loader accepts without a draft; lints clean but for the RAI item A signs;
-  * the 11 steps, their library skills and versions; no model step anywhere;
-  * the 4 reference tables (v2.1) line up with the mock contract (keys present / absent);
-    the job-title map is keyed by job CODE (R-16), the store-region table holds SYNTHETIC
-    rows only (OQ-12: the real one is a per-tenant table version), the address pairs are
-    the HR "Mapping tỉnh" sheet (R-17);
+  * the 14 steps, their library skills and versions; no model step anywhere;
+  * v2.2 (R-19): the three mapping tables come from the sheets of the stored input
+    ``bhxh_mapping`` (one ``uploaded_table_intake@1.1.0`` step per sheet: sheet, required
+    columns, text columns, unique key); the pack keeps ONE table (rate codes, synthetic);
+    the repo's mapping workbook is SYNTHETIC (same sheet + header names as the HR file);
+    the job title is keyed by job CODE (R-16), the address pairs come from "Mapping tỉnh"
+    (R-17); a number code of the sheet is read as text; a missing column / duplicated
+    code stops the run naming the sheet and the column / value;
   * the 17 fields the pack selects ARE the ``{{…}}`` markers of the template fixture
-    (sheet "Giảm BHXH"; AC has no marker, R-18); the template input is ``stored`` (R-11);
-  * the schedule fills the R-2 window (M-2:EOM … D-2) on the 1st of the month;
+    (sheet "Giảm BHXH"; AC has no marker, R-18); template + mapping inputs are ``stored``;
+  * no schedule trigger (B 2026-10-31: manual runs only, OQ-14 deferred);
   * the golden passes every R-8 gate in both tenants, the broken one exits 1, and every
     flagged row stays in the file with its reason in ``ghi_chu`` (AJ);
-  * a store code missing from the store-region table ⇒ a reason naming the code, never a
-    dropped row (R-15); the title and the address follow their tables, not code;
+  * a store code missing from the store sheet ⇒ a reason naming the code, never a
+    dropped row (R-15); the title and the address follow the HR sheets, not code;
   * the old ``wf_hr_12`` no longer claims "giảm do nghỉ việc" (authoring overlay intent);
   * s01 reads aegis ``lc-inside-hr.getResignedEmployees`` (R-14) with the requester's token;
   * PG: installs in both tenants as ``tested`` and publishes with no owner credential
@@ -24,6 +28,7 @@ Pinned (red when the property breaks):
 """
 from __future__ import annotations
 
+import asyncio
 import copy
 import io
 import json
@@ -47,10 +52,24 @@ TENANTS = ("fptshop", "long_chau")
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
 TEMPLATE = GOLDEN / "files" / "d02lt-decrease-marked-template.xlsx"
 SHEET = "Giảm BHXH"  # the real HR sheet name (v2.1)
+MAPPING = GOLDEN / "files" / "hr12-bhxh-mapping-synthetic.xlsx"  # SYNTHETIC (R-19)
+STORE_SHEET, JOB_SHEET, ADDR_SHEET = "Mapping vùng bảo hiểm", "Mapping chức danh", "Mapping tỉnh"
+VUNG = "Vùng BHXH"  # stable header (HR original carried a date + checker; renamed when splitting)
+INTAKES = {  # step id → (sheet, required columns, text columns, unique key)
+    "s02m_store_region_table": (STORE_SHEET, ["Mã kho", "Mã QH", VUNG], ["Mã kho", "Mã QH"],
+                                "Mã kho"),
+    "s02j_job_title_table": (JOB_SHEET, ["Mã chức danh", "Chức danh chuyển đổi"],
+                             ["Mã chức danh"], "Mã chức danh"),
+    "s02t_address_table": (ADDR_SHEET, ["Chữ trên Inside", "Chữ chuẩn BHXH"], None,
+                           "Chữ trên Inside"),
+}
 MARKER = re.compile(r"^\s*\{\{([a-z0-9_]+)\}\}\s*$")
 
 STEPS = [  # (step id, skill_id, version) — approval last, after the file (OQ-8)
     ("s01_list_resigned", "mcp_lc_inside_hr_get_resigned_employees", "1.0.0"),
+    ("s02m_store_region_table", "uploaded_table_intake", "1.1.0"),  # the HR sheets (R-19)
+    ("s02j_job_title_table", "uploaded_table_intake", "1.1.0"),
+    ("s02t_address_table", "uploaded_table_intake", "1.1.0"),
     ("s02a_job_title", "table_lookup", "1.0.0"),
     ("s02b_rate_code", "table_lookup", "1.0.0"),
     ("s03_store_region", "table_lookup", "1.0.0"),
@@ -102,12 +121,13 @@ def test_a_hand_written_v2_pack_loads_without_a_draft():
 
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs()
-    assert pack["schema"] == 2 and pack["pack_version"] == "2.1.0"
+    assert pack["schema"] == 2 and pack["pack_version"] == "2.2.0"
     assert not (PACKS / "drafts" / PACK_FILE).exists()
     assert not (PACKS / "authoring" / PACK_FILE).exists()
     assert pack["intent_labels"] == [f"workflow:{WF}"]
     worker = pack["worker"]
     assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_bhxh_decrease", 3)
+    assert worker["version"] == _wf(pack)["version"] == "2.2.0"
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
 
 
@@ -176,69 +196,114 @@ def test_s01_maps_the_run_window_onto_the_aegis_argument_names():
     assert trial(mock, entry) == gate_signature(entry["spec"])
 
 
-def test_the_reference_tables_line_up_with_the_mock_contract():
+def _sheet_rows(sheet: str, content: bytes | None = None) -> list[dict]:
+    """The rows of one sheet of a mapping workbook (header row 1), cells as Excel stores them."""
+    from openpyxl import load_workbook
+
+    ws = load_workbook(io.BytesIO(content or MAPPING.read_bytes()), data_only=True)[sheet]
+    header, *rows = list(ws.iter_rows(values_only=True))
+    return [dict(zip(header, row)) for row in rows]
+
+
+def _edited_mapping(sheet: str, edit) -> bytes:
+    """The synthetic workbook with ``edit(worksheet)`` applied to one sheet."""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(MAPPING.read_bytes()))
+    edit(wb[sheet])
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def test_the_pack_keeps_only_the_rate_table_and_reads_the_rest_from_the_mapping_file():
+    """R-19: the v2.1 store / job-title / address tables are gone (3,190 stores exceed the
+    pack-table cap); the steps bind the intake steps, never ``${table.*}`` of a gone table."""
+    pack = _pack()
+    assert [t["name"] for t in pack["tables"]] == ["hr_bhxh_insurance_rate_codes"]
+    rate = _table(pack, "hr_bhxh_insurance_rate_codes")
+    assert rate["provenance"] == "synthetic" and "SYNTHETIC" in rate["description"]
+    assert {r["rate_code"]: r["ty_le"] for r in rate["rows"]} == {"32PT": 32, "05PT": 0.5}
+    text = json.dumps(_wf(pack), ensure_ascii=False)
+    assert set(re.findall(r"\$\{table\.([a-z0-9_]+)\}", text)) == {"hr_bhxh_insurance_rate_codes"}
+    steps = _steps(pack)
+    assert steps["s02a_job_title"]["inputs"]["reference"] == "${s02j_job_title_table.rows}"
+    assert steps["s02a_job_title"]["params"] == {"left_on": ["jobCode"],
+                                                 "right_on": ["Mã chức danh"]}
+    assert steps["s03_store_region"]["inputs"]["reference"] == "${s02m_store_region_table.rows}"
+    assert steps["s03_store_region"]["params"] == {"left_on": ["shopOrganCode"],
+                                                   "right_on": ["Mã kho"]}
+    assert steps["s04_address"]["inputs"]["replacements"] == "${s02t_address_table.rows}"
+    [pairs] = steps["s04_address"]["params"]["derivations"]
+    assert (pairs["op"], pairs["from"], pairs["to"]) == (
+        "replace_by_table", "Chữ trên Inside", "Chữ chuẩn BHXH")
+    for consumer, intake in (("s02a_job_title", "s02j_job_title_table"),
+                             ("s03_store_region", "s02m_store_region_table"),
+                             ("s04_address", "s02t_address_table")):
+        assert intake in steps[consumer]["depends_on"], consumer
+    # the dated HR header is consumed in ONE derivation (and required by its intake step)
+    uses = [d for s in _wf(pack)["definition"]["steps"]
+            for d in (s.get("params") or {}).get("derivations") or []
+            if VUNG in json.dumps(d, ensure_ascii=False)]
+    assert uses == [{"as": "vung_bhxh", "expr": f"col['{VUNG}']"}]
+
+
+def test_one_intake_step_per_sheet_reads_the_stored_mapping_input():
+    """Stage-1 contract: ``"${bhxh_mapping?}"`` (the ``?`` lets a run without a file reach
+    the saved version), the sheet by its HR name, the checks declared per step."""
+    steps = _steps()
+    for sid, (sheet, required, text, key) in INTAKES.items():
+        step = steps[sid]
+        assert step["skill_ref"] == {"skill_id": "uploaded_table_intake", "version": "1.1.0"}
+        assert step["inputs"] == {"file": "${bhxh_mapping?}"} and step["depends_on"] == []
+        expected = {"sheet": sheet, "required_columns": required, "unique_key": key}
+        if text:
+            expected["text_columns"] = text
+        assert step["params"] == expected, sid
+    mapping = next(i for i in _wf()["definition"]["inputs"] if i["name"] == "bhxh_mapping")
+    assert {k: mapping[k] for k in ("type", "required", "stored", "accept")} == {
+        "type": "file", "required": True, "stored": True, "accept": ".xlsx"}
+    assert mapping["label"] == "File quy đổi BHXH (mã kho, chức danh, tỉnh/phường)"
+
+
+def test_the_mapping_fixture_has_the_hr_sheets_and_headers_and_no_real_row():
+    """The repo workbook is SYNTHETIC: the HR sheet + header names (so a step that works on
+    it works on the HR file), store codes / Mã QH that are mock or 99xxx, no real store."""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(MAPPING, read_only=True)
+    assert wb.sheetnames == [STORE_SHEET, "Xã - vùng (HR xem lại)", JOB_SHEET, ADDR_SHEET]
+    stores = _sheet_rows(STORE_SHEET)
+    assert list(stores[0]) == ["Mã kho", "Tên kho", "Trạng thái", "Phường xã quốc gia",
+                               "Tỉnh thành quốc gia", "Địa chỉ theo quốc gia", "MÃ CHECK", VUNG,
+                               "Mã QH", "Mã phường Inside", "Tên phường Insde", "Mã tỉnh",
+                               "Mã Bệnh viện", "Tên Bệnh viên"]
+    for row in stores:
+        code = row["Mã kho"]
+        assert (isinstance(code, str) and "MOCK" in code) or (
+            isinstance(code, int) and 99000 <= code <= 99999), row
+        assert isinstance(row["Mã QH"], int) and 99000000 <= row["Mã QH"] <= 99999999, row
+        assert re.fullmatch(r"Vùng [1-4]", row[VUNG]) and "Mock" in row["Tên kho"], row
+    assert any(isinstance(r["Mã kho"], int) for r in stores)  # an Excel number code (R-19)
+    assert list(_sheet_rows(JOB_SHEET)[0]) == ["Mã chức danh", "Chức danh", "Chức danh chuyển đổi"]
+    assert list(_sheet_rows(ADDR_SHEET)[0]) == ["Chữ trên Inside", "Chữ chuẩn BHXH", "Loại"]
+    # the mock's keys: in / not in the sheets (one data set drives every golden case)
     from tools.mcp_mock import load_fixture
 
-    pack = _pack()
-    assert {t["name"] for t in pack["tables"]} == {
-        "hr_bhxh_job_title_map", "hr_bhxh_insurance_rate_codes", "hr_bhxh_store_region",
-        "hr_bhxh_address_normalize"}  # v2.1: the BO-workplace and ward tables are gone
-    provenance = {t["name"]: t["provenance"] for t in pack["tables"]}
-    assert provenance == {"hr_bhxh_job_title_map": "real", "hr_bhxh_address_normalize": "real",
-                          "hr_bhxh_insurance_rate_codes": "synthetic",
-                          "hr_bhxh_store_region": "synthetic"}
-    jobs = _table(pack, "hr_bhxh_job_title_map")
-    assert [c["name"] for c in jobs["columns"]] == ["job_code", "job_name", "bhxh_title"]
-    assert len(jobs["rows"]) == 20  # the HR sheet "Mapping chức danh": 20 data rows
-    # job codes are TEXT with their leading zeros (Inside sends jobCode as text)
-    assert all(re.fullmatch(r"\d{5}", r["job_code"]) for r in jobs["rows"])
-    by_code = {r["job_code"]: r["bhxh_title"] for r in jobs["rows"]}
-    assert by_code["00992"] == "Nhân sự khám sàng lọc"  # Bác Sĩ
-    assert by_code["00791"] == "Nhân viên bán thuốc"
-    for name in ("hr_bhxh_insurance_rate_codes", "hr_bhxh_store_region"):
-        assert "SYNTHETIC" in _table(pack, name)["description"], name
-    rates = {r["rate_code"]: r["ty_le"] for r in _table(pack, "hr_bhxh_insurance_rate_codes")["rows"]}
-    assert rates == {"32PT": 32, "05PT": 0.5}  # 99PT is the mock's unknown code
-    # the mock's keys: in / not in the tables (one data set drives every golden case)
     (tool,) = load_fixture(AEGIS)["tools"]
     mock_rows = [r for fx in tool["fixture_overrides"].values() for r in fx["data"]]
-    stores = {r["store_code"] for r in _table(pack, "hr_bhxh_store_region")["rows"]}
-    assert {r["shopOrganCode"] for r in mock_rows} - stores == {"SHOP-MOCK-19"}
-    codes = {r["jobCode"] for r in mock_rows}
-    assert codes & set(by_code) == {"00991", "00992"}
-    assert codes - set(by_code) == {"JOB-MOCK-98", "JOB-MOCK-99"}
-    # a duplicated lookup key would MULTIPLY rows (left join) — every key is unique
-    for name, key in (("hr_bhxh_job_title_map", "job_code"),
-                      ("hr_bhxh_store_region", "store_code"),
-                      ("hr_bhxh_insurance_rate_codes", "rate_code"),
-                      ("hr_bhxh_address_normalize", "from_text")):
-        keys = [str(r[key]).strip() for r in _table(pack, name)["rows"]]
-        assert len(keys) == len(set(keys)) and all(keys), name
-
-
-def test_the_store_region_table_in_the_repo_is_synthetic_only():
-    """OQ-12: the real 3,321-store table ("Mapping vùng bảo hiểm") never enters the repo;
-    it is loaded per tenant as a table version (POST /admin/pack-tables/{name}/versions)."""
-    table = _table(_pack(), "hr_bhxh_store_region")
-    assert [c["name"] for c in table["columns"]] == ["store_code", "maqh", "vung_bhxh"]
-    assert len(table["rows"]) <= 20
-    for row in table["rows"]:
-        assert "MOCK" in row["store_code"] and "MOCK" in row["maqh"], row
-        assert re.fullmatch(r"Vùng [1-4]", row["vung_bhxh"]), row  # the sheet's own shape
-    assert "/admin/pack-tables/" in table["description"]
-
-
-def test_the_address_pairs_are_the_hr_sheet_and_every_pair_changes_text():
-    rows = _table(_pack(), "hr_bhxh_address_normalize")["rows"]
-    pairs = {r["from_text"]: r["to_text"] for r in rows}
-    assert pairs["Cần Thơ"] == "Thành phố Cần Thơ"
-    assert pairs["Phường Hoà Bình"] == "Phường Hòa Bình"
-    assert len(pairs) == 18  # 5 provinces + 13 wards of "Mapping tỉnh"
-    assert pairs["Hồ Chí Minh"] == "Thành phố Hồ Chí Minh"
-    # a place, not a person: the pack-table person-name check must let every cell through
+    codes = {str(r["Mã kho"]) for r in stores}
+    assert {r["shopOrganCode"] for r in mock_rows} - codes == {"SHOP-MOCK-19"}
+    jobs = {r["Mã chức danh"]: r["Chức danh chuyển đổi"] for r in _sheet_rows(JOB_SHEET)}
+    assert all(isinstance(c, str) and re.fullmatch(r"\d{5}", c) for c in jobs)  # leading 0
+    assert {r["jobCode"] for r in mock_rows} & set(jobs) == {"00991", "00992"}
+    assert {r["jobCode"] for r in mock_rows} - set(jobs) == {"JOB-MOCK-98", "JOB-MOCK-99"}
+    # a place, not a person: every address cell passes the person-name check
     from services.runtime.workforce_seed.pack_tables import person_like
-    assert [t for r in rows for t in (r["from_text"], r["to_text"]) if person_like(t)] == []
-    assert all(src != dst and src.strip() == src and dst for src, dst in pairs.items())
+    pairs = _sheet_rows(ADDR_SHEET)
+    assert [v for r in pairs for v in (r["Chữ trên Inside"], r["Chữ chuẩn BHXH"])
+            if person_like(v)] == []
+    assert all(r["Chữ trên Inside"] != r["Chữ chuẩn BHXH"] for r in pairs)
 
 
 def test_the_selected_fields_are_exactly_the_template_markers():
@@ -272,27 +337,18 @@ def test_the_template_is_a_stored_input_with_a_header_on_the_real_sheet_name():
         header_fingerprint, stored_inputs)
 
     definition = _wf()["definition"]
-    assert [i["name"] for i in stored_inputs(definition)] == ["bhxh_template"]
+    assert [i["name"] for i in stored_inputs(definition)] == ["bhxh_template", "bhxh_mapping"]
     tpl = next(i for i in definition["inputs"] if i["name"] == "bhxh_template")
     assert (tpl["type"], tpl["required"], tpl["stored"]) == ("file", True, True)
     assert set(header_fingerprint(TEMPLATE.read_bytes())) == {SHEET}
 
 
-@pytest.mark.parametrize(("fired", "window"), [
-    (date(2026, 10, 1), ("2026-08-31", "2026-09-29")),  # kỳ 09 — lastDay 31/08 … 29/09
-    (date(2026, 11, 1), ("2026-09-30", "2026-10-30")),  # lastDay 30/09 ⇒ kỳ 10 (R-2)
-    (date(2027, 1, 1), ("2026-11-30", "2026-12-30")),
-    (date(2027, 2, 1), ("2026-12-31", "2027-01-30")),   # year boundary
-])
-def test_the_monthly_schedule_fills_the_r2_window(fired, window):
-    from services.runtime.relative_date import resolve_run_inputs
-
-    triggers = {t["kind"]: t for t in _wf()["triggers"]}
-    assert set(triggers) == {"chat", "schedule"}
-    schedule = triggers["schedule"]
-    assert (schedule["cron"], schedule["time_zone"]) == ("0 8 1 * *", "Asia/Ho_Chi_Minh")
-    got = resolve_run_inputs(schedule["inputs"], fired)
-    assert (got["from_date"], got["to_date"]) == window
+def test_no_schedule_trigger_manual_runs_only():
+    """B 2026-10-31: no scheduled run for now (OQ-14 deferred) — chat / manual only."""
+    wf = _wf()
+    assert wf["triggers"] == [{"kind": "chat"}]
+    assert "schedule" not in json.dumps(wf["triggers"])
+    assert not any(t.get("kind") == "schedule" for t in wf["triggers"])
 
 
 def test_intent_is_the_decrease_only_and_the_old_workflow_gave_it_up():
@@ -311,15 +367,57 @@ def test_intent_is_the_decrease_only_and_the_old_workflow_gave_it_up():
 # ── offline: the golden on the fake engine (real ops, real mock contract) ────
 
 
-def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None):
+def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None,
+         mapping: bytes | None = None):
+    """The golden on the fake engine. The fake engine reads only CSV uploads into rows, so
+    each intake step's ``file`` is bound (``bindings``) to the REAL upload bridge
+    (``materialize_upload_inputs``: sheet + text dtypes) over the uploaded mapping workbook —
+    or ``mapping`` (an edited copy) — then the REAL interpreter runs the step."""
+    from services.api import config
+    from services.runtime.ai.eval import workflow_golden_run as runner
+    from services.runtime.ai.eval import workflow_golden_score as scorer
+    from services.runtime.ai.eval.workflow_golden_data import load_golden
+    from services.runtime.specs.upload_data import materialize_upload_inputs
+    from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
+
     workflows = compile_workflows(pack or _pack(), tenant)
-    return run_golden(golden, tmp_path, workflows, tenant=tenant,
-                      extra={"template_files": {"bhxh_template": TEMPLATE.read_bytes()}})
+    uploads = tmp_path / "uploads"
+    uploads.mkdir(parents=True, exist_ok=True)
+    held: dict[str, GoldenEngine] = {}
+
+    def reader(spec: dict, sid: str):
+        def read(vars_: dict):
+            key = vars_["bhxh_mapping"]
+            local = uploads / f"{vars_['run_id']}-{sid}.xlsx"
+            local.write_bytes(mapping if mapping is not None else held["engine"].uploads[key])
+            return materialize_upload_inputs(spec, {"file": str(local)}, run_id=vars_["run_id"],
+                                             step_id=sid)["file"]
+        return read
+
+    bindings = {c.canonical: {s["id"]: {"file": reader(s["config"]["skill_spec"], s["id"])}
+                              for s in c.definition["steps"] if s["id"] in INTAKES}
+                for c in workflows.values()}
+    mocks = GoldenMocks(load_golden(golden).config["mock_servers"])
+    engine = held["engine"] = GoldenEngine(
+        workflows, mocks, tenant=tenant, bindings=bindings,
+        extra={"template_files": {"bhxh_template": TEMPLATE.read_bytes()}})
+    http = engine.client()
+    out = tmp_path / "out"
+    argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo",
+            "--tenant", tenant]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(config, "UPLOAD_DIR", uploads)  # the bridge's local-file bound (LFI)
+        try:
+            assert runner.main(argv, mocks=mocks, http=http) == 0
+        finally:
+            asyncio.run(http.aclose())
+    code = scorer.main(["--golden", str(golden), "--run", str(out)])
+    return code, json.loads((out / "scores.json").read_text(encoding="utf-8")), engine
 
 
 def _records(tmp_path: Path) -> dict[str, dict]:
     rows = [json.loads(line) for line in
-            (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+            (tmp_path / "out" / "results.jsonl").read_text(encoding="utf-8").splitlines()]
     return {r["id"]: r for r in rows}
 
 
@@ -348,8 +446,9 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
 
 
-def _month_rows(tmp_path: Path, pack: dict | None = None) -> list[dict]:
-    _run(tmp_path, GOLDEN / f"{WF}.jsonl", "long_chau", pack)
+def _month_rows(tmp_path: Path, pack: dict | None = None,
+                mapping: bytes | None = None) -> list[dict]:
+    _run(tmp_path, GOLDEN / f"{WF}.jsonl", "long_chau", pack, mapping)
     run = _records(tmp_path)["hbd_month_rules_and_error_rows"]["run"]
     return run["outputs"]["s07_select"]["rows_templated"]["records"]
 
@@ -372,7 +471,8 @@ def test_every_flagged_row_stays_in_the_filled_file_with_its_reason(tmp_path):
     by_code = {ws.cell(r, 1).value: r for r in range(7, 17)}
     first = by_code["NV-MOCK-0211"]  # lastDay 31/08 ⇒ Z 01/09, kỳ 09 (R-2 month boundary)
     assert (ws[f"Z{first}"].value, ws[f"AA{first}"].value, ws[f"AB{first}"].value,
-            ws[f"AI{first}"].value) == (datetime(2026, 9, 1), datetime(2026, 9, 1), "GH", "MQH-MOCK-01")
+            ws[f"AI{first}"].value) == (datetime(2026, 9, 1), datetime(2026, 9, 1), "GH",
+                                         "99000001")  # Excel number 99000001 ⇒ the text code
     assert (ws[f"G{first}"].value, ws[f"L{first}"].value) == (
         "Nhân sự khám sàng lọc, Vùng 1",  # the shape of the HR file: "…, Vùng 3"
         "Số 11 Đường Mock, Phường Hòa Bình, Thành phố Cần Thơ")
@@ -381,7 +481,7 @@ def test_every_flagged_row_stays_in_the_filled_file_with_its_reason(tmp_path):
     assert filled.warnings == ()  # every date text was read by its marker's format
     assert ws[f"AJ{by_code['NV-MOCK-0214']}"].value == "Thiếu số sổ BHXH"
     assert ws[f"AB{by_code['NV-MOCK-0213']}"].value == "GL"  # 05PT ⇒ 0,5 ⇒ GL
-    lost = by_code["NV-MOCK-0219"]  # SHOP-MOCK-19 is not in the store table: kept, flagged
+    lost = by_code["NV-MOCK-0219"]  # SHOP-MOCK-19 is not in the store sheet: kept, flagged
     assert (ws[f"AJ{lost}"].value, ws[f"AI{lost}"].value, ws[f"G{lost}"].value) == (
         "Không tra được mã kho SHOP-MOCK-19 trong bảng vùng bảo hiểm", None,
         "Nhân sự khám sàng lọc")
@@ -397,35 +497,39 @@ def test_the_job_title_is_keyed_by_code_and_an_unknown_code_keeps_the_inside_nam
     assert rows["NV-MOCK-0212"]["ghi_chu"] == ""
 
 
-def test_a_store_missing_from_the_table_is_a_reason_for_fo_and_bo_alike(tmp_path):
-    """R-15: FO and BO both go through the store table; a missing code names itself in AJ,
+def _drop_store(code: str):
+    def edit(ws) -> None:
+        [row] = [r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value == code]
+        ws.delete_rows(row)
+    return edit
+
+
+def test_a_store_missing_from_the_sheet_is_a_reason_for_fo_and_bo_alike(tmp_path):
+    """R-15: FO and BO both go through the store sheet; a missing code names itself in AJ,
     the row stays, AI is empty and G gets no region (never a guessed one)."""
-    pack = copy.deepcopy(_pack())
-    stores = _table(pack, "hr_bhxh_store_region")
-    stores["rows"] = [r for r in stores["rows"] if r["store_code"] != "PB-MOCK-01"]
-    rows = {r["ma_nv"]: r for r in _month_rows(tmp_path, pack)}
+    mapping = _edited_mapping(STORE_SHEET, _drop_store("PB-MOCK-01"))
+    rows = {r["ma_nv"]: r for r in _month_rows(tmp_path, mapping=mapping)}
     assert len(rows) == 10
     bo = rows["NV-MOCK-0216"]  # BO, PB-MOCK-01
     assert (bo["ghi_chu"], bo["ma_vung"], bo["chuc_danh"]) == (
         "Không tra được mã kho PB-MOCK-01 trong bảng vùng bảo hiểm", None,
         "Nhân sự khám sàng lọc")
     assert rows["NV-MOCK-0217"]["ghi_chu"].startswith("Không tra được mã kho PB-MOCK-01")
-    assert rows["NV-MOCK-0211"]["ghi_chu"] == ""  # an FO row in the table is untouched
+    assert rows["NV-MOCK-0211"]["ghi_chu"] == ""  # an FO row in the sheet is untouched
 
 
-def test_the_address_follows_the_pairs_table_not_code(tmp_path):
-    """R-17: L = shopOrganAddress rewritten by the HR pairs, whole phrases only, an already
-    new name kept; HR adding a pair changes the file with no code change."""
+def test_the_address_follows_the_hr_sheet_not_code(tmp_path):
+    """R-17: L = shopOrganAddress rewritten by the "Mapping tỉnh" pairs, whole phrases only,
+    an already new name kept; HR adding a pair to the sheet changes the file, no code."""
     rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "shipped")}
     assert rows["NV-MOCK-0212"]["noi_lam_viec"] == "Số 12 Đường Mock, Phường Mock, Thành phố Đà Nẵng"
     assert rows["NV-MOCK-0213"]["noi_lam_viec"] == "Số 13 Đường Mock, Phường Mock, Thành phố Hải Phòng"
     assert rows["NV-MOCK-0216"]["noi_lam_viec"] == "Tầng 3 Toà Mock Một, Phường Mock, Thành phố Hà Nội"
     assert rows["NV-MOCK-0218"]["noi_lam_viec"] == "Số 18 Đường Mock, Xã Chiêm Hóa, Tỉnh Mock"
     assert rows["NV-MOCK-0214"]["noi_lam_viec"] == "Số 14 Đường Mock, Phường Mock, TP Mock"
-    pack = copy.deepcopy(_pack())
-    pairs = _table(pack, "hr_bhxh_address_normalize")
-    pairs["rows"] = [*pairs["rows"], {"from_text": "TP Mock", "to_text": "Thành phố Mock"}]
-    rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "edited", pack)}
+    mapping = _edited_mapping(ADDR_SHEET, lambda ws: ws.append(
+        ["TP Mock", "Thành phố Mock", "Tỉnh"]))
+    rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "edited", mapping=mapping)}
     assert rows["NV-MOCK-0214"]["noi_lam_viec"] == "Số 14 Đường Mock, Phường Mock, Thành phố Mock"
 
 
@@ -438,6 +542,77 @@ def test_a_mapped_rate_outside_32_and_0_5_is_a_reason_not_a_blank_plan(tmp_path)
     rows = {r["ma_nv"]: r for r in _month_rows(tmp_path, pack)}
     odd = next(r for r in rows.values() if r["ty_le"] == 8)
     assert odd["phuong_an"] == "" and "Tỷ lệ đóng không thuộc 32% hoặc 0,5%" in odd["ghi_chu"]
+
+
+def _intake(sid: str, content: bytes, tmp_path: Path):
+    """One intake step on ``content`` through the REAL upload bridge + interpreter."""
+    from services.api import config
+    from services.runtime.specs.upload_data import materialize_upload_inputs
+    from services.tests._golden_fake_engine import _interpret
+
+    spec = next(s for s in compiled_definition(_pack(), WF)["steps"]
+                if s["id"] == sid)["config"]["skill_spec"]
+    local = tmp_path / f"{sid}.xlsx"
+    local.write_bytes(content)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(config, "UPLOAD_DIR", tmp_path)
+        inputs = materialize_upload_inputs(spec, {"file": str(local)}, run_id="r", step_id=sid)
+    return _interpret(spec, inputs, "r", sid)["rows"]
+
+
+def test_number_codes_of_the_sheet_are_read_as_text_and_job_codes_keep_their_zeros(tmp_path):
+    """R-19: Excel stores Mã kho / Mã QH as numbers ⇒ ``"99011"`` / ``"99000001"`` (never
+    ``99011.0``) so a text key matches; a text job code keeps its leading zero."""
+    stores = {r["Mã kho"]: r for r in _intake("s02m_store_region_table", MAPPING.read_bytes(),
+                                              tmp_path)}
+    assert stores["99011"]["Mã QH"] == "99000001" and stores["SHOP-MOCK-11"][VUNG] == "Vùng 1"
+    assert all(isinstance(code, str) for code in stores)
+    jobs = _intake("s02j_job_title_table", MAPPING.read_bytes(), tmp_path)
+    assert [r["Mã chức danh"] for r in jobs] == ["00991", "00992", "09901"]
+    pairs = _intake("s02t_address_table", MAPPING.read_bytes(), tmp_path)
+    assert {r["Chữ trên Inside"]: r["Chữ chuẩn BHXH"] for r in pairs}["Cần Thơ"] == \
+        "Thành phố Cần Thơ"
+
+
+@pytest.mark.parametrize(("sid", "sheet", "column"), [
+    ("s02m_store_region_table", STORE_SHEET, "Mã QH"),
+    ("s02m_store_region_table", STORE_SHEET, VUNG),
+    ("s02j_job_title_table", JOB_SHEET, "Chức danh chuyển đổi"),
+    ("s02t_address_table", ADDR_SHEET, "Chữ chuẩn BHXH"),
+])
+def test_a_missing_column_stops_the_run_naming_the_sheet_and_the_column(
+        tmp_path, sid, sheet, column):
+    """R-19: a header HR renamed or deleted stops the run BEFORE any lookup, naming the
+    sheet and the column — never a silently empty AI / G / L."""
+    def drop(ws) -> None:
+        [idx] = [c.column for c in ws[1] if c.value == column]
+        ws.delete_cols(idx)
+    mapping = _edited_mapping(sheet, drop)
+    from services.runtime.operations.base import OperationError
+
+    with pytest.raises(OperationError) as err:
+        _intake(sid, mapping, tmp_path)
+    assert f"sheet '{sheet}'" in str(err.value) and column in str(err.value)
+    # the same file on the golden run: the run fails at that step, the file is not filled
+    _run(tmp_path / "run", GOLDEN / f"{WF}.jsonl", "long_chau", mapping=mapping)
+    run = _records(tmp_path / "run")["hbd_month_rules_and_error_rows"]["run"]
+    steps = {s["step_id"]: s["status"] for s in run["steps"]}
+    assert run["status"] == "failed" and steps[sid] == "failed" and "s08_fill" not in steps
+    assert column in run["error"] and sheet in run["error"]
+
+
+def test_a_duplicated_store_code_stops_the_run_naming_the_value(tmp_path):
+    """R-19: a left join on a duplicated key would MULTIPLY employee rows — the intake stops
+    first, naming the code (after text coercion: the number 99011 = the text "99011")."""
+    from services.runtime.operations.base import OperationError
+
+    mapping = _edited_mapping(STORE_SHEET, lambda ws: ws.append(
+        ["99011", "Kho Mock trùng", "Đang hoạt động", "Phường Mock", "Tỉnh Mock", "Mock",
+         "MOCK-CHECK-99", "Vùng 2", 99000002, 99999, "Phường Mock", 99, None, None]))
+    with pytest.raises(OperationError) as err:
+        _intake("s02m_store_region_table", mapping, tmp_path)
+    assert "'99011'" in str(err.value) and "Mã kho" in str(err.value)
+    assert f"sheet '{STORE_SHEET}'" in str(err.value)
 
 
 # ── PG: install → published, no owner credential (both tenants) ─────────────

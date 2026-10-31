@@ -183,7 +183,12 @@
         "as": {
           "allOf": [{ "$ref": "#/$defs/fieldName" }],
           "description": "mode=union: the single output column name the unioned keys are written to (e.g. 'Ma_Doi_soat'). Defaults to the first union_columns entry when omitted."
-        }
+        },
+        "sheet": { "type": "string", "minLength": 1, "description": "When `input_ref` is an UPLOAD input (source upload): the exact workbook sheet the upload bridge reads (specs/upload_data.py — a per-step choice; spec hr-12-bhxh-decrease-resigned R-20). Also named in the check errors below." },
+        "sheet_pattern": { "type": "string", "minLength": 1, "description": "Like `sheet`, a confirmed period pattern ('*' = one digit run, spec excel-multi-sheet-selection R-7)." },
+        "required_columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "Header names the combined table must have; missing ⇒ fail loud naming the sheet and every missing column (operations/_intake_checks.py)." },
+        "text_columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "Header names whose cells become text: Excel number 57013 / 57013.0 ⇒ \"57013\"; text such as \"00791\" kept as written; empty stays empty." },
+        "unique_key": { "allOf": [{ "$ref": "#/$defs/fieldName" }], "description": "Header name whose non-empty values (after text_columns) must be unique; a duplicate ⇒ fail loud naming the value." }
       },
       "allOf": [
         {
