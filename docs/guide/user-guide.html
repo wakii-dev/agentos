@@ -115,7 +115,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <h3>Cách ly đa khách hàng (Multi-Tenant) — cứng, không ngoại lệ</h3>
 <p>FPT Shop và Long Châu là hai khách hàng (tenant) tách biệt hoàn toàn.</p>
 <ol class="steps">
-  <li>Chuyển khách hàng bằng <b>bộ chọn Tenant</b> (logo + tên thương hiệu) ở góc trên thanh công việc.</li>
+  <li>Chuỗi bạn làm việc được <b>gắn theo tài khoản</b> khi đăng nhập — giao diện không có bộ chọn để đổi chuỗi giữa chừng. Muốn làm việc với chuỗi khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc chuỗi đó (ví dụ nút <b>Đăng nhập FPTShop</b> hoặc <b>Đăng nhập Long Châu</b>).</li>
   <li>Hiểu rằng dữ liệu hai bên <b>không bao giờ nhìn thấy nhau</b>: cách ly ở cơ sở dữ liệu, bộ nhớ, khóa mã hóa (KMS) và mạng — không phải hàng rào logic.</li>
   <li>Mọi dữ liệu (Công việc, Lần chạy, Phê duyệt, Nhật ký) đều gắn theo tenant; bí mật/cấu hình của mỗi tenant được mã hóa bằng khóa KMS riêng.</li>
 </ol>
@@ -158,13 +158,13 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout tip"><b>Mẹo.</b> Trang <b>Phê duyệt</b> và <b>Lịch sử</b> tự cập nhật theo thời gian thực, không cần tải lại trang — khi trạng thái một lần chạy hay phê duyệt thay đổi, màn hình sẽ tự đổi theo.</div>
 
-<div class="callout warn"><b>Lưu ý.</b> Cách ly giữa FPT Shop và Long Châu là tuyệt đối: bạn chỉ thấy dữ liệu của tenant đang chọn. Nếu cần làm việc với khách hàng khác, hãy chuyển bằng bộ chọn Tenant ở góc trên — đừng tìm dữ liệu của tenant kia trong màn hình hiện tại vì nó sẽ không xuất hiện.</div>
+<div class="callout warn"><b>Lưu ý.</b> Cách ly giữa FPT Shop và Long Châu là tuyệt đối: bạn chỉ thấy dữ liệu của tenant đang chọn. Nếu cần làm việc với khách hàng khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc chuỗi đó — đừng tìm dữ liệu của tenant kia trong màn hình hiện tại vì nó sẽ không xuất hiện.</div>
 
 <div class="callout warn"><b>Lưu ý.</b> Một phê duyệt chỉ "chốt" khi đạt đủ quorum và chỉ cần <b>một</b> người từ chối là cả lần chạy dừng lại. Hãy duyệt sớm các mục có thời hạn để công việc không bị treo ở cổng phê duyệt.</div>
 
 <div class="callout role"><b>Quyền.</b> Đăng nhập qua tài khoản công ty (Keycloak); quyền truy cập từng màn hình và từng thao tác được kiểm soát bằng vai trò (Approver, Lead, Auditor, Admin) và ma trận RBAC. Không có quyền phù hợp thì nút/màn hình tương ứng sẽ không khả dụng — đây là thiết kế bảo mật, không phải lỗi.</div></section><section id="login" class="feature"><h2>Đăng nhập, điều hướng &amp; cá nhân hoá</h2>
 <p class="meta">Vị trí: <b>Điều hướng chính</b> · Đường dẫn <code>/login</code> · Vai trò: <b>Mọi người dùng</b></p>
-<p class="lead">Đăng nhập an toàn vào AgentOps, di chuyển nhanh giữa các phần của ứng dụng qua menu bên, và tuỳ chỉnh giao diện theo ý bạn — chế độ sáng/tối, ngôn ngữ và chuỗi cửa hàng.</p>
+<p class="lead">Đăng nhập an toàn vào AgentOps, di chuyển giữa các phần của ứng dụng qua menu bên, và tuỳ chỉnh ngôn ngữ, thông báo ở trang Cài đặt (giao diện sáng/tối đi theo hệ điều hành).</p>
 
 <h3>Đăng nhập vào hệ thống</h3>
 <ol class="steps">
@@ -173,7 +173,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhập mật khẩu vào ô <b>Mật khẩu</b>.</li>
   <li>Bấm nút <b>Đăng nhập</b>.</li>
   <li>Nếu phiên cũ đã hết hạn, bạn sẽ thấy thông báo màu vàng <b>Phiên đăng nhập đã hết hạn</b> — chỉ cần đăng nhập lại.</li>
-  <li>Đăng nhập thành công, hệ thống tự chuyển bạn đến trang <b>Tổng quan</b> (<code>/dashboard</code>).</li>
+  <li>Đăng nhập thành công, hệ thống đưa bạn về trang đang mở dở trước đó; nếu không có thì vào <b>Chạy quy trình</b> (<code>/workflows</code>).</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Nếu gặp lỗi <b>NO_TENANT_ASSIGNED</b>, tài khoản của bạn chưa được gán chuỗi cửa hàng và sẽ chưa vào được hệ thống — hãy liên hệ <b>Quản trị viên</b> để được cấu hình.</div>
 
@@ -190,8 +190,8 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <p>Đã có pháp nhân nhưng tài khoản chưa được cấp quyền cho một màn (ví dụ vào thẳng <code>/kb-admin</code> hoặc <code>/admin/rbac</code> bằng link), Portal không mở màn đó mà hiện khung <b>“Chưa có quyền”</b> với câu <b>“Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị”</b>, kèm mã quyền cần có (ví dụ <code>kb.admin</code>) và nút <b>Về Giới thiệu chung</b>. Gửi mã quyền đó cho quản trị để được cấp trên <b>Quyền theo vai trò</b> (<code>/admin/rbac</code>). Khi một thao tác trong màn đang mở bị từ chối vì thiếu quyền — tải văn bản lên kho, quyết định phiếu duyệt, hoàn thành việc cần xử lý, sửa chính sách an toàn nội dung, sửa bản ghi thao tác — Portal hiện cùng câu đó (các màn còn lại vẫn dùng câu báo lỗi riêng). Mọi tài khoản có pháp nhân đều có sẵn quyền nền: hỏi đáp quy định (<code>kb.read</code>) và dùng trợ lý ý định (<code>intent.route</code>, <code>intent.confirm</code>). Khác với “chưa được gán pháp nhân” ở trên: trường hợp đó bạn không vào được Portal.</p>
 <h3>Điều hướng qua menu bên (Sidebar)</h3>
 <ol class="steps">
-  <li>Trên điện thoại, bấm biểu tượng <kbd>☰</kbd> ở góc trên bên trái để mở menu bên.</li>
-  <li>Quan sát danh sách các mục chính ở cột bên trái.</li>
+  <li>Trên điện thoại / màn hình hẹp, menu bên không có nút mở/đóng: các mục chính xếp thành <b>một hàng ngang ở đầu trang</b> — vuốt ngang để xem hết các mục.</li>
+  <li>Trên màn hình lớn, quan sát danh sách các mục chính ở cột bên trái.</li>
   <li>Bấm vào mục bạn muốn mở; mục đang xem sẽ được tô đậm.</li>
   <li>Trên màn hình lớn, menu bên được <b>ghim cố định</b> theo màn hình: khi bạn cuộn trang xuống, menu vẫn hiển thị đầy đủ ở cột bên trái (tự cuộn riêng nếu danh sách dài).</li>
 </ol>
@@ -212,63 +212,24 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </table>
 <div class="callout role"><b>Quyền.</b> Mục <b>Quản trị</b> chỉ xuất hiện với người dùng có vai trò <kbd>platform.admin</kbd>. Người dùng thường sẽ không thấy nhóm mục này.</div>
 
-<h3>Tìm kiếm nhanh bằng Command Palette</h3>
-<ol class="steps">
-  <li>Nhấn <kbd>Ctrl</kbd>+<kbd>K</kbd> (hoặc <kbd>Cmd</kbd>+<kbd>K</kbd> trên máy Mac). Bạn cũng có thể bấm ô <b>Tìm công việc, lịch sử, phê duyệt…</b> ở thanh trên cùng.</li>
-  <li>Gõ từ khoá (ví dụ: <kbd>Tổng quan</kbd>, <kbd>Phê duyệt</kbd>, <kbd>Cài đặt</kbd>).</li>
-  <li>Hệ thống lọc các lệnh điều hướng (và lệnh quản trị nếu bạn có quyền).</li>
-  <li>Nhấn <kbd>Enter</kbd> hoặc bấm vào lệnh để mở.</li>
-</ol>
-<div class="callout tip"><b>Mẹo.</b> Dùng Command Palette để nhảy thẳng đến trang cần xem, nhanh hơn nhiều so với cuộn menu bên khi danh sách dài.</div>
-
-<h3>Đổi chế độ sáng / tối</h3>
-<ol class="steps">
-  <li>Ở thanh trên cùng, bấm biểu tượng <kbd>☀️</kbd> (chế độ sáng) hoặc <kbd>🌙</kbd> (chế độ tối).</li>
-  <li>Giao diện đổi ngay lập tức.</li>
-  <li>Lựa chọn được lưu trên thiết bị và tự áp dụng cho lần đăng nhập sau.</li>
-</ol>
-<div class="callout warn"><b>Lưu ý.</b> Cài đặt sáng/tối lưu riêng trên từng máy/trình duyệt, <b>không</b> đồng bộ sang thiết bị khác — mỗi máy có cài đặt độc lập.</div>
-
-<h3>Chuyển sang chuỗi cửa hàng khác</h3>
-<ol class="steps">
-  <li>Ở thanh trên cùng bên phải, bấm vào viên tròn màu có ký tự chuỗi (ví dụ: <kbd>FPT</kbd>, <kbd>LC</kbd>).</li>
-  <li>Trong menu thả xuống, chọn chuỗi bạn muốn chuyển (chỉ hiển thị các chuỗi bạn được phép truy cập).</li>
-  <li>Khi hộp thoại xác nhận hiện ra, bấm nút <b>xác nhận</b>.</li>
-  <li>Hệ thống tải lại dữ liệu; menu bên, tiêu đề trang và toàn bộ dữ liệu sẽ cập nhật theo chuỗi mới.</li>
-</ol>
-<div class="callout warn"><b>Lưu ý.</b> Khi chuyển chuỗi, toàn bộ trang sẽ tải lại và <b>mọi nội dung chưa lưu sẽ mất</b> mà không có cảnh báo — hãy lưu công việc trước khi chuyển. Nếu dữ liệu tải hơi chậm, đợi khoảng 2–3 giây.</div>
-
-<h3>Xem và quản lý thông báo</h3>
-<ol class="steps">
-  <li>Bấm biểu tượng <kbd>🔔</kbd> (chuông) ở thanh trên cùng.</li>
-  <li>Nếu có phê duyệt đang chờ, chuông sẽ có một <b>dấu chấm đỏ</b> nhỏ.</li>
-  <li>Số lượng phê duyệt chờ cũng hiện ngay cạnh mục <b>Phê duyệt</b> trong menu bên.</li>
-</ol>
-<div class="callout tip"><b>Mẹo.</b> Con số phê duyệt chờ tự cập nhật mỗi 30 giây. Nếu cần số liệu mới nhất ngay, hãy tải lại trang.</div>
+<h3>Giao diện sáng / tối</h3>
+<p>Ứng dụng không có nút bật/tắt sáng–tối. Giao diện <b>tự đi theo cài đặt sáng/tối của hệ điều hành</b> (hoặc trình duyệt) trên máy bạn; muốn đổi, hãy đổi chế độ ở hệ điều hành. <b>Cài đặt</b> chỉ ghi chú điều này, không có công tắc riêng.</p>
 
 <h3>Chỉnh cài đặt cá nhân</h3>
 <ol class="steps">
-  <li>Bấm mục <b>Cài đặt</b> trong menu bên (hoặc tìm qua Command Palette).</li>
-  <li>Mở hộp cấu hình bạn muốn chỉnh:</li>
-  <li><b>Ngôn ngữ &amp; vùng</b>: chọn Tiếng Việt / English, định dạng ngày, múi giờ.</li>
-  <li><b>Giao diện</b>: chọn chế độ Sáng / Tối / Theo hệ thống và mật độ hiển thị.</li>
-  <li><b>Thông báo</b>: cấu hình kênh nhận (in-app, email, FPT Chat).</li>
-  <li><b>Bảo mật</b>: xem và quản lý xác thực nhiều lớp (MFA) cùng các phiên đăng nhập trong Keycloak.</li>
-  <li>Thay đổi được lưu tự động.</li>
-</ol>
-
-<h3>Xem hồ sơ và vai trò của mình</h3>
-<ol class="steps">
-  <li>Vào <b>Cài đặt</b> → <b>Hồ sơ của tôi</b>.</li>
-  <li>Xem tên đăng nhập, email và danh sách vai trò (ví dụ: <kbd>finance.lead</kbd>, <kbd>workflow.approver</kbd>).</li>
-  <li>Muốn đổi mật khẩu hoặc bật/tắt MFA, bấm <b>Quản lý trong Keycloak →</b>.</li>
+  <li>Bấm mục <b>Cài đặt</b> trong menu bên.</li>
+  <li>Trang gồm các thẻ:</li>
+  <li><b>Tài khoản</b>: chỉ đọc — Họ tên, Tên đăng nhập, Email và Vai trò của bạn (ví dụ: <kbd>finance.lead</kbd>, <kbd>workflow.approver</kbd>).</li>
+  <li><b>Ngôn ngữ &amp; giao diện</b>: chọn <b>Tiếng Việt</b> / <b>English</b>, có hiệu lực ngay và lưu trên trình duyệt này. Thẻ này chỉ ghi chú rằng sáng/tối đi theo hệ điều hành.</li>
+  <li><b>Thông báo</b>: tick/bỏ tick <b>Thông báo trong ứng dụng</b> và <b>Thông báo qua email</b> (lưu ngay khi bạn tick). <b>FPT Chat</b> chỉ hiển thị trạng thái <b>Đang bật</b>/<b>Đang tắt</b> — do quản trị cấu hình theo chuỗi, bạn không tự bật/tắt.</li>
+  <li><b>Bảo mật</b>: mật khẩu, xác thực hai bước (MFA) và danh sách phiên đăng nhập được quản lý ở hệ thống định danh; bấm <b>Mở trang quản lý tài khoản ↗</b> để sang đó (môi trường nào không có trang này sẽ hiện ghi chú thay cho liên kết).</li>
 </ol>
 
 <h3>Đăng xuất</h3>
 <ol class="steps">
   <li>Trên máy tính, nhìn xuống <b>chân thanh điều hướng bên trái</b>: phía trên có thẻ tên của bạn, bên dưới là nút <b>Đăng xuất</b> (biểu tượng cửa ra). Nút luôn hiện sẵn, không nằm trong menu nào.</li>
   <li>Bấm <b>Đăng xuất</b>.</li>
-  <li>Hệ thống xoá phiên đăng nhập, bỏ ghim chuỗi đã chọn và đưa bạn về <code>/login</code>.</li>
+  <li>Hệ thống xoá phiên đăng nhập và đưa bạn về <code>/login</code>.</li>
   <li>Nếu bạn đăng nhập bằng SSO, hệ thống đăng xuất luôn khỏi tài khoản công ty; lần vào sau bạn phải đăng nhập SSO lại.</li>
   <li>Trên điện thoại / màn hình hẹp, nút <b>Đăng xuất</b> nằm ngay dưới thanh điều hướng ở đầu trang (không cần mở menu); thẻ tên chỉ hiện trên máy tính.</li>
 </ol>
@@ -278,14 +239,9 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
   <tbody>
     <tr><td><b>Nút Đăng nhập</b></td><td>Gửi tên đăng nhập và mật khẩu để xác thực; thành công thì chuyển đến Tổng quan.</td></tr>
-    <tr><td><b>Menu bên (Điều hướng chính)</b></td><td>Cột bên trái với các mục chuyển trang; mục đang xem được tô đậm.</td></tr>
-    <tr><td><b>Command Palette</b> (<kbd>Ctrl</kbd>+<kbd>K</kbd>)</td><td>Ô tìm nhanh các lệnh điều hướng và quản trị, lọc theo quyền của bạn.</td></tr>
-    <tr><td><b>Nút Sáng / Tối</b></td><td>Đổi giao diện sáng/tối, lưu riêng trên thiết bị.</td></tr>
-    <tr><td><b>Viên tròn chuỗi cửa hàng</b></td><td>Menu chọn chuỗi; hiện hộp thoại xác nhận trước khi chuyển.</td></tr>
-    <tr><td><b>Chuông Thông báo</b> (<kbd>🔔</kbd>)</td><td>Hiển thị số phê duyệt đang chờ; có chấm đỏ khi lớn hơn 0.</td></tr>
+    <tr><td><b>Menu bên (Điều hướng chính)</b></td><td>Cột bên trái (máy tính) hoặc hàng ngang ở đầu trang (điện thoại) với các mục chuyển trang; mục đang xem được tô đậm.</td></tr>
     <tr><td><b>Nút Đăng xuất</b> (chân thanh điều hướng)</td><td>Thoát phiên và về trang đăng nhập; hiện sẵn cả trên máy tính lẫn điện thoại, không cần mở menu. Thẻ tên của bạn nằm ngay phía trên (chỉ trên máy tính).</td></tr>
-    <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Ngôn ngữ &amp; vùng, Giao diện, Thông báo, Bảo mật, Hồ sơ.</td></tr>
-    <tr><td><b>Biểu tượng</b> <kbd>☰</kbd> (di động)</td><td>Mở/đóng menu bên trên màn hình nhỏ; menu tự đóng khi chuyển trang.</td></tr>
+    <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Tài khoản (chỉ đọc), Ngôn ngữ &amp; giao diện, Thông báo, Bảo mật.</td></tr>
   </tbody>
 </table>
 

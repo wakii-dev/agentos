@@ -177,7 +177,7 @@
 <ul class="steps">
   <li>Mở nền tảng. Nếu chưa đăng nhập, mọi route đều chuyển về <code>/login</code>.</li>
   <li>Nhập username &amp; mật khẩu (do quản trị Keycloak cấp). Hệ thống đổi lấy một token (RS256) từ Keycloak.</li>
-  <li>Đăng nhập thành công → vào <code>/dashboard</code>. Token mang theo các <em>roles</em>, <em>groups</em> và <em>chain</em> (tenant) của bạn.</li>
+  <li>Đăng nhập thành công → bạn quay lại trang đang mở dở, nếu không có thì vào <code>/workflows</code>. Token mang theo các <em>roles</em>, <em>groups</em> và <em>chain</em> (tenant) của bạn.</li>
 </ul>
 <h4 id="s2-login-sso">Company sign-in (SSO)</h4>
 <ul class="steps">
@@ -1026,7 +1026,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
 <table>
   <tr><th>Nhóm</th><th>Tùy chọn</th></tr>
   <tr><td><strong>Ngôn ngữ &amp; khu vực</strong></td><td>Ngôn ngữ giao diện (Tiếng Việt / English).</td></tr>
-  <tr><td><strong>Giao diện (Appearance)</strong></td><td>Theme: <code>auto</code> (theo hệ điều hành) / <code>light</code> / <code>dark</code>; mật độ hiển thị (compact / normal / loose); giảm chuyển động (reduce motion).</td></tr>
+  <tr><td><strong>Giao diện (Appearance)</strong></td><td>Chỉ có ghi chú: sáng/tối đi theo hệ điều hành — không có công tắc theme, mật độ hay giảm chuyển động.</td></tr>
   <tr><td><strong>Thông báo</strong></td><td>Kênh nhận thông báo: trong ứng dụng (in-app) &amp; email (đồng bộ qua API <code>updateNotificationChannels</code>).</td></tr>
 </table>
 <h3 id="s10-language">Choosing the interface language</h3>
@@ -1035,7 +1035,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
   <li>In <strong>Language</strong>, choose <strong>Vietnamese</strong> or <strong>English</strong>. The change applies immediately — no page reload; the page you are on and the data you are viewing stay as they are.</li>
 </ol>
 <p>The choice is saved <strong>in this browser</strong> only: another machine or browser keeps the default (Vietnamese) until you choose again. The app's own text (menus, buttons, labels) and messages returned by the server follow the chosen language; <strong>content</strong> such as documents in the document store, chat answers, and workflow or digital worker names that users typed stays in its original language.</p>
-<p>Đổi theme nhanh còn có nút mặt trời/mặt trăng trên thanh trên cùng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Admin → Settings</strong> (<code>/admin/settings</code>, xem §7.5) — đó là trang khác, chỉ cho admin.</p>
+<p>Giao diện sáng/tối đi theo cài đặt của hệ điều hành — ứng dụng không có nút đổi theme riêng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Admin → Settings</strong> (<code>/admin/settings</code>, xem §7.5) — đó là trang khác, chỉ cho admin.</p>
 
 <!-- ════════════════════ 11. VẬN HÀNH & THAM CHIẾU ════════════════════ -->
 <h2 id="s11">Vận hành &amp; tham chiếu</h2>
