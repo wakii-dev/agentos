@@ -197,11 +197,21 @@
 <h3 id="s2-no-permission">“No permission” frame</h3>
 <p>If you belong to a unit but your account lacks the permission for a screen (for example you open <code>/kb-admin</code> or <code>/admin/rbac</code> from a link), the Portal does not open the screen. It shows a <b>“Chưa có quyền”</b> frame with the message <b>“Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị”</b> (“This account cannot use this function yet — contact an administrator”), the permission key it needs (e.g. <code>kb.admin</code>) and a button back to <b>Giới thiệu chung</b>. Send that key to an administrator, who grants it on <b>Quyền theo vai trò</b> (<code>/admin/rbac</code>). When an action on an open screen is refused for a missing permission — uploading a document to the knowledge base, deciding an approval, completing a pending task, editing the content-safety policy, editing a recorded procedure — the Portal shows the same message (other screens still use their own error text). Every account with a unit has the baseline permissions: policy Q&amp;A (<code>kb.read</code>) and the intent assistant (<code>intent.route</code>, <code>intent.confirm</code>). This differs from “not assigned to a unit” above, where you cannot enter the Portal at all.</p>
 
+<h3 id="s2-overview">Overview page (<code>/overview</code>)</h3>
+<p>The first item of the left navigation is <b>Giới thiệu chung</b> (Overview, <code>/overview</code>); opening <code>/</code> redirects there. It is a starting point for newcomers, open to every signed-in user, and it shows <b>no live figures</b> (no run counts, pending approvals or history — those live in <b>Phiếu duyệt</b> (Approvals), <b>Ca làm</b> (Shifts) and the Value &amp; bottlenecks pages).</p>
+<ul class="steps">
+  <li><b>Top banner</b> — “Việc bạn làm mỗi ngày, để AI làm cùng.” (the work you do every day, done together with AI) with two buttons: <b>Dạy việc</b> (Teach a task, <code>/workflows/new</code>) and <b>Chạy quy trình có sẵn</b> (Run an existing workflow, <code>/workflows</code>).</li>
+  <li><b>Four-step strip “Từ công việc thủ công đến tự động”</b> (badge <b>Có kiểm soát</b> — you always check before activating): 1 <b>Đưa việc mẫu</b> (file, portal or description) → 2 <b>AI học cách làm</b> (builds the processing steps) → 3 <b>Bạn kiểm tra</b> (trial run on real data) → 4 <b>Dùng hằng ngày</b> (run by hand or on a schedule). It is an illustration, not clickable.</li>
+  <li><b>“Bạn muốn làm gì hôm nay?”</b> — four shortcut cards: <b>Tự động hóa một việc lặp lại</b> → Dạy việc (<code>/workflows/new</code>); <b>Chạy một việc đã thiết lập</b> → Chọn quy trình (<code>/workflows</code>); <b>Kết nối với portal bên ngoài</b> → Thiết lập đăng nhập (<code>/sessions</code>); <b>Kiểm tra kết quả hoặc lỗi</b> → Xem ca làm (<code>/runs</code>).</li>
+  <li><b>“Bốn khu vực chính”</b> — one card per area with a one-line purpose; <b>Cách thực hiện</b> (How to) expands 3 short steps and <b>Đi tới khu vực này</b> (Go to this area) opens the screen.</li>
+  <li><b>“Hiểu nhanh”</b> strip — <b>Quy trình</b> (workflow: a task that has been set up), <b>Lượt chạy</b> (one execution; the menu calls it <b>Ca làm</b>) and <b>Phiên đăng nhập</b> (the key into a portal).</li>
+</ul>
+
 <h3 id="s2-roles">Vai trò của bạn quyết định bạn thấy gì</h3>
 <p>Thanh điều hướng bên trái có 3 nhóm. Nhóm <strong>Quản trị (Admin)</strong> <span class="pill admin">platform.admin</span> chỉ hiện nếu token của bạn có vai trò <code>platform.admin</code>. Nếu bạn <em>không thấy menu Admin</em>, đó là vì bạn chưa có vai trò này (xem §11 — Troubleshooting).</p>
 <table>
   <tr><th>Nhóm nav</th><th>Mục</th><th>Ai thấy</th></tr>
-  <tr><td>Chính</td><td>Trang chủ, Công việc, Lần chạy, Giá trị (Value), Bottlenecks, Mục tiêu (Goals), Phê duyệt, Audit, Sessions</td><td>Mọi người dùng đã đăng nhập (nội dung trong mỗi trang vẫn lọc theo quyền)</td></tr>
+  <tr><td>Chính</td><td>Giới thiệu chung (Overview), Công việc, Lần chạy, Giá trị (Value), Bottlenecks, Mục tiêu (Goals), Phê duyệt, Audit, Sessions</td><td>Mọi người dùng đã đăng nhập (nội dung trong mỗi trang vẫn lọc theo quyền)</td></tr>
   <tr><td>Nâng cao</td><td>Teams, Đề xuất agent-type, Settings</td><td>Mọi người dùng (thao tác bị gác theo permission)</td></tr>
   <tr><td>Quản trị</td><td>Users, Runners, Policies, Departments, Tenants, Domains, RBAC, Settings (cờ)</td><td>Chỉ <span class="role admin">platform.admin</span></td></tr>
 </table>
