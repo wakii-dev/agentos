@@ -361,7 +361,13 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
 
     async complete(currentUrl: URL, transaction: OidcTransaction): Promise<OidcTokens> {
       const configured = await discover();
-      const response = await client.authorizationCodeGrant(configured, currentUrl, {
+      // openid-client lấy `redirect_uri` của token request từ URL này (bỏ query). Sau
+      // TLS-terminating edge (dev EKS: Cloudflare → ALB → Istio → ingress-nginx) URL suy từ
+      // request là `http://…` ⇒ lệch giá trị gửi lúc authorize ⇒ Keycloak `invalid_code`
+      // (RFC 6749 §4.1.3, #1634). Chỉ lấy query của callback; gốc + path luôn là cấu hình.
+      const callbackUrl = new URL(oidc.redirectUri);
+      callbackUrl.search = currentUrl.search;
+      const response = await client.authorizationCodeGrant(configured, callbackUrl, {
         pkceCodeVerifier: transaction.codeVerifier,
         ...(transaction.state === undefined ? {} : { expectedState: transaction.state }),
       });

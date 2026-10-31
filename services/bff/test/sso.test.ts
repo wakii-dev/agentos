@@ -9,7 +9,8 @@
  *   • callback: chưa gán đơn vị ⇒ redirect `NO_TENANT_REDIRECT`, không phiên;
  *   • logout: `end_session_url` mang `post_logout_redirect_uri` + `id_token_hint`;
  *   • `prompt=login` LUÔN có trên URL authorize (R-4/D-4: không tái dùng phiên SSO của người khác);
- *   • logout phiên SSO vẫn front-channel, KHÔNG gọi back-channel (R-4).
+ *   • logout phiên SSO vẫn front-channel, KHÔNG gọi back-channel (R-4);
+ *   • đổi code gửi đúng `redirect_uri` cấu hình, kể cả khi callback tới qua http (#1634).
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -344,6 +345,37 @@ describe('openid-client thật: kc_idp_hint + end-session', () => {
     });
     expect(await createOidcService(oidcConfig).endSessionBackchannel('RT_VALUE')).toEqual({ kind: 'unsupported' });
     expect(seen).toHaveLength(1);
+  });
+
+  it('complete: redirect_uri của token request = redirect_uri cấu hình, dù callback tới qua http (#1634)', async () => {
+    const tokenBodies: URLSearchParams[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith('/protocol/openid-connect/token')) {
+        tokenBodies.push(new URLSearchParams(String(init?.body)));
+        return json({ access_token: 'AT', token_type: 'Bearer', expires_in: 300, refresh_token: 'RT' });
+      }
+      return json({
+        issuer,
+        authorization_endpoint: `${issuer}/protocol/openid-connect/auth`,
+        token_endpoint: `${issuer}/protocol/openid-connect/token`,
+        jwks_uri: `${issuer}/protocol/openid-connect/certs`,
+        code_challenge_methods_supported: ['S256'],
+      });
+    });
+    // TLS kết thúc ở edge ⇒ BFF dựng URL callback bằng scheme nó thấy (http) + host công khai.
+    const seenByBff = new URL('http://agentos.test:8443/bff/auth/callback?code=abc&state=st');
+
+    await createOidcService(oidcConfig).complete(seenByBff, {
+      codeVerifier: 'v'.repeat(43),
+      state: 'st',
+      next: '/',
+      createdAt: Date.now(),
+    });
+
+    expect(tokenBodies).toHaveLength(1);
+    expect(tokenBodies[0]?.get('redirect_uri')).toBe(oidcConfig.redirectUri);
+    expect(tokenBodies[0]?.get('code')).toBe('abc');
   });
 
   it('end_session_url mang post_logout_redirect_uri + id_token_hint', async () => {
