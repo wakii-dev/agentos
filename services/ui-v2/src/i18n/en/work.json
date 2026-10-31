@@ -821,7 +821,7 @@
   "work.workflows.settings.loading": "Loading workflow details…",
   "work.workflows.settings.run": "Run workflow",
   "work.workflows.stored-template.current": "Saved template: version {version} · {filename} · {date}",
-  "work.workflows.stored-template.hint": "An Excel .xlsx file with one row of {marker} cells. Every shift that picks no file uses the newest version.",
+  "work.workflows.stored-template.hint": "An Excel .xlsx file. Every shift that picks no file uses the newest version.",
   "work.workflows.stored-template.history": "Saved versions ({n})",
   "work.workflows.stored-template.history-item": "Version {version} · {filename} · {date} · {by}",
   "work.workflows.stored-template.load-error": "Could not load the saved template.",

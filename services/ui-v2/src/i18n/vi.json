@@ -21568,8 +21568,8 @@
     "description": "Mẫu cố định đang dùng; {version} = số phiên bản, {filename} = tên tệp, {date} = ngày lưu"
   },
   "work.workflows.stored-template.hint": {
-    "defaultMessage": "Tệp Excel .xlsx có một dòng ô {marker}. Mọi lượt chạy không chọn tệp sẽ dùng phiên bản mới nhất.",
-    "description": "Gợi ý tải mẫu cố định; {marker} = ví dụ ô đánh dấu"
+    "defaultMessage": "Tệp Excel .xlsx. Mọi lượt chạy không chọn tệp sẽ dùng phiên bản mới nhất.",
+    "description": "Gợi ý tải tệp lưu một lần (dùng chung cho tệp mẫu và tệp dữ liệu; yêu cầu riêng nằm ở ghi chú của ô)"
   },
   "work.workflows.stored-template.history": {
     "defaultMessage": "Các phiên bản đã lưu ({n})",

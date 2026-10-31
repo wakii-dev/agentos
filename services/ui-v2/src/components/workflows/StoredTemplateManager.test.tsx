@@ -34,6 +34,13 @@ function renderManager(canEdit = true) {
 beforeEach(() => vi.clearAllMocks());
 
 describe("StoredTemplateManager", () => {
+  it("gives one hint that fits any stored file — no template-only marker example", async () => {
+    vi.mocked(workflowTemplatesApi.list).mockResolvedValue(view([]));
+    renderManager();
+    expect(await screen.findByText("Tệp Excel .xlsx. Mọi lượt chạy không chọn tệp sẽ dùng phiên bản mới nhất.")).toBeTruthy();
+    expect(screen.queryByText(/\{\{ma_nv\}\}/)).toBeNull();
+  });
+
   it("shows that nothing is stored yet and uploads the first version", async () => {
     vi.mocked(workflowTemplatesApi.list).mockResolvedValueOnce(view([])).mockResolvedValue(view([version(1)]));
     vi.mocked(workflowTemplatesApi.upload).mockResolvedValue(version(1));
