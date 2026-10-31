@@ -90,6 +90,8 @@ export const KBL = defineMessages({
   unansweredAskBackLimit: { id: "kb.labels.unanswered-ask-back-limit", defaultMessage: "Hỏi lại quá nhiều lần mà vẫn chưa rõ", description: "Lý do câu hỏi vào backlog `ask_back_limit`" },
   unansweredUncitedContentSentence: { id: "kb.labels.unanswered-uncited-content-sentence", defaultMessage: "Câu trả lời có câu nội dung không kèm trích dẫn", description: "Lý do câu hỏi vào backlog `uncited_content_sentence`" },
   unansweredFollowupOffTopic: { id: "kb.labels.unanswered-followup-off-topic", defaultMessage: "Câu hỏi nối tiếp lạc khỏi chủ đề đang hỏi", description: "Lý do câu hỏi vào backlog `followup_off_topic`" },
+  unansweredSubjectMismatch: { id: "kb.labels.unanswered-subject-mismatch", defaultMessage: "Câu trả lời nói về đối tượng khác với câu hỏi", description: "Lý do câu hỏi vào backlog `subject_mismatch`" },
+  unansweredNoValidCitation: { id: "kb.labels.unanswered-no-valid-citation", defaultMessage: "Câu trả lời không có nguồn trích dẫn hợp lệ", description: "Lý do câu hỏi vào backlog `no_valid_citation`" },
   noWindow: { id: "kb.labels.no-window", defaultMessage: "Không khai hiệu lực", description: "Khoảng hiệu lực văn bản" },
   windowFrom: { id: "kb.labels.window-from", defaultMessage: "Từ {from}", description: "Khoảng hiệu lực văn bản" },
   windowTo: { id: "kb.labels.window-to", defaultMessage: "Đến {to}", description: "Khoảng hiệu lực văn bản" },

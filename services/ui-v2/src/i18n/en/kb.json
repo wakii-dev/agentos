@@ -1331,6 +1331,8 @@
   "kb.labels.unanswered-redaction-sentinel-leftover": "Error restoring masked data",
   "kb.labels.unanswered-router-out-of-scope": "Outside the knowledge base",
   "kb.labels.unanswered-section-no-evidence": "The chosen section no longer has evidence",
+  "kb.labels.unanswered-subject-mismatch": "The answer is about a different subject than the question",
+  "kb.labels.unanswered-no-valid-citation": "The answer has no valid source citation",
   "kb.labels.unanswered-uncited-content-sentence": "The answer has a content sentence without a citation",
   "kb.labels.verdict-abstained": "Not enough evidence",
   "kb.labels.verdict-infra-error": "System busy",

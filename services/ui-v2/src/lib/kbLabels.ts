@@ -355,6 +355,8 @@ const UNANSWERED_REASON: Record<string, string> = translatedTable({
   ask_back_limit: KBL.unansweredAskBackLimit,
   uncited_content_sentence: KBL.unansweredUncitedContentSentence,
   followup_off_topic: KBL.unansweredFollowupOffTopic,
+  subject_mismatch: KBL.unansweredSubjectMismatch,
+  no_valid_citation: KBL.unansweredNoValidCitation,
 });
 
 export function unansweredReasonLabel(reason: string | null | undefined): string {
