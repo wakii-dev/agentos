@@ -18,6 +18,7 @@ import { ms, num, pct } from "@/components/insights/format";
 import {
   bottleneckKindLabel, insightsApi, insightsErrorMessage, type Bottleneck,
 } from "@/lib/insightsApi";
+import { bottleneckReasonLabel } from "@/lib/insightsCodes";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -108,7 +109,7 @@ function BottleneckRow({
           </div>
           <p className="mt-1 break-all font-mono text-xs text-muted">{item.ref}</p>
           {item.top_reasons.length > 0 && (
-            <p className="mt-2 text-sm leading-6 text-muted">{t(MSG.topReasons, { reasons: item.top_reasons.join(" · ") })}</p>
+            <p className="mt-2 text-sm leading-6 text-muted">{t(MSG.topReasons, { reasons: item.top_reasons.map(bottleneckReasonLabel).join(" · ") })}</p>
           )}
           {item.dominant_error_code && (
             <p className="mt-1 break-words text-sm text-status-err">{t(MSG.errorCode, { code: item.dominant_error_code })}</p>

@@ -37,10 +37,14 @@ function WorkerChip({ worker }: { worker: OrgChartWorker }) {
   );
 }
 
-function JobRoleBlock({ role, open, onToggle }: {
+/** Tên loại kỹ năng theo `type_id` (từ `/skill-types`); `null` = catalog đang tải ⇒ chưa hiện chip. */
+export type SkillNames = ReadonlyMap<string, string> | null;
+
+function JobRoleBlock({ role, open, onToggle, skillNames }: {
   role: OrgUnitNode["job_roles"][number];
   open: boolean;
   onToggle: () => void;
+  skillNames: SkillNames;
 }) {
   const canExpand = role.workers.length > 0;
   return (
@@ -59,10 +63,10 @@ function JobRoleBlock({ role, open, onToggle }: {
           <div className="text-[10px] uppercase tracking-wide text-muted">{t(MSG.jobRole)}</div>
           <div className="text-sm font-medium text-ink" data-i18n="user-content">{role.name}</div>
           <div className="mt-1 text-xs text-muted">{delegationLabel(role.delegation_level)}</div>
-          {role.default_skill_types.length > 0 && (
+          {skillNames && role.default_skill_types.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {role.default_skill_types.map((s) => (
-                <Badge key={s} className="bg-line-soft text-[11px] text-muted">{s}</Badge>
+                <Badge key={s} className="bg-line-soft text-[11px] text-muted">{skillNames.get(s) ?? s}</Badge>
               ))}
             </div>
           )}
@@ -84,12 +88,14 @@ function JobRoleBlock({ role, open, onToggle }: {
 }
 
 export function OrgUnitTree({
-  nodes, openIds, onToggle, depth = 0,
+  nodes, openIds, onToggle, skillNames = null, depth = 0,
 }: {
   nodes: OrgUnitNode[];
   /** Id chức danh/bộ phận đang mở — trang giữ state để toàn cây dùng một nguồn. */
   openIds: Set<string>;
   onToggle: (id: string) => void;
+  /** Đổi mã loại kỹ năng của chức danh sang tên hiển thị; xem {@link SkillNames}. */
+  skillNames?: SkillNames;
   depth?: number;
 }) {
   return (
@@ -121,6 +127,7 @@ export function OrgUnitTree({
                         role={role}
                         open={openIds.has(role.job_role_id)}
                         onToggle={() => onToggle(role.job_role_id)}
+                        skillNames={skillNames}
                       />
                     ))}
                   </div>
@@ -136,7 +143,7 @@ export function OrgUnitTree({
                 )}
 
                 {node.children.length > 0 && (
-                  <OrgUnitTree nodes={node.children} openIds={openIds} onToggle={onToggle} depth={depth + 1} />
+                  <OrgUnitTree nodes={node.children} openIds={openIds} onToggle={onToggle} skillNames={skillNames} depth={depth + 1} />
                 )}
               </div>
             )}

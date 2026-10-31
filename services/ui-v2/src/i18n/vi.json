@@ -12803,6 +12803,14 @@
     "defaultMessage": "Khoảng thời gian",
     "description": "Nhãn a11y nhóm nút khoảng thời gian"
   },
+  "misc.insights.reason.other": {
+    "defaultMessage": "Lý do khác của hệ thống",
+    "description": "Lý do điểm nghẽn là một mã hệ thống chưa có bản dịch"
+  },
+  "misc.insights.reason.pending-over-sla": {
+    "defaultMessage": "Còn yêu cầu duyệt chờ quá hạn",
+    "description": "Lý do điểm nghẽn: có yêu cầu duyệt đang chờ quá thời hạn cam kết (mã pending_over_sla)"
+  },
   "misc.insights.sparkline.aria": {
     "defaultMessage": "{label}: từ {first} ({firstLabel}) tới {last} ({lastLabel})",
     "description": "Mô tả biểu đồ cho trình đọc màn hình; {label} = tên chỉ số, {first}/{last} = giá trị đầu/cuối, {firstLabel}/{lastLabel} = mốc thời gian"
@@ -12938,6 +12946,10 @@
   "misc.insights.value.trend.pick-metric": {
     "defaultMessage": "Chọn số đo cho đường xu hướng",
     "description": "Nhãn a11y ô chọn số đo"
+  },
+  "misc.insights.warning.other": {
+    "defaultMessage": "Hệ thống có thêm một lưu ý chưa có bản dịch.",
+    "description": "Cảnh báo số liệu giá trị là một chuỗi hệ thống chưa có bản dịch"
   },
   "misc.run-progress.no-steps": {
     "defaultMessage": "{status}. Quy trình này không có bảng số liệu; diễn biến từng bước ở mục Nhật ký bên dưới.",

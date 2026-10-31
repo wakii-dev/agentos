@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { WorkforceOrgChartPage } from "@/pages/WorkforceOrgChart";
-import { workforceApi, type OrgUnitNode } from "@/lib/workforceApi";
+import { workforceApi, type OrgUnitNode, type SkillType } from "@/lib/workforceApi";
 import { api } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
@@ -13,7 +13,7 @@ vi.mock("@/lib/api", () => ({
 
 vi.mock("@/lib/workforceApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/workforceApi")>();
-  return { ...actual, workforceApi: { getOrgChart: vi.fn() } };
+  return { ...actual, workforceApi: { getOrgChart: vi.fn(), listSkillTypes: vi.fn() } };
 });
 
 const ORG: OrgUnitNode[] = [{
@@ -47,6 +47,21 @@ describe("sơ đồ tổ chức", () => {
   beforeEach(() => {
     vi.mocked(api.me).mockResolvedValue({ username: "finance.lead", capabilities: ["workers.read"] });
     vi.mocked(workforceApi.getOrgChart).mockReset().mockResolvedValue(ORG);
+    vi.mocked(workforceApi.listSkillTypes).mockReset().mockResolvedValue(
+      [{ type_id: "reconcile", display_name: "Đối soát số liệu" } as SkillType],
+    );
+  });
+
+  it("chip kỹ năng của chức danh hiện tên loại kỹ năng, không hiện mã máy", async () => {
+    renderPage();
+    expect(await screen.findByText("Đối soát số liệu")).toBeTruthy();
+    expect(screen.queryByText("reconcile")).toBeNull();
+  });
+
+  it("không tra được danh mục loại kỹ năng ⇒ chip vẫn hiện (dùng lại mã), không biến mất", async () => {
+    vi.mocked(workforceApi.listSkillTypes).mockRejectedValue(new Error("down"));
+    renderPage();
+    expect(await screen.findByText("reconcile")).toBeTruthy();
   });
 
   it("hiện cây tổ chức thật với nhãn cấp bằng tiếng Việt", async () => {

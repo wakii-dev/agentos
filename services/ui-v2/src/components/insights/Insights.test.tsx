@@ -146,6 +146,20 @@ describe("tab Giá trị", () => {
     });
   });
 
+  it("cảnh báo máy của backend không bị in nguyên: câu đã có băng riêng thì ẩn, câu lạ thành câu trung tính", async () => {
+    vi.mocked(insightsApi.valueSummary).mockResolvedValue({
+      ...SUMMARY,
+      assumptions: { ...SUMMARY.assumptions, configured: false },
+      cost_value: { ...SUMMARY.cost_value, net_value_usd: null },
+      warnings: ["assumptions not configured", "some new backend warning"],
+    });
+    renderAt("/insights");
+    expect(await screen.findByText(/Chưa khai giả định quy đổi tiền/)).toBeTruthy();
+    expect(screen.queryByText("assumptions not configured")).toBeNull();
+    expect(screen.queryByText("some new backend warning")).toBeNull();
+    expect(screen.getByText("Hệ thống có thêm một lưu ý chưa có bản dịch.")).toBeTruthy();
+  });
+
   it("chưa khai giả định ⇒ nói rõ số tiền là '—', không hiện 0", async () => {
     vi.mocked(insightsApi.valueSummary).mockResolvedValue({
       ...SUMMARY,
@@ -206,6 +220,17 @@ describe("tab Điểm nghẽn", () => {
     expect(refLine?.className).toContain("break-all");
     const heading = screen.getByRole("heading", { level: 3, name: longRef });
     expect(heading.className).toContain("break-words");
+  });
+
+  it("lý do điểm nghẽn là mã máy ⇒ hiện nhãn dịch; câu người viết giữ nguyên", async () => {
+    vi.mocked(insightsApi.bottlenecks).mockResolvedValue({
+      ...DIAGNOSIS,
+      bottlenecks: [{ ...DIAGNOSIS.bottlenecks[0], top_reasons: ["chờ người duyệt", "pending_over_sla", "brand_new_code"] }],
+    });
+    renderAt("/insights/bottlenecks");
+    expect(await screen.findByText(/Lý do nổi bật:/)).toBeTruthy();
+    expect(screen.getByText(/chờ người duyệt · Còn yêu cầu duyệt chờ quá hạn · Lý do khác của hệ thống/)).toBeTruthy();
+    expect(screen.queryByText(/pending_over_sla|brand_new_code/)).toBeNull();
   });
 
   it("bấm 'Đặt mục tiêu' chuyển sang tab Mục tiêu với form điền sẵn tên điểm nghẽn", async () => {

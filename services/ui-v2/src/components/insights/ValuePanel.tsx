@@ -21,6 +21,7 @@ import {
   insightsErrorMessage, metricLabel, type ValueBreakdownGroup,
 } from "@/lib/insightsApi";
 import { t, tNode } from "@/lib/i18n";
+import { valueWarningLabel } from "@/lib/insightsCodes";
 import { MSG } from "./ValuePanel.messages";
 
 const SELECT_CLS =
@@ -61,6 +62,11 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
 
   const s = summary.data;
   const configured = s?.assumptions?.configured ?? false;
+  // Cảnh báo của backend là chuỗi máy ⇒ đi qua bảng nhãn; cái đã có băng riêng thì không in lại.
+  const warnings = (s?.warnings ?? []).flatMap((w) => {
+    const label = valueWarningLabel(w);
+    return label ? [{ key: w, label }] : [];
+  });
 
   return (
     <section className="flex flex-col gap-5" aria-labelledby="value-heading">
@@ -74,8 +80,8 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
           {t(MSG.notConfigured)}
         </div>
       )}
-      {s?.warnings?.map((w) => (
-        <div key={w} className="rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info" role="status">{w}</div>
+      {warnings.map(({ key, label }) => (
+        <div key={key} className="rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info" role="status">{label}</div>
       ))}
 
       {s && (
