@@ -105,7 +105,7 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
 
   return (
     <form className="flex flex-col gap-4" aria-label={t(MSG.formAria)} onSubmit={submit}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t(MSG.system)} id="cred-server">
           <SelectInput id="cred-server" value={server} onChange={(e) => { setServer(e.target.value); setAgreed(false); }}>
             {servers.map((s) => <option key={s.server_key} value={s.server_key}>{s.display_name}</option>)}

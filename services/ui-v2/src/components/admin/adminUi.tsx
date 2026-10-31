@@ -43,7 +43,7 @@ export function SelectInput({ className, children, ...props }: SelectHTMLAttribu
   return (
     <select
       className={cn(
-        "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition duration-200 focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent",
+        "min-w-0 max-w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition duration-200 focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent",
         className,
       )}
       {...props}

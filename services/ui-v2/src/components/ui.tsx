@@ -68,7 +68,7 @@ export function Field({
   label, id, children, hint, required,
 }: { label: string; id: string; children: ReactNode; hint?: string; required?: boolean }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
         {required && <RequiredMark />}
