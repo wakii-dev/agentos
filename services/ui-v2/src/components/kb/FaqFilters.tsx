@@ -51,8 +51,10 @@ const MSG = defineMessages({
 
 const ORIGIN_KINDS = ["AI", "LEAD", "MANUAL_AUTHOR", "MANUAL_LEAD"] as const;
 
+// `w-full max-w-full min-w-0`: độ rộng ô chọn theo option dài nhất (mã + nhãn lý do huỷ) có thể vượt
+// cột 390px của mobile ⇒ co theo thẻ chứa, option dài bị cắt trong ô thay vì đẩy `main` cuộn ngang (#1669).
 const SELECT_CLS =
-  "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
+  "w-full max-w-full min-w-0 rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
   "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
 const CHECK_CLS = "h-4 w-4 rounded border-line text-accent focus:ring-accent";
 
@@ -60,7 +62,7 @@ function SelectField({ id, label, value, onChange, children }: {
   id: string; label: string; value: string; onChange: (v: string) => void; children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 max-w-full flex-col gap-1">
       <label htmlFor={id} className="text-xs font-medium text-ink">{label}</label>
       <select id={id} className={SELECT_CLS} value={value} onChange={(e) => onChange(e.target.value)}>
         {children}
