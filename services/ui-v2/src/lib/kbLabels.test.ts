@@ -317,3 +317,20 @@ describe("v2 — nhãn kill switch, huỷ bởi, nguồn nhật ký cổng, mã 
     expect(ERROR_CODE_MESSAGES[code]?.trim()).toBeTruthy();
   });
 });
+
+describe("unansweredReasonLabel — mọi mã lý do backend đều có nhãn (#1668)", () => {
+  // Giá trị của kb_answer.REASON_* / kb_answer_verify.REASON_* / kb_evidence_admit.REASON_*
+  // ghi vào kb_unanswered.reason. Thêm mã mới ở backend ⇒ thêm vào đây VÀ vào bảng nhãn.
+  const BACKEND_REASONS = [
+    "no_retrieval_hits", "evidence_below_threshold", "router_out_of_scope", "no_citation_marker",
+    "citation_not_retrieved", "claim_not_in_cited_chunk", "redaction_sentinel_leftover",
+    "no_lexical_support", "kb_conflict_open", "composer_no_answer", "section_no_evidence",
+    "ask_back_limit", "uncited_content_sentence", "followup_off_topic",
+  ];
+
+  it.each(BACKEND_REASONS)("%s ⇒ nhãn người đọc, không phải mã máy", (code) => {
+    const label = unansweredReasonLabel(code);
+    expect(label).not.toBe(code);
+    expect(label).not.toMatch(/^[a-z]+(_[a-z]+)+$/);
+  });
+});

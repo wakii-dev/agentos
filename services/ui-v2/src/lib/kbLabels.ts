@@ -338,7 +338,7 @@ export function docProvenanceLabel(provenance: string | null | undefined): strin
 
 /**
  * Lý do câu hỏi vào backlog — khóa lấy từ `kb_answer.REASON_*` và
- * `kb_answer_verify.REASON_*` (không tự đặt tên khác).
+ * `kb_answer_verify.REASON_*` / `kb_evidence_admit.REASON_*` (không tự đặt tên khác).
  */
 const UNANSWERED_REASON: Record<string, string> = translatedTable({
   no_retrieval_hits: KBL.unansweredNoRetrievalHits,
@@ -353,6 +353,8 @@ const UNANSWERED_REASON: Record<string, string> = translatedTable({
   composer_no_answer: KBL.unansweredComposerNoAnswer,
   section_no_evidence: KBL.unansweredSectionNoEvidence,
   ask_back_limit: KBL.unansweredAskBackLimit,
+  uncited_content_sentence: KBL.unansweredUncitedContentSentence,
+  followup_off_topic: KBL.unansweredFollowupOffTopic,
 });
 
 export function unansweredReasonLabel(reason: string | null | undefined): string {
