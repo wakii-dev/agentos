@@ -20,6 +20,7 @@ import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 const MSG = defineMessages({
   forbidden: { id: "admin.audit.error.forbidden", defaultMessage: "Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.", description: "403 thiếu quyền audit.read" },
+  unknownEvent: { id: "admin.audit.event.unknown", defaultMessage: "Sự kiện khác", description: "Nhãn trung tính cho loại sự kiện nhật ký chưa có tên hiển thị (mã máy không hiện cho người dùng)" },
   loadError: { id: "admin.audit.error.load", defaultMessage: "Không tải được nhật ký — vui lòng thử lại.", description: "Lỗi chung tải nhật ký" },
 });
 
@@ -118,6 +119,11 @@ const EVENT_MSG = defineMessages({
   approvalCreated: { id: "admin.audit.event.approval-created", defaultMessage: "Tạo phiếu duyệt", description: "Nhãn loại sự kiện nhật ký `approval.created`" },
   artifactCreated: { id: "admin.audit.event.artifact-created", defaultMessage: "Tạo file kết quả", description: "Nhãn loại sự kiện nhật ký `artifact.created`" },
   artifactDownloaded: { id: "admin.audit.event.artifact-downloaded", defaultMessage: "Tải file kết quả", description: "Nhãn loại sự kiện nhật ký `artifact.downloaded`" },
+  reconProjectionReady: { id: "admin.audit.event.reconciliation-projection-ready", defaultMessage: "Đã lưu kết quả đối soát", description: "Nhãn loại sự kiện nhật ký `reconciliation_projection.ready`" },
+  reconProjectionDegraded: { id: "admin.audit.event.reconciliation-projection-degraded", defaultMessage: "Lưu kết quả đối soát chưa đủ", description: "Nhãn loại sự kiện nhật ký `reconciliation_projection.degraded`" },
+  runLoginWaitClosed: { id: "admin.audit.event.run-login-wait-closed", defaultMessage: "Đã đóng việc chờ đăng nhập", description: "Nhãn loại sự kiện nhật ký `run.login_wait_closed`" },
+  approvalAmended: { id: "admin.audit.event.approval-amended", defaultMessage: "Sửa dữ liệu khi duyệt", description: "Nhãn loại sự kiện nhật ký `approval.amended`" },
+  approvalAutoApproved: { id: "admin.audit.event.approval-auto-approved", defaultMessage: "Tự duyệt (dưới ngưỡng)", description: "Nhãn loại sự kiện nhật ký `approval.auto_approved_below_threshold`" },
 });
 
 const EVENT_META: Record<string, AuditEventMeta> = {
@@ -169,20 +175,33 @@ const EVENT_META: Record<string, AuditEventMeta> = {
   "approval.created": { label: EVENT_MSG.approvalCreated, severity: "ok" },
   "artifact.created": { label: EVENT_MSG.artifactCreated, severity: "ok" },
   "artifact.downloaded": { label: EVENT_MSG.artifactDownloaded, severity: "ok" },
+  "reconciliation_projection.ready": { label: EVENT_MSG.reconProjectionReady, severity: "ok" },
+  "reconciliation_projection.degraded": { label: EVENT_MSG.reconProjectionDegraded, severity: "warn" },
+  "run.login_wait_closed": { label: EVENT_MSG.runLoginWaitClosed, severity: "ok" },
+  "approval.amended": { label: EVENT_MSG.approvalAmended, severity: "ok" },
+  "approval.auto_approved_below_threshold": { label: EVENT_MSG.approvalAutoApproved, severity: "ok" },
 };
 
 /** Mọi loại sự kiện đã biết (thứ tự khai báo). */
 export const KNOWN_EVENT_TYPES: string[] = Object.keys(EVENT_META);
 
-/** Danh sách loại sự kiện cho bộ lọc, sắp theo nhãn của ngôn ngữ đang dùng (tính lúc gọi). */
-export function sortedEventTypes(): string[] {
+/**
+ * Nhãn cho bộ lọc "Loại sự kiện": MỖI NHÃN MỘT LẦN, sắp theo ngôn ngữ đang dùng (tính lúc gọi). Nhiều
+ * loại sự kiện cùng nghĩa (`run.completed` ⇄ `run.succeeded`, `step.start` ⇄ `step.started`) dùng chung
+ * nhãn ⇒ gộp thành một lựa chọn, và bộ lọc so theo NHÃN (`auditEventLabel`) nên vẫn lấy đủ cả hai loại.
+ */
+export function sortedEventLabels(): string[] {
   const locale = intlLocale();
-  return [...KNOWN_EVENT_TYPES].sort((a, b) => auditEventLabel(a).localeCompare(auditEventLabel(b), locale));
+  return [...new Set(KNOWN_EVENT_TYPES.map(auditEventLabel))].sort((a, b) => a.localeCompare(b, locale));
 }
 
+/**
+ * Nhãn một loại sự kiện. Loại chưa có nhãn ⇒ câu trung tính (không in khoá máy); khoá thật vẫn nằm ở
+ * `event_type` của bản ghi (CSV, ô tìm chữ, tooltip).
+ */
 export function auditEventLabel(eventType: string): string {
   const meta = EVENT_META[eventType];
-  return meta ? t(meta.label) : eventType;
+  return meta ? t(meta.label) : t(MSG.unknownEvent);
 }
 
 export function auditEventSeverity(eventType: string): AuditSeverity {
