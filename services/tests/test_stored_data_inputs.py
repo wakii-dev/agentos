@@ -112,12 +112,37 @@ def materialize(store, inputs: dict, step_id: str = STEP) -> dict:
 def test_choose_for_run_is_one_rule_for_both_paths(monkeypatch):
     monkeypatch.setattr(ts, "for_run", lambda store, **kw: ROW)
     assert ts.choose_for_run(None, run_id="r", tenant_id=TENANT, input_name=INPUT,
-                             client_supplied=False) == (ROW, ts.SOURCE_STORED)
+                             client_supplied=False, definition=DEFINITION) == (
+        ROW, ts.SOURCE_STORED)
     assert ts.choose_for_run(None, run_id="r", tenant_id=TENANT, input_name=INPUT,
-                             client_supplied=True) == (ROW, ts.SOURCE_RUN_UPLOAD)
+                             client_supplied=True, definition=DEFINITION) == (
+        ROW, ts.SOURCE_RUN_UPLOAD)
     monkeypatch.setattr(ts, "for_run", lambda store, **kw: None)
     assert ts.choose_for_run(None, run_id="r", tenant_id=TENANT, input_name=INPUT,
-                             client_supplied=False) == (None, None)
+                             client_supplied=False, definition=DEFINITION) == (None, None)
+
+
+def _without_stored(definition: dict) -> dict:
+    """A later version of ``definition`` whose INPUT no longer carries ``"stored": true``."""
+    return {**definition, "inputs": [
+        {k: v for k, v in d.items() if k != "stored"} if d["name"] == INPUT else d
+        for d in definition["inputs"]]}
+
+
+@pytest.mark.parametrize("definition", [
+    _without_stored(DEFINITION),  # same input name, no longer stored (GitLab #1629)
+    {**DEFINITION, "inputs": [d for d in DEFINITION["inputs"] if d["name"] != INPUT]},
+    None,  # the run's definition could not be resolved ⇒ fail closed
+], ids=["stored-dropped", "input-dropped", "no-definition"])
+def test_a_saved_version_counts_only_while_the_run_definition_declares_it_stored(
+        monkeypatch, definition):
+    looked_up = []
+    monkeypatch.setattr(ts, "for_run", lambda store, **kw: looked_up.append(kw) or ROW)
+    for client_supplied in (False, True):
+        assert ts.choose_for_run(None, run_id="r", tenant_id=TENANT, input_name=INPUT,
+                                 client_supplied=client_supplied,
+                                 definition=definition) == (None, None)
+    assert looked_up == []  # the name match alone never reaches the saved row
 
 
 def test_the_report_template_loader_uses_the_shared_rule(monkeypatch):
@@ -135,7 +160,7 @@ def test_the_report_template_loader_uses_the_shared_rule(monkeypatch):
     with pytest.raises(ValueError):
         template_loader_from_context({"run_id": "r", "tenant_id": TENANT})({"input": "y"})
     assert calls == [{"run_id": "r", "tenant_id": TENANT, "input_name": "y",
-                      "client_supplied": False}]
+                      "client_supplied": False, "definition": None}]
 
 
 def test_bound_workflow_input_is_a_whole_input_ref_of_that_step_only():
@@ -194,11 +219,26 @@ def test_an_input_not_declared_stored_is_never_replaced(stubbed):
     assert store.audits == []
 
 
+def test_a_later_version_that_dropped_stored_never_reads_the_old_saved_file(stubbed,
+                                                                            monkeypatch):
+    """GitLab #1629: the run executes a definition where INPUT is no longer stored, yet a
+    version saved under that name still exists ⇒ the run behaves as without a saved file."""
+    monkeypatch.setattr(
+        "services.runtime.workflow_versions.runtime_load.definition_for_activity",
+        lambda store, wf, run_id=None: (_without_stored(DEFINITION), "pinned"))
+    store = FakeStore()
+    assert materialize(store, {}) == {}  # absent: left for the op to fail closed, as today
+    with pytest.raises(OperationError, match="no readable file"):
+        materialize(store, {"file": None})
+    assert store.audits == []
+
+
 def test_without_a_database_or_tenant_nothing_is_looked_up(monkeypatch):
     def boom(*a, **kw):
         raise AssertionError("looked up")
 
-    monkeypatch.setattr(ts, "stored_input_of_step", boom)
+    monkeypatch.setattr(ts, "run_definition", boom)
+    monkeypatch.setattr(ts, "stored_input_bound", boom)
     assert materialize_upload_inputs(SPEC, {}, store=object(), run_id="r", step_id=STEP,
                                      tenant_id=TENANT) == {}
     assert materialize_upload_inputs(SPEC, {}, store=FakeStore(), run_id="r",

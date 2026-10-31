@@ -127,6 +127,65 @@ def test_loader_without_a_database_store_keeps_todays_behaviour(monkeypatch):
     assert reads == [f"tenants/{TENANT}/uploads/up_1/mau.xlsx"]
 
 
+class _NoDownloads:
+    """A DB-capable store (lookups stubbed on ``template_store``) whose run downloaded no
+    portal workbook — the path a template input without a saved version falls to."""
+
+    def __init__(self):
+        self.audits: list[dict] = []
+
+    def _conn(self):  # pragma: no cover - never entered (lookups are stubbed)
+        raise AssertionError("no SQL in the DB-free tests")
+
+    def audit(self, **kwargs):
+        self.audits.append(kwargs)
+
+    def list_artifacts(self, run_id):
+        return []
+
+
+@pytest.fixture
+def saved_by_name(monkeypatch):
+    """A version saved under INPUT exists; the run's definition is set per test."""
+    state = {"definition": DEFINITION}
+    row = {"template_id": "wst_0000000000000002", "tenant_id": TENANT, "workflow_id": WF,
+           "input_name": INPUT, "version": 1, "object_key": "k", "content_sha256": "x",
+           "header_fingerprint": ts.header_fingerprint(workbook())}
+    monkeypatch.setattr(ts, "_run_workflow_id", lambda store, run_id, tenant_id: WF)
+    monkeypatch.setattr(
+        "services.runtime.workflow_versions.runtime_load.definition_for_activity",
+        lambda store, wf, run_id=None: (state["definition"], "pinned"))
+    monkeypatch.setattr(ts, "latest", lambda store, **kw: row)
+    monkeypatch.setattr(ts, "read_stored", lambda store, r: workbook())
+    return state
+
+
+def _loader(store):
+    return template_loader_from_context({"store": store, "run_id": "r", "tenant_id": TENANT,
+                                         "run_inputs": {}})
+
+
+def test_template_still_declared_stored_uses_the_saved_version(saved_by_name):
+    store = _NoDownloads()
+    assert _loader(store)(MARKER_TEMPLATE)[:2] == b"PK"
+    assert [a["payload"]["source"] for a in store.audits] == ["stored"]
+
+
+@pytest.mark.parametrize("inputs", [
+    [{k: v for k, v in d.items() if k != "stored"} for d in DEFINITION["inputs"]],
+    [d for d in DEFINITION["inputs"] if d["name"] != INPUT],
+], ids=["stored-dropped", "input-dropped"])
+def test_template_no_longer_declared_stored_never_uses_the_old_saved_version(
+        saved_by_name, inputs):
+    """GitLab #1629: same input name, but the definition the run executes no longer declares
+    it stored ⇒ the run behaves as without a saved file (here: no portal download ⇒ loud)."""
+    saved_by_name["definition"] = {**DEFINITION, "inputs": inputs}
+    store = _NoDownloads()
+    with pytest.raises(ValueError, match="không xác định được workbook mẫu"):
+        _loader(store)(MARKER_TEMPLATE)
+    assert store.audits == []
+
+
 # ── PostgreSQL: versions, run-time use, audit ────────────────────────────────
 
 @pytest.fixture
@@ -275,3 +334,21 @@ def test_another_tenants_run_never_sees_the_stored_template(pg_store, objects):
     save(pg_store, workbook())
     run_id = seed_run(pg_store)
     assert ts.for_run(pg_store, run_id=run_id, tenant_id="long_chau", input_name=INPUT) is None
+
+
+def test_pg_definition_that_dropped_stored_ignores_the_saved_version(pg_store, objects):
+    """GitLab #1629 on real PostgreSQL: a version was saved while INPUT was stored; the
+    live definition then drops ``"stored": true`` ⇒ a run without a file gets no fallback."""
+    seed_workflow(pg_store)
+    save(pg_store, workbook())
+    dropped = {**DEFINITION, "inputs": [
+        {k: v for k, v in d.items() if k != "stored"} for d in DEFINITION["inputs"]]}
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE workflows SET definition_json = ? WHERE id = ?",
+                       (pg_store._json(dropped), WF))
+    run_id = seed_run(pg_store)
+    load = template_loader_from_context({"store": pg_store, "run_id": run_id,
+                                         "tenant_id": TENANT, "run_inputs": {}})
+    with pytest.raises(ValueError, match=INPUT):
+        load(MARKER_TEMPLATE)
+    assert audits(pg_store, ts.AUDIT_USED) == []
