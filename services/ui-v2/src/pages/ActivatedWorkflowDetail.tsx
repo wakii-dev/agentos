@@ -4,10 +4,12 @@ import { ScheduleEditor } from "@/components/workflows/ScheduleEditor";
 import { WorkflowNotifyRecipientsEditor } from "@/components/workflows/WorkflowNotifyRecipientsEditor";
 import { WorkflowParamSetsEditor } from "@/components/workflows/WorkflowParamSetsEditor";
 import { WorkflowInputSummary, WorkflowSteps } from "@/components/workflows/WorkflowStructure";
+import { StoredTemplateManager } from "@/components/workflows/StoredTemplateManager";
 import { WorkflowConnectionsPanel } from "@/components/connections/WorkflowConnectionsPanel";
 import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useCapability } from "@/lib/useCapability";
+import { isStoredInput } from "@/lib/workflowTemplatesApi";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -59,7 +61,9 @@ export function ActivatedWorkflowDetailPage() {
           <WorkflowNotifyRecipientsEditor workflowId={workflowId} />
         </>
       )}
-      <WorkflowInputSummary inputs={data.inputs} />
+      {/* R-11: ô tệp `stored` ⇒ lưu mẫu một lần ngay dưới ô đó (chủ quy trình). */}
+      <WorkflowInputSummary inputs={data.inputs} renderExtra={(input) => isStoredInput(input)
+        ? <StoredTemplateManager workflowId={workflowId} input={input} canEdit={canEdit} /> : null} />
       <WorkflowSteps steps={data.steps} />
     </div>
   );

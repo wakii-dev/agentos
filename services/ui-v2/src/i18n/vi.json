@@ -21423,6 +21423,14 @@
     "defaultMessage": "Không lấy được danh sách lựa chọn.",
     "description": "Lỗi chung khi nạp danh sách lựa chọn của form chạy"
   },
+  "work.workflows.run.override-hint": {
+    "defaultMessage": "Không cần chọn tệp. Chỉ chọn khi muốn dùng tệp khác cho riêng lượt chạy này; tiêu đề tệp phải giống mẫu đã lưu.",
+    "description": "Gợi ý dưới ô tệp có mẫu cố định"
+  },
+  "work.workflows.run.override-used": {
+    "defaultMessage": "Lượt này dùng tệp vừa tải lên thay cho mẫu đã lưu.",
+    "description": "Đã chọn tệp khác cho riêng lượt chạy, thay cho mẫu đã lưu"
+  },
   "work.workflows.run.start-error": {
     "defaultMessage": "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.",
     "description": "Lỗi chung khi khởi chạy quy trình"
@@ -21450,6 +21458,10 @@
   "work.workflows.run.uploading": {
     "defaultMessage": "Đang tải tệp lên…",
     "description": "Đang tải tệp lên"
+  },
+  "work.workflows.run.using-stored": {
+    "defaultMessage": "Đang dùng mẫu đã lưu (phiên bản {version}, ngày {date}).",
+    "description": "Ô tệp có mẫu cố định: lượt chạy dùng mẫu đã lưu; {version} = số phiên bản, {date} = ngày lưu"
   },
   "work.workflows.schedule-editor.current": {
     "defaultMessage": "Lịch hiện tại:",
@@ -21542,6 +21554,54 @@
   "work.workflows.settings.run": {
     "defaultMessage": "Chạy quy trình",
     "description": "Nút mở trang chạy quy trình"
+  },
+  "work.workflows.stored-template.current": {
+    "defaultMessage": "Mẫu đã lưu: phiên bản {version} · {filename} · {date}",
+    "description": "Mẫu cố định đang dùng; {version} = số phiên bản, {filename} = tên tệp, {date} = ngày lưu"
+  },
+  "work.workflows.stored-template.hint": {
+    "defaultMessage": "Tệp Excel .xlsx có một dòng ô {marker}. Mọi lượt chạy không chọn tệp sẽ dùng phiên bản mới nhất.",
+    "description": "Gợi ý tải mẫu cố định; {marker} = ví dụ ô đánh dấu"
+  },
+  "work.workflows.stored-template.history": {
+    "defaultMessage": "Các phiên bản đã lưu ({n})",
+    "description": "Tiêu đề mục lịch sử phiên bản mẫu; {n} = số phiên bản"
+  },
+  "work.workflows.stored-template.history-item": {
+    "defaultMessage": "Phiên bản {version} · {filename} · {date} · {by}",
+    "description": "Một dòng lịch sử mẫu; {by} = người tải lên"
+  },
+  "work.workflows.stored-template.load-error": {
+    "defaultMessage": "Không tải được mẫu đã lưu.",
+    "description": "Lỗi tải mẫu cố định"
+  },
+  "work.workflows.stored-template.loading": {
+    "defaultMessage": "Đang tải mẫu đã lưu…",
+    "description": "Đang tải thông tin mẫu cố định của ô tệp"
+  },
+  "work.workflows.stored-template.none": {
+    "defaultMessage": "Chưa lưu mẫu. Lượt chạy theo lịch sẽ dừng vì thiếu tệp; lượt chạy tay phải chọn tệp mỗi lần.",
+    "description": "Ô tệp dùng mẫu cố định nhưng chưa có mẫu"
+  },
+  "work.workflows.stored-template.replace": {
+    "defaultMessage": "Thay mẫu (tạo phiên bản mới, bản cũ vẫn giữ)",
+    "description": "Nhãn ô chọn tệp để thay mẫu cố định"
+  },
+  "work.workflows.stored-template.save-error": {
+    "defaultMessage": "Không lưu được mẫu.",
+    "description": "Lỗi chung khi lưu mẫu cố định"
+  },
+  "work.workflows.stored-template.saved": {
+    "defaultMessage": "Đã lưu phiên bản {version}.",
+    "description": "Đã lưu mẫu cố định; {version} = số phiên bản"
+  },
+  "work.workflows.stored-template.saving": {
+    "defaultMessage": "Đang lưu mẫu…",
+    "description": "Đang tải mẫu cố định lên"
+  },
+  "work.workflows.stored-template.upload": {
+    "defaultMessage": "Tải mẫu lên",
+    "description": "Nhãn ô chọn tệp khi chưa có mẫu cố định"
   },
   "work.workflows.structure.inputs-desc": {
     "defaultMessage": "Các thông tin này chỉ được nhập sau khi bạn chọn chạy quy trình.",

@@ -7,6 +7,13 @@ from the run-level inputs threaded to every step (``workflow.py`` ``_inputs``) p
 both handed to the op via ``OpContext.extra``. A dry-run/trial may pre-supply
 ``extra["template_files"]`` keyed by input name. Unreadable ⇒ ``ValueError`` (the report op
 turns it into a fail-loud ``OperationError``).
+
+Spec ``hr-12-bhxh-decrease-resigned`` R-11 / R-12: an input declared ``"stored": true`` may
+carry a template the owner saved once (``template_store``). A run that supplies no file for
+it uses the newest stored version (scheduled runs included); a run that uploads its own file
+uses that file for this run only. Either way, in ``marker`` mode the header block must match
+the saved fingerprint, else the run stops naming the first differing cell. The version used
+is audited on the run (``workflow_template.used``).
 """
 
 from __future__ import annotations
@@ -14,6 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from . import template_store
 from .template_writer import TEMPLATE_MAX_BYTES
 
 
@@ -33,12 +41,23 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
         if isinstance(ref, (bytes, bytearray)):
             return _bounded(bytes(ref), name)
         client_supplied = isinstance(ref, str) and bool(ref.strip())
+        stored = template_store.for_run(
+            store, run_id=extra.get("run_id"), tenant_id=extra.get("tenant_id"), input_name=name)
+        if not client_supplied and stored is not None:
+            # R-11: no file this run ⇒ the owner's newest saved template.
+            return _checked(template_store.read_stored(store, stored), template, stored, "stored")
+        if client_supplied and stored is not None:
+            # R-12: a file uploaded for THIS run must keep the saved header block.
+            return _checked(_read_ref(ref, name), template, stored, "run_upload")
         if not client_supplied:
             # Not a run-form upload ⇒ a PORTAL source: its download was registered as a run
             # artifact by the browser worker. Use it only when it is the ONE workbook the run
             # downloaded — never guess between several.
             ref = _portal_workbook_key(store, extra.get("run_id"), name)
 
+        return _read_ref(ref, name, client_supplied=client_supplied)
+
+    def _read_ref(ref: str, name: str, *, client_supplied: bool = True) -> bytes:
         from services.runtime.specs.upload_data import _is_safe_local_upload
 
         if _is_safe_local_upload(ref):
@@ -62,6 +81,15 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
 
         body, _content_type = resolve_artifact_bytes(store, ref)
         return _bounded(body, name)
+
+    def _checked(body: bytes, template: dict[str, Any], stored: dict, source: str) -> bytes:
+        body = _bounded(body, str(stored["input_name"]))
+        if template.get("mode") == "marker":
+            template_store.check_header(stored["header_fingerprint"], body,
+                                        sheet=template.get("sheet"))
+        template_store.record_use(store, run_id=extra.get("run_id"),
+                                  tenant_id=extra.get("tenant_id"), row=stored, source=source)
+        return body
 
     return load
 

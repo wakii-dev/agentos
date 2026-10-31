@@ -7,14 +7,15 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, Card, ErrorNote, Field, PageHeader, Spinner } from "@/components/ui";
+import { Button, Card, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { inputTypeLabel } from "@/lib/labels";
 import { formatApiError } from "@/lib/teachErrors";
 import { codedFieldErrors } from "@/lib/recordingStepsApi";
 import type { WorkflowInput } from "@/lib/types";
-import { acceptedFileTypes, isFileInput, isMultiFileInput, missingRequired } from "@/pages/workflowRunInputs";
+import { isFileInput, isMultiFileInput, missingRequired } from "@/pages/workflowRunInputs";
 import { TypedRunField } from "@/components/runs/TypedRunField";
+import { RunFileField } from "@/components/runs/RunFileField";
+import { isStoredInput, storedTemplatesQueryKey, workflowTemplatesApi } from "@/lib/workflowTemplatesApi";
 import {
   choicesReady, fieldChoices, fieldError, hasOptionsSource, initialValues, typedRunPayload, type RunFieldValue,
 } from "@/components/runs/runFormModel";
@@ -32,8 +33,6 @@ const MSG = defineMessages({
   dataTitle: { id: "work.workflows.run.data-title", defaultMessage: "Dữ liệu cho ca làm", description: "Tiêu đề thẻ dữ liệu nhập cho ca làm" },
   dataDesc: { id: "work.workflows.run.data-desc", defaultMessage: "Thông tin tại đây chỉ áp dụng cho ca làm hiện tại.", description: "Mô tả thẻ dữ liệu nhập" },
   noInputs: { id: "work.workflows.run.no-inputs", defaultMessage: "Quy trình không yêu cầu thêm dữ liệu. Bạn có thể bắt đầu ngay.", description: "Khi quy trình không cần dữ liệu nhập" },
-  uploading: { id: "work.workflows.run.uploading", defaultMessage: "Đang tải tệp lên…", description: "Đang tải tệp lên" },
-  uploaded: { id: "work.workflows.run.uploaded", defaultMessage: "Đã tải lên {n, plural, other {# tệp}}.", description: "Đã tải lên n tệp; {n} = số tệp (plural)" },
   startError: { id: "work.workflows.run.start-error", defaultMessage: "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.", description: "Lỗi chung khi khởi chạy quy trình" },
   starting: { id: "work.workflows.run.starting", defaultMessage: "Đang khởi chạy…", description: "Nút đang khởi chạy" },
   run: { id: "work.workflows.run.submit", defaultMessage: "Chạy", description: "Nút bắt đầu chạy quy trình" },
@@ -71,6 +70,14 @@ export function WorkflowRunPage() {
     error: optionsQuery.error ? formatApiError(optionsQuery.error, t(MSG.optionsError)) : null,
     loading: optionsQuery.isFetching,
   };
+  // R-11: ô tệp `stored` đã có mẫu lưu ⇒ không bắt buộc chọn tệp (lượt chạy dùng mẫu đã lưu).
+  // Lỗi tải ⇒ coi như chưa có mẫu (fail-closed: ô bắt buộc vẫn đòi tệp).
+  const storedQuery = useQuery({
+    queryKey: storedTemplatesQueryKey(id), queryFn: () => workflowTemplatesApi.list(id), retry: false,
+    enabled: !!data && data.inputs.some(isStoredInput),
+  });
+  const storedOf = (input: WorkflowInput) => (isStoredInput(input)
+    ? storedQuery.data?.inputs.find((entry) => entry.input_name === input.name)?.latest ?? null : null);
   const values = inputs ?? (data ? initialValues(data.inputs) : {});
   const run = useMutation({
     mutationFn: (payload: Record<string, unknown>) => api.runWorkflow(id, payload),
@@ -148,25 +155,15 @@ export function WorkflowRunPage() {
         ) : (
           <div className="mt-5 grid gap-4">
             {data.inputs.map((input: WorkflowInput) => isFileInput(input) ? (
-              <Field key={input.name} id={`run-${input.name}`} label={input.label || input.name} hint={inputTypeLabel(input.type)}>
-                <div className="space-y-1">
-                  <input
-                    id={`run-${input.name}`}
-                    type="file"
-                    multiple={isMultiFileInput(input)}
-                    accept={acceptedFileTypes(input)}
-                    required={input.required && !uploads[input.name]}
-                    disabled={uploading !== null || run.isPending}
-                    onChange={(event) => {
-                      void uploadFiles(input, event.target.files);
-                      event.target.value = "";
-                    }}
-                    className="block w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
-                  />
-                  {uploading === input.name && <p className="text-xs text-muted">{t(MSG.uploading)}</p>}
-                  {uploads[input.name] && <p className="text-xs text-status-ok">{t(MSG.uploaded, { n: Array.isArray(uploads[input.name]) ? uploads[input.name].length : 1 })}</p>}
-                </div>
-              </Field>
+              <RunFileField
+                key={input.name}
+                input={input}
+                stored={storedOf(input)}
+                uploaded={uploads[input.name]}
+                uploading={uploading === input.name}
+                disabled={uploading !== null || run.isPending}
+                onFiles={(files) => void uploadFiles(input, files)}
+              />
             ) : (
               <TypedRunField
                 key={input.name}
@@ -191,7 +188,8 @@ export function WorkflowRunPage() {
           <div className="mt-4"><ErrorNote message={formatApiError(run.error, t(MSG.startError))} /></div>
         )}
         <div className="mt-6 flex justify-end">
-          <Button onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter(isFileInput), {}, uploads)}>
+          <Button onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter((input) => isFileInput(input) && !storedOf(input)), {}, uploads)
+            || (data.inputs.some(isStoredInput) && storedQuery.isLoading)}>
             {run.isPending ? t(MSG.starting) : t(MSG.run)}
           </Button>
         </div>

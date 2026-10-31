@@ -12,9 +12,12 @@ def include_teach_recorded_routers(app) -> None:
         routes_run_summary,
         routes_teach_events,
         routes_workflow_param_sets,
+        routes_workflow_templates,
     )
 
     app.include_router(routes_workflow_param_sets.router)
+    # spec hr-12-bhxh-decrease-resigned R-11/R-12: stored templates of file inputs.
+    app.include_router(routes_workflow_templates.router)
     app.include_router(routes_notify_recipients.router)
     app.include_router(routes_run_summary.router)
     app.include_router(routes_teach_events.router)
