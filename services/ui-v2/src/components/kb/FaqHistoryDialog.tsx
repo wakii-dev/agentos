@@ -183,7 +183,7 @@ export function FaqHistoryDialog({ faqId, code, onClose }: {
         )}
         {d && (
           <>
-            <div className="rounded-xl bg-card-2 p-3">
+            <div className="rounded-xl bg-card-2 p-3" data-i18n="user-content">
               <p className="font-medium text-ink">{d.question}</p>
               <p className="mt-1 whitespace-pre-wrap text-muted">{d.answer}</p>
             </div>

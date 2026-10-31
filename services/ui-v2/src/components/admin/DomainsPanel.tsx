@@ -112,7 +112,7 @@ export function DomainsPanel({
                     onChange={(e) => setDraft((f) => ({ ...f, name: e.target.value }))}
                   />
                 ) : (
-                  <span className="text-ink">{d.name}</span>
+                  <span className="text-ink" data-i18n="user-content">{d.name}</span>
                 )}
               </td>
               <td className="px-4 py-2.5">

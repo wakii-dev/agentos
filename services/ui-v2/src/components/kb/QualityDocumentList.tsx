@@ -74,7 +74,7 @@ export function QualityDocumentList({ filters }: { filters: KbQualityFilters }) 
                 {items.map((d) => (
                   <tr key={d.document_id} className="border-t border-line">
                     <td className="px-3 py-2">
-                      <Link className="font-medium text-accent hover:underline" to={documentHref(d.document_id)}>
+                      <Link className="font-medium text-accent hover:underline" to={documentHref(d.document_id)} data-i18n="user-content">
                         {d.display_code ? `${d.display_code} · ` : ""}{d.title}
                       </Link>
                     </td>

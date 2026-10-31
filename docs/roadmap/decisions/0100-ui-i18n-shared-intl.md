@@ -56,8 +56,13 @@ Applying it literally does not fit this tree:
 - Label tables, error mappers and models translate without hooks; the 141 provider-less test
   files keep passing untouched (default `vi`).
 - Per-area EN files let five agents work in parallel without shared-file conflicts.
-- Vietnamese users download no extra bytes (EN chunk `enMessages-*.js`, ≈3.4 kB gzip for the
-  shell area). Main bundle cost of `@formatjs/intl` + ICU parser: +18.8 kB gzip (spec R-10 ≤ 25).
+- Vietnamese users download no English bytes: the EN catalog is its own lazy chunk
+  (`enMessages-*.js`, 92.4 kB gzip with all six areas). Main bundle cost: +18.8 kB gzip after
+  stage 1 (`@formatjs/intl` + ICU parser only); **after converting every screen it is
+  +163.5 kB gzip** (379.2 → 542.7 kB, `vite build`, review Pass 1 2026-10-31) — explicit ids and
+  translator `description`s ship in every descriptor. Spec R-10 (≤ 25 kB) is NOT met; stripping
+  `description` at build time (FormatJS build transform) measured −52.7 kB, still +110.8 kB, so
+  the threshold or the design needs B's decision (spec Reviewer Log Pass 1).
 - One gate (`check:i18n`) makes completeness, ICU structure, glossary terms and the remaining
   hardcoded literals measurable (hold-or-shrink ratchet, target 0).
 

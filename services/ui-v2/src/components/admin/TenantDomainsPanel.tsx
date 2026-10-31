@@ -97,7 +97,7 @@ export function TenantDomainsPanel() {
             return (
               <tr key={d.slug} className="border-t border-line-soft align-top">
                 <td className="px-4 py-2.5">
-                  <div className="text-ink">{d.name}</div>
+                  <div className="text-ink" data-i18n="user-content">{d.name}</div>
                   <div className="font-mono text-xs text-muted">{d.slug}</div>
                 </td>
                 <td className="px-4 py-2.5 text-muted">
