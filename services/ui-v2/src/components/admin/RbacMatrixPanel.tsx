@@ -16,6 +16,7 @@ import { adminApi, adminErrorMessage, sourceLabel, type RbacPermission } from "@
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
 import { AdminTable, SavedNote } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
+import { RoleCodeToggle, RoleNames } from "@/components/admin/RoleName";
 import { t, tNode } from "@/lib/i18n";
 import { RBAC_MSG as M } from "@/components/admin/usersRbac.messages";
 
@@ -70,6 +71,7 @@ export function RbacMatrixPanel() {
       <p className="text-sm text-muted">
         {tNode(M.intro, { b: (chunks) => <strong>{chunks}</strong> })}
       </p>
+      <div><RoleCodeToggle /></div>
 
       <SavedNote message={saved} />
       {error && <ErrorNote message={error} />}
@@ -88,7 +90,7 @@ export function RbacMatrixPanel() {
                   {p.open_to_all ? (
                     <span className="text-muted">{t(M.allSignedIn)}</span>
                   ) : (
-                    p.roles.join(", ") || <span className="text-muted">{t(M.noRoles)}</span>
+                    <RoleNames roles={p.roles} empty={<span className="text-muted">{t(M.noRoles)}</span>} />
                   )}
                 </td>
                 <td className="px-4 py-2.5">
@@ -127,7 +129,7 @@ export function RbacMatrixPanel() {
                       }
                     />
                     <p className="mt-2 text-xs text-muted">
-                      {t(M.defaults, { roles: p.default_roles.join(", ") || "—" })}
+                      {tNode(M.defaults, { roles: <RoleNames roles={p.default_roles} /> })}
                     </p>
                     <div className="mt-3 flex items-center gap-3">
                       <Button

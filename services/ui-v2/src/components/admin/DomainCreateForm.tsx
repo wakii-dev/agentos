@@ -15,13 +15,17 @@ import { adminApi, adminErrorMessage, type CreateDomainBody } from "@/lib/adminA
 import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
 import { t } from "@/lib/i18n";
+import { roleOptionText, useShowRoleCodes } from "@/lib/roleLabels";
 import { MSG } from "./DomainsPanel.messages";
 
+/** Vai trò mặc định phía server khi để trống owner/approver. */
+const DEFAULT_ROLE = "platform.admin";
 const EMPTY: CreateDomainBody = { slug: "", name: "", vertical: "", owner_role: "", default_approver_role: "" };
 
 export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
   const [form, setForm] = useState<CreateDomainBody>(EMPTY);
   const [error, setError] = useState("");
+  const [showCodes] = useShowRoleCodes();
 
   const rolesQ = useQuery({
     queryKey: ["admin", "roles"],
@@ -87,9 +91,8 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
               value={form.owner_role ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, owner_role: e.target.value }))}
             >
-              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- default role code, not copy */}
-              <option value="">platform.admin</option>
-              {roles.map((r) => <option key={r} value={r}>{r}</option>)}
+              <option value="" title={DEFAULT_ROLE}>{roleOptionText(DEFAULT_ROLE, showCodes)}</option>
+              {roles.map((r) => <option key={r} value={r} title={r}>{roleOptionText(r, showCodes)}</option>)}
             </SelectInput>
           </Field>
           <Field label={t(MSG.createApprover)} id="new-domain-approver" hint={t(MSG.createRoleHint)}>
@@ -98,9 +101,8 @@ export function DomainCreateForm({ onCreated }: { onCreated: () => void }) {
               value={form.default_approver_role ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, default_approver_role: e.target.value }))}
             >
-              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- default role code, not copy */}
-              <option value="">platform.admin</option>
-              {roles.map((r) => <option key={r} value={r}>{r}</option>)}
+              <option value="" title={DEFAULT_ROLE}>{roleOptionText(DEFAULT_ROLE, showCodes)}</option>
+              {roles.map((r) => <option key={r} value={r} title={r}>{roleOptionText(r, showCodes)}</option>)}
             </SelectInput>
           </Field>
         </div>

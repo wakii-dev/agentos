@@ -84,7 +84,7 @@ describe("RbacMatrixPanel", () => {
     renderWithClient(<RbacMatrixPanel />);
     await screen.findByText("rbac.admin");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "finance.tax_lead" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Trưởng nhóm Thuế" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() =>
       expect(adminApi.setRbacPermission).toHaveBeenCalledWith("rbac.admin", ["platform.admin", "finance.tax_lead"]));
@@ -95,7 +95,7 @@ describe("RbacMatrixPanel", () => {
     renderWithClient(<RbacMatrixPanel />);
     await screen.findByText("rbac.admin");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "platform.admin" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Quản trị nền tảng" }));
     expect(screen.getByText(/Phải chọn ít nhất một vai trò/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
     expect(adminApi.setRbacPermission).not.toHaveBeenCalled();
@@ -111,7 +111,7 @@ describe("RbacMatrixPanel", () => {
     renderWithClient(<RbacMatrixPanel />);
     await screen.findByText("rbac.admin");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "hr.lead" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Trưởng nhóm Nhân sự" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText(/không thể bị xoá khỏi permission lớp admin/)).toBeTruthy();
   });
@@ -120,11 +120,11 @@ describe("RbacMatrixPanel", () => {
     renderWithClient(<RbacMatrixPanel />);
     await screen.findByText("policy.read");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[1]);
-    const taxLead = await screen.findByRole("checkbox", { name: "finance.tax_lead" });
+    const taxLead = await screen.findByRole("checkbox", { name: "Trưởng nhóm Thuế" });
     expect((taxLead as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Đặt lại về mặc định" }));
-    expect((screen.getByRole("checkbox", { name: "finance.tax_lead" }) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole("checkbox", { name: "platform.admin" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "Trưởng nhóm Thuế" }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("checkbox", { name: "Quản trị nền tảng" }) as HTMLInputElement).checked).toBe(true);
   });
 });
 

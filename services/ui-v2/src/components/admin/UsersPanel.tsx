@@ -18,6 +18,7 @@ import { adminApi, adminErrorCode, adminErrorMessage, type AdminUser } from "@/l
 import { Badge, Button, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
+import { RoleCodeToggle, RoleNames } from "@/components/admin/RoleName";
 import { UserCreateForm } from "@/components/admin/UserCreateForm";
 import { Modal } from "@/components/sessions/Modal";
 import { t } from "@/lib/i18n";
@@ -107,6 +108,7 @@ export function UsersPanel() {
             {t(M.clearFilter)}
           </Button>
         )}
+        <RoleCodeToggle />
       </form>
 
       <Disclosure
@@ -145,7 +147,7 @@ export function UsersPanel() {
                   <div className="text-xs">{u.department || "—"}</div>
                 </td>
                 <td className="px-4 py-2.5 text-ink">
-                  {u.roles.length > 0 ? u.roles.join(", ") : <span className="text-muted">{t(M.noRoles)}</span>}
+                  <RoleNames roles={u.roles} empty={<span className="text-muted">{t(M.noRoles)}</span>} />
                 </td>
                 <td className="px-4 py-2.5">
                   <Badge className={u.enabled ? "bg-status-ok-bg text-status-ok" : "bg-status-err-bg text-status-err"}>

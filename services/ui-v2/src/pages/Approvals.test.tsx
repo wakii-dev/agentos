@@ -97,7 +97,7 @@ describe("ApprovalsPage — danh sách", () => {
     expect(screen.getByText("Rủi ro cao")).toBeTruthy();
     expect(screen.getAllByText("Vượt ngưỡng").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Đã 1/2 người duyệt").length).toBeGreaterThan(0);
-    expect(screen.getByText("finance.approver")).toBeTruthy();
+    expect(screen.getByText("Người duyệt Tài chính")).toBeTruthy();
   });
 
   it("#1658: số đếm trên tab Chờ duyệt đang chọn dùng viên trắng + mực on-ai-action (đủ tương phản trên gradient)", async () => {
