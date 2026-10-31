@@ -1,5 +1,5 @@
 /** Bộ UI primitive tối giản cho UI-V2 — semantic token, a11y (rules.md §3.7). */
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
@@ -90,7 +90,8 @@ export function Field({
   );
 }
 
-export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+/** `ComponentProps` (React 19) để nhận `ref` như prop thường — không cần forwardRef. */
+export function TextInput({ className, ...props }: ComponentProps<"input">) {
   return (
     <input
       className={cn(

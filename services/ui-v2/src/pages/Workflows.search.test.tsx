@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { WorkflowsPage } from "@/pages/Workflows";
 import { api } from "@/lib/api";
 import type { WorkflowListItem } from "@/lib/types";
@@ -18,7 +18,7 @@ function renderPage(initial = "/workflows") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[initial]}><WorkflowsPage /><Where /></MemoryRouter>
+      <MemoryRouter initialEntries={[initial]}><WorkflowsPage /><Where /><Link to="/workflows">sidebar-tat-ca</Link><Link to="/workflows?q=bar">link-bar</Link></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -100,5 +100,59 @@ describe("trang Chạy quy trình — tìm kiếm (#1678 giai đoạn 1)", () =>
     expect(screen.queryByText("Đang tải…")).toBeNull(); // không quay về spinner trong lúc chờ
     release({ items: wf(["Mới"]), page: 1, page_size: 100, total: 1 });
     await screen.findByRole("heading", { level: 2, name: "Mới" });
+  });
+
+  it("#1678 P2: URL đổi từ ngoài khi trang không remount ⇒ ô tìm đồng bộ theo (không ghi từ khoá cũ)", async () => {
+    vi.mocked(api.listWorkflows).mockImplementation(async (p) => ({
+      items: wf([p?.q ? `Khớp ${p.q}` : "Tất cả"]), page: 1, page_size: 100, total: 1,
+    }));
+    renderPage("/workflows?q=foo");
+    const box = () => screen.getByRole("searchbox", { name: "Tìm quy trình" }) as HTMLInputElement;
+    await screen.findByRole("heading", { level: 2, name: "Khớp foo" });
+    expect(box().value).toBe("foo");
+
+    fireEvent.click(screen.getByText("sidebar-tat-ca")); // như bấm mục “Chạy quy trình” ở sidebar
+    await screen.findByRole("heading", { level: 2, name: "Tất cả" });
+    expect(box().value).toBe("");
+
+    fireEvent.click(screen.getByText("link-bar"));
+    await screen.findByRole("heading", { level: 2, name: "Khớp bar" });
+    expect(box().value).toBe("bar");
+    // đồng bộ ngược không tạo vòng lặp với debounce: không có request thừa cho q đã đồng bộ
+    await new Promise((r) => setTimeout(r, 450));
+    expect(calls().filter((c) => c?.q === "bar")).toHaveLength(1);
+    expect(screen.getByTestId("where").textContent).toBe("/workflows?q=bar");
+  });
+
+  it("gõ dở khi URL chưa kịp cập nhật không bị đồng bộ ngược ghi đè", async () => {
+    vi.mocked(api.listWorkflows).mockResolvedValue({ items: wf(["A"]), page: 1, page_size: 100, total: 1 });
+    renderPage("/workflows?q=a");
+    await screen.findByRole("heading", { level: 2, name: "A" });
+    const input = screen.getByRole("searchbox", { name: "Tìm quy trình" }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "ab" } });
+    fireEvent.change(input, { target: { value: "abc" } });
+    expect(input.value).toBe("abc");
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/workflows?q=abc"));
+    expect(input.value).toBe("abc");
+  });
+
+  it("#1678 P2: bấm ✕ trả focus về ô nhập (nút ✕ unmount khi rỗng)", async () => {
+    vi.mocked(api.listWorkflows).mockResolvedValue({ items: wf(["A"]), page: 1, page_size: 100, total: 1 });
+    renderPage("/workflows?q=a");
+    await screen.findByRole("heading", { level: 2, name: "A" });
+    const input = screen.getByRole("searchbox", { name: "Tìm quy trình" });
+    const clear = screen.getByRole("button", { name: "Xoá nội dung tìm kiếm" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.queryByRole("button", { name: "Xoá nội dung tìm kiếm" })).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("ô tìm nằm trong landmark role=search", async () => {
+    vi.mocked(api.listWorkflows).mockResolvedValue({ items: wf(["A"]), page: 1, page_size: 100, total: 1 });
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "A" });
+    const landmark = screen.getByRole("search");
+    expect(landmark.contains(screen.getByRole("searchbox", { name: "Tìm quy trình" }))).toBe(true);
   });
 });
