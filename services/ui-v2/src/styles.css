@@ -181,6 +181,14 @@ select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed;
    raw palette (rules.md §3.7). Glow đậm hơn ở dark. */
 :root {
   --gradient-ai: linear-gradient(120deg, #3157d5 0%, #2787e6 55%, #20c7d9 100%);
+  /* Biến thể dùng cho CHỮ gradient trên nền sidebar tối (chỉ .text-gradient-ai).
+     Điểm đậm nhất của `--gradient-ai` (#3157d5) chỉ đạt ~2.4:1 trên nền hero
+     tối ⇒ chữ tiêu đề 36px dưới ngưỡng WCAG AA. Bộ màu sáng hơn này giữ dải
+     tím→lam→cyan nhưng mọi điểm gradient ≥ 3:1 trên nền tối nhất của hero
+     (#263f91: start 3.52:1, mid 4.00:1, end 5.33:1) — AA cho chữ lớn ở cả
+     light/dark và mọi vị trí animation. Nền (.bg-gradient-ai…) vẫn dùng
+     `--gradient-ai`, không đổi. (issue #1636) */
+  --gradient-ai-text: linear-gradient(120deg, #6a9bff 0%, #46b1f0 55%, #38d4e6 100%);
   --gradient-ai-soft: linear-gradient(120deg, rgba(49, 87, 213, 0.13), rgba(32, 199, 217, 0.11));
   --glow-ai: 0 8px 26px rgba(49, 87, 213, 0.20), 0 0 0 1px rgba(32, 199, 217, 0.09);
   --glow-ai-strong: 0 14px 38px rgba(49, 87, 213, 0.27), 0 0 26px rgba(32, 199, 217, 0.17);
@@ -196,7 +204,7 @@ select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed;
 .bg-sidebar-gradient { background: linear-gradient(165deg, var(--color-sidebar) 0%, var(--color-sidebar-2) 100%); }
 .bg-gradient-ai-soft { background-image: var(--gradient-ai-soft); }
 .text-gradient-ai {
-  background-image: var(--gradient-ai);
+  background-image: var(--gradient-ai-text);
   background-size: 180% 180%;
   -webkit-background-clip: text;
   background-clip: text;
