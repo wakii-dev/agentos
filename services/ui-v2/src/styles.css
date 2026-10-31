@@ -26,11 +26,12 @@
   /* status-ok: chữ ≥4.5:1 trên chính nền badge rgba(29,138,78,.12) đè lên card-2 (#1640; trước #1d8a4e = 3.39). */
   --color-status-ok: #157340;
   --color-status-ok-bg: rgba(29, 138, 78, 0.12);
-  --color-status-warn: #b25000;
+  /* warn/err/info light: chữ ≥4.5:1 trên chính nền badge trong suốt đè lên card/card-2/bg (#1646; trước #b25000=3.86 · #c4264a=4.20 · #0071e3=3.59 trên card-2). */
+  --color-status-warn: #a04800;
   --color-status-warn-bg: rgba(178, 80, 0, 0.14);
-  --color-status-err: #c4264a;
+  --color-status-err: #ba2446;
   --color-status-err-bg: rgba(196, 38, 74, 0.12);
-  --color-status-info: #0071e3;
+  --color-status-info: #0061c3;
   --color-status-info-bg: rgba(0, 113, 227, 0.12);
 
   /* Accent nhận diện domain — chỉ dùng cho icon/tag/chart, không thay brand core. */
