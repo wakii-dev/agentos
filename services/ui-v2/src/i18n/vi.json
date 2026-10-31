@@ -4019,6 +4019,22 @@
     "defaultMessage": "Vô hiệu hoá",
     "description": "Nút vô hiệu hoá tài khoản"
   },
+  "admin.users.disable-body": {
+    "defaultMessage": "Tài khoản {user} sẽ không đăng nhập được nữa cho tới khi được mở lại. Các phiên đang mở có thể bị ngắt.",
+    "description": "Giải thích hệ quả vô hiệu hoá; {user} = tên đăng nhập"
+  },
+  "admin.users.disable-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ trong hộp xác nhận vô hiệu hoá"
+  },
+  "admin.users.disable-confirm": {
+    "defaultMessage": "Vô hiệu hoá tài khoản",
+    "description": "Nút xác nhận trong hộp vô hiệu hoá"
+  },
+  "admin.users.disable-title": {
+    "defaultMessage": "Vô hiệu hoá tài khoản {user}?",
+    "description": "Tiêu đề hộp xác nhận vô hiệu hoá; {user} = tên đăng nhập"
+  },
   "admin.users.disabled": {
     "defaultMessage": "Đã vô hiệu hoá tài khoản.",
     "description": "Thông báo vô hiệu hoá tài khoản"

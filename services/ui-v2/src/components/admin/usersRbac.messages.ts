@@ -36,6 +36,10 @@ export const USERS_MSG = defineMessages({
   editRoles: { id: "admin.users.edit-roles", defaultMessage: "Sửa vai trò", description: "Nút mở ô sửa vai trò" },
   disable: { id: "admin.users.disable", defaultMessage: "Vô hiệu hoá", description: "Nút vô hiệu hoá tài khoản" },
   enable: { id: "admin.users.enable", defaultMessage: "Mở lại", description: "Nút mở lại tài khoản" },
+  disableTitle: { id: "admin.users.disable-title", defaultMessage: "Vô hiệu hoá tài khoản {user}?", description: "Tiêu đề hộp xác nhận vô hiệu hoá; {user} = tên đăng nhập" },
+  disableBody: { id: "admin.users.disable-body", defaultMessage: "Tài khoản {user} sẽ không đăng nhập được nữa cho tới khi được mở lại. Các phiên đang mở có thể bị ngắt.", description: "Giải thích hệ quả vô hiệu hoá; {user} = tên đăng nhập" },
+  disableCancel: { id: "admin.users.disable-cancel", defaultMessage: "Huỷ", description: "Nút huỷ trong hộp xác nhận vô hiệu hoá" },
+  disableConfirm: { id: "admin.users.disable-confirm", defaultMessage: "Vô hiệu hoá tài khoản", description: "Nút xác nhận trong hộp vô hiệu hoá" },
   rolesOf: { id: "admin.users.roles-of", defaultMessage: "Vai trò của {user}", description: "Legend bộ chọn vai trò của một người dùng; {user} = tên đăng nhập" },
   rolesNote: { id: "admin.users.roles-note", defaultMessage: "Mỗi lần tích/bỏ tích sẽ lưu ngay. Không thể tự bỏ vai trò platform.admin của chính mình.", description: "Ghi chú dưới bộ chọn vai trò" },
   // UserCreateForm
