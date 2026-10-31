@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { navLabel, TEACH_PATH } from "@/lib/nav";
-import { Card, PageHeader, Spinner, EmptyState, ErrorNote, Badge } from "@/components/ui";
+import { Button, Card, PageHeader, Spinner, EmptyState, ErrorNote, Badge } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { runStatusLabel, workflowStatusLabel } from "@/lib/labels";
 import { ArrowRight, CalendarClock, Layers3 } from "lucide-react";
@@ -17,14 +17,29 @@ const MSG = defineMessages({
   auto: { id: "work.workflows.list.auto", defaultMessage: "Tự động", description: "Huy hiệu quy trình chạy theo lịch tự động" },
   lastRun: { id: "work.workflows.list.last-run", defaultMessage: "Chạy gần nhất: {at}", description: "Thời điểm ca làm gần nhất kết thúc; {at} = ngày giờ đã định dạng" },
   steps: { id: "work.workflows.list.steps", defaultMessage: "{n, plural, other {# bước xử lý}}", description: "Số bước xử lý của quy trình; {n} = số bước (plural)" },
+  loadMore: { id: "work.workflows.list.load-more", defaultMessage: "Xem thêm", description: "Nút tải trang quy trình kế tiếp" },
+  loadingMore: { id: "work.workflows.list.loading-more", defaultMessage: "Đang tải…", description: "Nút xem thêm khi đang tải" },
+  loadMoreError: { id: "work.workflows.list.load-more-error", defaultMessage: "Không tải thêm được quy trình. Thử lại.", description: "Lỗi khi tải trang kế tiếp; các quy trình đã tải vẫn giữ nguyên" },
+  showing: { id: "work.workflows.list.showing", defaultMessage: "Đang hiện {n} / {total} quy trình", description: "Số quy trình đang hiện trên tổng số; {n} = đã tải, {total} = tổng theo máy chủ" },
   details: { id: "work.workflows.list.details", defaultMessage: "Xem chi tiết", description: "Liên kết mở chi tiết quy trình" },
 });
 
+const PAGE_SIZE = 100;
+
 export function WorkflowsPage() {
-  const { data, isLoading, error } = useQuery({
+  // API phân trang theo số trang: {items, page, page_size, total}. Còn tải tiếp khi
+  // số mục đã nạp < total của trang cuối; trang rỗng chặn vòng lặp nếu total lệch.
+  const list = useInfiniteQuery({
     queryKey: ["workflows"],
-    queryFn: () => api.listWorkflows({ page_size: 100 }),
+    queryFn: ({ pageParam }) => api.listWorkflows({ page: pageParam, page_size: PAGE_SIZE }),
+    initialPageParam: 1,
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((n, p) => n + p.items.length, 0);
+      return last.items.length > 0 && loaded < last.total ? all.length + 1 : undefined;
+    },
   });
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = list.data?.pages.at(-1)?.total ?? items.length;
 
   return (
     <div className="ao-rise">
@@ -32,13 +47,13 @@ export function WorkflowsPage() {
         title={t(MSG.title)}
         desc={t(MSG.desc)}
       />
-      {isLoading && <Spinner />}
-      {error && <ErrorNote message={t(MSG.loadError)} />}
-      {data && data.items.length === 0 && (
+      {list.isLoading && <Spinner />}
+      {list.isError && !list.data && <ErrorNote message={t(MSG.loadError)} />}
+      {list.data && items.length === 0 && (
         <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint, { tab: navLabel(TEACH_PATH) })} />
       )}
       <div className="grid gap-4 md:grid-cols-2">
-        {data?.items.map((w) => {
+        {items.map((w) => {
           const last = w.last_run ? runStatusLabel(w.last_run.status) : null;
           return (
             <Link key={w.id} to={`/workflows/${w.id}`} className="block">
@@ -71,6 +86,19 @@ export function WorkflowsPage() {
           );
         })}
       </div>
+      {items.length > 0 && (
+        <div className="mt-6 flex flex-col items-center gap-3">
+          {list.isFetchNextPageError && <ErrorNote message={t(MSG.loadMoreError)} />}
+          <div className="flex items-center justify-center gap-3">
+            {list.hasNextPage && (
+              <Button variant="ghost" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                {list.isFetchingNextPage ? t(MSG.loadingMore) : t(MSG.loadMore)}
+              </Button>
+            )}
+            <span className="text-xs text-muted" role="status">{t(MSG.showing, { n: items.length, total: Math.max(total, items.length) })}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
