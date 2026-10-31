@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.7.0",
+  "pack_version": "1.8.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -11,7 +11,8 @@
     "1.4.0 (factory Wave L, WL-gen): template_columns_select@1.0.1, column_derive@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied.",
     "1.5.0 (spec mcp-aegis-jira-confluence R-4): entry_link_id — from a name → link table (key, value; e.g. a tool contract read as entries, mcp_wire.contract_view) keep the row whose name equals the usage's key and take the number at the end of its link (Jira project role id). Deterministic; an unknown name yields an empty table. Contract case: packs/trials/library-table.json.",
     "1.6.0 (spec mcp-aegis-jira-confluence R-21): entry_by_name — from a table with a `name` column (e.g. the actors of a Jira project role read as the hub's contract view) keep the rows whose name equals the usage's name (the employee code just granted). Deterministic; an unknown name yields an empty table, never a guess. Contract case: packs/trials/library-table.json.",
-    "1.7.0 (spec access-request-chat-self-service R-6, T-14): entry_link_ids — from a name → link table (key, value) keep EVERY row except the names the usage excludes (a list it declares, e.g. the admin roles of a Jira project — data, never in code) and take the number at the end of each link (the Jira role id: the LAST path segment, whatever the project part of the link is — live a numeric project id, the mock the key). Deterministic; an empty table stays empty (an unknown project reads no role); an empty exclusion list fails loud (it would mean 'read every role', say so with a name). Contract case: packs/trials/library-table.json."
+    "1.7.0 (spec access-request-chat-self-service R-6, T-14): entry_link_ids — from a name → link table (key, value) keep EVERY row except the names the usage excludes (a list it declares, e.g. the admin roles of a Jira project — data, never in code) and take the number at the end of each link (the Jira role id: the LAST path segment, whatever the project part of the link is — live a numeric project id, the mock the key). Deterministic; an empty table stays empty (an unknown project reads no role); an empty exclusion list fails loud (it would mean 'read every role', say so with a name). Contract case: packs/trials/library-table.json.",
+    "1.8.0 (spec hr-12-bhxh-decrease-resigned R-17, T-14): column_derive@1.1.0 — 1.0.x + the OPTIONAL table input `replacements` (a reference table of phrase pairs, bound by the usage, e.g. ${table.<name>}) and the derivation {op: replace_by_table, as, column, table: \"replacements\", from, to}: rewrite the phrases of a text column from the table (longest first, one pass, whole phrase, already-target text kept; operations/_replace_by_table.py) — the pairs are DATA the business owner edits, never code. Hand-authored packs only: 1.1.0 declares NO library key, so the template generator (and the H2 follow-up) keep resolving column_derive to 1.0.x and every generated pack stays byte-identical; 1.0.0 / 1.0.1 unchanged (immutable). Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -274,6 +275,92 @@
             "transform:trộn nội dung cá"
           ]
         }
+      }
+    },
+    {
+      "skill_id": "column_derive",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "derivations",
+          "description": "Cột cần tính: {as, expr} (biểu thức an toàn của expr_engine) hoặc {op: \"replace_by_table\", as, column, table: \"replacements\", from, to} (thay cụm chữ theo bảng cặp)",
+          "required": true
+        },
+        {
+          "name": "column_formats",
+          "description": "Định dạng ngày của từng cột ngày dạng chữ mà công thức đọc ({} nếu không có)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "column_derive",
+        "name": "Tính cột theo công thức",
+        "skill_type": "transform",
+        "mission": "Thêm cột tính từ các cột có sẵn bằng biểu thức an toàn (vd hạn xử lý = ngày tạo + số giờ SLA), hoặc viết lại cụm chữ của một cột theo bảng cặp (từ → thành; vd chuẩn hoá tên địa danh): cụm dài nhất trước, một lượt quét, chỉ thay đúng cả cụm, chữ đã đúng giữ nguyên — bảng là dữ liệu chủ nghiệp vụ sửa được, không nằm trong code.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ kiện"
+          },
+          {
+            "name": "replacements",
+            "type": "table",
+            "source": "skill",
+            "required": false,
+            "description": "Bảng cặp thay chữ (tuỳ chọn): mỗi dòng một cặp (cột `from` → cột `to` do phép replace_by_table khai). Gắn bằng ${table.<tên>} — đổi cặp = đổi dữ liệu, không đổi code."
+          },
+          {
+            "name": "derivations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột cần tính (do lượt dùng khai)"
+          },
+          {
+            "name": "column_formats",
+            "type": "object",
+            "source": "const",
+            "required": true,
+            "description": "Định dạng ngày của cột ngày dạng chữ (không đoán định dạng)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính từng cột theo thứ tự khai; biểu thức lỗi, bảng cặp thiếu hoặc sai ⇒ dừng, không ghi cột sai.",
+            "params": {
+              "derivations": "${derivations}",
+              "column_formats": "${column_formats}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          },
+          {
+            "id": "untouched_cells_identical",
+            "kind": "invariant",
+            "expect": "Ô không khớp cụm nào của bảng cặp (và ô trống) giữ nguyên từng ký tự."
+          }
+        ],
+        "version": 1
       }
     },
     {

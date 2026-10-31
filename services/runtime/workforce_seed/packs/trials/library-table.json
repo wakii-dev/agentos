@@ -191,6 +191,111 @@
       ]
     },
     {
+      "skill_id": "column_derive",
+      "version": "1.1.0",
+      "params": {
+        "derivations": [
+          {
+            "op": "replace_by_table",
+            "as": "dia_chi",
+            "column": "dia_chi",
+            "table": "replacements",
+            "from": "tu",
+            "to": "thanh"
+          }
+        ],
+        "column_formats": {}
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "dia_chi": "Số 1 Phường Hoà Bình, Tỉnh Mẫu A"
+          },
+          {
+            "ref": "B",
+            "dia_chi": "Thành phố Mẫu B"
+          },
+          {
+            "ref": "C",
+            "dia_chi": "Mẫu B"
+          },
+          {
+            "ref": "D",
+            "dia_chi": "Phường Hoàng Mai"
+          },
+          {
+            "ref": "E",
+            "dia_chi": null
+          }
+        ],
+        "replacements": [
+          {
+            "tu": "Hoà",
+            "thanh": "Hòa"
+          },
+          {
+            "tu": "Tỉnh Mẫu A",
+            "thanh": "Tỉnh Mẫu C"
+          },
+          {
+            "tu": "Mẫu B",
+            "thanh": "Thành phố Mẫu B"
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "ref": "A",
+            "dia_chi": "Số 1 Phường Hòa Bình, Tỉnh Mẫu C"
+          },
+          {
+            "ref": "B",
+            "dia_chi": "Thành phố Mẫu B"
+          },
+          {
+            "ref": "C",
+            "dia_chi": "Thành phố Mẫu B"
+          },
+          {
+            "ref": "D",
+            "dia_chi": "Phường Hoàng Mai"
+          },
+          {
+            "ref": "E",
+            "dia_chi": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "derivations": [
+              {
+                "op": "replace_by_table",
+                "as": "x",
+                "column": "dia_chi"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        },
+        {
+          "params": {
+            "derivations": [
+              {
+                "as": "x"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        }
+      ]
+    },
+    {
       "skill_id": "table_union",
       "version": "1.0.0",
       "params": {},
