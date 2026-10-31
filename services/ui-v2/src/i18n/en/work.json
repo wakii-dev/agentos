@@ -981,5 +981,22 @@
   "work.workforce.propose.sending": "Sending…",
   "work.workforce.propose.sent": "Proposal sent — waiting for an approver to review it.",
   "work.workforce.propose.submit": "Send proposal",
-  "work.workforce.propose.title": "Propose a new skill type"
+  "work.workforce.propose.title": "Propose a new skill type",
+  "work.skill-type.form-upload": "Receive a file from the user",
+  "work.skill-type.fetch": "Collect data",
+  "work.skill-type.detect": "Detect anomalies",
+  "work.skill-type.mapping": "Map columns",
+  "work.skill-type.narrative": "AI narrative",
+  "work.skill-type.reconcile": "Reconcile",
+  "work.skill-type.approval": "Approval",
+  "work.skill-type.transform": "Normalise data",
+  "work.skill-type.report": "Export report",
+  "work.skill-type.action": "Action",
+  "work.skill-type.notify": "Notification",
+  "work.skill-type.sentinel": "Continuous monitoring",
+  "work.skill-type.evaluator": "Quality evaluation",
+  "work.skill-type.db-insert": "Save to database",
+  "work.skill-type.dataset-sink": "Save to period data store",
+  "work.skill-type.dataset-source": "Read from period data store",
+  "work.skill-type.extractor": "Extract data fields"
 }

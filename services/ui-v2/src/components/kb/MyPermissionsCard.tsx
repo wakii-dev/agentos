@@ -4,8 +4,8 @@
  * AgentOS không giữ dữ liệu phân quyền: cấp (Nhân viên soạn / Trưởng bộ phận) theo từng
  * phòng ban đến từ hệ thống định danh (nhóm `kb/<phòng-ban>/<cấp>`, hoặc vai chung × claim
  * `departments`). Thẻ này chỉ cho người dùng thấy server đọc được gì từ token của họ
- * (`GET /kb/me/permissions`) và câu hướng dẫn `notice` của server — không có gì sửa được
- * ở đây; muốn đổi quyền thì nhờ quản trị SSO/IAM/Keycloak, rồi đăng nhập lại.
+ * (`GET /kb/me/permissions`) kèm câu hướng dẫn do FE tự dịch (`notice` của server là chuỗi
+ * tiếng Việt cố định nên không in ra — #1673) — không có gì sửa được ở đây; muốn đổi quyền thì nhờ quản trị SSO/IAM/Keycloak, rồi đăng nhập lại.
  */
 import { useQuery } from "@tanstack/react-query";
 import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
@@ -24,6 +24,7 @@ const MSG = defineMessages({
   loading: { id: "kb.my-permissions-card.loading", defaultMessage: "Đang đọc quyền của bạn…", description: "Đang tải" },
   loadError: { id: "kb.my-permissions-card.load-error", defaultMessage: "Không đọc được quyền của bạn — các nút thao tác vẫn theo quyết định của máy chủ.", description: "Lỗi đọc quyền" },
   byDept: { id: "kb.my-permissions-card.by-dept", defaultMessage: "Cấp theo phòng ban", description: "aria-label" },
+  notice: { id: "kb.my-permissions-card.notice", defaultMessage: "Quyền Nhân viên soạn / Trưởng bộ phận do SSO/IAM cấp cho tài khoản của anh chị. Muốn thay đổi, liên hệ quản trị định danh (SSO/IAM).", description: "Ghi chú: quyền KB không quản lý trong AgentOS (thay cho `notice` tiếng Việt cố định của máy chủ)" },
   noLevel: { id: "kb.my-permissions-card.no-level", defaultMessage: "Bạn chưa là Nhân viên soạn hay Trưởng bộ phận của phòng ban nào.", description: "Không có cấp" },
 });
 
@@ -72,7 +73,7 @@ export function MyPermissionsCard() {
           ) : (
             <p className="text-xs text-muted">{t(MSG.noLevel)}</p>
           )}
-          {data.notice && <p className="text-xs text-muted">{data.notice}</p>}
+          <p className="text-xs text-muted">{t(MSG.notice)}</p>
         </>
       )}
     </section>

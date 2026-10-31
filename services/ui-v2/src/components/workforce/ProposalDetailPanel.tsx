@@ -12,6 +12,7 @@ import { Clock } from "lucide-react";
 import { Badge, ErrorNote, Spinner } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { defineMessages, t, tNode } from "@/lib/i18n";
+import { skillTypeName } from "@/lib/skillTypeLabels";
 import {
   delegationLabel, proposalActionLabel, type SkillTypeProposal, workforceErrorMessage, workforceApi,
 } from "@/lib/workforceApi";
@@ -86,7 +87,7 @@ export function ProposalDetailPanel({ proposal }: { proposal: SkillTypeProposal 
       {existing ? (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           {existing.display_name && (
-            <span>{tNode(MSG.existing, { name: existing.display_name, b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong> })}</span>
+            <span>{tNode(MSG.existing, { name: skillTypeName(current.proposed_id, existing.display_name), b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong> })}</span>
           )}
           <span>· {delegationLabel(existing.delegation_level)}</span>
           {existing.default_tools.length > 0 && (

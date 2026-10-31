@@ -321,11 +321,12 @@ describe("Liên kết sâu `?doc=<id>`", () => {
 });
 
 describe("ADR-0097 — “Quyền của tôi” chỉ đọc ở đầu tab Văn bản", () => {
-  it("hiện cấp theo từng phòng ban + câu của server, không có ô sửa", async () => {
+  it("hiện cấp theo từng phòng ban + ghi chú do FE dịch (không in chuỗi cố định của server), không có ô sửa", async () => {
     renderTab();
     const card = await screen.findByTestId("kb-my-permissions");
     await waitFor(() => expect(within(card).getByText(/Trưởng bộ phận \(Cấp 2\)/)).toBeTruthy());
-    expect(within(card).getByText(/nhờ quản trị Keycloak/)).toBeTruthy();
+    expect(within(card).getByText(/liên hệ quản trị định danh \(SSO\/IAM\)/)).toBeTruthy();
+    expect(within(card).queryByText(/nhờ quản trị Keycloak/)).toBeNull();
     expect(within(card).queryAllByRole("button")).toHaveLength(0);
   });
 });
