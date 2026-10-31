@@ -124,7 +124,7 @@ async def list_workflows(
                     "based_on, created_by, created_at, updated_at, published_at, "
                     "input_count, step_count",
         from_where=from_where,
-        order_by=order_by,
+        order_by=order_by, tiebreak="id DESC",  # unique key ⇒ stable pages (#1647)
         page=page, page_size=page_size, params=params)
     items = [store._row(r) or {} for r in rows]
     # Surface ``is_scheduled`` per item (an ENABLED auto schedule exists) so the /templates
