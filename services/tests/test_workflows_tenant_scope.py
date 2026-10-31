@@ -189,3 +189,63 @@ class TestSeedTemplateTenantMapping:
         # strict filter would hide).
         from services.runtime.migrations_phase3 import _seed_tenant_for
         assert _seed_tenant_for("", "") == "fptshop"
+
+
+class TestAdminReadPolicyConsistency:
+    """#1643: a platform.admin sees every tenant's workflows on the list and may READ
+    their detail, so the schedule sub-resource and the v2 detail facade (which joins it)
+    must apply the SAME ownership policy — not 404 an item the list just returned.
+    Non-admins keep strict tenant isolation; mutations stay tenant-scoped for admin too.
+
+    Seed identities: finance.lead → fptshop · builder.longchau / admin.platform → long_chau."""
+
+    def _seed_presentation(self, app_mod, wf_id: str, tenant_id: str) -> None:
+        store = app_mod._store
+        with store._conn() as c:
+            store._exec(
+                c,
+                "INSERT INTO workflow_presentations "
+                "(workflow_id, tenant_id, activated_by_session, presentation_json) "
+                "VALUES (?, ?, ?, ?)",
+                (wf_id, tenant_id, "sess_1643", store._json({"headline": "seeded"})))
+
+    def test_admin_reads_listed_cross_tenant_schedule_and_v2_detail(self, app_mod):
+        fptshop = _client_for(app_mod, "finance.lead")
+        admin = _client_for(app_mod, "admin.platform")
+        a_id = _create_workflow(fptshop, "FPTShop listed WF")
+        self._seed_presentation(app_mod, a_id, "fptshop")
+
+        listed = {w["id"] for w in admin.get("/workflows", params={"page_size": 200}).json()["items"]}
+        assert a_id in listed
+        assert admin.get(f"/workflows/{a_id}").status_code == 200
+        sched = admin.get(f"/workflows/{a_id}/schedule")
+        assert sched.status_code == 200, sched.text
+        assert sched.json() == {"schedule": None}
+        detail = admin.get(f"/v2/workflows/{a_id}")
+        assert detail.status_code == 200, detail.text
+        # The presentation snapshot is read under the WORKFLOW's tenant, not the admin's.
+        assert detail.json()["presentation"] == {"headline": "seeded"}
+
+    def test_admin_reads_legacy_null_tenant_row_it_lists(self, app_mod):
+        store = app_mod._store
+        with store._conn() as c:
+            store._exec(
+                c,
+                "INSERT INTO workflows (id, name, status, tenant_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                ("legacy_wf_1643", "legacy", "published", None, store._now(), store._now()))
+        admin = _client_for(app_mod, "admin.platform")
+        assert admin.get("/workflows/legacy_wf_1643/schedule").status_code == 200
+        assert admin.get("/v2/workflows/legacy_wf_1643").status_code == 200
+
+    def test_non_admin_still_isolated_and_admin_mutation_still_scoped(self, app_mod):
+        fptshop = _client_for(app_mod, "finance.lead")
+        long_chau = _client_for(app_mod, "builder.longchau")
+        admin = _client_for(app_mod, "admin.platform")
+        a_id = _create_workflow(fptshop, "FPTShop private WF")
+
+        assert long_chau.get(f"/workflows/{a_id}/schedule").status_code == 404
+        assert long_chau.get(f"/v2/workflows/{a_id}").status_code == 404
+        assert fptshop.get(f"/workflows/{a_id}/schedule").status_code == 200
+        # The admin READ widening must not leak into writes.
+        assert admin.delete(f"/workflows/{a_id}/schedule").status_code == 404

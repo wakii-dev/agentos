@@ -389,16 +389,13 @@ async def create_workflow(
     return {"id": wf_id, "name": body.name, "status": "draft"}
 
 
-def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
-    """404 unless the workflow exists AND belongs to ``tenant_id``.
+def _assert_owned(store, wf_id: str, tenant_id: str, *, is_admin: bool = False) -> None:
+    """404 unless the workflow is visible under the ONE ownership policy of
+    ``_load_owned_workflow`` (tenant match; ``is_admin`` = platform.admin cross-tenant READ).
 
-    Used by sub-resource endpoints (versions, schedule, delete) so a caller can
-    only touch sub-resources of a workflow their tenant owns — no cross-tenant
-    read/write, no existence leak. ``tenant_id`` is bound as TEXT."""
-    with store._conn() as c:
-        row = store._fetchone(
-            c, "SELECT id FROM workflows WHERE id=%s AND tenant_id=%s", (wf_id, tenant_id))
-    if not row:
+    Used by sub-resource endpoints (versions, schedule, delete). Only READ endpoints pass
+    ``is_admin`` (#1643: list/detail/schedule must agree); mutations stay tenant-scoped."""
+    if not _load_owned_workflow(store, wf_id, tenant_id, is_admin=is_admin):
         from .errors import workflow_problem
         raise workflow_problem(
             "WORKFLOW_NOT_FOUND",

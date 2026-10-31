@@ -83,7 +83,9 @@ async def v2_get_workflow(wf_id: str, p: Principal = Depends(current_principal))
 
     wf = await get_workflow(wf_id, p)
     sched_env = await get_schedule(wf_id, p)
-    tenant_id = _get_tenant_id(p)
+    # Sub-resources belong to the AUTHORIZED workflow's tenant (equal to the caller's for a
+    # non-admin; differs only for a platform.admin cross-tenant read — #1643).
+    tenant_id = wf.get("tenant_id") or _get_tenant_id(p)
     presentation = stored_presentation(wf_id, tenant_id) or legacy_presentation(wf, tenant_id)
     return shapes.workflow_detail(wf, (sched_env or {}).get("schedule"), presentation)
 

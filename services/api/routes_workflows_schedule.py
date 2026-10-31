@@ -43,10 +43,10 @@ async def _get_temporal_client():
     return await routes_workflows._get_temporal_client()
 
 
-def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
-    """Delegate to the shared tenant-ownership 404 guard in ``routes_workflows``."""
+def _assert_owned(store, wf_id: str, tenant_id: str, *, is_admin: bool = False) -> None:
+    """Delegate to the shared ownership 404 guard in ``routes_workflows``."""
     from . import routes_workflows
-    return routes_workflows._assert_owned(store, wf_id, tenant_id)
+    return routes_workflows._assert_owned(store, wf_id, tenant_id, is_admin=is_admin)
 def _audit_schedule(store, p: Principal, event: str, wf_id: str, schedule_id: str,
                     **payload) -> None:
     """R-12 "sửa lịch có audit" (review MAP-5): one row per create/update/delete."""
@@ -276,7 +276,7 @@ async def preview_schedule_dates(wf_id: str, body: SchedulePreviewBody,
 @router.get("/{wf_id}/schedule")
 async def get_schedule(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
     store = _get_store()
-    _assert_owned(store, wf_id, tenant_of(p))
+    _assert_owned(store, wf_id, tenant_of(p), is_admin=p.is_admin)  # READ: same policy as detail
     with store._conn() as c:
         row = store._fetchone(c, "SELECT * FROM workflow_schedules WHERE workflow_id=%s ORDER BY created_at DESC LIMIT 1", (wf_id,))
     if not row:
