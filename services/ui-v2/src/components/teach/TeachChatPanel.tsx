@@ -81,7 +81,7 @@ export function TeachChatPanel({
   };
 
   return (
-    <section className="flex h-full min-h-0 flex-col rounded-2xl border border-line bg-card shadow-[var(--shadow-card)]" aria-label={t(MSG.region)}>
+    <section className="flex h-full min-h-0 min-w-0 flex-col rounded-2xl border border-line bg-card shadow-[var(--shadow-card)]" aria-label={t(MSG.region)}>
       <header className="flex items-center gap-2 border-b border-line px-5 py-4">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-ai text-on-ai">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -182,9 +182,9 @@ export function TeachChatPanel({
               }
             }}
             placeholder={t(MSG.placeholder)}
-            className="min-h-11 flex-1 resize-none rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
           />
-          <Button type="submit" disabled={sending || text.trim() === ""} aria-label={t(MSG.send)}>
+          <Button type="submit" className="shrink-0" disabled={sending || text.trim() === ""} aria-label={t(MSG.send)}>
             <Send className="h-4 w-4" aria-hidden="true" /> {t(MSG.send)}
           </Button>
         </form>

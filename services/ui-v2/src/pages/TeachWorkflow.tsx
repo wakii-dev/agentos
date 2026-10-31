@@ -108,8 +108,8 @@ export function TeachWorkflowPage() {
       )}
       {teach.loadingDraft && <div className="mb-4"><Spinner label={t(MSG.loading)} /></div>}
 
-      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[3fr_2fr] lg:overflow-hidden">
-        <div className="flex min-h-0 flex-col gap-4 lg:overflow-hidden">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-hidden">
           <div className="min-h-0 flex-1 lg:overflow-hidden">
             <TeachChatPanel
               turns={state.turns}
@@ -132,7 +132,7 @@ export function TeachWorkflowPage() {
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1">
           {/* Dạy từng bước (teach-compose-v2): chỉ phiên dạy theo vòng mới có bài dạy — phiên
               khác server trả 404 ⇒ khung tự ẩn. State nằm trong teachReducer (INV-1). */}
           <TeachLessonPanel

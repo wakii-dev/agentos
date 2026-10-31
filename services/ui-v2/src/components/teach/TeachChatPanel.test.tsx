@@ -49,3 +49,19 @@ describe("TeachChatPanel — a11y của bản ghi", () => {
     expect(screen.getByTestId("teach-chat-announcer").textContent).toBe("Trả lời: Mình hiểu là đối soát.");
   });
 });
+
+/** jsdom không có layout: khẳng định các class chặn min-content kéo main vượt 390px (#1649). */
+describe("TeachChatPanel — bố cục mobile (#1649)", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("panel, ô nhập và nút Gửi co được trong cột grid (min-w-0, nút shrink-0)", () => {
+    renderChat();
+    const textarea = screen.getByRole("textbox");
+    expect(textarea.className).toContain("min-w-0");
+    expect(screen.getByRole("region", { name: "Trò chuyện dạy việc" }).className).toContain("min-w-0");
+    expect(screen.getByRole("button", { name: "Gửi" }).className).toContain("shrink-0");
+  });
+});
+
