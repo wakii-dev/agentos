@@ -56,6 +56,17 @@ export function WorkforceOrgChartPage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  // Tên loại kỹ năng cho chip của chức danh; lỗi tải ⇒ map rỗng (chip dùng lại mã) thay vì ẩn.
+  const catalog = useQuery({
+    queryKey: ["skill-types"],
+    queryFn: () => workforceApi.listSkillTypes(),
+    staleTime: 5 * 60 * 1000,
+  });
+  const skillNames = useMemo(() => {
+    if (catalog.isLoading) return null;
+    return new Map((catalog.data ?? []).map((st) => [st.type_id, st.display_name] as const));
+  }, [catalog.isLoading, catalog.data]);
+
   const nodes = useMemo(() => filterOrgTree(chart.data ?? [], search), [chart.data, search]);
   const roleIds = useMemo(() => allRoleIds(nodes), [nodes]);
   const allOpen = roleIds.length > 0 && roleIds.every((id) => openIds.has(id));
@@ -134,7 +145,7 @@ export function WorkforceOrgChartPage() {
         />
       )}
 
-      {nodes.length > 0 && <OrgUnitTree nodes={nodes} openIds={openIds} onToggle={toggle} />}
+      {nodes.length > 0 && <OrgUnitTree nodes={nodes} openIds={openIds} onToggle={toggle} skillNames={skillNames} />}
     </div>
   );
 }
