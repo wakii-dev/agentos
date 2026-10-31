@@ -19,12 +19,13 @@
  * cookie còn, request kế tiếp trả 401 và `http.ts` đưa về `/login` — hỏng ra
  * ngoài, không hỏng âm thầm.
  *
- * `localStorage` ở đây chỉ còn giữ **locale** (một tuỳ chọn hiển thị, không
- * phải bí mật).
+ * Locale (một tuỳ chọn hiển thị, không phải bí mật) do `lib/i18n.ts` sở hữu —
+ * module này chỉ đọc lại để gắn `Accept-Language` (một nguồn, spec ui-i18n-en T-1).
  */
+import { currentLocale, LOCALE_KEY } from "@/lib/i18n";
 
-/** Ngôn ngữ hiển thị — tuỳ chọn, không phải credential. */
-export const LOCALE_KEY = "agentos-v3.locale";
+/** Khoá localStorage của locale — re-export từ `lib/i18n.ts` cho caller cũ. */
+export { LOCALE_KEY };
 
 /** Tên cookie CSRF do BFF phát. Hai dạng: có/không tiền tố `__Host-`. */
 const CSRF_COOKIE_NAMES = ["__Host-agentos_csrf", "agentos_csrf"] as const;
@@ -84,10 +85,12 @@ export function clearSessionHint(): void {
   }
 }
 
-/** Ngôn ngữ hiển thị (mặc định `vi`). */
+/**
+ * Ngôn ngữ hiển thị cho `Accept-Language` (mặc định `vi`) — đọc từ `lib/i18n.ts`,
+ * nguồn DUY NHẤT; đổi bằng `setLocale()`, không ghi thẳng localStorage.
+ */
 export function locale(): string {
-  if (typeof localStorage === "undefined") return "vi";
-  return localStorage.getItem(LOCALE_KEY) || "vi";
+  return currentLocale();
 }
 
 /**

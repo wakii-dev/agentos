@@ -19,6 +19,10 @@
 #   B3. FE TOKENS — scripts/check-fe-tokens.mjs --staged on staged ui-v2 src
 #                files (rules §3.7: raw Tailwind palette is P0; hold-or-shrink
 #                ratchet against scripts/.fe-tokens-baseline.tsv — TD-0410).
+#   B4. FE I18N — scripts/check-fe-i18n.mjs --staged when ui-v2 src or the i18n
+#                rules are staged (spec ui-i18n-en T-4 / ADR-0100): vi.json ==
+#                extract, EN complete + ICU-equal, glossary, Vietnamese literal
+#                ratchet (scripts/.fe-i18n-baseline.tsv) — checked on the INDEX.
 #   C. PY/TS/RS — scripts/lint-guardrails.sh --staged (code-health).
 #   D. RUST    — cargo fmt --check + clippy -D warnings for each Rust crate with
 #                staged .rs files (services/edge-gateway, apps/cowork/src-tauri).
@@ -131,6 +135,23 @@ if [ -n "$STAGED_COPY" ]; then
   fi
 else
   ok "[B3] No staged ui-v2 copy — token ratchet skipped."
+fi
+
+# ── B4. FE i18n gate (spec ui-i18n-en T-4) ───────────────────────────────────
+# Runs on the staged snapshot (index content), so a partially staged file is
+# judged as it will be committed. Converting copy ⇒ run `npm run i18n:extract`
+# in services/ui-v2 and stage vi.json + the baseline with your change.
+STAGED_I18N="$(staged | grep -E '^services/ui-v2/src/|^scripts/(\.fe-i18n-baseline\.tsv|fe-i18n-rules\.json)$' || true)"
+if [ -n "$STAGED_I18N" ]; then
+  bold "[B4] scripts/check-fe-i18n.mjs --staged — i18n catalog + literal ratchet"
+  if node scripts/check-fe-i18n.mjs --staged; then
+    ok "i18n: vi.json in sync, EN complete, no new hardcoded Vietnamese"
+  else
+    err "i18n gate failed — use t() from @/lib/i18n + src/i18n/en/<area>.json, then npm run i18n:extract."
+    FAIL=1
+  fi
+else
+  ok "[B4] No staged ui-v2 src / i18n rules — i18n gate skipped."
 fi
 
 # ── C. Code-health (when guarded source is staged) ───────────────────────────

@@ -13,8 +13,15 @@
 import { ShieldOff } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui";
-import { NO_PERMISSION_MESSAGE } from "@/lib/http";
+import { noPermissionMessage } from "@/lib/http";
 import { navLabel, OVERVIEW_PATH } from "@/lib/nav";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "shell.no-permission.title", defaultMessage: "Chưa có quyền", description: "Tiêu đề khung thiếu quyền dùng chung" },
+  capability: { id: "shell.no-permission.capability", defaultMessage: "Quyền cần có:", description: "Nhãn trước mã permission còn thiếu (mã hiển thị trong <code>)" },
+  back: { id: "shell.no-permission.back", defaultMessage: "Về {page}", description: "Nút quay về trang; {page} = nhãn nav của trang Giới thiệu chung" },
+});
 
 export function NoPermission({ capability }: { capability?: string }) {
   const navigate = useNavigate();
@@ -29,18 +36,18 @@ export function NoPermission({ capability }: { capability?: string }) {
         <ShieldOff className="h-6 w-6" aria-hidden="true" />
       </div>
       <h1 id="no-permission-title" className="mt-4 text-base font-semibold text-ink">
-        Chưa có quyền
+        {t(MSG.title)}
       </h1>
       <p data-testid="no-permission-message" className="mt-1 max-w-md text-sm leading-6 text-muted">
-        {NO_PERMISSION_MESSAGE}
+        {noPermissionMessage()}
       </p>
       {capability && (
         <p data-testid="no-permission-capability" className="mt-2 text-xs text-muted">
-          Quyền cần có: <code>{capability}</code>
+          {t(MSG.capability)} <code>{capability}</code>
         </p>
       )}
       <Button variant="ghost" className="mt-6" onClick={() => navigate(OVERVIEW_PATH)}>
-        Về {navLabel(OVERVIEW_PATH)}
+        {t(MSG.back, { page: navLabel(OVERVIEW_PATH) })}
       </Button>
     </section>
   );

@@ -10,7 +10,7 @@
  * đó — nợ TD ghi trong handoff, không sửa trong phạm vi việc này). Nên test tự
  * gắn một bản `localStorage` trong RAM để vẫn kiểm được hành vi lưu ngôn ngữ.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -18,6 +18,8 @@ import { ApiError } from "@/lib/http";
 import { api } from "@/lib/api";
 import { meApi } from "@/lib/adminApi";
 import { LOCALE_KEY } from "@/lib/authToken";
+import { setLocale } from "@/lib/i18n";
+import { queryClient } from "@/lib/queryClient";
 import { SettingsPage } from "@/pages/Settings";
 
 vi.mock("@/lib/adminApi", async (importOriginal) => {
@@ -72,6 +74,10 @@ beforeEach(() => {
   vi.mocked(meApi.setNotificationChannels).mockResolvedValue({ ok: true });
 });
 
+afterEach(async () => {
+  await setLocale("vi");
+});
+
 describe("SettingsPage", () => {
   it("hiện hồ sơ người dùng từ /auth/me", async () => {
     renderWithClient();
@@ -116,12 +122,20 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("Kho tuỳ chọn không khả dụng.")).toBeTruthy();
   });
 
-  it("đổi ngôn ngữ lưu vào localStorage và nhắc tải lại trang", async () => {
+  // ui-i18n-en R-1/R-8 (hành vi ĐỔI CÓ CHỦ Ý): ô "Ngôn ngữ" đổi giao diện NGAY — không
+  // còn câu "tải lại trang" (câu cũ sai), lưu lựa chọn, đổi <html lang>, làm mới query (R-2).
+  it("đổi ngôn ngữ có hiệu lực ngay: chữ đổi sang EN, lưu localStorage, đổi html lang", async () => {
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     renderWithClient();
-    const select = await screen.findByLabelText("Ngôn ngữ nội dung");
+    const select = await screen.findByLabelText("Ngôn ngữ");
     fireEvent.change(select, { target: { value: "en" } });
+    expect(await screen.findByLabelText("Language")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Account" })).toBeTruthy();
     expect(localStorage.getItem(LOCALE_KEY)).toBe("en");
-    expect(screen.getByText(/tải lại trang/)).toBeTruthy();
+    expect(document.documentElement.lang).toBe("en");
+    expect(invalidate).toHaveBeenCalled();
+    expect(screen.queryByText(/tải lại trang/)).toBeNull();
+    invalidate.mockRestore();
   });
 
   it("bảo mật: dẫn tới trang tài khoản thật của Keycloak, không bày công tắc MFA giả", async () => {

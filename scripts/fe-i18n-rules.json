@@ -1,0 +1,68 @@
+{
+  "why": "Dữ liệu của cổng scripts/check-fe-i18n.mjs (spec ui-i18n-en T-4, R-4/R-5). Sửa luật = sửa file này, không sửa script. Thuật ngữ gốc: docs/conventions/digital-workforce-glossary.md §2 + contracts/naming-map.json (i18n_terms, copy_jargon — script đọc thẳng từ đó, không chép lại ở đây).",
+  "areas": {
+    "shell": [
+      "shell",
+      "nav",
+      "settings",
+      "login",
+      "overview"
+    ],
+    "kb": [
+      "kb"
+    ],
+    "admin": [
+      "admin"
+    ],
+    "teach": [
+      "teach"
+    ],
+    "work": [
+      "work"
+    ],
+    "misc": [
+      "misc"
+    ]
+  },
+  "ignore_marker": "i18n-ignore:",
+  "glossary": {
+    "required_extra": [
+      {
+        "vi": "Dạy việc",
+        "en": "\\bteach",
+        "why": "Tên tab/tính năng Dạy việc = Teach (nav.teach)"
+      },
+      {
+        "vi": "Lượt chạy",
+        "en": "\\bshifts?\\b",
+        "why": "Lượt chạy là tên cũ của Ca làm — EN dùng Shift (glossary §2, ghi nhớ nhãn run)"
+      }
+    ],
+    "required_skip": [
+      "org_unit",
+      "step",
+      "issue"
+    ],
+    "banned_en": [
+      {
+        "term": "Run (noun)",
+        "pattern": "^runs?$|\\bruns\\b|\\b(?:a|the|this|that|each|every|new|recent|last|failed|your)\\s+run\\b",
+        "replacement": "Shift / Shifts",
+        "why": "Ca làm = Shift; 'Run' chỉ được dùng như động từ (Run a workflow)"
+      },
+      {
+        "term": "worker (bare)",
+        "pattern": "(?<!digital\\s)\\bworkers?\\b",
+        "replacement": "Digital worker",
+        "why": "Nhân viên số = Digital worker (glossary §2)"
+      },
+      {
+        "term": "tenant",
+        "pattern": "\\btenants?\\b",
+        "replacement": "Legal entity",
+        "why": "Pháp nhân = Legal entity (glossary §2)"
+      }
+    ],
+    "allow": {}
+  }
+}

@@ -2,6 +2,12 @@
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  loading: { id: "shell.ui.loading", defaultMessage: "Đang tải…", description: "Chữ mặc định của Spinner khi không truyền label" },
+  required: { id: "shell.ui.required", defaultMessage: "(bắt buộc)", description: "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc" },
+});
 
 export function Button({
   variant = "primary", className, children, style, ...props
@@ -40,7 +46,7 @@ export function Spinner({ label }: { label?: string }) {
   return (
     <div className="flex items-center gap-2 text-muted" role="status" aria-live="polite">
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      <span className="text-sm">{label ?? "Đang tải…"}</span>
+      <span className="text-sm">{label ?? t(MSG.loading)}</span>
     </div>
   );
 }
@@ -53,7 +59,7 @@ export function RequiredMark() {
   return (
     <>
       <span aria-hidden="true" className="text-status-err"> *</span>
-      <span className="sr-only"> (bắt buộc)</span>
+      <span className="sr-only"> {t(MSG.required)}</span>
     </>
   );
 }

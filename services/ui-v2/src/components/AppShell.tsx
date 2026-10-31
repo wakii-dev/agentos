@@ -8,6 +8,14 @@ import { useCapabilitySet } from "@/lib/useCapability";
 import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
 import { NoPermission } from "@/components/NoPermission";
 import { Spinner } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  mainNav: { id: "shell.app-shell.main-nav", defaultMessage: "Điều hướng chính", description: "aria-label của thanh điều hướng bên trái" },
+  userFallback: { id: "shell.app-shell.user-fallback", defaultMessage: "Người dùng", description: "Tên hiển thị khi hồ sơ chưa có họ tên/tên đăng nhập" },
+  secureSession: { id: "shell.app-shell.secure-session", defaultMessage: "Phiên làm việc an toàn", description: "Dòng phụ dưới tên người dùng ở chân sidebar" },
+  logout: { id: "shell.app-shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất ở chân sidebar" },
+});
 
 /**
  * Cổng hiển thị theo route (spec v3-identity-access-layer R-5 / D-6): mỗi màn có
@@ -71,8 +79,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         {/* Desktop: chỉ cuộn dọc; nav lấn 12px vào lề phải của aside để thanh cuộn nằm
             sát mép, `pr-2` chừa chỗ cho hiệu ứng hover dịch phải. */}
-        <nav className="scrollbar-sidebar mt-3 flex gap-1 overflow-x-auto lg:-mr-3 lg:mt-0 lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pr-2" aria-label="Điều hướng chính">
-          {items.map(({ to, label, icon: Icon }) => {
+        <nav className="scrollbar-sidebar mt-3 flex gap-1 overflow-x-auto lg:-mr-3 lg:mt-0 lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pr-2" aria-label={t(MSG.mainNav)}>
+          {items.map(({ to, message, icon: Icon }) => {
             // Mục đang mở do `activeNavPath` quyết định (tiền tố khớp DÀI NHẤT),
             // KHÔNG do `NavLink` tự khớp tiền tố: `/workflows/new` nằm trong
             // `/workflows` nên mặc định của NavLink làm hai mục cùng sáng và cùng
@@ -94,7 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span className="absolute left-0 top-1/2 hidden h-5 w-1 -translate-y-1/2 rounded-r-full bg-on-ai/80 lg:block" aria-hidden="true" />
                 )}
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {label}
+                {t(message)}
               </Link>
             );
           })}
@@ -102,14 +110,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-4 hidden border-t border-sidebar-line pt-4 lg:block">
           <div className="mb-3 flex items-center gap-2 rounded-xl bg-sidebar-hover px-3 py-2.5">
             <ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />
-            <div><div className="text-sm font-medium text-sidebar-ink">{user?.name || user?.username || "Người dùng"}</div><div className="text-xs text-sidebar-muted">Phiên làm việc an toàn</div></div>
+            <div><div className="text-sm font-medium text-sidebar-ink">{user?.name || user?.username || t(MSG.userFallback)}</div><div className="text-xs text-sidebar-muted">{t(MSG.secureSession)}</div></div>
           </div>
           <button
             onClick={onLogout}
             className="mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-sidebar-muted transition hover:bg-sidebar-hover hover:text-sidebar-ink"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            Đăng xuất
+            {t(MSG.logout)}
           </button>
         </div>
       </aside>

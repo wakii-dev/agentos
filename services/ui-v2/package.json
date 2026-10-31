@@ -11,11 +11,14 @@
     "check:ts": "tsc --noEmit",
     "check:e2e": "tsc -p tsconfig.e2e.json",
     "check:tokens": "node ../../scripts/check-fe-tokens.mjs",
-    "check:fe": "npm run lint && npm run check:tokens && npm run check:ts && npm run check:e2e",
+    "check:i18n": "node ../../scripts/check-fe-i18n.mjs",
+    "i18n:extract": "node ../../scripts/check-fe-i18n.mjs --update",
+    "check:fe": "npm run lint && npm run check:tokens && npm run check:i18n && npm run check:ts && npm run check:e2e",
     "test": "vitest run",
     "e2e:kb": "playwright test --project=kb"
   },
   "dependencies": {
+    "@formatjs/intl": "6.1.4",
     "@tanstack/react-query": "^5.104.5",
     "clsx": "^2.1.1",
     "lucide-react": "^0.544.0",
@@ -26,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.27.0",
+    "@formatjs/cli": "6.16.36",
     "@playwright/test": "1.60.0",
     "@tailwindcss/vite": "^4.1.0",
     "@testing-library/dom": "^10.4.2",
@@ -38,6 +42,7 @@
     "@typescript-eslint/parser": "^8.32.0",
     "@vitejs/plugin-react": "^5.0.0",
     "eslint": "^9.27.0",
+    "eslint-plugin-formatjs": "8.1.2",
     "eslint-plugin-react-hooks": "^7.1.0",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.1.0",

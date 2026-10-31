@@ -1,0 +1,674 @@
+{
+  "login.error.forbidden": {
+    "defaultMessage": "Yêu cầu đăng nhập bị từ chối. Tải lại trang rồi thử lại.",
+    "description": "403 do kiểm Origin của BFF chặn"
+  },
+  "login.error.generic": {
+    "defaultMessage": "Đăng nhập thất bại. Thử lại sau.",
+    "description": "Lỗi đăng nhập còn lại (500…)"
+  },
+  "login.error.invalid-credentials": {
+    "defaultMessage": "Sai tài khoản hoặc mật khẩu.",
+    "description": "401 khi đăng nhập bằng mật khẩu"
+  },
+  "login.error.misconfigured": {
+    "defaultMessage": "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.",
+    "description": "503 login_misconfigured — client Keycloak cấu hình sai"
+  },
+  "login.error.missing-fields": {
+    "defaultMessage": "Nhập đủ tài khoản và mật khẩu.",
+    "description": "400 — thiếu tài khoản hoặc mật khẩu"
+  },
+  "login.error.network": {
+    "defaultMessage": "Không kết nối được hệ thống đăng nhập. Kiểm tra mạng rồi thử lại.",
+    "description": "Lỗi mạng/không phải ApiError khi đăng nhập"
+  },
+  "login.error.no-tenant": {
+    "defaultMessage": "Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống.",
+    "description": "Tài khoản đăng nhập được nhưng chưa thuộc pháp nhân/đơn vị nào"
+  },
+  "login.error.rate-limited": {
+    "defaultMessage": "Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.",
+    "description": "429 — thử sai quá nhiều lần"
+  },
+  "login.error.sso-generic": {
+    "defaultMessage": "Đăng nhập bằng tài khoản công ty không thành công. Thử lại, hoặc dùng tài khoản và mật khẩu.",
+    "description": "Lỗi SSO chung (mã ?error= khác)"
+  },
+  "login.error.sso-identity-mismatch": {
+    "defaultMessage": "Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác. Phiên đó đã được đóng — bấm lại nút đăng nhập bằng tài khoản công ty.",
+    "description": "SSO trả về tài khoản khác IdP đã chọn"
+  },
+  "login.error.unavailable": {
+    "defaultMessage": "Hệ thống đăng nhập tạm thời không sẵn sàng. Thử lại sau ít phút.",
+    "description": "502/503 — core hoặc store phiên chưa sẵn sàng"
+  },
+  "login.form.eyebrow": {
+    "defaultMessage": "Đăng nhập",
+    "description": "Dòng nhỏ trên tiêu đề form"
+  },
+  "login.form.password": {
+    "defaultMessage": "Mật khẩu",
+    "description": "Nhãn ô mật khẩu"
+  },
+  "login.form.secure": {
+    "defaultMessage": "Phiên đăng nhập được bảo vệ",
+    "description": "Dòng nhỏ dưới form"
+  },
+  "login.form.submit": {
+    "defaultMessage": "Đăng nhập",
+    "description": "Nút đăng nhập"
+  },
+  "login.form.submitting": {
+    "defaultMessage": "Đang đăng nhập…",
+    "description": "Nút đăng nhập khi đang gửi"
+  },
+  "login.form.subtitle": {
+    "defaultMessage": "Tiếp tục các quy trình và công việc đang chờ bạn.",
+    "description": "Mô tả dưới tiêu đề form"
+  },
+  "login.form.title": {
+    "defaultMessage": "Chào mừng trở lại",
+    "description": "Tiêu đề form đăng nhập"
+  },
+  "login.form.username": {
+    "defaultMessage": "Tài khoản",
+    "description": "Nhãn ô tài khoản"
+  },
+  "login.hero.benefit-consistent": {
+    "defaultMessage": "Quy trình nhất quán qua mỗi ca làm",
+    "description": "Lợi ích 1 ở cột trái"
+  },
+  "login.hero.benefit-protected": {
+    "defaultMessage": "Dữ liệu và phiên đăng nhập được bảo vệ",
+    "description": "Lợi ích 3 ở cột trái"
+  },
+  "login.hero.benefit-verifiable": {
+    "defaultMessage": "Kết quả có thể kiểm tra và đối chiếu",
+    "description": "Lợi ích 2 ở cột trái"
+  },
+  "login.hero.headline": {
+    "defaultMessage": "Nhân viên số tự động hóa",
+    "description": "Khẩu hiệu lớn ở cột trái trang đăng nhập"
+  },
+  "login.sso.button": {
+    "defaultMessage": "Đăng nhập {provider}",
+    "description": "Nút SSO; {provider} = tên IdP do quản trị đặt"
+  },
+  "login.sso.list": {
+    "defaultMessage": "Đăng nhập bằng tài khoản công ty",
+    "description": "aria-label danh sách nút SSO"
+  },
+  "login.sso.or": {
+    "defaultMessage": "hoặc dùng tài khoản và mật khẩu",
+    "description": "Dải phân cách giữa nút SSO và form mật khẩu"
+  },
+  "nav.admin": {
+    "defaultMessage": "Quản trị hệ thống",
+    "description": "Mục điều hướng chính /admin/users"
+  },
+  "nav.approvals": {
+    "defaultMessage": "Phiếu duyệt",
+    "description": "Mục điều hướng chính /approvals"
+  },
+  "nav.audit": {
+    "defaultMessage": "Nhật ký",
+    "description": "Mục điều hướng chính /audit"
+  },
+  "nav.content-safety": {
+    "defaultMessage": "An toàn nội dung",
+    "description": "Mục điều hướng chính /content-safety"
+  },
+  "nav.devices": {
+    "defaultMessage": "Thiết bị",
+    "description": "Mục điều hướng chính /devices"
+  },
+  "nav.insights": {
+    "defaultMessage": "Giá trị & điểm nghẽn",
+    "description": "Mục điều hướng chính /insights"
+  },
+  "nav.kb-admin": {
+    "defaultMessage": "Quản trị kho văn bản",
+    "description": "Mục điều hướng chính /kb-admin"
+  },
+  "nav.kb-chat": {
+    "defaultMessage": "Hỏi đáp quy định",
+    "description": "Mục điều hướng chính /kb-chat"
+  },
+  "nav.my-connections": {
+    "defaultMessage": "Kết nối của tôi",
+    "description": "Mục điều hướng chính /my-connections"
+  },
+  "nav.overview": {
+    "defaultMessage": "Giới thiệu chung",
+    "description": "Mục điều hướng chính /overview"
+  },
+  "nav.runs": {
+    "defaultMessage": "Ca làm",
+    "description": "Mục điều hướng chính /runs"
+  },
+  "nav.sessions": {
+    "defaultMessage": "Phiên đăng nhập",
+    "description": "Mục điều hướng chính /sessions"
+  },
+  "nav.settings": {
+    "defaultMessage": "Cài đặt",
+    "description": "Mục điều hướng chính /settings"
+  },
+  "nav.skill-type-proposals": {
+    "defaultMessage": "Đề xuất loại kỹ năng",
+    "description": "Mục điều hướng chính /skill-type-proposals"
+  },
+  "nav.tasks": {
+    "defaultMessage": "Việc chờ tôi",
+    "description": "Mục điều hướng chính /tasks"
+  },
+  "nav.teach": {
+    "defaultMessage": "Dạy việc",
+    "description": "Mục điều hướng chính /workflows/new"
+  },
+  "nav.templates": {
+    "defaultMessage": "Mẫu quy trình",
+    "description": "Mục điều hướng chính /templates"
+  },
+  "nav.workflows": {
+    "defaultMessage": "Chạy quy trình",
+    "description": "Mục điều hướng chính /workflows"
+  },
+  "nav.workforce": {
+    "defaultMessage": "Nhân viên số",
+    "description": "Mục điều hướng chính /workforce"
+  },
+  "overview.flow.badge": {
+    "defaultMessage": "Có kiểm soát",
+    "description": "Nhãn trạng thái của khung sơ đồ"
+  },
+  "overview.flow.daily.label": {
+    "defaultMessage": "Dùng hằng ngày",
+    "description": "Sơ đồ 4 bước — bước 4"
+  },
+  "overview.flow.daily.note": {
+    "defaultMessage": "Chạy tay hoặc theo lịch",
+    "description": "Sơ đồ 4 bước — ghi chú bước 4"
+  },
+  "overview.flow.learn.label": {
+    "defaultMessage": "AI học cách làm",
+    "description": "Sơ đồ 4 bước — bước 2"
+  },
+  "overview.flow.learn.note": {
+    "defaultMessage": "Tự dựng các bước xử lý",
+    "description": "Sơ đồ 4 bước — ghi chú bước 2"
+  },
+  "overview.flow.review.label": {
+    "defaultMessage": "Bạn kiểm tra",
+    "description": "Sơ đồ 4 bước — bước 3"
+  },
+  "overview.flow.review.note": {
+    "defaultMessage": "Chạy thử trên dữ liệu thật",
+    "description": "Sơ đồ 4 bước — ghi chú bước 3"
+  },
+  "overview.flow.sample.label": {
+    "defaultMessage": "Đưa việc mẫu",
+    "description": "Sơ đồ 4 bước — bước 1"
+  },
+  "overview.flow.sample.note": {
+    "defaultMessage": "File, portal hoặc mô tả",
+    "description": "Sơ đồ 4 bước — ghi chú bước 1"
+  },
+  "overview.flow.step": {
+    "defaultMessage": "{index}. {label}",
+    "description": "Bước trong sơ đồ; {index} = số thứ tự, {label} = tên bước"
+  },
+  "overview.flow.subtitle": {
+    "defaultMessage": "Bạn luôn kiểm tra trước khi kích hoạt",
+    "description": "Dòng phụ khung sơ đồ"
+  },
+  "overview.flow.title": {
+    "defaultMessage": "Từ công việc thủ công đến tự động",
+    "description": "Tiêu đề khung sơ đồ 4 bước"
+  },
+  "overview.guide.desc": {
+    "defaultMessage": "Hiểu nhanh công dụng; mở hướng dẫn khi bạn cần.",
+    "description": "Mô tả phần khu vực chính"
+  },
+  "overview.guide.goto": {
+    "defaultMessage": "Đi tới khu vực này",
+    "description": "Liên kết sang khu vực"
+  },
+  "overview.guide.heading": {
+    "defaultMessage": "Bốn khu vực chính",
+    "description": "Tiêu đề phần khu vực chính"
+  },
+  "overview.guide.how": {
+    "defaultMessage": "Cách thực hiện",
+    "description": "Nút mở hướng dẫn từng bước"
+  },
+  "overview.guide.run.desc": {
+    "defaultMessage": "Tìm mọi quy trình đã sẵn sàng và bắt đầu một ca làm mới.",
+    "description": "Khu vực chạy quy trình — mô tả"
+  },
+  "overview.guide.run.step-1": {
+    "defaultMessage": "Chọn quy trình phù hợp",
+    "description": "Khu vực chạy quy trình — bước 1"
+  },
+  "overview.guide.run.step-2": {
+    "defaultMessage": "Kiểm tra dữ liệu đầu vào",
+    "description": "Khu vực chạy quy trình — bước 2"
+  },
+  "overview.guide.run.step-3": {
+    "defaultMessage": "Chạy và theo dõi kết quả",
+    "description": "Khu vực chạy quy trình — bước 3"
+  },
+  "overview.guide.runs.desc": {
+    "defaultMessage": "Theo dõi mọi ca làm, kết quả kiểm chứng và việc đang cần bạn xác nhận.",
+    "description": "Khu vực ca làm — mô tả"
+  },
+  "overview.guide.runs.step-1": {
+    "defaultMessage": "Mở ca làm gần đây",
+    "description": "Khu vực ca làm — bước 1"
+  },
+  "overview.guide.runs.step-2": {
+    "defaultMessage": "Xem báo cáo và độ tin cậy",
+    "description": "Khu vực ca làm — bước 2"
+  },
+  "overview.guide.runs.step-3": {
+    "defaultMessage": "Xử lý cảnh báo nếu có",
+    "description": "Khu vực ca làm — bước 3"
+  },
+  "overview.guide.sessions.desc": {
+    "defaultMessage": "Lưu phiên đăng nhập an toàn để quy trình có thể làm việc trên hệ thống khác.",
+    "description": "Khu vực phiên đăng nhập — mô tả"
+  },
+  "overview.guide.sessions.step-1": {
+    "defaultMessage": "Chọn portal cần kết nối",
+    "description": "Khu vực phiên đăng nhập — bước 1"
+  },
+  "overview.guide.sessions.step-2": {
+    "defaultMessage": "Đăng nhập một lần",
+    "description": "Khu vực phiên đăng nhập — bước 2"
+  },
+  "overview.guide.sessions.step-3": {
+    "defaultMessage": "Kiểm tra và làm mới khi hết hạn",
+    "description": "Khu vực phiên đăng nhập — bước 3"
+  },
+  "overview.guide.teach.desc": {
+    "defaultMessage": "Dạy hệ thống một công việc nhiều bước bằng dữ liệu mẫu và cách bạn đang làm.",
+    "description": "Khu vực Dạy việc — mô tả"
+  },
+  "overview.guide.teach.step-1": {
+    "defaultMessage": "Đưa dữ liệu và kết quả mẫu",
+    "description": "Khu vực Dạy việc — bước 1"
+  },
+  "overview.guide.teach.step-2": {
+    "defaultMessage": "Xem hệ thống đọc và dựng báo cáo",
+    "description": "Khu vực Dạy việc — bước 2"
+  },
+  "overview.guide.teach.step-3": {
+    "defaultMessage": "Chạy thử, kiểm tra rồi kích hoạt",
+    "description": "Khu vực Dạy việc — bước 3"
+  },
+  "overview.hero.badge": {
+    "defaultMessage": "Bắt đầu trong vài phút",
+    "description": "Nhãn nhỏ trên tiêu đề hero"
+  },
+  "overview.hero.desc": {
+    "defaultMessage": "Cho hệ thống xem một việc mẫu. Bạn kiểm tra kết quả trước, rồi mới quyết định chạy tự động.",
+    "description": "Mô tả dưới tiêu đề hero"
+  },
+  "overview.hero.run": {
+    "defaultMessage": "Chạy quy trình có sẵn",
+    "description": "Nút phụ sang danh sách quy trình"
+  },
+  "overview.hero.teach": {
+    "defaultMessage": "Dạy việc",
+    "description": "Nút chính sang tab Dạy việc"
+  },
+  "overview.hero.title": {
+    "defaultMessage": "Việc bạn làm mỗi ngày,<br></br><accent>để AI làm cùng.</accent>",
+    "description": "Tiêu đề hero; <br></br> = xuống dòng, <accent> = phần nhấn mạnh dòng 2"
+  },
+  "overview.intent.desc": {
+    "defaultMessage": "Chọn tình huống gần nhất để đi thẳng tới đúng nơi.",
+    "description": "Mô tả phần chọn tình huống"
+  },
+  "overview.intent.heading": {
+    "defaultMessage": "Bạn muốn làm gì hôm nay?",
+    "description": "Tiêu đề phần chọn tình huống"
+  },
+  "overview.intent.run.action": {
+    "defaultMessage": "Chọn quy trình",
+    "description": "Thẻ tình huống 2 — hành động"
+  },
+  "overview.intent.run.title": {
+    "defaultMessage": "Chạy một việc đã thiết lập",
+    "description": "Thẻ tình huống 2 — tiêu đề"
+  },
+  "overview.intent.runs.action": {
+    "defaultMessage": "Xem ca làm",
+    "description": "Thẻ tình huống 4 — hành động (sang danh sách ca làm)"
+  },
+  "overview.intent.runs.title": {
+    "defaultMessage": "Kiểm tra kết quả hoặc lỗi",
+    "description": "Thẻ tình huống 4 — tiêu đề"
+  },
+  "overview.intent.sessions.action": {
+    "defaultMessage": "Thiết lập đăng nhập",
+    "description": "Thẻ tình huống 3 — hành động"
+  },
+  "overview.intent.sessions.title": {
+    "defaultMessage": "Kết nối với portal bên ngoài",
+    "description": "Thẻ tình huống 3 — tiêu đề"
+  },
+  "overview.intent.teach.action": {
+    "defaultMessage": "Dạy việc",
+    "description": "Thẻ tình huống 1 — hành động (sang tab Dạy việc)"
+  },
+  "overview.intent.teach.title": {
+    "defaultMessage": "Tự động hóa một việc lặp lại",
+    "description": "Thẻ tình huống 1 — tiêu đề"
+  },
+  "overview.terms.lead": {
+    "defaultMessage": "Hiểu nhanh:",
+    "description": "Nhãn đầu khối khái niệm"
+  },
+  "overview.terms.region": {
+    "defaultMessage": "Khái niệm nhanh",
+    "description": "aria-label khối khái niệm"
+  },
+  "overview.terms.run.meaning": {
+    "defaultMessage": "một lần thực hiện",
+    "description": "Giải nghĩa lượt chạy"
+  },
+  "overview.terms.run.name": {
+    "defaultMessage": "Lượt chạy",
+    "description": "Thuật ngữ: một lần chạy (EN theo glossary: Shift)"
+  },
+  "overview.terms.session.meaning": {
+    "defaultMessage": "chìa khóa vào portal",
+    "description": "Giải nghĩa phiên đăng nhập"
+  },
+  "overview.terms.session.name": {
+    "defaultMessage": "Phiên đăng nhập",
+    "description": "Thuật ngữ: phiên đăng nhập"
+  },
+  "overview.terms.workflow.meaning": {
+    "defaultMessage": "công việc đã được thiết lập",
+    "description": "Giải nghĩa quy trình"
+  },
+  "overview.terms.workflow.name": {
+    "defaultMessage": "Quy trình",
+    "description": "Thuật ngữ: quy trình"
+  },
+  "settings.account.email": {
+    "defaultMessage": "Email",
+    "description": "Nhãn trường email"
+  },
+  "settings.account.load-error": {
+    "defaultMessage": "Không tải được hồ sơ người dùng.",
+    "description": "Lỗi tải hồ sơ"
+  },
+  "settings.account.loading": {
+    "defaultMessage": "Đang tải hồ sơ…",
+    "description": "Spinner khi tải hồ sơ"
+  },
+  "settings.account.name": {
+    "defaultMessage": "Họ tên",
+    "description": "Nhãn trường họ tên"
+  },
+  "settings.account.roles": {
+    "defaultMessage": "Vai trò",
+    "description": "Nhãn trường vai trò (danh sách role)"
+  },
+  "settings.account.title": {
+    "defaultMessage": "Tài khoản",
+    "description": "Tiêu đề thẻ hồ sơ người dùng"
+  },
+  "settings.account.username": {
+    "defaultMessage": "Tên đăng nhập",
+    "description": "Nhãn trường tên đăng nhập"
+  },
+  "settings.admin.desc": {
+    "defaultMessage": "Bạn có quyền vào các khu vực quản trị sau.",
+    "description": "Mô tả khối lối tắt quản trị"
+  },
+  "settings.admin.title": {
+    "defaultMessage": "Quản trị hệ thống",
+    "description": "Tiêu đề khối lối tắt quản trị"
+  },
+  "settings.locale.hint": {
+    "defaultMessage": "Áp dụng ngay cho giao diện và cho nội dung do máy chủ trả về (thông báo lỗi, nhãn sinh từ backend).",
+    "description": "Gợi ý dưới ô chọn ngôn ngữ — đổi là có hiệu lực ngay, không cần tải lại"
+  },
+  "settings.locale.label": {
+    "defaultMessage": "Ngôn ngữ",
+    "description": "Nhãn ô chọn ngôn ngữ hiển thị"
+  },
+  "settings.locale.load-error": {
+    "defaultMessage": "Không tải được bộ chữ của ngôn ngữ này. Thử lại sau.",
+    "description": "Lỗi khi nạp bộ chữ ngôn ngữ thất bại (mạng)"
+  },
+  "settings.locale.option-en": {
+    "defaultMessage": "English",
+    "description": "Tên lựa chọn tiếng Anh trong ô ngôn ngữ"
+  },
+  "settings.locale.option-vi": {
+    "defaultMessage": "Tiếng Việt",
+    "description": "Tên lựa chọn tiếng Việt trong ô ngôn ngữ"
+  },
+  "settings.locale.theme-note": {
+    "defaultMessage": "Giao diện sáng/tối đi theo cài đặt của hệ điều hành — chưa có công tắc chủ đề riêng trong ứng dụng.",
+    "description": "Ghi chú: chủ đề sáng/tối đi theo hệ điều hành"
+  },
+  "settings.locale.title": {
+    "defaultMessage": "Ngôn ngữ & giao diện",
+    "description": "Tiêu đề thẻ ngôn ngữ và giao diện"
+  },
+  "settings.notify.email": {
+    "defaultMessage": "Thông báo qua email",
+    "description": "Ô chọn kênh thông báo qua email"
+  },
+  "settings.notify.fptchat": {
+    "defaultMessage": "FPT Chat (kênh của tổ chức)",
+    "description": "Tên kênh FPT Chat cấp tổ chức (chỉ đọc)"
+  },
+  "settings.notify.fptchat-not-configured": {
+    "defaultMessage": " · chưa cấu hình",
+    "description": "Hậu tố khi FPT Chat bật nhưng chưa cấu hình (giữ dấu cách và dấu chấm giữa ở đầu)"
+  },
+  "settings.notify.fptchat-note": {
+    "defaultMessage": "Kênh gửi thật của nền tảng, do quản trị cấu hình theo chuỗi — bạn không tự bật/tắt ở đây.",
+    "description": "Giải thích kênh FPT Chat do quản trị cấu hình"
+  },
+  "settings.notify.fptchat-off": {
+    "defaultMessage": "Đang tắt",
+    "description": "Trạng thái kênh FPT Chat: tắt"
+  },
+  "settings.notify.fptchat-on": {
+    "defaultMessage": "Đang bật",
+    "description": "Trạng thái kênh FPT Chat: bật"
+  },
+  "settings.notify.in-app": {
+    "defaultMessage": "Thông báo trong ứng dụng",
+    "description": "Ô chọn kênh thông báo trong ứng dụng"
+  },
+  "settings.notify.load-error": {
+    "defaultMessage": "Không tải được tuỳ chọn thông báo.",
+    "description": "Lỗi tải kênh thông báo"
+  },
+  "settings.notify.loading": {
+    "defaultMessage": "Đang tải tuỳ chọn thông báo…",
+    "description": "Spinner khi tải kênh thông báo"
+  },
+  "settings.notify.save-error": {
+    "defaultMessage": "Không lưu được tuỳ chọn thông báo.",
+    "description": "Lỗi chung khi lưu kênh thông báo thất bại"
+  },
+  "settings.notify.saved": {
+    "defaultMessage": "Đã lưu tuỳ chọn thông báo.",
+    "description": "Thông báo sau khi lưu kênh thông báo"
+  },
+  "settings.notify.title": {
+    "defaultMessage": "Thông báo",
+    "description": "Tiêu đề thẻ thông báo"
+  },
+  "settings.page.desc": {
+    "defaultMessage": "Tuỳ chọn của riêng bạn: ngôn ngữ, thông báo, và nơi quản lý bảo mật tài khoản.",
+    "description": "Mô tả dưới tiêu đề trang Cài đặt"
+  },
+  "settings.page.title": {
+    "defaultMessage": "Cài đặt",
+    "description": "Tiêu đề trang Cài đặt cá nhân"
+  },
+  "settings.security.account-link": {
+    "defaultMessage": "Mở trang quản lý tài khoản ↗",
+    "description": "Liên kết ra trang tự quản tài khoản của IdP (mở tab mới)"
+  },
+  "settings.security.idp": {
+    "defaultMessage": "Đăng nhập qua <b>{provider}</b>. Xác thực hai bước, đổi mật khẩu và danh sách phiên đăng nhập được quản lý tại trang tài khoản của hệ thống định danh — nền tảng này không giữ các thiết lập đó.",
+    "description": "Giải thích nơi quản lý MFA/mật khẩu; {provider} = tên hệ thống định danh (in đậm qua thẻ <b>)"
+  },
+  "settings.security.loading": {
+    "defaultMessage": "Đang tải thông tin định danh…",
+    "description": "Spinner khi tải thông tin định danh"
+  },
+  "settings.security.no-account-page": {
+    "defaultMessage": "Môi trường hiện tại không có trang tự quản tài khoản (đang chạy chế độ định danh nội bộ).",
+    "description": "Khi IdP không có trang tự quản tài khoản"
+  },
+  "settings.security.title": {
+    "defaultMessage": "Bảo mật",
+    "description": "Tiêu đề thẻ bảo mật"
+  },
+  "shell.app-shell.logout": {
+    "defaultMessage": "Đăng xuất",
+    "description": "Nút đăng xuất ở chân sidebar"
+  },
+  "shell.app-shell.main-nav": {
+    "defaultMessage": "Điều hướng chính",
+    "description": "aria-label của thanh điều hướng bên trái"
+  },
+  "shell.app-shell.secure-session": {
+    "defaultMessage": "Phiên làm việc an toàn",
+    "description": "Dòng phụ dưới tên người dùng ở chân sidebar"
+  },
+  "shell.app-shell.user-fallback": {
+    "defaultMessage": "Người dùng",
+    "description": "Tên hiển thị khi hồ sơ chưa có họ tên/tên đăng nhập"
+  },
+  "shell.date-picker.day-aria": {
+    "defaultMessage": "{weekday}, {date}",
+    "description": "Nhãn đọc màn hình của ô ngày; {weekday} = tên thứ, {date} = dd/MM/yyyy"
+  },
+  "shell.date-picker.dialog": {
+    "defaultMessage": "Chọn ngày",
+    "description": "aria-label hộp thoại lịch"
+  },
+  "shell.date-picker.month-label": {
+    "defaultMessage": "Tháng {month} năm {year}",
+    "description": "Tiêu đề lịch; {month} = số tháng 1–12, {year} = năm (số, không phân cách hàng nghìn)"
+  },
+  "shell.date-picker.next-month": {
+    "defaultMessage": "Tháng sau",
+    "description": "aria-label nút sang tháng sau"
+  },
+  "shell.date-picker.open": {
+    "defaultMessage": "Mở lịch",
+    "description": "aria-label nút mở lịch chọn ngày"
+  },
+  "shell.date-picker.prev-month": {
+    "defaultMessage": "Tháng trước",
+    "description": "aria-label nút sang tháng trước"
+  },
+  "shell.date-picker.weekday-short.fri": {
+    "defaultMessage": "T6",
+    "description": "Tiêu đề cột Thứ sáu (viết tắt)"
+  },
+  "shell.date-picker.weekday-short.mon": {
+    "defaultMessage": "T2",
+    "description": "Tiêu đề cột Thứ hai (viết tắt) trong lưới lịch"
+  },
+  "shell.date-picker.weekday-short.sat": {
+    "defaultMessage": "T7",
+    "description": "Tiêu đề cột Thứ bảy (viết tắt)"
+  },
+  "shell.date-picker.weekday-short.sun": {
+    "defaultMessage": "CN",
+    "description": "Tiêu đề cột Chủ nhật (viết tắt)"
+  },
+  "shell.date-picker.weekday-short.thu": {
+    "defaultMessage": "T5",
+    "description": "Tiêu đề cột Thứ năm (viết tắt)"
+  },
+  "shell.date-picker.weekday-short.tue": {
+    "defaultMessage": "T3",
+    "description": "Tiêu đề cột Thứ ba (viết tắt)"
+  },
+  "shell.date-picker.weekday-short.wed": {
+    "defaultMessage": "T4",
+    "description": "Tiêu đề cột Thứ tư (viết tắt)"
+  },
+  "shell.date-picker.weekday.fri": {
+    "defaultMessage": "Thứ sáu",
+    "description": "Tên thứ đầy đủ"
+  },
+  "shell.date-picker.weekday.mon": {
+    "defaultMessage": "Thứ hai",
+    "description": "Tên thứ đầy đủ"
+  },
+  "shell.date-picker.weekday.sat": {
+    "defaultMessage": "Thứ bảy",
+    "description": "Tên thứ đầy đủ"
+  },
+  "shell.date-picker.weekday.sun": {
+    "defaultMessage": "Chủ nhật",
+    "description": "Tên thứ đầy đủ, dùng trong nhãn đọc màn hình của ô ngày"
+  },
+  "shell.date-picker.weekday.thu": {
+    "defaultMessage": "Thứ năm",
+    "description": "Tên thứ đầy đủ"
+  },
+  "shell.date-picker.weekday.tue": {
+    "defaultMessage": "Thứ ba",
+    "description": "Tên thứ đầy đủ"
+  },
+  "shell.date-picker.weekday.wed": {
+    "defaultMessage": "Thứ tư",
+    "description": "Tên thứ đầy đủ"
+  },
+  "shell.error-boundary.hint": {
+    "defaultMessage": "Hãy tải lại trang. Nếu vẫn lỗi, báo đội kỹ thuật.",
+    "description": "Chỉ dẫn dưới tiêu đề khung lỗi render"
+  },
+  "shell.error-boundary.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút xoá lỗi và vẽ lại"
+  },
+  "shell.error-boundary.title": {
+    "defaultMessage": "Đã xảy ra lỗi hiển thị",
+    "description": "Tiêu đề khung lỗi render toàn app"
+  },
+  "shell.http.noPermission": {
+    "defaultMessage": "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
+    "description": "Câu chung khi tài khoản có đơn vị nhưng thiếu quyền (403 cổng quyền + khung NoPermission)"
+  },
+  "shell.no-permission.back": {
+    "defaultMessage": "Về {page}",
+    "description": "Nút quay về trang; {page} = nhãn nav của trang Giới thiệu chung"
+  },
+  "shell.no-permission.capability": {
+    "defaultMessage": "Quyền cần có:",
+    "description": "Nhãn trước mã permission còn thiếu (mã hiển thị trong <code>)"
+  },
+  "shell.no-permission.title": {
+    "defaultMessage": "Chưa có quyền",
+    "description": "Tiêu đề khung thiếu quyền dùng chung"
+  },
+  "shell.ui.loading": {
+    "defaultMessage": "Đang tải…",
+    "description": "Chữ mặc định của Spinner khi không truyền label"
+  },
+  "shell.ui.required": {
+    "defaultMessage": "(bắt buộc)",
+    "description": "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc"
+  }
+}
