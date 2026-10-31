@@ -171,6 +171,21 @@ describe.each([
   });
 });
 
+// ── Issue #1665: badge "Cổng duyệt" (tab-runs) trên màn Điểm nghẽn ──
+describe.each([
+  ["light", LIGHT_BLOCK],
+  ["dark", DARK_BLOCK],
+] as const)("--color-tab-runs (%s) đạt WCAG AA trên nền badge trong suốt — issue #1665", (_theme, block) => {
+  it("--color-tab-runs ≥ 4.5:1 trên badge tab-runs-bg đè lên card, card-2, bg", () => {
+    // light trước #1665: #3478d4 trên nền badge đè lên card = 3.83.
+    const fg = solid(block, "--color-tab-runs");
+    const badge = parseColor(tokenIn(block, "--color-tab-runs-bg"));
+    for (const surface of ["--color-card", "--color-card-2", "--color-bg"]) {
+      expect(contrast(fg, over(badge, solid(block, surface))), surface).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+});
+
 describe("nút Dạy việc ở hero Giới thiệu chung (issue #1639)", () => {
   it("--color-on-ai-action ≥ 4.5:1 trên --color-on-ai (nền trắng cố định) và không bị dark override", () => {
     expect(contrast(solid(LIGHT_BLOCK, "--color-on-ai-action"), solid(LIGHT_BLOCK, "--color-on-ai"))).toBeGreaterThanOrEqual(AA_TEXT);
