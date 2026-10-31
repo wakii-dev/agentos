@@ -90,7 +90,9 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
             value={secs(s.cycle_time.p50_seconds)}
             hint={
               s.cycle_time.reduction != null
-                ? t(MSG.faster, { pct: pct(s.cycle_time.reduction), baseline: baselineTierLabel(s.cycle_time.baseline_tier) })
+                ? t(s.cycle_time.reduction < 0 ? MSG.slower : MSG.faster, {
+                  pct: pct(Math.abs(s.cycle_time.reduction)), baseline: baselineTierLabel(s.cycle_time.baseline_tier),
+                })
                 : baselineTierLabel(s.cycle_time.baseline_tier)
             }
           />

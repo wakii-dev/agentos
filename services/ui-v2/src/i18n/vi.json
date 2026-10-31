@@ -12891,6 +12891,10 @@
     "defaultMessage": "Chưa khai giả định quy đổi tiền nên các số tiền hiển thị là “—”. Mở “Số này tính thế nào?” bên dưới để khai.",
     "description": "Băng cảnh báo khi chưa khai giả định ROI"
   },
+  "misc.insights.value.slower": {
+    "defaultMessage": "Chậm hơn {pct} so với {baseline}",
+    "description": "Mức chậm hơn so với mốc khi thời gian xử lý tăng; {pct} = phần trăm (giá trị tuyệt đối), {baseline} = loại mốc so sánh"
+  },
   "misc.insights.value.steps-ratio": {
     "defaultMessage": "{done}/{total} bước",
     "description": "Số bước tự động / tổng số bước quyết định"
