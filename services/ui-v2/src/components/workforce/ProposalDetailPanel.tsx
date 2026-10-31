@@ -94,7 +94,7 @@ export function ProposalDetailPanel({ proposal }: { proposal: SkillTypeProposal 
             <span className="flex flex-wrap items-center gap-1">
               {t(MSG.defaultTools)}
               {existing.default_tools.map((tool) => (
-                <Badge key={tool} className="bg-line-soft text-[11px] text-muted">{tool}</Badge>
+                <Badge wrap key={tool} className="bg-line-soft text-[11px] text-muted">{tool}</Badge>
               ))}
             </span>
           )}

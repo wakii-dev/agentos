@@ -34,9 +34,20 @@ export function Card({ className, children }: { className?: string; children: Re
   );
 }
 
-export function Badge({ className, children }: { className?: string; children: ReactNode }) {
+/**
+ * Viên nhãn trạng thái: MỘT dòng (`whitespace-nowrap`) để cột bảng hẹp không bẻ "Đang hoạt động" thành
+ * 3 dòng (#1681). Nội dung dài hoặc do người dùng/máy chủ quyết định (câu, lý do, tên cột, mã công cụ)
+ * thì truyền `wrap`: được xuống dòng và bẻ cả chuỗi không có khoảng trắng, không đẩy tràn khung ở mobile.
+ */
+export function Badge({ className, children, wrap = false }: { className?: string; children: ReactNode; wrap?: boolean }) {
   return (
-    <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", className)}>
+    <span
+      className={cn(
+        "inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold",
+        wrap ? "max-w-full whitespace-normal break-words [overflow-wrap:anywhere]" : "whitespace-nowrap",
+        className,
+      )}
+    >
       {children}
     </span>
   );

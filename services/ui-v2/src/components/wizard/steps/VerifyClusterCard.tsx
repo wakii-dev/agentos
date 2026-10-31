@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Card, Badge, Button, Field, TextInput } from "@/components/ui";
 import type { VerifyCluster } from "@/lib/types";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import { enumLabel } from "@/lib/enumLabel";
 
 const MSG = defineMessages({
   reasonRatio: { id: "teach.verify-cluster-card.reason-ratio", defaultMessage: "Lệch đều theo tỉ lệ", description: "Nhãn nhóm lệch: lệch đều theo một tỉ lệ" },
@@ -60,14 +61,13 @@ export function VerifyClusterCard({
   const [reportFilename, setReportFilename] = useState(() => String(fix?.params?.filename ?? "Bao_cao.xlsx"));
   const isReportFormatFix = fix?.op === "set_report_format";
 
-  const reason = REASON_LABEL[cluster.reason_code];
-  const label = reason ? t(reason) : cluster.reason_code;
+  const label = enumLabel(REASON_LABEL, cluster.reason_code);
   const isBlocker = cluster.kind === "blocker";
 
   return (
     <Card className="mb-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Badge className={isBlocker ? "bg-status-err-bg text-status-err" : "bg-status-warn-bg text-status-warn"}>{label}</Badge>
+        <Badge wrap className={isBlocker ? "bg-status-err-bg text-status-err" : "bg-status-warn-bg text-status-warn"}>{label}</Badge>
         {cluster.rows?.length > 0 && <span className="text-sm text-muted">{t(MSG.rows, { n: cluster.rows.length })}</span>}
       </div>
 

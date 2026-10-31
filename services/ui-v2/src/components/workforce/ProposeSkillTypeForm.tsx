@@ -157,7 +157,7 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
         {base && base.default_tools.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {base.default_tools.map((tool) => (
-              <Badge key={tool} className="bg-line-soft text-[11px] text-muted">{tool}</Badge>
+              <Badge wrap key={tool} className="bg-line-soft text-[11px] text-muted">{tool}</Badge>
             ))}
           </div>
         )}

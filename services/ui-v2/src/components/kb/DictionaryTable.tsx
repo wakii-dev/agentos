@@ -105,7 +105,7 @@ export function DictionaryTable({ level, abbreviations, sets, setMeta, focusGrou
                 <TypeCell label={dictionaryTypeLabel("synonym")} id={set.group_id} shared={set.shared} />
                 <td className={TD}>
                   <div className="flex flex-wrap gap-1">
-                    {setLiveTerms(set).map((term) => <Badge key={term} className="bg-card-2 text-ink" data-i18n="user-content">{term}</Badge>)}
+                    {setLiveTerms(set).map((term) => <Badge wrap key={term} className="bg-card-2 text-ink" data-i18n="user-content">{term}</Badge>)}
                   </div>
                   <p className="mt-1 text-xs text-muted">{t(MSG.equivalent, { n: setLiveTerms(set).length })}</p>
                   {pending.length > 0 && (
