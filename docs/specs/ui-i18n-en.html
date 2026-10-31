@@ -67,6 +67,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-31 (Rev 2b)</td><td>Build-time compile xong (1c32aa19): bundle chính + catalog vi = 445,6 KB gzip (+66,4 so với 379,2; trước Rev 2 là 542,7). <b>R-10 ❌</b>, không nới ngưỡng. B chọn <i>"1 nhé"</i>: merge i18n trước, R-10 đóng ở #1624 (tách bundle theo trang + catalog theo nhóm trang), đo bằng cùng phép đo.</td></tr>
       <tr><td>2026-10-31 (Rev 2)</td><td>Review Pass 1: bundle chính +163,5 KB gzip, vượt R-10. B: <i>"làm tử tế em, ko compromise"</i> → <i>"ok"</i>: giữ cách viết nguồn (id đọc được + <code>defaultMessage</code> vi + <code>description</code>), tối ưu ở bước build — bỏ <code>description</code>/<code>defaultMessage</code> khỏi bundle, id băm ngắn lúc build (<code>overrideIdFn</code>), biên dịch sẵn catalog vi + en sang AST, vi nạp lúc mở trang, en khi chọn. <b>R-10 đổi:</b> tổng tải lúc mở trang (bundle chính + catalog vi) tăng ≤ 25 KB gzip so với trước i18n; vượt thì báo số thật, không nới. Tách bundle theo trang = issue/MR riêng ngay sau.</td></tr>
       <tr><td>2026-10-31</td><td>Stage 2 xong: T-6..T-10, 5.519 id vi = en, chuỗi cứng 5.688 → 0 (handoff <code>docs/_handoff/ui-i18n-en-stage-2-done.md</code>).</td></tr>
       <tr><td>2026-10-31</td><td>B duyệt (<code>approve spec ui-i18n-en</code>). Stage 1 xong: T-1..T-5 (handoff <code>docs/_handoff/ui-i18n-en-stage-1-done.md</code>).</td></tr>
