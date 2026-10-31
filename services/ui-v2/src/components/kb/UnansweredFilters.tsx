@@ -9,6 +9,7 @@ import { faqErrorMessage, kbFaqApi, saveExportFile } from "@/lib/kbFaqApi";
 import type { KbExportFormat, KbUnansweredFilters } from "@/lib/kbFaqTypes";
 import type { KbUnansweredGroupDef } from "@/lib/kbLearningTypes";
 import { unansweredReasonLabel } from "@/lib/kbLabels";
+import { groupLabel } from "@/lib/kbLearningLabels";
 import { Button, ErrorNote, TextInput } from "@/components/ui";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -76,7 +77,7 @@ export function BacklogFilters({ value, onChange, reasons, categories, groups }:
             onChange={(e) => onChange({ ...value, group: e.target.value || undefined })}
           >
             <option value="">{t(MSG.anyGroup)}</option>
-            {groups.map((g) => <option key={g.code} value={g.code}>{g.label}</option>)}
+            {groups.map((g) => <option key={g.code} value={g.code}>{groupLabel(g.code, groups)}</option>)}
           </select>
         </div>
       )}

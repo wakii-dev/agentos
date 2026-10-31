@@ -11,6 +11,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Lightbulb, Send } from "lucide-react";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { defineMessages, t } from "@/lib/i18n";
+import { skillTypeName } from "@/lib/skillTypeLabels";
 import {
   proposalErrorCode, type SkillType, workforceApi, workforceErrorMessage,
 } from "@/lib/workforceApi";
@@ -102,7 +103,7 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
     if (!picked) return;
     const pristine = schemaText.trim() === "" || schemaText === DEFAULT_SCHEMA;
     setSchemaText(JSON.stringify(picked.config_schema ?? {}, null, 2));
-    setPrefilledFrom(pristine ? null : picked.display_name);
+    setPrefilledFrom(pristine ? null : skillTypeName(picked.type_id, picked.display_name));
   };
 
   const submit = () => {
@@ -147,7 +148,7 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
             <select id="propose-base" className={SELECT_CLASS} value={baseId} onChange={(e) => pickBase(e.target.value)}>
               <option value={BASE_NONE}>{t(MSG.blank)}</option>
               {types.map((st) => (
-                <option key={st.type_id} value={st.type_id}>{st.display_name}</option>
+                <option key={st.type_id} value={st.type_id}>{skillTypeName(st.type_id, st.display_name)}</option>
               ))}
             </select>
           )}

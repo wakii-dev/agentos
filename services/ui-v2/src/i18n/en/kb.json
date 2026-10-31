@@ -1996,5 +1996,18 @@
   "kb.quality-tab.model-version": " · model {v}",
   "kb.quality-tab.prompt-version": " · prompt {v}",
   "kb.regression-run-report.latency": "· {ms} ms",
-  "kb.warnings-list.supersedes": "Replaces: {code}"
+  "kb.warnings-list.supersedes": "Replaces: {code}",
+  "kb.my-permissions-card.notice": "Author / Department Head permissions are granted to your account by SSO/IAM. To change them, contact your identity administrator (SSO/IAM).",
+  "kb.learning-labels.group-conflict-block": "Conflict flag blocked by mistake",
+  "kb.learning-labels.group-conflict-real": "Real conflict between documents",
+  "kb.learning-labels.group-retrieval-ranking": "Retrieval / ranking",
+  "kb.learning-labels.group-no-diacritics": "Question without accents",
+  "kb.learning-labels.group-followup-gate": "Follow-up gate",
+  "kb.learning-labels.group-redaction-masked-term": "Masking hid a keyword",
+  "kb.learning-labels.group-verifier-reject": "Verifier rejected the answer",
+  "kb.learning-labels.group-composer-declined": "Evidence found but could not compose",
+  "kb.learning-labels.group-content-gap": "Content gap",
+  "kb.learning-labels.group-vague": "Vague question",
+  "kb.learning-labels.group-rerank-down": "Re-ranker not working",
+  "kb.learning-labels.group-other": "Other"
 }

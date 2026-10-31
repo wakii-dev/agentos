@@ -5,13 +5,14 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/http";
 import {
   EXPECTED_KIND_LABELS, RECONCILE_OUTCOME_LABELS, RESULT_OUTCOME_LABELS, RUN_STATUS_LABELS,
   groupLabel, healthReasonLabel, learningErrorCode, learningErrorMessage, passRateText, resultReasonLabel,
 } from "@/lib/kbLearningLabels";
 import { REGRESSION_EXPECTED_KINDS } from "@/lib/kbLearningTypes";
+import { setLocale } from "@/lib/i18n";
 
 const GENERATED = readFileSync(join(process.cwd(), "..", "..", "contracts/generated/ts/openapi.ts"), "utf8");
 
@@ -87,5 +88,29 @@ describe("mã lỗi", () => {
 
   it("thân không phải JSON ⇒ fallback", () => {
     expect(learningErrorMessage(new ApiError(502, "Bad Gateway", "<html>"), "Lỗi chung")).toBe("Lỗi chung");
+  });
+});
+
+describe("groupLabel — nhóm nguyên nhân dịch theo mã ở FE (#1673)", () => {
+  afterEach(async () => { await setLocale("vi"); });
+
+  const FIXTURE = JSON.parse(
+    readFileSync(join(process.cwd(), "..", "..", "services/runtime/ai/kb_unanswered_groups.fixture.json"), "utf8"),
+  ) as { groups: { code: string; label_vi: string }[] };
+
+  it("mọi nhóm của bộ luật dựng sẵn đều có bản EN, dù API trả label_vi tiếng Việt", async () => {
+    await setLocale("en");
+    const vocab = FIXTURE.groups.map((g) => ({ code: g.code, label: g.label_vi }));
+    expect(vocab.length).toBeGreaterThanOrEqual(12);
+    for (const g of FIXTURE.groups) {
+      const label = groupLabel(g.code, vocab);
+      expect(label, g.code).not.toBe(g.label_vi);
+      expect(label, g.code).toMatch(/^[A-Za-z /-]+$/);
+    }
+  });
+
+  it("nhóm ngoài bảng dựng sẵn ⇒ nhãn API trả kèm; VI giữ nguyên chữ Việt", async () => {
+    expect(groupLabel("tenant_rule", [{ code: "tenant_rule", label: "Nhóm riêng" }])).toBe("Nhóm riêng");
+    expect(groupLabel("content_gap", [])).toBe("Thiếu nội dung");
   });
 });

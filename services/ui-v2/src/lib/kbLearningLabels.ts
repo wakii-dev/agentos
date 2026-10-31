@@ -1,7 +1,7 @@
 /**
  * Nhãn tiếng Việt cho từ vựng ĐÓNG của vòng tự học KB (spec kb-learning-loop). Nhãn NHÓM
- * nguyên nhân KHÔNG ở đây — chúng là dữ liệu của bộ luật (`GET /kb/unanswered/groups` →
- * `groups[].label`), màn tra qua `groupLabel`. Mã lạ ⇒ hiện nguyên mã (không bịa nhãn).
+ * nguyên nhân dựng sẵn dịch theo `code` ở đây; nhóm ngoài bảng lấy nhãn của bộ luật
+ * (`GET /kb/unanswered/groups` → `groups[].label`) — màn tra qua `groupLabel`. Mã lạ ⇒ hiện nguyên mã (không bịa nhãn).
  * `kbLearningLabels.test.ts` so các bảng enum với `contracts/generated/ts/openapi.ts`.
  */
 import { ApiError } from "@/lib/http";
@@ -15,6 +15,18 @@ import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 const MSG = defineMessages({
   undiagnosed: { id: "kb.learning-labels.undiagnosed", defaultMessage: "Chưa chẩn đoán", description: "Nhóm chưa chẩn đoán" },
+  groupConflictBlock: { id: "kb.learning-labels.group-conflict-block", defaultMessage: "Cờ mâu thuẫn chặn nhầm", description: "Nhóm nguyên nhân `conflict_block`" },
+  groupConflictReal: { id: "kb.learning-labels.group-conflict-real", defaultMessage: "Mâu thuẫn thật giữa tài liệu", description: "Nhóm nguyên nhân `conflict_real`" },
+  groupRetrievalRanking: { id: "kb.learning-labels.group-retrieval-ranking", defaultMessage: "Truy hồi / xếp hạng", description: "Nhóm nguyên nhân `retrieval_ranking`" },
+  groupNoDiacritics: { id: "kb.learning-labels.group-no-diacritics", defaultMessage: "Câu hỏi không dấu", description: "Nhóm nguyên nhân `no_diacritics`" },
+  groupFollowupGate: { id: "kb.learning-labels.group-followup-gate", defaultMessage: "Cổng câu nối tiếp", description: "Nhóm nguyên nhân `followup_gate`" },
+  groupRedactionMaskedTerm: { id: "kb.learning-labels.group-redaction-masked-term", defaultMessage: "Ẩn thông tin che mất từ khoá", description: "Nhóm nguyên nhân `redaction_masked_term`" },
+  groupVerifierReject: { id: "kb.learning-labels.group-verifier-reject", defaultMessage: "Bộ kiểm chứng bác câu trả lời", description: "Nhóm nguyên nhân `verifier_reject`" },
+  groupComposerDeclined: { id: "kb.learning-labels.group-composer-declined", defaultMessage: "Có căn cứ nhưng không soạn được", description: "Nhóm nguyên nhân `composer_declined`" },
+  groupContentGap: { id: "kb.learning-labels.group-content-gap", defaultMessage: "Thiếu nội dung", description: "Nhóm nguyên nhân `content_gap`" },
+  groupVague: { id: "kb.learning-labels.group-vague", defaultMessage: "Câu hỏi mơ hồ", description: "Nhóm nguyên nhân `vague`" },
+  groupRerankDown: { id: "kb.learning-labels.group-rerank-down", defaultMessage: "Bộ xếp hạng lại không hoạt động", description: "Nhóm nguyên nhân `rerank_down`" },
+  groupOther: { id: "kb.learning-labels.group-other", defaultMessage: "Khác", description: "Nhóm nguyên nhân `other`" },
   rerankApplied: { id: "kb.learning-labels.rerank-applied", defaultMessage: "Đã xếp hạng lại", description: "Trạng thái xếp hạng lại trong vết `applied`" },
   rerankNotApplied: { id: "kb.learning-labels.rerank-not-applied", defaultMessage: "Không xếp hạng lại (tắt hoặc lỗi)", description: "Trạng thái xếp hạng lại trong vết `not_applied`" },
   rerankSkipped: { id: "kb.learning-labels.rerank-skipped", defaultMessage: "Bỏ qua (ít kết quả)", description: "Trạng thái xếp hạng lại trong vết `skipped`" },
@@ -109,9 +121,32 @@ export const UNDIAGNOSED = "undiagnosed";
 /** Nhóm "thiếu nội dung" (R-5) — mã của bộ luật `kb_unanswered_groups.fixture.json`. */
 export const CONTENT_GAP_GROUP = "content_gap";
 
-/** Nhãn nhóm theo từ vựng API trả kèm; `null` = dòng cũ chưa chẩn đoán. */
+/**
+ * Nhóm nguyên nhân dựng sẵn của bộ luật (`kb_unanswered_groups.fixture.json`): API chỉ trả
+ * `label_vi` cố định ⇒ dịch theo `code` ở FE (#1673).
+ */
+const GROUP_LABELS: Readonly<Record<string, string>> = translatedTable({
+  conflict_block: MSG.groupConflictBlock,
+  conflict_real: MSG.groupConflictReal,
+  retrieval_ranking: MSG.groupRetrievalRanking,
+  no_diacritics: MSG.groupNoDiacritics,
+  followup_gate: MSG.groupFollowupGate,
+  redaction_masked_term: MSG.groupRedactionMaskedTerm,
+  verifier_reject: MSG.groupVerifierReject,
+  composer_declined: MSG.groupComposerDeclined,
+  content_gap: MSG.groupContentGap,
+  vague: MSG.groupVague,
+  rerank_down: MSG.groupRerankDown,
+  other: MSG.groupOther,
+});
+
+/**
+ * Nhãn nhóm: mã dựng sẵn ⇒ bản dịch FE; mã tenant thêm vào bộ luật ⇒ nhãn API trả kèm; mã lạ ⇒
+ * chính mã. `null` = dòng cũ chưa chẩn đoán.
+ */
 export function groupLabel(code: string | null | undefined, vocab: readonly KbUnansweredGroupDef[]): string {
   if (!code || code === UNDIAGNOSED) return t(MSG.undiagnosed);
+  if (Object.prototype.hasOwnProperty.call(GROUP_LABELS, code)) return GROUP_LABELS[code];
   return vocab.find((g) => g.code === code)?.label ?? code;
 }
 

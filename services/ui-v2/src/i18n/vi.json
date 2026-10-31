@@ -9703,6 +9703,54 @@
     "defaultMessage": "Thuộc tính chưa có trong danh mục",
     "description": "Lý do cờ mâu thuẫn giả `unmapped_attribute`"
   },
+  "kb.learning-labels.group-composer-declined": {
+    "defaultMessage": "Có căn cứ nhưng không soạn được",
+    "description": "Nhóm nguyên nhân `composer_declined`"
+  },
+  "kb.learning-labels.group-conflict-block": {
+    "defaultMessage": "Cờ mâu thuẫn chặn nhầm",
+    "description": "Nhóm nguyên nhân `conflict_block`"
+  },
+  "kb.learning-labels.group-conflict-real": {
+    "defaultMessage": "Mâu thuẫn thật giữa tài liệu",
+    "description": "Nhóm nguyên nhân `conflict_real`"
+  },
+  "kb.learning-labels.group-content-gap": {
+    "defaultMessage": "Thiếu nội dung",
+    "description": "Nhóm nguyên nhân `content_gap`"
+  },
+  "kb.learning-labels.group-followup-gate": {
+    "defaultMessage": "Cổng câu nối tiếp",
+    "description": "Nhóm nguyên nhân `followup_gate`"
+  },
+  "kb.learning-labels.group-no-diacritics": {
+    "defaultMessage": "Câu hỏi không dấu",
+    "description": "Nhóm nguyên nhân `no_diacritics`"
+  },
+  "kb.learning-labels.group-other": {
+    "defaultMessage": "Khác",
+    "description": "Nhóm nguyên nhân `other`"
+  },
+  "kb.learning-labels.group-redaction-masked-term": {
+    "defaultMessage": "Ẩn thông tin che mất từ khoá",
+    "description": "Nhóm nguyên nhân `redaction_masked_term`"
+  },
+  "kb.learning-labels.group-rerank-down": {
+    "defaultMessage": "Bộ xếp hạng lại không hoạt động",
+    "description": "Nhóm nguyên nhân `rerank_down`"
+  },
+  "kb.learning-labels.group-retrieval-ranking": {
+    "defaultMessage": "Truy hồi / xếp hạng",
+    "description": "Nhóm nguyên nhân `retrieval_ranking`"
+  },
+  "kb.learning-labels.group-vague": {
+    "defaultMessage": "Câu hỏi mơ hồ",
+    "description": "Nhóm nguyên nhân `vague`"
+  },
+  "kb.learning-labels.group-verifier-reject": {
+    "defaultMessage": "Bộ kiểm chứng bác câu trả lời",
+    "description": "Nhóm nguyên nhân `verifier_reject`"
+  },
   "kb.learning-labels.health-backend-off": {
     "defaultMessage": "Đã tắt trong cấu hình",
     "description": "Lý do sức khoẻ thành phần `backend_off`"
@@ -10138,6 +10186,10 @@
   "kb.my-permissions-card.no-level": {
     "defaultMessage": "Bạn chưa là Nhân viên soạn hay Trưởng bộ phận của phòng ban nào.",
     "description": "Không có cấp"
+  },
+  "kb.my-permissions-card.notice": {
+    "defaultMessage": "Quyền Nhân viên soạn / Trưởng bộ phận do SSO/IAM cấp cho tài khoản của anh chị. Muốn thay đổi, liên hệ quản trị định danh (SSO/IAM).",
+    "description": "Ghi chú: quyền KB không quản lý trong AgentOS (thay cho `notice` tiếng Việt cố định của máy chủ)"
   },
   "kb.my-permissions-card.source-groups": {
     "defaultMessage": "Nhóm quyền KB trong hệ thống định danh",
@@ -20926,6 +20978,74 @@
   "work.sessions.status.revoked": {
     "defaultMessage": "Đã thu hồi",
     "description": "Trạng thái phiên đăng nhập: đã thu hồi"
+  },
+  "work.skill-type.action": {
+    "defaultMessage": "Hành động",
+    "description": "Tên loại kỹ năng `action`"
+  },
+  "work.skill-type.approval": {
+    "defaultMessage": "Phê duyệt",
+    "description": "Tên loại kỹ năng `approval`"
+  },
+  "work.skill-type.dataset-sink": {
+    "defaultMessage": "Lưu vào kho dữ liệu kỳ",
+    "description": "Tên loại kỹ năng `dataset_sink`"
+  },
+  "work.skill-type.dataset-source": {
+    "defaultMessage": "Đọc kho dữ liệu kỳ",
+    "description": "Tên loại kỹ năng `dataset_source`"
+  },
+  "work.skill-type.db-insert": {
+    "defaultMessage": "Lưu vào Database",
+    "description": "Tên loại kỹ năng `db_insert`"
+  },
+  "work.skill-type.detect": {
+    "defaultMessage": "Phát hiện bất thường",
+    "description": "Tên loại kỹ năng `detect`"
+  },
+  "work.skill-type.evaluator": {
+    "defaultMessage": "Đánh giá chất lượng",
+    "description": "Tên loại kỹ năng `evaluator`"
+  },
+  "work.skill-type.extractor": {
+    "defaultMessage": "Trích xuất trường dữ liệu",
+    "description": "Tên loại kỹ năng `extractor`"
+  },
+  "work.skill-type.fetch": {
+    "defaultMessage": "Thu thập dữ liệu",
+    "description": "Tên loại kỹ năng `fetch`"
+  },
+  "work.skill-type.form-upload": {
+    "defaultMessage": "Nhận file từ người dùng",
+    "description": "Tên loại kỹ năng `form_upload`"
+  },
+  "work.skill-type.mapping": {
+    "defaultMessage": "Ánh xạ cột",
+    "description": "Tên loại kỹ năng `mapping`"
+  },
+  "work.skill-type.narrative": {
+    "defaultMessage": "Tường thuật AI",
+    "description": "Tên loại kỹ năng `narrative`"
+  },
+  "work.skill-type.notify": {
+    "defaultMessage": "Thông báo",
+    "description": "Tên loại kỹ năng `notify`"
+  },
+  "work.skill-type.reconcile": {
+    "defaultMessage": "Đối soát",
+    "description": "Tên loại kỹ năng `reconcile`"
+  },
+  "work.skill-type.report": {
+    "defaultMessage": "Xuất báo cáo",
+    "description": "Tên loại kỹ năng `report`"
+  },
+  "work.skill-type.sentinel": {
+    "defaultMessage": "Giám sát liên tục",
+    "description": "Tên loại kỹ năng `sentinel`"
+  },
+  "work.skill-type.transform": {
+    "defaultMessage": "Chuẩn hoá dữ liệu",
+    "description": "Tên loại kỹ năng `transform`"
   },
   "work.tasks.card.created-at": {
     "defaultMessage": "Tạo lúc {time}",
