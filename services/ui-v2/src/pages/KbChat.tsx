@@ -100,6 +100,7 @@ export function KbChatPage() {
           items={chat.conversationItems}
           activeId={conversationId}
           loading={chat.conversations.isLoading}
+          loadError={chat.conversations.isError && !chat.conversations.isFetchNextPageError}
           hasMore={!!chat.conversations.hasNextPage}
           loadingMore={chat.conversations.isFetchingNextPage}
           loadMoreError={chat.conversations.isFetchNextPageError}
@@ -107,6 +108,7 @@ export function KbChatPage() {
           onSelect={(id) => navigate(`/kb-chat/${id}`)}
           onCreate={() => navigate("/kb-chat")}
           onLoadMore={() => chat.conversations.fetchNextPage()}
+          onRetry={() => chat.conversations.refetch()}
           onSearch={chat.searchConversations}
         />
 

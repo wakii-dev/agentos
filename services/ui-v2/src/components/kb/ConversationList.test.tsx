@@ -34,6 +34,7 @@ function renderList(over: Partial<ComponentProps<typeof ConversationList>> = {})
       items={[conversation()]}
       activeId={undefined}
       loading={false}
+      loadError={false}
       hasMore={false}
       loadingMore={false}
       loadMoreError={false}
@@ -41,6 +42,7 @@ function renderList(over: Partial<ComponentProps<typeof ConversationList>> = {})
       onSelect={onSelect}
       onCreate={vi.fn()}
       onLoadMore={vi.fn()}
+      onRetry={vi.fn()}
       onSearch={onSearch}
       {...over}
     />,
@@ -177,5 +179,17 @@ describe("ConversationList — hành vi cũ không đổi", () => {
     expect(screen.getByText("Không tải được thêm hội thoại.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Thử tải lại hội thoại" })).toBeTruthy();
     expect(screen.getByText("Công tác phí đi tỉnh")).toBeTruthy();
+  });
+});
+
+describe("#1641 — lỗi tải trang đầu ≠ danh sách rỗng", () => {
+  it("loadError ⇒ role=alert + Thử lại gọi onRetry, không hiện câu 'chưa có hội thoại'", () => {
+    const onRetry = vi.fn();
+    renderList({ items: [], loadError: true, onRetry });
+
+    expect(screen.getByRole("alert").textContent).toBe("Không tải được lịch sử hội thoại.");
+    expect(screen.queryByText("Chưa có hội thoại nào.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thử tải lại hội thoại" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

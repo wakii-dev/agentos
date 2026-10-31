@@ -29,6 +29,7 @@ const MSG = defineMessages({
   moreError: { id: "kb.conversation-list.more-error", defaultMessage: "Không tải được thêm hội thoại.", description: "Lỗi" },
   retryAria: { id: "kb.conversation-list.retry-aria", defaultMessage: "Thử tải lại hội thoại", description: "aria-label" },
   retry: { id: "kb.conversation-list.retry", defaultMessage: "Thử lại", description: "Nút" },
+  loadError: { id: "kb.conversation-list.load-error", defaultMessage: "Không tải được lịch sử hội thoại.", description: "Lỗi tải trang đầu — khác với danh sách rỗng" },
 });
 
 /** Chờ gõ xong mới đổi query (mỗi phím một request là tự DDoS) — như DocumentFilters. */
@@ -40,6 +41,11 @@ export interface ConversationListProps {
   activeId: string | undefined;
   /** Đang nạp TRANG ĐẦU (chưa có gì để hiện). */
   loading: boolean;
+  /**
+   * Tải TRANG ĐẦU lỗi (5xx/mạng) — hiện lỗi + "Thử lại", TUYỆT ĐỐI không nói
+   * "Chưa có hội thoại nào" (lỗi ≠ rỗng). Lỗi trang kế dùng `loadMoreError`.
+   */
+  loadError: boolean;
   /** Còn trang sau (`has_more` của trang cuối đã tải). */
   hasMore: boolean;
   /** Đang nạp trang kế sau khi bấm "Xem thêm". */
@@ -54,13 +60,15 @@ export interface ConversationListProps {
   onSelect: (id: string) => void;
   onCreate: () => void;
   onLoadMore: () => void;
+  /** Nạp lại trang đầu sau khi lỗi. */
+  onRetry: () => void;
   /** Người dùng gõ xong (đã debounce + trim). Chuỗi rỗng = bỏ lọc. */
   onSearch: (q: string) => void;
 }
 
 export function ConversationList({
-  items, activeId, loading, hasMore, loadingMore, loadMoreError, query,
-  onSelect, onCreate, onLoadMore, onSearch,
+  items, activeId, loading, loadError, hasMore, loadingMore, loadMoreError, query,
+  onSelect, onCreate, onLoadMore, onRetry, onSearch,
 }: ConversationListProps) {
   const ids = useId();
   const [term, setTerm] = useState(query);
@@ -107,7 +115,21 @@ export function ConversationList({
       </div>
 
       {loading && <Spinner label={t(MSG.loading)} />}
-      {!loading && items.length === 0 && (
+      {!loading && loadError && (
+        <div className="flex flex-col gap-2">
+          <ErrorNote message={t(MSG.loadError)} />
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onRetry}
+            aria-label={t(MSG.retryAria)}
+            className="w-full justify-center text-xs"
+          >
+            {t(MSG.retry)}
+          </Button>
+        </div>
+      )}
+      {!loading && !loadError && items.length === 0 && (
         <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-muted">
           {query
             ? t(MSG.noMatch, { q: query })
