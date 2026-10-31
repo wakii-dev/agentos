@@ -177,7 +177,7 @@
 <ul class="steps">
   <li>Mở nền tảng. Nếu chưa đăng nhập, mọi route đều chuyển về <code>/login</code>.</li>
   <li>Nhập username &amp; mật khẩu (do quản trị Keycloak cấp). Hệ thống đổi lấy một token (RS256) từ Keycloak.</li>
-  <li>Đăng nhập thành công → vào <code>/dashboard</code>. Token mang theo các <em>roles</em>, <em>groups</em> và <em>chain</em> (tenant) của bạn.</li>
+  <li>Đăng nhập thành công → bạn quay lại trang đang mở dở, nếu không có thì vào <code>/workflows</code>. Token mang theo các <em>roles</em>, <em>groups</em> và <em>chain</em> (tenant) của bạn.</li>
 </ul>
 <h4 id="s2-login-sso">Company sign-in (SSO)</h4>
 <ul class="steps">
@@ -380,7 +380,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
 
 <h3 id="s5-approvals">Luồng phê duyệt (<code>/approvals</code>)</h3>
 <div class="who"><b>Ai dùng được</b> · Stream phê duyệt (<code>sse.approvals</code>): <span class="role">finance.approver</span> <span class="role">finance.tax_lead</span> <span class="role admin">platform.admin</span>.</div>
-<p>Khi một run chạm điểm cần con người quyết định, nó tạo một <em>yêu cầu phê duyệt</em>. Trang Phê duyệt liệt kê các yêu cầu đang chờ; số chờ duyệt hiện ở badge cạnh menu và ở chuông thông báo (làm mới mỗi 30s). Mở một mục → xem ngữ cảnh → <strong>Duyệt</strong> hoặc <strong>Từ chối</strong>. Run tiếp tục theo quyết định của bạn.</p>
+<p>Khi một run chạm điểm cần con người quyết định, nó tạo một <em>yêu cầu phê duyệt</em>. Trang Phê duyệt liệt kê các yêu cầu đang chờ; menu không hiển thị số đếm chờ duyệt, nên hãy mở trang này để xem việc đang chờ. Mở một mục → xem ngữ cảnh → <strong>Duyệt</strong> hoặc <strong>Từ chối</strong>. Run tiếp tục theo quyết định của bạn.</p>
 <p>Each approval is titled by the workflow. An approval without a title shows its own summary, or <b>&lt;workflow name&gt; — cần anh/chị duyệt</b> (needs your approval), e.g. <em>"Cấp quyền Jira — cần anh/chị duyệt"</em>; if you cannot open that run, the title is <em>"Một ca làm cần anh/chị duyệt"</em> (a run needs your approval). A technical step id (such as <code>S03 approval</code>) is never shown.</p>
 <h4 id="s5-approvals-amend">Editing values on the approval before approving</h4>
 <p>Some workflows let the approver <b>edit a few fields</b> before agreeing (e.g. a Jira/Confluence access approval: group, project, role, space — never the account being granted). Such an approval has an extra part, <b>Sửa trước khi duyệt</b> (edit before approving).</p>
@@ -948,7 +948,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
 <h3 id="s8-tenant">Cô lập tenant (chain) hoạt động thế nào</h3>
 <ul>
   <li>Mỗi danh tính mang một <strong>chain claim</strong> (<code>fptshop</code> / <code>long_chau</code>) trong token Keycloak. API lấy tenant <em>chỉ</em> từ claim này (<code>tenant_of()</code> — fail-closed: token không có chain → 403 <code>NO_TENANT</code>).</li>
-  <li>Bộ chọn tenant trên UI là <em>ngữ cảnh hiển thị</em>, không phải biên bảo mật — bạn không thể vượt sang tenant không thuộc về mình.</li>
+  <li>Giao diện không có bộ chọn tenant: tenant gắn theo tài khoản khi đăng nhập. Muốn làm việc với tenant khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc tenant đó — bạn không thể vượt sang tenant không thuộc về mình.</li>
   <li>Token <em>service</em> (runtime agent) phân biệt với token <em>human</em>; chỉ đọc session gắn với agent của nó (binding agent↔session), không theo tenant.</li>
 </ul>
 <h4>Cấp quyền cho một người dùng</h4>
@@ -1026,7 +1026,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
 <table>
   <tr><th>Nhóm</th><th>Tùy chọn</th></tr>
   <tr><td><strong>Ngôn ngữ &amp; khu vực</strong></td><td>Ngôn ngữ giao diện (Tiếng Việt / English).</td></tr>
-  <tr><td><strong>Giao diện (Appearance)</strong></td><td>Theme: <code>auto</code> (theo hệ điều hành) / <code>light</code> / <code>dark</code>; mật độ hiển thị (compact / normal / loose); giảm chuyển động (reduce motion).</td></tr>
+  <tr><td><strong>Giao diện (Appearance)</strong></td><td>Chỉ có ghi chú: sáng/tối đi theo hệ điều hành — không có công tắc theme, mật độ hay giảm chuyển động.</td></tr>
   <tr><td><strong>Thông báo</strong></td><td>Kênh nhận thông báo: trong ứng dụng (in-app) &amp; email (đồng bộ qua API <code>updateNotificationChannels</code>).</td></tr>
 </table>
 <h3 id="s10-language">Choosing the interface language</h3>
@@ -1035,7 +1035,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
   <li>In <strong>Language</strong>, choose <strong>Vietnamese</strong> or <strong>English</strong>. The change applies immediately — no page reload; the page you are on and the data you are viewing stay as they are.</li>
 </ol>
 <p>The choice is saved <strong>in this browser</strong> only: another machine or browser keeps the default (Vietnamese) until you choose again. The app's own text (menus, buttons, labels) and messages returned by the server follow the chosen language; <strong>content</strong> such as documents in the document store, chat answers, and workflow or digital worker names that users typed stays in its original language.</p>
-<p>Đổi theme nhanh còn có nút mặt trời/mặt trăng trên thanh trên cùng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Admin → Settings</strong> (<code>/admin/settings</code>, xem §7.5) — đó là trang khác, chỉ cho admin.</p>
+<p>Giao diện sáng/tối đi theo cài đặt của hệ điều hành — ứng dụng không có nút đổi theme riêng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Admin → Settings</strong> (<code>/admin/settings</code>, xem §7.5) — đó là trang khác, chỉ cho admin.</p>
 
 <!-- ════════════════════ 11. VẬN HÀNH & THAM CHIẾU ════════════════════ -->
 <h2 id="s11">Vận hành &amp; tham chiếu</h2>
@@ -1043,7 +1043,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
 <h3>Observability</h3>
 <ul>
   <li>Mỗi service expose <code>/metrics</code> (Prometheus) — độ trễ + bộ đếm lỗi cho mọi lệnh gọi API ngoài.</li>
-  <li>Sự kiện run &amp; phê duyệt phát trực tiếp qua SSE; badge "chờ duyệt" làm mới mỗi 30 giây.</li>
+  <li>Sự kiện run &amp; phê duyệt phát trực tiếp qua SSE; menu không có badge đếm chờ duyệt.</li>
 </ul>
 
 <h3>Caching — chỉnh sửa admin có hiệu lực ngay</h3>
