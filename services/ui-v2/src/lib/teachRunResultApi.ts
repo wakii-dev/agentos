@@ -38,6 +38,13 @@ export interface RunSummaryArtifact {
   name: string;
 }
 
+/** Đủ để xin link tải: mã artifact (số từ tóm tắt, chữ từ `RunDetail.artifacts[].id`). */
+export interface ArtifactRef {
+  artifact_id: number | string;
+  /** Tên hiển thị (không dùng để tìm file — chỉ mã artifact quyết định). */
+  name?: string;
+}
+
 /** Nhãn tiếng Việt của các số đếm đã biết; khoá lạ hiện nguyên tên (không bịa nghĩa). */
 const COUNT_LABELS: Record<string, MessageDescriptor> = defineMessages({
   matched: { id: "teach.teach-run-result-api.count.matched", defaultMessage: "Khớp", description: "Số đếm kết quả ca làm: dòng khớp" },
@@ -87,7 +94,7 @@ export const teachRunResultApi = {
    * bằng ĐÚNG mã artifact của tóm tắt (kiểm chủ lượt chạy + audit `artifact.downloaded`) —
    * không tìm theo tên hay đường dẫn (review UI-9).
    */
-  async downloadUrl(artifact: RunSummaryArtifact): Promise<string> {
+  async downloadUrl(artifact: ArtifactRef): Promise<string> {
     const response = await call<{ url?: string }>(
       `/artifacts/${encodeURIComponent(String(artifact.artifact_id))}/download-url`,
     );

@@ -20071,6 +20071,18 @@
     "defaultMessage": "← Về lịch sử",
     "description": "Liên kết về danh sách ca làm"
   },
+  "work.run-result.download": {
+    "defaultMessage": "Tải về",
+    "description": "Nút tải một file kết quả của ca làm"
+  },
+  "work.run-result.download-error": {
+    "defaultMessage": "Không lấy được link tải file — thử lại.",
+    "description": "Lỗi khi xin link tải file kết quả"
+  },
+  "work.run-result.download-label": {
+    "defaultMessage": "Tải {name}",
+    "description": "Nhãn đọc màn hình của nút tải; {name} = tên file"
+  },
   "work.run-result.failed": {
     "defaultMessage": "Ca làm này bị lỗi{detail} Chưa có kết quả tin cậy.",
     "description": "Ca làm lỗi; {detail} = ': <thông báo lỗi>' hoặc '.'"
@@ -20106,10 +20118,6 @@
   "work.run-result.reports": {
     "defaultMessage": "Báo cáo",
     "description": "Tiêu đề thẻ báo cáo (artifact)"
-  },
-  "work.run-result.reports-note": {
-    "defaultMessage": "Tải file từ chi tiết báo cáo (link ký sẵn qua API).",
-    "description": "Ghi chú cách tải file báo cáo"
   },
   "work.run-result.sources": {
     "defaultMessage": "Dữ liệu nguồn",

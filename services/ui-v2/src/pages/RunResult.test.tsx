@@ -4,7 +4,7 @@
  * lý do) — không hiện "Hoàn thành" như một ca làm chạy hết.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -19,6 +19,7 @@ vi.mock("@/components/runs/useRunLive", () => ({
 
 import { RunResultPage } from "@/pages/RunResult";
 import { api } from "@/lib/api";
+import { teachRunResultApi } from "@/lib/teachRunResultApi";
 import type { RunDetail } from "@/lib/types";
 
 function detail(over: Partial<RunDetail>): RunDetail {
@@ -88,5 +89,37 @@ describe("RunResultPage — outcome", () => {
     renderPage();
     await screen.findByText("Tăng/giảm BHXH");
     expect(screen.queryByText("x")).toBeNull();
+  });
+});
+
+describe("RunResultPage — report files (#1633)", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  const withFile = () => detail({ artifacts: [{ id: "43", name: "d02-lt-bao-giam-bhxh.xlsx",
+    content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }] });
+
+  it("downloads a report file through its signed link, opened in a new tab", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(withFile());
+    const url = vi.spyOn(teachRunResultApi, "downloadUrl").mockResolvedValue("https://minio.example/signed");
+    const tab = { opener: {}, location: { href: "" }, close: vi.fn() } as unknown as Window;
+    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Tải d02-lt-bao-giam-bhxh.xlsx" }));
+    await waitFor(() => expect(tab.location.href).toBe("https://minio.example/signed"));
+    expect(url).toHaveBeenCalledWith({ artifact_id: "43" });
+    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(tab.opener).toBeNull();
+    expect(screen.queryByText(/link ký sẵn qua API/)).toBeNull();
+  });
+
+  it("closes the tab and says so when the link cannot be fetched", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(withFile());
+    vi.spyOn(teachRunResultApi, "downloadUrl").mockRejectedValue(new Error("artifact_not_found"));
+    const tab = { opener: {}, location: { href: "" }, close: vi.fn() } as unknown as Window;
+    vi.spyOn(window, "open").mockReturnValue(tab);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Tải d02-lt-bao-giam-bhxh.xlsx" }));
+    expect(await screen.findByText("Không lấy được link tải file — thử lại.")).toBeTruthy();
+    expect(tab.close).toHaveBeenCalled();
   });
 });
