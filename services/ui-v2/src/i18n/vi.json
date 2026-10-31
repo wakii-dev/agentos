@@ -20871,6 +20871,14 @@
     "defaultMessage": "Tạo lúc {time}",
     "description": "Thời điểm tạo việc; {time} đã định dạng"
   },
+  "work.tasks.card.expired-badge": {
+    "defaultMessage": "Đã hết hạn",
+    "description": "Nhãn việc chờ đã quá hạn"
+  },
+  "work.tasks.card.expired-note": {
+    "defaultMessage": "Việc này đã hết hạn nên không thể gửi nữa. Hãy chạy lại quy trình hoặc tạo lại yêu cầu từ nơi bạn bắt đầu.",
+    "description": "Giải thích việc chờ đã hết hạn, không còn nút gửi"
+  },
   "work.tasks.card.expires-at": {
     "defaultMessage": "Hết hạn {time}",
     "description": "Thời điểm hết hạn việc; {time} đã định dạng"
