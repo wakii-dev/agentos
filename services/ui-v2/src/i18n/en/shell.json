@@ -171,7 +171,7 @@
   "shell.role.system": "System roles",
   "shell.role.platform-admin": "Platform administrator",
   "shell.role.workflow-publish": "Publish workflows",
-  "shell.role.tenant-member": "Chain member",
+  "shell.role.tenant-member": "Legal entity member",
   "shell.role.builder-finance": "Finance builder",
   "shell.role.builder-tax": "Tax builder",
   "shell.role.finance-tax-lead": "Tax team lead",
@@ -199,5 +199,8 @@
   "shell.role.kb-author": "Author (document store)",
   "shell.role.kb-lead": "Department head (document store)",
   "shell.role.show-codes": "Show codes",
-  "shell.role.show-codes-hint": "Show each role's original code next to its display name"
+  "shell.role.show-codes-hint": "Show each role's original code next to its display name",
+  "shell.role.finance-director": "Finance director",
+  "shell.role.finance-controller": "Finance controller",
+  "shell.role.finance-lead": "Finance team lead"
 }

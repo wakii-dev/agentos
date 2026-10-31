@@ -98,7 +98,7 @@ describe("SettingsPage", () => {
     renderWithClient();
     expect(await screen.findByText("Xuất bản quy trình")).toBeTruthy();
     expect(screen.getByText("Quản trị nền tảng")).toBeTruthy();
-    expect(screen.getByText("Thành viên chuỗi")).toBeTruthy();
+    expect(screen.getByText("Thành viên pháp nhân")).toBeTruthy();
     expect(screen.getByText("Finance new role")).toBeTruthy(); // mã lạ: đã làm đẹp, không rỗng
     expect(screen.getByText("Vai trò hệ thống")).toBeTruthy();
     expect(screen.queryByText(/offline_access|uma_authorization|ain-dev|platform\.admin/)).toBeNull();

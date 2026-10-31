@@ -14207,6 +14207,18 @@
     "defaultMessage": "Vận hành ngân hàng (Tài chính)",
     "description": "Vai trò finance.bank_ops"
   },
+  "shell.role.finance-controller": {
+    "defaultMessage": "Kế toán trưởng",
+    "description": "Vai trò finance.controller"
+  },
+  "shell.role.finance-director": {
+    "defaultMessage": "Giám đốc Tài chính",
+    "description": "Vai trò finance.director"
+  },
+  "shell.role.finance-lead": {
+    "defaultMessage": "Trưởng nhóm Tài chính",
+    "description": "Vai trò finance.lead"
+  },
   "shell.role.finance-operator": {
     "defaultMessage": "Vận hành Tài chính",
     "description": "Vai trò finance.operator"
@@ -14292,7 +14304,7 @@
     "description": "Nhóm vai trò kỹ thuật của hệ thống đăng nhập (offline_access, uma_authorization, default-roles-*)"
   },
   "shell.role.tenant-member": {
-    "defaultMessage": "Thành viên chuỗi",
+    "defaultMessage": "Thành viên pháp nhân",
     "description": "Vai trò tenant.member"
   },
   "shell.role.workflow-publish": {

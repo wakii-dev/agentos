@@ -11,12 +11,13 @@
  */
 import { useSyncExternalStore } from "react";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import { prettifyCode } from "@/lib/enumLabel";
 
 const MSG = defineMessages({
   system: { id: "shell.role.system", defaultMessage: "Vai trò hệ thống", description: "Nhóm vai trò kỹ thuật của hệ thống đăng nhập (offline_access, uma_authorization, default-roles-*)" },
   platformAdmin: { id: "shell.role.platform-admin", defaultMessage: "Quản trị nền tảng", description: "Vai trò platform.admin" },
   workflowPublish: { id: "shell.role.workflow-publish", defaultMessage: "Xuất bản quy trình", description: "Vai trò workflow.publish" },
-  tenantMember: { id: "shell.role.tenant-member", defaultMessage: "Thành viên chuỗi", description: "Vai trò tenant.member" },
+  tenantMember: { id: "shell.role.tenant-member", defaultMessage: "Thành viên pháp nhân", description: "Vai trò tenant.member" },
   builderFinance: { id: "shell.role.builder-finance", defaultMessage: "Người xây dựng Tài chính", description: "Vai trò builder.finance" },
   builderTax: { id: "shell.role.builder-tax", defaultMessage: "Người xây dựng Thuế", description: "Vai trò builder.tax" },
   financeTaxLead: { id: "shell.role.finance-tax-lead", defaultMessage: "Trưởng nhóm Thuế", description: "Vai trò finance.tax_lead" },
@@ -24,6 +25,9 @@ const MSG = defineMessages({
   financeApprover: { id: "shell.role.finance-approver", defaultMessage: "Người duyệt Tài chính", description: "Vai trò finance.approver" },
   financeAuditor: { id: "shell.role.finance-auditor", defaultMessage: "Kiểm toán Tài chính", description: "Vai trò finance.auditor" },
   financeBankOps: { id: "shell.role.finance-bank-ops", defaultMessage: "Vận hành ngân hàng (Tài chính)", description: "Vai trò finance.bank_ops" },
+  financeDirector: { id: "shell.role.finance-director", defaultMessage: "Giám đốc Tài chính", description: "Vai trò finance.director" },
+  financeController: { id: "shell.role.finance-controller", defaultMessage: "Kế toán trưởng", description: "Vai trò finance.controller" },
+  financeLead: { id: "shell.role.finance-lead", defaultMessage: "Trưởng nhóm Tài chính", description: "Vai trò finance.lead" },
   hrLead: { id: "shell.role.hr-lead", defaultMessage: "Trưởng nhóm Nhân sự", description: "Vai trò hr.lead" },
   hrOperator: { id: "shell.role.hr-operator", defaultMessage: "Vận hành Nhân sự", description: "Vai trò hr.operator" },
   hrApprover: { id: "shell.role.hr-approver", defaultMessage: "Người duyệt Nhân sự", description: "Vai trò hr.approver" },
@@ -58,6 +62,9 @@ const ROLE_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
   "finance.approver": MSG.financeApprover,
   "finance.auditor": MSG.financeAuditor,
   "finance.bank_ops": MSG.financeBankOps,
+  "finance.director": MSG.financeDirector,
+  "finance.controller": MSG.financeController,
+  "finance.lead": MSG.financeLead,
   "hr.lead": MSG.hrLead,
   "hr.operator": MSG.hrOperator,
   "hr.approver": MSG.hrApprover,
@@ -93,13 +100,6 @@ export interface RoleInfo {
 /** Vai trò mặc định/kỹ thuật do Keycloak thêm vào mọi tài khoản. */
 export function isIdpSystemRole(role: string): boolean {
   return role === "offline_access" || role === "uma_authorization" || role.startsWith("default-roles-");
-}
-
-/** "finance.new_role" → "Finance new role" (mã chưa có nhãn vẫn đọc được, không rỗng). */
-function prettifyCode(code: string): string {
-  if (!/^[a-z0-9_.-]+$/.test(code)) return code || "—"; // đã là chữ người đọc (vd tên hiển thị) ⇒ giữ nguyên
-  const spaced = code.replace(/[._-]+/g, " ").trim();
-  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : "—";
 }
 
 export function describeRole(code: string): RoleInfo {
