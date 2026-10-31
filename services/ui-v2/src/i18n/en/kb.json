@@ -309,6 +309,7 @@
   "kb.conflict-reconcile-panel.title": "Re-evaluate conflict flags under the new rules",
   "kb.conflict-reconcile-panel.will-do": "Will close {closed} false flags and restore {restored} facts.",
   "kb.conversation-list.aside": "Your conversations",
+  "kb.conversation-list.load-error": "Could not load your conversation history.",
   "kb.conversation-list.loading": "Loading conversations…",
   "kb.conversation-list.loading-more": "Loading more…",
   "kb.conversation-list.more": "Show more conversations",

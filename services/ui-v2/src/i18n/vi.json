@@ -5379,6 +5379,10 @@
     "defaultMessage": "Hội thoại của bạn",
     "description": "aria-label danh sách hội thoại"
   },
+  "kb.conversation-list.load-error": {
+    "defaultMessage": "Không tải được lịch sử hội thoại.",
+    "description": "Lỗi tải trang đầu — khác với danh sách rỗng"
+  },
   "kb.conversation-list.loading": {
     "defaultMessage": "Đang tải hội thoại…",
     "description": "Spinner"
