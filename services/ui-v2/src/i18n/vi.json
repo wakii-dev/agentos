@@ -143,9 +143,17 @@
     "defaultMessage": "Không tải được nhật ký — vui lòng thử lại.",
     "description": "Lỗi chung tải nhật ký"
   },
+  "admin.audit.event.approval-amended": {
+    "defaultMessage": "Sửa dữ liệu khi duyệt",
+    "description": "Nhãn loại sự kiện nhật ký `approval.amended`"
+  },
   "admin.audit.event.approval-approved": {
     "defaultMessage": "Duyệt đồng ý",
     "description": "Nhãn loại sự kiện nhật ký `approval.approved`"
+  },
+  "admin.audit.event.approval-auto-approved": {
+    "defaultMessage": "Tự duyệt (dưới ngưỡng)",
+    "description": "Nhãn loại sự kiện nhật ký `approval.auto_approved_below_threshold`"
   },
   "admin.audit.event.approval-created": {
     "defaultMessage": "Tạo phiếu duyệt",
@@ -223,6 +231,14 @@
     "defaultMessage": "Từ chối quyền",
     "description": "Nhãn loại sự kiện nhật ký `rbac.deny`"
   },
+  "admin.audit.event.reconciliation-projection-degraded": {
+    "defaultMessage": "Lưu kết quả đối soát chưa đủ",
+    "description": "Nhãn loại sự kiện nhật ký `reconciliation_projection.degraded`"
+  },
+  "admin.audit.event.reconciliation-projection-ready": {
+    "defaultMessage": "Đã lưu kết quả đối soát",
+    "description": "Nhãn loại sự kiện nhật ký `reconciliation_projection.ready`"
+  },
   "admin.audit.event.run-awaiting-approval": {
     "defaultMessage": "Chờ duyệt",
     "description": "Nhãn loại sự kiện nhật ký `run.awaiting_approval`"
@@ -258,6 +274,10 @@
   "admin.audit.event.run-login-resolved": {
     "defaultMessage": "Đã đăng nhập / đăng ký — chạy tiếp",
     "description": "Nhãn loại sự kiện nhật ký `run.login_resolved`"
+  },
+  "admin.audit.event.run-login-wait-closed": {
+    "defaultMessage": "Đã đóng việc chờ đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `run.login_wait_closed`"
   },
   "admin.audit.event.run-partially-failed": {
     "defaultMessage": "Ca làm xong một phần",
@@ -314,6 +334,10 @@
   "admin.audit.event.tool-call-succeeded": {
     "defaultMessage": "Gọi hệ thống thành công",
     "description": "Nhãn loại sự kiện nhật ký `tool.call.succeeded`"
+  },
+  "admin.audit.event.unknown": {
+    "defaultMessage": "Sự kiện khác",
+    "description": "Nhãn trung tính cho loại sự kiện nhật ký chưa có tên hiển thị (mã máy không hiện cho người dùng)"
   },
   "admin.audit.event.upload-created": {
     "defaultMessage": "Tải dữ liệu lên",

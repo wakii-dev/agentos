@@ -20,7 +20,7 @@ import {
   auditEventLabel,
   auditEventSeverity,
   payloadSentence,
-  sortedEventTypes,
+  sortedEventLabels,
   summarizePayload,
   type AuditEvent,
 } from "@/lib/auditApi";
@@ -49,7 +49,7 @@ function applyFilters(events: AuditEvent[], f: Filters): AuditEvent[] {
   const toMs = f.to ? new Date(`${f.to}T23:59:59`).getTime() : null;
   const needle = f.search.trim().toLowerCase();
   return events.filter((e) => {
-    if (f.eventType && e.event_type !== f.eventType) return false;
+    if (f.eventType && auditEventLabel(e.event_type) !== f.eventType) return false;
     if (f.actor && (e.actor ?? "") !== f.actor) return false;
     if (fromMs !== null || toMs !== null) {
       const ts = new Date(e.created_at).getTime();
@@ -107,7 +107,7 @@ function TimelineItem({ event }: { event: AuditEvent }) {
         )}
       />
       <p className="text-xs text-muted">{fmtDateTime(event.created_at)}</p>
-      <p className="text-sm font-semibold text-ink">{label}</p>
+      <p className="text-sm font-semibold text-ink" title={event.event_type}>{label}</p>
       <p className="text-xs text-muted" data-i18n="user-content">
         {who}
         {event.run_id ? t(MSG.runSuffix, { runId: event.run_id }) : ""}
@@ -192,9 +192,9 @@ export function AuditTimeline({ runId }: { runId?: string }) {
             className={SELECT_CLS}
           >
             <option value="">{t(MSG.all)}</option>
-            {sortedEventTypes().map((type) => (
-              <option key={type} value={type}>
-                {auditEventLabel(type)}
+            {sortedEventLabels().map((label) => (
+              <option key={label} value={label}>
+                {label}
               </option>
             ))}
           </select>

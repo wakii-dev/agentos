@@ -8,6 +8,7 @@ import {
   auditEventLabel,
   auditEventSeverity,
   payloadSentence,
+  sortedEventLabels,
   summarizePayload,
 } from "@/lib/auditApi";
 import { ApiError, BASE } from "@/lib/http";
@@ -86,9 +87,21 @@ describe("nhãn + mức độ sự kiện", () => {
     expect(auditEventSeverity("rbac.deny")).toBe("err");
   });
 
-  it("loại CHƯA biết hiện nguyên event_type, mức độ mặc định ok (không nuốt sự kiện lạ)", () => {
-    expect(auditEventLabel("something.new")).toBe("something.new");
+  it("loại CHƯA biết hiện câu trung tính (không in khoá máy), mức độ mặc định ok", () => {
+    expect(auditEventLabel("something.new")).toBe("Sự kiện khác");
     expect(auditEventSeverity("something.new")).toBe("ok");
+  });
+
+  it("sự kiện đối soát của ca làm có nhãn dịch được", () => {
+    expect(auditEventLabel("reconciliation_projection.ready")).toBe("Đã lưu kết quả đối soát");
+    expect(auditEventSeverity("reconciliation_projection.degraded")).toBe("warn");
+  });
+
+  it("nhãn của bộ lọc là duy nhất dù nhiều loại sự kiện dùng chung một nhãn", () => {
+    const labels = sortedEventLabels();
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels.length).toBeLessThan(KNOWN_EVENT_TYPES.length); // run.completed ⇄ run.succeeded …
+    expect(labels).toContain("Ca làm hoàn thành");
   });
 
   it("danh sách lọc không rỗng và mọi loại trong đó đều có nhãn khác chính nó", () => {

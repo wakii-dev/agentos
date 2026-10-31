@@ -113,11 +113,49 @@ describe("AuditTimeline", () => {
     const list = await timelineList();
     const callsBefore = vi.mocked(auditApi.list).mock.calls.length;
 
-    fireEvent.change(screen.getByLabelText("Loại sự kiện"), { target: { value: "run.failed" } });
+    fireEvent.change(screen.getByLabelText("Loại sự kiện"), { target: { value: "Ca làm lỗi" } });
     await waitFor(() => expect(within(list).queryByText("Xin duyệt")).toBeNull());
     expect(within(list).getByText("Ca làm lỗi")).toBeTruthy();
     // Bộ lọc này là client-side trên trang đang xem ⇒ không thêm lượt gọi API.
     expect(vi.mocked(auditApi.list).mock.calls.length).toBe(callsBefore);
+  });
+
+  it("loại sự kiện chưa có nhãn hiện câu trung tính (khoá máy chỉ ở tooltip), loại đối soát có nhãn riêng", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue({
+      items: [
+        { id: 7, event_type: "reconciliation_projection.ready", created_at: "2026-10-16T09:20:00Z", actor: null, run_id: "run_7", payload: { ready_count: 1 } },
+        { id: 8, event_type: "brand.new_event", created_at: "2026-10-16T09:21:00Z", actor: null, run_id: "run_7", payload: { n: 1 } },
+      ],
+      page: 1, page_size: 50, total: 2,
+    });
+    renderNode(<AuditTimeline runId="run_7" />);
+    await screen.findByText("ready_count=1");
+    const list = screen.getByRole("list");
+    expect(within(list).getByText("Đã lưu kết quả đối soát")).toBeTruthy();
+    const other = within(list).getByText("Sự kiện khác");
+    expect(other.getAttribute("title")).toBe("brand.new_event");
+    expect(within(list).queryByText(/reconciliation_projection\.ready|brand\.new_event/)).toBeNull();
+  });
+
+  it("bộ lọc loại sự kiện: mỗi nhãn đúng một lần, chọn nhãn gộp lấy đủ các loại cùng nghĩa", async () => {
+    vi.mocked(auditApi.list).mockResolvedValue({
+      items: [
+        { id: 4, event_type: "run.completed", created_at: "2026-10-16T09:30:00Z", actor: null, run_id: "r1", payload: { a: 1 } },
+        { id: 5, event_type: "run.succeeded", created_at: "2026-10-16T09:31:00Z", actor: null, run_id: "r2", payload: { b: 2 } },
+        { id: 6, event_type: "run.failed", created_at: "2026-10-16T09:32:00Z", actor: null, run_id: "r3", payload: { c: 3 } },
+      ],
+      page: 1, page_size: 50, total: 3,
+    });
+    renderNode(<AuditTimeline />);
+    await screen.findByText("a=1");
+    const select = screen.getByLabelText("Loại sự kiện") as HTMLSelectElement;
+    const labels = Array.from(select.options).map((o) => o.textContent);
+    expect(new Set(labels).size).toBe(labels.length);
+
+    fireEvent.change(select, { target: { value: "Ca làm hoàn thành" } });
+    const list = screen.getByRole("list");
+    await waitFor(() => expect(within(list).queryByText("Ca làm lỗi")).toBeNull());
+    expect(within(list).getAllByText("Ca làm hoàn thành")).toHaveLength(2);
   });
 
   it("tìm chữ lọc cả người làm và nội dung payload", async () => {
