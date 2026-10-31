@@ -62,7 +62,8 @@
   --color-tab-workflows-bg: rgba(22, 116, 81, 0.11);
   --color-tab-sessions: #159bb5;
   --color-tab-sessions-bg: rgba(21, 155, 181, 0.11);
-  --color-tab-runs: #3478d4;
+  /* tab-runs light: chữ ≥4.5:1 trên chính nền badge rgba(52,120,212,.11) đè lên card/card-2/bg (#1665; trước #3478d4 = 3.83 trên card). */
+  --color-tab-runs: #2563b8;
   --color-tab-runs-bg: rgba(52, 120, 212, 0.11);
 
   --radius-card: 16px;
