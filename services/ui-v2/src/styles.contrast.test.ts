@@ -155,6 +155,19 @@ describe.each([
   });
 });
 
+// ── Issue #1646: status-warn/err/info (light) trên nền badge trong suốt ──
+// Chỉ light: dark còn tuột (err/info trên card ≈ 3.8–3.9) — theo dõi ở issue riêng, không đổi màu dark ở đây.
+describe("status-warn/err/info (light) đạt WCAG AA trên nền badge trong suốt — issue #1646", () => {
+  it.each(["warn", "err", "info"] as const)("--color-status-%s ≥ 4.5:1 trên badge đè lên card, card-2, bg", (kind) => {
+    // Cùng cách đo với status-ok: nền badge là rgba ⇒ alpha-composite lên bề mặt thật trước khi đo.
+    const fg = solid(LIGHT_BLOCK, `--color-status-${kind}`);
+    const badge = parseColor(tokenIn(LIGHT_BLOCK, `--color-status-${kind}-bg`));
+    for (const surface of ["--color-card", "--color-card-2", "--color-bg"]) {
+      expect(contrast(fg, over(badge, solid(LIGHT_BLOCK, surface))), `${kind} / ${surface}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+});
+
 describe("nút Dạy việc ở hero Giới thiệu chung (issue #1639)", () => {
   it("--color-on-ai-action ≥ 4.5:1 trên --color-on-ai (nền trắng cố định) và không bị dark override", () => {
     expect(contrast(solid(LIGHT_BLOCK, "--color-on-ai-action"), solid(LIGHT_BLOCK, "--color-on-ai"))).toBeGreaterThanOrEqual(AA_TEXT);
