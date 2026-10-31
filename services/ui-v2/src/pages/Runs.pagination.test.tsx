@@ -22,8 +22,8 @@ const PAGE2 = [run("run_wait", "awaiting_approval", "Ca chờ trang hai")];
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api, "currentUser").mockReturnValue(null);
-  vi.spyOn(api, "listRuns").mockImplementation(async ({ page }) => (
-    page === 2
+  vi.spyOn(api, "listRuns").mockImplementation(async (params) => (
+    params?.page === 2
       ? { items: PAGE2, page: 2, page_size: 20, total: 21 }
       : { items: PAGE1, page: 1, page_size: 20, total: 21 }
   ));
