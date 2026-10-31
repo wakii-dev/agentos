@@ -54,7 +54,8 @@ const MSG = defineMessages({
 
 /** Kill switch (R-41) là sub-tab đầu của Cấu hình (R-48), trước sáu sub-tab của S9-J. */
 const CONFIG_LEADING: readonly ConfigSectionEntry[] = [
-  { id: KILL_SWITCH_SECTION, label: CHAT_SWITCH_COPY.subTab, Panel: ChatSwitchPanel },
+  // `label` là getter: hằng mức module không được chốt chữ theo ngôn ngữ lúc nạp (#1670).
+  { id: KILL_SWITCH_SECTION, get label() { return CHAT_SWITCH_COPY.subTab; }, Panel: ChatSwitchPanel },
 ];
 
 /** Cấu hình: sub-tab nằm trên `?section=` (đổi sub-tab giữ `tab=config`, bỏ tham số khác). */
