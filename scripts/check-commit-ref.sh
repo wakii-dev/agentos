@@ -15,6 +15,12 @@
 # number in the branch (`feat/<IID>-slug`), else the first same-project `#<IID>` in the message —
 # must be assigned to the committer (glab). Unassigned / someone else's ⇒ block + print the claim
 # command. Closed issue ⇒ pass. glab missing / not logged in / timeout ⇒ warn, never block.
+# Metadata check (P8.2; spec rules-global-gitlab-tracker Rev 4, issue #1623 — the #1485 case), on
+# the commit's OPEN issue once it is yours (rules: scripts/gitlab/issue_meta.py, shared with
+# scripts/gitlab/claim.sh): exactly one kind:: / P1-P3 / area:: label from scripts/gitlab/labels.json
+# (shape only when the repo has none); a milestone that is `backlog` or the slug of an existing
+# docs/specs/<slug>.html; and when the commit adds/edits docs/specs/<slug>.html the milestone must
+# be <slug>. Each block prints the one fix command (usually bash scripts/gitlab/claim.sh <n> --spec <slug>).
 # Test seam: COMMIT_REF_GLAB=<path to a glab stand-in>.
 # Skip once: AGENTOS_STATUS_SKIP="<reason>" (or COMMIT_REF_SKIP, same as the global Claude hook)
 # git commit …  — the reason is printed and appended to <git-dir>/agentos-skips.log.
@@ -57,16 +63,20 @@ if ps -o args= -p "$PPID" 2>/dev/null | grep -q -- '--amend' \
   exit 0
 fi
 
-# claim_check <IID> — 0 when the issue is claimed by the committer (or closed, or the forge
-# cannot be asked); 1 when it is unassigned or someone else's. One python3 call: both API reads,
-# a hard timeout, no token or body ever printed.
+# claim_check <IID> — 0 when the issue is claimed by the committer with valid labels + milestone
+# (or closed, or the forge cannot be asked); 1 otherwise. One python3 call: both API reads, the
+# metadata rules, a hard timeout, no token or body ever printed. Output: line 1 = verdict,
+# further lines = details.
 claim_check() {
-  local iid="$1" glab="${COMMIT_REF_GLAB:-glab}" out rc
+  local iid="$1" glab="${COMMIT_REF_GLAB:-glab}" out rc verdict detail root staged
   if ! command -v "$glab" >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
     echo "  ⚠ [claim] glab/python3 not found — cannot check that #$iid is assigned to you (rules G10)."
     return 0
   fi
-  out="$(GLAB="$glab" IID="$iid" python3 - <<'PY'
+  root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  staged="$(git diff --cached --name-only --diff-filter=AM -- 'docs/specs/*.html' 2>/dev/null || true)"
+  out="$(GLAB="$glab" IID="$iid" ROOT="$root" STAGED="$staged" \
+    LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gitlab" python3 - <<'PY'
 import json, os, subprocess, sys
 def api(path):
     r = subprocess.run([os.environ["GLAB"], "api", path], capture_output=True, text=True, timeout=8)
@@ -80,26 +90,44 @@ except Exception as exc:  # unreachable forge / not logged in / timeout: warn, n
     print("WARN\t%s" % (str(exc)[:160] or type(exc).__name__)); sys.exit(0)
 names = [a.get("username", "") for a in issue.get("assignees") or []]
 if issue.get("state") == "closed":
-    print("OK\tclosed")
-elif me in names:
-    print("OK\tmine")
-elif names:
-    print("OTHER\t%s" % ", ".join(names))
-else:
-    print("FREE\t")
+    print("OK\tclosed"); sys.exit(0)
+if names and me not in names:
+    print("OTHER\t%s" % ", ".join(names)); sys.exit(0)
+if not names:
+    print("FREE\t"); sys.exit(0)
+try:
+    sys.path.insert(0, os.environ["LIB"])
+    import issue_meta
+except ImportError:
+    print("WARN\tscripts/gitlab/issue_meta.py missing — labels/milestone not checked"); sys.exit(0)
+root, iid = os.environ["ROOT"], os.environ["IID"]
+problems = issue_meta.label_problems(iid, list(issue.get("labels") or []),
+                                     issue_meta.load_vocab(root))
+problems += issue_meta.milestone_problems(
+    iid, (issue.get("milestone") or {}).get("title"), root,
+    issue_meta.staged_spec_slugs(os.environ.get("STAGED", "").splitlines()))
+print("META\t" if problems else "OK\tmine")
+for line in problems:
+    print(line)
 PY
 )"; rc=$?
   [ $rc -eq 0 ] || { echo "  ⚠ [claim] claim check crashed (rc=$rc) — not blocking."; return 0; }
-  case "$out" in
+  verdict="$(printf '%s\n' "$out" | sed -n 1p)"
+  detail="$(printf '%s\n' "$out" | sed 1d)"
+  case "$verdict" in
     OK*) return 0 ;;
-    WARN*) echo "  ⚠ [claim] cannot ask GitLab whether #$iid is yours (${out#WARN?}) — not blocking."; return 0 ;;
+    WARN*) echo "  ⚠ [claim] cannot ask GitLab whether #$iid is yours (${verdict#WARN?}) — not blocking."; return 0 ;;
     OTHER*)
-      echo "  ✗ [claim] #$iid is assigned to ${out#OTHER?} — someone else is on it (rules G10 \"claim before you start\")."
+      echo "  ✗ [claim] #$iid is assigned to ${verdict#OTHER?} — someone else is on it (rules G10 \"claim before you start\")."
       echo "        Talk to them / B first. If they handed it over: glab issue update $iid --assignee @me"
       return 1 ;;
     FREE*)
       echo "  ✗ [claim] #$iid is not assigned to anyone — claim it before working on it (rules G10, P8.2):"
-      echo "        glab issue update $iid --assignee @me --unlabel status::todo --label status::doing"
+      echo "        bash scripts/gitlab/claim.sh $iid --spec <slug>   (unscheduled work: drop --spec, milestone backlog)"
+      return 1 ;;
+    META*)
+      echo "  ✗ [claim] #$iid is yours but its labels / milestone are not right (rules G10, P8.2):"
+      printf '%s\n' "$detail" | sed 's/^/        /'
       return 1 ;;
   esac
   echo "  ⚠ [claim] unexpected claim-check output — not blocking."; return 0
