@@ -60,6 +60,20 @@ describe("sơ đồ tổ chức", () => {
     expect(screen.queryByText(new RegExp(["arche", "type"].join(""), "i"))).toBeNull();
   });
 
+  // jsdom không đo layout: khoá việc xuống dòng (không `truncate`) + tooltip tên đầy đủ cho bộ phận lồng nhau (#1666).
+  it("tên bộ phận dài xuống dòng thay vì cắt '…', và có tooltip tên đầy đủ", async () => {
+    const longName = "Bộ phận Đơn mua hàng và thanh toán nhà cung cấp trong nước";
+    vi.mocked(workforceApi.getOrgChart).mockResolvedValue([{
+      ...ORG[0]!,
+      children: [{ ...ORG[0]!.children[0]!, name: longName }],
+    }]);
+    renderPage();
+    const heading = await screen.findByRole("heading", { name: longName });
+    expect(heading.className).toContain("break-words");
+    expect(heading.className).not.toContain("truncate");
+    expect(heading.getAttribute("title")).toBe(longName);
+  });
+
   it("nhân viên số của một chức danh bị gập lại, bấm mới hiện", async () => {
     renderPage();
     const role = await screen.findByRole("button", { name: /Kế toán tổng hợp/ });
