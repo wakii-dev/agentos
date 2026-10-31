@@ -39,7 +39,7 @@ from pathlib import PurePosixPath
 
 import pandas as pd
 
-from services.runtime.csv_io import read_csv_robust, read_excel_robust
+from services.runtime.csv_io import read_csv_robust
 from services.runtime.operations.base import OperationError
 
 logger = logging.getLogger(__name__)
@@ -361,6 +361,7 @@ def load_download_frame(
     sheet: str | None = None,
     sheet_pattern: str | None = None,
     dtype: "type | str | None" = None,
+    header_names: "list[str] | None" = None,
     page_reader: str | None = None,
     map_row: dict | None = None,
 ) -> "pd.DataFrame | dict":
@@ -456,12 +457,13 @@ def load_download_frame(
             # calamine + header-row detection, consistent with the api excel readers — on the
             # CONFIGURED sheet (spec excel-multi-sheet-selection R-6/R-7): a missing sheet is
             # a fail-loud error, never a silent first-sheet read.
-            from services.runtime.excel_sheets import resolve_workbook_sheet
+            from services.runtime.excel_sheets import read_sheet_table, resolve_workbook_sheet
 
             sheet_name = resolve_workbook_sheet(
                 body, sheet=sheet, pattern=sheet_pattern, label=PurePosixPath(dispatch_key).name,
             )
-            return read_excel_robust(body, max_rows=max_rows, sheet_name=sheet_name, dtype=dtype)
+            return read_sheet_table(body, max_rows=max_rows, sheet_name=sheet_name, dtype=dtype,
+                                    header_names=header_names)
         if kind == "json":
             frame = _parse_json_bytes(body)
             if dtype is not None:  # text mode: every present cell as text, gaps stay NaN

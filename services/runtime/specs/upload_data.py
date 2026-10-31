@@ -124,14 +124,27 @@ def _upload_input_text_dtypes(spec: dict) -> dict[str, dict[str, type]]:
     return out
 
 
+def _upload_input_header_names(spec: dict) -> dict[str, list[str]]:
+    """``{input_name: required_columns}`` of the op reading an upload input: the sheet's
+    header is the first row carrying all of them (``excel_sheets.read_sheet_table``)."""
+    out: dict[str, list[str]] = {}
+    for name, params in _reading_ops(spec):
+        columns = params.get("required_columns")
+        if isinstance(columns, list):
+            out.setdefault(name, []).extend(str(c) for c in columns if c)
+    return out
+
+
 def _read_local(
     path: str, *, run_id: str = "unscoped", step_id: str = "fetch",
     sheet: str | None = None, sheet_pattern: str | None = None, dtype: Any = None,
+    header_names: list[str] | None = None,
 ):
     """Read a LOCAL upload file (single-process dev/test engine) through the SAME
     robust readers the rest of the runtime uses — never a bare ``pd.read_*``. ``dtype=str``
     is the readers' text mode (cells as written, e.g. a leading-zero code)."""
-    from services.runtime.csv_io import read_csv_robust, read_excel_robust
+    from services.runtime.csv_io import read_csv_robust
+    from services.runtime.excel_sheets import read_sheet_table
     from services.runtime.operations.base import OperationError
 
     from services.runtime.content_formats import classify_content
@@ -156,7 +169,8 @@ def _read_local(
             )
         except SheetNotFoundError as exc:
             raise OperationError(f"upload {PurePosixPath(path).name!r}: {exc}", kind="fetch") from exc
-        return read_excel_robust(path, sheet_name=sheet_name, dtype=dtype)
+        return read_sheet_table(path, sheet_name=sheet_name, dtype=dtype,
+                                header_names=header_names)
     raise OperationError(
         f"unsupported upload type {suffix!r} for {path!r} "
         "(supported: .csv .tsv .txt .xlsx .xls)",
@@ -188,7 +202,7 @@ def _is_safe_local_upload(path: str) -> bool:
 def _read_one_ref(
     ref: Any, *, store, input_name: str, run_id: str = "unscoped", step_id: str = "fetch",
     sheet: str | None = None, sheet_pattern: str | None = None, tenant_id: str | None = None,
-    dtype: Any = None,
+    dtype: Any = None, header_names: list[str] | None = None,
 ) -> Any:
     """Read ONE upload ref into a ``DataFrame`` (``dtype=str``: the readers' text mode).
 
@@ -223,7 +237,7 @@ def _read_one_ref(
         return _attach_upload_provenance(
             _read_local(
                 ref, run_id=run_id, step_id=step_id, sheet=sheet, sheet_pattern=sheet_pattern,
-                dtype=dtype,
+                dtype=dtype, header_names=header_names,
             ),
             ref,
         )
@@ -262,7 +276,7 @@ def _read_one_ref(
         return _attach_upload_provenance(
             load_download_frame(
                 store, minio_key=ref, filename=PurePosixPath(ref).name,
-                sheet=sheet, sheet_pattern=sheet_pattern, dtype=dtype,
+                sheet=sheet, sheet_pattern=sheet_pattern, dtype=dtype, header_names=header_names,
             ),
             ref,
         )
@@ -308,6 +322,7 @@ def materialize_upload_inputs(
         return inputs
     sheet_facets = _upload_input_sheets(spec)
     text_dtypes = _upload_input_text_dtypes(spec)
+    header_names = _upload_input_header_names(spec)
     from services.runtime.report_delivery.template_store import SOURCE_STORED
 
     out = dict(inputs)
@@ -320,7 +335,8 @@ def materialize_upload_inputs(
                                 input_name=name, value=out.get(name))
         if stored is not None and stored[1] == SOURCE_STORED:
             frame = _read_stored_frame(store, stored[0], input_name=name, sheet=sheet,
-                                       sheet_pattern=sheet_pattern, dtype=dtype)
+                                       sheet_pattern=sheet_pattern, dtype=dtype,
+                                       header_names=header_names.get(name))
             out[name] = [frame] if is_multi else frame
             _record_stored_use(store, run_id, tenant_id, stored)
             continue
@@ -343,6 +359,7 @@ def materialize_upload_inputs(
             _read_one_ref(
                 r, store=store, input_name=name, run_id=run_id, step_id=step_id,
                 sheet=sheet, sheet_pattern=sheet_pattern, tenant_id=tenant_id, dtype=dtype,
+                header_names=header_names.get(name),
             )
             for r in refs
         ]
@@ -413,11 +430,11 @@ def _stored_choice(store, *, run_id: str, tenant_id: str | None, step_id: str,
 
 
 def _read_stored_frame(store, row: dict, *, input_name: str, sheet: str | None,
-                       sheet_pattern: str | None, dtype: Any = None):
+                       sheet_pattern: str | None, dtype: Any = None,
+                       header_names: list[str] | None = None):
     """The saved workbook (tenant-scoped key, sha256 checked) read into a table on the
     configured sheet — through the canonical readers (``csv_io`` + ``excel_sheets``)."""
-    from services.runtime.csv_io import read_excel_robust
-    from services.runtime.excel_sheets import resolve_workbook_sheet
+    from services.runtime.excel_sheets import read_sheet_table, resolve_workbook_sheet
     from services.runtime.operations.base import OperationError
     from services.runtime.report_delivery.template_store import read_stored
 
@@ -426,7 +443,8 @@ def _read_stored_frame(store, row: dict, *, input_name: str, sheet: str | None,
         body = read_stored(store, row)
         sheet_name = resolve_workbook_sheet(body, sheet=sheet, pattern=sheet_pattern,
                                             label=label)
-        frame = read_excel_robust(body, sheet_name=sheet_name, dtype=dtype)
+        frame = read_sheet_table(body, sheet_name=sheet_name, dtype=dtype,
+                                 header_names=header_names)
     except ValueError as exc:  # sheet gone / tampered object / unreadable workbook
         raise OperationError(f"upload input {input_name!r}: {label}: {exc}",
                              kind="fetch") from exc

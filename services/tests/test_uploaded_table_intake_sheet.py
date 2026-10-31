@@ -166,3 +166,32 @@ def test_a_key_or_text_column_the_table_lacks_fails_loud():
         _intake_checks.apply(frame, {"unique_key": "b"})
     with pytest.raises(OperationError, match="dạng chữ: c"):
         _intake_checks.apply(frame, {"text_columns": ["c"]})
+
+
+# ── declared columns pick the header row (CI run_6d496627b00f411b) ───────────────
+
+def test_declared_columns_win_over_a_two_row_header_guess(upload, monkeypatch):
+    """On the real HR mapping sheet the heuristic guessed a TWO-row header (row 2 is
+    text-heavy), so every name got the first data cell appended ("Mã kho 80303") and the
+    required check failed. The row carrying every declared column is the header."""
+    from services.runtime import csv_io
+
+    monkeypatch.setattr(csv_io, "detect_excel_header_row", lambda *_a, **_k: [2, 3])
+    spec = bind_usage(entry("1.1.0"), {
+        "sheet": STORE_SHEET, "required_columns": ["Mã kho", "Mã QH"],
+        "text_columns": ["Mã kho"], "unique_key": "Mã kho"})
+    rows = run(spec, upload)
+    assert list(rows.columns)[:3] == ["Mã kho", "Mã QH", "Vùng"]
+    assert rows["Mã kho"].tolist() == ["10001", "10002"]
+
+
+def test_without_declared_columns_the_header_guess_is_unchanged(upload, monkeypatch):
+    from services.runtime import csv_io
+    from services.runtime.excel_sheets import read_sheet_table
+
+    calls = []
+    real = csv_io.detect_excel_header_row
+    monkeypatch.setattr(csv_io, "detect_excel_header_row",
+                        lambda *a, **k: calls.append(1) or real(*a, **k))
+    read_sheet_table(upload, sheet_name=STORE_SHEET)
+    assert calls  # no header_names ⇒ the heuristic still decides
