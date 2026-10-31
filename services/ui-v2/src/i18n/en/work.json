@@ -487,7 +487,7 @@
   "work.runs.list.empty": "No matching shifts",
   "work.runs.list.export-csv": "Export CSV",
   "work.runs.list.filter-workflow": "Filter by workflow",
-  "work.runs.list.filtered-note": "Filtering within the current page. Clear the filters to see all pages.",
+  "work.runs.list.filtered-note": "Filters apply to the page you are viewing only. Use Previous / Next to see the remaining pages.",
   "work.runs.list.load-error": "Could not load the history.",
   "work.runs.list.next": "Next",
   "work.runs.list.page": "Page {page} / {pages}",
