@@ -4,7 +4,7 @@
  * Đỏ khi gỡ bản sửa: khối phân trang quay lại điều kiện `!filterActive` ⇒ test đầu đỏ.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RunsPage } from "@/pages/Runs";
@@ -46,14 +46,15 @@ describe("RunsPage — lọc Đang chờ + phân trang (#1654)", () => {
     expect(screen.getByText(/Bộ lọc chỉ áp dụng cho trang đang xem/)).toBeTruthy();
 
     fireEvent.click(next);
-    await waitFor(() => expect(screen.getByText("Ca chờ trang hai")).toBeTruthy());
+    // Tên quy trình cũng nằm trong ô lọc ⇒ đối chiếu trong bảng (#1702).
+    await waitFor(() => expect(within(screen.getByRole("table")).getByText("Ca chờ trang hai")).toBeTruthy());
     expect(screen.getByText("Trang 2 / 2")).toBeTruthy();
   });
 
   it("một trang duy nhất ⇒ không hiện phân trang", async () => {
     vi.spyOn(api, "listRuns").mockResolvedValue({ items: PAGE2, page: 1, page_size: 20, total: 1 });
     renderPage();
-    await screen.findByText("Ca chờ trang hai");
+    await screen.findAllByText("Ca chờ trang hai");
     expect(screen.queryByRole("button", { name: "Sau" })).toBeNull();
   });
 });

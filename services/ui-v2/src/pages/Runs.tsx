@@ -5,8 +5,9 @@ import { Download } from "lucide-react";
 import { SearchBox } from "@/components/SearchBox";
 import { api } from "@/lib/api";
 import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button } from "@/components/ui";
-import { fmtDateTime, fmtDuration, csvCell, cn } from "@/lib/format";
+import { fmtDateTime, fmtDuration, csvCell, cn, intlLocale } from "@/lib/format";
 import { isWaitingRunStatus, runStatusLabel } from "@/lib/labels";
+import { useWorkflowNames, workflowOptions } from "@/lib/useWorkflowNames";
 import type { RunBrief } from "@/lib/types";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
@@ -76,11 +77,8 @@ export function RunsPage() {
   const runs: RunBrief[] = useMemo(() => data?.items ?? [], [data]);
   const total = data?.total ?? 0;
 
-  const workflows = useMemo(() => {
-    const set = new Set<string>();
-    runs.forEach((r) => r.workflow_id && set.add(r.workflow_id));
-    return Array.from(set).sort();
-  }, [runs]);
+  const { nameOf } = useWorkflowNames();
+  const workflows = workflowOptions(runs, nameOf, intlLocale());
 
   const filtered = useMemo(() => {
     const now = Date.now();
@@ -147,7 +145,7 @@ export function RunsPage() {
           value={workflowFilter} onChange={(e) => setWorkflowFilter(e.target.value)}
         >
           <option value="__all__">{t(MSG.allWorkflows)}</option>
-          {workflows.map((w) => <option key={w} value={w}>{w}</option>)}
+          {workflows.map((w) => <option key={w.id} value={w.id} title={w.id}>{w.label}</option>)}
         </select>
         <select
           aria-label={t(MSG.range)}
