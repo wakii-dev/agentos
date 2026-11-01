@@ -14391,6 +14391,38 @@
     "defaultMessage": "Người xây dựng Thuế",
     "description": "Vai trò builder.tax"
   },
+  "shell.role.composed": {
+    "defaultMessage": "{fn} {domain}",
+    "description": "Nhãn vai trò ghép <lĩnh vực>.<chức năng> chưa có nhãn riêng; {fn} = chức năng, {domain} = lĩnh vực (EN đảo thứ tự)"
+  },
+  "shell.role.domain.ecommerce": {
+    "defaultMessage": "Thương mại điện tử",
+    "description": "Tên lĩnh vực trong mã vai trò ecommerce.*"
+  },
+  "shell.role.domain.finance": {
+    "defaultMessage": "Tài chính",
+    "description": "Tên lĩnh vực trong mã vai trò finance.*"
+  },
+  "shell.role.domain.hr": {
+    "defaultMessage": "Nhân sự",
+    "description": "Tên lĩnh vực trong mã vai trò hr.*"
+  },
+  "shell.role.domain.legal": {
+    "defaultMessage": "Pháp chế",
+    "description": "Tên lĩnh vực trong mã vai trò legal.*"
+  },
+  "shell.role.domain.marketing": {
+    "defaultMessage": "Marketing",
+    "description": "Tên lĩnh vực trong mã vai trò marketing.*"
+  },
+  "shell.role.domain.tax": {
+    "defaultMessage": "Thuế",
+    "description": "Tên lĩnh vực trong mã vai trò tax.*"
+  },
+  "shell.role.domain.treasury": {
+    "defaultMessage": "Ngân quỹ",
+    "description": "Tên lĩnh vực trong mã vai trò treasury.*"
+  },
   "shell.role.ecommerce-approver": {
     "defaultMessage": "Người duyệt Thương mại điện tử",
     "description": "Vai trò ecommerce.approver"
@@ -14438,6 +14470,42 @@
   "shell.role.finance-tax-lead": {
     "defaultMessage": "Trưởng nhóm Thuế",
     "description": "Vai trò finance.tax_lead"
+  },
+  "shell.role.fn.analyst": {
+    "defaultMessage": "Phân tích",
+    "description": "Chức năng trong mã vai trò *.analyst"
+  },
+  "shell.role.fn.approver": {
+    "defaultMessage": "Người duyệt",
+    "description": "Chức năng trong mã vai trò *.approver"
+  },
+  "shell.role.fn.auditor": {
+    "defaultMessage": "Kiểm toán",
+    "description": "Chức năng trong mã vai trò *.auditor"
+  },
+  "shell.role.fn.director": {
+    "defaultMessage": "Giám đốc",
+    "description": "Chức năng trong mã vai trò *.director"
+  },
+  "shell.role.fn.editor": {
+    "defaultMessage": "Biên tập",
+    "description": "Chức năng trong mã vai trò *.editor"
+  },
+  "shell.role.fn.lead": {
+    "defaultMessage": "Trưởng nhóm",
+    "description": "Chức năng trong mã vai trò *.lead"
+  },
+  "shell.role.fn.leader": {
+    "defaultMessage": "Trưởng nhóm",
+    "description": "Chức năng trong mã vai trò *.leader"
+  },
+  "shell.role.fn.manager": {
+    "defaultMessage": "Quản lý",
+    "description": "Chức năng trong mã vai trò *.manager"
+  },
+  "shell.role.fn.operator": {
+    "defaultMessage": "Vận hành",
+    "description": "Chức năng trong mã vai trò *.operator"
   },
   "shell.role.hr-approver": {
     "defaultMessage": "Người duyệt Nhân sự",
