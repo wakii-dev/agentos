@@ -1513,6 +1513,10 @@ class ExecutionMode(StrEnum):
 
 
 class Category(StrEnum):
+    """
+    Stable category code — a client translates this (#1672).
+    """
+
     ingest = 'ingest'
     transform = 'transform'
     assess = 'assess'
@@ -1555,8 +1559,17 @@ class SkillType(BaseModel):
     """
     execution_mode: ExecutionMode
     category: Category
+    """
+    Stable category code — a client translates this (#1672).
+    """
     category_label: str
+    """
+    Vietnamese category label (`category_labels.get_category_label`).
+    """
     category_label_en: str
+    """
+    English category label.
+    """
 
 
 class WorkflowStatus(StrEnum):
@@ -4997,7 +5010,13 @@ class KbFeedbackSummary(BaseModel):
 
 class Group(BaseModel):
     code: str
+    """
+    Stable group code — translate this.
+    """
     label: str
+    """
+    Vietnamese label from the rules data (fallback).
+    """
 
 
 class Count(BaseModel):
@@ -5880,6 +5899,14 @@ class Source6(StrEnum):
     groups = 'groups'
     roles_departments = 'roles_departments'
     none = 'none'
+
+
+class NoticeCode(StrEnum):
+    """
+    Stable code of the notice (`department_access.PERMISSIONS_NOTICE_CODE`); the client renders it in its own language.
+    """
+
+    permissions_from_sso = 'permissions_from_sso'
 
 
 class Level(StrEnum):
@@ -8942,7 +8969,11 @@ class KbMyPermissions(BaseModel):
     """
     notice: str
     """
-    Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them.
+    Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them. Display text for older clients; translate `notice_code` instead.
+    """
+    notice_code: NoticeCode
+    """
+    Stable code of the notice (`department_access.PERMISSIONS_NOTICE_CODE`); the client renders it in its own language.
     """
 
 
