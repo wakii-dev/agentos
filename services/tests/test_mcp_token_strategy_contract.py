@@ -70,7 +70,13 @@ def test_generated_clients_carry_every_strategy():
     py = McpServer.model_fields["token_strategy"].annotation
     assert tuple(m.value for m in py) == TOKEN_STRATEGIES
     ts = GEN_TS_OPENAPI.read_text(encoding="utf-8")
-    missing = [s for s in TOKEN_STRATEGIES if f'"{s}"' not in ts]
+    # Search ONLY the McpServer schema block: another schema naming a value must not
+    # keep this green (review K, P3 on !205).
+    m = re.search(r"\n(\s+)McpServer: \{\n(.*?)\n\1\};", ts, re.S)
+    assert m, "McpServer schema not found in the generated TS client"
+    field = re.search(r"token_strategy:([^;]+);", m.group(2))
+    assert field, "McpServer.token_strategy not found in the generated TS client"
+    missing = [s for s in TOKEN_STRATEGIES if f'"{s}"' not in field.group(1)]
     assert missing == [], "run `make contracts-gen` — the TS client is stale"
 
 

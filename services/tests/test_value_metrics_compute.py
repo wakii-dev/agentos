@@ -306,3 +306,12 @@ def test_metrics_do_not_leak_across_tenants(store):
     assert a.decision_steps == 2 and a.auto_steps == 2 and a.rate == 1.0
     b = _svc(store).automation_rate(tenant_id=_OTHER, window=_window())
     assert b.decision_steps == 1 and b.auto_steps == 0 and b.rate == 0.0
+
+
+def test_every_warning_code_has_its_legacy_text():
+    """#1676: ``warnings`` is derived from ``WARNING_TEXT[code]`` — a code declared
+    without text would KeyError at compute time (review K, P3 on !207)."""
+    from services.runtime.metrics import value_service as vs
+
+    codes = {v for k, v in vars(vs).items() if k.startswith("WARNING_") and isinstance(v, str)}
+    assert codes and codes == set(vs.WARNING_TEXT)
