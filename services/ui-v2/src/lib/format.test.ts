@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fmtDateTime, fmtNumber, intlLocale } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtNumber, intlLocale } from "@/lib/format";
 import { setLocale } from "@/lib/i18n";
 
 // spec ui-i18n-en R-3: ngày giờ và số đi theo ngôn ngữ đang chọn (trước đây cố định vi-VN).
@@ -35,5 +35,22 @@ describe("format theo locale", () => {
     expect(fmtDateTime("không phải ngày")).toBe("—");
     await setLocale("en");
     expect(fmtDateTime(null)).toBe("—");
+  });
+});
+
+describe("fmtDate — ngày không giờ theo ngôn ngữ (#1706)", () => {
+  it("YYYY-MM-DD ⇒ dd/MM/yyyy ở vi và en, không lệch ngày theo múi giờ", async () => {
+    expect(fmtDate("2026-10-26")).toBe("26/10/2026");
+    expect(fmtDate("2026-11-01")).toBe("01/11/2026");
+    await setLocale("en");
+    expect(fmtDate("2026-10-26")).toBe("26/10/2026");
+  });
+
+  it("nhãn không phải ngày đầy đủ (tháng/tuần/chữ) giữ nguyên; rỗng ⇒ —", () => {
+    expect(fmtDate("2026-10")).toBe("2026-10");
+    expect(fmtDate("2026-W43")).toBe("2026-W43");
+    expect(fmtDate("Tuần này")).toBe("Tuần này");
+    expect(fmtDate(null)).toBe("—");
+    expect(fmtDate("")).toBe("—");
   });
 });

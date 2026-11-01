@@ -6,6 +6,7 @@
  * Khoảng trống (`value === null`, backend phát ra cho bucket rỗng) được **ngắt đoạn**
  * chứ không nối thẳng — nối thẳng là vẽ ra số liệu không tồn tại.
  */
+import { fmtDate } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -60,6 +61,9 @@ export function Sparkline({
   const first = known[0];
   const last = known[known.length - 1];
   const fmt = format ?? ((v: number) => String(v));
+  // Nhãn mốc là ngày ISO (`2026-10-26`) ⇒ hiện theo ngôn ngữ (26/10/2026); nhãn khác giữ nguyên.
+  const firstLabel = first ? fmtDate(first.label) : "";
+  const lastLabel = last ? fmtDate(last.label) : "";
 
   if (paths.length === 0) {
     return (
@@ -75,7 +79,7 @@ export function Sparkline({
         viewBox={`0 0 ${W} ${H}`}
         className="h-40 w-full text-accent"
         role="img"
-        aria-label={t(MSG.aria, { label, first: fmt(first.value), firstLabel: first.label, last: fmt(last.value), lastLabel: last.label })}
+        aria-label={t(MSG.aria, { label, first: fmt(first.value), firstLabel, last: fmt(last.value), lastLabel })}
         preserveAspectRatio="none"
       >
         {paths.map((d, i) => (
@@ -83,11 +87,11 @@ export function Sparkline({
         ))}
       </svg>
       <figcaption className="mt-2 flex items-center justify-between text-xs text-muted">
-        <span>{first.label}</span>
+        <span>{firstLabel}</span>
         <span className="font-semibold text-ink">
-          {fmt(last.value)} <span className="font-normal text-muted">({last.label})</span>
+          {fmt(last.value)} <span className="font-normal text-muted">({lastLabel})</span>
         </span>
-        <span>{last.label}</span>
+        <span>{lastLabel}</span>
       </figcaption>
     </figure>
   );
