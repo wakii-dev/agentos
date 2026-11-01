@@ -186,6 +186,21 @@ describe.each([
   });
 });
 
+// ── Issue #1674: ba token tab còn lại (teams · workflows · sessions) — cùng mẫu #1665 ──
+describe.each([
+  ["light", LIGHT_BLOCK],
+  ["dark", DARK_BLOCK],
+] as const)("--color-tab-{teams,workflows,sessions} (%s) đạt WCAG AA trên nền badge trong suốt — issue #1674", (_theme, block) => {
+  it.each(["teams", "workflows", "sessions"])("--color-tab-%s ≥ 4.5:1 trên nền badge của chính nó đè lên card, card-2, bg", (tab) => {
+    // light trước #1674: teams 3.93 · workflows 4.45 · sessions 2.64 (tệ nhất trên card-2).
+    const fg = solid(block, `--color-tab-${tab}`);
+    const badge = parseColor(tokenIn(block, `--color-tab-${tab}-bg`));
+    for (const surface of ["--color-card", "--color-card-2", "--color-bg"]) {
+      expect(contrast(fg, over(badge, solid(block, surface))), `${tab} / ${surface}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+});
+
 describe("nút Dạy việc ở hero Giới thiệu chung (issue #1639)", () => {
   it("--color-on-ai-action ≥ 4.5:1 trên --color-on-ai (nền trắng cố định) và không bị dark override", () => {
     expect(contrast(solid(LIGHT_BLOCK, "--color-on-ai-action"), solid(LIGHT_BLOCK, "--color-on-ai"))).toBeGreaterThanOrEqual(AA_TEXT);
