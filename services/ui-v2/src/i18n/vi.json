@@ -21343,6 +21343,10 @@
     "defaultMessage": "Đã thu hồi",
     "description": "Trạng thái phiên đăng nhập: đã thu hồi"
   },
+  "work.sessions.title.machine-credential": {
+    "defaultMessage": "Khoá truy cập tự động",
+    "description": "Tên phiên không có tên riêng và là khoá máy (api_cred:/social_token:), không phải phiên đăng nhập của người"
+  },
   "work.skill-type.action": {
     "defaultMessage": "Hành động",
     "description": "Tên loại kỹ năng `action`"

@@ -256,6 +256,10 @@ export interface SessionItem {
   bound_workers?: unknown[];
   bound_workflows?: unknown[];
   bound_workflow_count?: number;
+  /** Người chụp / sở hữu phiên (`GET /sessions` trả `actor`). */
+  actor?: string | null;
+  /** Khoá kho phiên: `api_cred:…` / `social_token:…` = khoá máy, không phải phiên đăng nhập của người. */
+  key?: string | null;
 }
 
 // ── Setup wizard drafts ────────────────────────────────────────────────────────

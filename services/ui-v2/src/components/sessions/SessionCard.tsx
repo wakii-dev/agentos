@@ -14,6 +14,7 @@ import {
   probeStatusCls,
   probeStatusText,
   sessionExpiryText,
+  sessionTitle,
   sessionStatusCls,
   sessionStatusLabel,
 } from "./sessionsModel";
@@ -63,7 +64,7 @@ export function SessionCard({
   const expired = isSessionExpired(session);
   const expiry = sessionExpiryText(session);
   const wfCount = session.bound_workflow_count ?? session.bound_workflows?.length ?? 0;
-  const title = session.name || portal || session.session_id;
+  const title = sessionTitle(session, portal);
 
   return (
     <Card className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

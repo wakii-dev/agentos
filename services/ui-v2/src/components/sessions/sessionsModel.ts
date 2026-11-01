@@ -4,6 +4,7 @@
  * Bám logic phân loại trạng thái + hạn dùng của v1 (SessionsModel/sessionStatus).
  */
 import type { PortalCatalogItem, ProbeOutcome, SessionItem } from "@/lib/types";
+import { fmtDateTime } from "@/lib/format";
 import { v2TicketedWebSocketUrl } from "@/lib/v2ResourceUrl";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
@@ -16,6 +17,7 @@ const MSG = defineMessages({
   expiryPast: { id: "work.sessions.expiry.past", defaultMessage: "Đã hết hạn", description: "Phiên đã quá hạn dùng" },
   expiryDays: { id: "work.sessions.expiry.days", defaultMessage: "Còn {days, plural, other {{days} ngày}}", description: "Số ngày còn lại của phiên; {days} là số ngày" },
   expiryTtl: { id: "work.sessions.expiry.ttl", defaultMessage: "Còn {ttl}", description: "Thời gian còn lại của phiên; {ttl} là chuỗi thời lượng từ máy chủ" },
+  machineCredential: { id: "work.sessions.title.machine-credential", defaultMessage: "Khoá truy cập tự động", description: "Tên phiên không có tên riêng và là khoá máy (api_cred:/social_token:), không phải phiên đăng nhập của người" },
   probeAlive: { id: "work.sessions.probe.alive", defaultMessage: "Còn đăng nhập", description: "Kết quả kiểm tra phiên: vẫn còn đăng nhập" },
   probeDead: { id: "work.sessions.probe.dead", defaultMessage: "Đã đăng xuất", description: "Kết quả kiểm tra phiên: đã bị đăng xuất" },
   probeError: { id: "work.sessions.probe.error", defaultMessage: "Lỗi kiểm tra", description: "Kết quả kiểm tra phiên: lỗi khi kiểm tra" },
@@ -105,4 +107,23 @@ export function normalizeProbe(res: { ok?: boolean; data?: ProbeOutcome }): Prob
  */
 export function resolveBrowserWsUrl(browserWsUrl: string, ticket: string): string {
   return v2TicketedWebSocketUrl(browserWsUrl, ticket);
+}
+
+/** Tiền tố khoá kho phiên của khoá MÁY (mirror `session_vault._MACHINE_CREDENTIAL_PREFIXES`). */
+const MACHINE_KEY_PREFIXES = ["api_cred:", "social_token:"];
+
+/**
+ * Tên hiển thị của một thẻ phiên. Có `name` ⇒ dùng nguyên. Không có (phiên do hệ thống tạo) ⇒ ghép phần
+ * PHÂN BIỆT được: cổng (hoặc "Khoá truy cập tự động" nếu là khoá máy) · chủ phiên · thời điểm tạo — để nhiều
+ * phiên cùng cổng không thành nhiều thẻ giống hệt nhau (#1709). Thiếu mọi thứ ⇒ lùi về `session_id`.
+ */
+export function sessionTitle(s: SessionItem, portal: string): string {
+  if (s.name) return s.name;
+  const machine = MACHINE_KEY_PREFIXES.some((p) => (s.key ?? "").startsWith(p));
+  const parts = [
+    machine ? t(MSG.machineCredential) : portal && portal !== "—" ? portal : "",
+    s.actor ?? "",
+    s.created_at ? fmtDateTime(s.created_at) : "",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : s.session_id;
 }
