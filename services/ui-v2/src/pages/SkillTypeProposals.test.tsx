@@ -190,6 +190,14 @@ describe("trang Đề xuất loại kỹ năng", () => {
     expect(await screen.findByText(/duyệt sẽ tạo một loại kỹ năng mới/)).toBeTruthy();
   });
 
+  it("#1714: ô mã có ví dụ là định danh tiếng Anh, không slug Việt không dấu", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("tab", { name: "Gửi đề xuất" }));
+    const input = (await screen.findByLabelText("Mã loại kỹ năng")) as HTMLInputElement;
+    expect(input.placeholder).toBe("new_skill_type");
+    expect(input.placeholder).not.toMatch(/vi_du|ky_nang/);
+  });
+
   it("tab Gửi đề xuất: chặn JSON sai, gửi đúng body, báo trùng mã", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("tab", { name: "Gửi đề xuất" }));
