@@ -7,9 +7,7 @@ import {
   auditErrorMessage,
   auditEventLabel,
   auditEventSeverity,
-  payloadSentence,
   sortedEventLabels,
-  summarizePayload,
 } from "@/lib/auditApi";
 import { ApiError, BASE } from "@/lib/http";
 
@@ -116,36 +114,6 @@ describe("nhãn + mức độ sự kiện", () => {
   });
 });
 
-describe("summarizePayload", () => {
-  it("bỏ khoá truy vết, giữ tối đa 4 cặp, JSON hoá giá trị lồng", () => {
-    const line = summarizePayload({
-      request_id: "r-1",
-      client_ip: "10.0.0.1",
-      user_agent: "curl",
-      trace_id: "t-1",
-      approval_id: "ap_1",
-      approvals: 1,
-      required: 2,
-      nested: { a: 1 },
-      fifth: "bị cắt",
-    });
-    expect(line).not.toContain("request_id");
-    expect(line).not.toContain("client_ip");
-    expect(line).not.toContain("trace_id");
-    expect(line).toContain("approval_id=ap_1");
-    expect(line).toContain('nested={"a":1}');
-    expect(line).not.toContain("fifth");
-    expect(line.split(" · ")).toHaveLength(4);
-  });
-
-  it("payload rỗng/null ⇒ chuỗi rỗng; null bên trong không thành '[object Object]'", () => {
-    expect(summarizePayload(null)).toBe("");
-    expect(summarizePayload(undefined)).toBe("");
-    expect(summarizePayload({})).toBe("");
-    expect(summarizePayload({ comment: null })).toBe("comment=null");
-  });
-});
-
 describe("vòng đời ca làm v3 + câu của sự kiện (R-13)", () => {
   it("các loại sự kiện của một ca làm v3 có nhãn tiếng Việt, không hiện chuỗi máy", () => {
     for (const t of ["run.succeeded", "run.awaiting_login", "run.login_resolved", "run.degraded",
@@ -155,17 +123,6 @@ describe("vòng đời ca làm v3 + câu của sự kiện (R-13)", () => {
     }
     expect(auditEventSeverity("step.failed")).toBe("err");
     expect(auditEventSeverity("run.awaiting_login")).toBe("warn");
-  });
-
-  it("`error` là chữ ⇒ câu nguyên văn, bỏ tiền tố máy `[?:fetch]`", () => {
-    const sentence = "Anh/chị finance.lead chưa đăng ký PAT Jira.";
-    expect(payloadSentence({ error: `[?:fetch] ${sentence}`, step_id: "s01" })).toBe(sentence);
-    expect(payloadSentence({ error: null, step_id: "s01" })).toBe("");
-    expect(payloadSentence(null)).toBe("");
-  });
-
-  it("`narrative_status` là trạng thái nội bộ — không hiện trong dòng payload", () => {
-    expect(summarizePayload({ narrative_status: "none" })).toBe("");
   });
 });
 

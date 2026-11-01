@@ -4,6 +4,7 @@ import { defineMessages } from "@/lib/i18n";
 export const MSG = defineMessages({
   system: { id: "admin.audit.timeline.system", defaultMessage: "Hệ thống", description: "Người làm khi sự kiện không có actor" },
   runSuffix: { id: "admin.audit.timeline.run-suffix", defaultMessage: " · Ca làm {runId}", description: "Hậu tố mã ca làm sau tên người làm (giữ dấu cách + chấm giữa ở đầu)" },
+  technicalDetails: { id: "admin.audit.timeline.technical-details", defaultMessage: "Chi tiết kỹ thuật", description: "Nút mở rộng chứa id, vân tay, mã lỗi và dữ liệu gốc của sự kiện nhật ký" },
   heading: { id: "admin.audit.timeline.heading", defaultMessage: "Dòng thời gian nhật ký", description: "Tiêu đề ẩn của khối dòng thời gian" },
   from: { id: "admin.audit.timeline.from", defaultMessage: "Từ ngày", description: "Bộ lọc ngày bắt đầu" },
   to: { id: "admin.audit.timeline.to", defaultMessage: "Đến ngày", description: "Bộ lọc ngày kết thúc" },

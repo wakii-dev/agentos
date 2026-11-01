@@ -14,7 +14,6 @@
  * — rules.md §5.6). Mọi page/component gọi qua đây (rules.md §3.7).
  */
 import { ApiError, call, qs } from "@/lib/http";
-import { readableRunMessage } from "@/lib/labels";
 import { intlLocale } from "@/lib/format";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
@@ -220,34 +219,6 @@ export const SEVERITY_TEXT: Record<AuditSeverity, string> = {
   warn: "text-status-warn",
   err: "text-status-err",
 };
-
-/**
- * Khoá payload chỉ phục vụ truy vết / trạng thái nội bộ, không hiện cho người đọc.
- * `narrative_status` (của `run_result`) là trạng thái kiểm câu kể — thẻ "Tóm tắt kết quả"
- * đã thể hiện hệ quả của nó.
- */
-const PAYLOAD_NOISE_KEYS = new Set(["__type", "request_id", "client_ip", "user_agent", "trace_id", "narrative_status"]);
-
-/** Tóm payload thành một dòng `k=v` ngắn (bỏ khoá truy vết, tối đa `max` cặp). */
-export function summarizePayload(payload: Record<string, unknown> | null | undefined, max = 4): string {
-  if (!payload) return "";
-  return Object.entries(payload)
-    .filter(([k]) => !PAYLOAD_NOISE_KEYS.has(k))
-    .slice(0, max)
-    .map(([k, v]) => `${k}=${v !== null && typeof v === "object" ? JSON.stringify(v) : String(v)}`)
-    .join(" · ");
-}
-
-/**
- * Câu cho người đọc của một sự kiện có `error` là chữ (bước chưa làm được, ca làm chờ đăng
- * ký PAT / dừng có lý do …): đó là câu backend soạn cho người dùng, nên hiện nguyên văn
- * (bỏ tiền tố máy — `readableRunMessage`) thay vì dòng `error=[?:fetch] …`. Không có
- * ⇒ `""` và nơi gọi lùi về `summarizePayload`.
- */
-export function payloadSentence(payload: Record<string, unknown> | null | undefined): string {
-  const error = payload?.error;
-  return typeof error === "string" ? readableRunMessage(error) : "";
-}
 
 /** Thông điệp khi không đọc được nhật ký (theo ngôn ngữ đang dùng). */
 export function auditErrorMessage(error: unknown): string {
