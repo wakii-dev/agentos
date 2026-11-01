@@ -4,7 +4,7 @@
  * con trỏ, và nút sinh thẻ cho mọi quy trình đã phát hành + thẻ hệ thống.
  */
 import { useMemo, useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, EmptyState, ErrorNote, Field, Spinner } from "@/components/ui";
 import { SavedNote, SelectInput } from "@/components/admin/adminUi";
 import {
@@ -12,6 +12,7 @@ import {
   type CardKind, type CardStatus,
 } from "@/lib/capabilitiesApi";
 import { CardReviewItem } from "./CardReviewItem";
+import { CoverageBanner } from "./CoverageBanner";
 import { FilterTabs } from "./reviewShared";
 import { t, type MessageDescriptor } from "@/lib/i18n";
 import { CAP_MSG as M } from "./capabilities.messages";
@@ -23,22 +24,6 @@ const STATUS_FILTERS: { id: StatusFilter; message: MessageDescriptor }[] = [
   { id: "retired", message: CARD_STATUS_LABEL.retired.message },
   { id: "", message: M.all },
 ];
-
-function CoverageBanner() {
-  const q = useQuery({ queryKey: capabilityKeys.coverage, queryFn: () => capabilitiesApi.coverage() });
-  if (q.isError) return <ErrorNote message={capabilityErrorMessage(q.error, t(M.coverageError))} />;
-  if (!q.data) return null;
-  const { missing_examples: missing, uncovered_cards: uncovered } = q.data;
-  if (missing.length === 0 && uncovered.length === 0) {
-    return <SavedNote message={t(M.coverageOk)} />;
-  }
-  return (
-    <div role="status" className="rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn">
-      {uncovered.length > 0 && <p>{t(M.uncovered, { n: uncovered.length, list: uncovered.join(", ") })}</p>}
-      {missing.length > 0 && <p>{t(M.missingExamples, { n: missing.length, list: missing.join(", ") })}</p>}
-    </div>
-  );
-}
 
 export function CardReviewPanel() {
   const qc = useQueryClient();

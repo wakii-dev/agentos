@@ -763,9 +763,21 @@
     "defaultMessage": "Người dùng chọn lại (router đoán {target})",
     "description": "Huy hiệu người dùng chọn nhãn khác; {target} = nhãn router đoán"
   },
+  "admin.capabilities.coverage-collapse": {
+    "defaultMessage": "Thu gọn",
+    "description": "Nút thu gọn danh sách mã quy trình"
+  },
   "admin.capabilities.coverage-error": {
     "defaultMessage": "Không tải được độ phủ.",
     "description": "Lỗi tải độ phủ"
+  },
+  "admin.capabilities.coverage-ids-label": {
+    "defaultMessage": "Mã các quy trình",
+    "description": "aria-label danh sách mã quy trình trong dải độ phủ"
+  },
+  "admin.capabilities.coverage-more": {
+    "defaultMessage": "Xem thêm {n} mã",
+    "description": "Nút mở rộng danh sách mã quy trình; {n} số mã còn ẩn"
   },
   "admin.capabilities.coverage-ok": {
     "defaultMessage": "Mọi quy trình đã phát hành đều có câu ví dụ và thẻ đã duyệt đúng phiên bản đang chạy.",
@@ -916,8 +928,8 @@
     "description": "Ô trống khi thẻ chưa có nội dung"
   },
   "admin.capabilities.missing-examples": {
-    "defaultMessage": "{n, plural, other {{n} quy trình}} chưa có câu ví dụ nào — router chưa thể giao việc tới: {list}.",
-    "description": "Số quy trình thiếu câu ví dụ; {n} số, {list} danh sách id"
+    "defaultMessage": "{n, plural, other {{n} quy trình}} chưa có câu ví dụ nào — router chưa thể giao việc tới.",
+    "description": "Số quy trình thiếu câu ví dụ; {n} số (danh sách mã nằm ngay dưới, thu gọn)"
   },
   "admin.capabilities.no-cards": {
     "defaultMessage": "Không có thẻ nào khớp bộ lọc",
@@ -1052,8 +1064,8 @@
     "description": "aria-label dải tab của màn năng lực"
   },
   "admin.capabilities.uncovered": {
-    "defaultMessage": "{n, plural, other {{n} quy trình}} chưa có thẻ đã duyệt cho phiên bản đang chạy: {list}.",
-    "description": "Số quy trình thiếu thẻ đã duyệt; {n} số, {list} danh sách id"
+    "defaultMessage": "{n, plural, other {{n} quy trình}} chưa có thẻ đã duyệt cho phiên bản đang chạy.",
+    "description": "Số quy trình thiếu thẻ đã duyệt; {n} số (danh sách mã nằm ngay dưới, thu gọn)"
   },
   "admin.capabilities.vi-name-required": {
     "defaultMessage": "Tên tiếng Việt là bắt buộc.",
