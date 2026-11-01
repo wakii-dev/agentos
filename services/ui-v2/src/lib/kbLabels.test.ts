@@ -338,7 +338,7 @@ describe("unansweredReasonLabel — mọi mã lý do backend đều có nhãn (#
 
   const found = new Map<string, string>(); // tên hằng → giá trị
   for (const file of SOURCES) {
-    for (const m of readFileSync(file, "utf8").matchAll(/^(REASON_[A-Z_]+)\s*=\s*"([^"]+)"/gm)) {
+    for (const m of readFileSync(file, "utf8").matchAll(/^(_?REASON_[A-Z_]+)\s*=\s*"([^"]+)"/gm)) {
       found.set(m[1]!, m[2]!);
     }
   }
@@ -346,6 +346,8 @@ describe("unansweredReasonLabel — mọi mã lý do backend đều có nhãn (#
   it("quét được nguồn backend (không rỗng) và danh sách loại trừ không lỗi thời", () => {
     expect(found.size).toBeGreaterThanOrEqual(12);
     for (const name of Object.keys(NOT_BACKLOG)) expect(found.has(name), `${name} không còn trong backend`).toBe(true);
+    // Hằng riêng tư (tiền tố `_`) cũng là mã lý do thật (#1694): regex phải nhận, không được sót.
+    expect(found.get("_REASON_NO_ANSWER")).toBe("composer_no_answer");
   });
 
   it("mọi REASON_* ghi vào backlog đều có nhãn người đọc, không phải mã máy", () => {
