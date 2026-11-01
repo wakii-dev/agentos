@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { enumLabel, prettifyCode } from "@/lib/enumLabel";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { enumLabel, enumTitle, prettifyCode, resetUnknownEnumCounts, unknownEnumCounts } from "@/lib/enumLabel";
 import { defineMessages, setLocale } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -33,5 +33,49 @@ describe("enumLabel — giá trị enum lạ từ máy chủ không bao giờ n�
     expect(enumLabel(TABLE, undefined)).toBe("—");
     expect(enumLabel(TABLE, "")).toBe("—");
     expect(prettifyCode("Đang chờ duyệt")).toBe("Đang chờ duyệt");
+  });
+});
+
+describe("enumLabel — giá trị lạ không im lặng (#1685)", () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    resetUnknownEnumCounts();
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  it("giá trị lạ: cảnh báo MỘT lần mỗi giá trị, đếm số lần gặp, vẫn trả mã làm đẹp", () => {
+    for (let i = 0; i < 3; i++) expect(enumLabel(TABLE, "runner_pat")).toBe("Runner pat");
+    enumLabel(TABLE, "approver_pat");
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[0]![0])).toContain("runner_pat");
+    expect(Object.values(unknownEnumCounts()).sort()).toEqual([1, 3]);
+  });
+
+  it("giá trị có trong bảng, rỗng hay null: không cảnh báo", () => {
+    enumLabel(TABLE, "known");
+    enumLabel(TABLE, null);
+    enumLabel(TABLE, "");
+    expect(warn).not.toHaveBeenCalled();
+    expect(unknownEnumCounts()).toEqual({});
+  });
+
+  it("cùng giá trị lạ ở hai bảng khác nhau được báo riêng", () => {
+    enumLabel(TABLE, "x_new");
+    enumLabel({ known: MSG.known }, "x_new");
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("số cảnh báo bị chặn trên: dữ liệu rác không làm phình bộ nhớ", () => {
+    for (let i = 0; i < 500; i++) enumLabel(TABLE, `junk_${i}`);
+    expect(warn.mock.calls.length).toBeLessThanOrEqual(200);
+    expect(Object.keys(unknownEnumCounts()).length).toBeLessThanOrEqual(200);
+  });
+
+  it("enumTitle trả mã gốc để gắn title; rỗng ⇒ undefined", () => {
+    expect(enumTitle("runner_pat")).toBe("runner_pat");
+    expect(enumTitle("known")).toBe("known");
+    expect(enumTitle(null)).toBeUndefined();
+    expect(enumTitle("")).toBeUndefined();
   });
 });
