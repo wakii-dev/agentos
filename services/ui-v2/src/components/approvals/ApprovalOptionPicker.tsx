@@ -102,7 +102,7 @@ export function ApprovalOptionPicker({
       />
       {open && (
         <ul id={listId} role="listbox" aria-label={t(MSG.results)}
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-line bg-card p-1 shadow-[var(--shadow-card)]">
+          className="absolute z-20 mt-1 max-h-64 w-full scrollbar-ui overflow-auto rounded-xl border border-line bg-card p-1 shadow-[var(--shadow-card)]">
           {results.isLoading && <li className="px-3 py-2"><Spinner label={t(MSG.searching)} /></li>}
           {results.isError && (
             <li className="px-3 py-2 text-xs text-status-err" role="alert">

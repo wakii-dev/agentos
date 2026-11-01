@@ -58,7 +58,7 @@ export function ConflictsPanel() {
   return (
     <div className="flex flex-col gap-2">
       {error && <ErrorNote message={error} />}
-      <div className="overflow-x-auto rounded-2xl border border-line">
+      <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <caption className="sr-only">{t(MSG.caption)}</caption>
           <thead className="bg-card-2 text-xs uppercase text-muted">

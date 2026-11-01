@@ -55,7 +55,7 @@ describe("useTabStrip", () => {
   it("đổi tab được chọn ⇒ dải tự cuộn tới tab đó (MutationObserver), lớp dùng chung có mặt", async () => {
     render(<Strip />);
     const el = screen.getByTestId("strip");
-    expect(el.className).toContain("scrollbar-tabs");
+    expect(el.className).toContain("scrollbar-ui");
     expect(el.className).toContain("overflow-x-auto");
     rect(el, 0, 100);
     const [, tabB] = screen.getAllByRole("tab");
@@ -78,7 +78,7 @@ describe("mọi dải tab cuộn ngang dùng lớp chung, không tự viết ove
     const offenders = walk(join(process.cwd(), "src")).flatMap((f) =>
       readFileSync(f, "utf8").split("\n")
         .filter((l) => (l.includes('role="tablist"') || l.includes("<nav")) && l.includes("overflow-x-auto")
-          && !l.includes("scrollbar-sidebar") && !l.includes("scrollbar-tabs"))
+          && !l.includes("scrollbar-sidebar") && !l.includes("scrollbar-ui"))
         .map((l) => `${f}: ${l.trim().slice(0, 80)}`));
     expect(offenders).toEqual([]);
   });

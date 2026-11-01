@@ -56,7 +56,7 @@ function SchemaBlock({ title, value, emptyHint }: { title: string; value: unknow
       {isEmpty ? (
         <p className="mt-2 text-sm leading-6 text-muted">{emptyHint}</p>
       ) : (
-        <pre className="mt-2 max-h-72 overflow-auto rounded-xl border border-line-soft bg-card-2 p-3 text-xs leading-5 text-ink">
+        <pre className="mt-2 max-h-72 scrollbar-ui overflow-auto rounded-xl border border-line-soft bg-card-2 p-3 text-xs leading-5 text-ink">
           {text}
         </pre>
       )}

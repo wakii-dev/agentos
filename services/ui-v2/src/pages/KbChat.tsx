@@ -132,7 +132,7 @@ export function KbChatPage() {
               ra ở đáy; các trang cũ hơn chèn lên đầu qua nút dưới đây. */}
           <div
             ref={scrollRef}
-            className="flex max-h-[calc(100vh-24rem)] min-h-0 flex-col gap-4 overflow-y-auto"
+            className="flex max-h-[calc(100vh-24rem)] min-h-0 flex-col gap-4 scrollbar-ui overflow-y-auto"
             aria-live="polite"
             aria-busy={streaming}
             aria-label={t(MSG.transcript)}

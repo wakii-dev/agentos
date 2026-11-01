@@ -22,7 +22,7 @@ export function AdminTable({
   children: ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line">
+    <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
       <table className="w-full text-left text-sm" style={{ minWidth }}>
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-card-2 text-xs uppercase text-muted">

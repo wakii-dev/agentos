@@ -102,7 +102,7 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
           để mở sẵn thì 2 file đã đẩy khung chat phía trên còn 1–2 tin nhắn. Vùng vẫn
           giới hạn chiều cao, phòng khi người dùng mở nhiều thẻ cùng lúc. */}
       {samples.length > 0 && (
-        <div className="flex flex-col gap-2 lg:max-h-56 lg:overflow-y-auto lg:pr-1">
+        <div className="flex flex-col gap-2 lg:max-h-56 scrollbar-ui lg:overflow-y-auto lg:pr-1">
           {samples.map((sample) => (
             <article key={sample.slot} className="rounded-2xl border border-line bg-card-2">
               <details className="group">
@@ -115,7 +115,7 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
                 </summary>
                 <div className="px-4 pb-3">
                   {sample.columns.length > 0 && (
-                    <div className="overflow-x-auto">
+                    <div className="scrollbar-ui overflow-x-auto">
                       <table className="w-full min-w-max text-left text-xs">
                         <caption className="sr-only">
                           {sample.rows.length > 0

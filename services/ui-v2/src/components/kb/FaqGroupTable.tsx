@@ -48,7 +48,7 @@ export function FaqGroupTable({ groups, labelsFor, canAdd, onAdd, onEdit, onHist
   });
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line" data-testid="faq-table">
+    <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line" data-testid="faq-table">
       <table className="w-full min-w-[60rem] text-left text-sm">
         <caption className="sr-only">{t(MSG.caption)}</caption>
         <thead className="bg-card-2 text-xs uppercase text-muted">

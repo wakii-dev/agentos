@@ -170,7 +170,7 @@ export function LifecycleSettingSection() {
       <SavedNote message={saved} onDone={clearSaved} />
       {list.isLoading && <Spinner />}
       {shown.length > 0 && (
-        <div className="overflow-x-auto">
+        <div className="scrollbar-ui overflow-x-auto">
           <table className="w-full min-w-[36rem] text-left text-sm">
             <caption className="sr-only">{t(MSG.caption)}</caption>
             <thead className="bg-card-2 text-xs uppercase text-muted">

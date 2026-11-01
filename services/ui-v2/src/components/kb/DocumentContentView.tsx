@@ -79,7 +79,7 @@ export function DocumentContentView({ documentId }: { documentId: number }) {
                 {t(MSG.chunks, { id: s.section_id, n: s.chunk_count })}
               </span>
             </div>
-            <p className="mt-1.5 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-ink" data-i18n="user-content">
+            <p className="mt-1.5 max-h-56 scrollbar-ui overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-ink" data-i18n="user-content">
               {/* R-14: URL in trong văn bản cũng phải bấm được ở màn quản trị. */}
               <Linkify text={s.text || t(MSG.noText)} />
             </p>

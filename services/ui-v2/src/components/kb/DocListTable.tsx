@@ -33,7 +33,7 @@ export function DocListTable({ docs, focusId, onOpen }: {
     return <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint)} />;
   }
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line" data-testid="doc-list">
+    <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line" data-testid="doc-list">
       <table className="w-full min-w-[64rem] text-left text-sm">
         <caption className="sr-only">{t(MSG.caption)}</caption>
         <thead className="bg-card-2 text-xs uppercase text-muted">

@@ -29,7 +29,7 @@ export function TeachTrialOutput({ output }: { output: TeachTrialOutputView }) {
         </div>
       )}
       {preview && (
-        <div className="overflow-x-auto rounded-xl border border-line" data-testid="teach-trial-output-preview">
+        <div className="scrollbar-ui overflow-x-auto rounded-xl border border-line" data-testid="teach-trial-output-preview">
           <table className="min-w-full text-left text-xs text-ink">
             <caption className="px-3 py-2 text-left text-xs text-muted">
               {t(MSG.preview, { count: preview.rows.length })}

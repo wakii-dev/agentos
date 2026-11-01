@@ -132,7 +132,7 @@ export function TeachWorkflowPage() {
           </div>
         </div>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4 scrollbar-ui lg:overflow-y-auto lg:pr-1">
           {/* Dạy từng bước (teach-compose-v2): chỉ phiên dạy theo vòng mới có bài dạy — phiên
               khác server trả 404 ⇒ khung tự ẩn. State nằm trong teachReducer (INV-1). */}
           <TeachLessonPanel

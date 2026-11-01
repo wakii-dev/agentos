@@ -203,7 +203,7 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
             <h4 className="text-xs font-semibold uppercase text-muted">
               {t(MSG.sourceSection)}{sourceSection ? ` · ${sourceSection}` : ""}
             </h4>
-            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs text-ink" data-i18n="user-content">
+            <pre className="mt-2 max-h-56 scrollbar-ui overflow-auto whitespace-pre-wrap break-words text-xs text-ink" data-i18n="user-content">
               {row.source_section_text || t(MSG.noSection)}
             </pre>
             <p className="mt-2 text-xs text-muted">
