@@ -20,3 +20,48 @@ def test_pending_tasks_carry_their_source_system(pg_store, monkeypatch):
     rows = asyncio.run(routes_tasks.list_pending_tasks(p=SimpleNamespace()))
     (row,) = [r for r in rows if r["id"] == task_id]
     assert row["source_system"] == "mcp-pat:jira"
+
+
+def _expire(store, task_id):
+    with store._conn() as c:
+        store._exec(c, "UPDATE human_tasks SET expires_at = NOW() - INTERVAL '4 days' "
+                       "WHERE id=%s", (task_id,))
+
+
+def test_pending_list_drops_tasks_whose_ttl_passed(pg_store, monkeypatch):
+    """#1655: a task whose TTL passed without a waiter (abandoned chat confirmation,
+    unanswered notice) keeps status='pending' — the actionable list must not offer it.
+    Red when the list filters on ``status='pending'`` alone."""
+    monkeypatch.setattr(routes_tasks, "_get_store", lambda: pg_store)
+    monkeypatch.setattr(routes_tasks, "_vault_tenant", lambda p: "fptshop")
+    live = asyncio.run(create_task(task_type="confirmation", title="live", tenant_id="fptshop",
+                                   worker_id="wk_test", timeout_seconds=600, store=pg_store))
+    stale = asyncio.run(create_task(task_type="confirmation", title="stale",
+                                    tenant_id="fptshop", worker_id="wk_test", store=pg_store))
+    _expire(pg_store, stale)
+    with pg_store._conn() as c:  # a row with no TTL stays actionable
+        pg_store._exec(c, "UPDATE human_tasks SET expires_at = NULL WHERE id=%s", (live,))
+    ids = {r["id"] for r in asyncio.run(routes_tasks.list_pending_tasks(p=SimpleNamespace()))}
+    assert live in ids
+    assert stale not in ids
+    with pg_store._conn() as c:  # read-only: the row keeps its status for chat_confirm
+        row = pg_store._fetchone(c, "SELECT status FROM human_tasks WHERE id=%s", (stale,))
+    assert dict(row)["status"] == "pending"
+
+
+def test_complete_refuses_a_task_whose_ttl_passed(pg_store, monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    monkeypatch.setattr(routes_tasks, "_get_store", lambda: pg_store)
+    monkeypatch.setattr(routes_tasks, "_vault_tenant", lambda p: "fptshop")
+    stale = asyncio.run(create_task(task_type="confirmation", title="stale",
+                                    tenant_id="fptshop", worker_id="wk_test", store=pg_store))
+    _expire(pg_store, stale)
+    body = routes_tasks.TaskCompleteBody(response_data={"ok": True})
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(routes_tasks.complete_task_endpoint(
+            stale, body, p=SimpleNamespace(username="u")))
+    assert exc.value.status_code == 409
+    with pg_store._conn() as c:
+        row = pg_store._fetchone(c, "SELECT status FROM human_tasks WHERE id=%s", (stale,))
+    assert dict(row)["status"] == "pending"
