@@ -330,3 +330,69 @@ class TestWorkflowListFilters:
         assert [w["name"] for w in asc] == [f"{tag} Apple", f"{tag} Zebra"]
         desc = client.get(f"/workflows?domains={tag}s&sort=name_desc").json()["items"]
         assert [w["name"] for w in desc] == [f"{tag} Zebra", f"{tag} Apple"]
+
+
+# ── #1679: the portal facade GET /v2/workflows forwards every engine filter ──────
+class TestV2WorkflowListForwardsFilters:
+    """``/v2/workflows`` calls the engine handler directly, so each filter must be
+    forwarded explicitly; ``total`` must be the engine's filtered count."""
+
+    def _mk(self, client, name, domain):
+        return client.post("/workflows", json={"name": name, "domain": domain}).json()["id"]
+
+    def test_domains_and_total(self, client):
+        import uuid
+        tag = f"vd{uuid.uuid4().hex[:6]}"
+        a = self._mk(client, "In zone", f"{tag}zone")
+        self._mk(client, "Out zone", f"{tag}other")
+        data = client.get("/v2/workflows", params={"domains": f"{tag}zone"}).json()
+        assert data["total"] == 1
+        assert [w["id"] for w in data["items"]] == [a]
+        both = client.get("/v2/workflows", params={"domains": f"{tag}zone,{tag}other"}).json()
+        assert both["total"] == 2
+
+    def test_created_after(self, client):
+        import uuid
+        from datetime import datetime, timedelta, timezone
+        tag = f"vc{uuid.uuid4().hex[:6]}"
+        self._mk(client, "Recent", f"{tag}c")
+        future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        params = {"domains": f"{tag}c", "created_after": future}
+        assert client.get("/v2/workflows", params=params).json()["total"] == 0
+        params["created_after"] = "2000-01-01T00:00:00+00:00"
+        assert client.get("/v2/workflows", params=params).json()["total"] == 1
+
+    def test_trigger_scheduled_vs_manual(self, client):
+        import uuid
+        from services.api.app import get_store
+        tag = f"vt{uuid.uuid4().hex[:6]}"
+        a = self._mk(client, f"{tag} Sched", f"{tag}t")
+        b = self._mk(client, f"{tag} Manual", f"{tag}t")
+        store = get_store()
+        with store._conn() as c:
+            store._exec(
+                c,
+                "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, enabled, "
+                "schedule_mode, tenant_id) VALUES (%s, %s, %s, TRUE, 'auto', 'frt')",
+                (f"sch_{a}", a, "0 17 * * *"),
+            )
+        sc = client.get("/v2/workflows", params={"domains": f"{tag}t", "trigger": "scheduled"})
+        assert sc.json()["total"] == 1 and sc.json()["items"][0]["id"] == a
+        assert sc.json()["items"][0]["scheduled"] is True
+        mn = client.get("/v2/workflows", params={"domains": f"{tag}t", "trigger": "manual"})
+        assert mn.json()["total"] == 1 and mn.json()["items"][0]["id"] == b
+
+    def test_sort_and_no_params_unchanged(self, client):
+        import uuid
+        tag = f"vs{uuid.uuid4().hex[:6]}"
+        self._mk(client, f"{tag} Zebra", f"{tag}s")
+        self._mk(client, f"{tag} Apple", f"{tag}s")
+        asc = client.get("/v2/workflows", params={"domains": f"{tag}s", "sort": "name_asc"})
+        assert [w["name"] for w in asc.json()["items"]] == [f"{tag} Apple", f"{tag} Zebra"]
+        desc = client.get("/v2/workflows", params={"domains": f"{tag}s", "sort": "name_desc"})
+        assert [w["name"] for w in desc.json()["items"]] == [f"{tag} Zebra", f"{tag} Apple"]
+        # No new params ⇒ same set + total as the engine default list.
+        v2 = client.get("/v2/workflows", params={"page_size": 200}).json()
+        engine = client.get("/workflows", params={"page_size": 200}).json()
+        assert v2["total"] == engine["total"]
+        assert [w["id"] for w in v2["items"]] == [w["id"] for w in engine["items"]]
