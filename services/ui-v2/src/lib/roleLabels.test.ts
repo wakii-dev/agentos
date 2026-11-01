@@ -78,4 +78,20 @@ describe("roleLabels — vai trò hiển thị bằng tên, mã tra lại đư�
     await setLocale("en");
     expect(roleLabel("tenant.member")).toBe("Legal entity member");
   });
+
+  it("#1712: vai trò miền <lĩnh vực>.<chức năng> chưa có nhãn riêng được GHÉP, không in mã tiếng Anh giữa giao diện Việt", async () => {
+    expect(roleLabel("ecommerce.manager")).toBe("Quản lý Thương mại điện tử");
+    expect(roleLabel("ecommerce.leader")).toBe("Trưởng nhóm Thương mại điện tử");
+    expect(describeRole("ecommerce.manager").known).toBe(false); // vẫn nằm ngoài bảng nhãn riêng
+    await setLocale("en");
+    expect(roleLabel("ecommerce.manager")).toBe("E-commerce manager");
+    expect(roleLabel("ecommerce.leader")).toBe("E-commerce team lead");
+  });
+
+  it("lĩnh vực hoặc chức năng lạ ⇒ không ghép bừa, rơi về mã làm đẹp; nhãn riêng luôn thắng", () => {
+    expect(roleLabel("ecommerce.wizard")).toBe("Ecommerce wizard");
+    expect(roleLabel("unknowndomain.manager")).toBe("Unknowndomain manager");
+    expect(roleLabel("a.b.c")).toBe("A b c");
+    expect(roleLabel("finance.director")).toBe("Giám đốc Tài chính"); // nhãn riêng, không bị ghép đè
+  });
 });

@@ -203,5 +203,22 @@
   "shell.role.finance-director": "Finance director",
   "shell.role.finance-controller": "Finance controller",
   "shell.role.finance-lead": "Finance team lead",
-  "shell.search-box.clear": "Clear search text"
+  "shell.search-box.clear": "Clear search text",
+  "shell.role.composed": "{domain} {fn}",
+  "shell.role.domain.finance": "Finance",
+  "shell.role.domain.hr": "HR",
+  "shell.role.domain.legal": "Legal",
+  "shell.role.domain.ecommerce": "E-commerce",
+  "shell.role.domain.marketing": "Marketing",
+  "shell.role.domain.tax": "Tax",
+  "shell.role.domain.treasury": "Treasury",
+  "shell.role.fn.lead": "team lead",
+  "shell.role.fn.leader": "team lead",
+  "shell.role.fn.manager": "manager",
+  "shell.role.fn.operator": "operator",
+  "shell.role.fn.approver": "approver",
+  "shell.role.fn.auditor": "auditor",
+  "shell.role.fn.editor": "editor",
+  "shell.role.fn.analyst": "analyst",
+  "shell.role.fn.director": "director"
 }

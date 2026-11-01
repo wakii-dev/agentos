@@ -47,6 +47,23 @@ const MSG = defineMessages({
   marketingAnalyst: { id: "shell.role.marketing-analyst", defaultMessage: "Phân tích Marketing", description: "Vai trò marketing.analyst" },
   kbAuthor: { id: "shell.role.kb-author", defaultMessage: "Nhân viên soạn (Kho văn bản)", description: "Vai trò kb.author" },
   kbLead: { id: "shell.role.kb-lead", defaultMessage: "Trưởng bộ phận (Kho văn bản)", description: "Vai trò kb.lead" },
+  composed: { id: "shell.role.composed", defaultMessage: "{fn} {domain}", description: "Nhãn vai trò ghép <lĩnh vực>.<chức năng> chưa có nhãn riêng; {fn} = chức năng, {domain} = lĩnh vực (EN đảo thứ tự)" },
+  domFinance: { id: "shell.role.domain.finance", defaultMessage: "Tài chính", description: "Tên lĩnh vực trong mã vai trò finance.*" },
+  domHr: { id: "shell.role.domain.hr", defaultMessage: "Nhân sự", description: "Tên lĩnh vực trong mã vai trò hr.*" },
+  domLegal: { id: "shell.role.domain.legal", defaultMessage: "Pháp chế", description: "Tên lĩnh vực trong mã vai trò legal.*" },
+  domEcommerce: { id: "shell.role.domain.ecommerce", defaultMessage: "Thương mại điện tử", description: "Tên lĩnh vực trong mã vai trò ecommerce.*" },
+  domMarketing: { id: "shell.role.domain.marketing", defaultMessage: "Marketing", description: "Tên lĩnh vực trong mã vai trò marketing.*" },
+  domTax: { id: "shell.role.domain.tax", defaultMessage: "Thuế", description: "Tên lĩnh vực trong mã vai trò tax.*" },
+  domTreasury: { id: "shell.role.domain.treasury", defaultMessage: "Ngân quỹ", description: "Tên lĩnh vực trong mã vai trò treasury.*" },
+  fnLead: { id: "shell.role.fn.lead", defaultMessage: "Trưởng nhóm", description: "Chức năng trong mã vai trò *.lead" },
+  fnLeader: { id: "shell.role.fn.leader", defaultMessage: "Trưởng nhóm", description: "Chức năng trong mã vai trò *.leader" },
+  fnManager: { id: "shell.role.fn.manager", defaultMessage: "Quản lý", description: "Chức năng trong mã vai trò *.manager" },
+  fnOperator: { id: "shell.role.fn.operator", defaultMessage: "Vận hành", description: "Chức năng trong mã vai trò *.operator" },
+  fnApprover: { id: "shell.role.fn.approver", defaultMessage: "Người duyệt", description: "Chức năng trong mã vai trò *.approver" },
+  fnAuditor: { id: "shell.role.fn.auditor", defaultMessage: "Kiểm toán", description: "Chức năng trong mã vai trò *.auditor" },
+  fnEditor: { id: "shell.role.fn.editor", defaultMessage: "Biên tập", description: "Chức năng trong mã vai trò *.editor" },
+  fnAnalyst: { id: "shell.role.fn.analyst", defaultMessage: "Phân tích", description: "Chức năng trong mã vai trò *.analyst" },
+  fnDirector: { id: "shell.role.fn.director", defaultMessage: "Giám đốc", description: "Chức năng trong mã vai trò *.director" },
   showCodes: { id: "shell.role.show-codes", defaultMessage: "Hiện mã", description: "Công tắc nhỏ: hiện mã gốc của vai trò cạnh tên" },
   showCodesHint: { id: "shell.role.show-codes-hint", defaultMessage: "Hiện mã gốc của vai trò cạnh tên hiển thị", description: "aria-label/tooltip công tắc Hiện mã" },
 });
@@ -86,6 +103,31 @@ const ROLE_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
   "kb.lead": MSG.kbLead,
 };
 
+/**
+ * Vai trò miền ghép `<lĩnh vực>.<chức năng>` (finance.director, ecommerce.manager…) CHƯA có nhãn riêng:
+ * ghép tên lĩnh vực + tên chức năng thay vì in mã làm đẹp tiếng Anh giữa giao diện Việt (#1712). Dữ liệu
+ * vai trò có thể do quản trị sửa tay ngoài seed trong repo nên bảng nhãn riêng không bao giờ đủ — đây là
+ * đường chung. Lĩnh vực hoặc chức năng lạ ⇒ không ghép (rơi về mã làm đẹp).
+ */
+const DOMAIN_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
+  finance: MSG.domFinance, hr: MSG.domHr, legal: MSG.domLegal, ecommerce: MSG.domEcommerce,
+  marketing: MSG.domMarketing, tax: MSG.domTax, treasury: MSG.domTreasury,
+};
+const FUNCTION_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
+  lead: MSG.fnLead, leader: MSG.fnLeader, manager: MSG.fnManager, operator: MSG.fnOperator,
+  approver: MSG.fnApprover, auditor: MSG.fnAuditor, editor: MSG.fnEditor, analyst: MSG.fnAnalyst,
+  director: MSG.fnDirector,
+};
+
+function composedLabel(code: string): string | null {
+  const parts = code.split(".");
+  if (parts.length !== 2) return null;
+  const [domain, fn] = parts as [string, string];
+  const has = Object.prototype.hasOwnProperty;
+  if (!has.call(DOMAIN_MESSAGES, domain) || !has.call(FUNCTION_MESSAGES, fn)) return null;
+  return t(MSG.composed, { fn: t(FUNCTION_MESSAGES[fn]!), domain: t(DOMAIN_MESSAGES[domain]!) });
+}
+
 export interface RoleInfo {
   /** Mã gốc (dùng cho `title`, công tắc "Hiện mã", gửi lên API). */
   code: string;
@@ -107,7 +149,7 @@ export function describeRole(code: string): RoleInfo {
   if (Object.prototype.hasOwnProperty.call(ROLE_MESSAGES, code)) {
     return { code, label: t(ROLE_MESSAGES[code]), system: false, known: true };
   }
-  return { code, label: prettifyCode(code), system: false, known: false };
+  return { code, label: composedLabel(code) ?? prettifyCode(code), system: false, known: false };
 }
 
 export const roleLabel = (code: string): string => describeRole(code).label;
