@@ -111,11 +111,11 @@ describe("hợp đồng số đo", () => {
 describe("tab Giá trị", () => {
   it("hiện 4 số đo tổng từ summary", async () => {
     renderAt("/insights");
-    expect(await screen.findByText("80.0%")).toBeTruthy();          // tỷ lệ tự động
+    expect(await screen.findByText("80,0%")).toBeTruthy();          // tỷ lệ tự động
     expect(screen.getByText("9 phút")).toBeTruthy();                // p50 540s
-    expect(screen.getByText("20.0%")).toBeTruthy();                 // tỷ lệ xin duyệt
-    expect(screen.getByText("118.75 USD")).toBeTruthy();            // giá trị ròng
-    expect(screen.getByText("65.0%")).toBeTruthy();                 // bảng tách — số riêng, không lẫn KPI
+    expect(screen.getByText("20,0%")).toBeTruthy();                 // tỷ lệ xin duyệt
+    expect(screen.getByText("118,75 USD")).toBeTruthy();            // giá trị ròng
+    expect(screen.getByText("65,0%")).toBeTruthy();                 // bảng tách — số riêng, không lẫn KPI
   });
 
   it("thời gian xử lý tăng (reduction < 0) ⇒ nói 'chậm hơn' với số dương, không 'nhanh hơn -x%'", async () => {
@@ -123,19 +123,19 @@ describe("tab Giá trị", () => {
       ...SUMMARY, cycle_time: { ...SUMMARY.cycle_time, reduction: -0.07 },
     });
     renderAt("/insights");
-    expect(await screen.findByText(/Chậm hơn 7\.0% so với/)).toBeTruthy();
+    expect(await screen.findByText(/Chậm hơn 7,0% so với/)).toBeTruthy();
     expect(screen.queryByText(/Nhanh hơn/)).toBeNull();
-    expect(screen.queryByText(/-7\.0%/)).toBeNull();
+    expect(screen.queryByText(/-7,0%/)).toBeNull();
   });
 
   it("thời gian xử lý giảm (reduction > 0) ⇒ vẫn 'nhanh hơn'", async () => {
     renderAt("/insights");
-    expect(await screen.findByText(/Nhanh hơn 70\.0% so với/)).toBeTruthy();
+    expect(await screen.findByText(/Nhanh hơn 70,0% so với/)).toBeTruthy();
   });
 
   it("đổi số đo xu hướng gọi lại API với metric mới", async () => {
     renderAt("/insights");
-    await screen.findByText("80.0%");
+    await screen.findByText("80,0%");
     fireEvent.change(screen.getByLabelText("Chọn số đo cho đường xu hướng"), { target: { value: "cost_usd" } });
     await waitFor(() =>
       expect(insightsApi.valueTrend).toHaveBeenCalledWith(expect.objectContaining({ metric: "cost_usd" })));
@@ -143,7 +143,7 @@ describe("tab Giá trị", () => {
 
   it("đổi khoảng thời gian gọi lại summary với cửa sổ mới", async () => {
     renderAt("/insights");
-    await screen.findByText("80.0%");
+    await screen.findByText("80,0%");
     const firstFrom = vi.mocked(insightsApi.valueSummary).mock.calls[0][0].from;
     fireEvent.click(screen.getByRole("button", { name: "7 ngày" }));
     await waitFor(() => {

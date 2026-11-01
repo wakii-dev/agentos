@@ -37,6 +37,23 @@ export function fmtDateTime(iso: string | null | undefined): string {
   });
 }
 
+/**
+ * Ngày (không giờ) theo ngôn ngữ đang chọn: `2026-10-26` → `26/10/2026` (vi-VN và en-GB cùng ngày/tháng/năm).
+ * Chuỗi chỉ-ngày (`YYYY-MM-DD`) được đọc theo UTC để múi giờ không làm lệch sang ngày hôm trước; chuỗi
+ * không phải ngày đầy đủ (nhãn tuần/tháng tuỳ ý) trả nguyên văn thay vì `—` hay "Invalid Date".
+ */
+export function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  // Chỉ nhận ngày đầy đủ: nhãn tháng/tuần ("2026-10", "2026-W43") là nhãn khác, V8 vẫn đọc "2026-10" thành ngày 01.
+  if (!/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(intlLocale(), {
+    day: "2-digit", month: "2-digit", year: "numeric", ...(dateOnly ? { timeZone: "UTC" } : {}),
+  });
+}
+
 export function fmtBytes(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   if (n < 1024) return `${n} B`;

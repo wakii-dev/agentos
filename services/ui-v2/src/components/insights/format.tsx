@@ -15,16 +15,20 @@ const MSG = defineMessages({
   hours: { id: "misc.insights.unit.hours", defaultMessage: "{n} giờ", description: "Thời lượng theo giờ; {n} = số đã định dạng (1 chữ số thập phân)" },
 });
 
+/** Một chữ số thập phân theo ngôn ngữ đang chọn (`5,5` ở vi, `5.5` ở en) — KHÔNG dùng `toFixed` (luôn dấu chấm). */
+const ONE_DECIMAL: Intl.NumberFormatOptions = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+const TWO_DECIMALS: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+
 export function pct(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
-  return `${(v * 100).toFixed(1)}%`;
+  return `${fmtNumber(v * 100, ONE_DECIMAL)}%`;
 }
 
 export function secs(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
-  if (v < 60) return t(MSG.seconds, { n: v.toFixed(1) });
-  if (v < 3600) return t(MSG.minutes, { n: String(Math.round(v / 60)) });
-  return t(MSG.hours, { n: (v / 3600).toFixed(1) });
+  if (v < 60) return t(MSG.seconds, { n: fmtNumber(v, ONE_DECIMAL) });
+  if (v < 3600) return t(MSG.minutes, { n: fmtNumber(Math.round(v / 60)) });
+  return t(MSG.hours, { n: fmtNumber(v / 3600, ONE_DECIMAL) });
 }
 
 export function ms(v: number | null | undefined): string {
@@ -34,7 +38,7 @@ export function ms(v: number | null | undefined): string {
 
 export function usd(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
-  return `${v.toFixed(2)} USD`;
+  return `${fmtNumber(v, TWO_DECIMALS)} USD`;
 }
 
 export function num(v: number | null | undefined): string {
@@ -51,7 +55,7 @@ export function byUnit(unit: string | null | undefined, v: number | null | undef
     case "usd":
       return usd(v);
     case "hours":
-      return v == null ? "—" : t(MSG.hours, { n: v.toFixed(1) });
+      return v == null ? "—" : t(MSG.hours, { n: fmtNumber(v, ONE_DECIMAL) });
     default:
       return num(v);
   }
