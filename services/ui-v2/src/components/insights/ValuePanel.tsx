@@ -21,6 +21,7 @@ import {
   insightsErrorMessage, metricLabel, type ValueBreakdownGroup,
 } from "@/lib/insightsApi";
 import { t, tNode } from "@/lib/i18n";
+import { useWorkflowNames } from "@/lib/useWorkflowNames";
 import { valueWarningLabel } from "@/lib/insightsCodes";
 import { MSG } from "./ValuePanel.messages";
 
@@ -40,6 +41,7 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
   const [groupBy, setGroupBy] = useState<"workflow_id" | "domain">("workflow_id");
   const [showHow, setShowHow] = useState(false);
   const queryClient = useQueryClient();
+  const { nameOf } = useWorkflowNames();
   const canWrite = useCapability("metrics.write");
 
   const summary = useQuery({
@@ -185,7 +187,17 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
               <tbody>
                 {(breakdown.data?.groups ?? []).map((g: ValueBreakdownGroup) => (
                   <tr key={g.group} className="border-t border-line-soft">
-                    <td className="px-4 py-2.5 text-ink" data-i18n="user-content">{g.group}</td>
+                    <td className="px-4 py-2.5 text-ink" data-i18n="user-content">
+                      {groupBy === "workflow_id" && nameOf(g.group) ? (
+                        <>
+                          <span className="block">{nameOf(g.group)}</span>
+                          <span className="block break-all font-mono text-[11px] text-muted">{g.group}</span>
+                        </>
+                      ) : (
+                        // Nhóm "Theo lĩnh vực", hoặc quy trình chưa tra được tên: giữ giá trị gốc (id thu nhỏ khi là quy trình).
+                        <span className={cn("break-all", groupBy === "workflow_id" && "font-mono text-xs text-muted")}>{g.group}</span>
+                      )}
+                    </td>
                     <td className="px-4 py-2.5 text-muted">{pct(g.automation_rate)}</td>
                     <td className="px-4 py-2.5 text-muted">{pct(g.escalation_rate)}</td>
                     <td className="px-4 py-2.5 text-muted">{secs(g.cycle_time_p50_seconds)}</td>
