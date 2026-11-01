@@ -2450,9 +2450,18 @@ class McpTool(BaseModel):
 
 
 class TokenStrategy(StrEnum):
+    """
+    Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
+    `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
+    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+
+    """
+
     user = 'user'
     client_credentials = 'client_credentials'
     skill_owner_secret = 'skill_owner_secret'
+    runner_pat = 'runner_pat'
+    approver_pat = 'approver_pat'
 
 
 class Transport(Enum):
@@ -2475,6 +2484,12 @@ class McpServer(BaseModel):
     base_url: str
     timeout_s: Annotated[int, Field(ge=1, le=300)]
     token_strategy: TokenStrategy
+    """
+    Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
+    `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
+    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+
+    """
     allow_tools: list[str] | None
     credential_headers: list[str]
     """
@@ -2487,6 +2502,12 @@ class McpServer(BaseModel):
     """
 
 
+class TokenStrategy1(StrEnum):
+    user = 'user'
+    client_credentials = 'client_credentials'
+    skill_owner_secret = 'skill_owner_secret'
+
+
 class McpServerCreateRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2495,7 +2516,7 @@ class McpServerCreateRequest(BaseModel):
     server_key: Annotated[str, Field(max_length=63, min_length=1, pattern='^[a-z][a-z0-9-]{0,62}$')]
     display_name: Annotated[str, Field(max_length=120, min_length=1)]
     base_url: Annotated[str, Field(max_length=500, min_length=1)]
-    token_strategy: TokenStrategy | None = 'user'
+    token_strategy: TokenStrategy1 | None = 'user'
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = 30
     credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
     """
@@ -2511,7 +2532,7 @@ class McpServerUpdateRequest(BaseModel):
     tenant_id: Annotated[str, Field(min_length=1)]
     display_name: Annotated[str | None, Field(max_length=120, min_length=1)] = None
     base_url: Annotated[str | None, Field(max_length=500, min_length=1)] = None
-    token_strategy: TokenStrategy | None = None
+    token_strategy: TokenStrategy1 | None = None
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = None
     enabled: bool | None = None
     credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None

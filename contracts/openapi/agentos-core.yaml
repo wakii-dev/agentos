@@ -11139,7 +11139,13 @@ components:
         source: { type: string, enum: [seed, gateway] }
         base_url: { type: string }
         timeout_s: { type: integer, minimum: 1, maximum: 300 }
-        token_strategy: { type: string, enum: [user, client_credentials, skill_owner_secret] }
+        token_strategy:
+          type: string
+          description: |
+            Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
+            `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
+            PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+          enum: [user, client_credentials, skill_owner_secret, runner_pat, approver_pat]
         allow_tools:
           type: [array, 'null']
           items: { type: string }
