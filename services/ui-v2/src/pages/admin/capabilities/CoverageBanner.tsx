@@ -25,7 +25,7 @@ function CoverageIdList({ ids }: { ids: readonly string[] }) {
         id={listId}
         aria-label={t(M.coverageIdsLabel)}
         tabIndex={open ? 0 : undefined}
-        className={open ? "flex max-h-48 flex-wrap gap-1.5 overflow-y-auto" : "flex flex-wrap gap-1.5"}
+        className={open ? "scrollbar-ui flex max-h-48 flex-wrap gap-1.5 overflow-y-auto" : "flex flex-wrap gap-1.5"}
       >
         {visible.map((id) => (
           <li key={id}><code className="rounded bg-card-2 px-1.5 py-0.5 font-mono text-xs text-ink">{id}</code></li>
