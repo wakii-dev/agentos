@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Download, Search } from "lucide-react";
+import { Download } from "lucide-react";
+import { SearchBox } from "@/components/SearchBox";
 import { api } from "@/lib/api";
-import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button, TextInput } from "@/components/ui";
+import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button } from "@/components/ui";
 import { fmtDateTime, fmtDuration, csvCell, cn } from "@/lib/format";
 import { isWaitingRunStatus, runStatusLabel } from "@/lib/labels";
 import type { RunBrief } from "@/lib/types";
@@ -157,13 +158,10 @@ export function RunsPage() {
           <option value="30d">{t(MSG.range30)}</option>
           <option value="month">{t(MSG.rangeMonth)}</option>
         </select>
-        <div className="relative min-w-[180px] flex-1 max-w-xs">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <TextInput
-            className="w-full pl-8" type="search" placeholder={t(MSG.searchPlaceholder)}
-            aria-label={t(MSG.search)} value={query} onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
+        <SearchBox
+          hideLabel className="min-w-[180px] max-w-xs flex-1" label={t(MSG.search)}
+          placeholder={t(MSG.searchPlaceholder)} value={query} onChange={setQuery}
+        />
         <div className="flex-1" />
         <Button variant="ghost" onClick={exportCsv} disabled={!filtered.length}>
           <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.exportCsv)}

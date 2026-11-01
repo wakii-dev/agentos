@@ -6023,10 +6023,6 @@
     "defaultMessage": "Lọc theo loại",
     "description": "Nhãn ô lọc"
   },
-  "kb.dictionary-toolbar.clear": {
-    "defaultMessage": "Xoá ô tìm",
-    "description": "aria-label"
-  },
   "kb.dictionary-toolbar.search": {
     "defaultMessage": "Tìm trong từ điển",
     "description": "Nhãn ô tìm"

@@ -12,6 +12,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { SearchBox } from "@/components/SearchBox";
 import { Download } from "lucide-react";
 import {
   auditApi,
@@ -141,17 +142,10 @@ export function AuditTimeline({ runId }: { runId?: string }) {
             className="py-1"
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-muted" htmlFor="audit-search">
-          {t(MSG.search)}
-          <TextInput
-            id="audit-search"
-            type="search"
-            value={filters.search}
-            onChange={(e) => patch({ search: e.target.value })}
-            placeholder={t(MSG.searchPlaceholder)}
-            className="py-1"
-          />
-        </label>
+        <SearchBox
+          label={t(MSG.search)} value={filters.search} onChange={(search) => patch({ search })}
+          placeholder={t(MSG.searchPlaceholder)}
+        />
         <label className="flex flex-col gap-1 text-sm text-muted" htmlFor="audit-event-type">
           {t(MSG.eventType)}
           <select

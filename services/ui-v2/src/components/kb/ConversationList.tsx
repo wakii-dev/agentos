@@ -8,11 +8,12 @@
  * ra một cột dài vô tận. Thành phần này KHÔNG tự gọi API: trang chủ quản
  * `useKbChat` nạp trang kế (`fetchNextPage`) và truyền trạng thái xuống.
  */
-import { useEffect, useId, useState } from "react";
-import { MessageSquare, Plus, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { MessageSquare, Plus } from "lucide-react";
 import { cn, fmtDateTime } from "@/lib/format";
 import type { KbConversationBrief } from "@/lib/kbTypes";
-import { Button, ErrorNote, Spinner, TextInput } from "@/components/ui";
+import { Button, ErrorNote, Spinner } from "@/components/ui";
+import { SearchBox } from "@/components/SearchBox";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -70,7 +71,6 @@ export function ConversationList({
   items, activeId, loading, loadError, hasMore, loadingMore, loadMoreError, query,
   onSelect, onCreate, onLoadMore, onRetry, onSearch,
 }: ConversationListProps) {
-  const ids = useId();
   const [term, setTerm] = useState(query);
 
   useEffect(() => {
@@ -94,25 +94,7 @@ export function ConversationList({
       {/* R-28: tìm lại hội thoại cũ. Khớp tiêu đề + chữ trong câu hỏi của chính
           mình; việc bỏ dấu do backend làm (`kb_unaccent`), FE KHÔNG tự xử lý
           chuỗi — gõ "cong tac phi" vẫn ra "công tác phí". */}
-      <div>
-        <label htmlFor={`${ids}-q`} className="text-xs font-medium text-ink">
-          {t(MSG.search)}
-        </label>
-        <div className="relative mt-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <TextInput
-            id={`${ids}-q`}
-            type="search"
-            className="w-full pl-9"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder={t(MSG.searchPh)}
-          />
-        </div>
-      </div>
+      <SearchBox label={t(MSG.search)} value={term} onChange={setTerm} placeholder={t(MSG.searchPh)} />
 
       {loading && <Spinner label={t(MSG.loading)} />}
       {!loading && loadError && (

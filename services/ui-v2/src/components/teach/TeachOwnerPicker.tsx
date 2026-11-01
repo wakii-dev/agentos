@@ -2,7 +2,8 @@
  * Bộ chọn nhân viên số phụ trách — tách khỏi `TeachActivatePanel` (ngân sách 300 LOC,
  * §6.2); `TeachActivatePanel` re-export nên chỗ import cũ (wizard bước 4) không đổi.
  */
-import { Search, UserCheck } from "lucide-react";
+import { UserCheck } from "lucide-react";
+import { SearchBox } from "@/components/SearchBox";
 import { ErrorNote, Spinner } from "@/components/ui";
 import { groupOwnerCandidates, ownerSubtitle } from "@/components/teach/teachOwners";
 import type { OwnerCandidates } from "@/components/wizard/ownerCandidates";
@@ -55,18 +56,7 @@ export function TeachOwnerPicker({
       </p>
       {(truncated || searching) && (
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${idPrefix}-search`} className="sr-only">{t(MSG.search)}</label>
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2 focus-within:ring-2 focus-within:ring-accent">
-            <Search className="h-4 w-4 text-muted" aria-hidden="true" />
-            <input
-              id={`${idPrefix}-search`}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t(MSG.search)}
-              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
-            />
-          </div>
+          <SearchBox hideLabel label={t(MSG.search)} value={query} onChange={setQuery} placeholder={t(MSG.search)} />
           {truncated && (
             <p className="text-xs leading-5 text-status-warn" role="status" data-testid={`${idPrefix}-truncated`}>
               {t(MSG.truncated)}
