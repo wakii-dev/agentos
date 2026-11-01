@@ -17,6 +17,17 @@ logger = logging.getLogger(__name__)
 TASK_TYPES = ("otp_input", "captcha_solve", "manual_data_entry", "confirmation", "issue",
               "login_required")
 
+#: The ONE predicate for "a person can still act on this task": pending AND its TTL has
+#: not passed (``expires_at`` NULL = no TTL). A task whose TTL passed without going
+#: through a waiter (``wait_for_task`` marks ``expired`` on ITS timeout; a chat
+#: confirmation abandoned in the chat, a login notice nobody cleared) keeps
+#: ``status='pending'`` in the row, so every list/act surface over the generic inbox
+#: must use this predicate, not ``status='pending'`` alone (GitLab #1655). The row is not
+#: rewritten here: ``chat_confirm.diagnose`` tells "expired" from "already consumed" by
+#: ``status`` + ``expires_at``, and rewriting the status would turn every stale
+#: confirmation into "already confirmed".
+ACTIONABLE_SQL = "status = 'pending' AND (expires_at IS NULL OR expires_at > NOW())"
+
 
 async def create_task(
     *,
