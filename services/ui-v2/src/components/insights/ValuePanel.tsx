@@ -22,7 +22,7 @@ import {
 } from "@/lib/insightsApi";
 import { t, tNode } from "@/lib/i18n";
 import { useWorkflowNames } from "@/lib/useWorkflowNames";
-import { valueWarningLabel } from "@/lib/insightsCodes";
+import { valueWarningCodes, valueWarningLabel } from "@/lib/insightsCodes";
 import { MSG } from "./ValuePanel.messages";
 
 const SELECT_CLS =
@@ -64,8 +64,8 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
 
   const s = summary.data;
   const configured = s?.assumptions?.configured ?? false;
-  // Cảnh báo của backend là chuỗi máy ⇒ đi qua bảng nhãn; cái đã có băng riêng thì không in lại.
-  const warnings = (s?.warnings ?? []).flatMap((w) => {
+  // Cảnh báo của backend là MÃ ổn định ⇒ đi qua bảng nhãn; cái đã có băng riêng thì không in lại.
+  const warnings = valueWarningCodes(s).flatMap((w) => {
     const label = valueWarningLabel(w);
     return label ? [{ key: w, label }] : [];
   });
