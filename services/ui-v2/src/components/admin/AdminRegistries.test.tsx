@@ -226,6 +226,16 @@ describe("DomainsPanel", () => {
     await waitFor(() => expect(adminApi.updateDomain).toHaveBeenCalledWith("finance", { status: "inactive" }));
   });
 
+  it("#1697: trạng thái ngoài active/inactive hiện mã làm đẹp, không in mã máy thô", async () => {
+    vi.mocked(adminApi.adminListDomains).mockResolvedValue([
+      { ...DOMAINS[0], slug: "odd", name: "Lĩnh vực lạ", status: "disabled" },
+    ]);
+    renderWithClient(<DomainsPanel selected={null} onSelect={() => {}} />);
+    await screen.findByText("Lĩnh vực lạ");
+    expect(screen.getByText("Disabled")).toBeTruthy();
+    expect(screen.queryByText("disabled")).toBeNull();
+  });
+
   it("chọn một lĩnh vực để quản trị tuân thủ gọi onSelect", async () => {
     const onSelect = vi.fn();
     renderWithClient(<DomainsPanel selected={null} onSelect={onSelect} />);
