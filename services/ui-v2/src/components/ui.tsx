@@ -39,7 +39,7 @@ export function Card({ className, children }: { className?: string; children: Re
  * 3 dòng (#1681). Nội dung dài hoặc do người dùng/máy chủ quyết định (câu, lý do, tên cột, mã công cụ)
  * thì truyền `wrap`: được xuống dòng và bẻ cả chuỗi không có khoảng trắng, không đẩy tràn khung ở mobile.
  */
-export function Badge({ className, children, wrap = false }: { className?: string; children: ReactNode; wrap?: boolean }) {
+export function Badge({ className, children, wrap = false, ...rest }: ComponentProps<"span"> & { wrap?: boolean }) {
   return (
     <span
       className={cn(
@@ -47,6 +47,8 @@ export function Badge({ className, children, wrap = false }: { className?: strin
         wrap ? "max-w-full whitespace-normal break-words [overflow-wrap:anywhere]" : "whitespace-nowrap",
         className,
       )}
+      // data-* (vd data-i18n="user-content"), aria-*, title… phải xuống DOM — trước đây bị bỏ âm thầm (#1696).
+      {...rest}
     >
       {children}
     </span>

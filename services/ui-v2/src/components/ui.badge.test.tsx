@@ -24,4 +24,13 @@ describe("Badge — một dòng theo mặc định (#1681)", () => {
     render(<Badge className="text-[11px]">Đang hoạt động</Badge>);
     expect(screen.getByText("Đang hoạt động").className).toContain("whitespace-nowrap");
   });
+
+  it("forward data-*, aria-*, title xuống <span> (#1696) — không bỏ âm thầm", () => {
+    render(<Badge data-i18n="user-content" aria-label="nhãn" title="tooltip" data-testid="b">từ khoá</Badge>);
+    const el = screen.getByTestId("b");
+    expect(el.getAttribute("data-i18n")).toBe("user-content");
+    expect(el.getAttribute("aria-label")).toBe("nhãn");
+    expect(el.getAttribute("title")).toBe("tooltip");
+    expect(el.className).toContain("whitespace-nowrap"); // rest không đè className nội bộ
+  });
 });

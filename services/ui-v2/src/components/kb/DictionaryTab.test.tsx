@@ -165,6 +165,14 @@ describe("R-51 — form thêm", () => {
     expect(kbShorthandApi.createSynonymSet).not.toHaveBeenCalled();
   });
 
+  it("#1696: từ đồng nghĩa (dữ liệu người dùng nhập) mang data-i18n=user-content xuống DOM", async () => {
+    mockDictionary({ rows: [], sets: [synSet({ terms: ["nghỉ đẻ", "nghỉ sinh"] })] });
+    renderDictionary();
+    await table();
+    const badge = screen.getByText("nghỉ sinh");
+    expect(badge.getAttribute("data-i18n")).toBe("user-content");
+  });
+
   it("bộ trùng từ ⇒ 409 SYNONYM_TERM_TAKEN kèm nút mở bộ đang giữ", async () => {
     mockDictionary({ rows: [], sets: [synSet(), synSet({ group_id: 771, terms: ["nghỉ ốm", "nghỉ bệnh"] })] });
     vi.mocked(kbShorthandApi.createSynonymSet).mockRejectedValue(apiError(409, {
