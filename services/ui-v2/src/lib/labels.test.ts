@@ -23,6 +23,7 @@ import {
   readableRunMessage,
   runProgressNote,
   runStatusLabel,
+  workflowStatusLabel,
 } from "@/lib/labels";
 
 /** `RunStatus` của hợp đồng, lấy từ client TS sinh ra bởi `make contracts-gen`. */
@@ -161,5 +162,31 @@ describe("inputTypeLabel — kiểu input quy trình bằng tiếng Việt", () 
     expect(inputTypeLabel("string", { hasChoices: true })).toBe("Danh sách chọn");
     expect(inputTypeLabel(undefined, { hasChoices: true })).toBe("Danh sách chọn");
     expect(inputTypeLabel("number", { hasChoices: false })).toBe("Số");
+  });
+});
+
+describe("workflowStatusLabel — mọi trạng thái workflows.status của backend có nhãn (#1688)", () => {
+  /** Vốn từ thật: `_status_vocab.py` → `"workflows": { "status": Enum((...)) }` — đọc nguồn, không chép tay. */
+  function backendWorkflowStatuses(): string[] {
+    const src = readFileSync(join(process.cwd(), "..", "..", "services/runtime/migrations/_status_vocab.py"), "utf8");
+    const block = /"workflows":\s*\{\s*(?:#[^\n]*\n\s*)*"status":\s*Enum\(\(([^)]*)\)\)/.exec(src)?.[1];
+    if (!block) throw new Error("không tìm thấy workflows.status trong _status_vocab.py");
+    const values = [...block.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]!);
+    expect(values.length).toBeGreaterThanOrEqual(5);
+    return values;
+  }
+
+  it("published/tested/deprecated (150/150 quy trình thật) hiện nhãn người đọc, không in mã máy", () => {
+    for (const status of backendWorkflowStatuses()) {
+      const text = workflowStatusLabel(status);
+      expect(text, status).not.toBe(status);
+      expect(text, status).not.toMatch(/^[a-z_]+$/);
+    }
+    expect(workflowStatusLabel("published")).toBe("Đã phát hành");
+  });
+
+  it("trạng thái lạ ⇒ mã làm đẹp (không thô, không nổ); thiếu ⇒ '—'", () => {
+    expect(workflowStatusLabel("brand_new_state")).toBe("Brand new state");
+    expect(workflowStatusLabel(null)).toBe("—");
   });
 });

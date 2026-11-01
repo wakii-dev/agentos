@@ -3,6 +3,7 @@
  * (semantic token, không raw palette — rules.md §3.7).
  */
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import { enumLabel } from "@/lib/enumLabel";
 
 export interface StatusLabel {
   text: string;
@@ -34,6 +35,9 @@ const MSG = defineMessages({
   wfActive: { id: "misc.workflow-status.active", defaultMessage: "Đang hoạt động", description: "Trạng thái quy trình: đang hoạt động" },
   wfDraft: { id: "misc.workflow-status.draft", defaultMessage: "Bản nháp", description: "Trạng thái quy trình: bản nháp" },
   wfArchived: { id: "misc.workflow-status.archived", defaultMessage: "Đã lưu trữ", description: "Trạng thái quy trình: đã lưu trữ" },
+  wfTested: { id: "misc.workflow-status.tested", defaultMessage: "Đã chạy thử", description: "Trạng thái quy trình: đã chạy thử, chưa phát hành" },
+  wfPublished: { id: "misc.workflow-status.published", defaultMessage: "Đã phát hành", description: "Trạng thái quy trình: đã phát hành" },
+  wfDeprecated: { id: "misc.workflow-status.deprecated", defaultMessage: "Ngừng sử dụng", description: "Trạng thái quy trình: ngừng sử dụng" },
   wfInactive: { id: "misc.workflow-status.inactive", defaultMessage: "Tạm dừng", description: "Trạng thái quy trình: tạm dừng" },
   typeText: { id: "misc.input-type.text", defaultMessage: "Chữ", description: "Kiểu dữ liệu input quy trình: chữ" },
   typeNumber: { id: "misc.input-type.number", defaultMessage: "Số", description: "Kiểu dữ liệu input: số" },
@@ -110,6 +114,10 @@ const WORKFLOW_STATUS: Record<string, MessageDescriptor> = {
   draft: MSG.wfDraft,
   archived: MSG.wfArchived,
   inactive: MSG.wfInactive,
+  // Vốn từ vòng đời thật của `workflows.status` (migrations/_status_vocab.py): draft·tested·published·deprecated·archived.
+  tested: MSG.wfTested,
+  published: MSG.wfPublished,
+  deprecated: MSG.wfDeprecated,
 };
 const INPUT_TYPE: Record<string, MessageDescriptor> = {
   "": MSG.typeText,
@@ -150,9 +158,8 @@ export function runProgressNote(statusText: string, steps: readonly { status: st
 }
 
 export function workflowStatusLabel(status: string | null | undefined): string {
-  if (!status) return "—";
-  const msg = WORKFLOW_STATUS[status];
-  return msg ? t(msg) : status;
+  // enumLabel: trạng thái lạ ⇒ mã đã làm đẹp, không in chuỗi máy thô và không ném lỗi.
+  return enumLabel(WORKFLOW_STATUS, status);
 }
 
 /**

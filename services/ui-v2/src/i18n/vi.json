@@ -13615,6 +13615,10 @@
     "defaultMessage": "Đã lưu trữ",
     "description": "Trạng thái quy trình: đã lưu trữ"
   },
+  "misc.workflow-status.deprecated": {
+    "defaultMessage": "Ngừng sử dụng",
+    "description": "Trạng thái quy trình: ngừng sử dụng"
+  },
   "misc.workflow-status.draft": {
     "defaultMessage": "Bản nháp",
     "description": "Trạng thái quy trình: bản nháp"
@@ -13622,6 +13626,14 @@
   "misc.workflow-status.inactive": {
     "defaultMessage": "Tạm dừng",
     "description": "Trạng thái quy trình: tạm dừng"
+  },
+  "misc.workflow-status.published": {
+    "defaultMessage": "Đã phát hành",
+    "description": "Trạng thái quy trình: đã phát hành"
+  },
+  "misc.workflow-status.tested": {
+    "defaultMessage": "Đã chạy thử",
+    "description": "Trạng thái quy trình: đã chạy thử, chưa phát hành"
   },
   "nav.admin": {
     "defaultMessage": "Quản trị hệ thống",
