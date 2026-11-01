@@ -373,7 +373,7 @@
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)"
+              "summary": "[${ticket.key}] ${ticket.summary} — AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#4",
             "title": "AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)",

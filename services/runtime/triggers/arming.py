@@ -85,7 +85,8 @@ def _definition(raw: Any) -> dict:
 def _workflow(store: Any, workflow_id: str) -> dict | None:
     with store._conn() as conn:
         row = store._fetchone(
-            conn, "SELECT id, COALESCE(tenant_id, '') AS tenant_id, status, definition_json "
+            conn, "SELECT id, COALESCE(tenant_id, '') AS tenant_id, status, worker_id, "
+                  "definition_json "
                   "FROM workflows WHERE id = %s", (workflow_id,))
     return dict(row) if row else None
 
@@ -109,6 +110,11 @@ async def _sync_tickets(client: Any, store: Any, wf: dict, declared: list, armed
             blocked = _trigger_not_ready(store, wf, tid)
             if blocked:
                 out["blocked"][tid] = blocked
+                logger.warning("trigger %s of %s NOT armed: %s", tid, wf["id"], blocked)
+                store.audit(event_type="trigger.arm_blocked", actor="platform",
+                            tenant_id=wf.get("tenant_id") or "",
+                            payload={"workflow_id": wf["id"], "trigger_id": tid,
+                                     "reasons": blocked})
                 continue
             index = int(tid[len("ticket"):])
             out["armed"].append(await arm_ticket_trigger(
@@ -131,8 +137,14 @@ def _trigger_not_ready(store: Any, wf: dict, trigger_id: str) -> list[str]:
     """Reasons the trigger's own usage (and the steps) are not ready — ONE readiness rule,
     scope ``trigger:<id>``. ``[]`` ⇒ may arm."""
     from ..tools.mcp_credential_gate import CredentialNotReady, assert_run_ready
+    from ..workers.membership import may_run_as_subject
     from .pack_triggers import usage_id
 
+    # The same assignment rule the poll applies: arming what every firing would refuse
+    # looks live and does nothing (#1717).
+    decision = may_run_as_subject(store, subject_sub=wf.get("owner_sub") or "", workflow_row=wf)
+    if not decision.allowed:
+        return [str(decision.reason)]
     try:
         assert_run_ready(store, tenant_id=wf["tenant_id"], workflow_id=wf["id"],
                          definition=_definition(wf.get("definition_json")),

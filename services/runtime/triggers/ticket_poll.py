@@ -257,11 +257,14 @@ async def poll_ticket_trigger(tenant_id: str, trigger_key: str) -> dict:
     """Temporal seam of :func:`poll_once`; a refusal is terminal for this firing."""
     from ..store import Store
 
+    store = Store()
     try:
-        return await poll_once(Store(), tenant_id=tenant_id, key=trigger_key,
+        return await poll_once(store, tenant_id=tenant_id, key=trigger_key,
                                workspace=_workspace())
     except SpawnRefused as exc:
         logger.warning("ticket poll %s refused (%s): %s", trigger_key, exc.code, exc)
+        store.audit(event_type="trigger.ticket.refused", actor="platform", tenant_id=tenant_id,
+                    payload={"trigger_key": trigger_key, "code": exc.code, "reason": str(exc)})
         record_run(worker=None, workflow=trigger_key.split("#", 1)[0], trigger=ORIGIN,
                    outcome="refused")
         raise application_error(exc) from exc

@@ -2,15 +2,30 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 from datetime import date
 from typing import Any
 
+from prometheus_client import Counter
+
 from services.runtime.text_utils import slugify_vi
+
+logger = logging.getLogger("agentos.runtime.ai.extraction_contract")
 
 FIELD_TYPES = frozenset({"string", "number", "integer", "boolean", "date"})
 _FIELD_NAME = re.compile(r"^[^\W\s][\w]*$", re.UNICODE)
+
+
+#: Extracted values dropped for lack of evidence (#1717), by reason. Never the value.
+EXTRACTION_DEMOTED = Counter(
+    "agentos_extraction_demoted_total", "Extracted fields demoted to null", ["reason"])
+
+
+def _has_quote(span: Any) -> bool:
+    return (isinstance(span, dict) and set(span) == {"quote"}
+            and isinstance(span["quote"], str) and bool(span["quote"].strip()))
 
 
 def _error(message: str):
@@ -148,8 +163,15 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, 
             # Phase C still grounds the quote verbatim in the source — nothing is trusted.
             span = ev["source_span"] = {"quote": span}
         if value is None:
-            if span is not None:
-                raise _error(f"Trường {name!r} null thì source_span cũng phải null.")
+            ev["source_span"] = None  # no value: a leftover span proves nothing (#1717)
+            continue
+        if not _has_quote(span):
+            # G0 inv. 4 / G8: a value with no evidence is unverified, so it is demoted to
+            # null and the field reads as missing. One unproved field must not stop the
+            # run: the ticket would lose its approval and nobody would be told (#1717).
+            data[name], ev["source_span"] = None, None
+            EXTRACTION_DEMOTED.labels("missing_span").inc()
+            logger.warning("extraction field %s demoted: value without evidence", name)
             continue
         if by_name[name]["type"] == "date":
             # The self-hosted tier does not enforce ``format: date`` and copies the
@@ -159,11 +181,6 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, 
             # day) still fails loud below. Phase C still grounds it against the quote.
             value = data[name] = _normalise_date(value)
         _validate_value(name, value, by_name[name]["type"])
-        if not isinstance(span, dict) or set(span) != {"quote"}:
-            raise _error(f"Trường {name!r} có giá trị nhưng thiếu source_span.")
-        quote = span["quote"]
-        if not isinstance(quote, str) or not quote.strip():
-            raise _error(f"Source span của trường {name!r} không hợp lệ.")
     return {
         "data": {name: data[name] for name in names},
         "evidence": {name: evidence[name] for name in names},
