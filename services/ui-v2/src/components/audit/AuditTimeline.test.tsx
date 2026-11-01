@@ -6,7 +6,7 @@ import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { AuditPage } from "@/pages/Audit";
 import { auditApi, type AuditEvent } from "@/lib/auditApi";
 
-// Giữ nhãn + summarizePayload thật; chỉ chặn phần mạng.
+// Giữ nhãn thật; chỉ chặn phần mạng.
 vi.mock("@/lib/auditApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auditApi")>();
   return { ...actual, auditApi: { list: vi.fn() } };
@@ -53,11 +53,11 @@ function renderNode(node: React.ReactElement, path = "/audit") {
  *
  * Vì sao không `findByText("Xin duyệt")`: nhãn sự kiện cũng nằm trong `<option>`
  * của bộ lọc "Loại sự kiện" — nó render NGAY cả khi đang tải, nên chờ nhãn sẽ
- * chờ nhầm cái dropdown và test đọc DOM lúc còn spinner. `approval_id=ap_1` chỉ
- * có trong dòng thời gian. Mọi assert nhãn cũng scope vào `<ol>` để không đụng option.
+ * chờ nhầm cái dropdown và test đọc DOM lúc còn spinner. `ap_1` (id phiếu, nằm trong
+ * "Chi tiết kỹ thuật") chỉ có trong dòng thời gian. Mọi assert nhãn cũng scope vào `<ol>` để không đụng option.
  */
 async function timelineList(): Promise<HTMLElement> {
-  await screen.findByText("approval_id=ap_1");
+  await screen.findByText("ap_1");
   return screen.getByRole("list");
 }
 
@@ -75,7 +75,7 @@ describe("AuditTimeline", () => {
     expect(within(list).getByText("Đăng nhập")).toBeTruthy();
     // actor null ⇒ "Hệ thống" (không để trống chủ thể).
     expect(within(list).getByText(/Hệ thống/)).toBeTruthy();
-    expect(within(list).getByText("approval_id=ap_1")).toBeTruthy();
+    expect(within(list).getByText("ap_1")).toBeTruthy();
     // Khoá truy vết không hiện cho người đọc.
     expect(within(list).queryByText(/request_id/)).toBeNull();
   });
@@ -94,6 +94,36 @@ describe("AuditTimeline", () => {
     expect(within(list).getByText("Bước chưa làm được")).toBeTruthy();
     expect(within(list).getByText(sentence)).toBeTruthy();
     expect(within(list).queryByText(/\[\?:fetch\]|error=/)).toBeNull();
+  });
+
+  it("dòng chi tiết là câu đọc được; id/vân tay/lỗi Python thô nằm sau 'Chi tiết kỹ thuật' (#1690)", async () => {
+    const raw = "PermissionError: skill 'template_report_fill.fptshop' is owned by someone else";
+    vi.mocked(auditApi.list).mockResolvedValue({
+      items: [EVENTS[0]!, {
+        id: 11, event_type: "step.failed", created_at: "2026-10-16T09:12:00Z", actor: null, run_id: "run_7",
+        payload: { detail: raw, status: "failed", pack_id: "library-report", fingerprint: "cad45cbf3ce3", role: "hr.approver", amount: null, escalated: false },
+      }],
+      page: 1, page_size: 50, total: 2,
+    });
+    renderNode(<AuditTimeline />);
+    const list = await timelineList();
+    // Dòng đọc: câu trung tính + cặp "nhãn: giá trị"; không còn key=value, null, tên lớp lỗi Python.
+    const sentence = within(list).getByText(/Không đủ quyền để thực hiện/);
+    expect(sentence.getAttribute("title")).toBe(raw);
+    const facts = within(list).getByText("Trạng thái: Lỗi").parentElement!;
+    expect(facts.textContent).toBe("Trạng thái: Lỗi · Vai trò: hr.approver · Đã chuyển cấp: Không");
+    expect(within(list).queryByText(/\w=\w|null/)).toBeNull();
+    // Dữ liệu thô vẫn tra được, nhưng ở trong mục mở rộng (đóng sẵn).
+    const details = within(list).getAllByText("Chi tiết kỹ thuật");
+    expect(details.length).toBe(2);
+    const open = within(list).getByText("fingerprint").closest("details")!;
+    expect(open.hasAttribute("open")).toBe(false);
+    expect(within(open).getByText("cad45cbf3ce3")).toBeTruthy();
+    expect(within(open).getByText(raw)).toBeTruthy();
+    expect(within(open).getByText("PermissionError")).toBeTruthy();
+    // Phần hiển thị cho người đọc (ngoài <details>) không chứa lỗi thô.
+    const visible = Array.from(list.querySelectorAll("li p")).map((p) => p.textContent).join(" ");
+    expect(visible).not.toMatch(/PermissionError|fingerprint|library-report/);
   });
 
   it("KHÔNG truyền runId ⇒ gọi /audit không có run_id", async () => {
@@ -129,7 +159,7 @@ describe("AuditTimeline", () => {
       page: 1, page_size: 50, total: 2,
     });
     renderNode(<AuditTimeline runId="run_7" />);
-    await screen.findByText("ready_count=1");
+    await screen.findByText("Số sẵn sàng: 1");
     const list = screen.getByRole("list");
     expect(within(list).getByText("Đã lưu kết quả đối soát")).toBeTruthy();
     const other = within(list).getByText("Sự kiện khác");
@@ -147,7 +177,7 @@ describe("AuditTimeline", () => {
       page: 1, page_size: 50, total: 3,
     });
     renderNode(<AuditTimeline />);
-    await screen.findByText("a=1");
+    await screen.findByText("A: 1");
     const select = screen.getByLabelText("Loại sự kiện") as HTMLSelectElement;
     const labels = Array.from(select.options).map((o) => o.textContent);
     expect(new Set(labels).size).toBe(labels.length);

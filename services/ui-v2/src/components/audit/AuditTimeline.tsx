@@ -14,20 +14,17 @@ import { useMemo, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import {
-  SEVERITY_DOT,
   auditApi,
   auditErrorMessage,
   auditEventLabel,
-  auditEventSeverity,
-  payloadSentence,
   sortedEventLabels,
-  summarizePayload,
   type AuditEvent,
 } from "@/lib/auditApi";
 import { EmptyState, ErrorNote, Spinner, TextInput } from "@/components/ui";
-import { cn, csvCell, fmtDateTime } from "@/lib/format";
+import { csvCell } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { MSG } from "./AuditTimeline.messages";
+import { AuditEventRow } from "./AuditEventRow";
 
 const PAGE_SIZE = 50;
 const SELECT_CLS =
@@ -88,34 +85,6 @@ function exportCsv(rows: AuditEvent[], runId?: string): void {
   link.download = `nhat-ky-${runId ?? "tat-ca"}-${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
-}
-
-function TimelineItem({ event }: { event: AuditEvent }) {
-  const severity = auditEventSeverity(event.event_type);
-  const label = auditEventLabel(event.event_type);
-  const who = event.actor || t(MSG.system);
-  const sentence = payloadSentence(event.payload);
-  const payloadLine = sentence ? "" : summarizePayload(event.payload);
-
-  return (
-    <li className="relative">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute top-1.5 -left-[25px] h-3 w-3 rounded-full border-2 border-card",
-          SEVERITY_DOT[severity],
-        )}
-      />
-      <p className="text-xs text-muted">{fmtDateTime(event.created_at)}</p>
-      <p className="text-sm font-semibold text-ink" title={event.event_type}>{label}</p>
-      <p className="text-xs text-muted" data-i18n="user-content">
-        {who}
-        {event.run_id ? t(MSG.runSuffix, { runId: event.run_id }) : ""}
-      </p>
-      {sentence && <p className="mt-0.5 text-xs leading-5 text-ink">{sentence}</p>}
-      {payloadLine && <p className="mt-0.5 truncate font-mono text-xs text-muted" data-i18n="user-content">{payloadLine}</p>}
-    </li>
-  );
 }
 
 export function AuditTimeline({ runId }: { runId?: string }) {
@@ -242,7 +211,7 @@ export function AuditTimeline({ runId }: { runId?: string }) {
       {filtered.length > 0 && (
         <ol className="ml-3 flex flex-col gap-5 border-l-2 border-line-soft pl-6">
           {filtered.map((e) => (
-            <TimelineItem key={e.id} event={e} />
+            <AuditEventRow key={e.id} event={e} />
           ))}
         </ol>
       )}

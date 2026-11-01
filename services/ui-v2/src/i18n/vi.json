@@ -371,6 +371,178 @@
     "defaultMessage": "Đang xem nhật ký của ca làm <code>{runId}</code>",
     "description": "Dòng cho biết đang lọc theo ca làm; <code> bọc mã ca làm"
   },
+  "admin.audit.payload.err.connection": {
+    "defaultMessage": "Không kết nối được tới hệ thống đích. Mở “Chi tiết kỹ thuật” để xem nội dung gốc.",
+    "description": "Câu trung tính thay thông điệp lỗi kết nối thô"
+  },
+  "admin.audit.payload.err.generic": {
+    "defaultMessage": "Hệ thống gặp lỗi khi xử lý. Mở “Chi tiết kỹ thuật” để xem nội dung gốc.",
+    "description": "Câu trung tính thay thông điệp lỗi Python thô"
+  },
+  "admin.audit.payload.err.permission": {
+    "defaultMessage": "Không đủ quyền để thực hiện. Mở “Chi tiết kỹ thuật” để xem nội dung gốc.",
+    "description": "Câu trung tính thay thông điệp lỗi quyền thô"
+  },
+  "admin.audit.payload.err.timeout": {
+    "defaultMessage": "Hết thời gian chờ. Mở “Chi tiết kỹ thuật” để xem nội dung gốc.",
+    "description": "Câu trung tính thay thông điệp lỗi hết giờ thô"
+  },
+  "admin.audit.payload.error-code": {
+    "defaultMessage": "Mã lỗi",
+    "description": "Nhãn mã tham chiếu (tên lớp lỗi) trong phần kỹ thuật của sự kiện nhật ký"
+  },
+  "admin.audit.payload.key.acting-as": {
+    "defaultMessage": "Làm thay",
+    "description": "Nhãn khoá payload `acting_as`"
+  },
+  "admin.audit.payload.key.amount": {
+    "defaultMessage": "Số tiền",
+    "description": "Nhãn khoá payload `amount`"
+  },
+  "admin.audit.payload.key.approvals": {
+    "defaultMessage": "Đã ký",
+    "description": "Nhãn khoá payload `approvals`"
+  },
+  "admin.audit.payload.key.comment": {
+    "defaultMessage": "Ghi chú",
+    "description": "Nhãn khoá payload `comment`"
+  },
+  "admin.audit.payload.key.count": {
+    "defaultMessage": "Số lượng",
+    "description": "Nhãn khoá payload `count`"
+  },
+  "admin.audit.payload.key.decision": {
+    "defaultMessage": "Quyết định",
+    "description": "Nhãn khoá payload `decision`"
+  },
+  "admin.audit.payload.key.detail": {
+    "defaultMessage": "Chi tiết",
+    "description": "Nhãn khoá payload `detail`"
+  },
+  "admin.audit.payload.key.error": {
+    "defaultMessage": "Lỗi",
+    "description": "Nhãn khoá payload `error`"
+  },
+  "admin.audit.payload.key.escalated": {
+    "defaultMessage": "Đã chuyển cấp",
+    "description": "Nhãn khoá payload `escalated`"
+  },
+  "admin.audit.payload.key.failed-count": {
+    "defaultMessage": "Số lỗi",
+    "description": "Nhãn khoá payload `failed_count`"
+  },
+  "admin.audit.payload.key.file": {
+    "defaultMessage": "Tệp",
+    "description": "Nhãn khoá payload `filename`/`file`"
+  },
+  "admin.audit.payload.key.name": {
+    "defaultMessage": "Tên",
+    "description": "Nhãn khoá payload `name`"
+  },
+  "admin.audit.payload.key.ready-count": {
+    "defaultMessage": "Số sẵn sàng",
+    "description": "Nhãn khoá payload `ready_count`"
+  },
+  "admin.audit.payload.key.reason": {
+    "defaultMessage": "Lý do",
+    "description": "Nhãn khoá payload `reason`"
+  },
+  "admin.audit.payload.key.required": {
+    "defaultMessage": "Cần",
+    "description": "Nhãn khoá payload `required`"
+  },
+  "admin.audit.payload.key.role": {
+    "defaultMessage": "Vai trò",
+    "description": "Nhãn khoá payload `role`"
+  },
+  "admin.audit.payload.key.seen": {
+    "defaultMessage": "Đã thấy",
+    "description": "Nhãn khoá payload `seen` (số mục quét được)"
+  },
+  "admin.audit.payload.key.server": {
+    "defaultMessage": "Máy chủ",
+    "description": "Nhãn khoá payload `server`"
+  },
+  "admin.audit.payload.key.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn khoá payload `status`"
+  },
+  "admin.audit.payload.key.step-type": {
+    "defaultMessage": "Loại bước",
+    "description": "Nhãn khoá payload `step_type`"
+  },
+  "admin.audit.payload.key.tenant": {
+    "defaultMessage": "Pháp nhân",
+    "description": "Nhãn khoá payload `tenant`"
+  },
+  "admin.audit.payload.key.title": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Nhãn khoá payload `title`"
+  },
+  "admin.audit.payload.key.tool": {
+    "defaultMessage": "Công cụ",
+    "description": "Nhãn khoá payload `tool`"
+  },
+  "admin.audit.payload.key.total": {
+    "defaultMessage": "Tổng",
+    "description": "Nhãn khoá payload `total`"
+  },
+  "admin.audit.payload.no": {
+    "defaultMessage": "Không",
+    "description": "Giá trị false trong chi tiết sự kiện nhật ký"
+  },
+  "admin.audit.payload.status.degraded": {
+    "defaultMessage": "Chưa đủ",
+    "description": "Giá trị trạng thái `degraded`"
+  },
+  "admin.audit.payload.status.failed": {
+    "defaultMessage": "Lỗi",
+    "description": "Giá trị trạng thái `failed`"
+  },
+  "admin.audit.payload.status.ok": {
+    "defaultMessage": "Thành công",
+    "description": "Giá trị trạng thái `ok`/`succeeded`"
+  },
+  "admin.audit.payload.status.pending": {
+    "defaultMessage": "Đang chờ",
+    "description": "Giá trị trạng thái `pending`"
+  },
+  "admin.audit.payload.status.ready": {
+    "defaultMessage": "Sẵn sàng",
+    "description": "Giá trị trạng thái `ready`"
+  },
+  "admin.audit.payload.status.running": {
+    "defaultMessage": "Đang chạy",
+    "description": "Giá trị trạng thái `running`"
+  },
+  "admin.audit.payload.status.skipped": {
+    "defaultMessage": "Bỏ qua",
+    "description": "Giá trị trạng thái `skipped`"
+  },
+  "admin.audit.payload.step.ai-generated": {
+    "defaultMessage": "Nhân viên số làm",
+    "description": "Loại bước `ai_generated`"
+  },
+  "admin.audit.payload.step.approval": {
+    "defaultMessage": "Duyệt",
+    "description": "Loại bước `approval`"
+  },
+  "admin.audit.payload.step.governance-gate": {
+    "defaultMessage": "Cổng quản trị",
+    "description": "Loại bước `governance_gate`"
+  },
+  "admin.audit.payload.step.handoff": {
+    "defaultMessage": "Chuyển việc",
+    "description": "Loại bước `handoff`"
+  },
+  "admin.audit.payload.step.noop": {
+    "defaultMessage": "Không làm gì",
+    "description": "Loại bước `noop`"
+  },
+  "admin.audit.payload.yes": {
+    "defaultMessage": "Có",
+    "description": "Giá trị true trong chi tiết sự kiện nhật ký"
+  },
   "admin.audit.timeline.actor": {
     "defaultMessage": "Người làm",
     "description": "Bộ lọc người làm"
@@ -442,6 +614,10 @@
   "admin.audit.timeline.system": {
     "defaultMessage": "Hệ thống",
     "description": "Người làm khi sự kiện không có actor"
+  },
+  "admin.audit.timeline.technical-details": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Nút mở rộng chứa id, vân tay, mã lỗi và dữ liệu gốc của sự kiện nhật ký"
   },
   "admin.audit.timeline.to": {
     "defaultMessage": "Đến ngày",

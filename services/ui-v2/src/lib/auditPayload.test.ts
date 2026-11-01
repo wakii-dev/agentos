@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { describePayload, rawErrorClass } from "@/lib/auditPayload";
+
+const joined = (v: ReturnType<typeof describePayload>) => v.facts.map((f) => `${f.label}: ${f.value}`).join(" · ");
+
+describe("describePayload (#1690)", () => {
+  it("khoá có nhãn → câu đọc được, không còn dạng key=value", () => {
+    const v = describePayload({ seen: 1, tool: "search_tickets", server: "ssc", acting_as: "factory.admin.fpt" });
+    expect(joined(v)).toBe("Đã thấy: 1 · Công cụ: search_tickets · Máy chủ: ssc · Làm thay: factory.admin.fpt");
+    expect(joined(v)).not.toMatch(/\w=\w/);
+    expect(v.technical).toHaveLength(0);
+  });
+
+  it("bool → Có/Không, null bỏ, trạng thái và loại bước qua nhãn", () => {
+    const v = describePayload({ role: "hr.approver", amount: null, escalated: false, status: "ready", step_type: "approval" });
+    expect(joined(v)).toBe("Vai trò: hr.approver · Đã chuyển cấp: Không · Trạng thái: Sẵn sàng · Loại bước: Duyệt");
+    expect(joined(v)).not.toContain("null");
+  });
+
+  it("id, vân tay, mã băm đi vào phần kỹ thuật, không vào dòng đọc", () => {
+    const v = describePayload({ pack_id: "library-report", fingerprint: "cad45cbf3ce3aa", step_id: "s04_approval", status: "failed" });
+    expect(joined(v)).toBe("Trạng thái: Lỗi");
+    expect(v.technical.map((f) => f.key)).toEqual(["pack_id", "fingerprint", "step_id"]);
+    expect(v.technical.find((f) => f.key === "fingerprint")?.raw).toBe("cad45cbf3ce3aa");
+  });
+
+  it("lỗi Python thô KHÔNG vào dòng đọc: câu trung tính + tên lớp lỗi ở phần kỹ thuật", () => {
+    const raw = "PermissionError: skill 'template_report_fill.fptshop' is owned by someone else";
+    const v = describePayload({ detail: raw, status: "failed", pack_id: "library-report" });
+    expect(v.sentence).toContain("Không đủ quyền");
+    expect(v.sentence).not.toContain("PermissionError");
+    expect(joined(v)).not.toContain("PermissionError");
+    expect(joined(v)).not.toContain("owned by someone else");
+    expect(v.sentenceRaw).toBe(raw);
+    expect(v.technical.map((f) => f.raw)).toContain(raw);
+    expect(v.technical.map((f) => f.raw)).toContain("PermissionError");
+  });
+
+  it("lỗi lạ / Traceback → câu chung, không ném", () => {
+    expect(describePayload({ error: "ZeroDivisionError: division by zero" }).sentence).toContain("gặp lỗi khi xử lý");
+    expect(describePayload({ detail: "Traceback (most recent call last):\n  File x" }).sentence).toContain("gặp lỗi khi xử lý");
+    expect(describePayload({ error: "TimeoutError: x" }).sentence).toContain("Hết thời gian");
+  });
+
+  it("`error` là câu tiếng Việt của backend ⇒ giữ nguyên văn, bỏ tiền tố máy", () => {
+    const s = "Anh/chị finance.lead chưa đăng ký PAT Jira.";
+    expect(describePayload({ error: `[?:fetch] ${s}` }).sentence).toBe(s);
+    expect(describePayload({ error: `McpCallActivityError: ${s}` }).sentence).toBe(s);
+    expect(rawErrorClass(`McpCallActivityError: ${s}`)).toBeNull();
+    expect(rawErrorClass("KeyError: 'x'")).toBe("KeyError");
+  });
+
+  it("khoá lạ → mã làm đẹp; object/mảng vào phần kỹ thuật; vượt giới hạn không mất", () => {
+    const v = describePayload({ some_new_key: "x", nested: { a: 1 }, a: "1", b: "2", c: "3", d: "4", e: "5" }, 3);
+    expect(v.facts[0]).toMatchObject({ label: "Some new key", value: "x" });
+    expect(v.facts).toHaveLength(3);
+    expect(v.technical.map((f) => f.key)).toEqual(expect.arrayContaining(["nested", "c", "d", "e"]));
+    expect(v.technical.find((f) => f.key === "nested")?.raw).toBe('{"a":1}');
+  });
+
+  it("bỏ khoá truy vết; payload rỗng/null/không phải object không làm sập", () => {
+    expect(describePayload({ request_id: "r", client_ip: "1", trace_id: "t", narrative_status: "none" })).toMatchObject({ sentence: "", facts: [], technical: [] });
+    for (const bad of [null, undefined, {}, "x" as never, 5 as never]) {
+      expect(describePayload(bad).facts).toEqual([]);
+    }
+  });
+});
