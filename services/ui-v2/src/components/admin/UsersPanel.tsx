@@ -155,8 +155,8 @@ export function UsersPanel() {
                     {t(u.enabled ? M.active : M.inactive)}
                   </Badge>
                 </td>
-                <td className="px-4 py-2.5">
-                  <div className="flex flex-wrap gap-2">
+                <td className="px-4 py-2.5 whitespace-nowrap">
+                  <div className="flex gap-2">
                     <Button
                       type="button"
                       variant="ghost"

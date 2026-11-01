@@ -74,6 +74,17 @@ describe("UsersPanel", () => {
     expect(table.textContent).toContain("Chưa gán");
   });
 
+  it("cột thao tác: hai nút nằm cạnh nhau trên một dòng, không bẻ chữ (#1708)", async () => {
+    renderWithClient(<UsersPanel />);
+    const edit = (await screen.findAllByRole("button", { name: "Sửa vai trò" }))[0]!;
+    // Nút chặn bẻ chữ; ô thao tác co theo nội dung và hai nút không được xuống dòng/xếp dọc.
+    expect(edit.className).toContain("whitespace-nowrap");
+    const group = edit.parentElement!;
+    expect(group.className).not.toContain("flex-wrap");
+    expect(group.closest("td")!.className).toContain("whitespace-nowrap");
+    expect(group.querySelectorAll("button")).toHaveLength(2);
+  });
+
   it("tìm kiếm gọi lại API bằng tham số của endpoint (không lọc ở trình duyệt)", async () => {
     renderWithClient(<UsersPanel />);
     await screen.findByText("finance.lead");
