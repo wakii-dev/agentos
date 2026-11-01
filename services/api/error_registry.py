@@ -220,6 +220,8 @@ _DEFINITIONS = (
                     "Đề xuất không còn ở trạng thái chờ duyệt", "The proposal is no longer pending"),
     ErrorDefinition("PROPOSAL_NOT_OWNER", "proposal-not-owner", ErrorCategory.PERMISSION, 403, False,
                     "Bạn không phải chủ sở hữu đề xuất này", "You are not the owner of this proposal"),
+    ErrorDefinition("LISTING_NOT_FOUND", "listing-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy mẫu", "Template not found"),
     ErrorDefinition("WORKFLOW_NOT_FOUND", "workflow-not-found", ErrorCategory.VALIDATION, 404, False,
                     "Không tìm thấy quy trình", "Workflow not found"),
     ErrorDefinition("WORKFLOW_DUPLICATE", "workflow-duplicate", ErrorCategory.CONFLICT, 409, False,
