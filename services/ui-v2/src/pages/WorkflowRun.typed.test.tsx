@@ -172,6 +172,30 @@ describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it("ô có nguồn lỗi ⇒ ô chọn nói rõ không có danh sách (không phải '— Chọn —') và Chạy giải thích vì sao khoá (#1711)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: { choices: [], error: "Hệ thống nghỉ phép chỉ nhận yêu cầu từ tài khoản công ty." } } });
+    renderRun();
+    const select = await screen.findByLabelText("Loại phép") as HTMLSelectElement;
+    await screen.findByText(/chỉ nhận yêu cầu từ tài khoản công ty/);
+    expect(screen.getByRole("option", { name: "— Chưa có danh sách để chọn —" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "— Chọn —" })).toBeNull();
+    const run = screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    const why = screen.getByText(/Chưa chạy được: có ô bắt buộc chưa lấy được danh sách/);
+    expect(run.getAttribute("aria-describedby")).toBe(why.id);
+    // Đang nạp thì chưa giải thích (tránh nháy chữ).
+    expect(select.disabled).toBe(true);
+  });
+
+  it("danh sách sẵn sàng ⇒ không có dòng giải thích khoá Chạy (#1711)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: { choices: [{ value: "ODY", label: "Phép năm", hint: null }], error: null } } });
+    renderRun();
+    await screen.findByRole("option", { name: "Phép năm" });
+    expect(screen.queryByText(/Chưa chạy được/)).toBeNull();
+  });
+
   it("request lỗi (vd 403) ⇒ câu lỗi chung ở ô + Chạy khoá", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
     vi.mocked(api.workflowInputOptions).mockRejectedValue(new ApiError(502, "Bad Gateway", ""));
