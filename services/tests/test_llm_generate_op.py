@@ -204,8 +204,12 @@ def test_trial_mock_is_deterministic():
     assert a == b
 
 
-def test_no_api_key_falls_back_to_mock(monkeypatch):
+def test_no_api_key_in_a_real_run_fails_loud_not_mock(monkeypatch):
+    """F-5: a REAL run (no trial flag) with no LLM available must FAIL, never emit a
+    labelled placeholder downstream — that placeholder was being written to a Jira
+    comment to the requester. A trial still mocks (test_trial_mock_is_deterministic)."""
     from services.runtime.ai import llm_service as svc_mod
+    from services.runtime.operations.base import OperationError
 
     def _boom(self, **kwargs):
         raise AssertionError("real LLM called with no api key")
@@ -215,8 +219,8 @@ def test_no_api_key_falls_back_to_mock(monkeypatch):
     monkeypatch.setattr(cfg.settings, "anthropic_api_key", "", raising=False)
     monkeypatch.setattr(cfg, "llm_mock_enabled", lambda override=None: False)
 
-    out = _run({"prompt": "x"}, None, _ctx())  # no trial flag, but no key
-    assert isinstance(out, str) and "MÔ PHỎNG" in out
+    with pytest.raises(OperationError, match="no-api-key"):
+        _run({"prompt": "x"}, None, _ctx())  # no trial flag, no key → fail-loud
 
 
 # ── cost-budget guard ────────────────────────────────────────────────────────
