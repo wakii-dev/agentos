@@ -11,6 +11,7 @@
  *    của chuỗi duyệt danh mục văn bản đó (`can_act` của bước `is_final` — dữ liệu server).
  */
 import { useEffect, useId, useState } from "react";
+import { SearchBox } from "@/components/SearchBox";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { faqStatusLabel, kbFaqApi } from "@/lib/kbFaqApi";
 import { kbApi } from "@/lib/kbApi";
@@ -72,7 +73,6 @@ export function FaqAddDialog({
   onSaved?: (faq: KbFaq) => void;
 }) {
   const refresh = useFaqRefresh();
-  const searchId = useId();
   const docId = useId();
   const [term, setTerm] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -166,10 +166,7 @@ export function FaqAddDialog({
             {t(MSG.fromUnanswered, { id: sourceUnansweredId })}
           </div>
         )}
-        <Field id={searchId} label={t(MSG.search)}>
-          <TextInput id={searchId} type="search" value={term} onChange={(e) => setTerm(e.target.value)}
-            placeholder={t(MSG.searchPh)} />
-        </Field>
+        <SearchBox label={t(MSG.search)} value={term} onChange={setTerm} placeholder={t(MSG.searchPh)} />
         <Field id={docId} label={t(MSG.doc)}
           hint={t(MSG.docHint)}>
           <select id={docId} className={FIELD_CLS} value={documentId}

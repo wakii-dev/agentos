@@ -1,6 +1,6 @@
 /**
  * Ô tìm kiếm CHUẨN của ui-v2 (landmark `role="search"`, nhãn, nút ✕, Esc xoá): màn mới dùng cái này,
- * KHÔNG tự viết `type="search"` (các ô inline cũ ở Audit/KB/Runs… sẽ chuyển dần). Người gọi giữ giá trị
+ * KHÔNG tự viết `type="search"` (các ô inline cũ ở Audit/KB/Runs… đã gộp về đây, #1695). Người gọi giữ giá trị
  * đang gõ, tự debounce (`useDebouncedCommit`) trước khi đẩy lên URL/API và đồng bộ ngược khi giá trị đổi
  * từ ngoài. Xoá bằng ✕ trả focus về ô nhập (nút ✕ biến mất khi ô rỗng, focus không được rơi về body).
  */
@@ -13,18 +13,20 @@ const MSG = defineMessages({
   clear: { id: "shell.search-box.clear", defaultMessage: "Xoá nội dung tìm kiếm", description: "aria-label/tooltip nút xoá ô tìm kiếm" },
 });
 
-export function SearchBox({ label, value, onChange, placeholder, className }: {
+export function SearchBox({ label, value, onChange, placeholder, className, hideLabel }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
   className?: string;
+  /** Nhãn chỉ cho trình đọc màn hình (vd. ô nằm trong thanh công cụ đã có ngữ cảnh). */
+  hideLabel?: boolean;
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div role="search" className={className}>
-      <label htmlFor={id} className="text-xs font-medium text-ink">{label}</label>
+      <label htmlFor={id} className={hideLabel ? "sr-only" : "text-xs font-medium text-ink"}>{label}</label>
       <div className="relative mt-1">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
