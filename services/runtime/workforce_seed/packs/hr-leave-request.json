@@ -58,7 +58,7 @@
   "mcp_servers": [
     {
       "server_key": "lc-leave",
-      "display_name": "Inside — xem nghỉ phép (aegis lc-leave)",
+      "display_name": "Inside — xem nghỉ phép",
       "base_url": "http://mcp-mock-lc-leave.agentos.svc.cluster.local:8000/mcp/lc-leave",
       "transport": "aegis",
       "token_strategy": "user",
@@ -244,7 +244,7 @@
     },
     {
       "server_key": "lc-leave-request",
-      "display_name": "Inside — gửi đơn nghỉ phép (aegis lc-leave-request)",
+      "display_name": "Inside — gửi đơn nghỉ phép",
       "base_url": "http://mcp-mock-lc-leave-request.agentos.svc.cluster.local:8000/mcp/lc-leave-request",
       "transport": "aegis",
       "token_strategy": "user",

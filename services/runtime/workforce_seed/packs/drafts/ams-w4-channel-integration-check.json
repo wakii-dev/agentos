@@ -57,7 +57,7 @@
         "get_post_comments"
       ],
       "delegation_level": "L0",
-      "display_name": "Facebook (bài viết, comment — API chính thức qua MCP gateway ngoài, đang lên kế hoạch)",
+      "display_name": "Facebook",
       "server_key": "facebook",
       "token_strategy": "skill_owner_secret"
     },
@@ -67,7 +67,7 @@
         "reproduce_purchase_flow"
       ],
       "delegation_level": "L0",
-      "display_name": "Web/App FPTShop (kênh bán của FRT — MCP do đội FPTShop cung cấp, đang lên kế hoạch)",
+      "display_name": "Web/App FPTShop",
       "server_key": "fptshop-web",
       "token_strategy": "skill_owner_secret"
     },
@@ -105,7 +105,7 @@
         "get_return_order"
       ],
       "delegation_level": "L0",
-      "display_name": "RSA theo project của ticket (alias: dispatch sang 1 trong 4 server trên, cùng hợp đồng)",
+      "display_name": "RSA theo dự án của ticket",
       "server_key": "rsa-by-project",
       "token_strategy": "skill_owner_secret"
     },

@@ -21,7 +21,7 @@
         "list_payroll_rows"
       ],
       "delegation_level": "L0",
-      "display_name": "Hệ thống tiền lương / C&B (tên chưa nêu)",
+      "display_name": "Hệ thống tiền lương / C&B",
       "server_key": "payroll",
       "token_strategy": "skill_owner_secret"
     }
