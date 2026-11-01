@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useReducer, useRef, type Dispatch } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/http";
 import { isDraftVersionStale, teachApi, teachErrorMessage } from "@/lib/teachApi";
 import { heldActivationOf, teachActivationApi } from "@/lib/teachActivationApi";
 import { formDraftSaveError, useTeachFormDraft } from "@/components/teach/useTeachFormDraft";
@@ -93,6 +94,8 @@ export interface UseTeachSession {
   /** Đang nạp bản nháp từ server (mở lại phiên). */
   loadingDraft: boolean;
   draftError: string | null;
+  /** Mã HTTP của lần tải bản nháp lỗi (null: chưa lỗi hoặc không phải lỗi HTTP). */
+  draftErrorStatus: number | null;
   owners: OwnerCandidates;
   sendMessage: (text: string) => void;
   undoLastTurn: () => void;
@@ -138,6 +141,8 @@ export function useTeachSession(options: {
     queryKey: ["teach", "draft", sessionId],
     queryFn: () => teachApi.getDraft(sessionId as string),
     enabled: sessionId !== null,
+    // 401/403/404 là kết quả quyết định: thử lại không đổi được gì, chỉ làm người dùng chờ lâu hơn mới thấy lỗi.
+    retry: (count, error) => !(error instanceof ApiError && [401, 403, 404].includes(error.status)) && count < 1,
   });
 
   // Bản nháp từ server → reducer (writer duy nhất). Chạy mỗi khi server trả bản mới.
@@ -380,6 +385,7 @@ export function useTeachSession(options: {
     draftError: draftQuery.isError
       ? teachErrorMessage(draftQuery.error, t(MSG.openFailed))
       : null,
+    draftErrorStatus: draftQuery.error instanceof ApiError ? draftQuery.error.status : null,
     owners,
     sendMessage,
     undoLastTurn,

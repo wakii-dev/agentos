@@ -17755,6 +17755,26 @@
     "defaultMessage": "{description}, múi giờ {timezone}.",
     "description": "Câu tóm tắt lịch kèm múi giờ IANA"
   },
+  "teach.session-unavailable.back": {
+    "defaultMessage": "Về danh sách bản nháp",
+    "description": "Nút quay lại danh sách bản nháp"
+  },
+  "teach.session-unavailable.forbidden": {
+    "defaultMessage": "Bạn chưa được cấp quyền mở phiên này. Phiên có thể do người khác tạo: hãy hỏi chủ phiên, hoặc quay lại danh sách để chọn bản nháp của bạn.",
+    "description": "Hướng dẫn khi mở phiên dạy việc bị 403"
+  },
+  "teach.session-unavailable.not-found": {
+    "defaultMessage": "Không tìm thấy phiên này — có thể đã bị xoá. Quay lại danh sách để chọn bản nháp khác hoặc bắt đầu dạy việc mới.",
+    "description": "Hướng dẫn khi mở phiên dạy việc bị 404"
+  },
+  "teach.session-unavailable.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử mở lại phiên khi lỗi có thể tạm thời"
+  },
+  "teach.session-unavailable.title": {
+    "defaultMessage": "Không mở được phiên dạy việc này",
+    "description": "Tiêu đề khi phiên dạy việc không mở được"
+  },
   "teach.skill-card.edit-in-chat": {
     "defaultMessage": "Sửa bằng lời trong hội thoại",
     "description": "Nút đưa con trỏ về ô hội thoại để sửa bằng lời"

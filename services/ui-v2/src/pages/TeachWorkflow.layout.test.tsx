@@ -24,7 +24,7 @@ describe("TeachWorkflowPage — bố cục mobile (#1649)", () => {
   it("lưới ngoài có cột minmax(0,…) và hai cột con min-w-0", () => {
     vi.mocked(useTeachSession).mockReturnValue({
       state: { ...initialTeachState },
-      dispatch: vi.fn(), loadingDraft: false, draftError: null,
+      dispatch: vi.fn(), loadingDraft: false, draftError: null, draftErrorStatus: null,
       owners: { candidates: [], viewerGroups: [], loading: false, error: null, truncated: false, query: "", setQuery: () => {} },
       sendMessage: vi.fn(), undoLastTurn: vi.fn(), uploadSamples: vi.fn(), runTrial: vi.fn(), activate: vi.fn(),
       refreshDraft: vi.fn(), patchDraft: vi.fn(),

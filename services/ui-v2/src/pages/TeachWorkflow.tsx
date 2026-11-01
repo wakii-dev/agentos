@@ -23,6 +23,7 @@ import { TeachDeviceStepsPanel } from "@/components/teach/TeachDeviceStepsPanel"
 import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
 import { TeachFileDrop } from "@/components/teach/TeachFileDrop";
 import { TeachLessonPanel } from "@/components/teach/TeachLessonPanel";
+import { TeachSessionUnavailable } from "@/components/teach/TeachSessionUnavailable";
 import { TeachRulesPanel } from "@/components/teach/TeachRulesPanel";
 import { activationReadiness } from "@/components/teach/teachDraftModel";
 import { draftNotifyStepIds, draftRelativeDefaults } from "@/components/teach/teachActivationFollowUp";
@@ -63,6 +64,22 @@ export function TeachWorkflowPage() {
   // Mã phiên rác trên URL → về trang dạy việc trắng (không gọi API với mã sai).
   if (sessionId !== undefined && !isValidSessionId(sessionId)) {
     return <Navigate to="/workflows/new" replace />;
+  }
+
+  // Phiên mở không được (403/404/lỗi tải) và chưa có bản nháp nào ⇒ MỘT bề mặt lỗi thay cả trang: không dựng chat/panel
+  // trống trông như phiên mới, không lặp cùng lỗi ở hai nơi (#1704).
+  if (sessionId !== undefined && teach.draftError && state.draft === null) {
+    return (
+      <div className="flex flex-col">
+        <PageHeader title={t(MSG.title)} desc={t(MSG.desc)} />
+        <TeachSessionUnavailable
+          status={teach.draftErrorStatus}
+          message={teach.draftError}
+          onBack={() => navigate("/workflows/drafts")}
+          onRetry={teach.refreshDraft}
+        />
+      </div>
+    );
   }
 
   // Biểu mẫu dự phòng chiếm toàn trang (wizard có shell riêng của nó).
