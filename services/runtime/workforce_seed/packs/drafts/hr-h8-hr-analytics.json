@@ -44,7 +44,7 @@
   "worker": {
     "delegation_level": 1,
     "description": "Báo cáo luân chuyển (Dược), báo cáo nghỉ việc + phân loại lý do",
-    "display_name": "An Phân Tích NhânSựHRBP",
+    "display_name": "An Phân Tích Nhân Sự HRBP",
     "owner_sub": "TODO_AUTHOR",
     "status": "active",
     "version": "1.0.0",

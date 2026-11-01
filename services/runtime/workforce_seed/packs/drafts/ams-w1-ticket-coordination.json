@@ -270,7 +270,7 @@
   "worker": {
     "delegation_level": 2,
     "description": "Tiếp nhận, phân loại, hỏi lại, gắn 7 trường monitor, theo dõi SLA, phản hồi requester",
-    "display_name": "An Điều Phối TicketAMS",
+    "display_name": "An Điều Phối Ticket AMS",
     "owner_sub": "TODO_AUTHOR",
     "status": "active",
     "version": "1.0.0",

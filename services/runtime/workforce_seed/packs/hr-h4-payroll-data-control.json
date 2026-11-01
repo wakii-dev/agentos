@@ -155,7 +155,7 @@
   "worker": {
     "delegation_level": 1,
     "description": "Kiểm lỗi, trùng trong file tay và với hệ thống",
-    "display_name": "An Kiểm Soát DữLiệuCBTiềnLương",
+    "display_name": "An Kiểm Soát Dữ Liệu Tiền Lương",
     "owner_sub": "hr.lead",
     "status": "active",
     "version": "1.0.0",
