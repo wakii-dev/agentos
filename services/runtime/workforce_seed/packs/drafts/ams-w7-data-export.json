@@ -31,7 +31,7 @@
         "export_by_template"
       ],
       "delegation_level": "L3",
-      "display_name": "Nguồn dữ liệu chuỗi (xuất data ICT/Vaccine/Nhà thuốc; tên chưa nêu)",
+      "display_name": "Nguồn dữ liệu chuỗi",
       "server_key": "data-warehouse",
       "token_strategy": "skill_owner_secret"
     },
@@ -42,7 +42,7 @@
         "jira_get_issue"
       ],
       "delegation_level": "L2",
-      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
     },

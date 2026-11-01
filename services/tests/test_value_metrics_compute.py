@@ -193,7 +193,11 @@ def test_cost_value_none_when_assumptions_unconfigured(store):
     assert res.input_tokens == 1000 and res.output_tokens == 500
     assert res.value_usd is None
     assert res.hours_saved is None
-    assert "assumptions not configured" in res.warnings
+    assert "assumptions not configured" in res.warnings  # legacy text kept
+    assert res.warning_codes == ["assumptions_not_configured"]  # #1676: stable code
+    summary = _svc(store).summary(tenant_id=_TENANT, window=_window())
+    assert summary["warning_codes"] == ["assumptions_not_configured"]
+    assert summary["warnings"] == ["assumptions not configured"]
 
 
 def test_cost_value_with_configured_assumptions(store):
@@ -219,6 +223,7 @@ def test_cost_value_with_configured_assumptions(store):
     # cost = 2000 tokens / 1000 * 0.01 = $0.02
     assert res.cost_usd == pytest.approx(0.02)
     assert res.net_value_usd == pytest.approx(59.98)
+    assert res.warnings == [] and res.warning_codes == []
     assert res.roi_ratio == pytest.approx(60.0 / 0.02)
 
 
@@ -301,3 +306,12 @@ def test_metrics_do_not_leak_across_tenants(store):
     assert a.decision_steps == 2 and a.auto_steps == 2 and a.rate == 1.0
     b = _svc(store).automation_rate(tenant_id=_OTHER, window=_window())
     assert b.decision_steps == 1 and b.auto_steps == 0 and b.rate == 0.0
+
+
+def test_every_warning_code_has_its_legacy_text():
+    """#1676: ``warnings`` is derived from ``WARNING_TEXT[code]`` — a code declared
+    without text would KeyError at compute time (review K, P3 on !207)."""
+    from services.runtime.metrics import value_service as vs
+
+    codes = {v for k, v in vars(vs).items() if k.startswith("WARNING_") and isinstance(v, str)}
+    assert codes and codes == set(vs.WARNING_TEXT)

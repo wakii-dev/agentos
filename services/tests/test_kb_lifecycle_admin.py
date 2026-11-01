@@ -120,6 +120,9 @@ def test_my_permissions_show_what_the_token_grants_read_only():
     """``GET /kb/me/permissions`` (kb.read): source + per-department level + admin
     read-only + the "rights come from SSO/IAM" notice; nothing stored."""
     from services.runtime.knowledge.department_access import PERMISSIONS_NOTICE
+    # #1672: the stable code the portal translates (the VI text stays for old clients).
+    from services.runtime.knowledge.department_access import PERMISSIONS_NOTICE_CODE
+    assert PERMISSIONS_NOTICE_CODE == "permissions_from_sso"
 
     from ._kb_identity import principal
 
@@ -137,7 +140,7 @@ def test_my_permissions_show_what_the_token_grants_read_only():
                  groups=["/kb/hr/lead", "kb/hr/author", "/kb/finance-accounting/author",
                          "/chains/fptshop", "kb/HR/lead"], departments=["legal"])
     assert grouped == {"source": "groups", "admin_read_only": False,
-                       "notice": PERMISSIONS_NOTICE,
+                       "notice": PERMISSIONS_NOTICE, "notice_code": PERMISSIONS_NOTICE_CODE,
                        "departments": [{"department": "finance-accounting", "level": "author"},
                                        {"department": "hr", "level": "lead"}]}
     fallback = me(user="sso", roles=["hr.lead"], tenant_id=TENANT, departments=["hr", "qa"])

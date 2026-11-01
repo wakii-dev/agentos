@@ -32,7 +32,7 @@
   "mcp_servers": [
     {
       "server_key": "lc-inside-hr",
-      "display_name": "Inside — nhân viên nghỉ việc (aegis lc-inside-hr)",
+      "display_name": "Inside — nhân viên nghỉ việc",
       "base_url": "http://mcp-mock-lc-inside-hr.agentos.svc.cluster.local:8000/mcp/lc-inside-hr",
       "transport": "aegis",
       "token_strategy": "user",

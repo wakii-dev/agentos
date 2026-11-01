@@ -42,7 +42,7 @@
         "confluence_list_spaces"
       ],
       "delegation_level": "L0",
-      "display_name": "Confluence (aegis, đọc)",
+      "display_name": "Confluence (đọc)",
       "server_key": "confluence",
       "token_strategy": "skill_owner_secret"
     },
@@ -51,7 +51,7 @@
         "confluence_add_user_to_group"
       ],
       "delegation_level": "L3",
-      "display_name": "Confluence (aegis, quản trị quyền)",
+      "display_name": "Confluence (quản trị quyền)",
       "server_key": "confluence-admin",
       "token_strategy": "skill_owner_secret"
     },
@@ -105,7 +105,7 @@
         "jira_list_project_roles"
       ],
       "delegation_level": "L0",
-      "display_name": "Jira (aegis, đọc)",
+      "display_name": "Jira (đọc)",
       "server_key": "jira",
       "token_strategy": "skill_owner_secret"
     },
@@ -115,7 +115,7 @@
         "jira_add_user_to_project_role"
       ],
       "delegation_level": "L3",
-      "display_name": "Jira (aegis, quản trị quyền)",
+      "display_name": "Jira (quản trị quyền)",
       "server_key": "jira-admin",
       "token_strategy": "skill_owner_secret"
     },
@@ -126,7 +126,7 @@
         "jira_get_issue"
       ],
       "delegation_level": "L2",
-      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
     },
@@ -135,7 +135,7 @@
         "jira_add_comment"
       ],
       "delegation_level": "L3",
-      "display_name": "Jira (aegis, ghi)",
+      "display_name": "Jira (ghi)",
       "server_key": "jira-write",
       "token_strategy": "skill_owner_secret"
     },

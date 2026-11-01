@@ -69,7 +69,7 @@
         "jira_get_attachment"
       ],
       "delegation_level": "L2",
-      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
     },
@@ -108,7 +108,7 @@
         "list_user_actions"
       ],
       "delegation_level": "L0",
-      "display_name": "RSA theo project của ticket (alias: dispatch sang 1 trong 4 server trên, cùng hợp đồng)",
+      "display_name": "RSA theo dự án của ticket",
       "server_key": "rsa-by-project",
       "token_strategy": "skill_owner_secret"
     },

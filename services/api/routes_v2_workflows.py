@@ -38,9 +38,17 @@ async def v2_list_workflows(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=200),
     q: str | None = Query(None),
+    domains: str | None = Query(None, description="CSV of domain substrings (department filter)"),
+    created_after: str | None = Query(None, description="ISO cutoff; only workflows created on/after"),
+    trigger: str | None = Query(None, description="'manual' | 'scheduled' — filter by run trigger"),
+    sort: str | None = Query(None, description="name_asc | name_desc (else recency)"),
     p: Principal = Depends(current_principal),
 ) -> dict:
     """List the caller's workflows (outcome-first) + join each with its most-recent run.
+
+    Every filter/sort is forwarded verbatim to the engine ``GET /workflows`` (same names,
+    same semantics), which applies it server-side to the query that also yields ``total``
+    (#1679). Omitting them is the engine default (no filter, recency order).
 
     Composes ``GET /workflows`` (paginated, tenant-scoped) and joins the last run from a
     recent slice of ``GET /runs`` (the same per-user scoping the engine enforces). The
@@ -54,7 +62,7 @@ async def v2_list_workflows(
     # else the unpassed ones are FieldInfo objects (truthy) and break the handler body.
     wf = await list_workflows(
         page=page, page_size=page_size, q=q,
-        domains=None, created_after=None, trigger=None, sort=None, p=p,
+        domains=domains, created_after=created_after, trigger=trigger, sort=sort, p=p,
     )
     # Build a workflow_id -> latest run map from a recent slice (newest-first order).
     runs_env = await list_runs(page=1, page_size=200, p=p)

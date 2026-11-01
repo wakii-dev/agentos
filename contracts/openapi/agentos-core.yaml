@@ -5255,7 +5255,8 @@ paths:
         unless `include_resolved=false`. `group: null` = a row written before the
         diagnosis existed (or whose diagnosis write failed); in `totals` it is
         `undiagnosed`. `groups` is the rules vocabulary (code + Vietnamese label, display
-        order), `version` the rules version. Errors: `422 VALIDATION_ERROR` (`days`
+        order), `version` the rules version. `code` is the stable key a client
+        translates; `label` is the Vietnamese fallback for a code it does not know. Errors: `422 VALIDATION_ERROR` (`days`
         outside 1–90).
       tags: [kb-worklist]
       parameters:
@@ -7743,7 +7744,9 @@ paths:
         (`source: roles_departments`), else `none`. `department` = the category owner
         department id (`kb_category.owner_department_slug`). `admin_read_only` = a
         `platform.admin` with no level anywhere (D-15: reads + configures, never decides).
-        `notice` is the Vietnamese sentence to show (rights are changed in SSO/IAM).
+        `notice_code` is the stable code of the "rights are changed in SSO/IAM" notice
+        — clients translate it; `notice` is the same notice as a fixed Vietnamese
+        sentence, kept for older clients.
         Contract: `docs/integrations/kb-authorization-claims.md`.
       tags: [kb-lifecycle]
       responses:
@@ -10399,8 +10402,9 @@ components:
         category:
           type: string
           enum: [ingest, transform, assess, decide, output, govern, monitor]
-        category_label: { type: string }
-        category_label_en: { type: string }
+          description: Stable category code — a client translates this (#1672).
+        category_label: { type: string, description: Vietnamese category label (`category_labels.get_category_label`). }
+        category_label_en: { type: string, description: English category label. }
       additionalProperties: false
 
     # ── workflow reads (TD-0458 / TD-0548) ────────────────────────────────
@@ -11139,7 +11143,13 @@ components:
         source: { type: string, enum: [seed, gateway] }
         base_url: { type: string }
         timeout_s: { type: integer, minimum: 1, maximum: 300 }
-        token_strategy: { type: string, enum: [user, client_credentials, skill_owner_secret] }
+        token_strategy:
+          type: string
+          description: |
+            Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
+            `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
+            PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+          enum: [user, client_credentials, skill_owner_secret, runner_pat, approver_pat]
         allow_tools:
           type: [array, 'null']
           items: { type: string }
@@ -13531,8 +13541,8 @@ components:
             type: object
             required: [code, label]
             properties:
-              code: { type: string }
-              label: { type: string }
+              code: { type: string, description: Stable group code — translate this. }
+              label: { type: string, description: Vietnamese label from the rules data (fallback). }
         counts:
           type: array
           items:
@@ -14538,7 +14548,7 @@ components:
       enum: [active, archived]
     KbMyPermissions:
       type: object
-      required: [source, departments, admin_read_only, notice]
+      required: [source, departments, admin_read_only, notice, notice_code]
       properties:
         source:
           type: string
@@ -14552,7 +14562,11 @@ components:
           description: platform.admin without any KB level — reads and configures only (D-15).
         notice:
           type: string
-          description: Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them.
+          description: Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them. Display text for older clients; translate `notice_code` instead.
+        notice_code:
+          type: string
+          enum: [permissions_from_sso]
+          description: Stable code of the notice (`department_access.PERMISSIONS_NOTICE_CODE`); the client renders it in its own language.
     KbDepartmentLevel:
       type: object
       required: [department, level]

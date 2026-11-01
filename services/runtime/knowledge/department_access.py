@@ -75,6 +75,9 @@ CODE_STALE_VERSION = "STALE_VERSION"
 #: Prefix of a system approver (``approval_seed.SEED_ACTOR_PREFIX``).
 SYSTEM_ACTOR_PREFIX = "seed:"
 #: ``GET /kb/me/permissions`` notice: authorization is not managed in AgentOS.
+#: Clients translate the stable CODE (``notice_code``); ``notice`` is the Vietnamese text
+#: kept for older clients (#1672).
+PERMISSIONS_NOTICE_CODE = "permissions_from_sso"
 PERMISSIONS_NOTICE = ("Quyền Nhân viên soạn / Trưởng bộ phận do SSO/IAM cấp cho tài khoản "
                       "của anh chị. Muốn thay đổi, liên hệ quản trị định danh (SSO/IAM).")
 #: "Inside the chain, waiting for a stage" (``faq_approval.IN_CHAIN_STATUSES``).
@@ -221,7 +224,7 @@ def my_permissions(roles: Sequence[str]) -> dict[str, Any]:
     admin = ADMIN_ROLE in held_roles(roles)
     return {"source": auth.source, "departments": departments,
             "admin_read_only": admin and not departments and not auth.by_role,
-            "notice": PERMISSIONS_NOTICE}
+            "notice": PERMISSIONS_NOTICE, "notice_code": PERMISSIONS_NOTICE_CODE}
 
 
 def level_holders(tenant_id: str, department: str, level: str, **kwargs: Any) -> list[str]:
@@ -324,7 +327,7 @@ __all__ = [
     "CODE_DEPARTMENT_REQUIRED", "CODE_FORBIDDEN_DEPARTMENT", "CODE_STALE_VERSION", "IN_CHAIN_STATUSES", "LEVEL_RANK",
     "pending_counts", "pending_for_stage", "SYSTEM_ACTOR_PREFIX",
     "DepartmentDenied", "StaleVersion", "claim", "final_stage_only",
-    "PERMISSIONS_NOTICE", "authority", "claim_departments", "department_level",
+    "PERMISSIONS_NOTICE", "PERMISSIONS_NOTICE_CODE", "authority", "claim_departments", "department_level",
     "is_system_actor", "is_terminal", "level_holders", "load_faq", "my_permissions",
     "owner_department", "scope_roles", "scope_roles_any", "scope_roles_for_row", "token_claims",
     "visible_departments",

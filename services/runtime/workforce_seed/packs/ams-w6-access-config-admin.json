@@ -72,7 +72,7 @@
       ],
       "credential_system": "confluence",
       "delegation_level": "L3",
-      "display_name": "Confluence (aegis, quản trị quyền)",
+      "display_name": "Confluence (quản trị quyền)",
       "server_key": "confluence-admin",
       "token_strategy": "approver_pat",
       "transport": "aegis"
@@ -149,7 +149,7 @@
       ],
       "credential_system": "jira",
       "delegation_level": "L3",
-      "display_name": "Jira (aegis, quản trị quyền)",
+      "display_name": "Jira (quản trị quyền)",
       "server_key": "jira-admin",
       "token_strategy": "approver_pat",
       "transport": "aegis"
@@ -161,7 +161,7 @@
         "jira_get_issue"
       ],
       "delegation_level": "L2",
-      "display_name": "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
+      "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
     },
@@ -175,7 +175,7 @@
       ],
       "credential_system": "jira",
       "delegation_level": "L3",
-      "display_name": "Jira (aegis, ghi)",
+      "display_name": "Jira (ghi)",
       "server_key": "jira-write",
       "token_strategy": "runner_pat",
       "transport": "aegis"

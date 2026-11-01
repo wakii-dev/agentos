@@ -159,6 +159,9 @@ _DEFINITIONS = (
                     "Không thể hủy lượt chạy ở trạng thái này", "The run cannot be cancelled in its current state"),
     ErrorDefinition("INVALID_TIMEZONE", "invalid-timezone", ErrorCategory.VALIDATION, 422, False,
                     "Múi giờ không hợp lệ", "The timezone is invalid"),
+    # #1655: a human task whose TTL passed (POST /tasks/{id}/complete) — retrying never helps.
+    ErrorDefinition("TASK_EXPIRED", "task-expired", ErrorCategory.CONFLICT, 409, False,
+                    "Việc này đã hết hạn", "This task has expired"),
     ErrorDefinition("SCHEDULE_CONFLICT", "schedule-conflict", ErrorCategory.CONFLICT, 409, False,
                     "Quy trình đã có lịch chạy đang hoạt động", "The workflow already has an active schedule"),
     # Authoring/catalog codes

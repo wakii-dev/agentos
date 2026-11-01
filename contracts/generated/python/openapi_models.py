@@ -1513,6 +1513,10 @@ class ExecutionMode(StrEnum):
 
 
 class Category(StrEnum):
+    """
+    Stable category code — a client translates this (#1672).
+    """
+
     ingest = 'ingest'
     transform = 'transform'
     assess = 'assess'
@@ -1555,8 +1559,17 @@ class SkillType(BaseModel):
     """
     execution_mode: ExecutionMode
     category: Category
+    """
+    Stable category code — a client translates this (#1672).
+    """
     category_label: str
+    """
+    Vietnamese category label (`category_labels.get_category_label`).
+    """
     category_label_en: str
+    """
+    English category label.
+    """
 
 
 class WorkflowStatus(StrEnum):
@@ -2450,9 +2463,18 @@ class McpTool(BaseModel):
 
 
 class TokenStrategy(StrEnum):
+    """
+    Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
+    `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
+    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+
+    """
+
     user = 'user'
     client_credentials = 'client_credentials'
     skill_owner_secret = 'skill_owner_secret'
+    runner_pat = 'runner_pat'
+    approver_pat = 'approver_pat'
 
 
 class Transport(Enum):
@@ -2475,6 +2497,12 @@ class McpServer(BaseModel):
     base_url: str
     timeout_s: Annotated[int, Field(ge=1, le=300)]
     token_strategy: TokenStrategy
+    """
+    Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
+    `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
+    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+
+    """
     allow_tools: list[str] | None
     credential_headers: list[str]
     """
@@ -2487,6 +2515,12 @@ class McpServer(BaseModel):
     """
 
 
+class TokenStrategy1(StrEnum):
+    user = 'user'
+    client_credentials = 'client_credentials'
+    skill_owner_secret = 'skill_owner_secret'
+
+
 class McpServerCreateRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2495,7 +2529,7 @@ class McpServerCreateRequest(BaseModel):
     server_key: Annotated[str, Field(max_length=63, min_length=1, pattern='^[a-z][a-z0-9-]{0,62}$')]
     display_name: Annotated[str, Field(max_length=120, min_length=1)]
     base_url: Annotated[str, Field(max_length=500, min_length=1)]
-    token_strategy: TokenStrategy | None = 'user'
+    token_strategy: TokenStrategy1 | None = 'user'
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = 30
     credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
     """
@@ -2511,7 +2545,7 @@ class McpServerUpdateRequest(BaseModel):
     tenant_id: Annotated[str, Field(min_length=1)]
     display_name: Annotated[str | None, Field(max_length=120, min_length=1)] = None
     base_url: Annotated[str | None, Field(max_length=500, min_length=1)] = None
-    token_strategy: TokenStrategy | None = None
+    token_strategy: TokenStrategy1 | None = None
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = None
     enabled: bool | None = None
     credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
@@ -4997,7 +5031,13 @@ class KbFeedbackSummary(BaseModel):
 
 class Group(BaseModel):
     code: str
+    """
+    Stable group code — translate this.
+    """
     label: str
+    """
+    Vietnamese label from the rules data (fallback).
+    """
 
 
 class Count(BaseModel):
@@ -5880,6 +5920,14 @@ class Source6(StrEnum):
     groups = 'groups'
     roles_departments = 'roles_departments'
     none = 'none'
+
+
+class NoticeCode(StrEnum):
+    """
+    Stable code of the notice (`department_access.PERMISSIONS_NOTICE_CODE`); the client renders it in its own language.
+    """
+
+    permissions_from_sso = 'permissions_from_sso'
 
 
 class Level(StrEnum):
@@ -8942,7 +8990,11 @@ class KbMyPermissions(BaseModel):
     """
     notice: str
     """
-    Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them.
+    Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them. Display text for older clients; translate `notice_code` instead.
+    """
+    notice_code: NoticeCode
+    """
+    Stable code of the notice (`department_access.PERMISSIONS_NOTICE_CODE`); the client renders it in its own language.
     """
 
 
