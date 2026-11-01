@@ -193,7 +193,11 @@ def test_cost_value_none_when_assumptions_unconfigured(store):
     assert res.input_tokens == 1000 and res.output_tokens == 500
     assert res.value_usd is None
     assert res.hours_saved is None
-    assert "assumptions not configured" in res.warnings
+    assert "assumptions not configured" in res.warnings  # legacy text kept
+    assert res.warning_codes == ["assumptions_not_configured"]  # #1676: stable code
+    summary = _svc(store).summary(tenant_id=_TENANT, window=_window())
+    assert summary["warning_codes"] == ["assumptions_not_configured"]
+    assert summary["warnings"] == ["assumptions not configured"]
 
 
 def test_cost_value_with_configured_assumptions(store):
@@ -219,6 +223,7 @@ def test_cost_value_with_configured_assumptions(store):
     # cost = 2000 tokens / 1000 * 0.01 = $0.02
     assert res.cost_usd == pytest.approx(0.02)
     assert res.net_value_usd == pytest.approx(59.98)
+    assert res.warnings == [] and res.warning_codes == []
     assert res.roi_ratio == pytest.approx(60.0 / 0.02)
 
 
