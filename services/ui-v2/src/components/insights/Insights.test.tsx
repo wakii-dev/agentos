@@ -157,6 +157,21 @@ describe("tab Giá trị", () => {
       ...SUMMARY,
       assumptions: { ...SUMMARY.assumptions, configured: false },
       cost_value: { ...SUMMARY.cost_value, net_value_usd: null },
+      warnings: [], // backend mới: chỉ còn warning_codes là nguồn của nhãn
+      warning_codes: ["assumptions_not_configured", "some_new_backend_warning"],
+    });
+    renderAt("/insights");
+    expect(await screen.findByText(/Chưa khai giả định quy đổi tiền/)).toBeTruthy();
+    expect(screen.queryByText(/assumptions[ _]not[ _]configured/)).toBeNull();
+    expect(screen.queryByText("some_new_backend_warning")).toBeNull();
+    expect(screen.getByText("Hệ thống có thêm một lưu ý chưa có bản dịch.")).toBeTruthy();
+  });
+
+  it("#1700 dự phòng: backend cũ chưa có warning_codes ⇒ suy mã từ câu EN cũ, kết quả y hệt", async () => {
+    vi.mocked(insightsApi.valueSummary).mockResolvedValue({
+      ...SUMMARY,
+      assumptions: { ...SUMMARY.assumptions, configured: false },
+      cost_value: { ...SUMMARY.cost_value, net_value_usd: null },
       warnings: ["assumptions not configured", "some new backend warning"],
     });
     renderAt("/insights");

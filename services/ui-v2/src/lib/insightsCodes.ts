@@ -16,8 +16,15 @@ const MSG = defineMessages({
 /** Lý do đã biết, khoá theo mã backend phát ra. */
 const REASON_LABELS = { pending_over_sla: MSG.pendingOverSla } as const;
 
-/** Cảnh báo đã biết mà UI đã nói bằng băng riêng ⇒ không in lại (giá trị `null`). */
-const KNOWN_WARNINGS: Record<string, null> = { "assumptions not configured": null };
+/** Cảnh báo đã biết, khoá theo MÃ ổn định (`warning_codes`); `null` = UI đã nói bằng băng riêng ⇒ không in lại. */
+const KNOWN_WARNINGS: Record<string, null> = { assumptions_not_configured: null };
+
+/**
+ * DỰ PHÒNG chuyển tiếp (#1700): backend cũ chưa trả `warning_codes`, chỉ có câu EN trong `warnings`.
+ * Câu → mã tương ứng; câu lạ giữ nguyên (sẽ ra câu trung tính vì không phải mã đã biết).
+ * TODO(#1700 bước 5): xoá bảng này + nhánh `warnings` sau khi backend gộp (#1676) đã deploy.
+ */
+const LEGACY_WARNING_TEXT_TO_CODE: Record<string, string> = { "assumptions not configured": "assumptions_not_configured" };
 
 /** Dạng mã máy: không khoảng trắng, nối bằng `_`, `.`, `:` hoặc `-` (vd `pending_over_sla`). */
 const MACHINE_CODE = /^[a-z][a-z0-9]*(?:[_.:-][a-z0-9]+)+$/;
@@ -32,8 +39,15 @@ export function bottleneckReasonLabel(reason: string): string {
   return MACHINE_CODE.test(reason) ? t(MSG.otherReason) : reason;
 }
 
-/** Nhãn một cảnh báo của tab Giá trị; `null` = đã có băng riêng, không in lại. */
-export function valueWarningLabel(warning: string): string | null {
-  if (warning in KNOWN_WARNINGS) return KNOWN_WARNINGS[warning];
+/** Nhãn một cảnh báo của tab Giá trị theo MÃ; `null` = đã có băng riêng, không in lại. Mã lạ ⇒ câu trung tính. */
+export function valueWarningLabel(code: string): string | null {
+  if (Object.prototype.hasOwnProperty.call(KNOWN_WARNINGS, code)) return KNOWN_WARNINGS[code];
   return t(MSG.otherWarning);
+}
+
+/** Mã cảnh báo của một summary: `warning_codes` nếu backend có, không thì suy từ câu EN cũ. */
+export function valueWarningCodes(summary: { warning_codes?: string[]; warnings?: string[] } | undefined): string[] {
+  if (!summary) return [];
+  if (summary.warning_codes) return summary.warning_codes;
+  return (summary.warnings ?? []).map((w) => LEGACY_WARNING_TEXT_TO_CODE[w] ?? w);
 }
