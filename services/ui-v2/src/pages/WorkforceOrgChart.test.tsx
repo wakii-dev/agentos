@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { WorkforceOrgChartPage } from "@/pages/WorkforceOrgChart";
 import { workforceApi, type OrgUnitNode, type SkillType } from "@/lib/workforceApi";
 import { api } from "@/lib/api";
+import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/lib/api", () => ({
   api: { me: vi.fn(), isAuthed: () => true, currentUser: () => ({ username: "finance.lead" }) },
@@ -54,14 +55,26 @@ describe("sơ đồ tổ chức", () => {
 
   it("chip kỹ năng của chức danh hiện tên loại kỹ năng, không hiện mã máy", async () => {
     renderPage();
-    expect(await screen.findByText("Đối soát số liệu")).toBeTruthy();
+    // loại dựng sẵn: tên theo type_id qua skillTypeName (VI "Đối soát"), không dùng tên thô máy chủ trả
+    expect(await screen.findByText("Đối soát")).toBeTruthy();
     expect(screen.queryByText("reconcile")).toBeNull();
   });
 
-  it("không tra được danh mục loại kỹ năng ⇒ chip vẫn hiện (dùng lại mã), không biến mất", async () => {
+  it("#1683: giao diện EN ⇒ chip loại kỹ năng dựng sẵn hiện tên EN dù /skill-types trả tên Việt", async () => {
+    await setLocale("en");
+    try {
+      renderPage();
+      expect(await screen.findByText("Reconcile")).toBeTruthy();
+      expect(screen.queryByText("Đối soát số liệu")).toBeNull();
+    } finally {
+      await setLocale("vi");
+    }
+  });
+
+  it("không tra được danh mục loại kỹ năng ⇒ chip vẫn hiện: loại dựng sẵn vẫn có tên theo type_id, không biến mất", async () => {
     vi.mocked(workforceApi.listSkillTypes).mockRejectedValue(new Error("down"));
     renderPage();
-    expect(await screen.findByText("reconcile")).toBeTruthy();
+    expect(await screen.findByText("Đối soát")).toBeTruthy();
   });
 
   it("hiện cây tổ chức thật với nhãn cấp bằng tiếng Việt", async () => {

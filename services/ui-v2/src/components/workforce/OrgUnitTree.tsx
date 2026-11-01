@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
+import { skillTypeName } from "@/lib/skillTypeLabels";
 import {
   delegationLabel, type OrgChartWorker, type OrgUnitNode, orgUnitKindLabel, workerStatusChip,
 } from "@/lib/workforceApi";
@@ -66,7 +67,7 @@ function JobRoleBlock({ role, open, onToggle, skillNames }: {
           {skillNames && role.default_skill_types.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {role.default_skill_types.map((s) => (
-                <Badge key={s} className="bg-line-soft text-[11px] text-muted">{skillNames.get(s) ?? s}</Badge>
+                <Badge key={s} className="bg-line-soft text-[11px] text-muted">{skillTypeName(s, skillNames.get(s))}</Badge>
               ))}
             </div>
           )}
