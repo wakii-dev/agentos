@@ -108,7 +108,8 @@ export function UsersPanel() {
             {t(M.clearFilter)}
           </Button>
         )}
-        <RoleCodeToggle />
+        {/* Cao bằng nút "Tìm" (38px) để cùng hàng, không lệch thấp hơn. */}
+        <div className="flex min-h-[38px] items-center"><RoleCodeToggle /></div>
       </form>
 
       <Disclosure
