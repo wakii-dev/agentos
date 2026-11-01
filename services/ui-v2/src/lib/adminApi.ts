@@ -18,6 +18,7 @@
  */
 import { ApiError, call, qs } from "@/lib/http";
 import { t } from "@/lib/i18n";
+import { enumLabel } from "@/lib/enumLabel";
 import { ADMIN_API_MSG, FLAG_DESCRIPTIONS, FLAG_LABELS, SOURCE_LABELS } from "@/lib/adminApi.messages";
 
 // ── Kiểu dữ liệu (biên: khớp services/api/routes_admin_users · _rbac · _tenants ·
@@ -249,10 +250,10 @@ export function sourceLabel(source: string): string {
 
 /** Nhãn trạng thái tenant/domain (`active` / `inactive`). */
 export function statusLabel(status: string | null | undefined): string {
-  if (status === "active") return t(ADMIN_API_MSG.statusActive);
-  if (status === "inactive") return t(ADMIN_API_MSG.statusInactive);
-  return status || "—";
+  // enumLabel: trạng thái ngoài bảng (backend mở thêm) ⇒ mã làm đẹp, không in mã máy thô (#1697).
+  return enumLabel(STATUS_MESSAGES, status);
 }
+const STATUS_MESSAGES = { active: ADMIN_API_MSG.statusActive, inactive: ADMIN_API_MSG.statusInactive };
 
 // ── Lỗi: bóc body RFC-9457 của backend (error_handlers.build_problem_dict) ───
 
