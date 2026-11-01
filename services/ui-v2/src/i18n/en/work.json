@@ -1006,5 +1006,6 @@
   "work.workflows.list.no-match-title": "No workflows match “{q}”",
   "work.workflows.list.no-match-hint": "Try a shorter keyword, or clear the search to see all workflows.",
   "work.workflows.list.clear-search": "Clear search",
-  "work.workflows.list.retry": "Retry"
+  "work.workflows.list.retry": "Retry",
+  "work.sessions.title.machine-credential": "Automatic access key"
 }
