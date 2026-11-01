@@ -59,11 +59,12 @@
   --shadow-float: 0 18px 46px rgba(16, 35, 63, 0.15);
 
   /* Accent tint theo khu vực — 4 tab mỗi màu riêng, vẫn qua token (rules.md §3.7). */
-  --color-tab-teams: #7c5cc4;
+  /* tab-teams/workflows/sessions light: chữ ≥4.5:1 trên chính nền badge .11 đè lên card/card-2/bg (#1674; trước #7c5cc4 = 3.93 · #167451 = 4.45 · #159bb5 = 2.64 trên card-2). */
+  --color-tab-teams: #704dbf;
   --color-tab-teams-bg: rgba(124, 92, 196, 0.11);
-  --color-tab-workflows: #167451;
+  --color-tab-workflows: #15704e;
   --color-tab-workflows-bg: rgba(22, 116, 81, 0.11);
-  --color-tab-sessions: #159bb5;
+  --color-tab-sessions: #0f6e80;
   --color-tab-sessions-bg: rgba(21, 155, 181, 0.11);
   /* tab-runs light: chữ ≥4.5:1 trên chính nền badge rgba(52,120,212,.11) đè lên card/card-2/bg (#1665; trước #3478d4 = 3.83 trên card). */
   --color-tab-runs: #2563b8;
