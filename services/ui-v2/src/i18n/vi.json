@@ -3488,8 +3488,8 @@
     "description": "Giới thiệu ma trận quyền; <b> in đậm tên vai trò"
   },
   "admin.rbac.legend": {
-    "defaultMessage": "Vai trò được phép cho {key}",
-    "description": "Legend bộ chọn vai trò; {key} = mã quyền"
+    "defaultMessage": "Vai trò được phép cho {name}",
+    "description": "Legend bộ chọn vai trò; {name} = tên quyền"
   },
   "admin.rbac.load-failed": {
     "defaultMessage": "Không tải được ma trận quyền.",
@@ -3520,8 +3520,8 @@
     "description": "Lỗi lưu ma trận quyền"
   },
   "admin.rbac.saved": {
-    "defaultMessage": "Đã lưu quyền {key} — phiên bản {version}.",
-    "description": "Thông báo lưu quyền; {key} = mã quyền, {version} = số phiên bản"
+    "defaultMessage": "Đã lưu quyền {name} — phiên bản {version}.",
+    "description": "Thông báo lưu quyền; {name} = tên quyền, {version} = số phiên bản"
   },
   "admin.rbac.saving": {
     "defaultMessage": "Đang lưu…",
