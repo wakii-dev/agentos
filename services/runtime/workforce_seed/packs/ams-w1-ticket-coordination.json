@@ -1805,7 +1805,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.5.1"
+      "version": "1.7.0"
     },
     {
       "data_classes": [
