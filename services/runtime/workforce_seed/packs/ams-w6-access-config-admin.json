@@ -215,7 +215,7 @@
   "worker": {
     "delegation_level": 3,
     "description": "Tạo shop/kho, IAM, Confluence/Jira, phân quyền NCC, khu vực, ePayment",
-    "display_name": "An Quản Trị TruyCậpCấuHình",
+    "display_name": "An Quản Trị Truy Cập Cấu Hình",
     "owner_sub": "khoipd",
     "status": "active",
     "version": "1.0.0",

@@ -332,7 +332,7 @@
   "worker": {
     "delegation_level": 1,
     "description": "Đối chiếu RSA ↔ Báo cáo quỹ ↔ Bravo/PIM/AR; giám sát lệch quỹ",
-    "display_name": "An Đối Soát TàiChính",
+    "display_name": "An Đối Soát Tài Chính",
     "owner_sub": "finance.lead",
     "status": "active",
     "version": "1.0.0",

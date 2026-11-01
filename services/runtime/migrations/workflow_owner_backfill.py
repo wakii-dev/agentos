@@ -65,7 +65,7 @@ logger = logging.getLogger("agentos.runtime.migrations.workflow_owner_backfill")
 #: since OQ-1b (``uq_workers_tenant_display_name_ci``). Kept so existing rows keep
 #: their name.
 #: Must satisfy the persona naming rule (``workers.registry._validate_display_name``:
-#: "An " + 1..3 capitalised words) or the registry silently skips the row.
+#: "An " + 1..MAX_WORDS (6) capitalised words) or the registry silently skips the row.
 UNASSIGNED_NAME_PREFIX = "An Chờ Giao"
 
 UNASSIGNED_DESCRIPTION = (

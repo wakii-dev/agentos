@@ -72,7 +72,7 @@
   "worker": {
     "delegation_level": 3,
     "description": "Thông tin KH, mã TCQG, mũi tiêm, lịch nhắc; cập nhật/xoá có duyệt",
-    "display_name": "An Hỗ Trợ DữLiệuKháchHàngTiêmChủng",
+    "display_name": "An Hỗ Trợ Dữ Liệu Tiêm Chủng",
     "owner_sub": "khoipd",
     "status": "active",
     "version": "1.0.0",

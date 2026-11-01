@@ -26,7 +26,7 @@
   "worker": {
     "delegation_level": 3,
     "description": "Chấm điểm CV theo JD, đề xuất shortlist có giải thích",
-    "display_name": "An Sàng Lọc ỨngViên",
+    "display_name": "An Sàng Lọc Ứng Viên",
     "owner_sub": "khoipd",
     "status": "active",
     "version": "1.0.0",
