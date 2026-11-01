@@ -315,6 +315,9 @@
   "misc.trust.reconciliation.summary": "Summary",
   "misc.workflow-status.active": "Active",
   "misc.workflow-status.archived": "Archived",
+  "misc.workflow-status.deprecated": "Deprecated",
   "misc.workflow-status.draft": "Draft",
-  "misc.workflow-status.inactive": "Paused"
+  "misc.workflow-status.inactive": "Paused",
+  "misc.workflow-status.published": "Published",
+  "misc.workflow-status.tested": "Tested"
 }
