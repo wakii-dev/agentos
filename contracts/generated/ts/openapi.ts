@@ -3453,7 +3453,9 @@ export interface paths {
          *     (`source: roles_departments`), else `none`. `department` = the category owner
          *     department id (`kb_category.owner_department_slug`). `admin_read_only` = a
          *     `platform.admin` with no level anywhere (D-15: reads + configures, never decides).
-         *     `notice` is the Vietnamese sentence to show (rights are changed in SSO/IAM).
+         *     `notice_code` is the stable code of the "rights are changed in SSO/IAM" notice
+         *     — clients translate it; `notice` is the same notice as a fixed Vietnamese
+         *     sentence, kept for older clients.
          *     Contract: `docs/integrations/kb-authorization-claims.md`.
          */
         get: operations["kb_my_permissions"];
@@ -4474,7 +4476,8 @@ export interface paths {
          *     unless `include_resolved=false`. `group: null` = a row written before the
          *     diagnosis existed (or whose diagnosis write failed); in `totals` it is
          *     `undiagnosed`. `groups` is the rules vocabulary (code + Vietnamese label, display
-         *     order), `version` the rules version. Errors: `422 VALIDATION_ERROR` (`days`
+         *     order), `version` the rules version. `code` is the stable key a client
+         *     translates; `label` is the Vietnamese fallback for a code it does not know. Errors: `422 VALIDATION_ERROR` (`days`
          *     outside 1–90).
          */
         get: operations["kb_unanswered_groups"];
@@ -9176,8 +9179,13 @@ export interface components {
             /** @description platform.admin without any KB level — reads and configures only (D-15). */
             admin_read_only: boolean;
             departments: components["schemas"]["KbDepartmentLevel"][];
-            /** @description Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them. */
+            /** @description Vietnamese notice — rights come from SSO/IAM; ask the identity admin to change them. Display text for older clients; translate `notice_code` instead. */
             notice: string;
+            /**
+             * @description Stable code of the notice (`department_access.PERMISSIONS_NOTICE_CODE`); the client renders it in its own language.
+             * @enum {string}
+             */
+            notice_code: "permissions_from_sso";
             /**
              * @description Which claim gave the levels (ADR-0097 claim contract).
              * @enum {string}
@@ -10196,7 +10204,9 @@ export interface components {
             }[];
             days: number;
             groups: {
+                /** @description Stable group code — translate this. */
                 code: string;
+                /** @description Vietnamese label from the rules data (fallback). */
                 label: string;
             }[];
             /** Format: date */
@@ -11354,9 +11364,14 @@ export interface components {
          *     plus the category labels the route adds.
          */
         SkillType: {
-            /** @enum {string} */
+            /**
+             * @description Stable category code — a client translates this (#1672).
+             * @enum {string}
+             */
             category: "ingest" | "transform" | "assess" | "decide" | "output" | "govern" | "monitor";
+            /** @description Vietnamese category label (`category_labels.get_category_label`). */
             category_label: string;
+            /** @description English category label. */
             category_label_en: string;
             /** @description JSON Schema of this type's config. */
             config_schema: {
