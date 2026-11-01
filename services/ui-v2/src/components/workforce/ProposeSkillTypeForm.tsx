@@ -46,6 +46,12 @@ const TEXTAREA_CLASS =
   "w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition placeholder:text-muted " +
   "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
 
+/**
+ * Ví dụ mã loại kỹ năng ở ô nhập. Mã là ĐỊNH DANH máy đọc (tiếng Anh, `[a-z0-9_]`, rules G4) chứ không phải chữ
+ * hiển thị nên KHÔNG dịch qua t(); trước đây là slug Việt không dấu `vi_du_ky_nang_moi` (#1714).
+ */
+const ID_PLACEHOLDER = "new_skill_type";
+
 const SELECT_CLASS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
@@ -173,7 +179,7 @@ export function ProposeSkillTypeForm({ onProposed }: { onProposed: () => void })
             className="font-mono"
             value={proposedId}
             onChange={(e) => setProposedId(e.target.value)}
-            placeholder={base ? `${base.type_id}_custom` : "vi_du_ky_nang_moi"}
+            placeholder={base ? `${base.type_id}_custom` : ID_PLACEHOLDER}
           />
         </Field>
 
