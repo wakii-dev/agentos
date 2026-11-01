@@ -184,7 +184,7 @@
   "admin.capabilities.meta-retired": "Retirement reason: ",
   "admin.capabilities.meta-version": "Version description: ",
   "admin.capabilities.missing": "— none yet —",
-  "admin.capabilities.missing-examples": "{n, plural, one {{n} workflow has no example phrases yet} other {{n} workflows have no example phrases yet}} — the router cannot hand work to them: {list}.",
+  "admin.capabilities.missing-examples": "{n, plural, one {{n} workflow has no example phrases yet} other {{n} workflows have no example phrases yet}} — the router cannot hand work to them.",
   "admin.capabilities.no-cards": "No cards match the filter",
   "admin.capabilities.no-cards-hint": "Click “Generate missing cards” to create drafts from published workflows.",
   "admin.capabilities.no-changes": "No changes to save.",
@@ -218,7 +218,7 @@
   "admin.capabilities.tab-curation": "Suggested examples",
   "admin.capabilities.tab-registry": "Capability catalog",
   "admin.capabilities.tabs-label": "Capabilities screen sections",
-  "admin.capabilities.uncovered": "{n, plural, one {{n} workflow has no approved card} other {{n} workflows have no approved card}} for their running version: {list}.",
+  "admin.capabilities.uncovered": "{n, plural, one {{n} workflow has no approved card} other {{n} workflows have no approved card}} for their running version.",
   "admin.capabilities.vi-name-required": "The Vietnamese name is required.",
   "admin.departments.active": "Active",
   "admin.departments.add-error": "Could not add the department.",
@@ -1089,5 +1089,8 @@
   "admin.audit.payload.step.governance-gate": "Governance gate",
   "admin.audit.payload.step.handoff": "Hand-off",
   "admin.audit.payload.step.noop": "No-op",
-  "admin.audit.timeline.technical-details": "Technical details"
+  "admin.audit.timeline.technical-details": "Technical details",
+  "admin.capabilities.coverage-ids-label": "Workflow codes",
+  "admin.capabilities.coverage-more": "Show {n} more",
+  "admin.capabilities.coverage-collapse": "Collapse"
 }

@@ -84,8 +84,47 @@ describe("Thẻ năng lực", () => {
     expect(card.textContent).toContain("wf_bal@v2 · fedcba987654");
     expect(card.textContent).toContain("period (date, bắt buộc)");
     expect(card.textContent).toContain("hỏi quy định → kb:default");
-    expect((await screen.findByText(/chưa có thẻ đã duyệt/)).textContent).toContain("wf_bal");
+    const banner = (await screen.findByText(/chưa có thẻ đã duyệt/)).closest("[role=status]")!;
+    expect(banner.textContent).toContain("wf_bal");
     expect(api.listCards).toHaveBeenCalledWith({ status: "draft", cursor: null });
+  });
+
+  it("57 quy trình thiếu thẻ: câu chỉ nêu số, hiện 3 mã đầu, 'Xem thêm' mở cả danh sách trong vùng cuộn (#1691)", async () => {
+    const ids = Array.from({ length: 57 }, (_, i) => `wf_${String(i).padStart(2, "0")}.long_chau`);
+    api.coverage.mockResolvedValue({ tenant_id: "fptshop", missing_examples: ids.slice(0, 8), uncovered_cards: ids });
+    wrap(<CardReviewPanel />);
+    const sentence = await screen.findByText(/57 quy trình chưa có thẻ đã duyệt/);
+    // Câu không dán id vào.
+    expect(sentence.textContent).not.toMatch(/wf_|long_chau/);
+    expect(sentence.textContent!.length).toBeLessThan(90);
+    const section = sentence.closest("section")!;
+    // Thu gọn: đúng 3 mã đầu, nút nêu số còn lại.
+    expect(within(section).getAllByRole("listitem").map((li) => li.textContent)).toEqual(ids.slice(0, 3));
+    const more = within(section).getByRole("button", { name: "Xem thêm 54 mã" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(within(section).getAllByRole("listitem")).toHaveLength(57);
+    const collapse = within(section).getByRole("button", { name: "Thu gọn" });
+    expect(collapse.getAttribute("aria-expanded")).toBe("true");
+    expect(within(section).getByRole("list", { name: "Mã các quy trình" }).className).toContain("overflow-y-auto");
+    fireEvent.click(collapse);
+    expect(within(section).getAllByRole("listitem")).toHaveLength(3);
+    // Đoạn thứ hai (8 quy trình) có đúng danh sách của nó, không nút "Xem thêm" nhầm sang đoạn 1.
+    const second = screen.getByText(/8 quy trình chưa có câu ví dụ/).closest("section")!;
+    expect(within(second).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(second).getByRole("button", { name: "Xem thêm 5 mã" })).toBeTruthy();
+  });
+
+  it("ít mã (≤3): hiện đủ, không có nút Xem thêm; không mã nào ⇒ chỉ báo đủ phủ", async () => {
+    api.coverage.mockResolvedValue({ tenant_id: "fptshop", missing_examples: [], uncovered_cards: ["wf_a", "wf_b"] });
+    const { unmount } = wrap(<CardReviewPanel />);
+    const s = (await screen.findByText(/2 quy trình chưa có thẻ đã duyệt/)).closest("section")!;
+    expect(within(s).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(s).queryByRole("button")).toBeNull();
+    unmount();
+    api.coverage.mockResolvedValue({ tenant_id: "fptshop", missing_examples: [], uncovered_cards: [] });
+    wrap(<CardReviewPanel />);
+    expect(await screen.findByText(/Mọi quy trình đã phát hành đều có câu ví dụ/)).toBeTruthy();
   });
 
   it("lọc trạng thái gửi lên server, lọc loại ẩn thẻ khác loại", async () => {
