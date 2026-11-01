@@ -173,6 +173,8 @@ export interface SkillType {
   category?: string | null;
   /** Nhãn nhóm catalog do route bổ sung (`routes_workers.list_skill_types`). */
   category_label?: string;
+  /** Cùng nhãn nhóm bằng tiếng Anh (`category_labels.get_category_label(..., "en")`) — #1701. */
+  category_label_en?: string;
 }
 
 export interface ProposalHistoryEntry {

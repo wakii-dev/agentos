@@ -15,7 +15,7 @@ import { AlertCircle, Layers3, Sparkles } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { defineMessages, t, tNode } from "@/lib/i18n";
-import { skillTypeName } from "@/lib/skillTypeLabels";
+import { skillTypeCategoryLabel, skillTypeName } from "@/lib/skillTypeLabels";
 import { navLabel, TEACH_PATH } from "@/lib/nav";
 import {
   delegationLabel, okRateLabel, type SkillType, type Worker, visibilityLabel, workplaceLabel,
@@ -171,7 +171,7 @@ export function WorkerSkills({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-ink">{st ? skillTypeName(id, st.display_name) : id}</span>
-                    {st?.category_label && <Badge className="bg-line-soft text-muted">{st.category_label}</Badge>}
+                    {st && skillTypeCategoryLabel(st) && <Badge className="bg-line-soft text-muted">{skillTypeCategoryLabel(st)}</Badge>}
                   </div>
                   {st?.description && <p className="mt-1 text-xs leading-5 text-muted">{st.description}</p>}
                   {!st && (
