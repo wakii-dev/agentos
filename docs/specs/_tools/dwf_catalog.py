@@ -89,7 +89,7 @@ SYSTEM_MAP: dict[str, list[tuple[str, str]]] = {
 #    dwf-tool-bindings.json (see bind()).
 R, W = "read", "write"
 SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
-    ("jira-confluence", "Jira + Confluence — server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)", "cả hai", "skill_owner_secret (PAT Jira / PAT Confluence của owner)", [
+    ("jira-confluence", "Jira + Confluence", "cả hai", "skill_owner_secret (PAT Jira / PAT Confluence của owner)", [
         ("jira_search", R, "L0", "query | jql, top_k (JQL trực tiếp, port từ AI Context Engine)", "issues[{key, summary, status, priority, duedate, updated, assignee, reporter}]"),
         ("jira_get_issue", R, "L0", "issue_key", "fields{priority, 7 trường monitor, …}, comments[{author, created, body}], attachments[{id, filename, mime_type}], links[]"),
         ("jira_get_attachment", R, "L0", "issue_key, attachment_id", "text | base64"),
@@ -113,7 +113,7 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     # Only the tools a workflow binds are listed. jira_get_project_role lists every member
     # of a role, so it is bound ONLY to read back a grant the workflow itself just made
     # (R-21: verify after the write), never to look people up before one.
-    ("jira", "Jira (aegis, đọc)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
+    ("jira", "Jira (đọc)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
         ("jira_get_issue", R, "L0", "issue_key", "key, summary, status, …, comments[], attachments[], links[]"),
         ("jira_get_user_access", R, "L0", "username", "name, display_name, active, groups[] ({} = chưa có tài khoản)"),
         ("jira_list_project_roles", R, "L0", "project_key", "items[{key: tên vai trò, value: liên kết …/role/<id>}]"),
@@ -123,23 +123,23 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("jira_get_transitions", R, "L0", "issue_key", "items[{id, name, to}]"),
         ("jira_get_edit_fields", R, "L0", "issue_key", "items[{id, name, schema_type, allowed_values[{id, value}]}]"),  # WF-W1-02 PL/Chuỗi/Monitor
     ]),
-    ("jira-files", "Jira (aegis, đọc tệp đính kèm)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [  # WF-W1-01 đọc tệp văn bản, ≤1MB
+    ("jira-files", "Jira — tệp đính kèm", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [  # WF-W1-01 đọc tệp văn bản, ≤1MB
         ("jira_get_attachment", R, "L0", "attachment_id", "attachment_id, filename, mime_type, size_bytes, encoding (text|base64), text|base64, truncated"),
     ]),
-    ("confluence", "Confluence (aegis, đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
+    ("confluence", "Confluence (đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
         ("confluence_list_spaces", R, "L0", "space_key?, type?, limit?, start?", "start, size, spaces[{key, name, type, url}] (rỗng = không có space đó)"),
     ]),
-    ("jira-write", "Jira (aegis, ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
+    ("jira-write", "Jira (ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
         ("jira_add_comment", W, "L3", "issue_key, comment_body", "id, created"),
         ("jira_update_issue", W, "L3", "issue_key, fields{id trường: giá trị}", "(trống — 204)"),
         ("jira_transition", W, "L3", "issue_key, transition_id", "(trống — 204)"),
     ]),
-    ("jira-admin", "Jira (aegis, quản trị quyền)", "cả hai", "approver_pat (PAT Jira của người duyệt — BYOT)", [
+    ("jira-admin", "Jira (quản trị quyền)", "cả hai", "approver_pat (PAT Jira của người duyệt — BYOT)", [
         ("jira_add_user_to_project_role", W, "L3", "project_key, role_id, username", "id, name, actors[]"),
         ("jira_add_user_to_group", W, "L3", "group, username", "name, users"),
     ]),
-    ("confluence-admin", "Confluence (aegis, quản trị quyền)", "cả hai", "approver_pat (PAT Confluence của người duyệt — BYOT)", [
+    ("confluence-admin", "Confluence (quản trị quyền)", "cả hai", "approver_pat (PAT Confluence của người duyệt — BYOT)", [
         ("confluence_add_user_to_group", W, "L3", "username, group", "(không nội dung — 204)"),
     ]),
 ]
@@ -170,7 +170,7 @@ SERVERS += [
         ("list_bill_payments", R, "L0 (PII)", "phone, from, to", "transactions[{order_code, type, amount, status}]"),
         ("get_voucher_state", R, "L0", "order_code", "vouchers[{code, state: used|unused}]"),
     ]),
-    ("rsa-by-project", "RSA theo project của ticket (alias: dispatch sang 1 trong 4 server trên, cùng hợp đồng)", "theo ticket", "user",
+    ("rsa-by-project", "RSA theo dự án của ticket", "theo ticket", "user",
      _RSA_COMMON),
     ("fund-report", "Báo cáo quỹ (BCQ)", "cả hai", "user; client_credentials chỉ đọc cho lịch", [
         ("list_fund_lines", R, "L0", "order_code", "lines[{type: thu|chi, method, amount, voucher_no}]"),
@@ -280,11 +280,11 @@ SERVERS += [
         ("export_candidates", R, "L0 (PII ứng viên)", "since", "rows_ref (MinIO), count, cv_file_refs[]"),
         ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
-    ("payroll", "Hệ thống tiền lương / C&B (tên chưa nêu)", "cả hai (HR = HO dùng chung)", "user", [
+    ("payroll", "Hệ thống tiền lương / C&B", "cả hai (HR = HO dùng chung)", "user", [
         ("list_payroll_rows", R, "L0 (PII lương)", "period, employee_ids[]", "rows_ref (MinIO)"),
         ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
-    ("data-warehouse", "Nguồn dữ liệu chuỗi (xuất data ICT/Vaccine/Nhà thuốc; tên chưa nêu)", "cả hai", "client_credentials chỉ đọc, sau duyệt", [
+    ("data-warehouse", "Nguồn dữ liệu chuỗi", "cả hai", "client_credentials chỉ đọc, sau duyệt", [
         ("export_by_template", R, "L3 (PII)", "chain, template_ref, period, approval_ref", "file_ref (MinIO), signed_link (hết hạn), row_count"),
         ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
@@ -292,36 +292,36 @@ SERVERS += [
     # survey becomes a future AgentOS sub-system of our own, which will serve this generic
     # survey-result contract. Provider = AgentOS (PROVIDERS): NOT an external team's MCP
     # endpoint (the MCP requirements for external teams leave it out, future list).
-    ("survey-tool", "Khảo sát AgentOS (sub-system dự kiến của AgentOS — hợp đồng chung, planned)", "cả hai (HR = HO dùng chung)", "user", [
+    ("survey-tool", "Khảo sát AgentOS", "cả hai (HR = HO dùng chung)", "user", [
         ("list_responses", R, "L0 (PII)", "campaign_id, since?", "rows_ref (MinIO; người đánh giá × người được đánh giá × câu hỏi × điểm), count, pending[{respondent_id, ratee_id}]"),
         ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
 ]
 SERVERS += [
     # planned (PLANNED below): the FPTShop team provides it; reads only, like a customer
-    ("fptshop-web", "Web/App FPTShop (kênh bán của FRT — MCP do đội FPTShop cung cấp, đang lên kế hoạch)", "fptshop", "user", [
+    ("fptshop-web", "Web/App FPTShop", "fptshop", "user", [
         ("get_product_page", R, "L0", "product_ref (link hoặc mã sản phẩm)", "product{sku, name, price}, promotions_displayed[{promotion_code, name}], payment_methods[], ui_messages[]"),
         ("reproduce_purchase_flow", R, "L0", "product_ref, steps (luồng thao tác)  — chạy thử như khách, KHÔNG tạo đơn thật", "steps[{step, result, message}], error_message, payment_methods[]"),
     ]),
     # zone external (ZONE): official platform API behind the EXTERNAL MCP gateway, never the
     # internal one, never an ask to an internal team
-    ("facebook", "Facebook (bài viết, comment — API chính thức qua MCP gateway ngoài, đang lên kế hoạch)", "cả hai", "client_credentials (ứng dụng của FRT trên MCP gateway ngoài)", [
+    ("facebook", "Facebook", "cả hai", "client_credentials (ứng dụng của FRT trên MCP gateway ngoài)", [
         ("get_post_comments", R, "L0", "post_link, since?, until?", "comments[{comment_id, text, created_at}]"),
     ]),
     # Inside leave v2 behind aegis (ADR-0095, spec mcp-aegis-inside): upstream tool names are
     # aegis's, not ours. aegis offers them as two servers by capability (kong-routes f59d436).
     # createLeaveRequest is L2 non-destructive (ADR-0096 — the requester's own confirmation;
     # Inside runs its own approval).
-    ("lc-leave", "Inside — xem nghỉ phép (qua aegis, chỉ đọc)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
+    ("lc-leave", "Inside — xem nghỉ phép", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
         ("getLeaveTypes", R, "L0", "(không có)", "employeeCode, leaves[{leaveTypeCode, leaveTypeName, leaveBenefitName, description, maxLeaveDays}]"),
         ("getLeaveRequests", R, "L0 (PII)", "(không có)", "employeeCode, leaves[{leaveTypeName, status, leaveDays, startDate, endDate, ReasonOff, substituteEmployeeCode, substituteEmployeeName}]"),
     ]),
-    ("lc-leave-request", "Inside — gửi đơn nghỉ phép (qua aegis)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
+    ("lc-leave-request", "Inside — gửi đơn nghỉ phép", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [
         ("createLeaveRequest", W, "L2", "leaveTypeCode, startDate, endDate (dd/MM/yyyy), reasonOff, substituteEmployeeCode?", "[{result, mess}]"),
         ("getEmployeeWarehouses", R, "L0", "(không có)", "kho nhân viên quản lý (aegis chưa công bố schema, OQ-6)"),
         ("getSubstituteEmployees", R, "L0 (PII)", "(không có)", "nhân viên có thể làm thay (aegis chưa công bố schema, OQ-6)"),
     ]),
-    ("lc-inside-hr", "Inside — nhân viên nghỉ việc (qua aegis, chỉ đọc)", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [  # hr-12 R-14: replaces inside.list_resigned_employees
+    ("lc-inside-hr", "Inside — nhân viên nghỉ việc", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [  # hr-12 R-14: replaces inside.list_resigned_employees
         ("getResignedEmployees", R, "L0 (PII)", "fromDate, toDate (YYYY-MM-DD, bắt buộc, khoảng lastDay)", "totalEmployee, data[{employeeCode, employeeName, lastDay (dd/MM/yyyy), socialInsuranceCode, dateOfBirth (dd/MM/yyyy), gender, idCardNumber, jobCode, jobName, shopOrganCode, shopOrganName, shopOrganAddress, wardCode, boFoFlag (FO|BO), regionCode, regionName, positionSalary?, socialInsuranceRate (\"<n>PT\")}] (\"\" và null đều là thiếu)")]),
 ]
 

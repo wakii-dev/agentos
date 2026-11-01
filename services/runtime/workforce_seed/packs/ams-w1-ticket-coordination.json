@@ -72,7 +72,7 @@
       ],
       "credential_system": "jira",
       "delegation_level": "L3",
-      "display_name": "Jira (aegis, ghi)",
+      "display_name": "Jira (ghi)",
       "server_key": "jira-write",
       "token_strategy": "skill_owner_secret",
       "transport": "aegis"

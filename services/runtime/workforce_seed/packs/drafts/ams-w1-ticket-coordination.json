@@ -27,7 +27,7 @@
         "jira_search"
       ],
       "delegation_level": "L0",
-      "display_name": "Jira (aegis, đọc)",
+      "display_name": "Jira (đọc)",
       "server_key": "jira",
       "token_strategy": "skill_owner_secret"
     },
@@ -36,7 +36,7 @@
         "jira_get_attachment"
       ],
       "delegation_level": "L0",
-      "display_name": "Jira (aegis, đọc tệp đính kèm)",
+      "display_name": "Jira — tệp đính kèm",
       "server_key": "jira-files",
       "token_strategy": "skill_owner_secret"
     },
@@ -47,7 +47,7 @@
         "jira_update_issue"
       ],
       "delegation_level": "L3",
-      "display_name": "Jira (aegis, ghi)",
+      "display_name": "Jira (ghi)",
       "server_key": "jira-write",
       "token_strategy": "skill_owner_secret"
     }
