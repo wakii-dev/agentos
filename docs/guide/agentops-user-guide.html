@@ -783,7 +783,7 @@ Save this file <strong>once</strong>, in the same place as the template (<code>/
 <p><b>Cách dùng:</b> "Thêm phòng ban" → nhập slug/tên/icon (tên icon lucide) → lưu. Phòng ban mới tự hiện ở trang Công việc nhờ icon-fallback (không cần deploy FE).</p>
 
 <h3 id="s7-rbac">RBAC matrix (<code>/admin/rbac</code>)</h3>
-<p><b>Làm gì:</b> ánh xạ <em>permission → tập vai trò</em>. Đây là cách duy nhất để thay đổi ai làm được gì <strong>không cần redeploy</strong>. Permission <code>rbac.admin</code>.</p>
+<p><b>Làm gì:</b> ánh xạ <em>permission → tập vai trò</em>. Đây là cách duy nhất để thay đổi ai làm được gì <strong>không cần redeploy</strong>. Permission <code>rbac.admin</code>. The <em>Quyền</em> column shows the permission's display name; its code (e.g. <code>inbox.write</code>) is in the tooltip and appears under the name when <strong>Hiện mã</strong> is on (same switch as roles).</p>
 <table>
   <tr><th>Thao tác</th><th>API</th></tr>
   <tr><td>Xem danh sách vai trò hợp lệ</td><td><code>GET /admin/roles</code></td></tr>

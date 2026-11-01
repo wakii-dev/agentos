@@ -1,10 +1,11 @@
 /** Test màn "Quyền theo vai trò" (ma trận RBAC) và màn "Ngưỡng duyệt". */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
 import { adminApi, type ApprovalPolicy, type RbacPermission } from "@/lib/adminApi";
+import { setShowRoleCodes } from "@/lib/roleLabels";
 import { RbacMatrixPanel } from "@/components/admin/RbacMatrixPanel";
 import { PolicyThresholdsPanel } from "@/components/admin/PolicyThresholdsPanel";
 
@@ -51,6 +52,7 @@ function renderWithClient(node: React.ReactElement) {
 }
 
 beforeEach(() => {
+  setShowRoleCodes(false);
   vi.clearAllMocks();
   vi.mocked(adminApi.listRbacPermissions).mockResolvedValue(PERMS);
   vi.mocked(adminApi.listRoles).mockResolvedValue(ROLES);
@@ -61,7 +63,7 @@ beforeEach(() => {
 describe("RbacMatrixPanel", () => {
   it("hiện từng permission với vai trò hiện hành và nhãn nguồn", async () => {
     renderWithClient(<RbacMatrixPanel />);
-    expect(await screen.findByText("rbac.admin")).toBeTruthy();
+    expect(await screen.findByText("Quản trị ma trận RBAC")).toBeTruthy();
     const table = screen.getByRole("table");
     expect(table.textContent).toContain("Quản trị ma trận RBAC");
     expect(table.textContent).toContain("Mặc định nền tảng");
@@ -69,9 +71,32 @@ describe("RbacMatrixPanel", () => {
     expect(table.textContent).toContain("Có sàn admin");
   });
 
+  it("cột Quyền: tên hiển thị trước, mã chỉ ở title và hiện khi bật 'Hiện mã' (#1684)", async () => {
+    renderWithClient(<RbacMatrixPanel />);
+    const name = await screen.findByText("Quản trị ma trận RBAC");
+    const table = screen.getByRole("table");
+    expect(name.closest("[title]")!.getAttribute("title")).toBe("rbac.admin");
+    expect(table.textContent).not.toContain("rbac.admin");
+    expect(table.textContent).not.toContain("policy.read");
+    fireEvent.click(screen.getByRole("button", { name: /Hiện mã/ }));
+    expect(within(table).getByText("rbac.admin")).toBeTruthy();
+    // Tên vẫn đứng trước mã trong cùng ô.
+    const cell = name.closest("td")!;
+    expect(cell.textContent!.indexOf("Quản trị ma trận RBAC")).toBeLessThan(cell.textContent!.indexOf("rbac.admin"));
+    fireEvent.click(screen.getByRole("button", { name: /Hiện mã/ }));
+    expect(table.textContent).not.toContain("rbac.admin");
+  });
+
+  it("nhãn rỗng ⇒ mã làm đẹp, không để ô trống hay lộ mã thô (#1684)", async () => {
+    vi.mocked(adminApi.listRbacPermissions).mockResolvedValue([{ ...PERMS[0]!, permission_key: "new.thing_read", label: "" }]);
+    renderWithClient(<RbacMatrixPanel />);
+    expect(await screen.findByText("New thing read")).toBeTruthy();
+    expect(screen.getByRole("table").textContent).not.toContain("new.thing_read");
+  });
+
   it("permission mở cho mọi vai trò là CHỈ ĐỌC (không có nút sửa)", async () => {
     renderWithClient(<RbacMatrixPanel />);
-    await screen.findByText("runs.read");
+    await screen.findByText("Xem ca làm");
     const table = screen.getByRole("table");
     expect(table.textContent).toContain("Mọi vai trò đã đăng nhập");
     expect(table.textContent).toContain("Chỉ đọc");
@@ -82,18 +107,18 @@ describe("RbacMatrixPanel", () => {
   it("sửa rồi lưu gửi tập vai trò mới cho đúng permission", async () => {
     vi.mocked(adminApi.setRbacPermission).mockResolvedValue({ ...PERMS[0], version: 2, source: "db" });
     renderWithClient(<RbacMatrixPanel />);
-    await screen.findByText("rbac.admin");
+    await screen.findByText("Quản trị ma trận RBAC");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
     fireEvent.click(await screen.findByRole("checkbox", { name: "Trưởng nhóm Thuế" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() =>
       expect(adminApi.setRbacPermission).toHaveBeenCalledWith("rbac.admin", ["platform.admin", "finance.tax_lead"]));
-    expect(await screen.findByText(/Đã lưu quyền rbac.admin — phiên bản 2/)).toBeTruthy();
+    expect(await screen.findByText(/Đã lưu quyền Quản trị ma trận RBAC — phiên bản 2/)).toBeTruthy();
   });
 
   it("bỏ hết vai trò ⇒ chặn lưu tại FE và nói lý do (backend cũng từ chối)", async () => {
     renderWithClient(<RbacMatrixPanel />);
-    await screen.findByText("rbac.admin");
+    await screen.findByText("Quản trị ma trận RBAC");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
     fireEvent.click(await screen.findByRole("checkbox", { name: "Quản trị nền tảng" }));
     expect(screen.getByText(/Phải chọn ít nhất một vai trò/)).toBeTruthy();
@@ -109,7 +134,7 @@ describe("RbacMatrixPanel", () => {
       })),
     );
     renderWithClient(<RbacMatrixPanel />);
-    await screen.findByText("rbac.admin");
+    await screen.findByText("Quản trị ma trận RBAC");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
     fireEvent.click(await screen.findByRole("checkbox", { name: "Trưởng nhóm Nhân sự" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
@@ -118,7 +143,7 @@ describe("RbacMatrixPanel", () => {
 
   it("“Đặt lại về mặc định” nạp đúng tập default của permission", async () => {
     renderWithClient(<RbacMatrixPanel />);
-    await screen.findByText("policy.read");
+    await screen.findByText("Đọc policy");
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[1]);
     const taxLead = await screen.findByRole("checkbox", { name: "Trưởng nhóm Thuế" });
     expect((taxLead as HTMLInputElement).checked).toBe(true);

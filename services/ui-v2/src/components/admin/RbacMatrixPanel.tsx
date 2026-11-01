@@ -17,6 +17,7 @@ import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
 import { AdminTable, SavedNote } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
 import { RoleCodeToggle, RoleNames } from "@/components/admin/RoleName";
+import { PermissionName, permissionName } from "@/components/admin/PermissionName";
 import { t, tNode } from "@/lib/i18n";
 import { RBAC_MSG as M } from "@/components/admin/usersRbac.messages";
 
@@ -41,7 +42,7 @@ export function RbacMatrixPanel() {
     mutationFn: ({ key, roles }: { key: string; roles: string[] }) => adminApi.setRbacPermission(key, roles),
     onMutate: () => { setError(""); setSaved(""); },
     onSuccess: (updated) => {
-      setSaved(t(M.saved, { key: updated.permission_key, version: updated.version }));
+      setSaved(t(M.saved, { name: permissionName(updated.permission_key, updated.label), version: updated.version }));
       setExpanded(null);
       qc.invalidateQueries({ queryKey: ["admin", "rbac-permissions"] });
     },
@@ -83,8 +84,7 @@ export function RbacMatrixPanel() {
             <Fragment key={p.permission_key}>
               <tr className="border-t border-line-soft align-top">
                 <td className="px-4 py-2.5">
-                  <div className="font-mono text-xs text-ink">{p.permission_key}</div>
-                  <div className="text-xs text-muted" data-i18n="user-content">{p.label}</div>
+                  <PermissionName permKey={p.permission_key} label={p.label} />
                 </td>
                 <td className="px-4 py-2.5 text-ink">
                   {p.open_to_all ? (
@@ -120,7 +120,7 @@ export function RbacMatrixPanel() {
                   <td colSpan={COLUMN_COUNT} className="px-4 py-3" id={`admin-rbac-${p.permission_key}`}>
                     <RolePicker
                       idPrefix={`admin-rbac-${p.permission_key}`}
-                      legend={t(M.legend, { key: p.permission_key })}
+                      legend={t(M.legend, { name: permissionName(p.permission_key, p.label) })}
                       roles={roles}
                       selected={draft}
                       disabled={save.isPending}
