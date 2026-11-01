@@ -8,7 +8,7 @@
  * Design "thông báo Portal + Cowork".
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -60,6 +60,7 @@ beforeEach(() => {
   // thái chứ không về danh tính.
   vi.spyOn(api, "currentUser").mockReturnValue(null);
   vi.spyOn(api, "listRuns").mockResolvedValue(page(RUNS));
+  vi.spyOn(api, "listWorkflows").mockResolvedValue({ items: [], page: 1, page_size: 100, total: 0 });
 });
 
 describe("RunsPage — tab Đang chờ", () => {
@@ -71,18 +72,20 @@ describe("RunsPage — tab Đang chờ", () => {
 
   it("ca làm đỗ chờ đăng nhập nằm trong tab, ca làm đã xong thì không", async () => {
     renderPage();
-    await screen.findByText("Đối soát ví");
+    await screen.findAllByText("Đối soát ví");
+    // Tên quy trình cũng nằm trong ô lọc ⇒ đối chiếu trong bảng.
+    const rows = () => within(screen.getByRole("table"));
 
     fireEvent.click(screen.getByRole("button", { name: "Đang chờ" }));
 
-    await waitFor(() => expect(screen.queryByText("Đối soát ví")).toBeNull());
-    expect(screen.getByText("Xin nghỉ phép")).toBeTruthy();
-    expect(screen.getByText("Tạm ứng công tác")).toBeTruthy();
+    await waitFor(() => expect(rows().queryByText("Đối soát ví")).toBeNull());
+    expect(rows().getByText("Xin nghỉ phép")).toBeTruthy();
+    expect(rows().getByText("Tạm ứng công tác")).toBeTruthy();
   });
 
   it("Badge hiện nhãn tiếng Việt, không lọt chuỗi máy `awaiting_login`", async () => {
     renderPage();
-    await screen.findByText("Xin nghỉ phép");
+    await screen.findAllByText("Xin nghỉ phép");
     expect(screen.getByText("Chờ đăng nhập")).toBeTruthy();
     expect(screen.queryByText("awaiting_login")).toBeNull();
   });
@@ -90,11 +93,48 @@ describe("RunsPage — tab Đang chờ", () => {
   it("tab Lỗi vẫn chỉ giữ ca làm lỗi (không kéo theo trạng thái đỗ)", async () => {
     vi.spyOn(api, "listRuns").mockResolvedValue(page([...RUNS, run("run_bad", "failed", "Nộp thuế")]));
     renderPage();
-    await screen.findByText("Xin nghỉ phép");
+    await screen.findAllByText("Xin nghỉ phép");
+    const rows = () => within(screen.getByRole("table"));
 
     fireEvent.click(screen.getByRole("button", { name: "Lỗi" }));
 
-    await waitFor(() => expect(screen.queryByText("Xin nghỉ phép")).toBeNull());
-    expect(screen.getByText("Nộp thuế")).toBeTruthy();
+    await waitFor(() => expect(rows().queryByText("Xin nghỉ phép")).toBeNull());
+    expect(rows().getByText("Nộp thuế")).toBeTruthy();
+  });
+});
+
+describe("RunsPage — ô 'Lọc theo quy trình' hiện tên, không hiện id thô (#1702)", () => {
+  const withWf = (id: string, name: string | null, runId: string): RunBrief => ({ ...run(runId, "succeeded", name ?? ""), workflow_id: id, workflow_name: name });
+
+  it("lựa chọn là TÊN (tra qua danh sách quy trình khi bản ghi không có), value vẫn là id", async () => {
+    vi.spyOn(api, "listRuns").mockResolvedValue(page([
+      withWf("wf_hr_12.fptshop", "Nghỉ phép", "r1"),
+      withWf("custom.e2e_x_204b50", null, "r2"),
+    ]));
+    vi.spyOn(api, "listWorkflows").mockResolvedValue({
+      items: [{ id: "custom.e2e_x_204b50", name: "Kiểm thử đầu cuối" }], page: 1, page_size: 100, total: 1,
+    } as never);
+    renderPage();
+    const select = (await screen.findByLabelText("Lọc theo quy trình")) as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain("Kiểm thử đầu cuối"));
+    const opts = Array.from(select.options);
+    expect(opts.map((o) => o.textContent)).toEqual(["Tất cả quy trình", "Kiểm thử đầu cuối", "Nghỉ phép"]);
+    expect(opts.find((o) => o.textContent === "Nghỉ phép")!.value).toBe("wf_hr_12.fptshop");
+    expect(select.textContent).not.toMatch(/wf_hr_12|custom\.e2e/);
+  });
+
+  it("không tra được tên ⇒ mã làm đẹp (không để trống); cùng tên khác chuỗi ⇒ thêm id để phân biệt", async () => {
+    vi.spyOn(api, "listRuns").mockResolvedValue(page([
+      withWf("wf_hr_12.fptshop", "Nghỉ phép", "r1"),
+      withWf("wf_hr_12.long_chau", "Nghỉ phép", "r2"),
+      withWf("wf_unknown_9", null, "r3"),
+    ]));
+    renderPage();
+    const select = (await screen.findByLabelText("Lọc theo quy trình")) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(4));
+    const labels = Array.from(select.options).map((o) => o.textContent);
+    expect(labels).toContain("Nghỉ phép · wf_hr_12.fptshop");
+    expect(labels).toContain("Nghỉ phép · wf_hr_12.long_chau");
+    expect(labels).toContain("Wf unknown 9");
   });
 });

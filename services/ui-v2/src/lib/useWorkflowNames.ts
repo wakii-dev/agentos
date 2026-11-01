@@ -6,6 +6,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { prettifyCode } from "@/lib/enumLabel";
 
 export const WORKFLOW_NAMES_KEY = ["workflow-names"] as const;
 const PAGE_SIZE = 100;
@@ -35,4 +36,32 @@ export function useWorkflowNames(): {
   });
   const names = q.data;
   return { nameOf: (id) => names?.get(id), loading: q.isLoading };
+}
+
+export interface WorkflowOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * Lựa chọn cho ô "Lọc theo quy trình": `value` là id, chữ hiện là TÊN (tên có sẵn trên chính bản ghi → tra
+ * `nameOf` → mã làm đẹp, không bao giờ để trống). Hai id khác nhau mà cùng tên (cùng quy trình ở hai chuỗi
+ * fptshop/long_chau) được thêm id nhỏ phía sau để phân biệt được. Sắp theo tên của ngôn ngữ đang dùng.
+ */
+export function workflowOptions(
+  items: ReadonlyArray<{ workflow_id: string | null; workflow_name?: string | null }>,
+  nameOf: (id: string) => string | undefined,
+  locale: string,
+): WorkflowOption[] {
+  const names = new Map<string, string>();
+  for (const it of items) {
+    if (!it.workflow_id) continue;
+    const known = it.workflow_name?.trim() || nameOf(it.workflow_id);
+    if (known || !names.has(it.workflow_id)) names.set(it.workflow_id, known || prettifyCode(it.workflow_id));
+  }
+  const count = new Map<string, number>();
+  for (const label of names.values()) count.set(label, (count.get(label) ?? 0) + 1);
+  return [...names]
+    .map(([id, label]) => ({ id, label: (count.get(label) ?? 0) > 1 ? `${label} · ${id}` : label }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
 }
