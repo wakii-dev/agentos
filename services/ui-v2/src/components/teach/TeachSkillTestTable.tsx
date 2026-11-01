@@ -42,7 +42,7 @@ export function TeachSkillTestTable({ test, letter }: TeachSkillTestTableProps) 
         {test.truncated && t(MSG.truncated)}
       </p>
       {table.rows.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-line">
+        <div className="scrollbar-ui overflow-x-auto rounded-xl border border-line">
           <table className="min-w-full text-left text-xs" aria-label={t(MSG.table, { letter })}>
             <thead className="bg-card-2 text-muted">
               <tr>

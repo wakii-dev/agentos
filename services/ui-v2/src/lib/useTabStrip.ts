@@ -1,5 +1,5 @@
 /**
- * Dải tab cuộn ngang dùng chung (#1677): thanh cuộn mảnh theo token (`.scrollbar-tabs` trong
+ * Dải tab cuộn ngang dùng chung (#1677): thanh cuộn mảnh theo token (`.scrollbar-ui` trong
  * styles.css, đúng cả light/dark) + tab đang chọn tự cuộn vào vùng nhìn khi nó đổi (bấm, phím,
  * đổi URL). Mọi dải tab `overflow-x-auto` dùng `TAB_STRIP_CLASS` + `useTabStrip()` — không tự
  * viết lại thanh cuộn/cuộn-vào-tầm-nhìn ở từng màn.
@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 
 /** Lớp cho dải tab: cuộn ngang, thanh cuộn mảnh theo token, chừa chỗ để thanh không đè đáy tab. */
-export const TAB_STRIP_CLASS = "scrollbar-tabs overflow-x-auto pb-1.5";
+export const TAB_STRIP_CLASS = "scrollbar-ui overflow-x-auto pb-1.5";
 
 const ACTIVE = '[aria-selected="true"], [aria-current="page"], [aria-current="step"]';
 const PAD = 8;

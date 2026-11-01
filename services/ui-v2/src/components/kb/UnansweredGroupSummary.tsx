@@ -58,7 +58,7 @@ export function UnansweredGroupSummary({ data, selected, onSelect }: {
         {codes.length === 0 ? (
           <p className="text-sm text-muted">{t(MSG.empty)}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="scrollbar-ui overflow-x-auto">
             <table className="w-full text-left text-xs">
               <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="text-muted">

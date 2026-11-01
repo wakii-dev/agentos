@@ -197,7 +197,7 @@ function FileColumns({ file }: { file: SampleColumnsData }) {
         <Badge className="bg-line-soft text-muted">{t(MSG.fileBadge)}</Badge>
         <span className="font-mono text-sm font-semibold text-ink" data-i18n="user-content">{file.filename}</span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="scrollbar-ui overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-muted">

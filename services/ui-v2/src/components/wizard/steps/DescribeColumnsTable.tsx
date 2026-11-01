@@ -74,7 +74,7 @@ export function DescribeColumnsTable({
       <p className="mb-3 text-sm text-muted">
         {t(MSG.intro)}
       </p>
-      <div className="overflow-x-auto">
+      <div className="scrollbar-ui overflow-x-auto">
         <table className="w-full min-w-[960px] table-fixed border-collapse text-sm">
           <colgroup>
             <col className="w-[18%]" />

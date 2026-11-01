@@ -79,7 +79,7 @@ function TestOutcome({ replay, inMap }: { replay: DeviceTestReplay; inMap: boole
         </p>
         {inMap && <p className="text-xs text-muted">{t(MSG.passedInMap)}</p>}
         {replay.preview && replay.preview.columns.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border border-line">
+          <div className="scrollbar-ui overflow-x-auto rounded-lg border border-line">
             <table className="min-w-full text-xs">
               <caption className="sr-only">{t(MSG.previewCaption)}</caption>
               <thead className="bg-card-2 text-muted" data-i18n="user-content">

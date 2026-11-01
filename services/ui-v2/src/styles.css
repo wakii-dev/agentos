@@ -178,22 +178,24 @@ select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed;
   .scrollbar-sidebar:hover { scrollbar-color: var(--color-sidebar-scrollbar-hover) transparent; }
 }
 
-/* Thanh cuộn ngang của dải tab (`TAB_STRIP_CLASS` trong lib/useTabStrip.ts) — thay thanh mặc định
-   của OS (nền trắng/xám dày, lạc tông trên nền tối, đè đáy tab; #1677) bằng thanh mảnh, rãnh trong
-   suốt, thumb là `--color-muted` pha trong suốt nên đúng cả light lẫn dark (token đổi theo
-   prefers-color-scheme). Cùng cơ chế với .scrollbar-sidebar: ::-webkit-scrollbar cho Chrome/Edge/
-   Safari, `scrollbar-color` chỉ cho Firefox (Chrome ≥121 bỏ qua ::-webkit-scrollbar nếu có nó). */
-.scrollbar-tabs::-webkit-scrollbar { width: 6px; height: 6px; }
-.scrollbar-tabs::-webkit-scrollbar-track,
-.scrollbar-tabs::-webkit-scrollbar-corner { background: transparent; }
-.scrollbar-tabs::-webkit-scrollbar-button { display: none; }
-.scrollbar-tabs::-webkit-scrollbar-thumb {
+/* Thanh cuộn CHUNG cho mọi vùng cuộn của nội dung (dải tab, bảng cuộn ngang, panel cuộn dọc, hộp thoại)
+   — thay thanh mặc định của OS (nền trắng/xám dày, lạc tông trên nền tối, đè đáy; #1677, #1687) bằng
+   thanh mảnh, rãnh trong suốt, thumb là `--color-muted` pha trong suốt nên đúng cả light lẫn dark
+   (token đổi theo prefers-color-scheme). Mọi `overflow-x-auto` / `overflow-y-auto` thêm `scrollbar-ui`
+   (test `scrollbarUtility.test.ts` quét mã để không sót). Sidebar tối giữ .scrollbar-sidebar riêng.
+   Cùng cơ chế: ::-webkit-scrollbar cho Chrome/Edge/Safari, `scrollbar-color` chỉ cho Firefox
+   (Chrome ≥121 bỏ qua ::-webkit-scrollbar nếu có nó). */
+.scrollbar-ui::-webkit-scrollbar { width: 6px; height: 6px; }
+.scrollbar-ui::-webkit-scrollbar-track,
+.scrollbar-ui::-webkit-scrollbar-corner { background: transparent; }
+.scrollbar-ui::-webkit-scrollbar-button { display: none; }
+.scrollbar-ui::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--color-muted) 40%, transparent);
   border-radius: 9999px;
 }
-.scrollbar-tabs:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--color-muted) 70%, transparent); }
+.scrollbar-ui:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--color-muted) 70%, transparent); }
 @supports not selector(::-webkit-scrollbar) {
-  .scrollbar-tabs {
+  .scrollbar-ui {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--color-muted) 40%, transparent) transparent;
   }

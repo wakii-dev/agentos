@@ -171,7 +171,7 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
           <p className="text-sm text-muted">{t(MSG.noWorkflows)}</p>
         )}
         {(breakdown.data?.groups?.length ?? 0) > 0 && (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <div className="scrollbar-ui overflow-x-auto rounded-xl border border-line">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <caption className="sr-only">{t(MSG.caption, { group: groupByLabel(groupBy) })}</caption>
               <thead className="bg-card-2 text-xs uppercase text-muted">

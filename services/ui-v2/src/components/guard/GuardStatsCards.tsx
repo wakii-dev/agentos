@@ -98,7 +98,7 @@ export function GuardStatsCards() {
               hint={t(MSG.emptyHint)}
             />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-line">
+            <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
               <table className="w-full min-w-[36rem] text-left text-sm">
                 <caption className="sr-only">{t(MSG.caption)}</caption>
                 <thead className="bg-card-2 text-xs uppercase text-muted">

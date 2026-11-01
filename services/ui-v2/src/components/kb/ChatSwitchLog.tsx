@@ -44,7 +44,7 @@ export function ChatSwitchLog() {
       )}
       {log.isSuccess && entries.length === 0 && <p className="text-sm text-muted">{t(MSG.empty)}</p>}
       {entries.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-line">
+        <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
           <table className="w-full text-left text-sm">
             <thead className="bg-card-2 text-xs text-muted">
               <tr>

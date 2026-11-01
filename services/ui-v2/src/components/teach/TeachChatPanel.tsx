@@ -92,7 +92,7 @@ export function TeachChatPanel({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="min-h-0 flex-1 scrollbar-ui overflow-y-auto px-5 py-4">
         {turns.length === 0 && (
           <p className="rounded-xl border border-dashed border-line bg-card-2 px-4 py-3 text-sm leading-6 text-muted">
             {tNode(MSG.example, { ex: (chunks) => <span className="text-ink">{chunks}</span> })}

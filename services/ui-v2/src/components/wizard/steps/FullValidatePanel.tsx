@@ -144,7 +144,7 @@ function FullResult({ result, onRerun, rerunning }: { result: FullValidateResult
       {preview.length > 0 && (
         <div>
           <h4 className="mb-1 text-sm font-semibold text-ink">{t(MSG.previewTitle, { n: preview.length })}</h4>
-          <div className="overflow-x-auto">
+          <div className="scrollbar-ui overflow-x-auto">
             <table className="w-full border-collapse text-xs" data-i18n="user-content">
               <thead>
                 <tr className="text-left text-muted">

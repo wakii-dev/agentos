@@ -126,7 +126,7 @@ export function TeamCreatePage() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 lg:overflow-y-auto lg:pr-2">
+      <div className="min-h-0 flex-1 scrollbar-ui lg:overflow-y-auto lg:pr-2">
         <div className="mb-3">
           <h2 className="text-lg font-semibold text-ink">
             {t(listMode === "setup" ? MSG.headSetup : MSG.headActivated)}

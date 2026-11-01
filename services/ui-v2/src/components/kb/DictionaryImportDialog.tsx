@@ -158,7 +158,7 @@ export function DictionaryImportDialog({ mode, onClose, onApplied }: {
         )}
 
         {plan && rows.length > 0 && (
-          <div className="max-h-80 overflow-auto rounded-xl border border-line">
+          <div className="max-h-80 scrollbar-ui overflow-auto rounded-xl border border-line">
             <table className="w-full min-w-[40rem] text-left text-xs">
               <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="bg-card-2 uppercase text-muted">

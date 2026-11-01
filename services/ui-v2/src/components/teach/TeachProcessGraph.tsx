@@ -49,7 +49,7 @@ export function TeachProcessGraph({ skills, edges, label, cursor, onSelect }: Te
   const drawn = edges.filter(([from, to]) => at.has(from) && at.has(to) && from !== to);
 
   return (
-    <div className="overflow-x-auto" data-testid="process-graph">
+    <div className="scrollbar-ui overflow-x-auto" data-testid="process-graph">
       <svg role="img" aria-label={label} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         <title>{label}</title>
         <defs>

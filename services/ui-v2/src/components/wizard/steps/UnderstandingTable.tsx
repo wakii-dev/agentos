@@ -40,7 +40,7 @@ export function UnderstandingTable({
         <h3 className="font-semibold text-ink">{t(MSG.title)}</h3>
         <VerifySummary verify={verify} mismatches={mismatches} unknowns={unknowns} />
       </div>
-      <div className="overflow-x-auto">
+      <div className="scrollbar-ui overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-muted">

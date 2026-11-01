@@ -96,7 +96,7 @@ function TraceBody({ d }: { d: KbTurnDiagnosis }) {
       </Section>
       <Section title={t(MSG.retrieval, { n: d.retrieval?.count ?? 0 })}>
         {hits.length === 0 ? <p className="text-xs text-muted">{t(MSG.noHits)}</p> : (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <div className="scrollbar-ui overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs">
               <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="bg-card-2 text-muted">

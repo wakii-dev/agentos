@@ -175,7 +175,7 @@ export function RunsPage() {
       {!isLoading && !loadFailed && filtered.length === 0 && <EmptyState title={t(MSG.empty)} />}
 
       {filtered.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-line">
+        <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-card-2 text-left text-xs uppercase tracking-wide text-muted">

@@ -35,7 +35,7 @@ export function WizardShell({
   return (
     <div className="ao-rise">
       {actions && <div className="mb-4 flex justify-end">{actions}</div>}
-      <ol className="mb-7 flex gap-2 overflow-x-auto pb-2 md:grid md:grid-cols-5 md:overflow-visible" aria-label={t(MSG.stepsAria)}>
+      <ol className="mb-7 flex gap-2 scrollbar-ui overflow-x-auto pb-2 md:grid md:grid-cols-5 md:overflow-visible" aria-label={t(MSG.stepsAria)}>
         {WIZARD_STEPS.map((label, i) => {
           const n = i + 1;
           const state = n === step ? "active" : n < step ? "done" : "todo";

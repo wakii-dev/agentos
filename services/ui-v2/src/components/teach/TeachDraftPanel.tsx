@@ -72,8 +72,8 @@ export function TeachDraftPanel({
 
   return (
     // MỘT chủ cuộn duy nhất cho cột phải, và nó là `TeachWorkflowPage`
-    // (`lg:overflow-y-auto`). Khung này KHÔNG được là chủ cuộn thứ hai: là flex
-    // child với `min-h-0` + `overflow-y-auto` bên trong một cột flex đang cuộn,
+    // (`scrollbar-ui lg:overflow-y-auto`). Khung này KHÔNG được là chủ cuộn thứ hai: là flex
+    // child với `min-h-0` + `scrollbar-ui overflow-y-auto` bên trong một cột flex đang cuộn,
     // nó co về **clientHeight = 0** (đo thật: `scrollHeight` 1466 / `clientHeight`
     // 0 ở 1440×900) nên mọi thứ bên trong — kể cả nút "Chạy thử" — nằm ngoài hộp
     // cắt: trông thấy nhưng `elementFromPoint` trả `null`, tức người dùng KHÔNG

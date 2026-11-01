@@ -121,7 +121,7 @@ export function ConversationList({
 
       {/* Vùng cuộn có giới hạn: cột lịch sử không đẩy dài cả trang nữa. Chiều cao
           neo theo viewport để cột cao bằng khung chat, phần dư thì cuộn trong đây. */}
-      <div className="flex max-h-[calc(100vh-22rem)] min-h-0 flex-col gap-1 overflow-y-auto pr-0.5">
+      <div className="flex max-h-[calc(100vh-22rem)] min-h-0 flex-col gap-1 scrollbar-ui overflow-y-auto pr-0.5">
         <ul className="flex flex-col gap-1">
           {items.map((c) => (
             <li key={c.id} className="min-w-0">

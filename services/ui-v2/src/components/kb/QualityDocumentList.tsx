@@ -59,7 +59,7 @@ export function QualityDocumentList({ filters }: { filters: KbQualityFilters }) 
         {q.isError && <ErrorNote message={configErrorMessage(q.error, t(MSG.loadError))} />}
         {q.data && items.length === 0 && <p className="text-sm text-muted">{t(MSG.empty)}</p>}
         {items.length > 0 && (
-          <div className="overflow-x-auto">
+          <div className="scrollbar-ui overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="bg-card-2 text-xs uppercase text-muted">

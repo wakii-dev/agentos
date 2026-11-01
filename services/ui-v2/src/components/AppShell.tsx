@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto px-4 py-7 sm:px-7 lg:px-10 lg:py-9">
+      <main className="min-w-0 flex-1 scrollbar-ui overflow-y-auto px-4 py-7 sm:px-7 lg:px-10 lg:py-9">
         <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>
       </main>
     </div>

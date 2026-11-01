@@ -48,7 +48,7 @@ export function RecordingLibraryTable({ skillId, recordings, loading, error }: R
   const base = `/recording-studio/${encodeURIComponent(skillId)}/recordings`;
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line">
+    <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
       <table className="w-full min-w-[44rem] text-left text-sm">
         <caption className="sr-only">{t(MSG.caption)}</caption>
         <thead className="bg-card-2 text-xs uppercase text-muted">

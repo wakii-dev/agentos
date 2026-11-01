@@ -76,7 +76,7 @@ export function ApprovalStagesTab() {
         {list.isLoading && <Spinner label={t(MSG.loading)} />}
         {list.isError && <ErrorNote message={faqErrorMessage(list.error, t(MSG.loadError))} />}
         {rows.length > 0 && (
-          <div className="overflow-x-auto rounded-2xl border border-line">
+          <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
             <table className="w-full min-w-[48rem] text-left text-sm">
               <caption className="sr-only">{t(MSG.caption)}</caption>
               <thead className="bg-card-2 text-xs uppercase text-muted">

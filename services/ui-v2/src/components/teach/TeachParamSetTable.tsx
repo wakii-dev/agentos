@@ -92,7 +92,7 @@ export function TeachParamSetTable({
       {params.length === 0 && (
         <p className="text-xs text-status-warn">{t(MSG.noParams)}</p>
       )}
-      <div className="overflow-x-auto">
+      <div className="scrollbar-ui overflow-x-auto">
         <table className="min-w-full text-xs">
           <thead className="text-muted">
             <tr>
