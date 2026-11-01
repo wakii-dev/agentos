@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { WorkforceWorkerPage } from "@/pages/WorkforceWorker";
 import { ApiError } from "@/lib/http";
+import { setLocale } from "@/lib/i18n";
 import { workforceApi, type OrgUnitNode, type SkillType, type Worker } from "@/lib/workforceApi";
 
 vi.mock("@/lib/workforceApi", async (importOriginal) => {
@@ -41,7 +42,7 @@ const ORG: OrgUnitNode[] = [{
 const CATALOG: SkillType[] = [{
   type_id: "reconcile", display_name: "Đối soát", description: "So khớp hai nguồn dữ liệu.",
   config_schema: {}, delegation_level: 1, default_tools: [], execution_mode: "deterministic",
-  category: "verify", category_label: "Kiểm chứng",
+  category: "verify", category_label: "Kiểm chứng", category_label_en: "Verify",
 }];
 
 function renderPage() {
@@ -86,6 +87,17 @@ describe("hồ sơ nhân viên số", () => {
     expect(screen.getByText("So khớp hai nguồn dữ liệu.")).toBeTruthy();
     expect(screen.getByText("Kiểm chứng")).toBeTruthy();
     expect(vi.mocked(workforceApi.getOrgChart)).toHaveBeenCalled();
+  });
+
+  it("#1701: EN ⇒ badge nhóm dùng category_label_en, không lộ nhãn VI cố định", async () => {
+    await setLocale("en");
+    try {
+      renderPage();
+      expect(await screen.findByText("Verify")).toBeTruthy();
+      expect(screen.queryByText("Kiểm chứng")).toBeNull();
+    } finally {
+      await setLocale("vi");
+    }
   });
 
   it("mã kỹ năng không có trong danh mục thì nói rõ, không ẩn đi", async () => {

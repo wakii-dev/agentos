@@ -6,7 +6,8 @@
  * người dùng đặt ⇒ giữ nguyên tên máy chủ trả. Thêm loại dựng sẵn mới ⇒ thêm vào bảng dưới.
  */
 import { translatedTable } from "@/lib/kbI18n";
-import { defineMessages } from "@/lib/i18n";
+import { currentLocale, defineMessages } from "@/lib/i18n";
+import { prettifyCode } from "@/lib/enumLabel";
 
 const MSG = defineMessages({
   formUpload: { id: "work.skill-type.form-upload", defaultMessage: "Nhận file từ người dùng", description: "Tên loại kỹ năng `form_upload`" },
@@ -53,4 +54,17 @@ export function skillTypeName(typeId: string, serverName?: string | null): strin
   return Object.prototype.hasOwnProperty.call(BUILTIN_NAMES, typeId)
     ? BUILTIN_NAMES[typeId]
     : (serverName || typeId);
+}
+
+/**
+ * Nhãn nhóm (category) của loại kỹ năng theo ngôn ngữ giao diện (#1701). Máy chủ trả `category` (mã) +
+ * `category_label` (VI cố định) + `category_label_en`: EN KHÔNG được dùng nhãn VI. Thiếu nhãn của ngôn ngữ
+ * đang chọn ⇒ mã đã làm đẹp; không có cả mã ⇒ `null` (không hiện badge).
+ */
+export function skillTypeCategoryLabel(
+  st: { category?: string | null; category_label?: string | null; category_label_en?: string | null },
+): string | null {
+  const localized = currentLocale() === "en" ? st.category_label_en : st.category_label;
+  if (localized) return localized;
+  return st.category ? prettifyCode(st.category) : null;
 }
