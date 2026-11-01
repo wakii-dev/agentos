@@ -9,6 +9,12 @@ import {
 } from "@/lib/insightsApi";
 import { ApiError } from "@/lib/http";
 
+// Cột "Quy trình" tra tên qua api.listWorkflows (useWorkflowNames) — các test cũ không cần tên.
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: { ...actual.api, listWorkflows: vi.fn(async () => ({ items: [], page: 1, page_size: 100, total: 0 })) } };
+});
+
 vi.mock("@/lib/insightsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/insightsApi")>();
   return {
