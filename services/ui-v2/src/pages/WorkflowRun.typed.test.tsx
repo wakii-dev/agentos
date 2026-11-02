@@ -188,6 +188,41 @@ describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
     expect(select.disabled).toBe(true);
   });
 
+  // #1711 (verify-H): câu server chèn mã máy chủ (`lc-leave`) và nút Thử lại vẫn hiện dù thử lại vô ích.
+  it("lý do nguồn không dùng được ⇒ câu của form nêu tên ô, KHÔNG lộ mã máy chủ, KHÔNG có Thử lại (#1711)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
+      choices: [], reason: "source_invalid",
+      error: "Em chưa lấy được danh sách «Loại phép» từ hệ thống (Máy chủ công cụ 'lc-leave' đang tắt.), anh chị thử lại sau giúp em.",
+    } } });
+    renderRun();
+    expect(await screen.findByText(/Chưa lấy được danh sách «Loại phép»: hệ thống cung cấp danh sách này chưa sẵn sàng/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("lc-leave");
+    expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("lý do sso_required ⇒ giữ câu của server (đã nêu tên hệ thống), không Thử lại (#1711)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
+      choices: [], reason: "sso_required", error: "Inside - Nghỉ phép chỉ nhận yêu cầu từ tài khoản công ty.",
+    } } });
+    renderRun();
+    expect(await screen.findByText("Inside - Nghỉ phép chỉ nhận yêu cầu từ tài khoản công ty.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+  });
+
+  it("lý do tạm thời (timeout) ⇒ câu của form + vẫn có Thử lại (#1711)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
+      choices: [], reason: "timeout", error: "lc-leave quá thời gian chờ",
+    } } });
+    renderRun();
+    expect(await screen.findByText(/hệ thống phản hồi chậm hoặc đang lỗi tạm thời/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("lc-leave");
+    expect(screen.getByRole("button", { name: /Thử lại lấy danh sách Loại phép/ })).toBeTruthy();
+  });
+
   it("đang nạp danh sách ⇒ Chạy khoá nhưng KHÔNG có aria-describedby trỏ tới dòng lý do chưa render (#1711)", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
     vi.mocked(api.workflowInputOptions).mockReturnValue(new Promise(() => {}));

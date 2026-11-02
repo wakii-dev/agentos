@@ -12,11 +12,14 @@
 import type { InputChoice, WorkflowInput, WorkflowInputOptions } from "@/lib/types";
 import type { RecordingParamType } from "@/lib/recordingStepsApi";
 import { checkParamValue, relativeLabel, type ValueRule } from "@/components/recording/paramRules";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 const MSG = defineMessages({
   noChoices: { id: "work.runs.form.no-choices", defaultMessage: "Chưa có danh sách để chọn.", description: "Lỗi ô chọn: chưa có danh sách lựa chọn" },
   missingOptions: { id: "work.runs.form.missing-options", defaultMessage: "Máy chủ không trả danh sách cho ô này.", description: "Lỗi ô chọn: server không trả danh sách cho ô" },
+  optionsUnavailable: { id: "work.runs.form.options-unavailable", defaultMessage: "Chưa lấy được danh sách «{label}»: hệ thống cung cấp danh sách này chưa sẵn sàng cho quy trình. Anh chị báo quản trị viên để kiểm tra kết nối.", description: "Lỗi ô chọn: nguồn danh sách tắt/chưa cấu hình/bị từ chối (thử lại không giúp); {label} = nhãn ô" },
+  optionsDenied: { id: "work.runs.form.options-denied", defaultMessage: "Chưa lấy được danh sách «{label}»: tài khoản của anh chị chưa được phép đọc danh sách này từ hệ thống. Anh chị báo quản trị viên để được cấp quyền.", description: "Lỗi ô chọn: tài khoản không đủ quyền đọc nguồn danh sách (thử lại không giúp); {label} = nhãn ô" },
+  optionsTransient: { id: "work.runs.form.options-transient", defaultMessage: "Chưa lấy được danh sách «{label}»: hệ thống phản hồi chậm hoặc đang lỗi tạm thời. Anh chị thử lại sau ít phút.", description: "Lỗi ô chọn: lỗi tạm thời khi lấy danh sách (thử lại có thể giúp); {label} = nhãn ô" },
   required: { id: "work.runs.form.required", defaultMessage: "Bắt buộc nhập.", description: "Lỗi ô bắt buộc bị bỏ trống" },
   badJsonList: { id: "work.runs.form.bad-json-list", defaultMessage: "Danh sách JSON không hợp lệ.", description: "Lỗi ô kiểu danh sách: JSON sai" },
   needJsonObject: { id: "work.runs.form.need-json-object", defaultMessage: "Cần là một đối tượng JSON, ví dụ '{\"key\": \"…\"}'.", description: "Lỗi ô kiểu đối tượng: phải là JSON object (ngoặc nhọn được escape theo ICU)" },
@@ -80,7 +83,29 @@ export function hasOptionsSource(input: WorkflowInput): boolean {
 }
 
 /** Trạng thái danh sách lựa chọn của MỘT ô: đang nạp / lỗi (câu tiếng Việt) / đã có. */
-export type FieldChoices = { choices: InputChoice[]; error: string | null; loading: boolean };
+export type FieldChoices = {
+  choices: InputChoice[]; error: string | null; loading: boolean;
+  /** `false` ⇒ thử lại không giúp được (nguyên nhân không tự hết): ẩn nút Thử lại. Vắng = có. */
+  retryable?: boolean;
+};
+
+/**
+ * Lý do server không nạp được danh sách (`reason` của `input-options`) → câu của FORM và có nên
+ * Thử lại không. Câu của server chèn chữ kỹ thuật (mã máy chủ, ngoại lệ gốc) nên với lý do đã
+ * biết form dùng câu riêng nêu tên ô (không lộ mã); `sso_required` giữ câu của server vì nó đã
+ * nêu tên hiển thị của hệ thống và cách đăng nhập. Lý do vắng/lạ ⇒ giữ câu server, cho Thử lại.
+ */
+const OPTIONS_REASONS: Record<string, { message: MessageDescriptor | null; retryable: boolean }> = {
+  source_invalid: { message: MSG.optionsUnavailable, retryable: false },
+  policy: { message: MSG.optionsUnavailable, retryable: false },
+  schema: { message: MSG.optionsUnavailable, retryable: false },
+  ssrf: { message: MSG.optionsUnavailable, retryable: false },
+  auth: { message: MSG.optionsDenied, retryable: false },
+  not_permitted: { message: MSG.optionsDenied, retryable: false },
+  timeout: { message: MSG.optionsTransient, retryable: true },
+  http: { message: MSG.optionsTransient, retryable: true },
+  sso_required: { message: null, retryable: false },
+};
 
 /** Câu lỗi khi ô chưa có danh sách để chọn (dịch tại lúc gọi). */
 export const NO_CHOICES_MESSAGE = MSG.noChoices;
@@ -107,7 +132,10 @@ export function fieldChoices(
   if (state.error) return { choices: [], error: state.error, loading: false };
   const entry = state.data?.options[input.name];
   if (!entry) return { choices: [], error: t(MISSING_OPTIONS_MESSAGE), loading: false };
-  return { choices: entry.choices, error: entry.error, loading: false };
+  const known = entry.error && entry.reason ? OPTIONS_REASONS[entry.reason] : undefined;
+  if (!known) return { choices: entry.choices, error: entry.error, loading: false };
+  const error = known.message ? t(known.message, { label: input.label || input.name }) : entry.error;
+  return { choices: entry.choices, error, loading: false, retryable: known.retryable };
 }
 
 /** Danh sách dùng được để chọn (không nạp dở, không lỗi, có ít nhất một lựa chọn). */
