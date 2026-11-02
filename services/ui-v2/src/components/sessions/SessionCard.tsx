@@ -43,6 +43,7 @@ export function SessionCard({
   probeOutcome,
   isProbing,
   isRelogging,
+  titleCode,
   onRename,
   onTransfer,
   onRevoke,
@@ -54,6 +55,8 @@ export function SessionCard({
   probeOutcome: ProbeOutcome | null;
   isProbing: boolean;
   isRelogging: boolean;
+  /** Đuôi phân biệt khi tiêu đề trùng thẻ khác (sessionTitleCodes, #1750). */
+  titleCode?: string;
   onRename: (s: SessionItem) => void;
   onTransfer: (s: SessionItem) => void;
   onRevoke: (s: SessionItem) => void;
@@ -64,7 +67,7 @@ export function SessionCard({
   const expired = isSessionExpired(session);
   const expiry = sessionExpiryText(session);
   const wfCount = session.bound_workflow_count ?? session.bound_workflows?.length ?? 0;
-  const title = sessionTitle(session, portal);
+  const title = sessionTitle(session, portal, titleCode);
 
   return (
     <Card className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

@@ -18,6 +18,7 @@ const MSG = defineMessages({
   expiryDays: { id: "work.sessions.expiry.days", defaultMessage: "Còn {days, plural, other {{days} ngày}}", description: "Số ngày còn lại của phiên; {days} là số ngày" },
   expiryTtl: { id: "work.sessions.expiry.ttl", defaultMessage: "Còn {ttl}", description: "Thời gian còn lại của phiên; {ttl} là chuỗi thời lượng từ máy chủ" },
   machineCredential: { id: "work.sessions.title.machine-credential", defaultMessage: "Khoá truy cập tự động", description: "Tên phiên không có tên riêng và là khoá máy (api_cred:/social_token:), không phải phiên đăng nhập của người" },
+  codeSuffix: { id: "work.sessions.title.code-suffix", defaultMessage: "mã …{code}", description: "Đuôi tiêu đề phiên khi trùng tiêu đề với phiên khác; {code} là vài ký tự cuối mã phiên" },
   probeAlive: { id: "work.sessions.probe.alive", defaultMessage: "Còn đăng nhập", description: "Kết quả kiểm tra phiên: vẫn còn đăng nhập" },
   probeDead: { id: "work.sessions.probe.dead", defaultMessage: "Đã đăng xuất", description: "Kết quả kiểm tra phiên: đã bị đăng xuất" },
   probeError: { id: "work.sessions.probe.error", defaultMessage: "Lỗi kiểm tra", description: "Kết quả kiểm tra phiên: lỗi khi kiểm tra" },
@@ -117,7 +118,12 @@ const MACHINE_KEY_PREFIXES = ["api_cred:", "social_token:"];
  * PHÂN BIỆT được: cổng (hoặc "Khoá truy cập tự động" nếu là khoá máy) · chủ phiên · thời điểm tạo — để nhiều
  * phiên cùng cổng không thành nhiều thẻ giống hệt nhau (#1709). Thiếu mọi thứ ⇒ lùi về `session_id`.
  */
-export function sessionTitle(s: SessionItem, portal: string): string {
+export function sessionTitle(s: SessionItem, portal: string, code?: string): string {
+  const base = baseTitle(s, portal);
+  return code ? `${base} · ${t(MSG.codeSuffix, { code })}` : base;
+}
+
+function baseTitle(s: SessionItem, portal: string): string {
   if (s.name) return s.name;
   const machine = MACHINE_KEY_PREFIXES.some((p) => (s.key ?? "").startsWith(p));
   const parts = [
@@ -126,4 +132,29 @@ export function sessionTitle(s: SessionItem, portal: string): string {
     s.created_at ? fmtDateTime(s.created_at) : "",
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : s.session_id;
+}
+
+const MIN_CODE_LEN = 4;
+
+/**
+ * Đuôi phân biệt cho các thẻ TRÙNG tiêu đề (#1750): nhiều khoá `api_cred:*` do tác vụ máy sinh trong
+ * cùng một phút cho cùng người dùng ⇒ cùng cổng · chủ phiên · giờ. Thẻ có tiêu đề duy nhất không có
+ * đuôi (không thêm nhiễu); thẻ trùng nhận vài ký tự cuối `session_id`, kéo dài đến khi mọi thẻ trong
+ * nhóm trùng khác nhau. Trả `Map<session_id, code>` — chỉ chứa các thẻ cần đuôi.
+ */
+export function sessionTitleCodes(sessions: SessionItem[], catalog: PortalCatalogItem[]): Map<string, string> {
+  const groups = new Map<string, SessionItem[]>();
+  for (const s of sessions) {
+    const title = baseTitle(s, portalDisplayName(s.source_system, catalog));
+    groups.set(title, [...(groups.get(title) ?? []), s]);
+  }
+  const codes = new Map<string, string>();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const longest = Math.max(...group.map((s) => s.session_id.length));
+    let len = Math.min(MIN_CODE_LEN, longest);
+    while (len < longest && new Set(group.map((s) => s.session_id.slice(-len))).size < group.length) len++;
+    for (const s of group) codes.set(s.session_id, s.session_id.slice(-len));
+  }
+  return codes;
 }

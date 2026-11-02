@@ -4,9 +4,11 @@
  * useSessionsPage; trang chỉ compose danh sách thẻ + dialog + màn chụp + khắc phục.
  * Data CHỈ qua @/lib/api (/v2/*). Style CHỈ semantic token.
  */
+import { useMemo } from "react";
 import { Button, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { useSessionsPage } from "@/components/sessions/useSessionsPage";
 import { SessionCard } from "@/components/sessions/SessionCard";
+import { sessionTitleCodes } from "@/components/sessions/sessionsModel";
 import {
   RenameSessionDialog,
   RevokeSessionDialog,
@@ -32,6 +34,7 @@ const MSG = defineMessages({
 
 export function SessionsPage() {
   const page = useSessionsPage();
+  const titleCodes = useMemo(() => sessionTitleCodes(page.sessions, page.catalog), [page.sessions, page.catalog]);
 
   return (
     <div>
@@ -67,6 +70,7 @@ export function SessionsPage() {
             probeOutcome={page.probeResults[s.session_id] ?? null}
             isProbing={page.isProbing(s)}
             isRelogging={page.isRelogging(s)}
+            titleCode={titleCodes.get(s.session_id)}
             onRename={page.requestRename}
             onTransfer={page.requestTransfer}
             onRevoke={page.requestRevoke}
