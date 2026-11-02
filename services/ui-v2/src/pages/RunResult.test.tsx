@@ -4,7 +4,7 @@
  * lý do) — không hiện "Hoàn thành" như một ca làm chạy hết.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -123,3 +123,26 @@ describe("RunResultPage — report files (#1633)", () => {
     expect(tab.close).toHaveBeenCalled();
   });
 });
+
+describe("RunResultPage — preview next to download (#1727)", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("every previewable report has Xem trước beside Tải về and opens the file in a dialog", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ artifacts: [
+      { id: "50", name: "kq.csv", content_type: "text/csv" },
+      { id: "51", name: "goc.zip", content_type: "application/zip" },
+    ] }));
+    vi.spyOn(teachRunResultApi, "downloadUrl").mockResolvedValue("https://files.test/kq?sig=1");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ma,sl\nA1,5\n")));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Xem trước kq.csv" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("A1")).toBeTruthy();
+    expect(teachRunResultApi.downloadUrl).toHaveBeenCalledWith({ artifact_id: "50", name: "kq.csv" });
+    // Loại không hỗ trợ: không có nút Xem trước, vẫn có Tải về + chú thích.
+    expect(screen.queryByRole("button", { name: "Xem trước goc.zip" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Tải goc.zip" })).toBeTruthy();
+    expect(screen.getByTestId("preview-unsupported")).toBeTruthy();
+  });
+});
+
