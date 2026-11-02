@@ -110,8 +110,10 @@ def sso_required_message(target: Any, server_names: list[str]) -> str:
             f"bằng {how} để em làm tiếp nhé.")
 
 
+# ``name`` is the person-facing display name only: a server without one is NULL, never its
+# machine ``server_key`` (#1711) — ``sso_required_message`` then says "Hệ thống công ty".
 _COMPANY_SERVERS_SQL = f"""
-    SELECT s.server_key, COALESCE(NULLIF(s.display_name, ''), s.server_key) AS name
+    SELECT s.server_key, NULLIF(s.display_name, '') AS name
       FROM {TABLE_SERVERS} s
       LEFT JOIN {TABLE_USAGE_STRATEGIES} u ON u.tenant_id = s.tenant_id
            AND u.server_key = s.server_key AND u.workflow_id = %s
@@ -120,7 +122,27 @@ _COMPANY_SERVERS_SQL = f"""
 """
 
 
-def _company_servers(conn: Any, *, tenant_id: str, workflow_id: str) -> dict[str, str]:
+_SERVER_NAMES_SQL = f"""
+    SELECT server_key, NULLIF(display_name, '') AS name
+      FROM {TABLE_SERVERS} WHERE tenant_id = %s AND server_key = ANY(%s)
+"""
+
+
+def server_display_names(conn: Any, *, tenant_id: str, server_keys: list[str]) -> list[str]:
+    """Display names of ``server_keys`` (in that order) for the person-facing sentence —
+    the call door (``mcp_client_hub``) knows only the key. A server without a display
+    name, or no connection to read it, gives no name (never the machine key)."""
+    from psycopg.rows import dict_row
+
+    if conn is None or not server_keys:
+        return []
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(_SERVER_NAMES_SQL, (tenant_id, list(server_keys)))
+        names = {r["server_key"]: r["name"] for r in cur.fetchall()}
+    return [names[k] for k in server_keys if names.get(k)]
+
+
+def _company_servers(conn: Any, *, tenant_id: str, workflow_id: str) -> dict[str, str | None]:
     """``{server_key: display name}`` of the servers this workflow's usages reach with the
     person's bearer on the company transport (AD-S5-1 usage strategy, then server)."""
     with conn.cursor() as cur:
@@ -171,5 +193,6 @@ def assert_person_run_ready(target: Any, *, tenant_id: str, workflow_id: str,
 __all__ = [
     "COMPANY_TRANSPORT", "REASON_SSO_REQUIRED", "assert_person_run_ready",
     "assert_requester_identity",
-    "requires_company_identity", "sso_required_message", "token_signed_in_via_sso",
+    "requires_company_identity", "server_display_names", "sso_required_message",
+    "token_signed_in_via_sso",
 ]

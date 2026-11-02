@@ -43,6 +43,13 @@ def _shape(choices: list[Choice]) -> list[dict[str, Any]]:
     return [{"value": c.value, "label": c.label, "hint": c.hint} for c in choices]
 
 
+def _reason_code(exc: Exception) -> str:
+    """Machine code of a load failure: the hub's ``McpCallError.reason`` (``CALL_REASONS``,
+    e.g. ``sso_required``), or ``source_invalid`` for a source the platform refused
+    (``OptionsSourceError``: malformed / not a read / output off its declaration)."""
+    return str(getattr(exc, "reason", None) or "source_invalid")
+
+
 async def _load_once(conn: Any, source: OptionsSource, cache: dict[OptionsSource, Any], *,
                      tenant_id: str, token: str | None, sub: str,
                      worker_id: str | None) -> list[Choice]:
@@ -66,10 +73,13 @@ async def _load_once(conn: Any, source: OptionsSource, cache: dict[OptionsSource
 
 async def input_options(store: Any, workflow: Mapping[str, Any], *, wf_id: str,
                         tenant_id: str, token: str | None, sub: str) -> dict[str, Any]:
-    """``{"options": {<input>: {"choices": [{value,label,hint}], "error": str|None}}}``
+    """``{"options": {<input>: {"choices": [{value,label,hint}], "error": str|None,
+    "reason": str|None}}}``
     for every run-form input of ``workflow`` that declares a choices source. An input
     without one is absent; a source that cannot be loaded gives that input no choices
-    and the reason — the other inputs keep theirs (never a 500)."""
+    and the reason — the other inputs keep theirs (never a 500). ``reason`` is the
+    machine code of the failure (``sso_required`` = a password sign-in; retrying will not
+    help) so the form can act on it without parsing the sentence (#1711)."""
     from services.runtime.intent.slot_options import load_failure_reason, workflow_worker
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.runtime.tools.mcp_options import OptionsSourceError, parse_source
@@ -89,10 +99,11 @@ async def input_options(store: Any, workflow: Mapping[str, Any], *, wf_id: str,
                                            token=token, sub=sub, worker_id=worker)
             except (OptionsSourceError, McpCallError) as exc:
                 _count("failed")
-                options[name] = {"choices": [], "error": load_failure_reason(exc, title)}
+                options[name] = {"choices": [], "error": load_failure_reason(exc, title),
+                                 "reason": _reason_code(exc)}
                 continue
             _count("loaded")
-            options[name] = {"choices": _shape(choices), "error": None}
+            options[name] = {"choices": _shape(choices), "error": None, "reason": None}
     return {"options": options}
 
 
