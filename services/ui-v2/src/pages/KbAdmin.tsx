@@ -43,6 +43,7 @@ import {
   isKbTabId, legacyTabTarget, type KbTabId,
 } from "@/pages/KbAdminTabs";
 import { defineMessages, t } from "@/lib/i18n";
+import { TabCountBadge } from "@/components/TabCountBadge";
 import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 
 const MSG = defineMessages({
@@ -153,12 +154,9 @@ export function KbAdminPage() {
             >
               {tb.label}
               {badge > 0 && (
-                <span
-                  className="ml-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-status-warn-bg px-1.5 py-0.5 text-xs font-semibold text-status-warn"
-                  aria-label={t(MSG.badge, { n: badge })}
-                >
+                <TabCountBadge active={tab === tb.id} aria-label={t(MSG.badge, { n: badge })}>
                   {badge}
-                </span>
+                </TabCountBadge>
               )}
             </button>
           );
