@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock3, Plus, Settings2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
+import { ConfirmDialog } from "@/components/sessions/ConfirmDialog";
 import { Card, Spinner, EmptyState, ErrorNote, Button, Badge } from "@/components/ui";
 import { SearchBox } from "@/components/SearchBox";
 import { WIZARD_STEPS } from "@/components/wizard/WizardShell";
@@ -39,6 +40,8 @@ const MSG = defineMessages({
   search: { id: "teach.team-create-page.search", defaultMessage: "Tìm theo tên", description: "Nhãn ô tìm quy trình trong danh sách" },
   searchPh: { id: "teach.team-create-page.search-ph", defaultMessage: "Gõ một phần tên quy trình…", description: "Gợi ý trong ô tìm quy trình" },
   noMatch: { id: "teach.team-create-page.no-match", defaultMessage: "Không có quy trình nào khớp “{q}”.", description: "Khi ô tìm không khớp quy trình nào; {q} = từ khoá" },
+  deleteTitle: { id: "teach.team-create-page.delete-title", defaultMessage: "Xóa bản nháp {name}?", description: "Tiêu đề hộp xác nhận xóa bản nháp; {name} = tên bản nháp" },
+  deleteBody: { id: "teach.team-create-page.delete-body", defaultMessage: "Bản nháp {name} sẽ bị xóa vĩnh viễn. Hành động này không thể hoàn tác.", description: "Cảnh báo khi xóa bản nháp; {name} = tên bản nháp" },
 });
 
 /**
@@ -75,6 +78,8 @@ export function TeamCreatePage() {
   const navigate = useNavigate();
   const [listMode, setListMode] = useState<"setup" | "activated">("setup");
   const [query, setQuery] = useState("");
+  // Xóa là mất vĩnh viễn ⇒ hộp xác nhận trước khi gửi DELETE (#1728).
+  const [confirmDelete, setConfirmDelete] = useState<DraftListItem | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["drafts"],
@@ -185,7 +190,7 @@ export function TeamCreatePage() {
               {listMode === "setup" ? (
                 <>
                   <Button onClick={() => navigate(`/workflows/new/${encodeURIComponent(d.session_id!)}`)}>{t(MSG.resume)}</Button>
-                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>{t(MSG.delete)}</Button>
+                  <Button variant="danger" disabled={del.isPending} onClick={() => setConfirmDelete(d)}>{t(MSG.delete)}</Button>
                 </>
               ) : (
                 <>
@@ -196,7 +201,7 @@ export function TeamCreatePage() {
                   >
                     {t(viewActivated.isPending && viewActivated.variables === d.session_id ? MSG.opening : MSG.info)}
                   </Button>
-                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>{t(MSG.delete)}</Button>
+                  <Button variant="danger" disabled={del.isPending} onClick={() => setConfirmDelete(d)}>{t(MSG.delete)}</Button>
                 </>
               )}
             </div>
@@ -204,6 +209,19 @@ export function TeamCreatePage() {
           ))}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        onClose={() => setConfirmDelete(null)}
+        title={t(MSG.deleteTitle, { name: confirmDelete?.name || t(MSG.untitled) })}
+        confirmLabel={t(MSG.delete)}
+        pending={del.isPending}
+        onConfirm={() => {
+          if (confirmDelete?.session_id) del.mutate(confirmDelete.session_id);
+        }}
+      >
+        {t(MSG.deleteBody, { name: confirmDelete?.name || t(MSG.untitled) })}
+      </ConfirmDialog>
     </div>
   );
 }

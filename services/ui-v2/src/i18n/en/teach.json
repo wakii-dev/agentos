@@ -941,6 +941,8 @@
   "teach.team-create-page.badge-activated": "Activated",
   "teach.team-create-page.create": "Create new workflow",
   "teach.team-create-page.delete": "Delete",
+  "teach.team-create-page.delete-body": "Draft {name} will be permanently deleted. This cannot be undone.",
+  "teach.team-create-page.delete-title": "Delete draft {name}?",
   "teach.team-create-page.desc": "Turn work into consistent workflows that can be checked and run again.",
   "teach.team-create-page.empty-activated": "No workflows activated yet",
   "teach.team-create-page.empty-activated-hint": "Workflows appear here once setup is complete.",

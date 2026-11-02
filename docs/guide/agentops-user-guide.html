@@ -778,7 +778,7 @@ The region and the region code are looked up by the employee's <strong>ward code
 <p><b>Làm gì:</b> quản lý domain và phần tuân thủ/PII gắn với từng domain. Permission <code>domains.admin</code>. Trang gồm:</p>
 <table>
   <tr><th>Khu vực</th><th>Chức năng</th><th>API</th></tr>
-  <tr><td>Danh sách domain</td><td>Tạo/sửa domain (slug, tên, vertical, từ khóa phát hiện)</td><td><code>GET/POST/PUT /admin/domains</code></td></tr>
+  <tr><td>Danh sách domain</td><td>Tạo/sửa domain (slug, tên, vertical, từ khóa phát hiện). Nút <b>Tắt</b> mở hộp xác nhận (<em>Tắt lĩnh vực</em>) trước khi gửi; <b>Bật</b> không hỏi</td><td><code>GET/POST/PUT /admin/domains</code></td></tr>
   <tr><td>NIST profile</td><td>Xem/sửa hồ sơ kiểm soát NIST của domain (có version + audit)</td><td><code>GET/PUT /admin/domains/{slug}/nist</code></td></tr>
   <tr><td>Redaction</td><td>Xem/sửa chính sách che PII của domain (theo feature, có version + audit)</td><td><code>GET/PUT /admin/domains/{slug}/redaction</code></td></tr>
   <tr><td>Ma trận Tenant × Domain</td><td>Bật/tắt domain cho từng tenant (binding)</td><td><code>GET/PUT /admin/tenant-domains</code></td></tr>
