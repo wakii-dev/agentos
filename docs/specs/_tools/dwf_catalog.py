@@ -296,8 +296,6 @@ SERVERS += [
         ("list_responses", R, "L0 (PII)", "campaign_id, since?", "rows_ref (MinIO; người đánh giá × người được đánh giá × câu hỏi × điểm), count, pending[{respondent_id, ratee_id}]"),
         ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
-]
-SERVERS += [
     # planned (PLANNED below): the FPTShop team provides it; reads only, like a customer
     ("fptshop-web", "Web/App FPTShop", "fptshop", "user", [
         ("get_product_page", R, "L0", "product_ref (link hoặc mã sản phẩm)", "product{sku, name, price}, promotions_displayed[{promotion_code, name}], payment_methods[], ui_messages[]"),
@@ -323,6 +321,7 @@ SERVERS += [
     ]),
     ("lc-inside-hr", "Inside — nhân viên nghỉ việc", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [  # hr-12 R-14: replaces inside.list_resigned_employees
         ("getResignedEmployees", R, "L0 (PII)", "fromDate, toDate (YYYY-MM-DD, bắt buộc, khoảng lastDay)", "totalEmployee, data[{employeeCode, employeeName, lastDay (dd/MM/yyyy), socialInsuranceCode, dateOfBirth (dd/MM/yyyy), gender, idCardNumber, jobCode, jobName, shopOrganCode, shopOrganName, shopOrganAddress, wardCode, boFoFlag (FO|BO), regionCode, regionName, positionSalary?, socialInsuranceRate (\"<n>PT\")}] (\"\" và null đều là thiếu)")]),
+    ("ict-order-read", "FPTShop — đọc đơn hàng và thanh toán", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [("getOrderByOrderCode", R, "L0", "orderCode (bắt buộc)", "{} = không có đơn (GJSON bỏ trường thiếu); orderCode, orderStatus, orderStatusName, orderType, totalBill, total, totalCustomerDeposit, totalDepositRemain, isCOD, amountCOD, payments[{paymentCode, isPayment, total, remainingAmount, totalCash, totalVoucher, totalCod, methods[{name, paymentMethodId, amount[]}]}] (vắng / null / [] = chưa có giao dịch; mọi trường có thể vắng)")]),  # ams-inc-08-1-aegis R-2 (ict-be-rsa-v2-service)
 ]
 
 #: Network zone of a server (default "internal" = the internal MCP gateway). "external" =

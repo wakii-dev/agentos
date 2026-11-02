@@ -96,3 +96,54 @@ def test_inc07_pl_comes_from_the_template_table():
     assert got == {"voucher_booked_pl2_2": "pl_pl2_2", "voucher_used_pl1": "pl_pl1",
                    "voucher_not_on_promotion": "info_mismatch"}
     assert all("pl" not in c["trigger"]["inputs"] for c in cases.values())
+
+
+INC08 = "wf_ams_inc_08_1"
+INC08_CALL = "calls.ict-order-read.getOrderByOrderCode"
+INC08_LATER = ("s01b_payment_summary", "s03a_detect", "s03b_handoff")
+
+
+def test_inc08_concludes_over_every_payment_and_degrades_without_one():
+    """spec ams-inc-08-1-aegis R-3: one read per run; paid / not_paid / partly_paid over ALL
+    payments of the order (0805: a paid deposit + an unpaid final ⇒ partly_paid, never
+    paid); no order / no payment ⇒ ``degraded`` with the reason, every later step skipped
+    — no step is reached with an empty order — and no conclusion."""
+    cases = _cases(INC08)
+    assert sorted(c["trigger"]["inputs"]["order_code"] for c in cases.values()) == \
+        [f"ICT-MOCK-080{n}" for n in range(1, 6)]
+    assert all(c["expect"]["decisions"][INC08_CALL] == 1 for c in cases.values())
+    got = {c["trigger"]["inputs"]["order_code"]:
+           c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
+           for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
+    assert got == {"ICT-MOCK-0801": "paid", "ICT-MOCK-0802": "not_paid",
+                   "ICT-MOCK-0805": "partly_paid"}
+    for cid in ("no_order_degrades", "no_payments_degrades"):
+        d = cases[cid]["expect"]["decisions"]
+        assert d["run.status"] == "degraded" and d["run.error"], cid
+        assert all(d[f"steps.{s}.status"] == "skipped" for s in INC08_LATER), cid
+        assert "outputs.s03a_detect.decisions" not in d, cid
+    assert cases["no_order_degrades"]["expect"]["decisions"][
+        "outputs.s01a_get_order_by_order_code"] == {}
+
+
+@pytest.mark.parametrize("weakened", [
+    "s01a_get_order_by_order_code.orderCode",            # payments no longer checked
+    None,                                                # guard removed
+])
+def test_inc08_golden_is_red_when_the_degrade_guard_is_reverted(tmp_path, weakened):
+    """Red-on-revert: the same golden on a pack whose fold guard is weakened or removed
+    exits 1 — a run without an order or a payment then fails or concludes instead of
+    degrading with its reason."""
+    pack = _pack()
+    wf = next(w for w in pack["workflows"] if w["id"] == INC08)
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == INC08_LATER[0])
+    if weakened is None:
+        step.pop("guard")
+        step.pop("degrade_when_skipped")
+    else:
+        step["guard"] = weakened
+    code, scores, _ = run_golden(GOLDEN / f"{INC08}.jsonl", tmp_path,
+                                 compile_workflows(pack, "fptshop"), tenant="fptshop")
+    assert code == 1
+    assert {c["id"] for c in scores["cases"] if not c["strict"]} & {
+        "no_order_degrades", "no_payments_degrades"}

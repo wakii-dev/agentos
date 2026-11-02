@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 import re
 import subprocess
 import sys
@@ -34,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import device_e2e_lib as L  # noqa: E402
 import e2e_teardown as T  # noqa: E402
+import workflow_golden_lane as G  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 FIX = Path(__file__).resolve().parent / "fixtures" / "factory"
@@ -302,40 +302,10 @@ def scenario_golden(ctx: dict, report: L.Report) -> None:
     golden_path = out.with_suffix(".golden.jsonl")
     golden_path.write_text("\n".join([json.dumps(config, ensure_ascii=False), *lines[1:]])
                            + "\n", encoding="utf-8")
-    py, golden = sys.executable, str(golden_path)
-    # The env's own ingress + accounts (#1567: the runner's defaults are the kind sandbox —
-    # agentos.test + "demo" — so on EKS every case was a ConnectError).
-    argv = [py, "-m", "services.runtime.ai.eval.workflow_golden_run", "--golden", golden,
-            "--out", str(out), "--kube-context", L.T.KCTX, "--base-url", f"{L.T.ORIGIN}/api",
-            "--user-for", f"requester={OWNER}", "--user-for", f"approver={APPROVER}"]
-    accounts = os.environ.get("E2E_PASSWORD_FILE", "").strip()  # guardrail-ignore: standalone E2E CLI, path only (never read here) — TD-0366
-    if accounts:
-        argv += ["--password-file", accounts]
-    if L.T.TARGET == "eks":  # non-public sandbox certificate (e2e_target.insecure_tls)
-        argv.append("--insecure-tls")
-    _run(argv, timeout=900)
-    score = subprocess.run([py, "-m", "services.runtime.ai.eval.workflow_golden_score",
-                            "--golden", golden, "--run", str(out)], cwd=ROOT,
-                           capture_output=True, text=True, timeout=120)
+    passed, detail = G.run_and_score(golden_path, out,
+                                     users={"requester": OWNER, "approver": APPROVER})
     report.record("G-1 workflow golden (run → duyệt → bình luận) ⇒ score exit 0",
-                  score.returncode == 0, score_detail(out, score.stderr))
-
-
-def score_detail(run_dir: Path, stderr: str) -> str:
-    """WHY a golden scored the way it did — the scorer's own verdicts from ``scores.json``
-    (failing gates, each non-strict case's error / failed fields with expected vs
-    observed), not just its last stderr line (#1567: "[score] FAILED <id>" said nothing).
-    No ``scores.json`` (the scorer refused the run) ⇒ every stderr line."""
-    try:
-        report = json.loads((run_dir / "scores.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return " | ".join(stderr.strip().splitlines()) or run_dir.name
-    gates = [f"{g['metric']}={g['value']} (need {g['op']} {g['threshold']})"
-             for g in report.get("gates") or [] if not g.get("pass")]
-    cases = [f"{c['id']}: {c.get('error') or json.dumps(c.get('failed_fields'), ensure_ascii=False)}"
-             for c in report.get("cases") or [] if not c.get("strict")]
-    verdict = "PASSED" if report.get("passed") else "FAILED"
-    return " | ".join([f"{verdict} {run_dir.name}", *gates, *cases])
+                  passed, detail)
 
 
 def scenario_revoked(ctx: dict, report: L.Report) -> None:

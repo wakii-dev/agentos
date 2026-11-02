@@ -333,6 +333,20 @@ def test_rsa_family_definition_brings_its_own_server_into_the_pack(frozen_bindin
     assert servers == {"rsa-by-project": ["get_customer"]}
 
 
+def test_an_aegis_camel_case_tool_gives_a_snake_case_step_id():
+    """A step id is ``^[a-z][a-z0-9_]*$`` (worker-pack schema): an aegis tool name such as
+    ``getOrderByOrderCode`` is split at its humps, a snake one is kept (ams-inc-08-1-aegis)."""
+    assert build._tool_suffix("getOrderByOrderCode") == "get_order_by_order_code"
+    assert build._tool_suffix("getPaymentHistory") == "get_payment_history"
+    assert build._tool_suffix("jira_get_issue") == "jira_get_issue"
+    lib = build.LibDef("sk_order", "1.0.0", frozenset({"mcp:ict-order-read.getOrderByOrderCode"}),
+                       "required", (), "x", "ict-order-read", ("getOrderByOrderCode",))
+    step, _ = build._skill_step({"title": "t", "depends_on": [], "source_ref": "x#1"}, "s01",
+                                {"wf": "INC-99.1", "tt": "1", "type": "fetch"},
+                                ["mcp:ict-order-read.getOrderByOrderCode"], lib, {})
+    assert step["id"] == "s01_get_order_by_order_code"
+
+
 # ── regeneration against the real templates (local only) ────────────────────
 
 

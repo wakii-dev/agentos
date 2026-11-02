@@ -54,10 +54,18 @@ MAPPED, PARTIAL, NEW, APPROVAL, HUMAN = "mapped", "partial", "new", "approval", 
 
 _ID = re.compile(r"[^a-z0-9]+")
 _LEVEL = re.compile(r"^L([0-5])")
+_HUMP = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
 def _snake(text: str) -> str:
     return _ID.sub("_", text.lower()).strip("_")
+
+
+def _tool_suffix(tool: str) -> str:
+    """A step-id suffix from an MCP tool name: ``jira_get_issue`` as is, an aegis camelCase
+    name split at its humps (``getOrderByOrderCode`` → ``get_order_by_order_code``) — a
+    step id is ``^[a-z][a-z0-9_]*$`` (worker-pack schema), never the raw tool name."""
+    return _snake(_HUMP.sub("_", tool))
 
 
 def match(keys: list[str], library: list[LibDef]) -> tuple[str, LibDef | None, list[str]]:
@@ -210,7 +218,8 @@ def _skill_step(base: dict, prefix: str, row: dict, keys: list[str], d: LibDef |
     """``(step, servers it calls)``: a usage of ``d``, or the "cần skill mới" placeholder."""
     first = keys[0] if keys else ""
     if suffix is None:
-        suffix = first[4:].split(".", 1)[1] if first.startswith("mcp:") else _snake(row["type"])
+        suffix = (_tool_suffix(first[4:].split(".", 1)[1]) if first.startswith("mcp:")
+                  else _snake(row["type"]))
     step = {**base, "id": f"{prefix}_{suffix}", "type": "ai_generated"}
     # the reviewed binding, narrowed to the tools of THIS part's keys
     calls = {srv: sorted(t for t in tls if mcp_key(srv, t) in keys)

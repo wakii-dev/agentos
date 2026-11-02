@@ -720,3 +720,29 @@ def test_lc_inside_hr_mock_refuses_the_arguments_aegis_refuses(arguments):
                                 {"fromDate": "2026-08-31", "toDate": "2026-09-29"})
     with pytest.raises(jsonschema.ValidationError):
         mcp_mock.validate_arguments("lc-inside-hr", "getResignedEmployees", arguments)
+
+
+
+# ── ict-order-read (ams-inc-08-1-aegis draft 3, R-2 / T-1) ──────────────────────────────
+def test_ict_order_read_mock_publishes_the_aegis_wire():
+    """Like lc-inside-hr: no annotations / outputSchema on the wire (Higress), outside the
+    agentos-mcps contract, served at /mcp/<server>; the one tool takes exactly orderCode,
+    required, and a misspelt argument fails on the mock."""
+    import jsonschema
+
+    from tools import mcp_mock
+
+    server, tool, arg = "ict-order-read", "getOrderByOrderCode", "orderCode"
+    wire = mcp_mock.wire_config(server)
+    assert (wire["annotations"], wire["output_schema"], wire["mcp_path"]) == (
+        False, False, f"/mcp/{server}")
+    assert server not in mcp_mock.contract_server_keys()
+    served = {t["name"]: t for t in mcp_mock.wire_tools(server)}
+    assert set(served) == {tool}
+    schema = served[tool]["inputSchema"]
+    assert (set(schema["properties"]), schema["required"]) == ({arg}, [arg])
+    assert "annotations" not in served[tool] and "outputSchema" not in served[tool]
+    mcp_mock.validate_arguments(server, tool, {arg: "ICT-MOCK-0801"})
+    for bad in ({}, {arg.lower(): "ICT-MOCK-0801"}):
+        with pytest.raises(jsonschema.ValidationError):
+            mcp_mock.validate_arguments(server, tool, bad)

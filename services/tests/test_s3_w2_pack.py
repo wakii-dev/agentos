@@ -8,6 +8,10 @@ Pinned (red when the property is broken):
   * no comment carries the customer's phone; PL comes from the template (INC-07.1) or the
     AMS run input ``pl`` — never invented — and an absent PL skips the hand-back loudly;
   * INC-10.1 / INC-15.x stay ``tested`` (Promotion lookup by SĐT has no definition yet);
+  * INC-08.1 (spec ams-inc-08-1-aegis) is FPTShop only and reads ONE aegis server,
+    ict-order-read, with the requester's token; payments[] is folded by rule_check_summary
+    and concluded by rule_table_decision; no order / no payment skips every later step and
+    degrades the run with the reason;
   * PG: installs per workflow tenant as ``tested``; publish refuses until bound, then
     publishes.
 """
@@ -33,9 +37,16 @@ AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inpu
 #: S3i-gen: the phone lookup (mcp_promotion_find_vouchers_by_phone) closed the last gap.
 TESTED: set[str] = set()
 COMMENT = ("jira-confluence", "jira_add_comment")
-LIBRARIES = ("library-rsa", "library-promotion", "library-ptt-notify", "library-outbound-fsell",
+LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
+             "library-outbound-fsell",
              "library-jira-confluence", "library-rules", "library-table", "library-reconcile",
              "library-workflow")
+
+#: spec ams-inc-08-1-aegis: the aegis server INC-08.1 reads with the REQUESTER's token
+INC08 = "wf_ams_inc_08_1"
+INC08_SERVER, INC08_TOOL = "ict-order-read", "getOrderByOrderCode"
+INC08_ORDER, INC08_SUMMARY = "s01a_get_order_by_order_code", "s01b_payment_summary"
+USER_TOKEN_ONLY = {INC08}  # no owner credential gates publish (aegis user token, R-4)
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -201,6 +212,105 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     assert {r["pl"] for r in table["rows"]} == {"PL1", "PL2.2"}
 
 
+# ── INC-08.1 on aegis (spec ams-inc-08-1-aegis R-1, R-3, R-4) ─────────────────
+
+
+def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
+    """R-1/R-4: FPTShop only; ONE read on ict-order-read at the in-cluster mock, with the
+    requester's token; then the generic fold (rule_check_summary over payments[]) and the
+    decision (rule_table_decision). rsa-by-project stays, other W2 use cases read it."""
+    from services.runtime.workforce_seed import pack_v2
+    from tools.mcp_mock import load_fixture
+
+    pack = _pack()
+    assert pack_v2.workflow_scope(pack, INC08) == ["fptshop"]
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    s = servers[INC08_SERVER]
+    assert (s["transport"], s["token_strategy"], s["delegation_level"]) == ("aegis", "user", "L0")
+    assert s["base_url"] == (f"http://mcp-mock-{INC08_SERVER}.agentos.svc.cluster.local:8000"
+                             f"/mcp/{INC08_SERVER}")
+    assert s["allow_tools"] == [INC08_TOOL]
+    assert {t["name"]: t["effects"] for t in load_fixture(INC08_SERVER)["tools"]} == \
+        {INC08_TOOL: "read"}
+    assert "rsa-by-project" in servers
+    steps = compiled_definition(pack, INC08)["steps"]
+    calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
+    assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls] == \
+        [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order_code}"})]
+    assert [st["id"] for st in steps] == [INC08_ORDER, INC08_SUMMARY, "s03a_detect",
+                                         "s03b_handoff"]
+    by_id = _steps(INC08)
+    assert by_id[INC08_SUMMARY]["skill_ref"] == {"skill_id": "rule_check_summary",
+                                                 "version": "1.1.0"}
+    assert by_id[INC08_SUMMARY]["inputs"] == {"facts": f"${{{INC08_ORDER}.payments}}"}
+    assert by_id["s03a_detect"]["skill_ref"] == {"skill_id": "rule_table_decision",
+                                                 "version": "1.1.0"}
+    assert _wf(pack, INC08)["version"] == "1.2.0"
+
+
+def test_inc08_without_the_requester_token_fails_loud_before_any_call():
+    """R-4: the hub's ``user`` strategy refuses a run with no person's token (reason auth, a
+    sentence naming the tool) — never a mock or a platform identity; aegis + user also asks
+    for a company (SSO) sign-in."""
+    import asyncio
+
+    from services.runtime.tools import mcp_client_hub
+    from services.runtime.tools.mcp_policy import McpToolPolicy
+    from services.runtime.tools.mcp_requester_identity import requires_company_identity
+
+    s = {x["server_key"]: x for x in _pack()["mcp_servers"]}[INC08_SERVER]
+    assert requires_company_identity(token_strategy=s["token_strategy"], transport=s["transport"])
+    policy = McpToolPolicy(
+        tenant_id="fptshop", server_key=INC08_SERVER, tool_name=INC08_TOOL,
+        base_url=s["base_url"], token_strategy=s["token_strategy"], timeout_s=30,
+        input_schema={}, output_schema={}, effects="read", delegation_level="L0",
+        tool_delegation_level="L0", idempotency="none", policy_revision="t",
+        transport=s["transport"])
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        asyncio.run(mcp_client_hub._resolve_token(policy, principal_token=None, vault=None,
+                                                  worker_id=None))
+    assert err.value.reason == "auth" and f"{INC08_SERVER}.{INC08_TOOL}" in str(err.value)
+
+
+#: the tool answer → (does the fold run, the ONE degrade reason's opening words)
+_NO_ORDER, _NO_PAYMENT = "Không tìm thấy đơn", "chưa có giao dịch thanh toán"
+
+
+@pytest.mark.parametrize(("order", "runs", "reason"), [
+    ({}, False, _NO_ORDER),                                            # aegis: no order
+    ({"orderCode": None}, False, _NO_ORDER),
+    ({"orderCode": ""}, False, _NO_ORDER),                             # empty code
+    ({"orderCode": None, "payments": [{"isPayment": True}]}, False, _NO_ORDER),
+    ({"orderCode": "ICT-1"}, False, _NO_PAYMENT),                      # payments key absent
+    ({"orderCode": "ICT-1", "payments": None}, False, _NO_PAYMENT),
+    ({"orderCode": "ICT-1", "payments": []}, False, _NO_PAYMENT),
+    ({"orderCode": "ICT-1", "payments": [{"isPayment": False}]}, True, None),
+])
+def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, runs, reason):
+    """R-3: the fold is guarded on BOTH the order and its first payment — an absent / empty
+    order or payments[] skips it (red when the guard is removed or weakened to
+    ``orderCode``), and exactly ONE degrade case says why; the decision and the hand-off
+    then read a missing verdict and stay skipped (no conclusion invented)."""
+    from services.runtime.specs.guard import eval_guard_strict
+
+    by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
+    fold = by_id[INC08_SUMMARY]
+    vars_ = {"order_code": "ICT-1", "pl": "ICT1", INC08_ORDER: order}
+    assert eval_guard_strict(fold["guard"], vars_, raise_with=RuntimeError) is runs
+    said = [c["reason"] for c in fold["degrade_when_skipped"]["cases"]
+            if eval_guard_strict(c["when"], vars_, raise_with=RuntimeError)]
+    if runs:
+        assert said == []
+        return
+    assert len(said) == 1 and reason in said[0], said
+    vars_[INC08_SUMMARY] = {"skipped": True}
+    assert not eval_guard_strict(by_id["s03a_detect"]["guard"], vars_, raise_with=RuntimeError)
+    vars_["s03a_detect"] = {"skipped": True}
+    assert not eval_guard_strict(by_id["s03b_handoff"]["guard"], vars_, raise_with=RuntimeError)
+    assert eval_guard_strict(by_id["s03b_handoff"]["degrade_when_skipped"]["unless"], vars_,
+                             raise_with=RuntimeError)  # the PL sentence is NOT said too
+
+
 # ── PG: install → publish refused → bind → published ─────────────────────────
 
 
@@ -244,6 +354,11 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             wf_id = pack_v2.instance_id(wf["id"], tenant, True)
             assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             if wf["status"] != "published":
+                continue
+            if wf["id"] in USER_TOKEN_ONLY:  # the requester's token: nothing to bind (R-4)
+                publish(pg_conn, wf_id, tenant, owner)
+                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
+                published += 1
                 continue
             with pytest.raises(PublishRefused) as exc:
                 publish(pg_conn, wf_id, tenant, owner)

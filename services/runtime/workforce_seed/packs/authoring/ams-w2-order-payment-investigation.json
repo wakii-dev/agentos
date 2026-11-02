@@ -7,11 +7,19 @@
       "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (platform.admin: realm has no ams.* role — OQ-W1-2).",
       "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_w2_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
       "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
-      "S3i-gen: a use case whose template conclusions include 'Bước 8: phản hồi Requester' now also hands back to WF-W1-04 (generator reply_handback); the overlay guards that branch with the same decision the W1-02 hand-back excludes."
+      "S3i-gen: a use case whose template conclusions include 'Bước 8: phản hồi Requester' now also hands back to WF-W1-04 (generator reply_handback); the overlay guards that branch with the same decision the W1-02 hand-back excludes.",
+      "ams-inc-08-1-aegis (2026-11-02, draft 3): INC-08.1 is RSA ICT (FPTShop) and reads ONE aegis server, ict-order-read (getOrderByOrderCode: order + payments[] in one call), with the REQUESTER's token (token_strategy user, aegis checks the SSO token — as lc-inside-hr); no token ⇒ the call fails loud, never a mock or a platform identity. payments[] is folded by the generic rule_check_summary (paid / unpaid / owing rows) and concluded by rule_table_decision; no order ({}) or no payment ⇒ degraded with the reason, no step reads an empty order. rsa-by-project stays for the other W2 use cases."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "worker": {
       "owner_sub": "khoipd"
+    },
+    "mcp_servers": {
+      "ict-order-read": {
+        "base_url": "http://mcp-mock-ict-order-read.agentos.svc.cluster.local:8000/mcp/ict-order-read",
+        "token_strategy": "user",
+        "transport": "aegis"
+      }
     }
   },
   "workflows": {
@@ -813,7 +821,7 @@
         "order",
         "payment"
       ],
-      "data_purpose": "Đọc trạng thái, phương thức, số tiền thanh toán và isPayment của một đơn để làm rõ lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; chỉ đọc.",
+      "data_purpose": "Đọc trạng thái đơn, tổng tiền và các giao dịch thanh toán (isPayment, số còn phải thu, phương thức, số tiền) của một đơn FPTShop trên RSA ICT qua aegis để làm rõ lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; chỉ đọc, không có dữ liệu khách hàng hay nhân viên.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_08_1.jsonl",
       "inputs": [
         {
@@ -844,61 +852,136 @@
       },
       "status": "published",
       "steps": {
-        "s01_get_order": {
+        "s01a_get_order_by_order_code": {
           "params": {
             "order_code": "${order_code}"
           }
         },
-        "s02_get_order": {
+        "s01b_payment_summary": {
+          "guard": "s01a_get_order_by_order_code.orderCode and s01a_get_order_by_order_code.payments.0",
+          "inputs": {
+            "facts": "${s01a_get_order_by_order_code.payments}"
+          },
           "params": {
-            "order_code": "${order_code}"
+            "checks": [
+              {
+                "id": "paid_row",
+                "severity": "info",
+                "reason": "Mã thanh toán đã thu (isPayment = True)",
+                "conditions": [
+                  {
+                    "column": "isPayment",
+                    "op": "==",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "id": "unpaid_row",
+                "severity": "info",
+                "reason": "Mã thanh toán chưa thu (isPayment chưa bằng True)",
+                "conditions": [
+                  {
+                    "column": "isPayment",
+                    "op": "!=",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "id": "owing_row",
+                "severity": "info",
+                "reason": "Mã thanh toán còn phải thu (remainingAmount > 0)",
+                "conditions": [
+                  {
+                    "column": "remainingAmount",
+                    "op": ">",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "when": "not s01a_get_order_by_order_code.orderCode",
+                "reason": "Không tìm thấy đơn ${order_code} trên RSA ICT — chưa tra thanh toán, chưa kết luận isPayment; AMS kiểm tra lại mã đơn trên ticket."
+              },
+              {
+                "when": "s01a_get_order_by_order_code.orderCode and not s01a_get_order_by_order_code.payments.0",
+                "reason": "Đơn ${order_code} chưa có giao dịch thanh toán trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra đơn trên hệ thống."
+              }
+            ],
+            "reason": "Chưa đọc được thanh toán của đơn ${order_code} trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra."
           }
         },
         "s03a_detect": {
+          "guard": "s01b_payment_summary.verdict.total",
           "inputs": {
             "facts": [
               {
-                "amount_total": "${s01_get_order.amount_total}",
-                "is_payment": "${s02_get_order.is_payment}",
-                "payment_method": "${s01_get_order.payment_method}",
-                "status": "${s01_get_order.status}"
+                "payments": "${s01b_payment_summary.verdict.total}",
+                "paid": "${s01b_payment_summary.verdict.by_check.paid_row}",
+                "unpaid": "${s01b_payment_summary.verdict.by_check.unpaid_row}",
+                "owing": "${s01b_payment_summary.verdict.by_check.owing_row}",
+                "order_status": "${s01a_get_order_by_order_code.orderStatusName?}",
+                "total_bill": "${s01a_get_order_by_order_code.totalBill?}"
               }
             ]
           },
           "params": {
             "rules": [
               {
+                "id": "paid",
+                "severity": "info",
                 "conditions": [
                   {
-                    "column": "is_payment",
+                    "column": "unpaid",
                     "op": "==",
-                    "value": true
+                    "value": 0
                   }
                 ],
-                "id": "paid",
-                "reason": "Bước 4.2: isPayment = True (đơn đã ghi nhận thanh toán) — template chưa nêu nhánh kết quả, AMS kết luận PL",
-                "severity": "info"
+                "reason": "Bước 4.2: mọi mã thanh toán của đơn đều isPayment = True (đã thu đủ) — template chưa nêu nhánh kết quả, AMS kết luận PL"
               },
               {
+                "id": "partly_paid",
+                "severity": "info",
                 "conditions": [
                   {
-                    "column": "is_payment",
-                    "op": "==",
-                    "value": false
+                    "column": "paid",
+                    "op": ">",
+                    "value": 0
+                  },
+                  {
+                    "column": "unpaid",
+                    "op": ">",
+                    "value": 0
                   }
                 ],
+                "reason": "Bước 4.2: đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True; xem remainingAmount còn phải thu) — template chưa nêu nhánh kết quả, AMS kết luận PL"
+              },
+              {
                 "id": "not_paid",
-                "reason": "Bước 4.2: isPayment chưa bằng True — template chưa nêu nhánh kết quả, AMS kết luận PL",
-                "severity": "info"
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "paid",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "reason": "Bước 4.2: chưa mã thanh toán nào isPayment = True (remainingAmount còn phải thu) — template chưa nêu nhánh kết quả, AMS kết luận PL"
               }
             ]
           }
         },
         "s03b_handoff": {
           "degrade_when_skipped": {
-            "reason": "Template chưa nêu PL theo isPayment: AMS khai PL rồi chuyển WF-W1-02 (ảnh isPayment AMS đính kèm lên ticket)."
+            "reason": "Template chưa nêu PL theo isPayment: AMS khai PL rồi chuyển WF-W1-02 (ảnh isPayment AMS đính kèm lên ticket).",
+            "unless": "not s03a_detect.decisions.0.check_id"
           },
-          "guard": "pl",
+          "guard": "pl and s03a_detect.decisions.0.check_id",
           "params": {
             "handoff_inputs": {
               "issue_key": "${issue_key}",
@@ -909,7 +992,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.2.0"
     },
     "wf_ams_inc_10_1": {
       "data_classes": [

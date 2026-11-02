@@ -20,7 +20,7 @@
 | bước duyệt (approval) | 37 |
 | bước người làm (approval + degrade) | 6 |
 | bước nền tảng (activity dataset) | 4 |
-| không sinh bước (không có việc cho hệ thống) | 5 |
+| không sinh bước (không có việc cho hệ thống) | 6 |
 | bước trên máy (chờ bản ghi thao tác) | 1 |
 
 ## Theo pack
@@ -28,7 +28,7 @@
 | Pack | Triển khai | WF | Step | đã ánh xạ | một phần | cần skill mới | thông báo | duyệt | người làm | nền tảng | không sinh bước | MCP server |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `ams-w1-ticket-coordination` | ho_shared: fptshop, long_chau | 4 | 26 | 22 | 0 | 0 | 1 | 3 | 0 | 0 | 0 | jira-confluence |
-| `ams-w2-order-payment-investigation` | ho_shared: fptshop, long_chau | 13 | 91 | 90 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
+| `ams-w2-order-payment-investigation` | ho_shared: fptshop, long_chau | 13 | 91 | 90 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | ict-order-read, jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
 | `ams-w3-finance-reconciliation` | ho_shared: fptshop, long_chau | 7 | 52 | 51 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | ar, bravo, fund-report, jira-confluence, mail, pim, rsa-by-project, rsa-ecom |
 | `ams-w4-channel-integration-check` | ho_shared: fptshop, long_chau | 8 | 61 | 58 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | cms, facebook, fptshop-web, omni, pos, promotion, rsa-by-project, rsa-ict |
 | `ams-w5-customer-vaccination-data` | tenant: long_chau | 11 | 55 | 46 | 0 | 0 | 0 | 4 | 5 | 0 | 2 | jira-confluence, ptt-notify, rsa-by-project, rsa-vaccine |
@@ -57,6 +57,7 @@
 
 | Dòng template | Pack | Lý do |
 |---|---|---|
+| INC-08.1#2 | `ams-w2-order-payment-investigation` | RSA ICT (FPTShop), đội vận hành xác nhận 02/11: isPayment nằm trong payments[] của ict-order-read.getOrderByOrderCode (#1) — trùng lời gọi #1, không thêm bước; mọi mã thanh toán được gộp ở bước tổng hợp của #1 |
 | SR-01.1#5 | `ams-w5-customer-vaccination-data` | Trùng bước ghi kết quả + bằng chứng cuối workflow |
 | SR-01.2#5 | `ams-w5-customer-vaccination-data` | Trùng bước ghi kết quả + bằng chứng cuối workflow |
 | SR-05.1#3 | `ams-w6-access-config-admin` | Chỉ điều hướng tới màn kho; tạo kho ở bước kho con (sau khi shop tồn tại) |
@@ -129,6 +130,7 @@
 | `mcp_fund_report_list_fund_lines@1.0.0` | 5 | INC-01.1#2.1, INC-05.1#2.1, INC-16.1#2.1, INC-16.2#2.1, INC-19.1#1.2 |
 | `mcp_iam_get_user_permissions@1.0.0` | 1 | SR-09.1#1 |
 | `mcp_iam_grant_permission@1.0.0` | 1 | SR-09.1#4 |
+| `mcp_ict_order_read_get_order_by_order_code@1.0.0` | 1 | INC-08.1#1.1 |
 | `mcp_inside_attach_contract@1.0.0` | 1 | WF-HR-07#11.2 |
 | `mcp_inside_fetch_report@1.0.0` | 1 | WF-HR-13#1 |
 | `mcp_inside_get_dependents@1.0.0` | 1 | WF-HR-10#2.1 |
@@ -165,7 +167,7 @@
 | `mcp_rsa_check_order_payment@1.0.0` | 1 | INC-14.1#3 |
 | `mcp_rsa_check_return@1.0.1` | 1 | INC-09.1#5.2 |
 | `mcp_rsa_get_customer@1.0.1` | 8 | SR-01.1#1, SR-01.1#2.1, SR-01.2#1, SR-01.2#2.1, SR-11.1#1, SR-14.1#1.1, SR-18.1#1, SR-19.1#1.1 |
-| `mcp_rsa_get_order@1.0.0` | 27 | INC-03.1#2.1, INC-03.1#3.1, INC-03.1#4, INC-03.2#2.1, INC-03.2#3.1, INC-03.2#4.1, INC-07.1#1.1, INC-08.1#1, INC-08.1#2, INC-10.1#1, INC-11.1#1, INC-11.1#2, INC-14.1#1, INC-15.1#1, INC-15.2#1, INC-20.1#2.1, INC-20.1#3.1, INC-20.1#4, SR-02.1#1.1, INC-01.1#1, INC-05.1#1, INC-16.1#1.1, INC-19.1#1.1, INC-06.1#1, INC-06.1#2, INC-09.1#1.1, INC-18.1#1 |
+| `mcp_rsa_get_order@1.0.0` | 25 | INC-03.1#2.1, INC-03.1#3.1, INC-03.1#4, INC-03.2#2.1, INC-03.2#3.1, INC-03.2#4.1, INC-07.1#1.1, INC-10.1#1, INC-11.1#1, INC-11.1#2, INC-14.1#1, INC-15.1#1, INC-15.2#1, INC-20.1#2.1, INC-20.1#3.1, INC-20.1#4, SR-02.1#1.1, INC-01.1#1, INC-05.1#1, INC-16.1#1.1, INC-19.1#1.1, INC-06.1#1, INC-06.1#2, INC-09.1#1.1, INC-18.1#1 |
 | `mcp_rsa_get_order_lines@1.0.1` | 3 | SR-02.1#1.3, SR-03.1#1, INC-09.1#1.2 |
 | `mcp_rsa_get_return_order@1.0.0` | 3 | INC-16.2#1.1, INC-09.1#2, INC-09.1#3 |
 | `mcp_rsa_get_shop@1.0.0` | 1 | SR-16.1#1 |
@@ -184,7 +186,7 @@
 | `row_duplicate_flag@1.0.0` | 1 | WF-HR-02#3 |
 | `row_duplicate_flag@1.0.1` | 1 | WF-HR-01#4 |
 | `row_rule_check@1.1.0` | 5 | WF-HR-15#3.2, WF-HR-02#2, WF-HR-02#5.1, WF-HR-07#8.2, WF-HR-12#3 |
-| `rule_check_summary@1.1.0` | 1 | WF-W1-01#3 |
+| `rule_check_summary@1.1.0` | 2 | WF-W1-01#3, INC-08.1#1.2 |
 | `rule_partition@1.0.0` | 2 | WF-HR-13#2.2, WF-HR-14#2.2 |
 | `rule_table_decision@1.1.0` | 33 | INC-03.1#6.1, INC-03.2#6.1, INC-07.1#3.1, INC-08.1#3.1, INC-10.1#5.1, INC-11.1#3.1, INC-14.1#4.1, INC-15.1#4.1, INC-15.2#4.1, INC-20.1#6.1, SR-02.1#2.1, SR-03.1#2.1, SR-13.1#3, SR-13.1#4.1, INC-01.1#3, INC-01.1#5.1, INC-05.1#4.1, INC-12.1#4.1, INC-13.1#4.1, INC-16.1#3.1, INC-16.2#3, INC-16.2#4.1, INC-19.1#3.1, INC-02.1#8.1, INC-02.2#3.1, INC-02.3#3.1, INC-04.1#3, INC-04.1#5.1, INC-04.2#3, INC-04.2#5.1, INC-06.1#4.1, INC-09.1#6.1, INC-18.1#3.1 |
 | `short_return_flag@1.0.0` | 1 | WF-HR-13#2.3 |
