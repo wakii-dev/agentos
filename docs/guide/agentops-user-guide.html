@@ -112,7 +112,7 @@
   <ol>
     <li><a href="#s1">Tổng quan</a></li>
     <li><a href="#s2">Bắt đầu</a>
-      <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Chuyển tenant</a></li></ul></li>
+      <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Tenant (chuỗi) theo tài khoản</a></li></ul></li>
     <li><a href="#s3">Dạy việc (workflows/new)</a>
       <ul><li><a href="#s3-flow">Các bước</a></li><li><a href="#s3-domain">Lĩnh vực</a></li></ul></li>
     <li><a href="#s4">Mẫu quy trình &amp; Chạy quy trình</a>
@@ -225,8 +225,8 @@
   <tr><td>Quản trị hệ thống</td><td><code>/admin/users</code> (10 tab)</td><td><code>rbac.admin</code></td></tr>
 </table>
 
-<h3 id="s2-tenant">Chuyển tenant (chuỗi)</h3>
-<p>Góc trên bên phải có nút chọn tenant (FPT Shop / Long Châu). Đây là bộ chọn <em>ngữ cảnh hiển thị</em> cho phần frontend; biên bảo mật thật sự vẫn là <em>chain claim</em> trong token. Khi đổi tenant, một hộp xác nhận hiện ra để tránh nhầm lẫn ngữ cảnh.</p>
+<h3 id="s2-tenant">Tenant (chuỗi) theo tài khoản</h3>
+<p>Giao diện <b>không có bộ chọn tenant</b>: tenant (chuỗi, ví dụ FPT Shop hoặc Long Châu) gắn theo tài khoản khi bạn đăng nhập, nằm trong <em>chain claim</em> của token. Muốn làm việc với tenant khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc tenant đó.</p>
 <blockquote>FE gửi chain qua input, nhưng API <strong>luôn</strong> lấy tenant từ claim đã xác thực trong token. Bạn không thể "đổi sang" tenant mà danh tính của bạn không thuộc về — API sẽ từ chối các truy vấn vượt biên.</blockquote>
 
 <!-- ════════════════════ 3. DẠY VIỆC ════════════════════ -->
@@ -487,7 +487,7 @@ The region and the region code are looked up by the employee's <strong>ward code
 <h2 id="s6">Kỹ năng &amp; loại kỹ năng (Skills &amp; skill types)</h2>
 <div class="who"><b>Who can use it</b> · the menu item <b>Đề xuất loại kỹ năng</b> (<code>/skill-type-proposals</code>) appears for users with <code>skill_type.list</code>. Approving or rejecting needs <code>skill_type.review</code>; the server checks <code>skill_type.propose</code> when a proposal is sent.</div>
 
-<p>The roster page of earlier versions (<code>/agents</code>) and the address <code>/agent-type-proposals</code> no longer exist: any address the portal does not know, including these two, lands on <b>Chạy quy trình</b> (<code>/workflows</code>). Today the pieces are:</p>
+<p>The roster page of earlier versions (<code>/agents</code>) and the address <code>/agent-type-proposals</code> no longer exist: like any address the portal does not know, both show <b>“Không tìm thấy trang”</b> (the address stays in the browser bar; the buttons <b>Về Giới thiệu chung</b> and <b>Mở Chạy quy trình</b> lead on — see <a href="#s2-not-found">“Page not found”</a>). Today the pieces are:</p>
 <ul>
   <li>a <strong>workflow</strong> (<b>quy trình</b>), made in <b>Dạy việc</b> (<a href="#s3">§3</a>) and listed in <b>Chạy quy trình</b> (<a href="#s4-workflows">§4</a>);</li>
   <li>its <strong>skills</strong> (<b>kỹ năng</b>), the steps the platform builds for you while you teach; each skill is of one <strong>skill type</strong> (<b>loại kỹ năng</b>);</li>
@@ -1060,7 +1060,7 @@ The region and the region code are looked up by the employee's <strong>ward code
     "inbox.write": ["legal.lead","legal.operator","legal.approver"],
     "sse.run":     ["legal.lead","legal.operator","legal.approver","legal.auditor"],
     "builder.publish":   ["legal.lead"],
-    "agent_type.review": ["legal.approver"],
+    "skill_type.review": ["legal.approver"],
     "domain_pack.review":["legal.approver"]
   }
 }</pre>
@@ -1154,15 +1154,14 @@ The region and the region code are looked up by the employee's <strong>ward code
 <h3>FAQ / Troubleshooting</h3>
 <table>
   <tr><th>Triệu chứng</th><th>Nguyên nhân &amp; cách xử lý</th></tr>
-  <tr><td>"Tôi không thấy menu Admin"</td><td>Token của bạn chưa có vai trò <code>platform.admin</code>. Nhờ admin gán group <code>platform.admin</code> trong Keycloak, rồi đăng nhập lại.</td></tr>
-  <tr><td>"Team mới không hiện ở Công việc"</td><td>Cache đã được làm mới khi activate — tải lại trang. Kiểm tra workflow đúng tenant/phòng ban của bạn.</td></tr>
+  <tr><td>“Tôi không thấy menu <b>Quản trị hệ thống</b>”</td><td>Tài khoản chưa có quyền <code>rbac.admin</code> (mặc định thuộc vai trò <b>Quản trị nền tảng</b>, <code>platform.admin</code>). Nhờ quản trị viên gán vai trò (group <code>platform.admin</code> trong Keycloak), rồi đăng nhập lại. Mục nào cần quyền mà bạn không có thì không hiện (<a href="#s2-roles">§2</a>).</td></tr>
+  <tr><td>Quy trình vừa kích hoạt không thấy ở <b>Chạy quy trình</b></td><td>Tải lại trang. Quy trình đã kích hoạt cũng được liệt kê ở tab <b>Đã kích hoạt</b> của <code>/workflows/drafts</code> (<a href="#s3-drafts">§3</a>); nếu vẫn không thấy ở đó, kiểm tra bạn đang đăng nhập đúng tài khoản (tenant gắn theo tài khoản, <a href="#s2-tenant">§2</a>) đã tạo quy trình.</td></tr>
   <tr><td>403 <code>NO_TENANT</code></td><td>Danh tính của bạn thiếu claim <code>chain</code>. Admin đặt thuộc tính <code>chain</code> cho user trong Keycloak.</td></tr>
-  <tr><td>403 "requires one of roles…"</td><td>Bạn thiếu vai trò cho permission đó. Đối chiếu §8.2; nhờ admin cấp vai trò hoặc override permission ở <code>/admin/rbac</code>.</td></tr>
-  <tr><td>"Bị chặn khi tạo nhiều team"</td><td>Đụng rate limit 20 session/giờ/tenant — đợi rồi thử lại.</td></tr>
+  <tr><td>403 “requires one of roles…” hoặc khung <b>Chưa có quyền</b></td><td>Bạn thiếu vai trò cho quyền đó (khung ghi mã quyền cần có, <a href="#s2-no-permission">§2</a>). Đối chiếu ma trận quyền ở <a href="#s8-matrix">§8</a>; nhờ admin cấp vai trò hoặc đổi quyền ở <b>Quyền theo vai trò</b> (<code>/admin/rbac</code>, <a href="#s7-rbac">§7</a>).</td></tr>
+  <tr><td>“Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.”</td><td>Đụng giới hạn tần suất (HTTP 429) — đợi một lúc rồi thử lại.</td></tr>
   <tr><td>Bị đưa về <code>/login</code> giữa chừng</td><td>Token hết hạn (TTL Keycloak). Đăng nhập lại.</td></tr>
-  <tr><td>"Phiên đăng nhập chưa sẵn sàng" khi chạy workflow</td><td>Một hoặc nhiều phiên cổng đã hết hạn/thu hồi/mất. Xem banner chi tiết trên trang Chạy — bấm nút action từng dòng (Đăng nhập lại / Gắn phiên khác), xử xong hết → "Chạy lại" sáng lên.</td></tr>
-  <tr><td>Phiên cổng Ready nhưng chạy vẫn lỗi "session expired"</td><td>Cổng có thể huỷ phiên sớm mà hệ thống chưa phát hiện. Bấm "Đăng nhập lại" trên phiên đó (nút mờ bên cạnh badge Ready) để làm mới, rồi chạy lại.</td></tr>
-  <tr><td>Domain phát hiện sai khi tạo team</td><td>Dùng bộ chọn override domain ở phase phân tích (§3.2) để ép đúng domain.</td></tr>
+  <tr><td>Ca làm dừng ở <b>Chờ đăng nhập</b> vì phiên cổng web hết hạn</td><td>Ca làm không lỗi mà chờ: trang chi tiết ca làm hiện <i>Đăng nhập cho: …</i>. Người giữ máy bấm <b>Mở trang đăng nhập trên máy</b>, đăng nhập rồi bấm <b>Tôi đã đăng nhập</b> — ca làm chạy tiếp (<a href="#s5-live">§5</a>). Phiên đã lưu ở <b>Phiên đăng nhập</b> hết hạn thì bấm <b>Đăng nhập lại</b> trên thẻ đó (<a href="#s-sessions">Phiên đăng nhập portal</a>).</td></tr>
+  <tr><td>Thẻ phiên ở trạng thái <b>Đang hoạt động</b> / <b>Đã lưu</b> nhưng chạy vẫn báo phiên hết hạn</td><td>Cổng có thể huỷ phiên sớm mà hệ thống chưa phát hiện. Bấm <b>Kiểm tra</b> trên thẻ (kết quả <b>Còn đăng nhập</b> / <b>Đã đăng xuất</b>), nếu đã đăng xuất thì bấm <b>Đăng nhập lại</b>, rồi chạy lại.</td></tr>
 </table>
 
 <hr/>
