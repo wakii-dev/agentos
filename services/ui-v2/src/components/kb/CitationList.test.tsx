@@ -84,15 +84,29 @@ describe("đoạn trích có bảng markdown (#1705)", () => {
 
     expect(screen.getByText("Khoảng cách · Định mức")).toBeTruthy();
     expect(screen.getByText("Trên 200km/chiều · 400.000 đồng/lần")).toBeTruthy();
-    const text = container.querySelector("li p.line-clamp-3")!.textContent!;
+    const text = container.querySelector("li p.leading-5")!.textContent!;
     expect(text).not.toMatch(/\||---/);
+  });
+
+  it("#1731: bảng nhiều hàng KHÔNG bị cắt 3 dòng — đủ các hàng định mức; văn xuôi một dòng vẫn cắt 3 dòng", () => {
+    const { container, unmount } = render(<CitationList citations={[citation({
+      snippet: "…mức hỗ trợ: |Khoảng cách|Định mức| |---|---| |Trên 200km/chiều|400.000 đồng/lần| |Từ 101 – 200km/chiều|300.000 đồng/lần| |Đến 100km/chiều|200.000 đồng/lần|",
+    })]} />);
+    const p = container.querySelector("li p.leading-5")!;
+    expect(p.className).not.toContain("line-clamp");
+    expect(p.querySelectorAll("span.block").length).toBeGreaterThan(3);
+    expect(screen.getByText("Đến 100km/chiều · 200.000 đồng/lần")).toBeTruthy();
+    unmount();
+
+    const prose = render(<CitationList citations={[citation({ snippet: "Nhân viên trực cuối tuần được phụ cấp 1.500.000 đồng mỗi tháng." })]} />);
+    expect(prose.container.querySelector("li p.leading-5")!.className).toContain("line-clamp-3");
   });
 
   it("đoạn trích bị cắt giữa hàng `---` ⇒ hiện nguyên văn, đủ mọi số tiền (không bỏ ô âm thầm)", () => {
     const snippet = "…---|---| |Trên 200km|400.000 đồng| |Dưới|200.000|";
     const { container } = render(<CitationList citations={[citation({ snippet })]} />);
 
-    const text = container.querySelector("li p.line-clamp-3")!.textContent!;
+    const text = container.querySelector("li p.leading-5")!.textContent!;
     expect(text).toContain("400.000 đồng");
     expect(text).toContain("200.000");
     expect(text).toContain("Dưới");

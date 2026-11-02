@@ -22,6 +22,7 @@
 import { useState } from "react";
 import { Download, ExternalLink, FileText, Loader2 } from "lucide-react";
 import { kbApi } from "@/lib/kbApi";
+import { cn } from "@/lib/format";
 import { withoutCellCoords } from "@/lib/kbCellCoords";
 import { snippetLines } from "@/lib/kbSnippet";
 import type { KbCitation } from "@/lib/kbTypes";
@@ -185,7 +186,13 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
                 </div>}
               </div>
               {snippet.length > 0 && (
-                <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-muted" data-i18n="user-content">
+                <p
+                  // Bảng đã dựng (nhiều dòng) là chính câu trả lời người dùng cần (các hàng định mức) ⇒
+                  // KHÔNG cắt 3 dòng (#1731); backend đã giới hạn ≤ 220 ký tự nên độ cao bị chặn. Một dòng
+                  // dài (văn xuôi / bảng không chứng minh được ⇒ nguyên văn) vẫn cắt ở 3 dòng.
+                  className={cn("mt-1.5 text-xs leading-5 text-muted", snippet.length === 1 && "line-clamp-3")}
+                  data-i18n="user-content"
+                >
                   {/* R-14: URL in trong văn bản gốc cũng phải bấm được. Bảng markdown → mỗi hàng một dòng (#1705). */}
                   {snippet.map((line, n) => <span key={n} className="block"><Linkify text={line} /></span>)}
                 </p>
