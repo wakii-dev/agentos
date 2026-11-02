@@ -53,12 +53,12 @@ function ReleaseBody({ release }: { release: CoworkRelease }) {
           className={LINK_CLASS}
           href={release.downloadUrl}
           download={release.fileName}
-          aria-label={t(MSG.downloadAria, { version: release.version, platform: enumLabel(COWORK_TARGET_LABEL, release.target) })}
+          aria-label={t(MSG.downloadAria, { version: release.version, platform: enumLabel(COWORK_TARGET_LABEL, release.target, "COWORK_TARGET_LABEL") })}
         >
           <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.downloadButton, { version: release.version })}
         </a>
         <span className="text-sm text-muted">
-          {enumLabel(COWORK_TARGET_LABEL, release.target)}
+          {enumLabel(COWORK_TARGET_LABEL, release.target, "COWORK_TARGET_LABEL")}
           {release.pubDate ? t(MSG.released, { date: fmtDateTime(release.pubDate) }) : ""}
         </span>
       </div>

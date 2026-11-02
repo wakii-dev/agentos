@@ -126,7 +126,7 @@ export function McpServerForm({
           <SelectInput id={`${idp}-strategy`} value={strategy} onChange={(e) => setStrategy(e.target.value as McpTokenStrategy)}>
             {/* Admin chỉ chọn được 3 cách; cách do hệ thống đặt (runner_pat/approver_pat) vẫn hiện để không đổi ngầm. */}
             {(MCP_WRITABLE_TOKEN_STRATEGIES.includes(strategy) ? MCP_WRITABLE_TOKEN_STRATEGIES : [...MCP_WRITABLE_TOKEN_STRATEGIES, strategy]).map((k) => (
-              <option key={k} value={k}>{enumLabel(TOKEN_STRATEGY_LABEL, k)}</option>
+              <option key={k} value={k}>{enumLabel(TOKEN_STRATEGY_LABEL, k, "TOKEN_STRATEGY_LABEL")}</option>
             ))}
           </SelectInput>
         </Field>

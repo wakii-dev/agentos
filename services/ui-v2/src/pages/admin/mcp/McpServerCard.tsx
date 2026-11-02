@@ -69,14 +69,14 @@ export function McpServerCard({
             <h3 id={headingId} className="text-base font-semibold text-ink" data-i18n="user-content">{server.display_name}</h3>
             <p className="font-mono text-xs text-muted">{sk} · {server.base_url}</p>
             <p className="mt-1 text-xs text-muted">
-              {t(MSG.timeout, { strategy: enumLabel(TOKEN_STRATEGY_LABEL, server.token_strategy), seconds: server.timeout_s })}
+              {t(MSG.timeout, { strategy: enumLabel(TOKEN_STRATEGY_LABEL, server.token_strategy, "TOKEN_STRATEGY_LABEL"), seconds: server.timeout_s })}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Badge className={server.enabled ? "bg-status-ok-bg text-status-ok" : "bg-status-err-bg text-status-err"}>
               {server.enabled ? t(MSG.on) : t(MSG.off)}
             </Badge>
-            <Badge className="bg-card-2 text-muted">{enumLabel(SOURCE_LABEL, server.source)}</Badge>
+            <Badge className="bg-card-2 text-muted">{enumLabel(SOURCE_LABEL, server.source, "SOURCE_LABEL")}</Badge>
             {server.transport === "aegis" && (
               <span title={t(MSG.aegisTitle)}>
                 <Badge className="bg-card-2 text-muted">{t(MSG.aegis)}</Badge>

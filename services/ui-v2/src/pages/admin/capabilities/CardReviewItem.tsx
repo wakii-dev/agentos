@@ -54,7 +54,7 @@ export function CardReviewItem({ card, onMessage }: { card: CapabilityCard; onMe
             <p className="break-all text-xs text-muted">{card.label}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="bg-status-info-bg text-status-info">{enumLabel(CARD_KIND_LABEL, card.kind)}</Badge>
+            <Badge className="bg-status-info-bg text-status-info">{enumLabel(CARD_KIND_LABEL, card.kind, "CARD_KIND_LABEL")}</Badge>
             <Badge className={status.cls}>{t(status.message)}</Badge>
           </div>
         </header>

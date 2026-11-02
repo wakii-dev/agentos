@@ -159,7 +159,7 @@ export function runProgressNote(statusText: string, steps: readonly { status: st
 
 export function workflowStatusLabel(status: string | null | undefined): string {
   // enumLabel: trạng thái lạ ⇒ mã đã làm đẹp, không in chuỗi máy thô và không ném lỗi.
-  return enumLabel(WORKFLOW_STATUS, status);
+  return enumLabel(WORKFLOW_STATUS, status, "WORKFLOW_STATUS");
 }
 
 /**
