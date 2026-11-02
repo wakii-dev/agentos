@@ -21635,6 +21635,10 @@
     "defaultMessage": "Đã thu hồi",
     "description": "Trạng thái phiên đăng nhập: đã thu hồi"
   },
+  "work.sessions.title.code-suffix": {
+    "defaultMessage": "mã …{code}",
+    "description": "Đuôi tiêu đề phiên khi trùng tiêu đề với phiên khác; {code} là vài ký tự cuối mã phiên"
+  },
   "work.sessions.title.machine-credential": {
     "defaultMessage": "Khoá truy cập tự động",
     "description": "Tên phiên không có tên riêng và là khoá máy (api_cred:/social_token:), không phải phiên đăng nhập của người"

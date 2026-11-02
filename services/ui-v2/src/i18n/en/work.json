@@ -1015,6 +1015,7 @@
   "work.workflows.list.no-match-hint": "Try a shorter keyword, or clear the search to see all workflows.",
   "work.workflows.list.clear-search": "Clear search",
   "work.workflows.list.retry": "Retry",
+  "work.sessions.title.code-suffix": "code …{code}",
   "work.sessions.title.machine-credential": "Automatic access key",
   "work.runs.field.unavailable": "— No list to choose from —",
   "work.workflows.run.blocked-by-options": "Cannot run yet: a required field could not load its list of choices (see the message right below that field).",
