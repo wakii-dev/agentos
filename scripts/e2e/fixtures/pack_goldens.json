@@ -1,0 +1,11 @@
+{
+  "_comment": "Rows of the `pack_goldens` lane (scripts/e2e/pack_golden_e2e.py, scripts/e2e-local.sh): one SHIPPED pack-workflow golden per row, run through the env's ingress on the mocks it names. The next workflow is one row. `golden` = repo path of the golden (its golden_config names pack_id, workflow_id, users, mock_servers); `tenant` = the tenant instance to run (optional when the pack deploys the workflow to exactly one tenant). Everything else (instance id, hand-off targets, which servers forward the requester's own token) is derived from the pack.",
+  "goldens": [
+    {
+      "workflow_id": "wf_ams_inc_08_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_08_1.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-inc-08-1-aegis R-5 (#1718): INC-08.1 (RSA ICT, FPTShop) on the aegis ict-order-read mock"
+    }
+  ]
+}

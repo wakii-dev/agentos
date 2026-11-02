@@ -40,7 +40,8 @@
     "library-uservices",
     "library-fptshop-web",
     "library-facebook",
-    "library-atlassian-aegis"
+    "library-atlassian-aegis",
+    "library-ict-sales"
   ],
   "workers": [
     "ams-w1-ticket-coordination",

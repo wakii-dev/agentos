@@ -77,6 +77,11 @@
 #                                                         with a ticket trigger on the mock Jira →
 #                                                         owner PAT bind → publish → poll → approval
 #                                                         → L2 notify, acting as the owner + golden
+#   pack_goldens scripts/e2e/pack_golden_e2e.py          the golden of each SHIPPED pack workflow
+#                                                         listed in scripts/e2e/fixtures/pack_goldens.json
+#                                                         (one row per workflow), on its MCP mocks;
+#                                                         a missing mock / company-SSO login SKIPs
+#                                                         the row with the reason (#1596)
 #   sheet_row_enrich scripts/e2e/sheet_row_enrich_e2e.py  Cowork: drop a sheet of links in chat →
 #                                                         plan → allow the site → each row's page
 #                                                         read in a real Chromium → updated copy
@@ -189,10 +194,10 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
-LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity i18n_en sso mcp_admin mcp_onboarding factory mcp_credentials capability_review intent_settings"
+LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity i18n_en sso mcp_admin mcp_onboarding factory pack_goldens mcp_credentials capability_review intent_settings"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -214,6 +219,7 @@ lane_device2()    { bash "$REPO_ROOT/scripts/e2e/device_browser_e2e.sh"; }
 lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
 lane_intent_chat()  { "$PY" -u "$REPO_ROOT/scripts/e2e/intent_chat_e2e.py"; }
 lane_factory()      { "$PY" -u "$REPO_ROOT/scripts/e2e/factory_e2e.py"; }
+lane_pack_goldens() { "$PY" -u "$REPO_ROOT/scripts/e2e/pack_golden_e2e.py"; }
 # The driver seeds an UNPUBLISHED personal workflow (factory pack, no trigger) owned by
 # finance.lead; the Portal half registers a PAT, sees publish refused, binds, publishes.
 lane_mcp_credentials() {
@@ -322,6 +328,7 @@ lane_desc() {
     reference_tables) echo "Playwright · Bảng tra cứu: sửa ô → phiên bản mới + kiểm toán" ;;
     factory_admin) echo "Playwright · Địa chỉ hệ thống theo môi trường + Kết nối theo đơn vị (X1)" ;;
     factory)    echo "Nhà máy nhân viên số: gói v2 + trigger ticket + PAT chủ + duyệt + golden (API)" ;;
+    pack_goldens) echo "Golden của quy trình trong gói (danh sách fixtures/pack_goldens.json) qua ingress, trên mock MCP (API)" ;;
     mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;

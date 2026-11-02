@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-08.1 đọc đơn và thanh toán RSA ICT thật qua aegis — spec ams-inc-08-1-aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-08.1 đọc đơn và thanh toán RSA ICT thật qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-08-1-aegis</code> · Owner <code>DatNM</code> · Born 2026-11-02 · Nối tiếp <code>ams-w1-02-aegis</code> · <span class="gate">ĐANG LÀM — bản nháp 3 duyệt 2026-11-02</span></div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-11-02</td><td>Bản nháp 1: alias <code>rsa-by-project</code> → <code>rsa-ict</code>.</td></tr>
+    <tr><td>2026-11-02</td><td>Bản nháp 2 (thay bản 1): AMS xác nhận RSA Thuốc ⇒ hai server aegis Long Châu <code>lc-order-read</code>, <code>lc-payment-read</code>, tenant <code>long_chau</code>.</td></tr>
+    <tr><td>2026-11-02</td><td>Implement stage 1–3 của bản nháp 2 (#1718) + review Pass 1. Commit cục bộ, chưa push.</td></tr>
+    <tr><td>2026-11-02</td><td><b>Bản nháp 3 (thay bản 2).</b> Đội vận hành xác nhận lại INC-08.1 tra <b>RSA ICT</b> (FPTShop), đúng như binding đang có trên <code>ci</code> (<code>rsa-ict</code>, ghi chú "Use case FADS"). Tra Catalyst + RAI: một API tầng ứng dụng của ICT trả cả đơn lẫn thanh toán ⇒ một server aegis <code>ict-order-read</code>, tenant <code>fptshop</code>. Phần LC của bản nháp 2 bỏ khỏi nhánh; phần dùng chung giữ lại.</td></tr>
+    <tr><td>2026-11-02</td><td>B duyệt bản nháp 3 + chốt OQ-6 (<code>isReal=true</code>, header mặc định) và OQ-7 (ICT có CI trên cụm FCI cùng aegis CI; service chỉ cần Bearer token chuẩn, không phân quyền ⇒ aegis kiểm SSO ở biên là lớp chặn duy nhất).</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Vấn đề.</b> <code>wf_ams_inc_08_1</code> (pack <code>ams-w2-order-payment-investigation</code>) đang <code>published</code> trên mock: bước đọc dùng skill <code>mcp_rsa_get_order</code> trên server alias <code>rsa-by-project</code>, runtime không giải alias (gateway trỏ thẳng mock) ⇒ trên hệ thật không gọi được. Tenant <code>fptshop</code> và binding <code>INC-08.1#1/#2 → rsa-ict</code> trên <code>ci</code> là <b>đúng</b> (đội vận hành xác nhận 02/11).</p>
+    <p><b>Đã verify (2026-11-02).</b></p>
+    <ul>
+      <li><b>Aegis:</b> chưa có API nào của ICT/FPTShop trong <code>kong-routes</code>. Tiền lệ: <code>lc-be-rsa-v2-service</code> có upstream CI trỏ một Kong UAT. SSO CI của aegis đã có tenant <code>fsh</code> (FPT Shop).</li>
+      <li><b>Catalyst:</b> <code>ict-be-rsa-v2-service</code> và <code>ict-new-payment-gw</code> là <code>service-application</code>, owner <code>line-ict</code>; <code>ict-payment-core</code> là <code>service-core</code> (aegis không mở). Catalyst chỉ ghi cụm prod + UAT; theo B (02/11) ICT <b>có CI</b> trên cụm FCI cùng aegis CI.</li>
+      <li><b>Một lời gọi đủ dữ liệu:</b> <code>GET /api/v1/order/{orderCode}?isReal=false</code> của <code>ict-be-rsa-v2-service</code> trả <code>data.orderData</code> (<code>orderStatus</code>, <code>orderStatusName</code>, <code>totalBill</code>, cọc, COD) và <code>data.paymentData[]</code> (mỗi mã thanh toán: <code>isPayment</code>, <code>total</code>, <code>remainingAmount</code>, tổng theo phương thức, <code>methodDeposits[]</code>). RAI (chuỗi ICT): <code>get-order-es.dto.ts</code> + <code>handlePaymentHistoryForOrderDetail</code> dựng <code>paymentData</code> từ es-history của payment gateway ICT.</li>
+      <li><b>PII:</b> tech-insights xếp response mức high (CCCD, ảnh, SĐT, tài khoản ngân hàng, tên nhân viên) ⇒ <code>response.select</code> của aegis chỉ giữ danh sách trường nghiệp vụ ở §Design; AgentOS không nhận trường nào khác.</li>
+      <li><b>Auth:</b> service chỉ giải mã JWT (không kiểm chữ ký) rồi chuyển token xuống service sau ⇒ aegis kiểm token ở biên (<code>lc-sso-user</code>, tenant <code>fsh</code>), lời gọi mang token SSO của <b>chính nhân viên</b>. Theo B: service chỉ cần Bearer token chuẩn, không phân quyền (OQ-7) ⇒ aegis là lớp kiểm danh tính duy nhất.</li>
+    </ul>
+    <p><b>Harness §0.</b> <b>Tool</b> (server aegis mới vào registry/library, một skill = một tool), <b>Security</b> (PII lọc ở biên aegis + redactor AgentOS giữ nguyên), <b>Validation</b> (kết luận tất định từ <code>rule_table_decision</code> trên <code>isPayment</code>/<code>remainingAmount</code>), <b>Governance</b> (L1 chỉ đọc). Không đụng LLM.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>INC-08.1 giữ tenant <code>fptshop</code>; binding <code>INC-08.1#1/#2</code> trỏ server mới <code>ict-order-read</code>.</td><td>Pack sinh lại (không sửa tay pack đã finish) có <code>workflow_tenants.wf_ams_inc_08_1 = [fptshop]</code>; <code>pack_lint</code> 0 finding; 12 workflow W2 khác không đổi byte.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Library thêm 1 skill aegis đọc <code>ict-order-read.getOrderByOrderCode</code> (khuôn <code>library-atlassian-aegis</code>); catalog + fixture mock đúng shape <code>response.select</code>.</td><td>Test library defs + mock contract xanh; contract trial trên mock pass.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Flow INC-08.1: đọc đơn (kèm thanh toán) → kết luận theo <code>isPayment</code> / số còn phải thu → handoff W1-02. Không có đơn, hoặc đơn chưa có giao dịch thanh toán ⇒ degrade có lý do, không đoán. Đơn nhiều mã thanh toán: kết luận trên <b>tất cả</b> mã (đã thu đủ chỉ khi mọi mã <code>isPayment=true</code>).</td><td>Golden: đã thu đủ, chưa thu, thu một phần (2 mã, 1 mã còn nợ), không có đơn, chưa có giao dịch; <code>_broken</code> exit 1; 0 ghi.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Pack khai server <code>transport: aegis</code>, token theo người chạy. Lượt chạy không có token người dùng ⇒ fail-loud có lý do (không chạy mock âm thầm).</td><td>Test: lượt không có token ⇒ bước lỗi, lý do người đọc hiểu, 0 lời gọi.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td>Lane E2E INC-08.1 qua ingress dev EKS trên mock aegis (lane chung <code>pack_goldens</code>).</td><td><code>wf_readiness</code> hết gap <code>e2e_lane</code>; hàng INC-08.1 chạy hoặc SKIP có lý do (#1596) sau merge vào <code>ci</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td>Khi MR aegis đã deliver CI và Console cấp server: chạy thật song song 3 lượt.</td><td>≥ 3 lượt thật thành công, 0 ghi; <code>verified_against</code> ghi ngày.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-7</td><td>Nhánh không còn phần Long Châu của bản nháp 2 (library <code>library-lc-sales</code>, fixture + pod mock <code>lc-order-read</code>/<code>lc-payment-read</code>, catalog/doc LC); phần dùng chung giữ lại.</td><td><code>git diff origin/ci</code> không còn chuỗi <code>lc-order-read</code>/<code>lc-payment-read</code>/<code>library-lc-sales</code>; lane <code>pack_goldens</code>, sửa generator, sửa manifest (đổi sang library ICT) còn và xanh.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng gọi</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">INC-08.1 (W2)</span><span class="d">mã đơn, tenant fptshop</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">MCP hub AgentOS (<code>mcp_client_hub</code>)</span><span class="d">transport aegis: gọi thẳng <code>/mcp/&lt;server&gt;</code>, không qua agentos-mcp-gateway; token người chạy</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">aegis /mcp/ict-order-read</span><span class="d">kiểm token SSO (fsh), authz use case, lọc PII</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">ict-be-rsa-v2-service (ICT)</span><span class="d">tầng ứng dụng, chỉ đọc; tự gộp OMS + es-history thanh toán</span></div>
+    </div><div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div></div>
+
+    <h3>Hợp đồng tool (aegis <code>response.select</code>, GJSON)</h3>
+    <p><code>ict-order-read.getOrderByOrderCode(orderCode: string)</code> → object phẳng: <code>orderCode</code>, <code>orderStatus</code> (number), <code>orderStatusName</code>, <code>orderType</code>, <code>totalBill</code>, <code>total</code>, <code>totalCustomerDeposit</code>, <code>totalDepositRemain</code>, <code>isCOD</code>, <code>amountCOD</code>, và <code>payments[]</code> = <code>data.paymentData.#.{paymentCode, isPayment, total, remainingAmount, totalCash, totalVoucher, totalCod, methods: methodDeposits.#.{name: displayName, paymentMethodId, amount: details.#.amount}}</code>. Mọi trường có thể vắng (GJSON multipath bỏ trường thiếu, không trả null): không có đơn ⇒ <code>{}</code>; chưa có giao dịch ⇒ <code>payments</code> vắng (vắng, null, [] cùng nghĩa). Không có trường khách hàng, nhân viên (<code>casher</code>, <code>createByName</code>), ngân hàng hay ảnh. Tham số cố định ở aegis: <code>isReal=true</code>; header <code>shopcode</code>/<code>order-channel</code>/<code>accept-language</code> để mặc định (OQ-6).</p>
+
+    <h3>Các bước của flow (D-1)</h3>
+    <table>
+      <tr><th>Bước</th><th>Skill</th><th>Đầu ra dùng tiếp</th></tr>
+      <tr><td>s01a</td><td><code>ict-order-read.getOrderByOrderCode</code></td><td>trạng thái đơn, <code>totalBill</code>, <code>payments[]</code> (một lời gọi MCP mỗi lượt)</td></tr>
+      <tr><td>s01b</td><td><code>rule_check_summary</code> trên <code>payments[]</code></td><td>số mã đã thu / chưa thu / còn nợ; guard <code>orderCode and payments.0</code> — không có đơn (<code>{}</code>) hoặc chưa có giao dịch ⇒ degrade có lý do</td></tr>
+      <tr><td>s03a</td><td><code>rule_table_decision</code></td><td><code>paid</code> (không mã nào chưa thu) / <code>partly_paid</code> (có mã đã thu và có mã chưa thu) / <code>not_paid</code> (chưa thu mã nào). Template chưa nêu PL ⇒ AMS kết luận (AM-02).</td></tr>
+      <tr><td>s03b</td><td><code>workflow_handoff</code> → <code>wf_ams_w1_02</code></td><td>chỉ khi có <code>pl</code> và kết luận</td></tr>
+    </table>
+    <p>Binding: <code>INC-08.1#1</code> → tool + bước tổng hợp (<code>after</code>); <code>INC-08.1#2</code> <code>no_step</code> (trùng lời gọi) — AD-15.</p>
+
+    <h3>Lựa chọn đã cân nhắc</h3>
+    <table>
+      <tr><th>Phương án</th><th>Kết luận</th></tr>
+      <tr><td><b><code>ict-be-rsa-v2-service</code> order (chọn)</b></td><td>Một lời gọi đủ đơn + thanh toán; tầng ứng dụng; ít bước, ít điểm lỗi.</td></tr>
+      <tr><td><code>ict-new-payment-gw</code> <code>core/{paymentRequestCode}</code> + <code>core/es-history</code></td><td>Dự phòng: cùng khuôn chuỗi LC, nhưng không có trạng thái đơn và PII nặng hơn. Chỉ dùng nếu đường chính không đi được (auth/mạng).</td></tr>
+      <tr><td><code>ict-payment-core</code> theo mã đơn</td><td>Loại: <code>service-core</code>.</td></tr>
+      <tr><td><code>payment-method/by-order</code>, <code>PaymentGateway/supporting/{orderCode}</code></td><td>Loại: liệt kê phương thức khả dụng, không phải đã trả; spec ghi "KHÔNG TÍCH HỢP API NÀY".</td></tr>
+      <tr><td><code>ict-debit-service</code>, <code>ict-bff-after-order</code>, <code>ict-rsa-ecom-api</code></td><td>Loại: chỉ đơn công nợ / SSO khách hàng / kênh online.</td></tr>
+      <tr><td>Hai server LC (bản nháp 2, aegis <code>!74</code>)</td><td>Không dùng cho INC-08.1. <code>!74</code> giữ cho workflow RSA Thuốc (vd INC-10.1) — quyết định riêng của B.</td></tr>
+    </table>
+
+    <h3>File dự kiến (G4.1)</h3>
+    <ul>
+      <li>Giữ (dùng chung, bản nháp 2): <code>scripts/_pack_from_template_build.py</code> + test (step id snake-case); <code>scripts/e2e/{pack_golden_e2e,workflow_golden_lane,factory_e2e}.py</code>, <code>scripts/e2e/fixtures/pack_goldens.json</code>, <code>scripts/e2e-local.sh</code>, <code>services/tests/test_pack_golden_lane.py</code>; dòng manifest pack sync (đổi tên library).</li>
+      <li>Đổi sang ICT: <code>docs/specs/_tools/dwf_catalog.py</code>, <code>dwf_server_notes.py</code>, <code>dwf-tool-bindings.json</code> (INC-08.1#1/#2); <code>tools/mcp_mock/fixtures/ict-order-read.json</code> (mới, thay 2 file LC); <code>infra/eks/mcp-mocks.yaml</code> (pod <code>mcp-mock-ict-order-read</code>, nhãn <code>mcp-transport: aegis</code>); <code>packs/library-ict-sales.json</code> (thay <code>library-lc-sales.json</code>); overlay + draft + pack W2; golden <code>wf_ams_inc_08_1{,_broken}.jsonl</code>; test <code>test_ict_sales_library_defs.py</code> (thay bản LC), <code>test_s3_w2_{pack,golden}.py</code>, <code>test_mcp_{mock_catalog,catalog_aegis,conformance_checker}.py</code>; doc sinh <code>docs/integrations/*</code>.</li>
+    </ul>
+    <h3>Ngoài repo này</h3>
+    <p>MR aegis mới <code>kong-routes/apis/ict-be-rsa-v2-service</code> (server <code>ict-order-read</code>, auth <code>lc-sso-user</code>, tenant <code>fsh</code>, upstream CI = bản CI của ICT trên cụm FCI (OQ-7); thêm host prod ICT vào lint chặn upstream prod). Cần line-ict + security duyệt, gọi thử từ cụm CI aegis (không token ⇒ aegis chặn; có token ⇒ 200). Host nội bộ chỉ nằm trong repo aegis, không vào repo này (P7).</p>
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do / bằng chứng</th></tr>
+      <tr><td>AD-1</td><td>Giữ sửa generator <code>_tool_suffix</code> (snake-case step id từ tool camelCase aegis).</td><td>Tool ICT cũng camelCase; schema worker-pack đòi <code>^[a-z][a-z0-9_]*$</code>.</td></tr>
+      <tr><td>AD-3</td><td>Guard đọc trường dữ liệu, không đọc <code>.skipped</code>; một lượt = một lý do degrade.</td><td>Như bản nháp 2 (loader từ chối <code>unless: &lt;bước mcp&gt;.skipped</code>).</td></tr>
+      <tr><td>AD-4</td><td>Library <code>library-ict-sales</code> triển khai <code>ho_shared [fptshop, long_chau]</code>; phạm vi tenant của INC-08.1 nằm ở <code>workflow_tenants</code> của pack W2.</td><td>Như cả 40 library pack đang ship.</td></tr>
+      <tr><td>AD-6</td><td><code>pack_version</code> W2 giữ <code>0.1.0</code>; workflow 1.1.2 → 1.2.0.</td><td>Quy ước W1/W2.</td></tr>
+      <tr><td>AD-7</td><td>Sinh lại <code>docs/integrations/mcp-requirements.{html,xlsx}</code>, <code>mcp-tool-contracts.html</code>.</td><td>Generator ghi nguyên file; cũng sửa độ lệch có sẵn trên HEAD.</td></tr>
+      <tr><td>AD-8/9</td><td>Lane chung <code>pack_goldens</code>; SKIP có lý do khi thiếu mock hoặc thiếu persona SSO (#1596), FAIL khi publish lỗi / golden đỏ.</td><td>Như bản nháp 2, review Pass 1 đã duyệt.</td></tr>
+      <tr><td>AD-10</td><td>Không sinh lại <code>docs/project/factory-onboarding-plan.*</code>.</td><td>Sinh lại dời lịch cả nhóm AMS ⇒ OQ-5.</td></tr>
+      <tr><td>AD-11</td><td>Pod mock chỉ lên EKS khi chạy <code>install-all.sh</code>.</td><td>Job <code>deploy-eks</code> không áp <code>mcp-mocks.yaml</code>.</td></tr>
+      <tr><td>AD-12</td><td>Dựng lại nhánh: bỏ commit bản nháp 2, làm một commit mới trên <code>origin/ci</code> gồm phần dùng chung + phần ICT.</td><td>Commit cũ chưa push; một MR không nên mang code LC rồi xoá ngay.</td></tr>
+      <tr><td>AD-13</td><td>T-0: gộp <code>payments[]</code> bằng hai skill thư viện có sẵn, không thêm toán tử: <code>rule_check_summary@1.1.0</code> trên <code>${s01a….payments}</code> (kiểm <code>paid_row</code> / <code>unpaid_row</code> / <code>owing_row</code>) rồi <code>rule_table_decision@1.1.0</code> trên một dòng đếm. <code>partly_paid</code> = <code>paid &gt; 0</code> và <code>unpaid &gt; 0</code>, nên mọi đơn có thanh toán nhận đúng một kết luận (<code>owing</code> chỉ là dữ kiện cho lý do). Guard bước gộp <code>orderCode and payments.0</code>, hai lý do degrade (không có đơn / chưa có giao dịch).</td><td>G0 inv. 3 (tầng chung). Chạy interpreter, resolver, guard thật: <code>ams-inc-08-1-aegis-ict-stage-1-done.md</code> "T-0".</td></tr>
+      <tr><td>AD-14</td><td>Output của library không mang optional/nullable (<code>SkillSpecOutput</code> chỉ có <code>name</code>/<code>type</code>/<code>schema</code>); <code>output_schema</code> của tool mới khai <code>required []</code> + kiểu nullable. Bên dùng đọc qua guard hoặc <code>${ref?}</code>.</td><td><code>contracts/schemas/skill-spec.schema.json</code> <code>additionalProperties: false</code>; aegis GJSON bỏ trường thiếu.</td></tr>
+      <tr><td>AD-15</td><td>Binding: <code>INC-08.1#1</code> = <code>ict-order-read.getOrderByOrderCode</code> + <code>after</code> <code>rule_check_summary</code> (bước <code>s01b_payment_summary</code>); <code>INC-08.1#2</code> = <code>no_step</code> (isPayment nằm trong <code>payments[]</code> của #1). Một lời gọi MCP mỗi lượt. Báo cáo ánh xạ sinh tự động thêm đúng dòng "Không sinh bước" mà generator in cho binding này.</td><td>Gắn cả #1 và #2 vào cùng tool thì generator sinh hai bước gọi trùng; overlay không đổi được skill hay bỏ bước có bước khác phụ thuộc. Tiền lệ <code>SR-01.1#5</code> ("Trùng bước…").</td></tr>
+    </table>
+    <h3>Technology verification</h3>
+    <p class="muted">Không thêm thư viện. GJSON multipath + <code>#</code> cho mảng: đã có trong aegis (<code>kong-routes/apis/jira/tools.yaml</code>, <code>docs/guide/api/expose-api-as-tool.md</code>).</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-A</td><td>MR aegis <code>ict-be-rsa-v2-service</code>: issue, MR; line-ict + security duyệt; gọi thử từ cụm CI aegis (mạng + token fsh), ghi A0; deliver CI; Console cấp server cho use case AgentOS.</td><td>M soạn · B + aegis + line-ict</td><td>approve</td><td>⬜</td></tr>
+    <tr><td>T-0</td><td>Đọc caller + mẫu; chốt cách gộp mảng <code>payments</code> cho <code>rule_table_decision</code>; chốt file list.</td><td>M</td><td>approve</td><td>✅ AD-13; chạy thử interpreter + guard thật (<code>docs/_handoff/ams-inc-08-1-aegis-ict-stage-1-done.md</code> "T-0")</td></tr>
+    <tr><td>T-1</td><td>Catalog + fixture mock <code>ict-order-read</code> + pod mock; bỏ phần LC.</td><td>M</td><td>T-0</td><td>✅ fixture validate + contract trial pass; grep LC rỗng (<code>docs/_handoff/ams-inc-08-1-aegis-ict-stage-1-done.md</code>)</td></tr>
+    <tr><td>T-2</td><td>Library <code>library-ict-sales</code> (1 skill) + test; manifest.</td><td>M</td><td>T-1</td><td>✅ <code>pack_lint</code> ok; <code>test_ict_sales_library_defs.py</code> 7 xanh (<code>docs/_handoff/ams-inc-08-1-aegis-ict-stage-1-done.md</code>)</td></tr>
+    <tr><td>T-3</td><td>Binding + overlay INC-08.1 (tenant fptshop, 3 bước, degrade), sinh lại pack.</td><td>M</td><td>T-2</td><td>✅ 4 bước (đọc → gộp → kết luận → handoff, AD-15); <code>pack_lint</code> 0 finding; 12/12 workflow W2 khác không đổi (canonical JSON vs <code>origin/ci</code>) (<code>docs/_handoff/ams-inc-08-1-aegis-ict-stage-2-done.md</code>)</td></tr>
+    <tr><td>T-4</td><td>Golden 5 ca + broken; test pack/golden W2.</td><td>M</td><td>T-3</td><td>✅ golden exit 0 (decision_strict 1.0), broken exit 1; đỏ khi nới/bỏ guard bước gộp (5 test) (<code>docs/_handoff/ams-inc-08-1-aegis-ict-stage-2-done.md</code>)</td></tr>
+    <tr><td>T-5</td><td>Lane <code>pack_goldens</code> trỏ golden mới; MR vào <code>ci</code>; deploy; <code>install-all.sh</code>; chạy lane trên dev EKS.</td><td>M + B</td><td>T-4</td><td>🔄 hàng lane INC-08.1 → <code>ict-order-read</code>, tenant fptshop; <code>test_pack_golden_lane.py</code> 12 xanh; <code>wf_readiness</code> không còn gap <code>e2e_lane</code> (<code>docs/_handoff/ams-inc-08-1-aegis-ict-stage-3-done.md</code>). Còn: MR, deploy, <code>install-all.sh</code>, chạy lane trên EKS</td></tr>
+    <tr><td>T-6</td><td>Senior review (G8) + security scan (G9) + đồng bộ issue.</td><td>M</td><td>T-5</td><td>🔄 review Pass 2 (02/11) APPROVED, 0 P0–P1; secret-scan + lint-guardrails CLEAN trên index tạm (Reviewer Log). Còn: đồng bộ issue #1718 khi mở MR</td></tr>
+    <tr><td>T-7</td><td>Chạy thật song song 3 lượt sau T-A.</td><td>B + AMS</td><td>T-A, T-5</td><td>⬜</td></tr>
+    <tr><td>T-8</td><td>Bảng API thật cho các tool RSA còn lại theo chuỗi — spec riêng mỗi đợt.</td><td>M</td><td>—</td><td>🔄 bản ứng viên</td></tr>
+  </table><p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1: <code>pack_lint.py</code> 0 finding; so canonical JSON 12 workflow W2 khác với <code>origin/ci</code>.</li>
+    <li>R-2: test library defs + <code>test_mcp_mock_contract.py</code> trên pipeline (PG).</li>
+    <li>R-3: golden 5 ca decision_strict 1.0, broken exit 1, red khi revert bước degrade.</li>
+    <li>R-4: test không token ⇒ lỗi có lý do, 0 lời gọi.</li>
+    <li>R-5: lane qua ingress dev EKS sau merge; <code>wf_readiness</code> exit 0 trừ gap aegis/endpoint.</li>
+    <li>R-6: 3 lượt thật, đối chiếu với AMS làm tay.</li>
+    <li>R-7: <code>git diff origin/ci | grep -E 'lc-order-read|lc-payment-read|library-lc-sales'</code> rỗng.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Lượt chạy không người (W2 sau handoff W1) cần token từ aegis; tới khi có, INC-08.1 chạy theo token người bấm chạy?</td><td>Đề xuất: có</td><td>—</td></tr>
+    <tr><td>OQ-2</td><td>Mã PL theo isPayment (AM-02) và ticket thật đã đóng làm golden (AM-04).</td><td>— (AMS)</td><td>—</td></tr>
+    <tr><td>OQ-4</td><td>"Đính kèm ảnh isPayment lên ticket" = ghi Jira (L2). Đợt này giữ L1, AMS đính kèm tay?</td><td>Đề xuất: giữ L1</td><td>—</td></tr>
+    <tr><td>OQ-5</td><td>Kế hoạch onboarding: generator còn ghi <code>jira-confluence</code> trong khi W1 dùng <code>jira</code>/<code>jira-write</code>/<code>jira-files</code>; sinh lại dời lịch cả nhóm AMS. INC-08.1 thêm server <code>ict-order-read</code> (ô "Project" FADS giữ nguyên).</td><td>— (chủ kế hoạch)</td><td>—</td></tr>
+    <tr><td>OQ-6</td><td><code>isReal</code> nghĩa là gì; header <code>shopcode</code> / <code>order-channel</code> có lọc kết quả không (spec mặc định 31438 / 5)?</td><td><code>isReal=true</code>; header để mặc định (B)</td><td>2026-11-02</td></tr>
+    <tr><td>OQ-7</td><td>Cụm CI aegis có tới được Kong UAT của ICT, và ICT UAT có nhận token SSO <code>fsh</code> (identity CI) không? Không ⇒ cần đích CI khác hoặc dùng UAT có kiểm soát.</td><td>ICT có CI cùng cụm FCI với aegis CI; service chỉ cần Bearer token chuẩn, không phân quyền (B)</td><td>2026-11-02</td></tr>
+    <tr><td>OQ-8</td><td>Aegis <code>!74</code> (2 server LC): giữ cho workflow RSA Thuốc khác (INC-10.1…) hay đóng?</td><td>Đề xuất: giữ, spec riêng</td><td>—</td></tr>
+    <tr><td>OQ-9</td><td>Nếu aegis bỏ <code>remainingAmount</code> (hoặc <code>isPayment</code>) ở <b>mọi</b> mã thanh toán, bước gộp fail-loud <code>column not found</code> (không sai âm thầm). Muốn degrade thay vì lỗi: sửa chung ở <code>_conditions_vectorised._series</code> (cột vắng = toàn NA cho frame không rỗng, chỉ với <code>check_form: conditions</code>). Có làm không?</td><td>Đề xuất: hoãn (fail-loud đã đạt G0 inv. 4)</td><td>—</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/project/factory-onboarding-plan.html</code> (INC-08.1), <code>docs/_handoff/digital-worker-factory-stage-3-w2.md</code></li>
+    <li><code>docs/specs/ams-w1-02-aegis.html</code>, <code>docs/specs/wf-readiness.html</code>, ADR-0095</li>
+    <li>aegis <code>kong-routes/README.md</code>, <code>docs/guide/api/expose-api-as-tool.md</code></li>
+    <li>Catalyst: <code>api:ict/ict-be-rsa-v2-service-openapi</code> (spec + PII), <code>ict-new-payment-gw</code>, <code>ict-payment-core</code> (tier), 02/11/2026; RAI chuỗi ICT</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — chưa chạy</h3><p class="muted">Chạy sau khi implement (G8).</p></section>
+  <section class="card"><h3>Pass 1 — 2026-11-02</h3>
+    <p>Senior review (G8) toàn bộ thay đổi chưa commit của nhánh <code>feat/1718-inc-08-1-aegis</code> so với <code>origin/ci</code> 2a27ea61. Đọc spec, orchestrator + 3 handoff, mọi file đổi/mới.</p>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>Phát hiện</th><th>Sửa / bằng chứng</th></tr>
+      <tr><td>F-1</td><td>P1</td><td>Pack mới <code>library-lc-sales</code> không có trong <code>packs/sync/manifest.json</code>: pack-sync sau deploy không bao giờ cài 3 skill, nên INC-08.1 trên EKS không có định nghĩa skill để publish; <code>test_pack_sync_plan.py::test_the_manifest_lists_every_shipped_pack_exactly_once</code> đỏ do nhánh (các stage không chạy file test này).</td><td>Thêm <code>library-lc-sales</code> vào <code>libraries</code> (sau <code>library-atlassian-aegis</code>, trước mọi worker pack). Test 16/16 xanh; baseline 16/16.</td></tr>
+      <tr><td>F-2</td><td>P3</td><td>Sơ đồ §Design ghi lời gọi đi qua <code>agentos-mcp-gateway</code>; code (<code>mcp_client_hub._dial</code>, nhánh <code>transport == "aegis"</code>) gọi thẳng <code>aegis_endpoint()</code> = <code>AGENTOS_MCP_AEGIS_BASE_URL/mcp/&lt;server&gt;</code>, nếu chưa đặt biến thì dùng <code>base_url</code> của dòng server; không qua gateway.</td><td>Sửa ô sơ đồ cho đúng code.</td></tr>
+      <tr><td>F-3</td><td>P3</td><td><code>pack_golden_e2e.plan_row</code> dùng <code>next(...)</code>: workflow không có trong pack (hoặc hand-off target lệch) ném <code>StopIteration</code> với thông điệp rỗng.</td><td>Thêm <code>_workflow()</code> ném <code>RowError</code> nêu workflow + pack. 12/12 test lane xanh.</td></tr>
+    </table>
+    <p><b>Boundary (đọc cả hai phía, theo từng field).</b> (a) Hợp đồng <code>response.select</code> trong orchestrator, output_schema của fixture và <code>spec.outputs</code> của library khớp nhau ở cả 3 tool (18/10/13 field: cùng tên camelCase, cùng thứ tự, cùng kiểu khi bỏ null). Input snake case → argument camelCase: <code>order_code→orderCode</code>, <code>payment_request_code→paymentRequestCode</code>, <code>payment_code→paymentCode</code>. Lần một giá trị qua chuỗi: <code>s01a.paymentRequestCode</code> → <code>s01b</code> <code>{paymentRequestCode}</code>; <code>s01b.paymentCode</code> → <code>s02</code> <code>{paymentCode}</code>; <code>s02.isPayment</code> → fact <code>is_payment</code> → rule <code>paid</code>/<code>not_paid</code>. (b) Dòng pack <code>transport: aegis</code>, <code>token_strategy: user</code> → hub gọi <code>/mcp/lc-order-read</code> với bearer của người chạy. Không có token ⇒ <code>McpCallError reason=auth</code>; đăng nhập bằng mật khẩu ⇒ <code>sso_required</code>. Không fallback. (c) <code>wf_readiness --workflow wf_ams_inc_08_1</code>: 0 missing, 13 unknown, 21 ok; <code>e2e_lane</code> ok (đọc <code>fixtures/pack_goldens.json</code>).</p>
+    <div><b>Đã kiểm.</b>
+      <ul>
+        <li>Guard: không tool thanh toán nào được gọi với mã rỗng hoặc null (test 6 ca + golden 0803/0804).</li>
+        <li>Mỗi lượt có đúng một lý do degrade.</li>
+        <li>Hand-off sang <code>wf_ams_w1_02</code> chỉ khi có <code>pl</code> và có kết luận.</li>
+        <li>Fixture không có field PII.</li>
+        <li><code>workflow_tenants = [long_chau]</code>.</li>
+        <li>Sửa generator <code>_tool_suffix</code>: trong 142 tool của catalog và binding, chỉ 9 tool camelCase của aegis bị đổi tên. Chỉ binding INC-08.1 tham chiếu các tool này, không draft nào khác có step id viết hoa. W2: 12/12 workflow khác vẫn byte-identical (JSON chuẩn hoá) ở cả draft và pack. <code>_finished()</code> cho ra đúng 13/14 pack đã ship; W1 lệch từ trước nhánh này.</li>
+        <li><code>factory_e2e.py</code> G giữ nguyên argv. Runner lỗi vẫn raise. <code>score_detail</code> không còn caller nào khác.</li>
+        <li>Lane: thiếu điều kiện ⇒ SKIP có lý do (<code>+Ks</code> trong bảng). Không publish được, hoặc golden đỏ ⇒ FAIL (exit 1).</li>
+        <li>Kích thước file trong budget: catalog 500/500, <code>_pack_from_template_build.py</code> 476, lane 261, test ≤ 754.</li>
+        <li>Không đọc env mới ngoài <code>guardrail-ignore</code> đã có (chuyển từ <code>factory_e2e.py</code>).</li>
+        <li>Không có host nội bộ: mock chỉ dùng <code>*.svc.cluster.local</code>.</li>
+        <li>Không thêm dependency (freshness: n/a).</li>
+      </ul></div>
+    <div><b>Số đo.</b>
+      <ul>
+        <li><code>ruff</code> sạch. <code>pack_lint</code> 2 pack <code>ok</code>, 0 finding.</li>
+        <li>Generator docs chạy lại cho md5 không đổi.</li>
+        <li><code>lint-guardrails --staged</code> ALL CLEAN, <code>secret-scan</code> BLOCK=0 WARN=0, status-sync OK. Ba lệnh chạy trên index tạm.</li>
+        <li>Pytest offline (<code>--noconftest</code>) trên 178 file test liên quan:
+          <ul>
+            <li>Nhánh: 2968 passed, 16 failed, 477 errors.</li>
+            <li>Baseline <code>origin/ci</code>: 2918 passed, 17 failed, 477 errors.</li>
+            <li>Danh sách đỏ: nhánh chỉ bớt <code>test_mcp_tool_contracts_doc::test_build_is_deterministic…</code>. Error đều là fixture PG/LLM, giống baseline. 3 file timeout ở cả hai phía.</li>
+          </ul></li>
+      </ul></div>
+    <div><b>Còn lại (ngoài phạm vi, P3 / chờ ngoài, đề xuất issue tech-debt).</b>
+      <ul>
+        <li>N-1: trên realm CI hiện tại, hàng INC-08.1 của lane sẽ SKIP ở bước kiểm SSO (#1596). R-5 "golden exit 0 sau merge" chỉ đạt khi có persona SSO. Khi SKIP, bước S (publish) cũng không chạy.</li>
+        <li>N-2: <code>e2e_target.mint_token</code> ném <code>SystemExit</code> khi realm từ chối đăng nhập. Lỗi này thoát khỏi xử lý theo hàng: lane dừng, có báo lỗi rõ, nhưng không in bảng tổng.</li>
+        <li>N-3: fact của <code>s03a</code> đọc <code>orderStatus</code>/<code>payment</code>/<code>totalBill</code>, đều nullable. Đơn có <code>count &gt; 0</code> mà các field này null sẽ làm lượt chạy lỗi to (không đoán), thay vì degrade. Xem lại sau probe aegis thật (T-A).</li>
+        <li>N-4: <code>pack_from_template.py --check</code> với xlsx thật, và ô Project của INC-08.1 (OQ-5): chờ KhoiPD.</li>
+        <li>N-5: độ lệch W1 có từ trước (<code>test_s1d_finish</code>).</li>
+        <li>N-6: mock chỉ lên EKS qua <code>install-all.sh</code> (AD-11).</li>
+      </ul></div>
+    <div><b>Kết luận:</b> APPROVED về code, 0 P0–P1 còn lại. Scope:
+      <ul>
+        <li>R-1–R-4 ✅ offline. Phần PG chờ pipeline.</li>
+        <li>R-5 ❌: lane đã viết và nối, chưa chạy trên EKS.</li>
+        <li>R-6 ❌: chờ T-A.</li>
+      </ul></div>
+  </section>
+  <section class="card"><h3>Pass 2 — 2026-11-02</h3>
+    <p>Senior review (G8) bản nháp 3 (RSA ICT): toàn bộ thay đổi chưa commit của <code>tmp/wt-1718</code> so với <code>origin/ci</code> 2a27ea61 (24 file sửa + 15 file mới). Đọc spec, orchestrator, 3 handoff <code>-ict-</code>, mọi file đổi/mới, <code>tools.yaml</code> + <code>openapi.yaml</code> của bản nháp MR aegis <code>kong-routes/apis/ict-be-rsa-v2-service</code> (chỉ đọc).</p>
+    <div><b>Scope.</b>
+      <ul>
+        <li>R-1 ✅ <code>workflow_tenants.wf_ams_inc_08_1 = [fptshop]</code>; binding <code>INC-08.1#1</code> → <code>ict-order-read</code>, <code>#2</code> <code>no_step</code>; pack_lint 0 finding.</li>
+        <li>R-2 ✅ offline: library <code>library-ict-sales</code> 1 skill, fixture khớp <code>response.select</code>, test library defs xanh. <code>test_mcp_mock_contract.py</code> PG chờ pipeline.</li>
+        <li>R-3 ✅ golden 5 ca exit 0 (decision_strict 1.0), broken exit 1; 0 ghi.</li>
+        <li>R-4 ✅ test không token ⇒ <code>McpCallError reason=auth</code>, 0 lời gọi.</li>
+        <li>R-5 ❌ lane đã nối (<code>pack_goldens.json</code>, wf_readiness 0 missing, không gap <code>e2e_lane</code>), chưa chạy trên EKS (sau merge).</li>
+        <li>R-6 ❌ chờ T-A (MR aegis, Console).</li>
+        <li>R-7 ✅ không còn chuỗi LC trong diff đã track và file mới (trừ spec + handoff); manifest có <code>library-ict-sales</code>; <code>test_pack_sync_plan.py</code> xanh.</li>
+      </ul></div>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>Phát hiện</th><th>Sửa / bằng chứng</th></tr>
+      <tr><td>F-4</td><td>P3</td><td>Hợp đồng ở orchestrator (<code>docs/_handoff/ams-inc-08-1-aegis.md</code> BOUNDARY CONTRACT) và §Design vẫn ghi "không có đơn ⇒ mọi trường null", "payments null hoặc []". Code + fixture + <code>tools.yaml</code> theo GJSON: trường thiếu bị BỎ, không có đơn ⇒ <code>{}</code>, chưa có giao dịch ⇒ <code>payments</code> vắng.</td><td>Sửa câu ở orchestrator và §Design cho khớp (stage 1 đã ghi đính chính nhưng chưa sửa nguồn).</td></tr>
+    </table>
+    <p><b>Boundary (đọc cả hai phía, theo từng field).</b></p>
+    <table>
+      <tr><th>Mặt cắt</th><th>Bên A</th><th>Bên B</th><th>Kết quả</th></tr>
+      <tr><td>aegis ↔ fixture</td><td><code>response.select</code>: 10 trường đơn + <code>payments</code> (8 trường, <code>methods</code> 3 trường, <code>amount = details.#.amount</code>)</td><td><code>output_schema</code> fixture: cùng tên camelCase, cùng thứ tự, <code>required []</code>, mọi kiểu nullable, <code>amount</code> là mảng số</td><td>khớp. <code>orderStatus</code>/<code>paymentMethodId</code>: openapi ICT ghi <code>number</code>, fixture khai <code>integer</code> (chặt hơn) ⇒ kiểm ở probe T-A</td></tr>
+      <tr><td>fixture ↔ library</td><td>11 trường cấp đơn</td><td><code>spec.outputs</code> 11 trường cùng thứ tự, kiểu bỏ null; input <code>order_code</code> → argument <code>orderCode</code></td><td>khớp (AD-14)</td></tr>
+      <tr><td>library ↔ W2</td><td><code>s01a….payments</code> (list nguyên vẹn, full-match ref)</td><td><code>s01b</code> <code>facts</code>; cột <code>isPayment</code>, <code>remainingAmount</code>; <code>s03a</code> đọc <code>verdict.total</code>, <code>verdict.by_check.{paid_row,unpaid_row,owing_row}</code>, <code>orderStatusName?</code>, <code>totalBill?</code></td><td>khớp; trường đơn tùy chọn đọc bằng <code>?</code></td></tr>
+      <tr><td>W2 ↔ W1-02</td><td><code>s03b</code> guard <code>pl and s03a_detect.decisions.0.check_id</code></td><td><code>handoff_inputs</code> issue_key, issue_type, pl, project_key (như origin/ci)</td><td>khớp; không <code>pl</code> ⇒ degrade có lý do PL</td></tr>
+    </table>
+    <p><b>Lần một giá trị.</b> <code>ICT-MOCK-0805</code>, mã thứ hai <code>PAY-MOCK-0805B</code>: fixture <code>isPayment: false</code>, <code>remainingAmount: 4990000</code> → output <code>s01a.payments[1].isPayment = false</code> → <code>s01b</code> dòng 2 trúng <code>unpaid_row</code> (<code>!= true</code>) và <code>owing_row</code>; dòng 1 trúng <code>paid_row</code> ⇒ <code>by_check {paid_row 1, unpaid_row 1, owing_row 1}</code>, <code>total 2</code> → <code>s03a</code> fact <code>{paid 1, unpaid 1}</code> ⇒ chỉ <code>partly_paid</code> → hand-off <code>wf_ams_w1_02</code> succeeded (chạy engine giả lập dùng chung, interpreter + guard thật).</p>
+    <div><b>Đã kiểm thêm (chạy, không suy luận).</b> 13 ca biên qua <code>run_golden</code> với fixture override tạm (không ghi vào repo):
+      <ul>
+        <li>Mọi đơn có ít nhất một mã thanh toán nhận đúng một kết luận: 2 mã đều thu ⇒ <code>paid</code>; <code>isPayment</code> null ⇒ <code>not_paid</code>; một mã thu + một mã null ⇒ <code>partly_paid</code>; một mã thiếu khoá <code>isPayment</code> ⇒ <code>partly_paid</code> (vắng = chưa thu).</li>
+        <li><code>payments</code> vắng / null / <code>[]</code> ⇒ degraded, lý do "chưa có giao dịch thanh toán"; <code>{}</code> ⇒ "Không tìm thấy đơn"; s01b/s03a/s03b skipped, đúng một lý do.</li>
+        <li>OQ-9 xác nhận <b>fail-loud</b>, không im lặng: <code>remainingAmount</code> vắng ở MỌI mã ⇒ run <code>failed</code>, <code>OperationError … column 'remainingAmount' not found</code>; <code>isPayment</code> vắng ở mọi mã ⇒ <code>failed</code>, <code>column 'isPayment' not found</code>. <code>remainingAmount</code> null ở mọi mã ⇒ kết luận bình thường.</li>
+        <li>Không <code>pl</code> ⇒ kết luận vẫn có, hand-off skipped, run degraded với lý do PL.</li>
+        <li>AD-15 khớp generator: <code>after</code> đúng khuôn <code>_pack_from_template_parts.after_parts</code> (tiền lệ SR-10.1#2), <code>no_step</code> với <code>tools {}</code> (tiền lệ SR-01.1#5). Các dòng sửa trong <code>digital-worker-factory-stage-0b-gen-mapping.md</code> khớp <code>_pack_from_template_report.render</code>: W2 step 91 / đã ánh xạ 90 / không sinh bước 1, tổng không sinh bước 5 → 6, dòng "Không sinh bước" in nguyên note, <code>mcp_rsa_get_order</code> 27 → 25, thêm <code>INC-08.1#1.1</code> / <code>#1.2</code>.</li>
+        <li>Tầng chung: không có code production riêng cho INC-08.1. <code>_tool_suffix</code>, lane <code>pack_golden_e2e.py</code> / <code>workflow_golden_lane.py</code> không chứa tên use case, tenant hay server; INC-08.1 chỉ nằm ở dữ liệu pack, binding, fixture và test.</li>
+        <li>Code health: <code>dwf_catalog.py</code> 499/500, <code>_pack_from_template_build.py</code> 476, lane 261/62, <code>factory_e2e.py</code> 394, test ≤ 748/800. Không đọc env mới. Host chỉ <code>*.svc.cluster.local</code>; không IP/host nội bộ, không email mới. Fixture synthetic (<code>ICT-MOCK-*</code>, <code>PAY-MOCK-*</code>), không chuỗi 9–19 chữ số.</li>
+      </ul></div>
+    <div><b>Số đo.</b>
+      <ul>
+        <li><code>ruff check</code> trên mọi <code>.py</code> đổi/mới: All checks passed. <code>pack_lint</code> W2 + <code>library-ict-sales</code>: <code>ok</code>, 0 finding, exit 0.</li>
+        <li>Golden <code>wf_ams_inc_08_1</code> exit 0 (strict 1.0, lenient 1.0, evidence 1.0, pii 0, unapproved_writes 0); <code>_broken</code> exit 1 (strict 0.0).</li>
+        <li>Generator docs chạy 2 lần, md5 không đổi: <code>mcp-requirements.html</code> 47709b63…, <code>.xlsx</code> ffbd0a8f…, <code>mcp-tool-contracts.html</code> d950fb5a….</li>
+        <li><code>wf_readiness --workflow wf_ams_inc_08_1</code>: 0 missing · 5 unknown (verified_against + 4 registry, chờ T-A / <code>--endpoints</code>) · 16 ok.</li>
+        <li>Index tạm (<code>GIT_INDEX_FILE</code>, 39 file): <code>lint-guardrails --staged</code> ALL CLEAN; <code>secret-scan --staged</code> BLOCK=0 WARN=0 INFO=0; status-sync OK. Index thật không đổi.</li>
+        <li>Pytest offline (<code>--noconftest</code>) 15 file (W2 pack/golden, generator, mock catalog/contract/conformance, catalog aegis, library ICT, lane, pack sync, contracts/requirements doc, readiness, library defs, pack lint): nhánh 909 passed, 2 skipped, 24 errors, 0 failed; baseline <code>origin/ci</code> (worktree tạm) 868 passed, 1 failed, 24 errors. Danh sách đỏ: nhánh chỉ bớt <code>test_mcp_tool_contracts_doc::test_build_is_deterministic_and_committed_file_is_current</code>; 24 error = fixture <code>pg_conn</code> ×11, <code>pg_store</code> ×11, <code>self_hosted_llm</code> ×2, giống baseline.</li>
+      </ul></div>
+    <div><b>Còn lại (ngoài phạm vi hoặc chờ ngoài, đề xuất issue).</b>
+      <ul>
+        <li>N-7 (P2, tầng chung, <code>kind::tech-debt</code> <code>area::api</code>): <code>POST /runs</code> không chặn input bắt buộc rỗng (không thấy gate trong <code>_run_start_service</code>). Chạy tay với <code>order_code=""</code> ⇒ gọi MCP với <code>orderCode ""</code>; trên mock trả bản ghi mặc định (đã thu). Đường W1-01 → W2 có checklist <code>s03_evaluator</code> chặn trước. Áp cho mọi workflow có input bắt buộc ⇒ sửa ở gate run-start, không vá riêng INC-08.1.</li>
+        <li>N-8 (P3): <code>payments</code> có phần tử đầu <code>{}</code> (mọi trường vắng) mà phần tử sau có dữ liệu ⇒ guard <code>payments.0</code> cho degrade "chưa có giao dịch" dù có giao dịch. Degrade có lý do, không sai âm thầm; xem lại sau probe T-A.</li>
+        <li>N-9 (P3, T-A): aegis trả lỗi 404 cho mã đơn không có (thay vì <code>data</code> null) ⇒ không có <code>x-agentos-presence</code> nên bước đọc fail-loud thay vì degrade "không tìm thấy đơn"; và kiểu <code>integer</code> của <code>orderStatus</code>/<code>paymentMethodId</code>. Đối chiếu khi probe, ghi <code>verified_against</code>.</li>
+        <li>N-10 (P3): dòng "Nguồn / Thư viện" của báo cáo ánh xạ sinh tự động đã lệch trên <code>origin/ci</code> (thiếu <code>library-atlassian-aegis</code>…); không sửa tay, chạy lại <code>pack_from_template.py</code> với xlsx (N-4, KhoiPD) sẽ thêm <code>library-ict-sales</code>.</li>
+        <li>N-1, N-4, N-5, N-6 của Pass 1 vẫn còn. N-3 đã xử lý ở bản nháp 3 (<code>${…?}</code>).</li>
+      </ul></div>
+    <div><b>Kết luận:</b> APPROVED, 0 P0–P1. F-4 (P3) đã sửa, không còn P0–P3 cần sửa trong phạm vi. R-1–R-4, R-7 ✅ offline (phần PG chờ pipeline); R-5 ❌ chờ merge + chạy lane trên EKS; R-6 ❌ chờ T-A.</div>
+  </section>
+</div>
+</body>
+</html>

@@ -290,24 +290,30 @@
   "INC-08.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán",
    "tools": {
-    "rsa-ict": [
-     "get_order"
+    "ict-order-read": [
+     "getOrderByOrderCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Use case FADS (FPTShop); v01 ghi RSA Thuốc — AMS xác nhận",
-   "verdict_pass2": "fixed"
+   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11 (spec ams-inc-08-1-aegis R-1/T-0): aegis ict-order-read.getOrderByOrderCode (ict-be-rsa-v2-service) trả trạng thái đơn, tổng tiền và payments[] (isPayment, remainingAmount, phương thức, số tiền) trong một lời gọi; payments[] gộp ngay sau bằng rule_check_summary (đếm mã đã thu / chưa thu / còn nợ) cho kết luận ở #3",
+   "verdict_pass2": "fixed",
+   "after": {
+    "ict-order-read.getOrderByOrderCode": [
+     {
+      "definition": "rule_check_summary",
+      "suffix": "payment_summary",
+      "title": "Gộp các mã thanh toán của đơn (đã thu / chưa thu / còn phải thu)"
+     }
+    ]
+   }
   },
   "INC-08.1#2": {
    "skill": "Tra RSA Thuốc: isPayment",
-   "tools": {
-    "rsa-ict": [
-     "get_order"
-    ]
-   },
+   "tools": {},
    "verdict_pass1": "ok",
-   "note": "Use case FADS (FPTShop); v01 ghi RSA Thuốc — AMS xác nhận",
-   "verdict_pass2": "fixed"
+   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11: isPayment nằm trong payments[] của ict-order-read.getOrderByOrderCode (#1) — trùng lời gọi #1, không thêm bước; mọi mã thanh toán được gộp ở bước tổng hợp của #1",
+   "verdict_pass2": "fixed",
+   "no_step": true
   },
   "INC-08.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
