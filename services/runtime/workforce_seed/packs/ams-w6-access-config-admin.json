@@ -177,7 +177,7 @@
       "delegation_level": "L3",
       "display_name": "Jira (ghi)",
       "server_key": "jira-write",
-      "token_strategy": "skill_owner_secret",
+      "token_strategy": "approver_pat",
       "transport": "aegis"
     },
     {
@@ -3377,7 +3377,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.14.0"
+      "version": "1.15.0"
     },
     {
       "data_classes": [
