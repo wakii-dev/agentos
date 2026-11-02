@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describePayload, rawErrorClass } from "@/lib/auditPayload";
+import { KEY_LABELS } from "@/lib/auditPayloadLabels";
 
 const joined = (v: ReturnType<typeof describePayload>) => v.facts.map((f) => `${f.label}: ${f.value}`).join(" · ");
 
@@ -13,7 +14,7 @@ describe("describePayload (#1690)", () => {
 
   it("bool → Có/Không, null bỏ, trạng thái và loại bước qua nhãn", () => {
     const v = describePayload({ role: "hr.approver", amount: null, escalated: false, status: "ready", step_type: "approval" });
-    expect(joined(v)).toBe("Vai trò: hr.approver · Đã chuyển cấp: Không · Trạng thái: Sẵn sàng · Loại bước: Duyệt");
+    expect(joined(v)).toBe("Vai trò: Người duyệt Nhân sự · Đã chuyển cấp: Không · Trạng thái: Sẵn sàng · Loại bước: Duyệt");
     expect(joined(v)).not.toContain("null");
   });
 
@@ -63,5 +64,27 @@ describe("describePayload (#1690)", () => {
     for (const bad of [null, undefined, {}, "x" as never, 5 as never]) {
       expect(describePayload(bad).facts).toEqual([]);
     }
+  });
+});
+
+describe("describePayload — payload `approval.created` (#1719)", () => {
+  // Payload thật do `services/runtime/store.py` (create_approval) ghi.
+  const payload = { approval_id: "ap_1", step_id: "s04", role: "hr.approver", required_approvers: 1, escalated: false, amount: null };
+
+  it("không còn nhãn tiếng Anh giữa câu tiếng Việt và vai trò hiện tên người đọc", () => {
+    const v = describePayload(payload);
+    expect(joined(v)).toBe("Vai trò: Người duyệt Nhân sự · Số người duyệt cần có: 1 · Đã chuyển cấp: Không");
+    expect(joined(v)).not.toMatch(/Required|hr\.approver/);
+    expect(v.facts.find((f) => f.key === "role")?.raw).toBe("hr.approver"); // mã gốc còn ở tooltip
+  });
+
+  it("mọi khoá payload của phiếu duyệt đều có nhãn riêng (không rơi về mã làm đẹp tiếng Anh)", () => {
+    for (const key of ["role", "required_approvers", "escalated", "amount"]) {
+      expect(Object.keys(KEY_LABELS)).toContain(key);
+    }
+  });
+
+  it("vai trò lạ → mã làm đẹp, không ném", () => {
+    expect(joined(describePayload({ role: "zz.unknown" }))).toBe("Vai trò: Zz unknown");
   });
 });

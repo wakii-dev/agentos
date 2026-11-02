@@ -451,6 +451,10 @@
     "defaultMessage": "Cần",
     "description": "Nhãn khoá payload `required`"
   },
+  "admin.audit.payload.key.required-approvers": {
+    "defaultMessage": "Số người duyệt cần có",
+    "description": "Nhãn khoá payload `required_approvers` (số người duyệt tối thiểu của phiếu duyệt)"
+  },
   "admin.audit.payload.key.role": {
     "defaultMessage": "Vai trò",
     "description": "Nhãn khoá payload `role`"

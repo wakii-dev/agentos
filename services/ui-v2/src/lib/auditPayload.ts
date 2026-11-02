@@ -16,6 +16,7 @@
 import { readableRunMessage } from "@/lib/labels";
 import { enumLabel } from "@/lib/enumLabel";
 import { t } from "@/lib/i18n";
+import { roleLabel } from "@/lib/roleLabels";
 import { KEY_LABELS, PAYLOAD_MSG, STATUS_LABELS, STEP_TYPE_LABELS } from "@/lib/auditPayloadLabels";
 
 /** Khoá chỉ phục vụ truy vết / trạng thái nội bộ, không hiện cho người đọc (kể cả ở phần kỹ thuật). */
@@ -80,6 +81,7 @@ function readableValue(key: string, v: unknown): string {
   if (typeof v === "string") {
     if (key === "status") return enumLabel(STATUS_LABELS, v);
     if (key === "step_type") return enumLabel(STEP_TYPE_LABELS, v);
+    if (key === "role") return roleLabel(v); // mã vai trò → tên người đọc (như các màn khác, #1671); mã gốc ở tooltip
     return v;
   }
   return String(v);
