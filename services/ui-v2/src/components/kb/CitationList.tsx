@@ -23,6 +23,7 @@ import { useState } from "react";
 import { Download, ExternalLink, FileText, Loader2 } from "lucide-react";
 import { kbApi } from "@/lib/kbApi";
 import { withoutCellCoords } from "@/lib/kbCellCoords";
+import { snippetLines } from "@/lib/kbSnippet";
 import type { KbCitation } from "@/lib/kbTypes";
 import { ErrorNote } from "@/components/ui";
 import { Linkify } from "@/components/kb/Linkify";
@@ -140,7 +141,7 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
           const meta = citationMeta(c);
           // R-5 (b): đoạn trích cũng là bề mặt người dùng. Lượt MỚI đã sạch từ
           // backend (`scrub_frame`); đây là chắn cho dòng đã lưu từ trước.
-          const snippet = withoutCellCoords(c.snippet);
+          const snippet = snippetLines(withoutCellCoords(c.snippet));
           return (
             <li key={`${c.document_id}-${c.chunk_id ?? c.faq_id ?? i}`} className="rounded-xl bg-card-2 px-3 py-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -183,10 +184,10 @@ export function CitationList({ citations, openable = true }: { citations: KbCita
                   )}
                 </div>}
               </div>
-              {snippet && (
+              {snippet.length > 0 && (
                 <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-muted" data-i18n="user-content">
-                  {/* R-14: URL in trong văn bản gốc cũng phải bấm được. */}
-                  <Linkify text={snippet} />
+                  {/* R-14: URL in trong văn bản gốc cũng phải bấm được. Bảng markdown → mỗi hàng một dòng (#1705). */}
+                  {snippet.map((line, n) => <span key={n} className="block"><Linkify text={line} /></span>)}
                 </p>
               )}
             </li>

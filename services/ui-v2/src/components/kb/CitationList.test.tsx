@@ -76,6 +76,29 @@ describe("R-4 (#1) — trích dẫn gọn", () => {
   });
 });
 
+describe("đoạn trích có bảng markdown (#1705)", () => {
+  it("bảng dồn một dòng ⇒ mỗi hàng một dòng, không còn | và ---", () => {
+    const { container } = render(<CitationList citations={[citation({
+      snippet: "…mức hỗ trợ: |Khoảng cách|Định mức| |---|---| |Trên 200km/chiều|400.000 đồng/lần| |Từ 101 – 200km/chiều|300.000 đồng/lần|",
+    })]} />);
+
+    expect(screen.getByText("Khoảng cách · Định mức")).toBeTruthy();
+    expect(screen.getByText("Trên 200km/chiều · 400.000 đồng/lần")).toBeTruthy();
+    const text = container.querySelector("li p.line-clamp-3")!.textContent!;
+    expect(text).not.toMatch(/\||---/);
+  });
+
+  it("đoạn trích bị cắt giữa hàng `---` ⇒ hiện nguyên văn, đủ mọi số tiền (không bỏ ô âm thầm)", () => {
+    const snippet = "…---|---| |Trên 200km|400.000 đồng| |Dưới|200.000|";
+    const { container } = render(<CitationList citations={[citation({ snippet })]} />);
+
+    const text = container.querySelector("li p.line-clamp-3")!.textContent!;
+    expect(text).toContain("400.000 đồng");
+    expect(text).toContain("200.000");
+    expect(text).toContain("Dưới");
+  });
+});
+
 describe("R-5 (kb-quality-wave-2) — không toạ độ ô trên bề mặt nào", () => {
   /**
    * Bản sửa thật ở backend (`section_label` dựng sạch + `scrub_frame` dọn frame
