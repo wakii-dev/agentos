@@ -80,7 +80,7 @@ function ts() {
 }
 
 function formatjsBin() {
-  const bin = resolve(SCRIPT_ROOT, UI_REL, 'node_modules/.bin/formatjs');
+  const bin = resolve(SCRIPT_ROOT, UI_REL, 'node_modules/@formatjs/cli/bin/formatjs');
   if (!existsSync(bin)) fatal(`@formatjs/cli not found (${bin}) — run npm ci in ${UI_REL}`);
   return bin;
 }
@@ -208,8 +208,8 @@ function extract(files, work) {
   const inFile = join(work, 'files.txt');
   const outFile = join(work, 'extracted.json');
   writeFileSync(inFile, files.join('\n'));
-  const res = spawnSync(formatjsBin(), [
-    'extract', '--in-file', inFile, '--out-file', outFile, '--additional-function-names', FUNCTION_NAMES,
+  const res = spawnSync(process.execPath, [
+    formatjsBin(), 'extract', '--in-file', inFile, '--out-file', outFile, '--additional-function-names', FUNCTION_NAMES,
     '--preserve-whitespace', '--throws',
   ], { encoding: 'utf8' });
   if (res.status !== 0) {
@@ -225,9 +225,9 @@ function verify(viSimple, en, work) {
   mkdirSync(dir);
   writeFileSync(join(dir, 'vi.json'), JSON.stringify(viSimple));
   writeFileSync(join(dir, 'en.json'), JSON.stringify(en));
-  const res = spawnSync(formatjsBin(), [
-    'verify', '--source-locale', 'vi', '--missing-keys', '--extra-keys', '--structural-equality',
-    join(dir, 'vi.json'), join(dir, 'en.json'),
+  const res = spawnSync(process.execPath, [
+    formatjsBin(), 'verify', '--source-locale', 'vi', '--missing-keys', '--extra-keys', '--structural-equality',
+    ...['vi.json', 'en.json'].map((f) => join(dir, f).split(sep).join('/')),
   ], { encoding: 'utf8' });
   return { ok: res.status === 0, output: (res.stdout + res.stderr).trim() };
 }

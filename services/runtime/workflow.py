@@ -239,6 +239,10 @@ async def record_governed_approval_step(
     # (the step's own payload) is dropped, even when this approval binds nothing.
     payload = strip_authored(payload)
     base_payload = await approval_payload(store, run_id, payload, summary=summary)
+    if candidates:  # what approving will do, shown on the card (approval-preview)
+        from .tools.approval_preview import PLANNED_KEY, planned_actions
+
+        base_payload[PLANNED_KEY] = planned_actions(store, run_id, candidates)
     if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
         from .tools.mcp_egress_bindings import bindings_for
         from .tools.mcp_egress_guard import BINDINGS_KEY

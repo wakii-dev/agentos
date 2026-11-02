@@ -145,6 +145,12 @@ def get_mcp_aegis_base_url() -> str | None:
     return value or None
 
 
+def get_ticket_browse_url() -> str:
+    """Ticket page template with ``{key}`` (``AGENTOS_TICKET_BROWSE_URL``), for the link on
+    an approval card. Unset = the card shows the key without a link."""
+    return os.environ.get("AGENTOS_TICKET_BROWSE_URL", "").strip()
+
+
 def get_mcp_http_internal_suffixes() -> tuple[str, ...]:
     """Extra host suffixes an MCP ``base_url`` may reach over plain ``http``
     (``AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES``, comma-separated, ADR-0097), e.g.
