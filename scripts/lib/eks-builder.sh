@@ -247,6 +247,7 @@ eks_build_push() {
   : >"$log"
   while :; do
     docker buildx build --builder "$EKS_BUILDER_NAME" --platform linux/amd64 --push \
+      --provenance=false --sbom=false \
       --build-arg "BASE_REGISTRY=$EKS_BASE_REGISTRY" -t "$ref" -f "$df" "$@" "$ctx" \
       --progress=plain >>"$log" 2>&1 && return 0
     if [ "$n" -ge "$EKS_BUILD_ATTEMPTS" ] || ! tail -5 "$log" | grep -Eq "$_EKB_TRANSIENT"; then
