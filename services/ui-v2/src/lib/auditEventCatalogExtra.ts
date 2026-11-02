@@ -1,0 +1,50 @@
+/**
+ * Nhãn bổ sung cho các loại sự kiện nhật ký (#1769) mà bản quét hợp đồng cũ bỏ sót: ghi qua
+ * `audit_admin_write(…)` / `_audit_schedule(…)`, `store.audit(event_type="awaiting_login")`, công cụ vận
+ * hành `scripts/kb_reset.py`, và các trạng thái vòng đời sinh qua f-string (`step.{status}`,
+ * `edge.job.{status}`, `run.{status}`). Cùng mẫu với `auditEventCatalog.ts` (tách file để giữ ≤ 500 dòng);
+ * `auditEventCatalog.ts` trải `EXTRA_EVENT_META` vào `CATALOG_EVENT_META`. Hợp đồng: `auditEventCatalog.test.ts`.
+ * Bản dịch EN: `src/i18n/en/admin.json`.
+ */
+import { defineMessages } from "@/lib/i18n";
+import type { CatalogSeverity } from "@/lib/auditEventCatalog";
+
+const M = defineMessages({
+  awaitingLogin: { id: "admin.audit.event.awaiting-login", defaultMessage: "Chờ đăng nhập trên máy", description: "Nhãn loại sự kiện nhật ký `awaiting_login`" },
+  kbCategoryWrite: { id: "admin.audit.event.kb-category-write", defaultMessage: "Lưu danh mục văn bản", description: "Nhãn loại sự kiện nhật ký `kb.category.write`" },
+  kbCollectionCreate: { id: "admin.audit.event.kb-collection-create", defaultMessage: "Tạo bộ sưu tập văn bản", description: "Nhãn loại sự kiện nhật ký `kb.collection.create`" },
+  kbDocumentLink: { id: "admin.audit.event.kb-document-link", defaultMessage: "Thêm văn bản từ đường dẫn", description: "Nhãn loại sự kiện nhật ký `kb.document.link`" },
+  kbDocumentOcrTextRead: { id: "admin.audit.event.kb-document-ocr-text-read", defaultMessage: "Xem chữ đọc từ ảnh của văn bản", description: "Nhãn loại sự kiện nhật ký `kb.document.ocr_text.read`" },
+  kbDocumentPatch: { id: "admin.audit.event.kb-document-patch", defaultMessage: "Sửa thông tin văn bản", description: "Nhãn loại sự kiện nhật ký `kb.document.patch`" },
+  kbResetApply: { id: "admin.audit.event.kb-reset-apply", defaultMessage: "Xóa sạch kho văn bản (công cụ vận hành)", description: "Nhãn loại sự kiện nhật ký `kb.reset.apply`" },
+  kbScopeWrite: { id: "admin.audit.event.kb-scope-write", defaultMessage: "Lưu phạm vi áp dụng của văn bản", description: "Nhãn loại sự kiện nhật ký `kb.scope.write`" },
+  scheduleCreated: { id: "admin.audit.event.schedule-created", defaultMessage: "Tạo lịch chạy", description: "Nhãn loại sự kiện nhật ký `schedule.created`" },
+  scheduleUpdated: { id: "admin.audit.event.schedule-updated", defaultMessage: "Sửa lịch chạy", description: "Nhãn loại sự kiện nhật ký `schedule.updated`" },
+  scheduleDeleted: { id: "admin.audit.event.schedule-deleted", defaultMessage: "Xóa lịch chạy", description: "Nhãn loại sự kiện nhật ký `schedule.deleted`" },
+  runPending: { id: "admin.audit.event.run-pending", defaultMessage: "Ca làm chờ chạy", description: "Nhãn loại sự kiện nhật ký `run.pending`" },
+  stepRunning: { id: "admin.audit.event.step-running", defaultMessage: "Bước đang chạy", description: "Nhãn loại sự kiện nhật ký `step.running`" },
+  stepSkipped: { id: "admin.audit.event.step-skipped", defaultMessage: "Bước bị bỏ qua", description: "Nhãn loại sự kiện nhật ký `step.skipped`" },
+  stepDegraded: { id: "admin.audit.event.step-degraded", defaultMessage: "Bước dừng có lý do", description: "Nhãn loại sự kiện nhật ký `step.degraded`" },
+  edgeJobRunning: { id: "admin.audit.event.edge-job-running", defaultMessage: "Thiết bị đang làm việc", description: "Nhãn loại sự kiện nhật ký `edge.job.running`" },
+  edgeJobDegraded: { id: "admin.audit.event.edge-job-degraded", defaultMessage: "Thiết bị dừng việc có lý do", description: "Nhãn loại sự kiện nhật ký `edge.job.degraded`" },
+});
+
+export const EXTRA_EVENT_META = {
+  "awaiting_login": { label: M.awaitingLogin, severity: "warn" },
+  "kb.category.write": { label: M.kbCategoryWrite, severity: "ok" },
+  "kb.collection.create": { label: M.kbCollectionCreate, severity: "ok" },
+  "kb.document.link": { label: M.kbDocumentLink, severity: "ok" },
+  "kb.document.ocr_text.read": { label: M.kbDocumentOcrTextRead, severity: "ok" },
+  "kb.document.patch": { label: M.kbDocumentPatch, severity: "ok" },
+  "kb.reset.apply": { label: M.kbResetApply, severity: "warn" },
+  "kb.scope.write": { label: M.kbScopeWrite, severity: "ok" },
+  "schedule.created": { label: M.scheduleCreated, severity: "ok" },
+  "schedule.updated": { label: M.scheduleUpdated, severity: "ok" },
+  "schedule.deleted": { label: M.scheduleDeleted, severity: "warn" },
+  "run.pending": { label: M.runPending, severity: "ok" },
+  "step.running": { label: M.stepRunning, severity: "ok" },
+  "step.skipped": { label: M.stepSkipped, severity: "warn" },
+  "step.degraded": { label: M.stepDegraded, severity: "warn" },
+  "edge.job.running": { label: M.edgeJobRunning, severity: "ok" },
+  "edge.job.degraded": { label: M.edgeJobDegraded, severity: "warn" },
+} satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
