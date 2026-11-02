@@ -26,10 +26,13 @@ function renderPage() {
 
 beforeEach(() => {
   vi.mocked(api.listDrafts).mockResolvedValue({
-    items: [{ session_id: "draft-1", name: "Nháp A", status: "draft", phase: "setup", updated_at: "2026-01-01T00:00:00Z" }],
+    items: [
+      { session_id: "draft-1", name: "Nháp A", status: "draft", phase: "setup", updated_at: "2026-01-01T00:00:00Z" },
+      { session_id: "act-1", name: "Quy trình B", status: "activated", updated_at: "2026-01-02T00:00:00Z" },
+    ],
     page: 1,
     page_size: 100,
-    total: 1,
+    total: 2,
   });
   vi.mocked(api.deleteDraft).mockResolvedValue({});
 });
@@ -58,5 +61,22 @@ describe("xóa bản nháp có hộp xác nhận (#1728)", () => {
     await waitFor(() => expect(api.deleteDraft).toHaveBeenCalledWith("draft-1"));
     expect(api.deleteDraft).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // BE `delete_draft` với mục activated KHÔNG xóa: lưu trữ workflow + huỷ lịch ⇒ chữ phải nói đúng điều đó.
+  it("tab Đã kích hoạt: hộp nói NGỪNG KÍCH HOẠT, không nói xóa vĩnh viễn; xác nhận gọi DELETE", async () => {
+    renderPage();
+    await screen.findByText("Nháp A");
+    fireEvent.click(screen.getByRole("tab", { name: /Đã kích hoạt/ }));
+    await screen.findByText("Quy trình B");
+    expect(screen.queryByRole("button", { name: "Xóa" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ngừng kích hoạt" }));
+    const dialog = await screen.findByRole("dialog", { name: /Ngừng kích hoạt quy trình Quy trình B\?/ });
+    expect(within(dialog).getByText(/lưu trữ và lịch chạy tự động bị huỷ/)).toBeTruthy();
+    expect(within(dialog).queryByText(/xóa vĩnh viễn|Xóa bản nháp/)).toBeNull();
+    expect(api.deleteDraft).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ngừng kích hoạt" }));
+    await waitFor(() => expect(api.deleteDraft).toHaveBeenCalledWith("act-1"));
+    expect(api.deleteDraft).toHaveBeenCalledTimes(1);
   });
 });

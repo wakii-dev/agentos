@@ -19411,6 +19411,18 @@
     "defaultMessage": "Tạo quy trình mới",
     "description": "Nút mở trang Dạy việc để tạo quy trình mới"
   },
+  "teach.team-create-page.deactivate": {
+    "defaultMessage": "Ngừng kích hoạt",
+    "description": "Nút ngừng kích hoạt quy trình đã kích hoạt (cũng là nút xác nhận trong hộp thoại)"
+  },
+  "teach.team-create-page.deactivate-body": {
+    "defaultMessage": "Quy trình {name} sẽ ngừng chạy: workflow được lưu trữ và lịch chạy tự động bị huỷ. Quy trình không bị xóa.",
+    "description": "Mô tả hậu quả khi ngừng kích hoạt quy trình; {name} = tên quy trình"
+  },
+  "teach.team-create-page.deactivate-title": {
+    "defaultMessage": "Ngừng kích hoạt quy trình {name}?",
+    "description": "Tiêu đề hộp xác nhận ngừng kích hoạt quy trình đã kích hoạt; {name} = tên quy trình"
+  },
   "teach.team-create-page.delete": {
     "defaultMessage": "Xóa",
     "description": "Nút xóa bản nháp/quy trình"
