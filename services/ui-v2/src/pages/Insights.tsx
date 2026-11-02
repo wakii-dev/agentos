@@ -39,8 +39,13 @@ const TABS = [
 
 export type InsightsTabId = (typeof TABS)[number]["id"];
 
+/** `true` khi `raw` là mã tab có thật (`/insights/:tab`); route dùng để báo 404 cho tab lạ (#1736). */
+export function isInsightsTab(raw: string | undefined): raw is InsightsTabId {
+  return TABS.some((tb) => tb.id === raw);
+}
+
 function tabFromParam(raw: string | undefined): InsightsTabId {
-  return TABS.some((tb) => tb.id === raw) ? (raw as InsightsTabId) : "value";
+  return isInsightsTab(raw) ? raw : "value";
 }
 
 export function InsightsPage() {
