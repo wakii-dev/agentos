@@ -80,10 +80,15 @@ def _refused(status: int, code: str, message: str, **extra: Any) -> HTTPExceptio
                                   "errors": [{"code": code, "detail": message}], **extra})
 
 
-def _lesson(session_id: str, p: Principal) -> tuple[str, dict[str, Any]]:
-    """``(tenant_id, session)`` of the caller's v3 lesson; anything else is 404."""
+def _lesson(session_id: str, p: Principal, *, read: bool = False) -> tuple[str, dict[str, Any]]:
+    """``(tenant_id, session)`` of the caller's v3 lesson; anything else is 404.
+
+    ``read=True`` (the view only) applies the shared draft-read policy of
+    ``_teams_session.require_session``: platform.admin may VIEW any lesson; every
+    write door stays owner-scoped (#1716)."""
     tenant_id = _get_tenant_id(p)
-    sess = _require_session(session_id, tenant_id, _get_store(), actor=p.username)
+    sess = _require_session(session_id, tenant_id, _get_store(), actor=p.username,
+                            is_admin=read and p.is_admin)
     if not version.is_lesson(sess):
         raise _refused(404, "LESSON_NOT_FOUND", "Phiên này không phải bài dạy từng bước.")
     state = sess.get(STATE_KEY)
@@ -98,9 +103,10 @@ def _check_version(sess: dict[str, Any], expect_version: int) -> None:
 
 
 async def _door(session_id: str, p: Principal, action: str,
-                act: Callable[[str, dict[str, Any]], dict[str, Any]]) -> dict:
+                act: Callable[[str, dict[str, Any]], dict[str, Any]], *,
+                read: bool = False) -> dict:
     """Run ``act(tenant_id, session)`` in a thread; map named refusals; audit the write."""
-    tenant_id, sess = _lesson(session_id, p)
+    tenant_id, sess = _lesson(session_id, p, read=read)
     try:
         view = await asyncio.to_thread(act, tenant_id, sess)
     except Exception as exc:  # noqa: BLE001 — named refusals → HTTP; anything else re-raises
@@ -112,7 +118,7 @@ async def _door(session_id: str, p: Principal, action: str,
         if getattr(exc, "letters", None):
             extra["letters"] = list(exc.letters)
         raise _refused(status, code, message, **extra) from None
-    if action != "lesson_view":
+    if not read:
         _record_audit(tenant_id, session_id, p, action, "lesson",
                       after_state={"phase": view.get("phase"), "cursor": view.get("cursor"),
                                    "draft_version": view.get("draft_version")})
@@ -122,7 +128,8 @@ async def _door(session_id: str, p: Principal, action: str,
 @router.get("/{session_id}/lesson")
 async def lesson_view(session_id: str, p: Principal = Depends(current_principal)) -> dict:
     """The LoopView (resume on any device, R-28)."""
-    return await _door(session_id, p, "lesson_view", lambda _t, s: skill_loop.view(s))
+    return await _door(session_id, p, "lesson_view", lambda _t, s: skill_loop.view(s),
+                       read=True)
 
 
 @router.post("/{session_id}/lesson/next")
