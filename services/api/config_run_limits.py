@@ -61,7 +61,21 @@ def get_map_breaker_consecutive() -> int:
     return value if value >= 0 else MAP_BREAKER_CONSECUTIVE_DEFAULT
 
 
+# ── Ticket-poll summary prefixes (GitLab #1752) ───────────────────────────────
+# A TEST environment polls the real projects but must only start runs for tickets
+# opened for testing. ``AGENTOS_TICKET_POLL_SUMMARY_PREFIXES`` = comma-separated
+# prefixes (``AI TEST,TEST AI``); unset/empty ⇒ every ticket (dev/prod, go-live).
+# Matching rules live in ``runtime.triggers.ticket_query.summary_prefix_matcher``.
+
+
+def get_ticket_poll_summary_prefixes() -> tuple[str, ...]:
+    """Summary prefixes a polled ticket must start with; ``()`` = no filter."""
+    raw = os.environ.get("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "")
+    return tuple(p.strip() for p in raw.split(",") if p.strip())
+
+
 __all__ = [
     "ARTIFACT_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT", "MAP_MAX_ROWS_DEFAULT",
     "get_artifact_retention_days", "get_map_breaker_consecutive", "get_map_max_rows",
+    "get_ticket_poll_summary_prefixes",
 ]

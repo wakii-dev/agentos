@@ -37,7 +37,8 @@ from ..factory_metrics import record_run
 from .spawn import mint_spawned_run, pending_spawns, spawn_key
 from .targets import (SpawnRefused, application_error, assert_target_runnable,
                       check_declared_inputs, load_target)
-from .ticket_query import build_poll_arguments, extract_items, next_watermark, parse_ts
+from .ticket_query import (build_poll_arguments, extract_items, next_watermark, parse_ts,
+                           summary_prefix_matcher)
 
 logger = logging.getLogger("agentos.runtime.triggers.ticket_poll")
 
@@ -206,7 +207,12 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
         store, tenant_id=tenant_id, origin=ORIGIN, source_ref=key)]
     output, identity = await _search(store, cursor, target)
     items = extract_items(output)
-    for it in items:
+    # A TEST environment only starts runs for tickets opened for testing (#1752); the
+    # skipped ones still move the watermark, so they are not re-read every poll.
+    from services.api.config_tunables import get_ticket_poll_summary_prefixes
+    wanted = summary_prefix_matcher(get_ticket_poll_summary_prefixes())
+    kept = items if wanted is None else [it for it in items if wanted(it.item)]
+    for it in kept:
         ticket_inputs = {TICKET_INPUT: it.item}
         check_declared_inputs(target.definition, ticket_inputs)
         spawned = mint_spawned_run(
@@ -234,6 +240,7 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
     store.audit(
         event_type="trigger.ticket.polled", actor=target.owner_sub, tenant_id=tenant_id,
         payload={"trigger_key": key, "workflow_id": target.id, "seen": len(items),
+                 "skipped_by_prefix": len(items) - len(kept),
                  "to_dispatch": len(batch), "watermark": watermark, "saturated": saturated,
                  "server": cursor["server_key"], "tool": cursor["tool_name"],
                  "requester": target.owner_sub,
