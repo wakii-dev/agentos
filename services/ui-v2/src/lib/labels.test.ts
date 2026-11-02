@@ -12,8 +12,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { prettifyCode, resetUnknownEnumCounts, unknownEnumCounts } from "@/lib/enumLabel";
 import {
   fieldLabel,
   inputTypeLabel,
@@ -176,13 +177,37 @@ describe("workflowStatusLabel — mọi trạng thái workflows.status của bac
     return values;
   }
 
-  it("published/tested/deprecated (150/150 quy trình thật) hiện nhãn người đọc, không in mã máy", () => {
-    for (const status of backendWorkflowStatuses()) {
-      const text = workflowStatusLabel(status);
-      expect(text, status).not.toBe(status);
-      expect(text, status).not.toMatch(/^[a-z_]+$/);
-    }
-    expect(workflowStatusLabel("published")).toBe("Đã phát hành");
+  // #1698: `workflowStatusLabel` rơi về `prettifyCode` ("probe_state" → "Probe state") cho trạng thái chưa có
+  // nhãn, và chữ đó khác mã máy lẫn không khớp /^[a-z_]+$/ — nên kiểm "khác mã / không phải snake_case" để
+  // trạng thái mới của BE lọt qua. Ở đây phải là nhãn CÓ TRONG bảng: không bằng mã làm đẹp, và `enumLabel`
+  // không được báo "giá trị lạ" cho nó.
+  describe("trạng thái chỉ có nhãn fallback ⇒ đỏ (#1698)", () => {
+    beforeEach(() => {
+      resetUnknownEnumCounts();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("mọi trạng thái BE có nhãn trong bảng — không phải mã làm đẹp, enumLabel không báo giá trị lạ", () => {
+      const fallbackOnly: string[] = [];
+      for (const status of backendWorkflowStatuses()) {
+        const text = workflowStatusLabel(status);
+        expect(text, status).not.toBe(status);
+        expect(text, status).not.toMatch(/^[a-z_]+$/);
+        if (text === prettifyCode(status)) fallbackOnly.push(status);
+      }
+      expect(fallbackOnly, "trạng thái chỉ có nhãn fallback (thêm vào WORKFLOW_STATUS)").toEqual([]);
+      expect(unknownEnumCounts()).toEqual({});
+      expect(workflowStatusLabel("published")).toBe("Đã phát hành");
+    });
+
+    it("bộ kiểm có răng: một trạng thái ngoài bảng bị bắt (chống test vô hại như #1698)", () => {
+      const text = workflowStatusLabel("probe_state");
+      expect(text).toBe(prettifyCode("probe_state"));
+      expect(text).not.toBe("probe_state");
+      expect(text).not.toMatch(/^[a-z_]+$/);
+      expect(Object.keys(unknownEnumCounts())).toHaveLength(1);
+    });
   });
 
   it("trạng thái lạ ⇒ mã làm đẹp (không thô, không nổ); thiếu ⇒ '—'", () => {
