@@ -400,6 +400,7 @@
             "depends_on": [
               "s05_jira_add_comment"
             ],
+            "guard": "(s02_detect.extraction.data.use_case_keyword or '') != '' and ('[' + (s02_detect.extraction.data.use_case_keyword or '') + ']') not in (s01a_jira_get_issue.summary or '')",
             "id": "s06_jira_update_issue",
             "params": {
               "fields": "TODO_AUTHOR",
