@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { overflowEdges, revealActiveTab, TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
+import { overflowEdges, revealActiveTab, TAB_STRIP_CLASS, TAB_STRIP_FADE_PX, useTabStrip } from "@/lib/useTabStrip";
 
 /** jsdom không có layout ⇒ gán hộp chữ nhật giả cho từng phần tử. */
 function rect(el: Element, left: number, width: number) {
@@ -23,7 +23,43 @@ describe("revealActiveTab — tab đang chọn tự cuộn vào khung (#1677)", 
     rect(el.querySelectorAll("button")[1]!, 380, 80); // right 460 > 400
     el.scrollLeft = 0;
     revealActiveTab(el);
-    expect(el.scrollLeft).toBe(460 - 400 + 8);
+    expect(el.scrollLeft).toBe(460 - 400 + 48);
+  });
+
+  it("#1732: tab nằm trong khung nhưng chồng lên vùng mờ 40px ở mép ⇒ vẫn cuộn ra khỏi vùng mờ", () => {
+    const right = strip();
+    rect(right.querySelectorAll("button")[1]!, 300, 80); // right 380 ≤ 400 (trong khung) nhưng > 400 - 40
+    right.scrollLeft = 0;
+    revealActiveTab(right);
+    expect(right.scrollLeft).toBeGreaterThanOrEqual(380 - (400 - TAB_STRIP_FADE_PX));
+
+    const left = strip();
+    rect(left.querySelectorAll("button")[1]!, 110, 80); // left 110 ≥ 100 (trong khung) nhưng < 100 + 40
+    left.scrollLeft = 200;
+    revealActiveTab(left);
+    expect(left.scrollLeft).toBeLessThanOrEqual(200 - (100 + TAB_STRIP_FADE_PX - 110));
+  });
+
+  it("#1732: khung hẹp so với tab (không đủ chỗ cho đệm hai bên) ⇒ ổn định, gọi lại không giằng co", () => {
+    const el = strip();
+    rect(el, 100, 100); // khung 100..200, tab rộng 60 ⇒ đệm 2×48 không vừa
+    const tab = el.querySelectorAll("button")[1]!;
+    el.scrollLeft = 0;
+    const at = (offset: number) => {
+      tab.getBoundingClientRect = () => {
+        const l = 100 + offset - el.scrollLeft;
+        return { left: l, right: l + 60, width: 60, top: 0, bottom: 20, height: 20, x: l, y: 0, toJSON: () => ({}) };
+      };
+    };
+    at(250);
+    revealActiveTab(el);
+    const once = el.scrollLeft;
+    revealActiveTab(el);
+    revealActiveTab(el);
+    expect(el.scrollLeft).toBe(once);
+    const r = tab.getBoundingClientRect();
+    expect(r.left).toBeGreaterThanOrEqual(100);
+    expect(r.right).toBeLessThanOrEqual(200);
   });
 
   it("tab lệch trái ⇒ cuộn ngược; tab đã trong khung ⇒ không đổi", () => {
@@ -31,7 +67,7 @@ describe("revealActiveTab — tab đang chọn tự cuộn vào khung (#1677)", 
     rect(el.querySelectorAll("button")[1]!, 60, 80); // left 60 < 100
     el.scrollLeft = 200;
     revealActiveTab(el);
-    expect(el.scrollLeft).toBe(200 - (100 - 60 + 8));
+    expect(el.scrollLeft).toBe(200 - (100 - 60 + 48));
     rect(el.querySelectorAll("button")[1]!, 150, 80);
     el.scrollLeft = 50;
     revealActiveTab(el);
@@ -57,13 +93,13 @@ describe("useTabStrip", () => {
     const el = screen.getByTestId("strip");
     expect(el.className).toContain("scrollbar-ui");
     expect(el.className).toContain("overflow-x-auto");
-    rect(el, 0, 100);
+    rect(el, 0, 300);
     const [, tabB] = screen.getAllByRole("tab");
-    rect(tabB!, 90, 60); // right 150 > 100
+    rect(tabB!, 290, 60); // right 350 > 300
     el.scrollLeft = 0;
     await act(async () => { fireEvent.click(tabB!); });
     await act(async () => { await Promise.resolve(); });
-    expect(el.scrollLeft).toBe(150 - 100 + 8);
+    expect(el.scrollLeft).toBe(350 - 300 + 48);
   });
 });
 
@@ -125,6 +161,15 @@ describe("gợi ý còn tab ngoài khung (#1707)", () => {
     fireEvent.scroll(el);
     expect(el.dataset.fadeStart).toBe("true");
     expect(el.dataset.fadeEnd).toBe("false");
+  });
+
+  it("#1732: bề rộng vùng mờ trong CSS (2.5rem) khớp TAB_STRIP_FADE_PX của hook", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    const fades = Array.from(css.matchAll(/\.tab-strip-fade\[[^{]*\{[^}]*\}/g)).map((m) => m[0]);
+    expect(fades.length).toBeGreaterThan(0);
+    for (const rule of fades) {
+      for (const m of rule.matchAll(/([\d.]+)rem/g)) expect(Number(m[1]) * 16).toBe(TAB_STRIP_FADE_PX);
+    }
   });
 
   it("styles.css có luật mờ mép cho .tab-strip-fade (đỏ nếu xoá)", () => {

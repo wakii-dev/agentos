@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 
-const VIEW = 100;
+const VIEW = 200;
 let tabOffset = 0; // vị trí trái của tab đang chọn trong nội dung
 let tabWidth = 60;
 let resizeCallbacks: Array<() => void> = [];
@@ -57,11 +57,11 @@ describe("useTabStrip — dải đổi cỡ sau lần cuộn đầu (#1677 reope
     const strip = screen.getByTestId("strip");
     layout(strip);
     await act(async () => { resizeCallbacks.forEach((cb) => cb()); });
-    expect(strip.scrollLeft).toBe(300 + 60 - VIEW + 8); // lần đầu: tab nằm trọn trong khung
+    expect(strip.scrollLeft).toBe(300 + 60 - VIEW + 48); // lần đầu: tab nằm trọn trong khung
 
     tabOffset = 340; // badge nạp muộn đẩy tab sang phải 40px
     await act(async () => { resizeCallbacks.forEach((cb) => cb()); });
-    expect(strip.scrollLeft).toBe(340 + 60 - VIEW + 8); // đã đuổi theo; trước khi sửa vẫn kẹt ở giá trị cũ
+    expect(strip.scrollLeft).toBe(340 + 60 - VIEW + 48); // đã đuổi theo; trước khi sửa vẫn kẹt ở giá trị cũ
   });
 
   it("badge chèn vào dải (childList) ⇒ cuộn lại, không cần ResizeObserver", async () => {
@@ -74,7 +74,7 @@ describe("useTabStrip — dải đổi cỡ sau lần cuộn đầu (#1677 reope
     rerender(<Strip withBadge />);
     await act(async () => { await Promise.resolve(); });
     expect(strip.scrollLeft).toBeGreaterThan(before);
-    expect(strip.scrollLeft).toBe(360 + 60 - VIEW + 8);
+    expect(strip.scrollLeft).toBe(360 + 60 - VIEW + 48);
   });
 
   it("người dùng đã tự cuộn (wheel) ⇒ đổi cỡ KHÔNG giật dải về tab đang chọn; đổi tab thì cuộn lại", async () => {

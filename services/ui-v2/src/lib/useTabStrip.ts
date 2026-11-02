@@ -14,16 +14,25 @@ import { useEffect, useState } from "react";
 export const TAB_STRIP_CLASS = "scrollbar-ui tab-strip-fade overflow-x-auto pb-1.5";
 
 const ACTIVE = '[aria-selected="true"], [aria-current="page"], [aria-current="step"]';
+/** Bề rộng vùng mờ ở mép dải (`.tab-strip-fade` trong styles.css dùng 2.5rem = 40px) — PHẢI khớp CSS. */
+export const TAB_STRIP_FADE_PX = 40;
 const PAD = 8;
+/** Tab đang chọn phải nằm TRỌN ngoài vùng mờ + một đệm nhỏ, không chỉ trong khung (#1732). */
+const MARGIN = TAB_STRIP_FADE_PX + PAD;
 
-/** Cuộn NGANG đúng đủ để tab đang chọn lọt vào khung (không đụng cuộn dọc của trang). */
+/**
+ * Cuộn NGANG đúng đủ để tab đang chọn lọt vào khung, NGOÀI vùng mờ ở mép (không đụng cuộn dọc
+ * của trang). Tab ở sát đầu/cuối dải thì `scrollLeft` tự bị chặn ở 0/max — lúc đó mép ấy không mờ.
+ */
 export function revealActiveTab(strip: HTMLElement): void {
   const active = strip.querySelector<HTMLElement>(ACTIVE);
   if (!active) return;
   const box = strip.getBoundingClientRect();
   const tab = active.getBoundingClientRect();
-  if (tab.left < box.left) strip.scrollLeft -= box.left - tab.left + PAD;
-  else if (tab.right > box.right) strip.scrollLeft += tab.right - box.right + PAD;
+  // Khung quá hẹp so với tab: thu đệm lại để hai điều kiện không giằng co (cuộn qua lại mãi).
+  const margin = Math.min(MARGIN, Math.max(PAD, (box.width - tab.width) / 2));
+  if (tab.left < box.left + margin) strip.scrollLeft -= box.left + margin - tab.left;
+  else if (tab.right > box.right - margin) strip.scrollLeft += tab.right - (box.right - margin);
 }
 
 /** Còn phần dải bị cắt ở mép trái / phải? (dung sai 1px cho làm tròn). */
