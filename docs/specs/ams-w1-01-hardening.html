@@ -70,15 +70,16 @@
   .legend .l-accent::before { background: var(--accent); }
 </style></head><body><div class="wrap">
 <h1>W1-01: chạy tự động không im lặng</h1><div class="sub">Issue #1717 · Owner duyệt trong phiên làm việc 2026-11-01</div>
-<h2>Changelog</h2><section class="card"><p>2026-11-01: bản đầu, từ verify CI 30/10.</p></section>
+<h2>Changelog</h2><section class="card"><p>2026-11-01: bản đầu, từ verify CI 30/10.</p><p>2026-11-02: thêm R-5 (#1752): môi trường test chỉ quét ticket có tiền tố tiêu đề.</p></section>
 <h2>Context</h2><section class="card"><p>Verify trên CI: trigger bị từ chối chỉ thấy trong log; khoảng 60 lỗi log do một trường thiếu bằng chứng dừng cả run; phiếu duyệt không nêu ticket. Harness: Governance, Validation, Observability.</p></section>
 <h2>Requirements</h2><section class="card"><ul>
 <li>R-1: chủ worker chưa được giao việc thì không bật trigger, ghi audit <code>trigger.arm_blocked</code>.</li>
 <li>R-2: lượt quét bị từ chối ghi audit <code>trigger.ticket.refused</code>.</li>
 <li>R-3: giá trị thiếu bằng chứng đưa về null, có metric; sai cấu trúc vẫn fail-loud.</li>
-<li>R-4: phiếu W1-01 nêu mã và tiêu đề ticket.</li></ul></section>
+<li>R-4: phiếu W1-01 nêu mã và tiêu đề ticket.</li>
+<li>R-5 (#1752): <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> (vd <code>AI TEST,TEST AI</code>) ⇒ bộ quét chỉ tạo run cho ticket có tiêu đề bắt đầu bằng một tiền tố (không phân biệt hoa/thường, ngoặc tuỳ chọn, giữa các từ là khoảng trắng/<code>-</code>/<code>_</code>/<code>.</code>/không gì); ticket khác bỏ qua nhưng vẫn đẩy watermark, đếm <code>skipped_by_prefix</code> trong audit <code>trigger.ticket.polled</code>. Trống ⇒ như cũ. Go-live: xoá biến (ticket đã bỏ qua không quét lại trừ khi có cập nhật).</li></ul></section>
 <h2>Design</h2><section class="card"><p><code>triggers/arming.py</code> dùng lại <code>may_run_as_subject</code>; <code>ticket_poll.py</code> dùng <code>store.audit</code>; <code>ai/extraction_contract.py</code>; <code>payload.summary</code> của pack (đã qua <code>resolve_display</code>). Không thêm thư viện, không sửa prompt. Không nêu giá trị trích xuất trong log hay metric.</p></section>
-<h2>Tasks</h2><section class="card"><ul><li>T-1 R-1, R-2 · T-2 R-3 + test · T-3 R-4. Trạng thái: code xong, chờ test Job EKS và E2E CI.</li></ul></section>
+<h2>Tasks</h2><section class="card"><ul><li>T-1 R-1, R-2 · T-2 R-3 + test · T-3 R-4 · T-4 R-5 (<code>ticket_query.summary_prefix_matcher</code>, <code>config_run_limits.get_ticket_poll_summary_prefixes</code>, <code>ticket_poll.poll_once</code>) + test. Trạng thái: code xong, chờ test Job EKS và E2E CI.</li></ul></section>
 <h2>Verification</h2><section class="card"><p><code>test_extraction_contract_demote.py</code>; E2E: worker không giao việc không arm; tỉ lệ run lỗi <code>s02_detect</code> giảm so với ~60 lỗi 30/10; phiếu hiện mã ticket.</p></section>
 <h2>Open Questions</h2><section class="card"><ul><li>OQ-1: ticket bị xử lý lặp sau khi ghi: chờ kết quả TADS-66115.</li><li>OQ-2: có tạo việc chờ cho chủ worker khi quét bị từ chối không; đợt này chỉ audit.</li></ul></section>
 <h2>References</h2><section class="card"><p><code>docs/_handoff/ams-w1-verify-findings.md</code> (F-6, F-7).</p></section>

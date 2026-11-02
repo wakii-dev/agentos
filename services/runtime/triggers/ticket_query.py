@@ -179,5 +179,33 @@ def next_watermark(current: str | None, items: list[TicketItem]) -> str | None:
     return best_raw
 
 
+_PREFIX_SEP = r"[\s\-_.]*"
+
+
+def summary_prefix_matcher(prefixes: tuple[str, ...] | list[str]):
+    """``ticket -> bool``: does the ticket's ``summary`` START with one of ``prefixes``?
+
+    Lenient on purpose (a test ticket typed by hand must not be missed): case-insensitive,
+    an optional opening bracket, and between the prefix's words any run of space / ``-`` /
+    ``_`` / ``.`` or nothing — ``AI TEST`` matches ``[AI TEST]``, ``[ai-test]``,
+    ``AITEST:``, ``(Ai_Test)``. The prefix must end at a word boundary (``AI TESTER``
+    does not match). No prefixes ⇒ ``None`` (no filter)."""
+    patterns = []
+    for prefix in prefixes:
+        words = re.findall(r"[0-9a-z]+", prefix.lower())
+        if words:
+            patterns.append(re.compile(
+                r"^\s*[\[\(\{]?\s*" + _PREFIX_SEP.join(map(re.escape, words))
+                + r"(?![0-9a-z])", re.IGNORECASE))
+    if not patterns:
+        return None
+
+    def matches(ticket: dict[str, Any]) -> bool:
+        summary = ticket.get("summary")
+        return isinstance(summary, str) and any(p.match(summary) for p in patterns)
+
+    return matches
+
+
 __all__ = ["TicketItem", "build_poll_arguments", "extract_items", "named_arguments",
-           "next_watermark", "parse_ts"]
+           "next_watermark", "parse_ts", "summary_prefix_matcher"]

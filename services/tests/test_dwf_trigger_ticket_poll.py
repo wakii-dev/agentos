@@ -372,3 +372,33 @@ def test_workflow_literals_match_registered_names():
     assert name(mark_spawns_dispatched) == tw.MARK_ACTIVITY
     assert name(start_handoff_run) == tw.HANDOFF_ACTIVITY
     assert tw.TicketPollWorkflow.__temporal_workflow_definition.name == TICKET_POLL_WORKFLOW
+
+
+def test_summary_prefix_matcher_is_lenient_but_anchored():
+    from services.runtime.triggers.ticket_query import summary_prefix_matcher
+
+    assert summary_prefix_matcher(()) is None
+    wanted = summary_prefix_matcher(("AI TEST", "test ai"))
+    for summary in ("[AI TEST] Hỗ trợ phân quyền", "[ai-test]x", "AITEST: lỗi", "(Ai_Test) a",
+                    "  [TEST AI] b", "Test.AI c", "[AI TEST]"):
+        assert wanted({"summary": summary}), summary
+    for summary in ("Hỗ trợ [AI TEST]", "AI TESTER thử", "AI", "", None):
+        assert not wanted({"summary": summary}), summary
+    assert not wanted({})
+
+
+def test_summary_prefix_filter_starts_runs_only_for_test_tickets(store, monkeypatch, tmp_path):
+    from services.runtime.triggers.ticket_poll import _cursor
+
+    monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST, TEST AI")
+    _seed(store)
+    key = _register(store)
+    batch = {"issues": [{**_issue("AMS-101", "2026-10-24T09:00:00.000+0700"),
+                         "summary": "[ai-test] Phân quyền"},
+                        _issue("AMS-102", "2026-10-24T09:05:00.000+0700")], "total": 2}
+    _fake_search(monkeypatch, [batch])
+    out = _poll(store, key, tmp_path)
+    assert [i["inputs"]["ticket"]["key"] for i in out["items"]] == ["AMS-101"]
+    assert len(_runs(store)) == 1
+    # the skipped ticket still moves the watermark (not re-read every poll)
+    assert _cursor(store, TENANT, key)["watermark"] == "2026-10-24T09:05:00.000+0700"
