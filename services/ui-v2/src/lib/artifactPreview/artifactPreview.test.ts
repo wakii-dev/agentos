@@ -33,6 +33,20 @@ describe("sanitizePreviewHtml", () => {
     const clean = await sanitizePreviewHtml(dirty);
     expect(clean).not.toMatch(/<script|<iframe|<style|<svg|onerror|onload|onclick|javascript:|evil\.test/i);
   });
+  it("ảnh svg nhúng (data:image/svg+xml) bị gỡ, ảnh raster nhúng được giữ (#1746)", async () => {
+    const svg = await sanitizePreviewHtml('<p>a</p><img src="data:image/svg+xml;base64,PHN2Zy8+" alt="x">');
+    expect(svg).not.toMatch(/<img|svg/i);
+    expect(svg).toContain("<p>a</p>");
+    const png = await sanitizePreviewHtml('<img src="data:image/png;base64,iVBORw0KGgo=" alt="x">');
+    expect(png).toMatch(/<img[^>]+src="data:image\/png;base64,/);
+  });
+  it("hook của xem trước KHÔNG rò sang dompurify mặc định của ứng dụng (#1746)", async () => {
+    await sanitizePreviewHtml("<p>khởi tạo bộ lọc riêng</p>");
+    const { default: DOMPurify } = await import("dompurify");
+    const out = DOMPurify.sanitize('<a href="https://ok.test/x">l</a><img src="https://ok.test/p.png">');
+    expect(out).not.toMatch(/target=|noopener/); // không bị ép tab mới
+    expect(out).toMatch(/<img/); // không bị gỡ ảnh ngoài
+  });
   it("giữ nội dung hợp lệ và ép liên kết mở tab mới an toàn", async () => {
     const clean = await sanitizePreviewHtml('<h1>Tiêu đề</h1><p>a <strong>b</strong></p><a href="https://ok.test/x">l</a>');
     expect(clean).toContain("<h1>Tiêu đề</h1>");

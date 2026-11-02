@@ -28,6 +28,15 @@ function ParentOwnsTheInput() {
   );
 }
 
+describe("Modal — size (#1746)", () => {
+  it.each([["sm", "max-w-md"], ["lg", "max-w-4xl"], ["xl", "max-w-6xl"]] as const)("size=%s ⇒ %s", (size, cls) => {
+    render(<Modal open onClose={() => undefined} title="Xem trước" size={size}><p>nội dung</p></Modal>);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain(cls);
+    for (const other of ["max-w-md", "max-w-4xl", "max-w-6xl"].filter((c) => c !== cls)) expect(dialog.className).not.toContain(other);
+  });
+});
+
 describe("Modal", () => {
   it("không giành focus khỏi ô đang gõ khi người gọi truyền onClose mới mỗi lần render", async () => {
     const user = userEvent.setup();
