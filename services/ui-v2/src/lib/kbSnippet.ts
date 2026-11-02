@@ -26,15 +26,26 @@ export function snippetLines(text: string | null | undefined): string[] {
   // hoặc xuống dòng giữa `|\n|`), nên bước nhảy là N + 1.
   let columns = 0;
   while (DASH_CELL.test(cells[sepAt + columns] ?? "")) columns += 1;
-  // Header đứng ngay trước hàng `---`: căn lề để hàng đầu bắt đầu đúng ô (phần dư phía trước, nếu có, thành một hàng riêng).
-  const offset = Math.max(0, (sepAt - columns - 1) % (columns + 1));
+  // Header đứng ngay trước hàng `---`: căn lề để hàng đầu bắt đầu đúng ô. Đoạn trích là cửa sổ cắt từ tài liệu nên
+  // có thể bắt đầu GIỮA hàng tiêu đề (sepAt < số ô một hàng) — phần dư phía trước (sepAt mod bước nhảy, luôn >= 0)
+  // thành một hàng riêng thay vì lệch pha mọi hàng sau (không mất ô nào).
+  const stride = columns + 1;
+  const offset = sepAt % stride;
   const rows: string[][] = [];
   if (offset > 0) rows.push(cells.slice(0, offset));
-  for (let i = offset; i < cells.length; i += columns + 1) rows.push(cells.slice(i, i + columns));
+  for (let i = offset; i < cells.length; i += stride) {
+    // Hàng cuối chưa đủ bước nhảy = bị cắt: phần tử cuối chỉ là ô rỗng sinh ra bởi dấu `|` đóng, không phải ô thật.
+    const end = cells.length - i < stride ? cells.length - 1 : i + columns;
+    rows.push(cells.slice(i, end));
+  }
+  // Đuôi bị cắt giữa hàng cuối (`|3|4` ⇒ ô `3` có sẵn, `4` nằm ngoài dấu `|` cuối): ghép phần chữ đuôi vào ô còn thiếu.
+  const tail = rows[rows.length - 1];
+  const tailJoins = suffix !== "" && tail !== undefined && tail.length > 0 && tail.length < columns && rows.length > 1;
+  if (tailJoins) tail.push(suffix);
 
   const lines = rows
     .filter((row) => !row.every((c) => c === "" || DASH_CELL.test(c)))
     .map((row) => row.filter((c) => c !== "" && !DASH_CELL.test(c)).join(" · "))
     .filter(Boolean);
-  return [prefix, ...lines, suffix].filter(Boolean);
+  return [prefix, ...lines, tailJoins ? "" : suffix].filter(Boolean);
 }

@@ -22,6 +22,14 @@ describe("snippetLines — bảng markdown trong đoạn trích (#1705)", () => 
     expect(snippetLines("|A|B|C| |---|---|---| |1| |3| |4|5|6|")).toEqual(["A · B · C", "1 · 3", "4 · 5 · 6"]);
   });
 
+  it("đoạn trích bắt đầu giữa hàng tiêu đề ⇒ không lệch pha, không mất ô nào", () => {
+    expect(snippetLines("…ách|Định mức| |---|---| |A|B| |C|D|")).toEqual(["…ách", "Định mức", "A · B", "C · D"]);
+  });
+
+  it("đuôi bị cắt giữa hàng cuối ⇒ ô đuôi ghép vào hàng đó, không thành dòng riêng", () => {
+    expect(snippetLines("|A|B| |---|---| |1|2| |3|4")).toEqual(["A · B", "1 · 2", "3 · 4"]);
+  });
+
   it("văn bản thường (kể cả có dấu |) giữ nguyên một dòng; rỗng ⇒ []", () => {
     expect(snippetLines("Phụ cấp 1.500.000 đồng mỗi tháng.")).toEqual(["Phụ cấp 1.500.000 đồng mỗi tháng."]);
     expect(snippetLines("chọn a | b hoặc c")).toEqual(["chọn a | b hoặc c"]);
