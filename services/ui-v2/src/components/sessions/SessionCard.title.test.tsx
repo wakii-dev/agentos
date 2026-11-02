@@ -70,10 +70,26 @@ describe("sessionTitleCodes (#1750)", () => {
     expect(titles[0]).toMatch(/^Khoá truy cập tự động · datnm11 · .* · mã …1111$/);
   });
 
-  it("đuôi kéo dài khi 4 ký tự cuối vẫn trùng", () => {
-    const codes = sessionTitleCodes([mk("sess_a-0001"), mk("sess_b-0001")], []);
-    expect(codes.get("sess_a-0001")).toBe("a-0001");
-    expect(codes.get("sess_b-0001")).toBe("b-0001");
+  it("đuôi kéo dài khi 4 ký tự cuối của phần riêng vẫn trùng", () => {
+    const codes = sessionTitleCodes([mk("1aWXY"), mk("2aWXY"), mk("3zzzz")], []);
+    expect(codes.get("1aWXY")).toBe("1aWXY");
+    expect(codes.get("2aWXY")).toBe("2aWXY");
+    expect(codes.get("3zzzz")).toBe("3zzzz");
+  });
+
+  // #1765: id khoá máy `api_cred:<hex>:access_token:principal` — hậu tố chung không được lộ ra thẻ.
+  it("bỏ hậu tố kỹ thuật chung của nhóm: đuôi lấy từ phần riêng, không chứa access_token:principal (#1765)", () => {
+    const ids = ["api_cred:9f3a1c:access_token:principal", "api_cred:77b21d:access_token:principal", "api_cred:00c4e1:access_token:principal"];
+    const codes = sessionTitleCodes(ids.map((id) => mk(id)), []);
+    expect([...codes.values()]).toEqual(["a1c", "21d", "4e1"].map((x) => expect.stringMatching(new RegExp(`${x}$`))));
+    for (const code of codes.values()) {
+      expect(code).not.toContain("access_token");
+      expect(code).not.toContain("principal");
+      expect(code.length).toBeLessThanOrEqual(6);
+    }
+    expect(new Set(codes.values()).size).toBe(3);
+    const title = sessionTitle(mk(ids[0]), "api", codes.get(ids[0]));
+    expect(title).not.toContain("access_token:principal");
   });
 
   it("thẻ có name trùng nhau cũng được phân biệt; không trùng ⇒ không đuôi", () => {

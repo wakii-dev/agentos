@@ -136,11 +136,20 @@ function baseTitle(s: SessionItem, portal: string): string {
 
 const MIN_CODE_LEN = 4;
 
+/** Độ dài hậu tố chung dài nhất của mọi id trong nhóm (0 nếu có id bị nuốt trọn — luôn chừa ≥1 ký tự riêng). */
+function commonSuffixLen(ids: string[]): number {
+  const shortest = Math.min(...ids.map((id) => id.length));
+  let n = 0;
+  while (n < shortest - 1 && ids.every((id) => id[id.length - 1 - n] === ids[0][ids[0].length - 1 - n])) n++;
+  return n;
+}
+
 /**
  * Đuôi phân biệt cho các thẻ TRÙNG tiêu đề (#1750): nhiều khoá `api_cred:*` do tác vụ máy sinh trong
  * cùng một phút cho cùng người dùng ⇒ cùng cổng · chủ phiên · giờ. Thẻ có tiêu đề duy nhất không có
- * đuôi (không thêm nhiễu); thẻ trùng nhận vài ký tự cuối `session_id`, kéo dài đến khi mọi thẻ trong
- * nhóm trùng khác nhau. Trả `Map<session_id, code>` — chỉ chứa các thẻ cần đuôi.
+ * đuôi (không thêm nhiễu); thẻ trùng nhận vài ký tự cuối của PHẦN RIÊNG của `session_id` — bỏ hậu tố mà
+ * cả nhóm dùng chung (vd `:access_token:principal`, chuỗi kỹ thuật không được lộ ra, #1765) rồi lấy
+ * đuôi, kéo dài đến khi mọi thẻ trong nhóm khác nhau. Trả `Map<session_id, code>` — chỉ chứa thẻ cần đuôi.
  */
 export function sessionTitleCodes(sessions: SessionItem[], catalog: PortalCatalogItem[]): Map<string, string> {
   const groups = new Map<string, SessionItem[]>();
@@ -151,10 +160,12 @@ export function sessionTitleCodes(sessions: SessionItem[], catalog: PortalCatalo
   const codes = new Map<string, string>();
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const longest = Math.max(...group.map((s) => s.session_id.length));
+    const cut = commonSuffixLen(group.map((s) => s.session_id));
+    const own = new Map(group.map((s) => [s.session_id, s.session_id.slice(0, s.session_id.length - cut)] as const));
+    const longest = Math.max(...[...own.values()].map((v) => v.length));
     let len = Math.min(MIN_CODE_LEN, longest);
-    while (len < longest && new Set(group.map((s) => s.session_id.slice(-len))).size < group.length) len++;
-    for (const s of group) codes.set(s.session_id, s.session_id.slice(-len));
+    while (len < longest && new Set([...own.values()].map((v) => v.slice(-len))).size < group.length) len++;
+    for (const [id, v] of own) codes.set(id, v.slice(-len));
   }
   return codes;
 }
