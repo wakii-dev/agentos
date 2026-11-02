@@ -29,6 +29,7 @@ const WIDE_ROUTES: readonly string[] = [
   "/audit", // nhật ký toàn hệ thống
   "/workforce/org-chart", // sơ đồ tổ chức
   "/kb-admin", // quản trị kho văn bản (bảng)
+  "/recording-studio/:skillId/recordings/:recordingId/edit", // sửa các bước ghi (bảng bước + so sánh phiên bản); review/trang kỹ năng giữ standard
   "/content-safety",
   "/admin/*", // bảng quản trị
 ];
