@@ -13,8 +13,10 @@ const ALLOWED_TAGS = [
   "ul", "ol", "li", "blockquote", "table", "thead", "tbody", "tr", "td", "th", "a", "img",
 ];
 const ALLOWED_ATTR = ["href", "src", "alt", "colspan", "rowspan", "title", "target", "rel"];
-/** http(s) và mailto cho liên kết; ảnh nhúng của mammoth là `data:image/...`. */
-const ALLOWED_URI = /^(?:https?:|mailto:|data:image\/(?:png|jpe?g|gif|bmp|webp);base64,)/i;
+/** Ảnh nhúng của mammoth: chỉ ảnh điểm ảnh (raster) — KHÔNG svg. */
+const RASTER_DATA_URI = /^data:image\/(?:png|jpe?g|gif|bmp|webp);base64,/i;
+/** http(s) và mailto cho liên kết; ảnh nhúng là `RASTER_DATA_URI`. */
+const ALLOWED_URI = new RegExp(`^(?:https?:|mailto:|${RASTER_DATA_URI.source.slice(1)})`, "i");
 
 export interface DocxModel {
   kind: "docx";
@@ -28,17 +30,21 @@ let hooked: PurifyInstance | null = null;
 async function purifier(): Promise<PurifyInstance> {
   if (hooked) return hooked;
   const { default: DOMPurify } = await import("dompurify");
-  DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  // Instance RIÊNG của xem trước (không phải export mặc định): hook ép `target=_blank` / gỡ ảnh dưới đây
+  // không được rò sang nơi khác trong ứng dụng cũng dùng dompurify.
+  const purify = DOMPurify(window);
+  purify.addHook("afterSanitizeAttributes", (node) => {
     if (node.nodeName === "A") {
       node.setAttribute("target", "_blank");
       node.setAttribute("rel", "noopener noreferrer");
     }
-    // Ảnh chỉ nhận ảnh NHÚNG trong file (data:image) — ảnh từ URL ngoài sẽ làm trình duyệt gọi ra ngoài
-    // (theo dõi người xem) nên bị bỏ.
-    if (node.nodeName === "IMG" && !/^data:image\//i.test(node.getAttribute("src") ?? "")) node.remove();
+    // Ảnh chỉ nhận ảnh raster NHÚNG trong file — ảnh từ URL ngoài sẽ làm trình duyệt gọi ra ngoài (theo dõi
+    // người xem) nên bị bỏ; `data:image/svg+xml` lọt qua `ALLOWED_URI_REGEXP` (DOMPurify miễn kiểm `src` của
+    // `img` với data URI) nên phải kiểm lại ở đây.
+    if (node.nodeName === "IMG" && !RASTER_DATA_URI.test(node.getAttribute("src") ?? "")) node.remove();
   });
-  hooked = DOMPurify;
-  return DOMPurify;
+  hooked = purify;
+  return purify;
 }
 
 /** Làm sạch HTML bất kỳ theo danh sách cho phép — đường duy nhất HTML của file vào giao diện. */
