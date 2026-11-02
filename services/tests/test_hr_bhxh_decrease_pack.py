@@ -54,6 +54,7 @@ PACK_ID = "hr-bhxh-decrease"
 PACK_FILE = f"{PACK_ID}.json"
 WF = "wf_hr_bhxh_decrease"
 AEGIS, AEGIS_TOOL = "lc-inside-hr", "getResignedEmployees"  # R-14 (CI probe 2026-10-31)
+MATERNITY_TOOL = "getMaternityLeaveEmployees"  # HR-12b, same server (spec hr-12b R-1)
 TENANTS = ("fptshop", "long_chau")
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
 TEMPLATE = GOLDEN / "files" / "d02lt-decrease-marked-template.xlsx"
@@ -64,7 +65,7 @@ VUNG, MA_VUNG = "Vùng BHXH", "Mã Vùng BHXH"  # headers of the ward sheet (R-2
 PROVINCE = ("Tỉnh trên Inside", "Tên Tỉnh mới")  # table A–B of "Mapping tỉnh"
 WARD = ("Phường trên inside", "Phường mapping")  # table D–E, beside it (column C empty)
 NAME = "HR-12a - Giảm BHXH do nghỉ việc"  # R-23 (the workflow name)
-PERSONA = "An Giảm BHXH Nghỉ Việc"  # the persona rule (persona_name.py) wins for the worker
+PERSONA = "An Giảm BHXH"  # one worker for HR-12a + HR-12b (spec hr-12b OQ-2); persona_name.py
 INTAKES = {  # step id → (sheet, required columns, text columns, unique key)
     "s02m_ward_region_table": (WARD_SHEET, ["wardCode", MA_VUNG, VUNG], ["wardCode", MA_VUNG],
                                "wardCode"),
@@ -130,14 +131,15 @@ def test_a_hand_written_v2_pack_loads_without_a_draft():
 
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs()
-    assert pack["schema"] == 2 and pack["pack_version"] == "2.3.0"
+    assert pack["schema"] == 2 and pack["pack_version"] == "2.4.0"
     assert not (PACKS / "drafts" / PACK_FILE).exists()
     assert not (PACKS / "authoring" / PACK_FILE).exists()
-    assert pack["intent_labels"] == [f"workflow:{WF}"]
+    assert pack["intent_labels"] == [f"workflow:{WF}", f"workflow:{WF}_maternity"]  # + HR-12b
     worker = pack["worker"]
     assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_bhxh_decrease", 3)
-    assert worker["version"] == _wf(pack)["version"] == "2.3.0"
-    assert pack["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
+    assert (worker["version"], _wf(pack)["version"]) == ("2.4.0", "2.3.1")  # 2.3.1: date inputs
+    assert pack["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS),
+                                  "workflow_tenants": {f"{WF}_maternity": ["long_chau"]}}
 
 
 def test_the_name_is_hr_12a_and_the_technical_ids_are_unchanged():
@@ -190,10 +192,10 @@ def test_one_read_tool_and_nothing_is_submitted():
     assert {k: server[k] for k in ("server_key", "transport", "token_strategy",
                                    "delegation_level", "allow_tools", "base_url")} == {
         "server_key": AEGIS, "transport": "aegis", "token_strategy": "user",
-        "delegation_level": "L0", "allow_tools": [AEGIS_TOOL],
+        "delegation_level": "L0", "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL]),
         "base_url": f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
     effects = {t["name"]: t["effects"] for t in load_fixture(AEGIS)["tools"]}
-    assert effects == {AEGIS_TOOL: "read"}
+    assert effects == {AEGIS_TOOL: "read", MATERNITY_TOOL: "read"}
     calls = [s for s in compiled_definition(_pack(), WF)["steps"]
              if s.get("activity") == "mcp_call"]
     assert [(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"])
@@ -214,7 +216,7 @@ def test_s01_maps_the_run_window_onto_the_aegis_argument_names():
     [call] = [s for s in compiled_definition(_pack(), WF)["steps"]
               if s.get("activity") == "mcp_call"]
     assert call["inputs"]["arguments"] == {"fromDate": "${from_date}", "toDate": "${to_date}"}
-    (tool,) = mock.load_fixture(AEGIS)["tools"]
+    tool = next(t for t in mock.load_fixture(AEGIS)["tools"] if t["name"] == AEGIS_TOOL)
     assert set(call["inputs"]["arguments"]) == set(tool["input_schema"]["properties"]) \
         == set(tool["input_schema"]["required"])
     entry = next(e for e in load_pack("library-inside")["skills"]
@@ -338,7 +340,7 @@ def test_the_mapping_fixture_has_the_hr_sheets_and_headers_and_no_real_row():
     # the mock's ward codes: in / not in the sheet (one data set drives every golden case)
     from tools.mcp_mock import load_fixture
 
-    (tool,) = load_fixture(AEGIS)["tools"]
+    tool = next(t for t in load_fixture(AEGIS)["tools"] if t["name"] == AEGIS_TOOL)
     mock_rows = [r for fx in tool["fixture_overrides"].values() for r in fx["data"]]
     codes = {str(r["wardCode"]) for r in wards}
     assert {r["wardCode"] for r in mock_rows} - codes == {"99999", ""}

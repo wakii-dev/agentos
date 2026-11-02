@@ -237,6 +237,81 @@
       }
     },
     {
+      "skill_id": "mcp_lc_inside_hr_get_maternity_leave_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-inside-hr",
+      "tools": [
+        "getMaternityLeaveEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "from_date",
+          "description": "Từ ngày nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_inside_hr_get_maternity_leave_employees",
+        "name": "Đọc danh sách nhân viên nghỉ thai sản trong khoảng ngày (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên có ngày nghỉ thai sản (maternityLeaveDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, lương chức danh) trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày nghỉ thai sản (YYYY-MM-DD)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày nghỉ thai sản (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_maternity_leave_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên có ngày nghỉ thai sản (maternityLeaveDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, lương chức danh) trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-inside-hr",
+              "tool": "getMaternityLeaveEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-inside-hr.getMaternityLeaveEmployees"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_inside_get_headcount",
       "version": "1.0.0",
       "status": "published",
