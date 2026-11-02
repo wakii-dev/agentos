@@ -1411,7 +1411,8 @@
                 {
                   "key": "${ticket.key}",
                   "text": "${s01a_jira_get_issue.summary} ${s01a_jira_get_issue.description} ${s01c_jira_get_attachment.text || ''}",
-                  "use_case_code": "${s02_detect.extraction.data.use_case || ''}"
+                  "use_case_code": "${s02_detect.extraction.data.use_case || ''}",
+                  "target_user": "${s02_detect.extraction.data.target_user || ''}"
                 }
               ]
             },
@@ -1605,6 +1606,18 @@
                 {
                   "as": "use_case",
                   "expr": "col['use_case_code'] or (col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else '')"
+                },
+                {
+                  "as": "ticket_username",
+                  "expr": "regex_extract(col['text'], '(?i)inside\\s*:\\s*(\\d+)', 1) or col['target_user']"
+                },
+                {
+                  "as": "ticket_project",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*project\\s*:\\s*([A-Z][A-Z0-9_]*)\\s*$', 1)"
+                },
+                {
+                  "as": "ticket_role",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*vai trò\\s*:\\s*(\\S.*?)\\s*$', 1)"
                 }
               ]
             },
@@ -1750,8 +1763,10 @@
                 "supplier_code": "${s02_detect.extraction.data.supplier_code?}",
                 "tcqg_code": "${s02_detect.extraction.data.tcqg_code?}",
                 "user_email": "${s02_detect.extraction.data.user_email?}",
-                "username": "${s02_detect.extraction.data.target_user?}",
-                "voucher_code": "${s02_detect.extraction.data.voucher_code?}"
+                "username": "${s07a_project_key.rows_derived.0.ticket_username}",
+                "voucher_code": "${s02_detect.extraction.data.voucher_code?}",
+                "jira_project": "${s07a_project_key.rows_derived.0.ticket_project}",
+                "jira_role": "${s07a_project_key.rows_derived.0.ticket_role}"
               },
               "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}"
             },
@@ -1806,7 +1821,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.9.0"
     },
     {
       "data_classes": [
