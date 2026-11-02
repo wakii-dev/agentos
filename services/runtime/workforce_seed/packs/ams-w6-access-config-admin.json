@@ -2822,7 +2822,7 @@
               "derivations": [
                 {
                   "as": "jira_username",
-                  "expr": "regex_extract(col['raw'], '^\\s*(\\d+)\\b', 1) or regex_extract(col['raw'], '([A-Za-z0-9._@-]+)\\s*$', 1)"
+                  "expr": "regex_extract(col['raw'], '^\\s*(\\d+)(?:\\s|$)', 1) or regex_extract(col['raw'], '([A-Za-z0-9._@-]+)\\s*$', 1)"
                 }
               ]
             },
@@ -3377,7 +3377,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.0"
+      "version": "1.12.0"
     },
     {
       "data_classes": [
