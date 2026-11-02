@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AgentOps — Hướng dẫn sử dụng nền tảng</title>
+<title>AgentOS — Hướng dẫn sử dụng nền tảng</title>
 <style>
   :root {
     --bg:#fbfbfd; --fg:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --line-soft:#eee;
@@ -107,28 +107,29 @@
 
 <!-- ───────────────────────── TABLE OF CONTENTS ───────────────────────── -->
 <nav class="toc" aria-label="Mục lục">
-  <div class="brand">AgentOps</div>
-  <div class="ver">Hướng dẫn sử dụng · v1.0 · Cập nhật 2026-06-07</div>
+  <div class="brand">AgentOS</div>
+  <div class="ver">Hướng dẫn sử dụng · v1.2 · Cập nhật 2026-11-02</div>
   <ol>
     <li><a href="#s1">Tổng quan</a></li>
     <li><a href="#s2">Bắt đầu</a>
       <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Chuyển tenant</a></li></ul></li>
-    <li><a href="#s3">Tạo team (teams/new)</a>
-      <ul><li><a href="#s3-flow">5 phase</a></li><li><a href="#s3-domain">Chọn / override domain</a></li></ul></li>
-    <li><a href="#s4">Templates / Công việc</a></li>
+    <li><a href="#s3">Dạy việc (workflows/new)</a>
+      <ul><li><a href="#s3-flow">Các bước</a></li><li><a href="#s3-domain">Lĩnh vực</a></li></ul></li>
+    <li><a href="#s4">Mẫu quy trình &amp; Chạy quy trình</a>
+      <ul><li><a href="#s4-workflows">Chạy quy trình</a></li><li><a href="#s4-templates">Mẫu quy trình</a></li></ul></li>
     <li><a href="#s5">Chạy &amp; theo dõi</a>
-      <ul><li><a href="#s5-runs">Runs</a></li><li><a href="#s5-detail">Run detail</a></li><li><a href="#s5-approvals">Phê duyệt</a></li><li><a href="#s5-inbox">Hộp thư công việc</a></li></ul></li>
-    <li><a href="#s6">Agents</a></li>
+      <ul><li><a href="#s5-runs">Ca làm</a></li><li><a href="#s5-detail">Chi tiết ca làm</a></li><li><a href="#s5-approvals">Phiếu duyệt</a></li><li><a href="#s5-inbox">Việc chờ tôi</a></li><li><a href="#s5-audit">Nhật ký</a></li><li><a href="#s5-sessions">Phiên đăng nhập</a></li></ul></li>
+    <li><a href="#s6">Kỹ năng &amp; loại kỹ năng</a></li>
     <li><a href="#s6b">Digital workers &amp; devices (v3)</a>
       <ul><li><a href="#s6b-workforce">Digital workers</a></li><li><a href="#s6b-devices">Devices</a></li><li><a href="#s6b-connections">My connections</a></li></ul></li>
     <li><a href="#s6c">Policy Q&amp;A &amp; knowledge base</a>
       <ul><li><a href="#s6c-chat">Policy Q&amp;A</a></li><li><a href="#s6c-admin">Knowledge base admin</a></li></ul></li>
-    <li><a href="#s7">Quản trị (Admin)</a>
-      <ul><li><a href="#s7-tenants">Tenants</a></li><li><a href="#s7-domains">Domains &amp; governance</a></li><li><a href="#s7-depts">Departments</a></li><li><a href="#s7-rbac">RBAC matrix</a></li><li><a href="#s7-flags">Feature flags</a></li><li><a href="#s7-mcp">System connections (MCP)</a></li><li><a href="#s7-mcp-endpoints">Addresses per environment</a></li><li><a href="#s7-capabilities">Capabilities &amp; cards</a></li><li><a href="#s7-reference-tables">Reference tables</a></li><li><a href="#s7-agents">Agents</a></li><li><a href="#s7-users">Users / Runners / Policies</a></li></ul></li>
+    <li><a href="#s7">Quản trị hệ thống (Admin)</a>
+      <ul><li><a href="#s7-tenants">Chuỗi (tenant)</a></li><li><a href="#s7-domains">Lĩnh vực &amp; tuân thủ</a></li><li><a href="#s7-depts">Phòng ban</a></li><li><a href="#s7-rbac">Quyền theo vai trò</a></li><li><a href="#s7-flags">Cấu hình nền tảng</a></li><li><a href="#s7-mcp">Kết nối hệ thống (MCP)</a></li><li><a href="#s7-mcp-endpoints">Addresses per environment</a></li><li><a href="#s7-capabilities">Năng lực &amp; thẻ mô tả</a></li><li><a href="#s7-reference-tables">Bảng tra cứu</a></li><li><a href="#s7-agents">Nhân viên số</a></li><li><a href="#s7-users">Người dùng</a></li><li><a href="#s7-policies">Ngưỡng duyệt</a></li></ul></li>
     <li><a href="#s8">RBAC &amp; multi-tenant</a>
       <ul><li><a href="#s8-roles">Danh mục vai trò</a></li><li><a href="#s8-matrix">Ma trận quyền</a></li><li><a href="#s8-tenant">Cô lập tenant</a></li></ul></li>
     <li><a href="#s9">Onboarding phòng ban / domain mới</a></li>
-    <li><a href="#s10">Settings</a></li>
+    <li><a href="#s10">Cài đặt (Settings)</a></li>
     <li><a href="#s11">Vận hành &amp; tham chiếu</a></li>
   </ol>
 </nav>
@@ -136,44 +137,42 @@
 <!-- ───────────────────────── BODY ───────────────────────── -->
 <main class="wrap">
 
-<h1>AgentOps — Hướng dẫn sử dụng nền tảng</h1>
-<p class="sub">Nền tảng vận hành đội ngũ AI agent cho Tài chính/Thuế và các domain mở rộng.</p>
-<p class="meta">Hướng dẫn người dùng + quản trị (User + Admin Guide) · Phiên bản 1.0 · Cập nhật <strong>2026-06-07</strong> · Đối tượng: nhân viên nghiệp vụ, trưởng nhóm, người duyệt, kiểm toán &amp; quản trị viên nền tảng (<code>platform.admin</code>).</p>
+<h1>AgentOS — Hướng dẫn sử dụng nền tảng</h1>
+<p class="sub">Nền tảng để dạy việc cho nhân viên số và vận hành quy trình cho Tài chính/Thuế và các lĩnh vực mở rộng.</p>
+<p class="meta">Hướng dẫn người dùng + quản trị (User + Admin Guide) · Phiên bản 1.2 · Cập nhật <strong>2026-11-02</strong> · Đối tượng: nhân viên nghiệp vụ, trưởng nhóm, người duyệt, kiểm toán &amp; quản trị viên nền tảng (<code>platform.admin</code>).</p>
 
 <div class="grid" style="margin-top:26px">
-  <div class="stat"><b>5</b><span>phase tạo team</span></div>
-  <div class="stat"><b>13</b><span>vai trò (role)</span></div>
-  <div class="stat"><b>28</b><span>permission</span></div>
-  <div class="stat"><b>8</b><span>trang quản trị</span></div>
-  <div class="stat"><b>2</b><span>tenant (chuỗi)</span></div>
+  <div class="stat"><b>5</b><span>bước của biểu mẫu Dạy việc</span></div>
+  <div class="stat"><b>28</b><span>vai trò nghiệp vụ</span></div>
+  <div class="stat"><b>10</b><span>tab Quản trị hệ thống</span></div>
 </div>
 
-<blockquote class="lead">Tài liệu này hướng theo <em>tác vụ</em>: "để làm X, vào Y, bấm Z". Mỗi tính năng đều có ô <strong>Ai dùng được</strong> liệt kê các vai trò có quyền. Tên route, vai trò, trang quản trị và khóa permission trong tài liệu khớp đúng với code của nền tảng.</blockquote>
+<blockquote class="lead">Tài liệu này hướng theo <em>tác vụ</em>: "để làm X, vào Y, bấm Z". Mỗi tính năng đều có ô <strong>Ai dùng được</strong> nêu quyền (permission) cần có; ai giữ quyền nào xem ở <strong>Quản trị hệ thống</strong> → <strong>Quyền theo vai trò</strong>. Tên route, vai trò, trang quản trị và khóa permission trong tài liệu khớp đúng với code của nền tảng.</blockquote>
 
 <!-- ════════════════════ 1. TỔNG QUAN ════════════════════ -->
 <h2 id="s1">Tổng quan</h2>
-<p class="lead">AgentOps là nền tảng <strong>AgentOps cho doanh nghiệp</strong> của FPT Retail: nơi bạn lập ra các <em>đội ngũ AI agent</em>, để chúng thực thi các quy trình nghiệp vụ lặp lại (đối soát, kê khai thuế, rà soát hợp đồng…), có con người giám sát và phê duyệt ở những điểm quan trọng. Domain khởi đầu (MVP) là <strong>Tài chính / Thuế</strong>; kiến trúc "core ngang + domain-pack dọc" cho phép mở rộng sang HR, Mua sắm, Pháp chế… mà không phải viết lại lõi.</p>
+<p class="lead">AgentOS là nền tảng AI cho doanh nghiệp của FPT Retail: bạn <em>dạy việc</em> cho <strong>nhân viên số</strong> bằng hội thoại, hệ thống dựng thành <strong>quy trình</strong> chạy được, có con người giám sát và duyệt ở những điểm quan trọng (<strong>phiếu duyệt</strong>). Nghiệp vụ khởi đầu là Tài chính / Thuế; kiến trúc “lõi ngang + gói nghiệp vụ dọc” cho phép mở rộng sang HR, Mua sắm, Pháp chế… mà không phải viết lại lõi.</p>
 
 <h3>Các khái niệm cốt lõi (mental model)</h3>
 <table>
   <tr><th>Khái niệm</th><th>Là gì</th></tr>
-  <tr><td><strong>Agent</strong></td><td>Một "nhân sự AI" có danh tính (persona, ví dụ <em>An Quang</em>), một archetype (kiểu năng lực) và một sứ mệnh (mission). Agent thực thi các bước trong workflow.</td></tr>
-  <tr><td><strong>Team</strong></td><td>Một nhóm agent được tuyển và sắp xếp (graph điều phối) để giải quyết một yêu cầu nghiệp vụ. Tạo team ở <code>/teams/new</code> qua 5 phase. Khi <em>activate</em>, team trở thành một <strong>workflow</strong> chạy được.</td></tr>
-  <tr><td><strong>Workflow / Template</strong></td><td>Một quy trình đã kích hoạt, có thể chạy lại nhiều lần. Hiển thị ở trang <strong>Công việc</strong> (<code>/templates</code>). "Active workflow" = workflow đang bật, sẵn sàng chạy.</td></tr>
-  <tr><td><strong>Run</strong></td><td>Một lần thực thi của workflow. Theo dõi ở <code>/runs</code> và <code>/runs/:id</code> (đóng góp của từng agent, đồ thị công việc, xuất audit).</td></tr>
-  <tr><td><strong>Domain</strong></td><td>Lĩnh vực nghiệp vụ (finance, tax, hr, legal…). Mỗi domain mang theo hồ sơ tuân thủ <strong>NIST</strong> và chính sách <strong>redaction</strong> (che PII) riêng.</td></tr>
-  <tr><td><strong>Tenant / Chain (chuỗi)</strong></td><td>Pháp nhân độc lập: <code>fptshop</code> hoặc <code>long_chau</code>. Là <strong>biên cô lập cứng</strong> — dữ liệu của tenant này không bao giờ rò sang tenant khác. Tenant lấy từ <em>claim <code>chain</code></em> trong token đăng nhập, không phải từ lựa chọn trên UI.</td></tr>
-  <tr><td><strong>Role / Permission</strong></td><td>Vai trò (ví dụ <code>finance.tax_lead</code>) quyết định bạn thấy &amp; làm được gì. Mỗi hành động được gác bởi một <em>permission</em> (28 permission); một permission ánh xạ tới một tập vai trò (ma trận RBAC).</td></tr>
+  <tr><td><strong>Nhân viên số</strong> (<code>/workforce</code>)</td><td>Một “nhân sự AI” có tên, người phụ trách và một tập <em>kỹ năng</em>. Tạo, giao cho người khác, chuyển chủ hoặc lưu trữ ở mục <b>Nhân viên số</b>.</td></tr>
+  <tr><td><strong>Kỹ năng</strong> và <strong>Loại kỹ năng</strong></td><td>Một kỹ năng làm <em>đúng một việc</em> và thuộc một loại kỹ năng (đọc dữ liệu, chuẩn hoá, đối soát, báo cáo…). Loại mới được đề xuất ở <b>Đề xuất loại kỹ năng</b>.</td></tr>
+  <tr><td><strong>Quy trình</strong> (<code>/workflows</code>)</td><td>Các kỹ năng nối thành một luồng chạy lại nhiều lần. Bạn tạo bằng <b>Dạy việc</b> (<code>/workflows/new</code>) rồi kích hoạt; danh sách quy trình ở <b>Chạy quy trình</b>.</td></tr>
+  <tr><td><strong>Ca làm</strong> (<code>/runs</code>)</td><td>Một lần thực thi của quy trình. Theo dõi ở <b>Ca làm</b> và trang chi tiết <code>/runs/:id</code>; có thể dừng chờ <b>Phiếu duyệt</b> hoặc chờ đăng nhập.</td></tr>
+  <tr><td><strong>Lĩnh vực</strong></td><td>Lĩnh vực nghiệp vụ (tài chính, thuế, nhân sự, pháp chế…), mang theo hồ sơ tuân thủ và chính sách che dữ liệu riêng; quản trị ở <b>Quản trị hệ thống</b> → <b>Lĩnh vực &amp; tuân thủ</b>.</td></tr>
+  <tr><td><strong>Chuỗi (tenant)</strong></td><td>Pháp nhân độc lập: <code>fptshop</code> hoặc <code>long_chau</code>. Là <strong>biên cô lập cứng</strong> — dữ liệu chuỗi này không bao giờ rò sang chuỗi khác. Chuỗi lấy từ <em>claim <code>chain</code></em> trong token đăng nhập, không phải từ lựa chọn trên UI.</td></tr>
+  <tr><td><strong>Vai trò / Quyền</strong></td><td>Vai trò quyết định bạn thấy và làm được gì. Mỗi hành động được gác bởi một <em>quyền</em>; quyền nào thuộc vai trò nào xem ở <b>Quản trị hệ thống</b> → <b>Quyền theo vai trò</b>.</td></tr>
 </table>
 
-<h3>Team vs Workflow — phân biệt nhanh</h3>
-<p><strong>Team</strong> là giai đoạn <em>thiết kế</em> (tuyển agent, dạy việc, chạy thử). <strong>Workflow</strong> là kết quả <em>vận hành</em> sau khi bạn <em>activate</em> team. Bạn xây team một lần, rồi chạy workflow nhiều lần.</p>
+<h3>Bản nháp vs Quy trình — phân biệt nhanh</h3>
+<p><strong>Bản nháp</strong> là giai đoạn <em>thiết kế</em> (kể việc, đưa file mẫu, chạy thử); xem lại ở <code>/workflows/drafts</code>. <strong>Quy trình</strong> là kết quả <em>vận hành</em> sau khi bạn kích hoạt. Bạn dạy một lần, rồi chạy quy trình nhiều lần.</p>
 
 <!-- ════════════════════ 2. BẮT ĐẦU ════════════════════ -->
 <h2 id="s2">Bắt đầu</h2>
 
 <h3 id="s2-login">Đăng nhập</h3>
-<p>AgentOps dùng <strong>Keycloak / OIDC</strong> làm hệ thống định danh. Truy cập URL nền tảng → trang <code>/login</code> → nhập tài khoản công ty.</p>
+<p>AgentOS dùng <strong>Keycloak / OIDC</strong> làm hệ thống định danh. Truy cập URL nền tảng → trang <code>/login</code> → nhập tài khoản công ty.</p>
 <ul class="steps">
   <li>Mở nền tảng. Nếu chưa đăng nhập, mọi route đều chuyển về <code>/login</code>.</li>
   <li>Nhập username &amp; mật khẩu (do quản trị Keycloak cấp). Hệ thống đổi lấy một token (RS256) từ Keycloak.</li>
@@ -210,56 +209,79 @@
 </ul>
 
 <h3 id="s2-roles">Vai trò của bạn quyết định bạn thấy gì</h3>
-<p>Thanh điều hướng bên trái có 3 nhóm. Nhóm <strong>Quản trị (Admin)</strong> <span class="pill admin">platform.admin</span> chỉ hiện nếu token của bạn có vai trò <code>platform.admin</code>. Nếu bạn <em>không thấy menu Admin</em>, đó là vì bạn chưa có vai trò này (xem §11 — Troubleshooting).</p>
+<p>Thanh điều hướng bên trái là một danh sách phẳng; mục nào cần quyền mà tài khoản không có thì <em>không hiện</em> (quyền vẫn được kiểm ở máy chủ). Nếu bạn không thấy <b>Quản trị hệ thống</b>, tài khoản chưa có quyền <code>rbac.admin</code> (xem §11 — Troubleshooting).</p>
 <table>
-  <tr><th>Nhóm nav</th><th>Mục</th><th>Ai thấy</th></tr>
-  <tr><td>Chính</td><td>Giới thiệu chung (Overview), Công việc, Lần chạy, Giá trị (Value), Bottlenecks, Mục tiêu (Goals), Phê duyệt, Audit, Sessions</td><td>Mọi người dùng đã đăng nhập (nội dung trong mỗi trang vẫn lọc theo quyền)</td></tr>
-  <tr><td>Nâng cao</td><td>Teams, Đề xuất agent-type, Settings</td><td>Mọi người dùng (thao tác bị gác theo permission)</td></tr>
-  <tr><td>Quản trị</td><td>Users, Runners, Policies, Departments, Tenants, Domains, RBAC, Settings (cờ)</td><td>Chỉ <span class="role admin">platform.admin</span></td></tr>
+  <tr><th>Mục menu</th><th>Đường dẫn</th><th>Ai thấy</th></tr>
+  <tr><td>Giới thiệu chung · Hỏi đáp quy định · Chạy quy trình · Dạy việc · Phiên đăng nhập · Ca làm · Phiếu duyệt · Mẫu quy trình · Cài đặt</td><td><code>/overview</code> · <code>/kb-chat</code> · <code>/workflows</code> · <code>/workflows/new</code> · <code>/sessions</code> · <code>/runs</code> · <code>/approvals</code> · <code>/templates</code> · <code>/settings</code></td><td>Mọi người dùng đã đăng nhập (thao tác trong trang vẫn gác theo quyền)</td></tr>
+  <tr><td>Quản trị kho văn bản</td><td><code>/kb-admin</code></td><td><code>kb.admin</code></td></tr>
+  <tr><td>Kết nối của tôi</td><td><code>/my-connections</code></td><td><code>mcp.credential.manage</code></td></tr>
+  <tr><td>Việc chờ tôi</td><td><code>/tasks</code></td><td><code>tasks.manage</code></td></tr>
+  <tr><td>Nhân viên số</td><td><code>/workforce</code></td><td><code>workers.read</code></td></tr>
+  <tr><td>Thiết bị</td><td><code>/devices</code></td><td><code>devices.link</code></td></tr>
+  <tr><td>Giá trị &amp; điểm nghẽn</td><td><code>/insights</code></td><td><code>metrics.read</code></td></tr>
+  <tr><td>Nhật ký</td><td><code>/audit</code></td><td><code>audit.read</code></td></tr>
+  <tr><td>An toàn nội dung</td><td><code>/content-safety</code></td><td><code>guard.admin</code></td></tr>
+  <tr><td>Đề xuất loại kỹ năng</td><td><code>/skill-type-proposals</code></td><td><code>skill_type.list</code></td></tr>
+  <tr><td>Quản trị hệ thống</td><td><code>/admin/users</code> (10 tab)</td><td><code>rbac.admin</code></td></tr>
 </table>
 
 <h3 id="s2-tenant">Chuyển tenant (chuỗi)</h3>
 <p>Góc trên bên phải có nút chọn tenant (FPT Shop / Long Châu). Đây là bộ chọn <em>ngữ cảnh hiển thị</em> cho phần frontend; biên bảo mật thật sự vẫn là <em>chain claim</em> trong token. Khi đổi tenant, một hộp xác nhận hiện ra để tránh nhầm lẫn ngữ cảnh.</p>
 <blockquote>FE gửi chain qua input, nhưng API <strong>luôn</strong> lấy tenant từ claim đã xác thực trong token. Bạn không thể "đổi sang" tenant mà danh tính của bạn không thuộc về — API sẽ từ chối các truy vấn vượt biên.</blockquote>
 
-<!-- ════════════════════ 3. TẠO TEAM ════════════════════ -->
-<h2 id="s3">Tạo team — luồng 5 phase (<code>/teams/new</code>)</h2>
-<div class="who"><b>Ai dùng được</b> · Người tạo &amp; vận hành team: <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role admin">platform.admin</span> (và các builder cho phần dạy việc). Mỗi phase có giới hạn tốc độ theo tenant (xem §11).</div>
+<!-- ════════════════════ 3. DẠY VIỆC ════════════════════ -->
+<h2 id="s3">Dạy việc — tạo quy trình mới (<code>/workflows/new</code>)</h2>
+<div class="who"><b>Who can use it</b> · every signed-in user sees the menu item <b>Dạy việc</b> (the menu puts no permission condition on it); the server still checks permissions on each action, for example activating.</div>
 
-<p>Vào <strong>Teams → Tạo team mới</strong> (hoặc trực tiếp <code>/teams/new</code>). Quá trình là một máy trạng thái (FSM) 5 phase; tiến độ được <em>lưu phía server</em> nên bạn có thể đóng tab và quay lại tiếp tục từ phase đang dở (bản nháp hiện ở trang <code>/teams</code>).</p>
+<p>Open <b>Dạy việc</b> in the left menu (or go straight to <code>/workflows/new</code>). You tell the platform in plain words what you do every day and drop in a sample file; it builds a <strong>draft workflow</strong> (<b>quy trình</b>) that you review, trial-run and activate. The screen says it itself: <b>Kể việc bạn làm hằng ngày bằng lời, kéo file mẫu vào. Hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách.</b></p>
+<p>The old <code>/teams</code> screens are gone. <code>/teams</code> and <code>/teams/new</code> redirect to <code>/workflows/new</code>; an old link <code>/teams/&lt;session&gt;</code> redirects to <code>/workflows/new/&lt;session&gt;</code>. The session id lives in the address, so the work is saved on the server: you can close the tab, press F5 or use Back and come back to the same draft. Drafts that are still being set up are listed at <code>/workflows/drafts</code> (see below).</p>
 
-<h3 id="s3-flow">5 phase</h3>
+<h3 id="s3-flow">The screen and the steps</h3>
+<p>The page has two columns. On the left, <b>Nói cho hệ thống biết bạn làm gì</b> is the conversation: type in <b>Mô tả việc cần làm</b>, press <b>Gửi</b>, and drop sample files into <b>Kéo file mẫu vào đây</b> (<b>Chọn file từ máy</b> opens a file picker; .xlsx and .csv). When the platform needs an answer it shows <b>Hệ thống hỏi lại</b>; answer in the same box. <b>Hoàn tác thay đổi vừa rồi</b> undoes the last change. On the right are the panels of the draft, in this order: the step-by-step lesson (only for sessions taught that way), <b>Bản nháp quy trình</b>, the steps that run on your machine, the file rules, and <b>Kích hoạt</b>. At the top, <b>Mở trên Cowork</b> opens the same session in the Cowork app and <b>Bản nháp đang dở</b> opens the draft list.</p>
 <table>
-  <tr><th>#</th><th>Phase (mã)</th><th>Bạn làm gì</th></tr>
-  <tr><td>1</td><td><code>recruit</code> — Tải lên &amp; phân tích</td><td>Tải tài liệu yêu cầu (mô tả quy trình bạn muốn tự động hóa) hoặc nhập mô tả. Hệ thống <strong>analyze</strong> để hiểu mục tiêu, domain và các bước.</td></tr>
-  <tr><td>2</td><td><code>propose</code> — Đề xuất agent</td><td>Nền tảng đề xuất danh sách agent (persona + archetype + mission) phù hợp. Bạn xem, chỉnh, thêm/bớt agent.</td></tr>
-  <tr><td>3</td><td><code>orchestrate</code> — Directive / Phê duyệt graph</td><td>Sắp xếp đồ thị điều phối (ai làm trước/sau, nhóm chạy song song). Dùng <em>directive</em> (chỉ thị ngôn ngữ tự nhiên) để engine sinh/sửa graph, rồi <strong>duyệt</strong> graph.</td></tr>
-  <tr><td>4</td><td><code>trial</code> — Chạy thử</td><td>Chạy thử team trên dữ liệu mẫu để kiểm tra kết quả từng agent trước khi đưa vào vận hành. Kết quả thử được lưu server-side.</td></tr>
-  <tr><td>5</td><td><code>activate</code> — Kích hoạt</td><td>Điền form vận hành (lịch chạy, phạm vi phòng ban, thông báo, supervisor) rồi <strong>activate</strong>. Team trở thành một workflow chạy được, xuất hiện ở trang <strong>Công việc</strong>.</td></tr>
+  <tr><th>#</th><th>Step</th><th>What you do</th></tr>
+  <tr><td>1</td><td>Describe &amp; drop a sample</td><td>Tell the story as if you were briefing a new colleague (the example on screen: <em>“Mỗi sáng đối soát sổ phụ ngân hàng với sổ nội bộ, lệch quá 1.000 đồng thì báo tôi.”</em>) and drop the files you work with every day.</td></tr>
+  <tr><td>2</td><td>Review the draft</td><td>Read <b>Hệ thống hiểu việc của bạn</b>, <b>Dữ liệu dùng tới</b>, <b>Quy tắc đã ghi nhận</b>, <b>Còn thiếu thông tin</b>, <b>Ghi chú của hệ thống</b> and <b>Các bước sẽ làm</b>. To correct something, say so in the chat. <b>Xem chi tiết</b> opens the step-by-step form on the same draft (next table); what you edit there shows up in the conversation at once.</td></tr>
+  <tr><td>3</td><td>Trial run</td><td><b>Chạy thử</b> runs the draft. <b>Kết quả chạy thử</b> reads <b>Chạy thử đạt</b>, <b>Chạy thử có bước lỗi</b>, <b>Chạy thử chưa dùng dữ liệu thật</b> or <b>Chạy thử chưa trọn vẹn</b>. If you change the draft afterwards, the card warns <b>Bản nháp đã thay đổi sau lần chạy thử này — hãy chạy lại để chắc chắn.</b></td></tr>
+  <tr><td>4</td><td>Activate</td><td>Fill the <b>Kích hoạt</b> card (next sections) and press <b>Kích hoạt quy trình</b>. The button stays disabled and a line under it says why, for example <b>Hãy chạy thử một lần trước khi kích hoạt.</b> or <b>Cần một lần chạy thử THẬT đạt yêu cầu trước khi kích hoạt.</b> After activation you land on the workflow's page, and it appears in <b>Chạy quy trình</b> (<a href="#s4-workflows">§4</a>) and in the <b>Đã kích hoạt</b> tab of the draft list.</td></tr>
 </table>
+
+<h4>The step-by-step form (<b>Xem chi tiết</b>)</h4>
+<p><b>Xem chi tiết</b> opens the same session as a full-page form with a five-step bar, and <b>← Về danh sách</b> closes it. Step 1 is the conversation you have just had; the form starts at step 2.</p>
+<table>
+  <tr><th>Step bar</th><th>What it shows</th></tr>
+  <tr><td><b>Cung cấp thông tin</b></td><td>The conversation and sample files on the Dạy việc page.</td></tr>
+  <tr><td><b>Nhân viên số đọc dữ liệu</b></td><td><b>Kiểm tra các nguồn dữ liệu</b>: <b>Dữ liệu từ portal</b> (fetched automatically at each shift), <b>Dữ liệu đầu vào</b> (files you reload at every shift) and <b>Kết quả mong đợi</b> (a comparison sample, not an input file); a table of columns with type, sample data and Excel formula.</td></tr>
+  <tr><td><b>Dựng báo cáo &amp; chạy thử</b></td><td>The platform describes how each result column is calculated; you check or fix the source and calculation, then press <b>Tạo nhân viên số →</b>. Results are compared with the sample; <b>Cần sửa — gợi ý bên dưới</b> offers suggestions (<b>Áp dụng gợi ý</b>) or <b>← Sửa lại cách tính</b>; <b>Kiểm chứng trên dữ liệu thật</b> must pass before you continue.</td></tr>
+  <tr><td><b>Xem lại &amp; lịch chạy</b></td><td>Name, owner and run mode (see the table below), <b>Tóm tắt quy trình</b>, <b>Các bước sẽ làm</b>, <b>Tóm tắt lịch chạy</b>; the button is <b>✓ Kích hoạt nhân viên số →</b>.</td></tr>
+  <tr><td><b>Kích hoạt</b></td><td><b>Đã kích hoạt!</b> with two shortcuts: <b>Dạy nhân viên số việc mới</b> (start another workflow from scratch) and <b>Xem quy trình vừa tạo</b> (open its page and choose when to run it).</td></tr>
+</table>
+
+<h3 id="s3-drafts">Draft list (<code>/workflows/drafts</code>)</h3>
+<p>The list is not a menu item. You reach it from <b>Bản nháp đang dở</b> on the Dạy việc page, or from <b>← Về danh sách</b> on an activated workflow's information page. Its title is <b>Tạo quy trình</b> (small heading <b>Quản lý quy trình</b>) and its button <b>Tạo quy trình mới</b> opens <code>/workflows/new</code>. Two tabs with counters: <b>Đang thiết lập</b> (each card has <b>Tiếp tục thiết lập</b>, which reopens that session in Dạy việc) and <b>Đã kích hoạt</b> (each card has <b>Thông tin &amp; lịch chạy</b>, which opens <code>/workflows/&lt;id&gt;/detail</code>). <b>Xóa</b> deletes the entry immediately: there is no confirmation box and no undo.</p>
 
 <h4>Tệp Excel nhiều sheet</h4>
 <p>Nguồn là tệp Excel nhiều sheet thì hệ thống <strong>không tự lấy sheet đầu</strong>: tên sheet bạn nêu được đối chiếu với sheet thật của tệp mẫu (không phân biệt hoa thường/dấu); không nêu mà tệp có nhiều sheet thì mục <strong>Cần bạn xác nhận</strong> hỏi bạn chọn (một hoặc nhiều sheet, sheet ẩn không hiện); tệp 1 sheet thì dùng luôn và hiện <em>Đã dùng sheet “…”</em>. Sheet đổi tên theo kỳ có thể bật <em>Tên đổi theo kỳ</em>; sheet cấu hình không còn thì lần chạy dừng và liệt kê sheet hiện có. Chọn nhiều sheet của một tệp tạo nhiều nguồn <code>Tên nguồn · Tên sheet</code> nhưng vẫn tải tệp một lần; trong khung tải tệp mẫu, mục <strong>Sheet dữ liệu</strong> là danh sách ô tick (hiện <em>Đã dùng N sheet: …</em>, luôn còn ít nhất một sheet). Dòng tiêu đề hai tầng (thứ ở dòng 1, ngày ở dòng 2, không cần gộp ô) được nhận đủ, tên cột thành <code>T3 01/09/2026</code>; <em>Chuẩn hoá ngày</em> chỉ nhận ô có đúng một ngày đầy đủ, không đoán ngày từ nhãn như <code>T3</code>. Cột đầu ra có thể lấy từ cột khác (<code>Mã nhân viên</code> ← <code>Inside Thuốc</code>), là giá trị cố định, hoặc là <code>STT</code> đánh trên các dòng được xuất. Đầu ra Excel có thể <strong>ghi vào sheet có sẵn</strong> (ví dụ <code>Biểu mẫu</code>) trên bản sao của tệp đầu vào — tệp gốc không đổi, không hỗ trợ .xlsm, hình ảnh/biểu đồ không được giữ (có cảnh báo).</p>
 
-<h4>Form khi activate (phase 5)</h4>
+<h4>The <b>Kích hoạt</b> card</h4>
 <table>
-  <tr><th>Trường</th><th>Ý nghĩa</th></tr>
-  <tr><td><strong>Lịch chạy (schedule)</strong></td><td>Lịch tự động chạy workflow (để trống = chạy thủ công khi cần).</td></tr>
-  <tr><td><strong>Phạm vi phòng ban (department scope)</strong></td><td>Multiselect trên danh mục phòng ban (Department SoT từ DB). Quyết định workflow gắn với phòng ban nào (tab nào ở trang Công việc).</td></tr>
-  <tr><td><strong>Thông báo (notify on)</strong></td><td>Sự kiện cần báo (ví dụ khi cần phê duyệt, khi chạy lỗi).</td></tr>
-  <tr><td><strong>Supervisor</strong></td><td>Người giám sát/chịu trách nhiệm cho workflow.</td></tr>
+  <tr><th>Field</th><th>Meaning</th></tr>
+  <tr><td><b>Tên quy trình</b></td><td>Required (example on screen: <em>VD: Đối soát sổ phụ MB hằng ngày</em>). The name you will look for in the lists.</td></tr>
+  <tr><td><b>Ai phụ trách quy trình này?</b></td><td>Required: the digital worker (<b>nhân viên số</b>) that owns the workflow. <b>Người phụ trách quyết định ai được chạy và ai duyệt các bước cần duyệt.</b> Find one with <b>Tìm nhân viên số theo tên</b>. With none yet the card says <b>Chưa có nhân viên số nào để giao. Hãy tạo một nhân viên số ở mục “Nhân viên số” trước.</b> (<a href="#s6b-workforce">§6b</a>).</td></tr>
+  <tr><td><b>Khi nào chạy?</b></td><td><b>Tôi tự bấm chạy khi cần</b> (manual) or <b>Tự chạy theo lịch</b> (schedule; see <a href="#s3-activate-recorded">Activation: schedule &amp; FPT Chat summary</a>).</td></tr>
+  <tr><td><b>Gửi tóm tắt qua FPT Chat</b></td><td>Shown only when the draft has a notify step; see the same section.</td></tr>
 </table>
+<p>The card does not ask for a department scope or a supervisor any more.</p>
 
-<h3 id="s3-domain">Chọn / override domain</h3>
-<p>Sau phase phân tích, hệ thống <strong>tự phát hiện domain</strong> (ví dụ một tài liệu hợp đồng → <code>legal</code>) dựa trên từ khóa (DB-backed). Nếu phát hiện sai hoặc bạn muốn ép domain khác, dùng <strong>bộ chọn override domain</strong>: danh sách domain lấy từ Domain SoT (<code>GET /domains</code>). Lựa chọn được lưu server-side để bước activate ưu tiên domain bạn chọn.</p>
-<blockquote>Domain quyết định <em>chính sách che PII (redaction)</em> và <em>hồ sơ NIST</em> áp cho run — nên chọn đúng domain rất quan trọng về tuân thủ.</blockquote>
+<h3 id="s3-domain">Domain (<b>lĩnh vực</b>) when teaching</h3>
+<p>The Dạy việc screen has no domain picker and no override. Domains, their NIST profile and their PII-masking policy are set by administrators on the <b>Lĩnh vực &amp; tuân thủ</b> tab (<a href="#s7-domains">§7</a>), and the digital worker chosen on the <b>Kích hoạt</b> card is the owner of the workflow.</p>
 
 <h3 id="s3-show-me">Teach by chat · Build from sample data + expected result (pilot)</h3>
 <p>Shown only when the tenant flag <code>intake.from_example</code> is ON. On <em>Dạy việc</em> → <em>Xem chi tiết</em> → step 2, under <em>Kết quả mong đợi</em>, click <em>Nạp file kết quả mong đợi</em> and pick the report you expect the workflow to produce from the same sample inputs. Step 3 describes each result column (edit any wrong description), builds the workflow, runs it on the samples and diffs every cell against your expected file. Missing pieces (e.g. a filter without a condition) are reported for you to fix — the system refuses rather than guesses. Pilot: first drafts are often incomplete; send feedback.</p>
 <h3 id="s3-device-steps">Teach by chat · Steps on your machine &amp; file rules (<code>/workflows/new/:sessionId</code>)</h3>
 <p>When the work you describe opens a website on your own machine, logs in (captcha included) and downloads a file, the draft shows a <strong>Steps on your machine</strong> panel. Record each website once in the Cowork app; steps that differ only by one value (e.g. a code) reuse the same recording.</p>
 <p><strong>Questions and notes from the composer</strong>: the draft's <em>Còn thiếu thông tin</em> box lists only the questions the composer asks back because a step could not be built (a rule step whose column or condition is unclear, a sample file not taken as a source, a missing item list). That step is not in <em>Các bước sẽ làm</em> until you answer in the chat, and the workflow cannot be activated yet. <em>Ghi chú của hệ thống</em> lists the extra questions the analysis asks to be sure (no step waits on them) and what the composer decided on its own but wants you to know (e.g. a system that is only written to, not read from); the step is built — say so in the chat if it is wrong. The Cowork app follows the same rule: only a blocking question is highlighted, an extra question shows as a normal Tím message.</p>
-<p><strong>The reply after the team is built</strong>: when Tím builds the team in the chat, the reply lists exactly the steps that were stored (count, name, what each step does) and the steps still waiting for your answer. The platform writes this list from the saved draft, so it always matches <em>Các bước sẽ làm</em>.</p>
+<p><strong>The reply after the workflow is built</strong>: when Tím builds the workflow in the chat, the reply lists exactly the steps that were stored (count, name, what each step does) and the steps still waiting for your answer. The platform writes this list from the saved draft, so it always matches <em>Các bước sẽ làm</em>.</p>
 <p><strong>The trial output</strong>: the trial result compares the columns of the final output with the expected ones — the columns you declared for the report step, else the header of the expected-result sample you uploaded. A final output <strong>missing a column</strong> makes the trial not pass and blocks activation, even when every step ran (extra columns are only reported). With nothing to compare against, it says <em>Chưa có mẫu đầu ra để so</em>. Below it, <em>Xem trước đầu ra</em> shows up to the first 5 rows so you can check them yourself, on the Portal and in the Cowork app.</p>
 <ol>
   <li><strong>Record on Cowork</strong> (<em>Ghi trên Cowork</em>): click <em>Mở Cowork để ghi</em>, or <em>Copy mã</em> and paste the code into Cowork. Cowork opens a new tab — work as usual, then press <em>Dừng</em>. The step then shows <em>Đã ghi: N bước</em> (N recorded actions).</li>
@@ -288,7 +310,7 @@
 <p><strong>Merge into one loop step?</strong> When you bind the <strong>same recording</strong> to two or more machine steps (e.g. downloading North and South revenue on the same site), the machine-steps panel shows a card <em>Gộp thành một bước lặp?</em> with its rows (each row = the fixed values that differ between the steps). Nothing is merged automatically: <em>Gộp thành một bước lặp</em> rebuilds the draft with one loop step running once per row (edit the list in the table below like any loop step); ignore it and the steps keep running separately. If a step was renamed or removed meanwhile, the card reports an error and reloading the draft shows the current proposal.</p>
 <p>In <em>Các bước sẽ làm</em> (steps it will do) a loop is <strong>one</strong> step (<em>Chạy lặp</em>) with the repeated machine step shown <strong>inside</strong> it (indented) — not counted as a separate step.</p>
 <h4 id="s3-test-replay">Test this step (<em>Chạy thử bước này</em>)</h4>
-<p>Right under <em>Loại thao tác</em>, <em>Chạy thử bước này</em> replays the recording on your machine with sample values (loop step: the <strong>first row</strong>). It is a test, <strong>not a run</strong> — nothing appears under Runs. A <em>Chỉ đọc</em> (read) step runs fully and downloads the file; a <em>Ghi</em> (write) step stops <strong>before submitting</strong> — a test never sends real data, so pick the kind of action first. Pass ✅ shows up to 5 rows of the downloaded file; fail shows the failing <strong>step number of the recording</strong>, the reason (sign-in required, wrong account, machine offline…), the error the machine reported in plain words (e.g. <em>Không tìm thấy nút/ô trên trang</em> — element not found, <em>Trang tải quá lâu</em> — page timed out; an unknown code is shown with the code for support), the <strong>screenshot the machine took at the failing step</strong> (when it took one; the image is served through the platform to you only, never via a public link), and the expected ↔ actual diff (e.g. <em>Thiếu cột kỳ vọng: Mã số thuế</em> — missing columns by name). Reopening the session (or F5) shows each step's <strong>latest test</strong> straight away. Changing the recording after the test shows <em>Bản ghi đã đổi sau lần chạy thử — chạy thử lại</em>. Every machine step needs a <strong>fresh passing test</strong>: otherwise activation is locked with <em>Bước “…” chưa chạy thử</em>; test the step, then run the workflow trial again.</p>
+<p>Right under <em>Loại thao tác</em>, <em>Chạy thử bước này</em> replays the recording on your machine with sample values (loop step: the <strong>first row</strong>). It is a test, <strong>not a run</strong> — nothing appears under <b>Ca làm</b>. A <em>Chỉ đọc</em> (read) step runs fully and downloads the file; a <em>Ghi</em> (write) step stops <strong>before submitting</strong> — a test never sends real data, so pick the kind of action first. Pass ✅ shows up to 5 rows of the downloaded file; fail shows the failing <strong>step number of the recording</strong>, the reason (sign-in required, wrong account, machine offline…), the error the machine reported in plain words (e.g. <em>Không tìm thấy nút/ô trên trang</em> — element not found, <em>Trang tải quá lâu</em> — page timed out; an unknown code is shown with the code for support), the <strong>screenshot the machine took at the failing step</strong> (when it took one; the image is served through the platform to you only, never via a public link), and the expected ↔ actual diff (e.g. <em>Thiếu cột kỳ vọng: Mã số thuế</em> — missing columns by name). Reopening the session (or F5) shows each step's <strong>latest test</strong> straight away. Changing the recording after the test shows <em>Bản ghi đã đổi sau lần chạy thử — chạy thử lại</em>. Every machine step needs a <strong>fresh passing test</strong>: otherwise activation is locked with <em>Bước “…” chưa chạy thử</em>; test the step, then run the workflow trial again.</p>
 <p>Activation is also locked while <strong>rule questions are unanswered</strong> (reason <em>Còn N câu hỏi về quy tắc chưa trả lời</em>): answer them in the chat so the step can be built. Notes never block activation.</p>
 <p id="s3-pending-steps"><strong>Steps waiting for your answer.</strong> With the new composer (rolled out per tenant), a step the system could not build <strong>does not disappear</strong>: it stays in its place in <em>Các bước sẽ làm</em>, highlighted, labelled <em>Đang chờ bạn trả lời</em>, with the reason in plain words (e.g. <em>Bước này dùng một cột không có trong file mẫu</em> — a column missing from the sample; <em>quy tắc không làm thay đổi dòng nào</em> — the rule changed no row), the sentence you said that it is based on (<em>Bạn đã nói: “…”</em>) and <em>Câu hỏi cho bước này</em>. Click <em>Trả lời trong hội thoại</em> to put the cursor in the chat box and answer there — only that step is rebuilt, the others stay as they are. There is no operation editor here. While a step is waiting, activation is locked with <em>Còn N bước đang chờ bạn trả lời</em>. If the system <strong>recognises no step at all</strong> in your description, the draft is never shown empty as if finished: it carries one waiting question (<em>Chưa nhận ra bước xử lý nào trong mô tả</em> — no processing step recognised) asking you to describe the steps one by one — where the data comes from, what is done to it, what is produced; answer in the chat and the steps are rebuilt; activation stays locked until then. When you upload several sample files and the system cannot tell which file a source uses, that source waits with <em>Chưa rõ nguồn này dùng file mẫu nào trong các file bạn đã tải lên</em> (which uploaded sample is this source?) and a question naming the files — answer with the file name in the chat; files are never assigned by order.</p>
 <p><strong>Row counts on the sample file.</strong> Each built step shows its dry run on the sample, e.g. <em>Chạy trên file mẫu: 120 → 95 dòng</em> (rows before → after the step). A sample with no data rows shows <em>Chưa kiểm được trên file mẫu</em> (not checked) — never a pass. A step fed by a waiting step shows <em>Chưa chạy thử trên file mẫu — bước phía trước còn chờ bạn trả lời</em> (not run yet: answer the waiting step's question, then propose again). In the trial results, a step that ran after a waiting step adds <em>Chạy trên dữ liệu chưa qua bước đang chờ</em>.</p>
@@ -319,33 +341,59 @@
 <p>When a run finishes, the teach chat shows a <em>Kết quả lượt chạy</em> card: the deterministic numbers (matched / mismatched / only on one side…, rows before → after per rule), a written summary <strong>only when it was verified against those numbers</strong> (otherwise the card says it was held back), a <em>Tải …</em> button per result file (short-lived link issued by the API to the run's owner or permitted users) and <em>Xem lượt chạy</em>.</p>
 <p>The <strong>File rules</strong> panel (<em>Quy tắc xử lý file</em>) lists, in plain Vietnamese, the filter / normalise / merge / reconcile rules the workflow applies on every run. It is read-only; change a rule by saying so in the chat. A rule you described that the system still could not express after 3 clarifying questions is listed under <em>Quy tắc chưa biểu diễn được</em> (your exact sentence, labelled <em>chưa biểu diễn được</em> — not expressible yet); say it more precisely (which column, which condition). Attaching a recording, saving the step list or saving parameters changes the draft — test the step and run the trial again before activating. Passwords and captchas are never stored; at run time Cowork waits for you to log in.</p>
 
-<!-- ════════════════════ 4. TEMPLATES ════════════════════ -->
-<h2 id="s4">Templates / Công việc (<code>/templates</code>)</h2>
-<div class="who"><b>Ai dùng được</b> · Mọi người dùng xem được; chạy/clone tùy theo workflow &amp; quyền của bạn. Sửa/publish template thuộc nhóm builder: <span class="role">workflow.publish</span> <span class="role">builder.finance</span> <span class="role">builder.tax</span> <span class="role admin">platform.admin</span>.</div>
+<!-- ════════════════════ 4. MẪU QUY TRÌNH & CHẠY QUY TRÌNH ════════════════════ -->
+<h2 id="s4">Mẫu quy trình &amp; Chạy quy trình (<code>/templates</code>, <code>/workflows</code>)</h2>
+<div class="who"><b>Who can use it</b> · the menu items <b>Mẫu quy trình</b> and <b>Chạy quy trình</b> have no permission condition, so every signed-in user sees them. On an activated workflow's information page, the loop list and the FPT Chat recipients can be edited only with the workflow-edit permission (<code>workflow.edit</code>).</div>
 
-<p>Trang <strong>Công việc</strong> là nơi liệt kê các <em>workflow đang hoạt động</em> (template). Bạn có thể:</p>
+<p>The page that used to be called <b>Công việc</b> is split in two. <b>Chạy quy trình</b> (<code>/workflows</code>) is the list of your workflows, where you open one and run it. <b>Mẫu quy trình</b> (<code>/templates</code>) is a marketplace of published templates that you can install for your legal entity. New workflows are made in <b>Dạy việc</b> (<a href="#s3">§3</a>).</p>
+
+<h3 id="s4-workflows">Chạy quy trình — your workflows (<code>/workflows</code>)</h3>
+<p>The page reads <b>Các quy trình của bạn. Mở một quy trình để xem cách hoạt động và chạy.</b> A line under the search box shows the number of workflows (<b>N quy trình</b>; with a keyword, <b>N quy trình khớp “…”</b>). Each card shows:</p>
 <ul>
-  <li><strong>Duyệt theo phòng ban</strong> — các tab phòng ban (Tài chính, HR, Mua sắm…) lấy từ Department SoT; một phòng ban mới được seed sẽ tự xuất hiện (không cần deploy FE).</li>
-  <li><strong>Chạy (Run)</strong> — bấm chạy một workflow → mở <code>/templates/:id/run</code> để nhập đầu vào và khởi chạy một run.</li>
-  <li><strong>Clone</strong> — nhân bản một workflow làm điểm xuất phát cho biến thể mới.</li>
-  <li><strong>Xoá (Delete)</strong> — xoá một workflow sẽ <em>lưu trữ (archive)</em> nó và <em>huỷ lịch chạy tự động</em>. Nếu workflow này được sinh ra từ một team (đã activate), team nguồn bên <strong>Đội nhóm AI</strong> sẽ tự động chuyển sang trạng thái <strong>Đã huỷ kích hoạt</strong>. Cả hai màn hình được làm mới ngay, không cần tải lại thủ công.</li>
+  <li>the workflow name, its lifecycle badge (<b>Bản nháp</b>, <b>Đã chạy thử</b>, <b>Đã phát hành</b>, <b>Ngừng sử dụng</b>, <b>Đã lưu trữ</b>…) and, when it runs on a schedule, the badge <b>Tự động</b>;</li>
+  <li>top right, the status of its latest shift (for example <b>Hoàn thành</b> or <b>Lỗi</b>);</li>
+  <li>at the bottom <b>Chạy gần nhất: …</b>, the number of steps (<b>N bước xử lý</b>) and the link <b>Xem chi tiết</b>.</li>
 </ul>
-<blockquote class="note"><strong>Xoá đồng bộ giữa hai màn hình.</strong> Việc xoá được "hội tụ" (converge) giữa <strong>Đội nhóm AI</strong> (<code>/teams</code>) và <strong>Công việc</strong> (<code>/workflows</code>): xoá team đã kích hoạt sẽ lưu trữ workflow + huỷ lịch; xoá workflow sẽ chuyển team nguồn sang <em>Đã huỷ kích hoạt</em>. Bạn sẽ không còn gặp cảnh workflow "mồ côi" vẫn chạy, hay lỗi khi xoá từ một bên sau khi đã xoá bên kia. Ở trang <strong>Tạo quy trình</strong> (<code>/workflows/drafts</code>), nút trên bản nháp là <em>Xóa</em> (hộp <em>Xóa bản nháp …?</em>, xóa vĩnh viễn) còn nút trên quy trình ở tab <em>Đã kích hoạt</em> là <em>Ngừng kích hoạt</em> (hộp <em>Ngừng kích hoạt quy trình …?</em>: workflow được lưu trữ, lịch chạy bị huỷ, quy trình không bị xóa); cả hai chỉ gửi sau khi bạn xác nhận trong hộp (<em>Huỷ</em>/Esc để thôi).</blockquote>
-<blockquote class="note"><strong>"Team mới không hiện ở Công việc"?</strong> Sau khi activate, cache danh sách workflow được làm mới (invalidate) — tải lại trang nếu chưa thấy ngay. Đây là vấn đề đã được xử lý; nếu vẫn không thấy, kiểm tra workflow có thuộc đúng tenant/phòng ban của bạn không.</blockquote>
+<p>The list is loaded 100 at a time (<b>Xem thêm</b>), and the box <b>Tìm quy trình</b> searches name and description. With no workflow at all the page says <b>Chưa có quy trình nào</b> and points to the <b>Dạy việc</b> tab. There is no run icon, no clone button, no delete button and no domain chip on a card or on the workflow page; the draft list (<a href="#s3-drafts">§3</a>) is where unfinished and activated entries are listed.</p>
+<ul class="steps">
+  <li><b>Open the workflow</b> (<code>/workflows/&lt;id&gt;</code>): name, description, badges, <b>Lịch chạy</b> (<b>Chế độ:</b> <b>Tự động</b> or <b>Thủ công</b>, plus <b>Lịch:</b> and <b>Múi giờ:</b> for an automatic one), <b>Dữ liệu cần cung cấp khi chạy</b> and the card <b>Cách quy trình hoạt động</b>. <b>← Về danh sách</b> returns to the list.</li>
+  <li><b>Run it</b>: press <b>Chạy quy trình</b> at the top. The run page (<code>/workflows/&lt;id&gt;/run</code>) is titled <b>Chạy …</b> and says <b>Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu.</b> Fill <b>Dữ liệu cho ca làm</b> and press <b>Chạy</b>. A workflow that needs no extra data says <b>Quy trình không yêu cầu thêm dữ liệu. Bạn có thể bắt đầu ngay.</b> Details of the fields are in <a href="#s5-source-options">§5</a>.</li>
+  <li><b>Change the schedule</b>: <b>Thay đổi lịch chạy</b> on the <b>Lịch chạy</b> card opens the workflow's information page (<code>/workflows/&lt;id&gt;/detail</code>), where you choose <b>Tự động</b> or <b>Thủ công</b> and press <b>Lưu lịch chạy</b>. The same page holds the loop list and the FPT Chat recipients (<a href="#s3-param-set">§3</a>) and, on the file fields, the stored templates (<a href="#s5-stored-template">§5</a>). Its buttons are <b>← Về danh sách</b> (back to the draft list) and <b>Chạy quy trình</b>.</li>
+</ul>
+
+<h3 id="s4-templates">Mẫu quy trình — template marketplace (<code>/templates</code>)</h3>
+<p>The page reads <b>Các mẫu quy trình đã phát hành. Chọn một mẫu để xem chi tiết và cài cho pháp nhân của bạn, sau đó chạy ở tab Chạy quy trình.</b></p>
+<ul>
+  <li><b>Filters</b>: <b>Tìm theo tên</b>, <b>Lĩnh vực</b>, <b>Hình thức</b> and <b>Điểm tối thiểu</b>.</li>
+  <li><b>Discovery rows</b> (only while no filter is set): <b>Mẫu được kiểm duyệt</b>, <b>Được dùng nhiều trong 7 ngày</b> and <b>Điểm đánh giá cao</b>; below them <b>Tất cả mẫu</b>, 24 per page with <b>← Trang trước</b> and <b>Trang sau →</b>. With nothing published the page says <b>Chưa có mẫu quy trình nào được phát hành</b>.</li>
+  <li><b>Card</b>: lĩnh vực badge, <b>Đã kiểm duyệt</b> when verified, version and price, rating (<b>Chưa có đánh giá</b> when none), install count, and <b>Dùng mẫu</b>.</li>
+  <li><b>Template page</b> (<code>/templates/&lt;id&gt;/run</code>): the block <b>Dùng mẫu này</b> with <b>Cài cho pháp nhân</b> (it turns into <b>Đã cài</b>) and the link <b>Sang Chạy quy trình</b>; the card <b>Thông tin mẫu</b>; and <b>Đánh giá</b>, where <b>Gửi đánh giá</b> sends a star rating and an optional comment (one review per legal entity). After installing, the template is built into a workflow and shows up in <b>Chạy quy trình</b>.</li>
+</ul>
 
 <!-- ════════════════════ 5. CHẠY & THEO DÕI ════════════════════ -->
 <h2 id="s5">Chạy &amp; theo dõi</h2>
 
-<h3 id="s5-runs">Danh sách lần chạy (<code>/runs</code>)</h3>
-<div class="who"><b>Ai dùng được (đọc)</b> · <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role">finance.approver</span> <span class="role">finance.auditor</span> <span class="role admin">platform.admin</span> — đây là nhóm <em>finance read</em> chuẩn (permission <code>sse.run</code>).</div>
-<p>Liệt kê mọi lần chạy với trạng thái (đang chạy / chờ duyệt / hoàn tất / lỗi). Bấm vào một run để mở chi tiết. Sự kiện run cập nhật trực tiếp qua SSE.</p>
-
-<h3 id="s5-detail">Chi tiết lần chạy (<code>/runs/:id</code>)</h3>
-<p>Trang chi tiết cho thấy run được nhiều agent thực hiện như thế nào:</p>
+<h3 id="s5-runs">Ca làm — shifts list (<code>/runs</code>)</h3>
+<div class="who"><b>Who can use it</b> · the menu item <b>Ca làm</b> has no permission condition; what each list returns follows your permissions.</div>
+<p>A shift (<b>ca làm</b>) is one execution of a workflow. The page reads <b>Các ca làm gần đây. Mở một ca làm để xem kết quả và đối soát.</b> and refreshes itself every few seconds.</p>
 <ul>
-  <li><strong>Đóng góp (contributions)</strong> — từng agent đã làm gì, đầu vào/đầu ra.</li>
-  <li><strong>Đồ thị công việc (Agent Work Graph)</strong> — luồng bàn giao (handoff) giữa các agent.</li>
-  <li><strong>Xuất audit</strong> — tải bản ghi audit của run (<code>/runs/:id/audit</code>), phục vụ kiểm toán &amp; tuân thủ.</li>
+  <li><b>Tabs</b>: <b>Của tôi</b> (shifts you started; the default), <b>Cả nhóm</b>, <b>Đang chờ</b> (every waiting shift: waiting for an approval or for a sign-in) and <b>Lỗi</b>.</li>
+  <li><b>Toolbar</b>: <b>Lọc theo quy trình</b> (default <b>Tất cả quy trình</b>), a period <b>7 ngày</b> / <b>30 ngày</b> / <b>Tháng này</b>, a search box (<b>Tìm quy trình / mã chạy…</b>) and <b>Xuất CSV</b> for the rows on screen.</li>
+  <li><b>Columns</b>: <b>Quy trình</b> (with the shift id under the name), <b>Trạng thái</b>, <b>Bắt đầu</b>, <b>Thời lượng</b>, <b>Người tạo</b>, <b>Người chạy</b>. Status labels: <b>Chờ khởi động</b>, <b>Đang chờ</b>, <b>Đang chạy</b>, <b>Chờ duyệt</b>, <b>Chờ đăng nhập</b>, <b>Dừng có lý do</b>, <b>Hoàn thành</b>, <b>Xong một phần</b>, <b>Lỗi</b>, <b>Đã hủy</b>. Click a row to open the shift.</li>
+  <li><b>Paging</b>: 20 rows a page (<b>Trước</b>, <b>Trang n / m</b>, <b>Sau</b>). The tabs and filters apply only to the page you are looking at, as the line <b>Bộ lọc chỉ áp dụng cho trang đang xem. Dùng Trước / Sau để xem các trang còn lại.</b> says.</li>
+</ul>
+<p>There is no button to start a shift on this page; start one from <b>Chạy quy trình</b> (<a href="#s4-workflows">§4</a>).</p>
+
+<h3 id="s5-detail">Chi tiết ca làm — shift detail (<code>/runs/:id</code>)</h3>
+<p>The page is titled with the workflow name and shows <b>Bắt đầu …</b> with a status badge (a shift rejected at an approval reads <b>Bị từ chối duyệt</b>). From top to bottom:</p>
+<ul>
+  <li><strong>Notes</strong> — a rejected shift shows who rejected, at which step and why; a failed one shows <b>Ca làm này bị lỗi: … Chưa có kết quả tin cậy.</b>; a shift waiting for a sign-in or stopped with a reason shows the sentence the platform wrote for you (see below).</li>
+  <li><strong>Live panel</strong> <b>Đang chạy</b> — while the shift is not finished: progress per step and per loop item (see <a href="#s5-live">Live view</a>).</li>
+  <li><strong>Summary</strong> <b>Tóm tắt kết quả</b> — deterministic numbers, plus the written summary only when it was verified against them.</li>
+  <li><strong>Reconciliation</strong> <b>Đối soát</b> and <b>Cần xác nhận</b> — when the workflow has them: <b>Khớp</b> or <b>Có chênh lệch — cần kiểm</b>, and the items the platform was unsure about, which you settle and send with <b>Gửi xác nhận (n)</b>.</li>
+  <li><strong>Reports</strong> <b>Báo cáo</b> and <strong>Source data</strong> <b>Dữ liệu nguồn</b> — the files the shift produced and the files it read.</li>
+  <li><strong>Log</strong> <b>Nhật ký</b> — the timeline of this shift (the same component as the <b>Nhật ký</b> page, <a href="#s5-audit">below</a>).</li>
+  <li><b>← Về lịch sử</b> at the bottom returns to <b>Ca làm</b>.</li>
   <li><strong>Download result files</strong> — the <em>Báo cáo</em> (reports) card lists the files the run produced (e.g. <code>d02-lt-bao-giam-bhxh.xlsx</code>); <em>Tải về</em> (download) next to a file opens it in a new tab through a short-lived signed link (<code>GET /artifacts/{id}/download-url</code>, audited as a result download). If the link cannot be fetched the card says <em>Không lấy được link tải file — thử lại.</em></li>
   <li><strong>Preview result files</strong> — next to <em>Tải về</em> there is a <em>Xem trước</em> (preview) button for <b>PDF, DOCX, XLSX and CSV</b> files. The file opens in a dialog without downloading it. Excel workbooks with several sheets show one tab per sheet; each sheet shows at most the first 500 rows × 50 columns and says <em>Còn N dòng chưa hiện — tải về để xem đủ.</em> (N more rows not shown — download to see them all). PDFs show the first 30 pages. <kbd>Esc</kbd> or <em>Đóng</em> (close) leaves the dialog and focus returns to the <em>Xem trước</em> button. Files over 20 MB, damaged files and other types (e.g. <code>.doc</code>, <code>.xls</code>, <code>.zip</code>) cannot be previewed: the dialog says why and <em>Tải về</em> still works. If the file could not be fetched, press <em>Thử lại</em> (try again). Files are read in your own browser and are not sent anywhere else.</li>
   <li><strong>Rejected at an approval</strong> — when an approver rejects, the run stops there and ends normally (not <em>Lỗi</em>): the badge reads <em>Bị từ chối duyệt</em> and a note names who rejected, at which step, and why (<code>outcome: "rejected"</code> in the run API). No later step runs, so nothing changes in the target system. A run that went through every step still reads <em>Hoàn thành</em> (<code>outcome: "completed"</code>).</li>
@@ -371,7 +419,7 @@
   <li>If loading fails (not signed in to the source system, the source system does not answer…), the field shows the <strong>reason in Vietnamese</strong> plus a <strong>Thử lại</strong> (retry) button, and the select reads <em>— Chưa có danh sách để chọn —</em> (no list to choose from). While a required field has no list, the <strong>Chạy</strong> (run) button stays disabled and a line above it says why — there is no free-text fallback, so a wrong code is never sent to the source system.</li>
 </ul>
 <p><strong>Date fields</strong> use the platform's own date picker: the field shows <strong>dd/MM/yyyy</strong>, the <em>Mở lịch</em> (open calendar) button next to it opens a month calendar (weeks start on Monday, Vietnamese month names). You can type <em>dd/MM/yyyy</em> straight into the field, or use the keyboard inside the calendar: <strong>← →</strong> one day, <strong>↑ ↓</strong> one week, <strong>PageUp / PageDown</strong> one month, <strong>Home / End</strong> start/end of week, <strong>Enter</strong> to pick, <strong>Esc</strong> to close. Dates outside the allowed range cannot be picked. The same picker is used on the <strong>run form</strong>, the <strong>form card in the chat</strong> (<a href="#s6c-chat-form">Policy Q&amp;A</a>) and the <strong>Cowork</strong> app.</p>
-<p>The <strong>Run a workflow</strong> list (<code>/workflows</code>) shows 100 workflows at a time with a line <em>Showing n of total workflows</em>; press <em>Load more</em> to fetch the next page until everything is listed. The <strong>Tìm quy trình</strong> (Search workflows) box at the top searches name and description on the server (results update as you stop typing; the ✕ button or Esc clears it). The keyword lives in the page address (<code>?q=…</code>) so the link can be shared and Back keeps the result. No match shows an empty state with <em>Xoá tìm kiếm</em> (Clear search); a load error offers <em>Thử lại</em> (Retry). Filters (department, schedule, date) and sorting are not available yet. The small label beside each workflow name is its lifecycle status: <em>Bản nháp</em> (Draft) · <em>Đã chạy thử</em> (Tested) · <em>Đã phát hành</em> (Published) · <em>Ngừng sử dụng</em> (Deprecated) · <em>Đã lưu trữ</em> (Archived).</p>
+<p>The <strong>Chạy quy trình</strong> list (<code>/workflows</code>) shows 100 workflows at a time with a line <em>Đang hiện n / total quy trình</em>; press <em>Xem thêm</em> to fetch the next page until everything is listed. The <strong>Tìm quy trình</strong> (Search workflows) box at the top searches name and description on the server (results update as you stop typing; the ✕ button or Esc clears it). The keyword lives in the page address (<code>?q=…</code>) so the link can be shared and Back keeps the result. No match shows an empty state with <em>Xoá tìm kiếm</em> (Clear search); a load error offers <em>Thử lại</em> (Retry). Filters (department, schedule, date) and sorting are not available yet. The small label beside each workflow name is its lifecycle status: <em>Bản nháp</em> (Draft) · <em>Đã chạy thử</em> (Tested) · <em>Đã phát hành</em> (Published) · <em>Ngừng sử dụng</em> (Deprecated) · <em>Đã lưu trữ</em> (Archived).</p>
 <p>The <strong>workflow detail page</strong> (<code>/workflows/:id</code>), section <em>Dữ liệu cần cung cấp khi chạy</em> (inputs required to run), shows each field's type in Vietnamese — <em>Chữ</em> (text), <em>Số</em> (number), <em>Số nguyên</em> (integer), <em>Ngày</em> (date), <em>Ngày giờ</em> (date-time), <em>Danh sách chọn</em> (select), <em>Có/Không</em> (yes/no), <em>Tệp</em> (file), <em>Nhiều tệp</em> (files), <em>Bảng dữ liệu</em> (table), <em>Danh sách</em> (list), <em>Đối tượng</em> (object) — with <em>Bắt buộc</em> / <em>Không bắt buộc</em> (required / optional), instead of technical codes such as <code>string</code> or <code>date</code>. An unknown type reads <em>Dữ liệu</em>. The run form uses the same labels as the hint under each field name.</p>
 <h4 id="s5-stored-template">Stored template: upload the template file once, every shift reuses it</h4>
 <p>Some workflows fill their result into a <strong>department template file</strong> (e.g. the D02-LT social-insurance decrease form). When that file field is declared a <strong>stored template</strong>, you upload the template <strong>once</strong>; later shifts — scheduled ones included — use the saved template.</p>
@@ -394,10 +442,10 @@ The region and the region code are looked up by the employee's <strong>ward code
 <br>The <em>Từ ngày</em> / <em>Đến ngày</em> (from / to date) fields of both 12a and 12b have a <strong>calendar button</strong> to pick the date (shown as dd/MM/yyyy); typing still works.</blockquote>
 <blockquote class="note"><strong>Example — the “Xin nghỉ phép” (leave request) workflow</strong> (digital worker <strong>An Phép</strong>). Open <strong>Chạy</strong>: <strong>Loại phép</strong> (leave type) is a list loaded from Inside under your account, each row with the maximum days (<em>Phép năm · tối đa 12 ngày</em>); <strong>Từ ngày</strong> / <strong>Đến ngày</strong> (from / to) are picked on the calendar (or typed as <em>dd/MM/yyyy</em>); <strong>Lý do</strong> (reason) is free text. If you are not signed in to Inside, the leave-type field says exactly that and the run button stays disabled until you press <strong>Thử lại</strong> after signing in. The mechanism is generic: any workflow that declares a “list from the source system” field behaves the same way — not only leave requests.</blockquote>
 
-<h3 id="s5-approvals">Luồng phê duyệt (<code>/approvals</code>)</h3>
-<p>The approval card shows what happens if approved: tool, content, ticket and the account used.</p>
-<div class="who"><b>Ai dùng được</b> · Stream phê duyệt (<code>sse.approvals</code>): <span class="role">finance.approver</span> <span class="role">finance.tax_lead</span> <span class="role admin">platform.admin</span>.</div>
-<p>Khi một run chạm điểm cần con người quyết định, nó tạo một <em>yêu cầu phê duyệt</em>. Trang Phê duyệt liệt kê các yêu cầu đang chờ; menu không hiển thị số đếm chờ duyệt, nên hãy mở trang này để xem việc đang chờ. Mở một mục → xem ngữ cảnh → <strong>Duyệt</strong> hoặc <strong>Từ chối</strong>. Run tiếp tục theo quyết định của bạn.</p>
+<h3 id="s5-approvals">Phiếu duyệt — approval tickets (<code>/approvals</code>)</h3>
+<div class="who"><b>Who can use it</b> · the menu item has no permission condition. Deciding needs <code>approvals.decide</code>; without it you still see the list and the page warns that approving or rejecting will be refused.</div>
+<p>When a shift reaches a step that needs a real person to agree, it creates an approval ticket (<b>phiếu duyệt</b>) and waits. The page reads <b>Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp.</b> Tabs: <b>Chờ duyệt</b> (with a count of pending tickets on the tab; the sidebar item itself shows no count), <b>Đã duyệt</b>, <b>Đã từ chối</b> and <b>Tất cả</b>. Each row shows the ticket title, <b>Người duyệt: …</b>, <b>Người gửi: …</b> and <b>Xem ca làm →</b>. Above the tabs, users who can link a machine also see <b>Xác nhận gửi biểu mẫu trên máy</b> (described in <a href="#s3">§3</a>).</p>
+<p>Click a ticket to open the decision dialog in the middle of the screen. It shows <b>Ca làm: …</b>, the creation time, the amount when there is one, <b>Vì sao cần duyệt</b>, the AI note <b>AI tóm tắt (không thay quyết định của bạn)</b>, and the block <b>Nếu duyệt, hệ thống sẽ</b> that lists what will happen if you agree (tool, content, ticket, account used). To decide, choose a <b>Nhóm lý do</b> — <b>Tuân thủ quy định</b>, <b>Rủi ro</b>, <b>Chất lượng dữ liệu</b>, <b>Ngoại lệ quy trình</b> or <b>Lý do khác</b> — write <b>Ghi chú lý do</b> (at least 10 characters), then press <b>Đồng ý duyệt</b> or <b>Từ chối</b>. A refusal from the server, for example approving your own request, appears inside the dialog in the platform's own words. When more approvers are needed the page says <b>Đã ghi chữ ký của bạn. Phiếu cần thêm N người duyệt nữa mới chạy tiếp.</b></p>
 <p>Each approval is titled by the workflow. An approval without a title shows its own summary, or <b>&lt;workflow name&gt; — cần anh/chị duyệt</b> (needs your approval), e.g. <em>"Cấp quyền Jira — cần anh/chị duyệt"</em>; if you cannot open that run, the title is <em>"Một ca làm cần anh/chị duyệt"</em> (a run needs your approval). A technical step id (such as <code>S03 approval</code>) is never shown.</p>
 <h4 id="s5-approvals-amend">Editing values on the approval before approving</h4>
 <p>Some workflows let the approver <b>edit a few fields</b> before agreeing (e.g. a Jira/Confluence access approval: group, project, role, space — never the account being granted). Such an approval has an extra part, <b>Sửa trước khi duyệt</b> (edit before approving).</p>
@@ -420,22 +468,39 @@ The region and the region code are looked up by the employee's <strong>ward code
 <p>The red badge <b>Nội dung từ bên ngoài</b> (content from outside — on the list row and in the approval) means the post/reply is based on data read from the vendor (customer comments, messages): <b>untrusted</b> data that may contain text meant to steer the digital worker. Read it carefully before approving.</p>
 <p class="tag">Approving approves this exact content: if it changes after approval (even by one character), the write is blocked and needs a new approval.</p>
 
-<h3 id="s5-inbox">Hộp thư công việc — Tasks (<code>/tasks</code>)</h3>
-<div class="who"><b>Ai dùng được (đọc)</b> · nhóm finance read. <b>Ghi/claim/hoàn tất</b> (<code>inbox.write</code>): <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role">finance.approver</span> <span class="role admin">platform.admin</span> — <em>không</em> gồm auditor.</div>
-<p>Hộp thư là nơi các công việc cần con người (do agent giao) được nhận và hoàn tất. Bạn có thể <strong>claim</strong> (nhận việc), thực hiện, rồi <strong>hoàn tất</strong>. Kiểm toán viên (<code>finance.auditor</code>) chỉ xem, không thao tác.</p>
+<h3 id="s5-inbox">Việc chờ tôi — tasks waiting for you (<code>/tasks</code>)</h3>
+<div class="who"><b>Who can use it</b> · the menu item appears for users with <code>tasks.manage</code>; without it the page warns that sending will be refused.</div>
+<p>This is where a digital worker asks a real person for something it cannot do itself: <b>nhập mã OTP, nhập thông tin đăng nhập, giải captcha</b>. Each task is a card with the fields to fill in; press <b>Gửi</b> and the shift goes on at once (<b>Đã gửi — nhân viên số sẽ làm tiếp.</b>). There is no separate claim step. With nothing to do the page says <b>Không có việc nào đang chờ bạn</b>.</p>
 <p>In the Portal's <b>Việc chờ tôi</b> (my tasks, <code>/tasks</code>), a <em>"Cần đăng ký PAT …"</em> task (register a PAT) has no input field: it shows the platform's sentence and one button, <b>Đăng ký PAT &lt;system&gt;</b>, which opens <b>Kết nối của tôi</b> (my connections) with that system preselected. There is nothing to submit on the task itself — registering the PAT resumes the run and closes the task. A task past its expiry shows an <em>Đã hết hạn</em> (expired) badge and no longer offers <em>Gửi</em> (submit) or the register button — run the workflow again or recreate the request.</p>
 <p>Every input on a task is labelled with the workflow's own Vietnamese label, or the field's name when it has none. A <b>Xác nhận trong trò chuyện</b> task (a plan waiting for you to confirm in chat) has no input field — confirm it in the chat conversation that created it.</p>
 
-<!-- ════════════════════ 6. AGENTS ════════════════════ -->
-<h2 id="s6">Agents</h2>
-<div class="who"><b>Ai dùng được</b> · Xem roster: mọi người dùng (<code>/agents</code>). Đề xuất agent-type (<code>agent_type.propose</code>): <span class="role">builder.finance</span> <span class="role">builder.tax</span> <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role admin">platform.admin</span>. Duyệt agent-type (<code>agent_type.review</code>): <span class="role">finance.approver</span> <span class="role admin">platform.admin</span>.</div>
+<h3 id="s5-audit">Nhật ký — audit log (<code>/audit</code>)</h3>
+<div class="who"><b>Who can use it</b> · the menu item appears for users with <code>audit.read</code>; without it the page warns <b>Bạn chưa được cấp quyền đọc nhật ký (audit.read).</b></div>
+<p>The page reads <b>Mọi thao tác quan trọng trong hệ thống: đăng nhập, chạy quy trình, duyệt phiếu, tải dữ liệu. Chỉ đọc, không sửa được.</b> It is a timeline with the filters <b>Từ ngày</b>, <b>Đến ngày</b>, <b>Tìm trong trang</b> (<em>người làm, mã ca làm, nội dung…</em>), <b>Loại sự kiện</b> and <b>Người làm</b>. <b>Xuất CSV</b> exports the filtered rows; there is no PDF export. Technical detail of an event sits under <b>Chi tiết kỹ thuật</b>. The pager (<b>← Trang trước</b>, <b>Trang sau →</b>, <b>Trang n/m · N sự kiện</b>) works page by page, and the filters apply only to the page you are viewing.</p>
+<p>To see one shift only, open <code>/runs/&lt;id&gt;/audit</code> or <code>/audit?run_id=…</code> (there is no button for it on the shift page). The page then says <b>Đang xem nhật ký của ca làm …</b> and offers <b>← Về chi tiết ca làm</b>.</p>
 
-<h3>Roster agent (<code>/agents</code>)</h3>
-<p>Danh mục các agent &amp; persona hiện có (ví dụ các tên kiểu <em>"An …"</em>). Mỗi agent có một <strong>archetype</strong> (kiểu năng lực) định nghĩa khả năng nền.</p>
+<h3 id="s5-sessions">Phiên đăng nhập portal — portal sessions (<code>/sessions</code>)</h3>
+<p>The menu item <b>Phiên đăng nhập</b> keeps the web-portal logins that workflows reuse; create, check, re-login, hand over or revoke them there. The screen is described under <a href="#s-sessions">Portal sessions</a> in §11.</p>
 
-<h3>Đề xuất &amp; duyệt agent-type (<code>/agent-type-proposals</code>)</h3>
-<p>Khi cần một <em>kiểu agent</em> mới chưa có, người được phép <strong>đề xuất agent-type</strong>; người duyệt (approver/admin) xem xét và <strong>chấp nhận/từ chối</strong>. Agent-type đã duyệt mới được dùng để tuyển vào team ở phase <code>propose</code>.</p>
-<p class="tag">Danh sách đề xuất hiển thị cho hợp của nhóm đề xuất ∪ nhóm duyệt (permission <code>agent_type.list</code>).</p>
+<!-- ════════════════════ 6. KỸ NĂNG & LOẠI KỸ NĂNG ════════════════════ -->
+<h2 id="s6">Kỹ năng &amp; loại kỹ năng (Skills &amp; skill types)</h2>
+<div class="who"><b>Who can use it</b> · the menu item <b>Đề xuất loại kỹ năng</b> (<code>/skill-type-proposals</code>) appears for users with <code>skill_type.list</code>. Approving or rejecting needs <code>skill_type.review</code>; the server checks <code>skill_type.propose</code> when a proposal is sent.</div>
+
+<p>The roster page of earlier versions (<code>/agents</code>) and the address <code>/agent-type-proposals</code> no longer exist: any address the portal does not know, including these two, lands on <b>Chạy quy trình</b> (<code>/workflows</code>). Today the pieces are:</p>
+<ul>
+  <li>a <strong>workflow</strong> (<b>quy trình</b>), made in <b>Dạy việc</b> (<a href="#s3">§3</a>) and listed in <b>Chạy quy trình</b> (<a href="#s4-workflows">§4</a>);</li>
+  <li>its <strong>skills</strong> (<b>kỹ năng</b>), the steps the platform builds for you while you teach; each skill is of one <strong>skill type</strong> (<b>loại kỹ năng</b>);</li>
+  <li>a <strong>digital worker</strong> (<b>nhân viên số</b>, <a href="#s6b-workforce">§6b</a>) that owns the workflow.</li>
+</ul>
+
+<h3>Đề xuất loại kỹ năng (<code>/skill-type-proposals</code>)</h3>
+<p>The page reads <b>Khi việc cần làm chưa có loại kỹ năng phù hợp, người dựng quy trình gửi đề xuất ở đây. Người duyệt xem xét, và loại kỹ năng được duyệt sẽ dùng được ngay khi dựng quy trình.</b> Tabs: <b>Chờ duyệt</b> · <b>Đã duyệt</b> · <b>Bị từ chối</b> · <b>Đã rút</b> · <b>Tất cả</b> · <b>Gửi đề xuất</b>.</p>
+<ul class="steps">
+  <li><b>Propose</b> — tab <b>Gửi đề xuất</b> (<b>Đề xuất loại kỹ năng mới</b>): <b>Mã loại kỹ năng</b> (<em>Chữ không dấu, nối bằng dấu gạch dưới. Ví dụ: tax_reconcile.</em>), optionally <b>Dựa trên loại kỹ năng đang có</b> to start from an existing configuration schema, <b>Lý do cần loại kỹ năng này</b> and <b>Khuôn cấu hình (JSON)</b> (it needs “type” and “properties”), then <b>Gửi đề xuất</b>. A code that already has a pending proposal or exists is refused.</li>
+  <li><b>Review</b> — on a pending card a reviewer presses <b>Duyệt</b>, or <b>Từ chối</b> with a mandatory reason (<b>Lý do từ chối</b>, then <b>Xác nhận từ chối</b>); the proposer sees that reason on the card. <b>Chi tiết</b> expands the card.</li>
+  <li><b>Proposer</b> — while a proposal is pending, its author can press <b>Sửa</b> (only the reason and the configuration schema; the code cannot change) or <b>Rút lại</b> (then <b>Xác nhận rút</b>; the code can be proposed again).</li>
+</ul>
+<p class="tag">Once approved, the skill type is offered while workflows are being built.</p>
 
 <!-- ════════════════════ 6b. DIGITAL WORKERS & DEVICES (v3) ════════════════════ -->
 <h2 id="s6b">Digital workers &amp; devices (v3)</h2>
@@ -766,44 +831,49 @@ The region and the region code are looked up by the employee's <strong>ward code
 <p>Paste, bookmark or send them to a colleague.</p>
 
 <!-- ════════════════════ 7. QUẢN TRỊ ════════════════════ -->
-<h2 id="s7">Quản trị (Admin) <span class="pill admin">platform.admin</span></h2>
-<p>Toàn bộ trang dưới <code>/admin/*</code> chỉ truy cập được với vai trò <code>platform.admin</code> (gác bởi <em>AdminGuard</em> ở FE và <code>require_permission(...)</code> ở API). Mỗi trang sửa một phần của "single source of truth" trong Postgres; <strong>chỉnh sửa có hiệu lực ngay</strong> (cache được làm mới tức thì, không cần redeploy).</p>
+<h2 id="s7">Quản trị hệ thống (Admin)</h2>
+<p>The menu item <b>Quản trị hệ thống</b> (it opens <code>/admin/users</code>) is shown to users with <code>rbac.admin</code>. Inside, a strip of ten tabs moves between the admin screens. Each tab is shown only to users who hold its permission; if you open an admin address by hand without the permission, the screen still renders but warns <b>Bạn chưa được cấp quyền … Liên hệ quản trị nền tảng — các thao tác bên dưới sẽ bị từ chối</b>, and the server answers 403. Each screen edits one slice of the platform configuration stored in the database; <strong>a save takes effect without a redeploy</strong> and is audited. The page <b>Cài đặt</b> (<a href="#s10">§10</a>) shows shortcut buttons to the tabs you may open.</p>
+<table>
+  <tr><th>Tab</th><th>Address</th><th>Permission</th><th>Section</th></tr>
+  <tr><td><b>Người dùng</b></td><td><code>/admin/users</code></td><td><code>rbac.admin</code></td><td><a href="#s7-users">Người dùng</a></td></tr>
+  <tr><td><b>Quyền theo vai trò</b></td><td><code>/admin/rbac</code></td><td><code>rbac.admin</code></td><td><a href="#s7-rbac">Quyền theo vai trò</a></td></tr>
+  <tr><td><b>Ngưỡng duyệt</b></td><td><code>/admin/policies</code></td><td><code>rbac.admin</code></td><td><a href="#s7-policies">Ngưỡng duyệt</a></td></tr>
+  <tr><td><b>Phòng ban</b></td><td><code>/admin/departments</code></td><td><code>departments.admin</code></td><td><a href="#s7-depts">Phòng ban</a></td></tr>
+  <tr><td><b>Chuỗi (tenant)</b></td><td><code>/admin/tenants</code></td><td><code>tenants.admin</code></td><td><a href="#s7-tenants">Chuỗi (tenant)</a></td></tr>
+  <tr><td><b>Lĩnh vực &amp; tuân thủ</b></td><td><code>/admin/domains</code></td><td><code>domains.admin</code></td><td><a href="#s7-domains">Lĩnh vực &amp; tuân thủ</a></td></tr>
+  <tr><td><b>Cấu hình nền tảng</b></td><td><code>/admin/settings</code></td><td><code>admin_flags.manage</code></td><td><a href="#s7-flags">Cấu hình nền tảng</a> and the panels after it</td></tr>
+  <tr><td><b>Kết nối hệ thống</b></td><td><code>/admin/mcp-servers</code></td><td><code>mcp.admin</code></td><td><a href="#s7-mcp">Kết nối hệ thống</a></td></tr>
+  <tr><td><b>Năng lực &amp; thẻ mô tả</b></td><td><code>/admin/capabilities</code></td><td><code>capabilities.admin</code></td><td><a href="#s7-capabilities">Năng lực &amp; thẻ mô tả</a></td></tr>
+  <tr><td><b>Bảng tra cứu</b></td><td><code>/admin/reference-tables</code></td><td><code>admin_flags.manage</code></td><td><a href="#s7-reference-tables">Bảng tra cứu</a></td></tr>
+</table>
+<p class="tag">There is no admin tab for a digital-worker roster or for runners; see <a href="#s7-agents">Nhân viên số</a>.</p>
 
-<h3 id="s7-tenants">Tenants (<code>/admin/tenants</code>)</h3>
-<p><b>Làm gì:</b> quản lý <em>sổ đăng ký tenant</em> (chuỗi) — tạo/sửa metadata tenant (slug, tên hiển thị, branding). API: <code>GET/POST/PUT /admin/tenants</code> (permission <code>tenants.admin</code>).</p>
-<p><b>Cách dùng:</b> mở trang → "Thêm tenant" → nhập slug (<code>fptshop</code>/<code>long_chau</code>/…) + tên → lưu. Sửa: bấm vào dòng tenant.</p>
+<h3 id="s7-tenants">Chuỗi (tenant) (<code>/admin/tenants</code>)</h3>
+<p><b>What it does:</b> the tab <b>Chuỗi (tenant)</b> lists the business chains and their display metadata. The screen itself says it is a catalogue, not a security boundary, and that a chain cannot be deleted — switch it to <b>Đã tắt</b>. Permission <code>tenants.admin</code>. Columns: <b>Mã (slug)</b>, <b>Tên hiển thị</b>, <b>Nhãn phụ</b>, <b>Chuỗi cha</b>, <b>Múi giờ</b>, <b>Trạng thái</b> (<b>Đang dùng</b> / <b>Đã tắt</b>).</p>
+<p><b>How to use:</b> <b>+ Thêm chuỗi</b> opens a form with <b>Mã (slug)</b> (lowercase letters, digits and underscores), <b>Tên hiển thị</b> and <b>Nhãn phụ</b> (for example <em>FRT · FPT Shop</em>); confirm with <b>Thêm chuỗi</b>. <b>Sửa</b> on a row lets you change the name, sub-label, parent chain and status, then <b>Lưu</b>. There is no logo or brand-colour field.</p>
 <blockquote>Sổ đăng ký tenant <strong>không</strong> phải biên bảo mật — biên bảo mật là <em>chain claim</em> trong token Keycloak. Đăng ký tenant ở đây chỉ giúp UI &amp; cấu hình nhận diện chuỗi.</blockquote>
 
-<h3 id="s7-domains">Domains &amp; governance (<code>/admin/domains</code>)</h3>
-<p><b>Làm gì:</b> quản lý domain và phần tuân thủ/PII gắn với từng domain. Permission <code>domains.admin</code>. Trang gồm:</p>
+<h3 id="s7-domains">Lĩnh vực &amp; tuân thủ (<code>/admin/domains</code>)</h3>
+<p><b>What it does:</b> manages the business domains (<b>lĩnh vực</b>), the compliance profile and PII-masking policy of each one, and which domains each chain may use. Permission <code>domains.admin</code>. The tab has three areas:</p>
 <table>
-  <tr><th>Khu vực</th><th>Chức năng</th><th>API</th></tr>
-  <tr><td>Danh sách domain</td><td>Tạo/sửa domain (slug, tên, vertical, từ khóa phát hiện). Nút <b>Tắt</b> mở hộp xác nhận (<em>Tắt lĩnh vực</em>) trước khi gửi; <b>Bật</b> không hỏi</td><td><code>GET/POST/PUT /admin/domains</code></td></tr>
-  <tr><td>NIST profile</td><td>Xem/sửa hồ sơ kiểm soát NIST của domain (có version + audit)</td><td><code>GET/PUT /admin/domains/{slug}/nist</code></td></tr>
-  <tr><td>Redaction</td><td>Xem/sửa chính sách che PII của domain (theo feature, có version + audit)</td><td><code>GET/PUT /admin/domains/{slug}/redaction</code></td></tr>
-  <tr><td>Ma trận Tenant × Domain</td><td>Bật/tắt domain cho từng tenant (binding)</td><td><code>GET/PUT /admin/tenant-domains</code></td></tr>
+  <tr><th>Area</th><th>What it holds</th></tr>
+  <tr><td><b>Lĩnh vực (n)</b></td><td>A table with <b>Mã (slug)</b>, <b>Tên</b>, <b>Nhóm nghiệp vụ</b>, <b>Vai trò chủ sở hữu / duyệt</b> and <b>Trạng thái</b>. <b>+ Thêm lĩnh vực</b> asks for <b>Mã</b>, <b>Tên lĩnh vực</b>, <b>Nhóm nghiệp vụ (vertical)</b> (it decides which NIST profile and masking policy apply; empty = general), <b>Vai trò chủ sở hữu</b> and <b>Vai trò duyệt mặc định</b> (empty = platform.admin). Per row: <b>Sửa</b>, <b>Tắt</b> / <b>Bật</b>, <b>Quản trị tuân thủ</b>.</td></tr>
+  <tr><td><b>Tuân thủ của lĩnh vực</b></td><td>Opened by <b>Quản trị tuân thủ</b>. <b>Hồ sơ NIST của nhóm …</b>: <b>Control bắt buộc</b> (one code per line), <b>Mức uỷ quyền tối đa</b> (L1 lowest to L5 highest), <b>Ngưỡng số tiền (VND)</b>, <b>Ngưỡng tin cậy</b>, saved with <b>Lưu hồ sơ NIST</b>; the profile belongs to the vertical, so every domain of the same group shares the edited version. <b>Policy che dữ liệu (PII)</b>: one row per feature with <b>Che danh tính</b>, <b>Giữ số tiền ẩn danh</b> and <b>Che giá trị mẫu</b>. Each save is audited and keeps the older version in the history.</td></tr>
+  <tr><td><b>Lĩnh vực theo chuỗi</b></td><td>Pick <b>Chuỗi (tenant)</b>, then switch each domain with <b>Bật cho chuỗi này</b> / <b>Tắt cho chuỗi này</b>. A chain with no binding at all uses every domain (<b>Chuỗi này chưa có ràng buộc nào</b>); the first switch starts limiting it to a list.</td></tr>
 </table>
-<p><b>Cách dùng:</b> chọn một domain → bấm <em>NIST</em> hoặc <em>Redaction</em> để mở drawer chỉnh sửa. Phần cuối trang là ma trận tenant×domain để quyết định tenant nào được dùng domain nào.</p>
 
-<h3 id="s7-depts">Departments (<code>/admin/departments</code>)</h3>
-<p><b>Làm gì:</b> quản lý danh mục phòng ban (Department SoT) — quyết định các tab ở trang Công việc và phạm vi <em>department scope</em> khi activate team. Permission <code>departments.admin</code>. API <code>GET/POST/PUT /admin/departments</code> (slug, tên, icon, thứ tự hiển thị).</p>
-<p><b>Cách dùng:</b> "Thêm phòng ban" → nhập slug/tên/icon (tên icon lucide) → lưu. Phòng ban mới tự hiện ở trang Công việc nhờ icon-fallback (không cần deploy FE).</p>
+<h3 id="s7-depts">Phòng ban (<code>/admin/departments</code>)</h3>
+<p><b>What it does:</b> the shared list of departments with their domain. Switching one off (<b>Đã tắt</b>) hides it from the other screens. Permission <code>departments.admin</code>. Columns: <b>Mã (slug)</b>, <b>Tên</b>, <b>Lĩnh vực</b>, <b>Thứ tự</b>, <b>Trạng thái</b>. The tab has no search or filter box.</p>
+<p><b>How to use:</b> <b>+ Thêm phòng ban</b> opens a form with <b>Mã (slug)</b> (lowercase letters, digits, underscores), <b>Tên phòng ban</b> and <b>Lĩnh vực</b> (empty = general); confirm with <b>Thêm phòng ban</b>. <b>Sửa</b> on a row changes the name, domain, display order and whether it is in use, then <b>Lưu</b>. Retired departments stay in the table as <b>Đã tắt</b>.</p>
 
-<h3 id="s7-rbac">RBAC matrix (<code>/admin/rbac</code>)</h3>
-<p><b>Làm gì:</b> ánh xạ <em>permission → tập vai trò</em>. Đây là cách duy nhất để thay đổi ai làm được gì <strong>không cần redeploy</strong>. Permission <code>rbac.admin</code>. The <em>Quyền</em> column shows the permission's display name; its code (e.g. <code>inbox.write</code>) is in the tooltip and appears under the name when <strong>Hiện mã</strong> is on (same switch as roles).</p>
-<table>
-  <tr><th>Thao tác</th><th>API</th></tr>
-  <tr><td>Xem danh sách vai trò hợp lệ</td><td><code>GET /admin/roles</code></td></tr>
-  <tr><td>Xem ma trận permission → roles</td><td><code>GET /admin/rbac-permissions</code></td></tr>
-  <tr><td>Xem một permission</td><td><code>GET /admin/rbac-permissions/{key}</code></td></tr>
-  <tr><td>Sửa tập vai trò của một permission</td><td><code>PUT /admin/rbac-permissions/{key}</code></td></tr>
-</table>
-<p><b>Cách dùng:</b> chọn một permission → thêm/bớt vai trò → lưu. Hiệu lực ngay ở lần gọi API kế tiếp.</p>
-<blockquote class="note"><strong>Bảo vệ tự khóa:</strong> với các permission lớp-admin (<em>admin-floor</em>), hệ thống <em>không cho phép</em> bỏ <code>platform.admin</code> — để admin không bao giờ tự khóa mình ra ngoài. Vai trò chỉ có thể được <em>chọn từ tập cố định trong code</em> (<code>VALID_ROLES</code>): ma trận không thể "phát minh" vai trò mới. Nếu DB lỗi, gác quyền tự rơi về mặc định trong code (fail-safe DENY — không bao giờ rộng hơn).</blockquote>
+<h3 id="s7-rbac">Quyền theo vai trò (<code>/admin/rbac</code>)</h3>
+<p><b>What it does:</b> maps <em>permission → set of roles</em>: <b>Mỗi quyền hệ thống kiểm được cấp cho những vai trò nào.</b> It is the way to change who may do what <strong>without a redeploy</strong>; a save takes effect at once, is audited and raises the version of that permission. Permission <code>rbac.admin</code>. The heading shows the live count, <b>Ma trận quyền (N quyền)</b>; the columns are <b>Quyền</b> (the permission's display name, its code in the tooltip or under the name when <b>Hiện mã</b> is on), <b>Vai trò đang được phép</b>, <b>Nguồn</b> (code default or changed by an admin) and an unnamed edit column.</p>
+<p><b>How to use:</b> press <b>Sửa</b> on a row, tick or untick roles (at least one must remain), then <b>Lưu</b>; <b>Đặt lại về mặc định</b> returns to the code default (<b>Mặc định theo mã nguồn: …</b> lists it) and <b>Đóng</b> cancels. Rows marked <b>Chỉ đọc</b> or <b>Mọi vai trò đã đăng nhập</b> are open to everyone by code and have nothing to change.</p>
+<blockquote class="note"><strong>Self-lock protection:</strong> on admin-level permissions (the rows marked <b>Có sàn admin</b>) the platform does not let you remove <code>platform.admin</code>, so an admin can never lock themselves out. Roles can only be chosen from a closed list defined in code (<a href="#s8-roles">§8</a>): the matrix cannot invent a role. If the database fails, access checks fall back to the code defaults (fail-safe DENY, never wider).</blockquote>
 
-<h3 id="s7-flags">Feature flags (<code>/admin/settings</code>)</h3>
-<p><b>Làm gì:</b> bật/tắt cờ tính năng theo từng tenant (tenant config). Permission <code>admin_flags.manage</code>. API <code>GET/PUT /admin/tenant-flags</code>.</p>
-<p><b>Cách dùng:</b> chọn tenant → bật/tắt cờ → lưu. Thay đổi áp ngay cho tenant đó.</p>
+<h3 id="s7-flags">Cấu hình nền tảng — cờ tính năng theo chuỗi (<code>/admin/settings</code>)</h3>
+<p><b>What it does:</b> the tab <b>Cấu hình nền tảng</b> holds seven panels one under the other: <b>Cờ tính năng theo chuỗi</b> (this section), <b>Miền email được nhận thông báo</b>, <b>Ngân sách bài dạy</b>, <b>Định tuyến ý định</b>, <b>Lưu giữ tệp của quy trình</b>, <b>Đăng nhập SSO</b> and <b>Kho văn bản</b> (the next sections). Permission <code>admin_flags.manage</code>. It is different from the personal <b>Cài đặt</b> page.</p>
+<p><b>How to use:</b> pick <b>Chuỗi (tenant)</b>, then switch a flag on or off. The value set here is an override for the chosen chain and wins over the environment configuration; every switch is audited. A flag badged <b>Hành động thật</b> makes the platform act outside (irreversibly), so enabling it asks you to confirm with <b>Tôi hiểu, bật cờ</b>; a flag badged <b>Nhạy cảm bảo mật</b> may loosen a personal-data protection.</p>
 <p>The <b>Dạy việc · bộ soạn quy trình mới (v2)</b> flag (<code>teach.compose_v2</code>, default off) only decides the composer of the tenant's <b>new</b> teach sessions; an open draft keeps its composer, so turning the flag off sends new sessions back to the previous composer at once.</p>
 
 <h3 id="s7-notify-domains">Notify recipient domains (<code>/admin/settings</code>)</h3>
@@ -878,7 +948,7 @@ The region and the region code are looked up by the employee's <strong>ward code
 <p><b>Suggested examples</b> (<b>Câu ví dụ đề xuất</b>): a user confirming a chip only teaches the router for THAT user; here a reviewer promotes the (already redacted) sentence to a tenant-wide <code>origin='curated'</code> example, or rejects it — a rejected sentence never returns to the queue, and a label whose workflow is no longer published cannot be added.</p>
 
 <h3 id="s7-reference-tables">Reference tables (<code>/admin/reference-tables</code>)</h3>
-<p><b>What it does:</b> view and edit the <b>reference tables</b> (masterdata) a digital-worker pack seeds at install — e.g. PL → owning team, use case → workflow, conclusion → masterdata PL code + label list — per tenant. Permission <code>admin_flags.manage</code>; entry is the admin area bar, item <b>Bảng tra cứu</b>. A save is never in place: it creates the <b>next version</b> (patch bump) of the table, validated by the pack-table rule (column types; an <code>array</code> column is a list of short texts; no person-like cell), and audited (<code>pack_table.version_created</code>, from → to).</p>
+<p><b>What it does:</b> view and edit the <b>reference tables</b> (masterdata) a digital-worker pack seeds at install — e.g. PL → owning group (<b>nhóm phụ trách</b>), use case → workflow, conclusion → masterdata PL code + label list — per tenant. Permission <code>admin_flags.manage</code>; entry is the admin area bar, item <b>Bảng tra cứu</b>. A save is never in place: it creates the <b>next version</b> (patch bump) of the table, validated by the pack-table rule (column types; an <code>array</code> column is a list of short texts; no person-like cell), and audited (<code>pack_table.version_created</code>, from → to).</p>
 <table><tr><th>Action</th><th>API</th></tr>
 <tr><td>List the tenant's tables (newest version, owning pack, row count)</td><td><code>GET /admin/pack-tables?tenant_id=</code></td></tr>
 <tr><td>Open a table (columns, rows, version history, bound workflows)</td><td><code>GET /admin/pack-tables/{name}?tenant_id=</code></td></tr>
@@ -894,82 +964,67 @@ The region and the region code are looked up by the employee's <strong>ward code
 <li>The <b>Nạp tài liệu và FAQ</b> (ingest and FAQ) group has a new <b>Cách sinh FAQ</b> (FAQ generation mode, <code>kb.faq.generation_mode</code>):<ul><li><b>single</b> (default): one pass per section, as before.</li><li><b>aspect</b>: two passes. The first lists the aspects a section states (who it applies to, conditions, amounts, deadlines, procedure, exceptions, penalties, definitions, responsibilities), each with a verbatim quote; an aspect whose quote is not in the section is dropped. The second generates FAQ per aspect.</li></ul><b>Số khía cạnh tối đa mỗi mục</b> (max aspects per section), <b>Số FAQ mỗi khía cạnh</b> (FAQ per aspect) and <b>Số FAQ tối đa mỗi mục (cách aspect)</b> (max FAQ per section, aspect mode) bound the output. Every FAQ still passes all the same checks and enters the approval chain. Changes apply to the next generation run and are audited.</li>
 <li><b>Tenant sinh FAQ bằng model riêng</b> (tenants that generate FAQ on the dedicated model, <code>kb.faq.faq_tier_tenants</code>) — a comma-separated list of tenant ids. FAQ generation for these tenants uses the <code>faq</code> LLM tier (currently Anthropic Claude Sonnet, ADR-0084). Empty (the default) means every tenant uses the in-house H100 model. The policy text of listed tenants leaves the company, after personal data is masked; only FAQ generation uses this model, chat and every other step are unchanged. Saving is refused while the deploy has no <code>faq</code> tier configured. Every change is audited and takes effect at the next FAQ generation, without a redeploy. Clear the list to switch back to H100.</li></ul>
 
-<h3 id="s7-agents">Agents (<code>/admin/...</code> — quản trị roster)</h3>
-<p><b>Làm gì:</b> quản trị roster agent ở cấp nền tảng (tạo/sửa agent, gán archetype, owner_role…). Permission <code>agents.admin</code>. API <code>GET/POST/PUT /admin/agents</code>.</p>
+<h3 id="s7-agents">Nhân viên số (no admin tab)</h3>
+<p>Earlier versions had an admin screen for the platform's roster of workers. The ten tabs above contain nothing like it: digital workers are created, shared, transferred and archived on <b>Nhân viên số</b> (<code>/workforce</code>, <a href="#s6b-workforce">§6b</a>), and new skill types are proposed and reviewed on <b>Đề xuất loại kỹ năng</b> (<a href="#s6">§6</a>).</p>
 
-<h3 id="s7-users">Users · Runners · Policies (<code>/admin/users</code>, <code>/admin/runners</code>, <code>/admin/policies</code>)</h3>
+<h3 id="s7-users">Người dùng (<code>/admin/users</code>)</h3>
+<p><b>What it does:</b> accounts in the identity system, which Keycloak owns — the screen calls it: view, add, assign roles, disable. Permission <code>rbac.admin</code>. The list <b>Danh sách người dùng</b> has the columns <b>Người dùng</b>, <b>Chuỗi / phòng ban</b>, <b>Vai trò</b> and <b>Trạng thái</b>; <b>Tìm người dùng</b> searches login, name or email (<b>Tìm</b>, <b>Bỏ lọc</b>). If Keycloak cannot be reached the page says so as an infrastructure error, not as an empty list.</p>
 <ul>
-  <li><strong>Users</strong> — xem/quản lý người dùng (định danh do Keycloak quản; xem §9 &amp; §11 cho cấp quyền thật). <em>Disable</em> (<b>Vô hiệu hoá</b>) opens a confirmation dialog naming the account; the account is locked only after you confirm (Esc or Cancel aborts). <em>Re-enable</em> (<b>Mở lại</b>) is immediate.</li>
-  <li><strong>Runners</strong> — quản lý các runner/executor thực thi run.</li>
-  <li><strong>Policies</strong> — đọc &amp; quyết định policy (permission <code>policy.read</code>: tax_lead, approver, auditor, admin — <em>không</em> gồm operator).</li>
+  <li><b>Add</b> — <b>+ Thêm người dùng</b>: <b>Tên đăng nhập</b>, <b>Email</b>, <b>Họ tên</b>, <b>Chuỗi (tenant)</b> and <b>Mật khẩu tạm</b> (empty = generated; the person must change it at first sign-in), then <b>Tạo người dùng</b>.</li>
+  <li><b>Roles</b> — <b>Sửa vai trò</b>: every tick or untick is saved at once. You cannot remove your own <code>platform.admin</code>.</li>
+  <li><b>Disable / re-enable</b> — <b>Vô hiệu hoá</b> opens a confirmation dialog naming the account; the account is locked only after you confirm (Esc or <b>Huỷ</b> aborts). <b>Mở lại</b> is immediate.</li>
 </ul>
+
+<h3 id="s7-policies">Ngưỡng duyệt (<code>/admin/policies</code>)</h3>
+<p><b>What it does:</b> keeps one set of approval thresholds for the whole platform. Permission <code>rbac.admin</code>. The panel <b>Ngưỡng phê duyệt</b> has <b>Tự động duyệt khi giá trị dưới</b> (VND; 0 means never auto-approve), <b>Chuyển cấp trên khi giá trị vượt</b> (VND) and <b>Số người duyệt tối đa</b> (1 or more); press <b>Lưu ngưỡng</b>.</p>
+<blockquote class="note"><strong>Not applied automatically yet.</strong> The page states that the three thresholds are stored and shared platform-wide, but the workflow engine does <strong>not</strong> apply them automatically for now: it still blocks according to the approval configuration of each step. They are declarative configuration, not a switch that is in force.</blockquote>
 
 <!-- ════════════════════ 8. RBAC & MULTI-TENANT ════════════════════ -->
 <h2 id="s8">RBAC &amp; multi-tenant</h2>
 
 <h3 id="s8-roles">Danh mục vai trò (role catalog)</h3>
-<p>Đây là tập vai trò <em>hợp lệ duy nhất</em> (<code>VALID_ROLES</code> trong code) — Keycloak realm phải mang đúng danh sách này. Hiện có <strong>13 vai trò</strong>; khi onboard pack <code>legal</code> sẽ thêm 4 vai trò <code>legal.*</code> (thành 17 — xem §9).</p>
+<p>The valid roles are a <em>closed set defined in code</em> (<code>VALID_ROLES</code>); the Keycloak realm must carry exactly this list. There are <strong>28 business roles</strong>, plus the implicit role <code>tenant.member</code> (<b>Thành viên pháp nhân</b>), which the server derives and which is never read from a token. Everywhere in the portal a role shows its display name; the code is in the tooltip, or next to the name when you switch on <b>Hiện mã</b> (the switch is shared by <b>Cài đặt</b>, <b>Người dùng</b>, <b>Quyền theo vai trò</b> and <b>Lĩnh vực &amp; tuân thủ</b>).</p>
 <table>
-  <tr><th>Vai trò</th><th>Mục đích (một dòng)</th></tr>
-  <tr><td><span class="role admin">platform.admin</span></td><td>Quản trị viên nền tảng — toàn quyền admin, là "sàn" không thể gỡ của các quyền lớp-admin.</td></tr>
-  <tr><td><span class="role">finance.tax_lead</span></td><td>Trưởng nhóm Tài chính/Thuế — sở hữu, tạo team, sửa ROI/mục tiêu, duyệt việc.</td></tr>
-  <tr><td><span class="role">finance.operator</span></td><td>Nhân viên vận hành Tài chính — chạy/vận hành workflow, làm việc trong hộp thư.</td></tr>
-  <tr><td><span class="role">finance.approver</span></td><td>Người phê duyệt Tài chính — duyệt run, duyệt agent-type &amp; domain-pack.</td></tr>
-  <tr><td><span class="role">finance.auditor</span></td><td>Kiểm toán Tài chính — chỉ đọc (metrics, policy, hộp thư); không ghi.</td></tr>
-  <tr><td><span class="role">workflow.publish</span></td><td>Quyền publish workflow (cross-cutting) — publish/dry-run draft.</td></tr>
-  <tr><td><span class="role">builder.finance</span></td><td>Builder cho phòng Tài chính — sửa &amp; publish template Tài chính.</td></tr>
-  <tr><td><span class="role">builder.tax</span></td><td>Builder cho mảng Thuế — sửa &amp; publish template Thuế.</td></tr>
-  <tr><td><span class="role">hr.lead</span></td><td>Trưởng nhóm HR (vai trò domain HR, có trong realm).</td></tr>
-  <tr><td><span class="role">hr.operator</span></td><td>Nhân viên vận hành HR.</td></tr>
-  <tr><td><span class="role">hr.approver</span></td><td>Người phê duyệt HR.</td></tr>
-  <tr><td><span class="role">hr.auditor</span></td><td>Kiểm toán HR.</td></tr>
-  <tr><td><span class="role">finance.bank_ops</span></td><td>Vận hành ngân hàng/đối soát (owner_role của persona đối soát ngân hàng).</td></tr>
+  <tr><th>Display name (UI)</th><th>Code</th><th>Note</th></tr>
+  <tr><td><b>Quản trị nền tảng</b></td><td><span class="role admin">platform.admin</span></td><td>Full administration; the floor that cannot be removed from admin-level permissions (<a href="#s7-rbac">§7</a>).</td></tr>
+  <tr><td><b>Xuất bản quy trình</b></td><td><span class="role">workflow.publish</span></td><td>Cross-cutting right to publish workflows.</td></tr>
+  <tr><td><b>Người xây dựng Tài chính</b> · <b>Người xây dựng Thuế</b></td><td><span class="role">builder.finance</span> <span class="role">builder.tax</span></td><td>Builders for the finance and tax areas.</td></tr>
+  <tr><td><b>Trưởng nhóm Thuế</b> · <b>Vận hành Tài chính</b> · <b>Người duyệt Tài chính</b> · <b>Kiểm toán Tài chính</b> · <b>Vận hành ngân hàng (Tài chính)</b></td><td><span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role">finance.approver</span> <span class="role">finance.auditor</span> <span class="role">finance.bank_ops</span></td><td>Finance / tax family.</td></tr>
+  <tr><td><b>Trưởng nhóm Nhân sự</b> · <b>Vận hành Nhân sự</b> · <b>Người duyệt Nhân sự</b> · <b>Kiểm toán Nhân sự</b></td><td><span class="role">hr.lead</span> <span class="role">hr.operator</span> <span class="role">hr.approver</span> <span class="role">hr.auditor</span></td><td>HR family.</td></tr>
+  <tr><td><b>Trưởng nhóm Pháp chế</b> · <b>Vận hành Pháp chế</b> · <b>Người duyệt Pháp chế</b> · <b>Kiểm toán Pháp chế</b></td><td><span class="role legal">legal.lead</span> <span class="role legal">legal.operator</span> <span class="role legal">legal.approver</span> <span class="role legal">legal.auditor</span></td><td>Legal family.</td></tr>
+  <tr><td><b>Trưởng nhóm Thương mại điện tử</b> · <b>Vận hành Thương mại điện tử</b> · <b>Người duyệt Thương mại điện tử</b> · <b>Kiểm toán Thương mại điện tử</b></td><td><span class="role">ecommerce.lead</span> <span class="role">ecommerce.operator</span> <span class="role">ecommerce.approver</span> <span class="role">ecommerce.auditor</span></td><td>E-commerce family.</td></tr>
+  <tr><td><b>Trưởng nhóm Marketing</b> · <b>Biên tập Marketing</b> · <b>Lập kế hoạch Marketing</b> · <b>Đăng bài Marketing</b> · <b>Phân tích Marketing</b></td><td><span class="role">marketing.lead</span> <span class="role">marketing.editor</span> <span class="role">marketing.planner</span> <span class="role">marketing.publisher</span> <span class="role">marketing.analyst</span></td><td>Marketing family.</td></tr>
+  <tr><td><b>Nhân viên soạn (Kho văn bản)</b> · <b>Trưởng bộ phận (Kho văn bản)</b></td><td><span class="role">kb.author</span> <span class="role">kb.lead</span></td><td>The two approval levels of the document store (<a href="#s6c-admin">§6c</a>).</td></tr>
 </table>
-<p class="tag">Sắp tới (pack legal): <span class="role legal">legal.lead</span> <span class="role legal">legal.operator</span> <span class="role legal">legal.approver</span> <span class="role legal">legal.auditor</span> — xem §9.</p>
 
-<h3 id="s8-matrix">Ma trận quyền (28 permission → roles)</h3>
-<p>Bảng dưới là <em>mặc định trong code</em> (seed của ma trận DB; admin có thể override qua <code>/admin/rbac</code>). Mỗi ô đánh dấu vai trò nào có permission tương ứng. Viết tắt cột: <strong>TL</strong>=tax_lead, <strong>OP</strong>=operator, <strong>AP</strong>=approver, <strong>AU</strong>=auditor, <strong>WP</strong>=workflow.publish, <strong>BF</strong>=builder.finance, <strong>BT</strong>=builder.tax, <strong>ADM</strong>=platform.admin.</p>
-<table class="matrix">
-  <tr><th>Permission</th><th>Nhãn</th><th>TL</th><th>OP</th><th>AP</th><th>AU</th><th>WP</th><th>BF</th><th>BT</th><th>ADM</th></tr>
-  <tr><td><code>metrics.read</code></td><td>Đọc value-metrics</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>metrics.write</code></td><td>Sửa ROI assumptions</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>diagnosis.read</code></td><td>Đọc chẩn đoán bottleneck</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>diagnosis.write</code></td><td>Refresh snapshot chẩn đoán</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>goals.read</code></td><td>Đọc mục tiêu</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>goals.write</code></td><td>Sửa mục tiêu</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>inbox.read</code></td><td>Đọc hộp thư công việc</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>inbox.write</code></td><td>Tạo/sửa/claim/hoàn tất việc</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>mcp.invoke</code></td><td>Gọi MCP (catalog + rpc)</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-  <tr><td><code>builder.publish</code></td><td>Publish/dry-run draft</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-  <tr><td><code>builder_v3.assist</code></td><td>Trợ lý builder v3</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-  <tr><td><code>agent_type.propose</code></td><td>Đề xuất agent-type</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-  <tr><td><code>agent_type.review</code></td><td>Duyệt/từ chối agent-type</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>agent_type.list</code></td><td>Liệt kê đề xuất agent-type</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-  <tr><td><code>domain_pack.review</code></td><td>Duyệt domain-pack</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>cross_domain.run</code></td><td>Khởi chạy run cross-domain</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>policy.read</code></td><td>Đọc policy + quyết định policy</td><td class="y">✓</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>sse.run</code></td><td>SSE: sự kiện run</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>sse.approvals</code></td><td>SSE: luồng phê duyệt</td><td class="y">✓</td><td class="n">·</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>admin_flags.manage</code> <span class="pill admin">admin</span></td><td>Quản lý feature flags</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>tenants.admin</code> <span class="pill admin">admin</span></td><td>Quản trị tenant</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>domains.admin</code> <span class="pill admin">admin</span></td><td>Quản trị domain/governance</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>agents.admin</code> <span class="pill admin">admin</span></td><td>Quản trị agent roster</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>rbac.admin</code> <span class="pill admin">admin</span></td><td>Quản trị ma trận RBAC</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>departments.admin</code> <span class="pill admin">admin</span></td><td>Quản trị phòng ban</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>tools.admin</code> <span class="pill admin">admin</span></td><td>Quản trị metadata công cụ</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>archetypes.admin</code> <span class="pill admin">admin</span></td><td>Quản trị metadata archetype</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
-  <tr><td><code>capabilities.admin</code> <span class="pill admin">admin</span></td><td>Quản trị catalog capability</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+<h3 id="s8-matrix">Ma trận quyền (permission → vai trò)</h3>
+<p>Who holds which permission is not fixed in this guide: it is the live matrix on <b>Quyền theo vai trò</b> (<code>/admin/rbac</code>, <a href="#s7-rbac">§7</a>), whose heading shows the current number (<b>Ma trận quyền (N quyền)</b>). The code supplies the default for each row, and an administrator can override it without a redeploy; the <b>Nguồn</b> column tells which. The table below lists the permissions that decide what you see in the menu and on a few screens.</p>
+<table>
+  <tr><th>Menu item / screen</th><th>Permission</th></tr>
+  <tr><td><b>Quản trị kho văn bản</b> (<code>/kb-admin</code>)</td><td><code>kb.admin</code></td></tr>
+  <tr><td><b>Kết nối của tôi</b></td><td><code>mcp.credential.manage</code></td></tr>
+  <tr><td><b>Việc chờ tôi</b></td><td><code>tasks.manage</code></td></tr>
+  <tr><td><b>Nhân viên số</b></td><td><code>workers.read</code></td></tr>
+  <tr><td><b>Thiết bị</b></td><td><code>devices.link</code> (see every machine of the unit: <code>devices.manage</code>)</td></tr>
+  <tr><td><b>Giá trị &amp; điểm nghẽn</b></td><td><code>metrics.read</code></td></tr>
+  <tr><td><b>Nhật ký</b></td><td><code>audit.read</code></td></tr>
+  <tr><td><b>An toàn nội dung</b></td><td><code>guard.admin</code></td></tr>
+  <tr><td><b>Đề xuất loại kỹ năng</b></td><td><code>skill_type.list</code> (review: <code>skill_type.review</code>)</td></tr>
+  <tr><td><b>Quản trị hệ thống</b> and its tabs</td><td><code>rbac.admin</code> (tabs: <code>departments.admin</code>, <code>tenants.admin</code>, <code>domains.admin</code>, <code>admin_flags.manage</code>, <code>mcp.admin</code>, <code>capabilities.admin</code>)</td></tr>
+  <tr><td>Deciding on a <b>Phiếu duyệt</b></td><td><code>approvals.decide</code></td></tr>
+  <tr><td>Loop list and recipients on a workflow's information page</td><td><code>workflow.edit</code></td></tr>
 </table>
-<p class="tag">Nguồn: <code>services/api/permissions.py</code> (đăng ký permission + mặc định) và <code>services/api/auth.py</code> (<code>VALID_ROLES</code>). Các vai trò domain (hr.*, finance.bank_ops, legal.*) không xuất hiện trong mặc định finance ở trên; chúng nhận quyền qua <em>permission_grants</em> của domain-pack hoặc qua override ở <code>/admin/rbac</code> (xem §9).</p>
+<p class="tag">No permission condition on the menu: <b>Giới thiệu chung</b>, <b>Hỏi đáp quy định</b>, <b>Chạy quy trình</b>, <b>Dạy việc</b>, <b>Phiên đăng nhập</b>, <b>Ca làm</b>, <b>Phiếu duyệt</b>, <b>Mẫu quy trình</b>, <b>Cài đặt</b>. The menu only hides items; the server decides every request. Domain roles (hr.*, legal.*, ecommerce.*, marketing.*) receive permissions through the domain-pack grants or through overrides in <b>Quyền theo vai trò</b> (<a href="#s9">§9</a>).</p>
 
 <h3 id="s8-tenant">Cô lập tenant (chain) hoạt động thế nào</h3>
 <ul>
   <li>Mỗi danh tính mang một <strong>chain claim</strong> (<code>fptshop</code> / <code>long_chau</code>) trong token Keycloak. API lấy tenant <em>chỉ</em> từ claim này (<code>tenant_of()</code> — fail-closed: token không có chain → 403 <code>NO_TENANT</code>).</li>
   <li>Giao diện không có bộ chọn tenant: tenant gắn theo tài khoản khi đăng nhập. Muốn làm việc với tenant khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc tenant đó — bạn không thể vượt sang tenant không thuộc về mình.</li>
-  <li>Token <em>service</em> (runtime agent) phân biệt với token <em>human</em>; chỉ đọc session gắn với agent của nó (binding agent↔session), không theo tenant.</li>
+  <li>Token <em>service</em> (của nhân viên số chạy tự động) phân biệt với token <em>human</em>; chỉ đọc phiên đăng nhập gắn với nhân viên số của nó (ràng buộc nhân viên số ↔ phiên), không theo tenant.</li>
 </ul>
 <h4>Cấp quyền cho một người dùng</h4>
 <ul class="steps">
+  <li>In the portal: an administrator opens <b>Quản trị hệ thống</b> → <b>Người dùng</b> (<a href="#s7-users">§7</a>), creates the account with its <b>Chuỗi (tenant)</b> and ticks the roles under <b>Sửa vai trò</b>.</li>
   <li>Trong Keycloak: gán người dùng vào <strong>group</strong> tương ứng vai trò (ví dụ group <code>finance.operator</code>).</li>
   <li>Đặt thuộc tính <strong>chain</strong> của người dùng = tenant của họ (<code>fptshop</code> hoặc <code>long_chau</code>).</li>
   <li>Vai trò &amp; chain sẽ vào token ở lần đăng nhập kế tiếp; menu và quyền cập nhật theo đó.</li>
@@ -1037,23 +1092,24 @@ The region and the region code are looked up by the employee's <strong>ward code
 </ul>
 
 <!-- ════════════════════ 10. SETTINGS ════════════════════ -->
-<h2 id="s10">Settings (<code>/settings</code>)</h2>
-<div class="who"><b>Ai dùng được</b> · Mọi người dùng (thiết lập cá nhân, lưu cục bộ + đồng bộ kênh thông báo qua API).</div>
-<p>Trang thiết lập cá nhân:</p>
+<h2 id="s10">Cài đặt — Settings (<code>/settings</code>)</h2>
+<div class="who"><b>Who can use it</b> · every signed-in user (personal settings; the language is kept in this browser, the notification channels on the server).</div>
+<p>The page <b>Cài đặt</b> says <b>Tuỳ chọn của riêng bạn: ngôn ngữ, thông báo, và nơi quản lý bảo mật tài khoản.</b> It is one page of cards, not a set of tabs:</p>
 <table>
-  <tr><th>Nhóm</th><th>Tùy chọn</th></tr>
-  <tr><td><strong>Ngôn ngữ &amp; khu vực</strong></td><td>Ngôn ngữ giao diện (Tiếng Việt / English).</td></tr>
-  <tr><td><strong>Giao diện (Appearance)</strong></td><td>Chỉ có ghi chú: sáng/tối đi theo hệ điều hành — không có công tắc theme, mật độ hay giảm chuyển động.</td></tr>
-  <tr><td><strong>Thông báo</strong></td><td>Kênh nhận thông báo: trong ứng dụng (in-app) &amp; email (đồng bộ qua API <code>updateNotificationChannels</code>).</td></tr>
-  <tr><td><strong>Tài khoản</strong></td><td>Thẻ chỉ đọc: tên, tên đăng nhập, email, <em>Vai trò</em> — chỉ hiện tên hiển thị của vai trò nghiệp vụ (vd “Quản trị nền tảng”); vai trò kỹ thuật của hệ thống đăng nhập (<code>offline_access</code>, <code>uma_authorization</code>, <code>default-roles-*</code>) gom thành một mục “Vai trò hệ thống”. Rê chuột vào tên để xem mã gốc, hoặc bấm <strong>Hiện mã</strong> (dùng chung cho Users, RBAC matrix, Domains) để hiện mã cạnh tên.</td></tr>
+  <tr><th>Card</th><th>What it holds</th></tr>
+  <tr><td><b>Tài khoản</b></td><td>Read-only: <b>Họ tên</b>, <b>Tên đăng nhập</b>, <b>Email</b> and <b>Vai trò</b>. Roles show their display name (for example <b>Quản trị nền tảng</b>); the technical roles of the sign-in system (<code>offline_access</code>, <code>uma_authorization</code>, <code>default-roles-*</code>) are grouped under one <b>Vai trò hệ thống</b>. Hover a name for its code, or press <b>Hiện mã</b> (the switch shared with <b>Người dùng</b>, <b>Quyền theo vai trò</b> and <b>Lĩnh vực &amp; tuân thủ</b>).</td></tr>
+  <tr><td><b>Ngôn ngữ &amp; giao diện</b></td><td><b>Ngôn ngữ</b>: <b>Tiếng Việt</b> or <b>English</b>. Only a note about appearance: light/dark follows the operating system — there is no theme switch, density or reduced-motion option.</td></tr>
+  <tr><td><b>Thông báo</b></td><td>Two personal choices, saved at once: <b>Thông báo trong ứng dụng</b> and <b>Thông báo qua email</b> (<b>Đã lưu tuỳ chọn thông báo.</b>). Read-only, below them: <b>FPT Chat (kênh của tổ chức)</b> with <b>Đang bật</b> / <b>Đang tắt</b> (and <b>· chưa cấu hình</b>); administrators set it per chain, you cannot switch it here.</td></tr>
+  <tr><td><b>Bảo mật</b></td><td>Two-step verification, password change and the list of sign-in sessions are managed on the identity provider's own account page, not in AgentOS; the link <b>Mở trang quản lý tài khoản ↗</b> opens it in a new tab. Without such a page (internal identity mode) the card says so.</td></tr>
+  <tr><td><b>Quản trị hệ thống</b></td><td>Shown only if you may open at least one admin tab: <b>Bạn có quyền vào các khu vực quản trị sau.</b> followed by one button per tab (<a href="#s7">§7</a>).</td></tr>
 </table>
 <h3 id="s10-language">Choosing the interface language</h3>
 <ol>
-  <li>Open <strong>Settings</strong> (<code>/settings</code>) and find the <strong>Language &amp; appearance</strong> card.</li>
-  <li>In <strong>Language</strong>, choose <strong>Vietnamese</strong> or <strong>English</strong>. The change applies immediately — no page reload; the page you are on and the data you are viewing stay as they are.</li>
+  <li>Open <strong>Cài đặt</strong> (<code>/settings</code>) and find the <strong>Ngôn ngữ &amp; giao diện</strong> card.</li>
+  <li>In <strong>Ngôn ngữ</strong>, choose <strong>Tiếng Việt</strong> or <strong>English</strong>. The change applies immediately — no page reload; the page you are on and the data you are viewing stay as they are.</li>
 </ol>
 <p>The choice is saved <strong>in this browser</strong> only: another machine or browser keeps the default (Vietnamese) until you choose again. The app's own text (menus, buttons, labels) and messages returned by the server follow the chosen language; <strong>content</strong> such as documents in the document store, chat answers, and workflow or digital worker names that users typed stays in its original language.</p>
-<p>Giao diện sáng/tối đi theo cài đặt của hệ điều hành — ứng dụng không có nút đổi theme riêng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Admin → Settings</strong> (<code>/admin/settings</code>, xem §7.5) — đó là trang khác, chỉ cho admin.</p>
+<p>Giao diện sáng/tối đi theo cài đặt của hệ điều hành — ứng dụng không có nút đổi theme riêng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Quản trị hệ thống</strong> → tab <strong>Cấu hình nền tảng</strong> (<code>/admin/settings</code>, xem <a href="#s7-flags">§7</a>) — đó là trang khác, chỉ cho người có quyền quản trị.</p>
 
 <!-- ════════════════════ 11. VẬN HÀNH & THAM CHIẾU ════════════════════ -->
 <h2 id="s11">Vận hành &amp; tham chiếu</h2>
@@ -1085,30 +1141,14 @@ The region and the region code are looked up by the employee's <strong>ward code
 <h3>Provision Keycloak (admin)</h3>
 <p>Tạo người dùng/role/group và đặt thuộc tính <code>chain</code> trong Keycloak realm. Tham chiếu: <code>docs/specs/keycloak-realm-rbac-bootstrap.html</code> và <code>infra/keycloak/README.md</code>. <code>VALID_ROLES</code> trong code phải là <em>superset</em> của role trong realm export (nguồn sự thật RBAC ở prod).</p>
 
-<h3 id="s-sessions">Phiên truy cập cổng (Sessions)</h3>
-<p>Trang <code>/sessions</code> quản lý các phiên đăng nhập vào cổng bên ngoài (CQT, BI, E-Invoice…). Agent dùng phiên này khi chạy tự động — nếu phiên chết, lượt chạy bị chặn ngay tại bước khởi chạy.</p>
-
-<h4>Trạng thái phiên và hành động</h4>
-<table>
-  <tr><th>Trạng thái (badge)</th><th>Ý nghĩa</th><th>Hành động</th></tr>
-  <tr><td><span style="color:var(--ok)">●</span> Ready (xanh)</td><td>Còn hạn, cổng chấp nhận</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện mờ (dự phòng — bấm để làm mới bất kỳ lúc nào)</td></tr>
-  <tr><td><span style="color:var(--warn)">●</span> Sắp hết hạn (vàng)</td><td>Còn ≤ 2 ngày</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện nổi — nên đăng nhập lại sớm</td></tr>
-  <tr><td><span style="color:var(--warn)">●</span> Chưa rõ hạn (vàng)</td><td>Cổng không cung cấp thời gian hết hạn</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện nổi — nên đăng nhập lại để xác minh</td></tr>
-  <tr><td><span style="color:var(--err)">●</span> Hết hạn (đỏ)</td><td>Đã quá hạn hoặc cổng đã huỷ phiên</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện nổi + nút <strong>Xoá</strong> (dọn dẹp)</td></tr>
-</table>
-<blockquote class="note">Nút "Đăng nhập lại" luôn có trên mọi phiên chưa bị thu hồi — kể cả phiên đang Ready. Đây là escape hatch cho trường hợp cổng huỷ phiên sớm mà hệ thống chưa kịp phát hiện.</blockquote>
-
-<h4>Khi lượt chạy bị chặn vì phiên không sẵn sàng</h4>
-<p>Nếu bạn bấm <strong>Chạy</strong> mà hệ thống phát hiện phiên đăng nhập chưa sẵn sàng, một <strong>banner chi tiết</strong> sẽ hiện liệt kê từng phiên lỗi kèm lý do cụ thể và nút xử lý:</p>
-<table>
-  <tr><th>Lý do</th><th>Nút hiện</th><th>Bạn cần làm</th></tr>
-  <tr><td>Phiên đã hết hạn</td><td>🔗 Đăng nhập lại</td><td>Bấm → chuyển sang trang Sessions, đăng nhập lại phiên tương ứng</td></tr>
-  <tr><td>Chưa rõ trạng thái</td><td>🔗 Đăng nhập lại</td><td>Bấm → chuyển sang trang Sessions, đăng nhập lại để xác minh</td></tr>
-  <tr><td>Phiên chưa đăng nhập</td><td>🔗 Đăng nhập lại</td><td>Bấm → chuyển sang trang Sessions, hoàn tất đăng nhập</td></tr>
-  <tr><td>Phiên đã bị thu hồi</td><td>🔗 Gắn phiên khác</td><td>Bấm → chuyển sang trang Sessions, tạo/chọn phiên mới để gắn</td></tr>
-  <tr><td>Không tìm thấy phiên</td><td>🔗 Gắn phiên khác</td><td>Bấm → chuyển sang trang Sessions, tạo/chọn phiên mới để gắn</td></tr>
-</table>
-<p>Sau khi xử lý hết các dòng (mỗi dòng bấm xong sẽ mờ đi), nút <strong>"Chạy lại"</strong> sẽ sáng lên — bấm để thử chạy lại luồng.</p>
+<h3 id="s-sessions">Phiên đăng nhập portal — portal sessions (<code>/sessions</code>)</h3>
+<p>The menu item <b>Phiên đăng nhập</b> (page title <b>Phiên đăng nhập portal</b>) keeps the web-portal logins that workflows reuse: <b>Các phiên đăng nhập cổng web đã lưu. Kiểm tra, đăng nhập lại, hoặc thu hồi khi không dùng nữa.</b> A workflow that needs a portal uses one of these sessions; when it has expired the shift waits for a sign-in (see <a href="#s5-live">§5, live view</a>).</p>
+<ul class="steps">
+  <li><b>Create</b> — <b>Tạo phiên mới</b> opens a panel: <b>Cổng cần đăng nhập</b> (pick the web portal from the catalogue), <b>Pháp nhân</b> (buttons, only when the portal serves several entities), <b>Tên phiên (tuỳ chọn)</b> (empty = named after the portal and the time) and <b>Mở đăng nhập</b>. A live browser frame opens in the dialog <b>Đăng nhập &amp; chụp phiên</b>: sign in as usual inside the frame, then press <b>Lưu phiên</b>. The workflow uses this session to reach the portal by itself.</li>
+  <li><b>Read a card</b> — name, a status badge (<b>Đang hoạt động</b>, <b>Đã lưu</b>, <b>Hết hạn</b>, <b>Đã thu hồi</b>), the portal and entity, the remaining time (<b>Còn N ngày</b>, <b>Đã hết hạn</b> or <b>Chưa rõ hạn dùng</b>), <b>Hết hạn: …</b> when known, <b>N quy trình dùng</b> (workflows bound to it) and, after a check, <b>Kiểm tra: Còn đăng nhập</b> / <b>Đã đăng xuất</b> / <b>Lỗi kiểm tra</b> / <b>Chưa xác định</b>.</li>
+  <li><b>Act on a card</b> — icon buttons <b>Đổi tên</b> (a memorable name that tells sessions apart, for example <em>Cổng CQT HNI · sáng</em>), <b>Chuyển chủ</b> (<b>Chủ mới (username)</b>, then <b>Chuyển</b>) and <b>Kiểm tra</b> (asks the portal whether the login is still alive); the button <b>Đăng nhập lại</b> (highlighted once the session has expired) refreshes the login in the live frame; the last icon is <b>Thu hồi</b> — a dialog warns it disables the login and detaches the workflows bound to it, with no undo — or <b>Xóa</b> when the session has already expired. A revoked session keeps only the first three icons.</li>
+  <li><b>Fix bindings</b> — a link that carries a remediation id opens the panel <b>Khắc phục phiên đăng nhập</b> above the list: choose <b>Phiên đích</b> (a live session of the same portal) and press <b>Áp dụng</b> to re-point the bindings; without a suitable session it offers <b>Tạo phiên mới</b>.</li>
+</ul>
 
 <h3>FAQ / Troubleshooting</h3>
 <table>
@@ -1125,7 +1165,7 @@ The region and the region code are looked up by the employee's <strong>ward code
 </table>
 
 <hr/>
-<p class="meta">AgentOps User Guide · v1.1 · 2026-07-24 · Tài liệu này khớp với code nền tảng tại thời điểm cập nhật (route, vai trò, permission, trang quản trị). Khi nền tảng thay đổi, cập nhật lại tài liệu này.</p>
+<p class="meta">AgentOS User Guide · v1.2 · 2026-11-02 · Tài liệu này khớp với code nền tảng tại thời điểm cập nhật (route, vai trò, permission, trang quản trị). Khi nền tảng thay đổi, cập nhật lại tài liệu này.</p>
 
 </main>
 </div>
