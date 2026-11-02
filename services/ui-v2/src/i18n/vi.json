@@ -19935,9 +19935,17 @@
     "defaultMessage": "Đang gắn…",
     "description": "Nút gắn khi đang chạy"
   },
+  "work.connections.workflow.change": {
+    "defaultMessage": "Đổi kết nối",
+    "description": "Nút mở khối gắn kết nối của một bước ĐÃ có kết nối"
+  },
   "work.connections.workflow.close": {
     "defaultMessage": "Đóng",
     "description": "Nút đóng khối gắn kết nối"
+  },
+  "work.connections.workflow.code-meta": {
+    "defaultMessage": "bước <code>{step}</code> · công cụ <code>{tool}</code>",
+    "description": "Mã bước và mã công cụ (font mono qua <code>), chỉ hiện khi bật công tắc Hiện mã"
   },
   "work.connections.workflow.connect": {
     "defaultMessage": "Kết nối",
@@ -19967,9 +19975,9 @@
     "defaultMessage": "Kết nối cho bước {step}",
     "description": "Nhãn ô chọn kết nối cho một bước; {step} mã bước"
   },
-  "work.connections.workflow.step-meta": {
-    "defaultMessage": "· bước <code>{step}</code> · {system}",
-    "description": "Dòng phụ của một lượt dùng: mã bước (font mono qua <code>) và tên hệ thống"
+  "work.connections.workflow.system-meta": {
+    "defaultMessage": "· {system}",
+    "description": "Dòng phụ của một lượt dùng: tên hệ thống mà bước gọi"
   },
   "work.connections.workflow.title": {
     "defaultMessage": "Kết nối hệ thống của từng bước",
