@@ -172,16 +172,17 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
         )}
         {(breakdown.data?.groups?.length ?? 0) > 0 && (
           <div className="scrollbar-ui overflow-x-auto rounded-xl border border-line">
+            {/* Cột số/tiền một dòng (`whitespace-nowrap`): cột đầu (tên quy trình) nhận phần rộng còn lại, không để "0,00 USD" bẻ hai dòng (#1720). */}
             <table className="w-full min-w-[40rem] text-left text-sm">
               <caption className="sr-only">{t(MSG.caption, { group: groupByLabel(groupBy) })}</caption>
               <thead className="bg-card-2 text-xs uppercase text-muted">
                 <tr>
                   <th scope="col" className="px-4 py-3">{groupBy === "domain" ? t(MSG.colDomain) : t(MSG.colWorkflow)}</th>
-                  <th scope="col" className="px-4 py-3">{t(MSG.colAuto)}</th>
-                  <th scope="col" className="px-4 py-3">{t(MSG.colEscalation)}</th>
-                  <th scope="col" className="px-4 py-3">{t(MSG.colP50)}</th>
-                  <th scope="col" className="px-4 py-3 text-right">{t(MSG.colCost)}</th>
-                  <th scope="col" className="px-4 py-3 text-right">{t(MSG.colNet)}</th>
+                  <th scope="col" className="px-4 py-3 whitespace-nowrap">{t(MSG.colAuto)}</th>
+                  <th scope="col" className="px-4 py-3 whitespace-nowrap">{t(MSG.colEscalation)}</th>
+                  <th scope="col" className="px-4 py-3 whitespace-nowrap">{t(MSG.colP50)}</th>
+                  <th scope="col" className="px-4 py-3 text-right whitespace-nowrap">{t(MSG.colCost)}</th>
+                  <th scope="col" className="px-4 py-3 text-right whitespace-nowrap">{t(MSG.colNet)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -198,11 +199,11 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
                         <span className={cn("break-all", groupBy === "workflow_id" && "font-mono text-xs text-muted")}>{g.group}</span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-muted">{pct(g.automation_rate)}</td>
-                    <td className="px-4 py-2.5 text-muted">{pct(g.escalation_rate)}</td>
-                    <td className="px-4 py-2.5 text-muted">{secs(g.cycle_time_p50_seconds)}</td>
-                    <td className="px-4 py-2.5 text-right text-muted">{usd(g.cost_usd)}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold text-ink">{usd(g.net_value_usd)}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-muted">{pct(g.automation_rate)}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-muted">{pct(g.escalation_rate)}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-muted">{secs(g.cycle_time_p50_seconds)}</td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap text-muted">{usd(g.cost_usd)}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap text-ink">{usd(g.net_value_usd)}</td>
                   </tr>
                 ))}
               </tbody>
