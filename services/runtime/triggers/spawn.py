@@ -123,7 +123,12 @@ def mint_spawned_run(
             return SpawnedRun(key, row["run_id"], workflow_id,
                               _run_inputs(store, conn, row["run_id"]),
                               dispatched=row["dispatched_at"] is not None)
-        run_inputs = {**inputs, SPAWN_KEY_INPUT: key}
+        owner = store._fetchone(
+            conn, "SELECT worker_id FROM workflows WHERE id = %s", (workflow_id,))
+        # A spawned run is the worker's run, like one started at a door: person PAT steps need it.
+        worker_id = dict(owner)["worker_id"] if owner else None
+        worker = {"worker_id": worker_id} if worker_id else {}
+        run_inputs = {**worker, **inputs, SPAWN_KEY_INPUT: key}
         run_id = _orphan_run(store, conn, key=key, tenant_id=tenant_id,
                              workflow_id=workflow_id)
         created = run_id is None
