@@ -118,6 +118,21 @@ describe("tab Giá trị", () => {
     expect(screen.getByText("65,0%")).toBeTruthy();                 // bảng tách — số riêng, không lẫn KPI
   });
 
+  it("bảng Tách theo: ô số/tiền và tiêu đề cột số không bẻ dòng (#1720)", async () => {
+    renderAt("/insights");
+    const cost = (await screen.findByText("1,20 USD")).closest("td");
+    const row = cost?.closest("tr");
+    expect(row).toBeTruthy();
+    // 5 ô số (tự động, xin duyệt, p50, chi phí, giá trị ròng) — cột đầu (tên quy trình) vẫn được bẻ.
+    const cells = [...row!.querySelectorAll("td")];
+    expect(cells).toHaveLength(6);
+    expect(cells[0].className).not.toContain("whitespace-nowrap");
+    for (const td of cells.slice(1)) expect(td.className).toContain("whitespace-nowrap");
+    const heads = [...row!.closest("table")!.querySelectorAll("th")];
+    expect(heads).toHaveLength(6);
+    for (const th of heads.slice(1)) expect(th.className).toContain("whitespace-nowrap");
+  });
+
   it("thời gian xử lý tăng (reduction < 0) ⇒ nói 'chậm hơn' với số dương, không 'nhanh hơn -x%'", async () => {
     vi.mocked(insightsApi.valueSummary).mockResolvedValue({
       ...SUMMARY, cycle_time: { ...SUMMARY.cycle_time, reduction: -0.07 },
