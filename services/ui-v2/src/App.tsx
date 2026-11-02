@@ -27,7 +27,8 @@ import { TasksPage } from "@/pages/Tasks";
 import { AuditPage } from "@/pages/Audit";
 import { TemplatesPage } from "@/pages/Templates";
 import { TemplatesRunPage } from "@/pages/TemplatesRun";
-import { InsightsPage } from "@/pages/Insights";
+import { InsightsPage, isInsightsTab } from "@/pages/Insights";
+import { NotFoundPage } from "@/pages/NotFound";
 import { RecordingStudioPage } from "@/pages/RecordingStudio";
 import { RecordingStudioReviewPage } from "@/pages/RecordingStudioReview";
 import { RecordingStudioEditPage } from "@/pages/RecordingStudioEdit";
@@ -48,6 +49,12 @@ import { AdminReferenceTablesPage } from "@/pages/admin/AdminReferenceTables";
 function LegacyRedirect({ to, param }: { to: (id: string) => string; param: string }) {
   const params = useParams();
   return <Navigate to={to(encodeURIComponent(params[param] ?? ""))} replace />;
+}
+
+/** `/insights/:tab` với tab không có ⇒ "Không tìm thấy" thay vì âm thầm rơi về tab Giá trị (#1736). */
+function InsightsTabRoute() {
+  const { tab } = useParams<{ tab: string }>();
+  return isInsightsTab(tab) ? <InsightsPage /> : <NotFoundPage />;
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -103,7 +110,7 @@ export default function App() {
       <Route path="/templates" element={<RequireAuth><TemplatesPage /></RequireAuth>} />
       <Route path="/templates/:id/run" element={<RequireAuth><TemplatesRunPage /></RequireAuth>} />
       <Route path="/insights" element={<RequireAuth><InsightsPage /></RequireAuth>} />
-      <Route path="/insights/:tab" element={<RequireAuth><InsightsPage /></RequireAuth>} />
+      <Route path="/insights/:tab" element={<RequireAuth><InsightsTabRoute /></RequireAuth>} />
       <Route path="/recording-studio/:skillId" element={<RequireAuth><RecordingStudioPage /></RequireAuth>} />
       <Route path="/recording-studio/:skillId/recordings/:recordingId/review" element={<RequireAuth><RecordingStudioReviewPage /></RequireAuth>} />
       <Route path="/recording-studio/:skillId/recordings/:recordingId/edit" element={<RequireAuth><RecordingStudioEditPage /></RequireAuth>} />
@@ -121,7 +128,8 @@ export default function App() {
       <Route path="/admin/capabilities" element={<RequireAuth><AdminCapabilitiesPage /></RequireAuth>} />
       {/* Bảng tra cứu (factory S1e TD-1976): masterdata gói nhân viên số, quyền admin_flags.manage. */}
       <Route path="/admin/reference-tables" element={<RequireAuth><AdminReferenceTablesPage /></RequireAuth>} />
-      <Route path="*" element={<Navigate to="/workflows" replace />} />
+      {/* #1736: đường dẫn không có ⇒ trang "Không tìm thấy", KHÔNG âm thầm chuyển sang /workflows. */}
+      <Route path="*" element={<RequireAuth><NotFoundPage /></RequireAuth>} />
     </Routes>
   );
 }

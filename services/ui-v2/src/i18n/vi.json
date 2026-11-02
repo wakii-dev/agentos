@@ -14467,6 +14467,26 @@
     "defaultMessage": "Chưa có quyền",
     "description": "Tiêu đề khung thiếu quyền dùng chung"
   },
+  "shell.not-found.body": {
+    "defaultMessage": "Đường dẫn {path} không có trong hệ thống. Có thể liên kết đã cũ hoặc gõ nhầm.",
+    "description": "Giải thích trang không tồn tại; {path} = đường dẫn người dùng đã mở (mã, giữ nguyên)"
+  },
+  "shell.not-found.hint": {
+    "defaultMessage": "Chọn một mục ở menu bên trái, hoặc quay về một trang dưới đây.",
+    "description": "Gợi ý lối đi trên trang không tìm thấy"
+  },
+  "shell.not-found.title": {
+    "defaultMessage": "Không tìm thấy trang",
+    "description": "Tiêu đề trang khi đường dẫn không tồn tại"
+  },
+  "shell.not-found.to-overview": {
+    "defaultMessage": "Về {page}",
+    "description": "Nút về trang Giới thiệu chung; {page} = nhãn nav của trang đó"
+  },
+  "shell.not-found.to-workflows": {
+    "defaultMessage": "Mở {page}",
+    "description": "Nút mở trang Chạy quy trình; {page} = nhãn nav của trang đó"
+  },
   "shell.role.builder-finance": {
     "defaultMessage": "Người xây dựng Tài chính",
     "description": "Vai trò builder.finance"
