@@ -16,6 +16,7 @@ import { Download, FileCheck2 } from "lucide-react";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { teachRunResultApi, type RunSummary } from "@/lib/teachRunResultApi";
 import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
+import { ArtifactPreviewButton } from "@/components/runs/preview/ArtifactPreviewButton";
 import { RunSummaryNumbers } from "@/components/runs/RunSummaryNumbers";
 import { teachErrorMessage } from "@/lib/teachApi";
 import { defineMessages, t } from "@/lib/i18n";
@@ -70,10 +71,13 @@ export function TeachRunResultCard({
           {(summary.artifacts ?? []).length > 0 && (
             <div className="flex flex-wrap gap-2">
               {(summary.artifacts ?? []).map((artifact) => (
-                <Button key={artifact.artifact_id} variant="ghost" disabled={download.pending}
-                  onClick={() => download.start(artifact)}>
-                  <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.download, { name: artifact.name })}
-                </Button>
+                <span key={artifact.artifact_id} className="inline-flex flex-wrap items-center gap-1">
+                  <ArtifactPreviewButton artifact={artifact} />
+                  <Button variant="ghost" disabled={download.pending}
+                    onClick={() => download.start(artifact)}>
+                    <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.download, { name: artifact.name })}
+                  </Button>
+                </span>
               ))}
             </div>
           )}

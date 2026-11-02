@@ -166,6 +166,20 @@ describe("TeachRunResultCard", () => {
     open.mockRestore();
   });
 
+  it("mỗi file xem được có nút Xem trước cạnh Tải (#1727)", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      run_id: "run_1", numbers: { counts: { matched: 3 } }, narrative: null, narrative_status: "none",
+      artifacts: [{ artifact_id: 9, name: "ket-qua.csv" }, { artifact_id: 10, name: "goc.zip" }],
+    });
+    vi.mocked(teachRunResultApi.downloadUrl).mockResolvedValue("https://files.test/kq?sig=1");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ma,sl\nA1,5\n")));
+    render(<TeachRunResultCard runId="run_1" />, { wrapper: Wrap });
+    await userEvent.click(await screen.findByRole("button", { name: "Xem trước ket-qua.csv" }));
+    expect(await screen.findByText("A1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Xem trước goc.zip" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Tải goc.zip/ })).toBeTruthy();
+  });
+
   it("không lấy được link ⇒ đóng tab đã mở và nói lỗi (không im lặng)", async () => {
     vi.mocked(teachRunResultApi.summary).mockResolvedValue({
       run_id: "run_1", numbers: { counts: { matched: 3 } }, narrative_status: "none",

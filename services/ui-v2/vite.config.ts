@@ -55,6 +55,10 @@ export default defineConfig(({ command }) => ({
     // đủ trong `src/test/jsdomNodeWeb.ts`. Đường dẫn bắt đầu bằng "./" nên
     // vitest resolve theo file, không tìm package `vitest-environment-*`.
     environment: "./src/test/jsdomNodeWeb.ts",
+    // `mammoth` có hai bản: node (`lib/`, đọc `buffer`) và trình duyệt (`browser` field, đọc `arrayBuffer`).
+    // `vite build` tự chọn bản trình duyệt; vitest resolve kiểu node ⇒ trỏ tường minh về bản trình duyệt
+    // để test chạy đúng đường mã đã ship (xem trước DOCX, #1727).
+    alias: [{ find: /^mammoth$/, replacement: path.resolve(__dirname, "node_modules/mammoth/mammoth.browser.js") }],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     setupFiles: ["./src/test/setup.ts"],
     css: false,

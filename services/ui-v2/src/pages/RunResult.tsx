@@ -12,6 +12,7 @@ import { RunLiveView } from "@/components/runs/RunLiveView";
 import { RunSummaryCard } from "@/components/runs/RunSummaryCard";
 import { useRunLive } from "@/components/runs/useRunLive";
 import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
+import { ArtifactPreviewButton } from "@/components/runs/preview/ArtifactPreviewButton";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -113,11 +114,14 @@ export function RunResultPage() {
             {data.artifacts.map((a) => (
               <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
                 <span className="text-ink" data-i18n="user-content">{a.name}</span>
-                <Button variant="ghost" disabled={download.pending}
-                  aria-label={t(MSG.downloadLabel, { name: a.name })}
-                  onClick={() => download.start({ artifact_id: a.id })}>
-                  <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.download)}
-                </Button>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <ArtifactPreviewButton artifact={{ artifact_id: a.id, name: a.name }} contentType={a.content_type} />
+                  <Button variant="ghost" disabled={download.pending}
+                    aria-label={t(MSG.downloadLabel, { name: a.name })}
+                    onClick={() => download.start({ artifact_id: a.id })}>
+                    <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.download)}
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>

@@ -30,7 +30,7 @@ export function Modal({
   title: string;
   children: ReactNode;
   footer?: ReactNode;
-  size?: "sm" | "lg";
+  size?: "sm" | "lg" | "xl";
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -91,7 +91,7 @@ export function Modal({
         aria-labelledby={titleId}
         className={cn(
           "flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-2xl",
-          size === "lg" ? "max-w-4xl" : "max-w-md",
+          size === "xl" ? "max-w-6xl" : size === "lg" ? "max-w-4xl" : "max-w-md",
         )}
       >
         <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
