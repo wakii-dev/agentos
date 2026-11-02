@@ -1058,5 +1058,8 @@
   "teach.session-unavailable.forbidden": "You do not have permission to open this session. It may have been created by someone else: ask its owner, or go back to the list and pick one of your own drafts.",
   "teach.session-unavailable.not-found": "This session was not found — it may have been deleted. Go back to the list to pick another draft or start teaching something new.",
   "teach.session-unavailable.back": "Back to drafts",
-  "teach.session-unavailable.retry": "Try again"
+  "teach.session-unavailable.retry": "Try again",
+  "teach.team-create-page.search": "Search by name",
+  "teach.team-create-page.search-ph": "Type part of a workflow name…",
+  "teach.team-create-page.no-match": "No workflow matches “{q}”."
 }

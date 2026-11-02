@@ -18523,6 +18523,10 @@
     "defaultMessage": "Không tải được danh sách bản nháp.",
     "description": "Lỗi tải danh sách bản nháp"
   },
+  "teach.team-create-page.no-match": {
+    "defaultMessage": "Không có quy trình nào khớp “{q}”.",
+    "description": "Khi ô tìm không khớp quy trình nào; {q} = từ khoá"
+  },
   "teach.team-create-page.not-found": {
     "defaultMessage": "Không tìm thấy quy trình đã kích hoạt tương ứng.",
     "description": "Lỗi khi mở quy trình đã kích hoạt không tìm thấy"
@@ -18534,6 +18538,14 @@
   "teach.team-create-page.resume": {
     "defaultMessage": "Tiếp tục thiết lập",
     "description": "Nút mở lại bản nháp đang thiết lập"
+  },
+  "teach.team-create-page.search": {
+    "defaultMessage": "Tìm theo tên",
+    "description": "Nhãn ô tìm quy trình trong danh sách"
+  },
+  "teach.team-create-page.search-ph": {
+    "defaultMessage": "Gõ một phần tên quy trình…",
+    "description": "Gợi ý trong ô tìm quy trình"
   },
   "teach.team-create-page.tab-activated": {
     "defaultMessage": "Đã kích hoạt",

@@ -4,6 +4,9 @@ import { CheckCircle2, Clock3, Plus, Settings2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { Card, Spinner, EmptyState, ErrorNote, Button, Badge } from "@/components/ui";
+import { SearchBox } from "@/components/SearchBox";
+import { WIZARD_STEPS } from "@/components/wizard/WizardShell";
+import { enumLabel, enumTitle } from "@/lib/enumLabel";
 import { fmtDateTime } from "@/lib/format";
 import type { DraftListItem } from "@/lib/types";
 import { defineMessages, t } from "@/lib/i18n";
@@ -33,7 +36,20 @@ const MSG = defineMessages({
   opening: { id: "teach.team-create-page.opening", defaultMessage: "Đang mở…", description: "Nút khi đang mở quy trình đã kích hoạt" },
   info: { id: "teach.team-create-page.info", defaultMessage: "Thông tin & lịch chạy", description: "Nút mở trang thông tin và lịch chạy của quy trình" },
   delete: { id: "teach.team-create-page.delete", defaultMessage: "Xóa", description: "Nút xóa bản nháp/quy trình" },
+  search: { id: "teach.team-create-page.search", defaultMessage: "Tìm theo tên", description: "Nhãn ô tìm quy trình trong danh sách" },
+  searchPh: { id: "teach.team-create-page.search-ph", defaultMessage: "Gõ một phần tên quy trình…", description: "Gợi ý trong ô tìm quy trình" },
+  noMatch: { id: "teach.team-create-page.no-match", defaultMessage: "Không có quy trình nào khớp “{q}”.", description: "Khi ô tìm không khớp quy trình nào; {q} = từ khoá" },
 });
+
+/**
+ * `phase` durable của bản nháp (`routes_teams_drafts._ALLOWED_PHASES`) → tên bước đang dở, CÙNG chữ
+ * với thanh bước của biểu mẫu (`WIZARD_STEPS`, ánh xạ ngược `STEP_PHASE`). Giai đoạn lạ ⇒ `enumLabel`
+ * làm đẹp mã (không in mã máy thô, không ném) và báo một lần (#1735).
+ */
+const PHASE_LABELS = {
+  recruit: WIZARD_STEPS[0], propose: WIZARD_STEPS[1], orchestrate: WIZARD_STEPS[2],
+  trial: WIZARD_STEPS[3], activate: WIZARD_STEPS[4],
+};
 
 /**
  * Danh sách quy trình của người dùng — **chỉ** là danh sách (đang thiết lập / đã kích
@@ -58,6 +74,7 @@ export function TeamCreatePage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [listMode, setListMode] = useState<"setup" | "activated">("setup");
+  const [query, setQuery] = useState("");
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["drafts"],
@@ -83,7 +100,9 @@ export function TeamCreatePage() {
 
   const drafts = data?.items.filter((item) => item.status !== "activated") ?? [];
   const activated = data?.items.filter((item) => item.status === "activated") ?? [];
-  const visibleItems = listMode === "setup" ? drafts : activated;
+  const listItems = listMode === "setup" ? drafts : activated;
+  const needle = query.trim().toLocaleLowerCase();
+  const visibleItems = needle ? listItems.filter((d) => (d.name ?? "").toLocaleLowerCase().includes(needle)) : listItems;
 
   return (
     <div className="flex flex-col lg:h-[calc(100dvh-4.5rem)] lg:overflow-hidden">
@@ -135,10 +154,16 @@ export function TeamCreatePage() {
             {t(listMode === "setup" ? MSG.hintSetup : MSG.hintActivated)}
           </p>
         </div>
+        {listItems.length > 0 && (
+          <SearchBox className="mb-3 max-w-sm" label={t(MSG.search)} value={query} onChange={setQuery} placeholder={t(MSG.searchPh)} />
+        )}
         {isLoading && <Spinner />}
         {error && <ErrorNote message={t(MSG.loadError)} />}
         {viewActivated.isError && <div className="mb-3"><ErrorNote message={t(MSG.notFound)} /></div>}
-        {data && visibleItems.length === 0 && (
+        {data && listItems.length > 0 && visibleItems.length === 0 && (
+          <EmptyState title={t(MSG.noMatch, { q: query.trim() })} />
+        )}
+        {data && listItems.length === 0 && (
           <EmptyState
             title={t(listMode === "setup" ? MSG.emptySetup : MSG.emptyActivated)}
             hint={t(listMode === "setup" ? MSG.emptySetupHint : MSG.emptyActivatedHint)}
@@ -152,7 +177,7 @@ export function TeamCreatePage() {
                 <h3 className="font-medium text-ink" data-i18n="user-content">{d.name || t(MSG.untitled)}</h3>
                 {listMode === "activated"
                   ? <Badge className="bg-status-ok/10 text-status-ok">{t(MSG.badgeActivated)}</Badge>
-                  : d.phase && <Badge className="bg-line-soft text-muted">{d.phase}</Badge>}
+                  : d.phase && <Badge className="bg-line-soft text-muted" title={enumTitle(d.phase)}>{enumLabel(PHASE_LABELS, d.phase)}</Badge>}
               </div>
               {d.updated_at && <div className="mt-0.5 text-xs text-muted">{t(MSG.updated, { at: fmtDateTime(d.updated_at) })}</div>}
             </div>
