@@ -111,6 +111,23 @@ def test_the_table_may_arrive_as_records():
     assert out.loc[0, "dia_chi"] == "Phường Hòa"
 
 
+def test_a_row_blank_on_both_sides_is_not_a_pair():
+    """Two pair tables side by side on one sheet: the shorter one leaves rows whose ``from``
+    AND ``to`` are blank (null / NaN / empty / spaces) — skipped, not an error. A row blank
+    on ONE side still fails loud (the parametrised cases below)."""
+    table = pd.DataFrame({"tu": ["Hoà", None, float("nan"), "", "  "],
+                          "thanh": ["Hòa", None, float("nan"), "", " "],
+                          "khac_tu": ["X", "Y", "Z", "W", "V"]})
+    rows = pd.DataFrame({"dia_chi": ["Phường Hoà"]})
+    assert _run(rows, {"replacements": table}).loc[0, "dia_chi"] == "Phường Hòa"
+    records = [{"tu": "Hoà", "thanh": "Hòa"}, {"tu": None, "thanh": None}, {"khac": "x"}]
+    assert _run(rows, {"replacements": records}).loc[0, "dia_chi"] == "Phường Hòa"
+    with pytest.raises(OperationError, match="row 2 has a null 'thanh'"):
+        _run(rows, {"replacements": [{"tu": "Hoà", "thanh": "Hòa"}, {"tu": "Y", "thanh": None}]})
+    with pytest.raises(OperationError, match="row 2 has a blank or non-text 'tu'"):
+        _run(rows, {"replacements": [{"tu": "Hoà", "thanh": "Hòa"}, {"tu": " ", "thanh": "Y"}]})
+
+
 @pytest.mark.parametrize("tables, derivation, match", [
     ({}, {}, "table 'replacements' is not bound"),
     ({"replacements": None}, {}, "table 'replacements' is not bound"),

@@ -1,7 +1,7 @@
 """Hand-written worker pack ``hr-bhxh-decrease`` — báo giảm BHXH do nghỉ việc (D02-LT).
 
 Spec ``docs/specs/hr-12-bhxh-decrease-resigned.html`` (T-4, T-5″, T-6; v2.1 T-15; v2.2
-T-20). The pack is NOT a factory pack (no workbook row ⇒ no ``drafts/`` / ``authoring/``
+T-20; v2.3 T-21). The pack is NOT a factory pack (no workbook row ⇒ no ``drafts/`` / ``authoring/``
 file, B 2026-10-30).
 
 Pinned (red when the property breaks):
@@ -9,18 +9,24 @@ Pinned (red when the property breaks):
   * the 14 steps, their library skills and versions; no model step anywhere;
   * v2.2 (R-19): the three mapping tables come from the sheets of the stored input
     ``bhxh_mapping`` (one ``uploaded_table_intake@1.1.0`` step per sheet: sheet, required
-    columns, text columns, unique key); the pack keeps ONE table (rate codes, synthetic);
-    the repo's mapping workbook is SYNTHETIC (same sheet + header names as the HR file);
-    the job title is keyed by job CODE (R-16), the address pairs come from "Mapping tỉnh"
-    (R-17); a number code of the sheet is read as text; a missing column / duplicated
-    code stops the run naming the sheet and the column / value;
+    columns, text columns, unique key); the pack keeps ONE table (rate codes, REAL since
+    v2.3: 32PT → 32, 05PT / 5PT → 0,5, R-22); the repo's mapping workbook is SYNTHETIC
+    (same sheet + header names as the HR file "Mapping HR-12"); the job title is keyed by
+    job CODE (R-16), the address pairs come from the TWO side-by-side tables of
+    "Mapping tỉnh" (province, then ward — R-17); a number code of the sheet is read as
+    text; a missing column / duplicated code stops the run naming the sheet and the
+    column / value;
   * the 17 fields the pack selects ARE the ``{{…}}`` markers of the template fixture
     (sheet "Giảm BHXH"; AC has no marker, R-18); template + mapping inputs are ``stored``;
   * no schedule trigger (B 2026-10-31: manual runs only, OQ-14 deferred);
   * the golden passes every R-8 gate in both tenants, the broken one exits 1, and every
     flagged row stays in the file with its reason in ``ghi_chu`` (AJ);
-  * a store code missing from the store sheet ⇒ a reason naming the code, never a
-    dropped row (R-15); the title and the address follow the HR sheets, not code;
+  * v2.3 (R-21): the region + Mã Vùng BHXH are looked up by the Inside ward code
+    ``wardCode`` (FO and BO alike); a ward code missing from the sheet (or empty) ⇒ a
+    reason naming the code (``(trống)`` when empty), never a dropped row; a rate code
+    that decodes outside {32; 0,5} ⇒ AB empty + "Tỷ lệ đóng chưa xác định được" (R-22);
+    the name is "HR-12a - Giảm BHXH do nghỉ việc" (R-23), ids unchanged;
+  * the title and the address follow the HR sheets, not code;
   * the old ``wf_hr_12`` no longer claims "giảm do nghỉ việc" (authoring overlay intent);
   * s01 reads aegis ``lc-inside-hr.getResignedEmployees`` (R-14) with the requester's token;
   * PG: installs in both tenants as ``tested`` and publishes with no owner credential
@@ -53,30 +59,33 @@ GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
 TEMPLATE = GOLDEN / "files" / "d02lt-decrease-marked-template.xlsx"
 SHEET = "Giảm BHXH"  # the real HR sheet name (v2.1)
 MAPPING = GOLDEN / "files" / "hr12-bhxh-mapping-synthetic.xlsx"  # SYNTHETIC (R-19)
-STORE_SHEET, JOB_SHEET, ADDR_SHEET = "Mapping vùng bảo hiểm", "Mapping chức danh", "Mapping tỉnh"
-VUNG = "Vùng BHXH"  # stable header (HR original carried a date + checker; renamed when splitting)
+WARD_SHEET, JOB_SHEET, ADDR_SHEET = "Mã Vùng BHXH", "Chức danh", "Mapping tỉnh"  # v2.3
+VUNG, MA_VUNG = "Vùng BHXH", "Mã Vùng BHXH"  # headers of the ward sheet (R-21)
+PROVINCE = ("Tỉnh trên Inside", "Tên Tỉnh mới")  # table A–B of "Mapping tỉnh"
+WARD = ("Phường trên inside", "Phường mapping")  # table D–E, beside it (column C empty)
+NAME = "HR-12a - Giảm BHXH do nghỉ việc"  # R-23 (the workflow name)
+PERSONA = "An Giảm BHXH Nghỉ Việc"  # the persona rule (persona_name.py) wins for the worker
 INTAKES = {  # step id → (sheet, required columns, text columns, unique key)
-    "s02m_store_region_table": (STORE_SHEET, ["Mã kho", "Mã QH", VUNG], ["Mã kho", "Mã QH"],
-                                "Mã kho"),
+    "s02m_ward_region_table": (WARD_SHEET, ["wardCode", MA_VUNG, VUNG], ["wardCode", MA_VUNG],
+                               "wardCode"),
     "s02j_job_title_table": (JOB_SHEET, ["Mã chức danh", "Chức danh chuyển đổi"],
                              ["Mã chức danh"], "Mã chức danh"),
-    "s02t_address_table": (ADDR_SHEET, ["Chữ trên Inside", "Chữ chuẩn BHXH"], None,
-                           "Chữ trên Inside"),
+    "s02t_address_table": (ADDR_SHEET, [*PROVINCE, *WARD], None, None),
 }
 MARKER = re.compile(r"^\s*\{\{([a-z0-9_]+)\}\}\s*$")
 
 STEPS = [  # (step id, skill_id, version) — approval last, after the file (OQ-8)
     ("s01_list_resigned", "mcp_lc_inside_hr_get_resigned_employees", "1.0.0"),
-    ("s02m_store_region_table", "uploaded_table_intake", "1.1.0"),  # the HR sheets (R-19)
+    ("s02m_ward_region_table", "uploaded_table_intake", "1.1.0"),  # the HR sheets (R-19)
     ("s02j_job_title_table", "uploaded_table_intake", "1.1.0"),
     ("s02t_address_table", "uploaded_table_intake", "1.1.0"),
     ("s02a_job_title", "table_lookup", "1.0.0"),
     ("s02b_rate_code", "table_lookup", "1.0.0"),
-    ("s03_store_region", "table_lookup", "1.0.0"),
-    ("s04_address", "column_derive", "1.1.0"),  # replace_by_table (R-17)
+    ("s03_ward_region", "table_lookup", "1.0.0"),  # by wardCode (R-21)
+    ("s04_address", "column_derive", "1.1.0"),  # replace_by_table ×2 (R-17)
     ("s05_derive", "column_derive", "1.0.1"),
     ("s06_check", "row_rule_check", "1.2.0"),
-    ("s06b_store_note", "column_derive", "1.0.1"),  # the store code into its reason
+    ("s06b_ward_note", "column_derive", "1.0.1"),  # the ward code into its reason
     ("s07_select", "template_columns_select", "1.0.1"),
     ("s08_fill", "template_report_fill", "1.1.0"),
     ("s09_approval", None, None),
@@ -121,14 +130,32 @@ def test_a_hand_written_v2_pack_loads_without_a_draft():
 
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs()
-    assert pack["schema"] == 2 and pack["pack_version"] == "2.2.0"
+    assert pack["schema"] == 2 and pack["pack_version"] == "2.3.0"
     assert not (PACKS / "drafts" / PACK_FILE).exists()
     assert not (PACKS / "authoring" / PACK_FILE).exists()
     assert pack["intent_labels"] == [f"workflow:{WF}"]
     worker = pack["worker"]
     assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_bhxh_decrease", 3)
-    assert worker["version"] == _wf(pack)["version"] == "2.2.0"
+    assert worker["version"] == _wf(pack)["version"] == "2.3.0"
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
+
+
+def test_the_name_is_hr_12a_and_the_technical_ids_are_unchanged():
+    """R-23: the workflow name a person reads is "HR-12a - …" ("(D02-LT)" left the name);
+    the worker keeps a persona name (the shared rule ``persona_name.py``, B 2026-11-02);
+    the description and the approval summary start with the business name; ids are kept."""
+    from services.runtime.workers.persona_name import validate_persona_name
+
+    pack = _pack()
+    wf = _wf(pack)
+    assert wf["name"] == wf["definition"]["name"] == NAME
+    assert pack["worker"]["display_name"] == validate_persona_name(PERSONA)
+    assert "D02-LT" not in NAME and "D02-LT" not in pack["worker"]["description"]
+    assert (pack["pack_id"], pack["worker"]["worker_id"], wf["id"],
+            wf["definition"]["workflow_id"]) == (PACK_ID, "wk_hr_bhxh_decrease", WF, WF)
+    summary = _steps(pack)["s09_approval"]["payload"]["summary"]
+    for text in (wf["description"], pack["worker"]["description"], summary):
+        assert text.startswith("Giảm BHXH do nghỉ việc"), text
 
 
 def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():
@@ -218,34 +245,42 @@ def _edited_mapping(sheet: str, edit) -> bytes:
 
 def test_the_pack_keeps_only_the_rate_table_and_reads_the_rest_from_the_mapping_file():
     """R-19: the v2.1 store / job-title / address tables are gone (3,190 stores exceed the
-    pack-table cap); the steps bind the intake steps, never ``${table.*}`` of a gone table."""
+    pack-table cap); the steps bind the intake steps, never ``${table.*}`` of a gone table.
+    R-22: the rate table is REAL data (HR confirmed 2026-11-02)."""
     pack = _pack()
     assert [t["name"] for t in pack["tables"]] == ["hr_bhxh_insurance_rate_codes"]
     rate = _table(pack, "hr_bhxh_insurance_rate_codes")
-    assert rate["provenance"] == "synthetic" and "SYNTHETIC" in rate["description"]
-    assert {r["rate_code"]: r["ty_le"] for r in rate["rows"]} == {"32PT": 32, "05PT": 0.5}
+    assert (rate["provenance"], rate["version"]) == ("real", "1.1.0")
+    assert "SYNTHETIC" not in rate["description"].upper()
+    assert {r["rate_code"]: r["ty_le"] for r in rate["rows"]} == {
+        "32PT": 32, "05PT": 0.5, "5PT": 0.5}
     text = json.dumps(_wf(pack), ensure_ascii=False)
     assert set(re.findall(r"\$\{table\.([a-z0-9_]+)\}", text)) == {"hr_bhxh_insurance_rate_codes"}
     steps = _steps(pack)
     assert steps["s02a_job_title"]["inputs"]["reference"] == "${s02j_job_title_table.rows}"
     assert steps["s02a_job_title"]["params"] == {"left_on": ["jobCode"],
                                                  "right_on": ["Mã chức danh"]}
-    assert steps["s03_store_region"]["inputs"]["reference"] == "${s02m_store_region_table.rows}"
-    assert steps["s03_store_region"]["params"] == {"left_on": ["shopOrganCode"],
-                                                   "right_on": ["Mã kho"]}
+    assert steps["s03_ward_region"]["inputs"]["reference"] == "${s02m_ward_region_table.rows}"
+    assert steps["s03_ward_region"]["params"] == {"left_on": ["wardCode"],
+                                                  "right_on": ["wardCode"]}
     assert steps["s04_address"]["inputs"]["replacements"] == "${s02t_address_table.rows}"
-    [pairs] = steps["s04_address"]["params"]["derivations"]
-    assert (pairs["op"], pairs["from"], pairs["to"]) == (
-        "replace_by_table", "Chữ trên Inside", "Chữ chuẩn BHXH")
+    assert [(d["op"], d["column"], d["as"], d["table"], d["from"], d["to"])
+            for d in steps["s04_address"]["params"]["derivations"]] == [
+        ("replace_by_table", "shopOrganAddress", "dia_chi_theo_tinh", "replacements", *PROVINCE),
+        ("replace_by_table", "dia_chi_theo_tinh", "noi_lam_viec", "replacements", *WARD)]
     for consumer, intake in (("s02a_job_title", "s02j_job_title_table"),
-                             ("s03_store_region", "s02m_store_region_table"),
+                             ("s03_ward_region", "s02m_ward_region_table"),
                              ("s04_address", "s02t_address_table")):
         assert intake in steps[consumer]["depends_on"], consumer
-    # the dated HR header is consumed in ONE derivation (and required by its intake step)
+    # the region header is consumed in ONE derivation (and required by its intake step)
     uses = [d for s in _wf(pack)["definition"]["steps"]
             for d in (s.get("params") or {}).get("derivations") or []
-            if VUNG in json.dumps(d, ensure_ascii=False)]
+            if f"'{VUNG}'" in json.dumps(d, ensure_ascii=False)]
     assert uses == [{"as": "vung_bhxh", "expr": f"col['{VUNG}']"}]
+    # no store-code lookup is left (R-21 replaces R-15)
+    assert "Mã kho" not in text and "Mã QH" not in text
+    ma_vung = next(c for c in steps["s07_select"]["params"]["columns"] if c["as"] == "ma_vung")
+    assert ma_vung["field"] == MA_VUNG
 
 
 def test_one_intake_step_per_sheet_reads_the_stored_mapping_input():
@@ -256,54 +291,67 @@ def test_one_intake_step_per_sheet_reads_the_stored_mapping_input():
         step = steps[sid]
         assert step["skill_ref"] == {"skill_id": "uploaded_table_intake", "version": "1.1.0"}
         assert step["inputs"] == {"file": "${bhxh_mapping?}"} and step["depends_on"] == []
-        expected = {"sheet": sheet, "required_columns": required, "unique_key": key}
+        expected = {"sheet": sheet, "required_columns": required}
         if text:
             expected["text_columns"] = text
+        if key:
+            expected["unique_key"] = key
         assert step["params"] == expected, sid
     mapping = next(i for i in _wf()["definition"]["inputs"] if i["name"] == "bhxh_mapping")
-    assert {k: mapping[k] for k in ("type", "required", "stored", "accept")} == {
-        "type": "file", "required": True, "stored": True, "accept": ".xlsx"}
-    assert mapping["label"] == "File quy đổi BHXH (mã kho, chức danh, tỉnh/phường)"
+    assert {k: mapping[k] for k in ("type", "required", "stored", "accept", "provenance")} == {
+        "type": "file", "required": True, "stored": True, "accept": ".xlsx",
+        "provenance": "synthetic"}  # real after HR saves the file on CI (T-17)
+    assert mapping["label"] == "File quy đổi BHXH (vùng theo mã phường, chức danh, tỉnh/phường)"
+    for sheet in (WARD_SHEET, JOB_SHEET, ADDR_SHEET, *PROVINCE, *WARD):
+        assert sheet in mapping["note"], sheet
 
 
 def test_the_mapping_fixture_has_the_hr_sheets_and_headers_and_no_real_row():
-    """The repo workbook is SYNTHETIC: the HR sheet + header names (so a step that works on
-    it works on the HR file), store codes / Mã QH that are mock or 99xxx, no real store."""
+    """The repo workbook is SYNTHETIC: the sheet + header names of the HR file "Mapping
+    HR-12" (so a step that works on it works on the HR file), ward codes / Mã Vùng BHXH that
+    are 99xxx (or 0999x), place names that say Mock — no real ward."""
     from openpyxl import load_workbook
 
     wb = load_workbook(MAPPING, read_only=True)
-    assert wb.sheetnames == [STORE_SHEET, "Xã - vùng (HR xem lại)", JOB_SHEET, ADDR_SHEET]
-    stores = _sheet_rows(STORE_SHEET)
-    assert list(stores[0]) == ["Mã kho", "Tên kho", "Trạng thái", "Phường xã quốc gia",
-                               "Tỉnh thành quốc gia", "Địa chỉ theo quốc gia", "MÃ CHECK", VUNG,
-                               "Mã QH", "Mã phường Inside", "Tên phường Insde", "Mã tỉnh",
-                               "Mã Bệnh viện", "Tên Bệnh viên"]
-    for row in stores:
-        code = row["Mã kho"]
-        assert (isinstance(code, str) and "MOCK" in code) or (
-            isinstance(code, int) and 99000 <= code <= 99999), row
-        assert isinstance(row["Mã QH"], int) and 99000000 <= row["Mã QH"] <= 99999999, row
-        assert re.fullmatch(r"Vùng [1-4]", row[VUNG]) and "Mock" in row["Tên kho"], row
-    assert any(isinstance(r["Mã kho"], int) for r in stores)  # an Excel number code (R-19)
+    assert wb.sheetnames == [WARD_SHEET, JOB_SHEET, ADDR_SHEET]
+    wards = _sheet_rows(WARD_SHEET)
+    assert list(wards[0]) == ["wardCode", "Tên phường Insde", MA_VUNG,
+                              "Tên Xã/phường/đặc khu BHXH", "Tên Tỉnh /TP", VUNG, "Mã tỉnh KCB",
+                              "Mã nơi KCB", "Tên nơi KCB"]
+    for row in wards:
+        code, region = str(row["wardCode"]), str(row[MA_VUNG])
+        assert re.fullmatch(r"99\d{3}|0999\d", code), row
+        assert re.fullmatch(r"99\d{6}", region), row
+        assert re.fullmatch(r"Vùng [1-4]", row[VUNG]) and "Mock" in row["Tên phường Insde"], row
+    assert any(isinstance(r["wardCode"], int) for r in wards)  # an Excel number code
+    assert any(isinstance(r["wardCode"], str) and r["wardCode"].startswith("0")
+               for r in wards)  # a text code with its leading zero
     assert list(_sheet_rows(JOB_SHEET)[0]) == ["Mã chức danh", "Chức danh", "Chức danh chuyển đổi"]
-    assert list(_sheet_rows(ADDR_SHEET)[0]) == ["Chữ trên Inside", "Chữ chuẩn BHXH", "Loại"]
-    # the mock's keys: in / not in the sheets (one data set drives every golden case)
+    # "Mapping tỉnh": two tables side by side (A–B, C empty, D–E), the province one shorter
+    pairs = _sheet_rows(ADDR_SHEET)
+    assert list(pairs[0]) == [*PROVINCE, None, *WARD]
+    provinces = [(r[PROVINCE[0]], r[PROVINCE[1]]) for r in pairs if r[PROVINCE[0]]]
+    ward_pairs = [(r[WARD[0]], r[WARD[1]]) for r in pairs if r[WARD[0]]]
+    assert len(provinces) < len(ward_pairs) == len(pairs)
+    assert all(r[PROVINCE[0]] is None and r[PROVINCE[1]] is None
+               for r in pairs[len(provinces):])  # blank on both sides below the short table
+    # the mock's ward codes: in / not in the sheet (one data set drives every golden case)
     from tools.mcp_mock import load_fixture
 
     (tool,) = load_fixture(AEGIS)["tools"]
     mock_rows = [r for fx in tool["fixture_overrides"].values() for r in fx["data"]]
-    codes = {str(r["Mã kho"]) for r in stores}
-    assert {r["shopOrganCode"] for r in mock_rows} - codes == {"SHOP-MOCK-19"}
+    codes = {str(r["wardCode"]) for r in wards}
+    assert {r["wardCode"] for r in mock_rows} - codes == {"99999", ""}
+    assert {r["wardCode"] for r in mock_rows} & codes == {"99901", "99902", "99903"}
     jobs = {r["Mã chức danh"]: r["Chức danh chuyển đổi"] for r in _sheet_rows(JOB_SHEET)}
     assert all(isinstance(c, str) and re.fullmatch(r"\d{5}", c) for c in jobs)  # leading 0
     assert {r["jobCode"] for r in mock_rows} & set(jobs) == {"00991", "00992"}
     assert {r["jobCode"] for r in mock_rows} - set(jobs) == {"JOB-MOCK-98", "JOB-MOCK-99"}
     # a place, not a person: every address cell passes the person-name check
     from services.runtime.workforce_seed.pack_tables import person_like
-    pairs = _sheet_rows(ADDR_SHEET)
-    assert [v for r in pairs for v in (r["Chữ trên Inside"], r["Chữ chuẩn BHXH"])
-            if person_like(v)] == []
-    assert all(r["Chữ trên Inside"] != r["Chữ chuẩn BHXH"] for r in pairs)
+    cells = [v for pair in (*provinces, *ward_pairs) for v in pair]
+    assert [v for v in cells if person_like(v)] == []
+    assert all(a != b for a, b in (*provinces, *ward_pairs))
 
 
 def test_the_selected_fields_are_exactly_the_template_markers():
@@ -315,8 +363,8 @@ def test_the_selected_fields_are_exactly_the_template_markers():
                                                                     "bhxh_template")
     # the reason column is produced by the check BEFORE the selection keeps it (ghi_chu = AJ)
     assert steps["s06_check"]["params"]["reason_column"] == "ghi_chu"
-    assert steps["s06b_store_note"]["inputs"]["rows"] == "${s06_check.checked}"
-    assert steps["s07_select"]["inputs"]["rows"] == "${s06b_store_note.rows_derived}"
+    assert steps["s06b_ward_note"]["inputs"]["rows"] == "${s06_check.checked}"
+    assert steps["s07_select"]["inputs"]["rows"] == "${s06b_ward_note.rows_derived}"
     assert "AC" not in _marker_columns()  # R-18: AC stays empty
     assert len(selected) == 17  # 16 yellow columns + AJ
 
@@ -464,7 +512,7 @@ def test_every_flagged_row_stays_in_the_filled_file_with_its_reason(tmp_path):
     assert len(rows) == 10  # = totalEmployee of the mock window
     reasons = {r["ma_nv"]: r["ghi_chu"] for r in rows}
     assert reasons["NV-MOCK-0220"] == "Thiếu số CCCD; Thiếu hoặc sai ngày sinh"
-    assert sum(1 for v in reasons.values() if v) == 5 and reasons["NV-MOCK-0212"] == ""
+    assert sum(1 for v in reasons.values() if v) == 6 and reasons["NV-MOCK-0212"] == ""
     filled = fill_marker_template(pd.DataFrame(rows), TEMPLATE.read_bytes(), sheet=SHEET)
     assert filled.rows == 10
     ws = load_workbook(io.BytesIO(filled.content))[SHEET]
@@ -473,6 +521,7 @@ def test_every_flagged_row_stays_in_the_filled_file_with_its_reason(tmp_path):
     assert (ws[f"Z{first}"].value, ws[f"AA{first}"].value, ws[f"AB{first}"].value,
             ws[f"AI{first}"].value) == (datetime(2026, 9, 1), datetime(2026, 9, 1), "GH",
                                          "99000001")  # Excel number 99000001 ⇒ the text code
+    # (ward 99901 is an Excel NUMBER in the sheet: read as text, it matches Inside "99901")
     assert (ws[f"G{first}"].value, ws[f"L{first}"].value) == (
         "Nhân sự khám sàng lọc, Vùng 1",  # the shape of the HR file: "…, Vùng 3"
         "Số 11 Đường Mock, Phường Hòa Bình, Thành phố Cần Thơ")
@@ -481,9 +530,15 @@ def test_every_flagged_row_stays_in_the_filled_file_with_its_reason(tmp_path):
     assert filled.warnings == ()  # every date text was read by its marker's format
     assert ws[f"AJ{by_code['NV-MOCK-0214']}"].value == "Thiếu số sổ BHXH"
     assert ws[f"AB{by_code['NV-MOCK-0213']}"].value == "GL"  # 05PT ⇒ 0,5 ⇒ GL
-    lost = by_code["NV-MOCK-0219"]  # SHOP-MOCK-19 is not in the store sheet: kept, flagged
+    odd = by_code["NV-MOCK-0218"]  # 99PT is not in the rate table (R-22)
+    assert (ws[f"AB{odd}"].value, ws[f"AJ{odd}"].value) == (None, "Tỷ lệ đóng chưa xác định được")
+    lost = by_code["NV-MOCK-0219"]  # ward 99999 is not in the ward sheet: kept, flagged
     assert (ws[f"AJ{lost}"].value, ws[f"AI{lost}"].value, ws[f"G{lost}"].value) == (
-        "Không tra được mã kho SHOP-MOCK-19 trong bảng vùng bảo hiểm", None,
+        "Không tra được mã phường 99999 trong bảng vùng bảo hiểm", None,
+        "Nhân sự khám sàng lọc")
+    empty = by_code["NV-MOCK-0216"]  # BO, Inside sent an empty wardCode
+    assert (ws[f"AJ{empty}"].value, ws[f"AI{empty}"].value, ws[f"G{empty}"].value) == (
+        "Không tra được mã phường (trống) trong bảng vùng bảo hiểm", None,
         "Nhân sự khám sàng lọc")
 
 
@@ -492,56 +547,92 @@ def test_the_job_title_is_keyed_by_code_and_an_unknown_code_keeps_the_inside_nam
     not in the map — even when that NAME is in it (0215 "Bác Sĩ" with JOB-MOCK-98)."""
     rows = {r["ma_nv"]: r for r in _month_rows(tmp_path)}
     assert rows["NV-MOCK-0213"]["chuc_danh"] == "Nhân viên thực hành tiêm chủng, Vùng 1"
-    assert rows["NV-MOCK-0215"]["chuc_danh"] == "Bác Sĩ, Vùng 4"
+    assert rows["NV-MOCK-0215"]["chuc_danh"] == "Bác Sĩ, Vùng 1"
     assert rows["NV-MOCK-0212"]["chuc_danh"] == "Chức Danh Mock Ngoài Bảng, Vùng 2"
     assert rows["NV-MOCK-0212"]["ghi_chu"] == ""
 
 
-def _drop_store(code: str):
+def _drop_ward(code: str):
     def edit(ws) -> None:
-        [row] = [r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value == code]
+        [row] = [r for r in range(2, ws.max_row + 1) if str(ws.cell(r, 1).value) == code]
         ws.delete_rows(row)
     return edit
 
 
-def test_a_store_missing_from_the_sheet_is_a_reason_for_fo_and_bo_alike(tmp_path):
-    """R-15: FO and BO both go through the store sheet; a missing code names itself in AJ,
-    the row stays, AI is empty and G gets no region (never a guessed one)."""
-    mapping = _edited_mapping(STORE_SHEET, _drop_store("PB-MOCK-01"))
+def test_a_ward_missing_from_the_sheet_is_a_reason_for_fo_and_bo_alike(tmp_path):
+    """R-21: FO and BO both go through the ward sheet by ``wardCode``; a missing code names
+    itself in AJ, the row stays, AI is empty and G gets no region (never a guessed one)."""
+    mapping = _edited_mapping(WARD_SHEET, _drop_ward("99903"))
     rows = {r["ma_nv"]: r for r in _month_rows(tmp_path, mapping=mapping)}
     assert len(rows) == 10
-    bo = rows["NV-MOCK-0216"]  # BO, PB-MOCK-01
+    bo = rows["NV-MOCK-0217"]  # BO (PB-MOCK-01), ward 99903
     assert (bo["ghi_chu"], bo["ma_vung"], bo["chuc_danh"]) == (
-        "Không tra được mã kho PB-MOCK-01 trong bảng vùng bảo hiểm", None,
+        "Không tra được mã phường 99903 trong bảng vùng bảo hiểm", None,
         "Nhân sự khám sàng lọc")
-    assert rows["NV-MOCK-0217"]["ghi_chu"].startswith("Không tra được mã kho PB-MOCK-01")
     assert rows["NV-MOCK-0211"]["ghi_chu"] == ""  # an FO row in the sheet is untouched
+    assert rows["NV-MOCK-0211"]["ma_vung"] == "99000001"
+    fo = rows["NV-MOCK-0219"]  # FO, ward 99999 (never in the sheet)
+    assert fo["ghi_chu"] == "Không tra được mã phường 99999 trong bảng vùng bảo hiểm"
+
+
+def test_the_region_follows_the_ward_code_not_the_store(tmp_path):
+    """R-21 replaces R-15: two employees of ONE store (PB-MOCK-01) with different ward codes
+    get the region of their own ward; HR editing a region in the sheet changes the file."""
+    rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "shipped")}
+    assert rows["NV-MOCK-0217"]["chuc_danh"].endswith(", Vùng 3")  # ward 99903
+    assert rows["NV-MOCK-0216"]["ma_vung"] is None  # same store, empty ward code
+
+    def edit(ws) -> None:
+        [row] = [r for r in range(2, ws.max_row + 1) if str(ws.cell(r, 1).value) == "99903"]
+        ws.cell(row, 6).value = "Vùng 2"
+    mapping = _edited_mapping(WARD_SHEET, edit)
+    rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "edited", mapping=mapping)}
+    assert rows["NV-MOCK-0217"]["chuc_danh"] == "Nhân sự khám sàng lọc, Vùng 2"
 
 
 def test_the_address_follows_the_hr_sheet_not_code(tmp_path):
-    """R-17: L = shopOrganAddress rewritten by the "Mapping tỉnh" pairs, whole phrases only,
-    an already new name kept; HR adding a pair to the sheet changes the file, no code."""
+    """R-17: L = shopOrganAddress rewritten by the province table (A–B) then the ward table
+    (D–E) of "Mapping tỉnh", whole phrases only, an already new name kept; HR adding a pair
+    to either table changes the file, no code."""
     rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "shipped")}
+    assert rows["NV-MOCK-0211"]["noi_lam_viec"] == \
+        "Số 11 Đường Mock, Phường Hòa Bình, Thành phố Cần Thơ"  # ward AND province
     assert rows["NV-MOCK-0212"]["noi_lam_viec"] == "Số 12 Đường Mock, Phường Mock, Thành phố Đà Nẵng"
     assert rows["NV-MOCK-0213"]["noi_lam_viec"] == "Số 13 Đường Mock, Phường Mock, Thành phố Hải Phòng"
     assert rows["NV-MOCK-0216"]["noi_lam_viec"] == "Tầng 3 Toà Mock Một, Phường Mock, Thành phố Hà Nội"
     assert rows["NV-MOCK-0218"]["noi_lam_viec"] == "Số 18 Đường Mock, Xã Chiêm Hóa, Tỉnh Mock"
     assert rows["NV-MOCK-0214"]["noi_lam_viec"] == "Số 14 Đường Mock, Phường Mock, TP Mock"
-    mapping = _edited_mapping(ADDR_SHEET, lambda ws: ws.append(
-        ["TP Mock", "Thành phố Mock", "Tỉnh"]))
+
+    def edit(ws) -> None:  # a province in the first free row of A–B, a ward pair at the end
+        free = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value is None)
+        ws.cell(free, 1).value, ws.cell(free, 2).value = "TP Mock", "Thành phố Mock"
+        ws.append([None, None, None, "Phường Mock", "Phường Mock Mới Lập"])
+    mapping = _edited_mapping(ADDR_SHEET, edit)
     rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "edited", mapping=mapping)}
-    assert rows["NV-MOCK-0214"]["noi_lam_viec"] == "Số 14 Đường Mock, Phường Mock, Thành phố Mock"
+    assert rows["NV-MOCK-0214"]["noi_lam_viec"] == \
+        "Số 14 Đường Mock, Phường Mock Mới Lập, Thành phố Mock"
 
 
 def test_a_mapped_rate_outside_32_and_0_5_is_a_reason_not_a_blank_plan(tmp_path):
-    """R-5 is about the RATE (∉ {32; 0,5}), not only an unmapped code: HR adding a code for
-    another rate to the table must not yield a row with an empty AB and no reason."""
+    """R-5 / R-22 are about the RATE (∉ {32; 0,5}), not only an unmapped code: HR adding a
+    code for another rate to the table must not yield a row with an empty AB and no reason;
+    the real 5PT code decodes to 0,5 ⇒ GL."""
     pack = copy.deepcopy(_pack())
     rates = _table(pack, "hr_bhxh_insurance_rate_codes")
     rates["rows"] = [*rates["rows"], {"rate_code": "99PT", "ty_le": 8}]
     rows = {r["ma_nv"]: r for r in _month_rows(tmp_path, pack)}
     odd = next(r for r in rows.values() if r["ty_le"] == 8)
-    assert odd["phuong_an"] == "" and "Tỷ lệ đóng không thuộc 32% hoặc 0,5%" in odd["ghi_chu"]
+    assert odd["phuong_an"] == "" and odd["ghi_chu"] == "Tỷ lệ đóng chưa xác định được"
+    pack = copy.deepcopy(_pack())
+    for row in _table(pack, "hr_bhxh_insurance_rate_codes")["rows"]:
+        if row["rate_code"] == "05PT":
+            row["rate_code"] = "5PT-ALIAS"  # 0213 (05PT) now unmapped
+    rows = {r["ma_nv"]: r for r in _month_rows(tmp_path / "unmapped", pack)}
+    assert (rows["NV-MOCK-0213"]["phuong_an"], rows["NV-MOCK-0213"]["ghi_chu"]) == (
+        "", "Tỷ lệ đóng chưa xác định được")
+    rate = {r["rate_code"]: r["ty_le"] for r in _table(_pack(), "hr_bhxh_insurance_rate_codes")
+            ["rows"]}
+    assert rate["5PT"] == rate["05PT"] == 0.5
 
 
 def _intake(sid: str, content: bytes, tmp_path: Path):
@@ -560,25 +651,31 @@ def _intake(sid: str, content: bytes, tmp_path: Path):
     return _interpret(spec, inputs, "r", sid)["rows"]
 
 
-def test_number_codes_of_the_sheet_are_read_as_text_and_job_codes_keep_their_zeros(tmp_path):
-    """R-19: Excel stores Mã kho / Mã QH as numbers ⇒ ``"99011"`` / ``"99000001"`` (never
-    ``99011.0``) so a text key matches; a text job code keeps its leading zero."""
-    stores = {r["Mã kho"]: r for r in _intake("s02m_store_region_table", MAPPING.read_bytes(),
-                                              tmp_path)}
-    assert stores["99011"]["Mã QH"] == "99000001" and stores["SHOP-MOCK-11"][VUNG] == "Vùng 1"
-    assert all(isinstance(code, str) for code in stores)
+def test_number_codes_of_the_sheet_are_read_as_text_and_codes_keep_their_zeros(tmp_path):
+    """R-19 / R-21: Excel stores some wardCode / Mã Vùng BHXH cells as numbers ⇒ ``"99901"``
+    / ``"99000001"`` (never ``99901.0``) so a text key matches Inside; a text ward code
+    and a text job code keep their leading zero."""
+    wards = {r["wardCode"]: r for r in _intake("s02m_ward_region_table", MAPPING.read_bytes(),
+                                               tmp_path)}
+    assert wards["99901"][MA_VUNG] == "99000001" and wards["99901"][VUNG] == "Vùng 1"
+    assert wards["09990"][MA_VUNG] == "99000004"  # the leading zero is kept
+    assert all(isinstance(code, str) for code in wards)
+    assert all(isinstance(r[MA_VUNG], str) for r in wards.values())
     jobs = _intake("s02j_job_title_table", MAPPING.read_bytes(), tmp_path)
     assert [r["Mã chức danh"] for r in jobs] == ["00991", "00992", "09901"]
     pairs = _intake("s02t_address_table", MAPPING.read_bytes(), tmp_path)
-    assert {r["Chữ trên Inside"]: r["Chữ chuẩn BHXH"] for r in pairs}["Cần Thơ"] == \
+    assert {r[PROVINCE[0]]: r[PROVINCE[1]] for r in pairs if r[PROVINCE[0]]}["Cần Thơ"] == \
         "Thành phố Cần Thơ"
+    assert {r[WARD[0]]: r[WARD[1]] for r in pairs}["Phường Hoà Bình"] == "Phường Hòa Bình"
 
 
 @pytest.mark.parametrize(("sid", "sheet", "column"), [
-    ("s02m_store_region_table", STORE_SHEET, "Mã QH"),
-    ("s02m_store_region_table", STORE_SHEET, VUNG),
+    ("s02m_ward_region_table", WARD_SHEET, "wardCode"),
+    ("s02m_ward_region_table", WARD_SHEET, MA_VUNG),
+    ("s02m_ward_region_table", WARD_SHEET, VUNG),
     ("s02j_job_title_table", JOB_SHEET, "Chức danh chuyển đổi"),
-    ("s02t_address_table", ADDR_SHEET, "Chữ chuẩn BHXH"),
+    ("s02t_address_table", ADDR_SHEET, PROVINCE[1]),
+    ("s02t_address_table", ADDR_SHEET, WARD[1]),
 ])
 def test_a_missing_column_stops_the_run_naming_the_sheet_and_the_column(
         tmp_path, sid, sheet, column):
@@ -601,18 +698,31 @@ def test_a_missing_column_stops_the_run_naming_the_sheet_and_the_column(
     assert column in run["error"] and sheet in run["error"]
 
 
-def test_a_duplicated_store_code_stops_the_run_naming_the_value(tmp_path):
-    """R-19: a left join on a duplicated key would MULTIPLY employee rows — the intake stops
-    first, naming the code (after text coercion: the number 99011 = the text "99011")."""
+def test_a_duplicated_ward_code_stops_the_run_naming_the_value(tmp_path):
+    """R-19 / R-21: a left join on a duplicated key would MULTIPLY employee rows — the intake
+    stops first, naming the code (after text coercion: the number 99901 = the text "99901")."""
     from services.runtime.operations.base import OperationError
 
-    mapping = _edited_mapping(STORE_SHEET, lambda ws: ws.append(
-        ["99011", "Kho Mock trùng", "Đang hoạt động", "Phường Mock", "Tỉnh Mock", "Mock",
-         "MOCK-CHECK-99", "Vùng 2", 99000002, 99999, "Phường Mock", 99, None, None]))
+    mapping = _edited_mapping(WARD_SHEET, lambda ws: ws.append(
+        ["99901", "Phường Mock trùng", 99000002, "Phường Mock trùng", "Tỉnh Mock", "Vùng 2", 99,
+         None, None]))
     with pytest.raises(OperationError) as err:
-        _intake("s02m_store_region_table", mapping, tmp_path)
-    assert "'99011'" in str(err.value) and "Mã kho" in str(err.value)
-    assert f"sheet '{STORE_SHEET}'" in str(err.value)
+        _intake("s02m_ward_region_table", mapping, tmp_path)
+    assert "'99901'" in str(err.value) and "wardCode" in str(err.value)
+    assert f"sheet '{WARD_SHEET}'" in str(err.value)
+
+
+def test_a_pair_blank_on_one_side_of_the_province_sheet_stops_the_address_step(tmp_path):
+    """R-17: a row of "Mapping tỉnh" blank on BOTH sides of one table is not a pair (the
+    shorter table); a pair with only one side filled stops the run naming the column."""
+    def edit(ws) -> None:
+        free = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value is None)
+        ws.cell(free, 1).value = "TP Mock"  # no "Tên Tỉnh mới"
+    _run(tmp_path, GOLDEN / f"{WF}.jsonl", "long_chau", mapping=_edited_mapping(ADDR_SHEET, edit))
+    run = _records(tmp_path)["hbd_month_rules_and_error_rows"]["run"]
+    steps = {s["step_id"]: s["status"] for s in run["steps"]}
+    assert run["status"] == "failed" and steps["s04_address"] == "failed"
+    assert PROVINCE[1] in run["error"] and "s08_fill" not in steps
 
 
 # ── PG: install → published, no owner credential (both tenants) ─────────────

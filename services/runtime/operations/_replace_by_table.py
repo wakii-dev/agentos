@@ -28,9 +28,14 @@ Matching rules (deterministic, one pass, left to right):
 
 Matching is exact on code points (no case folding, no Unicode normalisation).
 
+A table row whose ``from`` AND ``to`` are both blank (null / empty / spaces) is not a pair
+and is skipped — a sheet may hold two pair tables side by side, the shorter one leaving
+blank cells under it.
+
 Fail loud (:class:`OperationError` naming the table / column): the named input absent or
-not a table, the ``from`` / ``to`` column absent, a blank ``from``, a null ``to``, the same
-``from`` with two different ``to``, the source column absent from the rows.
+not a table, the ``from`` / ``to`` column absent, a blank ``from`` (with a ``to``), a null
+``to`` (with a ``from``), the same ``from`` with two different ``to``, the source column
+absent from the rows.
 """
 
 from __future__ import annotations
@@ -64,6 +69,10 @@ def _null(value: Any) -> bool:
         return bool(pd.isna(value))
     except (TypeError, ValueError):
         return False
+
+
+def _blank(value: Any) -> bool:
+    return _null(value) or (isinstance(value, str) and not value.strip())
 
 
 def validate_spec(spec: dict, out_name: str) -> dict:
@@ -109,6 +118,8 @@ def load_pairs(vec: dict, out_name: str, ctx: OpContext) -> list[tuple[str, str]
     pairs: dict[str, str] = {}
     for pos, row in enumerate(rows, start=1):
         old, new = row.get(src), row.get(dst)
+        if _blank(old) and _blank(new):  # no pair on this row (two tables side by side)
+            continue
         if _null(old) or not isinstance(old, str) or not old.strip():
             raise OperationError(f"derivation {out_name!r} ({OP}): table {name!r} row {pos} has "
                                  f"a blank or non-text {src!r}", kind=_KIND)
