@@ -183,3 +183,21 @@ describe("Hộp duyệt — ô sửa bắt buộc", () => {
     expect(screen.getByRole("textbox", { name: "Vai trò" })).toBeTruthy();
   });
 });
+
+describe("Hộp duyệt — hai nút quyết định luôn thấy (#1729)", () => {
+  it("Từ chối / Đồng ý nằm ở chân hộp, NGOÀI vùng cuộn của thân hộp", () => {
+    renderDialog(BASE);
+    const dialog = screen.getByRole("dialog");
+    for (const name of ["Từ chối", "Đồng ý duyệt"]) {
+      const btn = screen.getByRole("button", { name });
+      expect(dialog.contains(btn)).toBe(true);
+      expect(btn.closest(".overflow-auto")).toBeNull();
+    }
+  });
+
+  it("phiếu đã quyết ⇒ không có nút quyết định", () => {
+    renderDialog({ ...BASE, status: "approved" });
+    expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
+  });
+});

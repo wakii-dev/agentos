@@ -120,7 +120,25 @@ export function ApprovalDecisionDialog({
   }
 
   return (
-    <Modal open onClose={onClose} size="lg" title={title}>
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={title}
+      footer={
+        // Hai nút quyết định ở chân hộp (ngoài vùng cuộn) ⇒ luôn thấy ở 1280×720 / 1440×900 (#1729).
+        settled ? undefined : (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <Button variant="danger" disabled={deciding} onClick={() => decide("rejected")}>
+              {t(M.reject)}
+            </Button>
+            <Button disabled={deciding} onClick={() => decide("approved")}>
+              {deciding ? t(M.sending) : t(M.approve)}
+            </Button>
+          </div>
+        )
+      }
+    >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge className={st.cls}>{st.text}</Badge>
@@ -246,17 +264,6 @@ export function ApprovalDecisionDialog({
         )}
 
         {errorMessage && <ErrorNote message={errorMessage} />}
-
-        {!settled && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-            <Button variant="danger" disabled={deciding} onClick={() => decide("rejected")}>
-              {t(M.reject)}
-            </Button>
-            <Button disabled={deciding} onClick={() => decide("approved")}>
-              {deciding ? t(M.sending) : t(M.approve)}
-            </Button>
-          </div>
-        )}
       </div>
     </Modal>
   );
