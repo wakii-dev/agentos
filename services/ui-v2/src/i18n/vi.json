@@ -491,6 +491,10 @@
     "defaultMessage": "Sinh báo cáo",
     "description": "Nhãn loại sự kiện nhật ký `artifact.generated`"
   },
+  "admin.audit.event.awaiting-login": {
+    "defaultMessage": "Chờ đăng nhập trên máy",
+    "description": "Nhãn loại sự kiện nhật ký `awaiting_login`"
+  },
   "admin.audit.event.capability-card-approved": {
     "defaultMessage": "Duyệt thẻ mô tả năng lực",
     "description": "Nhãn loại sự kiện nhật ký `capability_card.approved`"
@@ -579,6 +583,10 @@
     "defaultMessage": "Sửa thông tin thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `device.updated`"
   },
+  "admin.audit.event.edge-job-degraded": {
+    "defaultMessage": "Thiết bị dừng việc có lý do",
+    "description": "Nhãn loại sự kiện nhật ký `edge.job.degraded`"
+  },
   "admin.audit.event.edge-job-dispatched": {
     "defaultMessage": "Giao việc cho thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `edge.job.dispatched`"
@@ -590,6 +598,10 @@
   "admin.audit.event.edge-job-refused": {
     "defaultMessage": "Thiết bị từ chối việc",
     "description": "Nhãn loại sự kiện nhật ký `edge.job.refused`"
+  },
+  "admin.audit.event.edge-job-running": {
+    "defaultMessage": "Thiết bị đang làm việc",
+    "description": "Nhãn loại sự kiện nhật ký `edge.job.running`"
   },
   "admin.audit.event.edge-job-succeeded": {
     "defaultMessage": "Thiết bị làm xong việc",
@@ -687,6 +699,10 @@
     "defaultMessage": "Đổi cấp duyệt của kho văn bản",
     "description": "Nhãn loại sự kiện nhật ký `kb.approval_stage.write`"
   },
+  "admin.audit.event.kb-category-write": {
+    "defaultMessage": "Lưu danh mục văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `kb.category.write`"
+  },
   "admin.audit.event.kb-chat-switch-message": {
     "defaultMessage": "Đổi thông báo của công tắc hỏi đáp",
     "description": "Nhãn loại sự kiện nhật ký `kb.chat_switch.message`"
@@ -699,9 +715,33 @@
     "defaultMessage": "Bật hỏi đáp quy định",
     "description": "Nhãn loại sự kiện nhật ký `kb.chat_switch.on`"
   },
+  "admin.audit.event.kb-collection-create": {
+    "defaultMessage": "Tạo bộ sưu tập văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `kb.collection.create`"
+  },
+  "admin.audit.event.kb-document-link": {
+    "defaultMessage": "Thêm văn bản từ đường dẫn",
+    "description": "Nhãn loại sự kiện nhật ký `kb.document.link`"
+  },
+  "admin.audit.event.kb-document-ocr-text-read": {
+    "defaultMessage": "Xem chữ đọc từ ảnh của văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `kb.document.ocr_text.read`"
+  },
+  "admin.audit.event.kb-document-patch": {
+    "defaultMessage": "Sửa thông tin văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `kb.document.patch`"
+  },
   "admin.audit.event.kb-lifecycle-setting-write": {
     "defaultMessage": "Đổi cấu hình vòng đời văn bản",
     "description": "Nhãn loại sự kiện nhật ký `kb.lifecycle_setting.write`"
+  },
+  "admin.audit.event.kb-reset-apply": {
+    "defaultMessage": "Xóa sạch kho văn bản (công cụ vận hành)",
+    "description": "Nhãn loại sự kiện nhật ký `kb.reset.apply`"
+  },
+  "admin.audit.event.kb-scope-write": {
+    "defaultMessage": "Lưu phạm vi áp dụng của văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `kb.scope.write`"
   },
   "admin.audit.event.kb-shorthand-review": {
     "defaultMessage": "Duyệt từ viết tắt",
@@ -975,6 +1015,10 @@
     "defaultMessage": "Ca làm xong một phần",
     "description": "Nhãn loại sự kiện nhật ký `run.partially_failed`"
   },
+  "admin.audit.event.run-pending": {
+    "defaultMessage": "Ca làm chờ chạy",
+    "description": "Nhãn loại sự kiện nhật ký `run.pending`"
+  },
   "admin.audit.event.run-result": {
     "defaultMessage": "Tổng kết ca làm",
     "description": "Nhãn loại sự kiện nhật ký `run_result`"
@@ -986,6 +1030,18 @@
   "admin.audit.event.run-succeeded": {
     "defaultMessage": "Ca làm hoàn thành",
     "description": "Nhãn loại sự kiện nhật ký `run.succeeded`"
+  },
+  "admin.audit.event.schedule-created": {
+    "defaultMessage": "Tạo lịch chạy",
+    "description": "Nhãn loại sự kiện nhật ký `schedule.created`"
+  },
+  "admin.audit.event.schedule-deleted": {
+    "defaultMessage": "Xóa lịch chạy",
+    "description": "Nhãn loại sự kiện nhật ký `schedule.deleted`"
+  },
+  "admin.audit.event.schedule-updated": {
+    "defaultMessage": "Sửa lịch chạy",
+    "description": "Nhãn loại sự kiện nhật ký `schedule.updated`"
   },
   "admin.audit.event.service-grant-issued": {
     "defaultMessage": "Cấp quyền dùng dịch vụ",
@@ -1091,6 +1147,10 @@
     "defaultMessage": "Ngừng dùng phiên bản kỹ năng",
     "description": "Nhãn loại sự kiện nhật ký `skill.version_deprecated`"
   },
+  "admin.audit.event.step-degraded": {
+    "defaultMessage": "Bước dừng có lý do",
+    "description": "Nhãn loại sự kiện nhật ký `step.degraded`"
+  },
   "admin.audit.event.step-failed": {
     "defaultMessage": "Bước chưa làm được",
     "description": "Nhãn loại sự kiện nhật ký `step.failed`"
@@ -1098,6 +1158,14 @@
   "admin.audit.event.step-failure": {
     "defaultMessage": "Bước lỗi",
     "description": "Nhãn loại sự kiện nhật ký `step.failure`"
+  },
+  "admin.audit.event.step-running": {
+    "defaultMessage": "Bước đang chạy",
+    "description": "Nhãn loại sự kiện nhật ký `step.running`"
+  },
+  "admin.audit.event.step-skipped": {
+    "defaultMessage": "Bước bị bỏ qua",
+    "description": "Nhãn loại sự kiện nhật ký `step.skipped`"
   },
   "admin.audit.event.step-start": {
     "defaultMessage": "Bắt đầu bước",

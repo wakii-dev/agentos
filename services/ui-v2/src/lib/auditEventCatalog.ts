@@ -11,6 +11,7 @@
  * Bản dịch EN: `src/i18n/en/admin.json`.
  */
 import { defineMessages, type MessageDescriptor } from "@/lib/i18n";
+import { EXTRA_EVENT_META } from "@/lib/auditEventCatalogExtra";
 
 export type CatalogSeverity = "ok" | "warn" | "err";
 
@@ -207,6 +208,7 @@ const M = defineMessages({
 });
 
 export const CATALOG_EVENT_META: Record<string, { label: MessageDescriptor; severity: CatalogSeverity }> = {
+  ...EXTRA_EVENT_META,
   "admin.analyzer_mode.set": { label: M.adminAnalyzerModeSet, severity: "ok" },
   "admin.department.created": { label: M.adminDepartmentCreated, severity: "ok" },
   "admin.department.updated": { label: M.adminDepartmentUpdated, severity: "ok" },
