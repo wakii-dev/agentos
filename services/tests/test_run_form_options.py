@@ -102,10 +102,10 @@ def test_choices_with_hints_are_read_as_the_caller_for_the_sourced_inputs_only(
     assert r.status_code == 200, r.text
     options = r.json()["options"]
     assert set(options) == {"kind", "group"}  # username declares no source ⇒ absent
-    assert options["kind"] == {"error": None, "choices": [
+    assert options["kind"] == {"error": None, "reason": None, "choices": [
         {"value": "AL", "label": "Phép năm", "hint": "tối đa 12 ngày"},
         {"value": "SL", "label": "Nghỉ ốm", "hint": None}]}
-    assert options["group"] == {"error": None, "choices": [
+    assert options["group"] == {"error": None, "reason": None, "choices": [
         {"value": "bo-longchau", "label": "bo-longchau", "hint": None},
         {"value": "bo-fptshop", "label": "bo-fptshop", "hint": None}]}
     by_tool = {c["tool_name"]: c for c in tools.seen}
@@ -136,6 +136,7 @@ def test_one_failing_source_keeps_the_other_input_its_choices(client, store, too
     assert options["group"]["choices"] == []
     assert "Jira không trả lời." in options["group"]["error"]
     assert "«group»" in options["group"]["error"]  # the input's own title, in Vietnamese
+    assert options["group"]["reason"] == "http"  # the hub's own CALL_REASONS code
 
 
 def test_a_tool_that_is_not_a_read_is_refused_before_any_call(client, store, tools):
@@ -147,6 +148,7 @@ def test_a_tool_that_is_not_a_read_is_refused_before_any_call(client, store, too
     for name in ("kind", "group"):
         assert options[name]["choices"] == []
         assert "không phải công cụ đọc" in options[name]["error"]
+        assert options[name]["reason"] == "source_invalid"
     assert tools.seen == []
 
 
@@ -162,6 +164,7 @@ def test_an_sso_sign_in_reason_is_kept_whole(client, store, tools, monkeypatch):
     monkeypatch.setattr(mcp_client_hub, "call_tool", _needs_sso)
     options = _get(client).json()["options"]
     assert options["kind"]["error"] == "Anh chị đăng nhập Jira bằng SSO trước."
+    assert options["kind"]["reason"] == "sso_required"  # #1711: the form acts on the code
 
 
 def test_an_unknown_or_foreign_workflow_is_a_404(client, store, tools):

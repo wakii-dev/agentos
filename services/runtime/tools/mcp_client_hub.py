@@ -210,16 +210,17 @@ async def _resolve_token(
                 f"{policy.server_key}.{policy.tool_name}. Anh chị đăng nhập lại bằng tài "
                 "khoản công ty rồi thử lại.", reason="auth")
         from .mcp_requester_identity import (
-            REASON_SSO_REQUIRED, requires_company_identity, sso_required_message,
-            token_signed_in_via_sso,
+            REASON_SSO_REQUIRED, requires_company_identity, server_display_names,
+            sso_required_message, token_signed_in_via_sso,
         )
         if (requires_company_identity(token_strategy="user", transport=policy.transport,
                                       zone=policy.zone)
                 and not token_signed_in_via_sso(principal_token)):
             # A password sign-in has no company identity: the company system can only
             # refuse it — say so, and which button to sign in with (one rule, both doors).
-            raise McpCallError(sso_required_message(conn, [policy.server_key]),
-                               reason=REASON_SSO_REQUIRED)
+            names = server_display_names(conn, tenant_id=policy.tenant_id,
+                                         server_keys=[policy.server_key])
+            raise McpCallError(sso_required_message(conn, names), reason=REASON_SSO_REQUIRED)
         return CallIdentity(kind="user", sub=principal_sub, token=principal_token)
     if policy.token_strategy == "client_credentials":
         from .service_grants import ServiceGrantDenied, assert_service_identity_allowed
