@@ -13,6 +13,7 @@ describe("pageWidthTier — bậc độ rộng theo route ở MỘT nơi (#1680)
       "/workflows/new", "/workflows/new/abc123", "/workflows/drafts", "/workflows/wf-1/run", "/templates/t-1/run",
       "/runs", "/runs/r-1/audit", "/audit", "/workforce/org-chart", "/kb-admin", "/content-safety",
       "/admin/users", "/admin/mcp-servers", "/admin/rbac",
+      "/recording-studio/sk-1/recordings/rec-1/edit", // #1693
     ]) expect(pageWidthTier(path), path).toBe("wide");
   });
 
@@ -20,6 +21,8 @@ describe("pageWidthTier — bậc độ rộng theo route ở MỘT nơi (#1680)
     for (const path of [
       "/overview", "/workflows", "/workflows/wf-1", "/workflows/wf-1/detail", "/runs/r-1", "/settings",
       "/kb-chat", "/my-connections", "/insights/value", "/workforce", "/workforce/w-1", "/templates", "/unknown",
+      // #1693: chỉ màn Sửa các bước ghi là wide; trang kỹ năng và Xem lại bản ghi giữ standard.
+      "/recording-studio/sk-1", "/recording-studio/sk-1/recordings/rec-1/review", "/recording-studio/sk-1/recordings/rec-1/edit/x",
     ]) expect(pageWidthTier(path), path).toBe("standard");
   });
 
@@ -43,6 +46,12 @@ describe("AppShell áp bậc độ rộng cho khung nội dung", () => {
     expect(wide.dataset.widthTier).toBe("wide");
     expect(wide.className).toContain("max-w-page-wide");
     expect(wide.className).not.toContain("max-w-6xl");
+  });
+
+  it("/recording-studio/…/edit ⇒ khung wide (#1693)", () => {
+    const wide = renderAt("/recording-studio/sk-1/recordings/rec-1/edit");
+    expect(wide.dataset.widthTier).toBe("wide");
+    expect(wide.className).toContain("max-w-page-wide");
   });
 
   it("trang đọc giữ khung standard", () => {
