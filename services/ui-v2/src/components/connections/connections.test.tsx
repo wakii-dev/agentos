@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/http";
 import {
   endOfDayIso, mcpCredentialsApi, type McpCredential, type MyCredentials, type WorkflowReadiness,
 } from "@/lib/mcpCredentialsApi";
+import { api as portalApi } from "@/lib/api";
 import { MyConnectionsPage } from "@/pages/MyConnections";
 import { WorkflowConnectionsPanel } from "./WorkflowConnectionsPanel";
 import { WorkerConnectionsPanel, WorkflowReadinessNote } from "./ConnectionReadiness";
@@ -31,6 +32,7 @@ vi.mock("@/lib/mcpCredentialsApi", async (importOriginal) => {
 });
 
 const api = vi.mocked(mcpCredentialsApi);
+vi.spyOn(portalApi, "getWorkflow").mockRejectedValue(new Error("không có định nghĩa"));
 const PAT = "pat-test-AAAA1111";
 
 const CRED: McpCredential = {
@@ -166,9 +168,28 @@ describe("tab Kết nối của từng bước", () => {
     api.unbind.mockResolvedValue(READINESS);
     wrap(<WorkflowConnectionsPanel workflowId="wf_1" />);
     await screen.findByText("✓ Đã có kết nối");
-    fireEvent.click(screen.getAllByRole("button", { name: "Kết nối" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Đổi kết nối" }));
     fireEvent.click(screen.getByRole("button", { name: "Gỡ kết nối" }));
     await waitFor(() => expect(api.unbind).toHaveBeenCalledWith("wf_1", "s_b", "jira-confluence", undefined));
+  });
+
+  it("#1734 — tiêu đề dòng là tên bước (không phải mã công cụ); mã chỉ ở tooltip; dòng đã gắn đề 'Đổi kết nối'", async () => {
+    vi.mocked(portalApi.getWorkflow).mockResolvedValueOnce({
+      id: "wf_1", name: "Tra ticket",
+      steps: [{ id: "s_a", name: "Đọc ticket Jira", description: "" }, { id: "s_b", name: null, description: "" }],
+    } as never);
+    api.workflow.mockResolvedValue({
+      ...READINESS,
+      usages: READINESS.usages.map((u) => ({ ...u, skill_id: u.usage_id === "s_a" ? "mcp_jira_jira_get_issue" : "mcp_jira_jira_add_comment" })),
+    });
+    wrap(<WorkflowConnectionsPanel workflowId="wf_1" />);
+    const named = await screen.findByText("Đọc ticket Jira");
+    expect(named.getAttribute("title")).toBe("s_a · mcp_jira_jira_get_issue");
+    // bước không có tên ⇒ mã công cụ đã làm đẹp, KHÔNG in `mcp_jira_jira_add_comment`
+    expect(screen.getByText("Jira add comment")).toBeTruthy();
+    expect(screen.queryByText(/mcp_jira_jira/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Kết nối" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Đổi kết nối" })).toHaveLength(1);
   });
 
   it("người không phải chủ (404) không thấy gì", async () => {

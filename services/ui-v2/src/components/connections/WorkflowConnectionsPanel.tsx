@@ -21,12 +21,17 @@ import {
   connectionErrorMessage, credentialKeys, mcpCredentialsApi, servesServer, usageStatusChip,
   type McpCredential, type SkillUsage,
 } from "@/lib/mcpCredentialsApi";
+import { api } from "@/lib/api";
+import { stepNameIndex, usageDisplayName } from "@/lib/mcpUsageLabels";
+import { useShowRoleCodes } from "@/lib/roleLabels";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 
 const MSG = defineMessages({
-  stepMeta: { id: "work.connections.workflow.step-meta", defaultMessage: "· bước <code>{step}</code> · {system}", description: "Dòng phụ của một lượt dùng: mã bước (font mono qua <code>) và tên hệ thống" },
+  systemMeta: { id: "work.connections.workflow.system-meta", defaultMessage: "· {system}", description: "Dòng phụ của một lượt dùng: tên hệ thống mà bước gọi" },
+  codeMeta: { id: "work.connections.workflow.code-meta", defaultMessage: "bước <code>{step}</code> · công cụ <code>{tool}</code>", description: "Mã bước và mã công cụ (font mono qua <code>), chỉ hiện khi bật công tắc Hiện mã" },
   close: { id: "work.connections.workflow.close", defaultMessage: "Đóng", description: "Nút đóng khối gắn kết nối" },
   connect: { id: "work.connections.workflow.connect", defaultMessage: "Kết nối", description: "Nút mở khối gắn kết nối của một bước" },
+  change: { id: "work.connections.workflow.change", defaultMessage: "Đổi kết nối", description: "Nút mở khối gắn kết nối của một bước ĐÃ có kết nối" },
   noActive: { id: "work.connections.workflow.no-active", defaultMessage: "Chủ sở hữu chưa có kết nối {system} còn hiệu lực — <link>đăng ký ở Kết nối của tôi</link>.", description: "Khi chủ sở hữu chưa có kết nối hiệu lực; {system} tên hệ thống; <link> tới trang Kết nối của tôi" },
   stepLabel: { id: "work.connections.workflow.step-label", defaultMessage: "Kết nối cho bước {step}", description: "Nhãn ô chọn kết nối cho một bước; {step} mã bước" },
   binding: { id: "work.connections.workflow.binding", defaultMessage: "Đang gắn…", description: "Nút gắn khi đang chạy" },
@@ -39,15 +44,18 @@ const MSG = defineMessages({
   intro: { id: "work.connections.workflow.intro", defaultMessage: "Các bước dưới đây gọi hệ thống bằng kết nối cá nhân của chủ sở hữu. Thiếu kết nối thì quy trình không phát hành và không chạy.", description: "Giải thích khối kết nối từng bước" },
 });
 
-function UsageRow({ workflowId, usage, candidates, tenant }: {
+function UsageRow({ workflowId, usage, candidates, tenant, stepNames }: {
   workflowId: string; usage: SkillUsage; candidates: McpCredential[]; tenant?: string;
+  stepNames?: ReadonlyMap<string, string>;
 }) {
+  const [showCodes] = useShowRoleCodes();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const options = candidates.filter((c) => servesServer(c, usage));
   const [choice, setChoice] = useState(usage.credential_id ?? options[0]?.id ?? "");
   const chip = usageStatusChip(usage.status);
-  const label = usage.skill_id ?? usage.usage_id;
+  const label = usageDisplayName(usage, stepNames);
+  const codes = [usage.usage_id, usage.skill_id].filter(Boolean).join(" · ");
   const panelId = `conn-${workflowId}-${usage.usage_id}-${usage.server_key}`;
   const done = () => qc.invalidateQueries({ queryKey: credentialKeys.all });
   const bind = useMutation({
@@ -62,12 +70,17 @@ function UsageRow({ workflowId, usage, candidates, tenant }: {
   return (
     <li className="border-t border-line-soft py-3 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-ink">{label}</span>
-        <span className="text-xs text-muted">{tNode(MSG.stepMeta, { step: usage.usage_id, system: usage.server_name, code: (chunks) => <span className="font-mono">{chunks}</span> })}</span>
+        <span className="font-semibold text-ink" title={codes} data-i18n="user-content">{label}</span>
+        <span className="text-xs text-muted">{t(MSG.systemMeta, { system: usage.server_name })}</span>
+        {showCodes && (
+          <span className="text-xs text-muted">
+            {tNode(MSG.codeMeta, { step: usage.usage_id, tool: usage.skill_id ?? "—", code: (chunks) => <span className="font-mono">{chunks}</span> })}
+          </span>
+        )}
         <Badge className={chip.cls}>{chip.text}</Badge>
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={panelId}
-          className="ml-auto rounded-xl px-3 py-1.5 text-sm font-semibold text-accent hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-          {t(open ? MSG.close : MSG.connect)}
+          className="rounded-xl px-3 py-1.5 text-sm font-semibold text-accent hover:bg-accent/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          {t(open ? MSG.close : usage.credential_id ? MSG.change : MSG.connect)}
         </button>
       </div>
       {usage.message && <p className="mt-1 text-sm text-status-err" data-i18n="user-content">{usage.message}</p>}
@@ -109,8 +122,17 @@ export function WorkflowConnectionsPanel({ workflowId, tenant }: { workflowId: s
     enabled: workflowId !== "",
     retry: false,
   });
+  // Tên bước từ định nghĩa quy trình (cùng cache `["workflow", id]` với trang chi tiết). Bản ở đơn vị
+  // khác (`tenant`) không đọc được bằng id này ⇒ không tải, dòng lùi về mã công cụ đã làm đẹp.
+  const wf = useQuery({
+    queryKey: ["workflow", workflowId],
+    queryFn: () => api.getWorkflow(workflowId),
+    enabled: workflowId !== "" && !tenant && !!q.data && q.data.usages.length > 0,
+    retry: false,
+  });
   if (!q.data || q.data.usages.length === 0) return null;
   const data = q.data;
+  const stepNames = stepNameIndex(wf.data?.steps);
   return (
     <Card className="mb-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -125,7 +147,7 @@ export function WorkflowConnectionsPanel({ workflowId, tenant }: { workflowId: s
       <ul>
         {data.usages.map((u) => (
           <UsageRow key={`${u.usage_id}-${u.server_key}-${u.credential_id ?? ""}`} workflowId={workflowId}
-            usage={u} candidates={data.candidates ?? []} tenant={tenant} />
+            usage={u} candidates={data.candidates ?? []} tenant={tenant} stepNames={stepNames} />
         ))}
       </ul>
     </Card>
