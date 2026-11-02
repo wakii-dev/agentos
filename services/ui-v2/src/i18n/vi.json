@@ -20715,6 +20715,10 @@
     "defaultMessage": "Thử lại lấy danh sách {label}",
     "description": "aria-label nút nạp lại danh sách; {label} = nhãn ô"
   },
+  "work.runs.field.unavailable": {
+    "defaultMessage": "— Chưa có danh sách để chọn —",
+    "description": "Lựa chọn trống của ô chọn khi không lấy được danh sách (lý do ở ngay dưới ô)"
+  },
   "work.runs.form.bad-json-list": {
     "defaultMessage": "Danh sách JSON không hợp lệ.",
     "description": "Lỗi ô kiểu danh sách: JSON sai"
@@ -22098,6 +22102,10 @@
   "work.workflows.run.back": {
     "defaultMessage": "← Về chi tiết",
     "description": "Nút về trang chi tiết quy trình"
+  },
+  "work.workflows.run.blocked-by-options": {
+    "defaultMessage": "Chưa chạy được: có ô bắt buộc chưa lấy được danh sách để chọn (xem thông báo ngay dưới ô đó).",
+    "description": "Lý do nút Chạy bị khoá khi ô bắt buộc có nguồn chưa có danh sách"
   },
   "work.workflows.run.data-desc": {
     "defaultMessage": "Thông tin tại đây chỉ áp dụng cho ca làm hiện tại.",
