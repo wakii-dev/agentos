@@ -1093,5 +1093,15 @@
   "admin.audit.timeline.technical-details": "Technical details",
   "admin.capabilities.coverage-ids-label": "Workflow codes",
   "admin.capabilities.coverage-more": "Show {n} more",
-  "admin.capabilities.coverage-collapse": "Collapse"
+  "admin.capabilities.coverage-collapse": "Collapse",
+  "admin.audit.payload.key.from": "From",
+  "admin.audit.payload.key.to": "To",
+  "admin.audit.payload.key.faq-removed": "FAQs retracted",
+  "admin.audit.payload.key.row-version": "Record version",
+  "admin.audit.payload.key.display-code": "Document code",
+  "admin.audit.payload.key.replaces": "Replaces document",
+  "admin.audit.payload.key.file-revision": "File upload no.",
+  "admin.audit.payload.key.chars": "Characters",
+  "admin.audit.payload.key.effective-from": "Effective from",
+  "admin.audit.payload.key.effective-to": "Expires on"
 }

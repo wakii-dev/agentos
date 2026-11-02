@@ -2012,5 +2012,15 @@
   "kb.learning-labels.group-content-gap": "Content gap",
   "kb.learning-labels.group-vague": "Vague question",
   "kb.learning-labels.group-rerank-down": "Re-ranker not working",
-  "kb.learning-labels.group-other": "Other"
+  "kb.learning-labels.group-other": "Other",
+  "kb.gate-log-tab.detail.technical": "Technical details",
+  "kb.gate-log-tab.reason-document-effective": "Document became effective",
+  "kb.gate-log-tab.reason-document-pending-effective": "Document awaiting its effective date",
+  "kb.gate-log-tab.reason-document-removed": "Document removed from lookup",
+  "kb.gate-log-tab.reason-document-expired": "Document expired",
+  "kb.gate-log-tab.reason-document-replace-rejected": "Document replacement rejected",
+  "kb.gate-log-tab.reason-document-replace-confirmed": "Document replacement confirmed",
+  "kb.gate-log-tab.reason-document-ocr-edited": "OCR text edited",
+  "kb.gate-log-tab.reason-document-reuploaded": "Document file re-uploaded",
+  "kb.gate-log-tab.reason-document-dates-edited": "Document effective dates edited"
 }

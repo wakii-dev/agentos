@@ -403,6 +403,10 @@
     "defaultMessage": "Đã ký",
     "description": "Nhãn khoá payload `approvals`"
   },
+  "admin.audit.payload.key.chars": {
+    "defaultMessage": "Số ký tự",
+    "description": "Nhãn khoá payload `chars`"
+  },
   "admin.audit.payload.key.comment": {
     "defaultMessage": "Ghi chú",
     "description": "Nhãn khoá payload `comment`"
@@ -419,6 +423,18 @@
     "defaultMessage": "Chi tiết",
     "description": "Nhãn khoá payload `detail`"
   },
+  "admin.audit.payload.key.display-code": {
+    "defaultMessage": "Mã văn bản",
+    "description": "Nhãn khoá payload `display_code`"
+  },
+  "admin.audit.payload.key.effective-from": {
+    "defaultMessage": "Có hiệu lực từ",
+    "description": "Nhãn khoá payload `effective_from`"
+  },
+  "admin.audit.payload.key.effective-to": {
+    "defaultMessage": "Hết hiệu lực vào",
+    "description": "Nhãn khoá payload `effective_to`"
+  },
   "admin.audit.payload.key.error": {
     "defaultMessage": "Lỗi",
     "description": "Nhãn khoá payload `error`"
@@ -431,9 +447,21 @@
     "defaultMessage": "Số lỗi",
     "description": "Nhãn khoá payload `failed_count`"
   },
+  "admin.audit.payload.key.faq-removed": {
+    "defaultMessage": "FAQ đã gỡ",
+    "description": "Nhãn khoá payload `faq_removed` (số FAQ bị gỡ theo văn bản)"
+  },
   "admin.audit.payload.key.file": {
     "defaultMessage": "Tệp",
     "description": "Nhãn khoá payload `filename`/`file`"
+  },
+  "admin.audit.payload.key.file-revision": {
+    "defaultMessage": "Lần tải tệp",
+    "description": "Nhãn khoá payload `file_revision`"
+  },
+  "admin.audit.payload.key.from": {
+    "defaultMessage": "Từ",
+    "description": "Nhãn khoá payload `from` (trạng thái trước khi đổi)"
   },
   "admin.audit.payload.key.name": {
     "defaultMessage": "Tên",
@@ -447,6 +475,10 @@
     "defaultMessage": "Lý do",
     "description": "Nhãn khoá payload `reason`"
   },
+  "admin.audit.payload.key.replaces": {
+    "defaultMessage": "Thay cho văn bản",
+    "description": "Nhãn khoá payload `replaces` (id văn bản bị thay)"
+  },
   "admin.audit.payload.key.required": {
     "defaultMessage": "Cần",
     "description": "Nhãn khoá payload `required`"
@@ -458,6 +490,10 @@
   "admin.audit.payload.key.role": {
     "defaultMessage": "Vai trò",
     "description": "Nhãn khoá payload `role`"
+  },
+  "admin.audit.payload.key.row-version": {
+    "defaultMessage": "Phiên bản bản ghi",
+    "description": "Nhãn khoá payload `row_version`"
   },
   "admin.audit.payload.key.seen": {
     "defaultMessage": "Đã thấy",
@@ -482,6 +518,10 @@
   "admin.audit.payload.key.title": {
     "defaultMessage": "Tiêu đề",
     "description": "Nhãn khoá payload `title`"
+  },
+  "admin.audit.payload.key.to": {
+    "defaultMessage": "Sang",
+    "description": "Nhãn khoá payload `to` (trạng thái sau khi đổi)"
   },
   "admin.audit.payload.key.tool": {
     "defaultMessage": "Công cụ",
@@ -9151,6 +9191,10 @@
     "defaultMessage": "Nạp lại",
     "description": "Quyết định vòng đời văn bản `reingested`"
   },
+  "kb.gate-log-tab.detail.technical": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Nút mở rộng chứa JSON gốc của cột chi tiết nhật ký cổng"
+  },
   "kb.gate-log-tab.doc-n": {
     "defaultMessage": "văn bản #{id}",
     "description": "Tham chiếu văn bản; {id} = số"
@@ -9187,13 +9231,33 @@
     "defaultMessage": "Văn bản được tạo",
     "description": "Lý do vòng đời văn bản `document_created`"
   },
+  "kb.gate-log-tab.reason-document-dates-edited": {
+    "defaultMessage": "Sửa ngày hiệu lực văn bản",
+    "description": "Lý do vòng đời văn bản `document_dates_edited`"
+  },
+  "kb.gate-log-tab.reason-document-effective": {
+    "defaultMessage": "Văn bản có hiệu lực",
+    "description": "Lý do vòng đời văn bản `document_effective`"
+  },
+  "kb.gate-log-tab.reason-document-expired": {
+    "defaultMessage": "Văn bản hết hiệu lực",
+    "description": "Lý do vòng đời văn bản `document_expired`"
+  },
   "kb.gate-log-tab.reason-document-ocr-approved": {
     "defaultMessage": "Duyệt bản OCR",
     "description": "Lý do vòng đời văn bản `document_ocr_approved`"
   },
+  "kb.gate-log-tab.reason-document-ocr-edited": {
+    "defaultMessage": "Sửa nội dung OCR",
+    "description": "Lý do vòng đời văn bản `document_ocr_edited`"
+  },
   "kb.gate-log-tab.reason-document-ocr-rejected": {
     "defaultMessage": "Từ chối bản OCR",
     "description": "Lý do vòng đời văn bản `document_ocr_rejected`"
+  },
+  "kb.gate-log-tab.reason-document-pending-effective": {
+    "defaultMessage": "Văn bản chờ hiệu lực",
+    "description": "Lý do vòng đời văn bản `document_pending_effective`"
   },
   "kb.gate-log-tab.reason-document-recategorized": {
     "defaultMessage": "Đổi danh mục văn bản",
@@ -9203,9 +9267,25 @@
     "defaultMessage": "Nạp lại nội dung văn bản",
     "description": "Lý do vòng đời văn bản `document_reingested`"
   },
+  "kb.gate-log-tab.reason-document-removed": {
+    "defaultMessage": "Văn bản bị gỡ khỏi tra cứu",
+    "description": "Lý do vòng đời văn bản `document_removed`"
+  },
+  "kb.gate-log-tab.reason-document-replace-confirmed": {
+    "defaultMessage": "Xác nhận thay thế văn bản",
+    "description": "Lý do vòng đời văn bản `document_replace_confirmed`"
+  },
+  "kb.gate-log-tab.reason-document-replace-rejected": {
+    "defaultMessage": "Từ chối thay thế văn bản",
+    "description": "Lý do vòng đời văn bản `document_replace_rejected`"
+  },
   "kb.gate-log-tab.reason-document-restored": {
     "defaultMessage": "Khôi phục văn bản",
     "description": "Lý do vòng đời văn bản `document_restored`"
+  },
+  "kb.gate-log-tab.reason-document-reuploaded": {
+    "defaultMessage": "Tải lại tệp văn bản",
+    "description": "Lý do vòng đời văn bản `document_reuploaded`"
   },
   "kb.gate-log-tab.reason-document-superseded": {
     "defaultMessage": "Văn bản bị thay thế",
