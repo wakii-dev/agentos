@@ -140,6 +140,8 @@ export function WorkflowRunPage() {
   // Fail-closed (quyết định B OQ-6): còn ô bắt buộc có nguồn mà danh sách chưa sẵn ⇒ không cho Chạy.
   const optionsBlocking = data.inputs.some((input) => hasOptionsSource(input) && !!input.required
     && !choicesReady(fieldChoices(input, optionsState)));
+  // Dòng lý do chỉ render khi hết nạp; `aria-describedby` của nút Chạy dùng cùng điều kiện để không trỏ tới phần tử chưa có.
+  const showBlockedReason = optionsBlocking && !optionsQuery.isFetching;
 
   return (
     <div className="ao-rise">
@@ -189,8 +191,8 @@ export function WorkflowRunPage() {
           <div className="mt-4"><ErrorNote message={formatApiError(run.error, t(MSG.startError))} /></div>
         )}
         <div className="mt-6 flex flex-col items-end gap-2">
-          {optionsBlocking && !optionsQuery.isFetching && <p id="run-blocked-reason" className="text-sm text-muted">{t(MSG.blocked)}</p>}
-          <Button aria-describedby={optionsBlocking ? "run-blocked-reason" : undefined} onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter((input) => isFileInput(input) && !storedOf(input)), {}, uploads)
+          {showBlockedReason && <p id="run-blocked-reason" className="text-sm text-muted">{t(MSG.blocked)}</p>}
+          <Button aria-describedby={showBlockedReason ? "run-blocked-reason" : undefined} onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter((input) => isFileInput(input) && !storedOf(input)), {}, uploads)
             || (data.inputs.some(isStoredInput) && storedQuery.isLoading)}>
             {run.isPending ? t(MSG.starting) : t(MSG.run)}
           </Button>

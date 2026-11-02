@@ -188,6 +188,17 @@ describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
     expect(select.disabled).toBe(true);
   });
 
+  it("đang nạp danh sách ⇒ Chạy khoá nhưng KHÔNG có aria-describedby trỏ tới dòng lý do chưa render (#1711)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockReturnValue(new Promise(() => {}));
+    renderRun();
+    await screen.findByLabelText("Loại phép");
+    const run = screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    expect(screen.queryByText(/Chưa chạy được/)).toBeNull();
+    expect(run.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("danh sách sẵn sàng ⇒ không có dòng giải thích khoá Chạy (#1711)", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
     vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: { choices: [{ value: "ODY", label: "Phép năm", hint: null }], error: null } } });
