@@ -213,3 +213,21 @@ describe("liên kết sâu giữa các tab", () => {
     expect(screen.getByText("Panel Bảng bị giữ document_id=5")).toBeTruthy();
   });
 });
+
+describe("#1730 — số đếm trên tab đang chọn đủ tương phản", () => {
+  it("tab Văn bản đang chọn: viên trắng + mực on-ai-action; tab khác: cặp warn", async () => {
+    vi.mocked(kbWorklistApi.counts).mockResolvedValue({ documents: 10, faq: 3 });
+    renderAt("/kb-admin");
+    const active = await screen.findByLabelText(/10/, { selector: "span" });
+    expect(active.textContent).toBe("10");
+    expect(active.closest("[role=tab]")?.getAttribute("aria-selected")).toBe("true");
+    expect(active.className).toContain("bg-on-ai");
+    expect(active.className).toContain("text-on-ai-action");
+    expect(active.className).not.toContain("text-status-warn");
+
+    const idle = await screen.findByLabelText(/3/, { selector: "span" });
+    expect(idle.closest("[role=tab]")?.getAttribute("aria-selected")).toBe("false");
+    expect(idle.className).toContain("bg-status-warn-bg");
+    expect(idle.className).toContain("text-status-warn");
+  });
+});
