@@ -1041,7 +1041,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <p>Nút trên thẻ: <b>Tiếp tục thiết lập</b> và <b>Xóa</b>. Khi chưa có bản nháp nào, trang hiện <b>Không có quy trình đang thiết lập</b> kèm gợi ý “Bấm Tạo mới để bắt đầu.”</p>
 
 <h3>Tab Đã kích hoạt</h3>
-<p>Tiêu đề danh sách là <b>Quy trình đã kích hoạt</b> (“Các quy trình đã hoàn tất và đang sẵn sàng sử dụng.”). Thẻ mang huy hiệu <b>Đã kích hoạt</b> và có hai nút: <b>Thông tin &amp; lịch chạy</b> (đổi thành <b>Đang mở…</b> khi đang tải) và <b>Xóa</b>. Bấm <b>Thông tin &amp; lịch chạy</b> để mở trang chi tiết của quy trình tại <code>/workflows/&lt;mã quy trình&gt;/detail</code>; nếu không tìm thấy quy trình tương ứng, trang báo “Không tìm thấy quy trình đã kích hoạt tương ứng.” Tab trống hiện <b>Chưa có quy trình nào được kích hoạt</b>.</p>
+<p>Tiêu đề danh sách là <b>Quy trình đã kích hoạt</b> (“Các quy trình đã hoàn tất và đang sẵn sàng sử dụng.”). Thẻ mang huy hiệu <b>Đã kích hoạt</b> và có hai nút: <b>Thông tin &amp; lịch chạy</b> (đổi thành <b>Đang mở…</b> khi đang tải) và <b>Ngừng kích hoạt</b>. Bấm <b>Thông tin &amp; lịch chạy</b> để mở trang chi tiết của quy trình tại <code>/workflows/&lt;mã quy trình&gt;/detail</code>; nếu không tìm thấy quy trình tương ứng, trang báo “Không tìm thấy quy trình đã kích hoạt tương ứng.” Tab trống hiện <b>Chưa có quy trình nào được kích hoạt</b>.</p>
 
 <h3>Tạo quy trình mới</h3>
 <ol class="steps">
@@ -1055,14 +1055,14 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Hệ thống mở <code>/workflows/new/&lt;mã phiên&gt;</code>: hội thoại, bản nháp và các bước đã có được nạp lại, bạn <b>không phải kể lại từ đầu</b>.</li>
 </ol>
 
-<h3>Xóa</h3>
-<div class="callout warn"><b>Không có hộp xác nhận.</b> Bấm <b>Xóa</b> là hệ thống gửi yêu cầu xóa ngay, không hỏi lại. Nút bị khóa tạm thời trong lúc một yêu cầu xóa đang chạy.</div>
+<h3>Xóa bản nháp và ngừng kích hoạt</h3>
+<div class="callout"><b>Luôn có hộp xác nhận.</b> Bấm <b>Xóa</b> (tab Đang thiết lập) hoặc <b>Ngừng kích hoạt</b> (tab Đã kích hoạt) chỉ mở một hộp thoại; yêu cầu chỉ được gửi khi bạn bấm nút xác nhận trong hộp. <b>Huỷ</b> hoặc phím Esc đóng hộp mà không làm gì. Nút trên thẻ bị khóa tạm thời trong lúc một yêu cầu đang chạy.</div>
 <ol class="steps">
-  <li><b>Ở tab Đang thiết lập</b>, với bản nháp chưa kích hoạt: <b>Xóa</b> xóa vĩnh viễn bản nháp khỏi danh sách.</li>
-  <li><b>Ở tab Đã kích hoạt</b>: <b>Xóa</b> chưa xóa hẳn mà <b>ngừng kích hoạt</b> quy trình. Quy trình bị lưu trữ, lịch chạy tự động bị huỷ, và thẻ chuyển sang tab <b>Đang thiết lập</b> (ở trạng thái đã ngừng kích hoạt).</li>
-  <li>Muốn xóa hẳn một quy trình đã ngừng kích hoạt, vào tab <b>Đang thiết lập</b> và bấm <b>Xóa</b> lần nữa.</li>
+  <li><b>Ở tab Đang thiết lập</b>, với bản nháp chưa kích hoạt: bấm <b>Xóa</b> → hộp <i>Xóa bản nháp &lt;tên&gt;?</i> (“…sẽ bị xóa vĩnh viễn. Hành động này không thể hoàn tác.”) → bấm <b>Xóa</b> trong hộp để xóa vĩnh viễn bản nháp khỏi danh sách.</li>
+  <li><b>Ở tab Đã kích hoạt</b>: bấm <b>Ngừng kích hoạt</b> → hộp <i>Ngừng kích hoạt quy trình &lt;tên&gt;?</i> (“…sẽ ngừng chạy: workflow được lưu trữ và lịch chạy tự động bị huỷ. Quy trình không bị xóa.”) → bấm <b>Ngừng kích hoạt</b> trong hộp. Đây là ngừng kích hoạt, chưa xóa hẳn: quy trình bị lưu trữ, lịch chạy tự động bị huỷ, và thẻ chuyển sang tab <b>Đang thiết lập</b> (ở trạng thái đã ngừng kích hoạt).</li>
+  <li>Muốn xóa hẳn một quy trình đã ngừng kích hoạt, vào tab <b>Đang thiết lập</b> và bấm <b>Xóa</b> lần nữa (hộp <i>Xóa bản nháp …?</i> hiện ra như với bản nháp).</li>
 </ol>
-<div class="callout warn"><b>Lưu ý.</b> Xóa bản nháp, và xóa lần thứ hai ở bước 3, không hoàn tác được; không có nút khôi phục. Xóa ở tab <b>Đã kích hoạt</b> làm quy trình ngừng chạy theo lịch ngay, nên hãy chắc chắn trước khi bấm.</div>
+<div class="callout warn"><b>Lưu ý.</b> Xóa bản nháp, và xóa lần thứ hai ở bước 3, không hoàn tác được; không có nút khôi phục. Ngừng kích hoạt ở tab <b>Đã kích hoạt</b> làm quy trình ngừng chạy theo lịch ngay, nên hãy chắc chắn trước khi bấm.</div>
 
 <h3>Bảng điều khiển</h3>
 <table class="ref">
