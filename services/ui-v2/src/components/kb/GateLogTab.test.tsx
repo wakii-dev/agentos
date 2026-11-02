@@ -64,6 +64,27 @@ describe("GateLogTab — nhãn vòng đời văn bản (R-22, bảng tra thay te
     expect(within(table).getByText("Đổi danh mục văn bản")).toBeTruthy();
   });
 
+  it("#1733 — dòng document_expired: nhãn + lý do, không JSON thô; đối tượng không lặp 'Văn bản / văn bản #n'", async () => {
+    renderTab([
+      entry({
+        id: 1, subject_kind: "document", subject_id: null, document_id: 377, decision: "retracted",
+        reason_code: "document_expired", actor: "SYSTEM",
+        detail: '{"from":"effective","to":"expired","row_version":5,"reason":"job ngày 2026-10-30","faq_removed":12}',
+      }),
+    ]);
+
+    const table = await screen.findByRole("table", { name: /Nhật ký cổng/ });
+    expect(within(table).getByText("Văn bản hết hiệu lực")).toBeTruthy();
+    expect(within(table).getByText("job ngày 2026-10-30")).toBeTruthy();
+    expect(within(table).getByText("Văn bản #377")).toBeTruthy();
+    expect(within(table).queryByText(/văn bản #377/)).toBeNull(); // chỉ MỘT dòng đối tượng
+    expect(within(table).queryByText(/document_expired/)).toBeNull();
+    // JSON thô chỉ nằm trong "Chi tiết kỹ thuật" (đóng), không phải chữ chính của ô.
+    const details = table.querySelector("details")!;
+    expect(details.hasAttribute("open")).toBe(false);
+    expect(within(table).getByText("Chi tiết kỹ thuật")).toBeTruthy();
+  });
+
   it("fact và faq vẫn nhãn đúng (không hồi quy)", async () => {
     renderTab([
       entry({ id: 1, subject_kind: "fact", subject_id: 9 }),

@@ -37,6 +37,16 @@ const KEY = defineMessages({
   name: { id: "admin.audit.payload.key.name", defaultMessage: "Tên", description: "Nhãn khoá payload `name`" },
   file: { id: "admin.audit.payload.key.file", defaultMessage: "Tệp", description: "Nhãn khoá payload `filename`/`file`" },
   tenant: { id: "admin.audit.payload.key.tenant", defaultMessage: "Pháp nhân", description: "Nhãn khoá payload `tenant`" },
+  from: { id: "admin.audit.payload.key.from", defaultMessage: "Từ", description: "Nhãn khoá payload `from` (trạng thái trước khi đổi)" },
+  to: { id: "admin.audit.payload.key.to", defaultMessage: "Sang", description: "Nhãn khoá payload `to` (trạng thái sau khi đổi)" },
+  faqRemoved: { id: "admin.audit.payload.key.faq-removed", defaultMessage: "FAQ đã gỡ", description: "Nhãn khoá payload `faq_removed` (số FAQ bị gỡ theo văn bản)" },
+  rowVersion: { id: "admin.audit.payload.key.row-version", defaultMessage: "Phiên bản bản ghi", description: "Nhãn khoá payload `row_version`" },
+  displayCode: { id: "admin.audit.payload.key.display-code", defaultMessage: "Mã văn bản", description: "Nhãn khoá payload `display_code`" },
+  replaces: { id: "admin.audit.payload.key.replaces", defaultMessage: "Thay cho văn bản", description: "Nhãn khoá payload `replaces` (id văn bản bị thay)" },
+  fileRevision: { id: "admin.audit.payload.key.file-revision", defaultMessage: "Lần tải tệp", description: "Nhãn khoá payload `file_revision`" },
+  chars: { id: "admin.audit.payload.key.chars", defaultMessage: "Số ký tự", description: "Nhãn khoá payload `chars`" },
+  effectiveFrom: { id: "admin.audit.payload.key.effective-from", defaultMessage: "Có hiệu lực từ", description: "Nhãn khoá payload `effective_from`" },
+  effectiveTo: { id: "admin.audit.payload.key.effective-to", defaultMessage: "Hết hiệu lực vào", description: "Nhãn khoá payload `effective_to`" },
 });
 
 /** Khoá payload → nhãn. Khoá không có trong bảng được `enumLabel` làm đẹp (không ném). */
@@ -47,6 +57,9 @@ export const KEY_LABELS = {
   approvals: KEY.approvals, required: KEY.required, required_approvers: KEY.requiredApprovers, title: KEY.title, reason: KEY.reason,
   comment: KEY.comment, error: KEY.error, decision: KEY.decision, count: KEY.count, total: KEY.total,
   name: KEY.name, filename: KEY.file, file: KEY.file, tenant: KEY.tenant,
+  from: KEY.from, to: KEY.to, faq_removed: KEY.faqRemoved, row_version: KEY.rowVersion, display_code: KEY.displayCode,
+  replaces: KEY.replaces, file_revision: KEY.fileRevision, chars: KEY.chars, effective_from: KEY.effectiveFrom,
+  effective_to: KEY.effectiveTo,
 };
 
 const STATUS = defineMessages({

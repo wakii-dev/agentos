@@ -23,6 +23,8 @@ import { Badge, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { ConflictsPanel } from "@/components/kb/GateLogConflicts";
 import { ConflictReconcilePanel } from "@/components/kb/ConflictReconcilePanel";
 import { translatedTable } from "@/lib/kbI18n";
+import { DOC_REASON_LABELS } from "@/lib/kbGateLogLabels";
+import { GateLogDetail } from "@/components/kb/GateLogDetail";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -32,14 +34,6 @@ const MSG = defineMessages({
   decisionCreated: { id: "kb.gate-log-tab.decision-created", defaultMessage: "Tạo mới", description: "Quyết định vòng đời văn bản `created`" },
   decisionReingested: { id: "kb.gate-log-tab.decision-reingested", defaultMessage: "Nạp lại", description: "Quyết định vòng đời văn bản `reingested`" },
   decisionRecategorized: { id: "kb.gate-log-tab.decision-recategorized", defaultMessage: "Đổi danh mục", description: "Quyết định vòng đời văn bản `recategorized`" },
-  reasonDocumentCreated: { id: "kb.gate-log-tab.reason-document-created", defaultMessage: "Văn bản được tạo", description: "Lý do vòng đời văn bản `document_created`" },
-  reasonDocumentReingested: { id: "kb.gate-log-tab.reason-document-reingested", defaultMessage: "Nạp lại nội dung văn bản", description: "Lý do vòng đời văn bản `document_reingested`" },
-  reasonDocumentRecategorized: { id: "kb.gate-log-tab.reason-document-recategorized", defaultMessage: "Đổi danh mục văn bản", description: "Lý do vòng đời văn bản `document_recategorized`" },
-  reasonDocumentArchived: { id: "kb.gate-log-tab.reason-document-archived", defaultMessage: "Gỡ văn bản", description: "Lý do vòng đời văn bản `document_archived`" },
-  reasonDocumentRestored: { id: "kb.gate-log-tab.reason-document-restored", defaultMessage: "Khôi phục văn bản", description: "Lý do vòng đời văn bản `document_restored`" },
-  reasonDocumentSuperseded: { id: "kb.gate-log-tab.reason-document-superseded", defaultMessage: "Văn bản bị thay thế", description: "Lý do vòng đời văn bản `document_superseded`" },
-  reasonDocumentOcrApproved: { id: "kb.gate-log-tab.reason-document-ocr-approved", defaultMessage: "Duyệt bản OCR", description: "Lý do vòng đời văn bản `document_ocr_approved`" },
-  reasonDocumentOcrRejected: { id: "kb.gate-log-tab.reason-document-ocr-rejected", defaultMessage: "Từ chối bản OCR", description: "Lý do vòng đời văn bản `document_ocr_rejected`" },
   filter: { id: "kb.gate-log-tab.filter", defaultMessage: "Lọc theo quyết định", description: "aria-label tablist" },
   loading: { id: "kb.gate-log-tab.loading", defaultMessage: "Đang tải nhật ký cổng…", description: "Spinner" },
   loadError: { id: "kb.gate-log-tab.load-error", defaultMessage: "Không tải được nhật ký cổng — có thể bạn thiếu quyền kb.admin.", description: "Lỗi tải" },
@@ -87,8 +81,6 @@ const subjectKindLabel = (v: string): string => SUBJECT_KIND_LABELS[v] ?? v;
  * verdict văn bản tái dùng tên của FAQ. Một bảng tra, không ternary.
  */
 const DOC_DECISION_LABELS: Record<string, string> = translatedTable({ created: MSG.decisionCreated, reingested: MSG.decisionReingested, recategorized: MSG.decisionRecategorized });
-
-const DOC_REASON_LABELS: Record<string, string> = translatedTable({ document_created: MSG.reasonDocumentCreated, document_reingested: MSG.reasonDocumentReingested, document_recategorized: MSG.reasonDocumentRecategorized, document_archived: MSG.reasonDocumentArchived, document_restored: MSG.reasonDocumentRestored, document_superseded: MSG.reasonDocumentSuperseded, document_ocr_approved: MSG.reasonDocumentOcrApproved, document_ocr_rejected: MSG.reasonDocumentOcrRejected });
 
 const decisionLabel = (v: string): string => DOC_DECISION_LABELS[v] ?? gateDecisionLabel(v);
 const reasonLabel = (v: string): string => DOC_REASON_LABELS[v] ?? gateReasonLabel(v);
@@ -157,16 +149,23 @@ export function GateLogTab() {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">
-                      <p>
-                        {subjectKindLabel(row.subject_kind)}
-                        {row.subject_id != null && ` #${row.subject_id}`}
-                      </p>
-                      <p data-i18n="user-content">{row.section_path || (row.document_id ? t(MSG.docN, { id: row.document_id }) : "—")}</p>
+                      {row.subject_kind === "document" && !row.section_path ? (
+                        // Dòng vòng đời văn bản: chỉ có số — một dòng "Văn bản #377", không lặp "Văn bản / văn bản #377" (#1733).
+                        <p>{subjectKindLabel(row.subject_kind)} #{row.document_id ?? row.subject_id ?? "—"}</p>
+                      ) : (
+                        <>
+                          <p>
+                            {subjectKindLabel(row.subject_kind)}
+                            {row.subject_id != null && ` #${row.subject_id}`}
+                          </p>
+                          <p data-i18n="user-content">{row.section_path || (row.document_id ? t(MSG.docN, { id: row.document_id }) : "—")}</p>
+                        </>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">{departmentLabel(row.department_slug)}</td>
                     <td className="px-4 py-3 text-xs text-ink">
                       <p>{reasonLabel(row.reason_code)}</p>
-                      {row.detail && <p className="text-muted" data-i18n="user-content">{row.detail}</p>}
+                      <GateLogDetail detail={row.detail} />
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">
                       {row.gate_version ? t(MSG.gate, { v: row.gate_version }) : "—"}
