@@ -61,6 +61,7 @@ def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str,
             continue
         if isinstance(arguments, dict):
             out.append({"step_id": str(step["id"]), "server": str(inputs.get("server") or ""),
+                        "conditional": bool(step.get("guard")),
                         "tool": str(inputs.get("tool") or ""), "arguments": arguments})
     return out
 

@@ -19259,6 +19259,38 @@
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
     "description": "Ghi chú dưới dòng Dùng giá trị đã gõ"
   },
+  "work.approvals.planned.approver": {
+    "defaultMessage": "Thực hiện bằng PAT của người bấm duyệt",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.conditional": {
+    "defaultMessage": "Chỉ chạy khi thoả điều kiện của bước",
+    "description": "Hành động có điều kiện"
+  },
+  "work.approvals.planned.heading": {
+    "defaultMessage": "Nếu duyệt, hệ thống sẽ",
+    "description": "Tiêu đề khối hành động sau khi duyệt"
+  },
+  "work.approvals.planned.owner": {
+    "defaultMessage": "Thực hiện bằng PAT của chủ nhân viên số: {name}",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.rejected": {
+    "defaultMessage": "Nếu từ chối: không thực hiện các việc này.",
+    "description": "Hệ quả khi từ chối phiếu"
+  },
+  "work.approvals.planned.runner": {
+    "defaultMessage": "Thực hiện bằng PAT của người chạy: {name}",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.service": {
+    "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.unknown": {
+    "defaultMessage": "Chưa xác định được tài khoản thực hiện",
+    "description": "Quyền dùng để ghi"
+  },
   "work.connections-api.callback.denied": {
     "defaultMessage": "Bạn đã huỷ hoặc hãng từ chối cấp quyền — chưa có kết nối nào được tạo.",
     "description": "Kết quả OAuth: người dùng huỷ hoặc hãng từ chối"
