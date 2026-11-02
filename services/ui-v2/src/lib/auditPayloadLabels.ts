@@ -26,6 +26,7 @@ const KEY = defineMessages({
   failedCount: { id: "admin.audit.payload.key.failed-count", defaultMessage: "Số lỗi", description: "Nhãn khoá payload `failed_count`" },
   approvals: { id: "admin.audit.payload.key.approvals", defaultMessage: "Đã ký", description: "Nhãn khoá payload `approvals`" },
   required: { id: "admin.audit.payload.key.required", defaultMessage: "Cần", description: "Nhãn khoá payload `required`" },
+  requiredApprovers: { id: "admin.audit.payload.key.required-approvers", defaultMessage: "Số người duyệt cần có", description: "Nhãn khoá payload `required_approvers` (số người duyệt tối thiểu của phiếu duyệt)" },
   title: { id: "admin.audit.payload.key.title", defaultMessage: "Tiêu đề", description: "Nhãn khoá payload `title`" },
   reason: { id: "admin.audit.payload.key.reason", defaultMessage: "Lý do", description: "Nhãn khoá payload `reason`" },
   comment: { id: "admin.audit.payload.key.comment", defaultMessage: "Ghi chú", description: "Nhãn khoá payload `comment`" },
@@ -43,7 +44,7 @@ export const KEY_LABELS = {
   seen: KEY.seen, tool: KEY.tool, server: KEY.server, acting_as: KEY.actingAs, detail: KEY.detail,
   status: KEY.status, step_type: KEY.stepType, role: KEY.role, amount: KEY.amount,
   escalated: KEY.escalated, ready_count: KEY.readyCount, failed_count: KEY.failedCount,
-  approvals: KEY.approvals, required: KEY.required, title: KEY.title, reason: KEY.reason,
+  approvals: KEY.approvals, required: KEY.required, required_approvers: KEY.requiredApprovers, title: KEY.title, reason: KEY.reason,
   comment: KEY.comment, error: KEY.error, decision: KEY.decision, count: KEY.count, total: KEY.total,
   name: KEY.name, filename: KEY.file, file: KEY.file, tenant: KEY.tenant,
 };
