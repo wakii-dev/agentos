@@ -47,7 +47,7 @@ function valueText(value: unknown): string {
 function BindingCard({ binding }: { binding: EgressBinding }) {
   const target = `${binding.server}.${binding.tool}`;
   const audience =
-    binding.audience && binding.audience !== "none" ? enumLabel(EGRESS_AUDIENCE_LABELS, binding.audience) : undefined;
+    binding.audience && binding.audience !== "none" ? enumLabel(EGRESS_AUDIENCE_LABELS, binding.audience, "EGRESS_AUDIENCE_LABELS") : undefined;
   const args = binding.arguments ? Object.entries(binding.arguments) : null;
 
   return (

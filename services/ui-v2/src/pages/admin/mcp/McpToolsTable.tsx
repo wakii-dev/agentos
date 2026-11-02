@@ -58,13 +58,13 @@ function ToolCells({ tool }: { tool: McpTool }) {
       </td>
       <td className="px-4 py-3 align-top">
         <Badge className={tool.effects === "write" ? "bg-status-warn-bg text-status-warn" : "bg-status-ok-bg text-status-ok"}>
-          {enumLabel(EFFECTS_LABEL, tool.effects)}
+          {enumLabel(EFFECTS_LABEL, tool.effects, "EFFECTS_LABEL")}
         </Badge>
       </td>
       <td className="px-4 py-3 align-top font-mono text-sm text-ink">{tool.delegation_level}</td>
       <td className="px-4 py-3 align-top text-xs">
         <span className={tool.label_source === "default" ? "text-status-warn" : "text-muted"}>
-          {enumLabel(LABEL_SOURCE_LABEL, tool.label_source)}
+          {enumLabel(LABEL_SOURCE_LABEL, tool.label_source, "LABEL_SOURCE_LABEL")}
         </span>
         {tool.override?.reason && <p className="mt-1 text-muted" data-i18n="user-content">“{tool.override.reason}” — {tool.override.by}</p>}
       </td>

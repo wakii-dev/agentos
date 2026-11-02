@@ -251,7 +251,7 @@ export function sourceLabel(source: string): string {
 /** Nhãn trạng thái tenant/domain (`active` / `inactive`). */
 export function statusLabel(status: string | null | undefined): string {
   // enumLabel: trạng thái ngoài bảng (backend mở thêm) ⇒ mã làm đẹp, không in mã máy thô (#1697).
-  return enumLabel(STATUS_MESSAGES, status);
+  return enumLabel(STATUS_MESSAGES, status, "STATUS_MESSAGES");
 }
 const STATUS_MESSAGES = { active: ADMIN_API_MSG.statusActive, inactive: ADMIN_API_MSG.statusInactive };
 

@@ -189,7 +189,7 @@ export function TeamCreatePage() {
                 <h3 className="font-medium text-ink" data-i18n="user-content">{d.name || t(MSG.untitled)}</h3>
                 {listMode === "activated"
                   ? <Badge className="bg-status-ok/10 text-status-ok">{t(MSG.badgeActivated)}</Badge>
-                  : d.phase && <Badge className="bg-line-soft text-muted" title={enumTitle(d.phase)}>{enumLabel(PHASE_LABELS, d.phase)}</Badge>}
+                  : d.phase && <Badge className="bg-line-soft text-muted" title={enumTitle(d.phase)}>{enumLabel(PHASE_LABELS, d.phase, "PHASE_LABELS")}</Badge>}
               </div>
               {d.updated_at && <div className="mt-0.5 text-xs text-muted">{t(MSG.updated, { at: fmtDateTime(d.updated_at) })}</div>}
             </div>

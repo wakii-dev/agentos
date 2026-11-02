@@ -51,7 +51,7 @@ export function McpToolLabelForm({
     onMutate: () => setError(""),
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: mcpServersKey(tenantId) });
-      onDone(t(MSG.saved, { tool: saved.tool_name, effects: enumLabel(EFFECTS_LABEL, saved.effects), level: saved.delegation_level }));
+      onDone(t(MSG.saved, { tool: saved.tool_name, effects: enumLabel(EFFECTS_LABEL, saved.effects, "EFFECTS_LABEL"), level: saved.delegation_level }));
     },
     onError: (e) => setError(adminErrorMessage(e, t(MSG.error))),
   });

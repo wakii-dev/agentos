@@ -67,9 +67,36 @@ describe("enumLabel — giá trị lạ không im lặng (#1685)", () => {
   });
 
   it("số cảnh báo bị chặn trên: dữ liệu rác không làm phình bộ nhớ", () => {
-    for (let i = 0; i < 500; i++) enumLabel(TABLE, `junk_${i}`);
-    expect(warn.mock.calls.length).toBeLessThanOrEqual(200);
+    for (let i = 0; i < 500; i++) enumLabel(TABLE, `junk_${i}`, "TABLE");
+    // 200 cảnh báo giá trị + đúng MỘT cảnh báo chạm trần (#1715).
+    expect(warn.mock.calls.length).toBe(201);
     expect(Object.keys(unknownEnumCounts()).length).toBeLessThanOrEqual(200);
+  });
+
+  it("chạm trần: cảnh báo riêng đúng một lần, nêu bảng; trước trần không có cảnh báo trần (#1715)", () => {
+    for (let i = 0; i < 200; i++) enumLabel(TABLE, `v_${i}`, "TABLE");
+    expect(warn).toHaveBeenCalledTimes(200);
+    expect(warn.mock.calls.some((c) => /already reported/.test(String(c[0])))).toBe(false);
+    enumLabel(TABLE, "over_1", "TABLE");
+    enumLabel(TABLE, "over_2", "TABLE");
+    enumLabel(TABLE, "over_3", "TABLE");
+    expect(warn).toHaveBeenCalledTimes(201);
+    const last = String(warn.mock.calls[200]![0]);
+    expect(last).toContain("200 distinct unknown enum values already reported");
+    expect(last).toContain('"TABLE"');
+    // reset (test) cho báo lại từ đầu
+    resetUnknownEnumCounts();
+    for (let i = 0; i < 201; i++) enumLabel(TABLE, `w_${i}`, "TABLE");
+    expect(warn.mock.calls.filter((c) => /already reported/.test(String(c[0])))).toHaveLength(2);
+  });
+
+  it("cảnh báo nêu TÊN bảng nhãn; không truyền tên ⇒ nêu id bảng (tương thích) (#1715)", () => {
+    enumLabel(TABLE, "x_named", "WORKFLOW_STATUS");
+    expect(String(warn.mock.calls[0]![0])).toContain('label table "WORKFLOW_STATUS"');
+    enumLabel({ known: MSG.known }, "x_anon");
+    expect(String(warn.mock.calls[1]![0])).toMatch(/label table #\d+ \(unnamed\)/);
+    // tên không đổi kết quả hiển thị
+    expect(enumLabel(TABLE, "x_named", "WORKFLOW_STATUS")).toBe(enumLabel(TABLE, "x_named"));
   });
 
   it("enumTitle trả mã gốc để gắn title; rỗng ⇒ undefined", () => {

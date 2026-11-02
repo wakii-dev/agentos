@@ -61,7 +61,7 @@ export function VerifyClusterCard({
   const [reportFilename, setReportFilename] = useState(() => String(fix?.params?.filename ?? "Bao_cao.xlsx"));
   const isReportFormatFix = fix?.op === "set_report_format";
 
-  const label = enumLabel(REASON_LABEL, cluster.reason_code);
+  const label = enumLabel(REASON_LABEL, cluster.reason_code, "REASON_LABEL");
   const isBlocker = cluster.kind === "blocker";
 
   return (

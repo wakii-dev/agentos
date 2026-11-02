@@ -73,14 +73,14 @@ function rawValue(v: unknown): string {
 }
 
 function keyLabel(key: string): string {
-  return enumLabel(KEY_LABELS, key);
+  return enumLabel(KEY_LABELS, key, "KEY_LABELS");
 }
 
 function readableValue(key: string, v: unknown): string {
   if (typeof v === "boolean") return v ? t(PAYLOAD_MSG.yes) : t(PAYLOAD_MSG.no);
   if (typeof v === "string") {
-    if (key === "status") return enumLabel(STATUS_LABELS, v);
-    if (key === "step_type") return enumLabel(STEP_TYPE_LABELS, v);
+    if (key === "status") return enumLabel(STATUS_LABELS, v, "STATUS_LABELS");
+    if (key === "step_type") return enumLabel(STEP_TYPE_LABELS, v, "STEP_TYPE_LABELS");
     if (key === "role") return roleLabel(v); // mã vai trò → tên người đọc (như các màn khác, #1671); mã gốc ở tooltip
     return v;
   }
