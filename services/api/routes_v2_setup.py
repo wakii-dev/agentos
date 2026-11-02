@@ -61,7 +61,9 @@ async def v2_get_draft(session_id: str, p: Principal = Depends(current_principal
     response = await get_draft(session_id, p)
     # v2-only durable wizard state.  It is projected only by the v2 facade, so
     # the established v1 response contract and UI remain byte-for-byte unchanged.
-    sess = _require_session(session_id, _get_tenant_id(p), _get_store(), actor=p.username)
+    # Same read policy as the ``get_draft`` it composes (admin may VIEW any draft, #1716).
+    sess = _require_session(session_id, _get_tenant_id(p), _get_store(), actor=p.username,
+                            is_admin=p.is_admin)
     data = response.get("data") if isinstance(response, dict) else None
     if isinstance(data, dict):
         setup = sess.get("v2_setup") or {}
@@ -71,8 +73,9 @@ async def v2_get_draft(session_id: str, p: Principal = Depends(current_principal
         # Show-me door (spec portal-v2-setup-from-data R-8): the form mounts the expected-
         # result upload only when the SAME resolver the engine gates on is ON (fail-safe OFF).
         from .config_flags import intake_from_example_enabled
+        # The draft's own tenant (== caller's for a non-admin), as in !173 for workflows.
         data["intake_from_example_enabled"] = intake_from_example_enabled(
-            tenant_id=_get_tenant_id(p))
+            tenant_id=sess.get("tenant_id") or _get_tenant_id(p))
         if isinstance(setup, dict):
             schedule_fields = {k: setup[k] for k in ("scheduleFreq", "scheduleTime") if k in setup}
             if schedule_fields:
