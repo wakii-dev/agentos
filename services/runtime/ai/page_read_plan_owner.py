@@ -16,8 +16,8 @@ picks a worker, so :func:`personal_owner` picks one:
   of the same person serialise on the store's advisory lock and share ONE worker.
 
 Name: plain Vietnamese "Trợ lý <tên gọi>" through the roster's persona rule
-(``workers.persona_name``: "An " + 1..3 capitalised words, globally unique — a name the
-reader refuses is SKIPPED at every boot), e.g. "Nguyễn Thị Huyền" ⇒ "An Trợ Lý Huyền",
+(``workers.persona_name``: "An " + 1..MAX_WORDS (6) capitalised words, globally unique —
+a name the reader refuses is SKIPPED at every boot), e.g. "Nguyễn Thị Huyền" ⇒ "An Trợ Lý Huyền",
 ``finance.lead`` ⇒ "An Trợ Lý Finance". Another person already holding
 that name ⇒ a short digest of (tenant, person) is glued on (``disambiguate_persona_name``).
 """

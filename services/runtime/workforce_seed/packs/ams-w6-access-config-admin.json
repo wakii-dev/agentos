@@ -215,7 +215,7 @@
   "worker": {
     "delegation_level": 3,
     "description": "Tạo shop/kho, IAM, Confluence/Jira, phân quyền NCC, khu vực, ePayment",
-    "display_name": "An Quản Trị TruyCậpCấuHình",
+    "display_name": "An Quản Trị Truy Cập Cấu Hình",
     "owner_sub": "khoipd",
     "status": "active",
     "version": "1.0.0",
@@ -2809,6 +2809,35 @@
         "steps": [
           {
             "depends_on": [],
+            "id": "s00_jira_username",
+            "inputs": {
+              "rows": [
+                {
+                  "raw": "${username}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "jira_username",
+                  "expr": "regex_extract(col['raw'], '^\\s*(\\d+)\\b', 1) or regex_extract(col['raw'], '([A-Za-z0-9._@-]+)\\s*$', 1)"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#0",
+            "title": "Lấy tài khoản: mã Inside nếu có, không thì account",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_jira_username"
+            ],
             "guard": "issue_key",
             "id": "s01_jira_get_issue",
             "params": {
@@ -2829,7 +2858,7 @@
             "guard": "(jira_group or jira_project)",
             "id": "s02a_jira_get_user_access",
             "params": {
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
@@ -2936,7 +2965,7 @@
             "guard": "space_key",
             "id": "s02f_confluence_get_user_groups",
             "params": {
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_confluence_confluence_get_user_groups",
@@ -2970,7 +2999,7 @@
             "guard": "doc_group",
             "id": "s02h_get_user_access",
             "params": {
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_doc_library_get_user_access",
@@ -3039,7 +3068,7 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Không tìm thấy tài khoản ${username} trên Jira. Người này cần đăng nhập Jira (https://reqs.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                  "reason": "Không tìm thấy tài khoản ${s00_jira_username.rows_derived.0.jira_username} trên Jira. Người này cần đăng nhập Jira (https://reqs.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
                   "when": "(jira_group or jira_project) and not s02a_jira_get_user_access.name"
                 },
                 {
@@ -3066,7 +3095,7 @@
             "params": {
               "project_key": "${jira_project}",
               "role_id": "${s02c_role_id.matched.0.id}",
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_admin_jira_add_user_to_project_role",
@@ -3084,7 +3113,7 @@
             "id": "s04b_jira_add_user_to_group",
             "params": {
               "group": "${jira_group || s02e_role_groups.groups.0}",
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_admin_jira_add_user_to_group",
@@ -3102,7 +3131,7 @@
                   "when": "space_key and not s02g_confluence_list_spaces.spaces.0"
                 },
                 {
-                  "reason": "Không tìm thấy tài khoản ${username} trên Confluence. Người này cần đăng nhập Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                  "reason": "Không tìm thấy tài khoản ${s00_jira_username.rows_derived.0.jira_username} trên Confluence. Người này cần đăng nhập Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
                   "when": "space_key and not s02f_confluence_get_user_groups.found"
                 }
               ],
@@ -3116,7 +3145,7 @@
             "id": "s04c_confluence_add_user_to_group",
             "params": {
               "group": "${group}",
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
@@ -3134,7 +3163,7 @@
             "id": "s04d_grant_user_access",
             "params": {
               "group": "${doc_group}",
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_doc_library_grant_user_access",
@@ -3170,7 +3199,7 @@
             "id": "s04f_role_actor",
             "inputs": {
               "entries": "${s04e_jira_get_project_role.actors}",
-              "name": "${username}"
+              "name": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "params": {},
             "skill_ref": {
@@ -3188,7 +3217,7 @@
             "guard": "(jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
             "id": "s04g_jira_get_user_access",
             "params": {
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
@@ -3205,7 +3234,7 @@
             "guard": "space_key and group and (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
             "id": "s04h_confluence_get_user_groups",
             "params": {
-              "username": "${username}"
+              "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
               "skill_id": "mcp_confluence_confluence_get_user_groups",
@@ -3252,7 +3281,7 @@
             "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not space_key or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found)) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and (not ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) or (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))))) and (not (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or (group and group in s04h_confluence_get_user_groups.items))",
             "id": "s05a_jira_add_comment",
             "params": {
-              "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0}', project ${jira_project?}, vai trò '${s04a_jira_add_user_to_project_role.name?}'; Confluence: space ${space_key?}, group '${group?}'; Tailieu: group '${doc_group?}', mã audit ${s04d_grant_user_access.audit_ref?}.",
+              "comment_body": "Đã phân quyền cho ${s00_jira_username.rows_derived.0.jira_username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0}', project ${jira_project?}, vai trò '${s04a_jira_add_user_to_project_role.name?}'; Confluence: space ${space_key?}, group '${group?}'; Tailieu: group '${doc_group?}', mã audit ${s04d_grant_user_access.audit_ref?}.",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
@@ -3280,6 +3309,29 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
             "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s05b_notify"
+            ],
+            "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not space_key or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found)) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and (not ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) or (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))))) and (not (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or (group and group in s04h_confluence_get_user_groups.items))",
+            "id": "s05c_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}"
+              },
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
+            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -3325,7 +3377,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.9.4"
+      "version": "1.11.0"
     },
     {
       "data_classes": [

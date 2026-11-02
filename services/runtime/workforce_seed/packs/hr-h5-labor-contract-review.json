@@ -57,7 +57,7 @@
   "worker": {
     "delegation_level": 3,
     "description": "Đánh giá bổ nhiệm 360; chạy HĐTV/HĐLĐ/PLHĐ, trình ký, nhắc kí, lưu Inside",
-    "display_name": "An QHLĐ Hợp ĐồngĐánhGiá",
+    "display_name": "An QHLĐ Hợp Đồng Đánh Giá",
     "owner_sub": "khoipd",
     "status": "active",
     "version": "1.0.0",

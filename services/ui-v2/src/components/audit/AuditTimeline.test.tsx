@@ -111,7 +111,7 @@ describe("AuditTimeline", () => {
     const sentence = within(list).getByText(/Không đủ quyền để thực hiện/);
     expect(sentence.getAttribute("title")).toBe(raw);
     const facts = within(list).getByText("Trạng thái: Lỗi").parentElement!;
-    expect(facts.textContent).toBe("Trạng thái: Lỗi · Vai trò: hr.approver · Đã chuyển cấp: Không");
+    expect(facts.textContent).toBe("Trạng thái: Lỗi · Vai trò: Người duyệt Nhân sự · Đã chuyển cấp: Không");
     expect(within(list).queryByText(/\w=\w|null/)).toBeNull();
     // Dữ liệu thô vẫn tra được, nhưng ở trong mục mở rộng (đóng sẵn).
     const details = within(list).getAllByText("Chi tiết kỹ thuật");

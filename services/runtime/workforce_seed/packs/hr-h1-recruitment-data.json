@@ -52,7 +52,7 @@
   "worker": {
     "delegation_level": 3,
     "description": "Gom nguồn ứng viên, OCR, chuẩn hoá; báo cáo nguồn, blacklist; headcount + SLA tuyển dụng",
-    "display_name": "An Dữ Liệu TuyểnDụngTA",
+    "display_name": "An Dữ Liệu Tuyển Dụng TA",
     "owner_sub": "hr.lead",
     "status": "active",
     "version": "1.0.0",

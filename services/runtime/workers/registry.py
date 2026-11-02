@@ -293,7 +293,7 @@ class WorkerRegistry:
             r = as_dict(row)
             # TD-0160: fail-PER-RECORD, not fail-ALL. A single DB row that violates a
             # model rule (e.g. a persona whose ``display_name`` predates/deviates from
-            # the "'An ' + 1..3 capitalised words" naming rule) used to raise out of
+            # the "'An ' + 1..MAX_WORDS (6) capitalised words" naming rule) used to raise out of
             # this loop → the ENTIRE roster load aborted → ``seed_and_load_registry``
             # silently fell back to the hardcoded roster (WARNING only), so every
             # admin-created / legacy worker vanished from the live registry. Now the

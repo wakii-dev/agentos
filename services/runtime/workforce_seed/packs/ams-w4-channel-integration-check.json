@@ -182,7 +182,7 @@
   "worker": {
     "delegation_level": 1,
     "description": "So NVC/POS/Omni-Facebook; tái hiện lỗi Web/App FPTShop",
-    "display_name": "An Kiểm Tra KênhTíchHợp",
+    "display_name": "An Kiểm Tra Kênh Tích Hợp",
     "owner_sub": "khoipd",
     "status": "active",
     "version": "1.0.0",

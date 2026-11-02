@@ -451,6 +451,10 @@
     "defaultMessage": "Cần",
     "description": "Nhãn khoá payload `required`"
   },
+  "admin.audit.payload.key.required-approvers": {
+    "defaultMessage": "Số người duyệt cần có",
+    "description": "Nhãn khoá payload `required_approvers` (số người duyệt tối thiểu của phiếu duyệt)"
+  },
   "admin.audit.payload.key.role": {
     "defaultMessage": "Vai trò",
     "description": "Nhãn khoá payload `role`"
@@ -17755,6 +17759,26 @@
     "defaultMessage": "{description}, múi giờ {timezone}.",
     "description": "Câu tóm tắt lịch kèm múi giờ IANA"
   },
+  "teach.session-unavailable.back": {
+    "defaultMessage": "Về danh sách bản nháp",
+    "description": "Nút quay lại danh sách bản nháp"
+  },
+  "teach.session-unavailable.forbidden": {
+    "defaultMessage": "Bạn chưa được cấp quyền mở phiên này. Phiên có thể do người khác tạo: hãy hỏi chủ phiên, hoặc quay lại danh sách để chọn bản nháp của bạn.",
+    "description": "Hướng dẫn khi mở phiên dạy việc bị 403"
+  },
+  "teach.session-unavailable.not-found": {
+    "defaultMessage": "Không tìm thấy phiên này — có thể đã bị xoá. Quay lại danh sách để chọn bản nháp khác hoặc bắt đầu dạy việc mới.",
+    "description": "Hướng dẫn khi mở phiên dạy việc bị 404"
+  },
+  "teach.session-unavailable.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử mở lại phiên khi lỗi có thể tạm thời"
+  },
+  "teach.session-unavailable.title": {
+    "defaultMessage": "Không mở được phiên dạy việc này",
+    "description": "Tiêu đề khi phiên dạy việc không mở được"
+  },
   "teach.skill-card.edit-in-chat": {
     "defaultMessage": "Sửa bằng lời trong hội thoại",
     "description": "Nút đưa con trỏ về ô hội thoại để sửa bằng lời"
@@ -19239,6 +19263,38 @@
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
     "description": "Ghi chú dưới dòng Dùng giá trị đã gõ"
   },
+  "work.approvals.planned.approver": {
+    "defaultMessage": "Thực hiện bằng PAT của người bấm duyệt",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.conditional": {
+    "defaultMessage": "Chỉ chạy khi thoả điều kiện của bước",
+    "description": "Hành động có điều kiện"
+  },
+  "work.approvals.planned.heading": {
+    "defaultMessage": "Nếu duyệt, hệ thống sẽ",
+    "description": "Tiêu đề khối hành động sau khi duyệt"
+  },
+  "work.approvals.planned.owner": {
+    "defaultMessage": "Thực hiện bằng PAT của chủ nhân viên số: {name}",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.rejected": {
+    "defaultMessage": "Nếu từ chối: không thực hiện các việc này.",
+    "description": "Hệ quả khi từ chối phiếu"
+  },
+  "work.approvals.planned.runner": {
+    "defaultMessage": "Thực hiện bằng PAT của người chạy: {name}",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.service": {
+    "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",
+    "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.unknown": {
+    "defaultMessage": "Chưa xác định được tài khoản thực hiện",
+    "description": "Quyền dùng để ghi"
+  },
   "work.connections-api.callback.denied": {
     "defaultMessage": "Bạn đã huỷ hoặc hãng từ chối cấp quyền — chưa có kết nối nào được tạo.",
     "description": "Kết quả OAuth: người dùng huỷ hoặc hãng từ chối"
@@ -20695,6 +20751,10 @@
     "defaultMessage": "Thử lại lấy danh sách {label}",
     "description": "aria-label nút nạp lại danh sách; {label} = nhãn ô"
   },
+  "work.runs.field.unavailable": {
+    "defaultMessage": "— Chưa có danh sách để chọn —",
+    "description": "Lựa chọn trống của ô chọn khi không lấy được danh sách (lý do ở ngay dưới ô)"
+  },
   "work.runs.form.bad-json-list": {
     "defaultMessage": "Danh sách JSON không hợp lệ.",
     "description": "Lỗi ô kiểu danh sách: JSON sai"
@@ -22078,6 +22138,10 @@
   "work.workflows.run.back": {
     "defaultMessage": "← Về chi tiết",
     "description": "Nút về trang chi tiết quy trình"
+  },
+  "work.workflows.run.blocked-by-options": {
+    "defaultMessage": "Chưa chạy được: có ô bắt buộc chưa lấy được danh sách để chọn (xem thông báo ngay dưới ô đó).",
+    "description": "Lý do nút Chạy bị khoá khi ô bắt buộc có nguồn chưa có danh sách"
   },
   "work.workflows.run.data-desc": {
     "defaultMessage": "Thông tin tại đây chỉ áp dụng cho ca làm hiện tại.",

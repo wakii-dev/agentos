@@ -1053,5 +1053,10 @@
   "teach.wizard-shell.step-provide-info": "Provide information",
   "teach.wizard-shell.step-read-data": "Digital worker reads the data",
   "teach.wizard-shell.step-review-schedule": "Review & schedule",
-  "teach.wizard-shell.steps-aria": "Steps to create a workflow"
+  "teach.wizard-shell.steps-aria": "Steps to create a workflow",
+  "teach.session-unavailable.title": "Could not open this teach session",
+  "teach.session-unavailable.forbidden": "You do not have permission to open this session. It may have been created by someone else: ask its owner, or go back to the list and pick one of your own drafts.",
+  "teach.session-unavailable.not-found": "This session was not found — it may have been deleted. Go back to the list to pick another draft or start teaching something new.",
+  "teach.session-unavailable.back": "Back to drafts",
+  "teach.session-unavailable.retry": "Try again"
 }

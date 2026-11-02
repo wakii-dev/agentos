@@ -394,7 +394,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <ol class="steps">
   <li>Đang lấy danh sách, ô hiện <b>Đang lấy danh sách…</b> và tạm khoá.</li>
   <li>Lấy xong, ô thành <b>danh sách chọn</b> (<i>— Chọn —</i>); giá trị gửi đi là mã của hệ thống nguồn, bạn nhìn thấy tên dễ đọc.</li>
-  <li>Lấy lỗi (chưa đăng nhập hệ thống nguồn, hệ thống nguồn không trả lời…), ô hiện <b>lý do bằng tiếng Việt</b> kèm nút <b>Thử lại</b>. Ô bắt buộc chưa có danh sách thì nút <b>Chạy</b> bị khoá — không có đường nhập tay thay thế, để không gửi một mã sai sang hệ thống nguồn.</li>
+  <li>Lấy lỗi (chưa đăng nhập hệ thống nguồn, hệ thống nguồn không trả lời…), ô hiện <b>lý do bằng tiếng Việt</b> kèm nút <b>Thử lại</b>, còn ô chọn ghi <i>— Chưa có danh sách để chọn —</i>. Ô bắt buộc chưa có danh sách thì nút <b>Chạy</b> bị khoá và có một dòng giải thích ngay phía trên nút — không có đường nhập tay thay thế, để không gửi một mã sai sang hệ thống nguồn.</li>
 </ol>
 <p><b>Ô ngày</b> dùng lịch của hệ thống: ô hiện ngày dạng <b>dd/MM/yyyy</b>, nút <b>Mở lịch</b> bên cạnh mở lịch tháng (tuần bắt đầu Thứ 2, tên tháng tiếng Việt). Bạn có thể gõ thẳng <i>dd/MM/yyyy</i> vào ô, hoặc dùng bàn phím trong lịch: <b>← →</b> lùi/tiến một ngày, <b>↑ ↓</b> một tuần, <b>PageUp / PageDown</b> một tháng, <b>Home / End</b> đầu/cuối tuần, <b>Enter</b> chọn, <b>Esc</b> đóng. Ngày ngoài khoảng cho phép không chọn được. Cùng một lịch này dùng ở <b>form chạy</b>, <b>thẻ biểu mẫu trong chat</b> (<a href="#kb-chat-form">Hỏi đáp quy định</a>) và app <b>Cowork</b>.</p>
 <p><b>Trang chi tiết quy trình</b> (<code>/workflows/:id</code>), mục <b>Dữ liệu cần cung cấp khi chạy</b> ghi kiểu của từng ô bằng tiếng Việt — <i>Chữ</i>, <i>Số</i>, <i>Số nguyên</i>, <i>Ngày</i>, <i>Ngày giờ</i>, <i>Danh sách chọn</i>, <i>Có/Không</i>, <i>Tệp</i>, <i>Nhiều tệp</i>, <i>Bảng dữ liệu</i>, <i>Danh sách</i>, <i>Đối tượng</i> — kèm <i>Bắt buộc</i> / <i>Không bắt buộc</i>, thay cho mã kỹ thuật như <code>string</code>, <code>date</code>. Kiểu lạ hiện <i>Dữ liệu</i>. Form chạy cũng dùng cùng bộ nhãn này làm gợi ý dưới tên ô.</p>
@@ -638,7 +638,7 @@ Lưu tệp này <b>một lần</b> ở cùng chỗ với tệp mẫu (trang <cod
   <li><b>Chờ đăng nhập</b>: khi phiên web hết hạn, lượt chạy dừng chờ (không lỗi) và hiện ô <b>Đăng nhập cho: …</b> cho biết dùng cửa sổ Chrome thường của bạn hay hồ sơ trình duyệt riêng của dòng. Chủ máy bấm <b>Mở trang đăng nhập trên máy</b>, đăng nhập (kể cả captcha), rồi bấm <b>Tôi đã đăng nhập</b> — lượt chạy chạy tiếp. Bấm ở Portal hay ở Cowork đều được, bên kia cập nhật theo.</li>
   <li><b>Câu báo của lượt chạy</b>: lượt chạy <b>Chờ đăng nhập</b> vì thiếu mã truy cập cá nhân (PAT) hay <b>Dừng có lý do</b> hiện nguyên câu hệ thống viết cho bạn trong ô màu cam ngay dưới tiêu đề — ví dụ <i>"Anh/chị … chưa đăng ký PAT Jira … Vào Kết nối của tôi → Jira để đăng ký; quy trình sẽ tự chạy tiếp từ bước này."</i> Làm theo câu đó; không cần đọc dòng nhật ký.</li>
   <li><b>Tóm tắt kết quả</b>: lượt chạy xong có bảng số tất định và câu tóm tắt (chỉ khi đã kiểm khớp số). Quy trình không có bảng số (ví dụ xin quyền Jira/Confluence) thì thẻ ghi trạng thái và số bước đã xong, ví dụ <i>"Hoàn thành — 9/9 bước đã xong."</i></li>
-  <li><b>Nhật ký</b> của lượt chạy: mỗi dòng có nhãn tiếng Việt (<i>Bước hoàn thành</i>, <i>Bước chưa làm được</i>, <i>Chờ đăng nhập / đăng ký PAT</i>…). Dòng có câu báo cho người dùng hiện nguyên câu đó, không kèm mã kỹ thuật.</li>
+  <li><b>Nhật ký</b> của lượt chạy: mỗi dòng có nhãn tiếng Việt (<i>Bước hoàn thành</i>, <i>Bước chưa làm được</i>, <i>Chờ đăng nhập / đăng ký PAT</i>…). Dòng có câu báo cho người dùng hiện nguyên câu đó, không kèm mã kỹ thuật. Dòng chi tiết dưới mỗi sự kiện đọc như cặp “nhãn: giá trị” bằng tiếng Việt (ví dụ <i>Số người duyệt cần có: 1</i>), vai trò hiện tên người đọc (<i>Người duyệt Nhân sự</i>, không phải mã <code>hr.approver</code>).</li>
   <li><b>Xong một phần</b> (màu cam): lượt chạy làm xong nhưng có dòng không làm được (ví dụ một link chết). Các dòng khác vẫn có kết quả; từng dòng lỗi có lý do. Không phải lỗi cả lượt và không nằm trong tab <b>Đang chờ</b>.</li>
 </ul>
 
@@ -691,6 +691,7 @@ Lưu tệp này <b>một lần</b> ở cùng chỗ với tệp mẫu (trang <cod
 </ol>
 
 <h3 id="approvals-amend">Sửa thông tin trên phiếu trước khi duyệt</h3>
+<p>Phiếu cho biết nếu duyệt hệ thống sẽ làm gì: công cụ, nội dung, ticket và tài khoản thực hiện.</p>
 <p>Một số quy trình cho phép người duyệt <b>sửa vài ô</b> trước khi đồng ý (ví dụ phiếu cấp quyền Jira/Confluence: nhóm quyền, project, vai trò, space — không sửa được tài khoản người được cấp). Khi phiếu có các ô này, hộp duyệt có thêm phần <b>Sửa trước khi duyệt</b>.</p>
 <ol class="steps">
   <li>Mỗi ô đã điền sẵn giá trị của lần chạy. Ô có danh sách chọn: gõ vài chữ để <b>tìm</b> — danh sách lấy trực tiếp từ hệ thống gốc bằng kết nối cá nhân của chính anh chị (cần đăng ký ở <a href="#my-connections">Kết nối của tôi</a>).</li>

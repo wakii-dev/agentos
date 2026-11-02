@@ -14,9 +14,11 @@ then SKIPPED at every boot. The rule now lives here and both sides import it:
   ``migrations/worker_persona_name_repair``). Never used to silently rewrite what a
   person just typed.
 
-Rule: ``"An "`` + 1..3 words, each starting with an upper-case letter (Vietnamese
-diacritics allowed); at most 128 characters (``VARCHAR(128)``); a short whitelist of
-human role names; a banned set from naming review.
+Rule: ``"An "`` + 1..:data:`MAX_WORDS` words, each starting with an upper-case letter
+(Vietnamese diacritics allowed); at most 128 characters (``VARCHAR(128)``); a short
+whitelist of human role names; a banned set from naming review. ``MAX_WORDS`` is 6 (was 3
+until GitLab #1710): a Vietnamese word is one syllable, so three left "Phân Tích Nhân Sự
+HRBP" no room and the normaliser glued the rest into CamelCase ("NhânSựHRBP").
 """
 from __future__ import annotations
 
@@ -24,11 +26,15 @@ import re
 
 #: ``workers.display_name`` is ``VARCHAR(128)``.
 MAX_LEN = 128
+#: Words after "An " (one Vietnamese syllable = one word). THE limit — the pattern and the
+#: normaliser are both built from it.
+MAX_WORDS = 6
 
 # \w under re.UNICODE matches Vietnamese letters; [À-Ỹ] also spans lower-case
 # codepoints, so validate_persona_name additionally isupper()-checks each word's first
 # letter (``re`` alone cannot express Unicode upper-case).
-PERSONA_PATTERN = re.compile(r"^An (?:[A-ZÀ-Ỹ][\wÀ-ỹ]*)(?: [A-ZÀ-Ỹ][\wÀ-ỹ]*){0,2}$")
+PERSONA_PATTERN = re.compile(
+    r"^An (?:[A-ZÀ-Ỹ][\wÀ-ỹ]*)(?: [A-ZÀ-Ỹ][\wÀ-ỹ]*){0,%d}$" % (MAX_WORDS - 1))
 HUMAN_WHITELIST = frozenset({"Người duyệt"})
 BANNED_DISPLAY_NAMES: set[str] = {
     "An Bao", "An Dao", "An Quan", "An Tue", "An Khanh",
@@ -57,7 +63,8 @@ def validate_persona_name(name: str) -> str:
             word[0].isupper() for word in name.split(" ")[1:]):
         raise PersonaNameError(
             f"display_name '{name}' does not match the persona naming rule "
-            f"('An ' + 1..3 capitalised words, diacritics allowed, e.g. 'An Kế') and is "
+            f"('An ' + 1..{MAX_WORDS} capitalised words, diacritics allowed, e.g. 'An Kế') "
+            f"and is "
             f"not in the whitelist")
     return name
 
@@ -89,8 +96,8 @@ def normalise_persona_name(name: str, *, fallback: str = "") -> str:
     """Deterministic, lossless-as-possible mapping of ``name`` onto the rule.
 
     A valid name is kept as is. Otherwise ``"An "`` + the words of ``name`` (``fallback``'s
-    words when it has none — e.g. the worker id), each capitalised; every word after the
-    second is joined CamelCase into the third (the rule allows three) — joining, not
+    words when it has none — e.g. the worker id), each capitalised; only words beyond
+    :data:`MAX_WORDS` are joined CamelCase into the last allowed one — joining, not
     dropping, keeps two different names different. A leading "An" token is the persona
     prefix in any case and is not repeated. Over-long results are cut to ``MAX_LEN``.
     The result is re-validated: a name that still fails (e.g. a banned one) raises
@@ -104,8 +111,8 @@ def normalise_persona_name(name: str, *, fallback: str = "") -> str:
         words = words[1:]
     if not words:
         words = _words(fallback)
-    if len(words) > 3:
-        words = words[:2] + ["".join(words[2:])]
+    if len(words) > MAX_WORDS:
+        words = words[:MAX_WORDS - 1] + ["".join(words[MAX_WORDS - 1:])]
     candidate = ("An " + " ".join(words))[:MAX_LEN]
     return validate_persona_name(candidate)
 
@@ -120,7 +127,7 @@ def disambiguate_persona_name(name: str, suffix: str) -> str:
 
 
 __all__ = [
-    "BANNED_DISPLAY_NAMES", "HUMAN_WHITELIST", "MAX_LEN", "PERSONA_PATTERN",
+    "BANNED_DISPLAY_NAMES", "HUMAN_WHITELIST", "MAX_LEN", "MAX_WORDS", "PERSONA_PATTERN",
     "PersonaNameError", "disambiguate_persona_name", "is_valid_persona_name",
     "normalise_persona_name", "validate_persona_name",
 ]

@@ -801,7 +801,7 @@
   "worker": {
     "delegation_level": 2,
     "description": "Tiếp nhận, phân loại, hỏi lại, gắn 7 trường monitor, theo dõi SLA, phản hồi requester",
-    "display_name": "An Điều Phối TicketAMS",
+    "display_name": "An Điều Phối Ticket AMS",
     "owner_sub": "khoipd",
     "status": "active",
     "version": "1.0.0",
@@ -1384,6 +1384,7 @@
             "depends_on": [
               "s05_jira_add_comment"
             ],
+            "guard": "(s02_detect.extraction.data.use_case_keyword or '') != '' and ('[' + (s02_detect.extraction.data.use_case_keyword or '') + ']') not in (s01a_jira_get_issue.summary or '')",
             "id": "s06_jira_update_issue",
             "params": {
               "fields": {
@@ -1662,7 +1663,7 @@
             "depends_on": [
               "s07b_route"
             ],
-            "guard": "s03_evaluator.verdict.blocked == 0 and s07b_route.rows_mapped.0.workflow_id",
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
             "id": "s07c_action",
             "params": {
               "allowed_targets": [
@@ -1805,7 +1806,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     },
     {
       "data_classes": [

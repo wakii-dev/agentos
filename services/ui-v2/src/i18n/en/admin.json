@@ -1067,6 +1067,7 @@
   "admin.audit.payload.key.failed-count": "Failed",
   "admin.audit.payload.key.approvals": "Signed",
   "admin.audit.payload.key.required": "Required",
+  "admin.audit.payload.key.required-approvers": "Required approvers",
   "admin.audit.payload.key.title": "Title",
   "admin.audit.payload.key.reason": "Reason",
   "admin.audit.payload.key.comment": "Note",

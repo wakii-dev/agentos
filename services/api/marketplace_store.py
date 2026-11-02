@@ -40,6 +40,18 @@ _LISTING_COLS = (
 )
 
 
+def _listing_uuid(listing_id: str) -> str | None:
+    """``marketplace_listing.id`` is a UUID column: an id that is not a UUID names no row.
+    Binding it anyway raised ``InvalidTextRepresentation`` ⇒ a 500 for what is a plain
+    "not found" (GitLab #1703). ``None`` = cannot exist."""
+    import uuid
+
+    try:
+        return str(uuid.UUID(str(listing_id)))
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 class MarketplaceStore:
     """In-memory backend for tests / dev (no DB required)."""
 
@@ -144,10 +156,13 @@ class _PgMarketplaceStore(PgConnMixin):
             conn.commit()
 
     def get_listing(self, listing_id: str) -> dict[str, Any] | None:
+        key = _listing_uuid(listing_id)
+        if key is None:
+            return None  # not a UUID ⇒ no such row (never a type error → 500)
         with self._conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT * FROM marketplace_listing WHERE id = %s", (listing_id,)
+                    "SELECT * FROM marketplace_listing WHERE id = %s", (key,)
                 )
                 row = cur.fetchone()
         return _serialize(row) if row else None

@@ -35,6 +35,7 @@ const MSG = defineMessages({
   noInputs: { id: "work.workflows.run.no-inputs", defaultMessage: "Quy trình không yêu cầu thêm dữ liệu. Bạn có thể bắt đầu ngay.", description: "Khi quy trình không cần dữ liệu nhập" },
   startError: { id: "work.workflows.run.start-error", defaultMessage: "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.", description: "Lỗi chung khi khởi chạy quy trình" },
   starting: { id: "work.workflows.run.starting", defaultMessage: "Đang khởi chạy…", description: "Nút đang khởi chạy" },
+  blocked: { id: "work.workflows.run.blocked-by-options", defaultMessage: "Chưa chạy được: có ô bắt buộc chưa lấy được danh sách để chọn (xem thông báo ngay dưới ô đó).", description: "Lý do nút Chạy bị khoá khi ô bắt buộc có nguồn chưa có danh sách" },
   run: { id: "work.workflows.run.submit", defaultMessage: "Chạy", description: "Nút bắt đầu chạy quy trình" },
 });
 
@@ -139,6 +140,8 @@ export function WorkflowRunPage() {
   // Fail-closed (quyết định B OQ-6): còn ô bắt buộc có nguồn mà danh sách chưa sẵn ⇒ không cho Chạy.
   const optionsBlocking = data.inputs.some((input) => hasOptionsSource(input) && !!input.required
     && !choicesReady(fieldChoices(input, optionsState)));
+  // Dòng lý do chỉ render khi hết nạp; `aria-describedby` của nút Chạy dùng cùng điều kiện để không trỏ tới phần tử chưa có.
+  const showBlockedReason = optionsBlocking && !optionsQuery.isFetching;
 
   return (
     <div className="ao-rise">
@@ -187,8 +190,9 @@ export function WorkflowRunPage() {
         {run.isError && Object.keys(serverErrors).length === 0 && (
           <div className="mt-4"><ErrorNote message={formatApiError(run.error, t(MSG.startError))} /></div>
         )}
-        <div className="mt-6 flex justify-end">
-          <Button onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter((input) => isFileInput(input) && !storedOf(input)), {}, uploads)
+        <div className="mt-6 flex flex-col items-end gap-2">
+          {showBlockedReason && <p id="run-blocked-reason" className="text-sm text-muted">{t(MSG.blocked)}</p>}
+          <Button aria-describedby={showBlockedReason ? "run-blocked-reason" : undefined} onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter((input) => isFileInput(input) && !storedOf(input)), {}, uploads)
             || (data.inputs.some(isStoredInput) && storedQuery.isLoading)}>
             {run.isPending ? t(MSG.starting) : t(MSG.run)}
           </Button>

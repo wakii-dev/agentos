@@ -21,6 +21,7 @@ const SELECT_CLS =
 
 export const RUN_FIELD = defineMessages({
   pickOne: { id: "work.runs.field.pick-one", defaultMessage: "— Chọn —", description: "Lựa chọn trống đầu danh sách của ô chọn" },
+  unavailable: { id: "work.runs.field.unavailable", defaultMessage: "— Chưa có danh sách để chọn —", description: "Lựa chọn trống của ô chọn khi không lấy được danh sách (lý do ở ngay dưới ô)" },
   loading: { id: "work.runs.field.loading", defaultMessage: "Đang lấy danh sách…", description: "Ô chọn đang nạp danh sách lựa chọn" },
   retry: { id: "work.runs.field.retry", defaultMessage: "Thử lại", description: "Nút nạp lại danh sách lựa chọn" },
   retryLabel: { id: "work.runs.field.retry-label", defaultMessage: "Thử lại lấy danh sách {label}", description: "aria-label nút nạp lại danh sách; {label} = nhãn ô" },
@@ -78,12 +79,12 @@ function SelectControl({ id, label, state, text, required, disabled, a11y, onCha
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
       >
-        <option value="">{t(state.loading ? RUN_FIELD.loading : RUN_FIELD.pickOne)}</option>
+        <option value="">{t(state.loading ? RUN_FIELD.loading : state.error ? RUN_FIELD.unavailable : RUN_FIELD.pickOne)}</option>
         {state.choices.map((c) => <option key={c.value} value={c.value}>{choiceText(c)}</option>)}
       </select>
       {state.error && (
         <div className="flex flex-wrap items-center gap-2">
-          <p id={loadErrorId} className="text-xs text-status-err" role="alert">{state.error}</p>
+          <p id={loadErrorId} className="text-sm leading-5 text-status-err" role="alert">{state.error}</p>
           {onRetry && (
             <Button type="button" variant="ghost" className="px-3 py-1 text-xs" aria-label={t(RUN_FIELD.retryLabel, { label })} onClick={onRetry}>
               {t(RUN_FIELD.retry)}

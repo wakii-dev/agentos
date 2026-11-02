@@ -198,7 +198,7 @@
   "worker": {
     "delegation_level": 1,
     "description": "Tra RSA/Promotion/PTT: trạng thái đơn, isPayment, voucher, điểm, tin nhắn",
-    "display_name": "An Điều Tra ĐơnHàngThanhToán",
+    "display_name": "An Điều Tra Đơn Hàng Thanh Toán",
     "owner_sub": "TODO_AUTHOR",
     "status": "active",
     "version": "1.0.0",

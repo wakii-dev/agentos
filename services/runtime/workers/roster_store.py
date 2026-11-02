@@ -125,7 +125,7 @@ def _check_display_name(name: str) -> str:
     """Contract ``minLength: 1`` + THE persona naming rule (``workers.persona_name``).
 
     The roster used to accept any non-empty name while the registry READER refused
-    anything but "An " + 1..3 capitalised words, so a self-service worker such as
+    anything but "An " + 1..MAX_WORDS (6) capitalised words, so a self-service worker such as
     "[DIEP TEST] An Sắp ca nhân viên…" was stored and then SKIPPED at every boot
     (v3 CI 2026-10-22). Writer and reader now share one rule; a name a person typed is
     refused loud (``WORKER_INVALID`` 422 at the route), never silently rewritten."""
