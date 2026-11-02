@@ -3,11 +3,15 @@
  * styles.css, đúng cả light/dark) + tab đang chọn tự cuộn vào vùng nhìn khi nó đổi (bấm, phím,
  * đổi URL). Mọi dải tab `overflow-x-auto` dùng `TAB_STRIP_CLASS` + `useTabStrip()` — không tự
  * viết lại thanh cuộn/cuộn-vào-tầm-nhìn ở từng màn.
+ *
+ * Gợi ý "còn tab ngoài khung" (#1707): macOS dùng thanh cuộn overlay (ẩn) nên người dùng không thấy tab cuối
+ * bị cắt. Hook đặt `data-fade-start` / `data-fade-end` theo vị trí cuộn; `styles.css` làm mờ mép tương ứng
+ * (`.tab-strip-fade`). Không còn phần bị cắt ở mép nào thì mép đó không mờ.
  */
 import { useEffect, useState } from "react";
 
 /** Lớp cho dải tab: cuộn ngang, thanh cuộn mảnh theo token, chừa chỗ để thanh không đè đáy tab. */
-export const TAB_STRIP_CLASS = "scrollbar-ui overflow-x-auto pb-1.5";
+export const TAB_STRIP_CLASS = "scrollbar-ui tab-strip-fade overflow-x-auto pb-1.5";
 
 const ACTIVE = '[aria-selected="true"], [aria-current="page"], [aria-current="step"]';
 const PAD = 8;
@@ -20,6 +24,19 @@ export function revealActiveTab(strip: HTMLElement): void {
   const tab = active.getBoundingClientRect();
   if (tab.left < box.left) strip.scrollLeft -= box.left - tab.left + PAD;
   else if (tab.right > box.right) strip.scrollLeft += tab.right - box.right + PAD;
+}
+
+/** Còn phần dải bị cắt ở mép trái / phải? (dung sai 1px cho làm tròn). */
+export function overflowEdges(strip: HTMLElement): { start: boolean; end: boolean } {
+  const max = strip.scrollWidth - strip.clientWidth;
+  if (max <= 1) return { start: false, end: false };
+  return { start: strip.scrollLeft > 1, end: strip.scrollLeft < max - 1 };
+}
+
+function syncFade(strip: HTMLElement): void {
+  const { start, end } = overflowEdges(strip);
+  strip.dataset.fadeStart = String(start);
+  strip.dataset.fadeEnd = String(end);
 }
 
 /**
@@ -45,8 +62,10 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(): (node: T 
         userScrolled = false; // tab mới được chọn ⇒ luôn đưa nó vào khung
       }
       if (!userScrolled) revealActiveTab(strip);
+      syncFade(strip); // phần bị cắt đổi theo cuộn / cỡ dải / tab thêm bớt (#1707)
     };
     const onUser = () => { userScrolled = true; };
+    const onScroll = () => syncFade(strip);
 
     sync();
     const mutations = new MutationObserver(sync);
@@ -57,7 +76,7 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(): (node: T 
       attributes: true,
       attributeFilter: ["aria-selected", "aria-current"],
     });
-    // Mỗi tab đổi cỡ (badge/font) hoặc dải đổi cỡ ⇒ vị trí tab đang chọn đổi; ResizeObserver không có ở jsdom cũ.
+    // Mỗi tab đổi cỡ (badge/font) hoặc dải đổi cỡ ⇒ vị trí tab đang chọn + phần bị cắt đổi; jsdom không có ResizeObserver ⇒ bỏ qua.
     const resizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
     const watchChildren = () => {
       resizes?.disconnect();
@@ -67,6 +86,7 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(): (node: T 
     watchChildren();
     const rewatch = new MutationObserver(watchChildren);
     rewatch.observe(strip, { childList: true });
+    strip.addEventListener("scroll", onScroll, { passive: true });
     strip.addEventListener("wheel", onUser, { passive: true });
     strip.addEventListener("touchmove", onUser, { passive: true });
     strip.addEventListener("pointerdown", onUser);
@@ -76,6 +96,7 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(): (node: T 
       mutations.disconnect();
       rewatch.disconnect();
       resizes?.disconnect();
+      strip.removeEventListener("scroll", onScroll);
       strip.removeEventListener("wheel", onUser);
       strip.removeEventListener("touchmove", onUser);
       strip.removeEventListener("pointerdown", onUser);

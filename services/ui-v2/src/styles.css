@@ -201,6 +201,19 @@ select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed;
   }
 }
 
+/* Dải tab cuộn ngang (#1707): mép còn tab bị cắt thì mờ dần để người dùng thấy còn nội dung (thanh cuộn
+   overlay của macOS bị ẩn). `data-fade-*` do `lib/useTabStrip` đặt theo vị trí cuộn; mask không đổi layout
+   và theo cả light/dark vì chỉ làm trong suốt, không dùng màu. */
+.tab-strip-fade[data-fade-end="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+.tab-strip-fade[data-fade-start="true"] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+}
+.tab-strip-fade[data-fade-start="true"][data-fade-end="true"] {
+  mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+}
+
 /* Fade-in nhẹ khi trang/section xuất hiện — tôn trọng prefers-reduced-motion. */
 @keyframes ao-rise {
   from { opacity: 0; transform: translateY(8px); }

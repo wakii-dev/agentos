@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { revealActiveTab, TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
+import { overflowEdges, revealActiveTab, TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 
 /** jsdom không có layout ⇒ gán hộp chữ nhật giả cho từng phần tử. */
 function rect(el: Element, left: number, width: number) {
@@ -81,5 +81,55 @@ describe("mọi dải tab cuộn ngang dùng lớp chung, không tự viết ove
           && !l.includes("scrollbar-sidebar") && !l.includes("scrollbar-ui"))
         .map((l) => `${f}: ${l.trim().slice(0, 80)}`));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("gợi ý còn tab ngoài khung (#1707)", () => {
+  /** jsdom không có layout ⇒ giả kích thước cuộn. */
+  function sized(scrollWidth: number, clientWidth: number, scrollLeft: number) {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "scrollWidth", { value: scrollWidth, configurable: true });
+    Object.defineProperty(el, "clientWidth", { value: clientWidth, configurable: true });
+    el.scrollLeft = scrollLeft;
+    return el;
+  }
+
+  it("overflowEdges: vừa khung ⇒ không mép nào; tràn ở đầu ⇒ chỉ mép phải; giữa ⇒ cả hai; cuối ⇒ chỉ mép trái", () => {
+    expect(overflowEdges(sized(300, 300, 0))).toEqual({ start: false, end: false });
+    expect(overflowEdges(sized(1409, 1089, 0))).toEqual({ start: false, end: true });
+    expect(overflowEdges(sized(1409, 1089, 100))).toEqual({ start: true, end: true });
+    expect(overflowEdges(sized(1409, 1089, 320))).toEqual({ start: true, end: false });
+  });
+
+  it("dải tràn ⇒ data-fade-end=true khi mount, đổi khi cuộn; lớp mờ nằm trong TAB_STRIP_CLASS", () => {
+    expect(TAB_STRIP_CLASS).toContain("tab-strip-fade");
+    function Overflowing() {
+      const ref = useTabStrip();
+      return (
+        <div ref={(node) => {
+          if (node) {
+            Object.defineProperty(node, "scrollWidth", { value: 1409, configurable: true });
+            Object.defineProperty(node, "clientWidth", { value: 1089, configurable: true });
+          }
+          ref(node);
+        }} role="tablist" data-testid="over" className={TAB_STRIP_CLASS}>
+          <button role="tab" aria-selected="true">A</button>
+        </div>
+      );
+    }
+    render(<Overflowing />);
+    const el = screen.getByTestId("over");
+    expect(el.dataset.fadeEnd).toBe("true");
+    expect(el.dataset.fadeStart).toBe("false");
+    el.scrollLeft = 320;
+    fireEvent.scroll(el);
+    expect(el.dataset.fadeStart).toBe("true");
+    expect(el.dataset.fadeEnd).toBe("false");
+  });
+
+  it("styles.css có luật mờ mép cho .tab-strip-fade (đỏ nếu xoá)", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    expect(css).toMatch(/\.tab-strip-fade\[data-fade-end="true"\]\s*\{[^}]*mask-image/);
+    expect(css).toMatch(/\.tab-strip-fade\[data-fade-start="true"\]\s*\{[^}]*mask-image/);
   });
 });
