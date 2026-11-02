@@ -2239,6 +2239,18 @@
     "defaultMessage": "Tắt",
     "description": "Nút tắt lĩnh vực"
   },
+  "admin.domains.disable-body": {
+    "defaultMessage": "Lĩnh vực {name} sẽ bị rút khỏi danh sách đang dùng; các quy trình và phòng ban gán cho lĩnh vực này sẽ không còn thấy nó cho tới khi bật lại.",
+    "description": "Giải thích hệ quả tắt lĩnh vực; {name} = tên lĩnh vực"
+  },
+  "admin.domains.disable-confirm": {
+    "defaultMessage": "Tắt lĩnh vực",
+    "description": "Nút xác nhận trong hộp tắt lĩnh vực"
+  },
+  "admin.domains.disable-title": {
+    "defaultMessage": "Tắt lĩnh vực {name}?",
+    "description": "Tiêu đề hộp xác nhận tắt lĩnh vực; {name} = tên lĩnh vực"
+  },
   "admin.domains.edit": {
     "defaultMessage": "Sửa",
     "description": "Nút sửa dòng"
@@ -5198,10 +5210,6 @@
   "admin.users.disable-body": {
     "defaultMessage": "Tài khoản {user} sẽ không đăng nhập được nữa cho tới khi được mở lại. Các phiên đang mở có thể bị ngắt.",
     "description": "Giải thích hệ quả vô hiệu hoá; {user} = tên đăng nhập"
-  },
-  "admin.users.disable-cancel": {
-    "defaultMessage": "Huỷ",
-    "description": "Nút huỷ trong hộp xác nhận vô hiệu hoá"
   },
   "admin.users.disable-confirm": {
     "defaultMessage": "Vô hiệu hoá tài khoản",
@@ -19403,9 +19411,29 @@
     "defaultMessage": "Tạo quy trình mới",
     "description": "Nút mở trang Dạy việc để tạo quy trình mới"
   },
+  "teach.team-create-page.deactivate": {
+    "defaultMessage": "Ngừng kích hoạt",
+    "description": "Nút ngừng kích hoạt quy trình đã kích hoạt (cũng là nút xác nhận trong hộp thoại)"
+  },
+  "teach.team-create-page.deactivate-body": {
+    "defaultMessage": "Quy trình {name} sẽ ngừng chạy: workflow được lưu trữ và lịch chạy tự động bị huỷ. Quy trình không bị xóa.",
+    "description": "Mô tả hậu quả khi ngừng kích hoạt quy trình; {name} = tên quy trình"
+  },
+  "teach.team-create-page.deactivate-title": {
+    "defaultMessage": "Ngừng kích hoạt quy trình {name}?",
+    "description": "Tiêu đề hộp xác nhận ngừng kích hoạt quy trình đã kích hoạt; {name} = tên quy trình"
+  },
   "teach.team-create-page.delete": {
     "defaultMessage": "Xóa",
     "description": "Nút xóa bản nháp/quy trình"
+  },
+  "teach.team-create-page.delete-body": {
+    "defaultMessage": "Bản nháp {name} sẽ bị xóa vĩnh viễn. Hành động này không thể hoàn tác.",
+    "description": "Cảnh báo khi xóa bản nháp; {name} = tên bản nháp"
+  },
+  "teach.team-create-page.delete-title": {
+    "defaultMessage": "Xóa bản nháp {name}?",
+    "description": "Tiêu đề hộp xác nhận xóa bản nháp; {name} = tên bản nháp"
   },
   "teach.team-create-page.desc": {
     "defaultMessage": "Thiết lập công việc thành quy trình nhất quán, có thể kiểm tra và chạy lại.",
@@ -22298,6 +22326,10 @@
   "work.sessions.card.workflow-count": {
     "defaultMessage": "{count, plural, other {{count} quy trình}} dùng",
     "description": "Số quy trình đang dùng phiên này; {count} là số"
+  },
+  "work.sessions.confirm.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ trong hộp xác nhận thao tác phá huỷ"
   },
   "work.sessions.dialog.cancel": {
     "defaultMessage": "Hủy",

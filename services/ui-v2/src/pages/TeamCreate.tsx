@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock3, Plus, Settings2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
+import { ConfirmDialog } from "@/components/sessions/ConfirmDialog";
 import { Card, Spinner, EmptyState, ErrorNote, Button, Badge } from "@/components/ui";
 import { SearchBox } from "@/components/SearchBox";
 import { WIZARD_STEPS } from "@/components/wizard/WizardShell";
@@ -39,6 +40,11 @@ const MSG = defineMessages({
   search: { id: "teach.team-create-page.search", defaultMessage: "Tìm theo tên", description: "Nhãn ô tìm quy trình trong danh sách" },
   searchPh: { id: "teach.team-create-page.search-ph", defaultMessage: "Gõ một phần tên quy trình…", description: "Gợi ý trong ô tìm quy trình" },
   noMatch: { id: "teach.team-create-page.no-match", defaultMessage: "Không có quy trình nào khớp “{q}”.", description: "Khi ô tìm không khớp quy trình nào; {q} = từ khoá" },
+  deleteTitle: { id: "teach.team-create-page.delete-title", defaultMessage: "Xóa bản nháp {name}?", description: "Tiêu đề hộp xác nhận xóa bản nháp; {name} = tên bản nháp" },
+  deleteBody: { id: "teach.team-create-page.delete-body", defaultMessage: "Bản nháp {name} sẽ bị xóa vĩnh viễn. Hành động này không thể hoàn tác.", description: "Cảnh báo khi xóa bản nháp; {name} = tên bản nháp" },
+  deactivate: { id: "teach.team-create-page.deactivate", defaultMessage: "Ngừng kích hoạt", description: "Nút ngừng kích hoạt quy trình đã kích hoạt (cũng là nút xác nhận trong hộp thoại)" },
+  deactivateTitle: { id: "teach.team-create-page.deactivate-title", defaultMessage: "Ngừng kích hoạt quy trình {name}?", description: "Tiêu đề hộp xác nhận ngừng kích hoạt quy trình đã kích hoạt; {name} = tên quy trình" },
+  deactivateBody: { id: "teach.team-create-page.deactivate-body", defaultMessage: "Quy trình {name} sẽ ngừng chạy: workflow được lưu trữ và lịch chạy tự động bị huỷ. Quy trình không bị xóa.", description: "Mô tả hậu quả khi ngừng kích hoạt quy trình; {name} = tên quy trình" },
 });
 
 /**
@@ -75,11 +81,17 @@ export function TeamCreatePage() {
   const navigate = useNavigate();
   const [listMode, setListMode] = useState<"setup" | "activated">("setup");
   const [query, setQuery] = useState("");
+  // Xóa là mất vĩnh viễn ⇒ hộp xác nhận trước khi gửi DELETE (#1728). BE `delete_draft` với mục
+  // đã kích hoạt KHÔNG xóa mà ngừng kích hoạt (lưu trữ workflow, huỷ lịch) ⇒ chữ theo `status`.
+  const [confirmDelete, setConfirmDelete] = useState<DraftListItem | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["drafts"],
     queryFn: () => api.listDrafts({ page_size: 100 }),
   });
+
+  const confirmIsActivated = confirmDelete?.status === "activated";
+  const confirmName = confirmDelete?.name || t(MSG.untitled);
 
   const del = useMutation({
     mutationFn: (id: string) => api.deleteDraft(id),
@@ -185,7 +197,7 @@ export function TeamCreatePage() {
               {listMode === "setup" ? (
                 <>
                   <Button onClick={() => navigate(`/workflows/new/${encodeURIComponent(d.session_id!)}`)}>{t(MSG.resume)}</Button>
-                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>{t(MSG.delete)}</Button>
+                  <Button variant="danger" disabled={del.isPending} onClick={() => setConfirmDelete(d)}>{t(MSG.delete)}</Button>
                 </>
               ) : (
                 <>
@@ -196,7 +208,7 @@ export function TeamCreatePage() {
                   >
                     {t(viewActivated.isPending && viewActivated.variables === d.session_id ? MSG.opening : MSG.info)}
                   </Button>
-                  <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>{t(MSG.delete)}</Button>
+                  <Button variant="danger" disabled={del.isPending} onClick={() => setConfirmDelete(d)}>{t(MSG.deactivate)}</Button>
                 </>
               )}
             </div>
@@ -204,6 +216,19 @@ export function TeamCreatePage() {
           ))}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        onClose={() => setConfirmDelete(null)}
+        title={t(confirmIsActivated ? MSG.deactivateTitle : MSG.deleteTitle, { name: confirmName })}
+        confirmLabel={t(confirmIsActivated ? MSG.deactivate : MSG.delete)}
+        pending={del.isPending}
+        onConfirm={() => {
+          if (confirmDelete?.session_id) del.mutate(confirmDelete.session_id);
+        }}
+      >
+        {t(confirmIsActivated ? MSG.deactivateBody : MSG.deleteBody, { name: confirmName })}
+      </ConfirmDialog>
     </div>
   );
 }

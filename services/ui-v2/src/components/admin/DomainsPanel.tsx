@@ -14,6 +14,7 @@ import { adminApi, adminErrorMessage, statusLabel, type DomainMeta, type UpdateD
 import { Badge, Button, EmptyState, ErrorNote, Spinner, TextInput } from "@/components/ui";
 import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { DomainCreateForm } from "@/components/admin/DomainCreateForm";
+import { ConfirmDialog } from "@/components/sessions/ConfirmDialog";
 
 import { RoleCodeToggle, RoleName } from "@/components/admin/RoleName";
 import { t } from "@/lib/i18n";
@@ -36,6 +37,8 @@ export function DomainsPanel({
   const [draft, setDraft] = useState<EditDraft>({ name: "", vertical: "" });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  // Tắt lĩnh vực làm mọi chuỗi mất lĩnh vực đó ⇒ hộp xác nhận (Bật lại thì không cần) — #1728.
+  const [confirmOff, setConfirmOff] = useState<DomainMeta | null>(null);
 
   const domainsQ = useQuery({ queryKey: ["admin", "domains"], queryFn: () => adminApi.adminListDomains() });
 
@@ -154,10 +157,9 @@ export function DomainsPanel({
                         variant="ghost"
                         disabled={update.isPending}
                         onClick={() =>
-                          update.mutate({
-                            slug: d.slug,
-                            body: { status: d.status === "active" ? "inactive" : "active" },
-                          })
+                          d.status === "active"
+                            ? setConfirmOff(d)
+                            : update.mutate({ slug: d.slug, body: { status: "active" } })
                         }
                       >
                         {d.status === "active" ? t(MSG.disable) : t(MSG.enable)}
@@ -178,6 +180,19 @@ export function DomainsPanel({
           ))}
         </AdminTable>
       )}
+
+      <ConfirmDialog
+        open={confirmOff !== null}
+        onClose={() => setConfirmOff(null)}
+        title={t(MSG.disableTitle, { name: confirmOff?.name || confirmOff?.slug || "" })}
+        confirmLabel={t(MSG.disableConfirm)}
+        pending={update.isPending}
+        onConfirm={() => {
+          if (confirmOff) update.mutate({ slug: confirmOff.slug, body: { status: "inactive" } });
+        }}
+      >
+        {t(MSG.disableBody, { name: confirmOff?.name || confirmOff?.slug || "" })}
+      </ConfirmDialog>
     </section>
   );
 }

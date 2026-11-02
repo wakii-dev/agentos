@@ -584,6 +584,7 @@
   "work.sessions.card.transfer": "Transfer owner",
   "work.sessions.card.transfer-aria": "Transfer session ownership",
   "work.sessions.card.workflow-count": "Used by {count, plural, one {{count} workflow} other {{count} workflows}}",
+  "work.sessions.confirm.cancel": "Cancel",
   "work.sessions.dialog.cancel": "Cancel",
   "work.sessions.dialog.delete": "Delete",
   "work.sessions.dialog.delete-body": "The expired session will be removed from the list.",

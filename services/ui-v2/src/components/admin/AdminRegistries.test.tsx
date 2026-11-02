@@ -7,7 +7,7 @@
  * lĩnh vực" phải nói ra trên UI chứ không để bảng trống gây hiểu sai.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
@@ -219,11 +219,35 @@ describe("TenantsPanel", () => {
 });
 
 describe("DomainsPanel", () => {
-  it("bật/tắt lĩnh vực gửi status đảo lại", async () => {
+  it("#1728: bấm Tắt chỉ mở hộp xác nhận — chưa gửi PUT; Huỷ/Esc không gửi", async () => {
     renderWithClient(<DomainsPanel selected={null} onSelect={() => {}} />);
     await screen.findByText("Tài chính");
     fireEvent.click(screen.getAllByRole("button", { name: "Tắt" })[0]);
+    const dialog = await screen.findByRole("dialog", { name: /Tắt lĩnh vực Tài chính\?/ });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(adminApi.updateDomain).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Huỷ" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(adminApi.updateDomain).not.toHaveBeenCalled();
+  });
+
+  it("#1728: xác nhận trong hộp mới gửi status=inactive", async () => {
+    renderWithClient(<DomainsPanel selected={null} onSelect={() => {}} />);
+    await screen.findByText("Tài chính");
+    fireEvent.click(screen.getAllByRole("button", { name: "Tắt" })[0]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tắt lĩnh vực" }));
     await waitFor(() => expect(adminApi.updateDomain).toHaveBeenCalledWith("finance", { status: "inactive" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("#1728: Bật lại lĩnh vực không cần xác nhận", async () => {
+    vi.mocked(adminApi.adminListDomains).mockResolvedValue([{ ...DOMAINS[0], status: "inactive" }]);
+    renderWithClient(<DomainsPanel selected={null} onSelect={() => {}} />);
+    await screen.findByText("Tài chính");
+    fireEvent.click(screen.getByRole("button", { name: "Bật" }));
+    await waitFor(() => expect(adminApi.updateDomain).toHaveBeenCalledWith("finance", { status: "active" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("#1697: trạng thái ngoài active/inactive hiện mã làm đẹp, không in mã máy thô", async () => {

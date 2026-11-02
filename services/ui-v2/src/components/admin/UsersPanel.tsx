@@ -20,7 +20,7 @@ import { AdminTable, Disclosure, SavedNote } from "@/components/admin/adminUi";
 import { RolePicker } from "@/components/admin/RolePicker";
 import { RoleCodeToggle, RoleNames } from "@/components/admin/RoleName";
 import { UserCreateForm } from "@/components/admin/UserCreateForm";
-import { Modal } from "@/components/sessions/Modal";
+import { ConfirmDialog } from "@/components/sessions/ConfirmDialog";
 import { t } from "@/lib/i18n";
 import { USERS_MSG as M } from "@/components/admin/usersRbac.messages";
 
@@ -199,31 +199,18 @@ export function UsersPanel() {
         </AdminTable>
       )}
 
-      <Modal
+      <ConfirmDialog
         open={confirmDisable !== null}
         onClose={() => setConfirmDisable(null)}
         title={t(M.disableTitle, { user: confirmDisable?.username || confirmDisable?.id || "" })}
-        footer={
-          <>
-            <Button type="button" variant="ghost" onClick={() => setConfirmDisable(null)}>{t(M.disableCancel)}</Button>
-            <Button
-              type="button"
-              variant="danger"
-              disabled={setEnabled.isPending}
-              onClick={() => {
-                if (confirmDisable) setEnabled.mutate({ userId: confirmDisable.id, enabled: false });
-                setConfirmDisable(null);
-              }}
-            >
-              {t(M.disableConfirm)}
-            </Button>
-          </>
-        }
+        confirmLabel={t(M.disableConfirm)}
+        pending={setEnabled.isPending}
+        onConfirm={() => {
+          if (confirmDisable) setEnabled.mutate({ userId: confirmDisable.id, enabled: false });
+        }}
       >
-        <p className="text-sm text-ink">
-          {t(M.disableBody, { user: confirmDisable?.username || confirmDisable?.id || "" })}
-        </p>
-      </Modal>
+        {t(M.disableBody, { user: confirmDisable?.username || confirmDisable?.id || "" })}
+      </ConfirmDialog>
     </section>
   );
 }
