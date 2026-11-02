@@ -234,6 +234,12 @@ describe("i18n build (scripts/build-fe-i18n.mjs + check-fe-bundle-i18n.mjs)", { 
     expect(run().stdout).toMatch(/\(c\) index-abc\.js/);
     setMain('const d={id:"0",defaultMessage:"x"};');
     expect(run().stdout).toMatch(/\(d\)/);
+    setMain("const d={description:'y'};");
+    expect(run().stdout).toMatch(/\(d\)/);
+    // Chuỗi rỗng không mang chữ nguồn — mã thư viện (pdf.js) có `description:""` (#1747).
+    setMain('a.setAttribute("data-l10n-args",JSON.stringify({description:""}));const e={defaultMessage:\'\',description:``};');
+    const vendor = run();
+    expect(vendor.status, vendor.stdout).toBe(0);
     setMain();
     rmSync(join(assets, "i18n-vi-abc.js"));
     const broken = run();

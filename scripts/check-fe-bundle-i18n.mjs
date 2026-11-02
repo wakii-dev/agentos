@@ -13,8 +13,10 @@
  *                       code chunk; the vi catalog, loaded as a module, holds one compiled message
  *                       per vi.json id and every one of those texts (the catalog is really there).
  *                       Three samples are printed.
- *   (d) SHAPE         — no `defaultMessage:` / `description:` property with a literal string value
- *                       (a descriptor that kept its source text) in any code chunk.
+ *   (d) SHAPE         — no `defaultMessage:` / `description:` property with a NON-EMPTY literal
+ *                       string value (a descriptor that kept its source text) in any code chunk.
+ *                       An empty literal (`description:""`) carries no source text, so it is not a
+ *                       leak — third-party code ships it (pdf.js signature editor, #1747).
  *   (e) CATALOGS      — exactly one `i18n-vi-*.js` and one `enMessages-*.js` chunk, each an array
  *                       with one entry per vi.json id.
  * "Code chunk" = every emitted JS file except the two catalogs (which are data: checked by (a)
@@ -96,7 +98,8 @@ export async function checkBundle({ dist, ui }) {
   const step = Math.max(1, Math.floor(texts.length / 3));
   const samples = [texts[0], texts[step], texts[2 * step]].filter(Boolean);
 
-  const SHAPE = /\b(defaultMessage|description)\s*:\s*["'`]/g;
+  // Non-empty literal only: the quote must not be followed by the same quote (empty string).
+  const SHAPE = /\b(defaultMessage|description)\s*:\s*(?:"(?!")|'(?!')|`(?!`))/g;
   for (const [f, code] of codeChunks) {
     const n = (code.match(SHAPE) || []).length;
     if (n) failures.push(`(d) ${f}: ${n} descriptor property(ies) with literal text (defaultMessage:/description:)`);
