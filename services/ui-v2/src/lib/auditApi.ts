@@ -15,6 +15,7 @@
  */
 import { ApiError, call, qs } from "@/lib/http";
 import { intlLocale } from "@/lib/format";
+import { CATALOG_EVENT_META, EVENT_FAMILY_LABELS } from "@/lib/auditEventCatalog";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -126,6 +127,8 @@ const EVENT_MSG = defineMessages({
 });
 
 const EVENT_META: Record<string, AuditEventMeta> = {
+  // Danh mục các loại sự kiện ngoài vòng đời ca làm (quản trị, thiết bị, kỹ năng…) — `lib/auditEventCatalog.ts`.
+  ...CATALOG_EVENT_META,
   login: { label: EVENT_MSG.login, severity: "ok" },
   logout: { label: EVENT_MSG.logout, severity: "ok" },
   "rbac.check": { label: EVENT_MSG.rbacCheck, severity: "ok" },
@@ -185,22 +188,57 @@ const EVENT_META: Record<string, AuditEventMeta> = {
 export const KNOWN_EVENT_TYPES: string[] = Object.keys(EVENT_META);
 
 /**
- * Nhãn cho bộ lọc "Loại sự kiện": MỖI NHÃN MỘT LẦN, sắp theo ngôn ngữ đang dùng (tính lúc gọi). Nhiều
- * loại sự kiện cùng nghĩa (`run.completed` ⇄ `run.succeeded`, `step.start` ⇄ `step.started`) dùng chung
- * nhãn ⇒ gộp thành một lựa chọn, và bộ lọc so theo NHÃN (`auditEventLabel`) nên vẫn lấy đủ cả hai loại.
+ * Nhãn NHÓM của một loại sự kiện chưa có nhãn riêng, theo tiền tố (`ai.narrative.` trước, rồi đoạn đầu của mã).
+ * Không có nhóm nào khớp ⇒ `undefined`.
  */
-export function sortedEventLabels(): string[] {
-  const locale = intlLocale();
-  return [...new Set(KNOWN_EVENT_TYPES.map(auditEventLabel))].sort((a, b) => a.localeCompare(b, locale));
+function familyDescriptor(eventType: string): MessageDescriptor | undefined {
+  const own = (k: string) => (Object.prototype.hasOwnProperty.call(EVENT_FAMILY_LABELS, k) ? EVENT_FAMILY_LABELS[k] : undefined);
+  const two = eventType.split(".").slice(0, 2).join(".");
+  return own(two) ?? own(eventType.split(".")[0] ?? "");
+}
+
+/** Loại sự kiện chưa có nhãn riêng — báo MỘT lần (FE↔BE lệch: backend thêm loại mới), giống `enumLabel`. */
+const reportedUnlabeled = new Set<string>();
+const MAX_REPORTED = 200;
+
+/** Loại này có NHÃN RIÊNG (không phải nhãn nhóm / câu trung tính)? — hợp đồng `auditEventCatalog.test.ts`. */
+export function hasOwnEventLabel(eventType: string): boolean {
+  return Object.prototype.hasOwnProperty.call(EVENT_META, eventType);
+}
+
+/** Các loại sự kiện đã gặp mà chưa có nhãn riêng (cho test / chẩn đoán). */
+export function unlabeledAuditEventTypes(): string[] {
+  return [...reportedUnlabeled];
+}
+
+function reportUnlabeled(eventType: string): void {
+  if (reportedUnlabeled.has(eventType) || reportedUnlabeled.size >= MAX_REPORTED) return;
+  reportedUnlabeled.add(eventType);
+  console.warn(`[audit] event type "${eventType.slice(0, 80)}" has no label — showing its group label`);
 }
 
 /**
- * Nhãn một loại sự kiện. Loại chưa có nhãn ⇒ câu trung tính (không in khoá máy); khoá thật vẫn nằm ở
- * `event_type` của bản ghi (CSV, ô tìm chữ, tooltip).
+ * Nhãn cho bộ lọc "Loại sự kiện": MỖI NHÃN MỘT LẦN, sắp theo ngôn ngữ đang dùng (tính lúc gọi). Nhiều
+ * loại sự kiện cùng nghĩa (`run.completed` ⇄ `run.succeeded`, `step.start` ⇄ `step.started`) dùng chung
+ * nhãn ⇒ gộp thành một lựa chọn, và bộ lọc so theo NHÃN (`auditEventLabel`) nên vẫn lấy đủ cả hai loại.
+ * Kèm nhãn các NHÓM (loại chưa có nhãn riêng hiện nhãn nhóm) để lọc được chúng.
+ */
+export function sortedEventLabels(): string[] {
+  const locale = intlLocale();
+  const labels = [...KNOWN_EVENT_TYPES.map(auditEventLabel), ...Object.values(EVENT_FAMILY_LABELS).map((d) => t(d))];
+  return [...new Set(labels)].sort((a, b) => a.localeCompare(b, locale));
+}
+
+/**
+ * Nhãn một loại sự kiện: nhãn riêng ⇒ nhãn nhóm theo tiền tố (kèm cảnh báo console một lần) ⇒ câu trung tính
+ * (không in khoá máy). Khoá thật vẫn nằm ở `event_type` của bản ghi (CSV, ô tìm chữ, tooltip).
  */
 export function auditEventLabel(eventType: string): string {
   const meta = EVENT_META[eventType];
-  return meta ? t(meta.label) : t(MSG.unknownEvent);
+  if (meta) return t(meta.label);
+  reportUnlabeled(eventType);
+  const family = familyDescriptor(eventType);
+  return family ? t(family) : t(MSG.unknownEvent);
 }
 
 export function auditEventSeverity(eventType: string): AuditSeverity {

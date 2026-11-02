@@ -98,7 +98,8 @@ describe("nhãn + mức độ sự kiện", () => {
   it("nhãn của bộ lọc là duy nhất dù nhiều loại sự kiện dùng chung một nhãn", () => {
     const labels = sortedEventLabels();
     expect(new Set(labels).size).toBe(labels.length);
-    expect(labels.length).toBeLessThan(KNOWN_EVENT_TYPES.length); // run.completed ⇄ run.succeeded …
+    // run.completed ⇄ run.succeeded … dùng chung nhãn ⇒ số nhãn của các loại đã biết ít hơn số loại.
+    expect(new Set(KNOWN_EVENT_TYPES.map(auditEventLabel)).size).toBeLessThan(KNOWN_EVENT_TYPES.length);
     expect(labels).toContain("Ca làm hoàn thành");
   });
 

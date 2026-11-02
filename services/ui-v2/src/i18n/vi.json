@@ -143,6 +143,302 @@
     "defaultMessage": "Không tải được nhật ký — vui lòng thử lại.",
     "description": "Lỗi chung tải nhật ký"
   },
+  "admin.audit.event-family.admin": {
+    "defaultMessage": "Quản trị: thao tác khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `admin.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.ai-narrative": {
+    "defaultMessage": "Tóm tắt do AI viết",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `ai.narrative.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.approval": {
+    "defaultMessage": "Phiếu duyệt: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `approval.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.artifact": {
+    "defaultMessage": "File kết quả: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `artifact.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.capability-card": {
+    "defaultMessage": "Thẻ mô tả năng lực: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `capability_card.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.dataset": {
+    "defaultMessage": "Bộ dữ liệu: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `dataset.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.detection": {
+    "defaultMessage": "Phát hiện chênh lệch: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `detection.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.device": {
+    "defaultMessage": "Thiết bị: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `device.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.edge": {
+    "defaultMessage": "Việc trên thiết bị: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `edge.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.governance": {
+    "defaultMessage": "Cổng quản trị: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `governance.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.inbox": {
+    "defaultMessage": "Việc chờ tôi: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `inbox.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.intent-example": {
+    "defaultMessage": "Ví dụ nhận diện ý định: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `intent_example.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.issue": {
+    "defaultMessage": "Báo lỗi: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `issue.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.kb": {
+    "defaultMessage": "Kho văn bản: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `kb.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.llm": {
+    "defaultMessage": "Mô hình AI: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `llm.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.mcp": {
+    "defaultMessage": "Kết nối hệ thống: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `mcp.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.notify": {
+    "defaultMessage": "Thông báo: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `notify.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.pack": {
+    "defaultMessage": "Gói nhân viên số: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `pack.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.pack-table": {
+    "defaultMessage": "Bảng tra cứu: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `pack_table.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.param-set": {
+    "defaultMessage": "Bộ tham số chạy: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `param_set.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.portal-catalog": {
+    "defaultMessage": "Cổng cần đăng nhập: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `portal_catalog.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.rbac": {
+    "defaultMessage": "Phân quyền: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `rbac.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.reconciliation-projection": {
+    "defaultMessage": "Kết quả đối soát: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `reconciliation_projection.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.recording": {
+    "defaultMessage": "Ghi thao tác: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `recording.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.resolution": {
+    "defaultMessage": "Tự xử lý tình huống chờ: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `resolution.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.roi": {
+    "defaultMessage": "Giá trị: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `roi.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.run": {
+    "defaultMessage": "Ca làm: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `run.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.service-grant": {
+    "defaultMessage": "Quyền dùng dịch vụ: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `service_grant.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.session": {
+    "defaultMessage": "Phiên đăng nhập: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `session.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.skill": {
+    "defaultMessage": "Kỹ năng: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `skill.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.step": {
+    "defaultMessage": "Bước: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `step.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.tool": {
+    "defaultMessage": "Công cụ: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `tool.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.trigger": {
+    "defaultMessage": "Kích hoạt tự động: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `trigger.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.upgrade-proposal": {
+    "defaultMessage": "Đề xuất nâng cấp: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `upgrade_proposal.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.upload": {
+    "defaultMessage": "Tải dữ liệu lên: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `upload.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.worker": {
+    "defaultMessage": "Nhân viên số: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `worker.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.workflow": {
+    "defaultMessage": "Quy trình: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `workflow.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.workflow-draft": {
+    "defaultMessage": "Bản nháp quy trình: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `workflow_draft.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event-family.workflow-template": {
+    "defaultMessage": "Mẫu cố định của ô tệp: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `workflow_template.` khi loại cụ thể chưa có nhãn riêng"
+  },
+  "admin.audit.event.admin-analyzer-mode-set": {
+    "defaultMessage": "Đổi chế độ phân tích dữ liệu",
+    "description": "Nhãn loại sự kiện nhật ký `admin.analyzer_mode.set`"
+  },
+  "admin.audit.event.admin-department-created": {
+    "defaultMessage": "Tạo phòng ban",
+    "description": "Nhãn loại sự kiện nhật ký `admin.department.created`"
+  },
+  "admin.audit.event.admin-department-updated": {
+    "defaultMessage": "Sửa phòng ban",
+    "description": "Nhãn loại sự kiện nhật ký `admin.department.updated`"
+  },
+  "admin.audit.event.admin-domain-created": {
+    "defaultMessage": "Tạo lĩnh vực",
+    "description": "Nhãn loại sự kiện nhật ký `admin.domain.created`"
+  },
+  "admin.audit.event.admin-domain-nist-updated": {
+    "defaultMessage": "Sửa khung đánh giá rủi ro của lĩnh vực",
+    "description": "Nhãn loại sự kiện nhật ký `admin.domain.nist.updated`"
+  },
+  "admin.audit.event.admin-domain-redaction-updated": {
+    "defaultMessage": "Sửa cấu hình che dữ liệu của lĩnh vực",
+    "description": "Nhãn loại sự kiện nhật ký `admin.domain.redaction.updated`"
+  },
+  "admin.audit.event.admin-domain-updated": {
+    "defaultMessage": "Sửa lĩnh vực",
+    "description": "Nhãn loại sự kiện nhật ký `admin.domain.updated`"
+  },
+  "admin.audit.event.admin-flag-set": {
+    "defaultMessage": "Đổi cờ tính năng",
+    "description": "Nhãn loại sự kiện nhật ký `admin.flag.set`"
+  },
+  "admin.audit.event.admin-guard-policy-set": {
+    "defaultMessage": "Đổi chính sách an toàn nội dung",
+    "description": "Nhãn loại sự kiện nhật ký `admin.guard.policy_set`"
+  },
+  "admin.audit.event.admin-intent-setting-set": {
+    "defaultMessage": "Đổi cấu hình nhận diện ý định",
+    "description": "Nhãn loại sự kiện nhật ký `admin.intent_setting.set`"
+  },
+  "admin.audit.event.admin-kb-setting-set": {
+    "defaultMessage": "Đổi cấu hình kho văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `admin.kb_setting.set`"
+  },
+  "admin.audit.event.admin-mcp-allow-tools": {
+    "defaultMessage": "Đổi danh sách công cụ được phép dùng",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.allow_tools`"
+  },
+  "admin.audit.event.admin-mcp-credential-revoke": {
+    "defaultMessage": "Quản trị thu hồi kết nối của người dùng",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.credential_revoke`"
+  },
+  "admin.audit.event.admin-mcp-endpoint-upsert": {
+    "defaultMessage": "Lưu địa chỉ máy chủ kết nối",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.endpoint_upsert`"
+  },
+  "admin.audit.event.admin-mcp-endpoint-verify": {
+    "defaultMessage": "Kiểm tra địa chỉ máy chủ kết nối",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.endpoint_verify`"
+  },
+  "admin.audit.event.admin-mcp-refresh": {
+    "defaultMessage": "Làm mới danh sách công cụ",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.refresh`"
+  },
+  "admin.audit.event.admin-mcp-server-create": {
+    "defaultMessage": "Thêm máy chủ kết nối hệ thống",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.server_create`"
+  },
+  "admin.audit.event.admin-mcp-server-update": {
+    "defaultMessage": "Sửa máy chủ kết nối hệ thống",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.server_update`"
+  },
+  "admin.audit.event.admin-mcp-tool-label": {
+    "defaultMessage": "Đổi tên hiển thị của công cụ",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.tool_label`"
+  },
+  "admin.audit.event.admin-notify-recipient-domains-set": {
+    "defaultMessage": "Đổi miền email được nhận thông báo",
+    "description": "Nhãn loại sự kiện nhật ký `admin.notify_recipient_domains.set`"
+  },
+  "admin.audit.event.admin-rbac-set": {
+    "defaultMessage": "Đổi quyền theo vai trò",
+    "description": "Nhãn loại sự kiện nhật ký `admin.rbac.set`"
+  },
+  "admin.audit.event.admin-skill-type-updated": {
+    "defaultMessage": "Sửa loại kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `admin.skill_type.updated`"
+  },
+  "admin.audit.event.admin-sso-provider-create": {
+    "defaultMessage": "Thêm nhà cung cấp đăng nhập một lần",
+    "description": "Nhãn loại sự kiện nhật ký `admin.sso_provider.create`"
+  },
+  "admin.audit.event.admin-sso-provider-update": {
+    "defaultMessage": "Sửa nhà cung cấp đăng nhập một lần",
+    "description": "Nhãn loại sự kiện nhật ký `admin.sso_provider.update`"
+  },
+  "admin.audit.event.admin-teach-lesson-setting-set": {
+    "defaultMessage": "Đổi cấu hình Dạy việc",
+    "description": "Nhãn loại sự kiện nhật ký `admin.teach_lesson_setting.set`"
+  },
+  "admin.audit.event.admin-tenant-created": {
+    "defaultMessage": "Thêm chuỗi",
+    "description": "Nhãn loại sự kiện nhật ký `admin.tenant.created`"
+  },
+  "admin.audit.event.admin-tenant-domain-set": {
+    "defaultMessage": "Đổi lĩnh vực của chuỗi",
+    "description": "Nhãn loại sự kiện nhật ký `admin.tenant_domain.set`"
+  },
+  "admin.audit.event.admin-tenant-updated": {
+    "defaultMessage": "Sửa chuỗi",
+    "description": "Nhãn loại sự kiện nhật ký `admin.tenant.updated`"
+  },
+  "admin.audit.event.admin-tool-updated": {
+    "defaultMessage": "Sửa công cụ",
+    "description": "Nhãn loại sự kiện nhật ký `admin.tool.updated`"
+  },
+  "admin.audit.event.admin-vendor-profile-restore": {
+    "defaultMessage": "Bật lại hồ sơ nhà cung cấp",
+    "description": "Nhãn loại sự kiện nhật ký `admin.vendor_profile_restore`"
+  },
+  "admin.audit.event.admin-vendor-profile-retire": {
+    "defaultMessage": "Tắt hồ sơ nhà cung cấp",
+    "description": "Nhãn loại sự kiện nhật ký `admin.vendor_profile_retire`"
+  },
+  "admin.audit.event.admin-vendor-profile-upsert": {
+    "defaultMessage": "Lưu hồ sơ nhà cung cấp",
+    "description": "Nhãn loại sự kiện nhật ký `admin.vendor_profile_upsert`"
+  },
+  "admin.audit.event.admin-worker-created": {
+    "defaultMessage": "Tạo nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `admin.worker.created`"
+  },
+  "admin.audit.event.admin-worker-updated": {
+    "defaultMessage": "Sửa nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `admin.worker.updated`"
+  },
+  "admin.audit.event.admin-workflow-ocr-setting-set": {
+    "defaultMessage": "Đổi cấu hình đọc ảnh (OCR) của quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `admin.workflow_ocr_setting.set`"
+  },
   "admin.audit.event.approval-amended": {
     "defaultMessage": "Sửa dữ liệu khi duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.amended`"
@@ -179,6 +475,10 @@
     "defaultMessage": "Đã ký duyệt (chưa đủ người)",
     "description": "Nhãn loại sự kiện nhật ký `approval.signed`"
   },
+  "admin.audit.event.approval-skipped": {
+    "defaultMessage": "Bỏ qua bước duyệt",
+    "description": "Nhãn loại sự kiện nhật ký `approval.skipped`"
+  },
   "admin.audit.event.artifact-created": {
     "defaultMessage": "Tạo file kết quả",
     "description": "Nhãn loại sự kiện nhật ký `artifact.created`"
@@ -191,9 +491,157 @@
     "defaultMessage": "Sinh báo cáo",
     "description": "Nhãn loại sự kiện nhật ký `artifact.generated`"
   },
+  "admin.audit.event.capability-card-approved": {
+    "defaultMessage": "Duyệt thẻ mô tả năng lực",
+    "description": "Nhãn loại sự kiện nhật ký `capability_card.approved`"
+  },
+  "admin.audit.event.capability-card-generated": {
+    "defaultMessage": "Sinh thẻ mô tả năng lực",
+    "description": "Nhãn loại sự kiện nhật ký `capability_card.generated`"
+  },
+  "admin.audit.event.capability-card-retired": {
+    "defaultMessage": "Ngừng dùng thẻ mô tả năng lực",
+    "description": "Nhãn loại sự kiện nhật ký `capability_card.retired`"
+  },
+  "admin.audit.event.capability-card-revised": {
+    "defaultMessage": "Sửa thẻ mô tả năng lực",
+    "description": "Nhãn loại sự kiện nhật ký `capability_card.revised`"
+  },
+  "admin.audit.event.cross-tenant-read": {
+    "defaultMessage": "Đọc dữ liệu của chuỗi khác",
+    "description": "Nhãn loại sự kiện nhật ký `cross_tenant.read`"
+  },
+  "admin.audit.event.dataset-persist": {
+    "defaultMessage": "Lưu bộ dữ liệu",
+    "description": "Nhãn loại sự kiện nhật ký `dataset.persist`"
+  },
+  "admin.audit.event.dataset-read": {
+    "defaultMessage": "Đọc bộ dữ liệu",
+    "description": "Nhãn loại sự kiện nhật ký `dataset.read`"
+  },
+  "admin.audit.event.dataset-read-refused": {
+    "defaultMessage": "Từ chối đọc bộ dữ liệu",
+    "description": "Nhãn loại sự kiện nhật ký `dataset.read_refused`"
+  },
   "admin.audit.event.detection-found": {
     "defaultMessage": "Phát hiện chênh lệch",
     "description": "Nhãn loại sự kiện nhật ký `detection.found`"
+  },
+  "admin.audit.event.device-enrolled": {
+    "defaultMessage": "Đăng ký thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.enrolled`"
+  },
+  "admin.audit.event.device-grants-updated": {
+    "defaultMessage": "Đổi quyền của thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.grants.updated`"
+  },
+  "admin.audit.event.device-job-requeued": {
+    "defaultMessage": "Xếp lại việc cho thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.job.requeued`"
+  },
+  "admin.audit.event.device-pairing-issued": {
+    "defaultMessage": "Cấp mã liên kết thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.pairing.issued`"
+  },
+  "admin.audit.event.device-probe-created": {
+    "defaultMessage": "Tạo lần kiểm tra trang trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.probe.created`"
+  },
+  "admin.audit.event.device-probe-notified": {
+    "defaultMessage": "Báo kết quả kiểm tra trang trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.probe.notified`"
+  },
+  "admin.audit.event.device-probe-open-login": {
+    "defaultMessage": "Mở đăng nhập khi kiểm tra trang trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.probe.open_login`"
+  },
+  "admin.audit.event.device-recording-attached": {
+    "defaultMessage": "Gắn bản ghi thao tác vào thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.recording.attached`"
+  },
+  "admin.audit.event.device-recording-saved": {
+    "defaultMessage": "Lưu bản ghi thao tác từ thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.recording.saved`"
+  },
+  "admin.audit.event.device-revoked": {
+    "defaultMessage": "Thu hồi thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.revoked`"
+  },
+  "admin.audit.event.device-site-grant-granted": {
+    "defaultMessage": "Cấp quyền truy cập trang cho thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.site_grant.granted`"
+  },
+  "admin.audit.event.device-site-grant-revoked": {
+    "defaultMessage": "Thu hồi quyền truy cập trang của thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.site_grant.revoked`"
+  },
+  "admin.audit.event.device-updated": {
+    "defaultMessage": "Sửa thông tin thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `device.updated`"
+  },
+  "admin.audit.event.edge-job-dispatched": {
+    "defaultMessage": "Giao việc cho thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `edge.job.dispatched`"
+  },
+  "admin.audit.event.edge-job-failed": {
+    "defaultMessage": "Thiết bị làm việc không thành công",
+    "description": "Nhãn loại sự kiện nhật ký `edge.job.failed`"
+  },
+  "admin.audit.event.edge-job-refused": {
+    "defaultMessage": "Thiết bị từ chối việc",
+    "description": "Nhãn loại sự kiện nhật ký `edge.job.refused`"
+  },
+  "admin.audit.event.edge-job-succeeded": {
+    "defaultMessage": "Thiết bị làm xong việc",
+    "description": "Nhãn loại sự kiện nhật ký `edge.job.succeeded`"
+  },
+  "admin.audit.event.edge-test-replay-run": {
+    "defaultMessage": "Chạy thử lại thao tác trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `edge.test_replay.run`"
+  },
+  "admin.audit.event.edge-write-auto-approved": {
+    "defaultMessage": "Tự duyệt thao tác ghi trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.auto_approved`"
+  },
+  "admin.audit.event.edge-write-cancelled": {
+    "defaultMessage": "Hủy thao tác ghi trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.cancelled`"
+  },
+  "admin.audit.event.edge-write-confirmation-requested": {
+    "defaultMessage": "Xin xác nhận thao tác ghi trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.confirmation_requested`"
+  },
+  "admin.audit.event.edge-write-confirmed": {
+    "defaultMessage": "Đã xác nhận thao tác ghi trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.confirmed`"
+  },
+  "admin.audit.event.edge-write-expired": {
+    "defaultMessage": "Thao tác ghi trên thiết bị hết hạn xác nhận",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.expired`"
+  },
+  "admin.audit.event.edge-write-refused": {
+    "defaultMessage": "Từ chối thao tác ghi trên thiết bị",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.refused`"
+  },
+  "admin.audit.event.edge-write-standing-created": {
+    "defaultMessage": "Tạo cho phép ghi dùng lâu dài",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.standing_created`"
+  },
+  "admin.audit.event.edge-write-standing-invalidated": {
+    "defaultMessage": "Cho phép ghi dùng lâu dài mất hiệu lực",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.standing_invalidated`"
+  },
+  "admin.audit.event.edge-write-standing-revoked": {
+    "defaultMessage": "Thu hồi cho phép ghi dùng lâu dài",
+    "description": "Nhãn loại sự kiện nhật ký `edge.write.standing_revoked`"
+  },
+  "admin.audit.event.governance-denied": {
+    "defaultMessage": "Cổng quản trị từ chối thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `governance.denied`"
+  },
+  "admin.audit.event.governance-rejected": {
+    "defaultMessage": "Người duyệt từ chối ở cổng quản trị",
+    "description": "Nhãn loại sự kiện nhật ký `governance.rejected`"
   },
   "admin.audit.event.inbox-task-cancelled": {
     "defaultMessage": "Hủy việc",
@@ -215,13 +663,173 @@
     "defaultMessage": "Cập nhật việc",
     "description": "Nhãn loại sự kiện nhật ký `inbox.task.updated`"
   },
+  "admin.audit.event.intent-example-curate-rejected": {
+    "defaultMessage": "Từ chối ví dụ nhận diện ý định",
+    "description": "Nhãn loại sự kiện nhật ký `intent_example.curate_rejected`"
+  },
+  "admin.audit.event.intent-example-curated": {
+    "defaultMessage": "Duyệt ví dụ nhận diện ý định",
+    "description": "Nhãn loại sự kiện nhật ký `intent_example.curated`"
+  },
+  "admin.audit.event.issue-reported": {
+    "defaultMessage": "Nhận báo lỗi mới",
+    "description": "Nhãn loại sự kiện nhật ký `issue.reported`"
+  },
+  "admin.audit.event.issue-reporter-notified": {
+    "defaultMessage": "Báo tình trạng cho người báo lỗi",
+    "description": "Nhãn loại sự kiện nhật ký `issue.reporter_notified`"
+  },
+  "admin.audit.event.issue-updated": {
+    "defaultMessage": "Cập nhật báo lỗi",
+    "description": "Nhãn loại sự kiện nhật ký `issue.updated`"
+  },
+  "admin.audit.event.kb-approval-stage-write": {
+    "defaultMessage": "Đổi cấp duyệt của kho văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `kb.approval_stage.write`"
+  },
+  "admin.audit.event.kb-chat-switch-message": {
+    "defaultMessage": "Đổi thông báo của công tắc hỏi đáp",
+    "description": "Nhãn loại sự kiện nhật ký `kb.chat_switch.message`"
+  },
+  "admin.audit.event.kb-chat-switch-off": {
+    "defaultMessage": "Tắt hỏi đáp quy định",
+    "description": "Nhãn loại sự kiện nhật ký `kb.chat_switch.off`"
+  },
+  "admin.audit.event.kb-chat-switch-on": {
+    "defaultMessage": "Bật hỏi đáp quy định",
+    "description": "Nhãn loại sự kiện nhật ký `kb.chat_switch.on`"
+  },
+  "admin.audit.event.kb-lifecycle-setting-write": {
+    "defaultMessage": "Đổi cấu hình vòng đời văn bản",
+    "description": "Nhãn loại sự kiện nhật ký `kb.lifecycle_setting.write`"
+  },
+  "admin.audit.event.kb-shorthand-review": {
+    "defaultMessage": "Duyệt từ viết tắt",
+    "description": "Nhãn loại sự kiện nhật ký `kb.shorthand.review`"
+  },
+  "admin.audit.event.kb-shorthand-write": {
+    "defaultMessage": "Sửa từ viết tắt",
+    "description": "Nhãn loại sự kiện nhật ký `kb.shorthand.write`"
+  },
+  "admin.audit.event.llm-data-class-refused": {
+    "defaultMessage": "Chặn gửi dữ liệu nhạy cảm cho mô hình AI",
+    "description": "Nhãn loại sự kiện nhật ký `llm.data_class.refused`"
+  },
   "admin.audit.event.login": {
     "defaultMessage": "Đăng nhập",
     "description": "Nhãn loại sự kiện nhật ký `login`"
   },
+  "admin.audit.event.login-failed": {
+    "defaultMessage": "Đăng nhập không thành công",
+    "description": "Nhãn loại sự kiện nhật ký `login_failed`"
+  },
   "admin.audit.event.logout": {
     "defaultMessage": "Đăng xuất",
     "description": "Nhãn loại sự kiện nhật ký `logout`"
+  },
+  "admin.audit.event.mcp-credential-bound": {
+    "defaultMessage": "Gắn kết nối vào bước",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.bound`"
+  },
+  "admin.audit.event.mcp-credential-expired": {
+    "defaultMessage": "Kết nối hết hạn",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.expired`"
+  },
+  "admin.audit.event.mcp-credential-registered": {
+    "defaultMessage": "Đăng ký kết nối",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.registered`"
+  },
+  "admin.audit.event.mcp-credential-revoked": {
+    "defaultMessage": "Thu hồi kết nối",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.revoked`"
+  },
+  "admin.audit.event.mcp-credential-rotated": {
+    "defaultMessage": "Đổi mã của kết nối",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.rotated`"
+  },
+  "admin.audit.event.mcp-credential-unbound": {
+    "defaultMessage": "Gỡ kết nối khỏi bước",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.unbound`"
+  },
+  "admin.audit.event.mcp-credential-vendor-connected": {
+    "defaultMessage": "Kết nối với nhà cung cấp thành công",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.vendor_connected`"
+  },
+  "admin.audit.event.mcp-credential-vendor-refresh-failed": {
+    "defaultMessage": "Làm mới kết nối nhà cung cấp không thành công",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.vendor_refresh_failed`"
+  },
+  "admin.audit.event.mcp-credential-vendor-refreshed": {
+    "defaultMessage": "Làm mới kết nối nhà cung cấp",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.credential.vendor_refreshed`"
+  },
+  "admin.audit.event.mcp-file-ingested": {
+    "defaultMessage": "Nạp tệp từ hệ thống ngoài",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.file.ingested`"
+  },
+  "admin.audit.event.notify-recipient-added": {
+    "defaultMessage": "Thêm người nhận thông báo",
+    "description": "Nhãn loại sự kiện nhật ký `notify.recipient.added`"
+  },
+  "admin.audit.event.notify-recipient-removed": {
+    "defaultMessage": "Bớt người nhận thông báo",
+    "description": "Nhãn loại sự kiện nhật ký `notify.recipient.removed`"
+  },
+  "admin.audit.event.notify-send-duplicate": {
+    "defaultMessage": "Bỏ thông báo trùng",
+    "description": "Nhãn loại sự kiện nhật ký `notify.send.duplicate`"
+  },
+  "admin.audit.event.notify-send-extras-blocked": {
+    "defaultMessage": "Chặn người nhận ngoài danh sách",
+    "description": "Nhãn loại sự kiện nhật ký `notify.send.extras_blocked`"
+  },
+  "admin.audit.event.notify-send-extras-refused": {
+    "defaultMessage": "Từ chối người nhận ngoài danh sách",
+    "description": "Nhãn loại sự kiện nhật ký `notify.send.extras_refused`"
+  },
+  "admin.audit.event.notify-send-failed": {
+    "defaultMessage": "Gửi thông báo không thành công",
+    "description": "Nhãn loại sự kiện nhật ký `notify.send.failed`"
+  },
+  "admin.audit.event.notify-send-skipped": {
+    "defaultMessage": "Bỏ qua gửi thông báo",
+    "description": "Nhãn loại sự kiện nhật ký `notify.send.skipped`"
+  },
+  "admin.audit.event.pack-failed": {
+    "defaultMessage": "Đồng bộ gói nhân viên số không thành công",
+    "description": "Nhãn loại sự kiện nhật ký `pack.failed`"
+  },
+  "admin.audit.event.pack-pending-publish": {
+    "defaultMessage": "Gói nhân viên số chờ phát hành",
+    "description": "Nhãn loại sự kiện nhật ký `pack.pending_publish`"
+  },
+  "admin.audit.event.pack-synced": {
+    "defaultMessage": "Đồng bộ gói nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `pack.synced`"
+  },
+  "admin.audit.event.pack-table-republish-refused": {
+    "defaultMessage": "Từ chối phát hành lại bảng tra cứu",
+    "description": "Nhãn loại sự kiện nhật ký `pack_table.republish_refused`"
+  },
+  "admin.audit.event.pack-table-version-created": {
+    "defaultMessage": "Tạo phiên bản bảng tra cứu",
+    "description": "Nhãn loại sự kiện nhật ký `pack_table.version_created`"
+  },
+  "admin.audit.event.pack-waiting-library": {
+    "defaultMessage": "Gói nhân viên số chờ thư viện kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `pack.waiting_library`"
+  },
+  "admin.audit.event.param-set-updated": {
+    "defaultMessage": "Sửa bộ tham số chạy",
+    "description": "Nhãn loại sự kiện nhật ký `param_set.updated`"
+  },
+  "admin.audit.event.portal-catalog-delete": {
+    "defaultMessage": "Xóa cổng cần đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `portal_catalog.delete`"
+  },
+  "admin.audit.event.portal-catalog-upsert": {
+    "defaultMessage": "Lưu cổng cần đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `portal_catalog.upsert`"
   },
   "admin.audit.event.rbac-check": {
     "defaultMessage": "Kiểm tra quyền",
@@ -238,6 +846,90 @@
   "admin.audit.event.reconciliation-projection-ready": {
     "defaultMessage": "Đã lưu kết quả đối soát",
     "description": "Nhãn loại sự kiện nhật ký `reconciliation_projection.ready`"
+  },
+  "admin.audit.event.recording-copy-on-write": {
+    "defaultMessage": "Tách bản sao khi sửa bản ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.copy_on_write`"
+  },
+  "admin.audit.event.recording-discarded": {
+    "defaultMessage": "Hủy bản ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.discarded`"
+  },
+  "admin.audit.event.recording-effect-changed": {
+    "defaultMessage": "Đổi mức ảnh hưởng của bước ghi",
+    "description": "Nhãn loại sự kiện nhật ký `recording.effect_changed`"
+  },
+  "admin.audit.event.recording-failure-not-visible": {
+    "defaultMessage": "Bước ghi lỗi: phần tử không hiển thị",
+    "description": "Nhãn loại sự kiện nhật ký `recording.failure.not_visible`"
+  },
+  "admin.audit.event.recording-failure-selector-not-found": {
+    "defaultMessage": "Bước ghi lỗi: không tìm thấy phần tử",
+    "description": "Nhãn loại sự kiện nhật ký `recording.failure.selector_not_found`"
+  },
+  "admin.audit.event.recording-failure-session-expired": {
+    "defaultMessage": "Bước ghi lỗi: phiên đăng nhập hết hạn",
+    "description": "Nhãn loại sự kiện nhật ký `recording.failure.session_expired`"
+  },
+  "admin.audit.event.recording-params-updated": {
+    "defaultMessage": "Sửa tham số của bản ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.params.updated`"
+  },
+  "admin.audit.event.recording-rerecord": {
+    "defaultMessage": "Ghi lại thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.rerecord`"
+  },
+  "admin.audit.event.recording-rollback": {
+    "defaultMessage": "Quay về phiên bản ghi trước",
+    "description": "Nhãn loại sự kiện nhật ký `recording.rollback`"
+  },
+  "admin.audit.event.recording-session-captured": {
+    "defaultMessage": "Lưu phiên đăng nhập khi ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.session_captured`"
+  },
+  "admin.audit.event.recording-started": {
+    "defaultMessage": "Bắt đầu ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.started`"
+  },
+  "admin.audit.event.recording-steps-saved": {
+    "defaultMessage": "Lưu các bước đã ghi",
+    "description": "Nhãn loại sự kiện nhật ký `recording.steps.saved`"
+  },
+  "admin.audit.event.recording-stopped": {
+    "defaultMessage": "Dừng ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.stopped`"
+  },
+  "admin.audit.event.recording-test-run": {
+    "defaultMessage": "Chạy thử bản ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.test_run`"
+  },
+  "admin.audit.event.recording-tested": {
+    "defaultMessage": "Đã chạy thử bản ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.tested`"
+  },
+  "admin.audit.event.recording-updated": {
+    "defaultMessage": "Sửa bản ghi thao tác",
+    "description": "Nhãn loại sự kiện nhật ký `recording.updated`"
+  },
+  "admin.audit.event.resolution-failed": {
+    "defaultMessage": "Tự xử lý tình huống chờ: không thành công",
+    "description": "Nhãn loại sự kiện nhật ký `resolution.failed`"
+  },
+  "admin.audit.event.resolution-queued": {
+    "defaultMessage": "Tự xử lý tình huống chờ: xếp hàng",
+    "description": "Nhãn loại sự kiện nhật ký `resolution.queued`"
+  },
+  "admin.audit.event.resolution-resolved": {
+    "defaultMessage": "Tự xử lý tình huống chờ: xong",
+    "description": "Nhãn loại sự kiện nhật ký `resolution.resolved`"
+  },
+  "admin.audit.event.resolution-running": {
+    "defaultMessage": "Tự xử lý tình huống chờ: đang chạy",
+    "description": "Nhãn loại sự kiện nhật ký `resolution.running`"
+  },
+  "admin.audit.event.roi-assumptions-updated": {
+    "defaultMessage": "Sửa giả định tính giá trị",
+    "description": "Nhãn loại sự kiện nhật ký `roi.assumptions.updated`"
   },
   "admin.audit.event.run-awaiting-approval": {
     "defaultMessage": "Chờ duyệt",
@@ -295,6 +987,22 @@
     "defaultMessage": "Ca làm hoàn thành",
     "description": "Nhãn loại sự kiện nhật ký `run.succeeded`"
   },
+  "admin.audit.event.service-grant-issued": {
+    "defaultMessage": "Cấp quyền dùng dịch vụ",
+    "description": "Nhãn loại sự kiện nhật ký `service_grant.issued`"
+  },
+  "admin.audit.event.service-grant-revoked": {
+    "defaultMessage": "Thu hồi quyền dùng dịch vụ",
+    "description": "Nhãn loại sự kiện nhật ký `service_grant.revoked`"
+  },
+  "admin.audit.event.session-bindings-inherited": {
+    "defaultMessage": "Phiên mới thừa hưởng liên kết của phiên cũ",
+    "description": "Nhãn loại sự kiện nhật ký `session.bindings_inherited`"
+  },
+  "admin.audit.event.session-bound": {
+    "defaultMessage": "Gắn phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.bound`"
+  },
   "admin.audit.event.session-captured": {
     "defaultMessage": "Lưu phiên đăng nhập",
     "description": "Nhãn loại sự kiện nhật ký `session.captured`"
@@ -302,6 +1010,86 @@
   "admin.audit.event.session-expired": {
     "defaultMessage": "Phiên đăng nhập hết hạn",
     "description": "Nhãn loại sự kiện nhật ký `session.expired`"
+  },
+  "admin.audit.event.session-name-inherited": {
+    "defaultMessage": "Phiên mới giữ tên của phiên cũ",
+    "description": "Nhãn loại sự kiện nhật ký `session.name_inherited`"
+  },
+  "admin.audit.event.session-owner-transferred": {
+    "defaultMessage": "Chuyển chủ phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.owner_transferred`"
+  },
+  "admin.audit.event.session-remediation-applied": {
+    "defaultMessage": "Đã sửa liên kết phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.remediation.applied`"
+  },
+  "admin.audit.event.session-remediation-created": {
+    "defaultMessage": "Lập kế hoạch sửa liên kết phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.remediation.created`"
+  },
+  "admin.audit.event.session-renamed": {
+    "defaultMessage": "Đổi tên phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.renamed`"
+  },
+  "admin.audit.event.session-service-authorized": {
+    "defaultMessage": "Cho phép dịch vụ dùng phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.service_authorized`"
+  },
+  "admin.audit.event.session-service-revoked": {
+    "defaultMessage": "Thu hồi quyền dùng phiên đăng nhập của dịch vụ",
+    "description": "Nhãn loại sự kiện nhật ký `session.service_revoked`"
+  },
+  "admin.audit.event.session-supersede-loser-retired": {
+    "defaultMessage": "Gỡ phiên đăng nhập bị phiên mới thay thế",
+    "description": "Nhãn loại sự kiện nhật ký `session.supersede_loser_retired`"
+  },
+  "admin.audit.event.session-unbound": {
+    "defaultMessage": "Gỡ liên kết phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.unbound`"
+  },
+  "admin.audit.event.skill-archived": {
+    "defaultMessage": "Lưu trữ kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.archived`"
+  },
+  "admin.audit.event.skill-cloned": {
+    "defaultMessage": "Nhân bản kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.cloned`"
+  },
+  "admin.audit.event.skill-created": {
+    "defaultMessage": "Tạo kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.created`"
+  },
+  "admin.audit.event.skill-deleted": {
+    "defaultMessage": "Xóa kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.deleted`"
+  },
+  "admin.audit.event.skill-deprecated": {
+    "defaultMessage": "Ngừng dùng kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.deprecated`"
+  },
+  "admin.audit.event.skill-published": {
+    "defaultMessage": "Phát hành kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.published`"
+  },
+  "admin.audit.event.skill-tested": {
+    "defaultMessage": "Chạy thử kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.tested`"
+  },
+  "admin.audit.event.skill-unarchived": {
+    "defaultMessage": "Bỏ lưu trữ kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.unarchived`"
+  },
+  "admin.audit.event.skill-updated": {
+    "defaultMessage": "Sửa kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.updated`"
+  },
+  "admin.audit.event.skill-version-captured": {
+    "defaultMessage": "Lưu phiên bản kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.version_captured`"
+  },
+  "admin.audit.event.skill-version-deprecated": {
+    "defaultMessage": "Ngừng dùng phiên bản kỹ năng",
+    "description": "Nhãn loại sự kiện nhật ký `skill.version_deprecated`"
   },
   "admin.audit.event.step-failed": {
     "defaultMessage": "Bước chưa làm được",
@@ -335,9 +1123,33 @@
     "defaultMessage": "Gọi hệ thống thành công",
     "description": "Nhãn loại sự kiện nhật ký `tool.call.succeeded`"
   },
+  "admin.audit.event.tool-egress-blocked": {
+    "defaultMessage": "Chặn gọi ra hệ thống ngoài",
+    "description": "Nhãn loại sự kiện nhật ký `tool.egress.blocked`"
+  },
+  "admin.audit.event.trigger-arm-blocked": {
+    "defaultMessage": "Chặn bật kích hoạt tự động",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.arm_blocked`"
+  },
+  "admin.audit.event.trigger-arm-refused": {
+    "defaultMessage": "Từ chối bật kích hoạt tự động",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.arm_refused`"
+  },
+  "admin.audit.event.trigger-ticket-polled": {
+    "defaultMessage": "Quét ticket mới",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.polled`"
+  },
+  "admin.audit.event.trigger-ticket-refused": {
+    "defaultMessage": "Từ chối ticket",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.refused`"
+  },
   "admin.audit.event.unknown": {
     "defaultMessage": "Sự kiện khác",
     "description": "Nhãn trung tính cho loại sự kiện nhật ký chưa có tên hiển thị (mã máy không hiện cho người dùng)"
+  },
+  "admin.audit.event.upgrade-proposal-created": {
+    "defaultMessage": "Tạo đề xuất nâng cấp",
+    "description": "Nhãn loại sự kiện nhật ký `upgrade_proposal.created`"
   },
   "admin.audit.event.upload-created": {
     "defaultMessage": "Tải dữ liệu lên",
@@ -346,6 +1158,106 @@
   "admin.audit.event.upload-previewed": {
     "defaultMessage": "Xem trước dữ liệu",
     "description": "Nhãn loại sự kiện nhật ký `upload.previewed`"
+  },
+  "admin.audit.event.worker-archived": {
+    "defaultMessage": "Lưu trữ nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `worker.archived`"
+  },
+  "admin.audit.event.worker-member-granted": {
+    "defaultMessage": "Thêm thành viên cho nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `worker.member.granted`"
+  },
+  "admin.audit.event.worker-member-revoked": {
+    "defaultMessage": "Bớt thành viên của nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `worker.member.revoked`"
+  },
+  "admin.audit.event.worker-pre-action": {
+    "defaultMessage": "Kiểm tra trước khi nhân viên số làm",
+    "description": "Nhãn loại sự kiện nhật ký `worker.pre_action`"
+  },
+  "admin.audit.event.worker-reran": {
+    "defaultMessage": "Chạy lại ca làm của nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `worker.reran`"
+  },
+  "admin.audit.event.worker-transferred": {
+    "defaultMessage": "Chuyển chủ nhân viên số",
+    "description": "Nhãn loại sự kiện nhật ký `worker.transferred`"
+  },
+  "admin.audit.event.worker-transitioned": {
+    "defaultMessage": "Nhân viên số đổi trạng thái",
+    "description": "Nhãn loại sự kiện nhật ký `worker.transitioned`"
+  },
+  "admin.audit.event.workflow-archived": {
+    "defaultMessage": "Lưu trữ quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.archived`"
+  },
+  "admin.audit.event.workflow-artifacts": {
+    "defaultMessage": "Xử lý file kết quả của quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.artifacts`"
+  },
+  "admin.audit.event.workflow-cloned": {
+    "defaultMessage": "Nhân bản quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.cloned`"
+  },
+  "admin.audit.event.workflow-deleted": {
+    "defaultMessage": "Xóa quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.deleted`"
+  },
+  "admin.audit.event.workflow-deprecated": {
+    "defaultMessage": "Ngừng dùng quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.deprecated`"
+  },
+  "admin.audit.event.workflow-draft-created": {
+    "defaultMessage": "Tạo bản nháp quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow_draft.created`"
+  },
+  "admin.audit.event.workflow-draft-deleted": {
+    "defaultMessage": "Xóa bản nháp quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow_draft.deleted`"
+  },
+  "admin.audit.event.workflow-draft-published": {
+    "defaultMessage": "Phát hành quy trình từ bản nháp",
+    "description": "Nhãn loại sự kiện nhật ký `workflow_draft.published`"
+  },
+  "admin.audit.event.workflow-draft-updated": {
+    "defaultMessage": "Sửa bản nháp quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow_draft.updated`"
+  },
+  "admin.audit.event.workflow-ocr": {
+    "defaultMessage": "Đọc ảnh (OCR) trong quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.ocr`"
+  },
+  "admin.audit.event.workflow-publish-refused": {
+    "defaultMessage": "Từ chối phát hành quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.publish_refused`"
+  },
+  "admin.audit.event.workflow-published": {
+    "defaultMessage": "Phát hành quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.published`"
+  },
+  "admin.audit.event.workflow-republished-latest-tables": {
+    "defaultMessage": "Phát hành lại quy trình với bảng tra cứu mới nhất",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.republished_latest_tables`"
+  },
+  "admin.audit.event.workflow-template-saved": {
+    "defaultMessage": "Lưu mẫu cố định của ô tệp",
+    "description": "Nhãn loại sự kiện nhật ký `workflow_template.saved`"
+  },
+  "admin.audit.event.workflow-template-used": {
+    "defaultMessage": "Dùng mẫu cố định của ô tệp",
+    "description": "Nhãn loại sự kiện nhật ký `workflow_template.used`"
+  },
+  "admin.audit.event.workflow-transferred": {
+    "defaultMessage": "Chuyển chủ quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.transferred`"
+  },
+  "admin.audit.event.workflow-unarchived": {
+    "defaultMessage": "Bỏ lưu trữ quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.unarchived`"
+  },
+  "admin.audit.event.workflow-version-restored": {
+    "defaultMessage": "Khôi phục phiên bản quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.version_restored`"
   },
   "admin.audit.page.back-to-run": {
     "defaultMessage": "← Về chi tiết ca làm",
