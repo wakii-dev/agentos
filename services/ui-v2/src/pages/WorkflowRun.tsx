@@ -135,8 +135,12 @@ export function WorkflowRunPage() {
   if (isLoading) return <Spinner />;
   if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
   const serverErrors = run.isError ? serverFieldErrors(run.error, data.inputs) : {};
-  const optionsFor = (input: WorkflowInput) => hasOptionsSource(input)
-    ? { ...fieldChoices(input, optionsState), onRetry: () => void optionsQuery.refetch() } : undefined;
+  const optionsFor = (input: WorkflowInput) => {
+    if (!hasOptionsSource(input)) return undefined;
+    const state = fieldChoices(input, optionsState);
+    // Nguyên nhân không tự hết (tắt/chưa cấu hình/không đủ quyền/phải đăng nhập SSO) ⇒ không mời Thử lại.
+    return { ...state, onRetry: state.retryable === false ? undefined : () => void optionsQuery.refetch() };
+  };
   // Fail-closed (quyết định B OQ-6): còn ô bắt buộc có nguồn mà danh sách chưa sẵn ⇒ không cho Chạy.
   const optionsBlocking = data.inputs.some((input) => hasOptionsSource(input) && !!input.required
     && !choicesReady(fieldChoices(input, optionsState)));

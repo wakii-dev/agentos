@@ -109,7 +109,8 @@ export interface InputChoice {
 
 /** `GET /v2/workflows/{id}/input-options` — chỉ input có `x-agentos-options-from` xuất hiện. */
 export interface WorkflowInputOptions {
-  options: Record<string, { choices: InputChoice[]; error: string | null }>;
+  /** `reason`: mã lỗi máy khi `error` có giá trị (`sso_required`, `timeout`, `source_invalid`…) — #1711. */
+  options: Record<string, { choices: InputChoice[]; error: string | null; reason?: string | null }>;
 }
 
 export interface WorkflowDetail {

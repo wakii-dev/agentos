@@ -21935,6 +21935,18 @@
     "defaultMessage": "Chưa có danh sách để chọn.",
     "description": "Lỗi ô chọn: chưa có danh sách lựa chọn"
   },
+  "work.runs.form.options-denied": {
+    "defaultMessage": "Chưa lấy được danh sách «{label}»: tài khoản của anh chị chưa được phép đọc danh sách này từ hệ thống. Anh chị báo quản trị viên để được cấp quyền.",
+    "description": "Lỗi ô chọn: tài khoản không đủ quyền đọc nguồn danh sách (thử lại không giúp); {label} = nhãn ô"
+  },
+  "work.runs.form.options-transient": {
+    "defaultMessage": "Chưa lấy được danh sách «{label}»: hệ thống phản hồi chậm hoặc đang lỗi tạm thời. Anh chị thử lại sau ít phút.",
+    "description": "Lỗi ô chọn: lỗi tạm thời khi lấy danh sách (thử lại có thể giúp); {label} = nhãn ô"
+  },
+  "work.runs.form.options-unavailable": {
+    "defaultMessage": "Chưa lấy được danh sách «{label}»: hệ thống cung cấp danh sách này chưa sẵn sàng cho quy trình. Anh chị báo quản trị viên để kiểm tra kết nối.",
+    "description": "Lỗi ô chọn: nguồn danh sách tắt/chưa cấu hình/bị từ chối (thử lại không giúp); {label} = nhãn ô"
+  },
   "work.runs.form.required": {
     "defaultMessage": "Bắt buộc nhập.",
     "description": "Lỗi ô bắt buộc bị bỏ trống"
