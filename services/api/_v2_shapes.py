@@ -219,8 +219,13 @@ def _step_status(s: dict) -> dict:
 
 # ── Sessions ─────────────────────────────────────────────────────────────────
 
+# ``actor`` (who captured / owns the session) and ``key`` (the vault key — the SAME value
+# already exposed as ``session_id``) let the card tell apart many unnamed sessions of one
+# portal and recognise a machine credential (``api_cred:`` / ``social_token:``) instead of
+# showing N identical "api" cards (#1709). Neither adds information the caller cannot
+# already see on the engine ``GET /sessions`` row it is entitled to.
 _SESSION_PUBLIC_KEYS = (
-    "name", "status", "source_system", "entity", "target_url",
+    "name", "actor", "key", "status", "source_system", "entity", "target_url",
     "expires_at", "ttl_remaining", "expires_in_days", "expiry_unknown",
     "created_at", "revoked", "bound_skills", "bound_workflows",
     "bound_workflow_count",
@@ -229,8 +234,9 @@ _SESSION_PUBLIC_KEYS = (
 
 def session_item(s: dict) -> dict:
     """One session row (``list_sessions`` / ``get_session``) → the "Phiên đăng nhập
-    portal" projection. Keeps only the user-facing fields (name, portal, liveness,
-    bindings); drops internal provenance (``name_source``, raw vault keys)."""
+    portal" projection. Keeps only the user-facing fields (name, owner, portal, liveness,
+    bindings); drops internal provenance (``name_source``, …). ``key`` is kept because it
+    is the session's identity (== ``session_id``), not extra provenance."""
     key = s.get("key") or s.get("session_id")
     out: dict[str, Any] = {"session_id": key}
     for k in _SESSION_PUBLIC_KEYS:
