@@ -499,10 +499,10 @@ def _hr12_sources(status: str) -> Sources:
 
 def test_wf_hr_12_reports_every_known_stage_2_gap(shipped_ctx):
     """R-6: the HR-12 workflow reports its known gaps with layer + owner — the registry
-    endpoint (lc-inside-hr/ci planned), the one synthetic pack table (rate codes; v2.2 reads
-    the store / job-title / address maps from the stored HR mapping file, R-19), the synthetic
-    D02-LT template + mapping inputs (all from ``provenance`` in the shipped pack), and no
-    e2e lane."""
+    endpoint (lc-inside-hr/ci planned), the synthetic D02-LT template + mapping inputs (all
+    from ``provenance`` in the shipped pack), and no e2e lane. No table gap is left: v2.2
+    reads the ward / job-title / address maps from the stored HR mapping file (R-19), and
+    v2.3 made the one pack table (rate codes) real data (R-22)."""
     _path, pack, workflow = find_workflow(HR12, shipped_pack_paths())
     doc = wf_readiness.assess(pack, workflow, shipped_ctx, _hr12_sources("planned"))
     opened = _opened(doc)
@@ -510,8 +510,8 @@ def test_wf_hr_12_reports_every_known_stage_2_gap(shipped_ctx):
     assert ("tool", "mcp_team", "missing", f"mcp_endpoints[{HR12_SERVER},ci]") in opened
     assert not any(g["status"] == "ok" and g["subject"] == f"mcp_endpoints[{HR12_SERVER},ci]"
                    for g in doc["gaps"])
-    tables = {o[3] for o in opened if o[:3] == ("table", "data_owner", "missing")}
-    assert tables == {"hr_bhxh_insurance_rate_codes"}  # the maps are the HR file now (R-19)
+    tables = {o[3] for o in opened if o[0] == "table"}
+    assert tables == set()  # the rate table is real (HR confirmed 2026-11-02)
     assert ("file", "business", "missing", "bhxh_template") in opened
     assert ("file", "business", "missing", "bhxh_mapping") in opened  # HR saves the real one
     assert ("test", "agentos", "missing", "e2e_lane") in opened

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>WF-HR-12 — Báo giảm BHXH do nghỉ việc (D02-LT)</title>
+<title>WF-HR-12a — Giảm BHXH do nghỉ việc</title>
 <style>
   :root {
     --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
@@ -67,7 +67,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>WF-HR-12 — Báo giảm BHXH do nghỉ việc (D02-LT)</h1>
+  <h1>WF-HR-12a — Giảm BHXH do nghỉ việc</h1>
   <div class="sub">Spec slug <code>hr-12-bhxh-decrease-resigned</code> · B: HR QHLĐ-BHXH + chủ pack <code>wk_hr_h6</code> · M: AgentOS · Born 2026-10-30</div>
 
   <!-- ═════════════════════════ CHANGELOG ═════════════════════════ -->
@@ -75,6 +75,15 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-02</td><td><b>v2.3 — file quy đổi mới của HR ("Mapping HR-12"), tra vùng theo mã phường, đổi tên thành HR-12a.</b> B duyệt cùng ngày (<code>approve spec hr-12-bhxh-decrease-resigned</code>, v2.3). Thay đổi:
+          <ul>
+            <li>(1) file <code>bhxh_mapping</code> gồm 3 sheet mới: "Mã Vùng BHXH" (khoá <code>wardCode</code>), "Chức danh", "Mapping tỉnh" (hai bảng đặt cạnh nhau: tỉnh và phường) — R-19, R-17 sửa;</li>
+            <li>(2) cột G (vùng) và cột AI (Mã vùng) tra theo <b>mã phường <code>wardCode</code></b> cho cả FO lẫn BO, bỏ tra theo mã kho — R-21 thay R-15; lý do lỗi mới "Không tra được mã phường &lt;wardCode&gt; trong bảng vùng bảo hiểm";</li>
+            <li>(3) bảng <code>hr_bhxh_insurance_rate_codes</code> thành dữ liệu thật (HR xác nhận <code>32PT</code>→32, <code>05PT</code>/<code>5PT</code>→0,5); tỷ lệ khác ⇒ AB trống + lý do "Tỷ lệ đóng chưa xác định được" — R-22;</li>
+            <li>(4) tên hiển thị "HR-12a - Giảm BHXH do nghỉ việc", bỏ "(D02-LT)"; id kỹ thuật giữ nguyên — R-23;</li>
+            <li>(5) pack / worker / workflow 2.3.0; trigger vẫn chỉ <code>chat</code>.</li>
+          </ul>
+          Đóng OQ-1, OQ-2, OQ-15, OQ-16; thêm OQ-17. Thêm T-21, T-22. File quy đổi thật nằm ngoài repo; repo chỉ có fixture giả cùng tên sheet + tên cột.</td></tr>
       <tr><td>2026-10-31</td><td><b>v2.2 — bảng quy đổi lấy từ file Excel HR đã lưu (B chọn phương án 2).</b> Lý do: bảng kho có 3.190 kho, vượt giới hạn 500 dòng của bảng pack (<code>pack_tables.MAX_ROWS</code>), và màn quản trị bảng chỉ sửa từng ô; công thức Excel bị loại (bộ điền chỉ ghi giá trị, chặn ô <code>=</code>; công thức không có giá trị khi file chưa mở bằng Excel; mất lý do lỗi ở AJ); MCP tạm qua aegis bị loại (aegis chỉ sinh tool từ REST có sẵn; nguồn của bảng là HR). Thêm R-19, R-20, T-18…T-20; đóng OQ-12; thêm OQ-16. File đã tách (ngoài repo, máy dev): mẫu D02-LT đánh dấu + <code>hr12-bhxh-mapping.xlsx</code> (4 sheet). <span class="gate">CHỜ <code>approve spec hr-12-bhxh-decrease-resigned</code> (v2.2)</span></td></tr>
       <tr><td>2026-10-31</td><td><b>B chốt sau review Pass 2:</b>
           <ul>
@@ -183,18 +192,32 @@
           <td>Test: đổi một ô tiêu đề thì lượt chạy dừng và nêu đúng ô đó.</td><td><span class="pill p2">Should</span></td></tr>
       <tr><td>R-14</td><td><b>Nguồn qua aegis (thay R-1).</b> Bước s01 gọi <code>lc-inside-hr.getResignedEmployees(fromDate, toDate)</code> (transport <code>aegis</code>, L0, PII, chỉ đọc), tham số <code>YYYY-MM-DD</code>. Response giữ nguyên hợp đồng 18 trường của R-1 nên các bước sau không đổi. Tool cũ <code>inside.list_resigned_employees</code> rời khỏi pack này.</td>
           <td>Test pack: s01 trỏ đúng server/tool/tham số. Mock <code>lc-inside-hr</code> cùng shape với response thật (so từng trường, T-13). Trên CI: lượt chạy tay gọi aegis thành công.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-15</td><td><b>Tra theo mã kho.</b> Bảng <code>hr_bhxh_store_region</code> (sheet "Mapping vùng bảo hiểm": mã kho → Mã QH, Vùng BHXH) khoá theo <code>shopOrganCode</code>. Cột AI = Mã QH; cột G ghép <code>", Vùng N"</code> (số thường, như file mẫu "Vùng 3"). Áp cho cả FO và BO. Không tra được ⇒ dòng lỗi "Không tra được mã kho …" ở AJ, dòng vẫn có trong file.</td>
+      <tr><td>R-15</td><td><b>Thay bởi R-21 (v2.3, 2026-11-02).</b> <span class="muted">Nội dung cũ giữ để tra lịch sử:</span> <b>Tra theo mã kho.</b> Bảng <code>hr_bhxh_store_region</code> (sheet "Mapping vùng bảo hiểm": mã kho → Mã QH, Vùng BHXH) khoá theo <code>shopOrganCode</code>. Cột AI = Mã QH; cột G ghép <code>", Vùng N"</code> (số thường, như file mẫu "Vùng 3"). Áp cho cả FO và BO. Không tra được ⇒ dòng lỗi "Không tra được mã kho …" ở AJ, dòng vẫn có trong file.</td>
           <td>Golden: mã kho có / không có trong bảng; FO và BO. Kiểm trên CI: <code>shopOrganCode</code> thật có trong bảng còn <code>wardCode</code> thật thì không (2026-10-31).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-16</td><td><b>Chức danh theo mã.</b> <code>hr_bhxh_job_title_map</code> khoá theo <code>job_code</code> (sheet "Mapping chức danh", 20 dòng). Không có ⇒ giữ <code>jobName</code> của Inside, không đánh lỗi (B, OQ-9).</td>
           <td>Golden: mã có trong bảng ⇒ tên chuyển đổi; mã không có ⇒ tên Inside, AJ rỗng.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-17</td><td><b>Chuẩn hoá địa chỉ.</b> Cột L = <code>shopOrganAddress</code> sau khi thay theo bảng <code>hr_bhxh_address_normalize</code> (sheet "Mapping tỉnh": tên tỉnh trên Inside → tên mới; tên phường viết lại dấu, vd "Hoà" → "Hòa"). Thay đúng cả cụm (không thay nửa từ). Bảng là dữ liệu, HR sửa được, không hardcode trong code.</td>
-          <td>Test: mỗi cặp trong bảng thay đúng; chuỗi không có cụm nào thì giữ nguyên byte; không thay chồng (kết quả của cặp này không bị cặp khác thay tiếp).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Chuẩn hoá địa chỉ.</b> Cột L = <code>shopOrganAddress</code> sau khi thay theo bảng <code>hr_bhxh_address_normalize</code> (sheet "Mapping tỉnh": tên tỉnh trên Inside → tên mới; tên phường viết lại dấu, vd "Hoà" → "Hòa"). Thay đúng cả cụm (không thay nửa từ). Bảng là dữ liệu, HR sửa được, không hardcode trong code.
+          <br><b>v2.3:</b> sheet "Mapping tỉnh" của file quy đổi có <b>hai bảng đặt cạnh nhau</b> như file gốc của HR: cột A <code>Tỉnh trên Inside</code> → B <code>Tên Tỉnh mới</code> (5 dòng), cột C trống, cột D <code>Phường trên inside</code> → E <code>Phường mapping</code> (13 dòng). Hai bảng dài khác nhau ⇒ các dòng dưới chỉ có D–E. Bước chuẩn hoá chạy <b>hai phép</b> <code>replace_by_table</code> trên cùng bảng: tỉnh trước (<code>shopOrganAddress</code> → <code>noi_lam_viec</code>), phường sau (<code>noi_lam_viec</code> → <code>noi_lam_viec</code>). Dòng mà <b>cả hai</b> ô của một cặp đều trống thì không phải cặp ⇒ bỏ qua; chỉ một ô trống ⇒ vẫn lỗi như cũ.</td>
+          <td>Test: mỗi cặp trong bảng thay đúng; chuỗi không có cụm nào thì giữ nguyên byte; không thay chồng (kết quả của cặp này không bị cặp khác thay tiếp). v2.3: bảng tỉnh ngắn hơn bảng phường ⇒ không lỗi; một cặp chỉ trống một ô ⇒ lỗi nêu dòng.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-18</td><td><b>Chỉ ghi ô vàng.</b> File mẫu chỉ có marker ở 16 cột vàng (A–G, L, M, Z, AA, AB, AD, AE, AG, AI) + AJ (lý do lỗi, R-13). AC và mọi cột xám để trống.</td>
           <td>Test marker trên mẫu thật đã đánh dấu: các cột ngoài danh sách giữ nguyên byte.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-19</td><td><b>Bảng quy đổi từ file Excel của HR (v2.2).</b> Input mới <code>bhxh_mapping</code> (file, bắt buộc, <code>"stored": true</code> — HR tải một lần, thay khi đổi). Ba sheet, đọc theo <b>tên cột ở dòng tiêu đề</b> (không theo vị trí): "Mapping vùng bảo hiểm" (<code>Mã kho</code>, <code>Mã QH</code>, <code>Vùng BHXH…</code>) thay <code>hr_bhxh_store_region</code>; "Mapping chức danh" (<code>Mã chức danh</code>, <code>Chức danh chuyển đổi</code>) thay <code>hr_bhxh_job_title_map</code>; "Mapping tỉnh" (<code>Chữ trên Inside</code>, <code>Chữ chuẩn BHXH</code>) thay <code>hr_bhxh_address_normalize</code>. Mã kho / mã chức danh so dạng chữ (Excel lưu số <code>57013</code> ⇒ <code>"57013"</code>; mã chức danh giữ số 0 đầu). Thiếu sheet / thiếu cột / trùng khoá ⇒ dừng trước khi tra, nêu đúng sheet + cột + giá trị.</td>
-          <td>Golden trên file mapping giả (repo); test: thiếu cột, trùng mã kho, mã dạng số ⇒ đúng hành vi. Trên CI: chạy kỳ 09 ⇒ AI + ", Vùng N" có giá trị từ file thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>Bảng quy đổi từ file Excel của HR (v2.2).</b> Input mới <code>bhxh_mapping</code> (file, bắt buộc, <code>"stored": true</code> — HR tải một lần, thay khi đổi). Ba sheet, đọc theo <b>tên cột ở dòng tiêu đề</b> (không theo vị trí): "Mapping vùng bảo hiểm" (<code>Mã kho</code>, <code>Mã QH</code>, <code>Vùng BHXH…</code>) thay <code>hr_bhxh_store_region</code>; "Mapping chức danh" (<code>Mã chức danh</code>, <code>Chức danh chuyển đổi</code>) thay <code>hr_bhxh_job_title_map</code>; "Mapping tỉnh" (<code>Chữ trên Inside</code>, <code>Chữ chuẩn BHXH</code>) thay <code>hr_bhxh_address_normalize</code>. Mã kho / mã chức danh so dạng chữ (Excel lưu số <code>57013</code> ⇒ <code>"57013"</code>; mã chức danh giữ số 0 đầu). Thiếu sheet / thiếu cột / trùng khoá ⇒ dừng trước khi tra, nêu đúng sheet + cột + giá trị.
+          <br><b>v2.3 (file "Mapping HR-12", tiêu đề ở dòng 1) — thay ba sheet trên:</b>
+          <ul>
+            <li>"Mã Vùng BHXH": <code>wardCode</code>, <code>Tên phường Insde</code>, <code>Mã Vùng BHXH</code>, <code>Tên Xã/phường/đặc khu BHXH</code>, <code>Tên Tỉnh /TP</code>, <code>Vùng BHXH</code>, <code>Mã tỉnh KCB</code>, <code>Mã nơi KCB</code>, <code>Tên nơi KCB</code>. Bắt buộc <code>wardCode</code>, <code>Mã Vùng BHXH</code>, <code>Vùng BHXH</code>; <code>wardCode</code> duy nhất, so dạng chữ (ô chữ giữ nguyên số 0 đầu, vd <code>"08974"</code>; ô số Excel <code>99901</code> ⇒ <code>"99901"</code>; ô số đã mất số 0 đầu thì không khôi phục được ⇒ HR giữ cột này dạng chữ); <code>Mã Vùng BHXH</code> = Mã QH 8 số, đọc dạng chữ; <code>Vùng BHXH</code> = "Vùng 1".."Vùng 4";</li>
+            <li>"Chức danh": <code>Mã chức danh</code>, <code>Chức danh</code>, <code>Chức danh chuyển đổi</code> (20 dòng, như sheet "Mapping chức danh" cũ);</li>
+            <li>"Mapping tỉnh": hai bảng cạnh nhau (R-17), bắt buộc 4 cột <code>Tỉnh trên Inside</code>, <code>Tên Tỉnh mới</code>, <code>Phường trên inside</code>, <code>Phường mapping</code>.</li>
+          </ul>
+          Các sheet cũ ("Mapping vùng bảo hiểm", "Mapping chức danh", "Mapping tỉnh" kiểu <code>Chữ trên Inside</code>/<code>Chữ chuẩn BHXH</code>, "Xã - vùng (HR xem lại)") không dùng nữa.</td>
+          <td>Golden trên file mapping giả (repo); test: thiếu cột, trùng mã kho, mã dạng số ⇒ đúng hành vi. Trên CI: chạy kỳ 09 ⇒ AI + ", Vùng N" có giá trị từ file thật. v2.3: fixture giả đúng 3 sheet + tên cột trên, có một <code>wardCode</code> lưu dạng số Excel và một <code>wardCode</code> chữ có số 0 đầu; thiếu cột / trùng <code>wardCode</code> ⇒ dừng nêu sheet + cột.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-20</td><td><b>"Lưu một lần" cho mọi input file (năng lực chung).</b> Cờ <code>"stored": true</code> có hiệu lực cả với file DỮ LIỆU đọc thành bảng (<code>specs/upload_data.py</code>), không chỉ file mẫu báo cáo — <b>một</b> hàm chọn phiên bản dùng chung cho <code>template_source</code> và <code>upload_data</code>. Skill nhận file có thể chọn sheet theo từng bước (tham số <code>sheet</code>), thay vì sheet cố định trong skill. Dấu vân tay tiêu đề (R-12) chỉ áp cho mẫu marker; file dữ liệu kiểm bằng cột bắt buộc (R-19).</td>
           <td>Test: lượt chạy không gửi file ⇒ đọc bản đã lưu mới nhất; gửi file ⇒ dùng file đó; không có bản lưu ⇒ lỗi như hiện nay. Phiên bản cũ của skill nhận file không đổi hành vi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td><b>Tra vùng + Mã vùng theo mã phường (v2.3, thay R-15).</b> Sheet "Mã Vùng BHXH" của file quy đổi (R-19) khoá theo <code>wardCode</code>; nhân viên được tra theo <code>wardCode</code> của Inside, <b>cả FO lẫn BO</b> (bỏ tra theo <code>shopOrganCode</code>). Cột G = chức danh (theo mã, không có thì <code>jobName</code>, R-16) + <code>", " &amp; Vùng BHXH</code> (vd ", Vùng 3"); cột AI = <code>Mã Vùng BHXH</code> (Mã QH 8 số, ghi dạng chữ). Không tra được ⇒ G không ghép vùng, AI trống, AJ có lý do <b>"Không tra được mã phường &lt;wardCode&gt; trong bảng vùng bảo hiểm"</b>; <code>wardCode</code> trống ⇒ <code>&lt;wardCode&gt;</code> = <code>(trống)</code>. Dòng vẫn có trong file.</td>
+          <td>Golden: <code>wardCode</code> có trong bảng (FO và BO) ⇒ G có ", Vùng N", AI = Mã QH; <code>wardCode</code> không có trong bảng (<code>99999</code>) và <code>wardCode</code> trống (nhân viên BO) ⇒ đúng câu lý do, AI trống, dòng vẫn có. Test pack: s03 khoá <code>wardCode</code> ↔ <code>wardCode</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-22</td><td><b>Bảng mã tỷ lệ là dữ liệu thật (v2.3, đóng OQ-2).</b> <code>hr_bhxh_insurance_rate_codes</code>: <code>32PT</code>→32, <code>05PT</code>→0,5, <code>5PT</code>→0,5 (HR xác nhận); <code>provenance: "real"</code>, mô tả bỏ chữ SYNTHETIC, phiên bản bảng 1.1.0. Cột AB: 32 ⇒ <code>GH</code>; 0,5 ⇒ <code>GL</code>; tỷ lệ khác hoặc mã không có trong bảng ⇒ AB trống + lý do AJ <b>"Tỷ lệ đóng chưa xác định được"</b> (thay câu cũ "Tỷ lệ đóng không thuộc 32% hoặc 0,5% (…)").</td>
+          <td>Golden: <code>32PT</code> ⇒ GH; <code>05PT</code> ⇒ GL; mã lạ (vd <code>99PT</code>) ⇒ AB trống + đúng câu lý do. Readiness: bảng tỷ lệ không còn bị báo là dữ liệu giả.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-23</td><td><b>Tên HR-12a (v2.3).</b> Tên workflow (<code>workflows[].name</code> và <code>definition.name</code>) = <b>"HR-12a - Giảm BHXH do nghỉ việc"</b>, bỏ "(D02-LT)". Tên nhân viên số <code>worker.display_name</code> = <b>"An Giảm BHXH Nghỉ Việc"</b> (luật tên persona chung, xem Autonomous Decisions). Mô tả và câu tóm tắt duyệt (<code>s09_approval.payload.summary</code>) bắt đầu bằng "Giảm BHXH do nghỉ việc". Id kỹ thuật giữ nguyên: <code>wf_hr_bhxh_decrease</code>, <code>wk_hr_bhxh_decrease</code>, pack id, slug spec. Pack / worker / workflow 2.3.0.</td>
+          <td>Test pack ghim tên + version; golden intent dùng tên mới; tài liệu MCP sinh lại; hướng dẫn VN/EN dùng tên mới.</td><td><span class="pill p2">Should</span></td></tr>
     </table>
   </section>
 
@@ -288,6 +311,33 @@
     </ol>
     <p><b>File sẽ tạo / sửa (§13.1, xác nhận lại khi code):</b> <code>packs/hr-bhxh-decrease.json</code>, <code>packs/library-inside.json</code> (skill aegis), <code>packs/library-table.json</code> (skill <code>column_derive</code>, phiên bản mới) + code operation tương ứng, <code>tools/mcp_mock/fixtures/lc-inside-hr.json</code> (mới) + <code>infra/eks/mcp-mocks.yaml</code>, golden <code>wf_hr_bhxh_decrease*.jsonl</code>, <code>report_delivery/template_source.py</code>, kho mẫu (module + migration idempotent, tạo mới), route trong <code>services/api/routes_workflows*</code> cạnh route cấu hình workflow, <code>services/ui-v2</code> trang <code>ActivatedWorkflowDetailPage</code> + form chạy, <code>docs/guide/user-guide.html</code> + bản EN. Khuôn: commit <code>e3d2f0c9</code> (chuyển pack sang server aegis), <code>row_rule_check@1.2.0</code> (phiên bản mới của operation), <code>routes_admin_pack_tables.py</code> (lưu có phiên bản + audit).</p>
 
+    <h3>v2.3 — thay đổi (2026-11-02, B duyệt)</h3>
+    <p><b>Căn cứ:</b> file quy đổi mới của HR "Mapping HR-12" (ngoài repo; chỉ đọc tên sheet + tiêu đề cột để dựng fixture giả cùng hình dạng, không chép dòng dữ liệu nào). File này có sheet vùng khoá theo <b>mã phường</b> (<code>wardCode</code> của Inside), nên v2.3 bỏ đường tra theo mã kho của v2.1/v2.2. Code chung không đổi, trừ một sửa nhỏ trong <code>replace_by_table</code> (dòng trống cả hai phía); mọi thay đổi khác là dữ liệu pack.</p>
+    <p><b>File quy đổi <code>bhxh_mapping</code> (3 sheet, tiêu đề ở dòng 1):</b></p>
+    <table>
+      <tr><th>Sheet</th><th>Cột (theo tên)</th><th>Bước đọc</th><th>Dùng cho</th></tr>
+      <tr><td>Mã Vùng BHXH</td><td><code>wardCode</code>, <code>Tên phường Insde</code>, <code>Mã Vùng BHXH</code>, <code>Tên Xã/phường/đặc khu BHXH</code>, <code>Tên Tỉnh /TP</code>, <code>Vùng BHXH</code>, <code>Mã tỉnh KCB</code>, <code>Mã nơi KCB</code>, <code>Tên nơi KCB</code></td><td><code>uploaded_table_intake@1.1.0</code>: required <code>[wardCode, Mã Vùng BHXH, Vùng BHXH]</code>, text <code>[wardCode, Mã Vùng BHXH]</code>, unique <code>wardCode</code></td><td>G (vùng), AI (Mã vùng) — R-21</td></tr>
+      <tr><td>Chức danh</td><td><code>Mã chức danh</code>, <code>Chức danh</code>, <code>Chức danh chuyển đổi</code> (20 dòng)</td><td>như v2.2 (đổi tên sheet)</td><td>G (chức danh) — R-16</td></tr>
+      <tr><td>Mapping tỉnh</td><td>A <code>Tỉnh trên Inside</code> → B <code>Tên Tỉnh mới</code> (5 dòng) · C trống · D <code>Phường trên inside</code> → E <code>Phường mapping</code> (13 dòng)</td><td>required 4 cột trên</td><td>L (nơi làm việc) — R-17</td></tr>
+    </table>
+    <p><b>Cột / bước so với v2.2:</b></p>
+    <table>
+      <tr><th>Cột / bước</th><th>v2.2</th><th>v2.3</th><th>R</th></tr>
+      <tr><td>s02m (đọc sheet vùng)</td><td>sheet "Mapping vùng bảo hiểm", khoá <code>Mã kho</code></td><td>sheet "Mã Vùng BHXH", khoá <code>wardCode</code> (tên bước gợi ý <code>s02m_ward_region_table</code>)</td><td>R-19, R-21</td></tr>
+      <tr><td>s02j (đọc sheet chức danh)</td><td>sheet "Mapping chức danh"</td><td>sheet "Chức danh" (cột như cũ)</td><td>R-19</td></tr>
+      <tr><td>s02t (đọc sheet tỉnh)</td><td>2 cột <code>Chữ trên Inside</code> → <code>Chữ chuẩn BHXH</code></td><td>4 cột, hai bảng cạnh nhau</td><td>R-17, R-19</td></tr>
+      <tr><td>s03 (tra vùng)</td><td><code>table_lookup</code> <code>shopOrganCode</code> ↔ <code>Mã kho</code></td><td><code>table_lookup</code> <code>wardCode</code> ↔ <code>wardCode</code>, cả FO và BO (gợi ý <code>s03_ward_region</code>)</td><td>R-21</td></tr>
+      <tr><td>s04 (L nơi làm việc)</td><td>một <code>replace_by_table</code></td><td>hai <code>replace_by_table</code> cùng bảng: tỉnh (<code>shopOrganAddress</code> → <code>noi_lam_viec</code>) rồi phường (<code>noi_lam_viec</code> → <code>noi_lam_viec</code>)</td><td>R-17</td></tr>
+      <tr><td>s05 / G Chức danh</td><td><code>vung_bhxh = col['Vùng BHXH -HongVTX check 29/10/2026']</code></td><td><code>vung_bhxh = col['Vùng BHXH']</code>; công thức <code>chuc_danh</code> giữ nguyên (chức danh + <code>", " &amp; vung_bhxh</code> khi có vùng)</td><td>R-21</td></tr>
+      <tr><td>s06 (kiểm dòng)</td><td>luật <code>khong_tra_duoc_ma_kho</code> (cột <code>Mã QH</code> rỗng); luật tỷ lệ "Tỷ lệ đóng không thuộc 32% hoặc 0,5% (…)"</td><td>luật <code>khong_tra_duoc_ma_phuong</code> (cột <code>Mã Vùng BHXH</code> rỗng); luật tỷ lệ lý do "Tỷ lệ đóng chưa xác định được"</td><td>R-21, R-22</td></tr>
+      <tr><td>s06b (ghi mã vào lý do)</td><td>ghi mã kho</td><td>ghi <code>wardCode</code> (hoặc <code>(trống)</code>) vào "Không tra được mã phường &lt;wardCode&gt; trong bảng vùng bảo hiểm" — chỉ dùng hàm có sẵn của <code>expr_engine</code></td><td>R-21</td></tr>
+      <tr><td>s07 / AI Mã vùng</td><td><code>ma_vung</code> ← <code>Mã QH</code></td><td><code>ma_vung</code> ← <code>Mã Vùng BHXH</code></td><td>R-21</td></tr>
+      <tr><td>AB Phương án</td><td>tỷ lệ ngoài {32; 0,5} ⇒ lỗi</td><td>như cũ; câu lý do mới; bảng mã tỷ lệ là dữ liệu thật (<code>32PT</code>, <code>05PT</code>, <code>5PT</code>)</td><td>R-22</td></tr>
+      <tr><td>Tên / version</td><td>"Báo giảm BHXH do nghỉ việc (D02-LT)" · 2.2.0</td><td>workflow "HR-12a - Giảm BHXH do nghỉ việc", nhân viên số "An Giảm BHXH Nghỉ Việc" · 2.3.0; id kỹ thuật giữ nguyên</td><td>R-23</td></tr>
+      <tr><td>Input <code>bhxh_mapping</code></td><td>label/note theo 4 sheet cũ</td><td>label/note theo 3 sheet mới; vẫn <code>provenance: synthetic</code> tới T-17</td><td>R-19</td></tr>
+    </table>
+    <p><b>Mock và fixture:</b> <code>tools/mcp_mock/fixtures/lc-inside-hr.json</code> không đổi (test <code>test_mcp_catalog_aegis.py</code> ghim nó). <code>wardCode</code> của mock: <code>99901</code>, <code>99902</code>, <code>99903</code>, <code>99999</code> và <code>""</code> (nhân viên BO). Sheet "Mã Vùng BHXH" giả có <code>99901</code>/<code>99902</code>/<code>99903</code>, <b>không</b> có <code>99999</code> ⇒ golden phủ cả ca "không có trong bảng" lẫn ca "trống".</p>
+
     <h3>Bảng tham chiếu (dữ liệu pack)</h3>
     <table>
       <tr><th>Bảng</th><th>Cột</th><th>Nguồn</th><th>Trạng thái</th></tr>
@@ -355,6 +405,11 @@
 
     <h3>Autonomous Decisions</h3>
     <ul>
+      <li><b>v2.3:</b> tên nhân viên số là <b>"An Giảm BHXH Nghỉ Việc"</b>, không phải "HR-12a - …": luật tên persona chung (<code>services/runtime/workers/persona_name.py::validate_persona_name</code> — "An " + 1–6 từ viết hoa) chặn tên có mã/dấu gạch, <code>load_pack</code> sẽ lỗi. Mã "HR-12a" nằm ở tên workflow. Không sửa luật chung cho một ca.</li>
+      <li><b>v2.3:</b> cột vùng của sheet "Mã Vùng BHXH" tên <b>"Vùng BHXH"</b> — HR đã đổi tiêu đề này trong file chuẩn "Mapping HR-12" (bỏ phần "-HongVTX check …" của v2.2) và chốt giữ tên ổn định. Pack đọc đúng tên này; đổi tên cột ⇒ dừng báo thiếu cột (R-19).</li>
+      <li><b>v2.3:</b> <code>replace_by_table</code> bỏ qua dòng mà <b>cả</b> cột <code>from</code> lẫn cột <code>to</code> đều trống (không phải cặp); một bên trống vẫn lỗi như cũ. Cần vì sheet "Mapping tỉnh" có hai bảng dài khác nhau nằm cạnh nhau. Đây là sửa ở op chung, không có nhánh riêng cho sheet này.</li>
+      <li><b>v2.3:</b> <code>wardCode</code> trống ⇒ lý do ghi <code>(trống)</code> thay cho mã (tránh câu có hai dấu cách như finding P3 <code>s06b_store_note</code> của Pass 2).</li>
+      <li><b>v2.3:</b> input <code>bhxh_mapping</code> vẫn <code>provenance: synthetic</code> (repo chỉ có file giả); đổi sang <code>real</code> sau khi HR lưu file thật trên CI và chạy kiểm ở T-17.</li>
       <li><b>v2.2:</b> cột vùng của sheet kho dùng tên ổn định <b>"Vùng BHXH"</b> — file HR gốc ghi "Vùng BHXH -HongVTX check 29/10/2026" (có ngày + người kiểm, sẽ đổi ⇒ workflow gãy); đã đổi tên trong file tách <code>hr12-bhxh-mapping.xlsx</code>, fixture và pack. HR giữ đúng tên này khi cập nhật.</li>
       <li><b>v2.2:</b> bỏ trigger <code>schedule</code> khỏi pack (B: tạm chưa chạy theo lịch). Publish 2.2.0 chạy hook đồng bộ trigger ⇒ tắt lịch đã cài (<code>arming.py:172,186-197</code>); kiểm <code>workflow_schedules</code> sau deploy.</li>
       <li><b>v2.2:</b> Mã QH (AI) ghi dạng chữ (đọc <code>text_columns</code>) — giữ đúng 8 số.</li>
@@ -484,6 +539,12 @@
       <tr><td>T-20</td><td>Pack v2.2 (R-19): input <code>bhxh_mapping</code>; 3 bước đọc sheet → <code>table_lookup</code> / <code>replace_by_table</code> nhận bảng từ bước đó; bỏ 3 bảng pack tương ứng (giữ <code>hr_bhxh_insurance_rate_codes</code>); golden + file mapping GIẢ trong fixture; hướng dẫn VN/EN (thêm file mapping)</td>
           <td><code>hr-bhxh-decrease.json</code>, golden + <code>files/</code>, <code>test_hr_bhxh_decrease_pack.py</code>, <code>docs/guide/*</code></td><td>T-18, T-19</td>
           <td>Golden 2 tenant xanh; không dữ liệu thật trong repo</td><td>🔄 pack 2.2.0, golden 2 tenant xanh offline, bỏ trigger lịch; PG chưa chạy — <code>…-v22-stage-2-done.md</code></td></tr>
+      <tr><td>T-21</td><td>Pack v2.3 (R-17, R-19, R-21, R-22, R-23): 3 sheet mới của <code>bhxh_mapping</code>; tra vùng + Mã vùng theo <code>wardCode</code>; hai phép <code>replace_by_table</code> tỉnh rồi phường; <code>replace_by_table</code> bỏ qua dòng trống cả hai phía; bảng mã tỷ lệ thật + câu lý do mới; tên HR-12a, version 2.3.0; fixture mapping giả dựng lại, golden + test pack + readiness + golden intent; tài liệu MCP sinh lại (Worker A)</td>
+          <td><code>hr-bhxh-decrease.json</code>, <code>files/hr12-bhxh-mapping-synthetic.xlsx</code>, golden <code>wf_hr_bhxh_decrease{,_broken}.jsonl</code>, <code>test_hr_bhxh_decrease_pack.py</code>, <code>test_wf_readiness.py</code>, <code>operations/_replace_by_table.py</code> + <code>test_derive_replace_by_table.py</code>, <code>intent_golden/factory_scenario.json</code>, <code>docs/integrations/mcp-tool-contracts.html</code></td><td>T-20</td>
+          <td>pytest không-PG 0 failed; golden 2 tenant strict 1.0; broken exit 1; ruff + <code>secret-scan.sh</code> sạch — <code>…-v23-stage-1a-done.md</code></td><td>🔄</td></tr>
+      <tr><td>T-22</td><td>Spec v2.3 + hướng dẫn VN/EN (file quy đổi 3 sheet, tra theo mã phường, lý do lỗi mới, tên mới)</td>
+          <td><code>docs/specs/hr-12-bhxh-decrease-resigned.html</code>, <code>docs/guide/user-guide.html</code> (<code>#workflow-stored-data-file</code>), <code>docs/guide/agentops-user-guide.html</code> (<code>#s5-stored-data-file</code>)</td><td>—</td>
+          <td>HTML parse OK; grep R-21…R-23, T-21, T-22, OQ-17; <code>secret-scan.sh</code> sạch — <code>…-v23-stage-1b-done.md</code></td><td>🔄</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. T-1…T-8 làm được ngay trên mock. Phải có T-9 thì mới chạy với dữ liệu thật.</p>
   </section>
@@ -500,6 +561,9 @@
       <tr><td>R-8</td><td>E2E kind (T-7): lượt chạy dừng ở bước duyệt, có audit.</td></tr>
       <tr><td>R-9</td><td><code>secret-scan.sh</code>. Grep fixture. Kiểm log worker trong lượt E2E không có họ tên hay CCCD.</td></tr>
       <tr><td>R-11, R-12</td><td>Test <code>template_source</code>, kèm E2E lượt chạy theo lịch.</td></tr>
+      <tr><td>R-21</td><td>Golden <code>wf_hr_bhxh_decrease.jsonl</code> trên fixture mapping giả: <code>wardCode</code> có trong sheet "Mã Vùng BHXH" (FO và BO) ⇒ G có ", Vùng N", AI = Mã QH; <code>99999</code> và <code>wardCode</code> trống ⇒ AI trống, G không ghép vùng, AJ đúng câu "Không tra được mã phường … trong bảng vùng bảo hiểm" (mã hoặc <code>(trống)</code>). Trên CI (T-17): chạy kỳ thật, đếm số dòng tra được theo <code>wardCode</code> (OQ-17).</td></tr>
+      <tr><td>R-22</td><td>Golden: <code>32PT</code> ⇒ GH, <code>05PT</code> ⇒ GL, <code>99PT</code> ⇒ AB trống + "Tỷ lệ đóng chưa xác định được". Test readiness: bảng mã tỷ lệ không còn là gap dữ liệu giả.</td></tr>
+      <tr><td>R-23</td><td>Test pack ghim tên "HR-12a - Giảm BHXH do nghỉ việc" (workflow, <code>definition.name</code>) và "An Giảm BHXH Nghỉ Việc" (<code>worker.display_name</code>, qua <code>validate_persona_name</code>), version 2.3.0, id kỹ thuật không đổi; golden intent dùng tên mới.</td></tr>
     </table>
     <h3>So với bản gốc (file tay của HR, rules §1.11)</h3>
     <table>
@@ -513,8 +577,8 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Question</th><th>Hỏi ai</th><th>Decision</th></tr>
-      <tr><td>OQ-1</td><td>Bảng MA_VUNG (mã phường → MAQH + vùng lương) ở đâu? Mã phường Inside có trùng mã phường của BHXH không?</td><td>HR BHXH</td><td>2026-10-31: sheet "Mapping vùng bảo hiểm" khoá theo <b>mã kho</b>; <code>wardCode</code> thật không khớp cột mã phường ⇒ tra theo mã kho (R-15)</td></tr>
-      <tr><td>OQ-2</td><td><code>socialInsuranceRate</code> dạng <code>"&lt;n&gt;PT"</code> (CI trả <code>"0PT"</code>) ứng với 32% và 0,5% thế nào?</td><td>Inside</td><td>—</td></tr>
+      <tr><td>OQ-1</td><td>Bảng MA_VUNG (mã phường → MAQH + vùng lương) ở đâu? Mã phường Inside có trùng mã phường của BHXH không?</td><td>HR BHXH</td><td>2026-10-31: sheet "Mapping vùng bảo hiểm" khoá theo <b>mã kho</b>; <code>wardCode</code> thật không khớp cột mã phường ⇒ tra theo mã kho (R-15). <b>Đóng 2026-11-02 (v2.3):</b> file quy đổi mới "Mapping HR-12" có sheet "Mã Vùng BHXH" khoá theo <code>wardCode</code> của Inside ⇒ tra vùng + Mã vùng theo <code>wardCode</code> (R-21, thay R-15)</td></tr>
+      <tr><td>OQ-2</td><td><code>socialInsuranceRate</code> dạng <code>"&lt;n&gt;PT"</code> (CI trả <code>"0PT"</code>) ứng với 32% và 0,5% thế nào?</td><td>Inside</td><td><b>Đóng 2026-11-02 (v2.3, HR xác nhận):</b> <code>32PT</code> = 32; <code>05PT</code> = <code>5PT</code> = 0,5. Mã khác (vd <code>0PT</code>) ⇒ AB trống + "Tỷ lệ đóng chưa xác định được" (R-22)</td></tr>
       <tr><td>OQ-3</td><td><code>positionSalary</code> có đúng là "lương chức danh kỳ chi gần nhất" không? <code>socialInsuranceCode</code> và <code>positionSalary</code> trống trên CI là do dữ liệu test, hay phải lấy từ bảng lương?</td><td>Inside + HR C&amp;B</td><td>—</td></tr>
       <tr><td>OQ-4</td><td>Cửa sổ lastDay cho kỳ N (đề xuất ở R-2) và ngày chạy (hiện là ngày 1, kỳ M-1). Chạy một file toàn quốc hay tách 6 vùng?</td><td>HR BHXH</td><td>—</td></tr>
       <tr><td>OQ-5</td><td>Danh sách resigned có lẫn người nghỉ hưu không (cần <code>AG=2</code>)? Nhận biết bằng cách nào?</td><td>Inside + HR</td><td>—</td></tr>
@@ -527,8 +591,9 @@
       <tr><td>OQ-12</td><td>Bảng kho 3.321 dòng (địa chỉ kho, mã QH, mã bệnh viện — dữ liệu doanh nghiệp, không PII): đưa vào repo, hay repo chỉ seed dòng giả và nạp bản thật theo tenant qua phiên bản bảng (đã có API)? Cần kiểm pack sync không ghi đè phiên bản admin đã nạp.</td><td>B</td><td>Đóng 2026-10-31 (v2.2): bảng pack giới hạn 500 dòng ⇒ không nạp được; dùng file Excel HR đã lưu (R-19), không vào repo</td></tr>
       <tr><td>OQ-13</td><td>Địa chỉ shop trên Inside CI còn theo địa giới cũ (phường/quận cũ); "Mapping tỉnh" không đổi phường cũ sang mới. Inside prod đã cập nhật địa giới mới chưa? Nếu chưa, cột L dùng cột "Địa chỉ theo quốc gia" của bảng kho?</td><td>Inside + HR BHXH</td><td>B 2026-10-31: dùng địa chỉ Inside + chuẩn hoá; đo lại ở T-17</td></tr>
       <tr><td>OQ-14</td><td>Lượt chạy theo lịch (không có người yêu cầu) gọi aegis bằng token nào? Server tool khai <code>token_strategy: user</code>; ADR-0095: "run không người chưa chạy được qua aegis".</td><td>B + team aegis</td><td>B 2026-10-31: hoãn — tạm chỉ chạy tay</td></tr>
-      <tr><td>OQ-15</td><td>BO: <code>shopOrganCode</code> của nhân viên BO có luôn là một mã kho trong bảng (vd HO 80000) không? Nếu không, giữ luật lỗi "Không tra được mã kho" hay cần bảng BO riêng như v2.0?</td><td>HR BHXH</td><td>Mặc định: dòng lỗi, HR bổ sung bảng</td></tr>
-      <tr><td>OQ-16</td><td>Sheet "Mapping vùng bảo hiểm" gốc có 131 dòng cuối (3192–3322) không có mã kho (Tỉnh, Xã, Vùng, Mã QH — lệch cột). Đã tách sang sheet "Xã - vùng (HR xem lại)". Dùng vào việc gì (BO? kho chưa có mã?) hay bỏ?</td><td>HR BHXH</td><td>Mặc định: không dùng</td></tr>
+      <tr><td>OQ-15</td><td>BO: <code>shopOrganCode</code> của nhân viên BO có luôn là một mã kho trong bảng (vd HO 80000) không? Nếu không, giữ luật lỗi "Không tra được mã kho" hay cần bảng BO riêng như v2.0?</td><td>HR BHXH</td><td>Mặc định: dòng lỗi, HR bổ sung bảng. <b>Đóng 2026-11-02 (v2.3):</b> BO tra theo <code>wardCode</code> như FO (R-21); không còn tra theo mã kho</td></tr>
+      <tr><td>OQ-16</td><td>Sheet "Mapping vùng bảo hiểm" gốc có 131 dòng cuối (3192–3322) không có mã kho (Tỉnh, Xã, Vùng, Mã QH — lệch cột). Đã tách sang sheet "Xã - vùng (HR xem lại)". Dùng vào việc gì (BO? kho chưa có mã?) hay bỏ?</td><td>HR BHXH</td><td>Mặc định: không dùng. <b>Đóng 2026-11-02 (v2.3):</b> file quy đổi mới thay các sheet cũ; sheet "Mapping vùng bảo hiểm" và "Xã - vùng (HR xem lại)" không dùng nữa</td></tr>
+      <tr><td>OQ-17</td><td>Inside trả <code>wardCode</code> <code>90105</code> cho một nhân viên FO, nhưng mã này không có trong sheet "Mã Vùng BHXH" (phường của kho đó trong bảng mang một mã khác). <code>90105</code> là mã gì (mã phường cũ trước sáp nhập, mã nội bộ Inside, hay dữ liệu sai)? Inside sẽ trả mã phường theo bảng mới, hay HR thêm dòng vào bảng? Trong lúc chờ: dòng đó có lý do "Không tra được mã phường 90105 trong bảng vùng bảo hiểm" ở AJ (R-21).</td><td>Inside + HR BHXH</td><td>—</td></tr>
     </table>
   </section>
 

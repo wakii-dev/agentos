@@ -1,14 +1,15 @@
 {
   "pack_id": "hr-bhxh-decrease",
-  "pack_version": "2.2.0",
+  "pack_version": "2.3.0",
   "schema": 2,
   "_comment": [
     "HAND-WRITTEN worker pack (spec hr-12-bhxh-decrease-resigned T-5″, B 2026-10-30): no workbook row exists for it, so it is NOT a factory pack (no drafts/ or authoring/ file; precedent hr-leave-request.json). DATA, not code: no production file or function is named after this use case (rules §3.2).",
-    "Báo giảm BHXH do nghỉ việc (mẫu D02-LT): aegis lc-inside-hr.getResignedEmployees (L0, chỉ đọc, token của người chạy — R-14) → 3 bảng quy đổi đọc từ file Excel của HR (input 'bhxh_mapping', stored — R-19: sheet 'Mapping vùng bảo hiểm' mã kho → Mã QH + vùng, 'Mapping chức danh' mã chức danh → chức danh khai BHXH, 'Mapping tỉnh' chuẩn hoá địa chỉ) + 1 bảng pack (tỷ lệ đóng) → cột tính bằng biểu thức cố định → row_rule_check@1.2.0 ghi lý do lỗi vào cột ghi_chu (AJ) → template_report_fill@1.1.0 mode marker điền file mẫu của HR (mẫu lưu sẵn, R-11) → HR duyệt (hr.approver). Không có bước LLM; dòng lỗi / không tra được không bao giờ bị bỏ.",
-    "v2.2 (R-19): mỗi sheet của file quy đổi qua một bước uploaded_table_intake@1.1.0 (sheet, cột bắt buộc, cột đọc dạng chữ, khoá không trùng) — file sai tên sheet / thiếu cột / trùng khoá thì dừng trước khi tra, nêu đúng sheet + cột + giá trị. Cột đọc theo tên ở dòng tiêu đề của HR, không theo vị trí. Cột vùng dùng tên ổn định 'Vùng BHXH' (file HR gốc ghi '-HongVTX check 29/10/2026' — đã đổi khi tách file); tên này chỉ xuất hiện ở hai chỗ (cột bắt buộc của s02m và biểu thức đầu của s05_derive) — HR đổi tên cột thì sửa đúng hai chỗ đó (OQ của stage 2).",
-    "Thứ tự kiểm rồi chọn trường (s06_check trước s07_select): bước kiểm đọc cả cột thô (mã tỷ lệ, Mã QH…) và tạo cột ghi_chu; s06b ghi mã kho vào lý do 'Không tra được mã kho' (lý do của luật là chữ cố định); bước chọn giữ đúng 17 trường của dòng đánh dấu (kể cả ghi_chu; AC không có marker — R-18). Ngày (Z, AA, AD, D) ghi dạng chữ dd/MM/yyyy, MM/yyyy vì bảng đi qua ranh giới bước dưới dạng JSON.",
-    "The worker NEVER submits to the BHXH software (R-8): the run ends on the filled file + the HR approval. The pack has no write tool. The only pack table left is hr_bhxh_insurance_rate_codes (SYNTHETIC, OQ-2). The three mapping tables of v2.1 (hr_bhxh_job_title_map, hr_bhxh_store_region, hr_bhxh_address_normalize) are gone: their data is the HR workbook saved per workflow (enterprise data, never committed; the golden uses files/hr12-bhxh-mapping-synthetic.xlsx).",
-    "Chỉ chạy tay (B 2026-10-31: tạm chưa chạy theo lịch; OQ-14 hoãn) — triggers chỉ còn chat / chạy tay với từ ngày / đến ngày. File mẫu (bhxh_template) và file quy đổi (bhxh_mapping) đều là input 'stored' (R-11, R-20): chủ quy trình lưu một lần trên trang cấu hình; lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới; chưa lưu thì dừng báo thiếu đầu vào."
+    "Giảm BHXH do nghỉ việc (mẫu D02-LT): aegis lc-inside-hr.getResignedEmployees (L0, chỉ đọc, token của người chạy — R-14) → 3 bảng quy đổi đọc từ file Excel của HR (input 'bhxh_mapping', stored — R-19, R-21: sheet 'Mã Vùng BHXH' mã phường wardCode → Mã Vùng BHXH + Vùng BHXH, 'Chức danh' mã chức danh → chức danh khai BHXH, 'Mapping tỉnh' chuẩn hoá tỉnh rồi phường) + 1 bảng pack (tỷ lệ đóng, dữ liệu thật) → cột tính bằng biểu thức cố định → row_rule_check@1.2.0 ghi lý do lỗi vào cột ghi_chu (AJ) → template_report_fill@1.1.0 mode marker điền file mẫu của HR (mẫu lưu sẵn, R-11) → HR duyệt (hr.approver). Không có bước LLM; dòng lỗi / không tra được không bao giờ bị bỏ.",
+    "v2.2 (R-19): mỗi sheet của file quy đổi qua một bước uploaded_table_intake@1.1.0 (sheet, cột bắt buộc, cột đọc dạng chữ, khoá không trùng) — file sai tên sheet / thiếu cột / trùng khoá thì dừng trước khi tra, nêu đúng sheet + cột + giá trị. Cột đọc theo tên ở dòng tiêu đề của HR, không theo vị trí. Cột vùng tên 'Vùng BHXH' chỉ xuất hiện ở hai chỗ (cột bắt buộc của s02m và biểu thức đầu của s05_derive) — HR đổi tên cột thì sửa đúng hai chỗ đó.",
+    "Thứ tự kiểm rồi chọn trường (s06_check trước s07_select): bước kiểm đọc cả cột thô (mã tỷ lệ, Mã Vùng BHXH…) và tạo cột ghi_chu; s06b ghi mã phường (trống ⇒ '(trống)') vào lý do 'Không tra được mã phường' (lý do của luật là chữ cố định); bước chọn giữ đúng 17 trường của dòng đánh dấu (kể cả ghi_chu; AC không có marker — R-18). Ngày (Z, AA, AD, D) ghi dạng chữ dd/MM/yyyy, MM/yyyy vì bảng đi qua ranh giới bước dưới dạng JSON.",
+    "The worker NEVER submits to the BHXH software (R-8): the run ends on the filled file + the HR approval. The pack has no write tool. The only pack table left is hr_bhxh_insurance_rate_codes (REAL since v2.3, HR confirmed: 32PT → 32, 05PT and 5PT → 0,5). The three mapping tables of v2.1 are gone: their data is the HR workbook saved per workflow (enterprise data, never committed; the golden uses files/hr12-bhxh-mapping-synthetic.xlsx).",
+    "Chỉ chạy tay (B 2026-10-31: tạm chưa chạy theo lịch; OQ-14 hoãn) — triggers chỉ còn chat / chạy tay với từ ngày / đến ngày. File mẫu (bhxh_template) và file quy đổi (bhxh_mapping) đều là input 'stored' (R-11, R-20): chủ quy trình lưu một lần trên trang cấu hình; lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới; chưa lưu thì dừng báo thiếu đầu vào.",
+    "2026-11-02 v2.3 (B, R-21..R-23): file quy đổi mới 'Mapping HR-12' — vùng + Mã Vùng BHXH tra theo mã phường wardCode của Inside (cả FO lẫn BO, bỏ tra theo mã kho; sheet 'Mã Vùng BHXH'); sheet 'Chức danh'; sheet 'Mapping tỉnh' có HAI bảng đặt cạnh nhau (tỉnh A→B, phường D→E) ⇒ hai phép replace_by_table cùng bảng, dòng trống cả hai phía của bảng ngắn được bỏ qua; bảng tỷ lệ thành dữ liệu thật; lý do AB 'Tỷ lệ đóng chưa xác định được'; tên 'HR-12a - Giảm BHXH do nghỉ việc' (id kỹ thuật giữ nguyên)."
   ],
   "requested_by": "khoipd",
   "deployment": {
@@ -20,14 +21,14 @@
   },
   "worker": {
     "worker_id": "wk_hr_bhxh_decrease",
-    "display_name": "An Báo Giảm BHXH",
-    "description": "Lập file báo giảm BHXH (D02-LT) cho nhân viên nghỉ việc để HR duyệt và tự nộp",
+    "display_name": "An Giảm BHXH Nghỉ Việc",
+    "description": "Giảm BHXH do nghỉ việc: lập file báo giảm cho nhân viên nghỉ việc để HR duyệt và tự nộp",
     "owner_sub": "khoipd",
     "visibility": "tenant",
     "workplace": "cluster",
     "delegation_level": 3,
     "status": "active",
-    "version": "2.2.0"
+    "version": "2.3.0"
   },
   "mcp_servers": [
     {
@@ -49,10 +50,10 @@
   "tables": [
     {
       "name": "hr_bhxh_insurance_rate_codes",
-      "provenance": "synthetic",
+      "provenance": "real",
       "owner": "HR QHLĐ",
-      "version": "1.0.0",
-      "description": "SYNTHETIC — mã socialInsuranceRate của Inside ('<n>PT') → tỷ lệ đóng (%) ở cột AE. Giá trị giả tới khi Inside xác nhận ý nghĩa mã (OQ-2). Mã không có trong bảng ⇒ dòng lỗi.",
+      "version": "1.1.0",
+      "description": "Mã socialInsuranceRate của Inside ('<n>PT') → tỷ lệ đóng (%) ở cột AE (HR xác nhận 2026-11-02: 32PT = 32; 05PT và 5PT = 0,5). Mã không có trong bảng ⇒ AB trống + lý do 'Tỷ lệ đóng chưa xác định được'.",
       "columns": [
         {
           "name": "rate_code",
@@ -71,6 +72,10 @@
         {
           "rate_code": "05PT",
           "ty_le": 0.5
+        },
+        {
+          "rate_code": "5PT",
+          "ty_le": 0.5
         }
       ]
     }
@@ -78,11 +83,11 @@
   "workflows": [
     {
       "id": "wf_hr_bhxh_decrease",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "status": "published",
       "domain": "hr",
-      "name": "Báo giảm BHXH do nghỉ việc (D02-LT)",
-      "description": "Lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã kho, chức danh theo mã chức danh, chuẩn hoá tỉnh/phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã QH và vùng BHXH theo mã kho, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
+      "name": "HR-12a - Giảm BHXH do nghỉ việc",
+      "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
       "source_ref": "docs/specs/hr-12-bhxh-decrease-resigned.html",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_decrease.jsonl",
       "data_classes": [
@@ -117,7 +122,7 @@
       ],
       "definition": {
         "workflow_id": "wf_hr_bhxh_decrease",
-        "name": "Báo giảm BHXH do nghỉ việc (D02-LT)",
+        "name": "HR-12a - Giảm BHXH do nghỉ việc",
         "domain": "hr",
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "inputs": [
@@ -160,8 +165,8 @@
             "stored": true,
             "accept": ".xlsx",
             "advanced": false,
-            "label": "File quy đổi BHXH (mã kho, chức danh, tỉnh/phường)",
-            "note": "Lưu một lần trên trang cấu hình; HR đổi bảng thì lưu bản mới (có phiên bản), lượt chạy không chọn file dùng bản mới nhất. Cần 3 sheet, đọc theo tên cột ở dòng tiêu đề: 'Mapping vùng bảo hiểm' (Mã kho, Mã QH, Vùng BHXH), 'Mapping chức danh' (Mã chức danh, Chức danh chuyển đổi), 'Mapping tỉnh' (Chữ trên Inside, Chữ chuẩn BHXH). Thiếu sheet / thiếu cột / trùng mã thì lượt chạy dừng và nêu đúng sheet, cột, giá trị."
+            "label": "File quy đổi BHXH (vùng theo mã phường, chức danh, tỉnh/phường)",
+            "note": "Lưu một lần trên trang cấu hình; HR đổi bảng thì lưu bản mới (có phiên bản), lượt chạy không chọn file dùng bản mới nhất. Cần 3 sheet, đọc theo tên cột ở dòng tiêu đề (dòng 1): 'Mã Vùng BHXH' (wardCode, Mã Vùng BHXH, Vùng BHXH), 'Chức danh' (Mã chức danh, Chức danh chuyển đổi), 'Mapping tỉnh' (hai bảng cạnh nhau: Tỉnh trên Inside → Tên Tỉnh mới; Phường trên inside → Phường mapping). Thiếu sheet / thiếu cột / trùng mã thì lượt chạy dừng và nêu đúng sheet, cột, giá trị."
           }
         ],
         "steps": [
@@ -180,8 +185,8 @@
             }
           },
           {
-            "id": "s02m_store_region_table",
-            "title": "Đọc bảng vùng bảo hiểm (mã kho → Mã QH, vùng) từ file quy đổi",
+            "id": "s02m_ward_region_table",
+            "title": "Đọc bảng vùng bảo hiểm (mã phường → Mã Vùng BHXH, vùng) từ file quy đổi",
             "type": "ai_generated",
             "depends_on": [],
             "skill_ref": {
@@ -192,17 +197,17 @@
               "file": "${bhxh_mapping?}"
             },
             "params": {
-              "sheet": "Mapping vùng bảo hiểm",
+              "sheet": "Mã Vùng BHXH",
               "required_columns": [
-                "Mã kho",
-                "Mã QH",
+                "wardCode",
+                "Mã Vùng BHXH",
                 "Vùng BHXH"
               ],
               "text_columns": [
-                "Mã kho",
-                "Mã QH"
+                "wardCode",
+                "Mã Vùng BHXH"
               ],
-              "unique_key": "Mã kho"
+              "unique_key": "wardCode"
             }
           },
           {
@@ -218,7 +223,7 @@
               "file": "${bhxh_mapping?}"
             },
             "params": {
-              "sheet": "Mapping chức danh",
+              "sheet": "Chức danh",
               "required_columns": [
                 "Mã chức danh",
                 "Chức danh chuyển đổi"
@@ -244,10 +249,11 @@
             "params": {
               "sheet": "Mapping tỉnh",
               "required_columns": [
-                "Chữ trên Inside",
-                "Chữ chuẩn BHXH"
-              ],
-              "unique_key": "Chữ trên Inside"
+                "Tỉnh trên Inside",
+                "Tên Tỉnh mới",
+                "Phường trên inside",
+                "Phường mapping"
+              ]
             }
           },
           {
@@ -300,12 +306,12 @@
             }
           },
           {
-            "id": "s03_store_region",
-            "title": "Tra Mã QH và vùng BHXH theo mã kho (FO và BO)",
+            "id": "s03_ward_region",
+            "title": "Tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode (FO và BO)",
             "type": "ai_generated",
             "depends_on": [
               "s02b_rate_code",
-              "s02m_store_region_table"
+              "s02m_ward_region_table"
             ],
             "skill_ref": {
               "skill_id": "table_lookup",
@@ -313,23 +319,23 @@
             },
             "inputs": {
               "rows": "${s02b_rate_code.rows_mapped}",
-              "reference": "${s02m_store_region_table.rows}"
+              "reference": "${s02m_ward_region_table.rows}"
             },
             "params": {
               "left_on": [
-                "shopOrganCode"
+                "wardCode"
               ],
               "right_on": [
-                "Mã kho"
+                "wardCode"
               ]
             }
           },
           {
             "id": "s04_address",
-            "title": "Chuẩn hoá địa chỉ nơi làm việc theo bảng",
+            "title": "Chuẩn hoá địa chỉ nơi làm việc theo bảng (tỉnh rồi phường)",
             "type": "ai_generated",
             "depends_on": [
-              "s03_store_region",
+              "s03_ward_region",
               "s02t_address_table"
             ],
             "skill_ref": {
@@ -337,7 +343,7 @@
               "version": "1.1.0"
             },
             "inputs": {
-              "rows": "${s03_store_region.rows_mapped}",
+              "rows": "${s03_ward_region.rows_mapped}",
               "replacements": "${s02t_address_table.rows}"
             },
             "params": {
@@ -345,11 +351,19 @@
               "derivations": [
                 {
                   "op": "replace_by_table",
-                  "as": "noi_lam_viec",
+                  "as": "dia_chi_theo_tinh",
                   "column": "shopOrganAddress",
                   "table": "replacements",
-                  "from": "Chữ trên Inside",
-                  "to": "Chữ chuẩn BHXH"
+                  "from": "Tỉnh trên Inside",
+                  "to": "Tên Tỉnh mới"
+                },
+                {
+                  "op": "replace_by_table",
+                  "as": "noi_lam_viec",
+                  "column": "dia_chi_theo_tinh",
+                  "table": "replacements",
+                  "from": "Phường trên inside",
+                  "to": "Phường mapping"
                 }
               ]
             }
@@ -487,19 +501,19 @@
                       "value": ""
                     }
                   ],
-                  "reason": "Tỷ lệ đóng không thuộc 32% hoặc 0,5% (hoặc mã tỷ lệ chưa có trong bảng)",
+                  "reason": "Tỷ lệ đóng chưa xác định được",
                   "severity": "error"
                 },
                 {
-                  "id": "khong_tra_duoc_ma_kho",
+                  "id": "khong_tra_duoc_ma_phuong",
                   "conditions": [
                     {
-                      "column": "Mã QH",
+                      "column": "Mã Vùng BHXH",
                       "op": "==",
                       "value": ""
                     }
                   ],
-                  "reason": "Không tra được mã kho trong bảng vùng bảo hiểm",
+                  "reason": "Không tra được mã phường trong bảng vùng bảo hiểm",
                   "severity": "error"
                 },
                 {
@@ -518,8 +532,8 @@
             }
           },
           {
-            "id": "s06b_store_note",
-            "title": "Ghi mã kho không tra được vào lý do lỗi",
+            "id": "s06b_ward_note",
+            "title": "Ghi mã phường không tra được vào lý do lỗi",
             "type": "ai_generated",
             "depends_on": [
               "s06_check"
@@ -536,7 +550,7 @@
               "derivations": [
                 {
                   "as": "ghi_chu",
-                  "expr": "text_replace(ghi_chu, 'Không tra được mã kho trong bảng vùng bảo hiểm', 'Không tra được mã kho ' & shopOrganCode & ' trong bảng vùng bảo hiểm')"
+                  "expr": "text_replace(ghi_chu, 'Không tra được mã phường trong bảng vùng bảo hiểm', 'Không tra được mã phường ' & ('(trống)' if is_null(wardCode) or wardCode == '' else wardCode) & ' trong bảng vùng bảo hiểm')"
                 }
               ]
             }
@@ -546,14 +560,14 @@
             "title": "Chọn đúng các trường đánh dấu của mẫu D02-LT",
             "type": "ai_generated",
             "depends_on": [
-              "s06b_store_note"
+              "s06b_ward_note"
             ],
             "skill_ref": {
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
             "inputs": {
-              "rows": "${s06b_store_note.rows_derived}"
+              "rows": "${s06b_ward_note.rows_derived}"
             },
             "params": {
               "columns": [
@@ -618,7 +632,7 @@
                   "as": "ly_do"
                 },
                 {
-                  "field": "Mã QH",
+                  "field": "Mã Vùng BHXH",
                   "as": "ma_vung"
                 },
                 {
@@ -659,7 +673,7 @@
             "approver_role": "hr.approver",
             "payload": {
               "approver_hint": "HR QHLĐ-BHXH xem file D02-LT và các dòng có Ghi chú lỗi trước khi duyệt; nhân viên số không nộp BHXH.",
-              "summary": "Báo giảm BHXH do nghỉ việc, ngày làm việc cuối từ ${from_date} đến ${to_date}: ${s01_list_resigned.totalEmployee} người. Dòng lỗi vẫn có trong file, lý do ở cột Ghi chú (AJ) — HR sửa hoặc bổ sung trước khi tự nộp."
+              "summary": "Giảm BHXH do nghỉ việc, ngày làm việc cuối từ ${from_date} đến ${to_date}: ${s01_list_resigned.totalEmployee} người. Dòng lỗi vẫn có trong file, lý do ở cột Ghi chú (AJ) — HR sửa hoặc bổ sung trước khi tự nộp."
             }
           }
         ]
