@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import formatjs from "@formatjs/unplugin/vite";
 import path from "path";
+import { assetFileNames } from "./src/lib/buildAssetNames";
 // Biên dịch catalog lúc build (spec ui-i18n-en Rev 2 / R-10, ADR-0100). Nằm ở scripts/ cùng
 // cổng check-fe-i18n.mjs; image build chép nó vào đúng vị trí (infra/docker/ui-v2.Dockerfile).
 import { i18nBuildPlugins } from "../../scripts/build-fe-i18n.mjs";
@@ -35,6 +36,8 @@ export default defineConfig(({ command }) => ({
   build: {
     rollupOptions: {
       output: {
+        // Asset `.mjs` (worker pdf.js) → đuôi `.js`: nginx không map `mjs` (#1749, xem buildAssetNames.ts).
+        assetFileNames,
         manualChunks: {
           "react-vendor": ["react", "react-dom", "react-router-dom"],
           query: ["@tanstack/react-query"],
