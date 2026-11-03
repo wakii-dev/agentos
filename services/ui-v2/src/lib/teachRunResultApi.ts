@@ -26,7 +26,26 @@ export interface RunSummary {
   narrative?: string | null;
   narrative_status: "verified" | "held" | "none";
   artifacts?: RunSummaryArtifact[];
+  /** Bảng "Kết quả" — chỉ có khi định nghĩa quy trình khai `result_steps` (spec ams-inc-08-1-aegis T-15). */
+  results?: RunSummaryResultTable[];
   created_at?: string;
+}
+
+/**
+ * Một bước kết quả đã khai (hợp đồng `RunSummaryResultTable`): bảng output của chính bước đó,
+ * đọc nguyên giá trị (server không làm tròn, không đổi chữ). `rows` thẳng hàng với `columns`
+ * (`null` = ô vắng), tối đa 200 dòng; `row_count` là tổng số dòng, `truncated` = đã cắt.
+ * `status`: trạng thái bước (`succeeded`, `skipped`, `failed` …) hoặc `not_run` / `no_table` /
+ * `unreadable` — chỉ `succeeded` có dòng.
+ */
+export interface RunSummaryResultTable {
+  step_id: string;
+  title: string;
+  status: string;
+  columns: string[];
+  rows: unknown[][];
+  row_count: number;
+  truncated: boolean;
 }
 
 /**

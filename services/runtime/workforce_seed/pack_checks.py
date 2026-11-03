@@ -93,6 +93,50 @@ def check_degrade_declaration(step: dict) -> None:
                          f"condition(s) {bad} do not parse")
 
 
+def check_result_steps(definition: dict) -> None:
+    """``result_steps`` (spec ams-inc-08-1-aegis T-15): the steps whose table output the
+    run result page shows as "Kết quả". Optional; when present it is a non-empty list of
+    items naming distinct steps of THIS definition — a typo would silently show nothing.
+    An item is a step id or ``{"step": id, "columns": [..]}`` (F-4 / AD-26: the column
+    display order — non-empty, distinct, non-empty strings)."""
+    from ..run_result_tables import RESULT_COLUMNS_KEY, RESULT_STEP_ID_KEY, RESULT_STEPS_KEY
+
+    declared = definition.get(RESULT_STEPS_KEY)
+    if declared is None:
+        return
+    shape = (f"{RESULT_STEPS_KEY} must be a non-empty list of distinct step ids or "
+             f'{{"{RESULT_STEP_ID_KEY}": id, "{RESULT_COLUMNS_KEY}": [..]}} items')
+    if not isinstance(declared, list) or not declared:
+        raise ValueError(shape)
+    step_ids: list[str] = []
+    for item in declared:
+        if isinstance(item, str) and item:
+            step_ids.append(item)
+            continue
+        if (not isinstance(item, dict) or not set(item) <= {RESULT_STEP_ID_KEY,
+                                                            RESULT_COLUMNS_KEY}
+                or not isinstance(item.get(RESULT_STEP_ID_KEY), str)
+                or not item[RESULT_STEP_ID_KEY]):
+            raise ValueError(shape)
+        step_ids.append(item[RESULT_STEP_ID_KEY])
+        if RESULT_COLUMNS_KEY not in item:
+            continue
+        columns = item[RESULT_COLUMNS_KEY]
+        if (not isinstance(columns, list) or not columns
+                or not all(isinstance(c, str) and c.strip() for c in columns)
+                or len(set(columns)) != len(columns)):
+            raise ValueError(f"{RESULT_STEPS_KEY} item {item[RESULT_STEP_ID_KEY]!r}: "
+                             f"{RESULT_COLUMNS_KEY} must be a non-empty list of distinct "
+                             "column names")
+    if len(set(step_ids)) != len(step_ids):
+        raise ValueError(shape)
+    ids = {str(s.get("id")) for s in definition.get("steps") or [] if isinstance(s, dict)}
+    unknown = [s for s in step_ids if s not in ids]
+    if unknown:
+        raise ValueError(f"{RESULT_STEPS_KEY} names step(s) {unknown} that this workflow "
+                         "does not have — the result card would silently miss them")
+
+
 def check_ticket_triggers(definition: dict, tools: dict[tuple[str, str], dict]) -> None:
     """A ticket trigger polls a READ tool this pack installs (the hub refuses anything
     else at run time — fail at install instead). Its target must accept the ticket:
@@ -382,6 +426,6 @@ def check_result_refs(definition: dict, tools: dict[tuple[str, str], dict]) -> N
 
 __all__ = ["ORG_UNIT_KEY", "TENANT_SCOPE_KEY", "check_degrade_declaration",
            "check_derive_declarations", "check_input_flags", "check_result_refs",
-           "mcp_result_keys", "check_option_sources", "check_skill_steps",
+           "check_result_steps", "mcp_result_keys", "check_option_sources", "check_skill_steps",
            "check_tenant_scoped_triggers", "check_ticket_triggers", "poll_arguments",
            "scope_arguments", "tenant_scope_problem", "worker_org_unit"]

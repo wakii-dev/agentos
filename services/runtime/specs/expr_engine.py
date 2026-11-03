@@ -37,7 +37,8 @@ from typing import Any, Callable, Mapping
 
 import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
-from .expr_text import _cell_text, _clock_span_hours, _regex_extract, _regex_match
+from .expr_text import (_cell_text, _clock_span_hours, _join_text, _regex_extract,
+                        _regex_match, _text_replace)
 from .expr_language import (
     ExpressionAnalysisError,
     CallShape,
@@ -438,19 +439,6 @@ def _not_null(value: Any) -> bool:
     return value is not None
 
 
-def _text_replace(value: Any, old: Any, new: Any, count: Any = -1) -> Any:
-    """Closed-vocabulary equivalent of scalar ``str.replace``; null-safe."""
-    if value is None:
-        return None
-    if not isinstance(value, str) or not isinstance(old, str) or not isinstance(new, str):
-        raise ExprSyntaxError("text_replace requires text value, old and new arguments")
-    try:
-        bounded_count = int(count)
-    except (TypeError, ValueError) as exc:
-        raise ExprSyntaxError("text_replace count must be an integer") from exc
-    return value.replace(old, new, bounded_count)
-
-
 def _dt_of(text: Any, fmt: Any) -> Any:
     """Parse an explicitly-formatted literal; authoring mistakes fail loudly."""
     if text is None:
@@ -521,6 +509,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     # (null → "", integral float `12.0` → "12") so a composed MAP/key matches across files.
     "cell_text": _cell_text,
     "text_replace": _text_replace,
+    "join_text": _join_text,
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
     # Deliberately NOT ``dt_``-prefixed: it reads TEXT, not a date column.
     "clock_span_hours": _clock_span_hours,
@@ -569,6 +558,7 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
     "clock_span_hours": (_C(1, 1),),
     "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
+    "join_text": (_C(1, 2, allowed_keywords=("sep",)),),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
     "dt_year": (_C(1, 1),), "dt_month": (_C(1, 1),), "dt_day": (_C(1, 1),),
     "dt_hour": (_C(1, 1),), "dt_minute": (_C(1, 1),), "dt_second": (_C(1, 1),),
@@ -602,6 +592,12 @@ SAFE_FUNCTION_DOCS.update({
         "Thay chuỗi con trong một giá trị văn bản.",
         "Replace a substring in a text value.",
         "text_replace(col['Mã'], '-', '')", _CALL_SHAPES["text_replace"],
+    ),
+    "join_text": VocabEntry(
+        "join_text(items, sep=', ')", "text", "propagate",
+        "Nối danh sách giá trị thành một chuỗi (bỏ ô rỗng, phẳng 1 cấp).",
+        "Join a list of values into one text (skips blanks, flattens one level).",
+        "join_text([m['name'] for m in col['methods']], ' + ')", _CALL_SHAPES["join_text"],
     ),
     "dt_of": VocabEntry("dt_of(text_literal, fmt_literal)", "datetime", "refuse",
                         "Đọc literal thời gian với định dạng tường minh.",

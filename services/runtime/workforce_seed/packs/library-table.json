@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.10.0",
+  "pack_version": "1.11.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -14,7 +14,8 @@
     "1.7.0 (spec access-request-chat-self-service R-6, T-14): entry_link_ids — from a name → link table (key, value) keep EVERY row except the names the usage excludes (a list it declares, e.g. the admin roles of a Jira project — data, never in code) and take the number at the end of each link (the Jira role id: the LAST path segment, whatever the project part of the link is — live a numeric project id, the mock the key). Deterministic; an empty table stays empty (an unknown project reads no role); an empty exclusion list fails loud (it would mean 'read every role', say so with a name). Contract case: packs/trials/library-table.json.",
     "1.8.0 (spec hr-12-bhxh-decrease-resigned R-17, T-14): column_derive@1.1.0 — 1.0.x + the OPTIONAL table input `replacements` (a reference table of phrase pairs, bound by the usage, e.g. ${table.<name>}) and the derivation {op: replace_by_table, as, column, table: \"replacements\", from, to}: rewrite the phrases of a text column from the table (longest first, one pass, whole phrase, already-target text kept; operations/_replace_by_table.py) — the pairs are DATA the business owner edits, never code. Hand-authored packs only: 1.1.0 declares NO library key, so the template generator (and the H2 follow-up) keep resolving column_derive to 1.0.x and every generated pack stays byte-identical; 1.0.0 / 1.0.1 unchanged (immutable). Contract case: packs/trials/library-table.json.",
     "1.9.0 (spec hr-12-bhxh-decrease-resigned R-20, T-19): uploaded_table_intake@1.1.0 — 1.0.0 + OPTIONAL usage params `sheet` (the exact workbook sheet THIS step reads: the upload bridge specs/upload_data.py reads it from the ingest op, so one definition reads any sheet of a multi-sheet file), `required_columns` (missing ⇒ stop naming sheet + columns), `text_columns` (Excel number 57013 ⇒ \"57013\", text \"00791\" kept) and `unique_key` (duplicate ⇒ stop naming the value) — merge op checks, operations/_intake_checks.py. The file may be the saved version of a workflow input declared \"stored\": true (R-20, report_delivery/template_store.choose_for_run). Hand-authored packs only: 1.1.0 declares NO library key, so the template generator keeps resolving form_upload:file to 1.0.0 (unchanged, immutable) and every generated pack stays byte-identical. Contract case: packs/trials/library-table.json.",
-    "1.10.0 (spec ams-w1-03-stale-comment-remind, issue #1751): comment_staleness — từ bảng ticket (cột comments, assignee, monitor, reporter) giữ ticket mà comment hợp lệ cuối đã quá stale_hours và gắn branch (1..4) + mention_usernames. Op kind riêng comment_staleness (operations/comment_staleness.py): tất định, lọc comment ack ngắn (≤max_len + bộ từ ack, bỏ dấu) + bỏ comment bot, now lấy từ clock đóng băng của run. Hand-authored packs only (WF-W1-03); định nghĩa khai NO library key nên generator không tự dùng. Contract case: packs/trials/library-table.json."
+    "1.10.0 (spec ams-w1-03-stale-comment-remind, issue #1751): comment_staleness — từ bảng ticket (cột comments, assignee, monitor, reporter) giữ ticket mà comment hợp lệ cuối đã quá stale_hours và gắn branch (1..4) + mention_usernames. Op kind riêng comment_staleness (operations/comment_staleness.py): tất định, lọc comment ack ngắn (≤max_len + bộ từ ack, bỏ dấu) + bỏ comment bot, now lấy từ clock đóng băng của run. Hand-authored packs only (WF-W1-03); định nghĩa khai NO library key nên generator không tự dùng. Contract case: packs/trials/library-table.json.",
+    "1.11.0 (spec ams-inc-08-1-aegis T-11, AD-16): table_totals — \"Tổng của bảng\": ONE aggregate op with group_by [] (the whole table → exactly one row), the totals the usage declares ({field, func, as}; func sum | count | mean | min | max | nunique | first | last). sum / count skip an empty cell: a null is never read as a value — a usage summing a nullable column also counts its rows of unknown value (first usage: spec ams-inc-08-1-aegis). Deterministic, no model. Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1218,6 +1219,71 @@
         "version": 1,
         "provenance": {
           "library_key": "transform:chọn ticket im lặng quá hạn theo comment cuối"
+        }
+      }
+    },
+    {
+      "skill_id": "table_totals",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "aggregations",
+          "description": "Các tổng cần tính trên cả bảng: {field, func (sum | count | mean | min | max | nunique | first | last), as} — sum / count bỏ ô trống",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "table_totals",
+        "name": "Tổng của bảng",
+        "skill_type": "transform",
+        "mission": "Tính các tổng của cả bảng thành đúng một dòng (vd tổng số mã, tổng đã thu, tổng còn thiếu) theo khai báo của lượt dùng — tất định, không dùng mô hình; sum / count bỏ qua ô trống — cột toàn ô trống cho tổng 0, nên lượt dùng cộng một cột có thể trống phải đếm riêng số ô trống bên cạnh.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần tính tổng"
+          },
+          {
+            "name": "aggregations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các tổng: {field, func, as} (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totals",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "total_rows",
+            "kind": "aggregate",
+            "input_ref": "rows",
+            "description": "Tổng toàn bảng (group_by rỗng = một dòng); cột không có ⇒ dừng, không đoán.",
+            "params": {
+              "group_by": [],
+              "aggregations": "${aggregations}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "one_row",
+            "kind": "row_count",
+            "expect": "Bảng ra có đúng một dòng, đúng các cột khai báo theo thứ tự."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:tổng của bảng"
         }
       }
     }

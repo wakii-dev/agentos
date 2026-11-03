@@ -26,6 +26,9 @@ an id, a skill) goes to the generator. Shape::
                             "declared_gaps" (wf-readiness R-5: gaps the pack cannot
                                              infer — copied onto the workflow as-is),
                             "next_steps" (into ``definition``: chips after a confirm),
+                            "result_steps" (into ``definition``: the steps whose table the
+                                            run page shows, run_result_tables — a step id
+                                            or {"step", "columns": display order}),
                             "approver_role" (of the generated notice approvals),
                             "inputs": [{"name", …attrs}],          # merged by name
                                        (a file input may carry "provenance" / "owner")
@@ -36,6 +39,8 @@ an id, a skill) goes to the generator. Shape::
                                       "payload" (merged by key, an approval card),
                                       "editable_inputs" (an approval: the inputs the
                                       approver may change on the card, R-10),
+                                      "title" (the author's wording when the template
+                                      cell is stale; the step itself stays generated),
                                       "omit": true (drop a generated step the owner does
                                       not want; refused while another step needs it)}}}}}
 
@@ -74,14 +79,15 @@ WORKER_KEYS = {"owner_sub", "display_name", "description", "org_unit"}
 #: Authored worker values that must be non-empty text (spec hr-bhxh-worker-consolidation R-6).
 WORKER_TEXT_KEYS = {"display_name", "description", "org_unit"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
-           "triggers", "inputs", "steps", "version", "next_steps", "declared_gaps",
-           "tenants", NOTICE.APPROVER_ROLE}
+           "triggers", "inputs", "steps", "version", "next_steps", "result_steps",
+           "declared_gaps", "tenants", NOTICE.APPROVER_ROLE}
 #: Workflow keys whose authored value belongs INSIDE ``definition`` (the definition
 #: compiler owns them: ``next_steps`` = the chips the chat offers after a confirm,
-#: ``ai/chat_cards.next_steps_from_definition``).
-DEFINITION_KEYS = {"next_steps"}
+#: ``ai/chat_cards.next_steps_from_definition``; ``result_steps`` = the steps whose first
+#: table the run page shows, ``run_result_tables`` — checked by ``pack_checks``).
+DEFINITION_KEYS = {"next_steps", "result_steps"}
 STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
-             "inputs", "for_each", "derive", "payload", "editable_inputs", "omit"}
+             "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"

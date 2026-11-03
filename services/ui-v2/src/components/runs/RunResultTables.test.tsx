@@ -1,0 +1,108 @@
+/**
+ * T-15 (spec ams-inc-08-1-aegis, OQ-11): thẻ "Kết quả" chung — bảng của các bước quy trình
+ * khai `result_steps`, đọc từ `GET /runs/{id}/summary` (`results`). Dữ liệu tổng hợp giả.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RunResultTables, formatResultCell } from "@/components/runs/RunResultTables";
+import { teachRunResultApi, type RunSummary, type RunSummaryResultTable } from "@/lib/teachRunResultApi";
+
+vi.mock("@/lib/teachRunResultApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/teachRunResultApi")>();
+  return { ...actual, teachRunResultApi: { ...actual.teachRunResultApi, summary: vi.fn() } };
+});
+
+const BASE: RunSummary = { run_id: "run_1", narrative: null, narrative_status: "none", numbers: { counts: {} } };
+
+function table(over: Partial<RunSummaryResultTable>): RunSummaryResultTable {
+  return { step_id: "s1", title: "Bảng thanh toán", status: "succeeded", columns: [], rows: [],
+    row_count: 0, truncated: false, ...over };
+}
+
+function renderCard(ready = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <RunResultTables runId="run_1" ready={ready} />
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("formatResultCell", () => {
+  it("số có dấu phân cách hàng nghìn, ô vắng = 'chưa có', đúng/sai = Có/Không, đối tượng = JSON", () => {
+    expect(formatResultCell(1500000)).toBe("1.500.000");
+    expect(formatResultCell(0)).toBe("0");
+    expect(formatResultCell(1234.56789)).toBe("1.234,56789");
+    for (const empty of [null, undefined, ""]) expect(formatResultCell(empty)).toBe("chưa có");
+    expect(formatResultCell(true)).toBe("Có");
+    expect(formatResultCell(false)).toBe("Không");
+    expect(formatResultCell("PAID")).toBe("PAID");
+    expect(formatResultCell({ n: 1 })).toBe('{"n":1}');
+    expect(formatResultCell([1, 2])).toBe("[1,2]");
+  });
+});
+
+describe("RunResultTables (T-15)", () => {
+  it("vẽ mỗi bước kết quả thành một bảng, theo thứ tự server gửi", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...BASE,
+      results: [
+        table({ step_id: "s2", title: "Kết luận", columns: ["check_id", "amount", "paid", "note"],
+          rows: [["not_paid", 2500000, false, null]], row_count: 1 }),
+        table({ step_id: "s1", title: "Bảng thanh toán", columns: ["key"], rows: [["A1"]], row_count: 1 }),
+      ],
+    });
+    renderCard();
+    expect(await screen.findByRole("heading", { name: "Kết quả" })).toBeTruthy();
+    const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Kết luận", "Bảng thanh toán"]);
+    const first = screen.getByRole("region", { name: "Kết luận" });
+    expect(within(first).getByRole("columnheader", { name: "amount" })).toBeTruthy();
+    const cells = within(first).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual(["not_paid", "2.500.000", "Không", "chưa có"]);
+  });
+
+  it("bảng bị cắt ⇒ nói rõ số dòng hiện / tổng", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...BASE, results: [table({ columns: ["i"], rows: [[1], [2]], row_count: 1234, truncated: true })],
+    });
+    renderCard();
+    expect(await screen.findByText("Chỉ hiện 2 dòng đầu trên tổng 1.234 dòng.")).toBeTruthy();
+  });
+
+  it("bước bỏ qua / lỗi / không có bảng / bảng rỗng ⇒ câu trạng thái, không bảng", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...BASE,
+      results: [
+        table({ step_id: "a", title: "A", status: "skipped" }),
+        table({ step_id: "b", title: "B", status: "failed" }),
+        table({ step_id: "c", title: "C", status: "no_table" }),
+        table({ step_id: "d", title: "D", status: "pending" }),
+        table({ step_id: "e", title: "E", columns: ["x"] }),
+      ],
+    });
+    renderCard();
+    expect(await screen.findByText("Bước này được bỏ qua trong lượt chạy này.")).toBeTruthy();
+    expect(screen.getByText("Bước này bị lỗi nên không có bảng kết quả.")).toBeTruthy();
+    expect(screen.getByText("Bước này không trả về bảng.")).toBeTruthy();
+    expect(screen.getByText("Bước này chưa có kết quả.")).toBeTruthy();
+    expect(screen.getByText("Bảng không có dòng nào.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("không có `results` (quy trình không khai result_steps) ⇒ không vẽ thẻ", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue(BASE);
+    const client = renderCard();
+    await waitFor(() => expect(client.getQueryState(["run-summary", "run_1"])?.status).toBe("success"));
+    expect(screen.queryByText("Kết quả")).toBeNull();
+  });
+
+  it("lượt chưa kết thúc ⇒ chưa gọi tóm tắt", () => {
+    renderCard(false);
+    expect(teachRunResultApi.summary).not.toHaveBeenCalled();
+  });
+});

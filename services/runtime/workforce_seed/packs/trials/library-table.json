@@ -830,6 +830,71 @@
           }
         ]
       }
+    },
+    {
+      "skill_id": "table_totals",
+      "version": "1.0.0",
+      "params": {
+        "aggregations": [
+          {
+            "field": "code",
+            "func": "count",
+            "as": "codes"
+          },
+          {
+            "field": "paid",
+            "func": "sum",
+            "as": "paid_total"
+          },
+          {
+            "field": "owing",
+            "func": "sum",
+            "as": "owing_total"
+          },
+          {
+            "field": "owing",
+            "func": "count",
+            "as": "owing_known"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "A",
+            "paid": 1000,
+            "owing": 0
+          },
+          {
+            "code": "B",
+            "paid": 0,
+            "owing": 2500
+          },
+          {
+            "code": "C",
+            "paid": null,
+            "owing": null
+          }
+        ]
+      },
+      "expect": {
+        "totals": [
+          {
+            "codes": 3,
+            "paid_total": 1000,
+            "owing_total": 2500,
+            "owing_known": 2
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "aggregations": "paid"
+          },
+          "match": "operations/0/params/aggregations"
+        }
+      ]
     }
   ]
 }

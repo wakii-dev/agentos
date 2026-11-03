@@ -2627,6 +2627,10 @@ class WorkerPackDeclaredGap(BaseModel):
     """
 
 
+class Column1(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class Case(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2974,7 +2978,7 @@ class Type3(StrEnum):
     array = 'array'
 
 
-class Column1(BaseModel):
+class Column2(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
@@ -3005,7 +3009,7 @@ class WorkerPackTable(BaseModel):
     name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
     version: WorkerPackSemver
     description: str | None = None
-    columns: Annotated[list[Column1], Field(max_length=30, min_length=1)]
+    columns: Annotated[list[Column2], Field(max_length=30, min_length=1)]
     rows: Annotated[list[dict[str, Any]], Field(max_length=500, min_length=1)]
     provenance: Provenance | None = None
     """
@@ -4061,6 +4065,17 @@ class VendorProfileUsageHeader(BaseModel):
     wait_unit: VendorProfileWaitUnit
 
 
+class ResultSteps(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step: WorkerPackId
+    columns: Annotated[list[Column1] | None, Field(min_length=1)] = None
+    """
+    Column display order of this step's result table.
+    """
+
+
 class WorkerPackDefinition(BaseModel):
     """
     Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5).
@@ -4070,6 +4085,10 @@ class WorkerPackDefinition(BaseModel):
         extra='allow',
     )
     steps: Annotated[list[WorkerPackStep], Field(min_length=1)]
+    result_steps: Annotated[list[WorkerPackId | ResultSteps] | None, Field(min_length=1)] = None
+    """
+    Optional (spec ams-inc-08-1-aegis T-15): THIS definition's steps whose table output the run result page shows as the "Kết quả" card, in this order (GET /runs/{id}/summary `results`). An item is a step id, or {"step": id, "columns": [..]} declaring the table's column display order (AD-26: declared columns first — one the table lacks is still listed, empty; the table's other columns follow in stored order). A step that is not in the definition, or one named twice ⇒ install / lint fail (workforce_seed/pack_checks.check_result_steps).
+    """
     inputs: list[WorkerPackWorkflowInput] | None = None
 
 

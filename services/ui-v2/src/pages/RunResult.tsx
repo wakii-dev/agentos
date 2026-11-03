@@ -10,6 +10,7 @@ import { TrustQuestions } from "@/components/trust/TrustQuestions";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { RunLiveView } from "@/components/runs/RunLiveView";
 import { RunSummaryCard } from "@/components/runs/RunSummaryCard";
+import { RunResultTables } from "@/components/runs/RunResultTables";
 import { useRunLive } from "@/components/runs/useRunLive";
 import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
 import { ArtifactPreviewButton } from "@/components/runs/preview/ArtifactPreviewButton";
@@ -104,6 +105,8 @@ export function RunResultPage() {
       <RunLiveView live={live} connection={connection} workflowId={data.workflow_id} />
       <RunSummaryCard runId={id} ready={terminal || live.result !== null}
         emptyNote={runProgressNote(statusText, data.steps)} />
+      {/* Thẻ "Kết quả": bảng của các bước quy trình khai `result_steps` (T-15) — tự ẩn khi không có. */}
+      <RunResultTables runId={id} ready={terminal || live.result !== null} />
 
       {/* Trust surface — chỉ hiện phần có dữ liệu (component tự ẩn nếu không áp dụng). */}
       <div className="mb-4 flex flex-col gap-4">

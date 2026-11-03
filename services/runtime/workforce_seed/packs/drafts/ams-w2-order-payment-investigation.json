@@ -969,7 +969,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_ict_order_read_get_order_by_order_code",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.1",
             "title": "Tra RSA Thuốc: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán (1.1)",
@@ -994,6 +994,89 @@
           {
             "depends_on": [
               "s01b_payment_summary"
+            ],
+            "id": "s01c_payment_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.3",
+            "title": "Tính từng mã thanh toán: số đã thu, phương thức, ngày thu, mã giao dịch đối tác",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_payment_rows"
+            ],
+            "id": "s01d_payment_table",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.4",
+            "title": "Bảng thanh toán của đơn (mỗi mã thanh toán một dòng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_payment_table"
+            ],
+            "id": "s01e_payment_totals",
+            "params": {
+              "aggregations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_totals",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.5",
+            "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01e_payment_totals"
+            ],
+            "id": "s01f_oms_reconcile",
+            "params": {
+              "compare_fields": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR",
+              "tolerance": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.6",
+            "title": "Đối chiếu ghi nhận thanh toán OMS ↔ cổng thanh toán theo mã thanh toán",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01f_oms_reconcile"
+            ],
+            "id": "s01g_reconcile_summary",
+            "params": {
+              "checks": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_check_summary",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.7",
+            "title": "Đếm mã lệch OMS ↔ cổng thanh toán (lệch số tiền / chỉ một bên có)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01g_reconcile_summary"
             ],
             "id": "s03a_detect",
             "params": {

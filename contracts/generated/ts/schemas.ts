@@ -3677,6 +3677,37 @@ export interface WorkerPackDefinition {
    * @minItems 1
    */
   steps: [WorkerPackStep, ...WorkerPackStep[]];
+  /**
+   * Optional (spec ams-inc-08-1-aegis T-15): THIS definition's steps whose table output the run result page shows as the "Kết quả" card, in this order (GET /runs/{id}/summary `results`). An item is a step id, or {"step": id, "columns": [..]} declaring the table's column display order (AD-26: declared columns first — one the table lacks is still listed, empty; the table's other columns follow in stored order). A step that is not in the definition, or one named twice ⇒ install / lint fail (workforce_seed/pack_checks.check_result_steps).
+   *
+   * @minItems 1
+   */
+  result_steps?: [
+    (
+      | WorkerPackId
+      | {
+          step: WorkerPackId;
+          /**
+           * Column display order of this step's result table.
+           *
+           * @minItems 1
+           */
+          columns?: [string, ...string[]];
+        }
+    ),
+    ...(
+      | WorkerPackId
+      | {
+          step: WorkerPackId;
+          /**
+           * Column display order of this step's result table.
+           *
+           * @minItems 1
+           */
+          columns?: [string, ...string[]];
+        }
+    )[]
+  ];
   inputs?: WorkerPackWorkflowInput[];
   [k: string]: unknown;
 }

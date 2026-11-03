@@ -203,7 +203,7 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2") -> dict:
     spec = bind_usage(_entry(ctx, step), step["params"])
     row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
-           "monitor": monitor, "edit_fields": EDIT_FIELDS,
+           "monitor": monitor, "edit_fields": EDIT_FIELDS, "ticket_note": "",
            "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}]}
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
@@ -333,3 +333,87 @@ def test_goldens_are_synthetic_and_pii_clean():
             gs = load_golden(GOLDEN / f"{name}.jsonl")
             assert gs.config["synthetic"] is True
             assert sum(pii_hits(c) for c in gs.cases) == 0
+
+
+# ── W1-02 hand-off note (spec ams-inc-08-1-aegis OQ-12) ──────────────────────
+
+#: The note block W1-02 appends to its ticket comment, and its cap (pack ``ticket_note_block``).
+NOTE_HEAD = "\n\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\n"
+NOTE_CAP = 4000
+
+
+def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | None]) -> dict:
+    """``{case id: comment_body}`` W1-02 writes for the golden note case run once per
+    ``notes`` entry (``None`` = no ``ticket_note`` passed), on the shared fake engine."""
+    from services.tests import _golden_fake_engine as fe
+
+    lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
+    base = next(json.loads(ln) for ln in lines if '"ticket_note_appended_to_comment"' in ln)
+    cases = []
+    for n, (cid, note) in enumerate(notes.items()):
+        case = json.loads(json.dumps(base))
+        key = f"TADS-{9300 + n}"
+        case["id"] = cid
+        case["trigger"]["inputs"].pop("ticket_note")
+        case["trigger"]["inputs"].update(issue_key=key, **({} if note is None
+                                                          else {"ticket_note": note}))
+        case["mock"]["records"]["jira"][0]["key"] = key
+        case["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]["key"] = key
+        case["expect"]["decisions"].pop("outputs.s02c_transform.rows_derived.0.ticket_note_block")
+        cases.append(json.dumps(case, ensure_ascii=False))
+    golden = tmp_path / "notes.jsonl"
+    golden.write_text("\n".join([lines[0], *cases]) + "\n", "utf-8")
+    seen: dict[str, str] = {}
+    real = fe.GoldenMocks.run
+
+    def run(self, server, tool, arguments, **kw):
+        if tool == "jira_add_comment":
+            seen[arguments["issue_key"]] = arguments["comment_body"]
+        return real(self, server, tool, arguments, **kw)
+
+    monkeypatch.setattr(fe.GoldenMocks, "run", run)
+    rc, scores = _score(definitions, golden, tmp_path / "out")
+    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
+    return {cid: seen[f"TADS-{9300 + n}"].replace(f"TADS-{9300 + n}", "<key>")
+            for n, cid in enumerate(notes)}
+
+
+def test_ticket_note_is_appended_to_the_comment_only_when_passed(definitions, tmp_path,
+                                                                 monkeypatch):
+    """A hand-off ``ticket_note`` lands verbatim (trimmed) after the proposal line; no note,
+    an empty or a blank one ⇒ the comment is exactly the one W1-02 wrote before (ends at
+    the "Trường chưa ghi lên Jira" sentence). Red when the template stops appending it."""
+    note = "Đã thu: 1.250.000 · Còn thiếu: 0\nKết luận: đã thu đủ (mẫu)."
+    got = _w1_02_comments(definitions, tmp_path, monkeypatch,
+                          {"none": None, "empty": "", "blank": " \n ", "note": f"\n {note} \n"})
+    assert got["empty"] == got["none"] and got["blank"] == got["none"]
+    assert got["none"].endswith("— không ghi Monitor.") and NOTE_HEAD not in got["none"]
+    assert got["note"] == got["none"] + NOTE_HEAD + note
+
+
+def test_a_long_ticket_note_is_capped_and_says_so(definitions, tmp_path, monkeypatch):
+    """Over the cap ⇒ cut + marker — also past the regex helpers' 10 000-char bound, where a
+    trim on the whole note returned "" and silently dropped it (review Pass 4 F-1)."""
+    long_note = "x" * (NOTE_CAP + 500)
+    marker = " …(đã cắt, xem đầy đủ trong lượt chạy)"
+    got = _w1_02_comments(definitions, tmp_path, monkeypatch,
+                          {"none": None, "cap": "y" * NOTE_CAP, "long": long_note,
+                           "huge": " " + "z" * 12_000,
+                           "tail": "w" * 100 + " " * 9_000 + "v"})
+    assert got["cap"] == got["none"] + NOTE_HEAD + "y" * NOTE_CAP
+    assert got["long"] == got["none"] + NOTE_HEAD + "x" * NOTE_CAP + marker
+    assert got["huge"] == got["none"] + NOTE_HEAD + "z" * NOTE_CAP + marker
+    assert got["tail"] == got["none"] + NOTE_HEAD + "w" * 100 + marker
+
+
+def test_ticket_note_is_a_declared_optional_advanced_input():
+    """W2 can pass it (the hand-off checks declared inputs, fail-loud). Not ``handoff_only``:
+    that flag marks only generator-widened inputs the workflow does not use."""
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
+    item = next(i for i in wf["definition"]["inputs"] if i["name"] == "ticket_note")
+    assert item["required"] is False and item["advanced"] is True and "handoff_only" not in item
+    check_declared_inputs(wf["definition"], {"issue_key": "TADS-1", "project_key": "TADS",
+                                             "issue_type": "Incident", "pl": "PL1.2",
+                                             "ticket_note": "Kết luận (mẫu)"})

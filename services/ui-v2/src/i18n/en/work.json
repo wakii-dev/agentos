@@ -1098,5 +1098,17 @@
   "work.artifact-preview.hidden-pages": "{count, number} more pages not shown — download to see them all.",
   "work.artifact-preview.pdf-page": "Page {page, number} of {total, number}",
   "work.artifact-preview.download-label": "Download {name}",
-  "work.artifact-preview.download-error": "Could not get the download link — try again."
+  "work.artifact-preview.download-error": "Could not get the download link — try again.",
+  "work.runs.result-tables.title": "Results",
+  "work.runs.result-tables.missing": "not available",
+  "work.runs.result-tables.yes": "Yes",
+  "work.runs.result-tables.no": "No",
+  "work.runs.result-tables.empty": "The table has no rows.",
+  "work.runs.result-tables.truncated": "Showing the first {shown} of {total} rows.",
+  "work.runs.result-tables.skipped": "This step was skipped in this shift.",
+  "work.runs.result-tables.failed": "This step failed, so it has no result table.",
+  "work.runs.result-tables.not-run": "This step did not take place in this shift.",
+  "work.runs.result-tables.no-table": "This step did not return a table.",
+  "work.runs.result-tables.unreadable": "This step's table could not be read back — try reloading the page.",
+  "work.runs.result-tables.not-done": "This step has no result yet."
 }

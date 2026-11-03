@@ -42,7 +42,8 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # Wave L (WL-gen) bumped both again for alias patch versions (1.0.1); S2b entries unchanged
     # 1.6.0: entry_by_name (R-21); 1.7.0: entry_link_ids (access-request R-6)
     # 1.8.0: column_derive@1.1.0 (hr-12 R-17); 1.9.0: uploaded_table_intake@1.1.0 (hr-12 R-20)
-    assert load_pack("library-table")["pack_version"] == "1.9.0"
+    # 1.10.0: comment_staleness (#1751); 1.11.0: table_totals (ams-inc-08-1-aegis T-11)
+    assert load_pack("library-table")["pack_version"] == "1.11.0"
     assert load_pack("library-text")["pack_version"] == "1.3.0"
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
@@ -94,6 +95,45 @@ def test_a_trial_reads_only_the_case_objects_never_the_store():
     case["objects"] = {}
     with pytest.raises(Exception, match="Trial"):
         case_trial(entry("ref_table_read"), case)
+
+
+# ── table_totals (library-table 1.11.0, spec ams-inc-08-1-aegis T-11, AD-16) ──
+
+
+def _table_totals() -> dict:
+    return next(e for e in load_pack("library-table")["skills"]
+                if (e["skill_id"], e["version"]) == ("table_totals", "1.0.0"))
+
+
+def test_table_totals_is_one_generic_whole_table_aggregate():
+    """"Tổng của bảng": ONE aggregate op over the whole table (``group_by: []`` ⇒ one row),
+    the totals are the usage's data; generic (no use-case word), keyed, L0, no model."""
+    from services.runtime.skill_types import op_family
+
+    e = _table_totals()
+    assert (e["status"], e["credential"], e["delegation_level"]) == ("published", "none", "L0")
+    assert e["spec"]["provenance"]["library_key"] == "transform:tổng của bảng"
+    assert e["spec"]["skill_type"] == "transform"
+    (op,) = e["spec"]["operations"]
+    assert op["kind"] == "aggregate" and op["kind"] in op_family("transform")
+    assert op["params"] == {"group_by": [], "aggregations": "${aggregations}"}
+    assert [p["name"] for p in e["parameters"]] == ["aggregations"]
+    assert [o["name"] for o in e["spec"]["outputs"]] == ["totals"]
+    assert not {"order", "payment", "ams", "ict"} & set(e["skill_id"].split("_"))
+
+
+def test_table_totals_passes_its_case_and_never_reads_a_null_as_zero():
+    """The contract case sums a column with a null (the null is skipped, not 0) and counts
+    the known cells; a case expecting the null as a value fails the trial."""
+    import tools.mcp_mock as mock
+
+    e = _table_totals()
+    assert trial(mock, e) == gate_signature(e["spec"])
+    case = copy.deepcopy(case_for(e))
+    assert any(r["owing"] is None for r in case["inputs"]["rows"])
+    case["expect"]["totals"][0]["owing_known"] = 3  # the null counted as a value
+    with pytest.raises(ContractTrialError):
+        case_trial(e, case)
 
 
 # ── install → maintainer CLI trial → mark_tested → publish, both tenants (PG) ──

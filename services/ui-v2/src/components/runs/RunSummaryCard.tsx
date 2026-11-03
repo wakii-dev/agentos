@@ -7,11 +7,10 @@
  * `emptyNote` (câu trạng thái do trang ca làm soạn) thay vì một khung trống; không có
  * `emptyNote` thì không hiện thẻ.
  */
-import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui";
-import { ApiError } from "@/lib/http";
 // Một client + MỘT renderer cho `run_result` (dùng chung với thẻ chat, review UI-11).
-import { summaryHasContent, teachRunResultApi } from "@/lib/teachRunResultApi";
+import { summaryHasContent } from "@/lib/teachRunResultApi";
+import { useRunSummary } from "@/components/runs/useRunSummary";
 import { RunSummaryNumbers } from "@/components/runs/RunSummaryNumbers";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -20,12 +19,7 @@ const MSG = defineMessages({
 });
 
 export function RunSummaryCard({ runId, ready, emptyNote }: { runId: string; ready: boolean; emptyNote?: string }) {
-  const q = useQuery({
-    queryKey: ["run-summary", runId],
-    queryFn: () => teachRunResultApi.summary(runId),
-    enabled: ready,
-    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
-  });
+  const q = useRunSummary(runId, ready);
   if (!q.data) return null;
   const hasContent = summaryHasContent(q.data);
   if (!hasContent && !emptyNote) return null;
