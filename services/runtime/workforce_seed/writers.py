@@ -5,8 +5,6 @@ transaction and the workflow writer. Every write is ``ON CONFLICT DO UPDATE``.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from uuid import uuid4
 
@@ -252,8 +250,9 @@ def _credential_system(pack: dict, server: dict) -> str | None:
 def _seed_servers(store, conn, pack: dict, tenant_id: str,
                   tools: dict[tuple[str, str], dict]) -> tuple[int, int]:
     """Server rows, then the tool rows of ``tools`` (``loader._tool_index``) that do not
-    come from the tenant's catalog — a catalog row is the runtime authority, kept as is."""
-    from .pack_tools import SOURCE_CATALOG
+    come from the tenant's catalog — a catalog row is the runtime authority, kept as is,
+    except a contract-seeded one the current contract changed (``pack_tools.reseeded``)."""
+    from .pack_tools import SOURCE_CATALOG, SOURCE_RESEED
     from .pack_v2 import SCHEMA_V2
 
     servers = pack.get("mcp_servers") or []
@@ -336,7 +335,9 @@ def _seed_servers(store, conn, pack: dict, tenant_id: str,
             if key != server_key:
                 continue
             tool_count += 1  # the server's tools, wherever declared (a rerun is equal)
-            if tool.get("_source") != SOURCE_CATALOG:
+            if tool.get("_source") == SOURCE_RESEED:
+                _reseed_tool(store, conn, tenant_id, server_key, tool)
+            elif tool.get("_source") != SOURCE_CATALOG:
                 _seed_tool(store, conn, tenant_id, server_key, tool)
     return len(servers), tool_count
 
@@ -366,7 +367,27 @@ def _seed_usage_strategies(store, conn, pack: dict, tenant_id: str, workflow_id:
     return len(used)
 
 
+def _reseed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None:
+    """GitLab #1800: a contract-SEEDED row takes the contract-owned fields ``tool`` carries
+    (``pack_tools.reseeded``); enabled, annotations, overrides and label are untouched.
+    ``source = 'seed'`` guards the WHERE (a row the gateway owns is never rewritten)."""
+    from .pack_tools import seed_schema_hash
+
+    store._exec(
+        conn,
+        "UPDATE mcp_server_tools SET description = ?, input_schema = ?, output_schema = ?, "
+        " effects = ?, delegation_level = ?, idempotency = ?, schema_hash = ?, "
+        " updated_by = 'seed', updated_at = NOW() "
+        "WHERE tenant_id = ? AND server_key = ? AND tool_name = ? AND source = 'seed'",
+        (tool.get("description") or "", store._json(tool["input_schema"]),
+         store._json(tool["output_schema"]), tool["effects"], tool["delegation_level"],
+         tool["idempotency"], seed_schema_hash(tool["input_schema"], tool["output_schema"]),
+         tenant_id, server_key, str(tool["name"])))
+
+
 def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None:
+    from .pack_tools import seed_schema_hash
+
     input_schema = tool.get("input_schema")
     output_schema = tool.get("output_schema")
     if not isinstance(input_schema, dict) or not input_schema:
@@ -377,8 +398,6 @@ def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None
     if not isinstance(output_schema, dict) or not output_schema:
         raise _pack_error(
             f"tool {server_key}.{tool.get('name')} has no output_schema")
-    schemas = json.dumps([input_schema, output_schema], sort_keys=True,
-                         separators=(",", ":"), ensure_ascii=False)
     store._exec(
         conn,
         "INSERT INTO mcp_server_tools (id, tenant_id, server_key, tool_name, "
@@ -400,7 +419,7 @@ def _seed_tool(store, conn, tenant_id: str, server_key: str, tool: dict) -> None
          tool.get("idempotency") or "run_step",
          store._json(tool["annotations"]) if isinstance(tool.get("annotations"), dict)
          else None,
-         hashlib.sha256(schemas.encode("utf-8")).hexdigest()),
+         seed_schema_hash(input_schema, output_schema)),
     )
 
 
