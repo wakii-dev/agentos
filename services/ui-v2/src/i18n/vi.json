@@ -23219,9 +23219,29 @@
     "defaultMessage": "Cập nhật: {at}",
     "description": "Thời điểm cập nhật; {at} = ngày giờ đã định dạng"
   },
+  "work.workflows.list.active-filters": {
+    "defaultMessage": "Bộ lọc đang bật",
+    "description": "aria-label danh sách chip bộ lọc đang bật"
+  },
   "work.workflows.list.auto": {
     "defaultMessage": "Tự động",
     "description": "Huy hiệu quy trình chạy theo lịch tự động"
+  },
+  "work.workflows.list.chip-created": {
+    "defaultMessage": "Tạo trong: {value}",
+    "description": "Chip bộ lọc thời điểm tạo; {value} = ví dụ 7 ngày qua"
+  },
+  "work.workflows.list.chip-dept": {
+    "defaultMessage": "Phòng ban: {name}",
+    "description": "Chip bộ lọc phòng ban; {name} = tên phòng ban"
+  },
+  "work.workflows.list.chip-trigger": {
+    "defaultMessage": "Cách chạy: {value}",
+    "description": "Chip bộ lọc cách chạy; {value} = Thủ công hoặc Theo lịch"
+  },
+  "work.workflows.list.clear-filters": {
+    "defaultMessage": "Xoá bộ lọc",
+    "description": "Nút xoá mọi bộ lọc đang bật"
   },
   "work.workflows.list.clear-search": {
     "defaultMessage": "Xoá tìm kiếm",
@@ -23230,6 +23250,10 @@
   "work.workflows.list.count": {
     "defaultMessage": "{n, plural, other {# quy trình}}",
     "description": "Số quy trình theo tổng của máy chủ; {n} = tổng"
+  },
+  "work.workflows.list.count-filtered": {
+    "defaultMessage": "{n, plural, other {# quy trình}} khớp bộ lọc",
+    "description": "Số quy trình khớp bộ lọc đang bật; {n} = tổng khớp"
   },
   "work.workflows.list.count-matching": {
     "defaultMessage": "{n, plural, other {# quy trình}} khớp “{q}”",
@@ -23251,6 +23275,46 @@
     "defaultMessage": "Chưa có quy trình nào",
     "description": "Tiêu đề khi chưa có quy trình"
   },
+  "work.workflows.list.filter-any-dept": {
+    "defaultMessage": "Mọi phòng ban",
+    "description": "Lựa chọn không lọc theo phòng ban"
+  },
+  "work.workflows.list.filter-any-time": {
+    "defaultMessage": "Mọi lúc",
+    "description": "Lựa chọn không lọc theo thời điểm tạo"
+  },
+  "work.workflows.list.filter-any-trigger": {
+    "defaultMessage": "Mọi cách chạy",
+    "description": "Lựa chọn không lọc theo cách chạy"
+  },
+  "work.workflows.list.filter-created": {
+    "defaultMessage": "Tạo trong",
+    "description": "Nhãn ô lọc theo thời điểm tạo"
+  },
+  "work.workflows.list.filter-dept": {
+    "defaultMessage": "Phòng ban",
+    "description": "Nhãn ô lọc theo phòng ban"
+  },
+  "work.workflows.list.filter-last-days": {
+    "defaultMessage": "{n} ngày qua",
+    "description": "Lọc quy trình tạo trong n ngày gần đây; {n} = 7, 30 hoặc 90"
+  },
+  "work.workflows.list.filter-manual": {
+    "defaultMessage": "Thủ công",
+    "description": "Lọc quy trình chạy thủ công"
+  },
+  "work.workflows.list.filter-scheduled": {
+    "defaultMessage": "Theo lịch",
+    "description": "Lọc quy trình chạy theo lịch"
+  },
+  "work.workflows.list.filter-trigger": {
+    "defaultMessage": "Cách chạy",
+    "description": "Nhãn ô lọc theo cách chạy"
+  },
+  "work.workflows.list.filters-label": {
+    "defaultMessage": "Bộ lọc và sắp xếp quy trình",
+    "description": "aria-label nhóm bộ lọc danh sách quy trình"
+  },
   "work.workflows.list.last-run": {
     "defaultMessage": "Chạy gần nhất: {at}",
     "description": "Thời điểm ca làm gần nhất kết thúc; {at} = ngày giờ đã định dạng"
@@ -23271,6 +23335,14 @@
     "defaultMessage": "Đang tải…",
     "description": "Nút xem thêm khi đang tải"
   },
+  "work.workflows.list.no-filter-hint": {
+    "defaultMessage": "Thử bỏ bớt bộ lọc, hoặc xoá bộ lọc để xem tất cả quy trình.",
+    "description": "Gợi ý khi bộ lọc không ra quy trình"
+  },
+  "work.workflows.list.no-filter-title": {
+    "defaultMessage": "Không có quy trình nào khớp bộ lọc",
+    "description": "Tiêu đề khi bộ lọc không ra quy trình"
+  },
   "work.workflows.list.no-match-hint": {
     "defaultMessage": "Thử từ khoá ngắn hơn, hoặc xoá tìm kiếm để xem tất cả quy trình.",
     "description": "Gợi ý khi tìm không ra quy trình"
@@ -23278,6 +23350,10 @@
   "work.workflows.list.no-match-title": {
     "defaultMessage": "Không có quy trình nào khớp “{q}”",
     "description": "Tiêu đề khi tìm không ra quy trình; {q} = từ khoá"
+  },
+  "work.workflows.list.remove-chip": {
+    "defaultMessage": "Bỏ bộ lọc {chip}",
+    "description": "aria-label nút bỏ một chip; {chip} = nội dung chip"
   },
   "work.workflows.list.retry": {
     "defaultMessage": "Thử lại",
@@ -23291,9 +23367,29 @@
     "defaultMessage": "Tìm theo tên hoặc mô tả quy trình…",
     "description": "Placeholder ô tìm quy trình (máy chủ tìm theo tên và mô tả)"
   },
+  "work.workflows.list.show-all": {
+    "defaultMessage": "Xem tất cả quy trình",
+    "description": "Nút xoá cả bộ lọc lẫn từ khoá khi không có quy trình nào khớp"
+  },
   "work.workflows.list.showing": {
     "defaultMessage": "Đang hiện {n} / {total} quy trình",
     "description": "Số quy trình đang hiện trên tổng số; {n} = đã tải, {total} = tổng theo máy chủ"
+  },
+  "work.workflows.list.sort": {
+    "defaultMessage": "Sắp xếp",
+    "description": "Nhãn ô sắp xếp danh sách quy trình"
+  },
+  "work.workflows.list.sort-name-asc": {
+    "defaultMessage": "Tên A → Z",
+    "description": "Sắp xếp theo tên tăng dần"
+  },
+  "work.workflows.list.sort-name-desc": {
+    "defaultMessage": "Tên Z → A",
+    "description": "Sắp xếp theo tên giảm dần"
+  },
+  "work.workflows.list.sort-recent": {
+    "defaultMessage": "Gần nhất",
+    "description": "Sắp xếp theo cập nhật gần nhất"
   },
   "work.workflows.list.steps": {
     "defaultMessage": "{n, plural, other {# bước xử lý}}",

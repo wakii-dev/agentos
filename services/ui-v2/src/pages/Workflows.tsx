@@ -1,14 +1,12 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { api } from "@/lib/api";
+import { Link } from "react-router-dom";
 import { navLabel, TEACH_PATH } from "@/lib/nav";
 import { Button, Card, PageHeader, Spinner, EmptyState, ErrorNote, Badge } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { runStatusLabel, workflowStatusLabel } from "@/lib/labels";
 import { ArrowRight, CalendarClock, Layers3 } from "lucide-react";
 import { SearchBox } from "@/components/SearchBox";
-import { useDebouncedCommit } from "@/lib/kbDebounce";
+import { WorkflowFilters } from "@/components/workflows/WorkflowFilters";
+import { useWorkflowList } from "@/components/workflows/useWorkflowList";
 import { defineMessages, t } from "@/lib/i18n";
 import { enumTitle } from "@/lib/enumLabel";
 
@@ -30,57 +28,22 @@ const MSG = defineMessages({
   count: { id: "work.workflows.list.count", defaultMessage: "{n, plural, other {# quy trình}}", description: "Số quy trình theo tổng của máy chủ; {n} = tổng" },
   countMatching: { id: "work.workflows.list.count-matching", defaultMessage: "{n, plural, other {# quy trình}} khớp “{q}”", description: "Số quy trình khớp từ khoá tìm; {n} = tổng khớp, {q} = từ khoá" },
   noMatchTitle: { id: "work.workflows.list.no-match-title", defaultMessage: "Không có quy trình nào khớp “{q}”", description: "Tiêu đề khi tìm không ra quy trình; {q} = từ khoá" },
+  countFiltered: { id: "work.workflows.list.count-filtered", defaultMessage: "{n, plural, other {# quy trình}} khớp bộ lọc", description: "Số quy trình khớp bộ lọc đang bật; {n} = tổng khớp" },
+  noFilterTitle: { id: "work.workflows.list.no-filter-title", defaultMessage: "Không có quy trình nào khớp bộ lọc", description: "Tiêu đề khi bộ lọc không ra quy trình" },
+  noFilterHint: { id: "work.workflows.list.no-filter-hint", defaultMessage: "Thử bỏ bớt bộ lọc, hoặc xoá bộ lọc để xem tất cả quy trình.", description: "Gợi ý khi bộ lọc không ra quy trình" },
+  showAll: { id: "work.workflows.list.show-all", defaultMessage: "Xem tất cả quy trình", description: "Nút xoá cả bộ lọc lẫn từ khoá khi không có quy trình nào khớp" },
   noMatchHint: { id: "work.workflows.list.no-match-hint", defaultMessage: "Thử từ khoá ngắn hơn, hoặc xoá tìm kiếm để xem tất cả quy trình.", description: "Gợi ý khi tìm không ra quy trình" },
   clearSearch: { id: "work.workflows.list.clear-search", defaultMessage: "Xoá tìm kiếm", description: "Nút xoá từ khoá khi tìm không ra" },
   retry: { id: "work.workflows.list.retry", defaultMessage: "Thử lại", description: "Nút tải lại danh sách quy trình khi lỗi" },
   details: { id: "work.workflows.list.details", defaultMessage: "Xem chi tiết", description: "Liên kết mở chi tiết quy trình" },
 });
 
-const PAGE_SIZE = 100;
-
-/** Tham số URL của ô tìm: chia sẻ được, Back/Forward giữ nguyên (#1678). */
-const SEARCH_PARAM = "q";
-
 export function WorkflowsPage() {
-  const [params, setParams] = useSearchParams();
-  const q = (params.get(SEARCH_PARAM) ?? "").trim();
-  const [term, setTerm] = useState(q);
-  // Giá trị `q` mà CHÍNH trang này vừa ghi lên URL. `q` khác giá trị đó ⇒ URL đổi từ ngoài (sidebar, Back/Forward,
-  // link) trong khi trang không remount ⇒ đồng bộ ngược vào ô, kẻo ô ghi từ khoá cũ còn danh sách + đếm đã đổi (#1678).
-  const committed = useRef(q);
-  useEffect(() => {
-    if (q !== committed.current) {
-      committed.current = q;
-      setTerm(q);
-    }
-  }, [q]);
-  // Gõ xong mới đẩy lên URL (replace: mỗi lần dừng gõ KHÔNG thêm một mục lịch sử); đổi từ khoá ⇒ queryKey đổi ⇒ về trang 1.
-  useDebouncedCommit(term.trim(), (next) => {
-    if (next === q) return;
-    committed.current = next;
-    setParams((prev) => {
-      const sp = new URLSearchParams(prev);
-      if (next) sp.set(SEARCH_PARAM, next); else sp.delete(SEARCH_PARAM);
-      return sp;
-    }, { replace: true });
-  });
-  const clearSearch = () => { committed.current = ""; setTerm(""); setParams((prev) => { const sp = new URLSearchParams(prev); sp.delete(SEARCH_PARAM); return sp; }, { replace: true }); };
-
-  // API phân trang theo số trang: {items, page, page_size, total}. Còn tải tiếp khi
-  // số mục đã nạp < total của trang cuối; trang rỗng chặn vòng lặp nếu total lệch.
-  const list = useInfiniteQuery({
-    queryKey: ["workflows", { q }],
-    queryFn: ({ pageParam }) => api.listWorkflows({ page: pageParam, page_size: PAGE_SIZE, q: q || undefined }),
-    initialPageParam: 1,
-    // Đổi từ khoá: giữ danh sách cũ trên màn tới khi kết quả mới về (không nhấp nháy về spinner).
-    placeholderData: keepPreviousData,
-    getNextPageParam: (last, all) => {
-      const loaded = all.reduce((n, p) => n + p.items.length, 0);
-      return last.items.length > 0 && loaded < last.total ? all.length + 1 : undefined;
-    },
-  });
-  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
-  const total = list.data?.pages.at(-1)?.total ?? items.length;
+  const {
+    q, term, setTerm, filters, departments, department, activeKeys,
+    list, items, total, setFilter, clearSearch, clearFilters, clearAll,
+  } = useWorkflowList();
+  const filtered = activeKeys.length > 0;
 
   return (
     <div className="ao-rise">
@@ -95,19 +58,28 @@ export function WorkflowsPage() {
         onChange={setTerm}
         placeholder={t(MSG.searchPlaceholder)}
       />
+      <WorkflowFilters
+        filters={filters} departments={departments} department={department} activeKeys={activeKeys}
+        onChange={setFilter} onClear={clearFilters}
+      />
       {list.data && (
         <p className="mb-4 text-sm text-muted" role="status" aria-live="polite">
-          {q ? t(MSG.countMatching, { n: total, q }) : t(MSG.count, { n: total })}
+          {filtered ? t(MSG.countFiltered, { n: total }) : q ? t(MSG.countMatching, { n: total, q }) : t(MSG.count, { n: total })}
         </p>
       )}
-      {list.isLoading && <Spinner />}
+      {list.isPending && !list.isError && <Spinner />}
       {list.isError && !list.data && (
         <div className="flex flex-col items-start gap-3">
           <ErrorNote message={t(MSG.loadError)} />
           <Button variant="ghost" onClick={() => void list.refetch()}>{t(MSG.retry)}</Button>
         </div>
       )}
-      {list.data && items.length === 0 && (q ? (
+      {list.data && items.length === 0 && (filtered ? (
+        <div className="flex flex-col items-center gap-4">
+          <EmptyState title={t(MSG.noFilterTitle)} hint={t(MSG.noFilterHint)} />
+          <Button variant="ghost" onClick={clearAll}>{t(MSG.showAll)}</Button>
+        </div>
+      ) : q ? (
         <div className="flex flex-col items-center gap-4">
           <EmptyState title={t(MSG.noMatchTitle, { q })} hint={t(MSG.noMatchHint)} />
           <Button variant="ghost" onClick={clearSearch}>{t(MSG.clearSearch)}</Button>

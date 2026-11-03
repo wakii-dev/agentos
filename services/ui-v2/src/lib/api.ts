@@ -28,6 +28,18 @@ import type {
 export interface ListParams { page?: number; page_size?: number; q?: string }
 
 /**
+ * Bộ lọc/sắp xếp của `GET /v2/workflows` (#1678 giai đoạn 2, BE #1679 chuyển tiếp nguyên tên cho engine):
+ * `domains` = CSV chuỗi con của lĩnh vực (một phòng ban gom nhiều), `created_after` = mốc ISO,
+ * `trigger` = chạy tay hay theo lịch, `sort` = `name_asc` | `name_desc` (vắng = gần nhất).
+ */
+export interface WorkflowListParams extends ListParams {
+  domains?: string;
+  created_after?: string;
+  trigger?: "manual" | "scheduled";
+  sort?: "name_asc" | "name_desc";
+}
+
+/**
  * Thân request của cửa kích hoạt (cùng khuôn với `teachApi.activate`).
  *
  * `worker_id` KHÔNG optional: backend bắt buộc nó (`routes_teach.TeachActivateBody`,
@@ -155,7 +167,7 @@ export const api = {
   },
 
   // ── Chạy quy trình (workflows) ──────────────────────────────────────────────
-  listWorkflows(params: ListParams = {}): Promise<Paginated<WorkflowListItem>> {
+  listWorkflows(params: WorkflowListParams = {}): Promise<Paginated<WorkflowListItem>> {
     return call(`/v2/workflows${qs({ ...params })}`);
   },
   getWorkflow(id: string): Promise<WorkflowDetail> {
