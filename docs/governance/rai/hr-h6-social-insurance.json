@@ -37,6 +37,11 @@
     "wf_hr_bhxh_increase_new_contract": [
       "employee_personal_data",
       "social_insurance"
+    ],
+    "wf_hr_bhxh_increase_maternity_return": [
+      "employee_personal_data",
+      "health_data",
+      "social_insurance"
     ]
   },
   "items": {
@@ -209,6 +214,18 @@
         "Dữ liệu cá nhân thêm so với 12a: địa chỉ thường trú, mã phường thường trú, số điện thoại, cờ đóng BHXH 2 nơi. Không có health_data. Hạn lưu: sensitive (cùng nhóm với wf_hr_bhxh_decrease).",
         "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; HR duyệt file (hr.approver) và tự nộp BHXH.",
         "wf_hr_12 chỉ đổi intent (bỏ câu ví dụ chiều tăng), definition không đổi."
+      ]
+    },
+    {
+      "revision": "2.2-draft",
+      "date": "2026-11-03",
+      "source": "spec hr-12d-bhxh-increase-maternity-return T-5 (R-9), GitLab #1785",
+      "signature": "CHƯA KÝ — bản nháp cho pack_version 1.3.0 (gồm cả HR-12c của bản 2.1-draft). pack_version / signed_by / signed_at của hồ sơ vẫn là bản 2.0 (1.1.0) cho tới khi A ký; pack_lint [rai] đỏ có chủ đích tới lúc đó.",
+      "changes": [
+        "Phạm vi: thêm HR-12d wf_hr_bhxh_increase_maternity_return (tăng BHXH do nghỉ thai sản đi làm lại, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getMaternityEndEmployees L0 chỉ đọc, token của người chạy; lỗi 403 FORBIDDEN dừng lượt chạy ở bước nguồn, không thành danh sách rỗng.",
+        "Dữ liệu: như HR-12c (địa chỉ thường trú, mã phường thường trú, số điện thoại, cờ đóng BHXH 2 nơi) và thêm health_data (ngày hết nghỉ thai sản là dữ liệu sức khoẻ, NĐ 13/2023). Hạn lưu: sensitive (cùng nhóm với wf_hr_bhxh_decrease_maternity).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; HR duyệt file (hr.approver) và tự nộp BHXH. Không đối chiếu với lần báo giảm thai sản (12b).",
+        "wf_hr_12 chỉ đổi intent (thêm một câu ví dụ phủ định chiều tăng do đi làm lại), definition không đổi."
       ]
     }
   ]

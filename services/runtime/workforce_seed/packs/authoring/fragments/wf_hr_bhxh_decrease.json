@@ -659,6 +659,7 @@
       "timeout_s": 30,
       "allow_tools": [
         "getFirstContractEmployees",
+        "getMaternityEndEmployees",
         "getMaternityLeaveEmployees",
         "getResignedEmployees"
       ]

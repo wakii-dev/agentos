@@ -691,11 +691,11 @@ def test_lc_inside_hr_mock_publishes_the_real_tools_list():
 
     assert not mcp_mock.wire_config("lc-inside-hr")["annotations"]
     assert "lc-inside-hr" not in mcp_mock.contract_server_keys()
-    real = copy.deepcopy(LC_INSIDE_HR_TOOLS_LIST)
-    for tool in real:
-        tool["inputSchema"]["additionalProperties"] = False
-    assert sorted(mcp_mock.wire_tools("lc-inside-hr"), key=lambda t: t["name"]) == sorted(
-        real, key=lambda t: t["name"])
+    real = [{**t, "inputSchema": {**t["inputSchema"], "additionalProperties": False}}
+            for t in LC_INSIDE_HR_TOOLS_LIST]
+    wire = {t["name"]: t for t in mcp_mock.wire_tools("lc-inside-hr")}
+    assert [wire[t["name"]] for t in real] == real  # + the 4th tool, pinned verbatim by the 12d test
+    assert set(wire) - {t["name"] for t in real} == {"getMaternityEndEmployees"}
 
 
 #: The 18 fields of one row of the aegis answer (CI probe 2026-10-31) — the R-1 contract of

@@ -338,7 +338,7 @@ def test_x_and_ad_are_the_contract_date_and_the_variant_follows_the_dual_flag(tm
     assert rows["NV-MOCK-0414"]["phuong_an"] == "TM"  # null flag ⇒ TM + note
     assert rows["NV-MOCK-0414"]["ghi_chu"].startswith("Chưa có cờ đóng BHXH 2 nơi")
     assert rows["NV-MOCK-0420"]["ghi_chu"] == (
-        "Không đọc được ngày hiệu lực (cột X); Không đọc được ngày ký HĐLĐ đầu tiên")
+        "Không đọc được ngày hiệu lực (cột X); Không đọc được ngày hiệu lực")
 
 def test_a_missing_book_number_is_ag_1_not_an_error(tmp_path):
     """OQ-9: empty or null sổ BHXH ⇒ AG = 1 and no reason of its own."""

@@ -64,6 +64,8 @@ AEGIS, AEGIS_TOOL = "lc-inside-hr", "getResignedEmployees"  # R-14 (CI probe 202
 MATERNITY_TOOL = "getMaternityLeaveEmployees"  # HR-12b, same server (spec hr-12b R-1)
 INCREASE_WF = "wf_hr_bhxh_increase_new_contract"  # HR-12c, third fragment (spec hr-12c)
 INCREASE_TOOL = "getFirstContractEmployees"  # HR-12c, same server (aegis 17f0dbd)
+RETURN_WF = "wf_hr_bhxh_increase_maternity_return"  # HR-12d, fourth fragment (spec hr-12d)
+RETURN_TOOL = "getMaternityEndEmployees"  # HR-12d, same server (aegis a435a8a6)
 TENANTS = ("fptshop", "long_chau")  # the H6 pack's deployment
 WF_TENANTS = ("long_chau",)  # HR-12a / HR-12b / the old WF-HR-12 (consolidation R-3)
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
@@ -149,9 +151,9 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs() and "hr-bhxh-decrease" not in available_packs()
     assert not (PACKS / "hr-bhxh-decrease.json").exists()
-    assert pack["schema"] == 2 and pack["pack_version"] == "1.2.0"  # + HR-12c (spec hr-12c)
+    assert pack["schema"] == 2 and pack["pack_version"] == "1.3.0"  # + HR-12c, HR-12d
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
-    assert overlay["include_workflows"] == [WF, f"{WF}_maternity", INCREASE_WF]
+    assert overlay["include_workflows"] == [WF, f"{WF}_maternity", INCREASE_WF, RETURN_WF]
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
     assert _wf(pack) == fragment["workflow"]  # verbatim: the finish adds nothing
     assert fragment["tenants"] == list(WF_TENANTS)
@@ -164,8 +166,8 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     assert pack["deployment"]["tenants"] == list(TENANTS)
     assert pack["deployment"]["workflow_tenants"] == {
         "wf_hr_12": list(WF_TENANTS), WF: list(WF_TENANTS), f"{WF}_maternity": list(WF_TENANTS),
-        INCREASE_WF: list(WF_TENANTS)}
-    for wf_id in ("wf_hr_12", WF, f"{WF}_maternity", INCREASE_WF):
+        INCREASE_WF: list(WF_TENANTS), RETURN_WF: list(WF_TENANTS)}
+    for wf_id in ("wf_hr_12", WF, f"{WF}_maternity", INCREASE_WF, RETURN_WF):
         assert pack_v2.workflow_scope(pack, wf_id) == list(WF_TENANTS), wf_id
     assert pack_v2.workflow_scope(pack, "wf_hr_08") == list(TENANTS)
 
@@ -227,10 +229,11 @@ def test_one_read_tool_and_nothing_is_submitted():
                                    "delegation_level", "allow_tools", "base_url")} == {
         "server_key": AEGIS, "transport": "aegis", "token_strategy": "user",
         "delegation_level": "L0",
-        "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL]),
+        "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL]),
         "base_url": f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
     effects = {t["name"]: t["effects"] for t in load_fixture(AEGIS)["tools"]}
-    assert effects == {AEGIS_TOOL: "read", MATERNITY_TOOL: "read", INCREASE_TOOL: "read"}
+    assert effects == dict.fromkeys(
+        (AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL), "read")
     calls = [s for s in compiled_definition(_pack(), WF)["steps"]
              if s.get("activity") == "mcp_call"]
     assert [(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"])

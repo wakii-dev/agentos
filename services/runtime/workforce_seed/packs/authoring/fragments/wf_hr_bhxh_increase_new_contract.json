@@ -482,7 +482,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Không đọc được ngày ký HĐLĐ đầu tiên",
+                "reason": "Không đọc được ngày hiệu lực",
                 "severity": "error"
               },
               {
@@ -792,6 +792,7 @@
       "timeout_s": 30,
       "allow_tools": [
         "getFirstContractEmployees",
+        "getMaternityEndEmployees",
         "getMaternityLeaveEmployees",
         "getResignedEmployees"
       ]
