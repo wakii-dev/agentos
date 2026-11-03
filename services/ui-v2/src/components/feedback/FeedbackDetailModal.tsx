@@ -29,6 +29,7 @@ const MSG = defineMessages({
   created: { id: "feedback.detail.created", defaultMessage: "Gửi lúc", description: "Nhãn thời điểm gửi" },
   description: { id: "feedback.detail.description", defaultMessage: "Mô tả", description: "Nhãn mô tả của báo cáo" },
   closed: { id: "feedback.detail.closed", defaultMessage: "Báo cáo đã đóng — không trả lời thêm được. Gửi báo cáo mới nếu vẫn còn vấn đề.", description: "Khi báo cáo đã đóng" },
+  expired: { id: "feedback.detail.expired-attachments", defaultMessage: "{n} tệp đã hết hạn lưu và đã được xoá.", description: "Số tệp đính kèm đã hết hạn lưu và bị xoá (R-16); {n} = số tệp" },
 });
 
 function Meta({ label, children }: { label: string; children: ReactNode }) {
@@ -68,6 +69,9 @@ export function FeedbackDetailModal({ feedbackId, onClose }: { feedbackId: strin
             </p>
           </div>
           <FeedbackTimeline feedbackId={fb.feedback_id} events={detail.data.events} attachments={detail.data.attachments} />
+          {detail.data.expired_attachments > 0 && (
+            <p className="text-sm text-muted">{t(MSG.expired, { n: detail.data.expired_attachments })}</p>
+          )}
           {fb.status === "closed" ? (
             <p className="text-sm text-muted">{t(MSG.closed)}</p>
           ) : settings.data && isFeedbackEnabled(settings) ? (

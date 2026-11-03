@@ -85,6 +85,8 @@ export interface FeedbackDetail {
   feedback: Feedback;
   events: FeedbackEvent[];
   attachments: FeedbackAttachment[];
+  /** Số tệp đã hết hạn lưu và bị xoá (R-16) — không còn trong `attachments`. */
+  expired_attachments: number;
 }
 
 export interface FeedbackLimits {
@@ -96,6 +98,10 @@ export interface FeedbackLimits {
   max_recording_seconds: number;
   /** MIME + đuôi (".log"), dùng thẳng cho `<input accept>`. */
   allowed_types: string[];
+  /** Số ngày giữ tệp đính kèm kể từ khi gửi (R-16). */
+  attachment_retention_days: number;
+  /** Số ngày giữ tệp sau khi báo cáo đóng (R-16). */
+  closed_retention_days: number;
 }
 
 export interface FeedbackSettings {

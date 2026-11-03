@@ -27,9 +27,10 @@ STATUSES = ("received", "triaging", "need_info", "in_progress", "resolved",
 #: ``platform_feedback_events.actor_kind`` / ``.kind`` CHECKs.
 ACTOR_KINDS = ("reporter", "team", "system")
 EVENT_KINDS = ("created", "status_changed", "reply")
-#: ``platform_feedback_attachments.kind`` / ``.status`` CHECKs.
+#: ``platform_feedback_attachments.kind`` / ``.status`` CHECKs. ``removed`` = taken off
+#: by a person (object kept); ``expired`` = retention sweep deleted the object (R-16).
 ATTACHMENT_KINDS = ("screenshot", "recording", "file")
-ATTACHMENT_STATUSES = ("active", "removed")
+ATTACHMENT_STATUSES = ("active", "removed", "expired")
 
 #: Statuses that end the work (the MTTR clock stops here).
 TERMINAL = ("resolved", "not_a_bug", "duplicate", "closed")

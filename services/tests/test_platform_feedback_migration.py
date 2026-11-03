@@ -173,3 +173,157 @@ def test_applying_twice_is_a_no_op(pg_conn):
     platform_feedback.apply_postgres(pg_conn)
     platform_feedback.apply_postgres(pg_conn)
     assert _signature(pg_conn) == before
+
+
+# ── R-16: the ``expired`` attachment status + converging an existing DB ─────────
+
+ATT_CHECK = vocab.constraint_name("platform_feedback_attachments", "status")
+
+
+def _attachment_row(conn, status: str, attachment_id: str = "fba_s") -> None:
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO platform_feedback_attachments (attachment_id, feedback_id, "
+                    "tenant_id, kind, object_key, file_name, content_type, size_bytes, "
+                    "sha256, status, created_at) VALUES (%s, 'fb_0000000000000001', %s, "
+                    "'file', 'k', 'a.log', 'text/plain', 1, 'ab', %s, NOW())",
+                    (attachment_id, TENANT, status))
+
+
+def test_expired_is_an_attachment_status(pg_conn):
+    assert vocab.values("platform_feedback_attachments", "status") == (
+        "active", "removed", "expired")
+    _feedback(pg_conn)
+    _attachment_row(pg_conn, "expired")
+    _refused(pg_conn, lambda: _attachment_row(pg_conn, "deleted", "fba_t"),
+             psycopg.errors.CheckViolation)
+
+
+def test_a_db_created_before_expired_is_converged_once(pg_conn):
+    """Simulate a phase-1 DB (CHECK without ``expired``): apply converges it; a second
+    apply is catalog-identical (no ALTER on a converged DB)."""
+    with pg_conn.cursor() as cur:
+        cur.execute(f"ALTER TABLE platform_feedback_attachments DROP CONSTRAINT {ATT_CHECK}")
+        cur.execute(f"ALTER TABLE platform_feedback_attachments ADD CONSTRAINT {ATT_CHECK} "
+                    "CHECK (status IN ('active', 'removed'))")
+    pg_conn.commit()
+    _feedback(pg_conn)
+    _refused(pg_conn, lambda: _attachment_row(pg_conn, "expired"),
+             psycopg.errors.CheckViolation)
+    platform_feedback.apply_postgres(pg_conn)
+    converged = _signature(pg_conn)
+    _attachment_row(pg_conn, "expired")
+    pg_conn.commit()
+    assert platform_feedback.converge_checks(pg_conn) == []
+    platform_feedback.apply_postgres(pg_conn)
+    assert _signature(pg_conn) == converged
+
+
+class _FakeCursor:
+    """Catalog double: ``defs`` = constraint name → ``pg_get_constraintdef`` text."""
+
+    def __init__(self, defs: dict[str, str], log: list[str]) -> None:
+        self.defs, self.log, self._row = defs, log, None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        if sql.startswith("SELECT"):
+            found = self.defs.get(params[1])
+            self._row = {"d": found} if found is not None else None
+        else:
+            self.log.append(sql)
+
+    def fetchone(self):
+        return self._row
+
+
+class _FakeConn:
+    def __init__(self, defs: dict[str, str]) -> None:
+        self.defs, self.log, self.commits = defs, [], 0
+
+    def cursor(self):
+        return _FakeCursor(self.defs, self.log)
+
+    def commit(self):
+        self.commits += 1
+
+
+def _live(table: str, column: str, values: tuple[str, ...]) -> str:
+    items = ", ".join(f"'{v}'::text" for v in values)
+    return f"CHECK (({column} = ANY (ARRAY[{items}])))"
+
+
+def _current_defs() -> dict[str, str]:
+    return {vocab.constraint_name(t, c): _live(t, c, vocab.values(t, c))
+            for t in platform_feedback.TABLES for c in vocab.VOCAB.get(t, {})}
+
+
+def test_converge_is_a_no_op_on_a_current_catalog():
+    conn = _FakeConn(_current_defs())
+    assert platform_feedback.converge_checks(conn) == []
+    assert conn.log == [] and conn.commits == 0
+
+
+def test_converge_rewrites_only_the_drifted_check():
+    defs = _current_defs()
+    defs[ATT_CHECK] = _live("platform_feedback_attachments", "status", ("active", "removed"))
+    conn = _FakeConn(defs)
+    assert platform_feedback.converge_checks(conn) == [
+        ("platform_feedback_attachments", "status")]
+    assert conn.log == [
+        f"ALTER TABLE platform_feedback_attachments DROP CONSTRAINT IF EXISTS {ATT_CHECK}",
+        "ALTER TABLE platform_feedback_attachments ADD "
+        + vocab.check_clause("platform_feedback_attachments", "status")]
+    assert conn.commits == 1
+
+
+def test_converge_adds_a_missing_check():
+    defs = _current_defs()
+    del defs[ATT_CHECK]
+    assert platform_feedback.converge_checks(_FakeConn(defs)) == [
+        ("platform_feedback_attachments", "status")]
+
+
+def test_converge_never_narrows_a_wider_check():
+    """Review 1b #2: a live CHECK admitting MORE than the vocabulary (an older/newer image
+    whose vocabulary dropped a value rows may still hold) is left alone — no DROP/ADD."""
+    defs = _current_defs()
+    defs[ATT_CHECK] = _live("platform_feedback_attachments", "status",
+                            (*vocab.values("platform_feedback_attachments", "status"),
+                             "legacy_value"))
+    conn = _FakeConn(defs)
+    assert platform_feedback.converge_checks(conn) == []
+    assert conn.log == [] and conn.commits == 0
+
+
+def test_the_probe_reads_check_constraints_in_the_current_schema_only():
+    seen: list[str] = []
+
+    class _Spy(_FakeCursor):
+        def execute(self, sql, params=None):
+            seen.append(sql)
+            super().execute(sql, params)
+
+    conn = _FakeConn(_current_defs())
+    conn.cursor = lambda: _Spy(conn.defs, conn.log)
+    platform_feedback.converge_checks(conn)
+    assert seen and all("contype = 'c'" in s and "current_schema()" in s for s in seen)
+
+
+def test_the_retention_index_is_declared():
+    """Review 1b #7: the sweep's ``status='active'`` keyset has a supporting index."""
+    assert ("CREATE INDEX IF NOT EXISTS idx_platform_feedback_attachments_status_created "
+            "ON platform_feedback_attachments (status, created_at, attachment_id)"
+            ) in platform_feedback.STATEMENTS
+
+
+def test_the_retention_index_exists(pg_conn):
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT indexdef FROM pg_indexes WHERE indexname = "
+                    "'idx_platform_feedback_attachments_status_created'")
+        row = cur.fetchone()
+    assert row and "(status, created_at, attachment_id)" in row["indexdef"]

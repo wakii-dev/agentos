@@ -259,7 +259,8 @@ def _load(store, feedback_id: str, viewer: Viewer | None, *, c=None,
 
 
 def detail(store, feedback_id: str, viewer: Viewer) -> dict:
-    """Contract ``FeedbackDetail``: the report + its timeline + active attachments."""
+    """Contract ``FeedbackDetail``: the report + its timeline + active attachments + the
+    count of attachments the retention sweep expired (R-16)."""
     row = _load(store, feedback_id, viewer)
     with store._conn() as c:
         events = store._fetchall(
@@ -268,8 +269,12 @@ def detail(store, feedback_id: str, viewer: Viewer) -> dict:
         files = store._fetchall(
             c, "SELECT * FROM platform_feedback_attachments WHERE feedback_id = %s "
                "AND status = 'active' ORDER BY created_at, attachment_id", (feedback_id,))
+        expired = store._fetchone(
+            c, "SELECT count(*) AS n FROM platform_feedback_attachments "
+               "WHERE feedback_id = %s AND status = 'expired'", (feedback_id,))
     return {"feedback": serialize(row), "events": [serialize_event(e) for e in events],
-            "attachments": [serialize_attachment(a) for a in files]}
+            "attachments": [serialize_attachment(a) for a in files],
+            "expired_attachments": int(dict(expired)["n"]) if expired else 0}
 
 
 def _page(store, where: str, params: list, cursor: str | None, limit: int
