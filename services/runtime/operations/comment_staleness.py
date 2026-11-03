@@ -49,7 +49,8 @@ from .base import OpContext, OperationError, register
 #: ``[~username]`` Jira Server mention. Username = the part after ``~``, up to the ``]``.
 _MENTION = re.compile(r"\[~([^\]]+)\]")
 
-_OUT_COLUMNS = ["branch", "mention_usernames", "last_comment_hours", "last_comment_author"]
+_OUT_COLUMNS = ["branch", "mention_usernames", "mention_text", "comment_body",
+                "last_comment_hours", "last_comment_author"]
 
 
 def _fold(text: str) -> str:
@@ -143,6 +144,29 @@ def _route(tagged: list[str], *, assignee: str | None, monitor: str | None,
     return 2, tags  # branch 2 — monitor/reporter (and no outsider, not the lone assignee)
 
 
+#: Câu nhắc theo nhánh (R-6, template tất định). {m} = chuỗi mention, {key} = mã ticket.
+_BRANCH_TEMPLATE: dict[int, str] = {
+    1: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+        "cập nhật lại thông tin xử lý lên ticket giúp em ạ. Em cảm ơn anh/chị."),
+    2: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+        "phản hồi tiếp để dự án có đủ thông tin xử lý ticket ạ. Em cảm ơn anh/chị."),
+    3: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+        "phản hồi tiếp để dự án có đủ thông tin xử lý ticket ạ. Em cảm ơn anh/chị."),
+    4: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra lại "
+        "thông tin báo lỗi và cập nhật thông tin xử lý lên ticket giúp em ạ. Em cảm ơn anh/chị."),
+}
+
+
+def _mention_text(mentions: list[str]) -> str:
+    """``[~a] [~b]`` — the Jira Server mention prefix for every person to tag."""
+    return " ".join(f"[~{u}]" for u in mentions)
+
+
+def _comment_body(branch: int, mentions: list[str], key: str) -> str:
+    """The deterministic reminder text for one ticket (R-6, template per branch)."""
+    return _BRANCH_TEMPLATE[branch].format(m=_mention_text(mentions), key=key)
+
+
 def _dedup(items: list[str]) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
@@ -204,6 +228,8 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             **record,
             "branch": branch,
             "mention_usernames": mentions,
+            "mention_text": _mention_text(mentions),
+            "comment_body": _comment_body(branch, mentions, str(record.get("key") or "")),
             "last_comment_hours": round(hours, 4),
             "last_comment_author": str(last.get("author") or ""),
         })

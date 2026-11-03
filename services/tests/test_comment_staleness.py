@@ -116,6 +116,11 @@ def test_branch1_last_comment_tags_assignee():
     out = _run([_ticket(comments=[_c("rep", 25, "[~an] nhờ anh cập nhật tiến độ xử lý")])])
     assert int(out.iloc[0]["branch"]) == 1
     assert list(out.iloc[0]["mention_usernames"]) == ["an"]
+    # R-6: deterministic body tags the right person + branch-1 wording.
+    body = out.iloc[0]["comment_body"]
+    assert body.startswith("[~an] ")
+    assert "cập nhật lại thông tin xử lý" in body
+    assert out.iloc[0]["mention_text"] == "[~an]"
 
 
 def test_branch2_last_comment_tags_monitor_or_reporter():
@@ -140,6 +145,10 @@ def test_branch4_no_tag_mentions_monitor_and_assignee():
     out = _run([_ticket(comments=[_c("an", 25, "em vẫn đang chờ thông tin từ user")])])
     assert int(out.iloc[0]["branch"]) == 4
     assert set(out.iloc[0]["mention_usernames"]) == {"mon", "an"}
+    # branch-4 body tags both and uses the "báo lỗi + xử lý" wording.
+    body = out.iloc[0]["comment_body"]
+    assert "[~mon]" in body and "[~an]" in body
+    assert "thông tin báo lỗi" in body
 
 
 def test_branch4_without_monitor_falls_back_to_reporter():
