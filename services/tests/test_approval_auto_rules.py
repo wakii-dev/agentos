@@ -212,7 +212,7 @@ def _decided(db, decided_by: str, payload: dict) -> None:
 def test_approver_of_names_the_enabler_of_an_auto_decision(db):
     _decided(db, rules.AUTO_DECIDER, {rules.ON_BEHALF_KEY: ENABLER})
     assert approver_of(db, run_id=RUN, step_id="s_grant") == {
-        "approval_id": "appr_auto", "decided_by": ENABLER}
+        "approval_id": "appr_auto", "decided_by": ENABLER, "auto": True}
 
 
 @pytest.mark.parametrize("decider", ["system:auto", "system:policy"])
