@@ -216,7 +216,31 @@
               "null"
             ]
           },
+          "assignee_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reporter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reporter_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor_name": {
             "type": [
               "string",
               "null"
@@ -264,6 +288,12 @@
               "type": "object",
               "properties": {
                 "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author_name": {
                   "type": [
                     "string",
                     "null"
