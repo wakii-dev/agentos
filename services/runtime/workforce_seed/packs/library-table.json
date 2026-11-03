@@ -1157,7 +1157,7 @@
     },
     {
       "skill_id": "comment_staleness",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
