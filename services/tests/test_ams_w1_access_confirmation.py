@@ -245,7 +245,8 @@ def test_source_lists_every_comment_and_every_image():
     ("", "", (0, 0, 0)),
 ])
 def test_confirmation_facts_are_checked_against_the_comments(confirmer, quote, want):
-    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "comments": COMMENTS,
+    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "reporter_name": "nv.mau02",
+                                         "comments": COMMENTS,
                                          "confirmer": confirmer, "quote": quote,
                                          "evidence_image": "", "images": None})
     assert (got["confirmer_is_reporter"], got["approval_word"],
@@ -254,10 +255,14 @@ def test_confirmation_facts_are_checked_against_the_comments(confirmer, quote, w
 
 
 def test_reporter_mention_only_when_the_reporter_is_known():
-    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "comments": COMMENTS,
-                                         "confirmer": "", "quote": "", "evidence_image": "", "images": None})
+    # Jira DC tags by USERNAME ([~nv.mau02]); the display name ([~Nhân viên Mẫu 02]) tags
+    # no one (#1803) — so the mention reads reporter_name, never reporter.
+    got = _derive("s08c_confirm_facts", {"reporter": "Nhân viên Mẫu 02",
+                                         "reporter_name": "nv.mau02", "comments": COMMENTS, "confirmer": "", "quote": "",
+                                         "evidence_image": "", "images": None})
     assert got["reporter_mention"] == "[~nv.mau02] "
-    assert _derive("s08c_confirm_facts", {"reporter": "", "comments": None, "confirmer": "",
+    assert _derive("s08c_confirm_facts", {"reporter": "Nhân viên Mẫu 02", "reporter_name": "",
+                                          "comments": None, "confirmer": "",
                                           "quote": ""})["reporter_mention"] == ""
 
 
@@ -271,7 +276,8 @@ SHOT = [{"file": "mail.png", "text": "Từ: Trưởng nhóm Mẫu Tôi đồng �
     ("Trưởng nhóm Mẫu", "Đồng ý luôn.", "mail.png", 0),           # quote not in the image
 ])
 def test_image_evidence_must_be_in_that_images_ocr_text(confirmer, quote, image, want):
-    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "comments": [],
+    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "reporter_name": "nv.mau02",
+                                         "comments": [],
                                          "confirmer": confirmer, "quote": quote,
                                          "evidence_image": image, "images": SHOT})
     assert got["quote_in_confirmer_comment"] == want

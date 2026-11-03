@@ -1561,6 +1561,7 @@
               "rows": [
                 {
                   "reporter": "${s01a_jira_get_issue.reporter || ''}",
+                  "reporter_name": "${s01a_jira_get_issue.reporter_name || ''}",
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "confirmer": "${s08b_confirm_extract.extraction.data.confirmer || ''}",
                   "quote": "${s08b_confirm_extract.extraction.data.confirmation_quote || ''}",
@@ -1590,7 +1591,7 @@
                 },
                 {
                   "as": "reporter_mention",
-                  "expr": "('[~' + cell_text(col['reporter']) + '] ') if cell_text(col['reporter']) != '' else ''"
+                  "expr": "('[~' + cell_text(col['reporter_name']) + '] ') if cell_text(col['reporter_name']) != '' else ''"
                 }
               ]
             },
