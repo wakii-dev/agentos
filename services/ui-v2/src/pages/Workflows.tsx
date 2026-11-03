@@ -40,8 +40,8 @@ const MSG = defineMessages({
 
 export function WorkflowsPage() {
   const {
-    q, term, setTerm, filters, departments, department, activeKeys,
-    list, items, total, setFilter, clearSearch, clearFilters, clearAll,
+    q, term, setTerm, filters, departments, department, activeKeys, deptProblem, catalogFailed,
+    list, items, total, setFilter, clearSearch, clearFilters, clearAll, dropDept, retryDepartments,
   } = useWorkflowList();
   const filtered = activeKeys.length > 0;
 
@@ -60,8 +60,10 @@ export function WorkflowsPage() {
       />
       <WorkflowFilters
         filters={filters} departments={departments} department={department} activeKeys={activeKeys}
+        deptProblem={deptProblem} catalogFailed={catalogFailed} onRetryDepartments={retryDepartments} onDropDept={dropDept}
         onChange={setFilter} onClear={clearFilters}
       />
+      {deptProblem === null && (<>
       {list.data && (
         <p className="mb-4 text-sm text-muted" role="status" aria-live="polite">
           {filtered ? t(MSG.countFiltered, { n: total }) : q ? t(MSG.countMatching, { n: total, q }) : t(MSG.count, { n: total })}
@@ -134,6 +136,7 @@ export function WorkflowsPage() {
           </div>
         </div>
       )}
+      </>)}
     </div>
   );
 }

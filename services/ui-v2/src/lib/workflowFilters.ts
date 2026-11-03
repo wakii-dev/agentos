@@ -70,9 +70,10 @@ export function toApiParams(
   };
 }
 
-export function activeFilterKeys(filters: WorkflowFilterState, department: Department | null): WfFilterKey[] {
+/** Bộ lọc đang bật theo URL — `dept` tính cả khi chưa tra được trong danh mục (chip hiện mã, #1776). */
+export function activeFilterKeys(filters: WorkflowFilterState): WfFilterKey[] {
   const keys: WfFilterKey[] = [];
-  if (department) keys.push("dept");
+  if (filters.dept) keys.push("dept");
   if (filters.trigger) keys.push("trigger");
   if (filters.days) keys.push("days");
   return keys;

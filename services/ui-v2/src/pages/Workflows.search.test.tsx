@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import type { WorkflowListItem } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({ api: { listWorkflows: vi.fn() } }));
+vi.mock("@/lib/departmentsApi", () => ({ departmentsApi: { list: vi.fn().mockResolvedValue([]) } }));
 
 function Where() {
   const loc = useLocation();
