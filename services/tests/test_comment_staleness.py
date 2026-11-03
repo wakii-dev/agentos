@@ -183,3 +183,35 @@ def test_non_dataframe_fails_loud():
     except OperationError:
         return
     raise AssertionError("non-DataFrame must raise OperationError")
+
+
+# ── summary-prefix filter (GitLab #1752): test/UAT safety, PROD unchanged ─────────
+
+def _ticket_sum(key, summary, comments=None):
+    return {"key": key, "summary": summary, "assignee": "an", "monitor": "mon",
+            "reporter": "rep", "comments": comments or [_c("an", 25, "lỗi vẫn còn")]}
+
+
+def test_summary_prefix_keeps_only_test_tickets_when_configured():
+    # With a prefix configured, only [AI TEST] tickets pass (the rest are dropped before
+    # staleness logic) — the W1-01 behaviour (#1752) applied to W1-03.
+    out = _run([_ticket_sum("TADS-1", "[AI TEST] loi dong bo"),
+                _ticket_sum("TADS-2", "Loi that cua khach")],
+               summary_prefixes=["AI TEST"])
+    assert list(out["key"]) == ["TADS-1"]
+
+
+def test_summary_prefix_lenient_match():
+    out = _run([_ticket_sum("TADS-1", "AITEST: loi"),
+                _ticket_sum("TADS-2", "(ai-test) loi"),
+                _ticket_sum("TADS-3", "loi binh thuong")],
+               summary_prefixes=["AI TEST"])
+    assert set(out["key"]) == {"TADS-1", "TADS-2"}
+
+
+def test_no_summary_prefix_keeps_every_ticket_prod_default():
+    # No prefix (PROD default) ⇒ no filter; both tickets pass staleness as usual.
+    out = _run([_ticket_sum("TADS-1", "[AI TEST] loi"),
+                _ticket_sum("TADS-2", "Loi that")],
+               summary_prefixes=[])
+    assert set(out["key"]) == {"TADS-1", "TADS-2"}
