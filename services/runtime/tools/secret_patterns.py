@@ -67,4 +67,13 @@ def secret_pattern_name(text: object) -> str | None:
     return None
 
 
-__all__ = ["EXTRA_PATTERNS", "STRONG_PATTERNS", "secret_pattern_name"]
+def mask_secret_patterns(text: str, mask: str) -> str:
+    """``text`` with every credential-shaped span (the same pattern set) replaced by
+    ``mask`` — for free text from OUTSIDE (e.g. a gateway's refusal reason) that is
+    shown to a user, where refusing the whole text would lose the useful part."""
+    for _name, rx in _COMPILED:
+        text = rx.sub(mask, text)
+    return text
+
+
+__all__ = ["EXTRA_PATTERNS", "STRONG_PATTERNS", "mask_secret_patterns", "secret_pattern_name"]

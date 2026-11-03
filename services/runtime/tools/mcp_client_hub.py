@@ -108,9 +108,10 @@ class McpCallError(Exception):
     """
 
     def __init__(self, message: str, *, reason: str = "http", retryable: bool = False,
-                 code: str = "") -> None:
+                 code: str = "", gateway_reason: str = "") -> None:
         self.reason, self.retryable = reason, retryable
         self.code = code  #: the tool contract's error code, when the server sent one
+        self.gateway_reason = gateway_reason  #: a gateway 4xx's own sanitized reason (#1806)
         super().__init__(message)
 
 
@@ -466,8 +467,8 @@ async def call_tool(
         MCP_CALL_ERRORS.labels(*labels, exc.reason).inc()
         MCP_CALL_SECONDS.labels(*labels).observe(time.monotonic() - started)
         logger.warning(
-            "mcp_call failed server=%s tool=%s reason=%s",
-            policy.server_key, policy.tool_name, exc.reason)
+            "mcp_call failed server=%s tool=%s reason=%s gateway_reason=%s", policy.server_key,
+            policy.tool_name, exc.reason, getattr(exc, "gateway_reason", "") or "-")
         raise
 
     # ONE elapsed measurement for both the histogram and the returned value (reading
