@@ -6,7 +6,8 @@
     "SYNTHETIC. output_schema is the platform contract = the aegis response.select of the spec §Design (GJSON multipath over data.orderData + data.paymentData.#): a flat object, every field OPTIONAL and nullable — GJSON multipath OMITS a missing field instead of returning null (verified on the aegis side with tidwall/gjson v1.18), so required is []. PII (customer, employee casher / createByName, bank, photo) is cut at aegis, so none is here; totalCustomerDeposit is an amount. No order ⇒ aegis data null ⇒ the tool returns {} (no orderCode key). An order without payment history ⇒ the payments key is absent (absent, null and [] mean the same: no payment yet). methods[].amount is the list of the detail amounts (one number per detail), not a sum.",
     "Keyed on orderCode (fixture_by_argument) — the wf_ams_inc_08_1 golden cases: ICT-MOCK-0801 = paid (1 payment, isPayment true, remainingAmount 0); ICT-MOCK-0802 = not paid (1 payment, isPayment false, remainingAmount = total); ICT-MOCK-0803 = no order ({} — every key absent); ICT-MOCK-0804 = an order without payment history (payments key absent); ICT-MOCK-0805 = partly paid (2 payments: the deposit paid, the final one isPayment false with remainingAmount > 0). Any other code answers the default ICT-MOCK-0800 (a paid order) so the contract trial sees every field; a golden always names one of the codes above. orderStatus / paymentMethodId integers are placeholders, not the system's enumeration.",
     "Draft 4 (spec ams-inc-08-1-aegis R-8 / R-9, AD-19 / AD-20, T-11): the contract is extended to the AD-20 allowlist — totalCustomerDepositedAndPaid; payments[].onlineStatus / onlinePartner (paymentOnlineStatus.statusName / partnerIdName); methods[].paymentRequestCode and methods[].details[] = details.#.{amount, createdDate, transactionVendor}, one object per payment detail (AD-21: separate details.#.x arrays would drop a row missing x and misalign; a missing field is absent inside its object — the cash details have no transactionVendor ⇒ \"chưa có\"); methods[].amount[] stays as in draft 3; omsPayments[] = data.orderData.orderPayments.#.{paymentCode, total: paymentAmount, paymentType, paymentStatus, paymentDate} (renamed at aegis so keyed_reconcile compares `total` on both sides, AD-19). verified_against (2026-11-03) covers the draft-3 fields only: the draft-4 fields are UNVERIFIED until the aegis MR (T-10) is delivered and called on CI.",
-    "Draft-4 golden cases (synthetic): ICT-MOCK-0801…0805 carry the new fields, OMS matches the gateway (same codes, same amounts; totalCustomerDepositedAndPaid = Σ(total − remainingAmount)); 0805A is paid by two methods (cash + voucher) and 0801 by two (cash + transfer) — the join of method names / dates. ICT-MOCK-0806 = paid in full on the gateway (2590000), OMS records the same code at 2500000 (amount mismatch; totalCustomerDepositedAndPaid follows OMS). ICT-MOCK-0807 = gateway has one paid code (1500000), OMS has it plus PAY-MOCK-0807X (500000) that only OMS has. ICT-MOCK-0808 = one payment, isPayment false, remainingAmount null ⇒ the amount paid is \"chưa có\", never counted as paid (AD-18)."
+    "Draft-4 golden cases (synthetic): ICT-MOCK-0801…0805 carry the new fields, OMS matches the gateway (same codes, same amounts; totalCustomerDepositedAndPaid = Σ(total − remainingAmount)); 0805A is paid by two methods (cash + voucher) and 0801 by two (cash + transfer) — the join of method names / dates. ICT-MOCK-0806 = paid in full on the gateway (2590000), OMS records the same code at 2500000 (amount mismatch; totalCustomerDepositedAndPaid follows OMS). ICT-MOCK-0807 = gateway has one paid code (1500000), OMS has it plus PAY-MOCK-0807X (500000) that only OMS has. ICT-MOCK-0808 = one payment, isPayment false, remainingAmount null ⇒ the amount paid is \"chưa có\", never counted as paid (AD-18).",
+    "#1810 (2026-11-04): omsPayments[].paymentType / paymentStatus are NUMBERS (codes), not strings — CI rejected every real order with \"omsPayments/0/paymentType: 1 is not of type 'string', 'null'\". Types of every draft-4 field checked against the upstream DTOs (spec ams-inc-08-1-aegis AD-28, field table): ict-nest-oms packages/oms/lib/dto/common.dto.ts OrderPaymentLib {paymentCode: string, paymentAmount: number, paymentType: number, paymentStatus: number, paymentDate: string}; ict-be-rsa-v2-service src/modules/orders/dto/get-order-es.dto.ts OrderData.totalCustomerDepositedAndPaid?: number, PaymentData.paymentOnlineStatus {statusName: string, partnerIdName: string}, MethodDeposit.paymentRequestCode: string, PaymentDetail {amount: number, createdDate: string, transactionVendor?: string} — all other draft-4 types already matched. Sample codes: paymentType 1 = payment and paymentStatus 4 = completed (be-rsa-v2 reads paymentType === 1 && paymentStatus === 4); paymentType 2 (the 0805A deposit) and paymentStatus 1 (not yet paid) are placeholders, not the system's enumeration. verified_against still dates the last call on real data (draft-3 fields); the draft-4 TYPES are verified by DTO only, their values on real data at T-13."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-order-read",
@@ -299,17 +300,17 @@
                 },
                 "paymentType": {
                   "type": [
-                    "string",
+                    "number",
                     "null"
                   ],
-                  "description": "Loại ghi nhận thanh toán"
+                  "description": "Mã loại ghi nhận thanh toán OMS (số, DTO OrderPaymentLib.paymentType: number; 1 = thanh toán)"
                 },
                 "paymentStatus": {
                   "type": [
-                    "string",
+                    "number",
                     "null"
                   ],
-                  "description": "Trạng thái ghi nhận thanh toán phía OMS"
+                  "description": "Mã trạng thái ghi nhận thanh toán phía OMS (số, DTO OrderPaymentLib.paymentStatus: number; 4 = hoàn tất)"
                 },
                 "paymentDate": {
                   "type": [
@@ -371,8 +372,8 @@
             {
               "paymentCode": "PAY-MOCK-0800",
               "total": 1990000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Thành công",
+              "paymentType": 1,
+              "paymentStatus": 4,
               "paymentDate": "2026-10-20T10:05:00"
             }
           ]
@@ -440,8 +441,8 @@
             {
               "paymentCode": "PAY-MOCK-0801",
               "total": 2390000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Thành công",
+              "paymentType": 1,
+              "paymentStatus": 4,
               "paymentDate": "2026-10-21T09:12:00"
             }
           ]
@@ -475,8 +476,8 @@
             {
               "paymentCode": "PAY-MOCK-0802",
               "total": 3120000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Chờ thanh toán",
+              "paymentType": 1,
+              "paymentStatus": 1,
               "paymentDate": "2026-10-22T15:00:00"
             }
           ]
@@ -564,15 +565,15 @@
             {
               "paymentCode": "PAY-MOCK-0805A",
               "total": 1000000,
-              "paymentType": "Đặt cọc",
-              "paymentStatus": "Thành công",
+              "paymentType": 2,
+              "paymentStatus": 4,
               "paymentDate": "2026-10-23T11:00:00"
             },
             {
               "paymentCode": "PAY-MOCK-0805B",
               "total": 4990000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Chờ thanh toán",
+              "paymentType": 1,
+              "paymentStatus": 1,
               "paymentDate": "2026-10-23T11:05:00"
             }
           ]
@@ -623,8 +624,8 @@
             {
               "paymentCode": "PAY-MOCK-0806",
               "total": 2500000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Thành công",
+              "paymentType": 1,
+              "paymentStatus": 4,
               "paymentDate": "2026-10-24T16:21:00"
             }
           ]
@@ -675,15 +676,15 @@
             {
               "paymentCode": "PAY-MOCK-0807",
               "total": 1500000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Thành công",
+              "paymentType": 1,
+              "paymentStatus": 4,
               "paymentDate": "2026-10-25T08:30:00"
             },
             {
               "paymentCode": "PAY-MOCK-0807X",
               "total": 500000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Thành công",
+              "paymentType": 1,
+              "paymentStatus": 4,
               "paymentDate": "2026-10-25T08:45:00"
             }
           ]
@@ -717,8 +718,8 @@
             {
               "paymentCode": "PAY-MOCK-0808",
               "total": 1290000,
-              "paymentType": "Thanh toán",
-              "paymentStatus": "Chờ thanh toán",
+              "paymentType": 1,
+              "paymentStatus": 1,
               "paymentDate": "2026-10-26T13:00:00"
             }
           ]

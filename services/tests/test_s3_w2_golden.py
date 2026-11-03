@@ -347,3 +347,52 @@ def test_inc08_empty_oms_payments_is_a_gateway_only_mismatch():
     assert (row["check_id"], row["oms_checked"], row["mismatch"], row["gateway_only"]) == \
         ("oms_gateway_mismatch", 1, 1, 1)
     assert "chỉ có ở cổng thanh toán 1" in note
+
+
+def _string_only_codes(monkeypatch) -> None:
+    """The ict-order-read contract as draft 4 shipped it (#1810): OMS codes string-only."""
+    import tools.mcp_mock as mock
+
+    real = mock.load_fixture
+
+    def load(server_key: str) -> dict:
+        data = real(server_key)
+        if server_key == "ict-order-read":
+            oms = data["tools"][0]["output_schema"]["properties"]["omsPayments"]["items"]
+            for key in ("paymentType", "paymentStatus"):
+                oms["properties"][key]["type"] = ["string", "null"]
+        return data
+
+    monkeypatch.setattr(mock, "load_fixture", load)
+
+
+def test_inc08_golden_is_red_when_the_oms_codes_are_string_only_again(tmp_path, monkeypatch):
+    """#1810 red-on-revert: the mock answers ICT's numeric ``paymentType`` /
+    ``paymentStatus``; the fake engine checks every answer with the hub's output gate, so a
+    contract back at ``string|null`` fails each OMS case as CI did — the golden exits 1."""
+    _string_only_codes(monkeypatch)
+    code, scores = _run(tmp_path, GOLDEN / f"{INC08}.jsonl", "fptshop")
+    assert code == 1
+    failed = {c["id"] for c in scores["cases"] if not c["strict"]}
+    assert failed == {cid for cid, c in _cases(INC08).items()
+                      if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
+
+
+def test_inc08_concludes_on_ict_numeric_payment_codes():
+    """#1810: an order as ICT answers it (``paymentType: 1, paymentStatus: 4`` = a completed
+    payment) passes the hub's gate on the shipped contract and concludes ``paid``; the codes
+    are carried, not interpreted (no step reads them)."""
+    import tools.mcp_mock as mock
+    from services.runtime.tools.mcp_client_hub import _validate
+    from services.runtime.tools.mcp_wire import contract_view
+
+    answer = {**_PAID_ORDER, "omsPayments": [
+        {"paymentCode": "PAY-T-1", "total": 700000, "paymentType": 1, "paymentStatus": 4,
+         "paymentDate": "2026-11-04T09:00:00"}]}
+    schema = mock.load_fixture("ict-order-read")["tools"][0]["output_schema"]
+    _validate(contract_view(answer, schema), schema, what="Kết quả trả về")
+    run, note = _run_inc08(answer)
+    assert run["status"] == "succeeded"
+    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    assert (row["check_id"], row["paid_total"], row["mismatch"]) == ("paid", 700000, 0)
+    assert "tổng đã thu 700000 đ" in note

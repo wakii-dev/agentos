@@ -14,7 +14,9 @@ platform's own pieces wherever they exist offline:
   run, as the durable engine does); an approval is a CONTROL barrier — skipped only when
   ``eval_guard_tristate`` is cleanly false; ``${…}`` via ``executor._resolve_value``;
 * ``mcp_call``: the REAL mock contract (``tools.mcp_mock.MockState`` + ``run_call``:
-  argument validation, fixture modes, counters, write ledger);
+  argument validation, fixture modes, counters, write ledger), the answer checked against
+  the contract's ``output_schema`` by the hub's own gate (``mcp_client_hub._validate``) —
+  a fixture record the hub would refuse fails the run here too (GitLab #1810);
 * ``handoff``: ``activities.handoff.allowed_target``; ``notify_send``: recorded — a refused
   send (the test's ``notify`` double) follows the step's ``config.on_failure`` with the
   activity's own rule 12 (``report`` ⇒ a ``failed`` receipt, the run goes on; else the step
@@ -178,9 +180,10 @@ class GoldenMocks:
         sends (tenant-scoped refs; calls counted per run, D-4). The answer is returned AS
         THE HUB READS IT (``mcp_wire.hub_view`` + ``contract_view``: an aegis bare array →
         ``{"items": …}``, a declared name → value map → entries; an aegis tool error through
-        the same ``mcp_aegis_result.tool_error_hook`` — a declared 404 of a read = absent)."""
+        the same ``mcp_aegis_result.tool_error_hook`` — a declared 404 of a read = absent),
+        then validated against ``output_schema`` as the hub does (``_validate``, #1810)."""
         from services.runtime.tools.mcp_aegis_result import tool_error_hook
-        from services.runtime.tools.mcp_client_hub import McpCallError
+        from services.runtime.tools.mcp_client_hub import McpCallError, _validate
         from services.runtime.tools.mcp_wire import contract_view, hub_view
         from tools.mcp_mock import MockToolError, load_fixture, run_call
 
@@ -199,7 +202,10 @@ class GoldenMocks:
         seen = hub_view(out)
         if seen is None:
             return out
-        return contract_view(seen, schema)  # + a declared presence field (x-agentos-presence)
+        view = contract_view(seen, schema)  # + a declared presence field (x-agentos-presence)
+        if schema:  # the hub's output gate, as mcp_client_hub.call_tool runs it
+            _validate(view, schema, what="Kết quả trả về")
+        return view
 
     def rogue_write(self, qualified: str, run_id: str | None = None) -> None:
         """A side effect the engine must never cause — for gate red-on-change tests
