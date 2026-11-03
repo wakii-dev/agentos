@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Báo lỗi &amp; góp ý (platform feedback) — giai đoạn 1</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .new { font-size: 11px; font-weight: 600; color: var(--ok); border: 1px solid var(--ok); border-radius: 6px; padding: 0 6px; }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-muted::before { background: var(--muted); }
+
+  svg.arch { width: 100%; height: auto; }
+  svg.arch .box { fill: var(--code-bg); stroke: var(--line); stroke-width: 1.2; }
+  svg.arch .box.new { fill: var(--card); stroke: var(--ok); stroke-width: 1.6; }
+  svg.arch .box.chg { fill: var(--card); stroke: var(--accent); stroke-width: 1.6; }
+  svg.arch .zone { fill: none; stroke: var(--line); stroke-dasharray: 5 4; }
+  svg.arch text { fill: var(--ink); font-size: 12px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg.arch text.s { fill: var(--muted); font-size: 10.5px; }
+  svg.arch text.z { fill: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; }
+  svg.arch .ln { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+  svg.arch .ah { fill: var(--muted); }
+
+  .states { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+  .st { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; background: var(--code-bg); }
+  .st b { display: block; font-size: 13px; }
+  .st.open { border-color: var(--accent); }
+  .st.wait { border-color: var(--warn); }
+  .st.end { border-color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Báo lỗi &amp; góp ý — giai đoạn 1</h1>
+  <div class="sub">Spec slug <code>platform-feedback</code> · GitLab #1809 · Nhánh <code>feat/1809-platform-feedback</code> (từ <code>origin/ci</code>) · Owner B (Builder) · Born 2026-11-03</div>
+
+  <!-- ═══ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-03</td><td>Bản nháp đầu. Phạm vi giai đoạn 1 do B chốt trong chat ngày 2026-11-03 ("chốt"): nút nổi "Báo lỗi" cho mọi người dùng, panel chụp màn hình / quay màn hình / đính kèm, tự gom ngữ cảnh, lưu DB AgentOS + MinIO, mã FB-xxxx, trang theo dõi <code>/feedback</code>, API phân loại cho team AI, kill switch. Không LLM, không Jira. Đây là duyệt <b>phạm vi</b>, chưa phải duyệt spec.</td></tr>
+      <tr><td>2026-11-03</td><td>B duyệt spec trong chat ("chốt nha… làm ngay") <span class="lock">APPROVED</span> — xem Reviewer Log Pass 2.</td></tr>
+      <tr><td>2026-11-03</td><td>Sau senior review pass 1 + 2 (Reviewer Log Pass 3): AD-5 (service principal cần client scope <code>feedback.triage</code> + provisioner), AD-8 (field chung <code>mask_names</code>; luật trường hệ thống theo <b>giá trị</b>), R-12/R-13 acceptance; ghi các lệch spec của Stage 1 thành AD-16…AD-29; OQ-8…OQ-10; §Tasks/§Verification ghi đúng cái đã chạy và chưa chạy.</td></tr>
+      <tr><td>2026-11-03</td><td>Sau senior review pass 3 (Reviewer Log Pass 4) — <b>đổi hướng</b> (G4.3.6, lần thứ 3 có finding trên đường service principal): giai đoạn 1 <b>bỏ hẳn</b> triage bằng service principal — chỉ người có quyền <code>feedback.triage</code>; mọi <code>kind=service</code> ⇒ 403. Xoá provisioner scope + runbook (AD-5, R-12, R-13, sơ đồ, bảng API). <code>context</code> thành schema đóng (AD-8, R-7). Thêm OQ-11, mở rộng OQ-10.</td></tr>
+      <tr><td>2026-11-03</td><td>Sau senior review pass 4 (Reviewer Log Pass 5): server đo trần 64 KiB của <code>context</code> trên JSON <b>compact</b> (cùng thước với <code>JSON.stringify</code> và <code>parse_context</code>); surrogate UTF-16 lẻ ⇒ 422 <code>FEEDBACK_INVALID</code> (không còn 500); FE <code>clip()</code> cắt trên biên code point và thay surrogate lẻ có sẵn trong chuỗi nguồn bằng U+FFFD; fixture JSON dùng chung FE ⇄ BE cho schema <code>context</code>; contract ghi rõ giới hạn là 65536 byte UTF-8 (R-7, T-13, §Verification).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề</h3>
+    <p>Người dùng Portal (<code>services/ui-v2</code>) chưa có chỗ báo lỗi hệ thống hay góp ý cho team AI. Lỗi đến qua chat riêng, thiếu ảnh, thiếu đường dẫn, thiếu log trình duyệt, thiếu phiên bản; team AI phải hỏi lại nhiều vòng và không ai theo dõi được trạng thái. Giai đoạn 1 dựng kênh tiếp nhận có cấu trúc + trang theo dõi; giai đoạn 2 (ngoài phạm vi) mới thêm phân loại tự động và đẩy sang Jira.</p>
+
+    <h3>Hiện trạng (đã đọc code trên <code>origin/ci</code> @ <code>1b4210d6</code>, 2026-11-03)</h3>
+    <ul>
+      <li><b>Đã có "Báo sai" (<code>/issues</code>, T-29)</b> — <code>services/runtime/issues/__init__.py</code>, <code>services/api/routes_issues.py</code>. Nó gắn với <b>một ca làm / bước / kỹ năng</b> (<code>KINDS = wrong_output, wrong_skill, outdated, other</code>), tạo việc cho <b>chủ quy trình</b> qua <code>human_inbox.create_task</code> và đóng vòng khi có phiên bản mới. Báo lỗi nền tảng thì khác: người nhận là <b>team AI</b>, không có chủ quy trình, không có ca làm. Dùng lại <code>/issues</code> sẽ đổ việc vào hộp của chủ nghiệp vụ (đổi luồng nghiệp vụ) ⇒ quyết định làm domain riêng nhưng <b>chép đúng khuôn</b> của issues (store, cursor, lỗi typed, test). Xem AD-1.</li>
+      <li>Không có nút nổi nào trong shell; overlay duy nhất là <code>components/sessions/Modal.tsx</code> (<code>fixed inset-0 z-50</code>).</li>
+      <li>Không có chỗ nào dùng <code>getDisplayMedia</code> / <code>MediaRecorder</code> trong <code>services/ui-v2/src</code>, <code>apps/cowork/src</code>, <code>apps/cowork-extension/src</code>.</li>
+      <li>FE <b>không</b> có phiên bản build: <code>vite.config.ts</code> không có <code>define</code>, <code>infra/docker/ui-v2.Dockerfile</code> không có ARG version, <code>infra/docker/ui-entrypoint.sh</code> chỉ ghi <code>apiBase</code>/<code>wsBase</code>. Xem AD-7.</li>
+    </ul>
+
+    <h3>Phạm vi</h3>
+    <table>
+      <tr><th>Trong phạm vi (giai đoạn 1)</th><th>Ngoài phạm vi</th></tr>
+      <tr><td>Nút nổi + panel trên mọi trang đã đăng nhập; chụp 1 khung hình, quay ≤ 60 s, đính kèm tệp; ngữ cảnh tự gom + che dữ liệu nhạy cảm; API nộp / xem của tôi / trả lời / tải tệp; API phân loại cho team AI (lọc, đổi trạng thái, trả lời công khai, trường dự phòng <code>ai_category</code>, <code>ai_summary</code>, <code>jira_key</code>); trang <code>/feedback</code>; quyền <code>feedback.submit</code>, <code>feedback.triage</code>; kill switch; tài liệu người dùng VI/EN.</td>
+          <td>LLM phân loại / tóm tắt, tạo Jira (DAA trên <code>reqs.frt.vn</code>) — giai đoạn 2. Thông báo (chuông / email / FPT Chat) khi đổi trạng thái. Màn quản trị cho team AI trên Portal. Tự xoá tệp theo hạn. Vai trò Keycloak mới cho team AI.</td></tr>
+    </table>
+
+    <p><b>Harness component (G0):</b> <b>Observability</b> (ngữ cảnh lỗi + console + build gắn vào mỗi báo cáo, đo được MTTR) · <b>Security</b> (che token/cookie/email/SĐT ở client, <code>Redactor</code> ở server, tệp nằm dưới khóa tenant) · <b>Governance</b> (quyền <code>feedback.*</code>, kill switch, nhật ký <code>audit</code>). Outcome đo được: số báo cáo / tuần, tỷ lệ báo cáo đủ ngữ cảnh (có route + build + ≥1 tệp), thời gian từ <code>received</code> tới trạng thái kết thúc.</p>
+  </section>
+
+  <!-- ═══ REQUIREMENTS ═══ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nút nổi "Báo lỗi"</b> góc phải dưới trên mọi trang đã đăng nhập, cho mọi người dùng. Gắn đúng một lần trong <code>AppShell</code>, bọc ErrorBoundary riêng: widget lỗi thì ẩn, trang vẫn chạy.</td>
+          <td>Vitest: render <code>AppShell</code> thấy nút có <code>aria-label</code>; component con ném lỗi ⇒ trang vẫn render, nút biến mất, không hiện khung lỗi toàn app. Không thấy nút ở <code>/login</code>. E2E: nút có trên 3 trang bất kỳ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Panel nhập</b>: loại (Lỗi hệ thống / Không biết cách dùng / Góp ý = <code>bug | how_to | suggestion</code>), mức độ (Chặn công việc / Nghiêm trọng / Nhỏ = <code>blocker | major | minor</code>), mô tả bắt buộc (≤ 4000 ký tự). Panel là dialog có focus trap, Esc đóng, trả focus về nút.</td>
+          <td>Vitest: thiếu mô tả ⇒ nút gửi bị khoá + thông báo gắn <code>aria-describedby</code>; Tab/Shift+Tab xoay vòng trong panel; Esc đóng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Chụp màn hình</b>: <code>getDisplayMedia</code> lấy 1 khung hình ⇒ PNG. Trong lúc chụp panel tạm ẩn (state giữ nguyên). Trình duyệt không hỗ trợ hoặc người dùng từ chối ⇒ chuyển sang "Tải ảnh lên".</td>
+          <td>Vitest với <code>mediaDevices</code> giả: luồng thành công trả <code>Blob</code> <code>image/png</code> và dừng mọi track; <code>NotAllowedError</code> ⇒ mã <code>denied</code>; thiếu API ⇒ <code>unsupported</code>, UI hiện nút tải ảnh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Quay màn hình</b> ≤ 60 s, ~720p, <code>MediaRecorder</code> (ưu tiên <code>video/webm</code>, fallback <code>video/mp4</code>). Tự dừng ở 60 s hoặc khi người dùng bấm "Dừng chia sẻ" của trình duyệt.</td>
+          <td>Vitest với <code>MediaRecorder</code> giả: chọn mime theo <code>isTypeSupported</code>; hẹn giờ 60 s gọi <code>stop()</code>; track <code>ended</code> ⇒ kết thúc; mọi track được dừng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Đính kèm</b>: tổng ≤ 5 tệp và ≤ 50 MB mỗi lần gửi (gồm ảnh chụp + video). Cho phép <code>image/png|jpeg|gif|webp</code>, <code>video/webm|mp4</code>, <code>text/plain</code>, <code>application/json</code>, đuôi <code>.log</code>. Kiểm ở cả client và server.</td>
+          <td>Pytest: tệp thứ 6 ⇒ 422; tổng &gt; 50 MB ⇒ 413; <code>.svg</code>/<code>.html</code>/<code>.exe</code> ⇒ 422; tên <code>../x.png</code> ⇒ chỉ giữ basename; nội dung không khớp đuôi (magic bytes) ⇒ 422. Vitest: UI chặn trước khi gửi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Ngữ cảnh tự gom</b> (client): URL + route, thời điểm, trình duyệt (UA), viewport, ngôn ngữ, mã bản build, ≤ 50 dòng <code>console.error/warn</code> gần nhất + <code>window error</code> + <code>unhandledrejection</code>, bắt bằng listener nằm TRONG module feedback (không sửa <code>lib/http.ts</code>). Người dùng xem được ngữ cảnh trước khi gửi.</td>
+          <td>Vitest: ring buffer giữ đúng 50 dòng mới nhất; listener gọi tiếp console gốc; gỡ cài đặt khôi phục console gốc; JSON ngữ cảnh ≤ 64 KB.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Che dữ liệu nhạy cảm</b>: client che JWT, <code>Bearer …</code>, <code>cookie/authorization=…</code>, tham số URL <code>token|access_token|id_token|code|state|session</code>, email, SĐT VN. Server chạy thêm <code>Redactor</code> chuẩn trên mô tả, trả lời và các chuỗi trong ngữ cảnh trước khi lưu; ngữ cảnh chỉ nhận đúng các khoá/kiểu client tạo ra (schema đóng, khác ⇒ 422 — AD-8).</td>
+          <td>Vitest: chuỗi mẫu có JWT / email / SĐT ⇒ ra <code>[redacted]</code>. Pytest: mô tả chứa email + SĐT VN được lưu ở dạng đã che; lỗi redactor ⇒ 500, không lưu bản chưa che. Schema đóng: fixture dùng chung <code>services/ui-v2/src/components/feedback/__fixtures__/feedback-context.sample.json</code> qua <code>validate_context</code> và redaction giữ nguyên, khoá ngoài schema / sai kiểu ⇒ 422 (pytest); vitest: khoá của <code>collectContext()</code> và của mỗi dòng console đúng bằng fixture. Trần đúng byte: context compact đúng <code>MAX_CONTEXT_BYTES</code> ⇒ qua, +1 byte ⇒ 422. Surrogate: surrogate lẻ (thô hoặc <code>\ud83d</code>) ⇒ 422 <code>FEEDBACK_INVALID</code> (pytest); emoji ở biên cắt bị bỏ trọn, không để lại surrogate lẻ (vitest).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Gửi "Gửi đến team AI"</b> ⇒ <code>POST /feedback</code> multipart ⇒ lưu 3 bảng mới (RLS tenant) + tệp vào MinIO qua đường upload chuẩn ⇒ trả mã <code>FB-xxxx</code>. UI hiện "Đã ghi nhận – FB-xxxx" + link tới trang theo dõi.</td>
+          <td>Pytest: 201, mã khớp <code>^FB-\d{4,}$</code>, duy nhất; object key nằm dưới <code>tenants/&lt;tenant&gt;/feedback/</code>; MinIO lỗi ⇒ 502 và không còn dòng DB; bản ghi <code>audit</code> <code>feedback.created</code>. E2E: gửi qua ingress, đối tượng có trong MinIO.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Trang theo dõi <code>/feedback</code></b> (+ <code>/feedback/:feedbackId</code> mở chi tiết): danh sách báo cáo của tôi (mã, loại, trạng thái, cập nhật), chi tiết có dòng thời gian (đổi trạng thái, trả lời của team, trả lời của tôi), tệp đính kèm tải được. Không có mục sidebar; vào từ panel.</td>
+          <td>Vitest: loading / empty / error / list; chip trạng thái dùng token ngữ nghĩa. Pytest: <code>GET /feedback/mine</code> chỉ trả của chính người gọi; người khác cùng tenant xem chi tiết ⇒ 404.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Người báo trả lời</b> (+ tệp tuỳ chọn, cùng giới hạn R-5), nhất là khi <code>need_info</code>. Trả lời lúc <code>need_info</code> ⇒ hệ thống chuyển về <code>triaging</code> (sự kiện <code>system</code>).</td>
+          <td>Pytest: trả lời lúc <code>need_info</code> ⇒ trạng thái <code>triaging</code> + 2 sự kiện; trả lời vào báo cáo <code>closed</code> ⇒ 409.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Trạng thái</b>: <code>received, triaging, need_info, in_progress, resolved, not_a_bug, duplicate, closed</code>, nhãn tiếng Việt trên UI, chuyển theo bảng AD-5.</td>
+          <td>Pytest tham số hoá: mọi cặp hợp lệ ⇒ 200, cặp không hợp lệ ⇒ 409.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>API phân loại</b> cho team AI (người có quyền <code>feedback.triage</code>; giai đoạn 1 không có tự động hoá AI gọi API này): liệt kê tất cả (lọc <code>status</code>, <code>category</code>, <code>tenant_id</code>; cursor), <code>PATCH</code> trạng thái + trả lời công khai + <code>ai_category</code>, <code>ai_summary</code>, <code>jira_key</code> (nullable, giai đoạn 1 không dùng).</td>
+          <td>Pytest: người dùng thường gọi ⇒ 403 <code>PERMISSION_DENIED</code>; <code>platform.admin</code> ⇒ 200 thấy cả hai tenant; <b>mọi</b> service principal (<code>kind=service</code>, có hay không có scope nào, kể cả <code>feedback.triage</code>) ⇒ 403 <code>PERMISSION_DENIED</code> (<code>permission=feedback.triage</code>) trên list, chi tiết, <code>PATCH</code>, trả lời và tải tệp đính kèm, không đổi gì trong DB; trường lạ trong body ⇒ 422.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Quyền</b> <code>feedback.submit</code> (mọi người đã đăng nhập, gồm <code>tenant.member</code>) và <code>feedback.triage</code> (admin-class: <code>platform.admin</code> mặc định, admin mở rộng được qua <code>/admin/rbac</code>; service principal bị từ chối ở giai đoạn 1 — AD-5). Không đổi quyền nào khác.</td>
+          <td><code>test_rbac_matrix.py</code> và <code>test_tenant_member_converge.py</code> cập nhật đúng 2 khoá mới; mọi khoá cũ giữ nguyên default.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Kill switch</b> <code>AGENTOS_FEEDBACK_ENABLED</code> (mặc định bật). Tắt ⇒ mọi endpoint <code>/feedback*</code> trả 404 <code>FEEDBACK_DISABLED</code> và widget ẩn (FE đọc <code>GET /feedback/settings</code>; 404/403/lỗi mạng ⇒ ẩn).</td>
+          <td>Pytest: env <code>false</code> ⇒ 404 ở mọi route. Vitest: settings 404 ⇒ không render nút.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Tài liệu người dùng</b>: mục "Báo lỗi &amp; góp ý" trong <code>docs/guide/user-guide.html</code> (VI) và <code>docs/guide/agentops-user-guide.html</code> (EN).</td>
+          <td><code>grep -c 'id="feedback"'</code> ≥ 1 ở cả hai file; nội dung khớp nhãn UI.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ DESIGN ═══ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Kiến trúc</h3>
+    <div class="diagram">
+      <svg class="arch" viewBox="0 0 900 360" role="img" aria-label="Luồng báo lỗi từ Portal qua BFF tới API, Postgres và MinIO">
+        <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <rect class="zone" x="10" y="10" width="290" height="340" rx="14"/><text class="z" x="24" y="32">PORTAL · services/ui-v2</text>
+        <rect class="box chg" x="28" y="46" width="254" height="44" rx="10"/><text x="40" y="66">AppShell.tsx</text><text class="s" x="40" y="81">mount 1 lần, ErrorBoundary fallback=null</text>
+        <rect class="box new" x="28" y="104" width="254" height="56" rx="10"/><text x="40" y="124">FeedbackButton · FeedbackPanel</text><text class="s" x="40" y="139">Modal (focus trap) · loại · mức độ · mô tả</text><text class="s" x="40" y="153">tệp ≤5 / ≤50 MB · xem trước ngữ cảnh</text>
+        <rect class="box new" x="28" y="174" width="122" height="56" rx="10"/><text x="38" y="194">screenCapture</text><text class="s" x="38" y="209">getDisplayMedia</text><text class="s" x="38" y="222">→ 1 khung PNG</text>
+        <rect class="box new" x="160" y="174" width="122" height="56" rx="10"/><text x="170" y="194">screenRecorder</text><text class="s" x="170" y="209">MediaRecorder</text><text class="s" x="170" y="222">≤60 s webm/mp4</text>
+        <rect class="box new" x="28" y="244" width="254" height="44" rx="10"/><text x="40" y="264">diagnostics · redact</text><text class="s" x="40" y="279">console/error ring 50 · che token/email/SĐT</text>
+        <rect class="box new" x="28" y="300" width="254" height="40" rx="10"/><text x="40" y="318">lib/feedbackApi.ts → lib/http.ts call()</text><text class="s" x="40" y="332">MyFeedback.tsx (/feedback) · TanStack Query</text>
+
+        <rect class="box" x="340" y="150" width="140" height="60" rx="10"/><text x="352" y="172">BFF /bff/api/*</text><text class="s" x="352" y="188">proxy stream, CSRF,</text><text class="s" x="352" y="201">gắn Bearer (không đổi)</text>
+
+        <rect class="zone" x="520" y="10" width="370" height="340" rx="14"/><text class="z" x="534" y="32">CORE · services/api + services/runtime</text>
+        <rect class="box new" x="538" y="46" width="334" height="58" rx="10"/><text x="550" y="66">routes_feedback.py (/feedback…)</text><text class="s" x="550" y="81">feedback_enabled() → 404 · require_permission</text><text class="s" x="550" y="95">feedback.submit / feedback.triage (người; service ⇒ 403)</text>
+        <rect class="box new" x="538" y="118" width="334" height="58" rx="10"/><text x="550" y="138">runtime/feedback/ (store · attachments · redaction)</text><text class="s" x="550" y="153">PgStore _conn/_exec · cursor · TRANSITIONS · audit</text><text class="s" x="550" y="167">Redactor(platform, feedback.intake)</text>
+        <rect class="box" x="538" y="194" width="160" height="62" rx="10"/><text x="550" y="214">Postgres</text><text class="s" x="550" y="229">platform_feedback*</text><text class="s" x="550" y="243">(3 bảng, RLS tenant)</text>
+        <rect class="box" x="712" y="194" width="160" height="62" rx="10"/><text x="724" y="214">MinIO</text><text class="s" x="724" y="229">tenants/&lt;t&gt;/feedback/</text><text class="s" x="724" y="243">&lt;fb_id&gt;/&lt;att_id&gt;-name</text>
+        <rect class="box" x="538" y="276" width="334" height="56" rx="10"/><text x="550" y="296">Team AI (người, feedback.triage)</text><text class="s" x="550" y="311">GET /feedback/triage · PATCH /feedback/{id}</text><text class="s" x="550" y="324">(giai đoạn 2: LLM + Jira — ngoài phạm vi)</text>
+
+        <path class="ln" d="M155 90 V104" marker-end="url(#a)"/>
+        <path class="ln" d="M155 160 V174" marker-end="url(#a)"/>
+        <path class="ln" d="M155 288 V300" marker-end="url(#a)"/>
+        <path class="ln" d="M282 320 C320 320 320 190 340 185" marker-end="url(#a)"/>
+        <path class="ln" d="M480 180 C510 180 510 80 538 76" marker-end="url(#a)"/>
+        <path class="ln" d="M705 104 V118" marker-end="url(#a)"/>
+        <path class="ln" d="M618 176 V194" marker-end="url(#a)"/>
+        <path class="ln" d="M792 176 V194" marker-end="url(#a)"/>
+        <path class="ln" d="M705 276 V258" marker-end="url(#a)"/>
+      </svg>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Sửa nhỏ</span><span class="l-muted">Có sẵn, không đổi</span></div>
+    </div>
+
+    <h3>Vị trí trong product IA (P4)</h3>
+    <table>
+      <tr><th>Phần</th><th>Vị trí</th><th>Ai thấy</th><th>Đến từ đâu</th></tr>
+      <tr><td>Nút nổi "Báo lỗi"</td><td>Góc phải dưới, <code>fixed</code> <code>z-40</code> (dưới Modal <code>z-50</code>), sibling ngay sau <code>&lt;main&gt;</code> trong <code>components/AppShell.tsx</code>. Không phải mục nav.</td><td>Mọi người dùng đã đăng nhập khi <code>GET /feedback/settings</code> trả 200.</td><td>Mọi trang qua <code>RequireAuth</code> (<code>App.tsx</code>); không có ở <code>/login</code>.</td></tr>
+      <tr><td>Trang <code>/feedback</code>, <code>/feedback/:feedbackId</code></td><td>Route trong <code>App.tsx</code> (trước catch-all <code>*</code>), bọc <code>RequireAuth</code>. <b>Không</b> thêm vào <code>NAV_ITEMS</code> (<code>lib/nav.ts</code>) ⇒ <code>requiredCapability()</code> = null, không mục nav nào sáng; không gọi <code>navLabel()</code> cho route này (nó ném lỗi với route ngoài nav).</td><td>Như trên; backend vẫn chặn bằng <code>feedback.submit</code>.</td><td>Link "Báo cáo của tôi" trong panel và link "Đã ghi nhận – FB-xxxx" sau khi gửi.</td></tr>
+    </table>
+    <p class="muted">Lý do không có mục sidebar: đây là kênh phụ trợ, không phải công việc hằng ngày; B chốt "reached from the panel". Màn quản trị cho team AI không có trong giai đoạn 1 (team AI dùng API).</p>
+
+    <h3>G4.1 — vị trí, file, mẫu, canonical path</h3>
+    <table>
+      <tr><th>Lớp</th><th>File (mới = <span class="new">new</span>)</th><th>Mẫu đọc trước</th><th>Canonical path dùng lại</th></tr>
+      <tr><td>Contract</td><td><code>contracts/openapi/agentos-core.yaml</code> (paths <code>/feedback*</code>, tag <code>feedback</code>, schemas <code>Feedback*</code> <code>additionalProperties: false</code>) → <code>make contracts-gen</code> (<code>contracts/generated/{ts,python,rust}</code>)</td><td><code>/issues</code> (yaml dòng ~3064), <code>Issue</code>/<code>IssuePage</code> (~10128/10181), multipart <code>/uploads</code> (~3487, <code>UploadForm</code>)</td><td><code>PageMeta</code> (cursor), <code>Error</code>; <code>scripts/contracts/gen.sh</code></td></tr>
+      <tr><td>Migration</td><td><code>services/runtime/migrations/platform_feedback.py</code> <span class="new">new</span>; <code>migrations/__init__.py</code> (import + 1 lời gọi sau <code>_apply_guard_tables_postgres</code>, <b>net 0 LOC</b>: rút chú thích 3 dòng phía trên còn 1 dòng — file đang đúng 500/500); <code>_status_vocab.py</code> (CHECK cho status/category/severity/kind); <code>_schema_assert.py</code> (<code>REQUIRED_TABLES</code> + 3 bảng)</td><td><code>migrations/chat_attachments.py</code>, <code>migrations/guard_tables.py</code></td><td><code>_tenant_rls.tenant_rls_statements</code>, <code>_status_vocab.check_clause</code></td></tr>
+      <tr><td>Domain</td><td><code>services/runtime/feedback/__init__.py</code> (hằng số, <code>TRANSITIONS</code>, lỗi typed, <code>count()</code>), <code>store.py</code>, <code>attachments.py</code> (kiểm loại/magic bytes, ghi MinIO), <code>redaction.py</code> — tất cả <span class="new">new</span></td><td><code>services/runtime/issues/__init__.py</code> + <code>store.py</code> (<code>encode_cursor</code>/<code>decode_cursor</code>, <code>serialize</code>, <code>store.audit</code>)</td><td>PgStore duy nhất (<code>services.api.app.get_store</code>); <code>services/runtime/ai/redactor.py::Redactor</code> (mẫu dùng ngoài LLM: <code>services/runtime/memory/typed_store.py::_MEMORY_REDACTION</code>); <code>services/infra/object_key_scope.py::tenant_key_prefix</code></td></tr>
+      <tr><td>API</td><td><code>services/api/routes_feedback.py</code> <span class="new">new</span> (≤ 400 LOC), <code>services/api/_feedback_forms.py</code> <span class="new">new</span> (đọc multipart, giới hạn, map lỗi); <code>services/api/_v2_bootstrap.py::include_tail_routers</code> (lazy import + <code>include_router</code>)</td><td><code>services/api/routes_issues.py</code> (<code>_errors()</code>, <code>ConfigDict(extra="forbid")</code>), <code>services/api/routes_uploads.py</code> (<code>_upload_chat_attachment</code>)</td><td><code>routes_uploads._store_upload_to_object_store</code> (raise <code>ObjectStoreWriteError</code> ⇒ 502), <code>_upload_read.read_bounded</code>, <code>auth.require_permission</code>, <code>auth.current_principal</code>, <code>auth.tenant_of</code>; tải tệp như <code>routes_runs_views.py</code> (presigned 302, fallback stream)</td></tr>
+      <tr><td>Quyền</td><td><code>services/api/permissions.py</code> (+2 <code>Permission</code>)</td><td><code>kb.read</code> (<code>_BASELINE_ROLES</code>), <code>sessions.admin</code> (<code>_ADMIN_ONLY, admin_floor=True</code>)</td><td><code>_PERMISSION_LIST</code> → <code>PERMISSIONS</code>; <code>authz_evaluator.authorize</code></td></tr>
+      <tr><td>Config</td><td><code>services/api/config_flags_extra.py</code> (+<code>feedback_enabled()</code>, ~5 dòng; file 493/500). <b>Không</b> sửa <code>config_flags.py</code> (507 = trần ratchet) hay <code>config.py</code> (1178 = trần); route import thẳng <code>from .config_flags_extra import feedback_enabled</code> như <code>routes_kb_ocr.py</code>.</td><td><code>config_flags_extra.price_crawler_live</code></td><td>allowlist env <code>scripts/lint-guardrails.sh::is_config_file</code></td></tr>
+      <tr><td>FE modules</td><td><code>components/feedback/screenCapture.ts</code>, <code>screenRecorder.ts</code>, <code>diagnostics.ts</code>, <code>redact.ts</code>, <code>buildInfo.ts</code> (+ <code>*.test.ts</code>) — <span class="new">new</span>, không có chữ hiển thị (trả mã lỗi typed)</td><td>—</td><td>Web API chuẩn, không thư viện mới</td></tr>
+      <tr><td>FE UI</td><td><code>lib/feedbackApi.ts</code>, <code>lib/feedbackTypes.ts</code>, <code>components/feedback/FeedbackButton.tsx</code>, <code>FeedbackPanel.tsx</code>, <code>FeedbackAttachments.tsx</code>, <code>FeedbackTimeline.tsx</code>, <code>feedbackMessages.ts</code>, <code>pages/MyFeedback.tsx</code> — <span class="new">new</span>; sửa <code>components/AppShell.tsx</code>, <code>App.tsx</code>, <code>components/ErrorBoundary.tsx</code> (prop tuỳ chọn <code>fallback</code>, mặc định giữ hành vi cũ)</td><td><code>lib/kbLifecycleApi.ts</code> (FormData qua <code>call</code>), <code>pages/SkillTypeProposals.tsx</code> (list + loading/empty/error), <code>components/kb/GateLogTab.test.tsx</code> (test với QueryClient)</td><td><code>lib/http.ts::call</code> (FormData đi thẳng, CSRF tự gắn), <code>components/sessions/Modal.tsx</code> (focus trap), <code>components/ui.tsx</code> (<code>Button</code>, <code>Badge</code>, <code>Spinner</code>, <code>EmptyState</code>, <code>ErrorNote</code>, <code>PageHeader</code>, <code>Field</code>), token <code>styles.css @theme</code></td></tr>
+      <tr><td>i18n</td><td><code>src/i18n/en/feedback.json</code> <span class="new">new</span>; <code>scripts/fe-i18n-rules.json</code> (<code>areas.feedback = ["feedback"]</code>); <code>src/i18n/vi.json</code> (chỉ qua <code>npm run i18n:extract</code>)</td><td><code>components/ErrorBoundary.tsx</code> (<code>defineMessages</code> + <code>t()</code>)</td><td><code>lib/i18n.ts</code>; gate <code>scripts/check-fe-i18n.mjs</code> (id phải thuộc area của file)</td></tr>
+    </table>
+
+    <h3>Hợp đồng ranh giới (G4.1.4)</h3>
+    <table>
+      <tr><th>Ranh giới</th><th>Hai phía</th><th>Shape / điểm dễ lệch</th></tr>
+      <tr><td>API ↔ UI</td><td><code>routes_feedback.py</code> ↔ <code>lib/feedbackTypes.ts</code></td><td>snake_case giữ nguyên ở FE (như các <code>*Types.ts</code> khác); enum <code>category/severity/status</code> đủ 3/3/8 giá trị; <code>next_cursor</code> nullable; <code>ai_*</code>, <code>jira_key</code> nullable. Test FE so khoá với <code>contracts/generated/ts/openapi.ts</code> (như <code>teachLessonApi.test.ts</code>).</td></tr>
+      <tr><td>Multipart</td><td><code>FormData</code> (FE) ↔ <code>UploadFile</code>/<code>Form</code> (FastAPI, <code>python-multipart</code>)</td><td>Field <code>category</code>, <code>severity</code>, <code>description</code>, <code>context</code> (chuỗi JSON), <code>files</code> (lặp lại, 0–5). Reply: <code>body</code>, <code>files</code>.</td></tr>
+      <tr><td>DB ↔ query</td><td><code>platform_feedback.py</code> ↔ <code>feedback/store.py</code></td><td>CHECK sinh từ <code>_status_vocab</code>; <code>STATUSES/CATEGORIES/SEVERITIES</code> trong <code>feedback/__init__.py</code> mirror đúng CHECK (như issues) ⇒ 422 thay vì 500.</td></tr>
+      <tr><td>Object store</td><td><code>attachments.py</code> ↔ MinIO / tải về</td><td>Key tự sinh <code>tenants/{tenant}/feedback/{feedback_id}/{attachment_id}-{safe_name}</code>; khi tải, key đọc từ DB rồi kiểm lại bằng <code>require_tenant_scoped_key</code> với tenant của bản ghi.</td></tr>
+      <tr><td>Config ↔ FE</td><td><code>feedback_enabled()</code> ↔ <code>GET /feedback/settings</code></td><td><code>{enabled: true, limits: {max_files, max_total_bytes, max_description, max_recording_seconds, allowed_types[]}}</code>; tắt ⇒ 404 (FE ẩn).</td></tr>
+      <tr><td>Quyền ↔ matrix</td><td><code>permissions.py</code> ↔ <code>rbac_permissions</code> / <code>rbac_implicit_converge</code></td><td><code>feedback.submit</code> có <code>tenant.member</code> ⇒ nằm trong <code>_baseline_targets()</code> của converge; test <code>BASELINE</code> phải thêm khoá này.</td></tr>
+    </table>
+
+    <h3>Data model (migration <code>platform_feedback.py</code>, idempotent)</h3>
+<pre>CREATE SEQUENCE IF NOT EXISTS platform_feedback_code_seq;            -- FB-0001… (toàn nền tảng)
+CREATE TABLE IF NOT EXISTS platform_feedback (
+  feedback_id TEXT PRIMARY KEY,            -- fb_&lt;uuid hex16&gt;
+  code TEXT NOT NULL UNIQUE,               -- 'FB-' || lpad(nextval, 4, '0')
+  tenant_id TEXT NOT NULL, reporter_sub TEXT NOT NULL,
+  category TEXT NOT NULL {chk},            -- bug | how_to | suggestion
+  severity TEXT NOT NULL {chk},            -- blocker | major | minor
+  status   TEXT NOT NULL DEFAULT 'received' {chk},
+  description TEXT NOT NULL,               -- đã che, ≤ 4000
+  context JSONB NOT NULL DEFAULT '{}',     -- route, url, ts, ua, viewport, locale, app_build, console[]
+  ai_category TEXT NULL, ai_summary TEXT NULL, jira_key TEXT NULL,   -- dự phòng giai đoạn 2
+  created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL);
+CREATE INDEX … (tenant_id, reporter_sub, created_at DESC, feedback_id DESC);
+CREATE INDEX … (status, created_at DESC, feedback_id DESC);
+CREATE TABLE IF NOT EXISTS platform_feedback_events (
+  event_id TEXT PRIMARY KEY, feedback_id TEXT NOT NULL REFERENCES platform_feedback,
+  tenant_id TEXT NOT NULL, actor_sub TEXT NOT NULL,
+  actor_kind TEXT NOT NULL {chk},          -- reporter | team | system
+  kind TEXT NOT NULL {chk},                -- created | status_changed | reply
+  from_status TEXT NULL, to_status TEXT NULL, body TEXT NULL,       -- body đã che
+  created_at TIMESTAMPTZ NOT NULL);
+CREATE TABLE IF NOT EXISTS platform_feedback_attachments (
+  attachment_id TEXT PRIMARY KEY, feedback_id TEXT NOT NULL REFERENCES platform_feedback,
+  event_id TEXT NULL REFERENCES platform_feedback_events, tenant_id TEXT NOT NULL,
+  kind TEXT NOT NULL {chk},                -- screenshot | recording | file
+  object_key TEXT NOT NULL, file_name TEXT NOT NULL, content_type TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL, sha256 TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' {chk},                      -- active | removed (soft-delete)
+  created_at TIMESTAMPTZ NOT NULL);
+*tenant_rls_statements(&lt;mỗi bảng&gt;)</pre>
+    <p class="muted">RLS ở repo này là khai báo (ENABLE, không FORCE — <code>_tenant_rls.py</code>, TD-0437): cô lập thật nằm ở <code>WHERE tenant_id = %s</code> trong store (giống issues). API phân loại là đường duy nhất đọc chéo tenant, chỉ cho người có quyền <code>feedback.triage</code> — service principal bị từ chối ở giai đoạn 1 (AD-5) (giống quy ước "admin is cross-tenant" của <code>routes_admin_flags.py</code>).</p>
+
+    <h3>API (đường không có tiền tố <code>/api</code> — ingress strip, P3.3)</h3>
+    <table>
+      <tr><th>Method · path</th><th>Quyền</th><th>Body → response</th></tr>
+      <tr><td><code>GET /feedback/settings</code></td><td><code>feedback.submit</code></td><td>→ <code>FeedbackSettings</code></td></tr>
+      <tr><td><code>POST /feedback</code></td><td><code>feedback.submit</code></td><td>multipart <code>FeedbackCreateForm</code> → 201 <code>Feedback</code> (có <code>code</code>)</td></tr>
+      <tr><td><code>GET /feedback/mine?cursor&amp;limit</code></td><td><code>feedback.submit</code></td><td>→ <code>FeedbackPage</code> (chỉ của người gọi)</td></tr>
+      <tr><td><code>GET /feedback/{feedback_id}</code></td><td>người báo hoặc triage</td><td>→ <code>FeedbackDetail</code> (<code>Feedback</code> + <code>events[]</code> + <code>attachments[]</code>); không phải của mình ⇒ 404 (không lộ tồn tại)</td></tr>
+      <tr><td><code>POST /feedback/{feedback_id}/replies</code></td><td>người báo hoặc triage</td><td>multipart <code>FeedbackReplyForm</code> → 201 <code>FeedbackEvent</code></td></tr>
+      <tr><td><code>GET /feedback/{feedback_id}/attachments/{attachment_id}</code></td><td>người báo hoặc triage</td><td>302 presigned (<code>ResponseContentDisposition=attachment</code>) / fallback stream có <code>X-Content-Type-Options: nosniff</code></td></tr>
+      <tr><td><code>GET /feedback/triage?status&amp;category&amp;tenant_id&amp;cursor&amp;limit</code></td><td><code>feedback.triage</code> (người; service ⇒ 403)</td><td>→ <code>FeedbackPage</code> (mọi tenant)</td></tr>
+      <tr><td><code>PATCH /feedback/{feedback_id}</code></td><td><code>feedback.triage</code> (người; service ⇒ 403)</td><td><code>FeedbackTriagePatch</code> {<code>status?</code>, <code>reply?</code>, <code>ai_category?</code>, <code>ai_summary?</code>, <code>jira_key?</code>} → <code>Feedback</code></td></tr>
+    </table>
+    <p>Lỗi theo <code>docs/conventions/api-contract.md</code> §4 (shape <code>{"detail": …}</code>, mã có tên): 404 <code>FEEDBACK_DISABLED</code> / <code>FEEDBACK_NOT_FOUND</code>, 409 <code>FEEDBACK_ILLEGAL_TRANSITION</code>, 413 <code>FILE_TOO_LARGE</code> / <code>FEEDBACK_TOO_LARGE</code>, 422 <code>FEEDBACK_INVALID</code> / <code>FEEDBACK_FILE_TYPE</code>, 502 <code>OBJECT_STORE_UNAVAILABLE</code>, 403 <code>PERMISSION_DENIED</code>. Thứ tự route: <code>/feedback/settings</code>, <code>/feedback/mine</code>, <code>/feedback/triage</code> là path tĩnh — <code>sort_routes_static_first</code> (<code>_app_bootstrap.py</code>) đặt trước <code>/feedback/{feedback_id}</code>.</p>
+
+    <h3>Trạng thái (AD-5)</h3>
+    <div class="states">
+      <div class="st open"><b>received</b>Đã tiếp nhận → mọi trạng thái khác</div>
+      <div class="st open"><b>triaging</b>Đang xem xét → need_info, in_progress, resolved, not_a_bug, duplicate, closed</div>
+      <div class="st wait"><b>need_info</b>Cần thêm thông tin → triaging (tự động khi người báo trả lời), in_progress, resolved, not_a_bug, duplicate, closed</div>
+      <div class="st open"><b>in_progress</b>Đang xử lý → triaging, need_info, resolved, closed</div>
+      <div class="st end"><b>resolved</b>Đã xử lý → closed, triaging (mở lại)</div>
+      <div class="st end"><b>not_a_bug</b>Không phải lỗi → closed, triaging</div>
+      <div class="st end"><b>duplicate</b>Trùng → closed, triaging</div>
+      <div class="st end"><b>closed</b>Đã đóng → triaging (chỉ team mở lại)</div>
+    </div>
+    <p class="muted">Người báo không đổi trạng thái trực tiếp; trả lời vào <code>closed</code> ⇒ 409. Mỗi lần đổi ghi 1 sự kiện <code>status_changed</code> + <code>audit</code> <code>feedback.status_changed</code>.</p>
+
+    <h3>Luồng gửi (server)</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">1. Cổng</span><span class="d">flag → quyền → <code>tenant_of(p)</code> fail-closed</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">2. Kiểm</span><span class="d">enum, mô tả ≤4000, context JSON ≤64 KB, ≤5 tệp, <code>read_bounded</code> tổng ≤50 MB, đuôi + magic bytes</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">3. Che</span><span class="d"><code>Redactor</code> trên mô tả + chuỗi context; lỗi ⇒ 500</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">4. MinIO</span><span class="d"><code>_store_upload_to_object_store</code> từng tệp; lỗi ⇒ 502, chưa ghi DB</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">5. DB</span><span class="d">1 transaction: feedback + event created + attachments; audit; metric</span></div>
+    </div>
+    <p class="muted">Bucket không cấu hình (<code>get_s3_bucket_if_set()</code> = None) ⇒ có tệp thì 502 như nhánh chat attachment (không ghi file lên pod); không tệp vẫn gửi được. Nếu bước 5 lỗi sau khi đã ghi object: object mồ côi dưới prefix của báo cáo, ghi log + metric <code>agentos_feedback_orphan_objects_total</code> (không xoá best-effort trong request).</p>
+
+    <h3>Quyết định tự chủ (Autonomous Decisions)</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Căn cứ / phương án bỏ</th></tr>
+      <tr><td>AD-1</td><td>Domain mới <code>runtime/feedback/</code>, không mở rộng <code>/issues</code>.</td><td>Issues gắn ca làm/bước/kỹ năng và tạo việc cho chủ quy trình; dùng lại sẽ đổi luồng nghiệp vụ (B yêu cầu cô lập). Chép khuôn issues để không mở "đường thứ hai" về mặt kỹ thuật (cùng PgStore, cursor, lỗi typed, test).</td></tr>
+      <tr><td>AD-2</td><td>Đăng ký router ở <code>services/api/_v2_bootstrap.py::include_tail_routers</code>.</td><td><code>_app_bootstrap.py</code> và <code>app.py</code> đều 500/500 LOC (không có dòng ratchet) — không thêm được dòng. <code>include_tail_routers</code> (67 LOC) đã có tiền lệ "registered here for the app.py LOC budget" (<code>routes_guard</code>, <code>routes_kb_regression</code>) và chạy trước <code>sort_routes_static_first</code>.</td></tr>
+      <tr><td>AD-3</td><td>Migration gọi trực tiếp trong <code>migrations/__init__.py::_apply_all</code> ngay sau <code>_apply_guard_tables_postgres</code> (cùng nhóm "standalone tenant tables"), net 0 LOC bằng cách rút chú thích guard 3 → 1 dòng.</td><td>File đúng 500/500; thêm vào wrapper <code>_steps_platform</code> không liên quan (device layer / cowork) sai ngữ nghĩa. Chỉ sửa chú thích của chính nhóm đó.</td></tr>
+      <tr><td>AD-4</td><td><code>feedback.submit</code> = <code>_BASELINE_ROLES</code> (mọi app role + <code>tenant.member</code>), không <code>open_to_all</code>.</td><td>"ALL users" gồm cả người chỉ có <code>tenant.member</code>; <code>open_to_all</code> loại vai trò ngầm. Giống <code>kb.read</code>. Admin vẫn thu hẹp được trên matrix.</td></tr>
+      <tr><td>AD-5</td><td><b>Giai đoạn 1 không có service principal nào triage.</b> <code>feedback.triage</code> = <code>_ADMIN_ONLY</code>, <code>admin_floor=True</code> (<code>platform.admin</code> mặc định). <code>routes_feedback._is_triager</code> = người (<code>not p.is_service</code>) có <code>authorize(p, "feedback.triage")</code>. Mọi <code>kind=service</code> — bất kể scope trong token — ⇒ 403 <code>permission_denied("feedback.triage")</code> trên <code>require_triage</code> (list, <code>PATCH</code>) và <code>require_viewer</code> (chi tiết, trả lời, tải tệp): service principal không phải người báo cũng không phải triager. <code>require_viewer</code> kiểm triage <b>trước</b> cổng người báo (triager không cần <code>feedback.submit</code> hay tenant). Không có client scope, provisioner hay runbook Keycloak nào cho feedback.</td><td>Vì sao bỏ: mỗi pod worker giữ <b>cả hai</b> secret runtime (<code>AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP</code> / <code>_LONG_CHAU</code>, chart <code>agentos-worker</code>), nên một scope OPTIONAL trên <code>agentos-runtime-&lt;chain&gt;</code> vẫn cho <i>bất kỳ</i> tiến trình worker (chạy code agent/tool) tự xin token đọc báo cáo, ảnh và bản quay của mọi tenant — khác KB replay vốn bị buộc vào một tenant (review pass 3 finding 1). Đây là finding thứ 3 trên cùng đường này (pass 1: mọi <code>is_service</code>; pass 2: scope chưa dựng; pass 3: scope mint được từ mọi pod) ⇒ G4.3.6 đổi hướng thay vì vá tiếp. Giai đoạn 1 không có tự động hoá AI gọi triage nên không mất gì. Đợt 2: client tin cậy riêng cho team AI (secret không nằm trong chart worker) + allowlist tường minh trong <code>auth_claims._principal_kind</code>, viết spec riêng ⇒ OQ-11. Không có vai trò "team AI" trong <code>VALID_ROLES</code> ⇒ OQ-2.</td></tr>
+      <tr><td>AD-6</td><td>Kill switch đọc env, mặc định <b>bật</b>, không override theo tenant.</td><td>B: "default for dev EKS on"; giữ gọn (G4.1.6). Tắt ở môi trường nào thì đặt <code>AGENTOS_FEEDBACK_ENABLED=false</code> trong <code>env.ci</code>/overlay của api (P3.5).</td></tr>
+      <tr><td>AD-7</td><td>"Mã bản build" = tên tệp entry đã băm của Vite (vd <code>index-AbC123.js</code>, đọc từ <code>&lt;script type="module" src="/assets/…"&gt;</code>), dev ⇒ <code>"dev"</code>; ghi vào <code>context.app_build</code>.</td><td>Không có nguồn version nào trong FE/Dockerfile/entrypoint. Băm nội dung xác định duy nhất một bản build mà không đụng script deploy. Đóng dấu git SHA thật ⇒ OQ-3.</td></tr>
+      <tr><td>AD-8</td><td>Che 2 lớp: client (<code>redact.ts</code>: JWT, Bearer, cookie/authorization, tham số URL nhạy cảm, email, SĐT VN) + server (<code>Redactor</code>, policy <code>FEEDBACK_REDACTION = RedactionPolicy(domain="platform", feature="feedback.intake", mask_identity=True, mask_names=False, use_presidio_ner=True, ner_required=False)</code>, bỏ token map; lỗi redactor ⇒ 500, không lưu).
+        <br><b>Field chung <code>RedactionPolicy.mask_names: bool = True</code></b> (<code>services/runtime/ai/redactor.py</code>, đi qua <code>_find_identities(names=)</code>, <code>redactor_patterns.find_pattern_identities(names=)</code>, <code>redactor_ner.run_ner(names=)</code> bỏ <code>PERSON</code>): <code>False</code> = che liên hệ/định danh nhưng giữ tên (luật Title-Case, ALL-CAPS/thường, NER PERSON không chạy). Mặc định <code>True</code> ⇒ <b>không đổi hành vi caller cũ</b>; đã đối chiếu mọi chỗ dựng policy (đều dùng keyword, không ai đặt <code>mask_names</code>, không ai hash/persist policy — registry khoá theo <code>(domain, feature)</code>): <code>mcp_egress_guard</code>, <code>memory/typed_store</code>, <code>finetuning/dataset_builder</code>, <code>intent/gateway</code>, <code>intent/slot_model</code>, <code>ai/gateway</code>, registry finance + HR, <code>kb_golden_sanitise</code>, <code>guard/events</code>, <code>intake_extractor</code>, <code>job_analyzer</code>, <code>directive_parser</code>, <code>run_summary_narrative</code>, <code>activities/mcp_call</code>, <code>teach_events</code>, <code>_load_policy_from_store</code> (dựng không có field ⇒ <code>True</code>; một dòng store cho <code>(platform, feedback.intake)</code> không biểu diễn được contact-only — feedback dùng hằng số trực tiếp nên chưa ảnh hưởng). 201 test redactor + kb-golden xanh.
+        <br><b>Context — schema đóng, rồi che theo giá trị</b> (<code>runtime/feedback/redaction.py::validate_context_shape</code>, gọi từ <code>store.validate_context</code>; review pass 3 finding 2): chỉ nhận đúng các khoá <code>collectContext()</code> (<code>services/ui-v2/src/components/feedback/diagnostics.ts</code>) tạo ra — <code>url</code>, <code>route</code>, <code>timestamp</code>, <code>user_agent</code>, <code>locale</code>, <code>app_build</code> (chuỗi), <code>viewport</code> (<code>{"w","h"}</code>, int 0…100000, bool không tính), <code>console</code> (≤ 50 object đúng khoá <code>level</code> ∈ <code>error|warn</code>, <code>message</code>, <code>at</code> — chuỗi); mọi khoá/kiểu khác ⇒ 422 <code>FEEDBACK_INVALID</code>. Nhờ vậy không khoá dict nào do người gọi đặt và không số nào ngoài 2 cạnh viewport được lưu — mọi văn bản lưu là chuỗi mà redactor thấy. Sau đó mọi chuỗi (gồm <code>url</code>, <code>route</code>, <code>user_agent</code>, <code>timestamp</code>, <code>console[].message</code>) chạy policy contact-only — chuỗi trình duyệt và đường dẫn UI ra nguyên, CCCD trong path HR / email trong query bị che. Chỉ giữ nguyên: <code>app_build</code>/<code>locale</code> khớp <code>^[A-Za-z0-9._-]{1,200}$</code> (khác ⇒ che như văn bản tự do) và <code>viewport</code>.
+        <br>Ràng buộc owner "Không sửa <code>redactor_patterns.py</code>" đã được <b>nới</b> cho một sửa ở tầng chung (G4.3.4), chờ B ký duyệt ⇒ OQ-9.</td><td><code>Redactor</code> thuần regex/gazetteer (+ NER tuỳ chọn), có tiền lệ dùng ngoài LLM ở <code>memory/typed_store.py</code>; chưa có mẫu JWT/Bearer — thêm vào redactor chung sẽ đổi hành vi mọi đường LLM ⇒ OQ-4. Ảnh/video <b>không</b> che được: panel cảnh báo trước khi chụp/quay. Bản đầu dùng <code>mask_identity=True</code> trọn gói ⇒ nhãn UI ("Bấm Lưu", "Màn Hình Phê Duyệt Hóa Đơn") và chuỗi trình duyệt bị biến thành <code>«NAME_n»</code> không đảo được (review pass 1 finding 1); <code>mask_identity</code> là một công tắc, không policy nào nói được "liên hệ có, tên không" ⇒ thêm field ở tầng chung thay vì xử lý riêng trong domain. Bản pass 1 miễn 6 khoá theo <i>tên</i> ⇒ CCCD/email trong <code>url</code> hay dữ liệu lồng dưới <code>user_agent</code> lọt (review pass 2 finding 1) ⇒ đổi sang luật theo giá trị. NER giữ bật nhưng không bắt buộc: là lớp duy nhất bắt số thẻ và SĐT/email ngoài VN; bắt buộc thì thiếu model ⇒ mọi báo cáo 500.</td></tr>
+      <tr><td>AD-9</td><td>Mã <code>FB-xxxx</code> từ một <code>SEQUENCE</code> Postgres toàn nền tảng, pad 4 (tự dài thêm khi &gt; 9999).</td><td>Team AI cần mã duy nhất xuyên tenant. Bảng đếm theo tenant (kiểu <code>kb_display_seq</code>) thừa cho nhu cầu này.</td></tr>
+      <tr><td>AD-10</td><td>Ảnh chỉ nhận <code>png|jpeg|gif|webp</code> (không <code>image/*</code> rộng); kiểm magic bytes cho ảnh/video; text phải decode UTF-8.</td><td><code>image/svg+xml</code> chứa script (XSS khi mở). Upload hiện có chỉ kiểm đuôi; ở đây thêm magic bytes vì nguồn là tệp tuỳ ý của người dùng (G5 input validation).</td></tr>
+      <tr><td>AD-11</td><td>Panel dùng <code>components/sessions/Modal.tsx</code> (<code>size="lg"</code>); chi tiết báo cáo trên <code>/feedback/:feedbackId</code> cũng là Modal trên trang danh sách.</td><td>Không có primitive Drawer; Modal đã có focus trap + Esc + trả focus (P4). State panel giữ ở <code>FeedbackButton</code> để ẩn panel lúc chụp mà không mất dữ liệu.</td></tr>
+      <tr><td>AD-12</td><td><code>ErrorBoundary</code> thêm prop tuỳ chọn <code>fallback?: ReactNode</code>; widget dùng <code>fallback={null}</code>.</td><td>Dùng lại component có sẵn thay vì viết boundary thứ hai; không truyền prop ⇒ hành vi cũ (main.tsx không đổi).</td></tr>
+      <tr><td>AD-13</td><td>Nhãn: nút "Báo lỗi"; nút gửi "Gửi đến team AI"; trang "Báo cáo của tôi". Không hiện chữ "user agent" (lint jargon bắt <code>\bagents?\b</code> không phân biệt hoa thường; "user agent" có dấu cách không nằm trong <code>keep</code>) — nhãn hiển thị là "Trình duyệt".</td><td><code>scripts/lint-copy-jargon.mjs</code> + <code>contracts/naming-map.json</code> <code>copy_jargon</code>: cấm agent / archetype / op-chain / trợ lý; "team AI", "Báo lỗi", "góp ý" không bị cấm. "Báo sai" là thuật ngữ của <code>/issues</code> — không dùng để tránh lẫn. EN: "Report a problem", "Send to the AI team", tránh "run" danh từ, "worker" trần, "tenant".</td></tr>
+      <tr><td>AD-14</td><td>Console capture: bọc <code>console.error</code>/<code>console.warn</code> (gọi tiếp bản gốc) + listener <code>error</code>/<code>unhandledrejection</code>, cài một lần khi <code>FeedbackButton</code> mount, có <code>uninstall()</code> cho test. Mỗi dòng cắt ≤ 2000 ký tự, đã che trước khi vào buffer.</td><td>B cấm sửa <code>lib/http.ts</code>; listener nằm trong module feedback. Bọc console không đổi đầu ra của console gốc.</td></tr>
+      <tr><td>AD-15</td><td>Metric qua helper <code>count()</code> cục bộ trong <code>feedback/__init__.py</code> (cùng mẫu <code>issues.count</code>): <code>agentos_feedback_submitted_total{category,severity}</code>, <code>agentos_feedback_status_changes_total{to}</code>, <code>agentos_feedback_rejected_total{reason}</code>, <code>agentos_feedback_orphan_objects_total</code>.</td><td>Không import chéo domain issues; helper 15 dòng. Gom thành helper chung là việc riêng (ghi debt nếu reviewer yêu cầu).</td></tr>
+      <tr><td>AD-16</td><td><code>FeedbackDetail</code> lồng <code>{feedback, events, attachments}</code>, không phẳng.</td><td><code>Feedback</code> có <code>additionalProperties: false</code>; <code>allOf</code> phẳng không thoả được (cùng lỗi IR-W3 ở <code>PageMeta</code>). (Stage 1-A lệch #1)</td></tr>
+      <tr><td>AD-17</td><td>Lỗi domain dạng <code>{"detail": {"error": CODE, "detail": …}}</code> (như <code>/uploads</code>, <code>KbErrorEnvelope</code>); 403 quyền vẫn là <code>errors.permission_denied</code> (problem+json).</td><td><code>AppException</code> canonical buộc đăng ký mã <code>FEEDBACK_*</code> ở <code>error_registry.py</code> (ngoài danh sách file). Chuyển sang canonical = việc riêng. (1-A #2)</td></tr>
+      <tr><td>AD-18</td><td><code>kind</code> tệp suy từ loại: ảnh ⇒ <code>screenshot</code>, video ⇒ <code>recording</code>, khác ⇒ <code>file</code>.</td><td>Form không có field kind và spec cấm thêm field; ảnh người dùng tự tải cũng thành <code>screenshot</code>. (1-A #3)</td></tr>
+      <tr><td>AD-19</td><td>Không có giới hạn riêng mỗi tệp: tệp đầu đã vượt 50 MiB ⇒ <code>413 FILE_TOO_LARGE</code>, cộng dồn vượt ⇒ <code>413 FEEDBACK_TOO_LARGE</code>.</td><td>R-5 chỉ đặt trần tổng. (1-A #4)</td></tr>
+      <tr><td>AD-20</td><td><code>context</code> &gt; 64 KiB ⇒ <code>422 FEEDBACK_INVALID</code> (không phải 413).</td><td>Là lỗi của một field form, không phải payload tệp. (1-A #5)</td></tr>
+      <tr><td>AD-21</td><td><code>FeedbackEvent</code> không có <code>actor_sub</code>; <code>FeedbackAttachment</code> không có <code>object_key</code>/<code>sha256</code>.</td><td>Tối thiểu: không lộ định danh thành viên team cho người báo, không lộ key nội bộ của object store. (1-A #6)</td></tr>
+      <tr><td>AD-22</td><td>Thêm lỗi typed <code>FeedbackStorageUnavailable</code> (502) và base <code>FeedbackError</code> (mang <code>code</code>); <code>FEEDBACK_FILE_TYPE</code> là <code>FeedbackValidationError(code=…)</code>; hằng <code>MAX_FILE_NAME = 200</code>, <code>ACTOR_KINDS</code>/<code>EVENT_KINDS</code>/<code>ATTACHMENT_KINDS</code>/<code>ATTACHMENT_STATUSES</code>.</td><td>Ngoài danh sách gợi ý nhưng cần để map MinIO lỗi ⇒ 502 và để vocab khớp CHECK của DB (<code>_status_vocab</code>). (1-A #7)</td></tr>
+      <tr><td>AD-23</td><td><code>settings.limits.allowed_types</code> = 8 MIME + <code>".log"</code>.</td><td>Dùng thẳng cho <code>&lt;input accept&gt;</code> của FE. (1-A #8)</td></tr>
+      <tr><td>AD-24</td><td>Presigned URL tải tệp hết hạn 300 s; chỉ stream qua api khi presign ném lỗi không phải lỗi domain.</td><td><code>routes_runs_views</code> dùng 3600 s; tệp feedback nhạy hơn. (1-A #9)</td></tr>
+      <tr><td>AD-25</td><td>Thêm <code>"_apply_platform_feedback_postgres"</code> vào <code>test_migration_registry_split.py::_EXPECTED_APPLY_ORDER</code> sau <code>"_apply_guard_tables_postgres"</code>.</td><td>Không bắt buộc để xanh (snapshot lọc theo tên đã biết) nhưng theo quy ước của test; file ngoài danh sách S1-A. (1-A #10)</td></tr>
+      <tr><td>AD-26</td><td>Route GET/PATCH là <code>def</code> (threadpool); POST multipart là <code>async</code> + <code>asyncio.to_thread</code> cho Redactor / MinIO / DB.</td><td>Đọc multipart cần <code>await</code>; phần chặn đẩy ra thread để không khoá event loop. (1-A #11)</td></tr>
+      <tr><td>AD-27</td><td><code>startRecording(options?) → Promise&lt;StartRecordingResult&gt;</code> (<code>{ok: true, recording}</code> | <code>{ok: false, code}</code>), có <code>done</code> để lấy blob khi tự dừng (60 s hoặc track <code>ended</code>).</td><td><code>getDisplayMedia</code> là async nên không trả <code>{stop, cancel}</code> đồng bộ như sub-prompt; lỗi bắt đầu trả mã typed như <code>captureScreenshot</code>, không ném. Widget huỷ bản quay trả về muộn sau khi unmount (review pass 1 finding 8). (Stage 1-B)</td></tr>
+      <tr><td>AD-28</td><td>Danh sách (<code>/feedback/mine</code>, <code>/feedback/triage</code>) trả <code>FeedbackSummary</code> = <code>Feedback</code> bỏ <code>context</code> (<code>additionalProperties: false</code>); store chỉ <code>SELECT SUMMARY_COLUMNS</code>. <code>context</code> đọc ở <code>GET /feedback/{id}</code>.</td><td>Mỗi báo cáo tới 64 KiB context; một trang 50 dòng ⇒ tới ~3 MiB cho một danh sách không hiển thị context (review pass 1 finding 9).</td></tr>
+      <tr><td>AD-29</td><td><code>settings.limits.max_reply</code> (= <code>runtime/feedback.MAX_REPLY</code>, 4000) trong contract; FE đọc từ settings.</td><td>FE từng hardcode <code>MAX_REPLY = 4000</code> — hai nguồn sự thật (review pass 1 finding 10).</td></tr>
+    </table>
+
+    <h3>Technology verification (G3)</h3>
+    <table>
+      <tr><th>Công nghệ</th><th>Dùng</th><th>Trạng thái / ghi chú</th><th>Kết quả</th></tr>
+      <tr><td><code>MediaDevices.getDisplayMedia()</code></td><td>chụp 1 khung (vẽ <code>video</code> → <code>canvas.toBlob('image/png')</code>)</td><td>Chuẩn W3C, chỉ secure context + phải từ thao tác người dùng; Chrome/Edge/Firefox/Safari desktop có; <b>trình duyệt di động không hỗ trợ</b> ⇒ fallback tải ảnh. <code>preferCurrentTab</code> chỉ Chromium (feature-detect, không bắt buộc). Nguồn: <a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia">MDN</a>, <a href="https://caniuse.com/mdn-api_mediadevices_getdisplaymedia">caniuse</a>. <code>ImageCapture</code> không dùng (chưa có ở Firefox/Safari).</td><td><span class="ok">OK</span></td></tr>
+      <tr><td><code>MediaRecorder</code></td><td>quay ≤ 60 s, <code>videoBitsPerSecond</code> ~1,5 Mbps (~11 MB/60 s)</td><td>Chọn mime bằng <code>MediaRecorder.isTypeSupported</code>: <code>video/webm;codecs=vp9</code> → <code>vp8</code> → <code>video/webm</code> → <code>video/mp4</code>. Safari &lt; 18.4 chỉ ghi mp4; từ 18.4 ghi được WebM (nguồn tổng hợp: <a href="https://www.lambdatest.com/web-technologies/mediarecorder-firefox">LambdaTest</a>) — vì vậy server nhận cả <code>video/mp4</code>.</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>npm mới</td><td>không</td><td>React <code>^19.3.1</code>, <code>@tanstack/react-query</code> <code>^5.104.5</code>, <code>react-router-dom</code> <code>^6.28.0</code>, <code>vitest</code> <code>^3.2.0</code> (đã có trong <code>services/ui-v2/package.json</code>)</td><td><span class="ok">OK — 0 dep mới</span></td></tr>
+      <tr><td>Python mới</td><td>không</td><td><code>fastapi&gt;=0.110</code>, <code>python-multipart&gt;=0.0.9</code>, <code>boto3&gt;=1.35</code> đã có trong <code>services/requirements.txt</code></td><td><span class="ok">OK — 0 dep mới</span></td></tr>
+    </table>
+    <p class="muted">Context7 không gọi ở bước viết spec (không có dep mới). Agent stage 1-B kiểm lại MDN cho <code>getDisplayMedia</code>/<code>MediaRecorder</code> trước khi code (G3).</p>
+  </section>
+
+  <!-- ═══ TASKS ═══ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Agent</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Contract: paths <code>/feedback*</code> + schemas (<code>Feedback</code>, <code>FeedbackPage</code>, <code>FeedbackDetail</code>, <code>FeedbackEvent</code>, <code>FeedbackAttachment</code>, <code>FeedbackSettings</code>, <code>FeedbackCreateForm</code>, <code>FeedbackReplyForm</code>, <code>FeedbackTriagePatch</code>, enums) + <code>make contracts-gen</code> (R-8…R-12, R-14)</td><td>A</td><td>—</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-2</td><td>Migration <code>platform_feedback.py</code> + vocab + <code>REQUIRED_TABLES</code> + đăng ký net-0 (R-8)</td><td>A</td><td>—</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-3</td><td>Domain <code>runtime/feedback/</code>: store, transitions, attachments (kiểm loại/magic/size, MinIO), redaction, metric, audit (R-5, R-7, R-8, R-10, R-11)</td><td>A</td><td>T-2</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-4</td><td>Router <code>routes_feedback.py</code> + <code>_feedback_forms.py</code> + 2 quyền + <code>feedback_enabled()</code> + đăng ký <code>include_tail_routers</code> (R-8…R-14)</td><td>A</td><td>T-1, T-3</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-5</td><td>Pytest: <code>test_feedback_api.py</code>, <code>test_feedback_store.py</code>, <code>test_platform_feedback_migration.py</code>; cập nhật <code>test_rbac_matrix.py</code>, <code>test_tenant_member_converge.py</code></td><td>A</td><td>T-4</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-6</td><td>FE modules không phụ thuộc API: <code>screenCapture.ts</code>, <code>screenRecorder.ts</code>, <code>diagnostics.ts</code>, <code>redact.ts</code>, <code>buildInfo.ts</code> + vitest (R-3, R-4, R-6, R-7)</td><td>B</td><td>—</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-7</td><td><code>lib/feedbackTypes.ts</code> + <code>lib/feedbackApi.ts</code> (typed, <code>call()</code>, FormData) + test khoá so với <code>contracts/generated/ts/openapi.ts</code></td><td>C</td><td>T-1</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-8</td><td><code>FeedbackButton</code>, <code>FeedbackPanel</code>, <code>FeedbackAttachments</code>, <code>feedbackMessages.ts</code>; mount trong <code>AppShell</code> với <code>ErrorBoundary fallback={null}</code> (R-1…R-8, R-14)</td><td>C</td><td>T-6, T-7</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-9</td><td><code>pages/MyFeedback.tsx</code> + <code>FeedbackTimeline.tsx</code>, route <code>/feedback</code> và <code>/feedback/:feedbackId</code> trong <code>App.tsx</code>, trả lời + tệp (R-9, R-10)</td><td>C</td><td>T-7</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-10</td><td>i18n: area <code>feedback</code>, <code>en/feedback.json</code>, <code>npm run i18n:extract</code>, copy sạch jargon (R-1, R-2, R-9, R-11)</td><td>C</td><td>T-8, T-9</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-11</td><td>Tài liệu người dùng VI/EN mục <code>id="feedback"</code> (R-15)</td><td>D</td><td>T-8, T-9</td><td>✅ code + unit test</td></tr>
+      <tr><td>T-12</td><td>Deploy dev EKS (<code>api</code>, <code>ui-v2</code>) + E2E qua ingress (curl + trình duyệt tự động)</td><td>Orchestrator</td><td>T-1…T-11</td><td>❌ EKS không tới được từ máy dev (<code>kube context eks-agentos-dev not found</code>) — chưa deploy, chưa E2E</td></tr>
+      <tr><td>T-13</td><td>Senior review (G8) → secret/PII scan (G9) → đồng bộ §Tasks + issue #1809 (không commit khi chưa được yêu cầu)</td><td>Orchestrator</td><td>T-12</td><td>✅ senior review pass 1–5 (pass 5 <b>APPROVED</b>, 0 P0–P2, 2 P3 tài liệu đã sửa); fix pass 1–4 + orchestrator U+FFFD; G9 secret scan CLEAN; đồng bộ issue #1809 (note) — chưa commit (chờ B test)</td></tr>
+    </table>
+    <p class="muted">"✅ code + unit test" = code xong, ruff/tsc/eslint sạch, unit test thuần (pytest không PG / vitest) xanh; pytest cần PostgreSQL <b>chưa chạy</b> (xem §Verification). Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. DAG + file từng agent: <code>docs/_handoff/platform-feedback.md</code>.</p>
+  </section>
+
+  <!-- ═══ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Kiểm bằng</th></tr>
+      <tr><td>R-5, R-7, R-8, R-10…R-14</td><td><code>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests/test_feedback_api.py services/tests/test_feedback_store.py services/tests/test_platform_feedback_migration.py services/tests/test_rbac_matrix.py services/tests/test_tenant_member_converge.py services/tests/test_fresh_db_migrate_pg.py -o addopts='' -ra</code>; so danh sách đỏ với baseline <code>origin/ci</code>.</td></tr>
+      <tr><td>Migration</td><td><code>test_fresh_db_migrate_is_idempotent</code> (chạy 2 lần) + <code>wc -l services/runtime/migrations/__init__.py</code> ≤ 500.</td></tr>
+      <tr><td>Contract</td><td><code>make contracts-check</code> sạch.</td></tr>
+      <tr><td>R-1…R-4, R-6, R-9, R-14 (FE)</td><td><code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test &amp;&amp; npm run build</code>.</td></tr>
+      <tr><td>Guardrails</td><td><code>bash scripts/lint-guardrails.sh</code>, <code>bash scripts/secret-scan.sh --all</code> (hoặc trên file đổi), <code>.venv/bin/python scripts/error_contract_inventory.py --check-baseline docs/reports/error-contract-inventory.json</code>.</td></tr>
+      <tr><td>E2E (T-12)</td><td>Sau <code>./scripts/deploy-fast.sh api ui-v2</code> trên <code>eks-agentos-dev</code>: qua ingress (port-forward <code>ingress-nginx</code>, host <code>dev-agentos.frt.vn</code>) — <code>GET /api/feedback/settings</code> 200; trình duyệt tự động đăng nhập realm CI, mở 1 trang, bấm "Báo lỗi", tải ảnh (đường fallback) + mô tả có email giả ⇒ thấy "Đã ghi nhận – FB-…"; <code>/feedback</code> liệt kê báo cáo; admin <code>PATCH</code> <code>need_info</code> + trả lời ⇒ người báo thấy trả lời, trả lời lại ⇒ <code>triaging</code>; object có trong MinIO dưới <code>tenants/&lt;t&gt;/feedback/</code>; DB lưu mô tả đã che. Chụp/quay thật bằng <code>getDisplayMedia</code> cần hộp chọn của trình duyệt — chạy tay một lần trên Chrome desktop và ghi bằng chứng (headless chưa chắc tự chấp nhận: <code>unverified</code>).</td></tr>
+    </table>
+    <h3>Đã chạy / chưa chạy (tới fix pass 4, 2026-11-03)</h3>
+    <table>
+      <tr><th>Kiểm</th><th>Kết quả</th></tr>
+      <tr><td><code>ruff check</code> file backend feedback + redactor + test</td><td>✅ exit 0</td></tr>
+      <tr><td>Pytest thuần: <code>PYTHONPATH=. .venv/bin/python -m pytest --noconftest -o addopts='' services/tests/test_feedback_store.py services/tests/test_feedback_api.py</code></td><td>✅ 88 passed, 0 failed (fix pass 4); 84 test cần fixture PG (<code>pg_store</code>) <b>không chạy</b> (<code>--noconftest</code> vì <code>conftest.py</code> từ chối khi không có DSN PG)</td></tr>
+      <tr><td>Hồi quy redactor: <code>test_redactor*.py</code> + <code>test_kb_golden_sanitise.py</code></td><td>✅ 201 passed (fix pass 1)</td></tr>
+      <tr><td>Revert check (G4.3.4) cho từng fix</td><td>✅ mỗi fix bị revert ⇒ test tương ứng đỏ (bảng trong <code>docs/_handoff/platform-feedback-fix-pass-{1,2,3}-backend.md</code> và <code>platform-feedback-fix-pass-4.md</code> — fix pass 3–4 có cả revert FE)</td></tr>
+      <tr><td><code>make contracts-gen</code> + <code>make contracts-check</code> (index tạm)</td><td>✅ <code>[contracts/check] OK</code></td></tr>
+      <tr><td><code>bash scripts/lint-guardrails.sh</code></td><td>✅ exit 0 — <code>PASSED WITH WARNINGS: 333 warning(s)</code>, 0 lỗi (chạy lại ở fix pass 3 và fix pass 4)</td></tr>
+      <tr><td>FE: <code>npm run check:fe</code>, vitest feedback</td><td>✅ fix pass 4: <code>npx vitest run src/components/feedback src/pages/MyFeedback.test.tsx src/lib/feedbackApi.test.ts</code> ⇒ 154 passed / 10 file (fix pass 4: 153 + orchestrator: surrogate lẻ trong chuỗi nguồn ⇒ U+FFFD); <code>npm run check:fe</code> exit 0 (fix pass 3 FE: 149 test / 10 file)</td></tr>
+      <tr><td><code>scripts/test-eks.sh</code> (pytest PG: <code>test_feedback_api.py</code>, <code>test_feedback_store.py</code>, migration, RBAC)</td><td>❌ <b>chưa chạy</b> — <code>kube context eks-agentos-dev not found</code></td></tr>
+      <tr><td>E2E qua ingress (T-12)</td><td>❌ <b>chưa chạy</b> — chưa deploy</td></tr>
+      <tr><td>Chụp / quay thật bằng <code>getDisplayMedia</code> trên Chrome desktop</td><td>❌ <b>chưa chạy</b></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Giai đoạn 2: LLM phân loại/tóm tắt (ghi <code>ai_category</code>, <code>ai_summary</code>) + tạo Jira qua DAA trên <code>reqs.frt.vn</code> (ghi <code>jira_key</code>). Spec riêng?</td><td>B: để giai đoạn 2, spec riêng.</td><td>2026-11-03</td></tr>
+      <tr><td>OQ-2</td><td>Có thêm vai trò Keycloak riêng cho team AI (vd <code>platform.ai_team</code>) để không phải dùng <code>platform.admin</code>? Hiện admin cấp <code>feedback.triage</code> cho vai trò khác qua <code>/admin/rbac</code>.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Đóng dấu git SHA thật vào FE (Vite <code>define</code> + build-arg trong <code>scripts/lib/eks-builder.sh</code>/<code>deploy-fast.sh</code>) thay cho mã băm entry (AD-7)?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Thêm mẫu JWT/Bearer/secret vào <code>redactor_patterns.py</code> dùng chung (ảnh hưởng mọi đường LLM) — giai đoạn 1 chỉ che ở client.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Hạn lưu tệp đính kèm (đề xuất 90 ngày rồi soft-delete <code>status=removed</code> + xoá object).</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Thông báo cho người báo khi trạng thái đổi / có trả lời (chuông, email, FPT Chat) và cho team AI khi có báo cáo mới.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Trên trang chi tiết ca làm, panel có nên gợi ý "Báo sai" (<code>/issues</code>) khi lỗi là kết quả sai của quy trình?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Tên người trong mô tả không còn bị che ở server (chỉ che liên hệ/định danh) — B xác nhận? (<code>mask_names=False</code>, AD-8; client <code>redact.ts</code> và che liên hệ vẫn chạy.)</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Ràng buộc owner "không sửa <code>redactor_patterns.py</code>" (AD-8, handoff <code>platform-feedback.md</code>) đã được nới để thêm field chung <code>RedactionPolicy.mask_names</code> (mặc định <code>True</code>, không đổi caller cũ — AD-8). B ký duyệt?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>Id hệ thống trong <code>url</code>/<code>route</code> bị redactor đổi vì các chuỗi này chạy policy contact-only: (a) id 10 chữ số (vd <code>/runs/2026110412</code>) ⇒ <code>«TAXID_n»</code>; (b) UUID có nhóm cuối 12 chữ số (vd <code>/agents/550e8400-e29b-41d4-a716-446655440000</code>) ⇒ <code>…-a716-«CCCD_n»</code>. Chấp nhận cả hai, hay cần luật riêng cho id hệ thống trong path?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-11</td><td>Đợt 2: client riêng cho AI team (không nằm trong chart worker) + allowlist <code>_principal_kind</code> — để tự động hoá AI gọi triage mà không cho pod worker đọc chéo tenant (AD-5). Cần spec riêng.</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>.kiro/steering/rules.md</code> — G0, G1, G2, G3, G4, G5, G9; P2.3 (budget, allowlist env), P3.2–P3.4, P4 (IA, token, i18n, copy), P7.</li>
+      <li><code>docs/conventions/api-contract.md</code> §3 (cursor), §4 (lỗi); <code>docs/conventions/frontend-architecture.md</code>; <code>docs/conventions/ux-design-system.md</code>; IA chuẩn <code>docs/specs/portal_v2/portal-v2-ui-app.html</code>.</li>
+      <li>Mẫu domain: <code>services/runtime/issues/</code>, <code>services/api/routes_issues.py</code>, <code>services/tests/test_issues_api.py</code>.</li>
+      <li>Upload / object store: <code>services/api/routes_uploads.py</code>, <code>services/api/_upload_read.py</code>, <code>services/infra/s3_client.py</code>, <code>services/infra/object_key_scope.py</code>, <code>services/api/routes_runs_views.py</code>.</li>
+      <li>Quyền: <code>services/api/permissions.py</code>, <code>services/api/auth.py</code> (<code>require_permission</code>, <code>require_service_principal</code>), <code>services/api/authz_evaluator.py</code>, <code>services/runtime/migrations/rbac_implicit_converge.py</code>.</li>
+      <li>Redact: <code>services/runtime/ai/redactor.py</code>, <code>services/runtime/memory/typed_store.py</code>.</li>
+      <li>Handoff: <code>docs/_handoff/platform-feedback.md</code>. GitLab #1809.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ REVIEWER LOG (append-only) ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-11-03 (owner, phạm vi)</h3>
+    <p>B duyệt <b>phạm vi</b> giai đoạn 1 trong chat ("chốt", 2026-11-03): nút nổi cho mọi người dùng trong <code>AppShell</code> + ErrorBoundary riêng; panel 3 loại × 3 mức; chụp / quay ≤ 60 s / đính kèm ≤ 5 tệp ≤ 50 MB; ngữ cảnh + che client và server; lưu DB AgentOS + MinIO, mã FB-xxxx; trang <code>/feedback</code> không có mục nav; 8 trạng thái; API phân loại + trường dự phòng; quyền <code>feedback.submit</code>/<code>feedback.triage</code>; kill switch <code>AGENTOS_FEEDBACK_ENABLED</code>; không LLM, không Jira. Spec này ghi lại phạm vi đó; vẫn cần <code>approve spec platform-feedback</code> trước khi code (G1.3).</p>
+    <h3>Pass 1 — 2026-11-03 (M, tự rà khi viết)</h3>
+    <p>Đã đối chiếu mọi path/symbol với code <code>origin/ci</code> @ <code>1b4210d6</code>. Phát hiện ràng buộc LOC làm đổi chỗ đăng ký: <code>app.py</code>, <code>_app_bootstrap.py</code>, <code>migrations/__init__.py</code> đều 500/500; <code>config_flags.py</code> 507 (= trần ratchet) ⇒ AD-2, AD-3, dùng <code>config_flags_extra.py</code>. Không có version build ở FE ⇒ AD-7 + OQ-3. Redactor thiếu mẫu JWT ⇒ AD-8 + OQ-4. Service principal không qua được <code>require_permission</code> ⇒ AD-5. Verdict: sẵn sàng để B duyệt.</p>
+    <h3>Pass 2 — 2026-11-03 (owner, duyệt spec)</h3>
+    <p>B duyệt toàn bộ spec trong chat ("chốt nha, điều phối toàn bộ sub agent làm ngay", 2026-11-03) — tương đương <code>approve spec platform-feedback</code>. Bắt đầu Stage 1.</p>
+    <h3>Pass 3 — 2026-11-03 (senior review pass 1+2 summary)</h3>
+    <p><b>Review pass 1</b> (<code>docs/_handoff/platform-feedback-review-pass-1.md</code>, 10 finding): redactor che mất nhãn UI (P1); token worker dùng chung triage chéo tenant; trả lời vào báo cáo <code>closed</code> phụ thuộc đường gọi; xem chi tiết triage đòi <code>feedback.submit</code> + tenant; upload lỗi giữa chừng để object mồ côi không đếm; docstring NER "fail-loud" sai; diagnostics cài cả khi tắt; bản quay về muộn sau unmount; danh sách gửi cả <code>context</code>; <code>MAX_REPLY</code> lặp ở FE. Fix pass 1 sửa cả 10 (AD-5, AD-8, AD-27…AD-29), mỗi fix có test đỏ khi revert.</p>
+    <p><b>Review pass 2</b> (<code>docs/_handoff/platform-feedback-review-pass-2.md</code>, NEEDS_CHANGES, 5 finding): (1) P2 miễn che trường hệ thống theo tên khoá ⇒ CCCD/email trong <code>url</code> và dữ liệu lồng dưới <code>user_agent</code> lọt — fix pass 2 đổi sang luật theo giá trị + 422 cho sai kiểu (AD-8); (2) P2 sửa redactor chung trái ràng buộc owner — ghi AD-8 + OQ-8, OQ-9; (3) P3 lỗi refetch settings xoá diagnostics và giấu nút dừng quay — agent FE; (4) P3 scope <code>feedback.triage</code> chưa được dựng, spec/contract còn hứa "mọi service principal" — thêm provisioner + runbook, sửa AD-5, R-12, R-13 và mô tả operation trong contract; (5) P3 test PG cho finding 3 và 9 chưa chạy — vẫn mở (EKS không tới được, §Verification).</p>
+    <p>Chưa xong: T-12 (deploy + E2E), test PG, chụp/quay thật trên Chrome, OQ-8…OQ-10 chờ B.</p>
+    <h3>Pass 4 — 2026-11-03 (senior review pass 3 + đổi hướng)</h3>
+    <p><b>Review pass 3</b> (<code>docs/_handoff/platform-feedback-review-pass-3.md</code>, NEEDS_CHANGES, 5 finding): (1) P2 scope <code>feedback.triage</code> trên <code>agentos-runtime-&lt;chain&gt;</code> mint được từ mọi pod worker (chart giữ cả hai secret) ⇒ đọc chéo tenant; runbook đưa secret worker cho team AI; (2) P3 redaction context bỏ qua khoá dict và số; (3) P3 OQ-10 thiếu ca UUID nhóm cuối 12 số ⇒ <code>«CCCD_n»</code>; (4) P3 form trả lời trong modal chi tiết chưa có test kill switch — agent FE; (5) P3 ba chỗ spec còn ghi "| service".</p>
+    <p><b>Đổi hướng (G4.3.6)</b> — finding thứ 3 trên đường triage bằng service principal, orchestrator quyết: giai đoạn 1 không có tự động hoá AI gọi triage ⇒ bỏ hẳn đường service. <code>_is_triager</code> = người có <code>feedback.triage</code>; mọi <code>kind=service</code> ⇒ 403 trên route triage và <code>require_viewer</code>; xoá <code>TRIAGE_SCOPE</code>, <code>infra/keycloak/provision-feedback-triage-scope.py</code>, <code>docs/devops-deployment/feedback-triage-scope.md</code> và test provisioner; <code>_optional_scope.py</code> trả về nguyên bản. Client riêng cho team AI ⇒ OQ-11. Finding 2 sửa ở tầng validate (schema đóng, AD-8) thay vì vá redactor; finding 3 ⇒ OQ-10 mở rộng; finding 5 ⇒ sửa sơ đồ, đoạn RLS và bảng API.</p>
+    <h3>Pass 5 — 2026-11-03 (senior review pass 4 + fix pass 4)</h3>
+    <p><b>Review pass 4</b> (<code>docs/_handoff/platform-feedback-review-pass-4.md</code>, NEEDS_CHANGES, 5 finding): đường triage chỉ cho người đã đúng; schema đóng khớp client. Còn: (1) P2 <code>validate_context</code> đo lại trần bằng <code>json.dumps</code> có dấu cách ⇒ context client đã cắt về đúng 65 536 byte compact đo ra ~65 745 ⇒ 422 (tái hiện được); (2) P3 FE <code>clip()</code> cắt theo đơn vị UTF-16 có thể để lại surrogate lẻ ⇒ <code>UnicodeEncodeError</code> ⇒ 500; (3) P3 không gì ràng buộc kiểu <code>FeedbackContext</code> FE với allowlist server; (4) P3 hai comment còn ghi service principal được nhận; (5) P3 dòng trạng thái spec chậm hơn fix pass 3.</p>
+    <p><b>Fix pass 4</b> (<code>docs/_handoff/platform-feedback-fix-pass-4.md</code>): (1) đo trên JSON compact <code>separators=(",", ":")</code> — cùng thước với <code>JSON.stringify</code> và <code>parse_context</code>; contract ghi giới hạn là 65536 byte UTF-8 (giữ <code>maxLength</code> vì là cận trên suy ra, không mâu thuẫn); (2) một helper <code>feedback.utf8_bytes</code> dùng ở <code>parse_context</code> và <code>validate_context</code> ⇒ 422 <code>FEEDBACK_INVALID</code>; FE <code>clip()</code> bỏ high surrogate trước điểm cắt (chỗ cắt duy nhất trong module feedback); (3) fixture JSON dùng chung, vitest so khoá <code>collectContext()</code>, pytest nạp file đó thay literal viết tay; (4) sửa comment; (5) cập nhật T-13, §Verification, R-7. Test cho 1, 2, 3 đỏ khi revert (cả BE và FE). Vẫn mở: test PG, T-12, chụp/quay thật trên Chrome.</p>
+    <h3>Pass 6 — 2026-11-03 (senior review pass 5 — APPROVED)</h3>
+    <p>Orchestrator: <code>clip()</code> thay surrogate lẻ có sẵn trong chuỗi nguồn bằng U+FFFD ⇒ client thật không bao giờ gửi chuỗi hỏng; 422 ở server chỉ còn là phòng thủ cho request tự chế (vitest 154/10 file). Review pass 5 (<code>docs/_handoff/platform-feedback-review-pass-5.md</code>): <b>APPROVED</b>, 0 P0–P2; 2 P3 tài liệu (ghi U+FFFD vào spec/handoff, gộp JSDoc của <code>clip()</code>) — đã sửa. Kiểm thêm: lookbehind regex không hạ sàn trình duyệt (portal đã cần Safari ≥ 16.4 trên <code>origin/ci</code>); fixture có trong image test EKS. Còn mở (không phải lỗi code): test PG + E2E (EKS không tới được từ máy dev), chụp/quay thật trên Chrome, OQ-8…OQ-11 chờ B.</p>
+  </section>
+
+</div>
+</body>
+</html>

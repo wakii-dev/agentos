@@ -491,3 +491,9 @@ def pack_sync_maintainer() -> str:
     publishes the library rows (OQ-1: the service account ``svc.pack-sync``); ``""``
     when unset — the sync then refuses loud (R-2), never installs ownerless rows."""
     return (os.environ.get("AGENTOS_PACK_SYNC_MAINTAINER") or "").strip()
+
+
+def feedback_enabled() -> bool:
+    """Kill switch of "Báo lỗi & góp ý" (spec platform-feedback R-14, AD-6):
+    ``AGENTOS_FEEDBACK_ENABLED``, DEFAULT ON. ``false`` ⇒ every ``/feedback*`` route 404s."""
+    return (os.environ.get("AGENTOS_FEEDBACK_ENABLED") or "true").strip().lower() in ("1", "true")

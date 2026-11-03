@@ -22,6 +22,9 @@
     ],
     "misc": [
       "misc"
+    ],
+    "feedback": [
+      "feedback"
     ]
   },
   "ignore_marker": "i18n-ignore:",

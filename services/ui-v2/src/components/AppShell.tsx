@@ -8,6 +8,8 @@ import { PAGE_WIDTH_CLASS, pageWidthTier } from "@/lib/pageWidth";
 import { useCapabilitySet } from "@/lib/useCapability";
 import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
 import { NoPermission } from "@/components/NoPermission";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { FeedbackButton } from "@/components/feedback/FeedbackButton";
 import { Spinner } from "@/components/ui";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -127,6 +129,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="min-w-0 flex-1 scrollbar-ui overflow-y-auto px-4 py-7 sm:px-7 lg:px-10 lg:py-9">
         <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>
       </main>
+      {/* Nút nổi "Báo lỗi" (spec platform-feedback R-1): boundary riêng — widget lỗi thì ẩn, trang vẫn chạy. */}
+      <ErrorBoundary fallback={null}><FeedbackButton /></ErrorBoundary>
     </div>
   );
 }

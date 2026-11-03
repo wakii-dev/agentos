@@ -58,6 +58,8 @@ REQUIRED_TABLES = (
     "mcp_credentials", "skill_credential_bindings",
     # kb-v2-port T-2 — the four v2 KB tables that need no KB layer (no pgvector).
     "kb_shorthand", "kb_category", "kb_approval_stage", "kb_category_suggestion",
+    # spec platform-feedback T-2 — "Báo lỗi & góp ý" intake.
+    "platform_feedback", "platform_feedback_events", "platform_feedback_attachments",
 )
 
 # kb-v2-port T-2 (R-26) — objects that hang off the KB layer. That layer self-skips

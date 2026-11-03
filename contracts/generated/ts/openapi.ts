@@ -1332,6 +1332,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit one problem report or suggestion to the AI team.
+         * @description Requires `feedback.submit` and a tenant (`403 NO_TENANT`). Multipart. The
+         *     description, and every string inside `context`, is redacted server-side
+         *     before it is stored. Files (0–5, ≤ 50 MiB together) go to the object store
+         *     under `tenants/<tenant>/feedback/<feedback_id>/`; an object-store failure is
+         *     `502 OBJECT_STORE_UNAVAILABLE` and nothing is recorded. Attachment `kind`
+         *     follows the file type: image ⇒ `screenshot`, video ⇒ `recording`, text ⇒ `file`.
+         */
+        post: operations["create_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/{feedback_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One report with its timeline and attachments.
+         * @description The reporter (`feedback.submit`, own reports only) or triage
+         *     (`feedback.triage`); a service principal is `403` in phase 1. Someone
+         *     else's report is `404 FEEDBACK_NOT_FOUND` (no existence oracle).
+         */
+        get: operations["get_feedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Triage a report — move its status, reply publicly, set phase-2 fields.
+         * @description Requires the `feedback.triage` permission (platform admin by default);
+         *     service principals are refused in phase 1 (`403`). Status moves follow the
+         *     transition table (illegal ⇒ `409 FEEDBACK_ILLEGAL_TRANSITION`); each move is
+         *     a `status_changed` event, `reply` a `reply` event by `team`. Only the keys
+         *     sent are applied; `null` clears `ai_category` / `ai_summary` / `jira_key`.
+         */
+        patch: operations["update_feedback"];
+        trace?: never;
+    };
+    "/feedback/{feedback_id}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Download one attachment of a report.
+         * @description The reporter or triage (`feedback.triage`; a service principal is `403` in
+         *     phase 1). `302` to a short-lived presigned URL that forces a
+         *     download (`Content-Disposition: attachment`); when presigning is unavailable
+         *     the bytes are streamed with `X-Content-Type-Options: nosniff`.
+         */
+        get: operations["download_feedback_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/{feedback_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply on a report (with optional files).
+         * @description The reporter or triage (`feedback.triage`; a service principal is `403` in
+         *     phase 1). Multipart, same file rules as `create_feedback`.
+         *     The reporter replying while `need_info` moves the report back to
+         *     `triaging` (a `system` event). A `closed` report ⇒ `409`.
+         */
+        post: operations["create_feedback_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own reports, newest first. */
+        get: operations["list_my_feedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the feedback widget is on, and its limits.
+         * @description Requires `feedback.submit`. The Portal shows the "Báo lỗi" button only when
+         *     this answers 200; 404 (switched off), 403 or a network error ⇒ hidden.
+         */
+        get: operations["get_feedback_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every tenant's reports, for the AI team.
+         * @description Requires the `feedback.triage` permission (platform admin by default);
+         *     service principals are refused in phase 1 (`403`, whatever scopes the token
+         *     carries). The one cross-tenant read of this domain.
+         */
+        get: operations["list_feedback_triage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intent/confirm": {
         parameters: {
             query?: never;
@@ -7061,6 +7229,145 @@ export interface components {
             object_key: string;
             sha256?: components["schemas"]["Sha256Hex"];
         };
+        /**
+         * @description One report. `context` has a closed shape (anything else is `422`): only the
+         *     keys `url`, `route`, `timestamp`, `user_agent`, `locale`, `app_build`
+         *     (strings), `viewport` (`{w, h}`, integers 0–100000) and `console` (≤ 50
+         *     objects with exactly `level` ∈ `error`/`warn`, `message`, `at` — strings).
+         *     `description` and every string in `context` are stored REDACTED (contact /
+         *     identifier data; names are kept); only `app_build` / `locale` matching
+         *     `^[A-Za-z0-9._-]{1,200}$` and `viewport` are stored as sent. `ai_category` / `ai_summary` /
+         *     `jira_key` are phase-2 placeholders (null in phase 1 unless triage sets them).
+         */
+        Feedback: {
+            ai_category: string | null;
+            ai_summary: string | null;
+            category: components["schemas"]["FeedbackCategory"];
+            code: string;
+            /** @description Client-captured context, closed shape: url, route, timestamp, user_agent, locale, app_build (strings), viewport {w, h} (int 0–100000), console[] of {level: error|warn, message, at} (strings); any other key or type is 422. Strings redacted except safe-token app_build / locale. */
+            context: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            feedback_id: string;
+            jira_key: string | null;
+            reporter_sub: string;
+            severity: components["schemas"]["FeedbackSeverity"];
+            status: components["schemas"]["FeedbackStatus"];
+            tenant_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A stored file; download via `download_feedback_attachment`. `event_id` = the event it came with. */
+        FeedbackAttachment: {
+            attachment_id: string;
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            event_id: string | null;
+            feedback_id: string;
+            file_name: string;
+            /** @enum {string} */
+            kind: "screenshot" | "recording" | "file";
+            size_bytes: number;
+        };
+        /**
+         * @description Lỗi hệ thống / Không biết cách dùng / Góp ý.
+         * @enum {string}
+         */
+        FeedbackCategory: "bug" | "how_to" | "suggestion";
+        /** @description `POST /feedback` form fields (`routes_feedback.create_feedback`). */
+        FeedbackCreateForm: {
+            category: components["schemas"]["FeedbackCategory"];
+            /** @description JSON object as a string. The limit is 65536 UTF-8 bytes of the compact JSON as sent (`JSON.stringify`, no spaces), measured by the server; `maxLength` (characters) is only the implied upper bound, since every character is at least one byte. Text must be valid Unicode (a lone UTF-16 surrogate is 422). Only the keys `url`, `route`, `timestamp`, `user_agent`, `locale`, `app_build` (strings), `viewport` (`{w, h}`, int 0–100000) and `console` (≤ 50 entries of exactly `{level: error|warn, message, at}`, strings); anything else is 422. */
+            context?: string;
+            description: string;
+            /** @description Repeat the field per file. png/jpeg/gif/webp, webm/mp4, txt/log, json; ≤ 50 MiB together. */
+            files?: string[];
+            severity: components["schemas"]["FeedbackSeverity"];
+        };
+        /** @description The report, its timeline (oldest first) and its active attachments. */
+        FeedbackDetail: {
+            attachments: components["schemas"]["FeedbackAttachment"][];
+            events: components["schemas"]["FeedbackEvent"][];
+            feedback: components["schemas"]["Feedback"];
+        };
+        /** @description One timeline entry. Who on the team acted is not exposed (`actor_kind` only). */
+        FeedbackEvent: {
+            /** @enum {string} */
+            actor_kind: "reporter" | "team" | "system";
+            /** @description Reply text (redacted); null for non-reply events. */
+            body: string | null;
+            /** Format: date-time */
+            created_at: string;
+            event_id: string;
+            feedback_id: string;
+            from_status: components["schemas"]["FeedbackStatus"] | null;
+            /** @enum {string} */
+            kind: "created" | "status_changed" | "reply";
+            to_status: components["schemas"]["FeedbackStatus"] | null;
+        };
+        FeedbackPage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
+            items: components["schemas"]["FeedbackSummary"][];
+        };
+        /** @description `POST /feedback/{feedback_id}/replies` form fields. */
+        FeedbackReplyForm: {
+            body: string;
+            files?: string[];
+        };
+        FeedbackSettings: {
+            /** @constant */
+            enabled: true;
+            limits: {
+                /** @description MIME types and extensions, usable as an `<input accept>` list. */
+                allowed_types: string[];
+                max_description: number;
+                max_files: number;
+                max_recording_seconds: number;
+                /** @description Max characters of a reply body (`FeedbackReplyForm.body`, `FeedbackTriagePatch.reply`). */
+                max_reply: number;
+                max_total_bytes: number;
+            };
+        };
+        /**
+         * @description Chặn công việc / Nghiêm trọng / Nhỏ.
+         * @enum {string}
+         */
+        FeedbackSeverity: "blocker" | "major" | "minor";
+        /** @enum {string} */
+        FeedbackStatus: "received" | "triaging" | "need_info" | "in_progress" | "resolved" | "not_a_bug" | "duplicate" | "closed";
+        /**
+         * @description A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+         *     property except `context` (up to 64 KiB per report — read it from `get_feedback`).
+         */
+        FeedbackSummary: {
+            ai_category: string | null;
+            ai_summary: string | null;
+            category: components["schemas"]["FeedbackCategory"];
+            code: string;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            feedback_id: string;
+            jira_key: string | null;
+            reporter_sub: string;
+            severity: components["schemas"]["FeedbackSeverity"];
+            status: components["schemas"]["FeedbackStatus"];
+            tenant_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Only the keys sent are applied. */
+        FeedbackTriagePatch: {
+            ai_category?: string | null;
+            ai_summary?: string | null;
+            jira_key?: string | null;
+            /** @description Public reply shown to the reporter. */
+            reply?: string;
+            status?: components["schemas"]["FeedbackStatus"];
+        };
         FieldError: {
             loc: (string | number)[];
             msg: string;
@@ -12467,6 +12774,19 @@ export type SchemaDeviceWriteFormSummary = components['schemas']['DeviceWriteFor
 export type SchemaEdgeJobView = components['schemas']['EdgeJobView'];
 export type SchemaError = components['schemas']['Error'];
 export type SchemaEvidenceRef = components['schemas']['EvidenceRef'];
+export type SchemaFeedback = components['schemas']['Feedback'];
+export type SchemaFeedbackAttachment = components['schemas']['FeedbackAttachment'];
+export type SchemaFeedbackCategory = components['schemas']['FeedbackCategory'];
+export type SchemaFeedbackCreateForm = components['schemas']['FeedbackCreateForm'];
+export type SchemaFeedbackDetail = components['schemas']['FeedbackDetail'];
+export type SchemaFeedbackEvent = components['schemas']['FeedbackEvent'];
+export type SchemaFeedbackPage = components['schemas']['FeedbackPage'];
+export type SchemaFeedbackReplyForm = components['schemas']['FeedbackReplyForm'];
+export type SchemaFeedbackSettings = components['schemas']['FeedbackSettings'];
+export type SchemaFeedbackSeverity = components['schemas']['FeedbackSeverity'];
+export type SchemaFeedbackStatus = components['schemas']['FeedbackStatus'];
+export type SchemaFeedbackSummary = components['schemas']['FeedbackSummary'];
+export type SchemaFeedbackTriagePatch = components['schemas']['FeedbackTriagePatch'];
 export type SchemaFieldError = components['schemas']['FieldError'];
 export type SchemaGoldenCase = components['schemas']['GoldenCase'];
 export type SchemaIdpAlias = components['schemas']['IdpAlias'];
@@ -14587,6 +14907,284 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    create_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FeedbackCreateForm"];
+            };
+        };
+        responses: {
+            /** @description The stored report, with its `FB-xxxx` code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            /** @description Files over 50 MiB (`FILE_TOO_LARGE` alone, `FEEDBACK_TOO_LARGE` together). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+            422: components["responses"]["KbUnprocessable"];
+            /** @description The object store did not keep a file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    update_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackTriagePatch"];
+            };
+        };
+        responses: {
+            /** @description The updated report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    download_feedback_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file (stream fallback). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Redirect to the presigned object URL. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            /** @description The object store is not configured or could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_feedback_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FeedbackReplyForm"];
+            };
+        };
+        responses: {
+            /** @description The reply event. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackEvent"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            /** @description Files over 50 MiB (`FILE_TOO_LARGE` / `FEEDBACK_TOO_LARGE`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+            422: components["responses"]["KbUnprocessable"];
+            /** @description The object store did not keep a file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_my_feedback: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the caller's reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    get_feedback_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The widget is on. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    list_feedback_triage: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["FeedbackCategory"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                status?: components["schemas"]["FeedbackStatus"];
+                tenant_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reports across tenants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
         };
     };
     confirm_intent: {

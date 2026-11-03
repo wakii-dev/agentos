@@ -55,6 +55,10 @@ def include_tail_routers(app) -> None:
     from ._teach_recorded_routers import include_teach_recorded_routers
 
     include_teach_recorded_routers(app)
+    # spec platform-feedback T-4 (AD-2): "Báo lỗi & góp ý" /feedback* — here for the app.py LOC budget.
+    from . import routes_feedback
+
+    app.include_router(routes_feedback.router)
     # Portal v2 BFF facade (/v2/*) — compose-only over the engine routers.
     app.include_router(routes_v2_workflows.router)
     app.include_router(routes_v2_runs.router)

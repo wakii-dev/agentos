@@ -19,7 +19,7 @@ from services.runtime.migrations.rbac_implicit_converge import (
 )
 
 MEMBER = "tenant.member"
-BASELINE = {"kb.read", "intent.route", "intent.confirm"}
+BASELINE = {"kb.read", "intent.route", "intent.confirm", "feedback.submit"}
 
 
 def _row(conn, key: str) -> dict:

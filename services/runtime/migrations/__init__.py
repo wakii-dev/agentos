@@ -104,6 +104,7 @@ from .v2_upload_objects import apply_postgres as _apply_v2_upload_objects
 from .domain_period_dataset import apply_postgres as _apply_domain_period_dataset
 from .dataset_completeness import apply_postgres as _apply_dataset_completeness
 from .guard_tables import apply_postgres as _apply_guard_tables_postgres
+from .platform_feedback import apply_postgres as _apply_platform_feedback_postgres
 from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
 # v3 chặng 1 wave 1 — intent gateway (T-15), head-office read policy (T-23),
 # ETL v2→v3 bookkeeping (T-33).
@@ -403,10 +404,9 @@ def _apply_all(conn) -> None:
     # Completeness evidence depends on dataset_catalog and is applied immediately
     # after the period data plane it guards.
     _apply_dataset_completeness(conn)
-    # Platform guardrail tables (spec llm-guardrails T-1): guard_policy +
-    # guard_event (RLS, soft-delete) + seed the default content-safety policy from
-    # the tracked fixture. Standalone tenant tables, so applied last.
+    # Standalone tenant tables: guard_policy/guard_event (llm-guardrails) + platform_feedback*.
     _apply_guard_tables_postgres(conn)
+    _apply_platform_feedback_postgres(conn)
     # ── v3 chặng 1 wave 1 ────────────────────────────────────────────────────
     # Intent gateway (T-15): intent_example (pgvector kNN corpus) + intent_event
     # (every decision, also read by the product-funnel exporter). AFTER the

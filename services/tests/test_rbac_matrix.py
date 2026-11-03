@@ -224,6 +224,11 @@ _EXPECTED_DEFAULTS = {
     # is IT-only and therefore admin-class (see _ADMIN_CLASS below).
     "devices.link": _ALL_VALID_ROLES,
     "devices.manage": _ADMIN_ONLY,
+    # spec platform-feedback R-13: every signed-in person (incl. tenant.member) may
+    # report; triage is the AI team: admin-class humans; service principals refused in
+    # phase 1 (AD-5).
+    "feedback.submit": _BASELINE,
+    "feedback.triage": _ADMIN_ONLY,
 }
 
 # Permissions whose default set is platform.admin-only (admin-floor class).
@@ -247,7 +252,9 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # v3-device-execution O-1: retiring a lost laptop that belongs to
                 # someone else must stay reachable for IT, so platform.admin can
                 # never be matrix-removed from it (_device_permissions.py).
-                "devices.manage"}
+                "devices.manage",
+                # spec platform-feedback R-13: AI-team triage of feedback reports.
+                "feedback.triage"}
 
 
 class TestCatalogCompleteness:

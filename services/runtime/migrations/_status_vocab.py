@@ -213,6 +213,22 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # Soft-delete: a removed attachment keeps its row (audit) and its object key.
         "status": Enum(("active", "removed"), name="chk_chat_attachments_status"),
     },
+    # spec platform-feedback T-2 — "Báo lỗi & góp ý" (mirrored by runtime/feedback).
+    "platform_feedback": {
+        "category": Enum(("bug", "how_to", "suggestion")),
+        "severity": Enum(("blocker", "major", "minor")),
+        "status": Enum(("received", "triaging", "need_info", "in_progress", "resolved",
+                        "not_a_bug", "duplicate", "closed")),
+    },
+    "platform_feedback_events": {
+        "actor_kind": Enum(("reporter", "team", "system")),
+        "kind": Enum(("created", "status_changed", "reply")),
+    },
+    "platform_feedback_attachments": {
+        "kind": Enum(("screenshot", "recording", "file")),
+        # Soft-delete: a removed attachment keeps its row (audit) and its object key.
+        "status": Enum(("active", "removed")),
+    },
     # spec cowork-chat-sessions H1 §1 — Cowork conversations stored server-side.
     "cowork_conversations": {
         "title_source": Enum(("auto", "user"), name="chk_cowork_conversations_title_source"),

@@ -7,7 +7,14 @@ const MSG = defineMessages({
   retry: { id: "shell.error-boundary.retry", defaultMessage: "Thử lại", description: "Nút xoá lỗi và vẽ lại" },
 });
 
-interface Props { children: ReactNode }
+interface Props {
+  children: ReactNode;
+  /**
+   * Thay khung lỗi toàn app khi có lỗi render (spec platform-feedback AD-12). Không truyền ⇒ khung
+   * mặc định như cũ; `fallback={null}` ⇒ ẩn hẳn phần bị lỗi (widget phụ trợ, trang vẫn chạy).
+   */
+  fallback?: ReactNode;
+}
 interface State { error: Error | null }
 
 /** Bắt lỗi render để không trắng màn hình cả app. */
@@ -22,6 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
   render(): ReactNode {
     if (this.state.error) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       return (
         <div className="mx-auto max-w-lg p-10 text-center">
           <h1 className="text-xl font-semibold text-ink">{t(MSG.title)}</h1>

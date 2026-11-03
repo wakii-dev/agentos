@@ -33,6 +33,7 @@ import { RecordingStudioPage } from "@/pages/RecordingStudio";
 import { RecordingStudioReviewPage } from "@/pages/RecordingStudioReview";
 import { RecordingStudioEditPage } from "@/pages/RecordingStudioEdit";
 import { SettingsPage } from "@/pages/Settings";
+import { MyFeedbackPage } from "@/pages/MyFeedback";
 import { AdminUsersPage } from "@/pages/admin/AdminUsers";
 import { AdminRbacPage } from "@/pages/admin/AdminRbac";
 import { AdminPoliciesPage } from "@/pages/admin/AdminPolicies";
@@ -128,6 +129,9 @@ export default function App() {
       <Route path="/admin/capabilities" element={<RequireAuth><AdminCapabilitiesPage /></RequireAuth>} />
       {/* Bảng tra cứu (factory S1e TD-1976): masterdata gói nhân viên số, quyền admin_flags.manage. */}
       <Route path="/admin/reference-tables" element={<RequireAuth><AdminReferenceTablesPage /></RequireAuth>} />
+      {/* Báo cáo của tôi (platform-feedback R-9): không có mục nav — vào từ panel "Báo lỗi". */}
+      <Route path="/feedback" element={<RequireAuth><MyFeedbackPage /></RequireAuth>} />
+      <Route path="/feedback/:feedbackId" element={<RequireAuth><MyFeedbackPage /></RequireAuth>} />
       {/* #1736: đường dẫn không có ⇒ trang "Không tìm thấy", KHÔNG âm thầm chuyển sang /workflows. */}
       <Route path="*" element={<RequireAuth><NotFoundPage /></RequireAuth>} />
     </Routes>
