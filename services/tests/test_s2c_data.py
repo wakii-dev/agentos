@@ -1,11 +1,12 @@
 """Stage S2c — generic data capabilities the HR pilot packs needed (H4 / H6 debts).
 
 * ``relative_date`` renders a PERIOD (``yyyy-MM`` / ``MM/yyyy``) with month arithmetic
-  (``M-1``) — WF-HR-12's monthly schedule asks for last month's period (H6 P2); a schedule
+  (``M-1``) — a monthly schedule asks for last month's period (it was WF-HR-12's, H6 P2;
+  that workflow is held since spec hr-bhxh-worker-consolidation R-13); a schedule
   input whose format the resolver cannot render is refused at load (it used to fall back
   to an ISO day at fire time, silently);
-* ``select`` reads a DOTTED path into an object column (``bhxh.insurance_no``) — WF-HR-12's
-  template columns carry số sổ BHXH / mức lương from Inside's nested ``bhxh`` (H6 P2);
+* ``select`` reads a DOTTED path into an object column (``bhxh.insurance_no``) — template
+  columns carry số sổ BHXH / mức lương from Inside's nested ``bhxh`` (H6 P2);
 * a ``*`` segment projects a table column into a list (``${s01.rows.*.employee_id}``) on
   every resolver (``refs.walk_path``) — WF-HR-02 reads the payroll system for the
   employees OF THE FILE instead of a typed id list (H4 P2).
@@ -35,7 +36,7 @@ def _wf(pack: dict, wf_id: str) -> dict:
     return next(w for w in pack["workflows"] if w["id"] == wf_id)
 
 
-# ── 2. relative_date periods + WF-HR-12's monthly schedule ───────────────────
+# ── 2. relative_date periods + a monthly schedule input ──────────────────────
 
 
 @pytest.mark.parametrize("now, desc, want", [
@@ -61,18 +62,12 @@ def test_the_recording_date_formats_do_not_gain_a_month_format():
     assert not PERIOD_FORMATS & _ALLOWED_FORMATS
 
 
-def test_wf_hr_12_runs_monthly_on_last_months_period():
-    wf = _wf(_pack("hr-h6-social-insurance"), "wf_hr_12")
-    [schedule] = [t for t in wf["triggers"] if t["kind"] == "schedule"]
-    assert schedule["inputs"] == {"period": {"relative": "M-1", "format": "yyyy-MM"}}
-    pattern = next(i for i in wf["definition"]["inputs"] if i["name"] == "period")["pattern"]
-    import re
-
-    for now in (date(2026, 10, 1), date(2027, 1, 1)):
-        assert re.fullmatch(pattern, resolve_descriptor(schedule["inputs"]["period"], now))
+def test_a_monthly_schedule_asks_for_last_months_period():
     from services.runtime.relative_date import resolve_run_inputs
 
-    assert resolve_run_inputs(schedule["inputs"], date(2026, 10, 1)) == {"period": "2026-09"}
+    inputs = {"period": {"relative": "M-1", "format": "yyyy-MM"}}
+    assert resolve_run_inputs(inputs, date(2026, 10, 1)) == {"period": "2026-09"}
+    assert resolve_run_inputs(inputs, date(2027, 1, 1)) == {"period": "2026-12"}
 
 
 @pytest.mark.parametrize("value, match", [
@@ -81,8 +76,9 @@ def test_wf_hr_12_runs_monthly_on_last_months_period():
 ])
 def test_a_schedule_input_the_resolver_cannot_render_is_refused_at_load(value, match):
     doc = _pack("hr-h6-social-insurance")
-    [schedule] = [t for t in _wf(doc, "wf_hr_12")["triggers"] if t["kind"] == "schedule"]
-    schedule["inputs"]["period"] = value
+    _wf(doc, "wf_hr_08")["triggers"].append({
+        "kind": "schedule", "cron": "0 8 1 * *", "time_zone": "Asia/Ho_Chi_Minh",
+        "inputs": {"queue_since": value}})  # a synthetic schedule on a declared input
     with pytest.raises((PackValidationError, pack_v2.PackShapeError), match=match):
         _validate_document(doc, "<test>")
 
@@ -120,13 +116,6 @@ def test_a_real_dotted_column_name_wins_and_a_bad_path_fails_loud():
     with pytest.raises(OperationError, match="not an object"):
         _select(df, ["s.x"])
 
-
-def test_wf_hr_12_template_columns_carry_the_nested_bhxh_fields():
-    wf = _wf(_pack("hr-h6-social-insurance"), "wf_hr_12")
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s02_transform")
-    fields = {c["field"]: c["as"] for c in step["params"]["columns"]}
-    assert fields["bhxh.insurance_no"] == "Số sổ BHXH"
-    assert fields["bhxh.salary_basis"] == "Mức lương đóng BHXH"
 
 
 # ── 6. column → list (``*`` projection) on every resolver ────────────────────

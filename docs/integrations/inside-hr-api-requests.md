@@ -7,7 +7,7 @@
 
 Inside đã có `GET /api/inside/v2/employee-working-info/get-list-resigned-employees?FromDate&ToDate`.
 Gọi thẳng bằng `x-api-key` thì trả 200. Từ v2.1 (2026-10-31) AgentOS dùng API này qua aegis, tool
-`lc-inside-hr.getResignedEmployees` (`fromDate`/`toDate`, thay `inside.list_resigned_employees`), cho workflow `wf_hr_bhxh_decrease` (spec `docs/specs/hr-12-bhxh-decrease-resigned.html`). Hợp đồng
+`lc-inside-hr.getResignedEmployees` (`fromDate`/`toDate`, thay `inside.list_resigned_employees`), cho workflow `wf_hr_12a` (trước 2026-11-04: `wf_hr_bhxh_decrease`; spec `docs/specs/hr-12-bhxh-decrease-resigned.html`). Hợp đồng
 dữ liệu thật:
 - vỏ response là `{totalEmployee, data:[…]}`, trong đó `data` là **mảng** (swagger ghi object);
 - ngày là chuỗi `dd/MM/yyyy`;

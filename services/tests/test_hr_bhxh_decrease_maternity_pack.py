@@ -1,4 +1,4 @@
-"""WF-HR-12b ``wf_hr_bhxh_decrease_maternity`` — giảm BHXH do nghỉ thai sản.
+"""WF-HR-12b ``wf_hr_12b`` — giảm BHXH do nghỉ thai sản.
 
 Spec ``docs/specs/hr-12b-bhxh-decrease-maternity.html`` (B duyệt 2026-11-02). A workflow of the H6
 BHXH worker ``hr-h6-social-insurance`` (authoring fragment, spec hr-bhxh-worker-consolidation);
@@ -29,7 +29,7 @@ from services.tests.test_hr_bhxh_decrease_pack import (
     AEGIS, GOLDEN, MATERNITY_TOOL, WF as WF_A, WF_TENANTS, _pack, _records, _run,
 )
 
-WF = "wf_hr_bhxh_decrease_maternity"
+WF = "wf_hr_12b"
 NAME = "HR-12b - Giảm BHXH do nghỉ thai sản"
 SKILL = ("mcp_lc_inside_hr_get_maternity_leave_employees", "1.0.0")
 S01_A, S01 = "s01_list_resigned", "s01_list_maternity"

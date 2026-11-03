@@ -45,7 +45,7 @@ WF = "wf_readiness_sample"
 SK = "jira-confluence"
 TENANTS = ("fptshop", "long_chau")
 AEGIS_KEY = "AGENTOS_MCP_AEGIS_BASE_URL"
-HR12 = "wf_hr_bhxh_decrease"  # HR-12 (báo giảm BHXH do nghỉ việc), pack hr-h6-social-insurance
+HR12 = "wf_hr_12a"  # HR-12 (báo giảm BHXH do nghỉ việc), pack hr-h6-social-insurance
 HR12_SERVER = "lc-inside-hr"  # its one MCP server, aegis (spec hr-12-bhxh-decrease-resigned R-14)
 
 

@@ -3,7 +3,7 @@
 Spec ``docs/specs/hr-12-bhxh-decrease-resigned.html`` (T-4, T-5″, T-6; v2.1 T-15; v2.2
 T-20; v2.3 T-21). Since spec ``hr-bhxh-worker-consolidation`` (R-1/R-3/R-4) the workflow
 is no longer a hand-written pack of its own: it is the authoring FRAGMENT
-``packs/authoring/fragments/wf_hr_bhxh_decrease.json`` that the factory finish includes
+``packs/authoring/fragments/wf_hr_12a.json`` that the factory finish includes
 into ``hr-h6-social-insurance`` (one worker "An Xử Lý BHXH", org unit ``hr-operations``),
 installed into ``long_chau`` only; the old pack ``hr-bhxh-decrease`` is retired by the
 pack sync (manifest ``retired``).
@@ -30,9 +30,9 @@ Pinned (red when the property breaks):
     ``wardCode`` (FO and BO alike); a ward code missing from the sheet (or empty) ⇒ a
     reason naming the code (``(trống)`` when empty), never a dropped row; a rate code
     that decodes outside {32; 0,5} ⇒ AB empty + "Tỷ lệ đóng chưa xác định được" (R-22);
-    the name is "HR-12a - Giảm BHXH do nghỉ việc" (R-23), ids unchanged;
+    the name is "HR-12a - Giảm BHXH do nghỉ việc" (R-23), id ``wf_hr_12a`` since R-13;
   * the title and the address follow the HR sheets, not code;
-  * the old ``wf_hr_12`` no longer claims "giảm do nghỉ việc" (authoring overlay intent);
+  * the old generic ``wf_hr_12`` is not deployed any more (R-13, overlay ``deploy: false``);
   * s01 reads aegis ``lc-inside-hr.getResignedEmployees`` (R-14) with the requester's token;
   * PG: installs into long_chau as ``tested`` and publishes with no owner credential
     (``token_strategy: user``, as the aegis leave servers; scheduled runs = OQ-14); fptshop
@@ -58,13 +58,13 @@ from services.tests._golden_fake_engine import (
 
 PACK_ID = "hr-h6-social-insurance"  # the H6 BHXH worker (consolidation R-1)
 PACK_FILE = f"{PACK_ID}.json"
-WF = "wf_hr_bhxh_decrease"
+WF = "wf_hr_12a"
 FRAGMENT = PACKS / "authoring" / "fragments" / f"{WF}.json"
 AEGIS, AEGIS_TOOL = "lc-inside-hr", "getResignedEmployees"  # R-14 (CI probe 2026-10-31)
 MATERNITY_TOOL = "getMaternityLeaveEmployees"  # HR-12b, same server (spec hr-12b R-1)
-INCREASE_WF = "wf_hr_bhxh_increase_new_contract"  # HR-12c, third fragment (spec hr-12c)
+INCREASE_WF = "wf_hr_12c"  # HR-12c, third fragment (spec hr-12c)
 INCREASE_TOOL = "getFirstContractEmployees"  # HR-12c, same server (aegis 17f0dbd)
-RETURN_WF = "wf_hr_bhxh_increase_maternity_return"  # HR-12d, fourth fragment (spec hr-12d)
+RETURN_WF = "wf_hr_12d"  # HR-12d, fourth fragment (spec hr-12d)
 RETURN_TOOL = "getMaternityEndEmployees"  # HR-12d, same server (aegis a435a8a6)
 TENANTS = ("fptshop", "long_chau")  # the H6 pack's deployment
 WF_TENANTS = ("long_chau",)  # HR-12a / HR-12b / the old WF-HR-12 (consolidation R-3)
@@ -143,21 +143,22 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     """Consolidation R-1/R-3/R-4/R-9: HR-12a is the authoring fragment the H6 finish
     includes VERBATIM (2.4.0 = 2.3.1 + the two-column run form — a changed definition needs
     a new version, the loader keeps a published one immutable); the H6 worker is the one
-    BHXH worker, in ``hr-operations``; HR-12a / HR-12b / the old WF-HR-12 install into
-    long_chau only, WF-HR-08 into both tenants; the old pack file is gone."""
+    BHXH worker, in ``hr-operations``; HR-12a / 12b / 12c / 12d install into long_chau only,
+    WF-HR-08 into both tenants; the old pack file is gone and the generic WF-HR-12 is not
+    deployed (R-13)."""
     from services.runtime.workforce_seed import pack_v2
     from services.runtime.workforce_seed.loader import available_packs, load_pack
 
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs() and "hr-bhxh-decrease" not in available_packs()
     assert not (PACKS / "hr-bhxh-decrease.json").exists()
-    assert pack["schema"] == 2 and pack["pack_version"] == "1.3.0"  # + HR-12c, HR-12d
+    assert pack["schema"] == 2 and pack["pack_version"] == "1.3.0"  # R-13 keeps it: wf_hr_12 held, ids wf_hr_12a..d
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
-    assert overlay["include_workflows"] == [WF, f"{WF}_maternity", INCREASE_WF, RETURN_WF]
+    assert overlay["include_workflows"] == [WF, "wf_hr_12b", INCREASE_WF, RETURN_WF]
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
     assert _wf(pack) == fragment["workflow"]  # verbatim: the finish adds nothing
     assert fragment["tenants"] == list(WF_TENANTS)
-    assert {f"workflow:{WF}", f"workflow:{WF}_maternity"} <= set(pack["intent_labels"])
+    assert {f"workflow:{WF}", "workflow:wf_hr_12b"} <= set(pack["intent_labels"])
     worker = pack["worker"]
     assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_h6", 3)
     assert (worker["display_name"], worker["org_unit"]) == (PERSONA, ORG_UNIT)
@@ -165,20 +166,22 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     assert _wf(pack)["definition"]["form"] == {"columns": 2}
     assert pack["deployment"]["tenants"] == list(TENANTS)
     assert pack["deployment"]["workflow_tenants"] == {
-        "wf_hr_12": list(WF_TENANTS), WF: list(WF_TENANTS), f"{WF}_maternity": list(WF_TENANTS),
+        WF: list(WF_TENANTS), "wf_hr_12b": list(WF_TENANTS),
         INCREASE_WF: list(WF_TENANTS), RETURN_WF: list(WF_TENANTS)}
-    for wf_id in ("wf_hr_12", WF, f"{WF}_maternity", INCREASE_WF, RETURN_WF):
+    assert [w["id"] for w in pack["workflows"]] == ["wf_hr_08", WF, "wf_hr_12b", INCREASE_WF, RETURN_WF]
+    assert "workflow:wf_hr_12" not in pack["intent_labels"]
+    for wf_id in (WF, "wf_hr_12b", INCREASE_WF, RETURN_WF):
         assert pack_v2.workflow_scope(pack, wf_id) == list(WF_TENANTS), wf_id
     assert pack_v2.workflow_scope(pack, "wf_hr_08") == list(TENANTS)
 
 
 
-def test_the_name_is_hr_12a_and_the_technical_ids_are_unchanged():
+def test_the_name_is_hr_12a_and_the_technical_id_is_wf_hr_12a():
     """R-23: the workflow name a person reads is "HR-12a - …" ("(D02-LT)" left the name);
     the worker keeps a persona name (the shared rule ``persona_name.py``, B 2026-11-02) —
     since the consolidation the H6 worker's, whose description names every job it does;
     the workflow description and the approval summary start with the business name; the
-    workflow ids are kept."""
+    workflow id is ``wf_hr_12a`` (R-13, was ``wf_hr_bhxh_decrease``)."""
     from services.runtime.workers.persona_name import validate_persona_name
 
     pack = _pack()
@@ -442,17 +445,11 @@ def test_no_schedule_trigger_manual_runs_only():
     assert not any(t.get("kind") == "schedule" for t in wf["triggers"])
 
 
-def test_intent_is_the_decrease_only_and_the_old_workflow_gave_it_up():
+def test_intent_is_the_decrease_only():
     intent = _wf()["intent"]
     assert len(intent["examples"]) >= 8 and len(intent["negative_examples"]) >= 3
     assert not any("tăng" in t for t in intent["examples"])
     assert any(t.startswith("báo tăng BHXH") for t in intent["negative_examples"])
-    h6 = json.loads((PACKS / "hr-h6-social-insurance.json").read_text(encoding="utf-8"))
-    old = next(w for w in h6["workflows"] if w["id"] == "wf_hr_12")["intent"]
-    assert not any("nghỉ việc" in t for t in old["examples"])
-    assert any("nghỉ việc" in t for t in old["negative_examples"])
-    # the old phrasing about tăng is a negative of the new workflow (R-10)
-    assert set(old["examples"]) & set(intent["negative_examples"])
 
 
 # ── offline: the golden on the fake engine (real ops, real mock contract) ────

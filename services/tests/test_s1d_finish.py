@@ -248,11 +248,11 @@ def test_the_overlay_provenance_and_declared_gaps_land_in_the_finished_pack(libr
     assert (table["provenance"], bool(table["owner"])) == ("synthetic", True)
     authored = copy.deepcopy(overlay)
     gaps = [{"kind": "capability", "owner": "agentos", "text": "synthetic declared gap"}]
-    authored["workflows"]["wf_hr_12"]["declared_gaps"] = gaps
+    authored["workflows"]["wf_hr_08"]["declared_gaps"] = gaps
     finished = _finish(stem, authored, library)
     wf = {w["id"]: w for w in finished["workflows"]}
-    assert wf["wf_hr_12"]["declared_gaps"] == gaps
-    assert "declared_gaps" not in wf["wf_hr_08"]
+    assert wf["wf_hr_08"]["declared_gaps"] == gaps
+    assert "declared_gaps" not in wf["wf_hr_12a"]
     for pack in (finished, _load(PACKS / f"{stem}.json")):
         done = next(t for t in pack["tables"] if t["name"] == "hr_leave_type_codes")
         assert (done["provenance"], done["owner"]) == (table["provenance"], table["owner"])
@@ -268,14 +268,14 @@ def _h6_overlay() -> dict:
     synthetic fragments (the shipped ones are pinned by the shipped-pack tests)."""
     overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{H6}.json"))
     overlay.pop("include_workflows", None)
+    # The shipped overlay holds the generated wf_hr_12 back (deploy:false, consolidation R-13):
+    # wf_hr_08 is the one deployed workflow of the draft, so it is the vehicle for the scope tests.
     return overlay
 
 
 def test_the_shipped_h6_includes_fragments_the_draft_does_not_have():
     included = _included_workflows(H6)
-    assert included == {"wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity",
-                        "wf_hr_bhxh_increase_new_contract",
-                        "wf_hr_bhxh_increase_maternity_return"}
+    assert included == {"wf_hr_12a", "wf_hr_12b", "wf_hr_12c", "wf_hr_12d"}
     draft_ids = {w["id"] for w in _load(cli.DRAFT_DIR / f"{H6}.json")["workflows"]}
     assert not included & draft_ids
     assert included <= {w["id"] for w in _load(PACKS / f"{H6}.json")["workflows"]}
@@ -336,21 +336,30 @@ def test_an_overlay_authors_the_worker_identity_and_department(library):
         _finish(H6, overlay, library)
 
 
-def test_workflow_tenants_land_in_the_deployment_and_narrow(library):
+def test_workflow_tenants_land_in_the_deployment_and_narrow(library, tmp_path):
+    everywhere = _fragment()
+    everywhere["tenants"] = ["fptshop", "long_chau"]
+    _write(tmp_path, frag_a=everywhere)
     overlay = _h6_overlay()
-    overlay["workflows"]["wf_hr_12"]["tenants"] = ["long_chau"]
-    pack = _finish(H6, copy.deepcopy(overlay), library)
+    overlay["include_workflows"] = ["frag_a"]
+    overlay["workflows"]["wf_hr_08"]["tenants"] = ["long_chau"]
+    pack = _finish_with(copy.deepcopy(overlay), library, tmp_path)
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
-    assert pack["deployment"]["workflow_tenants"] == {"wf_hr_12": ["long_chau"]}
+    assert pack["deployment"]["workflow_tenants"] == {"wf_hr_08": ["long_chau"]}
     assert "tenants" not in {k for w in pack["workflows"] for k in w}  # never on the workflow
-    # the only other workflow not deployed ⇒ the deployment narrows, the scope is implied
-    overlay["workflows"]["wf_hr_08"] = {"deploy": False}
-    narrowed = _finish(H6, copy.deepcopy(overlay), library)["deployment"]
+    # the fragment's scope equals the deployment's tenants ⇒ dropped; with ONLY the scoped
+    # workflow deployed the deployment narrows and the scope is implied
+    narrowed = _finish(H6, _h6_overlay_scoped(["long_chau"]), library)["deployment"]
     assert (narrowed["tenants"], "workflow_tenants" in narrowed) == (["long_chau"], False)
     # a scope equal to the deployment's tenants is dropped
+    overlay["workflows"]["wf_hr_08"]["tenants"] = ["fptshop", "long_chau"]
+    assert "workflow_tenants" not in _finish_with(overlay, library, tmp_path)["deployment"]
+
+
+def _h6_overlay_scoped(tenants: list) -> dict:
     overlay = _h6_overlay()
-    overlay["workflows"]["wf_hr_12"]["tenants"] = ["fptshop", "long_chau"]
-    assert "workflow_tenants" not in _finish(H6, overlay, library)["deployment"]
+    overlay["workflows"]["wf_hr_08"]["tenants"] = tenants
+    return overlay
 
 
 @pytest.mark.parametrize(("tenants", "shared", "match"), [
@@ -360,8 +369,7 @@ def test_workflow_tenants_land_in_the_deployment_and_narrow(library):
     (["long_chau"], False, "ho_shared"),
 ])
 def test_workflow_tenants_are_refused_outside_the_deployment(library, tenants, shared, match):
-    overlay = _h6_overlay()
-    overlay["workflows"]["wf_hr_12"]["tenants"] = tenants
+    overlay = _h6_overlay_scoped(tenants)
     draft = _load(cli.DRAFT_DIR / f"{H6}.json")
     if not shared:
         draft["deployment"]["kind"] = "tenant"
@@ -378,16 +386,14 @@ def test_an_included_fragment_joins_the_pack_with_its_tables_servers_labels_tena
     overlay["include_workflows"] = ["frag_a", "frag_b"]
     pack = _finish_with(copy.deepcopy(overlay), library, tmp_path)
     assert [w["id"] for w in pack["workflows"]] == [
-        "wf_hr_08", "wf_hr_12", FRAG_WF, "wf_fragment_synthetic_b"]
-    assert pack["workflows"][2] == _fragment()["workflow"]  # appended as written
+        "wf_hr_08", FRAG_WF, "wf_fragment_synthetic_b"]  # wf_hr_12 is held (R-13)
+    assert pack["workflows"][1] == _fragment()["workflow"]  # appended as written
     assert [t["name"] for t in pack["tables"]] == ["hr_leave_type_codes", "fragment_codes"]
     assert [s["server_key"] for s in pack["mcp_servers"]].count("lc-inside-hr") == 1
-    assert pack["intent_labels"] == ["workflow:wf_hr_08", "workflow:wf_hr_12",
-                                     f"workflow:{FRAG_WF}", "workflow:wf_fragment_synthetic_b"]
-    # frag_b's scope equals the deployment ⇒ dropped by the narrowing; wf_hr_12's is the
-    # shipped overlay's own (consolidation R-3)
-    assert pack["deployment"]["workflow_tenants"] == {"wf_hr_12": ["long_chau"],
-                                                      FRAG_WF: ["long_chau"]}
+    assert pack["intent_labels"] == ["workflow:wf_hr_08", f"workflow:{FRAG_WF}",
+                                     "workflow:wf_fragment_synthetic_b"]
+    # frag_b's scope equals the deployment ⇒ dropped by the narrowing; frag_a's stays
+    assert pack["deployment"]["workflow_tenants"] == {FRAG_WF: ["long_chau"]}
     done = {H6: pack}
     fin.derive_dispatch(done)
     fin.widen_contracts(done)
@@ -403,7 +409,7 @@ def _drop(key):
 
 @pytest.mark.parametrize(("mutate", "match"), [
     (lambda f: f.update(definition={}), "not an authored value"),
-    (lambda f: f["workflow"].update(id="wf_hr_12"), "already a workflow"),
+    (lambda f: f["workflow"].update(id="wf_hr_08"), "already a workflow"),
     (_drop("tables"), r"binds table\(s\) \['fragment_codes'\]"),
     (_drop("mcp_servers"), "calls server 'lc-inside-hr'"),
     (lambda f: f["mcp_servers"][0].update(allow_tools=["x"]), "outside its allow_tools"),

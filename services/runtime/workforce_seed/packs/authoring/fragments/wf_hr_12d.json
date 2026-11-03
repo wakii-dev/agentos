@@ -1,21 +1,21 @@
 {
   "_comment": [
-    "FRAGMENT of the factory pack hr-h6-social-insurance (authoring/hr-h6-social-insurance.json include_workflows): workflow wf_hr_bhxh_increase_maternity_return 'HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại' (spec docs/specs/hr-12d-bhxh-increase-maternity-return.html, B duyệt 2026-11-03; GitLab #1785, Jira AIN-1487). Long Châu only.",
+    "FRAGMENT of the factory pack hr-h6-social-insurance (authoring/hr-h6-social-insurance.json include_workflows): workflow wf_hr_12d 'HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại' (spec docs/specs/hr-12d-bhxh-increase-maternity-return.html, B duyệt 2026-11-03; GitLab #1785, Jira AIN-1487). Long Châu only.",
     "Nguồn: aegis lc-inside-hr.getMaternityEndEmployees (aegis a435a8a6, EmployeeMaternityEndDto 21 trường, L0, chỉ đọc, token của người chạy). s01 truyền thẳng from_date / to_date của form (không cộng / trừ ngày): nhân viên có maternityEndDate trong kỳ được đưa vào file (OQ-2). Không bước LLM; dòng lỗi không bao giờ bị bỏ (lý do ở cột ghi_chu = BN).",
-    "RANH GIỚI VỚI 12c (spec 12c R-7): chỉ s01 (nguồn) và s05x_variant (5 cột riêng) khác; mọi bước khác giống hệt wf_hr_bhxh_increase_new_contract — services/tests/test_hr_bhxh_increase_pack.py::assert_shared_steps_equal (gọi từ test_hr_bhxh_increase_maternity_pack.py) đỏ khi lệch. Tên bước nguồn: s01_list_maternity_return.",
+    "RANH GIỚI VỚI 12c (spec 12c R-7): chỉ s01 (nguồn) và s05x_variant (5 cột riêng) khác; mọi bước khác giống hệt wf_hr_12c — services/tests/test_hr_bhxh_increase_pack.py::assert_shared_steps_equal (gọi từ test_hr_bhxh_increase_maternity_pack.py) đỏ khi lệch. Tên bước nguồn: s01_list_maternity_return.",
     "Quyết định B / HR (2026-11-03): X = AD = maternityEndDate + 1 (ô ngày Excel dd/mm/yyyy; OQ-8); AG để trống; thiếu số sổ ⇒ dòng vẫn có, C trống, BN 'Thiếu số sổ BHXH' (cờ bat_buoc_so_so_bhxh = true bật check chung thieu_so_so_bhxh); AB = TL khi dualInsuranceFlag true, còn lại TM (null ⇒ TM + lý do warn); AC = số thứ tự; không đối chiếu 12b (OQ-7). OQ-10 (maternityEndDate có phải ngày nghỉ cuối) còn chờ xác nhận trên CI: nếu là ngày đi làm lại thì bỏ dt_add_days ở X, AD.",
     "Check chung ngay_ky_dau_khong_doc_duoc (cột ngay_ky_qd trống ⇒ 'Không đọc được ngày hiệu lực') là câu chung của 12c và 12d (B chốt 2026-11-03); vì AD = X, ngày lỗi ghi hai câu cùng nghĩa (cột X và câu chung), tính theo hai check riêng.",
-    "Khối mcp_servers lc-inside-hr phải giống hệt ở cả bốn fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_bhxh_decrease*.json và wf_hr_bhxh_increase_new_contract.json."
+    "Khối mcp_servers lc-inside-hr phải giống hệt ở cả bốn fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json, wf_hr_12b.json và wf_hr_12c.json."
   ],
   "workflow": {
-    "id": "wf_hr_bhxh_increase_maternity_return",
+    "id": "wf_hr_12d",
     "version": "1.0.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại",
     "description": "Tăng BHXH do nghỉ thai sản đi làm lại (mẫu D02-LT): lấy danh sách nhân viên hết nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực và ngày ký QĐ = ngày hết thai sản + 1, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (thiếu số sổ BHXH và các lỗi khác ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (theo ngày hết thai sản).",
     "source_ref": "docs/specs/hr-12d-bhxh-increase-maternity-return.html",
-    "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_increase_maternity_return.jsonl",
+    "golden": "services/tests/fixtures/workflow_golden/wf_hr_12d.jsonl",
     "data_classes": [
       "employee_personal_data",
       "social_insurance",
@@ -49,7 +49,7 @@
       }
     ],
     "definition": {
-      "workflow_id": "wf_hr_bhxh_increase_maternity_return",
+      "workflow_id": "wf_hr_12d",
       "name": "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại",
       "domain": "hr",
       "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -801,7 +801,7 @@
     }
   ],
   "intent_labels": [
-    "workflow:wf_hr_bhxh_increase_maternity_return"
+    "workflow:wf_hr_12d"
   ],
   "tenants": [
     "long_chau"

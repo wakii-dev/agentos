@@ -31,11 +31,11 @@ from services.tests._golden_fake_engine import (
 PACK_ID = "hr-h6-social-insurance"
 PACK_FILE = f"{PACK_ID}.json"
 DRAFT = PACKS / "drafts" / PACK_FILE
-WORKFLOWS = ("wf_hr_08", "wf_hr_12")  # the generator's (workbook rows) — draft-compared
-FRAGMENTS = ("wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity",  # included (R-4)
-             "wf_hr_bhxh_increase_new_contract",  # + HR-12c (spec hr-12c)
-             "wf_hr_bhxh_increase_maternity_return")  # + HR-12d (spec hr-12d)
-LONG_CHAU_ONLY = ("wf_hr_12", *FRAGMENTS)  # consolidation R-3
+WORKFLOWS = ("wf_hr_08",)  # the generator's (workbook rows) — draft-compared; wf_hr_12 is held (R-13)
+FRAGMENTS = ("wf_hr_12a", "wf_hr_12b",  # included (R-4)
+             "wf_hr_12c",  # + HR-12c (spec hr-12c)
+             "wf_hr_12d")  # + HR-12d (spec hr-12d)
+LONG_CHAU_ONLY = FRAGMENTS  # consolidation R-3
 TENANTS = ("fptshop", "long_chau")
 RAI_FIXTURE = ROOT / "services" / "tests" / "fixtures" / "pack_lint" / "rai-checklist.json"
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
@@ -219,8 +219,8 @@ def test_installs_where_scoped_and_publishes_only_once_bound(db, pg_conn, vault)
 
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     # MCP usages: ssc ×2 + inside + long-chill + the SSC ticket trigger (S2c); inside
-    expected = {"wf_hr_08": 5, "wf_hr_12": 1}
-    with pg_conn.cursor() as cur:  # R-3: WF-HR-12 / 12a / 12b are Long Châu's only
+    expected = {"wf_hr_08": 5}
+    with pg_conn.cursor() as cur:  # R-3: WF-HR-12a..d are Long Châu's only
         cur.execute("SELECT id FROM workflows WHERE id LIKE %s ORDER BY id", ("wf_hr_%.fptshop",))
         assert [r["id"] for r in cur.fetchall()] == ["wf_hr_08.fptshop"]
     for tenant in TENANTS:

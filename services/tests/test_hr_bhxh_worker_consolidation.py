@@ -2,16 +2,21 @@
 
 A database in the state BEFORE the change — the old H6 pack 1.0.0 (``wf_hr_12`` in both
 tenants) and the old hand-written pack ``hr-bhxh-decrease`` 2.4.0 (its own worker
-``wk_hr_bhxh_decrease``, HR-12a in both tenants), members on the old worker, a stored
-template and a run of the long_chau HR-12a — is brought to the new state by ONE pack-sync
-pass with the shipped manifest shape (``retired: hr-bhxh-decrease → hr-h6``):
+``wk_hr_bhxh_decrease``, HR-12a ``wf_hr_bhxh_decrease`` in both tenants, HR-12b
+``wf_hr_bhxh_decrease_maternity`` in long_chau), members on the old worker, a stored
+template and a run of the long_chau HR-12a — is brought to the shipped state by ONE
+pack-sync pass with the shipped manifest shape (``retired: hr-bhxh-decrease → hr-h6``):
 
 * ``wk_hr_h6.<tenant>`` is "An Xử Lý BHXH" in its tenant's ``hr-operations`` unit;
 * fptshop keeps WF-HR-08 only: ``wf_hr_12.fptshop`` (R-8b) and
   ``wf_hr_bhxh_decrease.fptshop`` (R-8a) are archived, never deleted;
-* the long_chau HR-12a / HR-12b instances keep their ids and are owned by
-  ``wk_hr_h6.long_chau``; the old worker's members are on ``wk_hr_h6`` of the SAME tenant;
-* the stored template and the run of ``wf_hr_bhxh_decrease.long_chau`` are untouched;
+* long_chau runs WF-HR-08 and the HR-12a..d instances ``wf_hr_12a`` … ``wf_hr_12d`` (new ids
+  since R-13, owned by ``wk_hr_h6.long_chau``; 12c / 12d have no old row); ``wf_hr_12.long_chau`` (held, R-13) and
+  the old HR-12a / 12b ids are archived; the old worker's members are on ``wk_hr_h6`` of the
+  SAME tenant;
+* the stored template and the run of ``wf_hr_bhxh_decrease.long_chau`` stay on that archived
+  row (history is never rewritten); the new ``wf_hr_12a.long_chau`` starts with no stored
+  template (HR saves it again once);
 * a second pass changes nothing.
 
 The old packs are the files shipped before the change, kept verbatim as fixtures
@@ -36,7 +41,9 @@ AEGIS = "lc-inside-hr"  # HR-12a/12b read server (spec hr-12 R-14)
 OLD_WORKER, NEW_WORKER = "wk_hr_bhxh_decrease", "wk_hr_h6"
 PERSONA, UNIT = "An Xử Lý BHXH", "hr-operations"
 TENANTS = ("fptshop", "long_chau")
-WF_A, WF_B = "wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity"
+WF_A, WF_B = "wf_hr_12a", "wf_hr_12b"  # R-13 ids
+WF_C, WF_D = "wf_hr_12c", "wf_hr_12d"  # new fragments of pack 1.3.0 (no old row to retire)
+OLD_A, OLD_B = "wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity"  # ids of the retired pack
 OLD_PACKS = ROOT / "services" / "tests" / "fixtures" / "retired_packs"
 LIBRARIES = ("library-ssc", "library-inside", "library-text", "library-table",
              "library-reconcile", "library-report", "library-rules", "library-long-chill")
@@ -84,7 +91,7 @@ def before(db, tmp_path):
     for tenant, (kind, ref, role) in MEMBERS.items():
         add_member(db, worker_id=f"{OLD_WORKER}.{tenant}", member_kind=kind, member_ref=ref,
                    role=role, granted_by="owner.sub-c1", tenant_id=tenant)
-    wf = f"{WF_A}.long_chau"
+    wf = f"{OLD_A}.long_chau"
     with db._conn() as conn:
         db._exec(conn, "INSERT INTO workflow_stored_templates (template_id, tenant_id, "
                        "workflow_id, input_name, version, object_key, filename, size_bytes, "
@@ -135,7 +142,7 @@ def test_one_pass_consolidates_the_old_state(before):
     store = before["store"]
     old_rows = _workflows(store)  # the pre-change state
     assert old_rows["wf_hr_12.fptshop"][1] != "archived"
-    assert old_rows[f"{WF_A}.fptshop"][0] == f"{OLD_WORKER}.fptshop"
+    assert old_rows[f"{OLD_A}.fptshop"][0] == f"{OLD_WORKER}.fptshop"
 
     results = _sync(before)
 
@@ -163,12 +170,14 @@ def test_one_pass_consolidates_the_old_state(before):
     assert rows["wf_hr_08.fptshop"][0] == f"{NEW_WORKER}.fptshop"
     assert rows["wf_hr_08.fptshop"][1] != "archived"
     assert rows["wf_hr_12.fptshop"][1] == "archived"  # R-8b: H6 no longer installs it
-    assert rows[f"{WF_A}.fptshop"][1] == "archived"  # R-8a: the old worker's own
-    for wf in ("wf_hr_08", "wf_hr_12", WF_A, WF_B):
+    assert rows[f"{OLD_A}.fptshop"][1] == "archived"  # R-8a: the old worker's own
+    for wf in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D):
         worker, status = rows[f"{wf}.long_chau"]
         assert (worker, status != "archived") == (f"{NEW_WORKER}.long_chau", True), wf
+    for wf in ("wf_hr_12", OLD_A, OLD_B):  # R-13: held / renamed ⇒ archived, never deleted
+        assert rows[f"{wf}.long_chau"][1] == "archived", wf
     assert {i for i, (_, s) in rows.items() if s != "archived"} == {
-        "wf_hr_08.fptshop", *(f"{w}.long_chau" for w in ("wf_hr_08", "wf_hr_12", WF_A, WF_B))}
+        "wf_hr_08.fptshop", *(f"{w}.long_chau" for w in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D))}
     versions = {r["id"]: r["version"] for r in _fetch(
         store, "SELECT w.id, v.version FROM workflows w JOIN workflow_versions v "
                "ON v.id = w.current_version_id WHERE w.id = ANY(%s)",
@@ -177,11 +186,13 @@ def test_one_pass_consolidates_the_old_state(before):
 
     [template] = _fetch(store, "SELECT workflow_id, status FROM workflow_stored_templates "
                                "WHERE template_id = %s", (TEMPLATE_ID,))
-    assert template == {"workflow_id": f"{WF_A}.long_chau", "status": "active"}
+    assert template == {"workflow_id": f"{OLD_A}.long_chau", "status": "active"}
     [run] = _fetch(store, "SELECT workflow_id, worker_id, status FROM runs WHERE run_id = %s",
                    (RUN_ID,))
-    assert run == {"workflow_id": f"{WF_A}.long_chau", "worker_id": f"{OLD_WORKER}.long_chau",
+    assert run == {"workflow_id": f"{OLD_A}.long_chau", "worker_id": f"{OLD_WORKER}.long_chau",
                    "status": "succeeded"}  # history is never rewritten
+    assert _fetch(store, "SELECT 1 FROM workflow_stored_templates WHERE workflow_id = %s",
+                  (f"{WF_A}.long_chau",)) == []  # keyed by instance id: HR saves it again
 
 
 @pytest.mark.usefixtures("self_hosted_llm")

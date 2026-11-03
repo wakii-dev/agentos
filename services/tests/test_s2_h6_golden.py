@@ -35,7 +35,7 @@ pymupdf = pytest.importorskip("pymupdf", reason="pymupdf is a pinned dependency"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_FILE = "hr-h6-social-insurance.json"
 TENANTS = ("fptshop", "long_chau")
-WORKFLOWS = ("wf_hr_08", "wf_hr_12")
+WORKFLOWS = ("wf_hr_08",)  # the generator's; HR-12a..d have their own golden tests (R-13)
 TEMPLATE_INPUT, TEMPLATE_SHEET = "bhxh_template", "Danh sach"
 TEMPLATE_HEADER = ["ma_nv", "ho_ten", "loai_che_do", "tu_ngay", "den_ngay"]
 
@@ -219,8 +219,7 @@ def test_every_workflow_names_its_golden_and_the_files_are_synthetic_and_pii_cle
 
 
 def _installs() -> list[tuple[str, str]]:
-    """(workflow, tenant) for every tenant the workflow installs into — WF-HR-12 is Long
-    Châu's only since spec hr-bhxh-worker-consolidation (R-3, ``workflow_tenants``)."""
+    """(workflow, tenant) for every tenant the workflow installs into."""
     from services.runtime.workforce_seed.pack_v2 import workflow_scope
 
     return [(wf, t) for wf in WORKFLOWS for t in workflow_scope(_pack(), wf)]
@@ -228,8 +227,7 @@ def _installs() -> list[tuple[str, str]]:
 
 def test_the_golden_runs_cover_every_install_and_no_other():
     """The parametrisation below is read from the pack; pin it so it cannot shrink."""
-    assert _installs() == [("wf_hr_08", "fptshop"), ("wf_hr_08", "long_chau"),
-                           ("wf_hr_12", "long_chau")]
+    assert _installs() == [("wf_hr_08", "fptshop"), ("wf_hr_08", "long_chau")]
 
 
 @pytest.mark.parametrize(("workflow", "tenant"), _installs())

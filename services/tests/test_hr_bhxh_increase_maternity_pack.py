@@ -1,4 +1,4 @@
-"""WF-HR-12d ``wf_hr_bhxh_increase_maternity_return`` — tăng BHXH do nghỉ thai sản đi làm lại.
+"""WF-HR-12d ``wf_hr_12d`` — tăng BHXH do nghỉ thai sản đi làm lại.
 
 Spec ``docs/specs/hr-12d-bhxh-increase-maternity-return.html`` (B duyệt 2026-11-03). The fourth
 fragment of the H6 BHXH worker ``hr-h6-social-insurance``; HR-12c (``test_hr_bhxh_increase_pack.py``)
@@ -31,7 +31,7 @@ from services.tests.test_hr_bhxh_increase_pack import (
     VARIANT_COLUMNS, WF as WF_C, assert_shared_steps_equal,
 )
 
-WF = "wf_hr_bhxh_increase_maternity_return"
+WF = "wf_hr_12d"
 NAME = "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại"
 TOOL = "getMaternityEndEmployees"
 SKILL = ("mcp_lc_inside_hr_get_maternity_end_employees", "1.0.0")
@@ -128,11 +128,11 @@ def test_the_intents_do_not_overlap_with_the_other_bhxh_workflows():
     assert len(c["examples"]) >= 8 and len(c["negative_examples"]) >= 3
     assert all("tăng" in t and ("thai sản" in t or "đi làm lại" in t) for t in c["examples"])
     assert not any("giảm" in t or "ký hợp đồng" in t or "nghỉ việc" in t for t in c["examples"])
-    for other in (WF_A, f"{WF_A}_maternity", WF_C, "wf_hr_12", "wf_hr_08"):
+    for other in (WF_A, "wf_hr_12b", WF_C, "wf_hr_08"):
         assert not set(c["examples"]) & set(_wf(other)["intent"]["examples"]), other
-    for other in (f"{WF_A}_maternity", WF_C, "wf_hr_12"):  # R-8: the 12b / 12c / 12 side too
+    for other in ("wf_hr_12b", WF_C):  # R-8: the 12b / 12c side too
         assert set(c["examples"]) & set(_wf(other)["intent"]["negative_examples"]), other
-    assert set(c["negative_examples"]) & set(_wf(f"{WF_A}_maternity")["intent"]["examples"])
+    assert set(c["negative_examples"]) & set(_wf("wf_hr_12b")["intent"]["examples"])
     assert set(c["negative_examples"]) & set(_wf(WF_C)["intent"]["examples"])
 
 
@@ -163,7 +163,7 @@ def test_s01_reads_the_maternity_end_tool_with_the_form_dates_untouched():
 def test_the_lc_inside_hr_server_is_declared_identically_by_every_fragment():
     """The finisher refuses two different declarations of one server (fragment rule)."""
     blocks = [json.loads((PACKS / "authoring" / "fragments" / f"{w}.json").read_text("utf-8"))
-              ["mcp_servers"] for w in (WF_A, f"{WF_A}_maternity", WF_C, WF)]
+              ["mcp_servers"] for w in (WF_A, "wf_hr_12b", WF_C, WF)]
     assert blocks[0] == blocks[1] == blocks[2] == blocks[3]
     assert {"getResignedEmployees", "getMaternityLeaveEmployees", "getFirstContractEmployees",
             TOOL} == set(blocks[3][0]["allow_tools"])

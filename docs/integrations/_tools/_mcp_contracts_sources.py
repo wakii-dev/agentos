@@ -55,7 +55,7 @@ def workflow_code(wf_id: str) -> str:
     m = re.match(r"wf_ams_(inc|sr)_(\d+)_(\d+)", wf_id)
     if m:
         return f"{m.group(1).upper()}-{m.group(2)}.{m.group(3)}"
-    m = re.match(r"wf_hr_(\d+)", wf_id)
+    m = re.match(r"wf_hr_(\d+[a-z]?)(?![a-z0-9])", wf_id)  # wf_hr_12a..12d keep distinct codes
     if m:
         return f"WF-HR-{m.group(1)}"
     m = re.match(r"wf_ams_w1_(\d+)", wf_id)

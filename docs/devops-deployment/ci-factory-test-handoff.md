@@ -218,7 +218,9 @@ import os,psycopg; c=psycopg.connect(os.environ['AGENTOS_DB_URL'])
 [print(r) for r in c.execute(\"select worker_id,tenant_id,status from workers where worker_id like 'wk_hr_h6%' or worker_id like 'wk_hr_bhxh_decrease%' order by 1\")]
 [print(r) for r in c.execute(\"select id,worker_id,status from workflows where id like 'wf_hr_12%' or id like 'wf_hr_bhxh_decrease%' order by 1\")]"
 ```
-Đúng: `wk_hr_h6.*` active (2 dòng), `wk_hr_bhxh_decrease.*` `archived`; `wf_hr_12.fptshop`, `wf_hr_bhxh_decrease.fptshop` `archived`; `wf_hr_bhxh_decrease*.long_chau` trỏ `wk_hr_h6.long_chau`. Sync lần hai không đổi gì. Một lịch chạy do người thêm tay vào quy trình đã lưu trữ không bị gỡ tự động (log WARNING nêu id) — gỡ bằng `DELETE /api/workflows/{id}/schedule`.
+Đúng: `wk_hr_h6.*` active (2 dòng), `wk_hr_bhxh_decrease.*` `archived`; `wf_hr_12.fptshop`, `wf_hr_bhxh_decrease.fptshop` `archived`; `wf_hr_bhxh_decrease*.long_chau` trỏ `wk_hr_h6.long_chau` (trạng thái ngày 2026-11-03; từ 2026-11-04 các id này, cùng `wf_hr_12.long_chau`, là `archived` — xem đoạn «Đổi id HR-12» ngay dưới). Sync lần hai không đổi gì. Một lịch chạy do người thêm tay vào quy trình đã lưu trữ không bị gỡ tự động (log WARNING nêu id) — gỡ bằng `DELETE /api/workflows/{id}/schedule`.
+
+**Đổi id HR-12 (2026-11-04, spec `hr-bhxh-worker-consolidation` R-13, #1814).** `hr-h6-social-insurance` (vẫn 1.3.0, chữ ký RAI giữ nguyên) không cài `wf_hr_12` nữa, và bốn quy trình con đổi id: `wf_hr_bhxh_decrease` → `wf_hr_12a`, `wf_hr_bhxh_decrease_maternity` → `wf_hr_12b`, `wf_hr_bhxh_increase_new_contract` → `wf_hr_12c`, `wf_hr_bhxh_increase_maternity_return` → `wf_hr_12d` (chỉ `long_chau`). Lần sync đầu sau deploy lưu trữ (`archived`) `wf_hr_12.long_chau` và bốn id cũ (`pack_retire` R-8b), không xoá; lịch sử chạy nằm lại ở các dòng đó. **Việc tay sau deploy:** mẫu đã lưu (`bhxh_template`, `bhxh_mapping`) khoá theo id instance, nên HR (chủ quy trình) lưu lại một lần cho mỗi quy trình `wf_hr_12a`…`wf_hr_12d` trên trang cấu hình quy trình; chưa lưu thì lượt chạy dừng báo thiếu đầu vào. Kiểm bằng cùng truy vấn `workflows` ở trên: `wf_hr_12a.long_chau`…`wf_hr_12d.long_chau` active trỏ `wk_hr_h6.long_chau`; `wf_hr_12.long_chau`, `wf_hr_bhxh_*.long_chau` `archived`.
 
 ---
 
@@ -429,7 +431,7 @@ Mỗi bước `skill_owner_secret` cần credential của chủ sở hữu worke
 | ams-w6 | `wk_ams_w6` | khoipd | fptshop, long_chau | 7 (published 7) | doc-library, dsms, epayment, iam, jira-confluence, mrp, outside, uservices |
 | ams-w7 | `wk_ams_w7` | khoipd | fptshop, long_chau | 3 (published 2, tested 1) | data-warehouse, jira-confluence, mail |
 | hr-h4 | `wk_hr_h4` | hr.lead | fptshop, long_chau | 1 (published 1) | payroll |
-| hr-h6 | `wk_hr_h6` | khoipd | fptshop, long_chau | 4 ở long_chau (`wf_hr_08`, `wf_hr_12`, `wf_hr_bhxh_decrease`, `wf_hr_bhxh_decrease_maternity`; published 4), 1 ở fptshop (`wf_hr_08`) | inside, long-chill, ssc (`lc-inside-hr` của 12a/12b dùng token của người chạy, không gắn credential chủ) |
+| hr-h6 | `wk_hr_h6` | khoipd | fptshop, long_chau | 5 ở long_chau (`wf_hr_08`, `wf_hr_12a`, `wf_hr_12b`, `wf_hr_12c`, `wf_hr_12d`; published 5), 1 ở fptshop (`wf_hr_08`) | inside, long-chill, ssc (`lc-inside-hr` của 12a/b/c/d dùng token của người chạy, không gắn credential chủ) |
 | ams-w2 | `wk_ams_w2` | khoipd | fptshop, long_chau | 13 (published 13) | jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
 | ams-w4 | `wk_ams_w4` | khoipd | fptshop, long_chau | 8 (published 2, tested 6) | cms, fptshop-web, omni, pos, promotion, rsa-by-project, rsa-ict (facebook: không gắn — vùng external) |
 | ams-w5 | `wk_ams_w5` | khoipd | long_chau | 11 (published 11) | jira-confluence, ptt-notify, rsa-by-project, rsa-vaccine |
