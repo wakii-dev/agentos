@@ -1174,6 +1174,13 @@
             "source": "skill",
             "required": true,
             "description": "Bảng ticket: cột key, assignee, monitor, reporter (username), comments (danh sách {author, created, body})"
+          },
+          {
+            "name": "bot_username",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Tác giả comment của chính workflow (chủ worker) — bỏ qua khi chọn comment cuối (OQ-7b)"
           }
         ],
         "outputs": [
@@ -1191,7 +1198,7 @@
             "params": {
               "stale_hours": 24,
               "max_len": 100,
-              "bot_username": "",
+              "bot_username": "${bot_username}",
               "ack_keywords": [
                 "cảm ơn", "cám ơn", "cam on", "thanks", "thank you", "tks", "thank",
                 "đã rõ", "da ro", "rõ rồi", "noted", "ok", "oke", "okie", "okay",
