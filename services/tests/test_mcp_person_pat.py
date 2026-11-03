@@ -232,6 +232,57 @@ async def test_approver_step_without_approver_bearer_waits_for_the_approver(db, 
     assert not getattr(caught.value, "final", False) and wire[0] == []
 
 
+def _auto_approve(conn, on_behalf_of: str = APPROVER, approval_id: str = "appr_t1") -> None:
+    """An auto-approve rule decided this gate (spec auto-approve R-A4): decided_by is
+    ``system:auto``, the person is ``payload_json.on_behalf_of`` (the enabler)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO approvals (approval_id, run_id, step_id, status, payload_json, "
+            " decided_by, decided_at, created_at) VALUES (%s, %s, 's_ok', 'approved', "
+            " %s::jsonb, 'system:auto', NOW(), NOW())",
+            (approval_id, RUN, json.dumps({"on_behalf_of": on_behalf_of})))
+    conn.commit()
+
+
+@pytest.mark.asyncio
+async def test_auto_approved_step_uses_the_service_jwt_not_the_absent_approver_bearer(
+        db, vault, wire, monkeypatch):
+    """Spec auto-approve R-A5/R-A6 + issue #1802: an auto-approved ``approver_pat`` gate has
+    NO human sign-in, so no approver bearer is ever vaulted. The step must still run — on the
+    enabler's PAT (attribution stays the enabler) + the platform SERVICE JWT for the gateway
+    hop — never wait forever for a login that an auto-approved run never gets.
+    Red when reverted: the old code raised PersonSessionExpired here."""
+    from services.runtime.tools import mcp_gateway_identity
+
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", lambda tenant: "svc-jwt-" + tenant)
+    _register(db, vault, REQUESTER, PAT_RUNNER)
+    cred = _register(db, vault, APPROVER, PAT_APPROVER)   # the enabler's own PAT
+    _auto_approve(db, on_behalf_of=APPROVER)              # system:auto, NO store_approver_token
+    outcome = await _call(db, vault, server=ADMIN, usage="s_grant")
+    sent = wire[0][0]
+    # enabler's PAT scopes the write (R-A5); service JWT carries the gateway hop (R-A6: never
+    # another person's bearer).
+    assert sent[HEADER] == PAT_APPROVER
+    assert sent["Authorization"] == "Bearer svc-jwt-" + TENANT
+    assert (outcome.identity.sub, outcome.identity.credential_id) == (APPROVER, cred)
+    assert PAT_APPROVER not in repr(outcome)
+
+
+@pytest.mark.asyncio
+async def test_auto_approved_step_without_the_enablers_pat_still_never_borrows(
+        db, vault, wire, monkeypatch):
+    """R-A6: auto-approve without the enabler's PAT is still a missing-PAT wait, never a
+    borrow and never a silent service-identity write under nobody."""
+    from services.runtime.tools import mcp_gateway_identity
+
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", lambda tenant: "svc-jwt")
+    _register(db, vault, REQUESTER, PAT_RUNNER)           # only the runner has a PAT
+    _auto_approve(db, on_behalf_of=APPROVER)
+    with pytest.raises(PersonPatMissing) as caught:
+        await _call(db, vault, server=ADMIN, usage="s_grant")
+    assert caught.value.person == APPROVER and wire[0] == []
+
+
 @pytest.mark.asyncio
 async def test_system_refusal_stops_the_step_naming_system_and_person(db, vault, wire):
     _register(db, vault, REQUESTER, PAT_RUNNER)

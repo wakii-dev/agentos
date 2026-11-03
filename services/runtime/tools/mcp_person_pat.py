@@ -108,13 +108,19 @@ def system_label(conn, *, tenant_id: str, system: str) -> str:
 
 
 def approver_of(conn, *, run_id: str | None, step_id: str | None) -> dict | None:
-    """``{approval_id, decided_by}`` of the newest HUMAN approval of ``run_id`` that gates
-    ``step_id`` in the run's own definition (never the step's inputs), else ``None``.
+    """``{approval_id, decided_by, auto}`` of the newest HUMAN approval of ``run_id`` that
+    gates ``step_id`` in the run's own definition (never the step's inputs), else ``None``.
 
     An approval decided by an auto-approve rule (``system:auto``, spec
     auto-approve-and-access-confirmation R-A5) counts as decided by the person who turned
     the rule on (``payload_json.on_behalf_of``) — that person's own PAT, never anyone else's.
-    Any other system decision (policy, skip) names no person and is passed over."""
+    Any other system decision (policy, skip) names no person and is passed over.
+
+    ``auto`` is ``True`` exactly for such an auto-approved gate: there was no human sign-in,
+    so no approver BEARER was ever vaulted (``store_approver_token`` runs only when a person
+    decides). The caller must then present the platform service JWT for the gateway hop
+    instead of the (absent) approver bearer — the person's PAT still scopes the write (R-A5),
+    so attribution stays the enabler, never another person's credential (R-A6)."""
     from .mcp_egress_guard import _SYSTEM_DECIDER
     from .mcp_external_call import run_definition
     from .mcp_gate import _gating_approvals
@@ -136,9 +142,10 @@ def approver_of(conn, *, run_id: str | None, step_id: str | None) -> dict | None
     for row in rows:
         decider = str(row.get("decided_by") or "")
         if decider == AUTO_DECIDER and row.get("obo"):
-            return {"approval_id": row["approval_id"], "decided_by": str(row["obo"])}
+            return {"approval_id": row["approval_id"], "decided_by": str(row["obo"]),
+                    "auto": True}
         if decider and not _SYSTEM_DECIDER.match(decider):
-            return {"approval_id": row["approval_id"], "decided_by": decider}
+            return {"approval_id": row["approval_id"], "decided_by": decider, "auto": False}
     return None
 
 
@@ -178,19 +185,23 @@ def _final(message: str, reason: str = "auth") -> McpCallError:
 
 
 def _acting(conn, policy: Any, *, principal_sub: str | None,
-            usage: dict[str, Any]) -> tuple[str, str | None]:
-    """``(person, approval_id)`` acting at this step — fail-closed, never widened."""
+            usage: dict[str, Any]) -> tuple[str, str | None, bool]:
+    """``(person, approval_id, auto)`` acting at this step — fail-closed, never widened.
+
+    ``auto`` is ``True`` only on an ``approver_pat`` step gated by an auto-approved
+    decision (no human sign-in ⇒ no approver bearer was vaulted); ``runner_pat`` and a
+    human approval are both ``False``."""
     if policy.token_strategy == RUNNER_PAT:
         if not principal_sub:
             raise _final(f"Không xác định được người chạy quy trình để gọi "
                          f"{policy.server_key} bằng mã truy cập của chính họ.")
-        return principal_sub, None
+        return principal_sub, None, False
     approval = approver_of(conn, run_id=usage.get("run_id"), step_id=usage.get("usage_id"))
     if approval is None:
         raise _final(f"Bước gọi {policy.server_key}.{policy.tool_name} chạy bằng mã truy cập "
                      "của người duyệt nhưng chưa có người duyệt (người thật) cho bước này.",
                      reason="not_permitted")
-    return str(approval["decided_by"]), str(approval["approval_id"])
+    return str(approval["decided_by"]), str(approval["approval_id"]), bool(approval.get("auto"))
 
 
 def person_identity(policy: Any, *, principal_token: str | None, principal_sub: str | None,
@@ -215,7 +226,7 @@ def person_identity(policy: Any, *, principal_token: str | None, principal_sub: 
                                   server_key=policy.server_key)
     except CredentialUnavailable as exc:
         raise McpCallError(str(exc), reason="policy") from None
-    person, approval_id = _acting(conn, policy, principal_sub=principal_sub, usage=usage)
+    person, approval_id, auto = _acting(conn, policy, principal_sub=principal_sub, usage=usage)
     system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
     cred = person_credential(conn, tenant_id=policy.tenant_id, person=person,
                              server_key=policy.server_key, system=system)
@@ -243,10 +254,20 @@ def person_identity(policy: Any, *, principal_token: str | None, principal_sub: 
                            "cần đăng ký lại.", reason="auth")
     bearer = principal_token
     if policy.token_strategy == APPROVER_PAT:
-        from .mcp_user_token import load_approver_token
-        bearer = load_approver_token(vault, tenant_id=policy.tenant_id,
-                                     run_id=str(usage.get("run_id") or ""),
-                                     approval_id=approval_id or "", worker_id=worker_id)
+        if auto:
+            # Auto-approve (R-A5): no human signed in, so no approver bearer was vaulted.
+            # The person's PAT above already scopes the write as the enabler (R-A6: never
+            # another person's credential); the gateway hop just needs a LIVE platform
+            # identity, so present the runtime service JWT instead of the absent approver
+            # bearer. Without this the step wrongly waited forever on a login that an
+            # auto-approved run never gets (run_62a46ca…/run_dd2a75…, 2026-11-03).
+            from .mcp_gateway_identity import service_bearer
+            bearer = service_bearer(policy.tenant_id)
+        else:
+            from .mcp_user_token import load_approver_token
+            bearer = load_approver_token(vault, tenant_id=policy.tenant_id,
+                                         run_id=str(usage.get("run_id") or ""),
+                                         approval_id=approval_id or "", worker_id=worker_id)
     if _needs_bearer(policy) and bearer_expired(bearer):  # review P1-1: a wait, not a stop
         raise PersonSessionExpired(person, approval_id=approval_id)
     return CallIdentity(kind="user", sub=person, token=bearer or "",
