@@ -368,7 +368,7 @@ metadata:
   labels: { app: mcp-mock, server: lc-inside-hr, role: mock-only }
 spec:
   # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
-  # aegis URL shape the hr-bhxh-decrease pack's base_url points at (mcp-aegis-inside).
+  # aegis URL shape the hr-h6-social-insurance pack's lc-inside-hr base_url points at (mcp-aegis-inside).
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-inside-hr }

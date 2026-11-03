@@ -1310,6 +1310,7 @@
   "admin.audit.event.workflow-draft-deleted": "Workflow draft deleted",
   "admin.audit.event.workflow-draft-published": "Workflow published from a draft",
   "admin.audit.event.workflow-draft-updated": "Workflow draft updated",
+  "admin.audit.event.workflow-template-downloaded": "File input template viewed / downloaded",
   "admin.audit.event.workflow-template-saved": "File input template saved",
   "admin.audit.event.workflow-template-used": "File input template used",
   "admin.audit.event-family.admin": "Administration: other action",

@@ -3,11 +3,11 @@
  * (mammoth, DOMPurify, read-excel-file) chỉ nạp khi thật sự xem loại tương ứng (dynamic import
  * trong từng bộ đọc); PDF do `PdfPreview` nạp pdf.js khi mở.
  */
-import type { ArtifactRef } from "@/lib/teachRunResultApi";
-import { fetchArtifactBytes } from "./fetchBytes";
+import { fetchPreviewBytes } from "./fetchBytes";
 import type { PreviewKind } from "./kinds";
 import { parseDocx, type DocxModel } from "./parseDocx";
 import { parseCsv, parseXlsx, type SheetsModel } from "./parseSheets";
+import type { PreviewSource } from "./source";
 
 export interface PdfModel {
   kind: "pdf";
@@ -15,12 +15,12 @@ export interface PdfModel {
 }
 export type PreviewModel = PdfModel | DocxModel | SheetsModel;
 
-export async function loadArtifactPreview(
-  artifact: ArtifactRef,
+export async function loadPreview(
+  source: PreviewSource,
   kind: PreviewKind,
   signal?: AbortSignal,
 ): Promise<PreviewModel> {
-  const bytes = await fetchArtifactBytes(artifact, signal);
+  const bytes = await fetchPreviewBytes(source, signal);
   switch (kind) {
     case "pdf":
       return { kind: "pdf", bytes };
@@ -29,6 +29,6 @@ export async function loadArtifactPreview(
     case "xlsx":
       return parseXlsx(bytes);
     case "csv":
-      return parseCsv(bytes, artifact.name ?? "CSV");
+      return parseCsv(bytes, source.name || "CSV");
   }
 }

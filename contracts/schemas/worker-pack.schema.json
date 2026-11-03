@@ -112,6 +112,11 @@
           "type": "string",
           "minLength": 1
         },
+        "org_unit": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Slug of the worker's org unit (org_units.slug, ASCII kebab-case). The loader resolves it per tenant to workers.org_unit_id; a slug the tenant lacks refuses the pack; a unit already set on the row (Portal) is kept."
+        },
         "version": {
           "$ref": "#/$defs/WorkerPackSemver"
         }

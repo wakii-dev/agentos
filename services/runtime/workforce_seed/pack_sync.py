@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from . import pack_sync_db as db
-from . import pack_tools, pack_v2
+from . import pack_retire, pack_tools, pack_v2
 from .pack_sync_db import (  # noqa: F401  (re-exported: the status vocabulary)
     FAILED, PENDING_PUBLISH, SKIPPED, SYNCED, SYSTEM_ACTOR, WAITING_LIBRARY,
 )
@@ -148,8 +148,9 @@ def fingerprint(pack_id: str, *, pack_dir: Path | None = None) -> str:
 # ── manifest ────────────────────────────────────────────────────────────────
 
 
-def load_manifest(path: Path | None = None) -> dict[str, list[str]]:
-    """``{libraries, workers, excluded}`` — ordered pack ids, each in ONE list."""
+def load_manifest(path: Path | None = None) -> dict[str, Any]:
+    """``{libraries, workers, excluded}`` — ordered pack ids, each in ONE list — and
+    ``retired`` (``{pack_id: {worker_id, successor}}``, optional; ``pack_retire``)."""
     path = path or MANIFEST_PATH
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -165,14 +166,21 @@ def load_manifest(path: Path | None = None) -> dict[str, list[str]]:
     twice = sorted({p for p in seen if seen.count(p) > 1})
     if twice:
         raise PackSyncError(f"manifest {path}: listed more than once: {twice}")
+    out[pack_retire.RETIRED_KEY], problems = pack_retire.parse_retired(doc)
+    problems += pack_retire.manifest_retired_problems(out)
+    if problems:
+        raise PackSyncError(f"manifest {path}: {'; '.join(problems)}")
     return out
 
 
-def manifest_problems(manifest: dict[str, list[str]], shipped: tuple[str, ...]) -> list[str]:
-    """Why the manifest and ``packs/`` disagree (``[]`` = complete)."""
+def manifest_problems(manifest: dict[str, Any], shipped: tuple[str, ...]) -> list[str]:
+    """Why the manifest and ``packs/`` disagree (``[]`` = complete). A retired pack must
+    no longer ship (its file would install it again)."""
     listed = {p for key in MANIFEST_LISTS for p in manifest[key]}
+    retired = manifest.get(pack_retire.RETIRED_KEY, {})
     problems = [f"pack {p!r} ships in packs/ but is in no manifest list"
-                for p in shipped if p not in listed]
+                for p in shipped if p not in listed and p not in retired]
+    problems += pack_retire.shipped_retired(manifest, shipped)
     problems += [f"manifest lists {p!r}, which is not a shipped pack"
                  for p in sorted(listed - set(shipped))]
     return problems
@@ -343,19 +351,36 @@ def _skipped(item: PlanItem) -> dict:
             "fingerprint": item.fingerprint, "detail": None}
 
 
+def _retire(store, pack_id: str, entry: dict, stored: dict | None, outcomes: dict,
+            documents: dict, pack_dir: Path | None) -> dict:
+    """One ``retired`` manifest entry, after every pack of the pass (its successor's
+    workflows are re-pointed by then). Same state/audit/metric as a pack; unchanged +
+    ``synced`` ⇒ skipped."""
+    item = PlanItem(pack_id, pack_retire.KIND_RETIRED, pack_retire.fingerprint(pack_id, entry),
+                    ACTION_SYNC)
+    if (stored or {}).get("fingerprint") == item.fingerprint and stored["status"] == SYNCED:
+        return _skipped(item)
+    status, detail = pack_retire.retire(store, pack_id, entry, outcomes, documents,
+                                        _pack_dir(pack_dir))
+    return _finish(store, item, stored, status, detail, attempted=status != WAITING_LIBRARY,
+                   actor=SYSTEM_ACTOR)
+
+
 def _pass(store, mode: str, maintainer: str, manifest: dict, pack_dir: Path | None,
           trial: Trial) -> list[dict]:
     state = db.load_state(store)
     items = plan(manifest, state, pack_dir=pack_dir)
+    outcomes: dict[str, dict] = {}
     if not maintainer:  # R-2: never silent, never an ownerless library row
         logger.error("pack sync (%s): %s — nothing installed, every changed pack failed",
                      mode, NO_MAINTAINER)  # an unchanged synced pack IS installed: stays so
-        return [_skipped(i) if i.action == ACTION_SKIP else
-                _finish(store, i, state.get(i.pack_id), FAILED, NO_MAINTAINER,
-                        attempted=False, actor=SYSTEM_ACTOR) for i in items]
+        outcomes = {i.pack_id: _skipped(i) if i.action == ACTION_SKIP else
+                    _finish(store, i, state.get(i.pack_id), FAILED, NO_MAINTAINER,
+                            attempted=False, actor=SYSTEM_ACTOR) for i in items}
     provided_by = providers(items)
-    outcomes: dict[str, dict] = {}
-    for item in items:
+    documents = {i.pack_id: i.document for i in items}  # R-8a: tables move before installs
+    pack_retire.hand_over_tables(store, manifest.get(pack_retire.RETIRED_KEY, {}), documents)
+    for item in items if maintainer else ():
         stored = state.get(item.pack_id)
         if item.action == ACTION_SKIP:
             outcomes[item.pack_id] = _skipped(item)
@@ -378,6 +403,9 @@ def _pass(store, mode: str, maintainer: str, manifest: dict, pack_dir: Path | No
         actor = maintainer if item.kind == pack_v2.KIND_LIBRARY else SYSTEM_ACTOR
         outcomes[item.pack_id] = _finish(store, item, stored, status, detail,
                                          attempted=attempted, actor=actor)
+    for pack_id, entry in manifest.get(pack_retire.RETIRED_KEY, {}).items():  # R-8a, last
+        outcomes[pack_id] = _retire(store, pack_id, entry, state.get(pack_id), outcomes,
+                                    documents, pack_dir)
     results = list(outcomes.values())
     tally = {s: sum(1 for r in results if r["status"] == s)
              for s in (SYNCED, PENDING_PUBLISH, WAITING_LIBRARY, FAILED, SKIPPED)}

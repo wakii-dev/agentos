@@ -185,7 +185,9 @@ def test_a_single_tenant_pack_may_name_its_company_literally():
 @pytest.fixture
 def db(store, monkeypatch):  # noqa: F811
     from services.runtime import store as store_mod
+    from services.runtime.workers import org_seed
 
+    org_seed.seed_organisation(store)  # the H6 worker's org_unit (hr-operations) must exist
     monkeypatch.setattr(store_mod, "Store", lambda: store)
     return store
 

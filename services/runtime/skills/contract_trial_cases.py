@@ -16,7 +16,8 @@ rules §3.2). The case is DATA, shipped beside the library pack in
                 "compile":  {"type": "handoff", "inputs": {...}}, # compile-only ops
                 "templates": {"<run input>": {"sheet": "...", "header": [...]}},
                 "objects":  {"minio://<bucket>/<key>": {"text": "..."} | {"base64": "..."}},
-                "refuse":   [{"params": {...}, "match": "<validator path>"}]}]}
+                "refuse":   [{"params": {...}, "match": "<validator path>"}],
+                "clock":    {"at": "<ISO with offset>", "tz": "<IANA zone>"}}]}  # frozen run clock
 
 * ``params`` are bound exactly like a usage (``skill_library.apply_params`` + the ONE
   skill-spec validator); every ``refuse`` entry must be refused there (malformed usage
@@ -51,7 +52,7 @@ CASES_DIR = Path(__file__).resolve().parents[1] / "workforce_seed" / "packs" / "
 #: Ops no interpreter runs: their trial is the compiled step.
 COMPILED_OPS = frozenset({"workflow_call"})
 _CASE_KEYS = frozenset({"skill_id", "version", "params", "inputs", "expect", "simulated",
-                        "compile", "refuse", "templates", "objects"})
+                        "compile", "refuse", "templates", "objects", "clock"})
 
 
 def _error(where: str, message: str) -> Exception:
@@ -159,6 +160,10 @@ def _run(spec: dict, case: dict, where: str) -> None:
                              "_llm_simulated": [],
                              "template_files": _workbooks(case.get("templates") or {}),
                              "ref_objects": _objects(case.get("objects") or {})}
+    if case.get("clock"):  # the frozen run clock a real run stamps (trial_runner shape)
+        from ..run_param_check import PARAM_CLOCK_KEY
+
+        extra["run_inputs"] = {PARAM_CLOCK_KEY: dict(case["clock"])}
     result = asyncio.run(Interpreter().run_skill_spec(
         spec, _frame_inputs(case.get("inputs") or {}), extra=extra))
     for name, want in (case.get("expect") or {}).items():

@@ -6,13 +6,22 @@ values merged in, deterministically (factory S1d). The overlay
 an id, a skill) goes to the generator. Shape::
 
     {"_comment": [...],
-     "pack": {"pack_version", "requested_by", "_comment", "worker": {"owner_sub"},
+     "include_workflows": ["<fragment>", …] (hand-written workflows appended to the pack:
+                          ``packs/authoring/fragments/<fragment>.json`` = {"workflow",
+                          "tables", "mcp_servers", "intent_labels", "tenants"} —
+                          ``_pack_from_template_include``),
+     "pack": {"pack_version", "requested_by", "_comment",
+              "worker": {"owner_sub", "display_name", "description",
+                         "org_unit" (department slug, resolved by the loader)},
               "tenant_params", "tables" (each may carry "provenance" / "owner",
                                          spec wf-readiness R-5; passed through as-is),
               "mcp_servers": {"<server_key>": {how the server is reached + whose token:
                               "display_name", "token_strategy", "transport", "base_url",
                               "credential_system", "credential_headers"}}},
      "workflows": {"<id>": {"deploy": false | absent, "status", "data_purpose",
+                            "tenants" (→ ``deployment.workflow_tenants.<id>``: an
+                                       ``ho_shared`` pack only, a non-empty subset of
+                                       ``deployment.tenants``),
                             "data_classes", "intent", "golden", "triggers",
                             "declared_gaps" (wf-readiness R-5: gaps the pack cannot
                                              infer — copied onto the workflow as-is),
@@ -39,7 +48,8 @@ Rules (all fail loud, ``FinishError``): an unknown key, workflow or step id is r
 a ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` left anywhere is refused. Generic consequences
 of ``deploy: false``: the workflow, its intent label and the MCP tools only it used go;
 an ``ho_shared`` deployment narrows to the tenants of the deployed workflows
-(``deployment.workflow_tenants``). Across ALL finished packs (``widen_contracts``): a
+(``deployment.workflow_tenants``, authored ``tenants`` included; a scope equal to the
+narrowed tenants is dropped). Across ALL finished packs (``widen_contracts``): a
 dispatcher handoff (target bound at run time, ``allowed_targets``) must hand every
 target the SAME inputs, so each target declares the union of the targets' required
 inputs — its own stay required, the others are added optional (advanced) and flagged
@@ -65,10 +75,12 @@ PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_param
 #: level stay the generator's): identity + wire (spec mcp-aegis-jira-confluence R-1).
 SERVER_KEYS = {"display_name", "token_strategy", "transport", "base_url", "credential_system",
                "credential_headers"}
-WORKER_KEYS = {"owner_sub"}
+WORKER_KEYS = {"owner_sub", "display_name", "description", "org_unit"}
+#: Authored worker values that must be non-empty text (spec hr-bhxh-worker-consolidation R-6).
+WORKER_TEXT_KEYS = {"display_name", "description", "org_unit"}
 WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
            "triggers", "inputs", "steps", "version", "next_steps", "result_steps",
-           "declared_gaps", NOTICE.APPROVER_ROLE}
+           "declared_gaps", "tenants", NOTICE.APPROVER_ROLE}
 #: Workflow keys whose authored value belongs INSIDE ``definition`` (the definition
 #: compiler owns them: ``next_steps`` = the chips the chat offers after a confirm,
 #: ``ai/chat_cards.next_steps_from_definition``; ``result_steps`` = the steps whose first
@@ -192,18 +204,25 @@ def authored_reads(pack: dict) -> dict[str, set]:
     return out
 
 
-def _servers(pack: dict, library: list, level_of) -> list:
-    """The draft's servers cut to the tools the deployed steps still call, plus the reads
-    the authored data makes on a server a step already calls (:func:`authored_reads` — a
-    read never raises the server's level, which stays the steps' own)."""
+def step_tools(workflows: list, library: list) -> dict[str, set]:
+    """``{server: tools}`` the steps of ``workflows`` call: each ``skill_ref``'s library
+    definition (``mcp_server`` / ``tools``)."""
     defs = {(d.skill_id, d.version): d for d in library}
     used: dict[str, set] = {}
-    for wf in pack["workflows"]:
+    for wf in workflows:
         for step in wf["definition"]["steps"]:
             ref = step.get("skill_ref") or {}
             d = defs.get((ref.get("skill_id"), ref.get("version")))
             if d is not None and d.mcp_server:
                 used.setdefault(d.mcp_server, set()).update(d.tools)
+    return used
+
+
+def _servers(pack: dict, library: list, level_of) -> list:
+    """The draft's servers cut to the tools the deployed steps still call, plus the reads
+    the authored data makes on a server a step already calls (:func:`authored_reads` — a
+    read never raises the server's level, which stays the steps' own)."""
+    used = step_tools(pack["workflows"], library)
     reads = authored_reads(pack)
     stray = sorted(set(reads) - set(used))
     if stray:
@@ -241,20 +260,29 @@ def _markers(value, path: str) -> list[str]:
     return [path] if isinstance(value, str) and any(m in value for m in MARKERS) else []
 
 
-def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> dict:
-    """The finished pack of one overlay (module doc). Pure over the repo's catalog and
-    generator config."""
+def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
+           fragments: Path | None = None) -> dict:
+    """The finished pack of one overlay (module doc). Pure over the repo's catalog,
+    generator config and fragment files (``fragments``: their directory, default
+    ``packs/authoring/fragments``)."""
+    import _pack_from_template_include as INCLUDE
     from _pack_from_template_source import CATALOG as catalog
     from _pack_from_template_source import load_config
 
     cfg = load_config()
-    _unknown(overlay, {"_comment", "pack", "workflows"}, stem)
+    _unknown(overlay, {"_comment", "pack", "workflows", INCLUDE.INCLUDE_KEY}, stem)
+    included = INCLUDE.load_fragments(overlay.get(INCLUDE.INCLUDE_KEY, []),
+                                      fragments or INCLUDE.FRAGMENT_DIR, stem)
     pack = copy.deepcopy(draft)
     top = overlay.get("pack") or {}
     _unknown(top, PACK_KEYS, f"{stem}.pack")
     for key, value in top.items():
         if key == "worker":
             _unknown(value, WORKER_KEYS, f"{stem}.pack.worker")
+            bad = sorted(k for k in WORKER_TEXT_KEYS & set(value)
+                         if not (isinstance(value[k], str) and value[k].strip()))
+            if bad:
+                raise FinishError(f"{stem}.pack.worker: {bad} must be non-empty text")
             pack["worker"].update(copy.deepcopy(value))
         elif key == "tenant_params":
             pack.setdefault("deployment", {})["tenant_params"] = copy.deepcopy(value)
@@ -273,7 +301,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> di
     missing = sorted(set(authored) - known)
     if missing:
         raise FinishError(f"{stem}: workflow(s) {missing} are not in the draft")
-    kept = []
+    kept, scopes = [], {}
     for wf in pack["workflows"]:
         values = authored.get(wf["id"]) or {}
         where = f"{stem}.workflows.{wf['id']}"
@@ -288,6 +316,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> di
                     wf["definition"].get("inputs"), value, where)
             elif key in DEFINITION_KEYS:
                 wf["definition"][key] = copy.deepcopy(value)
+            elif key == "tenants":  # → deployment.workflow_tenants (INCLUDE.scope_tenants)
+                scopes[wf["id"]] = copy.deepcopy(value)
             elif key != "deploy":
                 wf[key] = copy.deepcopy(value)
         NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
@@ -300,6 +330,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str) -> di
                              if lb.split(":", 1)[-1] in ids]
     pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of),
                                           top.get("mcp_servers") or {}, stem)
+    scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, known, stem))
+    INCLUDE.scope_tenants(pack, scopes, stem)
     _narrow_deployment(pack)
     return pack
 
@@ -422,4 +454,5 @@ def load_overlays(directory: Path) -> dict[str, dict]:
             for p in sorted(directory.glob("[!_]*.json"))}
 
 
-__all__ = ["FinishError", "check_markers", "derive_dispatch", "finish", "load_overlays", "widen_contracts"]
+__all__ = ["FinishError", "check_markers", "derive_dispatch", "finish", "load_overlays",
+           "step_tools", "widen_contracts"]

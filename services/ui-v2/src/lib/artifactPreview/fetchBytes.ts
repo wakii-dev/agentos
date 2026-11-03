@@ -1,15 +1,15 @@
 /**
- * Lấy nội dung một file kết quả về trình duyệt để xem trước — cùng đường tải sẵn có: xin link
- * ký sẵn qua API có kiểm chủ lượt chạy (`teachRunResultApi.downloadUrl`, audit
- * `artifact.downloaded`), rồi đọc link đó.
+ * Lấy nội dung một file về trình duyệt để xem trước — cùng đường tải sẵn có: xin link ký sẵn qua
+ * API có kiểm quyền + audit của nguồn (`PreviewSource.getUrl`: file kết quả
+ * `/artifacts/{id}/download-url`, mẫu đã lưu `/workflows/…/download-url`), rồi đọc link đó.
  *
  * Link ký sẵn thuộc kho file (origin khác portal) nên GỬI KHÔNG KÈM cookie/credential
  * (`credentials: "omit"`) — chữ ký nằm trong URL; kho file phải cho phép origin của portal
  * (CORS GET). Chặn kích thước hai lớp: `Content-Length` (từ chối sớm) và đếm byte khi đọc
  * (phòng thiếu/khai sai header) — vượt `MAX_PREVIEW_BYTES` ⇒ `PreviewError("too_large")`.
  */
-import { teachRunResultApi, type ArtifactRef } from "@/lib/teachRunResultApi";
 import { MAX_PREVIEW_BYTES, PreviewError } from "./kinds";
+import type { PreviewSource } from "./source";
 
 async function readCapped(response: Response, max: number): Promise<ArrayBuffer> {
   const reader = response.body?.getReader();
@@ -39,12 +39,12 @@ async function readCapped(response: Response, max: number): Promise<ArrayBuffer>
   return out.buffer;
 }
 
-export async function fetchArtifactBytes(
-  artifact: ArtifactRef,
+export async function fetchPreviewBytes(
+  source: PreviewSource,
   signal?: AbortSignal,
   max: number = MAX_PREVIEW_BYTES,
 ): Promise<ArrayBuffer> {
-  const url = await teachRunResultApi.downloadUrl(artifact);
+  const url = await source.getUrl();
   let response: Response;
   try {
     response = await fetch(url, { credentials: "omit", signal });

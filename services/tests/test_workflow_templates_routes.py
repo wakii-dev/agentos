@@ -89,3 +89,94 @@ def test_unauthenticated_is_refused(api):
     client, _headers, store = api
     seed_workflow(store)
     assert client.get(f"/workflows/{WF}/stored-templates").status_code in (401, 403)
+
+
+# ── download-url (spec ``hr-bhxh-worker-consolidation`` R-10, T-5) ─────────────────────────
+
+
+@pytest.fixture
+def presign(monkeypatch) -> list[dict]:
+    """The ONE presign factory replaced by a recorder; the bucket is configured."""
+    calls: list[dict] = []
+
+    class _Presign:
+        def generate_presigned_url(self, op, Params, ExpiresIn):  # noqa: N803 — boto3 names
+            calls.append({"op": op, "ttl": ExpiresIn, **Params})
+            return f"https://files.test/{Params['Key']}?sig=1"
+
+    monkeypatch.setenv("AGENTOS_S3_BUCKET", "bucket-test")
+    monkeypatch.setattr("services.infra.s3_client.get_s3_presign_client", _Presign)
+    return calls
+
+
+def _url(version: int = 1, input_name: str = INPUT, wf_id: str = WF) -> str:
+    return f"/workflows/{wf_id}/stored-templates/{input_name}/versions/{version}/download-url"
+
+
+def test_download_url_presigns_that_version_and_audits(api, presign):
+    from services.tests.test_template_store import audits
+
+    client, headers, store = api
+    seed_workflow(store)
+    _post(api, workbook())
+    _post(api, workbook("BẢN 2"), name="mau-v2.xlsx")
+    response = client.get(_url(1), headers=headers())
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"url", "filename"} and body["filename"] == "mau.xlsx"
+    (call,) = presign
+    assert call["op"] == "get_object" and call["Bucket"] == "bucket-test" and call["ttl"] == 3600
+    assert call["Key"].startswith("tenants/") and call["Key"].endswith(f"/{INPUT}/v1/template.xlsx")
+    assert body["url"] == f"https://files.test/{call['Key']}?sig=1"
+    assert call["ResponseContentDisposition"].startswith("attachment;")
+    assert "mau.xlsx" in call["ResponseContentDisposition"]
+    assert call["ResponseContentType"] == XLSX
+    (event,) = audits(store, "workflow_template.downloaded")
+    latest = client.get(f"/workflows/{WF}/stored-templates", headers=headers()).json()
+    assert latest["inputs"][0]["latest"]["workflow_id"] == WF  # the FE source needs no route id
+    assert (event["workflow_id"], event["input_name"], event["version"]) == (WF, INPUT, 1)
+
+
+def test_download_url_wrong_version_or_input_is_404_and_issues_nothing(api, presign):
+    from services.tests.test_template_store import audits
+
+    client, headers, store = api
+    seed_workflow(store)
+    _post(api, workbook())
+    assert client.get(_url(2), headers=headers()).status_code == 404
+    assert client.get(_url(1, input_name="phu_luc"), headers=headers()).status_code == 404
+    assert client.get(_url(1, input_name="khong_co"), headers=headers()).status_code == 404
+    assert client.get(_url(1, wf_id="wf_khong_co"), headers=headers()).status_code == 404
+    assert presign == [] and audits(store, "workflow_template.downloaded") == []
+
+
+def test_download_url_access_matches_the_list(api, presign):
+    client, headers, store = api
+    seed_workflow(store)
+    _post(api, workbook())
+    assert client.get(_url(1), headers=headers(OTHER_TENANT_USER)).status_code == 404
+    assert client.get(_url(1)).status_code in (401, 403)
+    listed = client.get(f"/workflows/{WF}/stored-templates", headers=headers(NON_OWNER))
+    assert client.get(_url(1), headers=headers(NON_OWNER)).status_code == listed.status_code
+    assert len(presign) == (1 if listed.status_code == 200 else 0)
+
+
+def test_download_url_refuses_a_key_outside_the_tenant_scope(api, presign):
+    client, headers, store = api
+    seed_workflow(store)
+    _post(api, workbook())
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE workflow_stored_templates SET object_key = %s "
+                          "WHERE workflow_id = %s",
+                    (f"tenants/other/workflow-templates/{WF}/{INPUT}/v1/template.xlsx", WF))
+    response = client.get(_url(1), headers=headers())
+    assert response.status_code == 403 and presign == []
+
+
+def test_download_url_without_storage_is_503(api, presign, monkeypatch):
+    client, headers, store = api
+    seed_workflow(store)
+    _post(api, workbook())
+    monkeypatch.delenv("AGENTOS_S3_BUCKET")
+    response = client.get(_url(1), headers=headers())
+    assert response.status_code == 503 and "Chưa tạo được link tải" in response.json()["detail"]

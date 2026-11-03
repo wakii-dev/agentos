@@ -14,6 +14,26 @@ from ..specs.run_terminal import DECLARE_KEY as DEGRADE_DECLARE_KEY
 from ..specs.run_terminal import UNLESS_KEY as DEGRADE_UNLESS_KEY
 
 
+#: ``worker.org_unit`` — the slug of the worker's org unit (``org_units.slug``), resolved
+#: to ``workers.org_unit_id`` per tenant at install (``writers._seed_worker``).
+ORG_UNIT_KEY = "org_unit"
+
+
+def worker_org_unit(worker: dict) -> str | None:
+    """The org-unit slug a pack's worker declares (``None`` = none declared). Shape only:
+    ASCII kebab-case, the ``org_units.slug`` rule itself (``org_seed``). Raises
+    ``ValueError`` — whether the unit exists is the tenant's, checked at install."""
+    from ..workers.org_seed import _SLUG_RE  # the ONE org_units.slug rule
+
+    if ORG_UNIT_KEY not in worker:
+        return None
+    value = worker[ORG_UNIT_KEY]
+    if not (isinstance(value, str) and _SLUG_RE.fullmatch(value)):
+        raise ValueError(f"worker {worker.get('worker_id')!r}: {ORG_UNIT_KEY} must be an org "
+                         f"unit slug (ASCII kebab-case), got {value!r}")
+    return value
+
+
 def check_skill_steps(steps: list) -> None:
     """A skill step's spec passes the common skill-spec gate (schema + I-op + I-tool)."""
     from ..specs.validator import validate_skill_spec
@@ -404,7 +424,8 @@ def check_result_refs(definition: dict, tools: dict[tuple[str, str], dict]) -> N
                     f"{sorted(keys)}) — the expression would never see it (silent skip)")
 
 
-__all__ = ["TENANT_SCOPE_KEY", "check_degrade_declaration", "check_derive_declarations",
-           "check_input_flags", "check_result_refs", "check_result_steps", "mcp_result_keys",
-           "check_option_sources", "check_skill_steps", "check_tenant_scoped_triggers",
-           "check_ticket_triggers", "poll_arguments", "scope_arguments", "tenant_scope_problem"]
+__all__ = ["ORG_UNIT_KEY", "TENANT_SCOPE_KEY", "check_degrade_declaration",
+           "check_derive_declarations", "check_input_flags", "check_result_refs",
+           "check_result_steps", "mcp_result_keys", "check_option_sources", "check_skill_steps",
+           "check_tenant_scoped_triggers", "check_ticket_triggers", "poll_arguments",
+           "scope_arguments", "tenant_scope_problem", "worker_org_unit"]

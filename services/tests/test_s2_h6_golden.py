@@ -218,9 +218,22 @@ def test_every_workflow_names_its_golden_and_the_files_are_synthetic_and_pii_cle
         assert len(load_golden(GOLDEN / f"{wf['id']}_broken.jsonl").cases) == 1
 
 
-@pytest.mark.parametrize("tenant", TENANTS)
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_the_golden_passes_every_r8_gate_in_both_tenants(tmp_path, platform, workflow, tenant):
+def _installs() -> list[tuple[str, str]]:
+    """(workflow, tenant) for every tenant the workflow installs into — WF-HR-12 is Long
+    Châu's only since spec hr-bhxh-worker-consolidation (R-3, ``workflow_tenants``)."""
+    from services.runtime.workforce_seed.pack_v2 import workflow_scope
+
+    return [(wf, t) for wf in WORKFLOWS for t in workflow_scope(_pack(), wf)]
+
+
+def test_the_golden_runs_cover_every_install_and_no_other():
+    """The parametrisation below is read from the pack; pin it so it cannot shrink."""
+    assert _installs() == [("wf_hr_08", "fptshop"), ("wf_hr_08", "long_chau"),
+                           ("wf_hr_12", "long_chau")]
+
+
+@pytest.mark.parametrize(("workflow", "tenant"), _installs())
+def test_the_golden_passes_every_r8_gate_where_it_installs(tmp_path, platform, workflow, tenant):
     code, scores, _ = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant)
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     metrics = scores["metrics"]

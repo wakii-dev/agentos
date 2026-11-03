@@ -17,15 +17,37 @@ def _pack_error(message: str) -> Exception:
     return PackValidationError(message)
 
 
+def _org_unit_id(store, conn, pack: dict, tenant_id: str) -> str | None:
+    """``org_units.id`` of the unit the pack's worker declares (``worker.org_unit``, a
+    slug) in ``tenant_id``; ``None`` when none is declared. A slug the tenant does not
+    have fails the pack (the whole instance transaction rolls back) — never a NULL."""
+    from .pack_checks import worker_org_unit
+
+    try:
+        slug = worker_org_unit(pack["worker"])
+    except ValueError as exc:
+        raise _pack_error(f"pack {pack.get('pack_id')!r}: {exc}") from exc
+    if slug is None:
+        return None
+    row = store._fetchone(conn, "SELECT id FROM org_units WHERE tenant_id = ? AND slug = ?",
+                          (tenant_id, slug))
+    if row is None:
+        raise _pack_error(
+            f"pack {pack.get('pack_id')!r}: worker org_unit {slug!r} does not exist in "
+            f"tenant {tenant_id!r} (org_units.slug) — seed the organisation or fix the slug")
+    return str(row["id"])
+
+
 def _seed_worker(store, conn, pack: dict, tenant_id: str) -> str:
     worker = pack["worker"]
     worker_id = str(worker["worker_id"])
+    org_unit_id = _org_unit_id(store, conn, pack, tenant_id)
     store._exec(
         conn,
         "INSERT INTO workers (worker_id, tenant_id, display_name, description, "
         " visibility, workplace, delegation_level, status, owner_role, version, "
-        " risk_level, owner_sub, config_json) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        " risk_level, owner_sub, config_json, org_unit_id) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT (worker_id) DO UPDATE SET "
         " tenant_id = EXCLUDED.tenant_id, display_name = EXCLUDED.display_name, "
         " description = EXCLUDED.description, visibility = EXCLUDED.visibility, "
@@ -39,6 +61,14 @@ def _seed_worker(store, conn, pack: dict, tenant_id: str) -> str:
         # credential binding of the worker (E2E-3: 64 bindings revoked per restart).
         " owner_sub = COALESCE(NULLIF(workers.owner_sub, ''), EXCLUDED.owner_sub), "
         " config_json = COALESCE(workers.config_json, '{}'::jsonb) || EXCLUDED.config_json, "
+        # worker.org_unit: the same rule as owner_sub — a unit set on the row (Portal
+        # re-assign, or the first install) is kept; a silent pack keeps the row's. The
+        # pack's unit wins only on an unplaced row or when the row moved tenant (the
+        # kept unit would sit behind the other tenant's wall). SET reads the OLD row.
+        " org_unit_id = CASE WHEN EXCLUDED.org_unit_id IS NOT NULL "
+        "                     AND (workers.org_unit_id IS NULL "
+        "                          OR workers.tenant_id IS DISTINCT FROM EXCLUDED.tenant_id) "
+        "                THEN EXCLUDED.org_unit_id ELSE workers.org_unit_id END, "
         " updated_at = NOW()",
         (worker_id, tenant_id, worker.get("display_name") or "",
          worker.get("description") or "", worker.get("visibility") or "tenant",
@@ -48,7 +78,8 @@ def _seed_worker(store, conn, pack: dict, tenant_id: str) -> str:
          worker.get("version") or "1.0.0", worker.get("risk_level") or "normal",
          worker.get("owner_sub") or None,  # R-18: a Keycloak sub, never a username
          # R-14: canonical identity of a shared-pack instance ({} otherwise — a no-op merge)
-         store._json({"pack_ref": worker["_pack_ref"]} if worker.get("_pack_ref") else {})),
+         store._json({"pack_ref": worker["_pack_ref"]} if worker.get("_pack_ref") else {}),
+         org_unit_id),
     )
     return worker_id
 

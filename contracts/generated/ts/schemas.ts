@@ -3340,6 +3340,10 @@ export interface WorkerPackWorker {
   delegation_level?: number;
   status?: string;
   risk_level?: string;
+  /**
+   * Slug of the worker's org unit (org_units.slug, ASCII kebab-case). The loader resolves it per tenant to workers.org_unit_id; a slug the tenant lacks refuses the pack; a unit already set on the row (Portal) is kept.
+   */
+  org_unit?: string;
   version?: WorkerPackSemver;
 }
 /**

@@ -1,7 +1,8 @@
 """WF-HR-12b ``wf_hr_bhxh_decrease_maternity`` — giảm BHXH do nghỉ thai sản.
 
-Spec ``docs/specs/hr-12b-bhxh-decrease-maternity.html`` (B duyệt 2026-11-02). Second workflow of the
-hand-written pack ``hr-bhxh-decrease``; HR-12a (``test_hr_bhxh_decrease_pack.py``) is the base.
+Spec ``docs/specs/hr-12b-bhxh-decrease-maternity.html`` (B duyệt 2026-11-02). A workflow of the H6
+BHXH worker ``hr-h6-social-insurance`` (authoring fragment, spec hr-bhxh-worker-consolidation);
+HR-12a (``test_hr_bhxh_decrease_pack.py``) is the base.
 
 Pinned (red when the property breaks):
   * R-1: s01 reads aegis ``lc-inside-hr.getMaternityLeaveEmployees(fromDate, toDate)`` (read, L0)
@@ -13,7 +14,8 @@ Pinned (red when the property breaks):
   * R-6: ``health_data`` is declared, no model step;
   * R-8: ``from_date`` / ``to_date`` of BOTH workflows are ``type: date`` (the run form's
     DatePicker), still ISO ``YYYY-MM-DD`` (pattern kept), so the aegis arguments do not change;
-  * 12b installs only into long_chau; the golden passes every R-8 gate there, the broken one exits 1.
+  * 12b (and 12a) install only into long_chau; the golden passes every R-8 gate there, the
+    broken one exits 1; 1.1.0 = 1.0.0 + the two-column run form (consolidation R-9).
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ import pytest
 
 from services.tests._golden_fake_engine import MODEL_KINDS, compiled_definition
 from services.tests.test_hr_bhxh_decrease_pack import (
-    AEGIS, GOLDEN, MATERNITY_TOOL, TENANTS, WF as WF_A, _pack, _records, _run,
+    AEGIS, GOLDEN, MATERNITY_TOOL, WF as WF_A, WF_TENANTS, _pack, _records, _run,
 )
 
 WF = "wf_hr_bhxh_decrease_maternity"
@@ -45,8 +47,9 @@ def _steps(wf_id: str = WF) -> dict[str, dict]:
 def test_the_workflow_is_hr_12b_in_the_same_pack_chat_only():
     wf = _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
-    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.0.0", "published", WF)
+    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.1.0", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
+    assert wf["definition"]["form"] == {"columns": 2}  # consolidation R-9
     assert wf["source_ref"] == "docs/specs/hr-12b-bhxh-decrease-maternity.html"
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert wf["description"].startswith("Giảm BHXH do nghỉ thai sản")
@@ -148,7 +151,7 @@ def test_the_intents_do_not_overlap_in_either_direction():
 def test_12b_installs_only_into_long_chau():
     from services.runtime.workforce_seed import pack_v2
     assert pack_v2.workflow_scope(_pack(), WF) == ["long_chau"]
-    assert pack_v2.workflow_scope(_pack(), WF_A) == list(TENANTS)
+    assert pack_v2.workflow_scope(_pack(), WF_A) == list(WF_TENANTS)  # consolidation R-3
 
 
 @pytest.mark.parametrize("tenant", ["long_chau"])

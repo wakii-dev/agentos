@@ -1,11 +1,16 @@
-"""Hand-written worker pack ``hr-bhxh-decrease`` — báo giảm BHXH do nghỉ việc (D02-LT).
+"""WF-HR-12a — báo giảm BHXH do nghỉ việc (D02-LT), a workflow of the H6 BHXH worker.
 
 Spec ``docs/specs/hr-12-bhxh-decrease-resigned.html`` (T-4, T-5″, T-6; v2.1 T-15; v2.2
-T-20; v2.3 T-21). The pack is NOT a factory pack (no workbook row ⇒ no ``drafts/`` / ``authoring/``
-file, B 2026-10-30).
+T-20; v2.3 T-21). Since spec ``hr-bhxh-worker-consolidation`` (R-1/R-3/R-4) the workflow
+is no longer a hand-written pack of its own: it is the authoring FRAGMENT
+``packs/authoring/fragments/wf_hr_bhxh_decrease.json`` that the factory finish includes
+into ``hr-h6-social-insurance`` (one worker "An Xử Lý BHXH", org unit ``hr-operations``),
+installed into ``long_chau`` only; the old pack ``hr-bhxh-decrease`` is retired by the
+pack sync (manifest ``retired``).
 
 Pinned (red when the property breaks):
-  * a v2 pack the loader accepts without a draft; lints clean but for the RAI item A signs;
+  * the H6 pack carries the fragment verbatim (2.4.0: + two-column run form, R-9), long_chau
+    only; lints clean but for the RAI item A signs;
   * the 14 steps, their library skills and versions; no model step anywhere;
   * v2.2 (R-19): the three mapping tables come from the sheets of the stored input
     ``bhxh_mapping`` (one ``uploaded_table_intake@1.1.0`` step per sheet: sheet, required
@@ -19,7 +24,7 @@ Pinned (red when the property breaks):
   * the 17 fields the pack selects ARE the ``{{…}}`` markers of the template fixture
     (sheet "Giảm BHXH"; AC has no marker, R-18); template + mapping inputs are ``stored``;
   * no schedule trigger (B 2026-10-31: manual runs only, OQ-14 deferred);
-  * the golden passes every R-8 gate in both tenants, the broken one exits 1, and every
+  * the golden passes every R-8 gate in long_chau, the broken one exits 1, and every
     flagged row stays in the file with its reason in ``ghi_chu`` (AJ);
   * v2.3 (R-21): the region + Mã Vùng BHXH are looked up by the Inside ward code
     ``wardCode`` (FO and BO alike); a ward code missing from the sheet (or empty) ⇒ a
@@ -29,8 +34,9 @@ Pinned (red when the property breaks):
   * the title and the address follow the HR sheets, not code;
   * the old ``wf_hr_12`` no longer claims "giảm do nghỉ việc" (authoring overlay intent);
   * s01 reads aegis ``lc-inside-hr.getResignedEmployees`` (R-14) with the requester's token;
-  * PG: installs in both tenants as ``tested`` and publishes with no owner credential
-    (``token_strategy: user``, as the aegis leave servers; scheduled runs = OQ-14).
+  * PG: installs into long_chau as ``tested`` and publishes with no owner credential
+    (``token_strategy: user``, as the aegis leave servers; scheduled runs = OQ-14); fptshop
+    gets no instance — both PG cases live in ``test_hr_bhxh_worker_consolidation.py``.
 """
 from __future__ import annotations
 
@@ -46,16 +52,18 @@ from pathlib import Path
 import pytest
 
 from services.tests._golden_fake_engine import (
-    MODEL_KINDS, PACKS, ROOT, compile_workflows, compiled_definition, install_libraries,
-    publish, realm_roles, run_golden, seed_cli, workflow_row,
+    MODEL_KINDS, PACKS, ROOT, compile_workflows, compiled_definition,
+    realm_roles, run_golden,
 )
 
-PACK_ID = "hr-bhxh-decrease"
+PACK_ID = "hr-h6-social-insurance"  # the H6 BHXH worker (consolidation R-1)
 PACK_FILE = f"{PACK_ID}.json"
 WF = "wf_hr_bhxh_decrease"
+FRAGMENT = PACKS / "authoring" / "fragments" / f"{WF}.json"
 AEGIS, AEGIS_TOOL = "lc-inside-hr", "getResignedEmployees"  # R-14 (CI probe 2026-10-31)
 MATERNITY_TOOL = "getMaternityLeaveEmployees"  # HR-12b, same server (spec hr-12b R-1)
-TENANTS = ("fptshop", "long_chau")
+TENANTS = ("fptshop", "long_chau")  # the H6 pack's deployment
+WF_TENANTS = ("long_chau",)  # HR-12a / HR-12b / the old WF-HR-12 (consolidation R-3)
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
 TEMPLATE = GOLDEN / "files" / "d02lt-decrease-marked-template.xlsx"
 SHEET = "Giảm BHXH"  # the real HR sheet name (v2.1)
@@ -65,7 +73,8 @@ VUNG, MA_VUNG = "Vùng BHXH", "Mã Vùng BHXH"  # headers of the ward sheet (R-2
 PROVINCE = ("Tỉnh trên Inside", "Tên Tỉnh mới")  # table A–B of "Mapping tỉnh"
 WARD = ("Phường trên inside", "Phường mapping")  # table D–E, beside it (column C empty)
 NAME = "HR-12a - Giảm BHXH do nghỉ việc"  # R-23 (the workflow name)
-PERSONA = "An Giảm BHXH"  # one worker for HR-12a + HR-12b (spec hr-12b OQ-2); persona_name.py
+PERSONA = "An Xử Lý BHXH"  # the ONE H6 worker (consolidation R-1); persona_name.py
+ORG_UNIT = "hr-operations"  # org_seed.ORG_TREE slug (consolidation R-1)
 INTAKES = {  # step id → (sheet, required columns, text columns, unique key)
     "s02m_ward_region_table": (WARD_SHEET, ["wardCode", MA_VUNG, VUNG], ["wardCode", MA_VUNG],
                                "wardCode"),
@@ -126,38 +135,60 @@ def _template_markers() -> list[str]:
 # ── offline: shape ───────────────────────────────────────────────────────────
 
 
-def test_a_hand_written_v2_pack_loads_without_a_draft():
+def test_the_h6_pack_carries_the_fragment_long_chau_only():
+    """Consolidation R-1/R-3/R-4/R-9: HR-12a is the authoring fragment the H6 finish
+    includes VERBATIM (2.4.0 = 2.3.1 + the two-column run form — a changed definition needs
+    a new version, the loader keeps a published one immutable); the H6 worker is the one
+    BHXH worker, in ``hr-operations``; HR-12a / HR-12b / the old WF-HR-12 install into
+    long_chau only, WF-HR-08 into both tenants; the old pack file is gone."""
+    from services.runtime.workforce_seed import pack_v2
     from services.runtime.workforce_seed.loader import available_packs, load_pack
 
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
-    assert PACK_ID in available_packs()
-    assert pack["schema"] == 2 and pack["pack_version"] == "2.4.0"
-    assert not (PACKS / "drafts" / PACK_FILE).exists()
-    assert not (PACKS / "authoring" / PACK_FILE).exists()
-    assert pack["intent_labels"] == [f"workflow:{WF}", f"workflow:{WF}_maternity"]  # + HR-12b
+    assert PACK_ID in available_packs() and "hr-bhxh-decrease" not in available_packs()
+    assert not (PACKS / "hr-bhxh-decrease.json").exists()
+    assert pack["schema"] == 2 and pack["pack_version"] == "1.1.0"
+    overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
+    assert overlay["include_workflows"] == [WF, f"{WF}_maternity"]
+    fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
+    assert _wf(pack) == fragment["workflow"]  # verbatim: the finish adds nothing
+    assert fragment["tenants"] == list(WF_TENANTS)
+    assert {f"workflow:{WF}", f"workflow:{WF}_maternity"} <= set(pack["intent_labels"])
     worker = pack["worker"]
-    assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_bhxh_decrease", 3)
-    assert (worker["version"], _wf(pack)["version"]) == ("2.4.0", "2.3.1")  # 2.3.1: date inputs
-    assert pack["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS),
-                                  "workflow_tenants": {f"{WF}_maternity": ["long_chau"]}}
+    assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_h6", 3)
+    assert (worker["display_name"], worker["org_unit"]) == (PERSONA, ORG_UNIT)
+    assert _wf(pack)["version"] == "2.4.0"  # 2.3.1 (date inputs) + form.columns (R-9)
+    assert _wf(pack)["definition"]["form"] == {"columns": 2}
+    assert pack["deployment"]["tenants"] == list(TENANTS)
+    assert pack["deployment"]["workflow_tenants"] == {
+        "wf_hr_12": list(WF_TENANTS), WF: list(WF_TENANTS), f"{WF}_maternity": list(WF_TENANTS)}
+    for wf_id in ("wf_hr_12", WF, f"{WF}_maternity"):
+        assert pack_v2.workflow_scope(pack, wf_id) == list(WF_TENANTS), wf_id
+    assert pack_v2.workflow_scope(pack, "wf_hr_08") == list(TENANTS)
+
 
 
 def test_the_name_is_hr_12a_and_the_technical_ids_are_unchanged():
     """R-23: the workflow name a person reads is "HR-12a - …" ("(D02-LT)" left the name);
-    the worker keeps a persona name (the shared rule ``persona_name.py``, B 2026-11-02);
-    the description and the approval summary start with the business name; ids are kept."""
+    the worker keeps a persona name (the shared rule ``persona_name.py``, B 2026-11-02) —
+    since the consolidation the H6 worker's, whose description names every job it does;
+    the workflow description and the approval summary start with the business name; the
+    workflow ids are kept."""
     from services.runtime.workers.persona_name import validate_persona_name
 
     pack = _pack()
     wf = _wf(pack)
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert pack["worker"]["display_name"] == validate_persona_name(PERSONA)
-    assert "D02-LT" not in NAME and "D02-LT" not in pack["worker"]["description"]
+    assert "D02-LT" not in NAME
     assert (pack["pack_id"], pack["worker"]["worker_id"], wf["id"],
-            wf["definition"]["workflow_id"]) == (PACK_ID, "wk_hr_bhxh_decrease", WF, WF)
+            wf["definition"]["workflow_id"]) == (PACK_ID, "wk_hr_h6", WF, WF)
     summary = _steps(pack)["s09_approval"]["payload"]["summary"]
-    for text in (wf["description"], pack["worker"]["description"], summary):
+    for text in (wf["description"], summary):
         assert text.startswith("Giảm BHXH do nghỉ việc"), text
+    description = pack["worker"]["description"]
+    for job in ("chế độ BHXH", "tăng/giảm BHXH", "nghỉ việc", "nghỉ thai sản"):
+        assert job in description, job
 
 
 def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():
@@ -188,7 +219,7 @@ def test_one_read_tool_and_nothing_is_submitted():
     requester's token, as the aegis leave servers (e3d2f0c9; a scheduled run = OQ-14)."""
     from tools.mcp_mock import load_fixture
 
-    [server] = _pack()["mcp_servers"]
+    server = next(s for s in _pack()["mcp_servers"] if s["server_key"] == AEGIS)
     assert {k: server[k] for k in ("server_key", "transport", "token_strategy",
                                    "delegation_level", "allow_tools", "base_url")} == {
         "server_key": AEGIS, "transport": "aegis", "token_strategy": "user",
@@ -248,9 +279,12 @@ def _edited_mapping(sheet: str, edit) -> bytes:
 def test_the_pack_keeps_only_the_rate_table_and_reads_the_rest_from_the_mapping_file():
     """R-19: the v2.1 store / job-title / address tables are gone (3,190 stores exceed the
     pack-table cap); the steps bind the intake steps, never ``${table.*}`` of a gone table.
-    R-22: the rate table is REAL data (HR confirmed 2026-11-02)."""
+    R-22: the rate table is REAL data (HR confirmed 2026-11-02). The fragment carries that
+    ONE table (the H6 pack's other table is WF-HR-08's)."""
     pack = _pack()
-    assert [t["name"] for t in pack["tables"]] == ["hr_bhxh_insurance_rate_codes"]
+    fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
+    assert [t["name"] for t in fragment["tables"]] == ["hr_bhxh_insurance_rate_codes"]
+    assert _table(pack, "hr_bhxh_insurance_rate_codes") == fragment["tables"][0]
     rate = _table(pack, "hr_bhxh_insurance_rate_codes")
     assert (rate["provenance"], rate["version"]) == ("real", "1.1.0")
     assert "SYNTHETIC" not in rate["description"].upper()
@@ -482,13 +516,14 @@ def test_the_golden_names_synthetic_pii_clean_files():
     assert len(load_golden(GOLDEN / f"{WF}_broken.jsonl").cases) == 1
 
 
-@pytest.mark.parametrize("tenant", TENANTS)
-def test_the_golden_passes_every_r8_gate_in_both_tenants(tmp_path, tenant):
+@pytest.mark.parametrize("tenant", WF_TENANTS)
+def test_the_golden_passes_every_r8_gate_in_its_tenant(tmp_path, tenant):
     code, scores, _ = _run(tmp_path, GOLDEN / f"{WF}.jsonl", tenant)
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     metrics = scores["metrics"]
     assert metrics["decision_strict"] == 1.0 and metrics["evidence_rate"] == 1.0
     assert metrics["unapproved_writes"] == 0 and metrics["pii_hits"] == 0
+
 
 
 def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
@@ -725,40 +760,3 @@ def test_a_pair_blank_on_one_side_of_the_province_sheet_stops_the_address_step(t
     steps = {s["step_id"]: s["status"] for s in run["steps"]}
     assert run["status"] == "failed" and steps["s04_address"] == "failed"
     assert PROVINCE[1] in run["error"] and "s08_fill" not in steps
-
-
-# ── PG: install → published, no owner credential (both tenants) ─────────────
-
-
-@pytest.fixture
-def db(pg_store, monkeypatch):
-    from services.api import config
-    from services.runtime import store as store_mod
-
-    monkeypatch.setattr(config, "get_db_url", lambda: "postgresql://test/agentos")
-    monkeypatch.setattr(store_mod, "Store", lambda: pg_store)
-    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
-    return pg_store
-
-
-
-@pytest.mark.usefixtures("self_hosted_llm")
-def test_installs_in_both_tenants_and_publishes_without_an_owner_credential(
-        db, pg_conn, monkeypatch):
-    """R-14: the aegis call carries the requester's token (``user``), so no owner PAT gates
-    publish; the seeded server row is the aegis one at the kind mock URL."""
-    monkeypatch.delenv("AGENTOS_MCP_AEGIS_BASE_URL", raising=False)
-    install_libraries(("library-inside", "library-table", "library-rules", "library-report"))
-    owner = _pack()["worker"]["owner_sub"]
-    assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
-    for tenant in TENANTS:
-        with pg_conn.cursor() as cur:
-            cur.execute("SELECT transport, token_strategy, base_url FROM mcp_servers "
-                        "WHERE tenant_id = %s AND server_key = %s", (tenant, AEGIS))
-            row = dict(cur.fetchone())
-        assert row == {"transport": "aegis", "token_strategy": "user", "base_url":
-                       f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
-        wf_id = f"{WF}.{tenant}"
-        assert workflow_row(pg_conn, wf_id)["status"] == "tested"
-        publish(pg_conn, wf_id, tenant, owner)
-        assert workflow_row(pg_conn, wf_id)["status"] == "published"

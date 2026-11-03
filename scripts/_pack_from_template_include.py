@@ -1,0 +1,179 @@
+"""``include_workflows`` and per-workflow ``tenants`` of ``--finish`` (spec
+hr-bhxh-worker-consolidation R-6).
+
+A hand-written workflow joins a factory pack as a FRAGMENT
+``packs/authoring/fragments/<name>.json`` (a sub-directory, so neither the pack manifest
+nor ``load_overlays`` takes it for a pack or an overlay)::
+
+    {"_comment"?: [...],
+     "workflow": {<one pack workflow, exactly as in a finished pack>},
+     "tables"?: [<pack tables it reads>], "mcp_servers"?: [<server entries it calls>],
+     "intent_labels"?: ["workflow:<its id>", …], "tenants"?: [<tenant>, …]}
+
+The generator never sees a fragment, so it is appended as written and checked like the
+rest (all fail loud, ``FinishError``): an unknown key, a name that is not a plain file
+stem, a missing file, a left author marker; a workflow id that is a draft workflow (even
+one not deployed) or another fragment's; a table / server already in the pack that
+DIFFERS (an identical one is shared, e.g. two fragments reading the same table); a
+``${table.<name>}`` binding (``data_flow.table_refs``) or a server/tool its steps call
+(their library ``mcp_server``/``tools`` — the index ``_servers`` cuts the generated
+servers with — its authored reads, an ``mcp_call`` step's own server/tool) the finished
+pack does not declare; an intent label naming no workflow of the finished pack. Like a
+generated workflow it gets the personal-notice approval (``_pack_from_template_notice``)
+and, across packs, ``derive_dispatch`` / ``widen_contracts`` / ``check_markers``.
+
+Tenants (a fragment's ``tenants``, an overlay ``workflows.<id>.tenants``) land in
+``deployment.workflow_tenants``, validated by the ONE rule the loader applies
+(``pack_v2.workflow_tenants``: ``ho_shared`` only, a non-empty distinct subset of
+``deployment.tenants``); the finisher's narrowing then drops a scope equal to the
+deployment's tenants.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import re
+from pathlib import Path
+
+import _pack_from_template_notice as NOTICE
+from _pack_from_template_finish import FinishError, _markers, _unknown, authored_reads, step_tools
+
+from services.runtime.tools.mcp_gate import MCP_ACTIVITY
+from services.runtime.workforce_seed import pack_v2
+from services.runtime.workforce_seed.data_flow import table_refs
+
+#: Overlay top-level key: the fragments a finished pack includes, in order.
+INCLUDE_KEY = "include_workflows"
+FRAGMENT_KEYS = {"_comment", "workflow", "tables", "mcp_servers", "intent_labels", "tenants"}
+FRAGMENT_DIR = (Path(__file__).resolve().parents[1]
+                / "services/runtime/workforce_seed/packs/authoring/fragments")
+_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def load_fragments(names, directory: Path, stem: str) -> list[tuple[str, dict]]:
+    """``[(name, fragment)]`` of an overlay's ``include_workflows`` (module doc)."""
+    if not isinstance(names, list) or len(set(map(str, names))) != len(names) \
+            or not all(isinstance(n, str) for n in names):
+        raise FinishError(f"{stem}.{INCLUDE_KEY} must be an array of distinct fragment names")
+    out = []
+    for name in names:
+        where = f"{stem}.{INCLUDE_KEY}.{name}"
+        if not _NAME.match(name):
+            raise FinishError(f"{where}: a fragment name is a file stem [a-z0-9_-]")
+        path = directory / f"{name}.json"
+        if not path.is_file():
+            raise FinishError(f"{where}: no fragment file {directory.name}/{path.name}")
+        try:
+            frag = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise FinishError(f"{where}: {path.name} is not JSON ({exc})") from exc
+        if not isinstance(frag, dict):
+            raise FinishError(f"{where}: a fragment is a JSON object")
+        _unknown(frag, FRAGMENT_KEYS, where)
+        left = _markers(frag, where)
+        if left:
+            raise FinishError(f"{where}: author marker(s) left at {left[:5]}")
+        wf = frag.get("workflow")
+        if not (isinstance(wf, dict) and isinstance(wf.get("id"), str) and wf["id"]
+                and isinstance((wf.get("definition") or {}).get("steps"), list)):
+            raise FinishError(f"{where}: `workflow` must be a pack workflow (id + "
+                              "definition.steps)")
+        out.append((name, frag))
+    return out
+
+
+def _merge_by(existing: list, extra, key: str, where: str) -> list:
+    """``existing`` + the entries of ``extra`` not in it yet (by ``key``); an entry with
+    the same key must be identical."""
+    if not isinstance(extra, list):
+        raise FinishError(f"{where} must be an array")
+    out, by_key = list(existing), {e[key]: e for e in existing}
+    for item in extra:
+        if not isinstance(item, dict) or not item.get(key):
+            raise FinishError(f"{where}: every entry needs {key!r}")
+        if item[key] in by_key:
+            if by_key[item[key]] != item:
+                raise FinishError(f"{where}: {item[key]!r} differs from the one already in "
+                                  "the pack")
+            continue
+        by_key[item[key]] = copy.deepcopy(item)
+        out.append(by_key[item[key]])
+    return out
+
+
+def _calls(wf: dict, library: list) -> dict[str, set]:
+    """``{server: tools}`` one workflow calls or reads (module doc)."""
+    need = step_tools([wf], library)
+    for server, tools in authored_reads({"workflows": [wf]}).items():
+        need.setdefault(server, set()).update(tools)
+    for step in wf["definition"]["steps"]:
+        if step.get("activity") == MCP_ACTIVITY:
+            inputs = step.get("inputs") or {}
+            need.setdefault(str(inputs.get("server")), set()).add(str(inputs.get("tool")))
+    return need
+
+
+def _check_declared(pack: dict, wf: dict, library: list, where: str) -> None:
+    tables = {t["name"] for t in pack.get("tables") or []}
+    missing = [n for n in table_refs(wf["definition"]["steps"]) if n not in tables]
+    if missing:
+        raise FinishError(f"{where}: binds table(s) {missing} the pack does not declare")
+    servers = {s["server_key"]: set(s.get("allow_tools") or []) for s in pack["mcp_servers"]}
+    for server, tools in sorted(_calls(wf, library).items()):
+        if server not in servers:
+            raise FinishError(f"{where}: calls server {server!r} the pack does not declare")
+        extra = sorted(tools - servers[server])
+        if extra:
+            raise FinishError(f"{where}: calls {server}.{extra} outside its allow_tools")
+
+
+def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalog, cfg: dict,
+            draft_ids: set, stem: str) -> dict[str, list]:
+    """Append every fragment to the finished ``pack`` in place (module doc); returns the
+    fragments' tenants ``{workflow id: [tenant, …]}``."""
+    scopes: dict[str, list] = {}
+    for name, frag in fragments:
+        where = f"{stem}.{INCLUDE_KEY}.{name}"
+        wf = copy.deepcopy(frag["workflow"])
+        if wf["id"] in draft_ids or wf["id"] in {w["id"] for w in pack["workflows"]}:
+            raise FinishError(f"{where}: workflow {wf['id']!r} is already a workflow of the "
+                              "pack")
+        if "tables" in frag:
+            pack["tables"] = _merge_by(pack.get("tables") or [], frag["tables"], "name",
+                                       f"{where}.tables")
+        pack["mcp_servers"] = _merge_by(pack["mcp_servers"], frag.get("mcp_servers", []),
+                                        "server_key", f"{where}.mcp_servers")
+        NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
+        pack["workflows"].append(wf)
+        labels = pack.setdefault("intent_labels", [])
+        labels += [lb for lb in frag.get("intent_labels") or [] if lb not in labels]
+        if "tenants" in frag:
+            scopes[wf["id"]] = copy.deepcopy(frag["tenants"])
+    ids = {w["id"] for w in pack["workflows"]}
+    for name, frag in fragments:
+        where = f"{stem}.{INCLUDE_KEY}.{name}"
+        stray = [lb for lb in frag.get("intent_labels") or [] if lb.split(":", 1)[-1] not in ids]
+        if stray:
+            raise FinishError(f"{where}: intent label(s) {stray} name no workflow of the pack")
+        _check_declared(pack, next(w for w in pack["workflows"]
+                                   if w["id"] == frag["workflow"]["id"]), library, where)
+    return scopes
+
+
+def scope_tenants(pack: dict, scopes: dict[str, list], stem: str) -> None:
+    """Write the authored per-workflow tenants into ``deployment.workflow_tenants`` (over
+    the draft's), checked by ``pack_v2.workflow_tenants`` (module doc)."""
+    if not scopes:
+        return
+    dep = pack.get("deployment") or {}
+    probe = {"deployment": {**dep, "workflow_tenants": scopes},
+             "workflows": pack["workflows"]}
+    try:
+        pack_v2.workflow_tenants(probe)
+    except pack_v2.PackShapeError as exc:
+        raise FinishError(f"{stem}: tenants — {exc}") from exc
+    pack["deployment"]["workflow_tenants"] = {**(dep.get("workflow_tenants") or {}),
+                                              **copy.deepcopy(scopes)}
+
+
+__all__ = ["FRAGMENT_DIR", "INCLUDE_KEY", "include", "load_fragments", "scope_tenants"]

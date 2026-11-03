@@ -1307,6 +1307,10 @@
     "defaultMessage": "Phát hành lại quy trình với bảng tra cứu mới nhất",
     "description": "Nhãn loại sự kiện nhật ký `workflow.republished_latest_tables`"
   },
+  "admin.audit.event.workflow-template-downloaded": {
+    "defaultMessage": "Xem / tải mẫu cố định của ô tệp",
+    "description": "Nhãn loại sự kiện nhật ký `workflow_template.downloaded`"
+  },
   "admin.audit.event.workflow-template-saved": {
     "defaultMessage": "Lưu mẫu cố định của ô tệp",
     "description": "Nhãn loại sự kiện nhật ký `workflow_template.saved`"
@@ -20482,6 +20486,10 @@
   "work.artifact-preview.download-error": {
     "defaultMessage": "Không lấy được link tải file — thử lại.",
     "description": "Lỗi xin link tải file trong hộp thoại xem trước"
+  },
+  "work.artifact-preview.download-label": {
+    "defaultMessage": "Tải về {name}",
+    "description": "Nhãn đọc màn hình + tooltip của nút biểu tượng tải file; {name} = tên file"
   },
   "work.artifact-preview.empty-doc": {
     "defaultMessage": "File không có nội dung để hiển thị. Bấm Tải về nếu cần kiểm tra bản gốc.",
