@@ -9,6 +9,7 @@ import { WorkflowFilters } from "@/components/workflows/WorkflowFilters";
 import { useWorkflowList } from "@/components/workflows/useWorkflowList";
 import { defineMessages, t } from "@/lib/i18n";
 import { enumTitle } from "@/lib/enumLabel";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   title: { id: "work.workflows.list.title", defaultMessage: "Chạy quy trình", description: "Tiêu đề trang danh sách quy trình để chạy" },
@@ -92,6 +93,7 @@ export function WorkflowsPage() {
       <div className="grid gap-4 md:grid-cols-2" aria-busy={list.isPlaceholderData}>
         {items.map((w) => {
           const last = w.last_run ? runStatusLabel(w.last_run.status) : null;
+          const name = workflowDisplayName(w.name, w.id);
           return (
             <Link key={w.id} to={`/workflows/${w.id}`} className="block">
               <Card className="neon-hover group h-full p-6 hover:-translate-y-1 hover:border-accent/45 hover:shadow-[var(--shadow-card-hover)]">
@@ -102,7 +104,7 @@ export function WorkflowsPage() {
                   </div>
                   <div className="mt-5">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-lg font-semibold tracking-tight text-ink" data-i18n="user-content">{w.name}</h2>
+                      <h2 className="text-lg font-semibold tracking-tight text-ink" data-i18n={name.isUserContent ? "user-content" : undefined}>{name.text}</h2>
                       <Badge className="bg-line-soft text-muted" title={enumTitle(w.status)}>{workflowStatusLabel(w.status)}</Badge>
                       {w.scheduled && (
                         <Badge className="bg-status-info-bg text-status-info">{t(MSG.auto)}</Badge>

@@ -890,6 +890,7 @@
   "work.workflows.structure.required": " · Required",
   "work.workflows.structure.step-fallback": "Step {n}",
   "work.workflows.structure.steps-title": "How the workflow works",
+  "work.workflows.unnamed": "Unnamed workflow ({id})",
   "work.workforce-api.delegation.auto": "L{n} · automatic",
   "work.workforce-api.delegation.needs-approval": "L{n} · needs approval",
   "work.workforce-api.error.forbidden": "You don't have permission for this action — contact your platform administrator.",

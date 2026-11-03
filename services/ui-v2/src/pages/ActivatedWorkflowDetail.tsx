@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { useCapability } from "@/lib/useCapability";
 import { isStoredInput } from "@/lib/workflowTemplatesApi";
 import { defineMessages, t } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   loading: { id: "work.workflows.settings.loading", defaultMessage: "Đang tải thông tin quy trình…", description: "Spinner khi tải cài đặt quy trình" },
@@ -37,8 +38,8 @@ export function ActivatedWorkflowDetailPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title={data.name}
-        titleIsUserContent
+        title={workflowDisplayName(data.name, workflowId).text}
+        titleIsUserContent={Boolean(data.name?.trim())}
         desc={t(MSG.desc)}
         actions={
           <div className="flex gap-2">

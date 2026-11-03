@@ -26,4 +26,18 @@ describe("workflow presentation", () => {
     expect(screen.getByText("Đọc dữ liệu")).toBeTruthy();
     expect(screen.queryByText("An Trâm")).toBeNull();
   });
+
+  it("#1778: quy trình tên rỗng ⇒ tiêu đề h1 là tên dự phòng kèm mã, không để trống", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue({
+      id: "cross_domain.fptshop_overview.v1", name: "", description: "", domain: "", status: "published",
+      scheduled: false, schedule: null, inputs: [], required_sessions: [], pending_recordings: [],
+      updated_at: null, steps: [], presentation: null,
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/workflows/:id", element: <WorkflowDetailPage /> }],
+      { initialEntries: ["/workflows/cross_domain.fptshop_overview.v1"] });
+    render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+    const h1 = await screen.findByRole("heading", { level: 1 });
+    expect(h1.textContent).toBe("Quy trình chưa đặt tên (…_overview.v1)");
+  });
 });
