@@ -668,6 +668,18 @@
       },
       "additionalProperties": false
     },
+    "params_comment_staleness": {
+      "type": "object",
+      "description": "WF-W1-03 (issue #1751): chọn ticket im lặng quá hạn theo comment hợp lệ cuối, gắn branch + mention. now bỏ trống ⇒ lấy từ clock đóng băng của run (operations/comment_staleness.py).",
+      "properties": {
+        "now": { "type": "string", "description": "ISO 8601 có offset; bỏ trống ⇒ clock_of(run)." },
+        "stale_hours": { "type": "number", "minimum": 0, "default": 24 },
+        "max_len": { "type": "integer", "minimum": 0, "default": 100 },
+        "bot_username": { "type": "string", "description": "Tác giả comment của chính workflow — bỏ qua khi chọn comment cuối (OQ-7b)." },
+        "ack_keywords": { "type": "array", "items": { "type": "string" }, "description": "Bộ từ cảm ơn/xác nhận; comment ≤max_len khớp thì bỏ qua (so khớp bỏ dấu)." }
+      },
+      "additionalProperties": false
+    },
     "params_extract": {
       "type": "object",
       "required": ["fields"],
@@ -705,7 +717,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -748,7 +760,8 @@
         { "if": { "properties": { "kind": { "const": "tool_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_tool_call" } } } },
         { "if": { "properties": { "kind": { "const": "workflow_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_workflow_call" } } } },
         { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
-        { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } }
+        { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } },
+        { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } }
       ],
       "additionalProperties": false
     }
