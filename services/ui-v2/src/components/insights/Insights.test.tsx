@@ -35,7 +35,7 @@ const SUMMARY: ValueSummary = {
   cycle_time: { count: 12, p50_seconds: 540, p90_seconds: 900, p95_seconds: 960, mean_seconds: 600, baseline_seconds: 1800, baseline_tier: "explicit", reduction: 0.7 },
   cost_value: { cost_usd: 1.25, input_tokens: 1000, output_tokens: 500, hours_saved: 4, value_usd: 120, net_value_usd: 118.75, roi_ratio: 95 },
   assumptions: { manual_minutes_per_step: 15, loaded_labor_rate_usd: 30, token_price_per_1k_usd: 0.002, configured: true, note: "theo khai báo của đơn vị" },
-  warnings: [],
+  warning_codes: [],
 };
 
 const TREND: ValueTrend = {
@@ -172,7 +172,6 @@ describe("tab Giá trị", () => {
       ...SUMMARY,
       assumptions: { ...SUMMARY.assumptions, configured: false },
       cost_value: { ...SUMMARY.cost_value, net_value_usd: null },
-      warnings: [], // backend mới: chỉ còn warning_codes là nguồn của nhãn
       warning_codes: ["assumptions_not_configured", "some_new_backend_warning"],
     });
     renderAt("/insights");
@@ -182,18 +181,19 @@ describe("tab Giá trị", () => {
     expect(screen.getByText("Hệ thống có thêm một lưu ý chưa có bản dịch.")).toBeTruthy();
   });
 
-  it("#1700 dự phòng: backend cũ chưa có warning_codes ⇒ suy mã từ câu EN cũ, kết quả y hệt", async () => {
+  it("#1700 bước 5: chỉ đọc warning_codes — câu EN trong `warnings` bị bỏ qua, không còn dự phòng theo câu", async () => {
     vi.mocked(insightsApi.valueSummary).mockResolvedValue({
       ...SUMMARY,
       assumptions: { ...SUMMARY.assumptions, configured: false },
       cost_value: { ...SUMMARY.cost_value, net_value_usd: null },
+      warning_codes: undefined, // bản backend cũ: chỉ có câu EN — FE không còn suy mã từ câu
       warnings: ["assumptions not configured", "some new backend warning"],
-    });
+    } as never);
     renderAt("/insights");
-    expect(await screen.findByText(/Chưa khai giả định quy đổi tiền/)).toBeTruthy();
+    expect(await screen.findByText(/Chưa khai giả định quy đổi tiền/)).toBeTruthy(); // băng riêng do `configured`, không do cảnh báo
     expect(screen.queryByText("assumptions not configured")).toBeNull();
     expect(screen.queryByText("some new backend warning")).toBeNull();
-    expect(screen.getByText("Hệ thống có thêm một lưu ý chưa có bản dịch.")).toBeTruthy();
+    expect(screen.queryByText("Hệ thống có thêm một lưu ý chưa có bản dịch.")).toBeNull();
   });
 
   it("chưa khai giả định ⇒ nói rõ số tiền là '—', không hiện 0", async () => {
