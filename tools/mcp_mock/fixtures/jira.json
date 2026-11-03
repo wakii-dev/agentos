@@ -8,6 +8,12 @@
   "tools": [
     {
       "name": "jira_search",
+      "records": {
+        "list": "issues",
+        "filter_argument": "jql",
+        "filter_pattern": "project\\s+in\\s*\\(([^)]*)\\)",
+        "field": "project"
+      },
       "description": "Tìm issue Jira bằng JQL, ví dụ project = AMS AND status = \"In Progress\" ORDER BY updated DESC. Trả tối đa max_results issue với mã, tiêu đề, trạng thái, độ ưu tiên, người xử lý (tên hiển thị, username để @mention, email), người tạo, hạn, lần sửa cuối.",
       "effects": "read",
       "delegation_level": "L0",
