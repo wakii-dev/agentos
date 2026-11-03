@@ -72,6 +72,7 @@ from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
 from . import data_flow, pack_checks, pack_tables, pack_v2
 from .skill_library import LibraryError
 from ..triggers.pack_triggers import DEFINITION_KEY as TRIGGERS_KEY
+from ..specs.run_form import run_form_layout
 from ..triggers.pack_triggers import armable as armable_triggers
 from .writers import (
     _seed_manager_overrides,
@@ -159,6 +160,7 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
         pack_checks.check_input_flags(definition)  # access-request-chat-self-service R-3
         pack_checks.check_derive_declarations(definition, tools)  # ditto R-4/R-5
         pack_checks.check_result_refs(definition, tools)  # ditto T-20: no silent skip
+        run_form_layout(definition)  # hr-bhxh-worker-consolidation R-9: bad `form` fails install
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:
@@ -407,11 +409,15 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
     if not pack_v2.is_shared(document):
         return _seed_instance(store, document, tenants[0])
     # R-14 worker shared by HO: one definition, one instance per tenant, each in its
-    # own transaction, ids ``<pack id>.<tenant>`` (pack_v2.instance_view).
+    # own transaction, ids ``<pack id>.<tenant>`` (pack_v2.instance_view); then every
+    # instance this pack no longer has is archived (pack_retire, R-8b).
     instances = [_seed_instance(store, pack_v2.instance_view(document, t), t)
                  for t in tenants]
+    from .pack_retire import archive_stale_workflows  # R-8b: instances the pack dropped
+
     return {"pack_id": document["pack_id"], "pack_version": document["pack_version"],
-            "kind": pack_v2.KIND_WORKER, "instances": instances}
+            "kind": pack_v2.KIND_WORKER, "instances": instances,
+            "archived_workflows": archive_stale_workflows(store, document, tenant_id)}
 
 
 def _seed_instance(store, document: dict, tenant: str) -> dict:

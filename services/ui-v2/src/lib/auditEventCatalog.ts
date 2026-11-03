@@ -203,6 +203,7 @@ const M = defineMessages({
   workflowDraftDeleted: { id: "admin.audit.event.workflow-draft-deleted", defaultMessage: "Xóa bản nháp quy trình", description: "Nhãn loại sự kiện nhật ký `workflow_draft.deleted`" },
   workflowDraftPublished: { id: "admin.audit.event.workflow-draft-published", defaultMessage: "Phát hành quy trình từ bản nháp", description: "Nhãn loại sự kiện nhật ký `workflow_draft.published`" },
   workflowDraftUpdated: { id: "admin.audit.event.workflow-draft-updated", defaultMessage: "Sửa bản nháp quy trình", description: "Nhãn loại sự kiện nhật ký `workflow_draft.updated`" },
+  workflowTemplateDownloaded: { id: "admin.audit.event.workflow-template-downloaded", defaultMessage: "Xem / tải mẫu cố định của ô tệp", description: "Nhãn loại sự kiện nhật ký `workflow_template.downloaded`" },
   workflowTemplateSaved: { id: "admin.audit.event.workflow-template-saved", defaultMessage: "Lưu mẫu cố định của ô tệp", description: "Nhãn loại sự kiện nhật ký `workflow_template.saved`" },
   workflowTemplateUsed: { id: "admin.audit.event.workflow-template-used", defaultMessage: "Dùng mẫu cố định của ô tệp", description: "Nhãn loại sự kiện nhật ký `workflow_template.used`" },
 });
@@ -396,6 +397,7 @@ export const CATALOG_EVENT_META: Record<string, { label: MessageDescriptor; seve
   "workflow_draft.deleted": { label: M.workflowDraftDeleted, severity: "warn" },
   "workflow_draft.published": { label: M.workflowDraftPublished, severity: "ok" },
   "workflow_draft.updated": { label: M.workflowDraftUpdated, severity: "ok" },
+  "workflow_template.downloaded": { label: M.workflowTemplateDownloaded, severity: "ok" },
   "workflow_template.saved": { label: M.workflowTemplateSaved, severity: "ok" },
   "workflow_template.used": { label: M.workflowTemplateUsed, severity: "ok" },
 };

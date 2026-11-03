@@ -6,12 +6,12 @@ import { ArtifactPreviewButton } from "./ArtifactPreviewButton";
 import { PreviewError } from "@/lib/artifactPreview/kinds";
 import * as load from "@/lib/artifactPreview/load";
 
-vi.mock("@/lib/artifactPreview/load", () => ({ loadArtifactPreview: vi.fn() }));
+vi.mock("@/lib/artifactPreview/load", () => ({ loadPreview: vi.fn() }));
 const start = vi.fn();
 vi.mock("@/components/runs/useArtifactDownload", () => ({
-  useArtifactDownload: () => ({ start, pending: false, error: null }),
+  useFileDownload: () => ({ start, pending: false, error: null }),
 }));
-const loadMock = vi.mocked(load.loadArtifactPreview);
+const loadMock = vi.mocked(load.loadPreview);
 
 function renderButton(name: string, contentType?: string | null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,7 +47,8 @@ describe("ArtifactPreviewButton", () => {
     await user.click(screen.getByRole("button", { name: "Xem trước kq.xlsx" }));
     const dialog = await screen.findByRole("dialog", { name: "Xem trước: kq.xlsx" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(loadMock).toHaveBeenCalledWith({ artifact_id: 7, name: "kq.xlsx" }, "xlsx", expect.anything());
+    expect(loadMock).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "artifact:7", name: "kq.xlsx" }), "xlsx", expect.anything());
   });
 
   it("XLSX nhiều sheet: tab đổi sheet, báo số dòng bị cắt, Esc đóng và trả focus về nút", async () => {
@@ -120,7 +121,7 @@ describe("ArtifactPreviewButton", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("20.0 MB");
     expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Tải về" }));
-    expect(start).toHaveBeenCalledWith({ artifact_id: 7, name: "to.xlsx" });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ key: "artifact:7", name: "to.xlsx" }));
   });
 
   it("dùng Content-Type khi tên không có đuôi", async () => {

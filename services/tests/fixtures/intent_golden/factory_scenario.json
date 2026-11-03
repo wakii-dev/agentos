@@ -92,7 +92,7 @@
       "id": "wf_hr_bhxh_decrease",
       "name": "HR-12a - Giảm BHXH do nghỉ việc",
       "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
-      "pack": "hr-bhxh-decrease"
+      "pack": "hr-h6-social-insurance"
     },
     {
       "id": "wf_leave_request",

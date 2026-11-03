@@ -75,6 +75,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-03</td><td><b>Chuyển nhà sang nhân viên số BHXH chung</b> (spec <code>hr-bhxh-worker-consolidation</code>, B 2026-11-03). HR-12a <code>wf_hr_bhxh_decrease</code> và HR-12b <code>wf_hr_bhxh_decrease_maternity</code> rời pack viết tay <code>hr-bhxh-decrease</code> (đã xoá, ghi <code>retired</code> trong manifest sync) và thành fragment của pack nhà máy <code>hr-h6-social-insurance</code> 1.1.0; worker <code>wk_hr_h6</code> "An Xử Lý BHXH", phòng Hành chính nhân sự (<code>hr-operations</code>). Chỉ Long Châu (cùng <code>wf_hr_12</code>); FPTShop chỉ còn WF-HR-08. Worker cũ <code>wk_hr_bhxh_decrease</code> lưu trữ, thành viên chép sang <code>wk_hr_h6</code>. Id workflow, lịch sử chạy và mẫu đã lưu giữ nguyên; form chạy 12a/12b thành 2 cột (<code>form.columns: 2</code>). Nội dung bước của spec này không đổi.</td></tr>
       <tr><td>2026-11-02</td><td><b>v2.3 — file quy đổi mới của HR ("Mapping HR-12"), tra vùng theo mã phường, đổi tên thành HR-12a.</b> B duyệt cùng ngày (<code>approve spec hr-12-bhxh-decrease-resigned</code>, v2.3). Thay đổi:
           <ul>
             <li>(1) file <code>bhxh_mapping</code> gồm 3 sheet mới: "Mã Vùng BHXH" (khoá <code>wardCode</code>), "Chức danh", "Mapping tỉnh" (hai bảng đặt cạnh nhau: tỉnh và phường) — R-19, R-17 sửa;</li>

@@ -4,7 +4,7 @@
  * bản phản chiếu validator server; lỗi `422 param_invalid{key, reason}` của server hiện
  * đúng ô theo `key`.
  */
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, Card, ErrorNote, PageHeader, Spinner } from "@/components/ui";
@@ -12,7 +12,9 @@ import { api } from "@/lib/api";
 import { formatApiError } from "@/lib/teachErrors";
 import { codedFieldErrors } from "@/lib/recordingStepsApi";
 import type { WorkflowInput } from "@/lib/types";
-import { isFileInput, isMultiFileInput, missingRequired } from "@/pages/workflowRunInputs";
+import {
+  formColumns, isFileInput, isMultiFileInput, missingRequired, runFieldSpanClass, runFormGridClass,
+} from "@/pages/workflowRunInputs";
 import { TypedRunField } from "@/components/runs/TypedRunField";
 import { RunFileField } from "@/components/runs/RunFileField";
 import { isStoredInput, storedTemplatesQueryKey, workflowTemplatesApi } from "@/lib/workflowTemplatesApi";
@@ -145,6 +147,11 @@ export function WorkflowRunPage() {
   // Fail-closed (quyết định B OQ-6): còn ô bắt buộc có nguồn mà danh sách chưa sẵn ⇒ không cho Chạy.
   const optionsBlocking = data.inputs.some((input) => hasOptionsSource(input) && !!input.required
     && !choicesReady(fieldChoices(input, optionsState)));
+  // R-9: lưới 2 cột chỉ khi định nghĩa khai `form.columns: 2` — mỗi ô nằm trong một ô lưới (ô rộng
+  // chiếm cả dòng), thứ tự DOM/bàn phím = thứ tự khai báo; không khai ⇒ DOM như cũ.
+  const columns = formColumns(data);
+  const inCell = (input: WorkflowInput, field: ReactElement) => (columns === 2
+    ? <div key={input.name} className={runFieldSpanClass(columns, input)}>{field}</div> : field);
   // Dòng lý do chỉ render khi hết nạp; `aria-describedby` của nút Chạy dùng cùng điều kiện để không trỏ tới phần tử chưa có.
   const showBlockedReason = optionsBlocking && !optionsQuery.isFetching;
 
@@ -161,8 +168,8 @@ export function WorkflowRunPage() {
         {data.inputs.length === 0 ? (
           <p className="mt-4 rounded-xl bg-card-2 px-4 py-3 text-sm text-muted">{t(MSG.noInputs)}</p>
         ) : (
-          <div className="mt-5 grid gap-4">
-            {data.inputs.map((input: WorkflowInput) => isFileInput(input) ? (
+          <div className={runFormGridClass(columns)}>
+            {data.inputs.map((input: WorkflowInput) => inCell(input, isFileInput(input) ? (
               <RunFileField
                 key={input.name}
                 input={input}
@@ -188,7 +195,7 @@ export function WorkflowRunPage() {
                 }}
                 onBlur={() => setTouched((current) => ({ ...current, [input.name]: true }))}
               />
-            ))}
+            )))}
           </div>
         )}
         {uploadError && <div className="mt-4"><ErrorNote message={uploadError} /></div>}

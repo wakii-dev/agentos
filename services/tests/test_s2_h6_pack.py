@@ -8,7 +8,12 @@ Pinned (red when the property is broken):
     the comparison and is followed by an HR approval guarded on the SAME condition;
   * the OCR threshold stays the definition's 0.95 (a usage cannot lower it) and every
     Inside read / comparison / file waits for ``review.route == 'auto'``;
-  * PG: installs in both tenants as ``tested``; publish refuses until bound, then publishes.
+  * consolidation (spec hr-bhxh-worker-consolidation): the pack also carries HR-12a / HR-12b
+    (authoring fragments, ``include_workflows``); WF-HR-12, 12a, 12b install into long_chau
+    only, WF-HR-08 into both tenants;
+  * PG: WF-HR-08 installs in both tenants, WF-HR-12 in long_chau, as ``tested``; publish
+    refuses until bound, then publishes. The worker sits in ``hr-operations`` (the org is
+    seeded first — a pack worker's unit must exist in its tenant).
 """
 from __future__ import annotations
 
@@ -26,7 +31,9 @@ from services.tests._golden_fake_engine import (
 PACK_ID = "hr-h6-social-insurance"
 PACK_FILE = f"{PACK_ID}.json"
 DRAFT = PACKS / "drafts" / PACK_FILE
-WORKFLOWS = ("wf_hr_08", "wf_hr_12")
+WORKFLOWS = ("wf_hr_08", "wf_hr_12")  # the generator's (workbook rows) — draft-compared
+FRAGMENTS = ("wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity")  # included (R-4)
+LONG_CHAU_ONLY = ("wf_hr_12", *FRAGMENTS)  # consolidation R-3
 TENANTS = ("fptshop", "long_chau")
 RAI_FIXTURE = ROOT / "services" / "tests" / "fixtures" / "pack_lint" / "rai-checklist.json"
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
@@ -100,11 +107,13 @@ def test_hr_is_shared_by_both_tenants_and_approved_by_a_realm_hr_role():
     pack = _pack()
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS),
                                   "tenant_params": {"fptshop": {"ssc_company": "FPTSHOP"},
-                                                    "long_chau": {"ssc_company": "LONGCHAU"}}}
+                                                    "long_chau": {"ssc_company": "LONGCHAU"}},
+                                  "workflow_tenants": dict.fromkeys(LONG_CHAU_ONLY,
+                                                                    ["long_chau"])}
     assert {w["id"]: w["status"] for w in pack["workflows"]} == dict.fromkeys(
-        WORKFLOWS, "published")
+        (*WORKFLOWS, *FRAGMENTS), "published")
     roles = set().union(*realm_roles().values())
-    for wf_id in WORKFLOWS:
+    for wf_id in (*WORKFLOWS, *FRAGMENTS):
         approvals = [s for s in _steps(wf_id).values() if s["type"] == "approval"]
         assert approvals and {s["approver_role"] for s in approvals} == {"hr.approver"}
         assert "hr.approver" in roles
@@ -127,7 +136,7 @@ def test_the_worker_never_submits_anything():
             continue
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]
         assert server["delegation_level"] == "L0"
-    for wf_id in WORKFLOWS:
+    for wf_id in (*WORKFLOWS, *FRAGMENTS):
         compiled = compiled_definition(_pack(), wf_id)
         calls = [s for s in compiled["steps"] if s.get("activity") == "mcp_call"]
         writes = [s for s in calls if s["inputs"]["compiled_effects"] != "read"]
@@ -179,6 +188,9 @@ def test_minimal_fields_only_for_health_documents():
 def db(pg_store, monkeypatch):
     from services.api import config
     from services.runtime import store as store_mod
+    from services.runtime.workers import org_seed
+
+    org_seed.seed_organisation(pg_store)  # the worker's org_unit (hr-operations) must exist
 
     monkeypatch.setattr(config, "get_db_url", lambda: "postgresql://test/agentos")
     monkeypatch.setattr(store_mod, "Store", lambda: pg_store)
@@ -194,19 +206,24 @@ def vault():
 
 
 @pytest.mark.usefixtures("self_hosted_llm")
-def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vault):
+def test_installs_where_scoped_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
 
     install_libraries(("library-ssc", "library-inside", "library-text", "library-table",
                        "library-reconcile", "library-report", "library-rules",
                        "library-long-chill"))
     owner = _pack()["worker"]["owner_sub"]
+    from services.runtime.workforce_seed.pack_v2 import workflow_scope
+
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     # MCP usages: ssc ×2 + inside + long-chill + the SSC ticket trigger (S2c); inside
     expected = {"wf_hr_08": 5, "wf_hr_12": 1}
+    with pg_conn.cursor() as cur:  # R-3: WF-HR-12 / 12a / 12b are Long Châu's only
+        cur.execute("SELECT id FROM workflows WHERE id LIKE %s ORDER BY id", ("wf_hr_%.fptshop",))
+        assert [r["id"] for r in cur.fetchall()] == ["wf_hr_08.fptshop"]
     for tenant in TENANTS:
         set_header_names(pg_conn, tenant, ["ssc", "inside", "long-chill"])
-        for wf in WORKFLOWS:
+        for wf in (w for w in WORKFLOWS if tenant in workflow_scope(_pack(), w)):
             wf_id = f"{wf}.{tenant}"
             assert workflow_row(pg_conn, wf_id)["status"] == "tested"
             with pytest.raises(PublishRefused) as exc:

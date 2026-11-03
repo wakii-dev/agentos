@@ -181,6 +181,11 @@ def test_the_manifest_lists_every_shipped_pack_exactly_once():
     assert manifest["libraries"][:3] == ["library-data-warehouse", "library-fund-report",
                                          "library-jira-confluence"]  # runbook S-1a order
     assert manifest["workers"][0] == "ams-w1-ticket-coordination"  # S-1b: W1 first
+    # R-8a (hr-bhxh-worker-consolidation): a retired pack no longer ships, its successor
+    # is a worker pack of the manifest (load_manifest refuses anything else)
+    for pack_id, entry in manifest["retired"].items():
+        assert pack_id not in available_packs()
+        assert entry["successor"] is None or entry["successor"] in manifest["workers"]
 
 
 def test_the_manifest_is_not_discovered_as_a_pack():

@@ -1,18 +1,19 @@
 /**
- * Hộp thoại xem trước file kết quả — MỘT chỗ cho mọi màn có file kết quả (issue #1727).
- * Khung = `sessions/Modal` (aria-modal, focus trap, Esc, trả focus về nút mở). Nội dung lấy qua
- * TanStack Query (đường tải có kiểm quyền sẵn có), đọc theo loại bởi `loadArtifactPreview`.
+ * Hộp thoại xem trước file — MỘT chỗ cho mọi màn có file xem được: file kết quả (issue #1727) và
+ * mẫu cố định đã lưu (spec `hr-bhxh-worker-consolidation` R-10). Khung = `sessions/Modal`
+ * (aria-modal, focus trap, Esc, trả focus về nút mở). Nội dung lấy qua TanStack Query từ nguồn
+ * (`PreviewSource` — link ký sẵn qua API có kiểm quyền), đọc theo loại bởi `loadPreview`.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { Modal } from "@/components/sessions/Modal";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
-import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
-import { loadArtifactPreview } from "@/lib/artifactPreview/load";
+import { useFileDownload } from "@/components/runs/useArtifactDownload";
+import { loadPreview } from "@/lib/artifactPreview/load";
 import { MAX_PREVIEW_BYTES, PreviewError, type PreviewKind } from "@/lib/artifactPreview/kinds";
 import { fmtBytes } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import type { ArtifactRef } from "@/lib/teachRunResultApi";
+import type { PreviewSource } from "@/lib/artifactPreview/source";
 import { DocxPreview } from "./DocxPreview";
 import { PREVIEW_MSG } from "./messages";
 import { PdfPreview } from "./PdfPreview";
@@ -35,14 +36,14 @@ function retryable(error: unknown): boolean {
 }
 
 export function PreviewDialog({
-  open, onClose, artifact, kind,
-}: { open: boolean; onClose: () => void; artifact: ArtifactRef; kind: PreviewKind }) {
-  const name = artifact.name ?? String(artifact.artifact_id);
-  const download = useArtifactDownload();
+  open, onClose, source, kind,
+}: { open: boolean; onClose: () => void; source: PreviewSource; kind: PreviewKind }) {
+  const name = source.name;
+  const download = useFileDownload();
   const [pdfError, setPdfError] = useState<unknown>(null);
   const query = useQuery({
-    queryKey: ["artifact-preview", String(artifact.artifact_id), kind],
-    queryFn: ({ signal }) => loadArtifactPreview(artifact, kind, signal),
+    queryKey: ["file-preview", source.key, kind],
+    queryFn: ({ signal }) => loadPreview(source, kind, signal),
     enabled: open,
     retry: false,
     // Link ký sẵn hết hạn và nội dung có thể lớn ⇒ không giữ cache giữa hai lần mở.
@@ -58,7 +59,7 @@ export function PreviewDialog({
   const footer = (
     <>
       {error !== null && retryable(error) && <Button variant="ghost" onClick={retry}>{t(PREVIEW_MSG.retry)}</Button>}
-      <Button variant="ghost" disabled={download.pending} onClick={() => download.start(artifact)}>
+      <Button variant="ghost" disabled={download.pending} onClick={() => download.start(source)}>
         <Download className="h-4 w-4" aria-hidden="true" /> {t(PREVIEW_MSG.download)}
       </Button>
       <Button onClick={onClose}>{t(PREVIEW_MSG.close)}</Button>

@@ -58,10 +58,15 @@
     "hr-h5-labor-contract-review",
     "hr-h7-employee-support",
     "hr-h8-hr-analytics",
-    "hr-leave-request",
-    "hr-bhxh-decrease"
+    "hr-leave-request"
   ],
   "excluded": [
     "device-sample"
-  ]
+  ],
+  "retired": {
+    "hr-bhxh-decrease": {
+      "worker_id": "wk_hr_bhxh_decrease",
+      "successor": "hr-h6-social-insurance"
+    }
+  }
 }

@@ -1097,5 +1097,6 @@
   "work.artifact-preview.hidden-sheets": "{count, number} more sheets not shown — download to see them all.",
   "work.artifact-preview.hidden-pages": "{count, number} more pages not shown — download to see them all.",
   "work.artifact-preview.pdf-page": "Page {page, number} of {total, number}",
+  "work.artifact-preview.download-label": "Download {name}",
   "work.artifact-preview.download-error": "Could not get the download link — try again."
 }

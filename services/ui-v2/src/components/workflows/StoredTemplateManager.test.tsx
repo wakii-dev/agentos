@@ -2,10 +2,13 @@
  * Lưu mẫu cố định trên trang cấu hình quy trình (spec `hr-12-bhxh-decrease-resigned` R-11, T-16).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StoredTemplateManager } from "@/components/workflows/StoredTemplateManager";
-import { ApiError } from "@/lib/http";
+import { ApiError, call } from "@/lib/http";
+import * as load from "@/lib/artifactPreview/load";
+import type { PreviewSource } from "@/lib/artifactPreview/source";
 import { workflowTemplatesApi, type StoredTemplateVersion, type StoredTemplatesView } from "@/lib/workflowTemplatesApi";
 import type { WorkflowInput } from "@/lib/types";
 
@@ -13,6 +16,9 @@ vi.mock("@/lib/workflowTemplatesApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/workflowTemplatesApi")>();
   return { ...actual, workflowTemplatesApi: { list: vi.fn(), upload: vi.fn() } };
 });
+// `storedTemplateSource` xin link qua client THẬT → chặn ở `call` (một lớp HTTP).
+vi.mock("@/lib/http", async (orig) => ({ ...(await orig<typeof import("@/lib/http")>()), call: vi.fn() }));
+vi.mock("@/lib/artifactPreview/load", () => ({ loadPreview: vi.fn() }));
 
 const INPUT: WorkflowInput = { name: "mau", label: "File mẫu", type: "file", required: true, stored: true };
 
@@ -76,5 +82,26 @@ describe("StoredTemplateManager", () => {
     renderManager(false);
     expect(await screen.findByText(/Mẫu đã lưu: phiên bản 1/)).toBeTruthy();
     expect(screen.queryByLabelText("Thay mẫu (tạo phiên bản mới, bản cũ vẫn giữ)")).toBeNull();
+  });
+
+  it("bản hiện hành và từng bản cũ có nút xem trước / tải về; xem trước mở hộp thoại của đúng phiên bản (R-10)", async () => {
+    vi.mocked(workflowTemplatesApi.list).mockResolvedValue(view([version(2), version(1)]));
+    vi.mocked(call).mockResolvedValue({ url: "https://files.test/v1?sig=1" });
+    vi.mocked(load.loadPreview).mockImplementation(async (source: PreviewSource) => {
+      await source.getUrl();
+      return { kind: "sheets", hiddenSheets: 0, sheets: [{ name: "Sheet1", rows: [["A"]], hiddenRows: 0, hiddenCols: 0 }] };
+    });
+    const user = userEvent.setup();
+    renderManager(false);
+    await screen.findByText(/Mẫu đã lưu: phiên bản 2/);
+    // Bản hiện hành (v2) ở đầu + trong lịch sử; bản cũ v1 trong lịch sử.
+    expect(screen.getAllByRole("button", { name: "Xem trước mau-v2.xlsx" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Tải về mau-v2.xlsx" })).toHaveLength(2);
+    const old = screen.getByTestId("stored-template-actions-mau-v1");
+    expect(within(old).getByRole("button", { name: "Tải về mau-v1.xlsx" })).toBeTruthy();
+    await user.click(within(old).getByRole("button", { name: "Xem trước mau-v1.xlsx" }));
+    await screen.findByRole("dialog", { name: "Xem trước: mau-v1.xlsx" });
+    await screen.findByRole("table");
+    expect(call).toHaveBeenCalledWith("/workflows/wf_1/stored-templates/mau/versions/1/download-url");
   });
 });

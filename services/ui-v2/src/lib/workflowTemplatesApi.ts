@@ -6,12 +6,18 @@
  * Ô tệp khai `"stored": true` được chủ quy trình tải mẫu lên MỘT lần; mỗi lần thay là một
  * phiên bản mới (bản cũ giữ lại). Lượt chạy không chọn tệp dùng phiên bản mới nhất; tệp tải
  * lên ở form chạy chỉ dùng cho riêng lượt đó. Mọi request qua `lib/http.ts::call` (rules §3.7).
+ * Xem trước / tải về một phiên bản (spec `hr-bhxh-worker-consolidation` R-10): `downloadUrl` xin
+ * link ký sẵn (kiểm quyền như danh sách, audit `workflow_template.downloaded`);
+ * `storedTemplateSource` nối nó vào nguồn chung của hộp thoại xem trước + nút tải.
  */
+import type { PreviewSource } from "@/lib/artifactPreview/source";
 import { call } from "@/lib/http";
 import type { WorkflowInput } from "@/lib/types";
 
 export interface StoredTemplateVersion {
   template_id: string;
+  /** Quy trình của phiên bản — server luôn gửi (R-10); thiếu (dữ liệu cũ/fixture) ⇒ không có nút xem/tải. */
+  workflow_id?: string;
   input_name: string;
   version: number;
   filename: string;
@@ -59,4 +65,25 @@ export const workflowTemplatesApi = {
       { method: "POST", body: form },
     );
   },
+  /** Link ký sẵn của MỘT phiên bản đã lưu (`{url, filename}` như `/artifacts/{id}/download-url`). */
+  async downloadUrl(workflowId: string, inputName: string, version: number): Promise<string> {
+    const response = await call<{ url?: string }>(
+      `/workflows/${encodeURIComponent(workflowId)}/stored-templates/${encodeURIComponent(inputName)}`
+        + `/versions/${encodeURIComponent(String(version))}/download-url`,
+    );
+    if (!response.url) throw new Error("download_url_missing");
+    return response.url;
+  },
 };
+
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** Phiên bản mẫu đã lưu → nguồn xem trước / tải về (cùng hộp thoại + nút với file kết quả). */
+export function storedTemplateSource(workflowId: string, version: StoredTemplateVersion): PreviewSource {
+  return {
+    key: `stored-template:${workflowId}:${version.input_name}:${version.version}`,
+    name: version.filename,
+    contentType: XLSX_TYPE,
+    getUrl: () => workflowTemplatesApi.downloadUrl(workflowId, version.input_name, version.version),
+  };
+}
