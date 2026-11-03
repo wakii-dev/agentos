@@ -543,7 +543,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ol class="steps">
   <li>Chọn các bộ lọc mong muốn (nếu chỉ cần một phần dữ liệu).</li>
   <li>Bấm nút <b>Xuất CSV</b> ở góc phải thanh công cụ (nút bị khoá khi không có hàng nào).</li>
-  <li>Tệp tải về máy với tên <code>runs-[ngày].csv</code>, gồm các hàng đang hiện sau khi lọc ở trang này và các cột: <kbd>run_id</kbd>, <kbd>workflow</kbd>, <kbd>status</kbd>, <kbd>started_at</kbd>, <kbd>finished_at</kbd>, <kbd>creator</kbd>, <kbd>initiator</kbd>.</li>
+  <li>Tệp tải về máy với tên <code>runs-[ngày].csv</code>, gồm các hàng đang hiện sau khi lọc ở trang này và các cột: <kbd>run_id</kbd>, <kbd>workflow</kbd>, <kbd>status</kbd>, <kbd>started_at</kbd>, <kbd>finished_at</kbd>, <kbd>creator</kbd>, <kbd>initiator</kbd>, <kbd>workflow_id</kbd>. Cột <kbd>workflow</kbd> là tên hiển thị (quy trình chưa đặt tên có tên dự phòng với mã rút gọn); cột <kbd>workflow_id</kbd> luôn là mã đầy đủ để đối chiếu với hệ thống khác.</li>
 </ol>
 <div class="callout"><b>Ô bắt đầu bằng ký tự đặc biệt.</b> Để bảng tính (Excel, Google Sheets) không chạy nhầm một ô như công thức, ô nào bắt đầu bằng <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, ký tự Tab hoặc xuống dòng sẽ được thêm dấu <code>'</code> phía trước trong tệp CSV (cả CSV ca làm lẫn CSV nhật ký).</div>
 

@@ -169,6 +169,11 @@ describe("RunsPage — quy trình tên rỗng (#1781)", () => {
     });
     const lines = text.replace(/^\ufeff/, "").split("\n");
     expect(lines[1].split(",")[1]).toBe("Quy trình chưa đặt tên (…_overview.v1)");
+    // #1783: mã quy trình ĐẦY ĐỦ ở cột riêng (cột tên chỉ có mã rút gọn); tiêu đề cột qua t().
+    expect(lines[0]).toBe("run_id,workflow,status,started_at,finished_at,creator,initiator,workflow_id");
+    expect(lines[1].split(",")[7]).toBe("cross_domain.fptshop_overview.v1");
+    expect(lines[1]).not.toContain("…_overview.v1,"); // cột tên vẫn là tên dự phòng; không lẫn vào cột id
+    expect(lines[2].split(",").at(-1)).toBe("wf_leave_request");
     expect(lines[2]).toContain("\"'=HYPERLINK(");
   });
 

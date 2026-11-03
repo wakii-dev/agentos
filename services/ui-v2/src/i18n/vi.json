@@ -22047,6 +22047,38 @@
     "defaultMessage": "Quy trình",
     "description": "Cột quy trình"
   },
+  "work.runs.list.csv-creator": {
+    "defaultMessage": "creator",
+    "description": "Tiêu đề cột CSV: người tạo quy trình"
+  },
+  "work.runs.list.csv-finished": {
+    "defaultMessage": "finished_at",
+    "description": "Tiêu đề cột CSV: thời điểm kết thúc"
+  },
+  "work.runs.list.csv-initiator": {
+    "defaultMessage": "initiator",
+    "description": "Tiêu đề cột CSV: người chạy ca làm"
+  },
+  "work.runs.list.csv-run-id": {
+    "defaultMessage": "run_id",
+    "description": "Tiêu đề cột CSV: mã ca làm (giữ tên khoá máy để tệp đối soát được)"
+  },
+  "work.runs.list.csv-started": {
+    "defaultMessage": "started_at",
+    "description": "Tiêu đề cột CSV: thời điểm bắt đầu"
+  },
+  "work.runs.list.csv-status": {
+    "defaultMessage": "status",
+    "description": "Tiêu đề cột CSV: trạng thái ca làm"
+  },
+  "work.runs.list.csv-workflow": {
+    "defaultMessage": "workflow",
+    "description": "Tiêu đề cột CSV: tên hiển thị của quy trình (quy trình chưa đặt tên có tên dự phòng kèm mã rút gọn)"
+  },
+  "work.runs.list.csv-workflow-id": {
+    "defaultMessage": "workflow_id",
+    "description": "Tiêu đề cột CSV: mã quy trình ĐẦY ĐỦ (không rút gọn), để đối soát với hệ thống khác"
+  },
   "work.runs.list.desc": {
     "defaultMessage": "Các ca làm gần đây. Mở một ca làm để xem kết quả và đối soát.",
     "description": "Mô tả trang danh sách ca làm"
