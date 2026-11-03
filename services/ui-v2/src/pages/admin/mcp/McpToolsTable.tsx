@@ -8,7 +8,7 @@
  * Danh sách cho phép lưu một lần cho cả máy chủ, kèm lý do (ghi kiểm toán).
  */
 import { defineMessages, t } from "@/lib/i18n";
-import { enumLabel } from "@/lib/enumLabel";
+import { enumLabel, enumTitle } from "@/lib/enumLabel";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, ErrorNote } from "@/components/ui";
@@ -57,13 +57,13 @@ function ToolCells({ tool }: { tool: McpTool }) {
         {!tool.enabled && <p className="mt-1 text-xs text-status-warn">{t(MSG.gone)}</p>}
       </td>
       <td className="px-4 py-3 align-top">
-        <Badge className={tool.effects === "write" ? "bg-status-warn-bg text-status-warn" : "bg-status-ok-bg text-status-ok"}>
+        <Badge className={tool.effects === "write" ? "bg-status-warn-bg text-status-warn" : "bg-status-ok-bg text-status-ok"} title={enumTitle(tool.effects)}>
           {enumLabel(EFFECTS_LABEL, tool.effects, "EFFECTS_LABEL")}
         </Badge>
       </td>
       <td className="px-4 py-3 align-top font-mono text-sm text-ink">{tool.delegation_level}</td>
       <td className="px-4 py-3 align-top text-xs">
-        <span className={tool.label_source === "default" ? "text-status-warn" : "text-muted"}>
+        <span className={tool.label_source === "default" ? "text-status-warn" : "text-muted"} title={enumTitle(tool.label_source)}>
           {enumLabel(LABEL_SOURCE_LABEL, tool.label_source, "LABEL_SOURCE_LABEL")}
         </span>
         {tool.override?.reason && <p className="mt-1 text-muted" data-i18n="user-content">“{tool.override.reason}” — {tool.override.by}</p>}

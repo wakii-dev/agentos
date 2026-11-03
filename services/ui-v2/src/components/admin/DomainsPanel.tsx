@@ -19,6 +19,7 @@ import { ConfirmDialog } from "@/components/sessions/ConfirmDialog";
 import { RoleCodeToggle, RoleName } from "@/components/admin/RoleName";
 import { t } from "@/lib/i18n";
 import { COLUMNS, MSG } from "./DomainsPanel.messages";
+import { enumTitle } from "@/lib/enumLabel";
 
 interface EditDraft {
   name: string;
@@ -136,7 +137,7 @@ export function DomainsPanel({
                 <div><RoleName code={d.default_approver_role} /></div>
               </td>
               <td className="px-4 py-2.5">
-                <Badge className={d.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}>
+                <Badge className={d.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"} title={enumTitle(d.status)}>
                   {statusLabel(d.status)}
                 </Badge>
               </td>

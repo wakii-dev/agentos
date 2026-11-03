@@ -10,6 +10,7 @@ import { ArrowRight, CalendarClock, Layers3 } from "lucide-react";
 import { SearchBox } from "@/components/SearchBox";
 import { useDebouncedCommit } from "@/lib/kbDebounce";
 import { defineMessages, t } from "@/lib/i18n";
+import { enumTitle } from "@/lib/enumLabel";
 
 const MSG = defineMessages({
   title: { id: "work.workflows.list.title", defaultMessage: "Chạy quy trình", description: "Tiêu đề trang danh sách quy trình để chạy" },
@@ -128,7 +129,7 @@ export function WorkflowsPage() {
                   <div className="mt-5">
                     <div className="flex items-center gap-2">
                       <h2 className="text-lg font-semibold tracking-tight text-ink" data-i18n="user-content">{w.name}</h2>
-                      <Badge className="bg-line-soft text-muted">{workflowStatusLabel(w.status)}</Badge>
+                      <Badge className="bg-line-soft text-muted" title={enumTitle(w.status)}>{workflowStatusLabel(w.status)}</Badge>
                       {w.scheduled && (
                         <Badge className="bg-status-info-bg text-status-info">{t(MSG.auto)}</Badge>
                       )}

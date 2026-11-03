@@ -117,6 +117,36 @@ describe("McpServersPanel", () => {
     expect(screen.getByText("Future label")).toBeTruthy();
   });
 
+  it("#1685: giá trị enum LẠ ⇒ phần tử hiển thị có title = mã gốc (rê chuột thấy mã máy)", async () => {
+    vi.mocked(mcpAdminApi.listServers).mockResolvedValue({
+      ...LIST,
+      servers: [{
+        ...SERVER,
+        token_strategy: "brand_new_strategy" as never,
+        source: "future_source" as never,
+        tools: [tool("odd", { effects: "future_effect" as never, label_source: "future_label" as never })],
+      }],
+    });
+    renderPanel();
+    await screen.findByRole("heading", { name: "Inside" });
+    expect(screen.getByText("Future source").getAttribute("title")).toBe("future_source");
+    expect(screen.getByText("Future effect").getAttribute("title")).toBe("future_effect");
+    expect(screen.getByText("Future label").getAttribute("title")).toBe("future_label");
+    expect(screen.getByText(/Brand new strategy/).getAttribute("title")).toBe("brand_new_strategy");
+  });
+
+  it("#1685: form sửa máy chủ với strategy do hệ thống đặt (runner_pat) giữ nguyên lựa chọn đó", async () => {
+    const srv: McpServer = { ...SERVER, token_strategy: "runner_pat" };
+    vi.mocked(mcpAdminApi.listServers).mockResolvedValue({ ...LIST, servers: [srv] });
+    renderPanel();
+    await screen.findByRole("heading", { name: "Inside" });
+    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
+    const form = screen.getByRole("form", { name: "Sửa máy chủ" });
+    const select = within(form).getByLabelText("Cách xác thực") as HTMLSelectElement;
+    expect(select.value).toBe("runner_pat");
+    expect(within(select).getByRole("option", { name: /mã truy cập cá nhân của người chạy bước/i })).toBeTruthy();
+  });
+
   it("làm mới danh mục gọi API và hiện tóm tắt", async () => {
     vi.mocked(mcpAdminApi.refresh).mockResolvedValue({
       tenant_id: "fptshop", seen: 3, upserted: ["mcp:inside.leave_balance"], disabled: ["mcp:ssc.old"], skipped: [],

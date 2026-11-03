@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { workflowStatusLabel } from "@/lib/labels";
 import { defineMessages, t } from "@/lib/i18n";
+import { enumTitle } from "@/lib/enumLabel";
 
 const MSG = defineMessages({
   loadError: { id: "work.workflows.detail.load-error", defaultMessage: "Không tải được quy trình.", description: "Lỗi tải quy trình" },
@@ -42,7 +43,7 @@ export function WorkflowDetailPage() {
         actions={<Button onClick={() => navigate(`/workflows/${encodeURIComponent(id)}/run`)}>{t(MSG.run)}</Button>}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Badge className="bg-line-soft text-muted">{workflowStatusLabel(data.status)}</Badge>
+        <Badge className="bg-line-soft text-muted" title={enumTitle(data.status)}>{workflowStatusLabel(data.status)}</Badge>
         {data.scheduled && <Badge className="bg-status-info-bg text-status-info">{t(MSG.auto)}</Badge>}
         {data.updated_at && <span className="text-xs text-muted">{t(MSG.updated, { at: fmtDateTime(data.updated_at) })}</span>}
       </div>
