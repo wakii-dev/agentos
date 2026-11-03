@@ -286,3 +286,39 @@ describe("phòng ban trên URL không áp được ⇒ fail loud, không giả v
     expect(screen.queryByText(/quy trình khớp bộ lọc/)).toBeNull();
   });
 });
+
+describe("gỡ chip bằng bàn phím không làm focus rơi về body (#1777)", () => {
+  const remove = (name: string) => screen.getByRole("button", { name });
+
+  it("bỏ chip giữa ⇒ focus sang chip kế; bỏ chip cuối ⇒ chip trước", async () => {
+    renderPage("/workflows?dept=hr&trigger=manual&days=30");
+    await screen.findByText("Phòng ban: Nhân sự");
+    const trigger = remove("Bỏ bộ lọc Cách chạy: Thủ công");
+    trigger.focus();
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.queryByText("Cách chạy: Thủ công")).toBeNull());
+    expect(document.activeElement).toBe(remove("Bỏ bộ lọc Tạo trong: 30 ngày qua"));
+
+    fireEvent.click(document.activeElement as HTMLElement);
+    await waitFor(() => expect(screen.queryByText("Tạo trong: 30 ngày qua")).toBeNull());
+    expect(document.activeElement).toBe(remove("Bỏ bộ lọc Phòng ban: Nhân sự"));
+  });
+
+  it("bỏ chip duy nhất ⇒ focus vào ô chọn của bộ lọc vừa bỏ", async () => {
+    renderPage("/workflows?trigger=scheduled");
+    const chip = await screen.findByRole("button", { name: "Bỏ bộ lọc Cách chạy: Theo lịch" });
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Bộ lọc đang bật" })).toBeNull());
+    expect(document.activeElement).toBe(select("Cách chạy"));
+  });
+
+  it("“Xoá bộ lọc” (mọi chip biến mất) ⇒ focus vào ô Phòng ban, không rơi về body", async () => {
+    renderPage("/workflows?trigger=manual&days=7");
+    const clear = await screen.findByRole("button", { name: "Xoá bộ lọc" });
+    fireEvent.click(clear);
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Bộ lọc đang bật" })).toBeNull());
+    expect(document.activeElement).toBe(select("Phòng ban"));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+});
+

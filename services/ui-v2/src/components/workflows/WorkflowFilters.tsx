@@ -3,7 +3,7 @@
  * đang bật (mỗi chip có nút bỏ) và nút "Xoá bộ lọc". Presentational: giá trị ra ngoài qua `onChange`, nguồn
  * sự thật là URL (`useWorkflowList`). Ô tìm `q` dùng `SearchBox` ở trang.
  */
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import type { Department } from "@/lib/adminApi";
 import { Button, ErrorNote } from "@/components/ui";
@@ -58,18 +58,33 @@ export function WorkflowFilters({
   onClear: () => void;
 }) {
   const ids = useId();
+  // Gỡ chip làm nút đang focus biến khỏi DOM ⇒ focus rơi về body (#1777). Ghi lại chỗ cần focus TRƯỚC khi đổi
+  // bộ lọc, đặt focus sau khi danh sách chip render lại: chip kế (hoặc chip trước), hết chip thì ô chọn của bộ lọc vừa bỏ.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const nextFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const selector = nextFocus.current;
+    nextFocus.current = null;
+    if (selector) rootRef.current?.querySelector<HTMLElement>(selector)?.focus();
+  }, [activeKeys.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const triggerText = (v: "manual" | "scheduled") => t(v === "manual" ? MSG.manual : MSG.scheduled);
   const chips = activeKeys.map((key) => {
     if (key === "dept") return { key, text: t(MSG.chipDept, { name: department?.name ?? filters.dept }) };
     if (key === "trigger") return { key, text: t(MSG.chipTrigger, { value: triggerText(filters.trigger as "manual" | "scheduled") }) };
     return { key, text: t(MSG.chipCreated, { value: t(MSG.lastDays, { n: filters.days }) }) };
   });
+  const removeChip = (key: WfFilterKey, index: number) => {
+    const neighbour = chips[index + 1] ?? chips[index - 1];
+    nextFocus.current = neighbour ? `[data-chip-remove="${neighbour.key}"]` : `[data-filter="${key}"]`;
+    onChange(key, "");
+  };
+  const clearAll = () => { nextFocus.current = '[data-filter="dept"]'; onClear(); };
   return (
-    <div className="mb-4" role="group" aria-label={t(MSG.groupLabel)}>
+    <div ref={rootRef} className="mb-4" role="group" aria-label={t(MSG.groupLabel)}>
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor={`${ids}-dept`} className={LABEL_CLS}>{t(MSG.dept)}</label>
-          <SelectInput id={`${ids}-dept`} value={department ? department.slug : filters.dept} onChange={(e) => onChange("dept", e.target.value)}>
+          <SelectInput id={`${ids}-dept`} data-filter="dept" value={department ? department.slug : filters.dept} onChange={(e) => onChange("dept", e.target.value)}>
             <option value="">{t(MSG.anyDept)}</option>
             {filters.dept && !department && <option value={filters.dept}>{filters.dept}</option>}
             {departments.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}
@@ -77,7 +92,7 @@ export function WorkflowFilters({
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${ids}-trigger`} className={LABEL_CLS}>{t(MSG.trigger)}</label>
-          <SelectInput id={`${ids}-trigger`} value={filters.trigger} onChange={(e) => onChange("trigger", e.target.value)}>
+          <SelectInput id={`${ids}-trigger`} data-filter="trigger" value={filters.trigger} onChange={(e) => onChange("trigger", e.target.value)}>
             <option value="">{t(MSG.anyTrigger)}</option>
             <option value="manual">{t(MSG.manual)}</option>
             <option value="scheduled">{t(MSG.scheduled)}</option>
@@ -85,7 +100,7 @@ export function WorkflowFilters({
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${ids}-days`} className={LABEL_CLS}>{t(MSG.created)}</label>
-          <SelectInput id={`${ids}-days`} value={filters.days ? String(filters.days) : ""} onChange={(e) => onChange("days", Number(e.target.value))}>
+          <SelectInput id={`${ids}-days`} data-filter="days" value={filters.days ? String(filters.days) : ""} onChange={(e) => onChange("days", Number(e.target.value))}>
             <option value="">{t(MSG.anyTime)}</option>
             {WF_DAYS.map((n) => <option key={n} value={n}>{t(MSG.lastDays, { n })}</option>)}
           </SelectInput>
@@ -111,12 +126,13 @@ export function WorkflowFilters({
       )}
       {chips.length > 0 && (
         <ul className="mt-3 flex flex-wrap items-center gap-2" aria-label={t(MSG.chips)}>
-          {chips.map((chip) => (
+          {chips.map((chip, index) => (
             <li key={chip.key} className="inline-flex items-center gap-1 rounded-full bg-line-soft py-1 pl-3 pr-1 text-xs font-medium text-ink">
               <span>{chip.text}</span>
               <button
                 type="button"
-                onClick={() => onChange(chip.key, "")}
+                data-chip-remove={chip.key}
+                onClick={() => removeChip(chip.key, index)}
                 aria-label={t(MSG.removeChip, { chip: chip.text })}
                 className="grid h-5 w-5 place-items-center rounded-full text-muted transition hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
@@ -124,7 +140,7 @@ export function WorkflowFilters({
               </button>
             </li>
           ))}
-          <li><Button variant="ghost" className="px-3 py-1 text-xs" onClick={onClear}>{t(MSG.clear)}</Button></li>
+          <li><Button variant="ghost" className="px-3 py-1 text-xs" onClick={clearAll}>{t(MSG.clear)}</Button></li>
         </ul>
       )}
     </div>
