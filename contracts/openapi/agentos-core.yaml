@@ -64,6 +64,8 @@ tags:
     description: Paired user workstations (Cowork client).
   - name: issues
     description: "Report-wrong loop: issue -> owner fix -> new version."
+  - name: feedback
+    description: "Báo lỗi & góp ý: platform problem reports and suggestions to the AI team (spec platform-feedback)."
   - name: mcp-credentials
     description: "Owner personal access tokens for skill_owner_secret MCP servers, bound per skill usage (spec mcp-enabler T-7)."
   - name: mcp-admin
@@ -3247,6 +3249,271 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── platform feedback ("Báo lỗi & góp ý", spec platform-feedback) ──────────
+  # Errors on these paths are the legacy coded body `{"detail": {"error": <CODE>,
+  # "detail": <text>}}` (KbErrorEnvelope): FEEDBACK_DISABLED / FEEDBACK_NOT_FOUND
+  # (404), FEEDBACK_ILLEGAL_TRANSITION (409), FILE_TOO_LARGE / FEEDBACK_TOO_LARGE
+  # (413), FEEDBACK_INVALID / FEEDBACK_FILE_TYPE (422), OBJECT_STORE_UNAVAILABLE
+  # (502). FastAPI's field-error list is still the 422 for a malformed body.
+  # `AGENTOS_FEEDBACK_ENABLED=false` ⇒ EVERY path below is 404 FEEDBACK_DISABLED.
+  /feedback/settings:
+    get:
+      operationId: get_feedback_settings
+      summary: Whether the feedback widget is on, and its limits.
+      description: |
+        Requires `feedback.submit`. The Portal shows the "Báo lỗi" button only when
+        this answers 200; 404 (switched off), 403 or a network error ⇒ hidden.
+      tags: [feedback]
+      responses:
+        '200':
+          description: The widget is on.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackSettings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+
+  /feedback:
+    post:
+      operationId: create_feedback
+      summary: Submit one problem report or suggestion to the AI team.
+      description: |
+        Requires `feedback.submit` and a tenant (`403 NO_TENANT`). Multipart. The
+        description, and every string inside `context`, is redacted server-side
+        before it is stored. Files (0–5, ≤ 50 MiB together) go to the object store
+        under `tenants/<tenant>/feedback/<feedback_id>/`; an object-store failure is
+        `502 OBJECT_STORE_UNAVAILABLE` and nothing is recorded. Attachment `kind`
+        follows the file type: image ⇒ `screenshot`, video ⇒ `recording`, text ⇒ `file`.
+      tags: [feedback]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FeedbackCreateForm'
+      responses:
+        '201':
+          description: The stored report, with its `FB-xxxx` code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feedback'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '413':
+          description: Files over 50 MiB (`FILE_TOO_LARGE` alone, `FEEDBACK_TOO_LARGE` together).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '502':
+          description: The object store did not keep a file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+
+  /feedback/mine:
+    get:
+      operationId: list_my_feedback
+      summary: The caller's own reports, newest first.
+      tags: [feedback]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of the caller's reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /feedback/triage:
+    get:
+      operationId: list_feedback_triage
+      summary: Every tenant's reports, for the AI team.
+      description: |
+        Requires the `feedback.triage` permission (platform admin by default);
+        service principals are refused in phase 1 (`403`, whatever scopes the token
+        carries). The one cross-tenant read of this domain.
+      tags: [feedback]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackStatus'
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackCategory'
+        - name: tenant_id
+          in: query
+          required: false
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of reports across tenants.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /feedback/{feedback_id}:
+    parameters:
+      - name: feedback_id
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    get:
+      operationId: get_feedback
+      summary: One report with its timeline and attachments.
+      description: |
+        The reporter (`feedback.submit`, own reports only) or triage
+        (`feedback.triage`); a service principal is `403` in phase 1. Someone
+        else's report is `404 FEEDBACK_NOT_FOUND` (no existence oracle).
+      tags: [feedback]
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackDetail'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+    patch:
+      operationId: update_feedback
+      summary: Triage a report — move its status, reply publicly, set phase-2 fields.
+      description: |
+        Requires the `feedback.triage` permission (platform admin by default);
+        service principals are refused in phase 1 (`403`). Status moves follow the
+        transition table (illegal ⇒ `409 FEEDBACK_ILLEGAL_TRANSITION`); each move is
+        a `status_changed` event, `reply` a `reply` event by `team`. Only the keys
+        sent are applied; `null` clears `ai_category` / `ai_summary` / `jira_key`.
+      tags: [feedback]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackTriagePatch'
+      responses:
+        '200':
+          description: The updated report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feedback'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /feedback/{feedback_id}/replies:
+    parameters:
+      - name: feedback_id
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    post:
+      operationId: create_feedback_reply
+      summary: Reply on a report (with optional files).
+      description: |
+        The reporter or triage (`feedback.triage`; a service principal is `403` in
+        phase 1). Multipart, same file rules as `create_feedback`.
+        The reporter replying while `need_info` moves the report back to
+        `triaging` (a `system` event). A `closed` report ⇒ `409`.
+      tags: [feedback]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FeedbackReplyForm'
+      responses:
+        '201':
+          description: The reply event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackEvent'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '413':
+          description: Files over 50 MiB (`FILE_TOO_LARGE` / `FEEDBACK_TOO_LARGE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+        '502':
+          description: The object store did not keep a file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
+
+  /feedback/{feedback_id}/attachments/{attachment_id}:
+    parameters:
+      - name: feedback_id
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+      - name: attachment_id
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    get:
+      operationId: download_feedback_attachment
+      summary: Download one attachment of a report.
+      description: |
+        The reporter or triage (`feedback.triage`; a service principal is `403` in
+        phase 1). `302` to a short-lived presigned URL that forces a
+        download (`Content-Disposition: attachment`); when presigning is unavailable
+        the bytes are streamed with `X-Content-Type-Options: nosniff`.
+      tags: [feedback]
+      responses:
+        '200':
+          description: The file (stream fallback).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '302':
+          description: Redirect to the presigned object URL.
+          headers:
+            Location:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '502':
+          description: The object store is not configured or could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbErrorEnvelope'
 
   # ── intent gateway ────────────────────────────────────────────────────────
   # One conversational turn in, one typed plan out. The gateway is deterministic
@@ -10189,6 +10456,184 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Issue'
+
+    # ── platform feedback (spec platform-feedback) ────────────────────────────
+    FeedbackCategory:
+      type: string
+      description: 'Lỗi hệ thống / Không biết cách dùng / Góp ý.'
+      enum: [bug, how_to, suggestion]
+    FeedbackSeverity:
+      type: string
+      description: 'Chặn công việc / Nghiêm trọng / Nhỏ.'
+      enum: [blocker, major, minor]
+    FeedbackStatus:
+      type: string
+      enum: [received, triaging, need_info, in_progress, resolved, not_a_bug, duplicate, closed]
+    Feedback:
+      type: object
+      description: |
+        One report. `context` has a closed shape (anything else is `422`): only the
+        keys `url`, `route`, `timestamp`, `user_agent`, `locale`, `app_build`
+        (strings), `viewport` (`{w, h}`, integers 0–100000) and `console` (≤ 50
+        objects with exactly `level` ∈ `error`/`warn`, `message`, `at` — strings).
+        `description` and every string in `context` are stored REDACTED (contact /
+        identifier data; names are kept); only `app_build` / `locale` matching
+        `^[A-Za-z0-9._-]{1,200}$` and `viewport` are stored as sent. `ai_category` / `ai_summary` /
+        `jira_key` are phase-2 placeholders (null in phase 1 unless triage sets them).
+      required: [feedback_id, code, tenant_id, reporter_sub, category, severity, status,
+                 description, context, ai_category, ai_summary, jira_key, created_at,
+                 updated_at]
+      properties:
+        feedback_id: { type: string, pattern: '^fb_[0-9a-f]{16}$' }
+        code: { type: string, pattern: '^FB-[0-9]{4,}$' }
+        tenant_id: { type: string }
+        reporter_sub: { type: string }
+        category: { $ref: '#/components/schemas/FeedbackCategory' }
+        severity: { $ref: '#/components/schemas/FeedbackSeverity' }
+        status: { $ref: '#/components/schemas/FeedbackStatus' }
+        description: { type: string, minLength: 1 }
+        context:
+          type: object
+          description: 'Client-captured context, closed shape: url, route, timestamp, user_agent, locale, app_build (strings), viewport {w, h} (int 0–100000), console[] of {level: error|warn, message, at} (strings); any other key or type is 422. Strings redacted except safe-token app_build / locale.'
+          additionalProperties: true
+        ai_category: { type: [string, 'null'] }
+        ai_summary: { type: [string, 'null'] }
+        jira_key: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      additionalProperties: false
+    FeedbackSummary:
+      type: object
+      description: |
+        A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+        property except `context` (up to 64 KiB per report — read it from `get_feedback`).
+      required: [feedback_id, code, tenant_id, reporter_sub, category, severity, status,
+                 description, ai_category, ai_summary, jira_key, created_at, updated_at]
+      properties:
+        feedback_id: { type: string, pattern: '^fb_[0-9a-f]{16}$' }
+        code: { type: string, pattern: '^FB-[0-9]{4,}$' }
+        tenant_id: { type: string }
+        reporter_sub: { type: string }
+        category: { $ref: '#/components/schemas/FeedbackCategory' }
+        severity: { $ref: '#/components/schemas/FeedbackSeverity' }
+        status: { $ref: '#/components/schemas/FeedbackStatus' }
+        description: { type: string, minLength: 1 }
+        ai_category: { type: [string, 'null'] }
+        ai_summary: { type: [string, 'null'] }
+        jira_key: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      additionalProperties: false
+    FeedbackPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/FeedbackSummary'
+    FeedbackEvent:
+      type: object
+      description: One timeline entry. Who on the team acted is not exposed (`actor_kind` only).
+      required: [event_id, feedback_id, actor_kind, kind, from_status, to_status, body, created_at]
+      properties:
+        event_id: { type: string, pattern: '^fbe_[0-9a-f]{16}$' }
+        feedback_id: { type: string }
+        actor_kind: { type: string, enum: [reporter, team, system] }
+        kind: { type: string, enum: [created, status_changed, reply] }
+        from_status:
+          oneOf: [{ $ref: '#/components/schemas/FeedbackStatus' }, { type: 'null' }]
+        to_status:
+          oneOf: [{ $ref: '#/components/schemas/FeedbackStatus' }, { type: 'null' }]
+        body: { type: [string, 'null'], description: Reply text (redacted); null for non-reply events. }
+        created_at: { type: string, format: date-time }
+      additionalProperties: false
+    FeedbackAttachment:
+      type: object
+      description: 'A stored file; download via `download_feedback_attachment`. `event_id` = the event it came with.'
+      required: [attachment_id, feedback_id, event_id, kind, file_name, content_type, size_bytes, created_at]
+      properties:
+        attachment_id: { type: string, pattern: '^fba_[0-9a-f]{16}$' }
+        feedback_id: { type: string }
+        event_id: { type: [string, 'null'] }
+        kind: { type: string, enum: [screenshot, recording, file] }
+        file_name: { type: string, minLength: 1 }
+        content_type: { type: string }
+        size_bytes: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+      additionalProperties: false
+    FeedbackDetail:
+      type: object
+      description: The report, its timeline (oldest first) and its active attachments.
+      required: [feedback, events, attachments]
+      properties:
+        feedback: { $ref: '#/components/schemas/Feedback' }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/FeedbackEvent' }
+        attachments:
+          type: array
+          items: { $ref: '#/components/schemas/FeedbackAttachment' }
+      additionalProperties: false
+    FeedbackSettings:
+      type: object
+      required: [enabled, limits]
+      properties:
+        enabled: { type: boolean, const: true }
+        limits:
+          type: object
+          required: [max_files, max_total_bytes, max_description, max_reply, max_recording_seconds, allowed_types]
+          properties:
+            max_files: { type: integer, minimum: 1 }
+            max_total_bytes: { type: integer, minimum: 1 }
+            max_description: { type: integer, minimum: 1 }
+            max_reply: { type: integer, minimum: 1, description: 'Max characters of a reply body (`FeedbackReplyForm.body`, `FeedbackTriagePatch.reply`).' }
+            max_recording_seconds: { type: integer, minimum: 1 }
+            allowed_types:
+              type: array
+              description: 'MIME types and extensions, usable as an `<input accept>` list.'
+              items: { type: string }
+          additionalProperties: false
+      additionalProperties: false
+    FeedbackCreateForm:
+      type: object
+      required: [category, severity, description]
+      description: '`POST /feedback` form fields (`routes_feedback.create_feedback`).'
+      properties:
+        category: { $ref: '#/components/schemas/FeedbackCategory' }
+        severity: { $ref: '#/components/schemas/FeedbackSeverity' }
+        description: { type: string, minLength: 1, maxLength: 4000 }
+        context: { type: string, maxLength: 65536, description: 'JSON object as a string. The limit is 65536 UTF-8 bytes of the compact JSON as sent (`JSON.stringify`, no spaces), measured by the server; `maxLength` (characters) is only the implied upper bound, since every character is at least one byte. Text must be valid Unicode (a lone UTF-16 surrogate is 422). Only the keys `url`, `route`, `timestamp`, `user_agent`, `locale`, `app_build` (strings), `viewport` (`{w, h}`, int 0–100000) and `console` (≤ 50 entries of exactly `{level: error|warn, message, at}`, strings); anything else is 422.' }
+        files:
+          type: array
+          maxItems: 5
+          description: 'Repeat the field per file. png/jpeg/gif/webp, webm/mp4, txt/log, json; ≤ 50 MiB together.'
+          items: { type: string, format: binary }
+      additionalProperties: false
+    FeedbackReplyForm:
+      type: object
+      required: [body]
+      description: '`POST /feedback/{feedback_id}/replies` form fields.'
+      properties:
+        body: { type: string, minLength: 1, maxLength: 4000 }
+        files:
+          type: array
+          maxItems: 5
+          items: { type: string, format: binary }
+      additionalProperties: false
+    FeedbackTriagePatch:
+      type: object
+      description: Only the keys sent are applied.
+      properties:
+        status: { $ref: '#/components/schemas/FeedbackStatus' }
+        reply: { type: string, minLength: 1, maxLength: 4000, description: Public reply shown to the reporter. }
+        ai_category: { type: [string, 'null'], maxLength: 200 }
+        ai_summary: { type: [string, 'null'], maxLength: 4000 }
+        jira_key: { type: [string, 'null'], maxLength: 64 }
+      additionalProperties: false
 
     # ── catalog ───────────────────────────────────────────────────────────
     CatalogEntry:

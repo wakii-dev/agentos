@@ -112,7 +112,7 @@
   <ol>
     <li><a href="#s1">Tổng quan</a></li>
     <li><a href="#s2">Bắt đầu</a>
-      <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Tenant (chuỗi) theo tài khoản</a></li></ul></li>
+      <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Tenant (chuỗi) theo tài khoản</a></li><li><a href="#feedback">Báo lỗi &amp; góp ý</a></li></ul></li>
     <li><a href="#s3">Dạy việc (workflows/new)</a>
       <ul><li><a href="#s3-flow">Các bước</a></li><li><a href="#s3-domain">Lĩnh vực</a></li></ul></li>
     <li><a href="#s4">Mẫu quy trình &amp; Chạy quy trình</a>
@@ -228,6 +228,58 @@
 <h3 id="s2-tenant">Tenant (chuỗi) theo tài khoản</h3>
 <p>Giao diện <b>không có bộ chọn tenant</b>: tenant (chuỗi, ví dụ FPT Shop hoặc Long Châu) gắn theo tài khoản khi bạn đăng nhập, nằm trong <em>chain claim</em> của token. Muốn làm việc với tenant khác, hãy đăng xuất rồi đăng nhập bằng tài khoản thuộc tenant đó.</p>
 <blockquote>FE gửi chain qua input, nhưng API <strong>luôn</strong> lấy tenant từ claim đã xác thực trong token. Bạn không thể "đổi sang" tenant mà danh tính của bạn không thuộc về — API sẽ từ chối các truy vấn vượt biên.</blockquote>
+
+<h3 id="feedback">Report a problem (Báo lỗi &amp; góp ý, <code>/feedback</code>)</h3>
+<div class="who"><b>Who can use it</b> · every signed-in user; no extra permission is needed and you only see your own reports. When a platform administrator turns the feature off, the <b>Báo lỗi</b> (Report a problem) button is not shown and <code>/feedback</code> does not open — that is configuration, not a fault.</div>
+<p>Hit a problem, not sure how something works, or have a suggestion? Send it to the AI team from the screen you are on, with a screenshot, a screen recording or files. Each report gets a code <code>FB-xxxx</code> that you follow up on <b>Báo cáo của tôi</b> (My reports).</p>
+<ul class="steps">
+  <li>Click the floating <b>Báo lỗi</b> (Report a problem) button in the bottom-right corner of any screen → the <b>Báo lỗi &amp; góp ý</b> (Report a problem) panel opens.</li>
+  <li>Pick a <b>Loại</b> (Type): <b>Lỗi hệ thống</b> (System error), <b>Không biết cách dùng</b> (Not sure how to use it) or <b>Góp ý</b> (Suggestion).</li>
+  <li>Pick a <b>Mức độ</b> (Severity): <b>Chặn công việc</b> (Blocks my work), <b>Nghiêm trọng</b> (Serious) or <b>Nhỏ</b> (Minor).</li>
+  <li>Write the <b>Mô tả</b> (Description) — required, up to 4000 characters: what you were doing, what happened, what you expected.</li>
+  <li>Attach what helps (below), check the block <b>Thông tin gửi kèm (đã che dữ liệu nhạy cảm)</b> (Information sent with the report, sensitive data masked), then click <b>Gửi đến team AI</b> (Send to the AI team).</li>
+  <li>The panel shows <b>Đã ghi nhận – FB-xxxx</b> (Received – FB-xxxx); the code links to the report. <b>Gửi báo cáo khác</b> (Send another report) starts a new one. Closing the panel half-way keeps your type, severity, description and files for when you reopen it.</li>
+</ul>
+
+<h4 id="feedback-attachments">Screenshots, videos and files</h4>
+<table>
+  <tr><th>Button</th><th>What it does</th></tr>
+  <tr><td><b>Chụp màn hình</b> (Take a screenshot)</td><td>The browser asks which screen, window or tab to share; the panel hides while capturing and reopens with the image added.</td></tr>
+  <tr><td><b>Quay màn hình (tối đa 60 giây)</b> (Record screen, up to 60 seconds)</td><td>The panel hides and a bar <b>Đang quay n/60 giây</b> (Recording n/60 seconds) with <b>Dừng quay</b> (Stop recording) appears bottom-right. Recording stops by itself at 60 seconds or when you press the browser's “Stop sharing”.</td></tr>
+  <tr><td><b>Tải ảnh lên</b> (Upload an image)</td><td>Pick an existing image. Shown when the browser cannot capture the screen or you did not allow capture.</td></tr>
+  <tr><td><b>Đính kèm tệp</b> (Attach files)</td><td>Any allowed file: PNG/JPEG/GIF/WEBP images, WEBM/MP4 videos, TXT/LOG/JSON files.</td></tr>
+</table>
+<p>Per report: at most <b>5 files</b>, <b>50 MB</b> in total, videos up to <b>60 seconds</b>. A file over the limit or of another type is not added and the panel says why (e.g. <b>“Tối đa 5 tệp mỗi lần gửi.”</b> — At most 5 files per report).</p>
+<blockquote class="note"><b>On a phone.</b> Mobile browsers cannot capture or record the screen, so the panel offers only <b>Tải ảnh lên</b> (Upload an image) and <b>Đính kèm tệp</b> (Attach files): take a screenshot with the phone first, then upload it with <b>Tải ảnh lên</b>.</blockquote>
+
+<h4 id="feedback-context">Information sent with the report</h4>
+<p>When the panel opens, the Portal gathers details that help the AI team reproduce the problem and previews exactly what will be sent: <b>Trang</b> (Page), <b>Địa chỉ</b> (Address), <b>Thời điểm</b> (Time), <b>Trình duyệt</b> (Browser), <b>Kích thước cửa sổ</b> (Window size), <b>Ngôn ngữ</b> (Language), <b>Phiên bản giao diện</b> (Interface version) and <b>Lỗi gần đây trên trang</b> (Recent errors on the page). Tokens, e-mail addresses and phone numbers in this information are masked before it is stored.</p>
+<blockquote class="note"><b>Privacy.</b> Screenshots and videos may show data on your screen (customer names, phone numbers…) and are <b>not</b> masked. Check them before sending, or close screens with sensitive data before capturing.</blockquote>
+
+<h4 id="feedback-mine">My reports (<code>/feedback</code>) and the 8 statuses</h4>
+<ul class="steps">
+  <li>Open <code>/feedback</code> — or the <b>Báo cáo của tôi</b> (My reports) link in the panel, or the <code>FB-xxxx</code> code after sending.</li>
+  <li>The table lists your reports with <b>Mã</b> / <b>Loại</b> / <b>Trạng thái</b> / <b>Cập nhật</b> (Code / Type / Status / Updated); <b>Xem thêm</b> (Show more) loads older ones.</li>
+  <li>Open a report to see its description and severity, download its files and read the <b>Dòng thời gian</b> (Timeline): who did what — <b>Bạn</b> / <b>Team AI</b> / <b>Hệ thống</b> (You / AI team / System) — <b>Đã gửi báo cáo</b> (Sent the report), <b>Đổi trạng thái: A → B</b> (Status changed), <b>Trả lời</b> (Reply).</li>
+</ul>
+<table>
+  <tr><th>Status</th><th>Meaning</th></tr>
+  <tr><td><b>Đã nhận</b> (Received)</td><td>Just sent, nobody has looked yet.</td></tr>
+  <tr><td><b>Đang xem xét</b> (Under review)</td><td>The AI team is reading and sorting it.</td></tr>
+  <tr><td><b>Cần thêm thông tin</b> (Needs more information)</td><td>The AI team needs more from you — reply on the report.</td></tr>
+  <tr><td><b>Đang xử lý</b> (In progress)</td><td>Confirmed and being fixed or done.</td></tr>
+  <tr><td><b>Đã xử lý</b> (Resolved)</td><td>Fixed, or answered.</td></tr>
+  <tr><td><b>Không phải lỗi</b> (Not a bug)</td><td>Works as designed; the AI team's reply explains how to use it.</td></tr>
+  <tr><td><b>Trùng báo cáo khác</b> (Duplicate)</td><td>Already tracked by another report.</td></tr>
+  <tr><td><b>Đã đóng</b> (Closed)</td><td>Finished; no more replies.</td></tr>
+</table>
+
+<h4 id="feedback-reply">Replying when the AI team needs more information</h4>
+<ul class="steps">
+  <li>On a report in <b>Cần thêm thông tin</b> (Needs more information) the page shows <b>“Team AI cần thêm thông tin — hãy trả lời bên dưới.”</b> (The AI team needs more information — please reply below).</li>
+  <li>Type in <b>Trả lời team AI</b> (Reply to the AI team) — up to 4000 characters — add images or files if needed, then click <b>Gửi trả lời</b> (Send reply). The reply appears on the timeline and the report moves back to <b>Đang xem xét</b> (Under review) as a <b>Hệ thống</b> (System) entry.</li>
+  <li>You can also reply in any other status except <b>Đã đóng</b> (Closed), where the page reads <b>“Báo cáo đã đóng — không trả lời thêm được. Gửi báo cáo mới nếu vẫn còn vấn đề.”</b> (This report is closed — send a new report if the problem is still there).</li>
+</ul>
 
 <!-- ════════════════════ 3. DẠY VIỆC ════════════════════ -->
 <h2 id="s3">Dạy việc — tạo quy trình mới (<code>/workflows/new</code>)</h2>

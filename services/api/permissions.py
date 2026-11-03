@@ -333,6 +333,14 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # routing through the matrix without touching the KB gate.
     Permission("intent.route", _BASELINE_ROLES, "Giao việc cho nhân viên số qua hội thoại"),
     Permission("intent.confirm", _BASELINE_ROLES, "Xác nhận ý định của lượt hội thoại"),
+    # ── Báo lỗi & góp ý (spec platform-feedback R-13, AD-4/AD-5) ─────────────
+    # submit = every signed-in person incl. tenant.member (like kb.read), NOT
+    # open_to_all; triage = the AI team: admin-class humans; service principals
+    # refused in phase 1 (AD-5).
+    Permission("feedback.submit", _BASELINE_ROLES,
+               "Gửi báo lỗi / góp ý và theo dõi báo cáo của mình"),
+    Permission("feedback.triage", _ADMIN_ONLY, "Phân loại và trả lời báo lỗi / góp ý (team AI)",
+               admin_floor=True),
 )
 
 # Public registry: key → Permission. The authoritative code-default + seed source.

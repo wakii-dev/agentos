@@ -179,6 +179,10 @@
     "defaultMessage": "Việc trên thiết bị: sự kiện khác",
     "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `edge.` khi loại cụ thể chưa có nhãn riêng"
   },
+  "admin.audit.event-family.feedback": {
+    "defaultMessage": "Báo lỗi & góp ý: sự kiện khác",
+    "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `feedback.` khi loại cụ thể chưa có nhãn riêng"
+  },
   "admin.audit.event-family.governance": {
     "defaultMessage": "Cổng quản trị: sự kiện khác",
     "description": "Nhãn nhóm sự kiện nhật ký có tiền tố `governance.` khi loại cụ thể chưa có nhãn riêng"
@@ -646,6 +650,18 @@
   "admin.audit.event.edge-write-standing-revoked": {
     "defaultMessage": "Thu hồi cho phép ghi dùng lâu dài",
     "description": "Nhãn loại sự kiện nhật ký `edge.write.standing_revoked`"
+  },
+  "admin.audit.event.feedback-created": {
+    "defaultMessage": "Nhận báo lỗi & góp ý mới",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.created` (spec platform-feedback)"
+  },
+  "admin.audit.event.feedback-replied": {
+    "defaultMessage": "Trả lời báo lỗi & góp ý",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.replied`"
+  },
+  "admin.audit.event.feedback-status-changed": {
+    "defaultMessage": "Đổi trạng thái báo lỗi & góp ý",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.status_changed`"
   },
   "admin.audit.event.governance-denied": {
     "defaultMessage": "Cổng quản trị từ chối thao tác",
@@ -5410,6 +5426,426 @@
   "admin.users.username": {
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
+  },
+  "feedback.actor.reporter": {
+    "defaultMessage": "Bạn",
+    "description": "Người thực hiện trên dòng thời gian: chính người báo"
+  },
+  "feedback.actor.system": {
+    "defaultMessage": "Hệ thống",
+    "description": "Người thực hiện trên dòng thời gian: tự động"
+  },
+  "feedback.actor.team": {
+    "defaultMessage": "Team AI",
+    "description": "Người thực hiện trên dòng thời gian: team AI xử lý báo cáo"
+  },
+  "feedback.attachments.attach": {
+    "defaultMessage": "Đính kèm tệp",
+    "description": "Nút chọn tệp (ảnh, video, log, json)"
+  },
+  "feedback.attachments.attach-input": {
+    "defaultMessage": "Chọn tệp đính kèm",
+    "description": "aria-label ô chọn tệp (ẩn)"
+  },
+  "feedback.attachments.heading": {
+    "defaultMessage": "Ảnh, video và tệp đính kèm",
+    "description": "Tiêu đề khối đính kèm"
+  },
+  "feedback.attachments.list": {
+    "defaultMessage": "Tệp sẽ gửi",
+    "description": "aria-label danh sách tệp đã chọn"
+  },
+  "feedback.attachments.record": {
+    "defaultMessage": "Quay màn hình (tối đa {seconds} giây)",
+    "description": "Nút quay video màn hình; {seconds} = số giây tối đa"
+  },
+  "feedback.attachments.remove": {
+    "defaultMessage": "Bỏ tệp {name}",
+    "description": "aria-label nút xoá một tệp khỏi danh sách; {name} = tên tệp"
+  },
+  "feedback.attachments.screenshot": {
+    "defaultMessage": "Chụp màn hình",
+    "description": "Nút chụp 1 khung hình màn hình/tab"
+  },
+  "feedback.attachments.upload-image": {
+    "defaultMessage": "Tải ảnh lên",
+    "description": "Nút chọn ảnh có sẵn khi không chụp được màn hình"
+  },
+  "feedback.attachments.upload-image-input": {
+    "defaultMessage": "Chọn ảnh để tải lên",
+    "description": "aria-label ô chọn ảnh (ẩn)"
+  },
+  "feedback.attachments.usage": {
+    "defaultMessage": "{count}/{max} tệp · {size} / {maxSize}",
+    "description": "Đã dùng bao nhiêu trong giới hạn tệp; {size}/{maxSize} = dung lượng"
+  },
+  "feedback.button.aria": {
+    "defaultMessage": "Báo lỗi & góp ý cho team AI",
+    "description": "aria-label nút nổi mở panel báo lỗi"
+  },
+  "feedback.button.label": {
+    "defaultMessage": "Báo lỗi",
+    "description": "Chữ trên nút nổi góc phải dưới"
+  },
+  "feedback.button.recording": {
+    "defaultMessage": "Đang quay {seconds}/{max} giây",
+    "description": "Bộ đếm giây khi đang quay màn hình"
+  },
+  "feedback.button.stop": {
+    "defaultMessage": "Dừng quay",
+    "description": "Nút dừng quay màn hình"
+  },
+  "feedback.capture-error.cancelled": {
+    "defaultMessage": "Đã huỷ chụp/quay màn hình.",
+    "description": "Chụp/quay bị huỷ"
+  },
+  "feedback.capture-error.denied": {
+    "defaultMessage": "Chưa được cho phép chụp màn hình — hãy tải ảnh lên thay thế.",
+    "description": "Lỗi chụp/quay: người dùng từ chối hoặc đóng hộp chọn màn hình"
+  },
+  "feedback.capture-error.failed": {
+    "defaultMessage": "Không chụp hoặc quay được màn hình — thử lại hoặc tải ảnh lên.",
+    "description": "Lỗi chụp/quay khác"
+  },
+  "feedback.capture-error.unsupported": {
+    "defaultMessage": "Trình duyệt này không hỗ trợ chụp hoặc quay màn hình — hãy tải ảnh lên.",
+    "description": "Lỗi chụp/quay: trình duyệt không có API (vd điện thoại)"
+  },
+  "feedback.category.bug": {
+    "defaultMessage": "Lỗi hệ thống",
+    "description": "Loại báo cáo: chức năng chạy sai / báo lỗi"
+  },
+  "feedback.category.how-to": {
+    "defaultMessage": "Không biết cách dùng",
+    "description": "Loại báo cáo: người dùng không biết thao tác"
+  },
+  "feedback.category.suggestion": {
+    "defaultMessage": "Góp ý",
+    "description": "Loại báo cáo: đề xuất cải tiến"
+  },
+  "feedback.context.browser": {
+    "defaultMessage": "Trình duyệt",
+    "description": "Nhãn: chuỗi nhận diện trình duyệt (UA) — không dịch theo tên kỹ thuật của trường"
+  },
+  "feedback.context.build": {
+    "defaultMessage": "Phiên bản giao diện",
+    "description": "Nhãn: mã bản build của Portal"
+  },
+  "feedback.context.console": {
+    "defaultMessage": "Lỗi gần đây trên trang ({count})",
+    "description": "Nhãn: số dòng lỗi/cảnh báo gần nhất gửi kèm; {count} = số dòng"
+  },
+  "feedback.context.locale": {
+    "defaultMessage": "Ngôn ngữ",
+    "description": "Nhãn: ngôn ngữ giao diện"
+  },
+  "feedback.context.no-console": {
+    "defaultMessage": "Không có lỗi nào được ghi lại.",
+    "description": "Khi chưa có dòng lỗi nào"
+  },
+  "feedback.context.route": {
+    "defaultMessage": "Trang",
+    "description": "Nhãn: đường dẫn trang trong Portal"
+  },
+  "feedback.context.summary": {
+    "defaultMessage": "Thông tin gửi kèm (đã che dữ liệu nhạy cảm)",
+    "description": "Tiêu đề khối mở/đóng xem trước ngữ cảnh"
+  },
+  "feedback.context.time": {
+    "defaultMessage": "Thời điểm",
+    "description": "Nhãn: lúc mở panel"
+  },
+  "feedback.context.url": {
+    "defaultMessage": "Địa chỉ",
+    "description": "Nhãn: URL đầy đủ (đã che tham số nhạy cảm)"
+  },
+  "feedback.context.viewport": {
+    "defaultMessage": "Kích thước cửa sổ",
+    "description": "Nhãn: kích thước vùng hiển thị"
+  },
+  "feedback.context.viewport-value": {
+    "defaultMessage": "{w} × {h} px",
+    "description": "Giá trị kích thước cửa sổ; {w},{h} = số điểm ảnh"
+  },
+  "feedback.detail.category": {
+    "defaultMessage": "Loại",
+    "description": "Nhãn loại"
+  },
+  "feedback.detail.closed": {
+    "defaultMessage": "Báo cáo đã đóng — không trả lời thêm được. Gửi báo cáo mới nếu vẫn còn vấn đề.",
+    "description": "Khi báo cáo đã đóng"
+  },
+  "feedback.detail.created": {
+    "defaultMessage": "Gửi lúc",
+    "description": "Nhãn thời điểm gửi"
+  },
+  "feedback.detail.description": {
+    "defaultMessage": "Mô tả",
+    "description": "Nhãn mô tả của báo cáo"
+  },
+  "feedback.detail.load-error": {
+    "defaultMessage": "Không tải được báo cáo — có thể mã không đúng hoặc báo cáo không phải của bạn.",
+    "description": "Lỗi tải chi tiết"
+  },
+  "feedback.detail.loading": {
+    "defaultMessage": "Đang tải báo cáo…",
+    "description": "Spinner tải chi tiết"
+  },
+  "feedback.detail.severity": {
+    "defaultMessage": "Mức độ",
+    "description": "Nhãn mức độ"
+  },
+  "feedback.detail.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn trạng thái"
+  },
+  "feedback.detail.title": {
+    "defaultMessage": "Báo cáo {code}",
+    "description": "Tiêu đề Modal chi tiết; {code} = mã FB-xxxx"
+  },
+  "feedback.detail.title-loading": {
+    "defaultMessage": "Chi tiết báo cáo",
+    "description": "Tiêu đề Modal khi chưa tải xong"
+  },
+  "feedback.files.bad-type": {
+    "defaultMessage": "Tệp {name} không thuộc loại được gửi (ảnh PNG/JPEG/GIF/WEBP, video WEBM/MP4, tệp TXT/LOG/JSON).",
+    "description": "Chặn trước khi gửi: loại tệp lạ; {name} = tên tệp"
+  },
+  "feedback.files.too-large": {
+    "defaultMessage": "Tổng dung lượng tệp tối đa {size} mỗi lần gửi.",
+    "description": "Chặn trước khi gửi: quá dung lượng; {size} = dung lượng tối đa (vd 50.0 MB)"
+  },
+  "feedback.files.too-many": {
+    "defaultMessage": "Tối đa {max} tệp mỗi lần gửi.",
+    "description": "Chặn trước khi gửi: quá số tệp; {max} = số tệp tối đa"
+  },
+  "feedback.my-reports": {
+    "defaultMessage": "Báo cáo của tôi",
+    "description": "Tên trang /feedback + link từ panel báo lỗi"
+  },
+  "feedback.page.col-category": {
+    "defaultMessage": "Loại",
+    "description": "Cột loại"
+  },
+  "feedback.page.col-code": {
+    "defaultMessage": "Mã",
+    "description": "Cột mã báo cáo"
+  },
+  "feedback.page.col-status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Cột trạng thái"
+  },
+  "feedback.page.col-updated": {
+    "defaultMessage": "Cập nhật",
+    "description": "Cột thời điểm cập nhật gần nhất"
+  },
+  "feedback.page.desc": {
+    "defaultMessage": "Các lỗi và góp ý bạn đã gửi cho team AI. Mở một báo cáo để xem tiến độ, tải tệp và trả lời khi team cần thêm thông tin.",
+    "description": "Mô tả trang Báo cáo của tôi"
+  },
+  "feedback.page.empty-hint": {
+    "defaultMessage": "Bấm nút \"Báo lỗi\" ở góc phải dưới màn hình để gửi lỗi hoặc góp ý.",
+    "description": "Gợi ý trạng thái trống"
+  },
+  "feedback.page.empty-title": {
+    "defaultMessage": "Bạn chưa gửi báo cáo nào",
+    "description": "Tiêu đề trạng thái trống"
+  },
+  "feedback.page.load-error": {
+    "defaultMessage": "Không tải được danh sách báo cáo.",
+    "description": "Lỗi tải danh sách"
+  },
+  "feedback.page.loading": {
+    "defaultMessage": "Đang tải báo cáo…",
+    "description": "Spinner tải danh sách"
+  },
+  "feedback.page.more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút tải trang kế (cursor)"
+  },
+  "feedback.page.more-error": {
+    "defaultMessage": "Không tải thêm được — thử lại.",
+    "description": "Lỗi tải trang kế"
+  },
+  "feedback.page.more-loading": {
+    "defaultMessage": "Đang tải thêm…",
+    "description": "Nút Xem thêm khi đang tải"
+  },
+  "feedback.page.table": {
+    "defaultMessage": "Danh sách báo cáo của tôi",
+    "description": "aria-label bảng báo cáo"
+  },
+  "feedback.panel.another": {
+    "defaultMessage": "Gửi báo cáo khác",
+    "description": "Nút bắt đầu báo cáo mới sau khi gửi"
+  },
+  "feedback.panel.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút đóng panel không gửi"
+  },
+  "feedback.panel.category": {
+    "defaultMessage": "Loại",
+    "description": "Nhãn chọn loại báo cáo"
+  },
+  "feedback.panel.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng panel sau khi gửi"
+  },
+  "feedback.panel.description": {
+    "defaultMessage": "Mô tả",
+    "description": "Nhãn ô mô tả"
+  },
+  "feedback.panel.description-hint": {
+    "defaultMessage": "Bắt buộc, tối đa {max} ký tự ({used}/{max}).",
+    "description": "Gợi ý dưới ô mô tả; {used} = số ký tự đã nhập"
+  },
+  "feedback.panel.description-missing": {
+    "defaultMessage": "Hãy nhập mô tả để gửi.",
+    "description": "Lý do nút gửi bị khoá khi mô tả trống"
+  },
+  "feedback.panel.description-placeholder": {
+    "defaultMessage": "Bạn đang làm gì, điều gì xảy ra, bạn mong đợi điều gì?",
+    "description": "Placeholder ô mô tả"
+  },
+  "feedback.panel.intro": {
+    "defaultMessage": "Gửi lỗi, câu hỏi cách dùng hoặc góp ý cho team AI. Bạn sẽ nhận mã báo cáo để theo dõi.",
+    "description": "Mô tả ngắn đầu panel"
+  },
+  "feedback.panel.privacy": {
+    "defaultMessage": "Ảnh chụp và video có thể chứa dữ liệu trên màn hình của bạn (tên khách hàng, số điện thoại…). Hãy kiểm tra trước khi gửi. Thông tin gửi kèm đã được che token, email và số điện thoại.",
+    "description": "Cảnh báo quyền riêng tư trong panel"
+  },
+  "feedback.panel.severity": {
+    "defaultMessage": "Mức độ",
+    "description": "Nhãn chọn mức độ ảnh hưởng"
+  },
+  "feedback.panel.submit": {
+    "defaultMessage": "Gửi đến team AI",
+    "description": "Nút gửi báo cáo"
+  },
+  "feedback.panel.submit-error": {
+    "defaultMessage": "Không gửi được báo cáo — vui lòng thử lại.",
+    "description": "Lỗi chung khi gửi thất bại"
+  },
+  "feedback.panel.submitting": {
+    "defaultMessage": "Đang gửi…",
+    "description": "Trạng thái đang gửi báo cáo"
+  },
+  "feedback.panel.success": {
+    "defaultMessage": "Đã ghi nhận – {code}",
+    "description": "Thông báo gửi thành công; {code} = mã FB-xxxx (là link tới chi tiết)"
+  },
+  "feedback.panel.success-hint": {
+    "defaultMessage": "Team AI sẽ xem và cập nhật trạng thái. Bạn theo dõi và trả lời trong trang Báo cáo của tôi.",
+    "description": "Giải thích sau khi gửi thành công"
+  },
+  "feedback.panel.title": {
+    "defaultMessage": "Báo lỗi & góp ý",
+    "description": "Tiêu đề panel báo lỗi"
+  },
+  "feedback.reply.error": {
+    "defaultMessage": "Không gửi được trả lời — vui lòng thử lại.",
+    "description": "Lỗi chung khi gửi trả lời"
+  },
+  "feedback.reply.hint": {
+    "defaultMessage": "Tối đa {max} ký tự.",
+    "description": "Gợi ý độ dài trả lời"
+  },
+  "feedback.reply.label": {
+    "defaultMessage": "Trả lời team AI",
+    "description": "Nhãn ô trả lời trong chi tiết báo cáo"
+  },
+  "feedback.reply.need-info": {
+    "defaultMessage": "Team AI cần thêm thông tin — hãy trả lời bên dưới.",
+    "description": "Gợi ý khi trạng thái là Cần thêm thông tin"
+  },
+  "feedback.reply.sent": {
+    "defaultMessage": "Đã gửi trả lời.",
+    "description": "Thông báo gửi trả lời thành công"
+  },
+  "feedback.reply.submit": {
+    "defaultMessage": "Gửi trả lời",
+    "description": "Nút gửi trả lời"
+  },
+  "feedback.reply.submitting": {
+    "defaultMessage": "Đang gửi…",
+    "description": "Nút gửi trả lời khi đang gửi"
+  },
+  "feedback.severity.blocker": {
+    "defaultMessage": "Chặn công việc",
+    "description": "Mức độ: không làm tiếp được việc"
+  },
+  "feedback.severity.major": {
+    "defaultMessage": "Nghiêm trọng",
+    "description": "Mức độ: ảnh hưởng lớn nhưng còn làm được"
+  },
+  "feedback.severity.minor": {
+    "defaultMessage": "Nhỏ",
+    "description": "Mức độ: ảnh hưởng nhỏ"
+  },
+  "feedback.status.closed": {
+    "defaultMessage": "Đã đóng",
+    "description": "Trạng thái báo cáo: kết thúc, không trả lời thêm được"
+  },
+  "feedback.status.duplicate": {
+    "defaultMessage": "Trùng báo cáo khác",
+    "description": "Trạng thái báo cáo: đã có báo cáo cùng nội dung"
+  },
+  "feedback.status.in-progress": {
+    "defaultMessage": "Đang xử lý",
+    "description": "Trạng thái báo cáo: đang sửa / làm"
+  },
+  "feedback.status.need-info": {
+    "defaultMessage": "Cần thêm thông tin",
+    "description": "Trạng thái báo cáo: team chờ người báo trả lời"
+  },
+  "feedback.status.not-a-bug": {
+    "defaultMessage": "Không phải lỗi",
+    "description": "Trạng thái báo cáo: hệ thống chạy đúng thiết kế"
+  },
+  "feedback.status.received": {
+    "defaultMessage": "Đã nhận",
+    "description": "Trạng thái báo cáo: vừa gửi, chưa ai xem"
+  },
+  "feedback.status.resolved": {
+    "defaultMessage": "Đã xử lý",
+    "description": "Trạng thái báo cáo: đã sửa xong"
+  },
+  "feedback.status.triaging": {
+    "defaultMessage": "Đang xem xét",
+    "description": "Trạng thái báo cáo: team đang phân loại"
+  },
+  "feedback.timeline.created": {
+    "defaultMessage": "Đã gửi báo cáo",
+    "description": "Sự kiện tạo báo cáo"
+  },
+  "feedback.timeline.download": {
+    "defaultMessage": "Tải {name} ({size})",
+    "description": "aria-label link tải tệp; {name} = tên tệp, {size} = dung lượng"
+  },
+  "feedback.timeline.files": {
+    "defaultMessage": "Tệp đính kèm",
+    "description": "aria-label danh sách tệp của một sự kiện"
+  },
+  "feedback.timeline.heading": {
+    "defaultMessage": "Dòng thời gian",
+    "description": "Tiêu đề khối dòng thời gian"
+  },
+  "feedback.timeline.other-files": {
+    "defaultMessage": "Tệp đính kèm khác",
+    "description": "Nhóm tệp không gắn với sự kiện nào"
+  },
+  "feedback.timeline.reply": {
+    "defaultMessage": "Trả lời",
+    "description": "Sự kiện trả lời"
+  },
+  "feedback.timeline.status-changed": {
+    "defaultMessage": "Đổi trạng thái: {from} → {to}",
+    "description": "Sự kiện đổi trạng thái; {from},{to} = nhãn trạng thái"
+  },
+  "feedback.timeline.status-set": {
+    "defaultMessage": "Trạng thái: {to}",
+    "description": "Sự kiện đổi trạng thái khi không có trạng thái cũ"
   },
   "kb.admin-page.badge": {
     "defaultMessage": "{n} việc cần xử lý",

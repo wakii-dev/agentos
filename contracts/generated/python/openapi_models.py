@@ -1318,6 +1318,253 @@ class IssuePage(PageMeta):
     has_more: bool
 
 
+class FeedbackCategory(StrEnum):
+    """
+    Lỗi hệ thống / Không biết cách dùng / Góp ý.
+    """
+
+    bug = 'bug'
+    how_to = 'how_to'
+    suggestion = 'suggestion'
+
+
+class FeedbackSeverity(StrEnum):
+    """
+    Chặn công việc / Nghiêm trọng / Nhỏ.
+    """
+
+    blocker = 'blocker'
+    major = 'major'
+    minor = 'minor'
+
+
+class FeedbackStatus(StrEnum):
+    received = 'received'
+    triaging = 'triaging'
+    need_info = 'need_info'
+    in_progress = 'in_progress'
+    resolved = 'resolved'
+    not_a_bug = 'not_a_bug'
+    duplicate = 'duplicate'
+    closed = 'closed'
+
+
+class Feedback(BaseModel):
+    """
+    One report. `context` has a closed shape (anything else is `422`): only the
+    keys `url`, `route`, `timestamp`, `user_agent`, `locale`, `app_build`
+    (strings), `viewport` (`{w, h}`, integers 0–100000) and `console` (≤ 50
+    objects with exactly `level` ∈ `error`/`warn`, `message`, `at` — strings).
+    `description` and every string in `context` are stored REDACTED (contact /
+    identifier data; names are kept); only `app_build` / `locale` matching
+    `^[A-Za-z0-9._-]{1,200}$` and `viewport` are stored as sent. `ai_category` / `ai_summary` /
+    `jira_key` are phase-2 placeholders (null in phase 1 unless triage sets them).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    feedback_id: Annotated[str, Field(pattern='^fb_[0-9a-f]{16}$')]
+    code: Annotated[str, Field(pattern='^FB-[0-9]{4,}$')]
+    tenant_id: str
+    reporter_sub: str
+    category: FeedbackCategory
+    severity: FeedbackSeverity
+    status: FeedbackStatus
+    description: Annotated[str, Field(min_length=1)]
+    context: dict[str, Any]
+    """
+    Client-captured context, closed shape: url, route, timestamp, user_agent, locale, app_build (strings), viewport {w, h} (int 0–100000), console[] of {level: error|warn, message, at} (strings); any other key or type is 422. Strings redacted except safe-token app_build / locale.
+    """
+    ai_category: str | None
+    ai_summary: str | None
+    jira_key: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class FeedbackSummary(BaseModel):
+    """
+    A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+    property except `context` (up to 64 KiB per report — read it from `get_feedback`).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    feedback_id: Annotated[str, Field(pattern='^fb_[0-9a-f]{16}$')]
+    code: Annotated[str, Field(pattern='^FB-[0-9]{4,}$')]
+    tenant_id: str
+    reporter_sub: str
+    category: FeedbackCategory
+    severity: FeedbackSeverity
+    status: FeedbackStatus
+    description: Annotated[str, Field(min_length=1)]
+    ai_category: str | None
+    ai_summary: str | None
+    jira_key: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class FeedbackPage(PageMeta):
+    items: list[FeedbackSummary]
+    next_cursor: str | None
+    """
+    Cursor for the next page; null when the page is the last one.
+    """
+    has_more: bool
+
+
+class ActorKind(StrEnum):
+    reporter = 'reporter'
+    team = 'team'
+    system = 'system'
+
+
+class Kind(StrEnum):
+    created = 'created'
+    status_changed = 'status_changed'
+    reply = 'reply'
+
+
+class FeedbackEvent(BaseModel):
+    """
+    One timeline entry. Who on the team acted is not exposed (`actor_kind` only).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    event_id: Annotated[str, Field(pattern='^fbe_[0-9a-f]{16}$')]
+    feedback_id: str
+    actor_kind: ActorKind
+    kind: Kind
+    from_status: FeedbackStatus | None
+    to_status: FeedbackStatus | None
+    body: str | None
+    """
+    Reply text (redacted); null for non-reply events.
+    """
+    created_at: AwareDatetime
+
+
+class Kind1(StrEnum):
+    screenshot = 'screenshot'
+    recording = 'recording'
+    file = 'file'
+
+
+class FeedbackAttachment(BaseModel):
+    """
+    A stored file; download via `download_feedback_attachment`. `event_id` = the event it came with.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attachment_id: Annotated[str, Field(pattern='^fba_[0-9a-f]{16}$')]
+    feedback_id: str
+    event_id: str | None
+    kind: Kind1
+    file_name: Annotated[str, Field(min_length=1)]
+    content_type: str
+    size_bytes: Annotated[int, Field(ge=0)]
+    created_at: AwareDatetime
+
+
+class FeedbackDetail(BaseModel):
+    """
+    The report, its timeline (oldest first) and its active attachments.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    feedback: Feedback
+    events: list[FeedbackEvent]
+    attachments: list[FeedbackAttachment]
+
+
+class Limits(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    max_files: Annotated[int, Field(ge=1)]
+    max_total_bytes: Annotated[int, Field(ge=1)]
+    max_description: Annotated[int, Field(ge=1)]
+    max_reply: Annotated[int, Field(ge=1)]
+    """
+    Max characters of a reply body (`FeedbackReplyForm.body`, `FeedbackTriagePatch.reply`).
+    """
+    max_recording_seconds: Annotated[int, Field(ge=1)]
+    allowed_types: list[str]
+    """
+    MIME types and extensions, usable as an `<input accept>` list.
+    """
+
+
+class FeedbackSettings(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    enabled: Literal[True]
+    limits: Limits
+
+
+class FeedbackCreateForm(BaseModel):
+    """
+    `POST /feedback` form fields (`routes_feedback.create_feedback`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    category: FeedbackCategory
+    severity: FeedbackSeverity
+    description: Annotated[str, Field(max_length=4000, min_length=1)]
+    context: Annotated[str | None, Field(max_length=65536)] = None
+    """
+    JSON object as a string. The limit is 65536 UTF-8 bytes of the compact JSON as sent (`JSON.stringify`, no spaces), measured by the server; `maxLength` (characters) is only the implied upper bound, since every character is at least one byte. Text must be valid Unicode (a lone UTF-16 surrogate is 422). Only the keys `url`, `route`, `timestamp`, `user_agent`, `locale`, `app_build` (strings), `viewport` (`{w, h}`, int 0–100000) and `console` (≤ 50 entries of exactly `{level: error|warn, message, at}`, strings); anything else is 422.
+    """
+    files: Annotated[list[bytes] | None, Field(max_length=5)] = None
+    """
+    Repeat the field per file. png/jpeg/gif/webp, webm/mp4, txt/log, json; ≤ 50 MiB together.
+    """
+
+
+class FeedbackReplyForm(BaseModel):
+    """
+    `POST /feedback/{feedback_id}/replies` form fields.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    body: Annotated[str, Field(max_length=4000, min_length=1)]
+    files: Annotated[list[bytes] | None, Field(max_length=5)] = None
+
+
+class FeedbackTriagePatch(BaseModel):
+    """
+    Only the keys sent are applied.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    status: FeedbackStatus | None = None
+    reply: Annotated[str | None, Field(max_length=4000, min_length=1)] = None
+    """
+    Public reply shown to the reporter.
+    """
+    ai_category: Annotated[str | None, Field(max_length=200)] = None
+    ai_summary: Annotated[str | None, Field(max_length=4000)] = None
+    jira_key: Annotated[str | None, Field(max_length=64)] = None
+
+
 class CatalogEntry(BaseModel):
     """
     One catalog hit, carrying enough signal to rank by reliability.
@@ -1406,7 +1653,7 @@ class OrgChartJobRole(BaseModel):
     workers: list[OrgChartWorker]
 
 
-class Kind(StrEnum):
+class Kind2(StrEnum):
     division = 'division'
     department = 'department'
     unit = 'unit'
@@ -1423,7 +1670,7 @@ class OrgChartNode(BaseModel):
     tenant_id: str | None = None
     slug: str
     name: str
-    kind: Kind
+    kind: Kind2
     head_sub: str | None = None
     worker_count: Annotated[int, Field(ge=0)]
     job_roles: list[OrgChartJobRole]
@@ -2094,7 +2341,7 @@ class IssueRegressions(BaseModel):
     verdict: Verdict
 
 
-class Kind1(StrEnum):
+class Kind3(StrEnum):
     text = 'text'
 
 
@@ -2106,7 +2353,7 @@ class ChatTextMessage(BaseModel):
     text: Annotated[str, Field(min_length=1)]
 
 
-class Kind2(StrEnum):
+class Kind4(StrEnum):
     chip = 'chip'
 
 
@@ -2127,7 +2374,7 @@ class ChatChipMessage(BaseModel):
     chip_id: Annotated[str, Field(max_length=64)]
 
 
-class Kind3(StrEnum):
+class Kind5(StrEnum):
     form = 'form'
 
 
@@ -2144,7 +2391,7 @@ class ChatFormMessage(BaseModel):
     """
 
 
-class Kind4(StrEnum):
+class Kind6(StrEnum):
     confirm = 'confirm'
 
 
@@ -2170,7 +2417,7 @@ class ChatConfirmMessage(BaseModel):
     decision: Decision1
 
 
-class Kind5(StrEnum):
+class Kind7(StrEnum):
     attachment = 'attachment'
 
 
@@ -3429,7 +3676,7 @@ class TeachSessionPage(BaseModel):
     total: Annotated[int, Field(ge=0)]
 
 
-class Kind6(StrEnum):
+class Kind8(StrEnum):
     map_fold = 'map_fold'
 
 
@@ -3456,7 +3703,7 @@ class MapFoldProposal(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    kind: Kind6
+    kind: Kind8
     reason: Reason1
     op_index: Annotated[None, Field(None)] = None
     recording_id: Annotated[str, Field(min_length=1)]
@@ -4215,7 +4462,7 @@ class Card(StrEnum):
     error_recovery = 'error_recovery'
 
 
-class Kind7(StrEnum):
+class Kind9(StrEnum):
     retry_failed = 'retry_failed'
     open_login = 'open_login'
     reteach = 'reteach'
@@ -4232,7 +4479,7 @@ class RunSummaryRecoveryAction(BaseModel):
     )
     id: str
     label: str
-    kind: Kind7
+    kind: Kind9
 
 
 class RunSummaryDiffRow(BaseModel):
@@ -4870,7 +5117,7 @@ class CoworkConversationHidden(BaseModel):
     changed: bool
 
 
-class Kind8(StrEnum):
+class Kind10(StrEnum):
     run = 'run'
     teach = 'teach'
 
@@ -4883,7 +5130,7 @@ class Status19(StrEnum):
 
 
 class CoworkMyWorkItem(BaseModel):
-    kind: Kind8
+    kind: Kind10
     id: str
     title: str
     """
@@ -4906,7 +5153,7 @@ class Role3(StrEnum):
     assistant = 'assistant'
 
 
-class Feedback(Enum):
+class Feedback1(Enum):
     int_1 = 1
     int__1 = -1
     NoneType_None = None
@@ -4930,7 +5177,7 @@ class KbMessage(BaseModel):
     `paused` = the kill switch answered this turn with its notice (no feedback).
     """
     intent: str | None
-    feedback: Feedback | None
+    feedback: Feedback1 | None
     feedback_note: str | None
     created_at: AwareDatetime
     scope_id: int | None
@@ -4994,12 +5241,12 @@ class KbFeedbackReason(StrEnum):
     other = 'other'
 
 
-class Feedback1(IntEnum):
+class Feedback2(IntEnum):
     integer_1 = 1
     integer__1 = -1
 
 
-class Kind9(StrEnum):
+class Kind11(StrEnum):
     faq = 'faq'
     document = 'document'
     none = 'none'
@@ -5013,7 +5260,7 @@ class KbFeedbackAnswerSource(BaseModel):
 
     """
 
-    kind: Kind9
+    kind: Kind11
     faq_id: int | None
     faq_code: str | None
     """
@@ -5888,7 +6135,7 @@ class KbQualityDocumentPage(BaseModel):
     """
 
 
-class Kind10(StrEnum):
+class Kind12(StrEnum):
     breach = 'breach'
     not_configured = 'not_configured'
     not_supported = 'not_supported'
@@ -5908,7 +6155,7 @@ class KbQualityBreach(BaseModel):
 
     """
 
-    kind: Kind10
+    kind: Kind12
     metric: str
     period: Period
     department: str | None = None
@@ -6238,7 +6485,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind11(StrEnum):
+class Kind13(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -6254,7 +6501,7 @@ class Status23(StrEnum):
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind11
+    kind: Kind13
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -6732,14 +6979,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind12(StrEnum):
+class Kind14(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind12
+    kind: Kind14
     value: str
     """
     Empty string when `kind` is `all`.
@@ -7482,7 +7729,7 @@ class Status29(Enum):
     NoneType_None = None
 
 
-class Kind13(StrEnum):
+class Kind15(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7504,7 +7751,7 @@ class KbShorthandCreate(BaseModel):
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
-    kind: Kind13 | None = 'abbreviation'
+    kind: Kind15 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7518,7 +7765,7 @@ class Status30(Enum):
     NoneType_None = None
 
 
-class Kind14(Enum):
+class Kind16(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -7534,7 +7781,7 @@ class KbShorthandPatch(BaseModel):
     """
     Stored trimmed.
     """
-    kind: Kind14 | None = None
+    kind: Kind16 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -8019,7 +8266,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind15(StrEnum):
+class Kind17(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8034,7 +8281,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind15 | None = 'connector'
+    kind: Kind17 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8142,7 +8389,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind16(StrEnum):
+class Kind18(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -8176,7 +8423,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind16
+    kind: Kind18
     value: KbSettingValue
     source: Source7
     seed_value: KbSettingValue
@@ -8677,7 +8924,7 @@ class KbFeedbackItem(BaseModel):
     verdict: str | None
     tier: str | None
     intent: str | None
-    feedback: Feedback1
+    feedback: Feedback2
     feedback_note: str | None
     feedback_reason: KbFeedbackReason | None
     created_at: AwareDatetime

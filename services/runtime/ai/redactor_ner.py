@@ -181,9 +181,10 @@ def _engine() -> Any:
 
 def run_ner(
     text: str, token_map: TokenMap, *, required: bool = False, gazetteer: Any = None,
-    link_hosts: frozenset[str] = frozenset(),
+    link_hosts: frozenset[str] = frozenset(), names: bool = True,
 ) -> str:
-    """Mask PERSON / PHONE / EMAIL / CREDIT_CARD spans Presidio finds in ``text``.
+    """Mask PERSON / PHONE / EMAIL / CREDIT_CARD spans Presidio finds in ``text``
+    (``names=False`` — ``RedactionPolicy.mask_names`` — leaves PERSON out).
 
     ``required=True`` ⇒ an unavailable layer RAISES :class:`NerUnavailableError`
     instead of returning ``text`` untouched (§4 fail-closed; the end-user
@@ -214,7 +215,8 @@ def run_ner(
     try:
         results = analyzer.analyze(
             text=text, language="en",
-            entities=["PERSON", "PHONE_NUMBER", "EMAIL_ADDRESS", "CREDIT_CARD"],
+            entities=(["PERSON"] if names else [])
+            + ["PHONE_NUMBER", "EMAIL_ADDRESS", "CREDIT_CARD"],
         )
         links = link_spans(text)
         vietnamese = _looks_vietnamese(blank_links(text, links))

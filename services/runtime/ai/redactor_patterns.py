@@ -233,10 +233,13 @@ def _names(text: str, view: str, gazetteer: Any) -> list[Finding]:
 # ── entry points ─────────────────────────────────────────────────────────────
 
 def find_pattern_identities(text: str, view: str, gazetteer: Any, links,
-                            link_hosts: frozenset[str] = frozenset()) -> list[Finding]:
+                            link_hosts: frozenset[str] = frozenset(), *,
+                            names: bool = True) -> list[Finding]:
     """Findings of every family above. ``view`` is ``text`` with links blanked (names
-    never cross a link); numbers and emails are read from ``text`` itself."""
-    return _numbers(text, links, link_hosts) + _names(text, view, gazetteer)
+    never cross a link); numbers and emails are read from ``text`` itself.
+    ``names=False`` (``RedactionPolicy.mask_names``) drops the NAME family."""
+    found = _numbers(text, links, link_hosts)
+    return found + _names(text, view, gazetteer) if names else found
 
 
 def resolve_overlaps(findings: list[Finding]) -> list[Finding]:
