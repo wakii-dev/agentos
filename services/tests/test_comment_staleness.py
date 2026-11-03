@@ -1,0 +1,175 @@
+"""``comment_staleness`` operation (spec ams-w1-03-stale-comment-remind, issue #1751).
+
+Deterministic Validation/Context step of WF-W1-03: from AMS tickets (each carrying
+its ``comments[]`` + assignee/monitor/reporter usernames) keep only the tickets whose
+LAST VALID comment is older than ``stale_hours`` and attach the people to @mention and
+which branch (1–4) decided them. No wall-clock (``now`` is a param, frozen run clock),
+no LLM. Red when the op is reverted.
+
+Branches (R-5, OQ-3/3c/4):
+  1. last valid comment tags the Assignee            → mention {assignee}
+  2. last valid comment tags Monitor or Reporter     → mention those tagged
+  3. last valid comment tags someone NOT in the set  → mention those tagged
+  4. last valid comment tags nobody                  → mention {monitor, assignee};
+     no monitor ⇒ reporter replaces it; no assignee ⇒ only the other; tag everyone tagged
+Ack filter (R-3, OQ-5=A): a comment is SKIPPED iff len(body) <= max_len AND it matches
+the ack keyword set (accent-folded, case-insensitive, OQ-6). >max_len is always counted.
+Bot comment (OQ-7b): a comment authored by ``bot_username`` never counts as the newest.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pandas as pd
+
+from services.runtime.operations.base import OpContext, OperationError
+from services.runtime.specs.expr_engine import ExprEngine
+
+NOW = "2026-10-31T17:00:00+07:00"
+ACK = ["cảm ơn", "cám ơn", "thanks", "tks", "đã rõ", "noted", "ok", "oke", "okie",
+       "okay", "đã nhận", "received", "đã hiểu", "đã xác nhận", "confirm", "ack", "vâng"]
+
+
+def _run(rows, **params):
+    df = pd.DataFrame(rows)
+    p = {"now": NOW, "stale_hours": 24, "max_len": 100, "ack_keywords": ACK,
+         "bot_username": "ams.bot", **params}
+    return asyncio.run(_execute(p, df))
+
+
+async def _execute(params, df):
+    from services.runtime.operations.comment_staleness import execute
+    return await execute(params, df, OpContext(expr=ExprEngine()))
+
+
+def _c(author, hours_ago, body):
+    """A comment created ``hours_ago`` before NOW."""
+    import datetime as dt
+    base = dt.datetime.fromisoformat(NOW)
+    created = (base - dt.timedelta(hours=hours_ago)).isoformat()
+    return {"author": author, "created": created, "body": body}
+
+
+def _ticket(key="TADS-1", assignee="an", monitor="mon", reporter="rep", comments=None):
+    return {"key": key, "assignee": assignee, "monitor": monitor,
+            "reporter": reporter, "comments": comments or []}
+
+
+# ── R-2: must have a valid comment ────────────────────────────────────────────────
+
+def test_ticket_with_no_comment_is_dropped():
+    out = _run([_ticket(comments=[])])
+    assert list(out["key"]) == []
+
+
+def test_ticket_with_only_ack_comments_is_dropped():
+    # ≤100 chars + ack word ⇒ skipped; nothing valid left ⇒ not in list.
+    out = _run([_ticket(comments=[_c("an", 48, "ok"), _c("rep", 30, "cảm ơn nhé")])])
+    assert list(out["key"]) == []
+
+
+# ── R-3: ack filter (OQ-5=A, OQ-6) ────────────────────────────────────────────────
+
+def test_long_comment_with_ack_word_is_still_counted():
+    body = "Cảm ơn anh, " + "chi tiết lỗi như sau: " * 6  # >100 chars
+    assert len(body) > 100
+    out = _run([_ticket(comments=[_c("an", 48, body)])])
+    assert list(out["key"]) == ["TADS-1"]  # counted ⇒ 48h stale ⇒ in list
+
+
+def test_short_ack_is_accent_and_case_insensitive():
+    out = _run([_ticket(comments=[_c("an", 48, "OK nhé"), _c("rep", 40, "Cam On")])])
+    assert list(out["key"]) == []  # both skipped ⇒ no valid comment
+
+
+def test_short_comment_not_matching_ack_is_counted():
+    # OQ-5=A: short but not an ack phrase ⇒ still a valid comment.
+    out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn")])])
+    assert list(out["key"]) == ["TADS-1"]
+
+
+# ── R-4: 24h threshold + bot comment (OQ-7b) ──────────────────────────────────────
+
+def test_valid_comment_newer_than_threshold_is_dropped():
+    out = _run([_ticket(comments=[_c("an", 20, "lỗi vẫn còn")])])
+    assert list(out["key"]) == []
+
+
+def test_valid_comment_older_than_threshold_is_kept():
+    out = _run([_ticket(comments=[_c("an", 25, "lỗi vẫn còn")])])
+    assert list(out["key"]) == ["TADS-1"]
+    assert round(float(out.iloc[0]["last_comment_hours"]), 1) == 25.0
+
+
+def test_bot_comment_does_not_reset_the_clock():
+    # Newest raw comment is the bot's (2h ago); the newest HUMAN valid comment is 30h.
+    out = _run([_ticket(comments=[_c("an", 30, "lỗi vẫn còn"),
+                                   _c("ams.bot", 2, "[~an] Nhắc hạn xử lý ...")])])
+    assert list(out["key"]) == ["TADS-1"]
+    assert round(float(out.iloc[0]["last_comment_hours"]), 1) == 30.0
+
+
+# ── R-5: branch routing (OQ-3/3c/4) ───────────────────────────────────────────────
+
+def test_branch1_last_comment_tags_assignee():
+    out = _run([_ticket(comments=[_c("rep", 25, "[~an] nhờ anh cập nhật tiến độ xử lý")])])
+    assert int(out.iloc[0]["branch"]) == 1
+    assert list(out.iloc[0]["mention_usernames"]) == ["an"]
+
+
+def test_branch2_last_comment_tags_monitor_or_reporter():
+    out = _run([_ticket(comments=[_c("an", 25, "[~rep] nhờ anh phản hồi thêm thông tin")])])
+    assert int(out.iloc[0]["branch"]) == 2
+    assert list(out.iloc[0]["mention_usernames"]) == ["rep"]
+
+
+def test_branch3_last_comment_tags_someone_outside_the_set():
+    out = _run([_ticket(comments=[_c("an", 25, "[~ngoai] nhờ anh kiểm tra giúp")])])
+    assert int(out.iloc[0]["branch"]) == 3
+    assert list(out.iloc[0]["mention_usernames"]) == ["ngoai"]
+
+
+def test_branch3c_tags_many_people_mentions_all():
+    out = _run([_ticket(comments=[_c("an", 25, "[~rep] [~ngoai] nhờ hai anh phản hồi")])])
+    assert int(out.iloc[0]["branch"]) in (2, 3)  # mixed set ⇒ still "tag everyone tagged"
+    assert set(out.iloc[0]["mention_usernames"]) == {"rep", "ngoai"}
+
+
+def test_branch4_no_tag_mentions_monitor_and_assignee():
+    out = _run([_ticket(comments=[_c("an", 25, "em vẫn đang chờ thông tin từ user")])])
+    assert int(out.iloc[0]["branch"]) == 4
+    assert set(out.iloc[0]["mention_usernames"]) == {"mon", "an"}
+
+
+def test_branch4_without_monitor_falls_back_to_reporter():
+    out = _run([_ticket(monitor=None,
+                        comments=[_c("an", 25, "vẫn đang chờ thông tin từ user")])])
+    assert int(out.iloc[0]["branch"]) == 4
+    assert set(out.iloc[0]["mention_usernames"]) == {"rep", "an"}
+
+
+def test_branch4_without_assignee_tags_only_the_other():
+    out = _run([_ticket(assignee=None,
+                        comments=[_c("an", 25, "vẫn đang chờ thông tin từ user")])])
+    assert int(out.iloc[0]["branch"]) == 4
+    assert set(out.iloc[0]["mention_usernames"]) == {"mon"}
+
+
+# ── fail-closed ───────────────────────────────────────────────────────────────────
+
+def test_missing_now_param_fails_loud():
+    df = pd.DataFrame([_ticket(comments=[_c("an", 25, "lỗi")])])
+    try:
+        asyncio.run(_execute({"stale_hours": 24, "max_len": 100, "ack_keywords": ACK}, df))
+    except OperationError:
+        return
+    raise AssertionError("missing now must raise OperationError")
+
+
+def test_non_dataframe_fails_loud():
+    try:
+        asyncio.run(_execute({"now": NOW, "ack_keywords": ACK}, [{"key": "x"}]))
+    except OperationError:
+        return
+    raise AssertionError("non-DataFrame must raise OperationError")

@@ -1,0 +1,202 @@
+"""``comment_staleness`` operation — WF-W1-03 stale-ticket selection (issue #1751).
+
+Deterministic Validation/Context step (spec ams-w1-03-stale-comment-remind). From AMS
+tickets — each row carries its ``comments[]`` and the ``assignee`` / ``monitor`` /
+``reporter`` usernames — keep ONLY the tickets whose last VALID comment is older than
+``stale_hours`` hours, and attach:
+
+- ``branch``              — 1..4, the routing rule the last valid comment matched (R-5);
+- ``mention_usernames``   — the people to @mention (list of Jira usernames);
+- ``last_comment_hours``  — hours from that comment's ``created`` to ``now``;
+- ``last_comment_author`` — its author (audit).
+
+No wall-clock and no LLM (G0: the logic that decides a ticket is deterministic). ``now``
+is a PARAM (the run's frozen ``_param_clock`` instant, ``run_param_check.clock_of``), so a
+re-run on the same clock gives the same answer and a test injects a fixed instant.
+
+Valid comment (R-3, OQ-5=A / OQ-6): a comment is SKIPPED iff
+``len(body) <= max_len`` AND its accent-folded, lower-cased text contains one of
+``ack_keywords`` (the "cảm ơn / xác nhận" masterdata). A comment longer than ``max_len``
+is ALWAYS counted. A comment authored by ``bot_username`` (this workflow's own reminder)
+is never counted as the newest — else one reminder would reset the 24h clock forever
+(OQ-7b). The "newest valid" comment is the one with the greatest ``created`` among the
+comments that survive both filters.
+
+Branch routing on the last valid comment's mentions (``[~username]``, matched by
+USERNAME not display name — OQ-3), against the ticket's own {assignee, monitor, reporter}:
+
+  1. tags the Assignee                         → mention {assignee}
+  2. tags Monitor and/or Reporter (no outsider,
+     no assignee)                              → mention those tagged
+  3. tags at least one person OUTSIDE the set  → mention everyone tagged (OQ-3c)
+  4. tags nobody                               → mention {monitor, assignee};
+     missing monitor ⇒ reporter replaces it; missing assignee ⇒ only the other.
+
+Fail-closed (raises :class:`OperationError`): non-DataFrame input; missing/empty ``now``;
+an unparseable ``now``; a ``comments`` cell that is not a list.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import unicodedata
+
+import pandas as pd
+
+from .base import OpContext, OperationError, register
+
+#: ``[~username]`` Jira Server mention. Username = the part after ``~``, up to the ``]``.
+_MENTION = re.compile(r"\[~([^\]]+)\]")
+
+_OUT_COLUMNS = ["branch", "mention_usernames", "last_comment_hours", "last_comment_author"]
+
+
+def _fold(text: str) -> str:
+    """Lower-case + strip Vietnamese diacritics (OQ-6) for ack matching."""
+    decomposed = unicodedata.normalize("NFD", text.lower())
+    no_marks = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    # đ/Đ carry no combining mark; normalise explicitly.
+    return no_marks.replace("đ", "d")
+
+
+def _parse_instant(value: object, *, field: str) -> dt.datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise OperationError(f"comment_staleness: {field} must be a non-empty ISO string",
+                             kind="comment_staleness")
+    try:
+        parsed = dt.datetime.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise OperationError(f"comment_staleness: {field} {value!r} is not ISO 8601: {exc}",
+                             kind="comment_staleness") from exc
+    if parsed.tzinfo is None:
+        raise OperationError(f"comment_staleness: {field} {value!r} needs a timezone offset",
+                             kind="comment_staleness")
+    return parsed
+
+
+def _is_ack(body: str, folded_keywords: list[str], max_len: int) -> bool:
+    """A short acknowledgement to skip: ``len <= max_len`` AND matches an ack phrase."""
+    if len(body) > max_len:
+        return False
+    folded = _fold(body)
+    return any(kw and kw in folded for kw in folded_keywords)
+
+
+def _pick_last_valid(comments: list, *, bot_username: str, max_len: int,
+                     folded_keywords: list[str]) -> dict | None:
+    """The newest comment that is not the bot's and not a short ack. ``None`` if none."""
+    candidates: list[tuple[dt.datetime, dict]] = []
+    for c in comments:
+        if not isinstance(c, dict):
+            continue
+        author = str(c.get("author") or "")
+        if bot_username and author == bot_username:  # OQ-7b: bot never counts
+            continue
+        body = str(c.get("body") or "")
+        if _is_ack(body, folded_keywords, max_len):  # R-3: short ack skipped
+            continue
+        created = _parse_instant(c.get("created"), field="comment.created")
+        candidates.append((created, c))
+    if not candidates:
+        return None
+    # Newest by created; stable on ties by original order (max keeps the first max).
+    return max(candidates, key=lambda pair: pair[0])[1]
+
+
+def _route(tagged: list[str], *, assignee: str | None, monitor: str | None,
+           reporter: str | None) -> tuple[int, list[str]]:
+    """The branch (1..4) + the usernames to mention for one ticket (R-5, OQ-3/3c/4)."""
+    if not tagged:  # branch 4 — nobody tagged
+        people = [monitor or reporter, assignee]
+        mentions = [p for p in people if p]
+        return 4, _dedup(mentions)
+
+    in_set = {u for u in (assignee, monitor, reporter) if u}
+    tags = _dedup(tagged)
+    if any(t not in in_set for t in tags):  # branch 3 — an outsider is tagged
+        return 3, tags
+    if assignee and assignee in tags and not (set(tags) - {assignee}):  # branch 1 — only assignee
+        return 1, [assignee]
+    return 2, tags  # branch 2 — monitor/reporter (and no outsider, not the lone assignee)
+
+
+def _dedup(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for it in items:
+        if it and it not in seen:
+            seen.add(it)
+            out.append(it)
+    return out
+
+
+@register("comment_staleness")
+async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
+    if not isinstance(data, pd.DataFrame):
+        raise OperationError(
+            f"comment_staleness expects a DataFrame, got {type(data).__name__}",
+            kind="comment_staleness")
+
+    now = _parse_instant(params.get("now"), field="now")
+    stale_hours = float(params.get("stale_hours", 24))
+    max_len = int(params.get("max_len", 100))
+    bot_username = str(params.get("bot_username") or "")
+    keywords = params.get("ack_keywords") or []
+    if not isinstance(keywords, (list, tuple)):
+        raise OperationError("comment_staleness: ack_keywords must be a list",
+                             kind="comment_staleness")
+    folded_keywords = [_fold(str(k)) for k in keywords if str(k).strip()]
+
+    rows: list[dict] = []
+    for record in data.to_dict(orient="records"):
+        comments = record.get("comments")
+        if comments is None:
+            comments = []
+        if not isinstance(comments, (list, tuple)):
+            raise OperationError(
+                f"comment_staleness: ticket {record.get('key')!r} comments must be a list, "
+                f"got {type(comments).__name__}", kind="comment_staleness")
+
+        last = _pick_last_valid(list(comments), bot_username=bot_username,
+                                max_len=max_len, folded_keywords=folded_keywords)
+        if last is None:  # R-2: no valid comment ⇒ not in list
+            continue
+
+        created = _parse_instant(last.get("created"), field="comment.created")
+        hours = (now - created).total_seconds() / 3600.0
+        if hours <= stale_hours:  # R-4: not stale yet
+            continue
+
+        tagged = _dedup(_MENTION.findall(str(last.get("body") or "")))
+        branch, mentions = _route(
+            tagged,
+            assignee=_clean(record.get("assignee")),
+            monitor=_clean(record.get("monitor")),
+            reporter=_clean(record.get("reporter")),
+        )
+        if not mentions:  # no one resolvable to mention ⇒ cannot remind; skip, don't guess
+            continue
+
+        rows.append({
+            **record,
+            "branch": branch,
+            "mention_usernames": mentions,
+            "last_comment_hours": round(hours, 4),
+            "last_comment_author": str(last.get("author") or ""),
+        })
+
+    if not rows:
+        base_cols = list(data.columns)
+        return pd.DataFrame(columns=base_cols + [c for c in _OUT_COLUMNS if c not in base_cols])
+    return pd.DataFrame(rows)
+
+
+def _clean(value: object) -> str | None:
+    """A username or ``None`` (empty / missing / pandas NaN all collapse to None)."""
+    if value is None:
+        return None
+    if isinstance(value, float) and pd.isna(value):
+        return None
+    text = str(value).strip()
+    return text or None
