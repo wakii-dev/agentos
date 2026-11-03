@@ -136,7 +136,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
     <tr><td><b>Giới thiệu chung</b></td><td><code>/overview</code></td><td>Mọi người</td><td>Cửa vào cho người mới: nền tảng làm gì và mỗi mục trong menu dùng để làm gì.</td></tr>
     <tr><td><b>Hỏi đáp quy định</b></td><td><code>/kb-chat</code></td><td>Mọi người</td><td>Hỏi Tím về quy định công ty; câu trả lời kèm trích dẫn văn bản gốc. Xem <a href="#kb-chat">Hỏi đáp quy định</a>.</td></tr>
     <tr><td><b>Quản trị kho văn bản</b></td><td><code>/kb-admin</code></td><td><code>kb.admin</code></td><td>9 tab: Văn bản (danh sách văn bản, chip Cần xử lý, thẻ Quyền của tôi), FAQ, Đánh giá, Dashboard AI, Từ điển, Câu chưa trả lời được, Bảng bị giữ, Nhật ký cổng, Cấu hình (gồm Kill switch). Nạp xong một văn bản thì tab <b>FAQ</b> và <b>Nhật ký cổng</b> tự làm mới. Xem <a href="#kb-admin">Quản trị kho văn bản</a>.</td></tr>
-    <tr><td><b>Chạy quy trình</b></td><td><code>/workflows</code></td><td>Mọi người</td><td>Các quy trình của bạn: xem cách hoạt động, chuẩn bị dữ liệu và bắt đầu một ca làm. Danh sách hiện 100 quy trình mỗi lần, kèm “Đang hiện n / tổng”; bấm <b>Xem thêm</b> để tải tiếp. Ô <b>Tìm quy trình</b> ở đầu trang tìm theo tên hoặc mô tả (gõ xong là tự lọc; nút ✕ hoặc phím Esc xoá từ khoá); từ khoá nằm trên địa chỉ trang (<code>?q=…</code>) nên chia sẻ hoặc bấm Quay lại vẫn giữ đúng kết quả. Không có kết quả thì trang nêu rõ và có nút <b>Xoá tìm kiếm</b>; lỗi tải có nút <b>Thử lại</b>. Nhãn nhỏ cạnh tên quy trình là trạng thái vòng đời: <b>Bản nháp</b> · <b>Đã chạy thử</b> · <b>Đã phát hành</b> · <b>Ngừng sử dụng</b> · <b>Đã lưu trữ</b>.</td></tr>
+    <tr><td><b>Chạy quy trình</b></td><td><code>/workflows</code></td><td>Mọi người</td><td>Các quy trình của bạn: xem cách hoạt động, chuẩn bị dữ liệu và bắt đầu một ca làm. Danh sách hiện 100 quy trình mỗi lần, kèm “Đang hiện n / tổng”; bấm <b>Xem thêm</b> để tải tiếp. Ô <b>Tìm quy trình</b> ở đầu trang tìm theo tên hoặc mô tả (gõ xong là tự lọc; nút ✕ hoặc phím Esc xoá từ khoá); từ khoá nằm trên địa chỉ trang (<code>?q=…</code>) nên chia sẻ hoặc bấm Quay lại vẫn giữ đúng kết quả. Dưới ô tìm có bộ lọc <b>Phòng ban</b>, <b>Cách chạy</b>, <b>Tạo trong</b> và ô <b>Sắp xếp</b> (cũng nằm trên địa chỉ trang). Không có kết quả thì trang nêu rõ và có nút <b>Xoá tìm kiếm</b> (hoặc <b>Xem tất cả quy trình</b> khi đang lọc); lỗi tải có nút <b>Thử lại</b>. Nhãn nhỏ cạnh tên quy trình là trạng thái vòng đời: <b>Bản nháp</b> · <b>Đã chạy thử</b> · <b>Đã phát hành</b> · <b>Ngừng sử dụng</b> · <b>Đã lưu trữ</b>.</td></tr>
     <tr><td><b>Dạy việc</b></td><td><code>/workflows/new</code></td><td>Mọi người</td><td>Kể việc bằng lời, kéo file mẫu vào; hệ thống dựng bản nháp để bạn chạy thử rồi giao cho một nhân viên số.</td></tr>
     <tr><td><b>Phiên đăng nhập</b></td><td><code>/sessions</code></td><td>Mọi người</td><td>Phiên đăng nhập cổng web đã lưu: kiểm tra, đăng nhập lại hoặc thu hồi.</td></tr>
     <tr><td><b>Kết nối của tôi</b></td><td><code>/my-connections</code></td><td><code>mcp.credential.manage</code> (mọi người đã đăng nhập)</td><td>Mã truy cập cá nhân để nhân viên số của bạn gọi hệ thống công ty (vd Jira) thay bạn — xem mục <a href="#my-connections">Kết nối của tôi</a>.</td></tr>
@@ -374,10 +374,16 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
     Gõ vào ô <b>Tìm quy trình</b> (gợi ý <i>Tìm theo tên hoặc mô tả quy trình…</i>). Danh sách tự lọc sau khi bạn ngừng gõ; từ khoá được ghi lên địa chỉ trang (<code>?q=…</code>) nên bạn có thể gửi đường dẫn cho đồng nghiệp.
   </li>
   <li>
-    Dòng trạng thái dưới ô tìm cho biết số quy trình (<i>N quy trình</i>, hoặc <i>N quy trình khớp “…”</i> khi đang tìm).
+    Dưới ô tìm là bốn ô chọn: <b>Phòng ban</b> (<i>Mọi phòng ban</i> hoặc một phòng ban trong danh mục), <b>Cách chạy</b> (<i>Mọi cách chạy</i> · <i>Thủ công</i> · <i>Theo lịch</i>), <b>Tạo trong</b> (<i>Mọi lúc</i> · <i>7 ngày qua</i> · <i>30 ngày qua</i> · <i>90 ngày qua</i>) và <b>Sắp xếp</b> (<i>Gần nhất</i> · <i>Tên A → Z</i> · <i>Tên Z → A</i>). Chọn xong danh sách tự nạp lại từ đầu, kết hợp được với từ khoá; các lựa chọn được ghi lên địa chỉ trang (<code>?dept=…&amp;trigger=…&amp;days=…&amp;sort=…</code>) nên chia sẻ đường dẫn hoặc bấm Quay lại vẫn giữ đúng kết quả.
   </li>
   <li>
-    Không có kết quả thì trang hiện <i>Không có quy trình nào khớp “…”</i> cùng nút <b>Xoá tìm kiếm</b>. Chưa có quy trình nào thì trang hiện <i>Chưa có quy trình nào</i> kèm gợi ý sang mục <b>Dạy việc</b> để dựng quy trình đầu tiên.
+    Mỗi bộ lọc đang bật hiện thành một chip (ví dụ <i>Cách chạy: Theo lịch</i>); bấm ✕ trên chip để bỏ riêng bộ lọc đó, hoặc <b>Xoá bộ lọc</b> để bỏ cả ba bộ lọc (từ khoá và cách sắp xếp giữ nguyên).
+  </li>
+  <li>
+    Dòng trạng thái dưới các bộ lọc cho biết số quy trình (<i>N quy trình</i>; <i>N quy trình khớp “…”</i> khi chỉ đang tìm; <i>N quy trình khớp bộ lọc</i> khi có bộ lọc).
+  </li>
+  <li>
+    Không có kết quả thì trang hiện <i>Không có quy trình nào khớp “…”</i> cùng nút <b>Xoá tìm kiếm</b>, hoặc <i>Không có quy trình nào khớp bộ lọc</i> cùng nút <b>Xem tất cả quy trình</b> (xoá cả bộ lọc lẫn từ khoá). Chưa có quy trình nào thì trang hiện <i>Chưa có quy trình nào</i> kèm gợi ý sang mục <b>Dạy việc</b> để dựng quy trình đầu tiên.
   </li>
   <li>
     Danh sách tải từng đợt: bấm <b>Xem thêm</b> để nạp tiếp; dòng <i>Đang hiện n / tổng quy trình</i> cho biết đã tải bao nhiêu. Lỗi tải hiện nút <b>Thử lại</b>.

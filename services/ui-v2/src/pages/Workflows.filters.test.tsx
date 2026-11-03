@@ -1,0 +1,236 @@
+/** #1678 giai đoạn 2 — bộ lọc phòng ban / cách chạy / thời gian + sắp xếp cho /workflows. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Link, MemoryRouter, useLocation } from "react-router-dom";
+import { WorkflowsPage } from "@/pages/Workflows";
+import { api } from "@/lib/api";
+import { departmentsApi } from "@/lib/departmentsApi";
+import type { Department } from "@/lib/adminApi";
+import type { WorkflowListItem } from "@/lib/types";
+
+vi.mock("@/lib/api", () => ({ api: { listWorkflows: vi.fn() } }));
+vi.mock("@/lib/departmentsApi", () => ({ departmentsApi: { list: vi.fn() } }));
+
+const DEPARTMENTS: Department[] = [
+  { slug: "tax", name: "Thuế", domain: "finance", domain_filters: ["tax", "invoice"], icon: "", display_order: 1, enabled: true },
+  { slug: "hr", name: "Nhân sự", domain: "hr", domain_filters: [], icon: "", display_order: 2, enabled: true },
+];
+
+function Where() {
+  const loc = useLocation();
+  return <output data-testid="where">{loc.pathname + loc.search}</output>;
+}
+
+function renderPage(initial = "/workflows") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[initial]}>
+        <WorkflowsPage /><Where /><Link to="/workflows">sidebar-tat-ca</Link>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function wf(count: number, from = 1): WorkflowListItem[] {
+  return Array.from({ length: count }, (_, i) => ({ id: `wf-${from + i}`, name: `Quy trình ${from + i}`, status: "active" })) as unknown as WorkflowListItem[];
+}
+
+const calls = () => vi.mocked(api.listWorkflows).mock.calls.map((c) => c[0]);
+const last = () => calls().at(-1);
+const where = () => screen.getByTestId("where").textContent;
+const select = (name: string) => screen.getByRole("combobox", { name }) as HTMLSelectElement;
+
+beforeEach(() => {
+  vi.mocked(api.listWorkflows).mockReset();
+  vi.mocked(api.listWorkflows).mockResolvedValue({ items: wf(3), page: 1, page_size: 100, total: 3 });
+  vi.mocked(departmentsApi.list).mockReset();
+  vi.mocked(departmentsApi.list).mockResolvedValue(DEPARTMENTS);
+});
+afterEach(() => vi.useRealTimers());
+
+describe("bộ lọc /workflows — tham số gửi đúng tên/giá trị", () => {
+  it("Phòng ban ⇒ domains = domain_filters nối CSV; phòng ban không có filters ⇒ chính domain", async () => {
+    renderPage();
+    await screen.findByRole("option", { name: "Thuế" });
+    fireEvent.change(select("Phòng ban"), { target: { value: "tax" } });
+    await waitFor(() => expect(last()?.domains).toBe("tax,invoice"));
+    fireEvent.change(select("Phòng ban"), { target: { value: "hr" } });
+    await waitFor(() => expect(last()?.domains).toBe("hr"));
+    expect(where()).toBe("/workflows?dept=hr");
+  });
+
+  it("Cách chạy ⇒ trigger manual | scheduled", async () => {
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    fireEvent.change(select("Cách chạy"), { target: { value: "scheduled" } });
+    await waitFor(() => expect(last()?.trigger).toBe("scheduled"));
+    fireEvent.change(select("Cách chạy"), { target: { value: "manual" } });
+    await waitFor(() => expect(last()?.trigger).toBe("manual"));
+  });
+
+  it("Tạo trong N ngày ⇒ created_after là ISO ≈ bây giờ − N ngày", async () => {
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    const before = Date.now();
+    fireEvent.change(select("Tạo trong"), { target: { value: "30" } });
+    await waitFor(() => expect(last()?.created_after).toBeTruthy());
+    const cutoff = Date.parse(last()!.created_after!);
+    expect(String(last()!.created_after)).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/);
+    expect(Math.abs(before - 30 * 86_400_000 - cutoff)).toBeLessThan(5_000);
+    expect(where()).toBe("/workflows?days=30");
+  });
+
+  it("Sắp xếp ⇒ sort name_asc | name_desc; “Gần nhất” = không gửi sort", async () => {
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    expect(last()?.sort).toBeUndefined();
+    fireEvent.change(select("Sắp xếp"), { target: { value: "name_asc" } });
+    await waitFor(() => expect(last()?.sort).toBe("name_asc"));
+    fireEvent.change(select("Sắp xếp"), { target: { value: "name_desc" } });
+    await waitFor(() => expect(last()?.sort).toBe("name_desc"));
+    fireEvent.change(select("Sắp xếp"), { target: { value: "" } });
+    await waitFor(() => expect(last()?.sort).toBeUndefined());
+    expect(where()).toBe("/workflows");
+  });
+
+  it("không bộ lọc nào ⇒ KHÔNG gửi domains/created_after/trigger/sort", async () => {
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    expect(last()).toMatchObject({ page: 1, page_size: 100 });
+    for (const k of ["domains", "created_after", "trigger", "sort", "q"]) expect(last()).not.toHaveProperty(k, expect.anything());
+  });
+});
+
+describe("bộ lọc /workflows — URL ⇄ state", () => {
+  it("vào thẳng URL có bộ lọc ⇒ các ô hiện đúng và API nhận đúng tham số (chờ danh mục phòng ban)", async () => {
+    renderPage("/workflows?dept=tax&trigger=scheduled&days=7&sort=name_desc&q=thuế");
+    await waitFor(() => expect(last()?.domains).toBe("tax,invoice"));
+    expect(last()).toMatchObject({ q: "thuế", trigger: "scheduled", sort: "name_desc" });
+    expect(last()?.created_after).toBeTruthy();
+    expect(select("Phòng ban").value).toBe("tax");
+    expect(select("Cách chạy").value).toBe("scheduled");
+    expect(select("Tạo trong").value).toBe("7");
+    expect(select("Sắp xếp").value).toBe("name_desc");
+    // chưa gửi request nào khi chưa biết `domains` của phòng ban
+    expect(calls().every((c) => c?.domains === "tax,invoice")).toBe(true);
+  });
+
+  it("giá trị lạ trên URL (trigger/days/sort/dept) bị bỏ qua, không gửi lên máy chủ", async () => {
+    renderPage("/workflows?dept=khong-co&trigger=weekly&days=5&sort=oldest");
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    await waitFor(() => expect(departmentsApi.list).toHaveBeenCalled());
+    for (const c of calls()) {
+      expect(c?.domains).toBeUndefined();
+      expect(c?.trigger).toBeUndefined();
+      expect(c?.created_after).toBeUndefined();
+      expect(c?.sort).toBeUndefined();
+    }
+    expect(screen.queryByRole("list", { name: "Bộ lọc đang bật" })).toBeNull();
+  });
+
+  it("URL đổi từ ngoài (sidebar) ⇒ ô và chip về trạng thái rỗng; Back trả lại bộ lọc", async () => {
+    renderPage("/workflows?trigger=manual");
+    await screen.findByRole("list", { name: "Bộ lọc đang bật" });
+    fireEvent.click(screen.getByText("sidebar-tat-ca"));
+    await waitFor(() => expect(select("Cách chạy").value).toBe(""));
+    expect(screen.queryByRole("list", { name: "Bộ lọc đang bật" })).toBeNull();
+    await waitFor(() => expect(last()?.trigger).toBeUndefined());
+  });
+
+  it("giữ nguyên q khi đổi bộ lọc khác (q + lọc cùng gửi)", async () => {
+    renderPage("/workflows?q=abc");
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    fireEvent.change(select("Cách chạy"), { target: { value: "manual" } });
+    await waitFor(() => expect(last()).toMatchObject({ q: "abc", trigger: "manual" }));
+    expect(where()).toBe("/workflows?q=abc&trigger=manual");
+  });
+});
+
+describe("bộ lọc /workflows — về trang 1, chip, xoá, rỗng", () => {
+  it("đã bấm Xem thêm (trang 2) rồi đổi bộ lọc ⇒ truy vấn mới bắt đầu từ page=1", async () => {
+    vi.mocked(api.listWorkflows).mockImplementation(async (p) =>
+      p?.page === 2 ? { items: wf(50, 101), page: 2, page_size: 100, total: 150 } : { items: wf(100), page: 1, page_size: 100, total: 150 });
+    renderPage();
+    await screen.findByText("Đang hiện 100 / 150 quy trình");
+    fireEvent.click(screen.getByRole("button", { name: "Xem thêm" }));
+    await screen.findByText("Đang hiện 150 / 150 quy trình");
+    expect(last()?.page).toBe(2);
+    fireEvent.change(select("Cách chạy"), { target: { value: "scheduled" } });
+    await waitFor(() => expect(last()).toMatchObject({ page: 1, trigger: "scheduled" }));
+  });
+
+  it("chip cho từng bộ lọc đang bật; bấm × bỏ đúng bộ lọc đó; “Xoá bộ lọc” bỏ cả ba, giữ sắp xếp và q", async () => {
+    renderPage("/workflows?dept=tax&trigger=scheduled&days=90&sort=name_asc&q=x");
+    const chips = await screen.findByRole("list", { name: "Bộ lọc đang bật" });
+    await waitFor(() => expect(within(chips).getByText("Phòng ban: Thuế")).toBeTruthy());
+    expect(within(chips).getByText("Cách chạy: Theo lịch")).toBeTruthy();
+    expect(within(chips).getByText("Tạo trong: 90 ngày qua")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ bộ lọc Cách chạy: Theo lịch" }));
+    await waitFor(() => expect(where()).toBe("/workflows?dept=tax&days=90&sort=name_asc&q=x"));
+    await waitFor(() => expect(last()?.trigger).toBeUndefined());
+
+    fireEvent.click(screen.getByRole("button", { name: "Xoá bộ lọc" }));
+    await waitFor(() => expect(where()).toBe("/workflows?sort=name_asc&q=x"));
+    expect(screen.queryByRole("list", { name: "Bộ lọc đang bật" })).toBeNull();
+    await waitFor(() => expect(last()).toMatchObject({ q: "x", sort: "name_asc" }));
+    expect(last()?.domains).toBeUndefined();
+  });
+
+  it("đếm theo total đã lọc: “N quy trình khớp bộ lọc”", async () => {
+    vi.mocked(api.listWorkflows).mockImplementation(async (p) =>
+      p?.trigger ? { items: wf(2), page: 1, page_size: 100, total: 2 } : { items: wf(3), page: 1, page_size: 100, total: 150 });
+    renderPage();
+    expect(await screen.findByText("150 quy trình")).toBeTruthy();
+    fireEvent.change(select("Cách chạy"), { target: { value: "manual" } });
+    expect(await screen.findByText("2 quy trình khớp bộ lọc")).toBeTruthy();
+  });
+
+  it("không khớp ⇒ trạng thái rỗng có nút xoá (xoá cả bộ lọc lẫn từ khoá) và quay lại danh sách đầy đủ", async () => {
+    vi.mocked(api.listWorkflows).mockImplementation(async (p) =>
+      p?.trigger || p?.q ? { items: [], page: 1, page_size: 100, total: 0 } : { items: wf(3), page: 1, page_size: 100, total: 3 });
+    renderPage("/workflows?trigger=scheduled&q=zzz");
+    expect(await screen.findByText("Không có quy trình nào khớp bộ lọc")).toBeTruthy();
+    expect(screen.queryByText(/Sang tab/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Xem tất cả quy trình" }));
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    expect(where()).toBe("/workflows");
+    expect((screen.getByRole("searchbox", { name: "Tìm quy trình" }) as HTMLInputElement).value).toBe("");
+  });
+
+  it("lỗi tải khi đang lọc ⇒ báo lỗi + Thử lại gọi lại với cùng bộ lọc", async () => {
+    vi.mocked(api.listWorkflows).mockRejectedValueOnce(new Error("boom"));
+    renderPage("/workflows?trigger=manual");
+    expect(await screen.findByText("Không tải được danh sách quy trình.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    expect(calls()).toHaveLength(2);
+    expect(last()?.trigger).toBe("manual");
+  });
+
+  it("đổi bộ lọc giữ danh sách cũ trên màn tới khi kết quả mới về (không quay về spinner)", async () => {
+    let release: (v: unknown) => void = () => {};
+    vi.mocked(api.listWorkflows).mockImplementation((p) =>
+      p?.trigger === "manual"
+        ? new Promise((resolve) => { release = resolve as (v: unknown) => void; }) as never
+        : Promise.resolve({ items: wf(1), page: 1, page_size: 100, total: 1 }));
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    fireEvent.change(select("Cách chạy"), { target: { value: "manual" } });
+    await waitFor(() => expect(last()?.trigger).toBe("manual"));
+    expect(screen.getByRole("heading", { level: 2, name: "Quy trình 1" })).toBeTruthy();
+    expect(screen.queryByText("Đang tải…")).toBeNull();
+    release({ items: [{ id: "wf-9", name: "Mới", status: "active" }], page: 1, page_size: 100, total: 1 });
+    await screen.findByRole("heading", { level: 2, name: "Mới" });
+  });
+
+  it("danh mục phòng ban lỗi ⇒ trang vẫn dùng được, ô Phòng ban chỉ có “Mọi phòng ban”", async () => {
+    vi.mocked(departmentsApi.list).mockRejectedValue(new Error("403"));
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    await waitFor(() => expect(departmentsApi.list).toHaveBeenCalled());
+    expect(within(select("Phòng ban")).getAllByRole("option")).toHaveLength(1);
+  });
+});
