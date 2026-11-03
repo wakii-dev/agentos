@@ -129,7 +129,18 @@
       <div class="fnode act"><span class="t">s05 narrative + add_comment</span><span class="d">AI soạn, tag đúng tập người → ghi Jira</span></div>
     </div>
     <div class="legend"><span class="l-accent">Đổi/đọc</span><span class="l-ok">Mới (tất định)</span></div>
-    <p class="muted">Lưu ý kiến trúc: "lọc comment + chọn comment cuối + phân nhánh" là bước tất định (Validation/Context), KHÔNG để LLM quyết. Narrative (LLM) chỉ nhận <code>{nhánh, danh_sách_username, key, ...}</code> và soạn chữ. Số bước/tên bước thực tế chốt khi dựng pack (generator), không hardcode trong spec.</p>
+    <p class="muted">Lưu ý kiến trúc: "lọc comment + chọn comment cuối + phân nhánh" là bước tất định (Validation/Context), KHÔNG để LLM quyết. Narrative (LLM) chỉ nhận <code>{nhánh, danh_sách_username, key, ...}</code> và soạn chữ.</p>
+
+    <h3>Luồng DSL chốt (sau khảo sát interpreter/step_for_each 2026-10-31)</h3>
+    <ul>
+      <li><b>s01 jira_search</b> — JQL R-1; output <code>issues[]</code>, <code>total</code>.</li>
+      <li><b>s02 get_issue (for_each over <code>${s01.issues}</code>, <code>on_item_error:"fail"</code>)</b> — mỗi ticket đọc <code>comments[]</code> + assignee/monitor/reporter (username). <code>for_each</code> trả <code>items[]</code> = 1 object/ticket (<code>step_for_each.collect</code>), feed thẳng bước sau — KHÔNG dùng <code>gather</code> (gather chỉ flat-concat, mất gom theo ticket). Dùng <code>fail</code> để <code>items[]</code> không chứa <code>None</code> (op coerce bảng cần toàn dict).</li>
+      <li><b>s03 comment_staleness</b> — skill transform chứa op <code>comment_staleness</code>, input <code>tickets</code> (table, source skill) = <code>${s02.items}</code>; params: <code>stale_hours/max_len/bot_username</code> literal, <code>ack_keywords</code> <b>literal list</b> (KHÔNG dùng <code>${}</code> — user-param array bị string-hoá ở interpreter, đã kiểm), <code>now</code> lấy từ clock đóng băng của run (op tự đọc <code>clock_of(ctx)</code> khi <code>now</code> trống — giống <code>transform.run_date</code>). Output các ticket đủ điều kiện + <code>branch</code>, <code>mention_usernames</code>.</li>
+      <li><b>s04 approval</b> — L3, guard số ticket đủ điều kiện &gt; 0.</li>
+      <li><b>s05 narrative + s06 add_comment</b> — for_each over ticket đủ điều kiện: narrative chỉ tag <code>mention_usernames</code>; add_comment L3 <code>approver_pat</code>.</li>
+    </ul>
+    <p class="muted"><b>Autonomous Decisions (2026-10-31):</b> (1) op <code>comment_staleness</code> tự đọc <code>now</code> từ <code>clock_of(ctx)</code> khi param trống — đường deterministic chuẩn, bớt plumbing generator (đã sửa op). (2) <code>ack_keywords</code> truyền literal trong params op, không qua <code>${}</code> (tránh bug string-hoá list của <code>_substitute_scalar_params</code>). (3) gom ticket bằng <code>for_each.items[]</code>, không <code>gather</code>. (4) <code>on_item_error:"fail"</code> ở s02.</p>
+    <p class="muted"><b>Contract aegis còn thiếu (OQ-3, cần mở rộng):</b> <code>jira_get_issue</code> hiện KHÔNG trả <code>monitor</code>, và <code>assignee/reporter</code> là display name — op cần <b>username</b>. ⇒ mở rộng catalog <code>dwf_catalog.py</code> + mock <code>jira.json</code> trả thêm <code>monitor</code> + username; phần aegis thật (<code>kong-routes</code>, ngoài repo) ghi handoff yêu cầu DevOps/aegis.</p>
 
     <h3>Luật lọc comment "không được tính" (R-3, tất định — OQ-5=A)</h3>
     <pre>bỏ_qua(comment) = độ_dài(body) &lt;= 100

@@ -158,13 +158,14 @@ def test_branch4_without_assignee_tags_only_the_other():
 
 # ── fail-closed ───────────────────────────────────────────────────────────────────
 
-def test_missing_now_param_fails_loud():
+def test_missing_now_param_without_clock_fails_loud():
+    # No now param AND no frozen run clock in ctx ⇒ fail loud (never reads the wall clock).
     df = pd.DataFrame([_ticket(comments=[_c("an", 25, "lỗi")])])
     try:
         asyncio.run(_execute({"stale_hours": 24, "max_len": 100, "ack_keywords": ACK}, df))
     except OperationError:
         return
-    raise AssertionError("missing now must raise OperationError")
+    raise AssertionError("missing now and no clock must raise OperationError")
 
 
 def test_non_dataframe_fails_loud():

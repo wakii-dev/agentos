@@ -75,6 +75,28 @@ def _parse_instant(value: object, *, field: str) -> dt.datetime:
     return parsed
 
 
+def _resolve_now(now_param: object, ctx: OpContext) -> dt.datetime:
+    """The run instant to measure staleness against. An explicit ``now`` param (a test or a
+    deliberate override) wins; otherwise the run's FROZEN parameter clock
+    (``run_param_check.clock_of`` — the same deterministic source ``transform``'s
+    ``run_date`` uses), so a re-run / retry on the same clock gives the same answer and the
+    op never reads the wall clock. Fail-loud when neither is available."""
+    if now_param is not None and str(now_param).strip():
+        return _parse_instant(now_param, field="now")
+    from services.runtime.run_param_check import (
+        PARAM_CLOCK_KEY, ParamClockInvalid, clock_of,
+    )
+    try:
+        at, _zone = clock_of((ctx.extra or {}).get("run_inputs"))
+    except ParamClockInvalid as exc:
+        raise OperationError(f"comment_staleness now: {exc}", kind="comment_staleness") from exc
+    if at is None:
+        raise OperationError(
+            f"comment_staleness needs the run's frozen clock ({PARAM_CLOCK_KEY}) or an "
+            "explicit now param, and this run has neither", kind="comment_staleness")
+    return at
+
+
 def _is_ack(body: str, folded_keywords: list[str], max_len: int) -> bool:
     """A short acknowledgement to skip: ``len <= max_len`` AND matches an ack phrase."""
     if len(body) > max_len:
@@ -138,7 +160,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             f"comment_staleness expects a DataFrame, got {type(data).__name__}",
             kind="comment_staleness")
 
-    now = _parse_instant(params.get("now"), field="now")
+    now = _resolve_now(params.get("now"), ctx)
     stale_hours = float(params.get("stale_hours", 24))
     max_len = int(params.get("max_len", 100))
     bot_username = str(params.get("bot_username") or "")
