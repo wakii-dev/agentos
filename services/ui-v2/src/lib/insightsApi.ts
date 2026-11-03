@@ -66,10 +66,8 @@ export interface ValueSummary {
   cycle_time: ValueCycleTime;
   cost_value: ValueCostValue;
   assumptions: ValueAssumptions;
-  /** Câu EN cũ của backend — chỉ còn để làm dự phòng khi `warning_codes` vắng (bản backend cũ). */
-  warnings: string[];
-  /** Mã cảnh báo ỔN ĐỊNH (vd `assumptions_not_configured`) — FE khoá nhãn theo mã này (#1700). */
-  warning_codes?: string[];
+  /** Mã cảnh báo ỔN ĐỊNH (vd `assumptions_not_configured`) — FE khoá nhãn theo mã này (#1700). Backend còn gửi `warnings` (câu EN) nhưng FE không đọc. */
+  warning_codes: string[];
 }
 export interface ValueTrend {
   metric: string;
