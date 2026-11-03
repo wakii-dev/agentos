@@ -651,13 +651,15 @@
   "mcp_servers": [
     {
       "server_key": "lc-inside-hr",
-      "display_name": "Inside — nhân viên nghỉ việc, nghỉ thai sản",
+      "display_name": "Inside — nghỉ việc, thai sản, ký HĐLĐ lần đầu",
       "base_url": "http://mcp-mock-lc-inside-hr.agentos.svc.cluster.local:8000/mcp/lc-inside-hr",
       "transport": "aegis",
       "token_strategy": "user",
       "delegation_level": "L0",
       "timeout_s": 30,
       "allow_tools": [
+        "getFirstContractEmployees",
+        "getMaternityEndEmployees",
         "getMaternityLeaveEmployees",
         "getResignedEmployees"
       ]

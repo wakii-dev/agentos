@@ -273,7 +273,9 @@ def _h6_overlay() -> dict:
 
 def test_the_shipped_h6_includes_fragments_the_draft_does_not_have():
     included = _included_workflows(H6)
-    assert included == {"wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity"}
+    assert included == {"wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity",
+                        "wf_hr_bhxh_increase_new_contract",
+                        "wf_hr_bhxh_increase_maternity_return"}
     draft_ids = {w["id"] for w in _load(cli.DRAFT_DIR / f"{H6}.json")["workflows"]}
     assert not included & draft_ids
     assert included <= {w["id"] for w in _load(PACKS / f"{H6}.json")["workflows"]}

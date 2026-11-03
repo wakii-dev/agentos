@@ -312,6 +312,156 @@
       }
     },
     {
+      "skill_id": "mcp_lc_inside_hr_get_first_contract_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-inside-hr",
+      "tools": [
+        "getFirstContractEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "from_date",
+          "description": "Từ ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_inside_hr_get_first_contract_employees",
+        "name": "Đọc danh sách nhân viên ký hợp đồng lao động lần đầu trong khoảng ngày (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên có ngày ký hợp đồng lao động lần đầu (contractSignDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_first_contract_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên có ngày ký hợp đồng lao động lần đầu (contractSignDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-inside-hr",
+              "tool": "getFirstContractEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-inside-hr.getFirstContractEmployees"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_inside_hr_get_maternity_end_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-inside-hr",
+      "tools": [
+        "getMaternityEndEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "from_date",
+          "description": "Từ ngày hết nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày hết nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_inside_hr_get_maternity_end_employees",
+        "name": "Đọc danh sách nhân viên hết nghỉ thai sản trong khoảng ngày (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên có ngày hết nghỉ thai sản (maternityEndDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày hết nghỉ thai sản (YYYY-MM-DD)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày hết nghỉ thai sản (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_maternity_end_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên có ngày hết nghỉ thai sản (maternityEndDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-inside-hr",
+              "tool": "getMaternityEndEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-inside-hr.getMaternityEndEmployees"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_inside_get_headcount",
       "version": "1.0.0",
       "status": "published",

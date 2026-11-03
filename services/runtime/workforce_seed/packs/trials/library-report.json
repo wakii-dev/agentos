@@ -197,6 +197,94 @@
           "match": "operations/0/params/deliverables/0/template/input"
         }
       ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.2.0",
+      "params": {
+        "template_input": "form_template",
+        "sheet": "Mau",
+        "filename": "bieu-mau.xlsx",
+        "mode": "marker",
+        "column_map": [
+          {
+            "as": "so_qd",
+            "row_number": 1
+          }
+        ]
+      },
+      "templates": {
+        "form_template": {
+          "sheet": "Mau",
+          "header": [
+            "{{so_qd}}",
+            "{{ma_nv}}",
+            "{{ghi_chu}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_nv": "NV-MOCK-0001",
+            "ghi_chu": ""
+          },
+          {
+            "ma_nv": "NV-MOCK-0002",
+            "ghi_chu": "Thiếu mã nhân viên"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "ma_nv",
+            "ghi_chu",
+            "so_qd"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bieu-mau.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "mode": "replace"
+          },
+          "match": "operations/0/params/deliverables/0/template/mode"
+        },
+        {
+          "params": {
+            "template_input": "",
+            "sheet": "Mau",
+            "filename": "x.xlsx"
+          },
+          "match": "operations/0/params/deliverables/0/template/input"
+        },
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "column_map": [
+              {
+                "as": "so_qd",
+                "row_number": "1"
+              }
+            ]
+          },
+          "match": "operations/0/params/column_map"
+        }
+      ]
     }
   ]
 }

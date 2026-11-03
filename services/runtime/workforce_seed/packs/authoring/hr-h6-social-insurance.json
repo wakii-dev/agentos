@@ -3,26 +3,30 @@
     "AUTHORING overlay of drafts/hr-h6-social-insurance.json (factory S2, H6): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h6-social-insurance.json; never edit the finished pack.",
     "2026-10-30 (spec hr-12-bhxh-decrease-resigned T-5″): wf_hr_12 intent narrowed — 'giảm do nghỉ việc' (D02-LT) belongs to wf_hr_bhxh_decrease in the hand-written pack packs/hr-bhxh-decrease.json; its phrasing is a wf_hr_12 negative example. Only the intent changed.",
     "2026-10-30 (spec wf-readiness T-5): hr_leave_type_codes carries provenance/owner (R-5). The HR-12 stage-2 gaps live as provenance on the hand-written pack hr-bhxh-decrease (its tables + bhxh_template input), not as declared_gaps here.",
-    "2026-11-03 (spec hr-bhxh-worker-consolidation T-6, B 2026-11-03: gom BHXH về MỘT nhân viên số; HR-12 chỉ Long Châu): worker renamed 'An Xử Lý BHXH' + department hr-operations (pack.worker.display_name/description/org_unit); wf_hr_12 tenants = [long_chau]; HR-12a/12b (wf_hr_bhxh_decrease, wf_hr_bhxh_decrease_maternity) join this pack as fragments (include_workflows → authoring/fragments/, moved verbatim from packs/hr-bhxh-decrease.json 2.4.0, which is retired in packs/sync/manifest.json); pack_version 1.1.0. wf_hr_08 stays on both tenants. The earlier notes naming packs/hr-bhxh-decrease.json are history."
+    "2026-11-03 (spec hr-bhxh-worker-consolidation T-6, B 2026-11-03: gom BHXH về MỘT nhân viên số; HR-12 chỉ Long Châu): worker renamed 'An Xử Lý BHXH' + department hr-operations (pack.worker.display_name/description/org_unit); wf_hr_12 tenants = [long_chau]; HR-12a/12b (wf_hr_bhxh_decrease, wf_hr_bhxh_decrease_maternity) join this pack as fragments (include_workflows → authoring/fragments/, moved verbatim from packs/hr-bhxh-decrease.json 2.4.0, which is retired in packs/sync/manifest.json); pack_version 1.1.0. wf_hr_08 stays on both tenants. The earlier notes naming packs/hr-bhxh-decrease.json are history.",
+    "2026-11-03 (spec hr-12c-bhxh-increase-new-contract, B duyệt 2026-11-03; #1784): HR-12c wf_hr_bhxh_increase_new_contract (tăng BHXH do ký HĐLĐ lần đầu, nguồn aegis lc-inside-hr.getFirstContractEmployees) joins as a third fragment, long_chau only; pack_version 1.2.0. OQ-14: 'báo tăng BHXH' belongs to HR-12c — wf_hr_12 drops its increase-only example and lists the HR-12c phrasing as a negative example (intent only; its definition is unchanged).",
+    "2026-11-03 (spec hr-12d-bhxh-increase-maternity-return, B duyệt 2026-11-03; #1785): HR-12d wf_hr_bhxh_increase_maternity_return (tăng BHXH do nghỉ thai sản đi làm lại, nguồn aegis lc-inside-hr.getMaternityEndEmployees) joins as a fourth fragment, long_chau only; shares every step with HR-12c except the source and s05x_variant; pack_version 1.3.0. wf_hr_12 lists the HR-12d phrasing as one more negative example (intent only)."
   ],
   "include_workflows": [
     "wf_hr_bhxh_decrease",
-    "wf_hr_bhxh_decrease_maternity"
+    "wf_hr_bhxh_decrease_maternity",
+    "wf_hr_bhxh_increase_new_contract",
+    "wf_hr_bhxh_increase_maternity_return"
   ],
   "pack": {
     "_comment": [
       "H6 'QHLĐ – BHXH' — FINISHED pack = drafts/hr-h6-social-insurance.json + authoring/hr-h6-social-insurance.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); WF-HR-12 (tăng/giảm BHXH) and the HR-12a/12b fragments (giảm BHXH D02-LT do nghỉ việc / nghỉ thai sản) on long_chau only (B 2026-11-03). All request 'published' (seed lands 'tested' until the owner binds credentials).",
+      "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); WF-HR-12 (tăng/giảm BHXH) and the HR-12a/12b/12c/12d fragments (D02-LT: giảm do nghỉ việc / nghỉ thai sản, tăng do ký HĐLĐ lần đầu / do đi làm lại sau thai sản) on long_chau only (B 2026-11-03). All request 'published' (seed lands 'tested' until the owner binds credentials).",
       "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12 on the template rows + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
       "Personal / health data (chứng từ ốm đau, thai sản): minimal fields only (họ tên, loại chế độ, từ ngày, đến ngày); the chứng từ text reaches the model only through the ONE extract op (redaction fail-closed, verbatim-quote grounding); a required field below 0.95 ⇒ a person (review.route = human). Real documents only after the DPIA (OQ-7). Approver role hr.approver is the realm stand-in for 'HR QHLĐ' (R-18).",
       "S2c: the SSC ticket trigger is tenant-scoped — search_tickets' company_code (tool contract x-agentos-tenant-scope) = ${tenant.ssc_company} (FPTSHOP / LONGCHAU, synthetic stand-ins for the real SSC codes, OQ-H6-2): each instance polls only its own company's BHXH tickets. Leave type: the document label is mapped to the Inside code through the pack table hr_leave_type_codes and COMPARED (an unmapped label ⇒ no comparison, a person). CBNV is messaged directly on Long Chill (s06b, L2), HR stays CC'd (s06a)."
     ],
-    "pack_version": "1.1.0",
+    "pack_version": "1.3.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
       "display_name": "An Xử Lý BHXH",
-      "description": "Kiểm chứng từ chế độ BHXH; tăng/giảm BHXH; lập file giảm BHXH D02-LT (nghỉ việc, nghỉ thai sản) để HR duyệt và tự nộp",
+      "description": "Kiểm chứng từ chế độ BHXH; tăng/giảm BHXH; lập file D02-LT giảm BHXH (nghỉ việc, nghỉ thai sản) và tăng BHXH (ký HĐLĐ lần đầu, đi làm lại sau thai sản) để HR duyệt và tự nộp",
       "org_unit": "hr-operations"
     },
     "tenant_params": {
@@ -310,8 +314,8 @@
         "examples": [
           "báo tăng giảm lao động BHXH tháng này",
           "chuyển biến động nhân sự tháng 9 sang mẫu tăng giảm BHXH",
-          "lập danh sách tăng BHXH cho nhân viên mới ký hợp đồng",
           "lập danh sách giảm BHXH cho nhân viên nghỉ thai sản, nghỉ không lương",
+          "tổng hợp cả tăng lẫn giảm BHXH trong kỳ vào một file",
           "kiểm tra dữ liệu tăng giảm BHXH còn thiếu trường bắt buộc",
           "xuất biến động lao động trong kỳ theo template BHXH",
           "chuẩn bị dữ liệu tăng giảm BHXH để HR nhập phần mềm BHXH",
@@ -323,7 +327,10 @@
           "kiểm tra file điều chỉnh lương C&B",
           "tra cứu số ngày phép còn lại của tôi",
           "báo giảm BHXH cho nhân viên nghỉ việc tháng 9",
-          "điền mẫu D02-LT báo giảm lao động nghỉ việc"
+          "điền mẫu D02-LT báo giảm lao động nghỉ việc",
+          "báo tăng BHXH cho nhân viên mới ký hợp đồng",
+          "lập danh sách tăng BHXH cho nhân viên ký hợp đồng lần đầu tháng 10",
+          "báo tăng BHXH cho nhân viên đi làm lại sau thai sản"
         ]
       },
       "status": "published",

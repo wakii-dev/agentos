@@ -2,7 +2,7 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "hr-h6-social-insurance",
-  "pack_version": "1.1.0",
+  "pack_version": "1.3.0",
   "worker_id": "wk_hr_h6",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
@@ -13,7 +13,7 @@
     ]
   },
   "signed_at": "2026-11-03",
-  "authority": "A, chat 2026-11-03 (nguyên văn): \"Tôi là A, ký ngay\" — ký pack_version 1.1.0 (spec hr-bhxh-worker-consolidation). Bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\").",
+  "authority": "A, chat 2026-11-03 (nguyên văn): \"Duyệt\" — ký pack_version 1.3.0 (HR-12c #1784 + HR-12d #1785, MR !305). Bản 1.1.0 do A (hungnt49) ký 2026-11-03 (\"Tôi là A, ký ngay\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\").",
   "data_classes": {
     "wf_hr_08": [
       "employee_personal_data",
@@ -30,6 +30,15 @@
       "social_insurance"
     ],
     "wf_hr_bhxh_decrease_maternity": [
+      "employee_personal_data",
+      "health_data",
+      "social_insurance"
+    ],
+    "wf_hr_bhxh_increase_new_contract": [
+      "employee_personal_data",
+      "social_insurance"
+    ],
+    "wf_hr_bhxh_increase_maternity_return": [
       "employee_personal_data",
       "health_data",
       "social_insurance"
@@ -193,6 +202,30 @@
         "Worker đổi tên 'An Xử Lý BHXH', gán phòng hr-operations; worker cũ wk_hr_bhxh_decrease archived, thành viên chép sang wk_hr_h6 cùng tenant.",
         "Hạn lưu theo nhóm dữ liệu: wf_hr_bhxh_decrease = sensitive (cùng nhóm với wf_hr_12), wf_hr_bhxh_decrease_maternity = sensitive (health_data).",
         "Không thêm bước LLM, không thêm tool ghi; các điều kiện trước dữ liệu thật giữ nguyên."
+      ]
+    },
+    {
+      "revision": "2.1",
+      "date": "2026-11-03",
+      "source": "spec hr-12c-bhxh-increase-new-contract T-4 (R-10), GitLab #1784",
+      "signature": "gộp vào bản 2.2, ký cùng pack_version 1.3.0 (không có pack 1.2.0 nào được phát hành).",
+      "changes": [
+        "Phạm vi: thêm HR-12c wf_hr_bhxh_increase_new_contract (tăng BHXH do ký HĐLĐ lần đầu, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getFirstContractEmployees L0 chỉ đọc, token của người chạy.",
+        "Dữ liệu cá nhân thêm so với 12a: địa chỉ thường trú, mã phường thường trú, số điện thoại, cờ đóng BHXH 2 nơi. Không có health_data. Hạn lưu: sensitive (cùng nhóm với wf_hr_bhxh_decrease).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; HR duyệt file (hr.approver) và tự nộp BHXH.",
+        "wf_hr_12 chỉ đổi intent (bỏ câu ví dụ chiều tăng), definition không đổi."
+      ]
+    },
+    {
+      "revision": "2.2",
+      "date": "2026-11-03",
+      "source": "spec hr-12d-bhxh-increase-maternity-return T-5 (R-9), GitLab #1785",
+      "signature": "ký 2026-11-03 — signed_by.sub = hungnt49 (A), pack_version = 1.3.0, gồm HR-12c (2.1) và HR-12d. Chữ ký các bản trước giữ trong lịch sử git của hồ sơ này.",
+      "changes": [
+        "Phạm vi: thêm HR-12d wf_hr_bhxh_increase_maternity_return (tăng BHXH do nghỉ thai sản đi làm lại, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getMaternityEndEmployees L0 chỉ đọc, token của người chạy; lỗi 403 FORBIDDEN dừng lượt chạy ở bước nguồn, không thành danh sách rỗng.",
+        "Dữ liệu: như HR-12c (địa chỉ thường trú, mã phường thường trú, số điện thoại, cờ đóng BHXH 2 nơi) và thêm health_data (ngày hết nghỉ thai sản là dữ liệu sức khoẻ, NĐ 13/2023). Hạn lưu: sensitive (cùng nhóm với wf_hr_bhxh_decrease_maternity).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; HR duyệt file (hr.approver) và tự nộp BHXH. Không đối chiếu với lần báo giảm thai sản (12b).",
+        "wf_hr_12 chỉ đổi intent (thêm một câu ví dụ phủ định chiều tăng do đi làm lại), definition không đổi."
       ]
     }
   ]

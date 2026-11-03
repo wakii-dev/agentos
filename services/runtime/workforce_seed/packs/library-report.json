@@ -6,6 +6,7 @@
     "Shared skill-library definitions (factory S2a): result files for a PERSON — a download artifact of the run (MinIO, link with access check), never a mail attachment.",
     "template_report_fill prepares a file a person submits to an external system (e.g. BHXH software): the digital worker never submits (R-11).",
     "Contract cases: packs/trials/library-report.json · test: services/tests/test_s2a_library_defs.py.",
+    "hr-12c-bhxh-increase-new-contract (OQ-5, GitLab #1784): template_report_fill@1.2.0 — 1.1.0 + the OPTIONAL usage parameter `column_map` (op params.column_map of the report op: {as, row_number} | {as, value} | {as, from}, applied before the deliverable is rendered; absent ⇒ left out, the 1.1.0 fill). It answers the same key 'report:điền mẫu theo ô' (minor bump, the row_rule_check@1.2.0 precedent) so the generator now picks 1.2.0 for that key; 1.0.0 and 1.1.0 unchanged byte-for-byte and every pack pinned to them (12a/12b on 1.1.0) unchanged; contract case packs/trials/library-report.json.",
     "1.1.0 (factory Wave L, WL-gen): table_report_file@1.0.1 — the SAME definition (op-chain, params, outputs unchanged) published for MORE template phrases: 1.0.1 declares only the alias phrases (provenance.library_keys), so the generator reuses this definition instead of a copy, while 1.0.0 keeps answering its own phrase and every finished pack pinned to it stays byte-identical (a published workflow version is immutable); 1.0.0 unchanged; contract case copied.",
     "1.2.0 (hr-12-bhxh-decrease-resigned R-6/R-7, T-12): template_report_fill@1.1.0 — 1.0.0 + the OPTIONAL usage parameter `mode` (deliverables[0].template.mode: fill | marker — report_delivery TEMPLATE_MODES; absent ⇒ left out, the 1.0.0 fill deliverable). It answers its OWN library key 'report:điền mẫu theo ô' (the table_report_file@1.0.1 precedent) so the generator keeps 'report:lập báo cáo theo' (wf_hr_08) on 1.0.0; 1.0.0 unchanged; contract case packs/trials/library-report.json."
   ],
@@ -372,6 +373,140 @@
             "id": "marker_layout_kept",
             "kind": "invariant",
             "expect": "Chế độ marker: chỉ phần XML của sheet đích đổi; mọi ô {{trường}} khớp đúng một cột của bảng và ngược lại."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:điền mẫu theo ô"
+        }
+      }
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.2.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "template_input",
+          "description": "Tên đầu vào của lượt chạy chứa file mẫu (người nghiệp vụ tải lên)",
+          "required": true
+        },
+        {
+          "name": "sheet",
+          "description": "Sheet của file mẫu cần điền",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "description": "Tên file tải về (.xlsx)",
+          "required": true
+        },
+        {
+          "name": "mode",
+          "description": "Cách điền (tuỳ chọn): fill = thay khối dữ liệu dưới dòng tiêu đề (mặc định); marker = ghi vào dòng có ô {{tên_cột}} của mẫu, giữ nguyên mọi phần khác của file (tiêu đề nhiều tầng, chữ ký…)",
+          "required": false
+        },
+        {
+          "name": "column_map",
+          "description": "Cột dựng thêm ngay trước khi điền (tuỳ chọn): {as, row_number: 1} = số thứ tự 1, 2, 3… theo thứ tự các dòng được điền; {as, value} = hằng số; {as, from} = chép cột có sẵn. Bỏ trống ⇒ điền đúng như bản 1.1.0",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "template_report_fill",
+        "name": "Điền file theo mẫu để người nộp",
+        "skill_type": "report",
+        "mission": "Điền bảng dữ liệu vào sheet của file mẫu (do nghiệp vụ cung cấp khi chạy) và trả file tải về để NGƯỜI nộp ở hệ thống ngoài — nhân viên số không nộp, không ghi hệ thống ngoài. Chế độ `marker`: điền tại dòng đánh dấu {{tên_cột}} của mẫu, không đổi bố cục mẫu. `column_map` (tuỳ chọn) dựng thêm cột ngay trước khi điền, ví dụ số thứ tự.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả cần xuất"
+          },
+          {
+            "name": "template_input",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Đầu vào của lượt chạy chứa file mẫu"
+          },
+          {
+            "name": "sheet",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Sheet cần điền"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Tên file tải về (.xlsx)"
+          },
+          {
+            "name": "mode",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cách điền: fill (mặc định) | marker"
+          },
+          {
+            "name": "column_map",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột dựng thêm trước khi điền: {as, row_number} | {as, value} | {as, from}"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "fill_template",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Dựng các cột của column_map (nếu có) rồi ghi các dòng vào sheet của bản sao file mẫu: fill = dưới dòng tiêu đề (cột không có trong tiêu đề ⇒ dừng); marker = tại dòng ô {{tên_cột}} (tên trường và cột bảng phải trùng nhau, thiếu chỗ trống ⇒ dừng).",
+            "params": {
+              "column_map": "${column_map}",
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "xlsx",
+                  "filename": "${filename}",
+                  "template": {
+                    "input": "${template_input}",
+                    "sheet": "${sheet}",
+                    "mode": "${mode}"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "template_columns_only",
+            "kind": "invariant",
+            "expect": "Mọi cột của bảng có trong dòng tiêu đề sheet mẫu; các sheet khác của file mẫu giữ nguyên."
+          },
+          {
+            "id": "marker_layout_kept",
+            "kind": "invariant",
+            "expect": "Chế độ marker: chỉ phần XML của sheet đích đổi; mọi ô {{trường}} khớp đúng một cột của bảng và ngược lại."
+          },
+          {
+            "id": "row_number_counts_delivered_rows",
+            "kind": "invariant",
+            "expect": "Cột row_number của column_map đánh số liên tục từ giá trị khai báo theo đúng thứ tự các dòng được điền vào file (n dòng ⇒ 1…n), không đếm dòng đã bị lọc trước bước này."
           }
         ],
         "version": 1,
