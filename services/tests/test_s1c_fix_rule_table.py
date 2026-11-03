@@ -62,6 +62,11 @@ def test_the_w1_checks_flag_every_null_field_without_crashing():
     # lacks is NaN in the frame — the same empty cell as null and ''
     facts = [dict(r) for r in rows]
     facts[0].update({f: facts[0].get(f) for f in EXTRACTED})
+    # the access-confirmation facts W1-01 binds into s03 (#1774) — empty off the SR-10.1 route
+    for row in facts:
+        row.update({f: "" for f in ("route_workflow", "confirm_quote", "confirmer",
+                                    "confirmer_is_reporter", "approval_word",
+                                    "quote_in_confirmer_comment")})
     case = {"params": {"checks": _w1_checks()}, "inputs": {"facts": facts}, "expect": {
         "verdict": {"total": 3, "valid": 0, "exceptions": 3, "blocked": 3, "by_check": {
             "use_case_unknown": 1, "missing_order_code": 1, "missing_payment_method": 0,
