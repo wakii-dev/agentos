@@ -1,5 +1,5 @@
 """Text primitives of the expression language — regex extract/match, Excel-faithful cell
-text, and clock-range hours. Split out of ``expr_engine`` (size budget); the engine still
+text, clock-range hours, ``text_replace`` and ``join_text``. Split out of ``expr_engine`` (size budget); the engine still
 owns registration (``SAFE_FUNCTIONS`` / call shapes / docs) so the audited surface is one list.
 
 Pure + deterministic: no I/O, no clock, no randomness.
@@ -7,8 +7,11 @@ Pure + deterministic: no I/O, no clock, no randomness.
 
 from __future__ import annotations
 
+import datetime as _datetime
 import re
 from typing import Any
+
+import simpleeval
 
 
 #: Bounds for the regex helpers — re has no native timeout, so we cap the pattern AND
@@ -105,3 +108,65 @@ def _regex_match(text: Any, pattern: Any) -> bool:
         return re.search(p, s) is not None
     except re.error:
         return False
+
+def _expr_errors() -> tuple[type[Exception], type[Exception]]:
+    """``(ExprSyntaxError, ExprLimitError)``, imported at call time: ``expr_engine``
+    imports this module before it defines its error classes."""
+    from .expr_engine import ExprLimitError, ExprSyntaxError
+
+    return ExprSyntaxError, ExprLimitError
+
+
+def _text_replace(value: Any, old: Any, new: Any, count: Any = -1) -> Any:
+    """Closed-vocabulary equivalent of scalar ``str.replace``; null-safe."""
+    if value is None:
+        return None
+    ExprSyntaxError, _limit = _expr_errors()
+    if not isinstance(value, str) or not isinstance(old, str) or not isinstance(new, str):
+        raise ExprSyntaxError("text_replace requires text value, old and new arguments")
+    try:
+        bounded_count = int(count)
+    except (TypeError, ValueError) as exc:
+        raise ExprSyntaxError("text_replace count must be an integer") from exc
+    return value.replace(old, new, bounded_count)
+
+
+_JOIN_SCALARS = (str, int, float, _datetime.date, _datetime.time)
+
+
+def _join_text(items: Any, sep: Any = ", ") -> Any:
+    """Join a list of cell values into one text (`join_text([m['name'] for m in xs], ' + ')`).
+
+    The closed-vocabulary form of ``sep.join(...)`` (attribute ``.join`` stays banned).
+    ``None`` items → ``None`` (null propagates). Each element: null/NaN/"" skipped; scalars
+    rendered via :func:`_cell_text` (integral ``12.0`` → ``"12"``); a nested list/tuple is
+    flattened ONE level; anything else (dict, deeper nesting) fails loud. Output longer than
+    ``simpleeval.MAX_STRING_LENGTH`` raises :class:`ExprLimitError` — never truncated.
+    """
+    if items is None:
+        return None
+    ExprSyntaxError, ExprLimitError = _expr_errors()
+    if not isinstance(sep, str):
+        raise ExprSyntaxError("join_text separator must be text")
+    if not isinstance(items, (list, tuple)):
+        raise ExprSyntaxError(
+            f"join_text requires a list of values, got {type(items).__name__}")
+
+    def _part(value: Any, depth: int) -> list[str]:
+        if value is None or (isinstance(value, float) and value != value):
+            return []
+        if isinstance(value, (list, tuple)):
+            if depth > 0:
+                raise ExprSyntaxError("join_text flattens only one level of nested lists")
+            return [p for v in value for p in _part(v, depth + 1)]
+        if not isinstance(value, _JOIN_SCALARS):
+            raise ExprSyntaxError(
+                f"join_text cannot render a {type(value).__name__} element as text")
+        text = _cell_text(value)
+        return [text] if text != "" else []
+
+    parts = [p for v in items for p in _part(v, 0)]
+    limit = simpleeval.MAX_STRING_LENGTH
+    if sum(len(p) for p in parts) + len(sep) * max(len(parts) - 1, 0) > limit:
+        raise ExprLimitError(f"join_text result exceeds {limit} characters")
+    return sep.join(parts)

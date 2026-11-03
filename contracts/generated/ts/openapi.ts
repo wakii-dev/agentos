@@ -11149,6 +11149,13 @@ export interface components {
             narrative_status: "verified" | "held" | "none";
             numbers: components["schemas"]["RunSummaryNumbers"];
             recovery?: components["schemas"]["RunSummaryRecovery"];
+            /**
+             * @description Present only when the run's pinned workflow definition declares
+             *     `result_steps: [step_id, …]` (spec ams-inc-08-1-aegis T-15): the "Kết quả"
+             *     tables — one item per declared step, in declared order, read at request time
+             *     from that step's own persisted table output (never stored, never computed).
+             */
+            results?: components["schemas"]["RunSummaryResultTable"][];
             run_id: components["schemas"]["RunId"];
             summary?: components["schemas"]["RunSummaryRowCounts"];
         };
@@ -11210,6 +11217,28 @@ export interface components {
             /** @enum {string} */
             kind: "retry_failed" | "open_login" | "reteach" | "dismiss";
             label: string;
+        };
+        /**
+         * @description One declared result step (`services/runtime/run_result_tables.py`). `status` is the
+         *     step's run status (`succeeded`, `skipped`, `failed` …), or `not_run` (no step row),
+         *     `no_table` (succeeded without a table output), `unreadable` (its spilled table
+         *     could not be read back); only `succeeded` carries rows. The table is the first
+         *     `type: table` output the step's skill spec declares, else its first direct table
+         *     output by name. `columns` follow the order the step's `result_steps` item declares
+         *     (`{"step", "columns"}`, AD-26) — a declared column the table lacks is listed with
+         *     null cells, the table's other columns follow in stored order; with no declared
+         *     order, the stored order. `rows` are aligned with `columns` (missing key = null), at most
+         *     200; `row_count` is the full table size and `truncated` says rows were cut. Cells
+         *     are the step's raw JSON values — the client formats them.
+         */
+        RunSummaryResultTable: {
+            columns: string[];
+            row_count: number;
+            rows: unknown[][];
+            status: string;
+            step_id: string;
+            title: string;
+            truncated: boolean;
         };
         /**
          * @description Rows of a row-by-row run by outcome (`run_result.summary`): read with every
@@ -12794,6 +12823,7 @@ export type SchemaRunSummaryDiffRow = components['schemas']['RunSummaryDiffRow']
 export type SchemaRunSummaryNumbers = components['schemas']['RunSummaryNumbers'];
 export type SchemaRunSummaryRecovery = components['schemas']['RunSummaryRecovery'];
 export type SchemaRunSummaryRecoveryAction = components['schemas']['RunSummaryRecoveryAction'];
+export type SchemaRunSummaryResultTable = components['schemas']['RunSummaryResultTable'];
 export type SchemaRunSummaryRowCounts = components['schemas']['RunSummaryRowCounts'];
 export type SchemaSchedulePreview = components['schemas']['SchedulePreview'];
 export type SchemaSchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];

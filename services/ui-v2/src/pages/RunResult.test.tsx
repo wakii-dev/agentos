@@ -12,6 +12,7 @@ vi.mock("@/components/trust/TrustReconciliation", () => ({ TrustReconciliation: 
 vi.mock("@/components/trust/TrustQuestions", () => ({ TrustQuestions: () => null }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ AuditTimeline: () => null }));
 vi.mock("@/components/runs/RunSummaryCard", () => ({ RunSummaryCard: () => null }));
+vi.mock("@/components/runs/RunResultTables", () => ({ RunResultTables: () => null }));
 vi.mock("@/components/runs/RunLiveView", () => ({ RunLiveView: () => null }));
 vi.mock("@/components/runs/useRunLive", () => ({
   useRunLive: () => ({ live: { result: null }, connection: "idle" }),

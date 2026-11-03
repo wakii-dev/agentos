@@ -159,6 +159,7 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
         pack_checks.check_input_flags(definition)  # access-request-chat-self-service R-3
         pack_checks.check_derive_declarations(definition, tools)  # ditto R-4/R-5
         pack_checks.check_result_refs(definition, tools)  # ditto T-20: no silent skip
+        pack_checks.check_result_steps(definition)  # ams-inc-08-1-aegis T-15
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:

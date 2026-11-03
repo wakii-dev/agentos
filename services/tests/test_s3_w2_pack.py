@@ -9,9 +9,11 @@ Pinned (red when the property is broken):
     AMS run input ``pl`` — never invented — and an absent PL skips the hand-back loudly;
   * INC-10.1 / INC-15.x stay ``tested`` (Promotion lookup by SĐT has no definition yet);
   * INC-08.1 (spec ams-inc-08-1-aegis) is FPTShop only and reads ONE aegis server,
-    ict-order-read, with the requester's token; payments[] is folded by rule_check_summary
-    and concluded by rule_table_decision; no order / no payment skips every later step and
-    degrades the run with the reason;
+    ict-order-read, with the requester's token; payments[] is folded by rule_check_summary,
+    laid out as the payment table + one-row totals, reconciled OMS <-> gateway and concluded
+    by rule_table_decision (ONE conclusion, the mismatch first — OQ-10); no order / no
+    payment skips every later step and degrades the run with the reason, no omsPayments
+    skips the reconcile and the conclusion with its own reason;
   * PG: installs per workflow tenant as ``tested``; publish refuses until bound, then
     publishes.
 """
@@ -33,7 +35,9 @@ PACK_FILE = f"{PACK_ID}.json"
 DRAFT = PACKS / "drafts" / PACK_FILE
 OVERLAY = PACKS / "authoring" / PACK_FILE
 TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the repo (B's files)
-AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
+#: ``title``: an author may reword a stale template cell (INC-08.1 "RSA Thuốc" → "RSA ICT")
+AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
+               "title"}
 #: S3i-gen: the phone lookup (mcp_promotion_find_vouchers_by_phone) closed the last gap.
 TESTED: set[str] = set()
 COMMENT = ("jira-confluence", "jira_add_comment")
@@ -46,6 +50,12 @@ LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-p
 INC08 = "wf_ams_inc_08_1"
 INC08_SERVER, INC08_TOOL = "ict-order-read", "getOrderByOrderCode"
 INC08_ORDER, INC08_SUMMARY = "s01a_get_order_by_order_code", "s01b_payment_summary"
+#: spec ams-inc-08-1-aegis draft 4 (R-8/R-9): generated after-parts of the ONE read, in order
+INC08_ROWS, INC08_TABLE, INC08_TOTALS = ("s01c_payment_rows", "s01d_payment_table",
+                                         "s01e_payment_totals")
+INC08_RECONCILE, INC08_MISMATCH = "s01f_oms_reconcile", "s01g_reconcile_summary"
+INC08_STEPS = (INC08_ORDER, INC08_SUMMARY, INC08_ROWS, INC08_TABLE, INC08_TOTALS,
+               INC08_RECONCILE, INC08_MISMATCH, "s03a_detect", "s03b_handoff")
 USER_TOKEN_ONLY = {INC08}  # no owner credential gates publish (aegis user token, R-4)
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -237,15 +247,21 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls] == \
         [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order_code}"})]
-    assert [st["id"] for st in steps] == [INC08_ORDER, INC08_SUMMARY, "s03a_detect",
-                                         "s03b_handoff"]
+    assert tuple(st["id"] for st in steps) == INC08_STEPS
     by_id = _steps(INC08)
-    assert by_id[INC08_SUMMARY]["skill_ref"] == {"skill_id": "rule_check_summary",
-                                                 "version": "1.1.0"}
+    refs = {sid: (st["skill_ref"]["skill_id"], st["skill_ref"]["version"])
+            for sid, st in by_id.items()}
+    assert refs == {
+        INC08_ORDER: ("mcp_ict_order_read_get_order_by_order_code", "1.1.0"),  # omsPayments
+        INC08_SUMMARY: ("rule_check_summary", "1.1.0"),
+        INC08_ROWS: ("column_derive", "1.0.1"), INC08_TABLE: ("template_columns_select", "1.0.1"),
+        INC08_TOTALS: ("table_totals", "1.0.0"), INC08_RECONCILE: ("keyed_reconcile", "1.0.0"),
+        INC08_MISMATCH: ("rule_check_summary", "1.1.0"),
+        "s03a_detect": ("rule_table_decision", "1.1.0"), "s03b_handoff": ("workflow_handoff", "1.0.0")}
     assert by_id[INC08_SUMMARY]["inputs"] == {"facts": f"${{{INC08_ORDER}.payments}}"}
-    assert by_id["s03a_detect"]["skill_ref"] == {"skill_id": "rule_table_decision",
-                                                 "version": "1.1.0"}
-    assert _wf(pack, INC08)["version"] == "1.2.0"
+    assert by_id[INC08_ORDER]["title"].startswith("Tra RSA ICT:")
+    assert "Thuốc" not in json.dumps(_wf(pack, INC08)["definition"], ensure_ascii=False)
+    assert _wf(pack, INC08)["version"] == "1.3.0"
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -303,12 +319,164 @@ def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, runs, reason):
         assert said == []
         return
     assert len(said) == 1 and reason in said[0], said
-    vars_[INC08_SUMMARY] = {"skipped": True}
+    for later in INC08_STEPS[1:-2]:  # each later step reads a missing output ⇒ skipped
+        assert not eval_guard_strict(by_id[later]["guard"], vars_, raise_with=RuntimeError), later
+        if later != INC08_SUMMARY:
+            assert eval_guard_strict((by_id[later].get("degrade_when_skipped") or {}).get(
+                "unless", "True"), vars_, raise_with=RuntimeError), later  # no second reason
+        vars_[later] = {"skipped": True}
     assert not eval_guard_strict(by_id["s03a_detect"]["guard"], vars_, raise_with=RuntimeError)
     vars_["s03a_detect"] = {"skipped": True}
     assert not eval_guard_strict(by_id["s03b_handoff"]["guard"], vars_, raise_with=RuntimeError)
     assert eval_guard_strict(by_id["s03b_handoff"]["degrade_when_skipped"]["unless"], vars_,
                              raise_with=RuntimeError)  # the PL sentence is NOT said too
+
+
+def test_inc08_without_oms_data_skips_only_the_reconcile_and_still_concludes():
+    """R-9 / OQ-10 (review P1): omsPayments ABSENT or null ⇒ the reconcile and its count are
+    skipped with ONE degrade reason (resolvable: AMS reconciles OMS by hand) while the
+    conclusion still runs on isPayment (as v1.2.0) and the hand-off says nothing more. An
+    EMPTY omsPayments is OMS data — it is reconciled (every gateway code only on one side)."""
+    from services.runtime.specs.guard import eval_guard_strict
+
+    by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
+    order = {"orderCode": "ICT-1", "payments": [{"paymentCode": "P1", "isPayment": True}]}
+    verdict = {"verdict": {"total": 1, "by_check": {"paid_row": 1}}}
+    rec = by_id[INC08_RECONCILE]
+
+    def ev(expr, vars_):
+        return eval_guard_strict(expr, vars_, raise_with=RuntimeError)
+
+    for oms in ({}, {"omsPayments": None}):
+        vars_ = {"order_code": "ICT-1", INC08_ORDER: {**order, **oms}, INC08_SUMMARY: verdict}
+        assert not ev(rec["guard"], vars_), oms
+        assert not ev(rec["degrade_when_skipped"]["unless"], vars_)  # its reason IS said
+        assert rec["degrade_when_skipped"]["reason"].startswith(
+            "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu")
+        vars_[INC08_RECONCILE] = {"skipped": True}
+        assert not ev(by_id[INC08_MISMATCH]["guard"], vars_)
+        vars_[INC08_MISMATCH] = {"skipped": True}
+        assert ev(by_id["s03a_detect"]["guard"], vars_)  # the conclusion still runs
+    for oms in ([], [{"paymentCode": "P1", "total": 1}]):
+        vars_ = {"order_code": "ICT-1", INC08_SUMMARY: verdict,
+                 INC08_ORDER: {**order, "omsPayments": oms}}
+        assert ev(rec["guard"], vars_), oms
+
+
+def _fires(rules: list[dict], fact: dict) -> list[str]:
+    import pandas as pd
+
+    from services.runtime.operations._conditions_vectorised import conditions_mask
+
+    frame = pd.DataFrame([fact])
+    return [r["id"] for r in rules
+            if bool(conditions_mask(frame, r["conditions"], r.get("match") or "all").iloc[0])]
+
+
+def test_inc08_concludes_exactly_once_and_the_oms_mismatch_first():
+    """OQ-10: ``oms_gateway_mismatch`` has precedence over paid / partly_paid / not_paid,
+    only when OMS was reconciled (``oms_checked`` = codes reconciled > 0). Each isPayment
+    conclusion has two exclusive rows — reconciled with ``mismatch == 0``, or not reconciled
+    (``oms_checked == 0``, mismatch facts null) — so EVERY fact row gets exactly ONE
+    conclusion (the detect op would otherwise join two ids into one "a; b" cell)."""
+    import itertools
+
+    rules = _steps(INC08)["s03a_detect"]["params"]["rules"]
+    assert [r["id"] for r in rules] == ["oms_gateway_mismatch", "paid", "paid", "partly_paid",
+                                        "partly_paid", "not_paid", "not_paid"]
+    for payments, paid, checked, mismatch in itertools.product(
+            (1, 2, 3), (0, 1, 2, 3), (0, 1, 2), (None, 0, 1, 2)):
+        if paid > payments or (checked == 0) != (mismatch is None):
+            continue
+        fact = {"payments": payments, "paid": paid, "unpaid": payments - paid,
+                "oms_checked": checked, "mismatch": mismatch}
+        got = _fires(rules, fact)
+        want = ("oms_gateway_mismatch" if mismatch else "paid" if paid == payments
+                else "not_paid" if paid == 0 else "partly_paid")
+        assert got == [want], (fact, got)
+        if not checked:
+            reason = next(r["reason"] for r in rules if r["id"] == want
+                          and r["conditions"][-1]["column"] == "oms_checked")
+            assert "chưa đối chiếu OMS" in reason
+
+
+def test_inc08_paid_amount_keeps_an_unknown_remaining_null():
+    """AD-18: paid = total − remainingAmount WITHOUT num() — a null remainingAmount gives a
+    null paid amount (shown "chưa có"), never the whole amount; the totals count those rows
+    instead of reading them as 0 owing."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    step = _steps(INC08)[INC08_ROWS]
+    exprs = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
+    assert exprs["paid_amount"] == "total - remainingAmount"
+    assert not any("num(" in e for e in exprs.values())
+    rows = pd.DataFrame([{"paymentCode": "A", "isPayment": False, "total": 1290000,
+                          "remainingAmount": None, "methods": []},
+                         {"paymentCode": "B", "isPayment": True, "total": 500000,
+                          "remainingAmount": 0, "methods": None}])
+    out = asyncio.run(derive_column.execute(step["params"], rows,
+                                            OpContext(expr=ExprEngine())))
+    paid = out["paid_amount"].tolist()
+    assert pd.isna(paid[0]) and paid[1] == 500000  # null (NaN in a number column), never 1290000
+    assert out["remaining_unknown"].tolist() == [1, 0]
+    assert out["methods_text"].tolist() == ["", None]  # no method ≠ unknown methods
+    aggs = {a["as"]: a for a in _steps(INC08)[INC08_TOTALS]["params"]["aggregations"]}
+    assert aggs["Số mã chưa có số còn phải thu"] == {
+        "field": "remaining_unknown", "func": "sum", "as": "Số mã chưa có số còn phải thu"}
+
+
+def test_inc08_reconcile_counts_a_code_only_on_the_gateway_side():
+    """R-9 "chỉ một bên": the mocks have a code only in OMS (0807); the other side — a
+    gateway payment OMS never recorded — runs here on the compiled reconcile + count steps
+    (real interpreter), with an amount mismatch beside it."""
+    from services.tests._golden_fake_engine import _interpret
+
+    by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
+    left = [{"paymentCode": "P1", "total": 100, "isPayment": True},
+            {"paymentCode": "P2", "total": 200, "isPayment": True},
+            {"paymentCode": "P3", "total": 300, "isPayment": True}]
+    right = [{"paymentCode": "P1", "total": 100}, {"paymentCode": "P3", "total": 290}]
+    rec = _interpret(by_id[INC08_RECONCILE]["config"]["skill_spec"],
+                     {"left": left, "right": right}, "run_t", INC08_RECONCILE)["reconciled"]
+    assert {r["paymentCode"]: r["_match"] for r in rec} == {
+        "P1": "match", "P2": "missing_right", "P3": "mismatch"}
+    verdict = _interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"], {"facts": rec},
+                         "run_t", INC08_MISMATCH)["verdict"]
+    assert verdict["by_check"] == {"checked_row": 3, "oms_mismatch_row": 2,
+                                   "amount_mismatch_row": 1,
+                                   "oms_only_row": 0, "gateway_only_row": 1}
+
+
+def test_inc08_declares_its_result_tables():
+    """T-15 / OQ-11: the run page shows the conclusion, the totals, the payment table and
+    the reconcile — ids of THIS definition (pack_checks.check_result_steps)."""
+    from services.runtime.workforce_seed.pack_checks import check_result_steps
+
+    from services.runtime.run_result_tables import declared_result_entries
+
+    definition = _wf(_pack(), INC08)["definition"]
+    entries = dict(declared_result_entries(definition))
+    assert list(entries) == ["s03a_detect", INC08_TOTALS, INC08_TABLE, INC08_RECONCILE]
+    # F-4 / AD-26: each table declares its display order — conclusion + reason first, the
+    # payment table + totals in their authored (template) order, the reconcile key first.
+    assert entries["s03a_detect"][:2] == ["check_id", "reason"]
+    steps = {s["id"]: s for s in definition["steps"]}
+    facts = set(steps["s03a_detect"]["inputs"]["facts"][0])
+    assert facts <= set(entries["s03a_detect"])
+    assert entries[INC08_TABLE] == [c["as"] for c in steps[INC08_TABLE]["params"]["columns"]]
+    assert entries[INC08_TOTALS] == [a["as"] for a in
+                                     steps[INC08_TOTALS]["params"]["aggregations"]]
+    assert entries[INC08_RECONCILE] == ["paymentCode", "total_left", "total_right", "_match"]
+    check_result_steps(definition)
+    with pytest.raises(ValueError, match="does not have"):
+        check_result_steps({**definition, "steps": [s for s in definition["steps"]
+                                                   if s["id"] != INC08_RECONCILE]})
 
 
 # ── PG: install → publish refused → bind → published ─────────────────────────

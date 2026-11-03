@@ -9,11 +9,11 @@
 
 ## Tổng
 
-- Pack: **15** · workflow: **67** · step: **467** (ams 350, hr 119) từ **305** dòng skill
+- Pack: **15** · workflow: **67** · step: **472** (ams 355, hr 119) từ **305** dòng skill
 
 | Trạng thái | Số step |
 |---|---|
-| đã ánh xạ | 409 |
+| đã ánh xạ | 414 |
 | ánh xạ một phần | 0 |
 | cần skill mới | 5 |
 | bước thông báo (notify_send) | 5 |
@@ -28,7 +28,7 @@
 | Pack | Triển khai | WF | Step | đã ánh xạ | một phần | cần skill mới | thông báo | duyệt | người làm | nền tảng | không sinh bước | MCP server |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `ams-w1-ticket-coordination` | ho_shared: fptshop, long_chau | 4 | 26 | 22 | 0 | 0 | 1 | 3 | 0 | 0 | 0 | jira-confluence |
-| `ams-w2-order-payment-investigation` | ho_shared: fptshop, long_chau | 13 | 91 | 90 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | ict-order-read, jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
+| `ams-w2-order-payment-investigation` | ho_shared: fptshop, long_chau | 13 | 96 | 95 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | ict-order-read, jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
 | `ams-w3-finance-reconciliation` | ho_shared: fptshop, long_chau | 7 | 52 | 51 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | ar, bravo, fund-report, jira-confluence, mail, pim, rsa-by-project, rsa-ecom |
 | `ams-w4-channel-integration-check` | ho_shared: fptshop, long_chau | 8 | 61 | 58 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | cms, facebook, fptshop-web, omni, pos, promotion, rsa-by-project, rsa-ict |
 | `ams-w5-customer-vaccination-data` | tenant: long_chau | 11 | 55 | 46 | 0 | 0 | 0 | 4 | 5 | 0 | 2 | jira-confluence, ptt-notify, rsa-by-project, rsa-vaccine |
@@ -89,7 +89,7 @@
 | skill_ref | Lượt | Dòng template |
 |---|---|---|
 | `column_derive@1.0.0` | 1 | WF-W1-02#2 |
-| `column_derive@1.0.1` | 2 | WF-HR-04#3.3, WF-HR-11#2 |
+| `column_derive@1.0.1` | 3 | INC-08.1#1.3, WF-HR-04#3.3, WF-HR-11#2 |
 | `contact_fields_normalize@1.0.0` | 1 | WF-HR-01#3.2 |
 | `criteria_evidence_score@1.0.1` | 1 | WF-HR-04#3.2 |
 | `document_field_extract@1.0.0` | 1 | WF-W1-01#2 |
@@ -103,7 +103,7 @@
 | `grouped_weighted_score@1.0.0` | 1 | WF-HR-06#9 |
 | `interval_continuity@1.0.0` | 1 | WF-HR-08#3.2 |
 | `key_duplicate_count@1.0.0` | 3 | INC-16.1#1.2, INC-16.1#2.2, INC-16.2#1.2 |
-| `keyed_reconcile@1.0.0` | 19 | INC-03.1#2.3, INC-03.1#3.2, INC-03.2#2.3, INC-03.2#3.2, INC-07.1#2.2, INC-20.1#2.3, INC-20.1#3.2, INC-01.1#2.2, INC-16.1#2.3, INC-16.2#2.2, INC-02.2#2.2, INC-02.3#2.2, INC-06.1#3.3, INC-18.1#2.2, SR-01.1#2.3, SR-01.2#2.3, WF-HR-02#4.3, WF-HR-08#3.4, WF-HR-10#2.2 |
+| `keyed_reconcile@1.0.0` | 20 | INC-03.1#2.3, INC-03.1#3.2, INC-03.2#2.3, INC-03.2#3.2, INC-07.1#2.2, INC-08.1#1.6, INC-20.1#2.3, INC-20.1#3.2, INC-01.1#2.2, INC-16.1#2.3, INC-16.2#2.2, INC-02.2#2.2, INC-02.3#2.2, INC-06.1#3.3, INC-18.1#2.2, SR-01.1#2.3, SR-01.2#2.3, WF-HR-02#4.3, WF-HR-08#3.4, WF-HR-10#2.2 |
 | `keyed_totals_reconcile@1.0.0` | 2 | INC-05.1#2.4, INC-05.1#2.5 |
 | `mcp_ar_get_deposit_refund@1.0.0` | 1 | INC-19.1#2 |
 | `mcp_bapp_export_candidates@1.0.0` | 1 | WF-HR-01#1.2 |
@@ -130,7 +130,7 @@
 | `mcp_fund_report_list_fund_lines@1.0.0` | 5 | INC-01.1#2.1, INC-05.1#2.1, INC-16.1#2.1, INC-16.2#2.1, INC-19.1#1.2 |
 | `mcp_iam_get_user_permissions@1.0.0` | 1 | SR-09.1#1 |
 | `mcp_iam_grant_permission@1.0.0` | 1 | SR-09.1#4 |
-| `mcp_ict_order_read_get_order_by_order_code@1.0.0` | 1 | INC-08.1#1.1 |
+| `mcp_ict_order_read_get_order_by_order_code@1.1.0` | 1 | INC-08.1#1.1 |
 | `mcp_inside_attach_contract@1.0.0` | 1 | WF-HR-07#11.2 |
 | `mcp_inside_fetch_report@1.0.0` | 1 | WF-HR-13#1 |
 | `mcp_inside_get_dependents@1.0.0` | 1 | WF-HR-10#2.1 |
@@ -186,16 +186,17 @@
 | `row_duplicate_flag@1.0.0` | 1 | WF-HR-02#3 |
 | `row_duplicate_flag@1.0.1` | 1 | WF-HR-01#4 |
 | `row_rule_check@1.1.0` | 5 | WF-HR-15#3.2, WF-HR-02#2, WF-HR-02#5.1, WF-HR-07#8.2, WF-HR-12#3 |
-| `rule_check_summary@1.1.0` | 2 | WF-W1-01#3, INC-08.1#1.2 |
+| `rule_check_summary@1.1.0` | 3 | WF-W1-01#3, INC-08.1#1.2, INC-08.1#1.7 |
 | `rule_partition@1.0.0` | 2 | WF-HR-13#2.2, WF-HR-14#2.2 |
 | `rule_table_decision@1.1.0` | 33 | INC-03.1#6.1, INC-03.2#6.1, INC-07.1#3.1, INC-08.1#3.1, INC-10.1#5.1, INC-11.1#3.1, INC-14.1#4.1, INC-15.1#4.1, INC-15.2#4.1, INC-20.1#6.1, SR-02.1#2.1, SR-03.1#2.1, SR-13.1#3, SR-13.1#4.1, INC-01.1#3, INC-01.1#5.1, INC-05.1#4.1, INC-12.1#4.1, INC-13.1#4.1, INC-16.1#3.1, INC-16.2#3, INC-16.2#4.1, INC-19.1#3.1, INC-02.1#8.1, INC-02.2#3.1, INC-02.3#3.1, INC-04.1#3, INC-04.1#5.1, INC-04.2#3, INC-04.2#5.1, INC-06.1#4.1, INC-09.1#6.1, INC-18.1#3.1 |
 | `short_return_flag@1.0.0` | 1 | WF-HR-13#2.3 |
 | `table_lookup@1.0.0` | 17 | WF-W1-01#7.1, WF-W1-02#1, WF-W1-02#3, INC-07.1#3.2, INC-01.1#4, INC-01.1#5.2, INC-05.1#3, INC-05.1#4.2, INC-13.1#4.2, INC-16.1#3.2, INC-16.2#4.2, INC-04.1#4, INC-04.1#5.2, INC-04.2#4, INC-04.2#5.2, WF-HR-04#3.4, WF-HR-08#3.3 |
 | `table_report_file@1.0.0` | 2 | WF-HR-02#5.4, WF-HR-08#4 |
 | `table_report_file@1.0.1` | 6 | WF-HR-15#4.2, WF-HR-04#4, WF-HR-06#11, WF-HR-07#9.2, WF-HR-10#3, WF-HR-11#4.1 |
+| `table_totals@1.0.0` | 1 | INC-08.1#1.5 |
 | `table_union@1.0.0` | 3 | INC-05.1#2.6, WF-HR-02#5.2, WF-HR-02#5.3 |
 | `template_columns_select@1.0.0` | 1 | WF-HR-12#2 |
-| `template_columns_select@1.0.1` | 5 | INC-09.1#5.1, WF-HR-01#3.1, WF-HR-04#3.1, WF-HR-07#2, WF-HR-14#2.1 |
+| `template_columns_select@1.0.1` | 6 | INC-08.1#1.4, INC-09.1#5.1, WF-HR-01#3.1, WF-HR-04#3.1, WF-HR-07#2, WF-HR-14#2.1 |
 | `template_report_fill@1.0.0` | 1 | WF-HR-08#7 |
 | `text_draft@1.0.0` | 2 | WF-W1-02#4, WF-W1-04#2 |
 | `uploaded_table_intake@1.0.0` | 4 | WF-HR-02#1, WF-HR-06#1, WF-HR-06#2, WF-HR-11#1 |

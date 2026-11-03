@@ -11,6 +11,9 @@ The row is written by the end-of-run hook (``worker._with_run_summary`` →
 ``run_summary.finalize``). A finished run whose hook never fired (worker crash between
 the status write and the summary) is summarised here on first read — the same
 idempotent ``finalize``, numbers only (no narrative is attempted in the request).
+
+``results`` (spec ams-inc-08-1-aegis T-15) — the tables of the steps the workflow
+declares in ``result_steps`` — is added at read time (``run_result_tables``), not stored.
 """
 from __future__ import annotations
 
@@ -26,7 +29,7 @@ router = APIRouter(tags=["runs"])
 
 @router.get("/runs/{run_id}/summary")
 async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)) -> dict[str, Any]:
-    from services.runtime import run_summary
+    from services.runtime import run_result_tables, run_summary
 
     from .routes_runs import _get_store
     from .routes_runs_views import _run_visible_to
@@ -44,4 +47,11 @@ async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)
                                           narrate=False)
     if summary is None:
         raise HTTPException(404, "run has no summary yet")
+    # "Kết quả" tables (spec ams-inc-08-1-aegis T-15): read from the run's own step
+    # outputs at read time, for both the stored and the just-computed summary; only when
+    # the pinned definition declares ``result_steps``. May read a spilled frame → thread.
+    results = await asyncio.to_thread(run_result_tables.load_results, run_id, run=run,
+                                      store=store)
+    if results is not None:
+        summary["results"] = results
     return summary

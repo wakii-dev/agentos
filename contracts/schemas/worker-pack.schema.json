@@ -819,6 +819,41 @@
             "$ref": "#/$defs/WorkerPackStep"
           }
         },
+        "result_steps": {
+          "type": "array",
+          "description": "Optional (spec ams-inc-08-1-aegis T-15): THIS definition's steps whose table output the run result page shows as the \"Kết quả\" card, in this order (GET /runs/{id}/summary `results`). An item is a step id, or {\"step\": id, \"columns\": [..]} declaring the table's column display order (AD-26: declared columns first — one the table lacks is still listed, empty; the table's other columns follow in stored order). A step that is not in the definition, or one named twice ⇒ install / lint fail (workforce_seed/pack_checks.check_result_steps).",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/WorkerPackId"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "step"
+                ],
+                "properties": {
+                  "step": {
+                    "$ref": "#/$defs/WorkerPackId"
+                  },
+                  "columns": {
+                    "type": "array",
+                    "description": "Column display order of this step's result table.",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
         "inputs": {
           "type": "array",
           "items": {

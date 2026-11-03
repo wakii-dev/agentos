@@ -263,3 +263,33 @@ def test_route_hides_other_people_runs_and_unfinished_runs(pg_store, client):
     assert client("run_missing").status_code == 404
     running = _seed(pg_store, run_id="run_sum_2", status="running")
     assert client(running).status_code == 404
+
+
+def test_route_adds_the_declared_result_tables(pg_store, client):
+    """Spec ams-inc-08-1-aegis T-15 (API side of the "Kết quả" card): a definition that
+    declares ``result_steps`` gets ``results`` — one entry per declared step, read back from
+    the persisted (JSONB) step outputs — and the response still matches ``RunSummary``."""
+    import jsonschema
+    import yaml
+
+    run_id = _seed(pg_store, run_id="run_sum_res")
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE workflows SET definition_json=? WHERE id=?",
+                       (pg_store._json({**DEFINITION, "result_steps": ["reconcile_0", "clean_0"]}),
+                        WF))
+    resp = client(run_id)
+    assert resp.status_code == 200, resp.text
+    spec = yaml.safe_load((Path(__file__).resolve().parents[2]
+                           / "contracts/openapi/agentos-core.yaml").read_text())
+    defs = json.loads(json.dumps(spec["components"]["schemas"])
+                      .replace("#/components/schemas/", "#/$defs/"))
+    body = resp.json()
+    jsonschema.validate(body, {**defs["RunSummary"], "$defs": defs})
+    reconcile, clean = body["results"]
+    assert (reconcile["step_id"], reconcile["title"], reconcile["status"]) == (
+        "reconcile_0", "Đối chiếu", "succeeded")
+    assert set(reconcile["columns"]) == {"k", "_match"} and reconcile["row_count"] == 6
+    by_key = {dict(zip(reconcile["columns"], r))["k"]: dict(zip(reconcile["columns"], r))
+              for r in reconcile["rows"]}
+    assert by_key["3"]["_match"] == "mismatch" and reconcile["truncated"] is False
+    assert (clean["step_id"], clean["row_count"], len(clean["rows"])) == ("clean_0", 7, 7)

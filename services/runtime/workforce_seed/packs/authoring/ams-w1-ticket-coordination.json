@@ -1420,6 +1420,14 @@
           "note": "Username Jira người monitor ticket; trống ⇒ không ghi trường Monitor.",
           "required": false,
           "type": "string"
+        },
+        {
+          "advanced": true,
+          "label": "Tóm tắt kết quả kiểm tra",
+          "name": "ticket_note",
+          "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ.",
+          "required": false,
+          "type": "string"
         }
       ],
       "intent": {
@@ -1486,7 +1494,8 @@
                 "project_key": "${project_key}",
                 "monitor": "${monitor || ''}",
                 "edit_fields": "${s02b_jira_get_edit_fields.items}",
-                "chain_map": "${table.ams_pl_chain}"
+                "chain_map": "${table.ams_pl_chain}",
+                "ticket_note": "${ticket_note || ''}"
               }
             ]
           },
@@ -1554,6 +1563,14 @@
               {
                 "as": "fields",
                 "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['assignee']} if col['assignee'] else None)], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+              },
+              {
+                "as": "note_text",
+                "expr": "regex_extract(cell_text(col['ticket_note'])[:9000], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+              },
+              {
+                "as": "ticket_note_block",
+                "expr": "('\\n\\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
               }
             ]
           }
@@ -1603,7 +1620,7 @@
         "s06a_jira_add_comment": {
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02c_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02c_transform.rows_derived.0.skip_note || 'không'}."
+            "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02c_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02c_transform.rows_derived.0.skip_note || 'không'}.${s02c_transform.rows_derived.0.ticket_note_block || ''}"
           }
         },
         "s06b_jira_update_issue": {
@@ -1650,7 +1667,7 @@
         }
       },
       "status": "published",
-      "version": "1.2.0"
+      "version": "1.5.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

@@ -18164,7 +18164,83 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackDeclaredGapText {
 pub struct WorkerPackDefinition {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub inputs: ::std::vec::Vec<WorkerPackWorkflowInput>,
+    #[doc = "Optional (spec ams-inc-08-1-aegis T-15): THIS definition's steps whose table output the run result page shows as the \"Kết quả\" card, in this order (GET /runs/{id}/summary `results`). An item is a step id, or {\"step\": id, \"columns\": [..]} declaring the table's column display order (AD-26: declared columns first — one the table lacks is still listed, empty; the table's other columns follow in stored order). A step that is not in the definition, or one named twice ⇒ install / lint fail (workforce_seed/pack_checks.check_result_steps)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub result_steps: ::std::option::Option<::std::vec::Vec<WorkerPackDefinitionResultStepsItem>>,
     pub steps: ::std::vec::Vec<WorkerPackStep>,
+}
+#[doc = "`WorkerPackDefinitionResultStepsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum WorkerPackDefinitionResultStepsItem {
+    WorkerPackId(WorkerPackId),
+    Object {
+        #[doc = "Column display order of this step's result table."]
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        columns: ::std::option::Option<
+            ::std::vec::Vec<WorkerPackDefinitionResultStepsItemObjectColumnsItem>,
+        >,
+        step: WorkerPackId,
+    },
+}
+impl ::std::convert::From<WorkerPackId> for WorkerPackDefinitionResultStepsItem {
+    fn from(value: WorkerPackId) -> Self {
+        Self::WorkerPackId(value)
+    }
+}
+#[doc = "`WorkerPackDefinitionResultStepsItemObjectColumnsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDefinitionResultStepsItemObjectColumnsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDefinitionResultStepsItemObjectColumnsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDefinitionResultStepsItemObjectColumnsItem>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDefinitionResultStepsItemObjectColumnsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDefinitionResultStepsItemObjectColumnsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDefinitionResultStepsItemObjectColumnsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDefinitionResultStepsItemObjectColumnsItem
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDefinitionResultStepsItemObjectColumnsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 #[doc = "`WorkerPackDegrade`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

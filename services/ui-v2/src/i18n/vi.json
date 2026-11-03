@@ -22331,6 +22331,54 @@
     "defaultMessage": "Đang gửi…",
     "description": "Nút đang gửi báo đã đăng nhập"
   },
+  "work.runs.result-tables.empty": {
+    "defaultMessage": "Bảng không có dòng nào.",
+    "description": "Bước đã chạy xong nhưng bảng kết quả không có dòng"
+  },
+  "work.runs.result-tables.failed": {
+    "defaultMessage": "Bước này bị lỗi nên không có bảng kết quả.",
+    "description": "Bước kết quả bị lỗi"
+  },
+  "work.runs.result-tables.missing": {
+    "defaultMessage": "chưa có",
+    "description": "Ô bảng kết quả không có giá trị (rỗng / null)"
+  },
+  "work.runs.result-tables.no": {
+    "defaultMessage": "Không",
+    "description": "Ô bảng kết quả có giá trị sai (false)"
+  },
+  "work.runs.result-tables.no-table": {
+    "defaultMessage": "Bước này không trả về bảng.",
+    "description": "Bước kết quả chạy xong nhưng không có output dạng bảng"
+  },
+  "work.runs.result-tables.not-done": {
+    "defaultMessage": "Bước này chưa có kết quả.",
+    "description": "Bước kết quả ở trạng thái khác (đang chờ, đang chạy…)"
+  },
+  "work.runs.result-tables.not-run": {
+    "defaultMessage": "Bước này chưa chạy trong lượt chạy này.",
+    "description": "Bước kết quả không có trong lượt chạy"
+  },
+  "work.runs.result-tables.skipped": {
+    "defaultMessage": "Bước này được bỏ qua trong lượt chạy này.",
+    "description": "Bước kết quả bị bỏ qua (điều kiện không thoả)"
+  },
+  "work.runs.result-tables.title": {
+    "defaultMessage": "Kết quả",
+    "description": "Tiêu đề thẻ các bảng kết quả của ca làm (bước quy trình khai là kết quả)"
+  },
+  "work.runs.result-tables.truncated": {
+    "defaultMessage": "Chỉ hiện {shown} dòng đầu trên tổng {total} dòng.",
+    "description": "Bảng kết quả bị cắt; {shown} = số dòng hiện, {total} = tổng số dòng (đã định dạng số)"
+  },
+  "work.runs.result-tables.unreadable": {
+    "defaultMessage": "Không đọc lại được bảng của bước này — thử tải lại trang.",
+    "description": "Bảng kết quả lưu ngoài (file lớn) không đọc lại được"
+  },
+  "work.runs.result-tables.yes": {
+    "defaultMessage": "Có",
+    "description": "Ô bảng kết quả có giá trị đúng (true)"
+  },
   "work.runs.summary.narrative-held": {
     "defaultMessage": "Phần tóm tắt bằng lời đã bị giữ lại vì chưa khớp số đã tính — chỉ hiện bảng số.",
     "description": "Khi câu kể tóm tắt bị giữ (chưa khớp số)"
