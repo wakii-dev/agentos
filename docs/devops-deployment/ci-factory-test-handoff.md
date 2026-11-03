@@ -211,6 +211,15 @@ import os,psycopg; c=psycopg.connect(os.environ['AGENTOS_DB_URL'])
 ```
 **Kết quả đúng:** mọi pack `synced`. Pack `failed` ⇒ cột thứ ba nêu lý do (vd định nghĩa đã phát hành bị sửa mà không tăng version) — sửa pack rồi deploy lại. Quy trình còn `tested` vì chủ sở hữu chưa gắn kết nối là bình thường (S-2).
 
+**Pack đã gỡ (`retired` trong manifest).** Từ 2026-11-03 (spec `hr-bhxh-worker-consolidation`) pack viết tay `hr-bhxh-decrease` đã xoá; manifest ghi `"retired": {"hr-bhxh-decrease": {"worker_id": "wk_hr_bhxh_decrease", "successor": "hr-h6-social-insurance"}}`. Lần sync đầu sau deploy: `hr-h6-social-insurance` 1.1.0 nạp trước (worker `wk_hr_h6` "An Xử Lý BHXH", phòng Hành chính nhân sự `hr-operations` — cây tổ chức do api tự seed lúc boot, trước pack-sync; HR-12a `wf_hr_bhxh_decrease` / HR-12b `wf_hr_bhxh_decrease_maternity` chuyển sang worker này, id workflow + mẫu đã lưu giữ nguyên; `wf_hr_12`, 12a, 12b chỉ còn ở `long_chau`), rồi dòng `hr-bhxh-decrease` của `pack_sync_state` báo `synced` kèm chi tiết "lưu trữ N nhân viên số, M quy trình; chuyển K thành viên sang hr-h6-social-insurance". Kiểm thêm:
+```bash
+kubectl -n agentos exec deploy/agentos-api -c python -- python -c "
+import os,psycopg; c=psycopg.connect(os.environ['AGENTOS_DB_URL'])
+[print(r) for r in c.execute(\"select worker_id,tenant_id,status from workers where worker_id like 'wk_hr_h6%' or worker_id like 'wk_hr_bhxh_decrease%' order by 1\")]
+[print(r) for r in c.execute(\"select id,worker_id,status from workflows where id like 'wf_hr_12%' or id like 'wf_hr_bhxh_decrease%' order by 1\")]"
+```
+Đúng: `wk_hr_h6.*` active (2 dòng), `wk_hr_bhxh_decrease.*` `archived`; `wf_hr_12.fptshop`, `wf_hr_bhxh_decrease.fptshop` `archived`; `wf_hr_bhxh_decrease*.long_chau` trỏ `wk_hr_h6.long_chau`. Sync lần hai không đổi gì. Một lịch chạy do người thêm tay vào quy trình đã lưu trữ không bị gỡ tự động (log WARNING nêu id) — gỡ bằng `DELETE /api/workflows/{id}/schedule`.
+
 ---
 
 ## D-4. Secret runtime client cho worker (DevOps + Keycloak admin)
@@ -420,7 +429,7 @@ Mỗi bước `skill_owner_secret` cần credential của chủ sở hữu worke
 | ams-w6 | `wk_ams_w6` | khoipd | fptshop, long_chau | 7 (published 7) | doc-library, dsms, epayment, iam, jira-confluence, mrp, outside, uservices |
 | ams-w7 | `wk_ams_w7` | khoipd | fptshop, long_chau | 3 (published 2, tested 1) | data-warehouse, jira-confluence, mail |
 | hr-h4 | `wk_hr_h4` | hr.lead | fptshop, long_chau | 1 (published 1) | payroll |
-| hr-h6 | `wk_hr_h6` | khoipd | fptshop, long_chau | 2 (published 2) | inside, long-chill, ssc |
+| hr-h6 | `wk_hr_h6` | khoipd | fptshop, long_chau | 4 ở long_chau (`wf_hr_08`, `wf_hr_12`, `wf_hr_bhxh_decrease`, `wf_hr_bhxh_decrease_maternity`; published 4), 1 ở fptshop (`wf_hr_08`) | inside, long-chill, ssc (`lc-inside-hr` của 12a/12b dùng token của người chạy, không gắn credential chủ) |
 | ams-w2 | `wk_ams_w2` | khoipd | fptshop, long_chau | 13 (published 13) | jira-confluence, outbound-fsell, promotion, ptt-notify, rsa-by-project, rsa-ecom, rsa-pharmacy |
 | ams-w4 | `wk_ams_w4` | khoipd | fptshop, long_chau | 8 (published 2, tested 6) | cms, fptshop-web, omni, pos, promotion, rsa-by-project, rsa-ict (facebook: không gắn — vùng external) |
 | ams-w5 | `wk_ams_w5` | khoipd | long_chau | 11 (published 11) | jira-confluence, ptt-notify, rsa-by-project, rsa-vaccine |

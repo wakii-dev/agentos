@@ -3147,6 +3147,10 @@ class WorkerPackWorker(BaseModel):
     delegation_level: Annotated[int | None, Field(ge=0, le=5)] = None
     status: Annotated[str | None, Field(min_length=1)] = None
     risk_level: Annotated[str | None, Field(min_length=1)] = None
+    org_unit: Annotated[str | None, Field(pattern='^[a-z0-9]+(-[a-z0-9]+)*$')] = None
+    """
+    Slug of the worker's org unit (org_units.slug, ASCII kebab-case). The loader resolves it per tenant to workers.org_unit_id; a slug the tenant lacks refuses the pack; a unit already set on the row (Portal) is kept.
+    """
     version: WorkerPackSemver | None = None
 
 

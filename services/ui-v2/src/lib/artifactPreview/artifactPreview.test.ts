@@ -3,7 +3,8 @@ import { MAX_PREVIEW_COLS, MAX_PREVIEW_ROWS, MAX_UNZIPPED_BYTES, PreviewError, p
 import { parseCsv, parseCsvText, parseXlsx, toPreviewSheet } from "./parseSheets";
 import { parseDocx, sanitizePreviewHtml } from "./parseDocx";
 import { assertSafeZip } from "./zipGuard";
-import { fetchArtifactBytes } from "./fetchBytes";
+import { fetchPreviewBytes } from "./fetchBytes";
+import { artifactSource } from "./source";
 import { makeDocx, makeXlsx, makeZipDeclaring } from "@/test/artifactPreviewKit";
 
 const bytesOf = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
@@ -129,26 +130,33 @@ describe("zipGuard", () => {
 
 vi.mock("@/lib/teachRunResultApi", () => ({ teachRunResultApi: { downloadUrl: vi.fn(async () => "https://files.test/a?sig=1") } }));
 
-describe("fetchArtifactBytes", () => {
+describe("fetchPreviewBytes", () => {
   const stream = (chunks: number[], headers: Record<string, string> = {}) => new Response(
     new ReadableStream({ start(c) { chunks.forEach((n) => c.enqueue(new Uint8Array(n))); c.close(); } }), { headers });
   it("không gửi credential tới link ký sẵn và trả đúng byte", async () => {
     const f = vi.fn(async () => stream([3, 4]));
     vi.stubGlobal("fetch", f);
-    const out = await fetchArtifactBytes({ artifact_id: 1 });
+    const out = await fetchPreviewBytes(artifactSource({ artifact_id: 1 }));
     expect(out.byteLength).toBe(7);
     expect(f).toHaveBeenCalledWith("https://files.test/a?sig=1", expect.objectContaining({ credentials: "omit" }));
   });
   it("từ chối sớm theo Content-Length, và theo đếm byte khi header thiếu/khai sai", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => stream([1], { "content-length": "999" })));
-    await expect(fetchArtifactBytes({ artifact_id: 1 }, undefined, 100)).rejects.toMatchObject({ code: "too_large" });
+    await expect(fetchPreviewBytes(artifactSource({ artifact_id: 1 }), undefined, 100)).rejects.toMatchObject({ code: "too_large" });
     vi.stubGlobal("fetch", vi.fn(async () => stream([60, 60])));
-    await expect(fetchArtifactBytes({ artifact_id: 1 }, undefined, 100)).rejects.toMatchObject({ code: "too_large" });
+    await expect(fetchPreviewBytes(artifactSource({ artifact_id: 1 }), undefined, 100)).rejects.toMatchObject({ code: "too_large" });
   });
   it("HTTP lỗi / lỗi mạng ⇒ download_failed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("x", { status: 403 })));
-    await expect(fetchArtifactBytes({ artifact_id: 1 })).rejects.toMatchObject({ code: "download_failed" });
+    await expect(fetchPreviewBytes(artifactSource({ artifact_id: 1 }))).rejects.toMatchObject({ code: "download_failed" });
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
-    await expect(fetchArtifactBytes({ artifact_id: 1 })).rejects.toMatchObject({ code: "download_failed" });
+    await expect(fetchPreviewBytes(artifactSource({ artifact_id: 1 }))).rejects.toMatchObject({ code: "download_failed" });
+  });
+  it("mọi nguồn dùng chung bộ tải: xin link qua getUrl của nguồn", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => stream([5])));
+    const getUrl = vi.fn(async () => "https://files.test/tpl?sig=2");
+    const out = await fetchPreviewBytes({ key: "stored-template:wf:mau:1", name: "mau.xlsx", getUrl });
+    expect(out.byteLength).toBe(5);
+    expect(getUrl).toHaveBeenCalledTimes(1);
   });
 });

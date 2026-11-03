@@ -1,8 +1,10 @@
 /**
  * Ô tệp của form chạy quy trình. Ô khai `"stored": true` mà đã có mẫu lưu (spec
  * `hr-12-bhxh-decrease-resigned` R-11) thì KHÔNG bắt buộc chọn tệp: form hiện "Đang dùng mẫu
- * đã lưu (phiên bản N, ngày …)" và cho tải tệp khác dùng cho riêng lượt này.
+ * đã lưu (phiên bản N, ngày …)" và cho tải tệp khác dùng cho riêng lượt này. Tên tệp mẫu kèm nút
+ * xem trước / tải về (spec `hr-bhxh-worker-consolidation` R-10, `StoredTemplateActions`).
  */
+import { StoredTemplateActions } from "@/components/runs/StoredTemplateActions";
 import { Field } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { inputTypeLabel } from "@/lib/labels";
@@ -40,6 +42,7 @@ export function RunFileField({ input, stored, uploaded, uploading, disabled, onF
             {count > 0 ? t(MSG.overrideUsed) : t(MSG.usingStored, { version: stored.version, date: fmtDateTime(stored.uploaded_at) })}
           </p>
         )}
+        {stored?.workflow_id && <StoredTemplateActions workflowId={stored.workflow_id} version={stored} />}
         <input
           id={id}
           type="file"

@@ -10,10 +10,12 @@ Use: ``template_source`` (report templates) and ``specs.upload_data`` (DATA file
 table, R-20) read the newest active version when the run supplies no file for that input (so
 scheduled runs work too) — only while the definition the run executes still declares that
 input stored (GitLab #1629) — one rule, :func:`choose_for_run`; every use is audited with the
-version (``workflow_template.used``). Check (R-12): the fingerprint is, per sheet that has exactly one
-marker row, the cell values of the header block above it. A run whose template differs stops
-with "mẫu đã đổi, cần xác nhận lại", naming the first differing cell — the owner confirms the
-new layout by saving it as a new version.
+version (``workflow_template.used``). View: :func:`download_link` presigns one version for
+preview / download (spec ``hr-bhxh-worker-consolidation`` R-10, audited
+``workflow_template.downloaded``). Check (R-12): the fingerprint is, per sheet that has
+exactly one marker row, the cell values of the header block above it. A run whose template
+differs stops with "mẫu đã đổi, cần xác nhận lại", naming the first differing cell — the owner
+confirms the new layout by saving it as a new version.
 
 Generic: no form-specific names. Fail-loud: every refusal is a ``ValueError`` subclass
 (:class:`StoredTemplateError`) the report op turns into an ``OperationError``.
@@ -41,6 +43,10 @@ KEY_SCOPE = "workflow-templates"
 OBJECT_NAME = "template.xlsx"
 AUDIT_SAVED = "workflow_template.saved"
 AUDIT_USED = "workflow_template.used"
+AUDIT_DOWNLOADED = "workflow_template.downloaded"
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+#: Lifetime of a presigned download link (same hour as ``/artifacts/{id}/download-url``).
+DOWNLOAD_URL_TTL_SECONDS = 3600
 #: ``workflow_template.used`` sources (``choose_for_run``).
 SOURCE_STORED = "stored"
 SOURCE_RUN_UPLOAD = "run_upload"
@@ -224,7 +230,8 @@ def _full(row: Any) -> dict | None:
 
 def public_view(row: dict) -> dict:
     """What the API/FE sees of a version (no object key, no fingerprint cell values)."""
-    return {"template_id": row["template_id"], "input_name": row["input_name"],
+    return {"template_id": row["template_id"], "workflow_id": row["workflow_id"],
+            "input_name": row["input_name"],
             "version": int(row["version"]), "filename": row["filename"],
             "size_bytes": int(row["size_bytes"]), "uploaded_by": row["uploaded_by"],
             "uploaded_at": _stamp(row["uploaded_at"]), "content_sha256": row["content_sha256"],
@@ -271,17 +278,21 @@ def summaries(store, *, tenant_id: str, workflow_id: str, definition: Any) -> li
     return out
 
 
-def _put_object(key: str, content: bytes) -> None:
+def _bucket() -> str:
     from services.api.config_infra import get_s3_bucket_if_set
-    from services.infra.s3_client import get_s3_client
 
     bucket = get_s3_bucket_if_set()
     if not bucket:
         raise StoredTemplateStorageError("kho lưu trữ tệp (S3/MinIO) chưa được cấu hình")
+    return bucket
+
+
+def _put_object(key: str, content: bytes) -> None:
+    from services.infra.s3_client import get_s3_client
+
+    bucket = _bucket()
     try:
-        get_s3_client().put_object(
-            Bucket=bucket, Key=key, Body=content,
-            ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        get_s3_client().put_object(Bucket=bucket, Key=key, Body=content, ContentType=XLSX_TYPE)
     except Exception as exc:  # any SDK/network failure ⇒ nothing recorded, fail loud
         raise StoredTemplateStorageError(f"không ghi được tệp mẫu vào kho lưu trữ: {exc}") from exc
 
@@ -322,6 +333,36 @@ def save_version(store, *, tenant_id: str, workflow_id: str, input_name: str, fi
                          "size_bytes": len(content), "content_sha256": sha,
                          "header_digest": digest, "header_sheets": sorted(fingerprint)})
     return public_view(saved)
+
+
+def get_version(store, *, tenant_id: str, workflow_id: str, input_name: str,
+                version: int) -> dict | None:
+    """One ``active`` version of the input inside ``tenant_id``, or ``None``."""
+    with store._conn() as conn:
+        row = store._fetchone(
+            conn, f"SELECT {_COLUMNS} FROM workflow_stored_templates WHERE tenant_id = %s "
+                  "AND workflow_id = %s AND input_name = %s AND version = %s "
+                  "AND status = 'active'", (tenant_id, workflow_id, input_name, int(version)))
+    return _full(row)
+
+
+def download_link(store, row: dict, *, actor: str, disposition: str) -> dict:
+    """``{url, filename}``: a presigned GET of the stored object (R-10) — key checked inside
+    the row's tenant scope first (``ObjectKeyScopeError`` otherwise); audited once issued."""
+    from services.infra.s3_client import get_s3_presign_client
+
+    key = require_tenant_scoped_key(row["object_key"], row["tenant_id"], KEY_SCOPE)
+    params = {"Bucket": _bucket(), "Key": key, "ResponseContentType": XLSX_TYPE,
+              "ResponseContentDisposition": disposition}
+    try:
+        url = get_s3_presign_client().generate_presigned_url(
+            "get_object", Params=params, ExpiresIn=DOWNLOAD_URL_TTL_SECONDS)
+    except Exception as exc:  # SDK/config failure ⇒ no link, nothing audited, fail loud
+        raise StoredTemplateStorageError("không tạo được link tải tệp mẫu") from exc
+    store.audit(event_type=AUDIT_DOWNLOADED, actor=actor, tenant_id=row["tenant_id"],
+                payload={"workflow_id": row["workflow_id"], "input_name": row["input_name"],
+                         "version": int(row["version"]), "template_id": row["template_id"]})
+    return {"url": url, "filename": row["filename"]}
 
 
 # ── run side (template_source + specs.upload_data, R-11 / R-20) ─────────────────────────
@@ -445,11 +486,12 @@ def record_use(store, *, run_id: Any, tenant_id: Any, row: dict, source: str) ->
 
 
 __all__ = [
-    "AUDIT_SAVED", "AUDIT_USED", "KEY_SCOPE", "SOURCE_RUN_UPLOAD", "SOURCE_STORED",
-    "StoredTemplateError", "StoredTemplateStorageError", "TemplateChanged",
-    "bound_workflow_input", "check_header", "choose_for_run", "first_difference",
-    "fingerprint_digest", "for_run", "has_database", "header_fingerprint", "history",
-    "is_stored_input", "latest", "latest_in", "public_view", "read_stored", "record_use",
-    "run_definition", "safe_filename", "save_version", "stored_input_bound",
-    "stored_input_of_step", "stored_inputs", "summaries", "validate_workbook",
+    "AUDIT_DOWNLOADED", "AUDIT_SAVED", "AUDIT_USED", "KEY_SCOPE", "SOURCE_RUN_UPLOAD",
+    "SOURCE_STORED", "StoredTemplateError", "StoredTemplateStorageError", "TemplateChanged",
+    "bound_workflow_input", "check_header", "choose_for_run", "download_link",
+    "first_difference", "fingerprint_digest", "for_run", "get_version", "has_database",
+    "header_fingerprint", "history", "is_stored_input", "latest", "latest_in", "public_view",
+    "read_stored", "record_use", "run_definition", "safe_filename", "save_version",
+    "stored_input_bound", "stored_input_of_step", "stored_inputs", "summaries",
+    "validate_workbook",
 ]

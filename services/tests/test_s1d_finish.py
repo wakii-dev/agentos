@@ -87,15 +87,28 @@ def test_the_finished_packs_merge_the_overlay_into_the_checked_in_drafts(library
         assert pack == _load(PACKS / f"{stem}.json"), stem
 
 
+def _included_workflows(stem: str) -> set[str]:
+    """The workflow ids the overlay's ``include_workflows`` fragments add (hand-written,
+    no draft to compare with — spec hr-bhxh-worker-consolidation R-4)."""
+    import _pack_from_template_include as include
+
+    names = _load(cli.AUTHORING_DIR / f"{stem}.json").get(include.INCLUDE_KEY) or []
+    return {str(f["workflow"]["id"])
+            for _, f in include.load_fragments(names, include.FRAGMENT_DIR, stem)}
+
+
 @pytest.mark.parametrize("stem", PILOTS)
 def test_a_finished_pack_keeps_the_draft_structure(stem):
-    """Ids, order, types, skill refs and edges of every deployed workflow are the draft's."""
+    """Ids, order, types, skill refs and edges of every deployed workflow are the draft's
+    (an included fragment workflow is not generated, so it has no draft to keep)."""
     def shape(pack):
         return {w["id"]: [(s["id"], s["type"], s.get("skill_ref"), s.get("depends_on"),
                            s.get("activity"), s.get("source_ref"))
                           for s in w["definition"]["steps"]] for w in pack["workflows"]}
 
     shipped = _load(PACKS / f"{stem}.json")
+    included = _included_workflows(stem)
+    shipped["workflows"] = [w for w in shipped["workflows"] if w["id"] not in included]
     for w in shipped["workflows"]:  # minus the generated notice approvals (TD-2035)
         w["definition"]["steps"] = without_notice_gates(w["definition"]["steps"])
     draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(shipped)
@@ -243,3 +256,184 @@ def test_the_overlay_provenance_and_declared_gaps_land_in_the_finished_pack(libr
     for pack in (finished, _load(PACKS / f"{stem}.json")):
         done = next(t for t in pack["tables"] if t["name"] == "hr_leave_type_codes")
         assert (done["provenance"], done["owner"]) == (table["provenance"], table["owner"])
+
+
+# --- spec hr-bhxh-worker-consolidation R-6: worker identity, per-workflow tenants, fragments
+H6 = "hr-h6-social-insurance"
+FRAG_WF = "wf_fragment_synthetic"
+
+
+def _h6_overlay() -> dict:
+    """The shipped H6 overlay WITHOUT its include list — each test below names its own
+    synthetic fragments (the shipped ones are pinned by the shipped-pack tests)."""
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{H6}.json"))
+    overlay.pop("include_workflows", None)
+    return overlay
+
+
+def test_the_shipped_h6_includes_fragments_the_draft_does_not_have():
+    included = _included_workflows(H6)
+    assert included == {"wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity"}
+    draft_ids = {w["id"] for w in _load(cli.DRAFT_DIR / f"{H6}.json")["workflows"]}
+    assert not included & draft_ids
+    assert included <= {w["id"] for w in _load(PACKS / f"{H6}.json")["workflows"]}
+
+
+def _fragment(wf_id: str = FRAG_WF) -> dict:
+    """A SYNTHETIC hand-written workflow: one library MCP read + one pack-table lookup."""
+    return {"_comment": ["synthetic fragment (test)"],
+            "workflow": {"id": wf_id, "version": "1.0.0", "status": "tested", "domain": "hr",
+                         "name": "Synthetic fragment", "triggers": [{"kind": "chat"}],
+                         "definition": {"workflow_id": wf_id, "inputs": [
+                             {"name": "from_date", "type": "date", "required": True}],
+                             "steps": [
+                                 {"id": "s01_list", "type": "ai_generated", "depends_on": [],
+                                  "skill_ref": {"skill_id":
+                                                "mcp_lc_inside_hr_get_resigned_employees",
+                                                "version": "1.0.0"},
+                                  "params": {"from_date": "${from_date}",
+                                             "to_date": "${from_date}"}},
+                                 {"id": "s02_lookup", "type": "ai_generated",
+                                  "depends_on": ["s01_list"],
+                                  "skill_ref": {"skill_id": "table_lookup", "version": "1.0.0"},
+                                  "inputs": {"rows": "${s01_list.data}",
+                                             "reference": "${table.fragment_codes}"},
+                                  "params": {"left_on": ["code"], "right_on": ["code"]}}]}},
+            "tables": [{"name": "fragment_codes", "version": "1.0.0", "description": "synthetic",
+                        "columns": [{"name": "code", "type": "string"}],
+                        "rows": [{"code": "A"}]}],
+            "mcp_servers": [{"server_key": "lc-inside-hr", "display_name": "Inside (synthetic)",
+                             "token_strategy": "user", "transport": "aegis",
+                             "delegation_level": "L0", "allow_tools": ["getResignedEmployees"]}],
+            "intent_labels": [f"workflow:{wf_id}"],
+            "tenants": ["long_chau"]}
+
+
+def _write(directory: Path, **fragments: dict) -> Path:
+    for name, frag in fragments.items():
+        (directory / f"{name}.json").write_text(json.dumps(frag, ensure_ascii=False),
+                                                encoding="utf-8")
+    return directory
+
+
+def _finish_with(overlay: dict, library, fragments: Path) -> dict:
+    return fin.finish(_load(cli.DRAFT_DIR / f"{H6}.json"), overlay, library, _level_of, H6,
+                      fragments=fragments)
+
+
+def test_an_overlay_authors_the_worker_identity_and_department(library):
+    overlay = _h6_overlay()
+    overlay["pack"]["worker"].update(display_name="An BHXH (synthetic)",
+                                     description="Mô tả synthetic", org_unit="hr-operations")
+    worker = _finish(H6, overlay, library)["worker"]
+    assert (worker["display_name"], worker["description"], worker["org_unit"]) == (
+        "An BHXH (synthetic)", "Mô tả synthetic", "hr-operations")
+    assert worker["worker_id"] == _load(cli.DRAFT_DIR / f"{H6}.json")["worker"]["worker_id"]
+    overlay["pack"]["worker"]["org_unit"] = " "
+    with pytest.raises(fin.FinishError, match="non-empty text"):
+        _finish(H6, overlay, library)
+
+
+def test_workflow_tenants_land_in_the_deployment_and_narrow(library):
+    overlay = _h6_overlay()
+    overlay["workflows"]["wf_hr_12"]["tenants"] = ["long_chau"]
+    pack = _finish(H6, copy.deepcopy(overlay), library)
+    assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
+    assert pack["deployment"]["workflow_tenants"] == {"wf_hr_12": ["long_chau"]}
+    assert "tenants" not in {k for w in pack["workflows"] for k in w}  # never on the workflow
+    # the only other workflow not deployed ⇒ the deployment narrows, the scope is implied
+    overlay["workflows"]["wf_hr_08"] = {"deploy": False}
+    narrowed = _finish(H6, copy.deepcopy(overlay), library)["deployment"]
+    assert (narrowed["tenants"], "workflow_tenants" in narrowed) == (["long_chau"], False)
+    # a scope equal to the deployment's tenants is dropped
+    overlay = _h6_overlay()
+    overlay["workflows"]["wf_hr_12"]["tenants"] = ["fptshop", "long_chau"]
+    assert "workflow_tenants" not in _finish(H6, overlay, library)["deployment"]
+
+
+@pytest.mark.parametrize(("tenants", "shared", "match"), [
+    (["nowhere"], True, "not in deployment.tenants"),
+    ([], True, "non-empty"),
+    (["long_chau", "long_chau"], True, "distinct"),
+    (["long_chau"], False, "ho_shared"),
+])
+def test_workflow_tenants_are_refused_outside_the_deployment(library, tenants, shared, match):
+    overlay = _h6_overlay()
+    overlay["workflows"]["wf_hr_12"]["tenants"] = tenants
+    draft = _load(cli.DRAFT_DIR / f"{H6}.json")
+    if not shared:
+        draft["deployment"]["kind"] = "tenant"
+    with pytest.raises(fin.FinishError, match=match):
+        fin.finish(draft, overlay, library, _level_of, H6)
+
+
+def test_an_included_fragment_joins_the_pack_with_its_tables_servers_labels_tenants(
+        library, tmp_path):
+    second = _fragment("wf_fragment_synthetic_b")  # shares the table + server, identical
+    second["tenants"] = ["fptshop", "long_chau"]
+    _write(tmp_path, frag_a=_fragment(), frag_b=second)
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a", "frag_b"]
+    pack = _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    assert [w["id"] for w in pack["workflows"]] == [
+        "wf_hr_08", "wf_hr_12", FRAG_WF, "wf_fragment_synthetic_b"]
+    assert pack["workflows"][2] == _fragment()["workflow"]  # appended as written
+    assert [t["name"] for t in pack["tables"]] == ["hr_leave_type_codes", "fragment_codes"]
+    assert [s["server_key"] for s in pack["mcp_servers"]].count("lc-inside-hr") == 1
+    assert pack["intent_labels"] == ["workflow:wf_hr_08", "workflow:wf_hr_12",
+                                     f"workflow:{FRAG_WF}", "workflow:wf_fragment_synthetic_b"]
+    # frag_b's scope equals the deployment ⇒ dropped by the narrowing; wf_hr_12's is the
+    # shipped overlay's own (consolidation R-3)
+    assert pack["deployment"]["workflow_tenants"] == {"wf_hr_12": ["long_chau"],
+                                                      FRAG_WF: ["long_chau"]}
+    done = {H6: pack}
+    fin.derive_dispatch(done)
+    fin.widen_contracts(done)
+    fin.check_markers(done)
+    again = _finish_with(copy.deepcopy(overlay), library, tmp_path)  # idempotent
+    assert cli.dump(again) == cli.dump(_finish_with(overlay, library, tmp_path))
+    assert again == _finish_with(overlay, library, tmp_path)
+
+
+def _drop(key):
+    return lambda f: f.pop(key)
+
+
+@pytest.mark.parametrize(("mutate", "match"), [
+    (lambda f: f.update(definition={}), "not an authored value"),
+    (lambda f: f["workflow"].update(id="wf_hr_12"), "already a workflow"),
+    (_drop("tables"), r"binds table\(s\) \['fragment_codes'\]"),
+    (_drop("mcp_servers"), "calls server 'lc-inside-hr'"),
+    (lambda f: f["mcp_servers"][0].update(allow_tools=["x"]), "outside its allow_tools"),
+    (lambda f: f["tables"].append({"name": "hr_leave_type_codes", "rows": []}), "differs"),
+    (lambda f: f["workflow"]["definition"]["steps"][0]["params"].update(to_date="TODO_AUTHOR"),
+     "author marker"),
+    (lambda f: f.update(tenants=["nowhere"]), "not in deployment.tenants"),
+    (lambda f: f.update(intent_labels=["workflow:wf_elsewhere"]), "name no workflow"),
+    (lambda f: f["workflow"].pop("definition"), "must be a pack workflow"),
+])
+def test_a_fragment_is_refused_loud(library, tmp_path, mutate, match):
+    frag = _fragment()
+    mutate(frag)
+    _write(tmp_path, frag_a=frag)
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a"]
+    with pytest.raises(fin.FinishError, match=match):
+        _finish_with(overlay, library, tmp_path)
+
+
+@pytest.mark.parametrize(("include", "match"), [
+    (["missing"], "no fragment file"),
+    (["../frag_a"], "file stem"),
+    (["frag_a", "frag_a"], "distinct"),
+    ("frag_a", "distinct"),
+    (["frag_a", "frag_b"], "differs"),  # same server_key, different entry
+])
+def test_an_include_list_is_refused_loud(library, tmp_path, include, match):
+    other = _fragment("wf_fragment_synthetic_b")
+    other["mcp_servers"][0]["display_name"] = "Inside (another)"
+    _write(tmp_path, frag_a=_fragment(), frag_b=other)
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = include
+    with pytest.raises(fin.FinishError, match=match):
+        _finish_with(overlay, library, tmp_path)

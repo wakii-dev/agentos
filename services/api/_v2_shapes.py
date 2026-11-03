@@ -17,6 +17,8 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlsplit
 
+from services.runtime.specs.run_form import run_form_layout
+
 
 # ── Workflows ────────────────────────────────────────────────────────────────
 
@@ -126,7 +128,10 @@ def workflow_detail(w: dict, schedule: dict | None, presentation: dict | None = 
         for s in (defn.get("steps") or [])
         if isinstance(s, dict)
     ]
-    return {
+    # Run-form layout (R-9): only the keys ``run_form_layout`` knows; a malformed ``form``
+    # raises (fail loud — the loader refuses it at install, so it cannot be stored by a pack).
+    layout = run_form_layout(defn)
+    detail = {
         "id": w.get("id"),
         "name": w.get("name"),
         "description": w.get("description") or "",
@@ -142,6 +147,9 @@ def workflow_detail(w: dict, schedule: dict | None, presentation: dict | None = 
         "pending_recordings": w.get("pending_recordings") or [],
         "updated_at": w.get("updated_at"),
     }
+    if layout is not None:  # absent = one column, the form unchanged
+        detail["form"] = layout
+    return detail
 
 
 def _schedule_brief(schedule: dict | None) -> dict | None:

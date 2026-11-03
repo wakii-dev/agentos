@@ -1,6 +1,6 @@
 import { defineMessages } from "@/lib/i18n";
 
-/** Chữ của hộp thoại xem trước file kết quả (issue #1727) — gom một chỗ cho các mảnh của nó. */
+/** Chữ của nút + hộp thoại xem trước / tải file (issue #1727, mẫu đã lưu R-10) — gom một chỗ. */
 export const PREVIEW_MSG = defineMessages({
   open: { id: "work.artifact-preview.open", defaultMessage: "Xem trước", description: "Nút mở hộp thoại xem trước một file kết quả" },
   openLabel: { id: "work.artifact-preview.open-label", defaultMessage: "Xem trước {name}", description: "Nhãn đọc màn hình của nút xem trước; {name} = tên file" },
@@ -22,5 +22,6 @@ export const PREVIEW_MSG = defineMessages({
   hiddenSheets: { id: "work.artifact-preview.hidden-sheets", defaultMessage: "Còn {count, number} trang tính chưa hiện — tải về để xem đủ.", description: "Đã cắt bớt sheet; {count} = số sheet còn lại" },
   hiddenPages: { id: "work.artifact-preview.hidden-pages", defaultMessage: "Còn {count, number} trang chưa hiện — tải về để xem đủ.", description: "PDF cắt bớt trang; {count} = số trang còn lại" },
   pdfPage: { id: "work.artifact-preview.pdf-page", defaultMessage: "Trang {page, number} / {total, number}", description: "Nhãn một trang PDF; {page} = số trang, {total} = tổng" },
+  downloadLabel: { id: "work.artifact-preview.download-label", defaultMessage: "Tải về {name}", description: "Nhãn đọc màn hình + tooltip của nút biểu tượng tải file; {name} = tên file" },
   downloadError: { id: "work.artifact-preview.download-error", defaultMessage: "Không lấy được link tải file — thử lại.", description: "Lỗi xin link tải file trong hộp thoại xem trước" },
 });

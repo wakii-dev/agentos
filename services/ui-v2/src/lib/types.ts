@@ -124,9 +124,16 @@ export interface WorkflowDetail {
   steps: StepBrief[];
   presentation?: WorkflowPresentation | null;
   inputs: WorkflowInput[];
+  /** Bố cục form chạy khai trong định nghĩa (R-9); vắng ⇒ một cột như cũ. */
+  form?: WorkflowRunForm;
   required_sessions: unknown[];
   pending_recordings: unknown[];
   updated_at: string | null;
+}
+
+/** `definition.form` do server kiểm (`services/runtime/specs/run_form.py`): chỉ `columns` ∈ {1, 2}. */
+export interface WorkflowRunForm {
+  columns?: 1 | 2;
 }
 
 export interface WorkflowPresentation {

@@ -3,10 +3,12 @@
  * `hr-12-bhxh-decrease-resigned` R-11 · R-12, T-16) — nằm ngay dưới ô đó trong mục "Dữ liệu
  * cần cung cấp khi chạy". Chủ quy trình (quyền `workflow.edit`) tải mẫu lên MỘT lần; thay mẫu
  * = phiên bản mới, bản cũ giữ lại. Server kiểm tệp (.xlsx, dung lượng, không macro) và ghi dấu
- * vân tay khối tiêu đề; lượt chạy có tiêu đề khác sẽ dừng và nêu ô khác.
+ * vân tay khối tiêu đề; lượt chạy có tiêu đề khác sẽ dừng và nêu ô khác. Bản hiện hành và từng
+ * bản cũ có nút xem trước / tải về (spec `hr-bhxh-worker-consolidation` R-10).
  */
 import { useId } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { StoredTemplateActions } from "@/components/runs/StoredTemplateActions";
 import { fmtDateTime } from "@/lib/format";
 import { formatApiError } from "@/lib/teachErrors";
 import { defineMessages, t } from "@/lib/i18n";
@@ -46,11 +48,14 @@ export function StoredTemplateManager({ workflowId, input, canEdit }: {
   const latest = entry?.latest ?? null;
   return (
     <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
-      <p className={latest ? "text-sm text-ink" : "text-sm text-muted"} data-testid={`stored-template-${input.name}`}>
-        {latest
-          ? t(MSG.current, { version: latest.version, filename: latest.filename, date: fmtDateTime(latest.uploaded_at) })
-          : t(MSG.none)}
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className={latest ? "text-sm text-ink" : "text-sm text-muted"} data-testid={`stored-template-${input.name}`}>
+          {latest
+            ? t(MSG.current, { version: latest.version, filename: latest.filename, date: fmtDateTime(latest.uploaded_at) })
+            : t(MSG.none)}
+        </p>
+        {latest && <StoredTemplateActions workflowId={workflowId} version={latest} showName={false} />}
+      </div>
       {canEdit && (
         <div className="flex flex-col gap-1">
           <label htmlFor={fileId} className="text-xs font-medium text-ink">{t(latest ? MSG.replace : MSG.upload)}</label>
@@ -77,8 +82,9 @@ export function StoredTemplateManager({ workflowId, input, canEdit }: {
           <summary className="cursor-pointer">{t(MSG.history, { n: entry.versions.length })}</summary>
           <ul className="mt-1 flex flex-col gap-0.5">
             {entry.versions.map((version) => (
-              <li key={version.template_id}>
-                {t(MSG.historyItem, { version: version.version, filename: version.filename, date: fmtDateTime(version.uploaded_at), by: version.uploaded_by })}
+              <li key={version.template_id} className="flex flex-wrap items-center gap-2">
+                <span>{t(MSG.historyItem, { version: version.version, filename: version.filename, date: fmtDateTime(version.uploaded_at), by: version.uploaded_by })}</span>
+                <StoredTemplateActions workflowId={workflowId} version={version} showName={false} />
               </li>
             ))}
           </ul>
