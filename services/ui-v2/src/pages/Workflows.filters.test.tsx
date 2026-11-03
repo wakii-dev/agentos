@@ -322,3 +322,45 @@ describe("gỡ chip bằng bàn phím không làm focus rơi về body (#1777)",
   });
 });
 
+describe("nút xử lý lỗi phòng ban không làm focus rơi về body (#1780)", () => {
+  it("“Bỏ lọc phòng ban” (slug lạ) ⇒ focus vào ô Phòng ban", async () => {
+    renderPage("/workflows?dept=khong-ton-tai&days=30");
+    const drop = await screen.findByRole("button", { name: "Bỏ lọc phòng ban" });
+    drop.focus();
+    fireEvent.click(drop);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(document.activeElement).toBe(select("Phòng ban"));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("“Bỏ lọc phòng ban” khi danh mục lỗi ⇒ focus vào ô Phòng ban", async () => {
+    vi.mocked(departmentsApi.list).mockRejectedValue(new Error("500"));
+    renderPage("/workflows?dept=hr&trigger=manual");
+    const drop = await screen.findByRole("button", { name: "Bỏ lọc phòng ban" });
+    drop.focus();
+    fireEvent.click(drop);
+    await waitFor(() => expect(screen.queryByText(/chưa lọc được theo/)).toBeNull());
+    expect(document.activeElement).toBe(select("Phòng ban"));
+  });
+
+  it("“Thử lại” danh mục (nút biến mất khi tải được) ⇒ focus vào ô Phòng ban", async () => {
+    vi.mocked(departmentsApi.list).mockRejectedValueOnce(new Error("500")).mockResolvedValue(DEPARTMENTS);
+    renderPage("/workflows?dept=hr");
+    const retry = await screen.findByRole("button", { name: "Thử lại" });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(document.activeElement).toBe(select("Phòng ban"));
+  });
+
+  it("“Thử lại” khi chưa chọn phòng ban (thông báo ngắn) ⇒ focus vào ô Phòng ban", async () => {
+    vi.mocked(departmentsApi.list).mockRejectedValueOnce(new Error("500")).mockResolvedValue(DEPARTMENTS);
+    renderPage();
+    const retry = await screen.findByRole("button", { name: "Thử lại" });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(document.activeElement).toBe(select("Phòng ban"));
+  });
+});
+
