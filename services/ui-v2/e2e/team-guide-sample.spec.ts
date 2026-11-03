@@ -53,12 +53,6 @@ const FLOWS: Flow[] = [
     inputs: { "Lấy ticket nghỉ việc cập nhật từ thời điểm (ISO 8601)": "2026-10-01T00:00:00+07:00" },
     expect: ["succeeded"],
   },
-  {
-    id: "wf_hr_12", requester: "hr.operator", approver: "hr.approver",
-    say: "báo tăng giảm lao động BHXH tháng này",
-    inputs: { "Kỳ biến động (YYYY-MM)": "2026-09" },
-    expect: ["succeeded"],
-  },
 ];
 
 for (const flow of FLOWS) {

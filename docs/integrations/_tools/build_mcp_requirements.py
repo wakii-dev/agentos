@@ -171,11 +171,15 @@ def _workflow_use(lib: dict) -> dict[tuple[str, str], set[str]]:
 
 def _worker_of_workflow() -> dict[str, str]:
     out: dict[str, str] = {}
+    shipped: dict[str, str] = {}  # pack_id → the worker's name in the finished pack
     for path in sorted(PACK_DIR.glob("*.json")) + sorted((PACK_DIR / "drafts").glob("*.json")):
         pack = _load(path)
         if path.name.startswith("library-") or not pack.get("worker"):
             continue
         name = pack["worker"].get("display_name") or pack["pack_id"]
+        # a draft-only workflow (held by the overlay, deploy:false) keeps the name the
+        # finished pack gives its worker, not the draft's stale one
+        name = shipped.setdefault(pack["pack_id"], name)
         for wf in pack.get("workflows") or ([pack["workflow"]] if pack.get("workflow") else []):
             out.setdefault(wf["id"], name)
     return out

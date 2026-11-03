@@ -83,16 +83,28 @@
       "pack": "ams-w2-order-payment-investigation"
     },
     {
-      "id": "wf_hr_12",
-      "name": "Nghiệp vụ tăng/ giảm BHXH",
-      "description": "Nghiệp vụ tăng/ giảm BHXH – AI chuyển đổi dữ liệu từ nội bộ qua Template BHXH xây dựng sẵn theo quá trình công việc khi kí HĐLĐ (tăng)/ nghỉ việc, thai sản, nghỉ không lương (giảm) HR kiểm tra, xuất báo cáo, sau đó thực hiện nghiệp vụ trên phần mềm BHXH. Kết quả: Rút ngắn được thời gian xử lý dữ liệu (hiệu quả x 6 vùng). Kích hoạt: Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14).",
+      "id": "wf_hr_12c",
+      "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
+      "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",
       "pack": "hr-h6-social-insurance"
     },
     {
-      "id": "wf_hr_bhxh_decrease",
+      "id": "wf_hr_12a",
       "name": "HR-12a - Giảm BHXH do nghỉ việc",
       "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
       "pack": "hr-h6-social-insurance"
+    },
+    {
+      "id": "wf_hr_12b",
+      "pack": "hr-h6-social-insurance",
+      "name": "HR-12b - Giảm BHXH do nghỉ thai sản",
+      "description": "Giảm BHXH do nghỉ thai sản (mẫu D02-LT): lấy danh sách nhân viên nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr, getMaternityLeaveEmployees), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT (Kết thúc đóng = đúng ngày nghỉ thai sản, không cộng 1; Lý do = 2), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày nghỉ thai sản (tạm chưa chạy theo lịch)."
+    },
+    {
+      "id": "wf_hr_12d",
+      "pack": "hr-h6-social-insurance",
+      "name": "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại",
+      "description": "Tăng BHXH do nghỉ thai sản đi làm lại (mẫu D02-LT): lấy danh sách nhân viên hết nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực và ngày ký QĐ = ngày hết thai sản + 1, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (thiếu số sổ BHXH và các lỗi khác ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (theo ngày hết thai sản)."
     },
     {
       "id": "wf_leave_request",

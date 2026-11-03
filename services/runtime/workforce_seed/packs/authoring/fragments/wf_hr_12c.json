@@ -1,20 +1,20 @@
 {
   "_comment": [
-    "FRAGMENT of the factory pack hr-h6-social-insurance (authoring/hr-h6-social-insurance.json include_workflows): workflow wf_hr_bhxh_increase_new_contract 'HR-12c - Tăng BHXH do ký HĐLĐ lần đầu' (spec docs/specs/hr-12c-bhxh-increase-new-contract.html, B duyệt 2026-11-03; GitLab #1784, Jira AIN-1486). Long Châu only.",
+    "FRAGMENT of the factory pack hr-h6-social-insurance (authoring/hr-h6-social-insurance.json include_workflows): workflow wf_hr_12c 'HR-12c - Tăng BHXH do ký HĐLĐ lần đầu' (spec docs/specs/hr-12c-bhxh-increase-new-contract.html, B duyệt 2026-11-03; GitLab #1784, Jira AIN-1486). Long Châu only.",
     "Nguồn: aegis lc-inside-hr.getFirstContractEmployees (aegis 17f0dbd, EmployeeFirstContractDto 21 trường, L0, chỉ đọc, token của người chạy). Không bước LLM; dòng lỗi không bao giờ bị bỏ (lý do ở cột ghi_chu = BN).",
     "RANH GIỚI VỚI 12d (spec 12c R-7, §Design): s01 (nguồn) và s05x_variant (ra ĐÚNG hai cột chữ hieu_luc_tu_ngay = X dd/MM/yyyy, phuong_an = AB) là phần riêng; mọi bước khác là phần dùng chung, giống hệt giữa 12c và 12d — services/tests/test_hr_bhxh_increase_pack.py (shared_steps / assert_shared_steps_equal) đỏ khi lệch. Nguồn của 12d phải có cùng tên cột, kể cả contractSignDate (AD) và dualInsuranceFlag (check co_2_noi_trong).",
     "Quyết định HR (spec OQ, 2026-11-03): X = AD = contractSignDate; AB = TL khi dualInsuranceFlag true, còn lại TM (null ⇒ TM + lý do, severity warn); AE 32 / 0,5 và AF 1 / 6 theo AB, bỏ qua socialInsuranceRate; AG = 1 khi chưa có số sổ (không ghi lỗi); AC = số thứ tự (s08 column_map.row_number, template_report_fill@1.2.0); vùng + KCB tra theo wardCode cho cả FO lẫn BO (như 12a R-21); mã tỉnh KCB pad 2 chữ số; AM = VN, AN = 01; AR = AP, AS = AQ; CCCD / SĐT chỉ kiểm trống.",
-    "Khối mcp_servers lc-inside-hr phải giống hệt ở cả ba fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_bhxh_decrease*.json."
+    "Khối mcp_servers lc-inside-hr phải giống hệt ở cả ba fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json và wf_hr_12b.json."
   ],
   "workflow": {
-    "id": "wf_hr_bhxh_increase_new_contract",
+    "id": "wf_hr_12c",
     "version": "1.0.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
     "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",
     "source_ref": "docs/specs/hr-12c-bhxh-increase-new-contract.html",
-    "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_increase_new_contract.jsonl",
+    "golden": "services/tests/fixtures/workflow_golden/wf_hr_12c.jsonl",
     "data_classes": [
       "employee_personal_data",
       "social_insurance"
@@ -36,7 +36,6 @@
         "lập danh sách giảm BHXH do nghỉ việc kỳ này",
         "báo giảm BHXH cho nhân viên nghỉ thai sản tháng 10",
         "báo tăng BHXH cho nhân viên đi làm lại sau thai sản",
-        "báo tăng giảm lao động BHXH tháng này",
         "kiểm chứng từ BHXH ticket SSC-0101",
         "tra cứu số ngày phép còn lại của tôi"
       ]
@@ -47,7 +46,7 @@
       }
     ],
     "definition": {
-      "workflow_id": "wf_hr_bhxh_increase_new_contract",
+      "workflow_id": "wf_hr_12c",
       "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
       "domain": "hr",
       "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -799,7 +798,7 @@
     }
   ],
   "intent_labels": [
-    "workflow:wf_hr_bhxh_increase_new_contract"
+    "workflow:wf_hr_12c"
   ],
   "tenants": [
     "long_chau"

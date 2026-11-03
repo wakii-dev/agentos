@@ -77,9 +77,9 @@ structural needs), `env` (`env.ci` keys the transport needs, credential rows), `
 source is reported as `unknown`, never guessed.
 
 ```bash
-.venv/bin/python scripts/wf_readiness.py --workflow wf_hr_bhxh_decrease --md tmp/wf_hr_bhxh_decrease-readiness.md   # offline
+.venv/bin/python scripts/wf_readiness.py --workflow wf_hr_12a --md tmp/wf_hr_12a-readiness.md   # offline
 .venv/bin/python scripts/import_mcp_endpoints.py --export tmp/endpoints.json                   # read-only registry snapshot (no URLs/secrets)
-.venv/bin/python scripts/wf_readiness.py --workflow wf_hr_bhxh_decrease --endpoints tmp/endpoints.json --json
+.venv/bin/python scripts/wf_readiness.py --workflow wf_hr_12a --endpoints tmp/endpoints.json --json
 ```
 
 Exit codes: 0 ready · 1 at least one `missing` · 2 only `unknown` · 3 workflow not found · 4 bad

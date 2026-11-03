@@ -1,4 +1,4 @@
-"""WF-HR-12c ``wf_hr_bhxh_increase_new_contract`` — tăng BHXH do ký HĐLĐ lần đầu.
+"""WF-HR-12c ``wf_hr_12c`` — tăng BHXH do ký HĐLĐ lần đầu.
 
 Spec ``docs/specs/hr-12c-bhxh-increase-new-contract.html`` (B duyệt 2026-11-03). A fragment of
 the H6 BHXH worker ``hr-h6-social-insurance``; HR-12a (``test_hr_bhxh_decrease_pack.py``)
@@ -29,7 +29,7 @@ from services.tests.test_hr_bhxh_decrease_pack import (
     AEGIS, GOLDEN, MARKER, WF as WF_A, _pack, _records, _run,
 )
 
-WF = "wf_hr_bhxh_increase_new_contract"
+WF = "wf_hr_12c"
 NAME = "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu"
 TOOL = "getFirstContractEmployees"
 SKILL = ("mcp_lc_inside_hr_get_first_contract_employees", "1.0.0")
@@ -149,7 +149,7 @@ def test_the_lc_inside_hr_server_is_declared_identically_by_every_fragment():
     from services.tests._golden_fake_engine import PACKS
 
     blocks = [json.loads((PACKS / "authoring" / "fragments" / f"{w}.json").read_text("utf-8"))
-              ["mcp_servers"] for w in (WF_A, f"{WF_A}_maternity", WF)]
+              ["mcp_servers"] for w in (WF_A, "wf_hr_12b", WF)]
     assert blocks[0] == blocks[1] == blocks[2]
     assert TOOL in blocks[2][0]["allow_tools"]
 
@@ -274,17 +274,15 @@ def test_the_template_carries_no_personal_data():
 
 # ── intent (R-9) ─────────────────────────────────────────────────────────────
 
-def test_the_intents_do_not_overlap_with_12a_12b_or_wf_hr_12():
+def test_the_intents_do_not_overlap_with_12a_12b():
     c = _wf()["intent"]
     assert len(c["examples"]) >= 8 and len(c["negative_examples"]) >= 3
     assert all("tăng" in t for t in c["examples"])
     assert not any("giảm" in t or "thai sản" in t for t in c["examples"])
-    for other in (WF_A, f"{WF_A}_maternity", "wf_hr_12"):
+    for other in (WF_A, "wf_hr_12b"):
         o = _wf(other)["intent"]
         assert not set(c["examples"]) & set(o["examples"]), other
         assert set(c["examples"]) & set(o["negative_examples"]), other
-    old = _wf("wf_hr_12")["intent"]
-    assert not any(t.startswith("lập danh sách tăng BHXH") for t in old["examples"])  # OQ-14
     assert not set(c["examples"]) & set(_wf("wf_hr_08")["intent"]["examples"])
 
 # ── offline: the golden on the fake engine (real ops, real mock contract) ────

@@ -1,8 +1,8 @@
 {
   "_comment": [
     "H6 'QHLĐ – BHXH' — FINISHED pack = drafts/hr-h6-social-insurance.json + authoring/hr-h6-social-insurance.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-    "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); WF-HR-12 (tăng/giảm BHXH) and the HR-12a/12b/12c/12d fragments (D02-LT: giảm do nghỉ việc / nghỉ thai sản, tăng do ký HĐLĐ lần đầu / do đi làm lại sau thai sản) on long_chau only (B 2026-11-03). All request 'published' (seed lands 'tested' until the owner binds credentials).",
-    "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12 on the template rows + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
+    "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); the HR-12a/12b/12c/12d fragments (D02-LT: giảm do nghỉ việc / nghỉ thai sản, tăng do ký HĐLĐ lần đầu / do đi làm lại sau thai sản) on long_chau only (B 2026-11-03); the generic WF-HR-12 is held since 2026-11-04 (deploy:false). All request 'published' (seed lands 'tested' until the owner binds credentials).",
+    "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12a/b/c/d on the filled D02-LT file + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
     "Personal / health data (chứng từ ốm đau, thai sản): minimal fields only (họ tên, loại chế độ, từ ngày, đến ngày); the chứng từ text reaches the model only through the ONE extract op (redaction fail-closed, verbatim-quote grounding); a required field below 0.95 ⇒ a person (review.route = human). Real documents only after the DPIA (OQ-7). Approver role hr.approver is the realm stand-in for 'HR QHLĐ' (R-18).",
     "S2c: the SSC ticket trigger is tenant-scoped — search_tickets' company_code (tool contract x-agentos-tenant-scope) = ${tenant.ssc_company} (FPTSHOP / LONGCHAU, synthetic stand-ins for the real SSC codes, OQ-H6-2): each instance polls only its own company's BHXH tickets. Leave type: the document label is mapped to the Inside code through the pack table hr_leave_type_codes and COMPARED (an unmapped label ⇒ no comparison, a person). CBNV is messaged directly on Long Chill (s06b, L2), HR stays CC'd (s06a)."
   ],
@@ -22,35 +22,30 @@
       "long_chau"
     ],
     "workflow_tenants": {
-      "wf_hr_12": [
+      "wf_hr_12a": [
         "long_chau"
       ],
-      "wf_hr_bhxh_decrease": [
+      "wf_hr_12b": [
         "long_chau"
       ],
-      "wf_hr_bhxh_decrease_maternity": [
+      "wf_hr_12c": [
         "long_chau"
       ],
-      "wf_hr_bhxh_increase_maternity_return": [
-        "long_chau"
-      ],
-      "wf_hr_bhxh_increase_new_contract": [
+      "wf_hr_12d": [
         "long_chau"
       ]
     }
   },
   "intent_labels": [
     "workflow:wf_hr_08",
-    "workflow:wf_hr_12",
-    "workflow:wf_hr_bhxh_decrease",
-    "workflow:wf_hr_bhxh_decrease_maternity",
-    "workflow:wf_hr_bhxh_increase_new_contract",
-    "workflow:wf_hr_bhxh_increase_maternity_return"
+    "workflow:wf_hr_12a",
+    "workflow:wf_hr_12b",
+    "workflow:wf_hr_12c",
+    "workflow:wf_hr_12d"
   ],
   "mcp_servers": [
     {
       "allow_tools": [
-        "list_employee_changes",
         "list_leave_records"
       ],
       "delegation_level": "L0",
@@ -574,228 +569,6 @@
           "query": "category=bhxh; company_code=${tenant.ssc_company}",
           "server": "ssc",
           "tool": "search_tickets"
-        }
-      ],
-      "version": "1.0.0"
-    },
-    {
-      "data_classes": [
-        "employee_personal_data",
-        "social_insurance"
-      ],
-      "data_purpose": "Chuyển biến động tăng/giảm lao động trong kỳ trên Inside sang các cột của mẫu tăng/giảm BHXH và đánh dấu dòng thiếu trường bắt buộc để HR kiểm tra; HR tự thao tác trên phần mềm BHXH. Chỉ đọc (Nghị định 13/2023).",
-      "definition": {
-        "domain": "hr",
-        "inputs": [
-          {
-            "advanced": false,
-            "label": "Kỳ biến động (YYYY-MM)",
-            "name": "period",
-            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "name": "Nghiệp vụ tăng/ giảm BHXH",
-        "steps": [
-          {
-            "depends_on": [],
-            "id": "s01_list_employee_changes",
-            "params": {
-              "period": "${period}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_inside_list_employee_changes",
-              "version": "1.0.0"
-            },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#1",
-            "title": "Lấy biến động tăng/giảm lao động từ Inside",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01_list_employee_changes"
-            ],
-            "id": "s02_transform",
-            "inputs": {
-              "rows": "${s01_list_employee_changes.items}"
-            },
-            "params": {
-              "columns": [
-                {
-                  "as": "Mã NV",
-                  "field": "employee_id"
-                },
-                {
-                  "as": "Họ và tên",
-                  "field": "full_name"
-                },
-                {
-                  "as": "Chức danh",
-                  "field": "position"
-                },
-                {
-                  "as": "Đơn vị",
-                  "field": "department"
-                },
-                {
-                  "as": "Loại biến động",
-                  "field": "change_type"
-                },
-                {
-                  "as": "Ngày hiệu lực",
-                  "field": "effective_date"
-                },
-                {
-                  "as": "Ngày hết hạn HĐ",
-                  "field": "contract_end_date"
-                },
-                {
-                  "as": "Số sổ BHXH",
-                  "field": "bhxh.insurance_no"
-                },
-                {
-                  "as": "Mức lương đóng BHXH",
-                  "field": "bhxh.salary_basis"
-                },
-                {
-                  "as": "Lý do biến động",
-                  "field": "bhxh.reason"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "template_columns_select",
-              "version": "1.0.0"
-            },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#2",
-            "title": "Chuyển đổi sang template tăng/giảm BHXH",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02_transform"
-            ],
-            "id": "s03_evaluator",
-            "inputs": {
-              "rows": "${s02_transform.rows_templated}"
-            },
-            "params": {
-              "checks": [
-                {
-                  "conditions": [
-                    {
-                      "column": "Họ và tên",
-                      "op": "==",
-                      "value": ""
-                    }
-                  ],
-                  "id": "thieu_ho_ten",
-                  "reason": "Thiếu họ và tên",
-                  "severity": "error"
-                },
-                {
-                  "conditions": [
-                    {
-                      "column": "Ngày hiệu lực",
-                      "op": "==",
-                      "value": ""
-                    }
-                  ],
-                  "id": "thieu_ngay_hieu_luc",
-                  "reason": "Thiếu ngày hiệu lực của biến động",
-                  "severity": "error"
-                },
-                {
-                  "conditions": [
-                    {
-                      "column": "Loại biến động",
-                      "op": "==",
-                      "value": "new_hire"
-                    },
-                    {
-                      "column": "Ngày hết hạn HĐ",
-                      "op": "==",
-                      "value": ""
-                    }
-                  ],
-                  "id": "tang_moi_thieu_han_hd",
-                  "reason": "Tăng mới (ký HĐLĐ) thiếu ngày hết hạn hợp đồng",
-                  "severity": "error"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "row_rule_check",
-              "version": "1.1.0"
-            },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#3",
-            "title": "Kiểm tra trường bắt buộc template BHXH",
-            "type": "ai_generated"
-          },
-          {
-            "approver_role": "hr.approver",
-            "depends_on": [
-              "s03_evaluator"
-            ],
-            "guard": "True",
-            "id": "s04_approval",
-            "payload": {
-              "approver_hint": "HR xác nhận trên AgentOS",
-              "summary": "HR kiểm tra + xuất báo cáo"
-            },
-            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12#4",
-            "title": "HR kiểm tra + xuất báo cáo",
-            "type": "approval"
-          }
-        ],
-        "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_hr_12"
-      },
-      "description": "Nghiệp vụ tăng/ giảm BHXH – AI chuyển đổi dữ liệu từ nội bộ qua Template BHXH xây dựng sẵn theo quá trình công việc khi kí HĐLĐ (tăng)/ nghỉ việc, thai sản, nghỉ không lương (giảm) HR kiểm tra, xuất báo cáo, sau đó thực hiện nghiệp vụ trên phần mềm BHXH. Kết quả: Rút ngắn được thời gian xử lý dữ liệu (hiệu quả x 6 vùng). Kích hoạt: Lịch hằng tháng theo biến động tăng/giảm (E14), mỗi vùng (6 vùng – H14).",
-      "domain": "hr",
-      "golden": "services/tests/fixtures/workflow_golden/wf_hr_12.jsonl",
-      "id": "wf_hr_12",
-      "intent": {
-        "examples": [
-          "báo tăng giảm lao động BHXH tháng này",
-          "chuyển biến động nhân sự tháng 9 sang mẫu tăng giảm BHXH",
-          "lập danh sách giảm BHXH cho nhân viên nghỉ thai sản, nghỉ không lương",
-          "tổng hợp cả tăng lẫn giảm BHXH trong kỳ vào một file",
-          "kiểm tra dữ liệu tăng giảm BHXH còn thiếu trường bắt buộc",
-          "xuất biến động lao động trong kỳ theo template BHXH",
-          "chuẩn bị dữ liệu tăng giảm BHXH để HR nhập phần mềm BHXH",
-          "biến động tăng giảm BHXH kỳ 2026-09"
-        ],
-        "negative_examples": [
-          "kiểm chứng từ BHXH ticket SSC-0101",
-          "đối chiếu giấy nghỉ ốm với inside",
-          "kiểm tra file điều chỉnh lương C&B",
-          "tra cứu số ngày phép còn lại của tôi",
-          "báo giảm BHXH cho nhân viên nghỉ việc tháng 9",
-          "điền mẫu D02-LT báo giảm lao động nghỉ việc",
-          "báo tăng BHXH cho nhân viên mới ký hợp đồng",
-          "lập danh sách tăng BHXH cho nhân viên ký hợp đồng lần đầu tháng 10",
-          "báo tăng BHXH cho nhân viên đi làm lại sau thai sản"
-        ]
-      },
-      "name": "Nghiệp vụ tăng/ giảm BHXH",
-      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-12",
-      "status": "published",
-      "triggers": [
-        {
-          "kind": "chat"
-        },
-        {
-          "cron": "0 8 1 * *",
-          "inputs": {
-            "period": {
-              "format": "yyyy-MM",
-              "relative": "M-1"
-            }
-          },
-          "kind": "schedule",
-          "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
       "version": "1.0.0"
@@ -1365,12 +1138,12 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_hr_bhxh_decrease"
+        "workflow_id": "wf_hr_12a"
       },
       "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
       "domain": "hr",
-      "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_decrease.jsonl",
-      "id": "wf_hr_bhxh_decrease",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_12a.jsonl",
+      "id": "wf_hr_12a",
       "intent": {
         "examples": [
           "báo giảm BHXH cho nhân viên nghỉ việc tháng 9",
@@ -1385,7 +1158,6 @@
         "negative_examples": [
           "báo tăng BHXH cho nhân viên mới ký hợp đồng",
           "lập danh sách tăng BHXH cho nhân viên mới vào làm tháng 10",
-          "báo tăng giảm lao động BHXH tháng này",
           "điều chỉnh giảm BHXH cho nhân sự nghỉ thai sản",
           "kiểm chứng từ BHXH ticket SSC-0101",
           "tra cứu số ngày phép còn lại của tôi",
@@ -1969,12 +1741,12 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_hr_bhxh_decrease_maternity"
+        "workflow_id": "wf_hr_12b"
       },
       "description": "Giảm BHXH do nghỉ thai sản (mẫu D02-LT): lấy danh sách nhân viên nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr, getMaternityLeaveEmployees), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT (Kết thúc đóng = đúng ngày nghỉ thai sản, không cộng 1; Lý do = 2), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày nghỉ thai sản (tạm chưa chạy theo lịch).",
       "domain": "hr",
-      "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_decrease_maternity.jsonl",
-      "id": "wf_hr_bhxh_decrease_maternity",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_12b.jsonl",
+      "id": "wf_hr_12b",
       "intent": {
         "examples": [
           "báo giảm BHXH cho nhân viên nghỉ thai sản tháng 10",
@@ -2744,12 +2516,12 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_hr_bhxh_increase_new_contract"
+        "workflow_id": "wf_hr_12c"
       },
       "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",
       "domain": "hr",
-      "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_increase_new_contract.jsonl",
-      "id": "wf_hr_bhxh_increase_new_contract",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_12c.jsonl",
+      "id": "wf_hr_12c",
       "intent": {
         "examples": [
           "báo tăng BHXH cho nhân viên mới ký hợp đồng",
@@ -2766,7 +2538,6 @@
           "lập danh sách giảm BHXH do nghỉ việc kỳ này",
           "báo giảm BHXH cho nhân viên nghỉ thai sản tháng 10",
           "báo tăng BHXH cho nhân viên đi làm lại sau thai sản",
-          "báo tăng giảm lao động BHXH tháng này",
           "kiểm chứng từ BHXH ticket SSC-0101",
           "tra cứu số ngày phép còn lại của tôi"
         ]
@@ -3520,12 +3291,12 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_hr_bhxh_increase_maternity_return"
+        "workflow_id": "wf_hr_12d"
       },
       "description": "Tăng BHXH do nghỉ thai sản đi làm lại (mẫu D02-LT): lấy danh sách nhân viên hết nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực và ngày ký QĐ = ngày hết thai sản + 1, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (thiếu số sổ BHXH và các lỗi khác ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (theo ngày hết thai sản).",
       "domain": "hr",
-      "golden": "services/tests/fixtures/workflow_golden/wf_hr_bhxh_increase_maternity_return.jsonl",
-      "id": "wf_hr_bhxh_increase_maternity_return",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_12d.jsonl",
+      "id": "wf_hr_12d",
       "intent": {
         "examples": [
           "báo tăng BHXH cho nhân viên đi làm lại sau thai sản",
