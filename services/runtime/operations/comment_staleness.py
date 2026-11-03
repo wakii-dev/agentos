@@ -177,6 +177,27 @@ def _dedup(items: list[str]) -> list[str]:
     return out
 
 
+def _resolve_summary_matcher(params: dict):
+    """A ``ticket_dict -> bool`` summary-prefix filter, or ``None`` (no filter).
+
+    An explicit ``summary_prefixes`` param (a test, or a deliberate override) wins;
+    otherwise the platform config ``get_ticket_poll_summary_prefixes`` — the SAME source
+    the ticket poller uses (GitLab #1752), so a TEST/UAT env that sets
+    ``AGENTOS_TICKET_POLL_SUMMARY_PREFIXES`` filters W1-03 exactly like W1-01, and PROD
+    (unset) applies NO filter — the default behaviour is unchanged (every ticket)."""
+    from services.runtime.triggers.ticket_query import summary_prefix_matcher
+
+    raw = params.get("summary_prefixes")
+    if raw is None:
+        from services.api.config_tunables import get_ticket_poll_summary_prefixes
+        prefixes = get_ticket_poll_summary_prefixes()
+    elif isinstance(raw, (list, tuple)):
+        prefixes = tuple(str(p).strip() for p in raw if str(p).strip())
+    else:
+        prefixes = tuple(p.strip() for p in str(raw).split(",") if p.strip())
+    return summary_prefix_matcher(prefixes)
+
+
 @register("comment_staleness")
 async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     if not isinstance(data, pd.DataFrame):
@@ -193,9 +214,15 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
         raise OperationError("comment_staleness: ack_keywords must be a list",
                              kind="comment_staleness")
     folded_keywords = [_fold(str(k)) for k in keywords if str(k).strip()]
+    summary_matcher = _resolve_summary_matcher(params)
 
     rows: list[dict] = []
     for record in data.to_dict(orient="records"):
+        # Test/UAT safety (GitLab #1752): with a summary-prefix filter configured, only
+        # tickets opened for testing ([AI TEST] …) pass; PROD (no config) ⇒ matcher is
+        # None ⇒ every ticket passes — system behaviour unchanged.
+        if summary_matcher is not None and not summary_matcher(record):
+            continue
         comments = record.get("comments")
         if comments is None:
             comments = []

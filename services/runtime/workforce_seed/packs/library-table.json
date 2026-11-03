@@ -1166,7 +1166,7 @@
         "skill_id": "comment_staleness",
         "name": "Chọn ticket im lặng quá hạn theo comment hợp lệ cuối",
         "skill_type": "transform",
-        "mission": "Từ bảng ticket (mỗi dòng có comments, assignee, monitor, reporter) giữ những ticket mà comment hợp lệ gần nhất đã quá số giờ cho phép, rồi gắn nhánh nhắc và danh sách người cần tag — tất định, không dùng mô hình. Comment ngắn mang ý cảm ơn/xác nhận và comment do bot nhắc ghi không được tính là trao đổi mới.",
+        "mission": "Từ bảng ticket (mỗi dòng có comments, assignee, monitor, reporter) giữ những ticket mà comment hợp lệ gần nhất đã quá số giờ cho phép, rồi gắn nhánh nhắc và danh sách người cần tag — tất định, không dùng mô hình. Comment ngắn mang ý cảm ơn/xác nhận và comment do bot nhắc ghi không được tính là trao đổi mới. Môi trường TEST/UAT đặt AGENTOS_TICKET_POLL_SUMMARY_PREFIXES thì chỉ giữ ticket có tiêu đề bắt đầu bằng tiền tố (vd [AI TEST]); PROD không đặt thì giữ mọi ticket (như W1-01, GitLab #1752).",
         "inputs": [
           {
             "name": "tickets",
