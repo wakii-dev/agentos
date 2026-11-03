@@ -12,7 +12,7 @@
  */
 import { ExternalContentBadge } from "@/components/approvals/GovernanceBadges";
 import { defineMessages, t, tNode } from "@/lib/i18n";
-import { enumLabel } from "@/lib/enumLabel";
+import { enumLabel, enumTitle } from "@/lib/enumLabel";
 import {
   EGRESS_AUDIENCE_LABELS,
   EXTERNAL_CONTENT_HINT,
@@ -57,7 +57,7 @@ function BindingCard({ binding }: { binding: EgressBinding }) {
           {tNode(MSG.sendTo, { target, code: (chunks) => <code className="font-medium text-ink">{chunks}</code> })}
         </span>
         {audience && (
-          <span>
+          <span title={enumTitle(binding.audience)}>
             {tNode(MSG.audience, { audience, b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong> })}
           </span>
         )}

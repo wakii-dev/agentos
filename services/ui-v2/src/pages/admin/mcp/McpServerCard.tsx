@@ -7,7 +7,7 @@
  * của màn "Cấu hình nền tảng".
  */
 import { defineMessages, t } from "@/lib/i18n";
-import { enumLabel } from "@/lib/enumLabel";
+import { enumLabel, enumTitle } from "@/lib/enumLabel";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, ErrorNote } from "@/components/ui";
@@ -68,7 +68,7 @@ export function McpServerCard({
           <div className="min-w-0">
             <h3 id={headingId} className="text-base font-semibold text-ink" data-i18n="user-content">{server.display_name}</h3>
             <p className="font-mono text-xs text-muted">{sk} · {server.base_url}</p>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-xs text-muted" title={enumTitle(server.token_strategy)}>
               {t(MSG.timeout, { strategy: enumLabel(TOKEN_STRATEGY_LABEL, server.token_strategy, "TOKEN_STRATEGY_LABEL"), seconds: server.timeout_s })}
             </p>
           </div>
@@ -76,7 +76,7 @@ export function McpServerCard({
             <Badge className={server.enabled ? "bg-status-ok-bg text-status-ok" : "bg-status-err-bg text-status-err"}>
               {server.enabled ? t(MSG.on) : t(MSG.off)}
             </Badge>
-            <Badge className="bg-card-2 text-muted">{enumLabel(SOURCE_LABEL, server.source, "SOURCE_LABEL")}</Badge>
+            <Badge className="bg-card-2 text-muted" title={enumTitle(server.source)}>{enumLabel(SOURCE_LABEL, server.source, "SOURCE_LABEL")}</Badge>
             {server.transport === "aegis" && (
               <span title={t(MSG.aegisTitle)}>
                 <Badge className="bg-card-2 text-muted">{t(MSG.aegis)}</Badge>

@@ -22,6 +22,7 @@ import { AdminTable, Disclosure, SavedNote, SelectInput } from "@/components/adm
 
 import { t, tNode } from "@/lib/i18n";
 import { COLUMNS, MSG } from "./TenantsPanel.messages";
+import { enumTitle } from "@/lib/enumLabel";
 
 interface EditDraft {
   display_name: string;
@@ -221,7 +222,7 @@ export function TenantsPanel() {
                     <option value="inactive">{t(MSG.inactive)}</option>
                   </SelectInput>
                 ) : (
-                  <Badge className={row.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}>
+                  <Badge className={row.status === "active" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"} title={enumTitle(row.status)}>
                     {statusLabel(row.status)}
                   </Badge>
                 )}

@@ -162,6 +162,12 @@ describe("DepartmentsPanel", () => {
 });
 
 describe("TenantsPanel", () => {
+  it("#1685: badge trạng thái chuỗi có title = mã gốc", async () => {
+    renderWithClient(<TenantsPanel />);
+    await screen.findByText("FRT · FPT Shop");
+    expect(screen.getAllByText("Đang dùng")[0].getAttribute("title")).toBe("active");
+  });
+
   it("hiện cả chuỗi đã tắt (danh sách admin) + nói rõ không phải ranh giới bảo mật", async () => {
     renderWithClient(<TenantsPanel />);
     expect(await screen.findByText("FRT · FPT Shop")).toBeTruthy();
@@ -219,6 +225,17 @@ describe("TenantsPanel", () => {
 });
 
 describe("DomainsPanel", () => {
+  it("#1685: badge trạng thái có title = mã gốc; trạng thái LẠ hiện mã làm đẹp và vẫn rê chuột thấy mã gốc", async () => {
+    vi.mocked(adminApi.adminListDomains).mockResolvedValue([
+      DOMAINS[0], { ...DOMAINS[1], status: "pending_review" as never },
+    ]);
+    renderWithClient(<DomainsPanel selected={null} onSelect={() => {}} />);
+    await screen.findByText("Tài chính");
+    const odd = screen.getByText("Pending review");
+    expect(odd.getAttribute("title")).toBe("pending_review");
+    expect(screen.getAllByText("Đang dùng")[0].getAttribute("title")).toBe("active");
+  });
+
   it("#1728: bấm Tắt chỉ mở hộp xác nhận — chưa gửi PUT; Huỷ/Esc không gửi", async () => {
     renderWithClient(<DomainsPanel selected={null} onSelect={() => {}} />);
     await screen.findByText("Tài chính");

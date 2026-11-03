@@ -1,7 +1,7 @@
 import { Card, Badge } from "@/components/ui";
 import type { ClusterReason, DiscrepancyCluster } from "@/lib/types";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
-import { enumLabel } from "@/lib/enumLabel";
+import { enumLabel, enumTitle } from "@/lib/enumLabel";
 
 /**
  * Thẻ một nhóm lệch (golden diff cluster) — bước 3. Nhãn map theo reason_code (ui-v2 KHÔNG
@@ -40,7 +40,7 @@ export function ClusterCard({ cluster }: { cluster: DiscrepancyCluster }) {
   return (
     <Card>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Badge wrap className="bg-status-warn-bg text-status-warn">{enumLabel(REASON_LABEL, cluster.reason_code, "REASON_LABEL")}</Badge>
+        <Badge wrap className="bg-status-warn-bg text-status-warn" title={enumTitle(cluster.reason_code)}>{enumLabel(REASON_LABEL, cluster.reason_code, "REASON_LABEL")}</Badge>
         <span className="text-sm text-muted">{t(MSG.rows, { n: cluster.rows?.length ?? 0 })}</span>
       </div>
 
