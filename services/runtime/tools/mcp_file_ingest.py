@@ -24,6 +24,15 @@ declared ref that is not already a platform ref of the tenant is:
 
 A declared ref with no download tool, or any failed guard, refuses the call (fail loud):
 the next step would otherwise fail later on a ref it can never read.
+
+INLINE CONTENT (a read tool that answers the file itself, e.g. ``jira-files.
+jira_get_attachment``: ``{filename, mime_type, encoding, base64}``) — the contract declares
+the base64 field ``"format": "agentos-object-content"`` with
+``"x-agentos-content-type-field"`` (and optionally ``"x-agentos-filename-field"``) naming
+SIBLING fields of the same object. The same guards (2) and store/audit/metric (3) apply and
+the field is replaced by the platform ref (4): the raw base64 never leaves the hub, and
+``read_ref`` gets a file name with its extension. ``null`` content (a text file answered in
+``text``, a truncated binary) is left as is. No second call, no second server involved.
 """
 from __future__ import annotations
 
@@ -45,6 +54,9 @@ logger = logging.getLogger("agentos.runtime.tools.mcp_file_ingest")
 
 REF_FORMAT = "agentos-object-ref"
 DOWNLOAD_TOOL_KEY = "x-agentos-download-tool"
+CONTENT_FORMAT = "agentos-object-content"
+CONTENT_TYPE_FIELD_KEY = "x-agentos-content-type-field"
+FILENAME_FIELD_KEY = "x-agentos-filename-field"
 #: Largest file one ref may bring in. The download answer is base64 inside one MCP
 #: response capped at ``mcp_client_hub.MCP_RESPONSE_MAX_BYTES`` (4 MiB) ⇒ ≤ 3 MiB of file.
 INGEST_MAX_BYTES = 3 * 1024 * 1024
@@ -75,24 +87,24 @@ MCP_FILE_INGEST_BYTES = Histogram("agentos_mcp_file_ingest_bytes",
 Fetch = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
-def _ref_schemas(schema: Any, value: Any, out: list) -> None:
-    """``(container, key, schema)`` of every declared ref value in ``value``."""
+def _ref_schemas(schema: Any, value: Any, out: list, fmt: str = REF_FORMAT) -> None:
+    """``(container, key, schema)`` of every value in ``value`` declared with ``fmt``."""
     if not isinstance(schema, dict):
         return
     if isinstance(value, dict):
         for key, item in value.items():
             child = (schema.get("properties") or {}).get(key)
-            if isinstance(child, dict) and child.get("format") == REF_FORMAT:
+            if isinstance(child, dict) and child.get("format") == fmt:
                 out.append((value, key, child))
             else:
-                _ref_schemas(child, item, out)
+                _ref_schemas(child, item, out, fmt)
     elif isinstance(value, list):
         child = schema.get("items")
         for index, item in enumerate(value):
-            if isinstance(child, dict) and child.get("format") == REF_FORMAT:
+            if isinstance(child, dict) and child.get("format") == fmt:
                 out.append((value, index, child))
             else:
-                _ref_schemas(child, item, out)
+                _ref_schemas(child, item, out, fmt)
 
 
 def declared_download_tools(output_schema: Any) -> set[str]:
@@ -158,17 +170,16 @@ def _check_zip(body: bytes, server: str) -> None:
                            reason="schema")
 
 
-def _store(tenant_id: str, server: str, run_id: str | None, ref: str, body: bytes,
+def _store(tenant_id: str, server: str, run_id: str | None, name: str, body: bytes,
            content_type: str) -> str:
     from services.api.config import get_s3_bucket
     from services.infra.object_key_scope import tenant_key_prefix
     from services.infra.s3_client import get_s3_client
 
-    from ..object_refs import filename_of
     from .mcp_client_hub import McpCallError
 
     digest = hashlib.sha256(body).hexdigest()
-    name = _SAFE_NAME.sub("-", filename_of(ref)).strip(".-")[:120] or "file"
+    name = _SAFE_NAME.sub("-", name).strip(".-")[:120] or "file"
     run = _SAFE_NAME.sub("-", str(run_id or "call"))[:80]
     key = f"{tenant_key_prefix(tenant_id, 'mcp', server)}ingest/{run}/{digest[:16]}/{name}"
     try:
@@ -205,16 +216,69 @@ def hub_fetch(conn: Any, *, tenant_id: str, server_key: str, **call: Any) -> Fet
     return fetch
 
 
+def _bring_in(conn: Any, policy: Any, *, run_id: str | None, name: str,
+              content_b64: Any, content_type: Any, via: str) -> str:
+    """Guard (type, streamed size, zip) → store → audit → meter; returns the platform ref."""
+    from .mcp_client_hub import McpCallError
+
+    server = policy.server_key
+    try:
+        ctype = str(content_type or "").split(";")[0].strip().lower()
+        if ctype not in ALLOWED_CONTENT_TYPES:
+            raise McpCallError(f"{server}: kiểu tệp {ctype or '?'} không được nhận.",
+                               reason="schema")
+        body = _decode_bounded(content_b64, server)
+        if ctype in _ZIP_TYPES:
+            _check_zip(body, server)
+        ref = _store(policy.tenant_id, server, run_id, name, body, ctype)
+    except McpCallError as exc:
+        MCP_FILE_INGEST.labels(server, exc.reason).inc()
+        raise
+    MCP_FILE_INGEST.labels(server, "ok").inc()
+    MCP_FILE_INGEST_BYTES.labels(server).observe(len(body))
+    _audit(conn, tenant_id=policy.tenant_id, run_id=run_id, server=server,
+           tool=policy.tool_name, download_tool=via, size=len(body),
+           content_type=ctype, digest=hashlib.sha256(body).hexdigest())
+    logger.info("mcp_file_ingest server=%s bytes=%d", server, len(body))
+    return ref
+
+
+def _inline_contents(conn: Any, policy: Any, out: dict[str, Any], run_id: str | None) -> None:
+    """Declared inline base64 content → platform ref, in place (see module: INLINE)."""
+    from .mcp_client_hub import McpCallError
+
+    found: list = []
+    _ref_schemas(policy.output_schema, out, found, CONTENT_FORMAT)
+    for container, key, schema in found:
+        content = container[key]
+        if content is None or (isinstance(content, str)
+                               and _is_platform_ref(content, policy.tenant_id)):
+            continue
+        type_field = str(schema.get(CONTENT_TYPE_FIELD_KEY) or "")
+        if not isinstance(container, dict) or not type_field:
+            MCP_FILE_INGEST.labels(policy.server_key, "schema").inc()
+            raise McpCallError(f"{policy.server_key}.{policy.tool_name}: nội dung tệp khai "
+                               "trong hợp đồng thiếu trường kiểu tệp.", reason="schema")
+        name = container.get(str(schema.get(FILENAME_FIELD_KEY) or "")) or str(key)
+        container[key] = _bring_in(conn, policy, run_id=run_id, name=str(name),
+                                   content_b64=content, content_type=container.get(type_field),
+                                   via=policy.tool_name)
+
+
 async def ingest_file_refs(conn: Any, policy: Any, output: dict[str, Any], *, fetch: Fetch,
                            run_id: str | None) -> dict[str, Any]:
-    """``output`` with every declared foreign ref replaced by a platform ref (see module)."""
+    """``output`` with every declared foreign ref, and every declared inline file content,
+    replaced by a platform ref (see module)."""
+    from ..object_refs import filename_of
     from .mcp_client_hub import McpCallError
 
     found: list = []
     _ref_schemas(policy.output_schema, output, found)
+    _ref_schemas(policy.output_schema, output, found, CONTENT_FORMAT)
     if not found:
         return output
     out = copy.deepcopy(output)
+    _inline_contents(conn, policy, out, run_id)
     found = []
     _ref_schemas(policy.output_schema, out, found)
     server = policy.server_key
@@ -228,28 +292,17 @@ async def ingest_file_refs(conn: Any, policy: Any, output: dict[str, Any], *, fe
                 raise McpCallError(f"{server}.{policy.tool_name}: trả về tham chiếu tệp nhưng "
                                    "hợp đồng không khai công cụ tải tệp.", reason="schema")
             answer = await fetch(tool, {"ref": ref})
-            content_type = str(answer.get("content_type") or "").split(";")[0].strip().lower()
-            if content_type not in ALLOWED_CONTENT_TYPES:
-                raise McpCallError(f"{server}: kiểu tệp {content_type or '?'} không được nhận.",
-                                   reason="schema")
-            body = _decode_bounded(answer.get("content_base64"), server)
-            if content_type in _ZIP_TYPES:
-                _check_zip(body, server)
-            container[key] = _store(policy.tenant_id, server, run_id, ref, body, content_type)
         except McpCallError as exc:
             MCP_FILE_INGEST.labels(server, exc.reason).inc()
             raise
-        MCP_FILE_INGEST.labels(server, "ok").inc()
-        MCP_FILE_INGEST_BYTES.labels(server).observe(len(body))
-        _audit(conn, tenant_id=policy.tenant_id, run_id=run_id, server=server,
-               tool=policy.tool_name, download_tool=tool, size=len(body),
-               content_type=content_type, digest=hashlib.sha256(body).hexdigest())
-        logger.info("mcp_file_ingest server=%s bytes=%d", server, len(body))
+        container[key] = _bring_in(conn, policy, run_id=run_id, name=filename_of(ref),
+                                   content_b64=answer.get("content_base64"),
+                                   content_type=answer.get("content_type"), via=tool)
     return out
 
 
 __all__ = [
-    "ALLOWED_CONTENT_TYPES", "DOWNLOAD_TOOL_KEY", "INGEST_MAX_BYTES", "MCP_FILE_INGEST",
-    "REF_FORMAT", "ZIP_MAX_RATIO", "ZIP_MAX_UNCOMPRESSED", "declared_download_tools",
-    "hub_fetch", "ingest_file_refs",
+    "ALLOWED_CONTENT_TYPES", "CONTENT_FORMAT", "CONTENT_TYPE_FIELD_KEY", "DOWNLOAD_TOOL_KEY",
+    "FILENAME_FIELD_KEY", "INGEST_MAX_BYTES", "MCP_FILE_INGEST", "REF_FORMAT", "ZIP_MAX_RATIO",
+    "ZIP_MAX_UNCOMPRESSED", "declared_download_tools", "hub_fetch", "ingest_file_refs",
 ]

@@ -31,6 +31,7 @@ vi.mock("@/components/workflows/ScheduleEditor", () => ({
 }));
 
 vi.mock("@/components/workflows/WorkflowParamSetsEditor", () => ({ WorkflowParamSetsEditor: () => null }));
+vi.mock("@/components/workflows/WorkflowAutoApprovePanel", () => ({ WorkflowAutoApprovePanel: () => null }));
 vi.mock("@/components/workflows/WorkflowNotifyRecipientsEditor", () => ({ WorkflowNotifyRecipientsEditor: () => null }));
 vi.mock("@/lib/useCapability", () => ({ useCapability: () => ({ allowed: true, resolved: true, loading: false }) }));
 

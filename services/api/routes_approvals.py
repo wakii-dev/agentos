@@ -20,6 +20,11 @@ from .auth import Principal, bearer, current_principal, require_permission, tena
 logger = logging.getLogger("agentos.api.routes_approvals")
 
 router = APIRouter(tags=["approvals"])
+# Auto-approve rules per (workflow, approval step) — mounted with the approvals routes
+# (spec auto-approve-and-access-confirmation R-A1).
+from .routes_approval_auto import router as _auto_approve_router  # noqa: E402
+
+router.include_router(_auto_approve_router)
 
 
 def _get_store():

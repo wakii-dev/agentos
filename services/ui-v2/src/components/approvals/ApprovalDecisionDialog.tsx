@@ -28,6 +28,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote, Field } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel";
+import { AutoApproveToggle } from "@/components/approvals/AutoApproveControls";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { Linkify } from "@/components/kb/Linkify";
@@ -177,6 +178,7 @@ export function ApprovalDecisionDialog({
         )}
 
         <PlannedActionsPanel approval={approval} />
+        <AutoApproveToggle approval={approval} />
         <EgressBindingsPanel approval={approval} />
 
         {settled && (

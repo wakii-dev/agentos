@@ -262,7 +262,28 @@ async def record_governed_approval_step(
 
 
     eff = evaluate(store, amount)
-    if eff.auto_approve and not eff.escalate:
+    # Two sources of auto-approve, ONE branch: the platform policy (below threshold) and a
+    # per-(tenant, workflow, step) rule a person turned on (spec auto-approve-and-access-
+    # confirmation R-A4) — decided ON BEHALF of that person. Escalation still wins.
+    rule = None
+    if not eff.escalate and not eff.auto_approve:
+        from .approval_auto_rules import reusable_for_rule, rule_for_run
+
+        rule = rule_for_run(store, run_id, step_id)
+        # Retry edge: an approval minted BEFORE the rule applied carries no on_behalf_of —
+        # never decide it system:auto (it would name no person); it waits for a human.
+        if rule and not reusable_for_rule(
+                store.find_open_approval(run_id, step_id, include_terminal=True), rule):
+            rule = None
+    if (eff.auto_approve or rule) and not eff.escalate:
+        if rule:
+            from .approval_auto_rules import AUTO_DECIDER, ON_BEHALF_KEY, RULE_KEY
+
+            marks = {RULE_KEY: rule["id"], ON_BEHALF_KEY: rule["enabled_by"]}
+            decider, outcome = AUTO_DECIDER, "auto_approved_by_rule"
+        else:
+            marks = {"_auto_approved_below_threshold": True}
+            decider, outcome = "system:policy", "auto_approved_below_threshold"
         existing = store.find_open_approval(run_id, step_id, include_terminal=True)
         appr_id = (
             existing["approval_id"]
@@ -271,34 +292,25 @@ async def record_governed_approval_step(
                 run_id,
                 step_id,
                 role,
-                {
-                    **base_payload,
-                    "_auto_approved_below_threshold": True,
-                    "amount": amount,
-                    "escalated": False,
-                },
+                {**base_payload, **marks, "amount": amount, "escalated": False},
                 required_approvers=1,
                 escalated=False,
                 amount=amount,
             )
         )
-        store.decide_approval(
-            appr_id,
-            status="approved",
-            decided_by="system:policy",
-            comment="auto_approved_below_threshold",
-        )
+        store.decide_approval(appr_id, status="approved", decided_by=decider, comment=outcome)
         store.audit(
             run_id=run_id,
-            event_type="approval.auto_approved_below_threshold",
+            event_type=f"approval.{outcome}",
             payload={
                 "approval_id": appr_id,
                 "step_id": step_id,
                 "amount": amount,
-                "reason": eff.reason,
+                "reason": f"rule {rule['id']}" if rule else eff.reason,
+                **({ON_BEHALF_KEY: rule["enabled_by"]} if rule else {}),
             },
         )
-        store.step_finished(sid, "succeeded", outputs={"approval": "auto_approved_below_threshold"})
+        store.step_finished(sid, "succeeded", outputs={"approval": outcome})
         return {
             "approval_id": appr_id,
             "auto_skip": False,

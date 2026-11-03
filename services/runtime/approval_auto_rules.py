@@ -1,0 +1,289 @@
+"""Auto-approve one approval step of one workflow — "Tự duyệt bước này từ lần sau"
+(spec auto-approve-and-access-confirmation R-A1..R-A7).
+
+Harness component (rules.md G0): **Governance**. A person who may decide the approvals of
+the digital worker that owns a workflow turns auto-approve on for ONE approval step
+(tenant, workflow, step). From then on the run's approval is still created (content +
+``planned_actions`` kept) and decided ``approved`` by ``system:auto`` ON BEHALF OF that
+person (``payload.on_behalf_of``); an ``approver_pat`` write it gates runs with THAT
+person's own PAT (``tools/mcp_person_pat.approver_of``) — never anyone else's.
+
+It is one more SOURCE of the existing auto-approve branch of
+``workflow.record_governed_approval_step`` (escalation still wins), not a second path.
+Every run re-checks the enabler (:func:`check_enabler`); a failed check degrades to the
+normal human approval and flags the rule ``needs_attention`` with a reason the Portal
+shows ("cần bật lại / cần đổi PAT", R-A6).
+
+R-A7 (owner 2026-11-03): eligibility is an ALLOWLIST — only an approval step flagged
+``"auto_approve_allowed": true`` in the definition, and never one with ``editable_inputs``
+(:func:`step_refusal`). The external-write guard re-checks the same flag
+(``tools/mcp_egress_guard``). All SQL parameterised; tenant filtered on every statement.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Any, Iterable
+
+from .migrations.approval_auto_rules import TABLE
+
+logger = logging.getLogger(__name__)
+
+ACTIVE, NEEDS_ATTENTION, OFF = "active", "needs_attention", "off"
+#: ``approvals.decided_by`` of a rule decision (shared with ``mcp_person_pat``).
+AUTO_DECIDER = "system:auto"
+#: Approval payload keys of a rule decision.
+ON_BEHALF_KEY = "on_behalf_of"
+RULE_KEY = "_auto_approved_by_rule"
+#: R-A7 allowlist: the approval-step key that opts a step in (default deny).
+ALLOW_FLAG = "auto_approve_allowed"
+
+#: ``needs_attention`` / refusal reasons (machine codes; the Portal words them).
+PAT_MISSING = "pat_missing"
+NO_PERMISSION = "no_permission"
+INITIATOR = "initiator"
+NOT_ELIGIBLE = "not_eligible"
+EDITABLE_INPUTS = "editable_inputs"
+NOT_ALLOWED = "not_allowed"
+NOT_APPROVAL = "not_an_approval_step"
+ACCOUNT_DISABLED = "account_disabled"
+#: The directory could not answer: this run waits for a human, the rule is NOT flagged
+#: (a transient outage must not force everyone to re-enable).
+DIRECTORY_UNAVAILABLE = "directory_unavailable"
+_TRANSIENT = frozenset({DIRECTORY_UNAVAILABLE})
+
+
+@dataclass(frozen=True)
+class Enabler:
+    """The enabler as ``membership`` reads a principal (sub + department codes)."""
+
+    username: str
+    tenant_id: str
+    departments: tuple[str, ...] = ()
+    roles: tuple[str, ...] = ()
+    is_admin: bool = False
+
+
+# ── eligibility (pure + level resolution) ───────────────────────────────────
+
+
+def approval_steps(definition: dict) -> list[dict]:
+    return [s for s in (definition.get("steps") or [])
+            if isinstance(s, dict) and str(s.get("type")) == "approval"]
+
+
+def gated_step_ids(definition: dict, approval_id: str) -> list[str]:
+    """Steps that have ``approval_id`` as an ancestor (what approving lets run)."""
+    from .tools.mcp_gate import _gating_approvals
+
+    steps = list(definition.get("steps") or [])
+    return [str(s.get("id")) for s in steps if isinstance(s, dict) and approval_id in
+            {str(a.get("id")) for a in _gating_approvals(steps, str(s.get("id")))}]
+
+
+def step_refusal(definition: dict, step_id: str) -> str | None:
+    """Why ``step_id`` may NOT be auto-approved (R-A7, owner 2026-11-03), else ``None``.
+
+    ALLOWLIST, default deny: only an approval step whose definition carries
+    ``"auto_approve_allowed": true`` (:data:`ALLOW_FLAG`, data — no per-workflow code) is
+    eligible, and never one whose approver may change inputs (``editable_inputs``)."""
+    step = next((s for s in approval_steps(definition) if str(s.get("id")) == step_id), None)
+    if step is None:
+        return NOT_APPROVAL
+    if step.get("editable_inputs"):
+        return EDITABLE_INPUTS
+    if step.get(ALLOW_FLAG) is not True:
+        return NOT_ALLOWED
+    return None
+
+
+def reusable_for_rule(existing: dict | None, rule: dict) -> bool:
+    """Retry edge: may the approval a retry finds be decided ``system:auto`` under ``rule``?
+    Only when there is none yet, or it already names the rule's enabler in
+    ``payload.on_behalf_of`` — a ``system:auto`` decision never lacks ``on_behalf_of``."""
+    if not existing:
+        return True
+    payload = existing.get("payload_json") or existing.get("payload") or {}
+    if isinstance(payload, str):
+        import json
+
+        try:
+            payload = json.loads(payload)
+        except ValueError:
+            return False
+    return isinstance(payload, dict) and bool(payload.get(ON_BEHALF_KEY)) and         str(payload.get(ON_BEHALF_KEY)) == str(rule.get("enabled_by"))
+
+
+# ── store ────────────────────────────────────────────────────────────────────
+
+_COLS = ("id, tenant_id, workflow_id, step_id, enabled_by, enabled_at, enabler_departments, "
+         "status, attention_reason, disabled_by, disabled_at, updated_at")
+
+
+def _rows(conn, sql: str, params: tuple) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        return [dict(r) for r in cur.fetchall()]
+
+
+def live_rules(conn, *, tenant_id: str, workflow_id: str) -> list[dict]:
+    """Every non-``off`` rule of a workflow (one per step at most)."""
+    return _rows(conn, f"SELECT {_COLS} FROM {TABLE} WHERE tenant_id = %s AND workflow_id = %s "
+                 "AND status <> 'off' ORDER BY step_id", (tenant_id, workflow_id))
+
+
+def live_rule(conn, *, tenant_id: str, workflow_id: str, step_id: str) -> dict | None:
+    rows = _rows(conn, f"SELECT {_COLS} FROM {TABLE} WHERE tenant_id = %s AND workflow_id = %s "
+                 "AND step_id = %s AND status <> 'off'", (tenant_id, workflow_id, step_id))
+    return rows[0] if rows else None
+
+
+def enable(conn, *, tenant_id: str, workflow_id: str, step_id: str, by: str,
+           departments: Iterable[str] = ()) -> dict:
+    """Turn the rule on (or back on) as ``by``. A live rule is re-stamped to ``by`` and
+    ``active`` (re-enabling after "cần bật lại" is the fix the Portal asks for)."""
+    import json
+
+    deps = json.dumps(sorted({str(d) for d in departments if str(d).strip()}))
+    with conn.cursor() as cur:
+        cur.execute(
+            f"UPDATE {TABLE} SET enabled_by = %s, enabled_at = now(), enabler_departments = "
+            "%s::jsonb, status = 'active', attention_reason = NULL, updated_at = now() "
+            "WHERE tenant_id = %s AND workflow_id = %s AND step_id = %s AND status <> 'off' "
+            f"RETURNING {_COLS}", (by, deps, tenant_id, workflow_id, step_id))
+        row = cur.fetchone()
+        if row is None:
+            cur.execute(
+                f"INSERT INTO {TABLE} (tenant_id, workflow_id, step_id, enabled_by, "
+                "enabler_departments) VALUES (%s, %s, %s, %s, %s::jsonb) "
+                f"RETURNING {_COLS}", (tenant_id, workflow_id, step_id, by, deps))
+            row = cur.fetchone()
+    conn.commit()
+    return dict(row)
+
+
+def disable(conn, *, tenant_id: str, workflow_id: str, step_id: str, by: str) -> dict | None:
+    """Soft-delete the live rule (``off`` + who/when). ``None`` when none was live."""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"UPDATE {TABLE} SET status = 'off', disabled_by = %s, disabled_at = now(), "
+            "updated_at = now() WHERE tenant_id = %s AND workflow_id = %s AND step_id = %s "
+            f"AND status <> 'off' RETURNING {_COLS}", (by, tenant_id, workflow_id, step_id))
+        row = cur.fetchone()
+    conn.commit()
+    return dict(row) if row else None
+
+
+def mark_attention(conn, *, rule_id: int, reason: str) -> None:
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE {TABLE} SET status = 'needs_attention', attention_reason = %s, "
+                    "updated_at = now() WHERE id = %s AND status <> 'off'", (reason, rule_id))
+    conn.commit()
+
+
+# ── run time ─────────────────────────────────────────────────────────────────
+
+
+def _approver_pat_servers(conn, *, tenant_id: str, workflow_id: str, definition: dict,
+                          step_id: str) -> list[str]:
+    """Servers the ``approver_pat`` usages gated by approval ``step_id`` call."""
+    from .tools.mcp_credentials_resolve import definition_usages, usage_strategies
+    from .tools.mcp_person_pat import APPROVER_PAT
+
+    strategies = usage_strategies(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    gated = set(gated_step_ids(definition, step_id))
+    return sorted({u["server_key"] for u in definition_usages(definition)
+                   if strategies.get(u["server_key"]) == APPROVER_PAT
+                   and str(u.get("usage_id")).split("[", 1)[0] in gated})
+
+
+def account_refusal(person: str) -> str | None:
+    """The enabler's account must still be live in the user directory (Keycloak, THE
+    lookup ``keycloak_client.find_enabled_user``): disabled/removed ⇒ ``account_disabled``;
+    directory unreachable ⇒ ``directory_unavailable`` (fail closed for this run)."""
+    from .keycloak_client import DirectoryUnavailableError, find_enabled_user
+
+    try:
+        return None if find_enabled_user(person) else ACCOUNT_DISABLED
+    except DirectoryUnavailableError:
+        return DIRECTORY_UNAVAILABLE
+
+
+def enabler_of(principal: Any) -> Enabler:
+    """``principal`` as the run-time check sees the enabler: same name, tenant and
+    departments, but NEVER the admin bypass — so enabling is refused up front to anyone
+    the run-time ``may_decide`` would refuse (owner decision 2026-11-03)."""
+    return Enabler(username=str(getattr(principal, "username", "") or ""),
+                   tenant_id=str(getattr(principal, "tenant_id", "") or ""),
+                   departments=tuple(getattr(principal, "departments", ()) or ()))
+
+
+def check_enabler(store: Any, conn, *, rule: dict, run: dict, definition: dict) -> str | None:
+    """Why the enabler can NOT stand behind this run's approval (R-A6), else ``None``:
+    the step is no longer eligible, the enabler started the run, no longer passes
+    ``membership.may_decide`` for the run's worker, or has no live PAT for a system an
+    ``approver_pat`` write behind this approval calls."""
+    from .tools.mcp_person_pat import person_credential, system_of
+    from .workers.membership import may_decide
+
+    tenant_id, workflow_id = str(rule["tenant_id"]), str(rule["workflow_id"])
+    step_id, person = str(rule["step_id"]), str(rule["enabled_by"])
+    if step_refusal(definition, step_id):
+        return NOT_ELIGIBLE
+    if person == str(run.get("initiator") or "").strip():
+        return INITIATOR
+    disabled = account_refusal(person)
+    if disabled:
+        return disabled
+    deps = rule.get("enabler_departments") or []
+    who = Enabler(username=person, tenant_id=tenant_id, departments=tuple(deps))
+    if not may_decide(store, who, run_id=str(run.get("run_id") or ""),
+                      worker_id=str(run.get("worker_id") or "") or None).allowed:
+        return NO_PERMISSION
+    for server in _approver_pat_servers(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                                        definition=definition, step_id=step_id):
+        system = system_of(conn, tenant_id=tenant_id, server_key=server)
+        if person_credential(conn, tenant_id=tenant_id, person=person, server_key=server,
+                             system=system) is None:
+            return PAT_MISSING
+    return None
+
+
+def rule_for_run(store: Any, run_id: str, step_id: str) -> dict | None:
+    """The ACTIVE rule that auto-approves ``step_id`` of ``run_id`` now, else ``None``.
+    A live rule whose enabler fails :func:`check_enabler` is flagged ``needs_attention``
+    (+ audit) and ``None`` is returned: the approval waits for a human as before."""
+    from .tools.mcp_external_call import run_definition
+
+    run = store.get_run(run_id) or {}
+    tenant_id, workflow_id = str(run.get("tenant_id") or ""), str(run.get("workflow_id") or "")
+    if not tenant_id or not workflow_id:
+        return None
+    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        rule = live_rule(conn, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id)
+        if rule is None or rule.get("status") != ACTIVE:
+            return None
+        definition, _ = run_definition(conn, run_id)
+        reason = check_enabler(store, conn, rule=rule, run={**run, "run_id": run_id},
+                               definition=definition)
+        if reason and reason not in _TRANSIENT:
+            mark_attention(conn, rule_id=int(rule["id"]), reason=reason)
+    if reason in _TRANSIENT:
+        logger.warning("auto-approve: rule %s skipped for run %s (%s)", rule["id"], run_id,
+                       reason)
+        return None
+    if reason:
+        store.audit(run_id=run_id, event_type="approval.auto_rule.needs_attention",
+                    payload={"rule_id": rule["id"], "step_id": step_id, "reason": reason,
+                             "enabled_by": rule["enabled_by"]})
+        return None
+    return rule
+
+
+__all__ = [
+    "ACCOUNT_DISABLED", "ACTIVE", "ALLOW_FLAG", "DIRECTORY_UNAVAILABLE", "account_refusal", "AUTO_DECIDER", "EDITABLE_INPUTS", "INITIATOR",
+    "NEEDS_ATTENTION", "NOT_ALLOWED", "NO_PERMISSION", "NOT_APPROVAL", "NOT_ELIGIBLE",
+    "OFF", "ON_BEHALF_KEY", "PAT_MISSING", "RULE_KEY", "Enabler", "approval_steps",
+    "check_enabler", "disable", "enable", "enabler_of", "gated_step_ids", "live_rule",
+    "live_rules", "mark_attention", "reusable_for_rule", "rule_for_run", "step_refusal",
+]

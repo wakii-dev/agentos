@@ -20147,6 +20147,62 @@
     "defaultMessage": "Giá trị: <b>{value}</b>",
     "description": "Giá trị hiện tại của ô sửa; {value} in đậm qua thẻ <b>"
   },
+  "work.approvals.auto.attention": {
+    "defaultMessage": "Cần bật lại / cần đổi PAT — phiếu đang về duyệt tay",
+    "description": "Cảnh báo khi luật tự duyệt không dùng được (PAT hết hạn, mất quyền, người bật là người khởi chạy)"
+  },
+  "work.approvals.auto.disable": {
+    "defaultMessage": "Tắt tự duyệt",
+    "description": "Nút tắt tự duyệt của một bước"
+  },
+  "work.approvals.auto.empty": {
+    "defaultMessage": "Chưa bước duyệt nào được bật tự duyệt.",
+    "description": "Khối tự duyệt khi chưa có bước nào bật"
+  },
+  "work.approvals.auto.enable": {
+    "defaultMessage": "Tự duyệt bước này từ lần sau",
+    "description": "Nút trên phiếu duyệt: bật tự duyệt cho bước duyệt này của quy trình"
+  },
+  "work.approvals.auto.enable-hint": {
+    "defaultMessage": "Các ca làm sau, bước này được duyệt tự động thay mặt anh/chị (dùng PAT của chính anh/chị). Tắt được ở trang quy trình.",
+    "description": "Giải thích dưới nút bật tự duyệt"
+  },
+  "work.approvals.auto.enabled-by": {
+    "defaultMessage": "Đang tự duyệt — bật bởi {who} lúc {when}",
+    "description": "Dòng trạng thái: bước đang tự duyệt; {who} = tài khoản người bật, {when} = thời điểm"
+  },
+  "work.approvals.auto.load-error": {
+    "defaultMessage": "Không tải được thông tin tự duyệt.",
+    "description": "Lỗi tải danh sách tự duyệt"
+  },
+  "work.approvals.auto.reason-account": {
+    "defaultMessage": "Tài khoản của người bật đã bị khoá.",
+    "description": "Lý do cần chú ý: tài khoản người bật bị khoá hoặc gỡ khỏi danh bạ"
+  },
+  "work.approvals.auto.reason-initiator": {
+    "defaultMessage": "Người bật là người khởi chạy ca làm này.",
+    "description": "Lý do cần chú ý: người bật cũng là người khởi chạy"
+  },
+  "work.approvals.auto.reason-other": {
+    "defaultMessage": "Bước này hiện không tự duyệt được.",
+    "description": "Lý do cần chú ý khác"
+  },
+  "work.approvals.auto.reason-pat": {
+    "defaultMessage": "Người bật chưa có PAT còn hạn.",
+    "description": "Lý do cần chú ý: PAT của người bật thiếu hoặc hết hạn"
+  },
+  "work.approvals.auto.reason-permission": {
+    "defaultMessage": "Người bật không còn quyền duyệt của nhân viên số này.",
+    "description": "Lý do cần chú ý: người bật mất quyền duyệt"
+  },
+  "work.approvals.auto.save-error": {
+    "defaultMessage": "Không đổi được tự duyệt.",
+    "description": "Lỗi chung khi bật/tắt tự duyệt"
+  },
+  "work.approvals.auto.title": {
+    "defaultMessage": "Tự duyệt",
+    "description": "Tiêu đề khối tự duyệt ở trang quy trình"
+  },
   "work.approvals.badges.escalated": {
     "defaultMessage": "Vượt ngưỡng",
     "description": "Huy hiệu phiếu vượt ngưỡng số tiền"

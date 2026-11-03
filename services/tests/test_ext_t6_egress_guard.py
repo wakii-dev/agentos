@@ -277,3 +277,50 @@ def test_approval_evidence_matches_only_this_step(db):
     _approve(db, args={"text": "x"}, approval_id="ap-2")
     rows = eg.load_approval_evidence(db, run_id=RUN, step_id=STEP)
     assert [r["approval_id"] for r in rows] == ["ap-2"]
+
+
+# ── auto-approve rule (spec auto-approve-and-access-confirmation, owner 2026-11-03) ──
+def _auto_approve(conn, req, *, on_behalf_of="hr.lead", flag=True, editable=False):
+    """An approval decided ``system:auto`` by a rule; the run definition's approval step
+    ``approve`` carries (or not) the ``auto_approve_allowed`` allowlist flag."""
+    step = {"id": "approve", "type": "approval"}
+    if flag:
+        step["auto_approve_allowed"] = True
+    if editable:
+        step["editable_inputs"] = ["text"]
+    definition = {"steps": [step, {"id": STEP, "type": "mcp_call", "depends_on": ["approve"]}]}
+    with conn.cursor() as cur:
+        cur.execute("UPDATE workflows SET definition_json = %s::jsonb WHERE id = 'wf-ext6'",
+                    (json.dumps(definition),))
+    conn.commit()
+    _approve(conn, args=req.arguments, decided_by="system:auto")
+    if on_behalf_of is not None:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE approvals SET payload_json = payload_json || %s::jsonb "
+                        "WHERE approval_id = 'ap-1'",
+                        (json.dumps({"on_behalf_of": on_behalf_of}),))
+        conn.commit()
+
+
+def test_rule_auto_approval_on_behalf_of_a_person_on_a_flagged_step_leaves(db, llm):
+    req = _req()
+    _auto_approve(db, req)
+    decision = eg.enforce_egress(db, req, audit=_Audit())
+    assert decision.approval_id == "ap-1"
+
+
+@pytest.mark.parametrize("kw", [
+    {"on_behalf_of": None}, {"on_behalf_of": ""}, {"flag": False}, {"editable": True}])
+def test_rule_auto_approval_without_person_or_flag_is_not_human(db, llm, kw):
+    req = _req()
+    _auto_approve(db, req, **kw)
+    _assert_blocked(db, req, eg.STAGE_APPROVAL, "approval_not_human")
+
+
+def test_policy_decision_with_on_behalf_of_on_a_flagged_step_is_still_not_human(db, llm):
+    req = _req()
+    _auto_approve(db, req)
+    with db.cursor() as cur:
+        cur.execute("UPDATE approvals SET decided_by = 'system:policy'")
+    db.commit()
+    _assert_blocked(db, req, eg.STAGE_APPROVAL, "approval_not_human")

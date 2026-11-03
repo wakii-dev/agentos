@@ -231,7 +231,8 @@ def load_approval_evidence(conn, *, run_id: str, step_id: str) -> list[dict[str,
     probe = json.dumps([{"step_id": str(step_id)}])
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT approval_id, decided_by, decided_at, payload_json -> %s AS bindings "
+            "SELECT approval_id, step_id, decided_by, decided_at, "
+            "payload_json ->> 'on_behalf_of' AS on_behalf_of, payload_json -> %s AS bindings "
             "FROM approvals WHERE run_id = %s AND status = 'approved' "
             "AND payload_json -> %s @> %s::jsonb ORDER BY decided_at DESC NULLS LAST",
             (BINDINGS_KEY, run_id, BINDINGS_KEY, probe))
@@ -240,8 +241,10 @@ def load_approval_evidence(conn, *, run_id: str, step_id: str) -> list[dict[str,
     for row in rows:
         for binding in row["bindings"] or []:
             if isinstance(binding, dict) and str(binding.get("step_id")) == str(step_id):
-                out.append({"approval_id": row["approval_id"],
-                            "decided_by": row["decided_by"], **binding})
+                out.append({**binding, "approval_id": row["approval_id"],
+                            "decided_by": row["decided_by"],
+                            "approval_step_id": row.get("step_id"),
+                            "on_behalf_of": row.get("on_behalf_of")})
     return out
 
 
@@ -375,6 +378,31 @@ def needs_approval(req: EgressRequest) -> bool:
             or requires_approval(req.delegation_level or "L3"))
 
 
+def _auto_on_behalf(conn, req: EgressRequest, evidence: dict[str, Any]) -> bool:
+    """A ``system:auto`` decision stands for a person (spec auto-approve-and-access-
+    confirmation, owner 2026-11-03) ONLY when it names that person (``on_behalf_of``) AND
+    the gating approval step of the RUN's own definition is flagged
+    ``auto_approve_allowed`` with no ``editable_inputs``. Every other system decision
+    (policy, skip, …) stays not-human. Any read fault ⇒ ``False`` (fail closed)."""
+    from ..approval_auto_rules import AUTO_DECIDER, step_refusal
+    from .mcp_external_call import run_definition
+
+    if str(evidence.get("decided_by")) != AUTO_DECIDER:
+        return False
+    if not str(evidence.get("on_behalf_of") or "").strip():
+        return False
+    step_id = str(evidence.get("approval_step_id") or "")
+    if not step_id:
+        return False
+    try:
+        definition, _ = run_definition(conn, req.run_id)
+    except Exception:  # noqa: BLE001 - fail-CLOSED: unread definition = not allowed
+        logger.warning("egress guard: run definition unreadable for %s", req.run_id,
+                       exc_info=True)
+        return False
+    return step_refusal(definition or {}, step_id) is None
+
+
 def _check_approval(conn, req: EgressRequest, content_hash: str) -> dict[str, Any] | None:
     if not needs_approval(req):
         return None
@@ -385,8 +413,8 @@ def _check_approval(conn, req: EgressRequest, content_hash: str) -> dict[str, An
     except Exception as exc:  # noqa: BLE001 - fail-CLOSED: unread approval = no approval
         raise _block(STAGE_APPROVAL, "approval_unreadable",
                      f"không đọc được duyệt ({type(exc).__name__})") from exc
-    human = [e for e in evidence
-             if e.get("decided_by") and not _SYSTEM_DECIDER.match(str(e["decided_by"]))]
+    human = [e for e in evidence if e.get("decided_by") and (
+        not _SYSTEM_DECIDER.match(str(e["decided_by"])) or _auto_on_behalf(conn, req, e))]
     if not evidence:
         raise _block(STAGE_APPROVAL, "approval_missing",
                      "chưa có người duyệt đúng nội dung của bước này")

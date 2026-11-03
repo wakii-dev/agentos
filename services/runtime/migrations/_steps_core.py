@@ -234,3 +234,13 @@ def _apply_session_remediations_legacy_reconcile_postgres(conn) -> None:
     """
     from .session_remediations_legacy_reconcile import apply_postgres as apply_legacy_pg
     apply_legacy_pg(conn)
+
+
+def _apply_approval_side_tables_postgres(conn) -> None:
+    """The approval side tables keyed by approval/step, no FK: ``approval_amendments``
+    (access-request-chat-self-service R-10) then ``approval_auto_rules`` (spec
+    auto-approve-and-access-confirmation R-A1). Idempotent."""
+    from .approval_amendments import apply_postgres as apply_amendments_pg
+    from .approval_auto_rules import apply_postgres as apply_auto_rules_pg
+    apply_amendments_pg(conn)
+    apply_auto_rules_pg(conn)

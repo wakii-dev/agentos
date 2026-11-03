@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { ScheduleEditor } from "@/components/workflows/ScheduleEditor";
+import { WorkflowAutoApprovePanel } from "@/components/workflows/WorkflowAutoApprovePanel";
 import { WorkflowNotifyRecipientsEditor } from "@/components/workflows/WorkflowNotifyRecipientsEditor";
 import { WorkflowParamSetsEditor } from "@/components/workflows/WorkflowParamSetsEditor";
 import { WorkflowInputSummary, WorkflowSteps } from "@/components/workflows/WorkflowStructure";
@@ -56,6 +57,8 @@ export function ActivatedWorkflowDetailPage() {
       <ScheduleEditor workflowId={workflowId} schedule={data.schedule} />
       {/* mcp-enabler T-7: tab "Kết nối" của từng lượt dùng kỹ năng (chủ sở hữu / quản trị). */}
       <WorkflowConnectionsPanel workflowId={workflowId} />
+      {/* spec auto-approve R-A1/R-A3: bước đang tự duyệt + người bật (ai xem quy trình cũng thấy). */}
+      <WorkflowAutoApprovePanel workflowId={workflowId} />
       {canEdit && (
         <>
           <WorkflowParamSetsEditor workflowId={workflowId}
