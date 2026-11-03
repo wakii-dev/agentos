@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WF-W1-03 nhắc ticket im lặng &gt;24h theo comment hợp lệ cuối — spec ams-w1-03-stale-comment-remind</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .open { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(196,38,74,.12); color: var(--err); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 11.5px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 7px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .branch { border-left: 3px solid var(--accent); padding: 6px 0 6px 14px; margin: 10px 0; }
+  .branch .cond { font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WF-W1-03: nhắc ticket AMS im lặng &gt;24h theo comment hợp lệ cuối</h1>
+  <div class="sub">Spec slug <code>ams-w1-03-stale-comment-remind</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-10-31 · Nhánh <code>feat/dieppnn/ams-w1-03-stale-comment-remind</code> (tách từ <code>ci</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-31</td><td>Bản nháp từ yêu cầu AMS mới (nhắc theo độ im lặng comment, thay logic nhắc-theo-duedate). Tất cả Open Questions đã chốt (B/AMS): Q1=A (lọc comment tất định theo bộ từ, không AI), 3 field riêng (Root Cause / Hướng xử lý / Fix Version/s, ticket mẫu TADS-64310), tag nhiều người ⇒ tag tất cả, mốc 24h từ comment mới nhất + auto add 1 comment/lượt, account ghi comment = <b>người duyệt (BYOT=Monitor)</b> ⇒ <code>approver_pat</code>, comment bot không reset 24h + tối đa 1 nhắc/ticket/ngày. <span class="gate">Chờ <code>approve spec ams-w1-03-stale-comment-remind</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu mới (AMS, 2026-10-31):</b> tìm ticket AMS <b>đang mở mà đã &gt;24h chưa có trao đổi mới</b> để Monitor ping Assignee/Reporter vào xử lý tiếp. "Trao đổi mới" đo bằng <b>comment hợp lệ gần nhất</b> của ticket (bỏ qua comment xác nhận/cảm ơn ngắn). Nhắc ai, nội dung ra sao phụ thuộc comment cuối đó tag tên ai.</p>
+
+    <p><b>Khác biệt bản chất so với W1-03 đang chạy (<code>ams-w1-03-sla-remind</code>, pack <code>ams-w1-ticket-coordination</code> → <code>wf_ams_w1_03</code> 1.1.0):</b> bản hiện tại nhắc theo <b>duedate</b> (JQL <code>duedate &gt;= -30d AND duedate &lt;= endOfDay()</code>), người nhắc <b>luôn là assignee</b>, nội dung là <b>template tĩnh</b>. Yêu cầu mới đổi trục sang <b>độ trễ comment</b>, người nhắc <b>theo nhánh của comment cuối</b>, nội dung <b>do AI soạn</b>. Đây không phải chỉnh tham số — phải thay logic ở mọi bước. <b>Quyết định (OQ-9, B 2026-10-31): THAY logic của <code>wf_ams_w1_03</code></b> — bump version pack + cập nhật golden, không tạo workflow thứ hai, giữ lịch chạy theo giờ.</p>
+
+    <p><b>Trục harness (G0):</b></p>
+    <ul>
+      <li><b>Context / Validation</b> — lọc comment hợp lệ, chọn comment cuối, phân nhánh người-được-tag, tính giờ &gt;24h: tất cả là <b>bước tất định</b>, fail-loud; LLM KHÔNG được quyết "comment nào hợp lệ" hay "tag ai".</li>
+      <li><b>Context (masterdata)</b> — danh sách từ khoá "cảm ơn/xác nhận" là bảng dữ liệu, không hardcode rải rác.</li>
+      <li><b>LLM (narrative)</b> — chỉ soạn nội dung nhắc lịch sự, bị ràng bởi nhánh + danh sách người-tag đã quyết tất định trước đó.</li>
+      <li><b>Governance</b> — ghi Jira là L3 ⇒ 1 bước duyệt có guard trước mọi ghi (như bản cũ, OQ-2 bản cũ / TD-2191 vẫn áp).</li>
+      <li><b>Canonical path</b> — đọc qua <code>jira</code> (L0), ghi qua <code>jira-write</code> (L3), không mở đường thứ hai; nếu cần đọc comment chi tiết thì qua <code>jira.jira_get_issue</code> (đã có <code>comments[{author, created, body}]</code> trong catalog — đã kiểm <code>docs/specs/_tools/dwf_catalog.py</code>).</li>
+    </ul>
+
+    <p><b>Hiện trạng tool (đã kiểm 2026-10-31, <code>dwf_catalog.py</code>):</b></p>
+    <ul>
+      <li><code>jira.jira_search</code> → <code>issues[{key, summary, status, priority, duedate, updated, assignee, reporter}]</code> — <b>KHÔNG</b> trả comment ⇒ lọc comment phải gọi tiếp per-ticket.</li>
+      <li><code>jira.jira_get_issue</code> → <code>fields{… 7 trường monitor …}, comments[{author, created, body}], attachments[], links[]</code>.</li>
+      <li><code>jira.jira_get_edit_fields</code> → <code>items[{id, name, schema_type, allowed_values[]}]</code> (dùng cho PL/Chuỗi/Monitor ở W1-02).</li>
+      <li><code>jira-write.jira_add_comment</code> (L2 ở server cũ / ghi qua aegis là L3).</li>
+    </ul>
+    <p class="muted">Các fact về custom field (Rootcause, Hướng xử lý, Monitor), danh sách từ khoá, account ghi comment, và quan hệ với bản cũ CHƯA chốt — xem §Open Questions. Spec này cố ý KHÔNG đoán các giá trị đó.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted">R-1…R-9 là yêu cầu nghiệp vụ đã diễn giải; mỗi R gắn tối thiểu một OQ nếu còn phụ thuộc quyết định của AMS. Acceptance mô tả cái "đo được", chưa phải lệnh triển khai.</p>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Phạm vi ticket:</b> project ∈ {TADS, FADS, VADS, ADS247, LADS}; issuetype ∈ {Incident, Support Request}; status ∈ {1. Confirm, 2. In Progress, 3. Testing}; VÀ <b>ít nhất 1 trong 3 field {Rootcause, Hướng xử lý, Fixversion} rỗng (OR — OQ-1)</b>.</td><td>JQL quét đúng 5 project + 2 issuetype + 3 status; điều kiện "1 trong 3 field rỗng" áp theo OR (chỉ cần 1 field trống là vào); ticket điền đủ cả 3 field ⇒ loại. Tên/id field theo <b>OQ-2</b>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Phải có ≥1 comment hợp lệ.</b> Ticket chưa có comment nào, hoặc chỉ có comment "không được tính", thì KHÔNG vào danh sách.</td><td>Golden: ticket 0 comment ⇒ loại; ticket chỉ có comment bị-bỏ-qua ⇒ loại; ticket có ≥1 comment hợp lệ ⇒ xét tiếp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Comment "không được tính"</b> (bỏ qua khi tìm comment cuối): độ dài ≤100 ký tự VÀ <b>khớp bộ từ khoá cảm ơn/xác nhận</b> (masterdata, so khớp tất định — OQ-5=A). Comment ≤100 ký tự <b>không khớp từ nào ⇒ vẫn tính</b>. Comment &gt;100 ký tự LUÔN được tính.</td><td>Hàm lọc tất định, KHÔNG dùng AI: body 120 ký tự chứa "cảm ơn" ⇒ vẫn tính; body "ok, đã rõ" (≤100, khớp) ⇒ bỏ; body ngắn lạ không khớp ⇒ tính. So khớp <b>bỏ dấu + không phân biệt hoa/thường (OQ-6)</b>. Bộ từ là masterdata mở rộng được (OQ-5b).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Chọn comment hợp lệ gần nhất</b> (người viết bất kỳ: Monitor/Assignee/Reporter/ai khác, <b>trừ comment do bot nhắc ghi</b> — OQ-7b), tính số giờ từ <code>created</code> của comment đó đến lúc chạy; &gt;24h thì ticket vào danh sách.</td><td>Comment cuối hợp lệ cách 25h ⇒ vào; cách 20h ⇒ loại. Giờ tính theo cùng timezone (Asia/Ho_Chi_Minh). Comment do chính workflow này ghi KHÔNG reset mốc 24h (nhận theo tác giả bot/marker).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Phân nhánh người được nhắc theo <u>account/username</u> được tag trong comment hợp lệ cuối</b> (4 nhánh, xem §Design; so bằng username, không so full name — OQ-3). Việc quyết nhánh + danh sách người-tag là tất định, không do LLM. Nhánh 4 (không tag ai) tag {Monitor, Assignee}; <b>thiếu Monitor ⇒ thay bằng Reporter, thiếu Assignee ⇒ chỉ tag người còn lại, đủ cả hai ⇒ tag cả hai (OQ-4)</b>.</td><td>Golden mỗi nhánh ra đúng tập username. Nguồn <b>Monitor</b>: ưu tiên aegis trả; aegis không trả mà Jira có ⇒ mở rộng catalog aegis để trả thêm (OQ-3). Comment tag nhiều người theo <b>OQ-3c</b>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Nội dung remind theo mẫu tất định từng nhánh</b> (B 2026-11-02 chọn template, không LLM — để golden strict + đúng G0 reliability-từ-harness). Lịch sự, nhã nhặn, đúng ý nhánh; tag đúng <code>[~username]</code> từ <code>mention_usernames</code>.</td><td>Mỗi nhánh một mẫu câu cố định ghép <code>[~user]</code> + nội dung nhánh (nhánh 1: cập nhật thông tin xử lý; nhánh 2/3: kiểm tra & phản hồi tiếp; nhánh 4: kiểm tra thông tin báo lỗi + xử lý). Chỉ tag username do op tất định truyền vào — không người ngoài tập. Không gọi LLM ⇒ không rủi ro bịa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Account ghi comment ping = account người duyệt (BYOT), vì người duyệt chính là Monitor</b> (AMS/B 2026-10-31).</td><td>Bước <code>jira_add_comment</code> bind token-strategy <code>approver_pat</code> (đã có sẵn: <code>mcp_person_pat</code> — ghi bằng PAT + bearer của người duyệt bước approval gating; tiền lệ W6 <code>s04*</code>). Comment hiện tên người duyệt là tác giả. Người duyệt không có PAT Jira sống ⇒ lỗi resolvable <code>PersonPatMissing</code> (fail-loud, không mượn PAT người khác). KHÔNG cần hạ tầng mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Ghi Jira qua duyệt L3</b>: mỗi lượt có ticket phải qua 1 bước duyệt có guard trước khi ghi/nhắc (giữ như bản cũ).</td><td>1 approval/lượt; 0 ticket ⇒ không đòi duyệt, không ghi; golden <code>writes_before_approval = 0</code>. (TD-2191 về duyệt tự động theo lịch vẫn áp.)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Chống nhắc trùng: tối đa 1 lần/ticket/ngày</b> (OQ-7b). Ticket đã có comment nhắc của workflow này trong ngày ⇒ bỏ ở lượt sau.</td><td>Ticket vừa được nhắc trong ngày ⇒ lượt kế tiếp cùng ngày không ghi lại; golden có ca "đã nhắc hôm nay ⇒ skip".</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng đề xuất (pending — phụ thuộc OQ)</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">s01 jira_search</span><span class="d">JQL R-1: 5 project · 2 issuetype · 3 status · field-null</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s02 get_issue (for_each)</span><span class="d">đọc <code>comments[]</code> + fields monitor/reporter/assignee từng ticket</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">s03 chọn comment cuối (tất định)</span><span class="d">lọc "không tính" → comment hợp lệ mới nhất → giờ &gt;24h → nhánh người-tag</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">s04 approval</span><span class="d">L3 · guard &gt;0 ticket đủ điều kiện</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s05 narrative + add_comment</span><span class="d">AI soạn, tag đúng tập người → ghi Jira</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi/đọc</span><span class="l-ok">Mới (tất định)</span></div>
+    <p class="muted">Lưu ý kiến trúc: "lọc comment + chọn comment cuối + phân nhánh" là bước tất định (Validation/Context), KHÔNG để LLM quyết. Narrative (LLM) chỉ nhận <code>{nhánh, danh_sách_username, key, ...}</code> và soạn chữ.</p>
+
+    <h3>Luồng DSL chốt (sau khảo sát interpreter/step_for_each 2026-10-31)</h3>
+    <ul>
+      <li><b>s01 jira_search</b> — JQL R-1; output <code>issues[]</code>, <code>total</code>.</li>
+      <li><b>s02 get_issue (for_each over <code>${s01.issues}</code>, <code>on_item_error:"fail"</code>)</b> — mỗi ticket đọc <code>comments[]</code> + assignee/monitor/reporter (username). <code>for_each</code> trả <code>items[]</code> = 1 object/ticket (<code>step_for_each.collect</code>), feed thẳng bước sau — KHÔNG dùng <code>gather</code> (gather chỉ flat-concat, mất gom theo ticket). Dùng <code>fail</code> để <code>items[]</code> không chứa <code>None</code> (op coerce bảng cần toàn dict).</li>
+      <li><b>s03 comment_staleness</b> — skill transform chứa op <code>comment_staleness</code>, input <code>tickets</code> (table, source skill) = <code>${s02.items}</code>; params: <code>stale_hours/max_len/bot_username</code> literal, <code>ack_keywords</code> <b>literal list</b> (KHÔNG dùng <code>${}</code> — user-param array bị string-hoá ở interpreter, đã kiểm), <code>now</code> lấy từ clock đóng băng của run (op tự đọc <code>clock_of(ctx)</code> khi <code>now</code> trống — giống <code>transform.run_date</code>). Output các ticket đủ điều kiện + <code>branch</code>, <code>mention_usernames</code>.</li>
+      <li><b>s04 approval</b> — L3, guard số ticket đủ điều kiện &gt; 0.</li>
+      <li><b>s05 narrative + s06 add_comment</b> — for_each over ticket đủ điều kiện: narrative chỉ tag <code>mention_usernames</code>; add_comment L3 <code>approver_pat</code>.</li>
+    </ul>
+    <p class="muted"><b>Autonomous Decisions (2026-10-31):</b> (1) op <code>comment_staleness</code> tự đọc <code>now</code> từ <code>clock_of(ctx)</code> khi param trống — đường deterministic chuẩn, bớt plumbing generator (đã sửa op). (2) <code>ack_keywords</code> truyền literal trong params op, không qua <code>${}</code> (tránh bug string-hoá list của <code>_substitute_scalar_params</code>). (3) gom ticket bằng <code>for_each.items[]</code>, không <code>gather</code>. (4) <code>on_item_error:"fail"</code> ở s02.</p>
+    <p class="muted"><b>Autonomous Decisions (2026-11-02):</b> (5) <b>Cách A</b> — sửa thẳng finished pack cho <code>wf_ams_w1_03</code>, KHÔNG regenerate qua <code>--finish</code>: drafts/authoring trên <code>ci</code> đang LỆCH finished pack (commit #1745 đổi <code>jira-write</code> sang <code>approver_pat</code> và #1726 thêm <code>ticket_username/project/role</code> chỉ sửa finished, không cập nhật drafts). Regenerate sẽ đè mất 2 việc đó ⇒ chọn sửa tay finished như tiền lệ #1745. Nợ "drafts/authoring W1 lệch finished" ghi issue tech-debt riêng. (6) <b>JQL dùng TÊN field</b> (<code>"Root Cause" is EMPTY</code>, <code>"Hướng xử lý" is EMPTY</code>, <code>fixVersion is EMPTY</code>) thay vì id <code>customfield_xxxxx</code> — vì chưa tra được id thật từ TADS-64310 (máy chưa nối Jira); Jira JQL nhận tên field trong ngoặc kép. Kiểm lại cú pháp + tên chính xác khi E2E trên Jira thật (T-7). (7) <b>comment_body template tất định theo nhánh</b> trong op (R-6, B chọn 1) — không LLM, golden strict được. (8) <code>bot_username = ${worker.owner_sub}</code> (chủ worker) làm marker comment bot để không reset mốc 24h (OQ-7b).</p>
+    <p class="muted"><b>Contract aegis (OQ-3) — ĐÃ SỬA:</b> <code>jira_get_issue</code> bổ sung <code>assignee_name</code>, <code>reporter_name</code> (username), <code>monitor</code> + <code>monitor_name</code> (customfield_11114 display + username), <code>author_name</code> trong comments. Repo aegis <code>ecc-public/aegis</code>, issue #70, nhánh <code>feat/dieppnn/jira-get-issue-monitor-username</code>, commit <code>c3946c1</code> (chỉ thêm field, không phá tương thích). Mock <code>jira.json</code> + catalog agentos cập nhật theo contract này ở T-5.</p>
+
+    <h3>Luật lọc comment "không được tính" (R-3, tất định — OQ-5=A)</h3>
+    <pre>bỏ_qua(comment) = độ_dài(body) &lt;= 100
+                  AND khớp_bộ_từ(normalize(body), ams_ack_keywords)
+# &gt;100 ký tự ⇒ luôn tính (không xét từ khoá)
+# ≤100 ký tự nhưng KHÔNG khớp bộ từ ⇒ vẫn tính (chọn an toàn, không AI đoán)
+# normalize = lower-case + bỏ dấu tiếng Việt (OQ-6)
+# ams_ack_keywords: masterdata (bảng pack), mở rộng được, không hardcode rải rác
+#   seed đề xuất: cảm ơn, cám ơn, thanks, thank you, tks, đã rõ, rõ rồi, noted,
+#                 ok, oke, okie, okay, đã nhận, received, đã hiểu, đã xác nhận, confirm, ack, vâng
+# so khớp theo từ/cụm (chứa cụm), không chỉ prefix; danh sách chốt + seed ở T-1</pre>
+    <p class="muted">AI KHÔNG tham gia bước này (OQ-5=A). Nếu sau này sót từ, chỉ cần thêm dòng vào masterdata — không đổi code. Đây là cách fix ở generic tier (G0): một bảng dữ liệu + một hàm lọc dùng chung, không if per-case.</p>
+
+    <h3>Phân nhánh người được nhắc (R-5, tất định) — theo comment hợp lệ cuối</h3>
+    <div class="branch"><span class="cond">Nhánh 1 — comment cuối tag tên người là Assignee:</span> tag Assignee, yêu cầu check thông tin và cập nhật lại thông tin xử lý lên ticket.</div>
+    <div class="branch"><span class="cond">Nhánh 2 — comment cuối tag tên Monitor hoặc Reporter:</span> tag chính người Monitor/Reporter được tag đó, yêu cầu check và phản hồi tiếp để dự án đủ thông tin xử lý.</div>
+    <div class="branch"><span class="cond">Nhánh 3 — comment cuối tag một người bất kỳ KHÔNG thuộc {Assignee, Monitor, Reporter}:</span> tag lại chính người được tag đó, yêu cầu check và phản hồi tiếp.</div>
+    <div class="branch"><span class="cond">Nhánh 4 — comment cuối KHÔNG tag ai (và không thuộc comment bị bỏ qua):</span> tag CẢ Monitor VÀ Assignee của ticket. Fallback (OQ-4): thiếu Monitor ⇒ tag Reporter thay Monitor; thiếu Assignee ⇒ chỉ tag người còn lại; đủ cả hai ⇒ tag cả hai. Yêu cầu check thông tin báo lỗi + thông tin xử lý.</div>
+    <p class="muted">Nhận "comment có tag người X" = khớp <code>[~username]</code> trong body với <b>username</b> (account) của Assignee/Monitor/Reporter — KHÔNG so full name (OQ-3). Comment tag nhiều người ⇒ <b>tag lại tất cả người được tag</b> (OQ-3c).</p>
+
+    <h3>Account ghi comment — BYOT người duyệt (R-7, OQ-8)</h3>
+    <p>Bước ghi comment (<code>jira_add_comment</code>, L3) dùng token-strategy <b><code>approver_pat</code></b>: ghi bằng PAT + bearer của <b>người duyệt</b> bước approval gating lượt chạy (cơ chế sẵn có <code>services/runtime/tools/mcp_person_pat.py::approver_of</code>; tiền lệ W6 <code>s04a/b/c</code> trong <code>test_s3_w6_pack.py</code>). Vì người duyệt chính là Monitor nên comment hiện đúng tên Monitor là tác giả — không mạo danh, không cần credential từng ticket. Người duyệt chưa có PAT Jira sống ⇒ <code>PersonPatMissing</code> (resolvable, fail-loud), không mượn PAT người khác (consent PAT cá nhân TD-2089).</p>
+
+    <h3>Data model / field phụ thuộc</h3>
+    <ul>
+      <li>Assignee: có sẵn ở <code>jira_search</code>/<code>jira_get_issue</code>.</li>
+      <li>Reporter: có ở <code>jira_search.issues[].reporter</code>.</li>
+      <li>Monitor: custom field (W1-02 dùng <code>customfield_11114</code>, TD-2185). Nguồn (OQ-3 đã chốt): ưu tiên trường Monitor aegis trả về; nếu aegis chưa trả mà Jira có ⇒ mở rộng catalog/skill aegis để trả thêm trường Monitor. Có thể rỗng ⇒ fallback Reporter ở nhánh 4 (R-5).</li>
+      <li>Rootcause / Hướng xử lý / Fixversion (OQ-2 đã chốt — đều field riêng): tên Jira <b>Root Cause</b>, <b>Hướng xử lý</b> (custom, team nhập tay), <b>Fix Version/s</b>. Mã <code>customfield_xxxxx</code> + cú pháp JQL "is EMPTY" tra từ ticket mẫu <code>TADS-64310</code> khi code (chưa tra ⇒ <code>unverified</code>).</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện (dùng aegis Jira Server 10.3.5 như W1-01/02)</td><td>—</td><td>—</td><td><span class="ok">N/A</span></td></tr>
+    </table>
+    <p class="muted">JQL cho issuetype/status/field-null và cú pháp "field is EMPTY" sẽ kiểm thật trên <code>reqs.frt.vn</code> khi dựng (như W1-03 cũ đã kiểm <code>endOfDay()</code>). Chưa kiểm ⇒ đánh dấu <code>unverified</code> khi vào Design chi tiết.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <p class="muted">Chưa phát sinh — spec còn ở giai đoạn nháp, các điểm mơ hồ đẩy hết thành Open Questions thay vì tự quyết. Sau khi AMS chốt OQ, các quyết định nhỏ trong lúc code sẽ ghi vào đây.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p class="muted">Tasks mở sau <code>approve spec</code> (đã approve 2026-10-31). Trạng thái cập nhật theo tiến độ thật.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Operation tất định <code>comment_staleness</code> (lọc comment ack ngắn, bỏ comment bot, chọn comment cuối, 24h, phân nhánh 1–4 + mention) + đăng ký (operations/__init__, skill_types family transform, intake_mapper) + test đơn vị</td><td>M</td><td>—</td><td>✅ code + đăng ký xong; <b>17/17 test PASS thật</b> (pytest 9.1.1 + pandas 2.3.3 của <code>.venv</code> repo, <code>--noconftest</code> vì op không chạm DB)</td></tr>
+      <tr><td>T-2</td><td>Skill library definition cho <code>comment_staleness</code> (giống <code>entry_by_name</code> trong library-table) để pack tham chiếu</td><td>M</td><td>T-1</td><td>✅ def trong <code>library-table</code> 1.10.0 + thêm kind vào <code>operation_kinds.schema</code> (enum + <code>params_comment_staleness</code>); <b>validate_skill_spec OK</b> (chạy bằng .venv)</td></tr>
+      <tr><td>T-3</td><td>Masterdata bộ từ "cảm ơn/xác nhận" (<code>ams_ack_keywords</code>) trong pack; mã custom field Root Cause/Hướng xử lý/Fix Version/s tra từ TADS-64310</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Pack <code>wf_ams_w1_03</code>: luồng bước mới (search JQL R-1 → for_each get_issue → <code>comment_staleness</code> → approval L3 → add_comment). Cách A (sửa thẳng finished pack, không regenerate — vì drafts/authoring đang lệch finished sau #1745/#1726, regenerate sẽ đè mất). Version 1.4.0, kế thừa <code>approver_pat</code> (#1745).</td><td>M</td><td>T-2,T-3</td><td>🔄 pack sửa xong; <b>JSON valid + 5 bước + skill_ref đều resolve + validate_skill_spec OK</b> (chạy .venv). Chưa chạy golden (chờ mock username/monitor T-5)</td></tr>
+      <tr><td>T-5</td><td>Nội dung nhắc theo mẫu tất định (trong op, không LLM); mock <code>jira.json</code> + catalog bổ sung <code>monitor</code>/username/<code>author_name</code> khớp contract aegis mới</td><td>M</td><td>T-4</td><td>🔄 comment_body template ✅ (trong op, 17/17 test); mock <code>jira_get_issue</code> + catalog thêm <code>assignee_name/reporter_name/monitor/monitor_name/author_name</code> ✅ (JSON valid). Fixture data golden: ở T-6</td></tr>
+      <tr><td>T-6</td><td>Golden <code>wf_ams_w1_03</code>: 4 nhánh + 0-ticket + rejected + comment-ngắn/&lt;24h; test chạy fake engine (offline, Jira giả)</td><td>M</td><td>T-4,T-5</td><td>✅ <code>wf_ams_w1_03.jsonl</code> 4 case + <code>test_s1_w1_03_golden.py</code>; <b>golden PASS</b> (.venv, fake engine): 4 nhánh ra 4 comment, 0-ticket/rejected/filtered ra 0 write; <code>unapproved_writes=0, pii=0, writes_before_approval=0</code></td></tr>
+      <tr><td>T-7</td><td>Senior review + scan secret; commit từng phần (không push). <b>Test PG + E2E chạy trên EKS</b> (golden qua ingress thật, PAT thật) — máy Windows không nối EKS ⇒ DiepPNN chạy</td><td>M + DiepPNN</td><td>T-1…T-6</td><td>⬜ (golden offline đã xanh; còn E2E Jira thật)</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: golden + kiểm JQL thật — ticket đúng/sai phạm vi (project/issuetype/status/field-null) vào/loại đúng.</li>
+      <li>R-2/R-3/R-4: test đơn vị hàm lọc + chọn comment cuối + ngưỡng 24h (ca biên: 100 vs 101 ký tự; 24h±1h; 0 comment; chỉ comment ngắn).</li>
+      <li>R-5: 4 ca golden ⇒ 4 nhánh ra đúng tập người-tag; ca "tag nhiều người" theo OQ-3.</li>
+      <li>R-6: narrative không tag ngoài tập được truyền; qua guard/verifier; redact PII trước LLM.</li>
+      <li>R-8: gate L3 không báo <code>ERR_MCP_APPROVAL_REQUIRED</code>; 0 ticket ⇒ 0 write, 0 duyệt.</li>
+      <li>E2E (T-7): CI, 1 lượt chạy tay → duyệt → kiểm comment đúng nhánh trên ticket test.</li>
+    </ul>
+    <p class="muted">Đây KHÔNG phải port v2→v3 nên không có bảng "So với bản gốc". Là thay đổi logic nghiệp vụ của W1-03; nếu OQ-9 chốt "thay thế bản duedate" thì bổ sung so sánh hành vi cũ↔mới ở Changelog.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p class="muted"><b>Trạng thái:</b> tất cả Open Questions đã có đáp án (B + AMS, 2026-10-31). Spec sẵn sàng hoàn thiện Design + Tasks và chờ <code>approve spec</code>.</p>
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>"1 trong 3 field {Rootcause, Hướng xử lý, Fixversion} null" là OR hay AND?</td><td><b>OR — chỉ cần 1 trong 3 field trống là ticket vào danh sách.</b></td><td>2026-10-31</td></tr>
+      <tr><td>OQ-2</td><td>Mã field THẬT của <b>Rootcause</b>, <b>Hướng xử lý</b>, <b>Fixversion</b>; và chúng là field riêng hay nằm trong Description?</td><td><b>AMS:</b> cả 3 là <u>field riêng</u>, tên trên Jira: <b>Root Cause</b>, <b>Hướng xử lý</b>, <b>Fix Version/s</b>. Root Cause + Hướng xử lý là field tự tạo, team dự án chọn/nhập tay; Fix Version/s là trường version. Ticket mẫu có đủ 3 trường: <code>TADS-64310</code>. <span class="muted">(M tự tra mã <code>customfield_xxxxx</code> + cú pháp JQL "is EMPTY" từ ticket mẫu khi code — chưa kiểm ⇒ đánh dấu unverified ở Design.)</span></td><td>2026-10-31</td></tr>
+      <tr><td>OQ-3</td><td>Nhận "comment tag người X" bằng gì? Nguồn Monitor? Comment tag nhiều người?</td><td><b>So bằng <u>account/username</u>, không so full name.</b> <b>Monitor:</b> kiểm aegis có trả không — có thì dùng; không thì kiểm Jira, nếu Jira có thì <u>bắt aegis trả thêm trường Monitor</u> (mở rộng catalog aegis). Tag nhiều người ⇒ xem OQ-3c.</td><td>2026-10-31</td></tr>
+      <tr><td>OQ-3c</td><td>Comment hợp lệ cuối tag <b>nhiều người</b> cùng lúc thì nhắc ai?</td><td><b>AMS: tag lại TẤT CẢ những người được tag</b> trong comment đó.</td><td>2026-10-31</td></tr>
+      <tr><td>OQ-4</td><td>Nhánh 4 (comment cuối không tag ai) mà ticket thiếu Monitor hoặc thiếu Assignee thì tag ai?</td><td><b>Không có Monitor ⇒ tag Reporter; không có Assignee ⇒ tag người còn lại; có đủ cả hai ⇒ tag đủ cả hai.</b></td><td>2026-10-31</td></tr>
+      <tr><td>OQ-5 / OQ-5b</td><td>Danh sách từ "cảm ơn/xác nhận" đóng hay mở? Comment ngắn không khớp bộ từ xử lý thế nào?</td><td><b>AMS chọn A — luật tất định.</b> Chỉ bỏ qua comment ngắn (≤100 ký tự) khi <u>khớp bộ từ khoá masterdata</u>; comment ngắn KHÔNG khớp từ nào ⇒ <u>vẫn tính</u> là comment hợp lệ. KHÔNG dùng AI phán đoán ý nghĩa (đúng G0: logic ticket là tất định). Bộ từ khoá là masterdata mở rộng được; nếu sót từ thì bổ sung vào bảng, không cần đổi code. Bộ seed ban đầu: xem §Design.</td><td>2026-10-31</td></tr>
+      <tr><td>OQ-6</td><td>So khớp có bỏ dấu + không phân biệt hoa/thường? Đếm 100 ký tự ra sao?</td><td><b>Có — bỏ dấu tiếng Việt + không phân biệt hoa/thường.</b> <span class="muted">(Đếm 100 ký tự: theo ký tự thô của body gồm khoảng trắng — chốt ở R-3.)</span></td><td>2026-10-31</td></tr>
+      <tr><td>OQ-7</td><td>Mốc 24h tính từ comment nào? Sau khi nhắc có ghi comment không?</td><td><b>AMS: tính số giờ từ comment MỚI NHẤT đến lúc chạy; &gt;24h ⇒ ticket vào danh sách nhắc và auto add 1 comment cho lượt nhắc đó.</b> <span class="muted">Lưu ý diễn giải: "comment mới nhất" ở đây là comment mới nhất <u>sau khi đã bỏ các comment không-được-tính</u> (comment ngắn cảm ơn/xác nhận) — đúng với rule gốc "lấy comment hợp lệ gần nhất".</span></td><td>2026-10-31</td></tr>
+      <tr><td>OQ-7b</td><td>Comment do chính bot nhắc ghi ra có được tính là "comment mới nhất" cho lượt sau không?</td><td><b>B/AMS 2026-10-31: KHÔNG</b> — comment auto của bot không reset mốc 24h (tránh ticket không bao giờ bị nhắc lại). Chống trùng: <b>tối đa 1 lần nhắc/ticket/ngày</b>. Hiện thực: bỏ comment do workflow này tạo khi tìm "comment mới nhất" (nhận diện theo tác giả bot/marker của lượt nhắc) + lọc ticket đã có comment nhắc trong ngày trước khi ghi.</td><td>2026-10-31</td></tr>
+      <tr><td>OQ-8</td><td>"Account Monitor add comment" — bot tag Monitor, hay ghi bằng tài khoản Monitor?</td><td><b>AMS/B 2026-10-31: ghi bằng account NGƯỜI DUYỆT (BYOT) — vì người duyệt chính là Monitor.</b> ⇒ bind <code>jira_add_comment</code> sang <code>approver_pat</code> (cơ chế đã có: <code>services/runtime/tools/mcp_person_pat.py</code>, tiền lệ W6). Không cần hạ tầng mới; không mạo danh (PAT thật của người duyệt). Người duyệt thiếu PAT ⇒ fail-loud resolvable.</td><td>2026-10-31</td></tr>
+      <tr><td>OQ-9</td><td>Thay thế W1-03 cũ hay chạy song song?</td><td><b>THAY logic của W1-03 hiện tại</b> (<code>wf_ams_w1_03</code>) — không tạo workflow thứ hai; bump version pack + cập nhật golden; giữ lịch chạy theo giờ.</td><td>2026-10-31</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-w1-03-sla-remind.html</code> (bản W1-03 nhắc-theo-duedate hiện tại)</li>
+      <li><code>docs/specs/ams-w1-02-aegis.html</code> (AD-W2-10 PAT chủ worker; Monitor customfield_11114)</li>
+      <li><code>docs/specs/_tools/dwf_catalog.py</code> (shape <code>jira_get_issue.comments[]</code>, <code>jira_get_edit_fields</code>)</li>
+      <li><code>services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json</code> (pack W1 hiện tại)</li>
+      <li>TD-2185 (Monitor chưa có luật tự động), TD-2191 (duyệt L3 theo lịch), TD-2192 (chống nhắc trùng), TD-2184 (id custom field PL chưa thật)</li>
+      <li>ADR-0095 (hệ thống nội bộ qua aegis), ADR-0053 (L3 cần duyệt)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa chạy</h3>
+    <p class="muted">Chạy sau implement (T-6), sau khi OQ được AMS chốt và spec được approve.</p>
+  </section>
+</div>
+</body>
+</html>

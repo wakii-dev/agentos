@@ -2267,18 +2267,19 @@
     },
     {
       "data_classes": [
-        "ticket_metadata"
+        "ticket_metadata",
+        "ticket_content"
       ],
-      "data_purpose": "Theo dõi hạn xử lý ticket AMS (mã, tóm tắt, hạn, người được giao) và nhắc người được giao qua comment Jira và tin nhắn FPTChat.",
+      "data_purpose": "Theo dõi độ trễ trao đổi của ticket AMS (mã, người liên quan, comment) và nhắc đúng người xử lý bằng comment Jira khi ticket im lặng quá 24h.",
       "definition": {
         "domain": "ams",
-        "name": "Theo dõi SLA & nhắc assignee (bước 7)",
+        "name": "Nhắc ticket im lặng quá 24h (bước 7)",
         "steps": [
           {
             "depends_on": [],
             "id": "s01_jira_search",
             "params": {
-              "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND assignee is not EMPTY AND duedate >= -30d AND duedate <= endOfDay() ORDER BY duedate ASC",
+              "jql": "project in (${tenant.ams_projects}) AND issuetype in (\"Incident\", \"Support Request\") AND status in (\"1. Confirm\", \"2. In Progress\", \"3. Testing\") AND (\"Root Cause\" is EMPTY OR \"Hướng xử lý\" is EMPTY OR fixVersion is EMPTY) ORDER BY updated ASC",
               "max_results": 50
             },
             "skill_ref": {
@@ -2286,37 +2287,81 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1",
-            "title": "Quét ticket sắp/quá Due date",
+            "title": "Quét ticket Incident/Support Request đang mở còn thiếu thông tin xử lý",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_jira_search"
+            ],
+            "for_each": {
+              "as": "item",
+              "max_items": 50,
+              "on_item_error": "fail",
+              "over": "${s01_jira_search.issues}"
+            },
+            "guard": "s01_jira_search.total > 0",
+            "id": "s02_get_issue",
+            "params": {
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1.1",
+            "title": "Đọc comment + người liên quan từng ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_issue"
+            ],
+            "guard": "s01_jira_search.total > 0",
+            "id": "s03_stale",
+            "inputs": {
+              "tickets": "${s02_get_issue.items}"
+            },
+            "skill_ref": {
+              "skill_id": "comment_staleness",
+              "version": "1.0.0"
+            },
+            "params": {
+              "bot_username": "${worker.owner_sub}"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1.2",
+            "title": "Chọn ticket im lặng quá 24h theo comment hợp lệ cuối",
             "type": "ai_generated"
           },
           {
             "approver_role": "platform.admin",
             "depends_on": [
-              "s01_jira_search"
+              "s03_stale"
             ],
-            "guard": "s01_jira_search.total > 0",
-            "id": "s02_approval",
+            "guard": "s03_stale.stale.0.key",
+            "id": "s04_approval",
             "payload": {
-              "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận nhắc hạn các ticket trước khi comment + nhắn FPTChat"
+              "approver_hint": "AMS/Monitor xác nhận trên AgentOS; comment ghi bằng tài khoản người duyệt",
+              "summary": "Xác nhận nhắc các ticket im lặng quá 24h trước khi comment lên Jira"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
-            "title": "AMS xác nhận nhắc hạn",
+            "title": "AMS/Monitor xác nhận nhắc",
             "type": "approval"
           },
           {
             "depends_on": [
-              "s02_approval"
+              "s04_approval"
             ],
             "for_each": {
+              "as": "item",
               "max_items": 50,
               "on_item_error": "continue",
-              "over": "${s01_jira_search.issues}"
+              "over": "${s03_stale.stale}"
             },
-            "guard": "s01_jira_search.total > 0",
-            "id": "s03_jira_add_comment",
+            "guard": "s03_stale.stale.0.key",
+            "id": "s05_jira_add_comment",
             "params": {
-              "comment_body": "[~${item.assignee_name}] Nhắc hạn xử lý: ticket ${item.key} đến hạn ${item.duedate}. Nhờ anh/chị cập nhật tiến độ trên ticket.",
+              "comment_body": "${item.comment_body}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -2324,37 +2369,14 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.1",
-            "title": "Nhắc assignee (comment + FPTChat) (2.1)",
+            "title": "Ghi comment nhắc (tag đúng người theo nhánh)",
             "type": "ai_generated"
-          },
-          {
-            "activity": "notify_send",
-            "config": {
-              "channel": "fptchat",
-              "digest": {
-                "line": "• {key} — {summary} (hạn {duedate})",
-                "max_recipients": 50,
-                "recipient_field": "assignee_email",
-                "title": "Nhắc hạn xử lý: anh/chị có {count} ticket AMS đến hạn hoặc quá hạn"
-              }
-            },
-            "depends_on": [
-              "s03_jira_add_comment"
-            ],
-            "guard": "s01_jira_search.total > 0",
-            "id": "s04_notify",
-            "inputs": {
-              "items": "${s01_jira_search.issues}"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2.2",
-            "title": "Nhắc assignee (comment + FPTChat) (2.2)",
-            "type": "activity"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_03"
       },
-      "description": "Theo dõi SLA & nhắc assignee (bước 7): Quét ticket sắp/quá Due date, Nhắc assignee (comment + FPTChat).",
+      "description": "Nhắc ticket im lặng quá 24h (bước 7): quét ticket Incident/Support Request đang mở còn thiếu thông tin xử lý, đọc comment từng ticket, chọn ticket mà comment hợp lệ cuối đã quá 24h, nhắc đúng người theo nhánh (comment ghi bằng tài khoản người duyệt).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_03.jsonl",
       "id": "wf_ams_w1_03",
@@ -2389,7 +2411,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     },
     {
       "data_classes": [

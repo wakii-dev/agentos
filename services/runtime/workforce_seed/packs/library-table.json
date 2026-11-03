@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.9.0",
+  "pack_version": "1.10.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -13,7 +13,8 @@
     "1.6.0 (spec mcp-aegis-jira-confluence R-21): entry_by_name — from a table with a `name` column (e.g. the actors of a Jira project role read as the hub's contract view) keep the rows whose name equals the usage's name (the employee code just granted). Deterministic; an unknown name yields an empty table, never a guess. Contract case: packs/trials/library-table.json.",
     "1.7.0 (spec access-request-chat-self-service R-6, T-14): entry_link_ids — from a name → link table (key, value) keep EVERY row except the names the usage excludes (a list it declares, e.g. the admin roles of a Jira project — data, never in code) and take the number at the end of each link (the Jira role id: the LAST path segment, whatever the project part of the link is — live a numeric project id, the mock the key). Deterministic; an empty table stays empty (an unknown project reads no role); an empty exclusion list fails loud (it would mean 'read every role', say so with a name). Contract case: packs/trials/library-table.json.",
     "1.8.0 (spec hr-12-bhxh-decrease-resigned R-17, T-14): column_derive@1.1.0 — 1.0.x + the OPTIONAL table input `replacements` (a reference table of phrase pairs, bound by the usage, e.g. ${table.<name>}) and the derivation {op: replace_by_table, as, column, table: \"replacements\", from, to}: rewrite the phrases of a text column from the table (longest first, one pass, whole phrase, already-target text kept; operations/_replace_by_table.py) — the pairs are DATA the business owner edits, never code. Hand-authored packs only: 1.1.0 declares NO library key, so the template generator (and the H2 follow-up) keep resolving column_derive to 1.0.x and every generated pack stays byte-identical; 1.0.0 / 1.0.1 unchanged (immutable). Contract case: packs/trials/library-table.json.",
-    "1.9.0 (spec hr-12-bhxh-decrease-resigned R-20, T-19): uploaded_table_intake@1.1.0 — 1.0.0 + OPTIONAL usage params `sheet` (the exact workbook sheet THIS step reads: the upload bridge specs/upload_data.py reads it from the ingest op, so one definition reads any sheet of a multi-sheet file), `required_columns` (missing ⇒ stop naming sheet + columns), `text_columns` (Excel number 57013 ⇒ \"57013\", text \"00791\" kept) and `unique_key` (duplicate ⇒ stop naming the value) — merge op checks, operations/_intake_checks.py. The file may be the saved version of a workflow input declared \"stored\": true (R-20, report_delivery/template_store.choose_for_run). Hand-authored packs only: 1.1.0 declares NO library key, so the template generator keeps resolving form_upload:file to 1.0.0 (unchanged, immutable) and every generated pack stays byte-identical. Contract case: packs/trials/library-table.json."
+    "1.9.0 (spec hr-12-bhxh-decrease-resigned R-20, T-19): uploaded_table_intake@1.1.0 — 1.0.0 + OPTIONAL usage params `sheet` (the exact workbook sheet THIS step reads: the upload bridge specs/upload_data.py reads it from the ingest op, so one definition reads any sheet of a multi-sheet file), `required_columns` (missing ⇒ stop naming sheet + columns), `text_columns` (Excel number 57013 ⇒ \"57013\", text \"00791\" kept) and `unique_key` (duplicate ⇒ stop naming the value) — merge op checks, operations/_intake_checks.py. The file may be the saved version of a workflow input declared \"stored\": true (R-20, report_delivery/template_store.choose_for_run). Hand-authored packs only: 1.1.0 declares NO library key, so the template generator keeps resolving form_upload:file to 1.0.0 (unchanged, immutable) and every generated pack stays byte-identical. Contract case: packs/trials/library-table.json.",
+    "1.10.0 (spec ams-w1-03-stale-comment-remind, issue #1751): comment_staleness — từ bảng ticket (cột comments, assignee, monitor, reporter) giữ ticket mà comment hợp lệ cuối đã quá stale_hours và gắn branch (1..4) + mention_usernames. Op kind riêng comment_staleness (operations/comment_staleness.py): tất định, lọc comment ack ngắn (≤max_len + bộ từ ack, bỏ dấu) + bỏ comment bot, now lấy từ clock đóng băng của run. Hand-authored packs only (WF-W1-03); định nghĩa khai NO library key nên generator không tự dùng. Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1151,6 +1152,72 @@
         "version": 1,
         "provenance": {
           "library_key": "transform:lấy mã cuối liên kết của mọi mục trừ tên loại"
+        }
+      }
+    },
+    {
+      "skill_id": "comment_staleness",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "comment_staleness",
+        "name": "Chọn ticket im lặng quá hạn theo comment hợp lệ cuối",
+        "skill_type": "transform",
+        "mission": "Từ bảng ticket (mỗi dòng có comments, assignee, monitor, reporter) giữ những ticket mà comment hợp lệ gần nhất đã quá số giờ cho phép, rồi gắn nhánh nhắc và danh sách người cần tag — tất định, không dùng mô hình. Comment ngắn mang ý cảm ơn/xác nhận và comment do bot nhắc ghi không được tính là trao đổi mới.",
+        "inputs": [
+          {
+            "name": "tickets",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng ticket: cột key, assignee, monitor, reporter (username), comments (danh sách {author, created, body})"
+          },
+          {
+            "name": "bot_username",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Tác giả comment của chính workflow (chủ worker) — bỏ qua khi chọn comment cuối (OQ-7b)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "stale",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "stale",
+            "kind": "comment_staleness",
+            "input_ref": "tickets",
+            "description": "Lọc comment ack ngắn + comment bot, chọn comment hợp lệ cuối, giữ ticket quá hạn, gắn branch + mention_usernames.",
+            "params": {
+              "stale_hours": 24,
+              "max_len": 100,
+              "bot_username": "${bot_username}",
+              "ack_keywords": [
+                "cảm ơn", "cám ơn", "cam on", "thanks", "thank you", "tks", "thank",
+                "đã rõ", "da ro", "rõ rồi", "noted", "ok", "oke", "okie", "okay",
+                "đã nhận", "da nhan", "received", "đã hiểu", "da hieu",
+                "đã xác nhận", "da xac nhan", "confirm", "ack", "vâng", "vang"
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "branch_in_range",
+            "kind": "row_count",
+            "expect": "Mỗi ticket giữ lại có branch 1..4 và mention_usernames không rỗng."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:chọn ticket im lặng quá hạn theo comment cuối"
         }
       }
     }
