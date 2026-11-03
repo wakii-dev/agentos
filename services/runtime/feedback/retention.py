@@ -23,8 +23,10 @@ Scheduling: the ONE retention path — ``artifact_retention.expire_all`` (daily 
 ``job:workflow-ocr-expiry``, ``claim_day`` once per day) calls :func:`expire_attachments`.
 Batches of :data:`BATCH` rows, keyset over ``(created_at, attachment_id)`` so a skipped
 row cannot starve the rest; at most :data:`MAX_PER_RUN` rows per run (the rest the next
-day). Then :func:`expire_orphans` deletes objects under ``tenants/<t>/feedback/`` that
-have NO row and are older than :data:`ORPHAN_GRACE` (bounded per run). Harness: **Security** (data minimisation) · **Governance** (audited).
+day). :func:`expire_orphans` — its OWN daily sweep in ``expire_all`` — deletes objects
+under ``tenants/<t>/feedback/`` that have NO row and are older than the attachment
+retention bound (90 d; bounded per run). Harness: **Security** (data minimisation) ·
+**Governance** (audited).
 """
 from __future__ import annotations
 
@@ -47,8 +49,11 @@ SKIPPED_METRIC = "agentos_feedback_attachments_expire_skipped_total"
 ORPHAN_METRIC = "agentos_feedback_orphan_objects_deleted_total"
 BATCH = 500
 MAX_PER_RUN = 10 * BATCH
-#: An object younger than this may still be getting its row (upload → INSERT).
-ORPHAN_GRACE = timedelta(hours=24)
+# Orphan objects (no row) are deleted only past the R-16 AGE bound, never sooner
+# (review 1b pass 2 #1): "no row found" fails OPEN when the lookup is wrong (two
+# environments sharing a bucket, RLS FORCE later), so a wrong answer can only delete
+# what the age rule would delete anyway. Also covers an upload whose row is in flight.
+#: At most this many orphan objects deleted per run (the rest the next day).
 ORPHAN_MAX_PER_RUN = 1000
 
 #: Candidates in keyset order. ``reason`` = which rule matched (age wins when both do).
@@ -150,10 +155,8 @@ def expire_attachments(store: Any, *, now: datetime | None = None, client: Any =
             break  # nothing past this page
         tally["more"] = seen >= max_rows  # the peeked row is left for the next run
         after = (rows[-1]["created_at"], rows[-1]["attachment_id"])
-    tally["orphans"] = expire_orphans(store, now=now, client=client, bucket=bucket)
-    logger.info("feedback retention: expired %s, skipped %s, orphan objects deleted %s%s",
-                tally["expired"], tally["skipped"], tally["orphans"]["deleted"],
-                " (more left for the next run)" if tally["more"] else "")
+    logger.info("feedback retention: expired %s, skipped %s%s", tally["expired"],
+                tally["skipped"], " (more left for the next run)" if tally["more"] else "")
     return tally
 
 
@@ -180,14 +183,25 @@ def _orphan_pages(client: Any, bucket: str) -> Iterator[tuple[str, list[dict]]]:
             yield tenant, list(page.get("Contents") or [])
 
 
-def expire_orphans(store: Any, *, now: datetime, client: Any, bucket: str,
+def expire_orphans(store: Any, *, now: datetime | None = None, client: Any = None,
+                   bucket: str | None = None, attachment_days: int | None = None,
                    max_deletes: int = ORPHAN_MAX_PER_RUN) -> dict[str, Any]:
     """Delete feedback objects that have NO attachment row and were last modified more
-    than :data:`ORPHAN_GRACE` ago (a failed DB write after the upload — R-8
-    ``record_orphans``). The grace keeps an upload whose row is still being written.
-    At most ``max_deletes`` per run; logged + metric only (no row ⇒ no tenant audit
-    subject). An S3 delete error is logged and left for the next day."""
-    cutoff = now - ORPHAN_GRACE
+    than the R-16 attachment retention bound ago (90 d — a failed DB write after the
+    upload, R-8 ``record_orphans``). Its OWN daily sweep in ``expire_all`` (a listing
+    failure never hides the row sweep's tally). At most ``max_deletes`` per run;
+    logged + metric only (no row ⇒ no tenant audit subject). An S3 delete error is
+    logged and left for the next day."""
+    if client is None:
+        from services.infra.s3_client import get_s3_client
+
+        client = get_s3_client()
+    if bucket is None:
+        from services.api.config import get_s3_bucket
+
+        bucket = get_s3_bucket()
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=attachment_days or _days()[0])
     out: dict[str, Any] = {"deleted": 0, "failed": 0, "more": False}
     for tenant, objs in _orphan_pages(client, bucket):
         old = [o["Key"] for o in objs
@@ -211,6 +225,6 @@ def expire_orphans(store: Any, *, now: datetime, client: Any, bucket: str,
     return out
 
 
-__all__ = ["AUDIT_EVENT", "BATCH", "EXPIRED_METRIC", "MAX_PER_RUN", "ORPHAN_GRACE",
+__all__ = ["AUDIT_EVENT", "BATCH", "EXPIRED_METRIC", "MAX_PER_RUN",
            "ORPHAN_MAX_PER_RUN", "ORPHAN_METRIC", "SKIPPED_METRIC", "candidates",
            "expire_attachments", "expire_orphans"]

@@ -307,9 +307,11 @@ def expire_all(store: Any, *, now: datetime | None = None, client: Any = None,
     """The daily job body: OCR page images, uploads and run outputs, feedback attachments
     (``feedback.retention``, platform-feedback R-16 — the ONE retention path).
 
-    The three sweeps run INDEPENDENTLY: one failing never skips the others. Any failure ⇒
-    :class:`RetentionSweepError` (carries the partial result) after all three ran."""
+    The four sweeps (``feedback_orphans`` = feedback objects with no row, past the R-16
+    age bound) run INDEPENDENTLY: one failing never skips the others. Any failure ⇒
+    :class:`RetentionSweepError` (carries the partial result) after all of them ran."""
     from .feedback.retention import expire_attachments as expire_feedback_attachments
+    from .feedback.retention import expire_orphans as expire_feedback_orphans
     from .workflow_ocr import expire_page_images
 
     if client is None:
@@ -326,7 +328,8 @@ def expire_all(store: Any, *, now: datetime | None = None, client: Any = None,
     sweeps: dict[str, str] = {}
     failed: dict[str, BaseException] = {}
     for name, sweep in (("ocr", expire_page_images), ("artifacts", expire_artifacts),
-                        ("feedback", expire_feedback_attachments)):
+                        ("feedback", expire_feedback_attachments),
+                        ("feedback_orphans", expire_feedback_orphans)):
         try:
             out = sweep(store, **kw)
         except Exception as exc:  # noqa: BLE001 — collected, re-raised below (aggregate)
