@@ -27,6 +27,14 @@ const MSG = defineMessages({
   rangeMonth: { id: "work.runs.list.range-month", defaultMessage: "Tháng này", description: "Khoảng thời gian: tháng này" },
   searchPlaceholder: { id: "work.runs.list.search-placeholder", defaultMessage: "Tìm quy trình / mã chạy…", description: "Placeholder ô tìm kiếm ca làm" },
   search: { id: "work.runs.list.search", defaultMessage: "Tìm kiếm", description: "aria-label ô tìm kiếm" },
+  csvRunId: { id: "work.runs.list.csv-run-id", defaultMessage: "run_id", description: "Tiêu đề cột CSV: mã ca làm (giữ tên khoá máy để tệp đối soát được)" },
+  csvWorkflow: { id: "work.runs.list.csv-workflow", defaultMessage: "workflow", description: "Tiêu đề cột CSV: tên hiển thị của quy trình (quy trình chưa đặt tên có tên dự phòng kèm mã rút gọn)" },
+  csvStatus: { id: "work.runs.list.csv-status", defaultMessage: "status", description: "Tiêu đề cột CSV: trạng thái ca làm" },
+  csvStarted: { id: "work.runs.list.csv-started", defaultMessage: "started_at", description: "Tiêu đề cột CSV: thời điểm bắt đầu" },
+  csvFinished: { id: "work.runs.list.csv-finished", defaultMessage: "finished_at", description: "Tiêu đề cột CSV: thời điểm kết thúc" },
+  csvCreator: { id: "work.runs.list.csv-creator", defaultMessage: "creator", description: "Tiêu đề cột CSV: người tạo quy trình" },
+  csvInitiator: { id: "work.runs.list.csv-initiator", defaultMessage: "initiator", description: "Tiêu đề cột CSV: người chạy ca làm" },
+  csvWorkflowId: { id: "work.runs.list.csv-workflow-id", defaultMessage: "workflow_id", description: "Tiêu đề cột CSV: mã quy trình ĐẦY ĐỦ (không rút gọn), để đối soát với hệ thống khác" },
   exportCsv: { id: "work.runs.list.export-csv", defaultMessage: "Xuất CSV", description: "Nút xuất danh sách ca làm ra CSV" },
   loadError: { id: "work.runs.list.load-error", defaultMessage: "Không tải được lịch sử.", description: "Lỗi tải danh sách ca làm" },
   empty: { id: "work.runs.list.empty", defaultMessage: "Không có ca làm nào khớp", description: "Khi không có ca làm khớp bộ lọc" },
@@ -104,11 +112,13 @@ export function RunsPage() {
   const filterActive = tab !== "team" || workflowFilter !== "__all__" || range !== "7d" || query.trim() !== "";
 
   const exportCsv = () => {
-    const headers = ["run_id", "workflow", "status", "started_at", "finished_at", "creator", "initiator"];
+    const headers = [MSG.csvRunId, MSG.csvWorkflow, MSG.csvStatus, MSG.csvStarted, MSG.csvFinished, MSG.csvCreator, MSG.csvInitiator, MSG.csvWorkflowId]
+      .map((m) => csvCell(t(m)));
     const rows = filtered.map((r) => [
       csvCell(r.run_id), csvCell(workflowDisplayName(r.workflow_name, r.workflow_id).text), csvCell(r.status ?? ""),
       csvCell(r.started_at ?? r.created_at ?? ""), csvCell(r.finished_at ?? ""),
       csvCell(r.workflow_created_by ?? ""), csvCell(r.initiator ?? ""),
+      csvCell(r.workflow_id ?? ""), // mã ĐẦY ĐỦ (cột tên có thể là tên dự phòng với mã rút gọn)
     ].join(","));
     const blob = new Blob(["\ufeff" + [headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
     const link = document.createElement("a");
