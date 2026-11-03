@@ -23,6 +23,7 @@ const SETTINGS: FeedbackSettings = {
   enabled: true,
   limits: {
     max_files: 5, max_total_bytes: 52428800, max_description: 4000, max_reply: 4000, max_recording_seconds: 60,
+    attachment_retention_days: 90, closed_retention_days: 30,
     allowed_types: ["image/png", "image/jpeg", "image/gif", "image/webp", "video/webm", "video/mp4", "text/plain", "application/json", ".log"],
   },
 };
@@ -112,6 +113,14 @@ describe("nhập liệu (R-2)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
     fireEvent.click(screen.getByRole("button", { name: /Báo lỗi & góp ý/ }));
     expect((screen.getByLabelText(/^Mô tả/) as HTMLTextAreaElement).value).toBe("nháp");
+  });
+
+  it("ghi rõ thời hạn lưu tệp lấy từ settings (R-16)", async () => {
+    vi.mocked(feedbackApi.settings).mockResolvedValue({
+      ...SETTINGS, limits: { ...SETTINGS.limits, attachment_retention_days: 60, closed_retention_days: 14 },
+    });
+    const { dialog } = await openPanel();
+    expect(within(dialog).getByText("Tệp đính kèm được lưu 60 ngày, hoặc 14 ngày sau khi báo cáo đóng.")).toBeTruthy();
   });
 });
 

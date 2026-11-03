@@ -42,11 +42,57 @@ export function redactText(s: string): string {
 }
 
 /**
+ * Tiền tố id hệ thống `<prefix>_<hex>` có trong path Portal (R-17, AD-31) — cùng danh sách
+ * `SAFE_ID_PREFIXES` ở `services/runtime/feedback/redaction.py`. Dạng lạ ⇒ vẫn che.
+ */
+export const SAFE_ID_PREFIXES = [
+  "run", "wf", "wfv", "sess", "fb", "fba", "fbe", "appr", "skl", "wk", "conv", "rec",
+] as const;
+
+/**
+ * Một đoạn path giữ nguyên: UUID hoặc tiền tố đã biết + hex (6–64). Chỉ hex nên không chứa
+ * được email/tên; bắt buộc ≥ 1 chữ `a-f` nên dãy toàn số (CCCD/MST/SĐT) không bao giờ lọt.
+ */
+export const SAFE_ID = new RegExp(
+  "^(?:(?=[0-9a-f-]*[a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" +
+    `|(?:${SAFE_ID_PREFIXES.join("|")})_(?=[0-9a-f]*[a-f])[0-9a-f]{6,64})$`,
+  "i",
+);
+// RFC 3986 phụ lục B: `scheme:` + `//authority` tuỳ chọn, rồi path (nhóm 1) tới `?`/`#` đầu tiên.
+const PATH_SPAN_RE = /^(?:[A-Za-z][A-Za-z0-9+.-]*:)?(?:\/\/[^/?#]*)?([^?#]*)/;
+// Vùng private-use làm chỗ giữ chỗ: mỗi đoạn id an toàn = 1 code point, không mẫu che nào khớp.
+const PUA_FIRST = 0xe000;
+const PUA_LAST = 0xf8ff;
+const PUA_RE = /[\ue000-\uf8ff]/g;
+
+/** Thay mỗi đoạn path `SAFE_ID` bằng 1 ký tự giữ chỗ; chuỗi đã có ký tự private-use ⇒ không che chắn. */
+function shieldIds(u: string): [string, string[]] {
+  if (/[\ue000-\uf8ff]/.test(u)) return [u, []];
+  // Biểu thức luôn khớp (mọi phần đều tuỳ chọn) ⇒ `m` không bao giờ null.
+  const m = PATH_SPAN_RE.exec(u) as RegExpExecArray;
+  const head = m[0];
+  const pathStart = head.length - (m[1] ?? "").length;
+  const kept: string[] = [];
+  const segments = head.slice(pathStart).split("/").map((seg) => {
+    if (!SAFE_ID.test(seg) || PUA_FIRST + kept.length > PUA_LAST) return seg;
+    kept.push(seg);
+    return String.fromCharCode(PUA_FIRST + kept.length - 1);
+  });
+  return [head.slice(0, pathStart) + segments.join("/") + u.slice(head.length), kept];
+}
+
+/**
  * Che giá trị các tham số nhạy cảm (`SENSITIVE_URL_PARAMS`) trong query và fragment
  * (luồng OIDC đặt token ở `#access_token=…`), rồi chạy `redactText` trên toàn chuỗi.
  * Không parse bằng `URL` để chuỗi không hợp lệ vẫn được che.
+ *
+ * Đoạn path là id hệ thống (`SAFE_ID`) giữ nguyên (R-17): đổi sang ký tự giữ chỗ trước khi
+ * che cả chuỗi rồi đổi lại — id không qua mẫu che nào (SĐT VN khớp được bên trong hex, ví dụ
+ * `wf_<SĐT>ab`), phần còn lại vẫn che như cũ.
  */
 export function redactUrl(u: string): string {
   if (!u) return u;
-  return redactText(u.replace(URL_PARAM_RE, (_m, prefix: string) => `${prefix}${REDACTED}`));
+  const [shielded, kept] = shieldIds(u);
+  const out = redactText(shielded.replace(URL_PARAM_RE, (_m, prefix: string) => `${prefix}${REDACTED}`));
+  return kept.length ? out.replace(PUA_RE, (c) => kept[c.charCodeAt(0) - PUA_FIRST] ?? "") : out;
 }

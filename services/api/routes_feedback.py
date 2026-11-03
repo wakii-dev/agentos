@@ -33,6 +33,9 @@ from services.runtime.feedback import store as fb_store
 from ._feedback_forms import parse_context, read_files
 from .auth import Principal, current_principal, require_permission, tenant_of
 from .config_flags_extra import feedback_enabled
+from .config_run_limits import (
+    get_feedback_attachment_retention_days, get_feedback_closed_retention_days,
+)
 from .errors import permission_denied
 
 logger = logging.getLogger("agentos.api.routes_feedback")
@@ -132,7 +135,9 @@ def get_feedback_settings(
         "max_files": fb.MAX_FILES, "max_total_bytes": fb.MAX_TOTAL_BYTES,
         "max_description": fb.MAX_DESCRIPTION, "max_reply": fb.MAX_REPLY,
         "max_recording_seconds": fb.MAX_RECORDING_SECONDS,
-        "allowed_types": [*fb.ALLOWED_TYPES, ".log"]}}
+        "allowed_types": [*fb.ALLOWED_TYPES, ".log"],
+        "attachment_retention_days": get_feedback_attachment_retention_days(),
+        "closed_retention_days": get_feedback_closed_retention_days()}}
 
 
 @router.post("", status_code=201)

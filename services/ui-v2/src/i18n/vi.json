@@ -651,6 +651,10 @@
     "defaultMessage": "Thu hồi cho phép ghi dùng lâu dài",
     "description": "Nhãn loại sự kiện nhật ký `edge.write.standing_revoked`"
   },
+  "admin.audit.event.feedback-attachment-expired": {
+    "defaultMessage": "Tệp đính kèm báo lỗi & góp ý hết hạn lưu",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.attachment_expired` (spec platform-feedback R-16: xoá tệp hết hạn lưu)"
+  },
   "admin.audit.event.feedback-created": {
     "defaultMessage": "Nhận báo lỗi & góp ý mới",
     "description": "Nhãn loại sự kiện nhật ký `feedback.created` (spec platform-feedback)"
@@ -5583,6 +5587,10 @@
     "defaultMessage": "Mô tả",
     "description": "Nhãn mô tả của báo cáo"
   },
+  "feedback.detail.expired-attachments": {
+    "defaultMessage": "{n} tệp đã hết hạn lưu và đã được xoá.",
+    "description": "Số tệp đính kèm đã hết hạn lưu và bị xoá (R-16); {n} = số tệp"
+  },
   "feedback.detail.load-error": {
     "defaultMessage": "Không tải được báo cáo — có thể mã không đúng hoặc báo cáo không phải của bạn.",
     "description": "Lỗi tải chi tiết"
@@ -5714,6 +5722,10 @@
   "feedback.panel.privacy": {
     "defaultMessage": "Ảnh chụp và video có thể chứa dữ liệu trên màn hình của bạn (tên khách hàng, số điện thoại…). Hãy kiểm tra trước khi gửi. Thông tin gửi kèm đã được che token, email và số điện thoại.",
     "description": "Cảnh báo quyền riêng tư trong panel"
+  },
+  "feedback.panel.retention": {
+    "defaultMessage": "Tệp đính kèm được lưu {days} ngày, hoặc {closedDays} ngày sau khi báo cáo đóng.",
+    "description": "Thời hạn lưu tệp đính kèm (R-16); {days}, {closedDays} = số ngày từ settings"
   },
   "feedback.panel.severity": {
     "defaultMessage": "Mức độ",

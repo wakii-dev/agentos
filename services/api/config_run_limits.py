@@ -24,6 +24,33 @@ def get_artifact_retention_days(category: str) -> int:
                          ARTIFACT_RETENTION_DAYS_DEFAULT[category])
 
 
+# ── Feedback attachment retention (spec platform-feedback R-16, AD-30) ────────
+# Platform-wide (not per tenant): an ``active`` attachment expires once it is older than
+# the first bound, OR once its report has been ``closed`` for longer than the second.
+# The daily sweep is ``runtime.feedback.retention``; ``GET /feedback/settings`` publishes
+# both so the panel states the real numbers.
+FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT = 90
+FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT = 30
+
+
+def get_feedback_attachment_retention_days() -> int:
+    """Days a feedback attachment is kept (``AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS``,
+    default :data:`FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT`, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS",
+                         FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT)
+
+
+def get_feedback_closed_retention_days() -> int:
+    """Days a closed report keeps its attachments (``AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS``,
+    default :data:`FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT`, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS",
+                         FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT)
+
+
 # ── Map (fan-out) row ceiling (spec cowork-sheet-row-enrich H6 / OQ-6, ADR-0090) ─
 # Bounds how many items ONE map expands into per run — rows of a param set (the
 # ``PUT /workflows/{wf}/param-sets`` ``max_length``) and link rows read from a run's
@@ -75,7 +102,9 @@ def get_ticket_poll_summary_prefixes() -> tuple[str, ...]:
 
 
 __all__ = [
-    "ARTIFACT_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT", "MAP_MAX_ROWS_DEFAULT",
-    "get_artifact_retention_days", "get_map_breaker_consecutive", "get_map_max_rows",
-    "get_ticket_poll_summary_prefixes",
+    "ARTIFACT_RETENTION_DAYS_DEFAULT", "FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT",
+    "FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT",
+    "MAP_MAX_ROWS_DEFAULT", "get_artifact_retention_days",
+    "get_feedback_attachment_retention_days", "get_feedback_closed_retention_days",
+    "get_map_breaker_consecutive", "get_map_max_rows", "get_ticket_poll_summary_prefixes",
 ]

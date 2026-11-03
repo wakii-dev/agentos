@@ -24,7 +24,7 @@ const { MyFeedbackPage } = await import("@/pages/MyFeedback");
 
 const SETTINGS: FeedbackSettings = {
   enabled: true,
-  limits: { max_files: 5, max_total_bytes: 52428800, max_description: 4000, max_reply: 1500, max_recording_seconds: 60, allowed_types: ["image/png", ".log"] },
+  limits: { max_files: 5, max_total_bytes: 52428800, max_description: 4000, max_reply: 1500, max_recording_seconds: 60, attachment_retention_days: 90, closed_retention_days: 30, allowed_types: ["image/png", ".log"] },
 };
 
 function fb(over: Partial<Feedback> = {}): Feedback {
@@ -55,6 +55,7 @@ function detail(over: Partial<Feedback> = {}): FeedbackDetail {
     attachments: [
       { attachment_id: "fba_1", feedback_id: feedback.feedback_id, event_id: "fbe_1", kind: "screenshot", file_name: "screenshot.png", content_type: "image/png", size_bytes: 2048, created_at: "2026-11-03T08:00:00Z" },
     ],
+    expired_attachments: 0,
   };
 }
 
@@ -136,6 +137,14 @@ describe("chi tiết /feedback/:feedbackId", () => {
     const link = within(dialog).getByRole("link", { name: /Tải screenshot\.png/ });
     expect(link.getAttribute("href")).toBe("/bff/api/feedback/fb_0000000000000001/attachments/fba_1");
     expect(within(dialog).getByText(/Team AI cần thêm thông tin/)).toBeTruthy();
+    expect(within(dialog).queryByText(/hết hạn lưu/)).toBeNull(); // expired_attachments = 0 ⇒ không hiện
+  });
+
+  it("có tệp đã hết hạn lưu ⇒ một dòng báo số tệp đã xoá (R-16)", async () => {
+    vi.mocked(feedbackApi.get).mockResolvedValue({ ...detail(), expired_attachments: 2 });
+    renderAt("/feedback/fb_0000000000000001");
+    const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0001" });
+    expect(within(dialog).getByText("2 tệp đã hết hạn lưu và đã được xoá.")).toBeTruthy();
   });
 
   it("trả lời (+ tệp) gửi body/files rồi tải lại chi tiết và danh sách", async () => {

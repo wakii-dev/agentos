@@ -183,10 +183,17 @@ def _partial(feedback_id: str, keys: dict[str, str], total: int) -> None:
                    f"object store failed on file {len(keys) + 1} of {total}")
 
 
+def scoped_key(row: dict) -> str:
+    """The row's object key, re-checked against the ROW's tenant + report prefix
+    (``require_tenant_scoped_key``); out of scope ⇒ :class:`ObjectKeyScopeError`.
+    THE key check of every reader and of the retention sweep (R-16)."""
+    return require_tenant_scoped_key(
+        row["object_key"], row["tenant_id"], "feedback", row["feedback_id"])
+
+
 def _scoped(row: dict) -> str:
     try:
-        return require_tenant_scoped_key(
-            row["object_key"], row["tenant_id"], "feedback", row["feedback_id"])
+        return scoped_key(row)
     except ObjectKeyScopeError as exc:
         logger.error("feedback attachment %s has an out-of-scope key", row["attachment_id"])
         raise FeedbackNotFound("không tìm thấy tệp đính kèm") from exc
@@ -233,5 +240,5 @@ def read_object(row: dict) -> bytes:
 __all__ = [
     "IncomingFile", "PreparedFile", "classify", "content_disposition", "key_prefix",
     "prepare", "presigned_url", "put_all", "read_object", "record_orphans",
-    "safe_file_name",
+    "safe_file_name", "scoped_key",
 ]

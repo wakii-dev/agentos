@@ -226,8 +226,9 @@ VOCAB: dict[str, dict[str, Enum]] = {
     },
     "platform_feedback_attachments": {
         "kind": Enum(("screenshot", "recording", "file")),
-        # Soft-delete: a removed attachment keeps its row (audit) and its object key.
-        "status": Enum(("active", "removed")),
+        # Soft-delete: a removed attachment keeps its row (audit) and its object key;
+        # an expired one (R-16 retention sweep) keeps its row, its object is deleted.
+        "status": Enum(("active", "removed", "expired")),
     },
     # spec cowork-chat-sessions H1 §1 — Cowork conversations stored server-side.
     "cowork_conversations": {

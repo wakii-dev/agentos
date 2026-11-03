@@ -32,6 +32,7 @@ const MSG = defineMessages({
   descriptionHint: { id: "feedback.panel.description-hint", defaultMessage: "Bắt buộc, tối đa {max} ký tự ({used}/{max}).", description: "Gợi ý dưới ô mô tả; {used} = số ký tự đã nhập" },
   descriptionMissing: { id: "feedback.panel.description-missing", defaultMessage: "Hãy nhập mô tả để gửi.", description: "Lý do nút gửi bị khoá khi mô tả trống" },
   privacy: { id: "feedback.panel.privacy", defaultMessage: "Ảnh chụp và video có thể chứa dữ liệu trên màn hình của bạn (tên khách hàng, số điện thoại…). Hãy kiểm tra trước khi gửi. Thông tin gửi kèm đã được che token, email và số điện thoại.", description: "Cảnh báo quyền riêng tư trong panel" },
+  retention: { id: "feedback.panel.retention", defaultMessage: "Tệp đính kèm được lưu {days} ngày, hoặc {closedDays} ngày sau khi báo cáo đóng.", description: "Thời hạn lưu tệp đính kèm (R-16); {days}, {closedDays} = số ngày từ settings" },
   submit: { id: "feedback.panel.submit", defaultMessage: "Gửi đến team AI", description: "Nút gửi báo cáo" },
   submitting: { id: "feedback.panel.submitting", defaultMessage: "Đang gửi…", description: "Trạng thái đang gửi báo cáo" },
   cancel: { id: "feedback.panel.cancel", defaultMessage: "Huỷ", description: "Nút đóng panel không gửi" },
@@ -183,6 +184,9 @@ export function FeedbackPanel({
         />
         <FeedbackContextPreview context={context} />
         <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-xs text-status-warn">{t(MSG.privacy)}</p>
+        <p className="text-xs text-muted">
+          {t(MSG.retention, { days: limits.attachment_retention_days, closedDays: limits.closed_retention_days })}
+        </p>
         {send.isPending && <Spinner label={t(MSG.submitting)} />}
         {send.isError && <ErrorNote message={formatApiError(send.error, t(MSG.submitError))} />}
       </form>

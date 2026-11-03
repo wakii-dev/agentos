@@ -10567,8 +10567,8 @@ components:
       additionalProperties: false
     FeedbackDetail:
       type: object
-      description: The report, its timeline (oldest first) and its active attachments.
-      required: [feedback, events, attachments]
+      description: The report, its timeline (oldest first), its active attachments and how many attachments the retention sweep expired.
+      required: [feedback, events, attachments, expired_attachments]
       properties:
         feedback: { $ref: '#/components/schemas/Feedback' }
         events:
@@ -10577,6 +10577,7 @@ components:
         attachments:
           type: array
           items: { $ref: '#/components/schemas/FeedbackAttachment' }
+        expired_attachments: { type: integer, minimum: 0, description: 'Attachments whose stored file was deleted by the retention sweep (status `expired`, R-16); not listed in `attachments`.' }
       additionalProperties: false
     FeedbackSettings:
       type: object
@@ -10585,7 +10586,7 @@ components:
         enabled: { type: boolean, const: true }
         limits:
           type: object
-          required: [max_files, max_total_bytes, max_description, max_reply, max_recording_seconds, allowed_types]
+          required: [max_files, max_total_bytes, max_description, max_reply, max_recording_seconds, allowed_types, attachment_retention_days, closed_retention_days]
           properties:
             max_files: { type: integer, minimum: 1 }
             max_total_bytes: { type: integer, minimum: 1 }
@@ -10596,6 +10597,8 @@ components:
               type: array
               description: 'MIME types and extensions, usable as an `<input accept>` list.'
               items: { type: string }
+            attachment_retention_days: { type: integer, minimum: 1, description: 'Days an attachment is kept after it is sent (`AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS`).' }
+            closed_retention_days: { type: integer, minimum: 1, description: 'Days attachments are kept after the report is closed (`AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS`).' }
           additionalProperties: false
       additionalProperties: false
     FeedbackCreateForm:

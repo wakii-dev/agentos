@@ -1,0 +1,28 @@
+{
+  "_comment": "R-17 / AD-31 parity: SAFE_ID_PREFIXES and SAFE_ID (services/runtime/feedback/redaction.py) == redact.ts. Read by test_feedback_redaction_paths.py and redact.test.ts. Hex/UUID shapes only — all-digit cases are generated in the tests (secret-scan).",
+  "prefixes": ["run", "wf", "wfv", "sess", "fb", "fba", "fbe", "appr", "skl", "wk", "conv", "rec"],
+  "keep": [
+    "c0ffee00-e29b-41d4-a716-4466aabbccdd",
+    "C0FFEE00-E29B-41D4-A716-4466AABBCCDD",
+    "run_0a1b2c3d4e5f6a7b",
+    "wf_0a1b2c3d",
+    "wfv_abcdef",
+    "wk_0a1b2c3d4e5f6a",
+    "conv_0a1b2c3d4e5f",
+    "fba_00aa11bb22cc33dd",
+    "SKL_ABCDEF01"
+  ],
+  "mask": [
+    "skill_0a1b2c3d",
+    "abc_0a1b2c3d",
+    "run_0a1b2",
+    "run_0a1b2c3g",
+    "fb-0a1b2c3d",
+    "wf_0a1b2c3d-x",
+    "c0ffee00-e29b-41d4-a716",
+    "c0ffee00e29b41d4a7164466aabbccdd",
+    "run_ababababababababababababababababababababababababababababababababab",
+    "",
+    "runs"
+  ]
+}

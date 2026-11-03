@@ -165,7 +165,10 @@ class TestRouting:
         body = client.get("/feedback/settings", headers=headers()).json()
         assert body["enabled"] is True
         assert set(body["limits"]) == {"max_files", "max_total_bytes", "max_description",
-                                       "max_reply", "max_recording_seconds", "allowed_types"}
+                                       "max_reply", "max_recording_seconds", "allowed_types",
+                                       "attachment_retention_days", "closed_retention_days"}
+        assert (body["limits"]["attachment_retention_days"],
+                body["limits"]["closed_retention_days"]) == (90, 30)  # R-16 defaults
         assert body["limits"]["max_files"] == 5
         assert body["limits"]["max_reply"] == 4000
         assert body["limits"]["max_total_bytes"] == 50 * 1024 * 1024
@@ -305,7 +308,8 @@ class TestReadAndScope:
         client, headers, _, _ = api
         fb = submit(api, files=[("files", ("s.png", PNG, "image/png"))])
         body = client.get(f"/feedback/{fb['feedback_id']}", headers=headers()).json()
-        assert set(body) == {"feedback", "events", "attachments"}
+        assert set(body) == {"feedback", "events", "attachments", "expired_attachments"}
+        assert body["expired_attachments"] == 0
         assert set(body["feedback"]) == FEEDBACK_KEYS
         assert [set(e) for e in body["events"]] == [EVENT_KEYS]
         assert body["events"][0]["kind"] == "created"

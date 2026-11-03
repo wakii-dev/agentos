@@ -60,16 +60,16 @@ describe("vốn từ ↔ hợp đồng sinh ra", () => {
     ["FeedbackSummary", ["ai_category", "ai_summary", "category", "code", "created_at", "description", "feedback_id", "jira_key", "reporter_sub", "severity", "status", "tenant_id", "updated_at"]],
     ["FeedbackEvent", ["actor_kind", "body", "created_at", "event_id", "feedback_id", "from_status", "kind", "to_status"]],
     ["FeedbackAttachment", ["attachment_id", "content_type", "created_at", "event_id", "feedback_id", "file_name", "kind", "size_bytes"]],
-    ["FeedbackDetail", ["attachments", "events", "feedback"]],
+    ["FeedbackDetail", ["attachments", "events", "expired_attachments", "feedback"]],
     ["FeedbackCreateForm", ["category", "context", "description", "files", "severity"]],
     ["FeedbackReplyForm", ["body", "files"]],
   ])("trường của %s khớp hợp đồng", (name, expected) => {
     expect(fields(name)).toEqual(expected);
   });
 
-  it("FeedbackSettings.limits có đủ 6 giới hạn FE dùng; FeedbackPage.items là FeedbackSummary", () => {
+  it("FeedbackSettings.limits có đủ 8 giới hạn FE dùng (gồm 2 hạn lưu R-16); FeedbackPage.items là FeedbackSummary", () => {
     const body = schemaBody("FeedbackSettings");
-    for (const key of ["allowed_types", "max_description", "max_files", "max_recording_seconds", "max_reply", "max_total_bytes"]) {
+    for (const key of ["allowed_types", "attachment_retention_days", "closed_retention_days", "max_description", "max_files", "max_recording_seconds", "max_reply", "max_total_bytes"]) {
       expect(body).toMatch(new RegExp(`\\b${key}:`));
     }
     expect(GENERATED).toMatch(/FeedbackPage: [^\n]*"next_cursor" \| "has_more"/);

@@ -1477,7 +1477,7 @@ class FeedbackAttachment(BaseModel):
 
 class FeedbackDetail(BaseModel):
     """
-    The report, its timeline (oldest first) and its active attachments.
+    The report, its timeline (oldest first), its active attachments and how many attachments the retention sweep expired.
     """
 
     model_config = ConfigDict(
@@ -1486,6 +1486,10 @@ class FeedbackDetail(BaseModel):
     feedback: Feedback
     events: list[FeedbackEvent]
     attachments: list[FeedbackAttachment]
+    expired_attachments: Annotated[int, Field(ge=0)]
+    """
+    Attachments whose stored file was deleted by the retention sweep (status `expired`, R-16); not listed in `attachments`.
+    """
 
 
 class Limits(BaseModel):
@@ -1503,6 +1507,14 @@ class Limits(BaseModel):
     allowed_types: list[str]
     """
     MIME types and extensions, usable as an `<input accept>` list.
+    """
+    attachment_retention_days: Annotated[int, Field(ge=1)]
+    """
+    Days an attachment is kept after it is sent (`AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS`).
+    """
+    closed_retention_days: Annotated[int, Field(ge=1)]
+    """
+    Days attachments are kept after the report is closed (`AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS`).
     """
 
 

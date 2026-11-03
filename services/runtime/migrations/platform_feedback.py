@@ -16,12 +16,19 @@ Three standalone tenant tables, one global sequence:
 RLS is declarative (``_tenant_rls``, TD-0437): isolation rests on the store's
 ``WHERE tenant_id = %s`` / ``reporter_sub = %s``. Idempotent (``IF NOT EXISTS`` +
 catalog-guarded policies); wired in ``migrations/__init__._apply_all`` right after
-the guard tables (same "standalone tenant tables" group, AD-3).
+the guard tables (same "standalone tenant tables" group, AD-3). A DB created before a
+vocabulary change gets its CHECK converged in place (:func:`converge_checks`, R-16).
 """
 from __future__ import annotations
 
+import logging
+import re
+
+from . import _status_vocab as _vocab
 from ._status_vocab import check_clause as _chk
 from ._tenant_rls import tenant_rls_statements
+
+logger = logging.getLogger(__name__)
 
 TABLES = ("platform_feedback", "platform_feedback_events", "platform_feedback_attachments")
 
@@ -88,18 +95,72 @@ STATEMENTS: tuple[str, ...] = (
     """,
     "CREATE INDEX IF NOT EXISTS idx_platform_feedback_attachments_feedback "
     "ON platform_feedback_attachments (feedback_id, created_at)",
+    # Retention sweep (R-16): ``status = 'active'`` keyset over (created_at, attachment_id).
+    "CREATE INDEX IF NOT EXISTS idx_platform_feedback_attachments_status_created "
+    "ON platform_feedback_attachments (status, created_at, attachment_id)",
     *(stmt for table in TABLES for stmt in tenant_rls_statements(table)),
 )
 
 
+def _vocab_columns() -> list[tuple[str, str]]:
+    return [(table, column) for table in TABLES for column in _vocab.VOCAB.get(table, {})]
+
+
+_QUOTED = re.compile(r"'([^']*)'")
+
+
+def _drifted_checks(cur) -> list[tuple[str, str]]:
+    """Lock-free catalog probe: the vocabulary CHECKs that are missing or do not admit
+    every ``_status_vocab`` value (a DB created before a vocabulary change — e.g.
+    ``expired``, R-16).
+
+    WIDEN-ONLY (``kb_sod_self_edit.schema_complete`` precedent): a live CHECK that admits
+    MORE than the vocabulary (wanted ⊂ live) is left alone — narrowing it would fail the
+    re-ADD's validation on rows that still hold the dropped value, on every pod boot.
+    Narrowing is an explicit data migration, never this step.
+
+    ``CREATE TABLE IF NOT EXISTS`` never touches an existing table's CHECK, so without
+    this step an older DB would refuse the new value at write time."""
+    out = []
+    for table, column in _vocab_columns():
+        cur.execute("SELECT pg_get_constraintdef(con.oid) AS d FROM pg_constraint con "
+                    "JOIN pg_class rel ON rel.oid = con.conrelid "
+                    "WHERE rel.relname = %s AND con.conname = %s AND con.contype = 'c' "
+                    "AND rel.relnamespace = current_schema()::regnamespace",
+                    (table, _vocab.constraint_name(table, column)))
+        row = cur.fetchone()
+        live = row["d"] if isinstance(row, dict) else (row[0] if row else None)
+        if live is None or not set(_vocab.values(table, column)) <= set(_QUOTED.findall(live)):
+            out.append((table, column))
+    return out
+
+
+def converge_checks(conn) -> list[tuple[str, str]]:
+    """Replace every missing / too-narrow vocabulary CHECK by the current one (same
+    explicit name, ``kb_retire_status`` precedent; never narrows). Idempotent: a converged DB is only probed, never
+    altered (no lock). Returns the ``(table, column)`` pairs it rewrote."""
+    with conn.cursor() as cur:
+        drifted = _drifted_checks(cur)
+        for table, column in drifted:
+            name = _vocab.constraint_name(table, column)
+            cur.execute(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}")
+            cur.execute(f"ALTER TABLE {table} ADD {_vocab.check_clause(table, column)}")
+    if drifted:
+        conn.commit()
+        logger.info("platform_feedback: converged vocabulary CHECK(s) %s", drifted)
+    return drifted
+
+
 def apply_postgres(conn) -> None:
-    """Apply the sequence, the three tables, their indexes and tenant policies.
+    """Apply the sequence, the three tables, their indexes and tenant policies, then
+    converge the vocabulary CHECKs of a DB created before a vocabulary change.
 
     Safe to call repeatedly."""
     with conn.cursor() as cur:
         for statement in STATEMENTS:
             cur.execute(statement)
     conn.commit()
+    converge_checks(conn)
 
 
-__all__ = ["STATEMENTS", "TABLES", "apply_postgres"]
+__all__ = ["STATEMENTS", "TABLES", "apply_postgres", "converge_checks"]

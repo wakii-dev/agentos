@@ -67,18 +67,27 @@ def run_credential_expiry_for_day(store: Any, day: str) -> dict[str, Any]:
 
 
 def run_ocr_expiry_for_day(store: Any, day: str, *, client: Any = None) -> dict[str, Any]:
-    """Claim the day, then run the ONE retention sweep once: workflow OCR page images, then
-    uploads and run outputs (``artifact_retention.expire_all``, factory GOV2)."""
-    from ..artifact_retention import expire_all
+    """Claim the day, then run the ONE retention sweep once: workflow OCR page images,
+    uploads and run outputs (``artifact_retention.expire_all``, factory GOV2) and feedback
+    attachments (platform-feedback R-16), each independent. ``job_days.result`` records
+    every sweep's outcome (``sweeps``: ok / error) even when one failed; the failure is
+    then re-raised (the day stays claimed — visible, not retried)."""
+    from ..artifact_retention import RetentionSweepError, expire_all
 
     if not claim_day(store, OCR_EXPIRY_JOB, day):
         logger.info("workflow ocr expiry already ran on %s — skipped", day)
         return {"day": day, "skipped": "already_ran"}
-    result = expire_all(store, client=client)
+    failure: RetentionSweepError | None = None
+    try:
+        result = expire_all(store, client=client)
+    except RetentionSweepError as exc:  # record what DID run, then stay visibly failed
+        result, failure = exc.result, exc
     with store._conn() as conn:
         store._exec(conn, f"UPDATE {TABLE_JOB_DAYS} SET result = %s "
                           "WHERE job_name = %s AND job_day = %s",
                     (store._json(result), OCR_EXPIRY_JOB, date.fromisoformat(day)))
+    if failure is not None:
+        raise failure
     return {"day": day, **result}
 
 

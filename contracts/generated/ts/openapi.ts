@@ -7288,10 +7288,12 @@ export interface components {
             files?: string[];
             severity: components["schemas"]["FeedbackSeverity"];
         };
-        /** @description The report, its timeline (oldest first) and its active attachments. */
+        /** @description The report, its timeline (oldest first), its active attachments and how many attachments the retention sweep expired. */
         FeedbackDetail: {
             attachments: components["schemas"]["FeedbackAttachment"][];
             events: components["schemas"]["FeedbackEvent"][];
+            /** @description Attachments whose stored file was deleted by the retention sweep (status `expired`, R-16); not listed in `attachments`. */
+            expired_attachments: number;
             feedback: components["schemas"]["Feedback"];
         };
         /** @description One timeline entry. Who on the team acted is not exposed (`actor_kind` only). */
@@ -7323,6 +7325,10 @@ export interface components {
             limits: {
                 /** @description MIME types and extensions, usable as an `<input accept>` list. */
                 allowed_types: string[];
+                /** @description Days an attachment is kept after it is sent (`AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS`). */
+                attachment_retention_days: number;
+                /** @description Days attachments are kept after the report is closed (`AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS`). */
+                closed_retention_days: number;
                 max_description: number;
                 max_files: number;
                 max_recording_seconds: number;

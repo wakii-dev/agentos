@@ -6,6 +6,8 @@ What is swept (platform bucket)::
     tenants/<t>/uploads/<upload_id>/…        files a person uploaded (run inputs)
     runs/<run_id>/…  ·  tenants/<t>/runs/<run_id>/…   run outputs (reports, documents, …)
     tenants/<t>/workflow-ocr/<run_id>/…      OCR page images (``workflow_ocr``, own setting)
+    tenants/<t>/feedback/<feedback_id>/…     feedback attachments (``feedback.retention``,
+                                             platform-wide days, by DB row — R-16)
 
 How long: per tenant and per retention CATEGORY of the workflow's declared data classes
 (``runtime.data_classes``: sensitive / personal / business / unclassified), setting
@@ -289,9 +291,25 @@ def expire_artifacts(store: Any, *, now: datetime | None = None, client: Any = N
             "kept_for_approval": tally.kept_for_approval, "orphans": tally.orphans}
 
 
+class RetentionSweepError(RuntimeError):
+    """One or more sweeps of :func:`expire_all` failed. ``result`` = what the sweeps that
+    DID run recorded, plus ``sweeps`` (per-sweep ``ok`` / ``error: …``) — the daily job
+    stores it before re-raising, so deletes that happened are never lost from the record."""
+
+    def __init__(self, result: dict[str, Any], failed: dict[str, BaseException]) -> None:
+        super().__init__("retention sweep(s) failed: " + ", ".join(
+            f"{name} ({type(exc).__name__}: {exc})" for name, exc in failed.items()))
+        self.result, self.failed = result, failed
+
+
 def expire_all(store: Any, *, now: datetime | None = None, client: Any = None,
                bucket: str | None = None) -> dict[str, Any]:
-    """The daily job body: OCR page images, then uploads and run outputs."""
+    """The daily job body: OCR page images, uploads and run outputs, feedback attachments
+    (``feedback.retention``, platform-feedback R-16 — the ONE retention path).
+
+    The three sweeps run INDEPENDENTLY: one failing never skips the others. Any failure ⇒
+    :class:`RetentionSweepError` (carries the partial result) after all three ran."""
+    from .feedback.retention import expire_attachments as expire_feedback_attachments
     from .workflow_ocr import expire_page_images
 
     if client is None:
@@ -303,10 +321,29 @@ def expire_all(store: Any, *, now: datetime | None = None, client: Any = None,
 
         bucket = get_s3_bucket()
     now = now or datetime.now(timezone.utc)
-    ocr = expire_page_images(store, now=now, client=client, bucket=bucket)
-    return {**ocr, "artifacts": expire_artifacts(store, now=now, client=client, bucket=bucket)}
+    kw = {"now": now, "client": client, "bucket": bucket}
+    result: dict[str, Any] = {}
+    sweeps: dict[str, str] = {}
+    failed: dict[str, BaseException] = {}
+    for name, sweep in (("ocr", expire_page_images), ("artifacts", expire_artifacts),
+                        ("feedback", expire_feedback_attachments)):
+        try:
+            out = sweep(store, **kw)
+        except Exception as exc:  # noqa: BLE001 — collected, re-raised below (aggregate)
+            logger.exception("retention sweep %s failed", name)
+            sweeps[name], failed[name] = f"error: {type(exc).__name__}: {exc}", exc
+            continue
+        sweeps[name] = "ok"
+        if name == "ocr":
+            result.update(out)
+        else:
+            result[name] = out
+    result["sweeps"] = sweeps
+    if failed:
+        raise RetentionSweepError(result, failed)
+    return result
 
 
-__all__ = ["AUDIT_EVENT", "CATEGORY_SETTINGS", "describe_setting", "effective_days",
+__all__ = ["AUDIT_EVENT", "CATEGORY_SETTINGS", "RetentionSweepError", "describe_setting", "effective_days",
            "expire_all", "expire_artifacts", "list_settings", "open_approval_runs",
            "retention_days", "set_setting"]
