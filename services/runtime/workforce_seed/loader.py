@@ -424,7 +424,7 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
 def _seed_instance(store, document: dict, tenant: str) -> dict:
     """Install ONE tenant instance of a worker pack in ONE transaction."""
     workflows = pack_v2.pack_workflows(document)
-    from .pack_tools import catalog_lookup
+    from .pack_tools import audit_reseeds, catalog_lookup
 
     with store._conn() as conn:
         # before any write: a tenant catalog row is the authority (pack_tools)
@@ -437,7 +437,7 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
                    for wf in workflows]
         conn.commit()
     _after_commit(store, document, tenant, workflows, results)
-
+    audit_reseeds(store, tenant, tools)  # #1800: committed seed rows that followed the contract
     summary = {
         "pack_id": document["pack_id"],
         "pack_version": document["pack_version"],
