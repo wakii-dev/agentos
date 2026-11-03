@@ -3,7 +3,7 @@
  * đang bật (mỗi chip có nút bỏ) và nút "Xoá bộ lọc". Presentational: giá trị ra ngoài qua `onChange`, nguồn
  * sự thật là URL (`useWorkflowList`). Ô tìm `q` dùng `SearchBox` ở trang.
  */
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 import { X } from "lucide-react";
 import type { Department } from "@/lib/adminApi";
 import { Button, ErrorNote } from "@/components/ui";
@@ -58,15 +58,11 @@ export function WorkflowFilters({
   onClear: () => void;
 }) {
   const ids = useId();
-  // Gỡ chip làm nút đang focus biến khỏi DOM ⇒ focus rơi về body (#1777). Ghi lại chỗ cần focus TRƯỚC khi đổi
-  // bộ lọc, đặt focus sau khi danh sách chip render lại: chip kế (hoặc chip trước), hết chip thì ô chọn của bộ lọc vừa bỏ.
+  // Nút đang focus (chip ✕, "Xoá bộ lọc", "Bỏ lọc phòng ban", "Thử lại") có thể biến khỏi DOM sau khi bấm ⇒ focus rơi về
+  // body (#1777, #1780). Mọi đích focus (chip kế, ô chọn) đã nằm sẵn trong DOM và giữ nguyên node qua lần render sau
+  // (chip có key ổn định) ⇒ chuyển focus NGAY trong lúc bấm, trước khi nút bị gỡ — không cần effect theo dõi danh sách chip.
   const rootRef = useRef<HTMLDivElement>(null);
-  const nextFocus = useRef<string | null>(null);
-  useEffect(() => {
-    const selector = nextFocus.current;
-    nextFocus.current = null;
-    if (selector) rootRef.current?.querySelector<HTMLElement>(selector)?.focus();
-  }, [activeKeys.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const focusTo = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector)?.focus();
   const triggerText = (v: "manual" | "scheduled") => t(v === "manual" ? MSG.manual : MSG.scheduled);
   const chips = activeKeys.map((key) => {
     if (key === "dept") return { key, text: t(MSG.chipDept, { name: department?.name ?? filters.dept }) };
@@ -75,10 +71,12 @@ export function WorkflowFilters({
   });
   const removeChip = (key: WfFilterKey, index: number) => {
     const neighbour = chips[index + 1] ?? chips[index - 1];
-    nextFocus.current = neighbour ? `[data-chip-remove="${neighbour.key}"]` : `[data-filter="${key}"]`;
+    focusTo(neighbour ? `[data-chip-remove="${neighbour.key}"]` : `[data-filter="${key}"]`);
     onChange(key, "");
   };
-  const clearAll = () => { nextFocus.current = '[data-filter="dept"]'; onClear(); };
+  const clearAll = () => { focusTo('[data-filter="dept"]'); onClear(); };
+  const dropDept = () => { focusTo('[data-filter="dept"]'); onDropDept(); };
+  const retryDepartments = () => { focusTo('[data-filter="dept"]'); onRetryDepartments(); };
   return (
     <div ref={rootRef} className="mb-4" role="group" aria-label={t(MSG.groupLabel)}>
       <div className="flex flex-wrap items-end gap-3">
@@ -119,8 +117,8 @@ export function WorkflowFilters({
           <ErrorNote message={deptProblem === "unknown" ? t(MSG.deptUnknown, { slug: filters.dept })
             : deptProblem === "load-error" ? t(MSG.deptLoadErrorFiltered, { slug: filters.dept }) : t(MSG.deptLoadError)} />
           <div className="flex gap-2">
-            {deptProblem !== "unknown" && <Button variant="ghost" className="px-3 py-1 text-xs" onClick={onRetryDepartments}>{t(MSG.deptRetry)}</Button>}
-            {deptProblem && <Button variant="ghost" className="px-3 py-1 text-xs" onClick={onDropDept}>{t(MSG.deptDrop)}</Button>}
+            {deptProblem !== "unknown" && <Button variant="ghost" className="px-3 py-1 text-xs" onClick={retryDepartments}>{t(MSG.deptRetry)}</Button>}
+            {deptProblem && <Button variant="ghost" className="px-3 py-1 text-xs" onClick={dropDept}>{t(MSG.deptDrop)}</Button>}
           </div>
         </div>
       )}
