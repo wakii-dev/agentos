@@ -10,6 +10,7 @@ import { fmtDateTime } from "@/lib/format";
 import { workflowStatusLabel } from "@/lib/labels";
 import { defineMessages, t } from "@/lib/i18n";
 import { enumTitle } from "@/lib/enumLabel";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   loadError: { id: "work.workflows.detail.load-error", defaultMessage: "Không tải được quy trình.", description: "Lỗi tải quy trình" },
@@ -33,11 +34,12 @@ export function WorkflowDetailPage() {
   if (isLoading) return <Spinner />;
   if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
 
+  const name = workflowDisplayName(data.name, id);
   return (
     <div className="ao-rise">
       <PageHeader
-        title={data.name}
-        titleIsUserContent
+        title={name.text}
+        titleIsUserContent={name.isUserContent}
         desc={data.description || t(MSG.descFallback)}
         descIsUserContent={Boolean(data.description)}
         actions={<Button onClick={() => navigate(`/workflows/${encodeURIComponent(id)}/run`)}>{t(MSG.run)}</Button>}

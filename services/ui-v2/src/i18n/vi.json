@@ -23711,6 +23711,10 @@
     "defaultMessage": "Cách quy trình hoạt động",
     "description": "Tiêu đề thẻ các bước của quy trình"
   },
+  "work.workflows.unnamed": {
+    "defaultMessage": "Quy trình chưa đặt tên ({id})",
+    "description": "Tên hiển thị của quy trình không có tên; {id} = mã quy trình (rút gọn nếu dài)"
+  },
   "work.workforce-api.delegation.auto": {
     "defaultMessage": "L{n} · tự chạy",
     "description": "Cấp uỷ quyền L0–L2 — tự chạy; {n} = số cấp"

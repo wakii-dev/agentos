@@ -78,3 +78,24 @@ describe("trang Chạy quy trình — phân trang (#1642)", () => {
     expect(screen.getByRole("button", { name: "Xem thêm" })).toBeTruthy();
   });
 });
+
+describe("trang Chạy quy trình — quy trình không tên (#1778)", () => {
+  beforeEach(() => vi.mocked(api.listWorkflows).mockReset());
+
+  it("name rỗng/khoảng trắng ⇒ thẻ có tiêu đề dự phòng kèm mã; tên thật giữ nguyên", async () => {
+    vi.mocked(api.listWorkflows).mockResolvedValue({
+      items: [
+        { id: "cross_domain.fptshop_overview.v1", name: "", status: "published" },
+        { id: "wf_short", name: "   ", status: "active" },
+        { id: "wf-3", name: "Quy trình thật", status: "active" },
+      ] as unknown as WorkflowListItem[],
+      page: 1, page_size: 100, total: 3,
+    });
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 2, name: "Quy trình chưa đặt tên (…_overview.v1)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Quy trình chưa đặt tên (wf_short)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Quy trình thật" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 2 }).every((h) => (h.textContent ?? "").length > 0)).toBe(true);
+  });
+});
+

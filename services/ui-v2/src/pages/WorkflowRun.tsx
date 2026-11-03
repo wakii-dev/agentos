@@ -21,6 +21,7 @@ import {
 } from "@/components/runs/runFormModel";
 import { PARAM_REASON_LABELS } from "@/components/recording/paramRules";
 import { defineMessages, t } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   optionsError: { id: "work.workflows.run.options-error", defaultMessage: "Không lấy được danh sách lựa chọn.", description: "Lỗi chung khi nạp danh sách lựa chọn của form chạy" },
@@ -150,7 +151,7 @@ export function WorkflowRunPage() {
   return (
     <div className="ao-rise">
       <PageHeader
-        title={t(MSG.title, { name: data.name })}
+        title={t(MSG.title, { name: workflowDisplayName(data.name, id).text })}
         desc={t(MSG.desc)}
         actions={<Button variant="ghost" onClick={() => navigate(`/workflows/${encodeURIComponent(id)}`)}>{t(MSG.back)}</Button>}
       />
