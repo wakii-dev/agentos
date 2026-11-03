@@ -6,7 +6,7 @@
 import { useId } from "react";
 import { X } from "lucide-react";
 import type { Department } from "@/lib/adminApi";
-import { Button } from "@/components/ui";
+import { Button, ErrorNote } from "@/components/ui";
 import { SelectInput } from "@/components/admin/adminUi";
 import { WF_DAYS, type WfFilterKey, type WorkflowFilterState } from "@/lib/workflowFilters";
 import { defineMessages, t } from "@/lib/i18n";
@@ -31,23 +31,36 @@ const MSG = defineMessages({
   chipTrigger: { id: "work.workflows.list.chip-trigger", defaultMessage: "Cách chạy: {value}", description: "Chip bộ lọc cách chạy; {value} = Thủ công hoặc Theo lịch" },
   chipCreated: { id: "work.workflows.list.chip-created", defaultMessage: "Tạo trong: {value}", description: "Chip bộ lọc thời điểm tạo; {value} = ví dụ 7 ngày qua" },
   removeChip: { id: "work.workflows.list.remove-chip", defaultMessage: "Bỏ bộ lọc {chip}", description: "aria-label nút bỏ một chip; {chip} = nội dung chip" },
+  deptLoadError: { id: "work.workflows.list.dept-load-error", defaultMessage: "Không tải được danh sách phòng ban.", description: "Lỗi tải danh mục phòng ban khi chưa chọn phòng ban nào" },
+  deptLoadErrorFiltered: { id: "work.workflows.list.dept-load-error-filtered", defaultMessage: "Không tải được danh sách phòng ban nên chưa lọc được theo “{slug}”. Danh sách quy trình tạm ẩn để không bị nhìn nhầm là đã lọc.", description: "Lỗi tải danh mục phòng ban khi địa chỉ trang đã có phòng ban; {slug} = mã phòng ban trên địa chỉ" },
+  deptUnknown: { id: "work.workflows.list.dept-unknown", defaultMessage: "Phòng ban “{slug}” không có trong danh mục (đã tắt hoặc đường dẫn sai) nên chưa lọc được. Danh sách quy trình tạm ẩn để không bị nhìn nhầm là đã lọc.", description: "Phòng ban trên địa chỉ trang không có trong danh mục; {slug} = mã phòng ban" },
+  deptRetry: { id: "work.workflows.list.dept-retry", defaultMessage: "Thử lại", description: "Nút tải lại danh mục phòng ban" },
+  deptDrop: { id: "work.workflows.list.dept-drop", defaultMessage: "Bỏ lọc phòng ban", description: "Nút bỏ bộ lọc phòng ban không áp được" },
   clear: { id: "work.workflows.list.clear-filters", defaultMessage: "Xoá bộ lọc", description: "Nút xoá mọi bộ lọc đang bật" },
 });
 
 const LABEL_CLS = "text-xs font-medium text-ink";
 
-export function WorkflowFilters({ filters, departments, department, activeKeys, onChange, onClear }: {
+export function WorkflowFilters({
+  filters, departments, department, activeKeys, deptProblem, catalogFailed, onRetryDepartments, onDropDept, onChange, onClear,
+}: {
   filters: WorkflowFilterState;
   departments: readonly Department[];
   department: Department | null;
   activeKeys: readonly WfFilterKey[];
+  /** Phòng ban trên URL không áp được (#1776): danh mục lỗi / slug lạ. */
+  deptProblem: "load-error" | "unknown" | null;
+  /** Danh mục phòng ban không tải được (kể cả khi URL chưa có `dept`). */
+  catalogFailed: boolean;
+  onRetryDepartments: () => void;
+  onDropDept: () => void;
   onChange: (key: keyof WorkflowFilterState, value: string | number) => void;
   onClear: () => void;
 }) {
   const ids = useId();
   const triggerText = (v: "manual" | "scheduled") => t(v === "manual" ? MSG.manual : MSG.scheduled);
   const chips = activeKeys.map((key) => {
-    if (key === "dept") return { key, text: t(MSG.chipDept, { name: department?.name ?? "" }) };
+    if (key === "dept") return { key, text: t(MSG.chipDept, { name: department?.name ?? filters.dept }) };
     if (key === "trigger") return { key, text: t(MSG.chipTrigger, { value: triggerText(filters.trigger as "manual" | "scheduled") }) };
     return { key, text: t(MSG.chipCreated, { value: t(MSG.lastDays, { n: filters.days }) }) };
   });
@@ -56,8 +69,9 @@ export function WorkflowFilters({ filters, departments, department, activeKeys, 
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor={`${ids}-dept`} className={LABEL_CLS}>{t(MSG.dept)}</label>
-          <SelectInput id={`${ids}-dept`} value={department ? department.slug : ""} onChange={(e) => onChange("dept", e.target.value)}>
+          <SelectInput id={`${ids}-dept`} value={department ? department.slug : filters.dept} onChange={(e) => onChange("dept", e.target.value)}>
             <option value="">{t(MSG.anyDept)}</option>
+            {filters.dept && !department && <option value={filters.dept}>{filters.dept}</option>}
             {departments.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}
           </SelectInput>
         </div>
@@ -85,6 +99,16 @@ export function WorkflowFilters({ filters, departments, department, activeKeys, 
           </SelectInput>
         </div>
       </div>
+      {(deptProblem || catalogFailed) && (
+        <div className="mt-3 flex flex-col items-start gap-2">
+          <ErrorNote message={deptProblem === "unknown" ? t(MSG.deptUnknown, { slug: filters.dept })
+            : deptProblem === "load-error" ? t(MSG.deptLoadErrorFiltered, { slug: filters.dept }) : t(MSG.deptLoadError)} />
+          <div className="flex gap-2">
+            {deptProblem !== "unknown" && <Button variant="ghost" className="px-3 py-1 text-xs" onClick={onRetryDepartments}>{t(MSG.deptRetry)}</Button>}
+            {deptProblem && <Button variant="ghost" className="px-3 py-1 text-xs" onClick={onDropDept}>{t(MSG.deptDrop)}</Button>}
+          </div>
+        </div>
+      )}
       {chips.length > 0 && (
         <ul className="mt-3 flex flex-wrap items-center gap-2" aria-label={t(MSG.chips)}>
           {chips.map((chip) => (

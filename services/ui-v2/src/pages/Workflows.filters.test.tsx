@@ -27,7 +27,7 @@ function renderPage(initial = "/workflows") {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[initial]}>
-        <WorkflowsPage /><Where /><Link to="/workflows">sidebar-tat-ca</Link>
+        <WorkflowsPage /><Where /><Link to="/workflows">sidebar-tat-ca</Link><Link to="/workflows?dept=zzz">toi-slug-la</Link>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -117,10 +117,9 @@ describe("bộ lọc /workflows — URL ⇄ state", () => {
     expect(calls().every((c) => c?.domains === "tax,invoice")).toBe(true);
   });
 
-  it("giá trị lạ trên URL (trigger/days/sort/dept) bị bỏ qua, không gửi lên máy chủ", async () => {
-    renderPage("/workflows?dept=khong-co&trigger=weekly&days=5&sort=oldest");
+  it("giá trị lạ trên URL (trigger/days/sort) bị bỏ qua, không gửi lên máy chủ", async () => {
+    renderPage("/workflows?trigger=weekly&days=5&sort=oldest");
     await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
-    await waitFor(() => expect(departmentsApi.list).toHaveBeenCalled());
     for (const c of calls()) {
       expect(c?.domains).toBeUndefined();
       expect(c?.trigger).toBeUndefined();
@@ -226,11 +225,64 @@ describe("bộ lọc /workflows — về trang 1, chip, xoá, rỗng", () => {
     await screen.findByRole("heading", { level: 2, name: "Mới" });
   });
 
-  it("danh mục phòng ban lỗi ⇒ trang vẫn dùng được, ô Phòng ban chỉ có “Mọi phòng ban”", async () => {
-    vi.mocked(departmentsApi.list).mockRejectedValue(new Error("403"));
+  it("danh mục phòng ban lỗi, URL chưa có dept ⇒ danh sách vẫn dùng được + báo lỗi cạnh ô Phòng ban có Thử lại (#1776)", async () => {
+    vi.mocked(departmentsApi.list).mockRejectedValueOnce(new Error("500")).mockResolvedValue(DEPARTMENTS);
     renderPage();
     await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
-    await waitFor(() => expect(departmentsApi.list).toHaveBeenCalled());
-    expect(within(select("Phòng ban")).getAllByRole("option")).toHaveLength(1);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Không tải được danh sách phòng ban.");
+    fireEvent.click(within(alert.parentElement as HTMLElement).getByRole("button", { name: "Thử lại" }));
+    await screen.findByRole("option", { name: "Thuế" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("phòng ban trên URL không áp được ⇒ fail loud, không giả vờ đã lọc (#1776)", () => {
+  it("danh mục lỗi + ?dept=hr ⇒ KHÔNG gọi danh sách, báo lỗi nêu mã, chip giữ “Phòng ban: hr”, Thử lại nạp lại danh mục rồi lọc đúng", async () => {
+    vi.mocked(departmentsApi.list).mockRejectedValueOnce(new Error("500")).mockResolvedValue(DEPARTMENTS);
+    renderPage("/workflows?dept=hr");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/Không tải được danh sách phòng ban nên chưa lọc được theo “hr”/);
+    expect(calls()).toHaveLength(0);
+    expect(screen.queryByText(/quy trình khớp bộ lọc/)).toBeNull(); // không có dòng đếm giả vờ “đã lọc”
+    expect(screen.getByText("Phòng ban: hr")).toBeTruthy();
+    expect(select("Phòng ban").value).toBe("hr");
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(last()?.domains).toBe("hr"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Phòng ban: Nhân sự")).toBeTruthy();
+  });
+
+  it("danh mục lỗi + dept + trigger ⇒ không áp lẻ từng phần (không gọi), bỏ lọc phòng ban thì trigger vẫn áp", async () => {
+    vi.mocked(departmentsApi.list).mockRejectedValue(new Error("500"));
+    renderPage("/workflows?dept=hr&trigger=manual");
+    await screen.findByRole("alert");
+    expect(calls()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ lọc phòng ban" }));
+    await waitFor(() => expect(last()).toMatchObject({ trigger: "manual" }));
+    expect(last()?.domains).toBeUndefined();
+    expect(where()).toBe("/workflows?trigger=manual");
+  });
+
+  it("slug lạ khi danh mục tải được ⇒ chip hiện mã + cảnh báo, không gọi danh sách; Bỏ lọc phòng ban trả lại danh sách", async () => {
+    renderPage("/workflows?dept=khong-ton-tai");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/Phòng ban “khong-ton-tai” không có trong danh mục/);
+    expect(screen.getByText("Phòng ban: khong-ton-tai")).toBeTruthy();
+    expect(calls()).toHaveLength(0);
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ lọc phòng ban" }));
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    expect(where()).toBe("/workflows");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("đang ở danh sách đã lọc rồi URL đổi sang slug lạ ⇒ danh sách cũ KHÔNG còn hiện (không để dữ liệu cũ giả làm đã lọc)", async () => {
+    renderPage("/workflows?dept=hr");
+    await screen.findByRole("heading", { level: 2, name: "Quy trình 1" });
+    fireEvent.click(screen.getByText("toi-slug-la"));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("heading", { level: 2, name: "Quy trình 1" })).toBeNull();
+    expect(screen.queryByText(/quy trình khớp bộ lọc/)).toBeNull();
   });
 });

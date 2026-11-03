@@ -47,13 +47,18 @@ export function useWorkflowList() {
   const departmentsQuery = useQuery({ queryKey: ["departments"], queryFn: () => departmentsApi.list(), staleTime: 300_000, retry: false });
   const departments = useMemo(() => (departmentsQuery.data ?? []).filter((d) => d.enabled !== false), [departmentsQuery.data]);
   const department = activeDepartment(filters, departments);
-  const activeKeys = activeFilterKeys(filters, department);
+  const activeKeys = activeFilterKeys(filters);
   const domains = toApiParams(filters, department).domains;
+  // URL có `dept` mà không áp được ⇒ KHÔNG hiện danh sách giả vờ đã lọc (G0 inv.4): `load-error` = danh mục lỗi
+  // (không có dữ liệu cũ để dùng), `unknown` = slug không có trong danh mục. Trang báo rõ + cho bỏ bộ lọc đó (#1776).
+  const deptProblem: "load-error" | "unknown" | null = !filters.dept || departmentsQuery.isPending ? null
+    : department ? null
+      : departmentsQuery.data ? "unknown" : "load-error";
 
   const list = useInfiniteQuery({
     queryKey: ["workflows", { q, domains, trigger: filters.trigger, days: filters.days, sort: filters.sort }],
-    // Chờ danh mục phòng ban khi URL có `dept` (cần nó để ra `domains`); danh mục lỗi ⇒ bộ lọc đó không áp.
-    enabled: !filters.dept || !departmentsQuery.isPending,
+    // URL có `dept` ⇒ chờ danh mục phòng ban cho ra `domains`; không áp được (lỗi / slug lạ) ⇒ không gọi, xem `deptProblem`.
+    enabled: !filters.dept || department !== null,
     queryFn: ({ pageParam }) => api.listWorkflows({
       page: pageParam, page_size: PAGE_SIZE, q: q || undefined, ...toApiParams(filters, department),
     }),
@@ -75,6 +80,7 @@ export function useWorkflowList() {
     return sp;
   }, { replace: true });
   const clearSearch = () => { committed.current = ""; setTerm(""); dropParams([WF_PARAM.q]); };
+  const dropDept = () => setParams((prev) => withWorkflowFilter(prev, "dept", ""));
   const clearFilters = () => setParams((prev) => {
     const sp = new URLSearchParams(prev);
     [WF_PARAM.dept, WF_PARAM.trigger, WF_PARAM.days].forEach((n) => sp.delete(n));
@@ -86,7 +92,9 @@ export function useWorkflowList() {
   };
 
   return {
-    q, term, setTerm, filters, departments, department, activeKeys,
-    list, items, total, setFilter, clearSearch, clearFilters, clearAll,
+    q, term, setTerm, filters, departments, department, activeKeys, deptProblem,
+    catalogFailed: departmentsQuery.isError && !departmentsQuery.data,
+    list, items, total, setFilter, clearSearch, clearFilters, clearAll, dropDept,
+    retryDepartments: () => void departmentsQuery.refetch(),
   };
 }

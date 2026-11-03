@@ -23259,6 +23259,26 @@
     "defaultMessage": "{n, plural, other {# quy trình}} khớp “{q}”",
     "description": "Số quy trình khớp từ khoá tìm; {n} = tổng khớp, {q} = từ khoá"
   },
+  "work.workflows.list.dept-drop": {
+    "defaultMessage": "Bỏ lọc phòng ban",
+    "description": "Nút bỏ bộ lọc phòng ban không áp được"
+  },
+  "work.workflows.list.dept-load-error": {
+    "defaultMessage": "Không tải được danh sách phòng ban.",
+    "description": "Lỗi tải danh mục phòng ban khi chưa chọn phòng ban nào"
+  },
+  "work.workflows.list.dept-load-error-filtered": {
+    "defaultMessage": "Không tải được danh sách phòng ban nên chưa lọc được theo “{slug}”. Danh sách quy trình tạm ẩn để không bị nhìn nhầm là đã lọc.",
+    "description": "Lỗi tải danh mục phòng ban khi địa chỉ trang đã có phòng ban; {slug} = mã phòng ban trên địa chỉ"
+  },
+  "work.workflows.list.dept-retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút tải lại danh mục phòng ban"
+  },
+  "work.workflows.list.dept-unknown": {
+    "defaultMessage": "Phòng ban “{slug}” không có trong danh mục (đã tắt hoặc đường dẫn sai) nên chưa lọc được. Danh sách quy trình tạm ẩn để không bị nhìn nhầm là đã lọc.",
+    "description": "Phòng ban trên địa chỉ trang không có trong danh mục; {slug} = mã phòng ban"
+  },
   "work.workflows.list.desc": {
     "defaultMessage": "Các quy trình của bạn. Mở một quy trình để xem cách hoạt động và chạy.",
     "description": "Mô tả trang danh sách quy trình"
