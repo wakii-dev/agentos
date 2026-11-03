@@ -85,7 +85,11 @@ def scrub_secrets(exc: McpCallError, identity: CallIdentity | None) -> McpCallEr
         text = text.replace(value, SECRET_MASK)
     if text == str(exc):
         return exc
-    return McpCallError(text, reason=exc.reason, retryable=exc.retryable)
+    said = exc.gateway_reason
+    for value in secret_values(identity):
+        said = said.replace(value, SECRET_MASK)
+    return McpCallError(text, reason=exc.reason, retryable=exc.retryable, code=exc.code,
+                        gateway_reason=said)
 
 
 __all__ = ["SECRET_MASK", "resolve_owner_identity", "scrub_secrets", "secret_values"]

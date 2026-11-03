@@ -46,6 +46,8 @@ from urllib.parse import urlparse
 from prometheus_client import Counter, Histogram
 
 from .mcp_client_hub import MCP_RESPONSE_MAX_BYTES, McpCallError, _map_fetch_error
+from .mcp_gateway_deny import (  # GATEWAY_*: ``McpCallError.code`` of a 401/403, re-exported
+    GATEWAY_FORBIDDEN, GATEWAY_UNAUTHENTICATED, gateway_refusal)  # noqa: F401
 
 #: The protocol revision this client speaks (stateless).
 PROTOCOL_VERSION = "2026-07-28"
@@ -260,15 +262,13 @@ async def rpc(endpoint: str, method: str, params: dict[str, Any], *, token: str,
                 raise
             status = result.status_code
             if status in (401, 403):
-                outcome = "auth"
-                raise McpCallError(
-                    f"Cổng MCP từ chối thông tin đăng nhập (HTTP {status}).", reason="auth",
-                    code=GATEWAY_UNAUTHENTICATED if status == 401 else GATEWAY_FORBIDDEN)
+                outcome = "auth"  # the gateway's stated reason rides along (#1806)
+                raise gateway_refusal(result, secrets=(token,))
             if status in _RETRYABLE_STATUS and not last:
                 await asyncio.sleep(_backoff(attempt))
                 continue
             if status >= 400:
-                raise McpCallError(f"Cổng MCP trả mã lỗi {status}.", reason="http")
+                raise gateway_refusal(result, secrets=(token,))
             parsed = parse_rpc_body(result.body, result.content_type, request_id=request_id)
             outcome = "ok"
             return parsed
@@ -297,8 +297,6 @@ async def list_tools(endpoint: str, *, token: str, timeout_s: float) -> list[dic
     raise McpCallError(f"tools/list vượt {MAX_LIST_PAGES} trang.", reason="schema")
 
 
-#: ``McpCallError.code`` of a gateway HTTP 401 (the bearer) / 403 (the caller), see :func:`rpc`.
-GATEWAY_UNAUTHENTICATED, GATEWAY_FORBIDDEN = "unauthenticated", "forbidden"
 
 #: ``_meta`` key of a contract-shaped tool error (``{code, retryable}``) — the SAME key
 #: as the connector SDK's ``contract.ERROR_META_KEY`` (spec mcp-enablement R-9).

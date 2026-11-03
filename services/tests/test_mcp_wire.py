@@ -146,6 +146,105 @@ async def test_gateway_auth_refusal_maps_to_auth(gateway, status):
     assert err.value.reason == "auth"
 
 
+# ── the gateway's stated refusal reason (#1806) ─────────────────────────────
+
+_JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEyMyJ9.c2lnbmF0dXJlLXZhbHVl"
+
+
+async def _refusal(gateway, result: HttpFetchResult, *, token: str = "t") -> McpCallError:
+    _, script = gateway
+    script.append(lambda req: result)
+    with pytest.raises(McpCallError) as err:
+        await mcp_wire.list_tools(GW, token=token, timeout_s=5)
+    return err.value
+
+
+@pytest.mark.asyncio
+async def test_403_header_reason_reaches_the_message(gateway):
+    exc = await _refusal(gateway, HttpFetchResult(
+        403, b'{"error":"forbidden","reason":"ignored, header wins"}',
+        content_type="application/json",
+        headers={"X-Authz-Reason": "UC-LC-001 not allowed on tools ict-order-read"}))
+    assert str(exc) == ("Cổng MCP từ chối thông tin đăng nhập (HTTP 403). Lý do từ cổng: "
+                        "UC-LC-001 not allowed on tools ict-order-read")
+    assert (exc.reason, exc.code) == ("auth", mcp_wire.GATEWAY_FORBIDDEN)
+    assert exc.gateway_reason == "UC-LC-001 not allowed on tools ict-order-read"
+
+
+@pytest.mark.asyncio
+async def test_403_json_body_reason_without_header(gateway):
+    body = (b'{"error":"forbidden","reason":"token has no use_case and client agentos-web'
+            b' is not registered in a use case"}')
+    exc = await _refusal(gateway, HttpFetchResult(403, body, content_type="application/json"))
+    assert str(exc).endswith("Lý do từ cổng: token has no use_case and client agentos-web "
+                             "is not registered in a use case")
+    assert exc.reason == "auth"
+
+
+@pytest.mark.asyncio
+async def test_json_body_error_is_the_fallback_when_no_reason(gateway):
+    exc = await _refusal(gateway, HttpFetchResult(
+        403, b'{"error":"token exchange failed"}', content_type="application/json"))
+    assert exc.gateway_reason == "token exchange failed"
+
+
+@pytest.mark.asyncio
+async def test_401_jwt_plugin_text_body(gateway):
+    exc = await _refusal(gateway, HttpFetchResult(
+        401, b"Jwt is missing\n", content_type="text/plain",
+        headers={"www-authenticate": 'Bearer realm="https://gw"'}))
+    assert str(exc) == ("Cổng MCP từ chối thông tin đăng nhập (HTTP 401). "
+                        "Lý do từ cổng: Jwt is missing")
+    assert (exc.reason, exc.code) == ("auth", mcp_wire.GATEWAY_UNAUTHENTICATED)
+
+
+@pytest.mark.asyncio
+async def test_reason_with_a_jwt_or_the_callers_token_is_masked(gateway):
+    token = "caller-opaque-token-value-1234567890"
+    exc = await _refusal(gateway, HttpFetchResult(
+        403, b"", headers={"x-authz-reason": f"bad bearer {_JWT} for {token}\r\nx: y"}),
+        token=token)
+    assert _JWT not in str(exc) and token not in str(exc) and "eyJ" not in str(exc)
+    assert exc.gateway_reason == "bad bearer [đã ẩn] for [đã ẩn] x: y"
+
+
+@pytest.mark.asyncio
+async def test_very_long_reason_is_capped_to_one_line(gateway):
+    from services.runtime.tools.mcp_gateway_deny import REASON_MAX_CHARS
+    exc = await _refusal(gateway, HttpFetchResult(
+        403, b"", headers={"x-authz-reason": "x" * 5000 + "\n" + "y" * 50}))
+    assert len(exc.gateway_reason) == REASON_MAX_CHARS
+    assert exc.gateway_reason.endswith("…") and "\n" not in str(exc)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,body,ctype", [
+    (403, b"", None),
+    (403, b"<html>forbidden</html>", "text/html"),   # only a 401 reads a text body
+    (401, b"x" * 2000, "text/plain"),                # not a one-line reason
+    (401, b'{"other": 1}', "application/json"),
+])
+async def test_no_reason_keeps_the_old_message_byte_for_byte(gateway, status, body, ctype):
+    exc = await _refusal(gateway, HttpFetchResult(status, body, content_type=ctype))
+    assert str(exc) == f"Cổng MCP từ chối thông tin đăng nhập (HTTP {status})."
+    assert exc.reason == "auth" and exc.gateway_reason == ""
+
+
+@pytest.mark.asyncio
+async def test_other_4xx_carries_the_reason_but_stays_http(gateway):
+    exc = await _refusal(gateway, HttpFetchResult(
+        429, b'{"reason":"rate limited for UC-LC-001"}', content_type="application/json"))
+    assert str(exc) == "Cổng MCP trả mã lỗi 429. Lý do từ cổng: rate limited for UC-LC-001"
+    assert exc.reason == "http"
+
+
+@pytest.mark.asyncio
+async def test_5xx_message_is_unchanged(gateway):
+    exc = await _refusal(gateway, HttpFetchResult(
+        500, b'{"reason":"internal detail"}', content_type="application/json"))
+    assert str(exc) == "Cổng MCP trả mã lỗi 500." and exc.gateway_reason == ""
+
+
 @pytest.mark.asyncio
 async def test_egress_is_pinned_to_the_gateway_host(gateway):
     calls, script = gateway

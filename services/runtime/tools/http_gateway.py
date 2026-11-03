@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 from urllib.parse import urljoin
 
@@ -37,6 +38,9 @@ class HttpFetchResult:
     body: bytes
     content_type: str | None = None
     final_url: str | None = None
+    #: The final response's headers (a refusal's ``x-authz-reason``, #1806). Kept out of
+    #: ``repr``/equality: they may carry a cookie and are not part of the result's value.
+    headers: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
 
 
 #: Dedicated resolver threads — NOT the loop's default executor: ``asyncio.run`` (the
@@ -175,6 +179,7 @@ async def fetch(
                     body=b"".join(chunks),
                     content_type=response.headers.get("content-type"),
                     final_url=current,
+                    headers=response.headers,
                 )
         except httpx.HTTPError as exc:
             raise ApiFetchError(f"Lỗi gọi API {_safe_url(current)}: {exc}") from exc
