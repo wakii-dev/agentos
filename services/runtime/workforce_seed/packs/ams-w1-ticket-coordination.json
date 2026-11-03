@@ -2694,7 +2694,7 @@
             },
             "skill_ref": {
               "skill_id": "comment_staleness",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "params": {
               "bot_username": "${worker.owner_sub}"
