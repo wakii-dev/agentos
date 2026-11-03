@@ -15,7 +15,10 @@ Pinned (red when the property is broken):
     code, online status, dates, partner transaction codes, the OMS side ``omsPayments``) as
     ``@1.1.0`` beside the byte-identical ``@1.0.0``; amounts consistent per record (paid =
     total - remainingAmount); 0806 OMS amount mismatch, 0807 a code only OMS has, 0808 an
-    unpaid code whose remainingAmount is null (never read as paid).
+    unpaid code whose remainingAmount is null (never read as paid);
+  * GitLab #1810: every draft-4 field has the TYPE of the upstream DTO (``DTO_TYPES``) —
+    ``omsPayments[].paymentType`` / ``paymentStatus`` are numeric codes; an order shaped as
+    ICT really answers passes the hub's output gate (``mcp_client_hub._validate``).
 """
 from __future__ import annotations
 
@@ -48,6 +51,21 @@ PAYMENT_FIELDS = {"paymentCode", "isPayment", "total", "remainingAmount", "total
 METHOD_FIELDS = {"name", "paymentMethodId", "paymentRequestCode", "amount", "details"}
 DETAIL_FIELDS = {"amount", "createdDate", "transactionVendor"}
 OMS_FIELDS = {"paymentCode", "total", "paymentType", "paymentStatus", "paymentDate"}
+#: #1810 — the draft-4 fields' JSON type as the upstream DTO declares it (spec
+#: ams-inc-08-1-aegis AD-28). ict-nest-oms ``packages/oms/lib/dto/common.dto.ts``
+#: ``OrderPaymentLib`` :342-360 (aegis renames paymentAmount → total, AD-19);
+#: ict-be-rsa-v2-service ``src/modules/orders/dto/get-order-es.dto.ts`` ``OrderData`` :65,
+#: ``PaymentDetail`` :99-114, ``MethodDeposit`` :116-131, ``PaymentData`` :160.
+DTO_TYPES = {
+    ("omsPayments", "paymentCode"): "string", ("omsPayments", "total"): "number",
+    ("omsPayments", "paymentType"): "number", ("omsPayments", "paymentStatus"): "number",
+    ("omsPayments", "paymentDate"): "string",
+    ("order", "totalCustomerDepositedAndPaid"): "number",
+    ("payments", "onlineStatus"): "string", ("payments", "onlinePartner"): "string",
+    ("methods", "paymentRequestCode"): "string",
+    ("details", "amount"): "number", ("details", "createdDate"): "string",
+    ("details", "transactionVendor"): "string",
+}
 #: Name fragments of personal / employee / bank data that must never cross the aegis
 #: boundary (``totalCustomerDeposit`` is an amount, so the bare word "customer" is not one).
 PII_FRAGMENTS = ("customername", "customercode", "customerphone", "receiver", "employee",
@@ -262,3 +280,38 @@ def test_an_unpaid_code_without_remaining_amount_is_not_read_as_paid(mock):
 
 def flags_of(order: dict) -> list:
     return [(p["isPayment"], p["remainingAmount"]) for p in order["payments"]]
+
+
+def _objects(schema: dict) -> dict[str, dict]:
+    """The contract's object levels by name (``order`` = the top level)."""
+    payment = schema["properties"]["payments"]["items"]
+    method = payment["properties"]["methods"]["items"]
+    return {"order": schema, "payments": payment, "methods": method,
+            "details": method["properties"]["details"]["items"],
+            "omsPayments": schema["properties"]["omsPayments"]["items"]}
+
+
+def test_every_draft4_field_has_the_dto_type():
+    """#1810: the draft-4 fields came from a field report without types; each one now
+    carries the upstream DTO's type (+ null: GJSON may omit it, AD-14)."""
+    levels = _objects(_tool()["output_schema"])
+    assert {(lvl, f): levels[lvl]["properties"][f]["type"] for lvl, f in DTO_TYPES} == {
+        k: [t, "null"] for k, t in DTO_TYPES.items()}
+
+
+def test_an_order_as_ict_answers_it_passes_the_hub_output_gate(mock):
+    """#1810, the CI failure verbatim: ICT answers ``paymentType: 1, paymentStatus: 4``
+    (1 = payment, 4 = completed, as be-rsa-v2 reads them) — the hub's gate accepts it (it
+    refused every real order with "paymentType: 1 is not of type 'string', 'null'"),
+    and every mock record carries numeric codes too."""
+    from services.runtime.tools.mcp_client_hub import _validate
+    from services.runtime.tools.mcp_wire import contract_view
+
+    schema = _tool()["output_schema"]
+    order = {**_order(mock, "ICT-MOCK-0801"), "omsPayments": [
+        {"paymentCode": "PAY-MOCK-0801", "total": 2390000, "paymentType": 1,
+         "paymentStatus": 4, "paymentDate": "2026-10-21T09:12:00"}]}
+    _validate(contract_view(order, schema), schema, what="Kết quả trả về")
+    for code in ("X-MOCK-1", *(f"ICT-MOCK-08{n:02d}" for n in (1, 2, 5, 6, 7, 8))):
+        for row in _order(mock, code)["omsPayments"]:
+            assert all(isinstance(row[k], int) for k in ("paymentType", "paymentStatus"))
