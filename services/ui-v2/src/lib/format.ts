@@ -73,11 +73,15 @@ export function fmtDuration(ms: number | null | undefined): string {
   return `${h}h ${m % 60}m`;
 }
 
-/** Escape 1 ô CSV (chống injection + quote khi có ,"\n). */
+/**
+ * Escape 1 ô CSV: chống formula injection (rules G8) + đặt trong ngoặc kép khi có `,` `"` xuống dòng.
+ * Ô bắt đầu bằng `= + - @` hoặc TAB / CR (bảng tính vẫn coi là công thức) ⇒ thêm tiền tố `'`; ô có CR
+ * cũng phải được quote (CR tách dòng CSV).
+ */
 export function csvCell(v: string): string {
   const s = v ?? "";
-  const needsQuote = /[",\n]/.test(s);
-  const inj = /^[=+\-@]/.test(s) ? `'${s}` : s; // neutralize formula-trigger
+  const needsQuote = /[",\r\n]/.test(s);
+  const inj = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; // neutralize formula-trigger
   return needsQuote ? `"${inj.replace(/"/g, '""')}"` : inj;
 }
 

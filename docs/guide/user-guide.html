@@ -545,6 +545,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Bấm nút <b>Xuất CSV</b> ở góc phải thanh công cụ (nút bị khoá khi không có hàng nào).</li>
   <li>Tệp tải về máy với tên <code>runs-[ngày].csv</code>, gồm các hàng đang hiện sau khi lọc ở trang này và các cột: <kbd>run_id</kbd>, <kbd>workflow</kbd>, <kbd>status</kbd>, <kbd>started_at</kbd>, <kbd>finished_at</kbd>, <kbd>creator</kbd>, <kbd>initiator</kbd>.</li>
 </ol>
+<div class="callout"><b>Ô bắt đầu bằng ký tự đặc biệt.</b> Để bảng tính (Excel, Google Sheets) không chạy nhầm một ô như công thức, ô nào bắt đầu bằng <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, ký tự Tab hoặc xuống dòng sẽ được thêm dấu <code>'</code> phía trước trong tệp CSV (cả CSV ca làm lẫn CSV nhật ký).</div>
 
 <h3>Chạy ca làm mới, duyệt và xử lý ca chờ</h3>
 <ol class="steps">

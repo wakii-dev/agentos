@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fmtDate, fmtDateTime, fmtNumber, intlLocale } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtNumber, intlLocale, csvCell } from "@/lib/format";
 import { setLocale } from "@/lib/i18n";
 
 // spec ui-i18n-en R-3: ngày giờ và số đi theo ngôn ngữ đang chọn (trước đây cố định vi-VN).
@@ -54,3 +54,40 @@ describe("fmtDate — ngày không giờ theo ngôn ngữ (#1706)", () => {
     expect(fmtDate("")).toBe("—");
   });
 });
+
+describe("csvCell — chống formula injection (rules G8, #1782)", () => {
+  // [đầu vào, đầu ra mong đợi]
+  const cases: Array<[string, string]> = [
+    ["=1+1", "'=1+1"],
+    ["+1", "'+1"],
+    ["-1", "'-1"],
+    ["@SUM(A1)", "'@SUM(A1)"],
+    ["\tcmd", "'\tcmd"],            // TAB đầu ô
+    ["\r=1+1", "\"'\r=1+1\""],     // CR đầu ô: tiền tố + quote (CR tách dòng)
+    ["abc", "abc"],
+    ["", ""],
+    ["a,b", "\"a,b\""],
+    ["nói \"hi\"", "\"nói \"\"hi\"\"\""],
+    ["dòng1\ndòng2", "\"dòng1\ndòng2\""],
+    ["a\rb", "\"a\rb\""],         // CR giữa ô cũng phải quote
+    ["=a,\"b\"", "\"'=a,\"\"b\"\"\""],
+    ["a=b", "a=b"],                // chỉ ký tự ĐẦU ô mới là công thức
+    ["a\tb", "a\tb"],
+  ];
+  it.each(cases)("%j ⇒ %j", (input, expected) => {
+    expect(csvCell(input)).toBe(expected);
+  });
+
+  it("null/undefined ⇒ ô rỗng", () => {
+    expect(csvCell(undefined as unknown as string)).toBe("");
+    expect(csvCell(null as unknown as string)).toBe("");
+  });
+
+  it("không ô nào sau khi escape còn bắt đầu bằng ký tự kích hoạt công thức (kể cả sau dấu quote)", () => {
+    for (const lead of ["=", "+", "-", "@", "\t", "\r"]) {
+      const out = csvCell(`${lead}payload`);
+      expect(out.replace(/^"/, "").startsWith("'"), JSON.stringify(lead)).toBe(true);
+    }
+  });
+});
+
