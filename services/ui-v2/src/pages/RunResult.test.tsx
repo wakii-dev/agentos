@@ -146,3 +146,19 @@ describe("RunResultPage — preview next to download (#1727)", () => {
   });
 });
 
+describe("RunResultPage — quy trình tên rỗng (#1781)", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("workflow_name rỗng ⇒ tiêu đề là tên dự phòng kèm mã (cùng helper với danh sách/chi tiết)", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ workflow_name: "  ", workflow_id: "cross_domain.fptshop_overview.v1" }));
+    renderPage();
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Quy trình chưa đặt tên (…_overview.v1)");
+  });
+
+  it("không có cả tên lẫn mã quy trình ⇒ giữ tiêu đề chung “Kết quả chạy”", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ workflow_name: "", workflow_id: "" as never }));
+    renderPage();
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Kết quả chạy");
+  });
+});
+

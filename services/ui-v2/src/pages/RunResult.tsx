@@ -14,6 +14,7 @@ import { useRunLive } from "@/components/runs/useRunLive";
 import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
 import { ArtifactPreviewButton } from "@/components/runs/preview/ArtifactPreviewButton";
 import { defineMessages, t } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   loadError: { id: "work.run-result.load-error", defaultMessage: "Không tải được kết quả chạy.", description: "Lỗi tải kết quả ca làm" },
@@ -64,12 +65,15 @@ export function RunResultPage() {
   const failed = data.status === "failed";
   const statusText = data.outcome === "rejected" ? t(MSG.rejectedStatus) : st.text;
   const message = readableRunMessage(data.error);
+  // Tên quy trình qua helper chung; ca làm không có cả tên lẫn mã quy trình thì giữ tiêu đề chung.
+  const named = workflowDisplayName(data.workflow_name, data.workflow_id);
+  const title = named.text === "—" ? { text: t(MSG.titleFallback), isUserContent: false } : named;
 
   return (
     <div>
       <PageHeader
-        title={data.workflow_name || t(MSG.titleFallback)}
-        titleIsUserContent={Boolean(data.workflow_name)}
+        title={title.text}
+        titleIsUserContent={title.isUserContent}
         desc={t(MSG.started, { at: fmtDateTime(data.started_at) })}
         actions={<Badge className={st.cls}>{statusText}</Badge>}
       />

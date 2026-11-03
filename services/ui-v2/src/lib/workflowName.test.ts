@@ -13,6 +13,12 @@ describe("workflowDisplayName (#1778)", () => {
     }
   });
 
+  it("không có cả tên lẫn mã ⇒ “—” (không in “chưa đặt tên ()”)", () => {
+    for (const id of ["", "  ", null, undefined]) {
+      expect(workflowDisplayName("", id)).toEqual({ text: "—", isUserContent: false });
+    }
+  });
+
   it("mã dài được rút gọn: “…” + 12 ký tự cuối; mã ≤ 24 ký tự giữ nguyên", () => {
     expect(shortWorkflowId("cross_domain.fptshop_overview.v1")).toBe("…_overview.v1");
     expect(shortWorkflowId("a".repeat(24))).toBe("a".repeat(24));

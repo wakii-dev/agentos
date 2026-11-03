@@ -16,6 +16,7 @@ import { AdminTable, SavedNote, SelectInput } from "@/components/admin/adminUi";
 import { PackTableEditor } from "@/components/admin/PackTableEditor";
 import { SETTINGS_SHARED_MSG } from "@/components/admin/KbSettingsPanel.messages";
 import { defineMessages, t } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   saved: { id: "admin.pack-tables.saved", defaultMessage: "Đã lưu bảng “{name}” thành phiên bản {version}.", description: "Thông báo lưu bảng; {name} = tên bảng, {version} = phiên bản mới" },
@@ -167,7 +168,7 @@ function BoundWorkflows({
     <AdminTable caption={t(MSG.boundCaption, { name: view.name })} columns={[t(MSG.colWorkflow), t(MSG.colStatus), t(MSG.colBound), "", ""]} minWidth="44rem">
       {view.bound_workflows.map((b) => (
         <tr key={b.workflow_id} className="border-t border-line">
-          <td className="px-4 py-3 text-ink" data-i18n="user-content">{b.workflow_name}</td>
+          <td className="px-4 py-3 text-ink" data-i18n="user-content">{workflowDisplayName(b.workflow_name, b.workflow_id).text}</td>
           <td className="px-4 py-3 text-muted">{b.workflow_status}</td>
           <td className="px-4 py-3">{b.bound_version}</td>
           <td className="px-4 py-3">
@@ -178,7 +179,7 @@ function BoundWorkflows({
           <td className="px-4 py-3">
             {b.stale && (
               <Button variant="ghost" disabled={busy} onClick={() => onRepublish(b.workflow_id)}
-                aria-label={t(MSG.republishAria, { workflow: b.workflow_name })}>
+                aria-label={t(MSG.republishAria, { workflow: workflowDisplayName(b.workflow_name, b.workflow_id).text })}>
                 {t(MSG.republish)}
               </Button>
             )}

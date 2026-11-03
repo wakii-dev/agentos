@@ -6,7 +6,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { prettifyCode } from "@/lib/enumLabel";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 export const WORKFLOW_NAMES_KEY = ["workflow-names"] as const;
 const PAGE_SIZE = 100;
@@ -17,14 +17,14 @@ export async function loadWorkflowNames(): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const res = await api.listWorkflows({ page, page_size: PAGE_SIZE });
-    for (const w of res.items) if (w.id && w.name) names.set(w.id, w.name);
+    for (const w of res.items) if (w.id) names.set(w.id, (w.name ?? "").trim());
     if (res.items.length === 0 || names.size >= res.total) break;
   }
   return names;
 }
 
 export function useWorkflowNames(): {
-  /** Tên quy trình theo id; `undefined` khi chưa tra được (đang tải, lỗi, hoặc id không còn). */
+  /** Tên quy trình theo id; `undefined` khi chưa tra được (đang tải, lỗi, hoặc id không còn); `""` khi quy trình KHÔNG có tên. */
   nameOf: (id: string) => string | undefined;
   loading: boolean;
 } {
@@ -45,7 +45,7 @@ export interface WorkflowOption {
 
 /**
  * Lựa chọn cho ô "Lọc theo quy trình": `value` là id, chữ hiện là TÊN (tên có sẵn trên chính bản ghi → tra
- * `nameOf` → mã làm đẹp, không bao giờ để trống). Hai id khác nhau mà cùng tên (cùng quy trình ở hai chuỗi
+ * `nameOf` → tên dự phòng của `workflowDisplayName`, không bao giờ để trống). Hai id khác nhau mà cùng tên (cùng quy trình ở hai chuỗi
  * fptshop/long_chau) được thêm id nhỏ phía sau để phân biệt được. Sắp theo tên của ngôn ngữ đang dùng.
  */
 export function workflowOptions(
@@ -57,7 +57,7 @@ export function workflowOptions(
   for (const it of items) {
     if (!it.workflow_id) continue;
     const known = it.workflow_name?.trim() || nameOf(it.workflow_id);
-    if (known || !names.has(it.workflow_id)) names.set(it.workflow_id, known || prettifyCode(it.workflow_id));
+    if (known || !names.has(it.workflow_id)) names.set(it.workflow_id, workflowDisplayName(known, it.workflow_id).text);
   }
   const count = new Map<string, number>();
   for (const label of names.values()) count.set(label, (count.get(label) ?? 0) + 1);

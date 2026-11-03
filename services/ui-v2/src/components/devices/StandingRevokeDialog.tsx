@@ -14,6 +14,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { deviceErrorMessage } from "@/lib/devicesApi";
 import { MIN_REVOKE_REASON, type DeviceStandingApproval, deviceWriteApi } from "@/lib/deviceWriteApi";
 import { defineMessages, t, tNode } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   error: { id: "work.devices.standing-revoke.error", defaultMessage: "Không thu hồi được tự duyệt này.", description: "Lỗi khi thu hồi tự duyệt" },
@@ -28,7 +29,7 @@ const MSG = defineMessages({
 });
 
 export function standingTitle(s: DeviceStandingApproval): string {
-  return `${s.workflow_name || s.workflow_id} · ${s.step_name || s.step_id}`;
+  return `${workflowDisplayName(s.workflow_name, s.workflow_id).text} · ${s.step_name || s.step_id}`;
 }
 
 export function StandingRevokeDialog({
