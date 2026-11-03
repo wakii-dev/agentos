@@ -673,6 +673,15 @@ LC_INSIDE_HR_TOOLS_LIST = [{
         "toDate": {"type": "string",
                    "description": "Ngày cuối khoảng, YYYY-MM-DD, ví dụ 2026-11-30"}}},
 }]
+LC_INSIDE_HR_TOOLS_LIST.append({"name": "getFirstContractEmployees",  # aegis 17f0dbd (hr-12c)
+    "description": ("Liệt kê nhân viên Long Châu ký hợp đồng lao động lần đầu (contractSignDate, "
+        "dd/MM/yyyy) trong khoảng fromDate..toDate. Mỗi dòng: mã nhân viên, tên, ngày ký hợp "
+        "đồng, ngày sinh, giới tính, số CCCD, mã và mức BHXH, dualInsuranceFlag, mã và tên chức "
+        "danh, mã và địa chỉ cửa hàng (không có tên cửa hàng), vùng, lương vị trí, địa chỉ và "
+        "phường thường trú, số điện thoại. Trả totalEmployee và data. Truyền cả hai ngày; dùng "
+        "khoảng ngắn (một vài tháng). Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng "
+        "trường người dùng hỏi, không liệt kê CCCD, số điện thoại hay lương khi không được yêu "
+        "cầu."), "inputSchema": copy.deepcopy(LC_INSIDE_HR_TOOLS_LIST[1]["inputSchema"])})
 
 
 def test_lc_inside_hr_mock_publishes_the_real_tools_list():
@@ -723,33 +732,33 @@ def test_lc_inside_hr_answers_the_resigned_contract_field_for_field():
         "fromDate": "2026-08-31", "toDate": "2026-09-29"})["totalEmployee"] == 10
 
 
-#: getMaternityLeaveEmployees answers the same 18 fields, maternityLeaveDate for lastDay.
 LC_INSIDE_HR_MATERNITY_FIELDS = LC_INSIDE_HR_ROW_FIELDS - {"lastDay"} | {"maternityLeaveDate"}
+LC_INSIDE_HR_FIRST_CONTRACT_FIELDS = LC_INSIDE_HR_ROW_FIELDS - {"lastDay", "shopOrganName"} | {
+    "contractSignDate", "dualInsuranceFlag", "permanentAddress", "permanentWard", "phoneNumber1"}
 
-def test_lc_inside_hr_answers_the_maternity_contract_field_for_field():
-    """hr-12b R-1: ``EmployeeMaternityDto`` (aegis 61ba24b) — every canned answer valid
-    against the platform contract, keyed by ``fromDate`` like the resigned tool."""
+@pytest.mark.parametrize(("name", "fields"), [
+    ("getMaternityLeaveEmployees", LC_INSIDE_HR_MATERNITY_FIELDS),  # hr-12b R-1 (aegis 61ba24b)
+    ("getFirstContractEmployees", LC_INSIDE_HR_FIRST_CONTRACT_FIELDS)])  # hr-12c R-1 (17f0dbd)
+def test_lc_inside_hr_answers_the_dated_contracts_field_for_field(name, fields):
+    """Every canned answer valid against the contract, keyed by ``fromDate``; no toDate ⇒ 400."""
     import jsonschema
 
     from tools import mcp_mock
 
-    tool = next(t for t in mcp_mock.load_fixture("lc-inside-hr")["tools"]
-                if t["name"] == "getMaternityLeaveEmployees")
+    tool = next(t for t in mcp_mock.load_fixture("lc-inside-hr")["tools"] if t["name"] == name)
     assert (tool["effects"], tool["delegation_level"], tool["idempotency"]) == (
         "read", "L0", "none")
-    schema = tool["output_schema"]
-    assert set(schema["properties"]["data"]["items"]["required"]) == LC_INSIDE_HR_MATERNITY_FIELDS
-    assert tool["fixture_by_argument"] == "fromDate"
-    assert set(tool["fixture_overrides"]) == {"2026-10-01", "2026-11-01", "2026-12-01"}
+    assert set(tool["output_schema"]["properties"]["data"]["items"]["required"]) == fields
+    assert (tool["fixture_by_argument"], set(tool["fixture_overrides"])) == (
+        "fromDate", {"2026-10-01", "2026-11-01", "2026-12-01"})
     for day in ("2026-09-15", *tool["fixture_overrides"]):
-        answer = mcp_mock.resolve_output("lc-inside-hr", "getMaternityLeaveEmployees",
+        answer = mcp_mock.resolve_output("lc-inside-hr", name,
                                          {"fromDate": day, "toDate": "2026-12-31"})
-        jsonschema.validate(answer, schema)
+        jsonschema.validate(answer, tool["output_schema"])
         assert answer["totalEmployee"] == len(answer["data"]) > 0, day
-        assert all(set(r) == LC_INSIDE_HR_MATERNITY_FIELDS for r in answer["data"]), day
+        assert all(set(r) == fields for r in answer["data"]), day
     with pytest.raises(jsonschema.ValidationError):
-        mcp_mock.validate_arguments("lc-inside-hr", "getMaternityLeaveEmployees",
-                                    {"fromDate": "2026-10-01"})
+        mcp_mock.validate_arguments("lc-inside-hr", name, {"fromDate": "2026-10-01"})
 
 @pytest.mark.parametrize("arguments", [
     {"from_date": "2026-08-31", "to_date": "2026-09-29"},  # the old inside names
@@ -764,7 +773,6 @@ def test_lc_inside_hr_mock_refuses_the_arguments_aegis_refuses(arguments):
                                 {"fromDate": "2026-08-31", "toDate": "2026-09-29"})
     with pytest.raises(jsonschema.ValidationError):
         mcp_mock.validate_arguments("lc-inside-hr", "getResignedEmployees", arguments)
-
 
 
 # ── ict-order-read (ams-inc-08-1-aegis draft 3, R-2 / T-1) ──────────────────────────────

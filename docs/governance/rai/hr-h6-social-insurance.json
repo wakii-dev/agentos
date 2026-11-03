@@ -33,6 +33,10 @@
       "employee_personal_data",
       "health_data",
       "social_insurance"
+    ],
+    "wf_hr_bhxh_increase_new_contract": [
+      "employee_personal_data",
+      "social_insurance"
     ]
   },
   "items": {
@@ -193,6 +197,18 @@
         "Worker đổi tên 'An Xử Lý BHXH', gán phòng hr-operations; worker cũ wk_hr_bhxh_decrease archived, thành viên chép sang wk_hr_h6 cùng tenant.",
         "Hạn lưu theo nhóm dữ liệu: wf_hr_bhxh_decrease = sensitive (cùng nhóm với wf_hr_12), wf_hr_bhxh_decrease_maternity = sensitive (health_data).",
         "Không thêm bước LLM, không thêm tool ghi; các điều kiện trước dữ liệu thật giữ nguyên."
+      ]
+    },
+    {
+      "revision": "2.1-draft",
+      "date": "2026-11-03",
+      "source": "spec hr-12c-bhxh-increase-new-contract T-4 (R-10), GitLab #1784",
+      "signature": "CHƯA KÝ — bản nháp cho pack_version 1.2.0. pack_version / signed_by / signed_at của hồ sơ vẫn là bản 2.0 (1.1.0) cho tới khi A ký; pack_lint [rai] đỏ có chủ đích tới lúc đó.",
+      "changes": [
+        "Phạm vi: thêm HR-12c wf_hr_bhxh_increase_new_contract (tăng BHXH do ký HĐLĐ lần đầu, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getFirstContractEmployees L0 chỉ đọc, token của người chạy.",
+        "Dữ liệu cá nhân thêm so với 12a: địa chỉ thường trú, mã phường thường trú, số điện thoại, cờ đóng BHXH 2 nơi. Không có health_data. Hạn lưu: sensitive (cùng nhóm với wf_hr_bhxh_decrease).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; HR duyệt file (hr.approver) và tự nộp BHXH.",
+        "wf_hr_12 chỉ đổi intent (bỏ câu ví dụ chiều tăng), definition không đổi."
       ]
     }
   ]

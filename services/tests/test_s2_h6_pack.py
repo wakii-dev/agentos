@@ -32,7 +32,8 @@ PACK_ID = "hr-h6-social-insurance"
 PACK_FILE = f"{PACK_ID}.json"
 DRAFT = PACKS / "drafts" / PACK_FILE
 WORKFLOWS = ("wf_hr_08", "wf_hr_12")  # the generator's (workbook rows) — draft-compared
-FRAGMENTS = ("wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity")  # included (R-4)
+FRAGMENTS = ("wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity",  # included (R-4)
+             "wf_hr_bhxh_increase_new_contract")  # + HR-12c (spec hr-12c)
 LONG_CHAU_ONLY = ("wf_hr_12", *FRAGMENTS)  # consolidation R-3
 TENANTS = ("fptshop", "long_chau")
 RAI_FIXTURE = ROOT / "services" / "tests" / "fixtures" / "pack_lint" / "rai-checklist.json"

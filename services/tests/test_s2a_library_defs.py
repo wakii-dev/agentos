@@ -226,8 +226,10 @@ def test_template_report_fill_1_1_0_has_its_own_key_so_wf_hr_08_stays_on_1_0_0()
     assert "mode" not in json.dumps(old["spec"]["operations"])
     pick, library = _generator_library()
     by_key = lambda k: pick([d for d in library if k in d.keys])  # noqa: E731
+    # hr-12c OQ-5: 1.2.0 (= 1.1.0 + optional column_map, proved equal without it below)
+    # answers the marker key now; WF-HR-08's key still resolves to 1.0.0.
     assert (by_key("report:lập báo cáo theo").version,
-            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.1.0")
+            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.2.0")
     assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
 
 
@@ -267,6 +269,89 @@ def test_the_marker_case_writes_at_the_marker_row():
     data = [("NV-MOCK-0001", None), ("NV-MOCK-0002", "Thiếu mã nhân viên")]
     assert sheet("marker") == data
     assert sheet("fill") == [("{{ma_nv}}", "{{ghi_chu}}"), *data]
+
+
+# ── hr-12c OQ-5 (#1784): template_report_fill@1.2.0 = 1.1.0 + optional column_map ──
+
+#: definition_hash of the WHOLE pack entries on origin/ci before 1.2.0 — immutable versions.
+TEMPLATE_FILL_HASHES = {
+    "1.0.0": "5378719599f441a09c5b786318d16a670764cab3460de2c6c8013397434022f4",
+    "1.1.0": "9374b827c26d6d4799424231a03c24dbeb95ff36a9dad50ab758c4ce9eb95d16",
+}
+
+
+def _filled_sheet(version: str, params: dict, case: dict) -> list[tuple]:
+    """Run ``template_report_fill@version`` through the real binder + interpreter on the
+    case's synthetic template and rows; the values of sheet ``Mau`` of the delivered file."""
+    import asyncio
+    import io
+
+    from openpyxl import load_workbook
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.skills.contract_trial_cases import _frame_inputs, _workbooks
+    from services.runtime.specs.interpreter import Interpreter
+
+    spec = bind_usage(_version("template_report_fill", version), params)
+    extra = {"run_id": "t", "step_id": "t", "trial": True, "_llm_simulated": [],
+             "template_files": _workbooks(case["templates"]), "ref_objects": {}}
+    report = asyncio.run(Interpreter().run_skill_spec(
+        spec, _frame_inputs(case["inputs"]), extra=extra)).outputs["report"]
+    book = load_workbook(io.BytesIO(report.deliveries[0].content))
+    return list(book["Mau"].iter_rows(values_only=True))
+
+
+def test_template_report_fill_1_2_0_adds_column_map_and_keeps_earlier_versions():
+    from services.runtime.skills.versioning import infer_bump
+
+    old, new = _version("template_report_fill", "1.1.0"), _version("template_report_fill", "1.2.0")
+    assert infer_bump(old["spec"], new["spec"]) == "minor"
+    assert new["spec"]["provenance"] == old["spec"]["provenance"]
+    assert new["spec"]["operations"][0]["params"] == \
+        {"column_map": "${column_map}", **old["spec"]["operations"][0]["params"]}
+    assert {p["name"]: p["required"] for p in new["parameters"]} == \
+        {"template_input": True, "sheet": True, "filename": True, "mode": False,
+         "column_map": False}
+    decl = next(i for i in new["spec"]["inputs"] if i["name"] == "column_map")
+    assert (decl["type"], decl["source"], decl["required"]) == ("array", "const", False)
+    assert new["spec"]["inputs"][:-1] == old["spec"]["inputs"]
+    for version, digest in TEMPLATE_FILL_HASHES.items():  # immutable earlier versions
+        e = _version("template_report_fill", version)
+        assert definition_hash(e) == digest, version  # whole entry: spec + parameters
+        assert "column_map" not in json.dumps(e)
+    assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
+    with pytest.raises(LibraryError, match="column_map"):  # a non-int start is refused
+        case_trial(new, {**case_for(new), "refuse": [], "params": {
+            **case_for(new)["params"], "column_map": [{"as": "so_qd", "row_number": "1"}]}})
+
+
+@pytest.mark.parametrize("mode", [None, "fill", "marker"])
+def test_template_report_fill_1_2_0_without_column_map_is_the_1_1_0_fill(mode):
+    """Parameter absent ⇒ the key is dropped from the op params and the delivered sheet is
+    the 1.1.0 one, on the same template and rows."""
+    from services.runtime.skills.contract_trial import bind_usage
+
+    case = case_for(_version("template_report_fill", "1.1.0"))
+    params = {k: v for k, v in case["params"].items() if k != "mode"}
+    if mode:
+        params["mode"] = mode
+    new = bind_usage(_version("template_report_fill", "1.2.0"), params)
+    old = bind_usage(_version("template_report_fill", "1.1.0"), params)
+    assert "column_map" not in new["operations"][0]["params"]
+    assert new["operations"][0]["params"] == old["operations"][0]["params"]
+    assert _filled_sheet("1.2.0", params, case) == _filled_sheet("1.1.0", params, case)
+
+
+def test_column_map_row_number_numbers_the_marker_rows_in_order():
+    """OQ-5: ``{as: so_qd, row_number: 1}`` fills the ``{{so_qd}}`` marker column with
+    1…n in the order of the delivered rows; the other marker columns are untouched."""
+    case = copy.deepcopy(case_for(_version("template_report_fill", "1.2.0")))
+    case["inputs"]["rows"].append({"ma_nv": "NV-MOCK-0003", "ghi_chu": ""})
+    rows = _filled_sheet("1.2.0", case["params"], case)
+    assert rows == [(1, "NV-MOCK-0001", None), (2, "NV-MOCK-0002", "Thiếu mã nhân viên"),
+                    (3, "NV-MOCK-0003", None)]
+    start = {**case["params"], "column_map": [{"as": "so_qd", "row_number": 5}]}
+    assert [r[0] for r in _filled_sheet("1.2.0", start, case)] == [5, 6, 7]
 
 
 # ── pilot mapping (checked-in drafts, regenerated by scripts/pack_from_template.py) ──
@@ -361,9 +446,10 @@ def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
     # S2a 1.0.0 rows are pinned unchanged.
     # Wave L (WL-gen, hr IR-1): alias patch versions 1.0.1 of four S2a definitions.
     # hr-12 T-12: row_rule_check@1.2.0 (reason_column) + template_report_fill@1.1.0 (mode).
+    # hr-12c OQ-5: template_report_fill@1.2.0 (column_map) is now the current version.
     newer = {"row_rule_check": "1.2.0", "document_ocr_fields": "1.0.1",
              "row_duplicate_flag": "1.0.1", "table_report_file": "1.0.1",
-             "template_columns_select": "1.0.1", "template_report_fill": "1.1.0"}
+             "template_columns_select": "1.0.1", "template_report_fill": "1.2.0"}
     later = {r["id"] for r in _rows(db) if r["version"] != "1.0.0"}
     assert later == {library_row_id(i, t) for i in newer for t in TENANTS}
     rows = [r for r in _rows(db) if r["version"] == "1.0.0"]

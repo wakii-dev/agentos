@@ -319,9 +319,10 @@ SERVERS += [
         ("getEmployeeWarehouses", R, "L0", "(không có)", "kho nhân viên quản lý (aegis chưa công bố schema, OQ-6)"),
         ("getSubstituteEmployees", R, "L0 (PII)", "(không có)", "nhân viên có thể làm thay (aegis chưa công bố schema, OQ-6)"),
     ]),
-    ("lc-inside-hr", "Inside — nhân viên nghỉ việc, nghỉ thai sản", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [  # hr-12 R-14: replaces inside.list_resigned_employees
+    ("lc-inside-hr", "Inside — nghỉ việc, thai sản, ký HĐLĐ lần đầu", "cả hai (HR = HO dùng chung)", "user (token người dùng, aegis đổi sang lc-sso)", [  # hr-12 R-14: replaces inside.list_resigned_employees
         ("getResignedEmployees", R, "L0 (PII)", "fromDate, toDate (YYYY-MM-DD, bắt buộc, khoảng lastDay)", "totalEmployee, data[{employeeCode, employeeName, lastDay (dd/MM/yyyy), socialInsuranceCode, dateOfBirth (dd/MM/yyyy), gender, idCardNumber, jobCode, jobName, shopOrganCode, shopOrganName, shopOrganAddress, wardCode, boFoFlag (FO|BO), regionCode, regionName, positionSalary?, socialInsuranceRate (\"<n>PT\")}] (\"\" và null đều là thiếu)"),
-        ("getMaternityLeaveEmployees", R, "L0 (PII, sức khoẻ)", "fromDate, toDate (YYYY-MM-DD, bắt buộc, khoảng maternityLeaveDate)", "totalEmployee, data[{employeeCode, employeeName, maternityLeaveDate (dd/MM/yyyy), socialInsuranceCode, dateOfBirth (dd/MM/yyyy), gender, idCardNumber, jobCode, jobName, shopOrganCode, shopOrganName, shopOrganAddress, wardCode, boFoFlag (FO|BO), regionCode, regionName, positionSalary?, socialInsuranceRate (\"<n>PT\")}] (\"\" và null đều là thiếu)")]),  # hr-12b R-1 (aegis 61ba24b)
+        ("getMaternityLeaveEmployees", R, "L0 (PII, sức khoẻ)", "fromDate, toDate (YYYY-MM-DD, bắt buộc, khoảng maternityLeaveDate)", "totalEmployee, data[{employeeCode, employeeName, maternityLeaveDate (dd/MM/yyyy), socialInsuranceCode, dateOfBirth (dd/MM/yyyy), gender, idCardNumber, jobCode, jobName, shopOrganCode, shopOrganName, shopOrganAddress, wardCode, boFoFlag (FO|BO), regionCode, regionName, positionSalary?, socialInsuranceRate (\"<n>PT\")}] (\"\" và null đều là thiếu)"),  # hr-12b R-1 (aegis 61ba24b)
+        ("getFirstContractEmployees", R, "L0 (PII)", "fromDate, toDate (YYYY-MM-DD, bắt buộc, khoảng contractSignDate)", "totalEmployee, data[{employeeCode, employeeName, contractSignDate (dd/MM/yyyy), socialInsuranceCode, dateOfBirth (dd/MM/yyyy), gender, idCardNumber, jobCode, jobName, shopOrganCode, shopOrganAddress, wardCode, boFoFlag (FO|BO), regionCode, regionName, positionSalary?, socialInsuranceRate (\"<n>PT\"), dualInsuranceFlag (true|false|null), permanentAddress, permanentWard, phoneNumber1}] (không có shopOrganName; mọi trường nullable, \"\" và null đều là thiếu)")]),  # hr-12c R-1 (aegis 17f0dbd)
     ("ict-order-read", "FPTShop — đọc đơn hàng và thanh toán", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [("getOrderByOrderCode", R, "L0", "orderCode (bắt buộc)", "{} = không có đơn (GJSON bỏ trường thiếu); orderCode, orderStatus, orderStatusName, orderType, totalBill, total, totalCustomerDeposit, totalCustomerDepositedAndPaid, totalDepositRemain, isCOD, amountCOD, payments[{paymentCode, isPayment, total, remainingAmount, totalCash, totalVoucher, totalCod, onlineStatus, onlinePartner, methods[{name, paymentMethodId, paymentRequestCode, amount[], details[{amount, createdDate, transactionVendor}]}]}] (vắng / null / [] = chưa có giao dịch), omsPayments[{paymentCode, total, paymentType, paymentStatus, paymentDate}] (ghi nhận OMS, đối chiếu theo paymentCode); mọi trường có thể vắng (allowlist AD-20)")]),  # ams-inc-08-1-aegis R-2 (ict-be-rsa-v2-service)
 ]
 
@@ -341,7 +342,6 @@ PLANNED_SERVERS = frozenset(PLANNED)
 #: Owner/provider of a server when it is NOT an external team (default: the system's team).
 #: An AgentOS-provided server is never asked of an external team (MCP requirements list).
 PROVIDERS = {"survey-tool": "AgentOS (planned sub-system)"}
-SERVER_INDEX = {s[0]: s for s in SERVERS}
 
 # External systems -> Cowork browser extension (record/replay on the user's machine).
 EXTERNAL = {
