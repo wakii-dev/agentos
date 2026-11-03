@@ -300,6 +300,30 @@ def test_converge_never_narrows_a_wider_check():
     assert conn.log == [] and conn.commits == 0
 
 
+def test_converge_keeps_an_extra_live_value_while_adding_a_missing_one():
+    """Review 1b pass 2 #3: live CHECK lacks ``expired`` AND holds ``legacy_value`` (two
+    branches, blue/green) ⇒ rewritten to wanted ∪ live — the extra value survives."""
+    defs = _current_defs()
+    defs[ATT_CHECK] = _live("platform_feedback_attachments", "status",
+                            ("active", "removed", "legacy_value"))
+    conn = _FakeConn(defs)
+    assert platform_feedback.converge_checks(conn) == [
+        ("platform_feedback_attachments", "status")]
+    added = conn.log[-1]
+    for value in (*vocab.values("platform_feedback_attachments", "status"), "legacy_value"):
+        assert f"'{value}'" in added
+    assert conn.commits == 1
+
+
+def test_a_non_identifier_live_value_is_never_re_emitted_into_ddl():
+    defs = _current_defs()
+    defs[ATT_CHECK] = _live("platform_feedback_attachments", "status",
+                            ("active", "x); DROP TABLE t; --"))
+    conn = _FakeConn(defs)
+    platform_feedback.converge_checks(conn)
+    assert "DROP TABLE t" not in conn.log[-1]
+
+
 def test_the_probe_reads_check_constraints_in_the_current_schema_only():
     seen: list[str] = []
 

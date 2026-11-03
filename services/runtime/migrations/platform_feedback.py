@@ -123,28 +123,53 @@ def _drifted_checks(cur) -> list[tuple[str, str]]:
     this step an older DB would refuse the new value at write time."""
     out = []
     for table, column in _vocab_columns():
-        cur.execute("SELECT pg_get_constraintdef(con.oid) AS d FROM pg_constraint con "
-                    "JOIN pg_class rel ON rel.oid = con.conrelid "
-                    "WHERE rel.relname = %s AND con.conname = %s AND con.contype = 'c' "
-                    "AND rel.relnamespace = current_schema()::regnamespace",
-                    (table, _vocab.constraint_name(table, column)))
-        row = cur.fetchone()
-        live = row["d"] if isinstance(row, dict) else (row[0] if row else None)
-        if live is None or not set(_vocab.values(table, column)) <= set(_QUOTED.findall(live)):
+        live = _live_values(cur, table, column)
+        if live is None or not set(_vocab.values(table, column)) <= live:
             out.append((table, column))
     return out
 
 
+#: A value read back from the catalog is re-emitted into DDL only if it is a plain
+#: vocabulary identifier (defence in depth — the catalog is ours, but never interpolate
+#: anything else).
+_VOCAB_TOKEN = re.compile(r"[a-z0-9_]{1,64}")
+
+
+def _live_values(cur, table: str, column: str) -> set[str] | None:
+    """The quoted values of the live named CHECK, or ``None`` when it is missing."""
+    cur.execute("SELECT pg_get_constraintdef(con.oid) AS d FROM pg_constraint con "
+                "JOIN pg_class rel ON rel.oid = con.conrelid "
+                "WHERE rel.relname = %s AND con.conname = %s AND con.contype = 'c' "
+                "AND rel.relnamespace = current_schema()::regnamespace",
+                (table, _vocab.constraint_name(table, column)))
+    row = cur.fetchone()
+    live = row["d"] if isinstance(row, dict) else (row[0] if row else None)
+    return None if live is None else set(_QUOTED.findall(live))
+
+
+def _widened_clause(table: str, column: str, live: set[str] | None) -> str:
+    """Named CHECK over ``wanted ∪ live`` (review 1b pass 2 #3): a live CHECK that both
+    lacks a wanted value AND holds an extra one (two branches, blue/green) keeps the
+    extra value, so the re-ADD never fails on rows that hold it."""
+    wanted = list(_vocab.values(table, column))
+    extra = sorted(v for v in (live or set())
+                   if v not in wanted and _VOCAB_TOKEN.fullmatch(v))
+    items = ", ".join("'" + v + "'" for v in (*wanted, *extra))
+    return f"CONSTRAINT {_vocab.constraint_name(table, column)} CHECK ({column} IN ({items}))"
+
+
 def converge_checks(conn) -> list[tuple[str, str]]:
-    """Replace every missing / too-narrow vocabulary CHECK by the current one (same
-    explicit name, ``kb_retire_status`` precedent; never narrows). Idempotent: a converged DB is only probed, never
-    altered (no lock). Returns the ``(table, column)`` pairs it rewrote."""
+    """Replace every missing / too-narrow vocabulary CHECK by ``wanted ∪ live`` (same
+    explicit name, ``kb_retire_status`` precedent; never narrows). Idempotent: a
+    converged DB is only probed, never altered (no lock). Returns the ``(table, column)``
+    pairs it rewrote."""
     with conn.cursor() as cur:
         drifted = _drifted_checks(cur)
         for table, column in drifted:
+            live = _live_values(cur, table, column)
             name = _vocab.constraint_name(table, column)
             cur.execute(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}")
-            cur.execute(f"ALTER TABLE {table} ADD {_vocab.check_clause(table, column)}")
+            cur.execute(f"ALTER TABLE {table} ADD {_widened_clause(table, column, live)}")
     if drifted:
         conn.commit()
         logger.info("platform_feedback: converged vocabulary CHECK(s) %s", drifted)

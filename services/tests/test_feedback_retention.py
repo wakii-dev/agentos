@@ -434,7 +434,7 @@ def test_an_old_object_without_a_row_is_deleted_and_counted():
 
     old, young, known = _fkey(TENANT, 1), _fkey(TENANT, 2), _fkey(OTHER, 3)
     other_area = f"tenants/{TENANT}/uploads/u1/a.csv"
-    s3 = _ListingS3({old: NOW - timedelta(days=3), young: NOW - timedelta(hours=2),
+    s3 = _ListingS3({old: NOW - timedelta(days=91), young: NOW - timedelta(days=2),
                      known: NOW - timedelta(days=200), other_area: NOW - timedelta(days=900)})
     metric = retention.ORPHAN_METRIC
     before = REGISTRY.get_sample_value(metric) or 0
@@ -444,7 +444,7 @@ def test_an_old_object_without_a_row_is_deleted_and_counted():
 
 
 def test_the_orphan_sweep_is_bounded_per_run():
-    s3 = _ListingS3({_fkey(TENANT, i): NOW - timedelta(days=2) for i in range(5)})
+    s3 = _ListingS3({_fkey(TENANT, i): NOW - timedelta(days=91) for i in range(5)})
     out = retention.expire_orphans(_KeysStore(set()), now=NOW, client=s3, bucket=BUCKET,
                                    max_deletes=3)
     assert len(s3.deleted) == 3 and out["more"] is True
@@ -452,19 +452,31 @@ def test_the_orphan_sweep_is_bounded_per_run():
 
 def test_a_failed_orphan_delete_is_counted_and_the_rest_go_on():
     a, b = _fkey(TENANT, 1), _fkey(TENANT, 2)
-    s3 = _ListingS3({a: NOW - timedelta(days=2), b: NOW - timedelta(days=2)}, fail={a})
+    s3 = _ListingS3({a: NOW - timedelta(days=91), b: NOW - timedelta(days=91)}, fail={a})
     out = retention.expire_orphans(_KeysStore(set()), now=NOW, client=s3, bucket=BUCKET)
     assert s3.deleted == [b] and out["failed"] == 1 and out["deleted"] == 1
 
 
-def test_the_feedback_step_runs_the_orphan_sweep():
+def test_an_orphan_younger_than_the_retention_bound_is_kept():
+    """Review 1b pass 2 #1: "no row found" is never proof enough on its own — a 2-day-old
+    object without a visible row (shared bucket, RLS later) must survive; only the R-16
+    age bound may delete it."""
+    young = _fkey(TENANT, 7)
+    s3 = _ListingS3({young: NOW - timedelta(days=2)})
+    out = retention.expire_orphans(_KeysStore(set()), now=NOW, client=s3, bucket=BUCKET,
+                                   attachment_days=90)
+    assert s3.deleted == [] and out["deleted"] == 0
+
+
+def test_the_row_sweep_no_longer_runs_the_orphan_sweep():
+    """Review 1b pass 2 #2: orphans are their own sweep in ``expire_all``."""
     orphan = _fkey(TENANT, 9)
-    s3 = _ListingS3({orphan: NOW - timedelta(days=2)})
+    s3 = _ListingS3({orphan: NOW - timedelta(days=200)})
     store = _FakeStore([], [])
-    store._fetchall = lambda c, sql, params: []  # no candidate row, no known key
+    store._fetchall = lambda c, sql, params: []
     result = retention.expire_attachments(store, now=NOW, client=s3, bucket=BUCKET,
                                           attachment_days=90, closed_days=30)
-    assert result["orphans"]["deleted"] == 1 and s3.deleted == [orphan]
+    assert "orphans" not in result and s3.deleted == []
 
 
 # ── review 1b #1: the three daily sweeps are independent ────────────────────
@@ -486,21 +498,22 @@ def _sweeps(monkeypatch, fail: set[str]) -> list[str]:
     monkeypatch.setattr(workflow_ocr, "expire_page_images", make("ocr", {"deleted": {}}))
     monkeypatch.setattr(ar, "expire_artifacts", make("artifacts", {"orphans": 0}))
     monkeypatch.setattr(retention, "expire_attachments", make("feedback", {"expired": {}}))
+    monkeypatch.setattr(retention, "expire_orphans", make("feedback_orphans", {"deleted": 0}))
     return ran
 
 
-@pytest.mark.parametrize("failing", ["ocr", "artifacts", "feedback"])
+@pytest.mark.parametrize("failing", ["ocr", "artifacts", "feedback", "feedback_orphans"])
 def test_one_failing_sweep_never_skips_the_others(monkeypatch, failing):
     from services.runtime import artifact_retention as ar
 
     ran = _sweeps(monkeypatch, {failing})
     with pytest.raises(ar.RetentionSweepError, match=failing) as err:
         ar.expire_all(object(), now=NOW, client=FakeS3(), bucket=BUCKET)
-    assert ran == ["ocr", "artifacts", "feedback"]
+    assert ran == ["ocr", "artifacts", "feedback", "feedback_orphans"]
     sweeps = err.value.result["sweeps"]
     assert sweeps[failing].startswith("error: RuntimeError")
-    assert {k for k, v in sweeps.items() if v == "ok"} == {"ocr", "artifacts",
-                                                            "feedback"} - {failing}
+    assert {k for k, v in sweeps.items() if v == "ok"} == {
+        "ocr", "artifacts", "feedback", "feedback_orphans"} - {failing}
 
 
 def test_all_sweeps_ok_returns_the_combined_result(monkeypatch):
@@ -509,8 +522,9 @@ def test_all_sweeps_ok_returns_the_combined_result(monkeypatch):
     _sweeps(monkeypatch, set())
     result = ar.expire_all(object(), now=NOW, client=FakeS3(), bucket=BUCKET)
     assert result == {"deleted": {}, "artifacts": {"orphans": 0},
-                      "feedback": {"expired": {}},
-                      "sweeps": {"ocr": "ok", "artifacts": "ok", "feedback": "ok"}}
+                      "feedback": {"expired": {}}, "feedback_orphans": {"deleted": 0},
+                      "sweeps": {"ocr": "ok", "artifacts": "ok", "feedback": "ok",
+                                 "feedback_orphans": "ok"}}
 
 
 class _JobStore:
