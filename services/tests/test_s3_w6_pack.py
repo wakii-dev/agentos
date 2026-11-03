@@ -603,7 +603,9 @@ def test_sr10_the_w1_hand_off_carries_the_new_required_reason():
     passed = step["params"]["handoff_inputs"]
     required = {n for n, i in _s10_inputs().items() if i.get("required")}
     assert required <= set(passed)
-    assert passed["request_reason"] == "Theo ticket ${ticket.key}: ${s01a_jira_get_issue.summary}"
+    # the ticket basis first; an access ticket appends the confirmation evidence (Part B)
+    assert passed["request_reason"].startswith(
+        "Theo ticket ${ticket.key}: ${s01a_jira_get_issue.summary}")
     assert "reference" not in passed  # optional, never carried
 
 

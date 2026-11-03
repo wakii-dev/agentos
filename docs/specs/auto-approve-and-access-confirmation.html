@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>auto-approve-and-access-confirmation</title><style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style></head><body><div class="wrap">
+<h1>Tự duyệt theo bước của flow + W1-01 kiểm xác nhận trước khi sang W6</h1>
+<p class="sub">Slug <code>auto-approve-and-access-confirmation</code> · harness: Governance (tự duyệt), Context + Validation (xác nhận) · trạng thái: chờ <code>approve spec auto-approve-and-access-confirmation</code></p>
+
+<h2>Changelog</h2><section class="card"><p>2026-11-03: chốt OQ-1 (trừ reporter, ảnh email/chat tính), OQ-2 (bộ quét); owner approve.</p><p>2026-11-03: bản đầu, theo trao đổi với owner (5 câu trả lời đã chốt, xem §Design "Quyết định của owner").</p></section>
+
+<h2>Context</h2><section class="card">
+<p><b>Phần A — tự duyệt.</b> Mỗi run AMS dừng ở phiếu duyệt; khi người dùng đã thấy một bước ổn, bấm duyệt lần nào cũng như nhau là phiền. Code hiện có MỘT đường tự duyệt (<code>workflow.py::record_governed_approval_step</code>, nhánh <code>eff.auto_approve</code>, quyết định <code>system:policy</code> + audit) nhưng điều kiện duy nhất là số tiền dưới ngưỡng chung nền tảng (<code>governance_policy_store.py</code>). Chưa có tự duyệt theo flow/bước.</p>
+<p><b>Phần B — xác nhận phân quyền.</b> W1-01 chỉ đọc tiêu đề + mô tả + đính kèm ĐẦU TIÊN nếu là file text (guard <code>s01c_jira_get_attachment</code>); không đọc comment, bỏ qua ảnh. Ticket phân quyền (SR-10.1) được chuyển thẳng sang W6 dù chưa có ai đồng ý. Đã có sẵn: <code>jira_get_issue</code> trả <code>comments</code>; op <code>read_ref</code> OCR ảnh PNG/JPEG qua tier <code>vision</code> tự host (<code>operations/_ref_document.py</code>, từ chối nếu tier trỏ ra ngoài).</p>
+</section>
+
+<h2>Requirements</h2><section class="card">
+<h3>A. Tự duyệt theo bước</h3>
+<ul>
+<li>R-A1: trên phiếu duyệt có nút <b>"Tự duyệt bước này từ lần sau"</b>; ở trang flow có danh sách bước đang tự duyệt và nút <b>"Tắt tự duyệt"</b>. Đơn vị bật: (tenant, workflow, bước duyệt).</li>
+<li>R-A2: <b>chỉ</b> người có quyền duyệt phiếu của DW sở hữu flow (đúng luật <code>membership.may_decide</code>: người duyệt được giao, hoặc theo role khi DW chưa giao ai) mới bật được. <b>Tắt</b>: chính người đã bật hoặc <code>*.admin</code>.</li>
+<li>R-A3: mọi người xem flow đều thấy tài khoản người bật + thời điểm bật (để liên hệ).</li>
+<li>R-A4: phiếu tự duyệt vẫn được tạo (giữ nội dung + <code>planned_actions</code>), quyết định <code>approved</code> bởi hệ thống <b>thay mặt</b> người bật; audit <code>approval.auto_approved_by_rule</code>.</li>
+<li>R-A5: bước ghi dùng <code>approver_pat</code> chạy bằng <b>PAT của người bật</b>.</li>
+<li>R-A6: không tự duyệt được (PAT người bật hết hạn/không còn, người bật không còn quyền duyệt DW hay tài khoản bị khoá, người bật là người khởi chạy run) ⇒ phiếu về <b>duyệt tay</b> như cũ, và nút bật hiện cảnh báo "cần bật lại / cần đổi PAT". Không bao giờ chạy bằng PAT của người khác.</li>
+<li>R-A7: bước có <code>editable_inputs</code> cần người chọn giá trị (W6 xác nhận group) và bước gác loại kỹ năng mức L3 trở lên <b>không</b> được bật tự duyệt (nút ẩn, API từ chối). W6 vẫn do admin duyệt như cũ.</li>
+</ul>
+<h3>B. W1-01 kiểm xác nhận trước khi sang W6</h3>
+<ul>
+<li>R-B1: chỉ khi W1-01 đã định tuyến sang W6 (<code>s07b_route</code> ra <code>wf_ams_sr_10_1</code>), đọc <b>toàn bộ comment</b> + <b>mọi ảnh</b> (đính kèm ticket, gồm cả ảnh dán trong comment), OCR ảnh.</li>
+<li>R-B2: trích "đã có xác nhận chưa" (đồng ý / xác nhận / approve / confirm, hoặc ảnh chụp mang nghĩa đó) <b>kèm bằng chứng bắt buộc</b>: nguồn (comment / tên file ảnh), người viết, câu trích. Không có bằng chứng kiểm được ⇒ coi là chưa xác nhận.</li>
+<li>R-B3: người xác nhận là <b>bất kỳ ai trừ reporter</b>. Ảnh chụp email/chat có người khác đồng ý cũng tính (sếp thường duyệt như vậy); khi đó "người xác nhận" là người trong ảnh, không phải người đăng ảnh. Luật để dạng dữ liệu, siết sau.</li>
+<li>R-B4: chưa xác nhận ⇒ comment tag reporter đề nghị bổ sung xác nhận (qua phiếu hỏi lại sẵn có của W1-01), không chuyển W6.</li>
+<li>R-B5: đã xác nhận ⇒ tự chuyển sang W6 (giữ <code>s07c_action</code>), gửi kèm bằng chứng; phiếu W6 hiện câu trích/tên ảnh để admin nhìn lại.</li>
+<li>R-B6: ticket không phải SR-10.1 chạy y như cũ (không đọc thêm, không OCR).</li>
+</ul>
+</section>
+
+<h2>Design</h2><section class="card">
+<h3>Quyết định của owner (2026-11-03)</h3>
+<table><tr><th>#</th><th>Câu hỏi</th><th>Chốt</th></tr>
+<tr><td>1</td><td>Ai được xác nhận phân quyền</td><td>Bất kỳ ai trừ reporter; ảnh chụp email/chat đồng ý cũng tính</td></tr>
+<tr><td>2</td><td>PAT khi tự duyệt</td><td>PAT người bật; nghỉ/hết hạn ⇒ về duyệt tay + báo ở nút</td></tr>
+<tr><td>3</td><td>W6 có tự duyệt</td><td>Không: cần xác nhận group, admin duyệt như cũ</td></tr>
+<tr><td>4</td><td>Điều kiện hiện nút</td><td>Không cần "N lần"; ai được duyệt DW thì bật; tắt = người bật hoặc *.admin; hiện người bật + lúc bật</td></tr>
+<tr><td>5</td><td>Ảnh</td><td>Tất cả ảnh trong đính kèm + comment</td></tr></table>
+
+<h3>A. Luồng tự duyệt</h3>
+<div class="flow">
+<div class="fnode act"><span class="t">Run tới bước duyệt</span><span class="d">record_governed_approval_step</span></div><div class="farrow">→</div>
+<div class="fnode"><span class="t">Có luật tự duyệt?</span><span class="d">(tenant, workflow, step) đang bật</span></div><div class="farrow">→</div>
+<div class="fnode"><span class="t">Kiểm người bật</span><span class="d">còn may_decide · không phải người khởi chạy · PAT còn hạn (nếu bước sau cần)</span></div><div class="farrow">→</div>
+<div class="fnode good"><span class="t">Đạt: approved</span><span class="d">thay mặt người bật · audit · chạy tiếp</span></div>
+</div>
+<div class="flow"><div class="fnode bad"><span class="t">Không đạt</span><span class="d">phiếu chờ duyệt tay như cũ + luật chuyển "cần chú ý" kèm lý do</span></div></div>
+<ul>
+<li><b>Dữ liệu (mới):</b> bảng <code>approval_auto_rules</code> (tenant_id, workflow_id, step_id, enabled_by, enabled_at, status <code>active|needs_attention|off</code>, attention_reason, disabled_by, disabled_at). Migration idempotent trong registry hiện có; RLS theo tenant; soft-delete bằng status. Tối đa một luật active cho mỗi (tenant, workflow, step).</li>
+<li><b>Engine:</b> mở rộng đúng nhánh <code>eff.auto_approve</code> hiện có trong <code>record_governed_approval_step</code> (activity, không đổi lịch sử Temporal). Escalate vẫn thắng; luật tự duyệt chỉ là thêm một nguồn <code>auto_approve</code>. Quyết định ghi <code>decided_by = system:auto</code> + <code>on_behalf_of = enabled_by</code>.</li>
+<li><b>BYOT:</b> <code>mcp_person_pat.approver_of</code> hiện bỏ qua quyết định của hệ thống ⇒ sửa để nhận <code>on_behalf_of</code> của phiếu tự duyệt; PAT lấy bằng <code>person_credential(enabled_by)</code> (PAT đã đăng ký, còn hạn). Không có PAT ⇒ không tự duyệt (R-A6); không mượn PAT khác.</li>
+<li><b>API (mới, cạnh <code>routes_approvals.py</code>):</b> <code>GET /workflows/{wf}/auto-approve</code>, <code>PUT /workflows/{wf}/auto-approve/{step_id}</code> (bật/tắt); quyền theo R-A2/R-A7; audit <code>approval.auto_rule.enabled|disabled</code>.</li>
+<li><b>UI:</b> ô trên thẻ duyệt (cạnh <code>PlannedActionsPanel</code>) + khối "Tự duyệt" ở trang chi tiết flow (không thêm nav). Chữ qua <code>t()</code>; cập nhật user guide VN/EN.</li>
+</ul>
+
+<h3>B. W1-01 kiểm xác nhận: đặt ở W1-01, nhánh W6</h3>
+<p>Kiểm ở <b>W1-01</b>, sau khi đã định tuyến ra W6, <b>trước</b> handoff. W1-01 là nơi sở hữu việc hỏi lại requester; W6 chỉ nhận ticket đã đủ điều kiện. Ticket khác không tốn thêm OCR.</p>
+<div class="flow">
+<div class="fnode"><span class="t">s07b_route</span><span class="d">→ wf_ams_sr_10_1?</span></div><div class="farrow">→</div>
+<div class="fnode act"><span class="t">s08a đọc comment + ảnh</span><span class="d">jira_get_issue.comments · mọi ảnh → read_ref OCR (vision H100)</span></div><div class="farrow">→</div>
+<div class="fnode act"><span class="t">s08b trích xác nhận</span><span class="d">document_field_extract + bằng chứng bắt buộc</span></div><div class="farrow">→</div>
+<div class="fnode"><span class="t">s08c luật</span><span class="d">rule_check: có bằng chứng hợp lệ?</span></div>
+</div>
+<div class="flow">
+<div class="fnode good"><span class="t">Có</span><span class="d">s07c_action handoff W6 + chuyển bằng chứng</span></div>
+<div class="farrow"> </div>
+<div class="fnode bad"><span class="t">Chưa</span><span class="d">comment tag reporter (qua phiếu hỏi lại) · không handoff</span></div>
+</div>
+<ul>
+<li>Thêm bước vào pack W1-01 (<code>ams-w1-ticket-coordination.json</code>); mọi bước mới có guard nhánh W6. Không viết code riêng cho use case: dùng op/skill có sẵn (<code>read_ref</code>, <code>document_field_extract</code>, <code>rule_check_summary</code>). Ảnh dán trong comment là đính kèm của ticket ⇒ lấy từ <code>attachments</code> lọc <code>image/*</code>.</li>
+<li>Bằng chứng: trường <code>confirmation</code> phải có <code>source_span</code>; luật <code>extraction_contract</code> sẵn có hạ về null khi không kiểm được (fail-closed).</li>
+<li>Luật "ai được xác nhận" để dạng dữ liệu trong rule_check: người xác nhận ≠ reporter (so tên/tài khoản). Nguồn ảnh: người xác nhận lấy từ nội dung ảnh (người gửi email/chat), bằng chứng là tên file + câu trích OCR (R-B3).</li>
+<li>Bảo mật: OCR chỉ chạy khi tier <code>vision</code> tự host (đã có trong <code>_ref_document</code>); chữ OCR được redact trước khi tới model trích.</li>
+</ul>
+
+<h3>Kiểm tra độ mới (G3)</h3><p>Không thêm thư viện; dùng OCR + tier vision đã có trong repo.</p>
+<h3>Autonomous Decisions</h3><p>Chưa có.</p>
+</section>
+
+<h2>Tasks</h2><section class="card"><ul>
+<li>T-1 (A, BE): bảng <code>approval_auto_rules</code> + migration + store; nhánh tự duyệt trong <code>record_governed_approval_step</code>; <code>approver_of</code> nhận <code>on_behalf_of</code>; R-A6 về duyệt tay + đánh dấu luật. Test PG.</li>
+<li>T-2 (A, API): GET/PUT auto-approve, quyền R-A2/R-A7, audit. Test.</li>
+<li>T-3 (A, UI): nút trên thẻ duyệt + khối ở trang flow, hiện người bật/lúc bật/cảnh báo; i18n; user guide VN/EN. vitest.</li>
+<li>T-4 (B, pack): bước s08a–s08c ở W1-01, guard nhánh W6, handoff kèm bằng chứng; phiếu W6 hiện bằng chứng. Golden W1-01 thêm ca: có comment đồng ý / chỉ có ảnh đồng ý / chưa xác nhận / ticket không phải phân quyền.</li>
+<li>T-5: E2E trên CI với ticket <code>[AI TEST]</code>; review; scan; MR.</li>
+</ul><p>T-1 → T-2 → T-3 nối tiếp; T-4 song song (khác file).</p>
+<p><b>Trạng thái 2026-11-03:</b> T-1..T-4 code xong (offline test + check:fe + vitest pass; test PG chưa chạy — cần Job EKS). T-5 chờ deploy CI.</p>
+<h3>Thay đổi khi làm (owner chốt 2026-11-03)</h3><ul>
+<li>R-A7 thay bằng allowlist: chỉ bước duyệt có <code>auto_approve_allowed: true</code> (và không có <code>editable_inputs</code>) mới bật được; đợt này chỉ <code>wf_ams_w1_01.s04_approval</code>. Egress guard nhận <code>system:auto</code> chỉ khi phiếu có <code>on_behalf_of</code> và bước có cờ.</li>
+<li>Bật luật: kiểm <code>may_decide</code> không có ngoại lệ admin; tài khoản bị khoá (Keycloak) ⇒ luật "cần chú ý".</li>
+<li>Thiếu xác nhận không có phiếu riêng: là một lý do chặn của <code>s03_evaluator</code> ⇒ dùng chung <code>s04</code>/<code>s05</code> (comment tag reporter) rồi dừng. Định tuyến <code>s07a/s07b</code> chạy trước <code>s03</code>.</li>
+<li>Ảnh: aegis nâng giới hạn tải file nhị phân lên 3 MB (MR riêng repo aegis); AgentOS <code>mcp_file_ingest</code> nhận trường <code>agentos-object-content</code> (base64 nội tuyến → MinIO ref); W1-01 tải tối đa 5 ảnh (for_each) → OCR (<code>document_text_extract</code>, vision tự host) → đưa vào bước trích.</li>
+</ul></section>
+
+<h2>Verification</h2><section class="card"><ul>
+<li>A: bật tự duyệt <code>s04_approval</code> W1-01 → run sau tự qua, comment Jira đứng tên người bật; PAT hết hạn → run sau dừng ở phiếu tay + nút báo "cần đổi PAT"; người không có quyền DW bấm bật → 403; W6 không có nút.</li>
+<li>B: ticket <code>[AI TEST]</code> phân quyền có comment "đồng ý" → sang W6, phiếu W6 hiện câu trích; chỉ có ảnh chụp đồng ý → sang W6, hiện tên ảnh; không có gì → comment tag reporter, không sang W6; ticket khác không chạy OCR.</li>
+<li>Đo: số phiếu duyệt tay mỗi run W1-01 trước/sau; tỉ lệ ticket SR-10.1 sang W6 mà chưa có xác nhận = 0.</li>
+</ul></section>
+
+<h2>Open Questions</h2><section class="card"><ul>
+<li>OQ-1 (chốt 2026-11-03): bất kỳ ai trừ reporter; ảnh email/chat tính. Siết theo nhóm Jira/quản lý: đợt sau.</li>
+<li>OQ-2 (chốt 2026-11-03): dựa vào bộ quét sẵn có: ticket có cập nhật được quét lại và kiểm lại từ đầu. Lưu ý: bộ quét chỉ lấy nhóm trạng thái "To Do".</li>
+</ul></section>
+
+<h2>References</h2><section class="card"><p><code>services/runtime/workflow.py</code> (record_governed_approval_step) · <code>governance_policy_store.py</code> · <code>workers/membership.py::may_decide</code> · <code>tools/mcp_person_pat.py</code> · <code>operations/_ref_document.py</code> · pack <code>ams-w1-ticket-coordination.json</code> · spec <code>approval-preview</code>, <code>ams-w1-01-hardening</code>.</p></section>
+
+<h2>Reviewer Log</h2><section class="card"><p>Chưa có.</p></section>
+</div></body></html>

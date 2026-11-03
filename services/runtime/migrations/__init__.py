@@ -121,7 +121,7 @@ from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
 from .capability_cards import apply_postgres as _apply_capability_cards_postgres
 from .pack_tables import apply_postgres as _apply_pack_tables_postgres
 from .pack_sync_state import apply_postgres as _apply_pack_sync_state_postgres
-from .approval_amendments import apply_postgres as _apply_approval_amendments_postgres
+from ._steps_core import _apply_approval_side_tables_postgres
 from .workflow_data_classes import apply_postgres as _apply_workflow_data_classes
 from .run_outcome import apply_postgres as _apply_run_outcome
 from .worker_persona_per_tenant import apply_postgres as _apply_worker_persona_per_tenant_postgres
@@ -442,7 +442,7 @@ def _apply_all(conn) -> None:
     _apply_capability_cards_postgres(conn)  # capability-registry T-4b (stub until R1)
     _apply_pack_tables_postgres(conn)  # digital-worker-factory S1c-data: pack tables
     _apply_pack_sync_state_postgres(conn)  # pack-sync-after-deploy T-2: per-pack state
-    _apply_approval_amendments_postgres(conn)  # access-request-chat-self-service R-10
+    _apply_approval_side_tables_postgres(conn)  # amendments (R-10) + auto-approve rules
     _apply_workflow_data_classes(conn)  # factory GOV2: declared data classes
     _apply_run_outcome(conn)  # AD-S5-4: business outcome of a succeeded run
     _apply_worker_persona_per_tenant_postgres(conn)  # factory OQ-1b: persona unique/tenant

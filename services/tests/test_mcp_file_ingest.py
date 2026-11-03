@@ -219,3 +219,88 @@ def test_every_mock_ref_is_declared_and_served():
         assert json.dumps(doc).count("minio://mock") <= checked or "minio://mock" not in \
             json.dumps(doc)
     assert checked >= 21
+
+
+# ── inline content (jira-files.jira_get_attachment answers the file itself) ─────────────
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def _attachment_policy():
+    import dataclasses
+
+    return dataclasses.replace(
+        _policy(), server_key="jira-files", tool_name="jira_get_attachment",
+        output_schema=_contract("jira-files", "jira_get_attachment")["output_schema"])
+
+
+class _AuditConn:
+    def __init__(self):
+        self.rows = []
+
+    def cursor(self):
+        conn = self
+
+        class _Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, sql, params):
+                conn.rows.append(params)
+        return _Cur()
+
+
+@pytest.mark.asyncio
+async def test_inline_image_content_becomes_a_platform_ref(store):
+    from services.runtime.object_refs import read_ref_bytes
+
+    answer = {"attachment_id": "10009", "filename": "man hinh loi.png", "mime_type": "image/png",
+              "size_bytes": 1, "encoding": "base64", "truncated": False, "text": None,
+              "base64": base64.b64encode(PNG).decode()}
+    conn, fetch = _AuditConn(), _answer(b"")
+    out = await mcp_file_ingest.ingest_file_refs(conn, _attachment_policy(), answer,
+                                                 fetch=fetch, run_id=RUN)
+    ref = out["base64"]
+    assert ref.startswith(f"minio://{BUCKET}/tenants/{TENANT}/mcp/jira-files/ingest/{RUN}/")
+    assert ref.endswith("/man-hinh-loi.png")  # read_ref sees the extension
+    assert read_ref_bytes(ref, max_bytes=10_000, extra={"tenant_id": TENANT}) == PNG
+    assert fetch.calls == [] and len(conn.rows) == 1  # no second call; audited once
+    assert answer["base64"] != ref  # the caller's dict is not mutated
+
+
+@pytest.mark.asyncio
+async def test_a_text_attachment_is_left_as_text(store):
+    answer = {"attachment_id": "10001", "filename": "a.txt", "mime_type": "text/plain",
+              "encoding": "text", "text": "hi", "base64": None, "truncated": False}
+    out = await mcp_file_ingest.ingest_file_refs(_Conn(), _attachment_policy(), answer,
+                                                 fetch=_answer(b""), run_id=RUN)
+    assert out == answer and store == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("mime", "cap"), [("application/zip", None), ("image/png", 16)],
+                         ids=["type", "too_large"])
+async def test_inline_content_guards_refuse(store, monkeypatch, mime, cap):
+    if cap:
+        monkeypatch.setattr(mcp_file_ingest, "INGEST_MAX_BYTES", cap)
+    answer = {"attachment_id": "1", "filename": "x", "mime_type": mime,
+              "base64": base64.b64encode(PNG).decode()}
+    with pytest.raises(mcp_client_hub.McpCallError) as exc:
+        await mcp_file_ingest.ingest_file_refs(_Conn(), _attachment_policy(), answer,
+                                               fetch=_answer(b""), run_id=RUN)
+    assert exc.value.reason == "schema" and store == {}
+
+
+@pytest.mark.asyncio
+async def test_inline_content_without_a_type_field_fails_loud(store):
+    import dataclasses
+
+    policy = _attachment_policy()
+    schema = json.loads(json.dumps(policy.output_schema))
+    del schema["properties"]["base64"]["x-agentos-content-type-field"]
+    with pytest.raises(mcp_client_hub.McpCallError, match="kiểu tệp"):
+        await mcp_file_ingest.ingest_file_refs(
+            _Conn(), dataclasses.replace(policy, output_schema=schema),
+            {"attachment_id": "1", "base64": "AAAA"}, fetch=_answer(b""), run_id=RUN)

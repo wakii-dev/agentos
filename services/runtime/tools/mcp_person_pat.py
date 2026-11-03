@@ -35,6 +35,9 @@ from .mcp_person_session import wait_source as session_wait_source
 RUNNER_PAT = "runner_pat"
 APPROVER_PAT = "approver_pat"
 PERSON_PAT_STRATEGIES: tuple[str, ...] = (RUNNER_PAT, APPROVER_PAT)
+#: ``approvals.decided_by`` of an approval an auto-approve rule decided; the person it acts
+#: for is ``payload_json.on_behalf_of`` (``runtime/approval_auto_rules.py``).
+AUTO_DECIDER = "system:auto"
 
 #: ``McpCallError.code`` of "this person has no live PAT for this system" (resolvable).
 PAT_MISSING_CODE = "pat_missing"
@@ -106,7 +109,12 @@ def system_label(conn, *, tenant_id: str, system: str) -> str:
 
 def approver_of(conn, *, run_id: str | None, step_id: str | None) -> dict | None:
     """``{approval_id, decided_by}`` of the newest HUMAN approval of ``run_id`` that gates
-    ``step_id`` in the run's own definition (never the step's inputs), else ``None``."""
+    ``step_id`` in the run's own definition (never the step's inputs), else ``None``.
+
+    An approval decided by an auto-approve rule (``system:auto``, spec
+    auto-approve-and-access-confirmation R-A5) counts as decided by the person who turned
+    the rule on (``payload_json.on_behalf_of``) — that person's own PAT, never anyone else's.
+    Any other system decision (policy, skip) names no person and is passed over."""
     from .mcp_egress_guard import _SYSTEM_DECIDER
     from .mcp_external_call import run_definition
     from .mcp_gate import _gating_approvals
@@ -120,12 +128,18 @@ def approver_of(conn, *, run_id: str | None, step_id: str | None) -> dict | None
     if not gating:
         return None
     with conn.cursor() as cur:
-        cur.execute("SELECT approval_id, decided_by FROM approvals WHERE run_id = %s "
+        cur.execute("SELECT approval_id, decided_by, payload_json->>'on_behalf_of' AS obo "
+                    "FROM approvals WHERE run_id = %s "
                     "AND step_id = ANY(%s) AND status = 'approved' "
                     "ORDER BY decided_at DESC NULLS LAST", (run_id, gating))
         rows = [dict(r) for r in cur.fetchall()]
-    return next((r for r in rows if r.get("decided_by")
-                 and not _SYSTEM_DECIDER.match(str(r["decided_by"]))), None)
+    for row in rows:
+        decider = str(row.get("decided_by") or "")
+        if decider == AUTO_DECIDER and row.get("obo"):
+            return {"approval_id": row["approval_id"], "decided_by": str(row["obo"])}
+        if decider and not _SYSTEM_DECIDER.match(decider):
+            return {"approval_id": row["approval_id"], "decided_by": decider}
+    return None
 
 
 _PAT_SQL = """
@@ -343,6 +357,7 @@ def vault_approver_bearer(conn, vault: Any, *, run_id: str, approval_id: str,
 
 __all__ = [
     "APPROVER_PAT",
+    "AUTO_DECIDER",
     "CONNECTIONS_PATH",
     "PAT_MISSING_CODE",
     "PERSON_PAT_STRATEGIES",

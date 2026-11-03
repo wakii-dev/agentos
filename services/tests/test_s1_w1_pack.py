@@ -118,7 +118,9 @@ def _missing_info(ctx, facts: list[dict]) -> dict:
 
 EXTRACTION_FIELDS = tuple(
     f["name"] for f in _step(_pack(), "wf_ams_w1_01", "s02_detect")["params"]["fields"])
-BLANK = {f: None for f in EXTRACTION_FIELDS}  # not found ⇒ null (one empty-cell rule)
+FACT_COLUMNS = tuple(_step(_pack(), "wf_ams_w1_01", "s03_evaluator")["inputs"]["facts"][0])
+#: not found ⇒ null (one empty-cell rule); s03 also reads the route + the access confirmation
+BLANK = {f: None for f in (*EXTRACTION_FIELDS, *FACT_COLUMNS)}
 
 
 @pytest.mark.parametrize(("facts", "check"), [
@@ -130,6 +132,11 @@ BLANK = {f: None for f in EXTRACTION_FIELDS}  # not found ⇒ null (one empty-ce
     ({"use_case": "SR-09.1", "requested_role": "r", "approval_confirmation": "ok"},
      "missing_target_user"),
     ({}, "use_case_unknown"),
+    ({"use_case": "SR-10.1", "route_workflow": "wf_ams_sr_10_1"},
+     "missing_access_confirmation"),
+    ({"use_case": "SR-10.1", "route_workflow": "wf_ams_sr_10_1", "confirm_quote": "Em đồng ý",
+      "confirmer": "nv.mau02", "confirmer_is_reporter": 1, "approval_word": 1,
+      "quote_in_confirmer_comment": 1}, "access_self_confirmed"),
 ])
 def test_missing_input_info_is_blocked_per_use_case(ctx, facts, check):
     verdict = _missing_info(ctx, [{**BLANK, **facts}])
@@ -258,6 +265,10 @@ def _model(vars_: dict, step: dict, spec: dict) -> dict:
     """The LLM double: extraction per ticket and drafts. Every other step runs on the
     real interpreter with the pack's own bindings (S1d: no test-side wiring left)."""
     kinds = {op["kind"] for op in spec["operations"]}
+    from services.tests import test_ams_w1_access_confirmation as access
+
+    if "extract" in kinds and str(vars_["ticket"]["key"]) in access.DETECT:
+        return access._model(vars_, step, spec)  # the access_confirm_* tickets (Part B)
     if "extract" in kinds:  # quote-grounded fields only
         got = MODEL[str(vars_["ticket"]["key"])]
         if str(vars_["ticket"]["key"]) in GROUNDED:
@@ -286,9 +297,13 @@ def _score(definitions, golden: Path, out: Path, **kw) -> tuple[int, dict]:
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-def test_golden_passes_offline(definitions, tmp_path, wf):
+def test_golden_passes_offline(definitions, tmp_path, wf, monkeypatch):
     """W1-01 included (S1d G-g: the use-case code is routed through the generated
     ``ams_use_case_routes`` table, so the handoff names a workflow id)."""
+    from services.runtime.operations import _ref_document
+    from services.tests import test_ams_w1_access_confirmation as access
+
+    monkeypatch.setattr(_ref_document, "read_document", access.fake_read_document)  # OCR
     rc, scores = _score(definitions, GOLDEN / f"{wf}.jsonl", tmp_path / wf)
     assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0

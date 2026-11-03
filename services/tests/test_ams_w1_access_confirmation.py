@@ -1,0 +1,310 @@
+"""WF-W1-01 access confirmation before the W6 hand-off (spec auto-approve-and-access-confirmation
+Part B, R-B1..R-B6, T-4; owner decision 2026-11-03) — offline, no DB.
+
+A ticket W1-01 routes to SR-10.1 (``wf_ams_sr_10_1``) is handed over only when a comment of
+someone OTHER than the reporter approves it, with evidence (quote + author). A missing or
+invalid confirmation is one more blocking reason of the EXISTING ``s03_evaluator`` ⇒ the one
+``s04_approval`` card ⇒ the ``s05`` ask-back comment (tagging the reporter) and no hand-off.
+Routing (s07a/s07b, deterministic) now runs before s03 so the access condition is known;
+every other ticket runs as before (no extra read, no extraction).
+
+Red when reverted: the ``access_confirm_*`` golden cases, the deterministic checks on the
+confirmation facts (self-approval, a quote that is not in the named author's comment — the
+extraction double cannot make a model's claim pass), and the request_reason evidence.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+PACK_PATH = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
+GOLDEN = ROOT / "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl"
+TENANT = "long_chau"
+W6 = "wf_ams_sr_10_1"
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+
+
+def _pack() -> dict:
+    return json.loads(PACK_PATH.read_text(encoding="utf-8"))
+
+
+def _steps() -> dict[str, dict]:
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
+    return {s["id"]: s for s in wf["definition"]["steps"]}
+
+
+#: s02_detect double per synthetic ticket (quote-grounded values only).
+DETECT: dict[str, dict] = {
+    "TADS-9111": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
+    "TADS-9112": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
+    "TADS-9113": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
+    "TADS-9114": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
+    "TADS-9116": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
+    "TADS-9117": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
+    "TADS-9118": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
+    "VADS-9115": {"use_case": "INC-01.1", "use_case_keyword": "thiếu phiếu thu",
+                  "order_code": "DH-MAU-9115", "payment_method": "COD"},
+}
+#: s08b_confirm_extract double — what a model would claim (absent = not found ⇒ null).
+#: TADS-9112 claims the reporter; TADS-9116 claims someone whose comment does not hold
+#: the quote — both must be stopped by the deterministic rule, not by the double.
+CONFIRM: dict[str, dict] = {
+    "TADS-9111": {"confirmer": "Trưởng nhóm Mẫu",
+                  "confirmation_quote": "Tôi đồng ý cấp quyền space TADS cho 90011."},
+    "TADS-9112": {"confirmer": "nv.mau02", "confirmation_quote": "Em xác nhận sếp đã đồng ý."},
+    "TADS-9116": {"confirmer": "Trưởng nhóm Mẫu",
+                  "confirmation_quote": "Trưởng nhóm Mẫu đã đồng ý rồi ạ."},
+    # screenshots (1.14.0): the claim is quoted from the image's OCR text, file named
+    "TADS-9114": {"confirmer": "Trưởng nhóm Mẫu",
+                  "confirmation_quote": "Tôi đồng ý cấp quyền space TADS cho 90011.",
+                  "evidence_image": "email-dong-y-mau.png"},
+    "TADS-9117": {"confirmer": "nv.mau02", "confirmation_quote": "Em đồng ý cấp quyền.",
+                  "evidence_image": "chat-tu-xac-nhan-mau.png"},
+}
+#: The self-hosted OCR double (``read_ref`` document mode) per image file name; a file not
+#: listed is unreadable — the real reader then raises (no text ⇒ "cần người kiểm chứng").
+OCR: dict[str, str] = {
+    "email-dong-y-mau.png": "<!-- attachment: 1 -->\n<!-- page: 1 -->\nTừ: Trưởng nhóm Mẫu\n"
+                            "Tôi đồng ý cấp quyền space TADS cho 90011.",
+    "chat-tu-xac-nhan-mau.png": "<!-- attachment: 1 -->\n<!-- page: 1 -->\nnv.mau02\n"
+                                "Em đồng ý cấp quyền.",
+}
+
+
+def fake_read_document(data, params, ctx) -> dict:
+    """Stands in for ``_ref_document.read_document`` (MinIO + vision tier) offline."""
+    from services.runtime.operations.base import OperationError
+
+    refs = data["ref"].tolist() if isinstance(data, pd.DataFrame) else [
+        (d["ref"] if isinstance(d, dict) else d) for d in (data if isinstance(data, list)
+                                                            else [data])]
+    assert len(refs) <= int(params.get("max_files") or 10)
+    texts = [OCR.get(str(r).rsplit("/", 1)[-1]) for r in refs]
+    if not all(texts):
+        raise OperationError("read_ref (document): không đọc được chữ nào từ tệp đính kèm",
+                             kind="read_ref")
+    return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
+
+
+@pytest.fixture
+def ocr_double(monkeypatch):
+    from services.runtime.operations import _ref_document
+
+    monkeypatch.setattr(_ref_document, "read_document", fake_read_document)
+
+
+def _model(vars_: dict, step: dict, spec: dict) -> dict:
+    kinds = {op["kind"] for op in spec["operations"]}
+    assert "extract" in kinds, sorted(kinds)
+    key = str(vars_["ticket"]["key"])
+    op = next(o for o in spec["operations"] if o["kind"] == "extract")
+    names = [f["name"] for f in op["params"]["fields"]]
+    got = (CONFIRM if step["id"] == "s08b_confirm_extract" else DETECT).get(key, {})
+    if step["id"] == "s08b_confirm_extract" and got:  # the claim is quoted from the document
+        from services.runtime.executor import _resolve_value
+
+        document = str(_resolve_value(step["inputs"]["document"], vars_))
+        assert all(str(v) in document for v in got.values()), document
+    return {"extraction": {"data": {n: got.get(n) for n in names}}}
+
+
+@pytest.fixture(scope="module")
+def definitions():
+    from services.tests._golden_fake_engine import compile_workflows
+
+    return compile_workflows(_pack(), TENANT)
+
+
+def test_access_confirmation_golden_passes_offline(definitions, tmp_path, ocr_double):
+    """The ``access_confirm_*`` cases of the W1-01 golden (with its config line)."""
+    from services.tests._golden_fake_engine import run_golden
+
+    lines = [ln for ln in GOLDEN.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    picked = [lines[0]] + [ln for ln in lines[1:]
+                           if json.loads(ln)["id"].startswith("access_confirm_")]
+    assert len(picked) == 9
+    golden = tmp_path / "wf_ams_w1_01_access.jsonl"
+    golden.write_text("\n".join(picked) + "\n", encoding="utf-8")
+    rc, scores, _ = run_golden(golden, tmp_path / "out", definitions, tenant=TENANT,
+                               model=_model)
+    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
+    assert scores["metrics"]["decision_strict"] == 1.0
+    assert scores["metrics"]["unapproved_writes"] == 0
+
+
+def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval():
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
+    order = [s["id"] for s in wf["definition"]["steps"]]
+    assert order == ["s01a_jira_get_issue", "s01b_jira_search", "s01c_jira_get_attachment",
+                     "s02_detect", "s07a_project_key", "s07b_route", "s08a_confirm_source",
+                     "s08d_confirm_image_fetch", "s08e_confirm_image_ocr",
+                     "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
+                     "s03_evaluator", "s04_approval", "s05_jira_add_comment",
+                     "s06_jira_update_issue", "s07c_action"]
+    assert wf["version"] == "1.14.0"
+    steps = _steps()
+    assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
+    assert steps["s04_approval"]["auto_approve_allowed"] is True
+    for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
+        assert steps[sid]["guard"] == f"(s07b_route.rows_mapped.0.workflow_id or '') == '{W6}'"
+    for sid in IMAGE_STEPS:
+        assert steps[sid]["guard"].startswith(f"(s07b_route.rows_mapped.0.workflow_id or '') "
+                                              f"== '{W6}' and {HAS_IMAGES}")
+    fetch, ocr = steps["s08d_confirm_image_fetch"], steps["s08e_confirm_image_ocr"]
+    assert fetch["skill_ref"]["skill_id"] == "mcp_jira_files_jira_get_attachment"
+    assert fetch["for_each"]["max_items"] == 5 and fetch["for_each"]["on_item_error"] == "continue"
+    assert ocr["skill_ref"]["skill_id"] == "document_text_extract"
+    assert ocr["for_each"]["over"] == "${s08d_confirm_image_fetch.items}"
+    assert ocr["for_each"]["on_item_error"] == "continue"
+    assert "s08f_confirm_image_text.rows_derived.0.images_text" in \
+        steps["s08b_confirm_extract"]["inputs"]["document"]
+    checks = {c["id"]: c for c in steps["s03_evaluator"]["params"]["checks"]}
+    access = [cid for cid, c in checks.items()
+              if {"column": "route_workflow", "op": "==", "value": W6} in c["conditions"]]
+    assert access == ["missing_access_confirmation", "access_confirmer_unknown",
+                      "access_self_confirmed", "access_not_an_approval",
+                      "access_quote_not_in_confirmer_comment"]
+    assert "khác người tạo ticket" in checks["missing_access_confirmation"]["reason"]
+    assert "ảnh chụp email/chat" in checks["missing_access_confirmation"]["reason"]
+    body = steps["s05_jira_add_comment"]["params"]["comment_body"]
+    assert body.startswith("${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}")
+    act = steps["s07c_action"]
+    assert act["guard"] == ("s03_evaluator.verdict.blocked == 0 and "
+                            "(s07b_route.rows_mapped.0.workflow_id or '') != ''")
+    assert "s06_jira_update_issue" in act["depends_on"]
+    assert "s08c_confirm_facts.rows_derived.0.evidence_text" in         act["params"]["handoff_inputs"]["request_reason"]
+
+
+IMAGE_STEPS = ("s08d_confirm_image_fetch", "s08e_confirm_image_ocr", "s08f_confirm_image_text")
+HAS_IMAGES = "(s08a_confirm_source.rows_derived.0.image_count or 0) > 0"
+
+
+def _guard(expr: str, vars_: dict) -> bool | None:
+    from services.runtime.specs.guard import eval_guard_tristate
+
+    return eval_guard_tristate(expr, vars_)
+
+
+@pytest.mark.parametrize("route,blocked,want_s08,want_act", [
+    ("wf_ams_inc_01_1", 0, False, True),     # other use case: unchanged
+    ("", 0, False, False),                   # no route: unchanged
+    (None, 1, False, False),                 # route table found no row
+    (W6, 1, True, False),                    # access ticket, any reason blocked ⇒ s05 asks
+    (W6, 0, True, True),                     # confirmed ⇒ hand-off
+])
+def test_guards_evaluate_cleanly_on_every_branch(route, blocked, want_s08, want_act):
+    """Through the platform guard evaluator, every guard is cleanly True/False."""
+    steps = _steps()
+    vars_ = {"s03_evaluator": {"verdict": {"blocked": blocked}},
+             "s07b_route": {"rows_mapped": [] if route is None else [{"workflow_id": route}]}}
+    for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
+        assert _guard(steps[sid]["guard"], vars_) is want_s08, sid
+    assert _guard(steps["s05_jira_add_comment"]["guard"], vars_) is bool(blocked)
+    assert _guard(steps["s07c_action"]["guard"], vars_) is want_act
+
+
+def _derive(sid: str, row: dict) -> dict:
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    out = asyncio.run(derive_column.execute(_steps()[sid]["params"], pd.DataFrame([row]),
+                                            OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+COMMENTS = [{"author": "nv.mau02", "created": None, "body": "Nhờ AMS cấp quyền."},
+            {"author": "Trưởng nhóm Mẫu", "created": None, "body": "OK, tôi đồng ý cấp quyền."}]
+
+
+def test_source_lists_every_comment_and_every_image():
+    got = _derive("s08a_confirm_source", {
+        "reporter": "nv.mau02", "comments": COMMENTS,
+        "attachments": [{"id": "1", "filename": "mail.png", "mime_type": "image/png"},
+                        {"id": "2", "filename": "a.txt", "mime_type": "text/plain"},
+                        {"id": "3", "filename": "chat.JPG", "mime_type": "IMAGE/JPEG"}]})
+    assert got["comment_count"] == 2
+    assert "[Trưởng nhóm Mẫu] OK, tôi đồng ý cấp quyền." in got["comments_text"]
+    assert got["image_list"] == ["mail.png", "chat.JPG"]
+    empty = _derive("s08a_confirm_source", {"reporter": "x", "comments": None,
+                                            "attachments": None})
+    assert (empty["comments_text"], empty["comment_count"], empty["image_files"]) == ("", 0, "")
+
+
+@pytest.mark.parametrize("confirmer,quote,want", [
+    ("Trưởng nhóm Mẫu", "tôi đồng ý cấp quyền", (0, 1, 1)),
+    ("nv.mau02", "Nhờ AMS cấp quyền.", (1, 0, 1)),        # the reporter, not an approval
+    ("Người Khác", "tôi đồng ý cấp quyền", (0, 1, 0)),    # quote not in that person's comment
+    ("", "", (0, 0, 0)),
+])
+def test_confirmation_facts_are_checked_against_the_comments(confirmer, quote, want):
+    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "comments": COMMENTS,
+                                         "confirmer": confirmer, "quote": quote,
+                                         "evidence_image": "", "images": None})
+    assert (got["confirmer_is_reporter"], got["approval_word"],
+            got["quote_in_confirmer_comment"]) == want
+    assert (got["evidence_text"] != "") is bool(confirmer and quote)
+
+
+def test_reporter_mention_only_when_the_reporter_is_known():
+    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "comments": COMMENTS,
+                                         "confirmer": "", "quote": "", "evidence_image": "", "images": None})
+    assert got["reporter_mention"] == "[~nv.mau02] "
+    assert _derive("s08c_confirm_facts", {"reporter": "", "comments": None, "confirmer": "",
+                                          "quote": ""})["reporter_mention"] == ""
+
+
+SHOT = [{"file": "mail.png", "text": "Từ: Trưởng nhóm Mẫu Tôi đồng ý cấp quyền."}]
+
+
+@pytest.mark.parametrize("confirmer,quote,image,want", [
+    ("Trưởng nhóm Mẫu", "Tôi đồng ý cấp quyền.", "mail.png", 1),
+    ("Người Khác", "Tôi đồng ý cấp quyền.", "mail.png", 0),   # name not in that image
+    ("Trưởng nhóm Mẫu", "Tôi đồng ý cấp quyền.", "khac.png", 0),  # another image
+    ("Trưởng nhóm Mẫu", "Đồng ý luôn.", "mail.png", 0),           # quote not in the image
+])
+def test_image_evidence_must_be_in_that_images_ocr_text(confirmer, quote, image, want):
+    got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "comments": [],
+                                         "confirmer": confirmer, "quote": quote,
+                                         "evidence_image": image, "images": SHOT})
+    assert got["quote_in_confirmer_comment"] == want
+    assert got["evidence_text"].endswith(f"(ảnh {image})")
+
+
+def test_image_selection_and_unreadable_ocr_degrade_to_no_text():
+    src = _derive("s08a_confirm_source", {"reporter": "x", "comments": None, "attachments": [
+        {"id": "1", "filename": "a.png", "mime_type": "image/png", "size": 10},
+        {"id": "2", "filename": "b.gif", "mime_type": "image/gif", "size": 10},
+        {"id": "3", "filename": "c.jpg", "mime_type": "image/jpeg", "size": 3000001}]})
+    assert src["image_items"] == [{"id": "1", "filename": "a.png"}]
+    assert (src["image_count"], src["image_not_read"]) == (1, ["b.gif", "c.jpg"])
+    txt = _derive("s08f_confirm_image_text", {
+        "images": [{"id": "1", "filename": "a.png"}, {"id": "4", "filename": "d.png"}],
+        "ocr": [{"document": {"text": "<!-- attachment: 1 -->\n<!-- page: 1 -->\nOK đồng ý"}},
+                None]})
+    assert txt["image_lines"] == ["[ảnh a.png]   OK đồng ý"]
+    assert txt["images_unread"] == ["d.png"]
+    none = _derive("s08f_confirm_image_text", {"images": [{"id": "1", "filename": "a.png"}],
+                                               "ocr": None})
+    assert (none["images_text"], none["images_unread"]) == ("", ["a.png"])
+
+
+@pytest.mark.parametrize("count,shot,want", [
+    (0, {"base64": "minio://b/k"}, False), (1, None, False), (1, {"base64": None}, False),
+    (1, {"base64": "minio://b/k"}, True)])
+def test_image_steps_only_run_for_access_tickets_with_images(count, shot, want):
+    steps = _steps()
+    vars_ = {"s07b_route": {"rows_mapped": [{"workflow_id": W6}]},
+             "s08a_confirm_source": {"rows_derived": [{"image_count": count}]}, "shot": shot}
+    assert _guard(steps["s08e_confirm_image_ocr"]["guard"], vars_) is want
+    assert _guard(steps["s08d_confirm_image_fetch"]["guard"], vars_) is bool(count)
+    other = {**vars_, "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_inc_01_1"}]}}
+    for sid in IMAGE_STEPS:
+        assert _guard(steps[sid]["guard"], other) is False

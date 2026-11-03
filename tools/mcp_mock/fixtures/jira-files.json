@@ -18,7 +18,7 @@
         "by_argument": "attachment_id",
         "field": "attachment_id"
       },
-      "description": "Đọc nội dung một tệp đính kèm Jira theo id (tối đa 1MB): tệp văn bản trả text (encoding=text), tệp khác trả base64 (encoding=base64); truncated=true khi tệp dài hơn giới hạn.",
+      "description": "Đọc nội dung một tệp đính kèm Jira theo id (văn bản tối đa 1MB, tệp nhị phân tối đa 3MB): tệp văn bản trả text (encoding=text), tệp khác trả base64 (encoding=base64); truncated=true khi tệp dài hơn giới hạn.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -85,7 +85,11 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "format": "agentos-object-content",
+            "x-agentos-content-type-field": "mime_type",
+            "x-agentos-filename-field": "filename",
+            "description": "Binary content (base64) - the hub stores it in the platform object store and answers minio://... (read_ref reads it)."
           },
           "truncated": {
             "type": [
