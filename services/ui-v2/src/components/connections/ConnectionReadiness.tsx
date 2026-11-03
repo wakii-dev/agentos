@@ -21,6 +21,7 @@ import {
   type WorkerReadiness, type WorkflowReadiness,
 } from "@/lib/mcpCredentialsApi";
 import { defineMessages, t, tNode } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   ready: { id: "work.connections.readiness.ready", defaultMessage: "✓ Đủ kết nối", description: "Badge: mọi bước đã có kết nối" },
@@ -128,9 +129,9 @@ function FlowRow({ flow, tenant }: { flow: WorkflowReadiness; tenant?: string })
   return (
     <li className="text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        {tenant ? <span className="font-semibold text-ink" data-i18n="user-content">{flow.workflow_name}</span> : (
+        {tenant ? <span className="font-semibold text-ink" data-i18n="user-content">{workflowDisplayName(flow.workflow_name, flow.workflow_id).text}</span> : (
           <Link to={`/workflows/${encodeURIComponent(flow.workflow_id)}/detail`} className="font-semibold text-accent hover:underline" data-i18n="user-content">
-            {flow.workflow_name}
+            {workflowDisplayName(flow.workflow_name, flow.workflow_id).text}
           </Link>
         )}
         {readyBadge(flow.ready)}

@@ -35,11 +35,12 @@ export function ActivatedWorkflowDetailPage() {
   if (isLoading) return <Spinner label={t(MSG.loading)} />;
   if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
 
+  const name = workflowDisplayName(data.name, workflowId);
   return (
     <div className="ao-rise">
       <PageHeader
-        title={workflowDisplayName(data.name, workflowId).text}
-        titleIsUserContent={Boolean(data.name?.trim())}
+        title={name.text}
+        titleIsUserContent={name.isUserContent}
         desc={t(MSG.desc)}
         actions={
           <div className="flex gap-2">

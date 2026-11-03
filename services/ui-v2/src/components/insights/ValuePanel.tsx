@@ -24,6 +24,7 @@ import { t, tNode } from "@/lib/i18n";
 import { useWorkflowNames } from "@/lib/useWorkflowNames";
 import { valueWarningLabel } from "@/lib/insightsCodes";
 import { MSG } from "./ValuePanel.messages";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const SELECT_CLS =
   "rounded-lg border border-line bg-card-2 px-2 py-1.5 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -189,9 +190,9 @@ export function ValuePanel({ from, to }: { from: string; to: string }) {
                 {(breakdown.data?.groups ?? []).map((g: ValueBreakdownGroup) => (
                   <tr key={g.group} className="border-t border-line-soft">
                     <td className="px-4 py-2.5 text-ink" data-i18n="user-content">
-                      {groupBy === "workflow_id" && nameOf(g.group) ? (
+                      {groupBy === "workflow_id" && nameOf(g.group) !== undefined ? (
                         <>
-                          <span className="block">{nameOf(g.group)}</span>
+                          <span className="block">{workflowDisplayName(nameOf(g.group), g.group).text}</span>
                           <span className="block break-all font-mono text-[11px] text-muted">{g.group}</span>
                         </>
                       ) : (

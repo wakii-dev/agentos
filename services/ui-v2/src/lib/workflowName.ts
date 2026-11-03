@@ -22,8 +22,14 @@ export interface WorkflowDisplayName {
   isUserContent: boolean;
 }
 
-export function workflowDisplayName(name: string | null | undefined, id: string): WorkflowDisplayName {
+/**
+ * MỘT đường duy nhất cho chữ "tên quy trình" ở mọi màn (#1778, #1781): có tên ⇒ tên đó; rỗng ⇒ tên dự phòng
+ * kèm mã; rỗng và cũng không có mã ⇒ "—". Mọi nơi hiển thị / xuất CSV / lọc theo tên quy trình đi qua đây.
+ */
+export function workflowDisplayName(name: string | null | undefined, id?: string | null): WorkflowDisplayName {
   const trimmed = (name ?? "").trim();
   if (trimmed) return { text: trimmed, isUserContent: true };
-  return { text: t(MSG.unnamed, { id: shortWorkflowId(id) }), isUserContent: false };
+  const code = (id ?? "").trim();
+  if (!code) return { text: "—", isUserContent: false };
+  return { text: t(MSG.unnamed, { id: shortWorkflowId(code) }), isUserContent: false };
 }

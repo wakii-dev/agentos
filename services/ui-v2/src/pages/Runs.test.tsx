@@ -123,7 +123,7 @@ describe("RunsPage — ô 'Lọc theo quy trình' hiện tên, không hiện id 
     expect(select.textContent).not.toMatch(/wf_hr_12|custom\.e2e/);
   });
 
-  it("không tra được tên ⇒ mã làm đẹp (không để trống); cùng tên khác chuỗi ⇒ thêm id để phân biệt", async () => {
+  it("không tra được tên ⇒ tên dự phòng kèm mã (không để trống); cùng tên khác chuỗi ⇒ thêm id để phân biệt", async () => {
     vi.spyOn(api, "listRuns").mockResolvedValue(page([
       withWf("wf_hr_12.fptshop", "Nghỉ phép", "r1"),
       withWf("wf_hr_12.long_chau", "Nghỉ phép", "r2"),
@@ -135,6 +135,48 @@ describe("RunsPage — ô 'Lọc theo quy trình' hiện tên, không hiện id 
     const labels = Array.from(select.options).map((o) => o.textContent);
     expect(labels).toContain("Nghỉ phép · wf_hr_12.fptshop");
     expect(labels).toContain("Nghỉ phép · wf_hr_12.long_chau");
-    expect(labels).toContain("Wf unknown 9");
+    expect(labels).toContain("Quy trình chưa đặt tên (wf_unknown_9)");
   });
 });
+
+describe("RunsPage — quy trình tên rỗng (#1781)", () => {
+  const unnamed = (runId: string, over: Partial<RunBrief> = {}): RunBrief => ({
+    ...run(runId, "succeeded", ""), workflow_id: "cross_domain.fptshop_overview.v1", workflow_name: "", ...over,
+  });
+
+  it("bảng: tên rỗng/khoảng trắng ⇒ tên dự phòng như #1778 (không còn ô trống chỉ có mã ca làm)", async () => {
+    vi.spyOn(api, "listRuns").mockResolvedValue(page([unnamed("r1"), unnamed("r2", { workflow_name: "   " }), run("r3", "succeeded", "Có tên")]));
+    renderPage();
+    const table = await screen.findByRole("table");
+    await waitFor(() => expect(within(table).getAllByText("Quy trình chưa đặt tên (…_overview.v1)")).toHaveLength(2));
+    expect(within(table).getByText("Có tên")).toBeTruthy();
+  });
+
+  it("CSV: cột workflow dùng cùng tên dự phòng; tên bắt đầu bằng = vẫn bị vô hiệu hoá công thức", async () => {
+    vi.spyOn(api, "listRuns").mockResolvedValue(page([unnamed("r1"), run("r2", "succeeded", "=HYPERLINK(\"x\")")]));
+    let blob: Blob | null = null;
+    const create = vi.fn((b: Blob) => { blob = b; return "blob:test"; });
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    renderPage();
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
+    expect(blob).not.toBeNull();
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blob as unknown as Blob);
+    });
+    const lines = text.replace(/^\ufeff/, "").split("\n");
+    expect(lines[1].split(",")[1]).toBe("Quy trình chưa đặt tên (…_overview.v1)");
+    expect(lines[2]).toContain("\"'=HYPERLINK(");
+  });
+
+  it("ô lọc + tìm theo tên dự phòng", async () => {
+    vi.spyOn(api, "listRuns").mockResolvedValue(page([unnamed("r1")]));
+    renderPage();
+    const select = (await screen.findByLabelText("Lọc theo quy trình")) as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain("Quy trình chưa đặt tên (…_overview.v1)"));
+  });
+});
+

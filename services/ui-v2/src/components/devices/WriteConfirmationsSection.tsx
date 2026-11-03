@@ -23,6 +23,7 @@ import {
   fieldDisplayValue,
 } from "@/lib/deviceWriteApi";
 import { defineMessages, t, tNode } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   cancelled: { id: "work.devices.write.done-cancelled", defaultMessage: "Đã huỷ — máy sẽ không gửi biểu mẫu này; bước dừng lại.", description: "Thông báo sau khi huỷ gửi biểu mẫu" },
@@ -89,7 +90,7 @@ function ConfirmationCard({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 id={headingId} className="font-semibold text-ink" data-i18n="user-content">
-                {s.workflow_name} · {s.step_name}
+                {workflowDisplayName(s.workflow_name, s.workflow_id).text} · {s.step_name}
               </h3>
               <p className="mt-1 text-sm text-muted">
                 {tNode(MSG.where, {
@@ -145,7 +146,7 @@ function ConfirmationCard({
           <div className="flex flex-wrap gap-2">
             <Button
               disabled={decide.isPending}
-              aria-label={t(MSG.confirmAria, { name: `${s.workflow_name} · ${s.step_name}` })}
+              aria-label={t(MSG.confirmAria, { name: `${workflowDisplayName(s.workflow_name, s.workflow_id).text} · ${s.step_name}` })}
               onClick={() => decide.mutate("confirm")}
             >
               {t(MSG.confirm)}
@@ -153,7 +154,7 @@ function ConfirmationCard({
             <Button
               variant="ghost"
               disabled={decide.isPending}
-              aria-label={t(MSG.cancelAria, { name: `${s.workflow_name} · ${s.step_name}` })}
+              aria-label={t(MSG.cancelAria, { name: `${workflowDisplayName(s.workflow_name, s.workflow_id).text} · ${s.step_name}` })}
               onClick={() => decide.mutate("cancel")}
             >
               {t(MSG.cancel)}

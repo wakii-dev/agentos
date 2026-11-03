@@ -10,6 +10,7 @@ import { isWaitingRunStatus, runStatusLabel } from "@/lib/labels";
 import { useWorkflowNames, workflowOptions } from "@/lib/useWorkflowNames";
 import type { RunBrief } from "@/lib/types";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
 
 const MSG = defineMessages({
   tabMine: { id: "work.runs.list.tab-mine", defaultMessage: "Của tôi", description: "Tab ca làm của tôi" },
@@ -93,7 +94,7 @@ export function RunsPage() {
       if (tab === "errors" && r.status !== "failed") return false;
       if (workflowFilter !== "__all__" && r.workflow_id !== workflowFilter) return false;
       if (query) {
-        const hay = [r.run_id, r.workflow_id, r.workflow_name, r.initiator].filter(Boolean).join(" ").toLowerCase();
+        const hay = [r.run_id, r.workflow_id, r.workflow_name, workflowDisplayName(r.workflow_name, r.workflow_id).text, r.initiator].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(query.toLowerCase())) return false;
       }
       return true;
@@ -105,7 +106,7 @@ export function RunsPage() {
   const exportCsv = () => {
     const headers = ["run_id", "workflow", "status", "started_at", "finished_at", "creator", "initiator"];
     const rows = filtered.map((r) => [
-      csvCell(r.run_id), csvCell(r.workflow_name ?? r.workflow_id ?? ""), csvCell(r.status ?? ""),
+      csvCell(r.run_id), csvCell(workflowDisplayName(r.workflow_name, r.workflow_id).text), csvCell(r.status ?? ""),
       csvCell(r.started_at ?? r.created_at ?? ""), csvCell(r.finished_at ?? ""),
       csvCell(r.workflow_created_by ?? ""), csvCell(r.initiator ?? ""),
     ].join(","));
@@ -188,6 +189,7 @@ export function RunsPage() {
             <tbody>
               {filtered.map((r) => {
                 const st = runStatusLabel(r.status);
+                const name = workflowDisplayName(r.workflow_name, r.workflow_id);
                 return (
                   <tr
                     key={r.run_id}
@@ -195,7 +197,7 @@ export function RunsPage() {
                     className="cursor-pointer border-b border-line-soft hover:bg-card-2"
                   >
                     <td className="px-3 py-2">
-                      <div className="font-medium text-ink" data-i18n="user-content">{r.workflow_name ?? r.workflow_id ?? "—"}</div>
+                      <div className="font-medium text-ink" data-i18n={name.isUserContent ? "user-content" : undefined}>{name.text}</div>
                       <div className="font-mono text-[11px] text-muted">{r.run_id}</div>
                     </td>
                     <td className="px-3 py-2"><Badge className={st.cls}>{st.text}</Badge></td>
