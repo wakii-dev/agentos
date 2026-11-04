@@ -1,12 +1,13 @@
 {
   "_comment": [
-    "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (platform.admin: realm has no ams.* role — OQ-W1-2).",
+    "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2).",
     "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_w2_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
     "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
     "S3i-gen: a use case whose template conclusions include 'Bước 8: phản hồi Requester' now also hands back to WF-W1-04 (generator reply_handback); the overlay guards that branch with the same decision the W1-02 hand-back excludes.",
     "ams-inc-08-1-aegis (2026-11-02, draft 3): INC-08.1 is RSA ICT (FPTShop) and reads ONE aegis server, ict-order-read (getOrderByOrderCode: order + payments[] in one call), with the REQUESTER's token (token_strategy user, aegis checks the SSO token — as lc-inside-hr); no token ⇒ the call fails loud, never a mock or a platform identity. payments[] is folded by the generic rule_check_summary (paid / unpaid / owing rows) and concluded by rule_table_decision; no order ({}) or no payment ⇒ degraded with the reason, no step reads an empty order. rsa-by-project stays for the other W2 use cases.",
     "ams-inc-08-1-aegis draft 4 (2026-11-03, R-8/R-9, OQ-10/11/12): the same ONE read now also yields the payment table (column_derive: paid = total - remainingAmount WITHOUT num(), so an unknown remainingAmount stays null and is never counted as paid; methods / paid dates / partner transaction codes joined with join_text) renamed by template_columns_select, the one-row totals (library table_totals: sum skips null, the unknown-remaining count sits beside the sums), the OMS <-> payment-gateway reconcile by paymentCode (keyed_reconcile, tolerance 0) and its count (rule_check_summary). A mismatch is its own conclusion with precedence (rules exclusive by mismatch == 0); omsPayments absent/null => reconcile skipped, run degraded with the reason, the conclusion still made on isPayment (oms_checked = 0, mismatch facts null); omsPayments [] => reconciled (every gateway code only on one side = mismatch). W1-02 receives ticket_note, one deterministic paragraph (embedded refs).",
-    "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16)."
+    "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
+    "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -660,7 +661,7 @@
         "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
         "steps": [
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [],
             "guard": "not payment_proof_attachment_id",
             "id": "s01_jira_add_comment_notice_approval",
@@ -834,7 +835,7 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s04_get_order"
             ],
@@ -1069,7 +1070,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -1500,7 +1501,7 @@
         "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
         "steps": [
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [],
             "guard": "not payment_proof_attachment_id",
             "id": "s01_jira_add_comment_notice_approval",
@@ -1690,7 +1691,7 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s04b_get_voucher_state"
             ],
@@ -1958,7 +1959,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -5378,7 +5379,7 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s01_get_order"
             ],
@@ -5543,7 +5544,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     {
       "data_classes": [
@@ -7223,7 +7224,7 @@
         "name": "Lỗi không map tiền, không đẩy đơn",
         "steps": [
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [],
             "guard": "not payment_proof_attachment_id",
             "id": "s01_jira_add_comment_notice_approval",
@@ -7397,7 +7398,7 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s04_get_order"
             ],
@@ -7632,7 +7633,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -9207,7 +9208,7 @@
         "name": "Kiểm tra SMS/ZNS/OTP",
         "steps": [
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [],
             "guard": "not message_date",
             "id": "s01_jira_add_comment_notice_approval",
@@ -9431,7 +9432,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     }
   ]
 }

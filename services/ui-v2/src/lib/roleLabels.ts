@@ -45,6 +45,10 @@ const MSG = defineMessages({
   marketingPlanner: { id: "shell.role.marketing-planner", defaultMessage: "Lập kế hoạch Marketing", description: "Vai trò marketing.planner" },
   marketingPublisher: { id: "shell.role.marketing-publisher", defaultMessage: "Đăng bài Marketing", description: "Vai trò marketing.publisher" },
   marketingAnalyst: { id: "shell.role.marketing-analyst", defaultMessage: "Phân tích Marketing", description: "Vai trò marketing.analyst" },
+  amsLead: { id: "shell.role.ams-lead", defaultMessage: "Trưởng nhóm AMS", description: "Vai trò ams.lead" },
+  amsOperator: { id: "shell.role.ams-operator", defaultMessage: "Vận hành AMS", description: "Vai trò ams.operator" },
+  amsApprover: { id: "shell.role.ams-approver", defaultMessage: "Người duyệt AMS", description: "Vai trò ams.approver" },
+  amsAuditor: { id: "shell.role.ams-auditor", defaultMessage: "Kiểm toán AMS", description: "Vai trò ams.auditor" },
   kbAuthor: { id: "shell.role.kb-author", defaultMessage: "Nhân viên soạn (Kho văn bản)", description: "Vai trò kb.author" },
   kbLead: { id: "shell.role.kb-lead", defaultMessage: "Trưởng bộ phận (Kho văn bản)", description: "Vai trò kb.lead" },
   composed: { id: "shell.role.composed", defaultMessage: "{fn} {domain}", description: "Nhãn vai trò ghép <lĩnh vực>.<chức năng> chưa có nhãn riêng; {fn} = chức năng, {domain} = lĩnh vực (EN đảo thứ tự)" },
@@ -53,6 +57,7 @@ const MSG = defineMessages({
   domLegal: { id: "shell.role.domain.legal", defaultMessage: "Pháp chế", description: "Tên lĩnh vực trong mã vai trò legal.*" },
   domEcommerce: { id: "shell.role.domain.ecommerce", defaultMessage: "Thương mại điện tử", description: "Tên lĩnh vực trong mã vai trò ecommerce.*" },
   domMarketing: { id: "shell.role.domain.marketing", defaultMessage: "Marketing", description: "Tên lĩnh vực trong mã vai trò marketing.*" },
+  domAms: { id: "shell.role.domain.ams", defaultMessage: "AMS", description: "Tên lĩnh vực trong mã vai trò ams.*" },
   domTax: { id: "shell.role.domain.tax", defaultMessage: "Thuế", description: "Tên lĩnh vực trong mã vai trò tax.*" },
   domTreasury: { id: "shell.role.domain.treasury", defaultMessage: "Ngân quỹ", description: "Tên lĩnh vực trong mã vai trò treasury.*" },
   fnLead: { id: "shell.role.fn.lead", defaultMessage: "Trưởng nhóm", description: "Chức năng trong mã vai trò *.lead" },
@@ -99,6 +104,10 @@ const ROLE_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
   "marketing.planner": MSG.marketingPlanner,
   "marketing.publisher": MSG.marketingPublisher,
   "marketing.analyst": MSG.marketingAnalyst,
+  "ams.lead": MSG.amsLead,
+  "ams.operator": MSG.amsOperator,
+  "ams.approver": MSG.amsApprover,
+  "ams.auditor": MSG.amsAuditor,
   "kb.author": MSG.kbAuthor,
   "kb.lead": MSG.kbLead,
 };
@@ -111,7 +120,7 @@ const ROLE_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
  */
 const DOMAIN_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
   finance: MSG.domFinance, hr: MSG.domHr, legal: MSG.domLegal, ecommerce: MSG.domEcommerce,
-  marketing: MSG.domMarketing, tax: MSG.domTax, treasury: MSG.domTreasury,
+  marketing: MSG.domMarketing, ams: MSG.domAms, tax: MSG.domTax, treasury: MSG.domTreasury,
 };
 const FUNCTION_MESSAGES: Readonly<Record<string, MessageDescriptor>> = {
   lead: MSG.fnLead, leader: MSG.fnLeader, manager: MSG.fnManager, operator: MSG.fnOperator,

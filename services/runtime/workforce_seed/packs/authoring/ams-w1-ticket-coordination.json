@@ -5,8 +5,10 @@
   "pack": {
     "_comment": [
       "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "Owner, approver roles (platform.admin: realm has no ams.* role — OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
-      "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit)."
+      "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
+      "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
+      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
+      "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -533,7 +535,7 @@
           "X-Jira-Token"
         ],
         "credential_system": "jira",
-        "token_strategy": "skill_owner_secret",
+        "token_strategy": "approver_pat",
         "transport": "aegis"
       },
       "jira-files": {
@@ -1065,7 +1067,7 @@
           }
         },
         "s04_approval": {
-          "approver_role": "platform.admin"
+          "approver_role": "ams.approver"
         },
         "s05_jira_add_comment": {
           "guard": "s03_evaluator.verdict.blocked > 0",
@@ -1358,7 +1360,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.5.1",
+      "version": "1.19.1",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -1617,7 +1619,7 @@
           }
         },
         "s05_approval": {
-          "approver_role": "platform.admin"
+          "approver_role": "ams.approver"
         },
         "s06a_jira_add_comment": {
           "params": {
@@ -1669,7 +1671,7 @@
         }
       },
       "status": "published",
-      "version": "1.5.0"
+      "version": "1.6.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -1703,7 +1705,7 @@
           }
         },
         "s02_approval": {
-          "approver_role": "platform.admin",
+          "approver_role": "ams.approver",
           "guard": "s01_jira_search.total > 0"
         },
         "s03_jira_add_comment": {
@@ -1745,7 +1747,7 @@
         }
       ],
       "status": "published",
-      "version": "1.1.0"
+      "version": "1.6.1"
     },
     "wf_ams_w1_04": {
       "data_classes": [
@@ -1801,7 +1803,7 @@
           }
         },
         "s03_approval": {
-          "approver_role": "platform.admin"
+          "approver_role": "ams.approver"
         },
         "s04_jira_add_comment": {
           "params": {
@@ -1872,7 +1874,7 @@
         }
       },
       "status": "published",
-      "version": "1.1.0"
+      "version": "1.5.1"
     }
   }
 }

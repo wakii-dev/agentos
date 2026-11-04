@@ -106,7 +106,7 @@ def test_inc13_ticket_is_gated_by_the_generated_personal_data_approval():
     by_id = {s["id"]: s for s in steps}
     gate, ticket = by_id["s03_jira_create_issue_notice_approval"], by_id["s03_jira_create_issue"]
     assert ticket["depends_on"] == [gate["id"]] and gate["guard"] == ticket["guard"]
-    assert gate["approver_role"] == "finance.approver"
+    assert gate["approver_role"] == "ams.approver"  # approver-executor-split R-9
     pack = copy.deepcopy(load_w3_pack())
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_13_1")
     wf["definition"]["steps"] = [copy.deepcopy(s) for s in steps if s["id"] != gate["id"]]

@@ -297,7 +297,7 @@ def _chat_run(inputs: dict, *, amend: dict | None = None, initiator: str = "fina
     decided = None
     if run["status"] == "awaiting_approval":
         body = {"status": "approved", **({"amendments": amend} if amend else {})}
-        decided = engine._decide(run["approvals"][0]["approval_id"], body, "finance.approver")
+        decided = engine._decide(run["approvals"][0]["approval_id"], body, "ams.approver")
     return run, mocks, engine, decided
 
 

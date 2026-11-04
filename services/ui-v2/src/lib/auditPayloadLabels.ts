@@ -15,7 +15,9 @@ const KEY = defineMessages({
   seen: { id: "admin.audit.payload.key.seen", defaultMessage: "Đã thấy", description: "Nhãn khoá payload `seen` (số mục quét được)" },
   tool: { id: "admin.audit.payload.key.tool", defaultMessage: "Công cụ", description: "Nhãn khoá payload `tool`" },
   server: { id: "admin.audit.payload.key.server", defaultMessage: "Máy chủ", description: "Nhãn khoá payload `server`" },
-  actingAs: { id: "admin.audit.payload.key.acting-as", defaultMessage: "Làm thay", description: "Nhãn khoá payload `acting_as`" },
+  actingAs: { id: "admin.audit.payload.key.acting-as", defaultMessage: "Thực hiện bằng tài khoản", description: "Nhãn khoá payload `acting_as` (tài khoản/credential đã thực hiện lệnh gọi)" },
+  approvedBy: { id: "admin.audit.payload.key.approved-by", defaultMessage: "Người duyệt", description: "Nhãn khoá payload `approved_by` (người bấm duyệt phiếu gác bước này)" },
+  requester: { id: "admin.audit.payload.key.requester", defaultMessage: "Người yêu cầu", description: "Nhãn khoá payload `requester` (người chạy lượt)" },
   detail: { id: "admin.audit.payload.key.detail", defaultMessage: "Chi tiết", description: "Nhãn khoá payload `detail`" },
   status: { id: "admin.audit.payload.key.status", defaultMessage: "Trạng thái", description: "Nhãn khoá payload `status`" },
   stepType: { id: "admin.audit.payload.key.step-type", defaultMessage: "Loại bước", description: "Nhãn khoá payload `step_type`" },
@@ -51,7 +53,8 @@ const KEY = defineMessages({
 
 /** Khoá payload → nhãn. Khoá không có trong bảng được `enumLabel` làm đẹp (không ném). */
 export const KEY_LABELS = {
-  seen: KEY.seen, tool: KEY.tool, server: KEY.server, acting_as: KEY.actingAs, detail: KEY.detail,
+  seen: KEY.seen, tool: KEY.tool, server: KEY.server, acting_as: KEY.actingAs, approved_by: KEY.approvedBy,
+  requester: KEY.requester, detail: KEY.detail,
   status: KEY.status, step_type: KEY.stepType, role: KEY.role, amount: KEY.amount,
   escalated: KEY.escalated, ready_count: KEY.readyCount, failed_count: KEY.failedCount,
   approvals: KEY.approvals, required: KEY.required, required_approvers: KEY.requiredApprovers, title: KEY.title, reason: KEY.reason,

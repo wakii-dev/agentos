@@ -221,11 +221,53 @@ def pick(output: Any, source: OptionsSource) -> list[Choice]:
     return pairs
 
 
+#: The strategy whose source is read with the workflow OWNER's bound credential.
+OWNER_STRATEGY = "skill_owner_secret"
+
+
+def owner_usage(conn: Any, *, tenant_id: str, workflow_id: str, run_id: str,
+                definition: Mapping[str, Any], approval_step: str,
+                server: str) -> dict[str, str] | None:
+    """The skill usage whose OWNER credential reads ``server`` for an approval card
+    (spec approver-executor-split D-3 / R-3) — ``{run_id, workflow_id, usage_id}`` — or
+    ``None`` when the source's strategy (as this workflow's usages see it) is not
+    :data:`OWNER_STRATEGY` (the caller keeps the approver's own identity).
+
+    Deterministic: the MCP usages the approval GATES (``mcp_gate._gating_approvals``, the
+    reading ``mcp_person_pat.gates_approver_step`` uses), in definition order, whose server
+    serves the source (``mcp_credentials_resolve.credential_serves`` — same server or same
+    non-null ``credential_system``); a usage on the source server itself comes first (its
+    binding is keyed by that server). None gated ⇒ :class:`OptionsSourceError` with the
+    reason — never the approver's bearer, never another person's credential. Whether the
+    chosen usage is bound is the hub's own owner door (``resolve_owner_credential``)."""
+    from .mcp_credentials_resolve import credential_serves, definition_usages, usage_strategy
+    from .mcp_gate import _gating_approvals
+
+    strategy = usage_strategy(conn, tenant_id=tenant_id, server_key=server,
+                              workflow_id=workflow_id or None)
+    if strategy != OWNER_STRATEGY:
+        return None
+    steps = list(definition.get("steps") or [])
+    gated = [u for u in definition_usages(dict(definition))
+             if approval_step in {str(a.get("id"))
+                                  for a in _gating_approvals(steps, str(u["usage_id"]))}]
+    serving = [u for u in gated if credential_serves(
+        conn, tenant_id=tenant_id, credential_server=str(u["server_key"]), server_key=server)]
+    serving.sort(key=lambda u: str(u["server_key"]) != server)  # stable: definition order
+    if not serving:
+        raise OptionsSourceError(
+            f"không tìm được kết nối của chủ sở hữu quy trình cho {server} (phiếu duyệt "
+            "không gác bước nào dùng hệ thống này).")
+    return {"run_id": run_id, "workflow_id": workflow_id,
+            "usage_id": str(serving[0]["usage_id"])}
+
+
 async def call_read(
     conn: Any, *, tenant_id: str, server: str, tool: str, arguments: dict[str, Any],
     principal_token: str | None, principal_sub: str | None = None,
     worker_id: str | None = None, vault: Any = None, resolve: Callable[..., Any] | None = None,
     call: Callable[..., Awaitable[Any]] | None = None,
+    usage: Mapping[str, str] | None = None,
 ) -> Any:
     """ONE no-approval READ made before or beside a run (a choices source, a link read):
     refused BEFORE any call when the tenant's policy says the tool is not a no-approval
@@ -235,7 +277,10 @@ async def call_read(
     (a person PAT / owner secret is read through it — ``None`` made every ``runner_pat``
     source fail "không có vault", T-20) and the digital worker the read is made for (the
     vault's service read is bound to a worker). Returns the hub outcome; raises
-    :class:`OptionsSourceError` (policy) or ``McpCallError`` (the hub's own refusal)."""
+    :class:`OptionsSourceError` (policy) or ``McpCallError`` (the hub's own refusal).
+
+    ``usage`` (:func:`owner_usage`) names the skill usage whose owner credential the hub
+    presents for a ``skill_owner_secret`` source; absent ⇒ the call is unchanged."""
     from .mcp_client_hub import call_tool
     from .mcp_policy import McpPolicyDenied, resolve_tool_policy
 
@@ -254,7 +299,8 @@ async def call_read(
     return await (call or call_tool)(
         conn, tenant_id=tenant_id, server_key=server, tool_name=tool,
         arguments=arguments, principal_token=principal_token, principal_sub=principal_sub,
-        worker_id=worker_id, vault=vault, compiled_effects="read")
+        worker_id=worker_id, vault=vault, compiled_effects="read",
+        **({k: usage[k] for k in ("run_id", "usage_id", "workflow_id")} if usage else {}))
 
 
 async def load_options(
@@ -262,6 +308,7 @@ async def load_options(
     principal_sub: str | None = None, worker_id: str | None = None, vault: Any = None,
     resolve: Callable[..., Any] | None = None,
     call: Callable[..., Awaitable[Any]] | None = None,
+    usage: Mapping[str, str] | None = None,
 ) -> list[Choice]:
     """Call the source tool as the requesting person (:func:`call_read`) and return its
     choices. Raises :class:`OptionsSourceError` (policy / output) or ``McpCallError``."""
@@ -270,10 +317,11 @@ async def load_options(
     outcome = await call_read(
         conn, tenant_id=tenant_id, server=source.server, tool=source.tool, arguments={},
         principal_token=principal_token, principal_sub=principal_sub, worker_id=worker_id,
-        vault=vault, resolve=resolve, call=call)
+        vault=vault, resolve=resolve, call=call, usage=usage)
     return pick(outcome.output, source)
 
 
 __all__ = ["ARGUMENTS_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS", "OPTIONS_FROM_KEY",
-           "Choice", "OptionsHint", "OptionsSource", "OptionsSourceError", "bound_arguments",
-           "call_read", "load_options", "parse_source", "pick", "source_tool_problem"]
+           "OWNER_STRATEGY", "Choice", "OptionsHint", "OptionsSource", "OptionsSourceError",
+           "bound_arguments", "call_read", "load_options", "owner_usage", "parse_source", "pick",
+           "source_tool_problem"]

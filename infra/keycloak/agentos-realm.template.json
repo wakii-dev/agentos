@@ -49,6 +49,10 @@
       {"name": "marketing.planner"},
       {"name": "marketing.publisher"},
       {"name": "marketing.analyst"},
+      {"name": "ams.lead"},
+      {"name": "ams.operator"},
+      {"name": "ams.approver"},
+      {"name": "ams.auditor"},
       {"name": "kb.author"},
       {"name": "kb.lead"}
     ]
@@ -81,6 +85,10 @@
     {"name": "marketing.planner", "realmRoles": ["marketing.planner"]},
     {"name": "marketing.publisher", "realmRoles": ["marketing.publisher"]},
     {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]},
+    {"name": "ams.lead", "realmRoles": ["ams.lead"]},
+    {"name": "ams.operator", "realmRoles": ["ams.operator"]},
+    {"name": "ams.approver", "realmRoles": ["ams.approver"]},
+    {"name": "ams.auditor", "realmRoles": ["ams.auditor"]},
     {"name": "kb.author", "realmRoles": ["kb.author"]},
     {"name": "kb.lead", "realmRoles": ["kb.lead"]}
   ],

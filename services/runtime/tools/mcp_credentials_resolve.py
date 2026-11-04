@@ -209,7 +209,8 @@ def _message(conn, *, tenant_id: str, workflow_id: str, usage_label: str,
 
 _STATE_SQL = f"""
     SELECT b.status AS b_status, b.owner_sub AS b_owner, b.worker_id, b.skill_id,
-           b.credential_id, c.status AS c_status, c.owner_sub AS c_owner,
+           b.credential_id, b.bound_by AS b_bound_by, c.status AS c_status,
+           c.owner_sub AS c_owner,
            c.server_key AS c_server, c.vault_ref, (c.expires_at <= NOW()) AS c_expired,
            cs.credential_system AS c_system, us.credential_system AS u_system,
            COALESCE(NULLIF(wk.owner_sub, ''), NULLIF(w.owner_sub, '')) AS current_owner
@@ -239,7 +240,10 @@ def _usage_state(conn, *, tenant_id: str, workflow_id: str, usage_id: str,
     if not serves_server(row["c_server"], row["c_system"], server_key, row["u_system"]):
         return "server_mismatch", row
     owner = row["current_owner"]
-    if not owner or owner != row["c_owner"] or owner != row["b_owner"]:
+    # The credential is the owner's own, or (R-11) the admin's own that the admin bound
+    # (``mcp_credentials.may_bind_credential``); the binding's owner must still be current.
+    if (not owner or owner != row["b_owner"]
+            or row["c_owner"] not in (owner, row["b_bound_by"])):
         return "owner_changed", row
     return None, row
 

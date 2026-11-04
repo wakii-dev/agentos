@@ -12,14 +12,22 @@ const MSG = defineMessages({
   heading: { id: "work.approvals.planned.heading", defaultMessage: "Nếu duyệt, hệ thống sẽ", description: "Tiêu đề khối hành động sau khi duyệt" },
   rejected: { id: "work.approvals.planned.rejected", defaultMessage: "Nếu từ chối: không thực hiện các việc này.", description: "Hệ quả khi từ chối phiếu" },
   conditional: { id: "work.approvals.planned.conditional", defaultMessage: "Chỉ chạy khi thoả điều kiện của bước", description: "Hành động có điều kiện" },
-  owner: { id: "work.approvals.planned.owner", defaultMessage: "Thực hiện bằng PAT của chủ nhân viên số: {name}", description: "Quyền dùng để ghi" },
-  approver: { id: "work.approvals.planned.approver", defaultMessage: "Thực hiện bằng PAT của người bấm duyệt", description: "Quyền dùng để ghi" },
-  runner: { id: "work.approvals.planned.runner", defaultMessage: "Thực hiện bằng PAT của người chạy: {name}", description: "Quyền dùng để ghi" },
+  approvedBy: { id: "work.approvals.planned.approved-by", defaultMessage: "Người duyệt: bạn", description: "Vai người duyệt (người đang xem phiếu), tách khỏi tài khoản thực hiện" },
+  owner: { id: "work.approvals.planned.owner", defaultMessage: "Thực hiện bằng tài khoản: {name}", description: "Tài khoản thực hiện lệnh ghi bằng kết nối đã gắn cho bước (chủ nhân viên số, hoặc quản trị đã gắn kết nối của mình)" },
+  approver: { id: "work.approvals.planned.approver", defaultMessage: "Thực hiện bằng tài khoản của bạn (người bấm duyệt)", description: "Tài khoản thực hiện lệnh ghi" },
+  runner: { id: "work.approvals.planned.runner", defaultMessage: "Thực hiện bằng tài khoản: {name} (người chạy)", description: "Tài khoản thực hiện lệnh ghi" },
   service: { id: "work.approvals.planned.service", defaultMessage: "Thực hiện bằng tài khoản dịch vụ", description: "Quyền dùng để ghi" },
   unknown: { id: "work.approvals.planned.unknown", defaultMessage: "Chưa xác định được tài khoản thực hiện", description: "Quyền dùng để ghi" },
 });
 
 const ACTOR = { owner: MSG.owner, approver: MSG.approver, runner: MSG.runner, service: MSG.service, unknown: MSG.unknown };
+const NAMED = new Set(["owner", "runner"]);
+
+/** Tài khoản thực hiện (spec approver-executor-split R-5): vai cần tên mà thiếu tên ⇒ "chưa xác định". */
+function executorLine(actor: string, name: string): string {
+  const msg = ACTOR[actor as keyof typeof ACTOR] ?? MSG.unknown;
+  return NAMED.has(actor) && !name ? t(MSG.unknown) : t(msg, { name });
+}
 
 export function PlannedActionsPanel({ approval }: { approval: Approval }) {
   const actions = plannedActionsOf(approval);
@@ -38,7 +46,9 @@ export function PlannedActionsPanel({ approval }: { approval: Approval }) {
                 <div key={k} className="break-words"><dt className="inline font-medium">{k}: </dt><dd className="inline" data-i18n="user-content">{v}</dd></div>
               ))}
             </dl>
-            <p className="text-muted">{t(ACTOR[a.actor] ?? MSG.unknown, { name: a.actor_name })}</p>
+            <p className="text-muted" data-testid="planned-roles">
+              {t(MSG.approvedBy)} · {executorLine(a.actor, a.actor_name)}
+            </p>
           </li>
         ))}
       </ul>

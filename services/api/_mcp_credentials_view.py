@@ -357,13 +357,18 @@ def secret_fields(body: Any, *, need_server: bool) -> dict[str, Any]:
     return out
 
 
-def bind_candidates(conn, wf: dict, servers: dict) -> list[dict]:
-    """The workflow owner's ACTIVE credentials in the workflow's tenant — the only ones
-    a binding may use (the run-time resolver joins credential and binding on tenant)."""
+def bind_candidates(conn, wf: dict, servers: dict, *, viewer: Any = None) -> list[dict]:
+    """The workflow owner's ACTIVE credentials in the workflow's tenant — plus, for a
+    platform admin ``viewer``, the admin's OWN ones: exactly the set
+    ``mcp_credentials.may_bind_credential`` accepts (spec approver-executor-split R-11).
+    The run-time resolver joins credential and binding on tenant."""
     from ..runtime.tools.mcp_credentials import list_credentials
     from ..runtime.tools.mcp_credentials_resolve import serves_server
 
-    rows = list_credentials(conn, tenant_id=wf["tenant_id"], owner_sub=wf.get("owner"))
+    admin_sub = viewer.username if getattr(viewer, "is_admin", False) else None
+    owners = list(dict.fromkeys(s for s in (wf.get("owner"), admin_sub) if s))
+    rows = [r for o in owners
+            for r in list_credentials(conn, tenant_id=wf["tenant_id"], owner_sub=o)]
     return [credential_out(r) for r in rows
             if r["status"] == "active"
             and any(serves_server(r["server_key"], r.get("credential_system"), key,

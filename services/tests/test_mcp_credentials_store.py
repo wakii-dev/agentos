@@ -4,11 +4,14 @@ Red when reverted, per guarantee:
   * migration twice → ``test_migration_applies_twice``
   * consent / owner-only / no read-back → the ``register_*`` tests
   * binding is per usage → ``test_binding_is_per_usage_not_per_skill``
+  * R-11 admin binds own credential only → ``test_admin_*``
   * owner change invalidates (trigger) → ``test_owner_change_revokes_bindings``
   * revoke cascades → ``test_revoke_credential_revokes_its_bindings``
   * expiry → ``test_expired_credential_is_not_ready`` / ``test_expiry_job_*``
 """
 from __future__ import annotations
+
+from types import SimpleNamespace
 
 from datetime import datetime, timedelta, timezone
 
@@ -192,6 +195,104 @@ def test_only_the_owner_binds_and_only_their_own_credential(cred_db, vault):
                         is_admin=True)
     with pytest.raises(mc.CredentialRefused, match="not_owner_credential"):
         _bind(cred_db, vault, foreign["id"])
+
+
+ADMIN = "platform.admin"
+
+
+def _admin_bind(conn, vault, **kw):
+    """R-11 (approver-executor-split): the admin registers + binds THEIR OWN credential."""
+    cred = _register(conn, vault, owner_sub=ADMIN, actor=ADMIN, is_admin=True)
+    _bind(conn, vault, cred["id"], actor=ADMIN, is_admin=True, **kw)
+    return cred
+
+
+def test_admin_binds_own_credential_to_another_owners_workflow(cred_db, vault):
+    from services.runtime.tools.mcp_credentials_resolve import resolve_owner_credential
+
+    cred = _admin_bind(cred_db, vault)
+    assert _missing(cred_db) == {"s_search_b": "missing"}  # binding stays valid
+    bound = resolve_owner_credential(cred_db, tenant_id=TENANT, server_key=SERVER,
+                                     usage_id="s_search_a", workflow_id=WORKFLOW)
+    assert (bound.credential_id, bound.owner_sub) == (cred["id"], ADMIN)  # acting_as
+    with cred_db.cursor() as cur:
+        cur.execute("SELECT actor, payload_json FROM audit_events "
+                    "WHERE event_type = 'mcp.credential.bound'")
+        row = cur.fetchone()
+    assert row["actor"] == ADMIN
+    assert row["payload_json"]["bound_by"] == ADMIN
+    assert row["payload_json"]["credential_owner"] == ADMIN
+
+
+def test_approval_card_names_the_bound_credentials_owner(cred_db, vault):
+    """R-5 × R-11: the card names whose credential WILL act — the admin's when the admin
+    bound their own, the workflow owner when the usage is not bound yet."""
+    from services.runtime.tools.approval_preview import _bound_executor
+
+    def named(usage_id: str):
+        return _bound_executor(cred_db, tenant_id=TENANT, workflow_id=WORKFLOW,
+                               candidate={"step_id": usage_id, "server": SERVER})
+
+    _admin_bind(cred_db, vault)
+    assert named("s_search_a") == ADMIN
+    assert named("s_search_b") is None   # unbound ⇒ the card falls back to the owner
+
+
+def test_admin_never_binds_a_third_persons_credential(cred_db, vault):
+    third = _register(cred_db, vault, owner_sub="third.person", actor=ADMIN, is_admin=True)
+    with pytest.raises(mc.CredentialRefused, match="not_owner_credential"):
+        _bind(cred_db, vault, third["id"], actor=ADMIN, is_admin=True)
+
+
+def test_admins_credential_bound_by_someone_else_is_not_ready(cred_db, vault):
+    """Run-time check mirrors the bind rule: the admin's credential is valid only on a
+    binding the admin made (``bound_by``) — a row naming another binder is refused."""
+    _admin_bind(cred_db, vault)
+    with cred_db.cursor() as cur:
+        cur.execute("UPDATE skill_credential_bindings SET bound_by = %s", (OWNER,))
+    cred_db.commit()
+    assert _missing(cred_db)["s_search_a"] == "owner_changed"
+
+
+def test_admin_bound_credential_still_revokes_and_follows_owner_change(cred_db, vault):
+    cred = _admin_bind(cred_db, vault)
+    assert mc.revoke_credential(cred_db, vault, tenant_id=TENANT,
+                                credential_id=cred["id"], actor=ADMIN) == 1
+    assert _missing(cred_db)["s_search_a"] == "binding_revoked"
+    _admin_bind(cred_db, vault)
+    with cred_db.cursor() as cur:
+        cur.execute("UPDATE workers SET owner_sub = %s WHERE worker_id = %s",
+                    (NEW_OWNER, WORKER))
+    cred_db.commit()
+    assert _missing(cred_db)["s_search_a"] == "binding_revoked"
+
+
+def test_admin_binding_keeps_the_consent_rule(cred_db, vault):
+    cred = _register(cred_db, vault, owner_sub=ADMIN, actor=ADMIN, is_admin=True,
+                     consent_text_version=mc.PERSONAL_PAT_CONSENT_VERSION)
+    with pytest.raises(mc.CredentialRefused, match="consent_scope"):
+        _bind(cred_db, vault, cred["id"], actor=ADMIN, is_admin=True)
+
+
+def test_admin_is_offered_their_own_credential_as_a_bind_candidate(cred_db, vault):
+    """The Portal offers exactly what the bind rule accepts: the owner's, plus the
+    admin viewer's own (R-11) — never a third person's."""
+    from services.api import _mcp_credentials_view as view
+
+    own = _register(cred_db, vault)
+    admin = _register(cred_db, vault, owner_sub=ADMIN, actor=ADMIN, is_admin=True)
+    _register(cred_db, vault, owner_sub="third.person", actor=ADMIN, is_admin=True)
+    wf = {"tenant_id": TENANT, "owner": OWNER}
+    offered = {c["id"] for c in view.bind_candidates(cred_db, wf, {SERVER: {}})}
+    assert offered == {own["id"]}
+    as_admin = SimpleNamespace(username=ADMIN, is_admin=True)
+    offered = {c["id"] for c in view.bind_candidates(cred_db, wf, {SERVER: {}},
+                                                     viewer=as_admin)}
+    assert offered == {own["id"], admin["id"]}
+    not_admin = SimpleNamespace(username=ADMIN, is_admin=False)
+    offered = {c["id"] for c in view.bind_candidates(cred_db, wf, {SERVER: {}},
+                                                     viewer=not_admin)}
+    assert offered == {own["id"]}
 
 
 def test_binding_an_unknown_usage_is_refused(cred_db, vault):

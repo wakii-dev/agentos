@@ -7,7 +7,7 @@ const joined = (v: ReturnType<typeof describePayload>) => v.facts.map((f) => `${
 describe("describePayload (#1690)", () => {
   it("khoá có nhãn → câu đọc được, không còn dạng key=value", () => {
     const v = describePayload({ seen: 1, tool: "search_tickets", server: "ssc", acting_as: "factory.admin.fpt" });
-    expect(joined(v)).toBe("Đã thấy: 1 · Công cụ: search_tickets · Máy chủ: ssc · Làm thay: factory.admin.fpt");
+    expect(joined(v)).toBe("Thực hiện bằng tài khoản: factory.admin.fpt · Đã thấy: 1 · Công cụ: search_tickets · Máy chủ: ssc");
     expect(joined(v)).not.toMatch(/\w=\w/);
     expect(v.technical).toHaveLength(0);
   });
@@ -86,5 +86,27 @@ describe("describePayload — payload `approval.created` (#1719)", () => {
 
   it("vai trò lạ → mã làm đẹp, không ném", () => {
     expect(joined(describePayload({ role: "zz.unknown" }))).toBe("Vai trò: Zz unknown");
+  });
+});
+
+describe("describePayload — `tool.call.succeeded` hai vai (approver-executor-split R-4)", () => {
+  // Thứ tự khoá như `services/runtime/activities/mcp_call.py` ghi: approved_by/acting_as nằm sau 4 cặp đầu (maxFacts).
+  const payload = {
+    server: "jira-admin", tool: "add_user", idempotency_key: "run:s04a", delegation_level: "L3",
+    policy_revision: 4, effects: "write", identity_kind: "pat", requester: "ams.operator",
+    acting_as: "ams.lead", credential_id: "cred_1", token_strategy: "skill_owner_secret",
+    approval_id: "ap_9", approved_by: "ams.approver", zone: "internal",
+  };
+
+  it("người duyệt + tài khoản thực hiện luôn ở dòng đọc, approval_id ở phần kỹ thuật", () => {
+    const v = describePayload(payload);
+    expect(joined(v)).toMatch(/^Người duyệt: ams\.approver · Thực hiện bằng tài khoản: ams\.lead · /);
+    expect(v.technical.map((f) => f.key)).toEqual(expect.arrayContaining(["approval_id", "credential_id"]));
+  });
+
+  it("phiếu không gác bước (approved_by null) ⇒ không hiện dòng người duyệt", () => {
+    const v = describePayload({ ...payload, approval_id: null, approved_by: null });
+    expect(joined(v)).not.toContain("Người duyệt");
+    expect(joined(v)).toMatch(/^Thực hiện bằng tài khoản: ams\.lead/);
   });
 });

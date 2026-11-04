@@ -759,8 +759,9 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Hệ thống và thao tác, viết dạng <code>hệ-thống.thao-tác</code>; mã ticket (là link bấm được nếu có địa chỉ).</li>
   <li>Dòng <b>Chỉ chạy khi thoả điều kiện của bước</b> nếu việc đó có điều kiện.</li>
   <li>Các tham số sẽ gửi, dạng <i>tên: giá trị</i>.</li>
-  <li>Tài khoản thực hiện: <b>Thực hiện bằng PAT của chủ nhân viên số: …</b>, <b>Thực hiện bằng PAT của người bấm duyệt</b>, <b>Thực hiện bằng PAT của người chạy: …</b>, <b>Thực hiện bằng tài khoản dịch vụ</b>, hoặc <b>Chưa xác định được tài khoản thực hiện</b>.</li>
+  <li>Hai vai, trên cùng một dòng: <b>Người duyệt: bạn</b> · tài khoản thực hiện — <b>Thực hiện bằng tài khoản: &lt;tên&gt;</b> (kết nối đã gắn cho bước — của chủ nhân viên số, hoặc của quản trị đã gắn kết nối của chính mình), <b>Thực hiện bằng tài khoản của bạn (người bấm duyệt)</b>, <b>Thực hiện bằng tài khoản: &lt;tên&gt; (người chạy)</b>, <b>Thực hiện bằng tài khoản dịch vụ</b>, hoặc <b>Chưa xác định được tài khoản thực hiện</b>.</li>
 </ul>
+<p>Người duyệt và tài khoản thực hiện có thể là <b>hai người khác nhau</b>: ví dụ bạn duyệt một phiếu cấp quyền, còn lệnh ghi vào hệ thống chạy bằng tài khoản quản trị đã gắn cho bước đó. Nhật ký ghi lại cả hai (xem <a href="#audit">Nhật ký</a>).</p>
 <p>Cuối khối luôn có dòng <b>Nếu từ chối: không thực hiện các việc này.</b></p>
 
 <h3 id="approvals-amend">Sửa thông tin trên phiếu trước khi duyệt</h3>
@@ -856,6 +857,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li><b>Tên sự kiện</b> — in đậm, viết bằng tiếng Việt, ví dụ <b>Đăng nhập</b>, <b>Ca làm hoàn thành</b>, <b>Xin duyệt</b>, <b>Đã quyết định duyệt</b>. Rê chuột vào tên để xem <b>mã gốc</b> của sự kiện.</li>
   <li><b>Người làm</b> — tài khoản thực hiện; sự kiện do hệ thống tự ghi thì hiện <b>Hệ thống</b>. Nếu sự kiện thuộc một ca làm, cuối dòng có <b>· Ca làm &lt;mã&gt;</b>.</li>
   <li><b>Chi tiết</b> — một câu mô tả ngắn và các cặp “nhãn: giá trị” dễ đọc (ví dụ <i>Công cụ</i>, <i>Trạng thái</i>, <i>Vai trò</i>) ngăn cách bằng dấu chấm giữa. Mã định danh, vân tay và nội dung lỗi gốc không hiện ở dòng này mà nằm trong mục <b>Chi tiết kỹ thuật</b> (đóng sẵn, bấm để mở).</li>
+  <li><b>Lệnh gọi hệ thống sau phiếu duyệt</b> — sự kiện <b>Gọi hệ thống thành công</b> / <b>Gọi hệ thống không thành công</b> của một bước có phiếu duyệt gác luôn mở đầu bằng <b>Người duyệt: &lt;người bấm duyệt&gt;</b> · <b>Thực hiện bằng tài khoản: &lt;tài khoản đã chạy lệnh&gt;</b>. Phiếu do quy tắc tự duyệt quyết thì người duyệt là người đã bật quy tắc. Mã phiếu duyệt nằm trong <b>Chi tiết kỹ thuật</b>.</li>
   <li><b>Mức độ</b> — chấm màu trên đường thời gian: xanh (bình thường), vàng (cảnh báo), đỏ (lỗi hoặc bị từ chối).</li>
 </ul>
 <p>Mọi loại sự kiện hệ thống ghi đều có tên tiếng Việt. Loại chưa có tên riêng hiện <b>tên nhóm</b> của nó, dạng <b>&lt;nhóm&gt;: sự kiện khác</b> (ví dụ <b>Thiết bị: sự kiện khác</b>, <b>Kỹ năng: sự kiện khác</b>) hoặc <b>Quản trị: thao tác khác</b>; chỉ loại không thuộc nhóm nào mới hiện <b>Sự kiện khác</b>. Mã gốc của sự kiện luôn xem được ở chú giải khi rê chuột và trong tệp CSV. Thao tác trên kho văn bản có tên riêng, ví dụ <b>Sửa thông tin văn bản</b>, <b>Lưu phạm vi áp dụng của văn bản</b>, <b>Lưu danh mục văn bản</b>, <b>Thêm văn bản từ đường dẫn</b>; ca làm chờ đăng nhập trên máy hiện <b>Chờ đăng nhập trên máy</b>; lịch chạy hiện <b>Tạo lịch chạy</b> / <b>Sửa lịch chạy</b> / <b>Xóa lịch chạy</b>.</p>
