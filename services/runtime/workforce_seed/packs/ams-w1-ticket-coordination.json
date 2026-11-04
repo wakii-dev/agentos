@@ -2194,7 +2194,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.15.0"
+      "version": "1.15.1"
     },
     {
       "data_classes": [
@@ -2861,6 +2861,8 @@
             "type": "ai_generated"
           },
           {
+            "auto_approve_allowed": true,
+            "auto_approve_from_parent": true,
             "approver_role": "platform.admin",
             "depends_on": [
               "s02_narrative"
@@ -3092,7 +3094,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.4.0"
     }
   ]
 }

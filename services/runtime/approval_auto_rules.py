@@ -37,6 +37,12 @@ ON_BEHALF_KEY = "on_behalf_of"
 RULE_KEY = "_auto_approved_by_rule"
 #: R-A7 allowlist: the approval-step key that opts a step in (default deny).
 ALLOW_FLAG = "auto_approve_allowed"
+#: Approval-step key (GitLab #1831): decide this step ON BEHALF of the person who approved
+#: the run's PARENT (the handoff chain, ``runs.parent_run_id``) - a second source of the same
+#: branch, needing :data:`ALLOW_FLAG` too. No human approval upstream => a human decides.
+PARENT_FLAG = "auto_approve_from_parent"
+#: ``rule["id"]`` of a parent-approver decision (no ``approval_auto_rules`` row behind it).
+PARENT_RULE_PREFIX = "parent:"
 
 #: ``needs_attention`` / refusal reasons (machine codes; the Portal words them).
 PAT_MISSING = "pat_missing"
@@ -223,20 +229,29 @@ def check_enabler(store: Any, conn, *, rule: dict, run: dict, definition: dict) 
     the step is no longer eligible, the enabler started the run, no longer passes
     ``membership.may_decide`` for the run's worker, or has no live PAT for a system an
     ``approver_pat`` write behind this approval calls."""
+    if step_refusal(definition, str(rule["step_id"])):
+        return NOT_ELIGIBLE
+    return _person_refusal(store, conn, person=str(rule["enabled_by"]),
+                           departments=tuple(rule.get("enabler_departments") or []),
+                           tenant_id=str(rule["tenant_id"]),
+                           workflow_id=str(rule["workflow_id"]),
+                           step_id=str(rule["step_id"]), run=run, definition=definition)
+
+
+def _person_refusal(store: Any, conn, *, person: str, departments: tuple, tenant_id: str,
+                    workflow_id: str, step_id: str, run: dict,
+                    definition: dict) -> str | None:
+    """Why ``person`` can NOT stand behind ``step_id`` of ``run`` (R-A6), else ``None``:
+    started the run, account disabled, not allowed to decide it, or no live PAT."""
     from .tools.mcp_person_pat import person_credential, system_of
     from .workers.membership import may_decide
 
-    tenant_id, workflow_id = str(rule["tenant_id"]), str(rule["workflow_id"])
-    step_id, person = str(rule["step_id"]), str(rule["enabled_by"])
-    if step_refusal(definition, step_id):
-        return NOT_ELIGIBLE
     if person == str(run.get("initiator") or "").strip():
         return INITIATOR
     disabled = account_refusal(person)
     if disabled:
         return disabled
-    deps = rule.get("enabler_departments") or []
-    who = Enabler(username=person, tenant_id=tenant_id, departments=tuple(deps))
+    who = Enabler(username=person, tenant_id=tenant_id, departments=tuple(departments))
     if not may_decide(store, who, run_id=str(run.get("run_id") or ""),
                       worker_id=str(run.get("worker_id") or "") or None).allowed:
         return NO_PERMISSION
@@ -249,25 +264,85 @@ def check_enabler(store: Any, conn, *, rule: dict, run: dict, definition: dict) 
     return None
 
 
+def parent_approver(conn, *, parent_run_id: str) -> dict | None:
+    """``{approval_id, decided_by}`` of the newest approval of ``parent_run_id`` that a
+    PERSON approved (never a ``system:*`` decision - policy, skip or another auto), else
+    ``None``."""
+    rows = _rows(conn, "SELECT approval_id, decided_by FROM approvals WHERE run_id = %s "
+                       "AND status = 'approved' ORDER BY decided_at DESC NULLS LAST",
+                 (parent_run_id,))
+    for row in rows:
+        decider = str(row.get("decided_by") or "").strip()
+        if decider and decider != "system" and not decider.startswith("system:"):
+            return {"approval_id": str(row["approval_id"]), "decided_by": decider}
+    return None
+
+
+def _parent_rule(store: Any, conn, *, run: dict, definition: dict,
+                 step_id: str) -> tuple[dict | None, str | None]:
+    """``(rule, refusal)``: the decision ON BEHALF of the parent run's human approver for a
+    step flagged :data:`PARENT_FLAG` (+ eligible, :func:`step_refusal`); ``(None, None)`` when
+    the step is not flagged or there is no such approver; ``(None, reason)`` when that person
+    may not stand behind this run (:func:`_person_refusal`) - a human then decides."""
+    step = next((s for s in approval_steps(definition) if str(s.get("id")) == step_id), None)
+    if not step or step.get(PARENT_FLAG) is not True or step_refusal(definition, step_id):
+        return None, None
+    parent_id = str(run.get("parent_run_id") or "").strip()
+    parent = store.get_run(parent_id) if parent_id else None
+    if not parent or str(parent.get("tenant_id") or "") != str(run.get("tenant_id") or ""):
+        return None, None  # no parent, or another tenant's run: never borrow across tenants
+    found = parent_approver(conn, parent_run_id=parent_id)
+    if found is None:
+        return None, None
+    from .activities.handoff import acting_subject
+
+    tenant_id, workflow_id = str(run.get("tenant_id") or ""), str(run.get("workflow_id") or "")
+    # A handed-off run's initiator is the platform (``handoff``); separation of duties is
+    # checked against the PERSON the chain acts for (the requester), never the platform.
+    actor = acting_subject(run) or str(run.get("initiator") or "")
+    reason = _person_refusal(store, conn, person=found["decided_by"], departments=(),
+                             tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id,
+                             run={**run, "initiator": actor}, definition=definition)
+    if reason:
+        return None, reason
+    return {"id": PARENT_RULE_PREFIX + found["approval_id"], "enabled_by": found["decided_by"],
+            "tenant_id": tenant_id, "workflow_id": workflow_id, "step_id": step_id,
+            "status": ACTIVE, "parent_run_id": parent_id}, None
+
+
 def rule_for_run(store: Any, run_id: str, step_id: str) -> dict | None:
-    """The ACTIVE rule that auto-approves ``step_id`` of ``run_id`` now, else ``None``.
-    A live rule whose enabler fails :func:`check_enabler` is flagged ``needs_attention``
-    (+ audit) and ``None`` is returned: the approval waits for a human as before."""
+    """The decision that auto-approves ``step_id`` of ``run_id`` now, else ``None``: the
+    parent run's human approver (:data:`PARENT_FLAG`, #1831) first, else the step's ACTIVE
+    rule. A live rule whose enabler fails :func:`check_enabler` is flagged
+    ``needs_attention`` (+ audit) and ``None`` is returned: the approval waits for a human."""
     from .tools.mcp_external_call import run_definition
 
     run = store.get_run(run_id) or {}
     tenant_id, workflow_id = str(run.get("tenant_id") or ""), str(run.get("workflow_id") or "")
     if not tenant_id or not workflow_id:
         return None
+    rule, reason = None, None
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
-        rule = live_rule(conn, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id)
-        if rule is None or rule.get("status") != ACTIVE:
-            return None
         definition, _ = run_definition(conn, run_id)
-        reason = check_enabler(store, conn, rule=rule, run={**run, "run_id": run_id},
-                               definition=definition)
-        if reason and reason not in _TRANSIENT:
-            mark_attention(conn, rule_id=int(rule["id"]), reason=reason)
+        inherited, refusal = _parent_rule(store, conn, run={**run, "run_id": run_id},
+                                          definition=definition or {}, step_id=step_id)
+        if inherited is None:
+            live = live_rule(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                             step_id=step_id)
+            if live is not None and live.get("status") == ACTIVE:
+                rule = live
+                reason = check_enabler(store, conn, rule=rule, run={**run, "run_id": run_id},
+                                       definition=definition)
+                if reason and reason not in _TRANSIENT:
+                    mark_attention(conn, rule_id=int(rule["id"]), reason=reason)
+    if inherited is not None:
+        return inherited
+    if refusal:
+        store.audit(run_id=run_id, event_type="approval.parent_approver.refused",
+                    payload={"step_id": step_id, "reason": refusal,
+                             "parent_run_id": run.get("parent_run_id")})
+    if rule is None:
+        return None
     if reason in _TRANSIENT:
         logger.warning("auto-approve: rule %s skipped for run %s (%s)", rule["id"], run_id,
                        reason)
@@ -283,7 +358,9 @@ def rule_for_run(store: Any, run_id: str, step_id: str) -> dict | None:
 __all__ = [
     "ACCOUNT_DISABLED", "ACTIVE", "ALLOW_FLAG", "DIRECTORY_UNAVAILABLE", "account_refusal", "AUTO_DECIDER", "EDITABLE_INPUTS", "INITIATOR",
     "NEEDS_ATTENTION", "NOT_ALLOWED", "NO_PERMISSION", "NOT_APPROVAL", "NOT_ELIGIBLE",
-    "OFF", "ON_BEHALF_KEY", "PAT_MISSING", "RULE_KEY", "Enabler", "approval_steps",
+    "OFF", "ON_BEHALF_KEY", "PARENT_FLAG", "PARENT_RULE_PREFIX", "PAT_MISSING", "RULE_KEY",
+    "Enabler", "approval_steps",
     "check_enabler", "disable", "enable", "enabler_of", "gated_step_ids", "live_rule",
-    "live_rules", "mark_attention", "reusable_for_rule", "rule_for_run", "step_refusal",
+    "live_rules", "mark_attention", "parent_approver", "reusable_for_rule", "rule_for_run",
+    "step_refusal",
 ]
