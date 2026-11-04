@@ -549,10 +549,12 @@
     },
     "tenant_params": {
       "fptshop": {
-        "ams_projects": "FADS"
+        "ams_projects": "FADS",
+        "ams_scan_since": "2026-01-01"
       },
       "long_chau": {
-        "ams_projects": "TADS, VADS, LADS, ADS247"
+        "ams_projects": "TADS, VADS, LADS, ADS247",
+        "ams_scan_since": "2026-01-01"
       }
     },
     "worker": {

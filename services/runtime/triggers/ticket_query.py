@@ -117,9 +117,10 @@ def named_arguments(input_schema: dict[str, Any], query: str) -> dict[str, str] 
     return pairs
 
 
-def build_poll_arguments(input_schema: dict[str, Any], *, query: str,
-                         since: datetime) -> dict[str, Any]:
-    """The arguments for one poll call. ``since`` = watermark (or the arm time)."""
+def build_poll_arguments(input_schema: dict[str, Any], *, query: str, since: datetime,
+                         test_prefixes: tuple[str, ...] = ()) -> dict[str, Any]:
+    """The arguments for one poll call. ``since`` = watermark (or the arm time);
+    ``test_prefixes`` narrows a JQL query to test tickets (:func:`narrow_jql_to_test`)."""
     props = dict((input_schema or {}).get("properties") or {})
     named = named_arguments(input_schema, query)
     if named is not None:
@@ -134,7 +135,7 @@ def build_poll_arguments(input_schema: dict[str, Any], *, query: str,
         args[arg] = query
         args[WATERMARK_ARG] = since.isoformat()
     elif arg == "jql":
-        args[arg] = _jql_with_watermark(query, since)
+        args[arg] = narrow_jql_to_test(_jql_with_watermark(query, since), test_prefixes)
     else:
         raise SpawnRefused(
             f"công cụ quét ticket không nhận mốc thời gian ({WATERMARK_ARG}/jql) — "
@@ -207,5 +208,41 @@ def summary_prefix_matcher(prefixes: tuple[str, ...] | list[str]):
     return matches
 
 
+def narrow_jql_to_test(jql: str, prefixes: tuple[str, ...] | list[str]) -> str:
+    """``jql`` AND-ed with a summary phrase search per test prefix (GitLab #1822).
+
+    A TEST environment (prefixes configured) must ask Jira for its test tickets, not cut
+    a page of real ones and filter it afterwards: a search capped at N tickets
+    (``max_results`` / ``top_k``) otherwise never reaches a fresh test ticket. The phrase
+    search is a SUPERSET (``[phân quyền] [AI TEST]`` also matches); the exact "starts
+    with" rule stays :func:`summary_prefix_matcher`, applied after. No prefixes ⇒
+    ``jql`` unchanged (prod)."""
+    phrases: list[str] = []
+    for prefix in prefixes:  # the matcher's lenient forms: "ai test" and the joined "aitest"
+        words = re.findall(r"[0-9a-z]+", prefix.lower())
+        for form in (" ".join(words), "".join(words)):
+            if form and form not in phrases:
+                phrases.append(form)
+    if not phrases or not isinstance(jql, str) or not jql.strip():
+        return jql
+    parts = _ORDER_BY.split(jql, maxsplit=1)
+    order = jql[len(parts[0]):]
+    test = " OR ".join(f'summary ~ "\\"{p}\\""' for p in phrases)
+    return f"({parts[0].strip()}) AND ({test}){' ' + order.strip() if order else ''}"
+
+
+def test_scoped_arguments(arguments: dict[str, Any], *, effects: Any) -> dict[str, Any]:
+    """A READ call's ``arguments`` with its ``jql`` narrowed to the configured test
+    tickets (``AGENTOS_TICKET_POLL_SUMMARY_PREFIXES``); a write, a call without ``jql`` or
+    an env without prefixes (prod) gets ``arguments`` unchanged."""
+    if effects != "read" or not isinstance(arguments.get("jql"), str):
+        return arguments
+    from services.api.config_tunables import get_ticket_poll_summary_prefixes
+
+    prefixes = get_ticket_poll_summary_prefixes()
+    return {**arguments, "jql": narrow_jql_to_test(arguments["jql"], prefixes)}
+
+
 __all__ = ["TicketItem", "build_poll_arguments", "extract_items", "named_arguments",
-           "next_watermark", "parse_ts", "summary_prefix_matcher"]
+           "narrow_jql_to_test", "next_watermark", "parse_ts", "summary_prefix_matcher",
+           "test_scoped_arguments"]

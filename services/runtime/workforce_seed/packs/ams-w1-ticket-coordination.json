@@ -9,10 +9,12 @@
     "kind": "ho_shared",
     "tenant_params": {
       "fptshop": {
-        "ams_projects": "FADS"
+        "ams_projects": "FADS",
+        "ams_scan_since": "2026-01-01"
       },
       "long_chau": {
-        "ams_projects": "TADS, VADS, LADS, ADS247"
+        "ams_projects": "TADS, VADS, LADS, ADS247",
+        "ams_scan_since": "2026-01-01"
       }
     },
     "tenants": [
@@ -2095,7 +2097,7 @@
                 "wf_ams_sr_17_1"
               ],
               "handoff_inputs": {
-                "access_request": "${s02_detect.extraction.data.access_request?}",
+                "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
                 "approval_group_mail": "${s02_detect.extraction.data.approval_group_mail?}",
                 "attachment_id": "${s01a_jira_get_issue.attachments.0.id?}",
                 "channel": "${s02_detect.extraction.data.channel?}",
@@ -2187,12 +2189,12 @@
         {
           "interval_s": 180,
           "kind": "ticket",
-          "query": "project in (${tenant.ams_projects}) AND statusCategory = \"To Do\" ORDER BY created ASC",
+          "query": "project in (${tenant.ams_projects}) AND created >= \"${tenant.ams_scan_since}\" AND statusCategory = \"To Do\" ORDER BY created ASC",
           "server": "jira",
           "tool": "jira_search"
         }
       ],
-      "version": "1.14.0"
+      "version": "1.15.0"
     },
     {
       "data_classes": [
@@ -2667,7 +2669,7 @@
             "depends_on": [],
             "id": "s01_jira_search",
             "params": {
-              "jql": "project in (${tenant.ams_projects}) AND issuetype in (\"Incident\", \"Support Request\") AND status in (\"1. Confirm\", \"2. In Progress\", \"3. Testing\") AND (\"Root Cause\" is EMPTY OR \"Hướng xử lý\" is EMPTY OR fixVersion is EMPTY) ORDER BY updated ASC",
+              "jql": "project in (${tenant.ams_projects}) AND created >= \"${tenant.ams_scan_since}\" AND issuetype in (\"Incident\", \"Support Request\") AND status in (\"1. Confirm\", \"2. In Progress\", \"3. Testing\") AND (\"Root Cause\" is EMPTY OR \"Hướng xử lý\" is EMPTY OR fixVersion is EMPTY) ORDER BY updated ASC",
               "max_results": 50
             },
             "skill_ref": {
@@ -2799,7 +2801,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "data_classes": [
