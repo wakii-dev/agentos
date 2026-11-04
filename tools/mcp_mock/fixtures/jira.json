@@ -406,7 +406,8 @@
             {
               "author": "Trưởng nhóm Mẫu",
               "created": "2026-10-20T09:15:00.000+0700",
-              "body": "Nhân viên mới bắt đầu ngày 17/11 (mẫu)."
+              "body": "Nhân viên mới bắt đầu ngày 17/11 (mẫu).",
+              "author_name": "truongnhommau"
             }
           ],
           "attachments": [
@@ -417,7 +418,11 @@
               "size": 2048
             }
           ],
-          "links": []
+          "links": [],
+          "assignee_name": "nhanvienmau02",
+          "reporter_name": "truongnhommau",
+          "monitor": "Giám sát Mẫu",
+          "monitor_name": "giamsatmau"
         }
       }
     },

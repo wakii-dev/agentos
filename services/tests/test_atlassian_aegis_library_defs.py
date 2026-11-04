@@ -61,6 +61,11 @@ def _tool(server: str, tool: str) -> dict:
     return next(t for t in doc["tools"] if t["name"] == tool)
 
 
+#: Definitions republished under a new version (a published one is immutable): get_issue
+#: 1.0.1 declares the username outputs aegis already answers (GitLab #1824).
+BUMPED = {"mcp_jira_jira_get_issue": "1.0.1"}
+
+
 def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
     entries = _entries()
     assert {e["mcp_server"] for e in entries} == set(SERVERS)
@@ -72,7 +77,8 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
         assert job in ("", "_groups"), e["skill_id"]
         assert e["spec"]["provenance"]["library_key"] == f"mcp:{server}.{tool}" + \
             job.replace("_", ".")
-        assert (e["status"], e["version"], e["credential"]) == ("published", "1.0.0", "required")
+        version = BUMPED.get(e["skill_id"], "1.0.0")
+        assert (e["status"], e["version"], e["credential"]) == ("published", version, "required")
         assert e["delegation_level"] == t["delegation_level"]
         (op,) = e["spec"]["operations"]
         if t["effects"] == "write":
