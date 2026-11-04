@@ -277,8 +277,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -295,8 +297,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "Hình thức thanh toán",
@@ -482,8 +486,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -500,8 +506,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
@@ -740,8 +748,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1042,8 +1052,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1060,8 +1072,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
         "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
@@ -1242,8 +1256,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1441,8 +1457,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1459,8 +1477,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
         "name": "Đơn hàng hủy cọc không chi tiền",

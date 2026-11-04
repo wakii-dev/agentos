@@ -116,6 +116,17 @@ def test_a_pair_phrase_becomes_two_inputs():
                      "customer_code_other", "tcqg_code", "attachment_id"]  # ảnh lỗi = skip
 
 
+def test_a_phrase_and_the_ticket_envelope_carry_their_input_pattern():
+    """#1825: chat reads a code input out of the sentence only through its ``pattern``
+    (``intent/slots``), so the ticket key and the order code keep theirs on every draft."""
+    flow = flow_mod.Flow(team="ams", cfg=load_config(),
+                         wf_inputs={"INC-08.1": "Mã đơn hàng; ảnh lỗi"})
+    got = {i["name"]: i for i in flow_mod.workflow_inputs(flow, "INC-08.1")}
+    for name in ("issue_key", "order_code"):
+        assert got[name]["pattern"] and got[name]["x-agentos-pattern-reason"], name
+    assert "pattern" not in got["project_key"]
+
+
 # ── logic rows (H1 HR-15) ──────────────────────────────────────────────────────
 
 

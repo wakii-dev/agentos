@@ -125,10 +125,11 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     hand-off contract adds optional inputs to SR-09.1 — a published version is immutable,
     so the changed definition carries a NEW version (the 1.0.0 one is SR09_PIN); 1.1.1 =
     the hand-off inputs flagged ``handoff_only`` (spec access-request-chat-self-service R-3);
-    1.1.2 = SR-10.1's required ``request_reason`` (R-20) joins the widened contract."""
+    1.1.2 = SR-10.1's required ``request_reason`` (R-20) joins the widened contract;
+    1.1.3 = the ticket envelope's ``issue_key`` carries its pattern (#1825)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.2"
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.3"
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 

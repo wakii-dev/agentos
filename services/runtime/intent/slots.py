@@ -233,6 +233,31 @@ def _names_another_time(spec: SlotSpec, found: Candidates) -> bool:
     return False
 
 
+def _exclusive(picks: dict[str, list[Any]]) -> dict[str, list[Any]]:
+    """One stated value fills at most one slot: a value that is the ONLY reading of
+    exactly one slot belongs to that slot, so it is no longer a reading of the others
+    (``đơn 3143…, ticket FADS-9202``: the ticket key fits only the ticket slot, so the
+    order slot is left with the order code). Repeated until nothing changes. A value
+    that is the only reading of two slots stays with both (ambiguous, asked)."""
+    picks = {name: list(values) for name, values in picks.items()}
+    changed = True
+    while changed:
+        changed = False
+        sole: dict[Any, list[str]] = {}
+        for name, values in picks.items():
+            if len(values) == 1 and values[0] is not VAGUE:
+                sole.setdefault(values[0], []).append(name)
+        for value, owners in sole.items():
+            if len(owners) != 1:
+                continue
+            for name, values in picks.items():
+                if name != owners[0] and len(values) > 1 and value in values \
+                        and VAGUE not in values:  # a vague time keeps the slot asked
+                    values.remove(value)
+                    changed = True
+    return picks
+
+
 def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
                        given: Mapping[str, Any] | None = None) -> SlotFill:
     """Step 1 (pure). ``given`` = caller values: kept as they are, never re-read."""
@@ -252,7 +277,7 @@ def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
         ambiguous += [s.name for s in dates if candidate_values(s, found)]
         open_specs = [s for s in open_specs if s not in dates]
 
-    picks = {s.name: candidate_values(s, found) for s in open_specs}
+    picks = _exclusive({s.name: candidate_values(s, found) for s in open_specs})
     claimed: dict[Any, list[str]] = {}
     for name, values in picks.items():
         if len(values) == 1:

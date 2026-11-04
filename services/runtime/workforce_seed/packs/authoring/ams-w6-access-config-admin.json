@@ -147,7 +147,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_inc_17_2": {
       "status": "published",
@@ -227,7 +227,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_sr_05_1": {
       "status": "published",
@@ -351,7 +351,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_sr_09_1": {
       "data_classes": [
@@ -444,7 +444,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_sr_10_1": {
       "status": "published",
@@ -459,7 +459,9 @@
           "name": "issue_key",
           "required": false,
           "label": "Mã ticket Jira (để trống khi AMS chủ động cấp)",
-          "note": "Ticket XIN QUYỀN — kết quả được bình luận vào đây. AMS chủ động cấp hoặc xin qua chat (không có ticket xin quyền) thì để trống: hệ thống bỏ qua bước đọc ticket và bước bình luận (spec mcp-aegis-jira-confluence R-18). Link ticket nghiệp vụ người dùng dán trong chat (vd TADS-65703) là ĐÍCH cần quyền, không bao giờ điền ô này (spec access-request-chat-self-service OQ-7)."
+          "note": "Ticket XIN QUYỀN — kết quả được bình luận vào đây. AMS chủ động cấp hoặc xin qua chat (không có ticket xin quyền) thì để trống: hệ thống bỏ qua bước đọc ticket và bước bình luận (spec mcp-aegis-jira-confluence R-18). Link ticket nghiệp vụ người dùng dán trong chat (vd TADS-65703) là ĐÍCH cần quyền, không bao giờ điền ô này (spec access-request-chat-self-service OQ-7).",
+          "pattern": null,
+          "x-agentos-pattern-reason": null
         },
         {
           "name": "project_key",
@@ -979,7 +981,7 @@
           }
         }
       },
-      "version": "1.2.2",
+      "version": "1.2.3",
       "approver_role": "finance.approver"
     },
     "wf_ams_sr_17_1": {
@@ -1042,7 +1044,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     }
   }
 }

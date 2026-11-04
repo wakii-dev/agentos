@@ -111,6 +111,13 @@ def _norm(text: str) -> str:
 # ── inputs (G-b) ─────────────────────────────────────────────────────────────
 
 
+#: Input-contract keys a ``workflow_inputs.phrases`` entry may declare beside name/type/
+#: label (the ``ticket_envelope`` items are copied whole). ``pattern`` is what lets chat
+#: read the value out of a sentence (``intent/slots``: a code that fullmatches it) and
+#: check a typed one; the reason is the sentence shown when a typed value misses it.
+_CONTRACT_KEYS = ("pattern", "x-agentos-pattern-reason", "max_length")
+
+
 def _phrases(cell: str, separator: str) -> list[str]:
     return [p.strip() for p in str(cell or "").split(separator) if p.strip()]
 
@@ -150,7 +157,8 @@ def workflow_inputs(flow: Flow, wf: str) -> list[dict] | None:
         else:  # one input, or several (``inputs``: a phrase naming a pair, "2 mã KH")
             for item in ([entry] if entry.get("name") else entry.get("inputs") or []):
                 out.append({"name": item["name"], "type": item.get("type") or "string",
-                            "label": item.get("label") or phrase, "required": True})
+                            "label": item.get("label") or phrase, "required": True,
+                            **{k: item[k] for k in _CONTRACT_KEYS if k in item}})
     seen: set[str] = set()
     return [i for i in out if not (i["name"] in seen or seen.add(i["name"]))]
 
