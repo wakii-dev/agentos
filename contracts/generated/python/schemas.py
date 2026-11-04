@@ -3180,6 +3180,10 @@ class WorkerPackV2McpServer(BaseModel):
     """
     Only with transport 'aegis' (dependentRequired): the kind mock URL; AGENTOS_MCP_AEGIS_BASE_URL overrides it at seed.
     """
+    aegis_server: WorkerPackSlug | None = None
+    """
+    Only with transport 'aegis' (dependentRequired): the aegis server key this server is served at, when it differs from server_key (access-request-chat-self-service R-21) — the seed writes AGENTOS_MCP_AEGIS_BASE_URL/mcp/<aegis_server>. Absent = server_key. Mirror of mcp_aegis_result.py::AEGIS_KEY_RE.
+    """
     token_strategy: WorkerPackTokenStrategy | None = None
     delegation_level: WorkerPackDelegationLevel | None = None
     timeout_s: Annotated[int | None, Field(ge=1)] = None

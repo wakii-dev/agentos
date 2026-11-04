@@ -7,10 +7,14 @@ registry path; this module holds only what is particular to the aegis wire, so n
 
 Why it exists
 =============
-* **Endpoint at call time (R-14).** ``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server_key>`` when
+* **Endpoint at call time (R-14).** ``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<aegis key>`` when
   the deployment sets the base, else the server row's own ``base_url`` (the kind mock).
-  The seed writer and the hub both use :func:`aegis_endpoint`, so switching an
-  environment from mock to real aegis is a setting change — no re-seed of the rows.
+  The aegis key is the server's ``server_key``, unless the pack declares ``aegis_server``
+  (access-request-chat-self-service R-21: ``jira-requester-read`` is served at aegis's
+  client-pat ``jira``); the seed writes that path onto the row, and the hub reads it back
+  from the row (:func:`aegis_endpoint`), so no column records it. The seed writer and the
+  hub both use :func:`aegis_endpoint`, so switching an environment from mock to real
+  aegis is a setting change — no re-seed of the rows.
 * **Upstream status (probe 2026-10-27, OQ-3).** aegis forwards an upstream HTTP error as
   a TOOL error (``isError: true``) whose text is ``call failed, status: <n>, response:
   <upstream body>`` — e.g. Jira ``404 {"errorMessages":["The user named 'x' does not
@@ -58,18 +62,52 @@ _STATUS_RE = re.compile(r"^\s*call failed, status:\s*(\d{3})\b")
 STATUS_REASONS: dict[int, tuple[str, str]] = {401: ("auth", "upstream_unauthorized"),
                                               403: ("not_permitted", "upstream_forbidden")}
 
-#: The path an aegis server is served at under the base (``/mcp/<server_key>``).
+#: The path an aegis server is served at under the base (``/mcp/<aegis key>``).
 MCP_PATH = "/mcp/"
 
+#: Grammar of an aegis server key (``aegis_server``) — the pack's server-key grammar
+#: (``WorkerPackSlug`` of ``contracts/schemas/worker-pack.schema.json``).
+AEGIS_KEY_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
-def aegis_endpoint(server_key: str, row_base_url: str | None) -> str:
-    """Where ``server_key`` (``transport='aegis'``) is dialled NOW: the deployment's aegis
-    base when set, else the row's own ``base_url`` (``""`` when neither — the caller
-    refuses)."""
+
+def declared_aegis_server(server: dict[str, Any]) -> str | None:
+    """A pack server's ``aegis_server`` (the aegis key it is served at), or ``None`` when
+    it declares none. Raises ``ValueError`` on a key outside :data:`AEGIS_KEY_RE`, or on a
+    server whose ``transport`` is not ``aegis`` (the field means nothing there)."""
+    value = server.get("aegis_server")
+    if value is None:
+        return None
+    key = server.get("server_key")
+    if server.get("transport") != "aegis":
+        raise ValueError(f"server {key!r} declares aegis_server but its transport is not "
+                         "'aegis'")
+    if not (isinstance(value, str) and AEGIS_KEY_RE.fullmatch(value)):
+        raise ValueError(f"server {key!r}: aegis_server {value!r} must match "
+                         f"{AEGIS_KEY_RE.pattern}")
+    return value
+
+
+def aegis_endpoint(server_key: str, row_base_url: str | None,
+                   aegis_server: str | None = None) -> str:
+    """Where ``server_key`` (``transport='aegis'``) is dialled NOW (``""`` when nowhere —
+    the caller refuses).
+
+    Deployment aegis base set: ``<base>/mcp/<aegis_server>`` when the caller passes the
+    declared key (the seed); else the row's ``base_url`` when it already is
+    ``<base>/mcp/<key>`` (the seed wrote the declared key there); else
+    ``<base>/mcp/<server_key>``. No base: the row's own ``base_url`` (the kind mock)."""
     from services.api.config_integrations import get_mcp_aegis_base_url
 
     base = get_mcp_aegis_base_url()
-    return f"{base}{MCP_PATH}{server_key}" if base else str(row_base_url or "")
+    if not base:
+        return str(row_base_url or "")
+    served = f"{base}{MCP_PATH}"
+    if aegis_server:
+        return f"{served}{aegis_server}"
+    row = str(row_base_url or "")
+    if row.startswith(served) and AEGIS_KEY_RE.fullmatch(row[len(served):]):
+        return row
+    return f"{served}{server_key}"
 
 
 def _texts(result: dict[str, Any]) -> list[str]:
@@ -151,5 +189,6 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
     return hook
 
 
-__all__ = ["ABSENT_KEY", "PRESENCE_KEY", "STATUS_REASONS", "absent_output", "aegis_endpoint",
-           "presence_view", "tool_error_hook", "upstream_status"]
+__all__ = ["ABSENT_KEY", "AEGIS_KEY_RE", "PRESENCE_KEY", "STATUS_REASONS", "absent_output",
+           "aegis_endpoint", "declared_aegis_server", "presence_view", "tool_error_hook",
+           "upstream_status"]

@@ -172,13 +172,20 @@ def _check_zone(store, conn, server_key: str, tenant_id: str) -> None:
 
 def _check_transport_zone(pack: dict, server: dict) -> None:
     """A transport override (``aegis``) dials ``base_url`` with the INTERNAL admin bearer —
-    an external-zone server may not carry one (T-13 B4; the schema refuses it too)."""
+    an external-zone server may not carry one (T-13 B4; the schema refuses it too). An
+    ``aegis_server`` is valid only on an aegis server, in the server-key grammar (R-21)."""
+    from ..tools.mcp_aegis_result import declared_aegis_server
+
     key = str(server["server_key"])
     if server.get("transport") is not None and _zone(key) != "internal":
         raise _pack_error(
             f"pack {pack.get('pack_id')!r}: server {key!r} is in zone {_zone(key)!r} and "
             f"declares transport {server.get('transport')!r} — a transport override is for "
             "internal-zone servers only")
+    try:
+        declared_aegis_server(server)
+    except ValueError as exc:
+        raise _pack_error(f"pack {pack.get('pack_id')!r}: {exc}") from exc
 
 
 def _default_headers(conn, server_key: str) -> dict[str, str] | None:
@@ -195,16 +202,21 @@ def _default_headers(conn, server_key: str) -> dict[str, str] | None:
 
 
 def _aegis_base_url(server: dict) -> str | None:
-    """``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<server_key>`` for a ``transport='aegis'``
+    """``<AGENTOS_MCP_AEGIS_BASE_URL>/mcp/<aegis key>`` for a ``transport='aegis'``
     server when that base is set (spec mcp-aegis-inside R-6 — kind keeps the pack's mock
-    URL, CI/prod point at aegis); else ``None`` (the pack's own value). The hub dials the
-    SAME formula at call time (``mcp_aegis_result.aegis_endpoint``, R-14), so the row
-    only matters where the deployment sets no base."""
-    from ..tools.mcp_aegis_result import aegis_endpoint
+    URL, CI/prod point at aegis); else ``None`` (the pack's own value). The aegis key is
+    the declared ``aegis_server``, else the ``server_key`` (access-request-chat-self-service
+    R-21). The hub dials the SAME formula at call time (``mcp_aegis_result.aegis_endpoint``,
+    R-14) and reads a declared key back from this row's URL."""
+    from ..tools.mcp_aegis_result import aegis_endpoint, declared_aegis_server
 
+    try:
+        aegis_server = declared_aegis_server(server)
+    except ValueError as exc:
+        raise _pack_error(str(exc)) from exc
     if server.get("transport") != "aegis":
         return None
-    return aegis_endpoint(str(server["server_key"]), None) or None
+    return aegis_endpoint(str(server["server_key"]), None, aegis_server) or None
 
 
 def _check_credential_headers(store, conn, server_key: str, tenant_id: str) -> None:

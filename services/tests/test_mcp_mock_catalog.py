@@ -297,5 +297,21 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
     assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "ict-order-read", "jira",
-                       "confluence", "jira-write", "jira-files", "jira-admin", "confluence-admin"}
+                       "confluence", "jira-write", "jira-files", "jira-requester-read",
+                       "jira-admin", "confluence-admin"}
     assert not any(mcp_mock.wire_config(k)["annotations"] for k in outside)
+
+
+def test_the_requester_read_server_serves_the_jira_issue_contract_byte_for_byte():
+    """spec access-request-chat-self-service R-21 / OQ-14: ``jira-requester-read`` is the
+    aegis Jira read path called with the ASKER's PAT — the same ``jira_get_issue`` contract
+    as ``jira``, a no-approval read, and nothing else (no write can ride the asker's PAT)."""
+    def tools(key):
+        doc = json.loads((mcp_mock.FIXTURE_DIR / f"{key}.json").read_text(encoding="utf-8"))
+        return {t["name"]: t for t in doc["tools"]}
+
+    requester = tools("jira-requester-read")
+    assert list(requester) == ["jira_get_issue"]
+    assert requester["jira_get_issue"] == tools("jira")["jira_get_issue"]
+    assert requester["jira_get_issue"]["effects"] == "read"
+    assert requester["jira_get_issue"]["delegation_level"] == "L0"

@@ -12,7 +12,13 @@ Red when reverted:
   * a caller value always wins; one (tool, arguments) is called once per turn;
   * a declaration can never bind the person's login, and the gateway never fills the
     account from it (QĐ-1); a non-read tool is refused before any call;
-  * the S0 redactor keeps the link and the account codes the turn carries.
+  * the S0 redactor keeps the link and the account codes the turn carries;
+  * R-21: an input is read from ANOTHER input's value (``from_slot`` prefix, a
+    ``{slot.x}`` read) in a second pass after the fill; one read per (tool, args) per
+    turn; a failed read / a source that does not fit leaves the slot asked with a
+    reason naming the source; a caller value wins; a link fills the source and both
+    inputs read from it in the same turn; a declaration naming an unknown input or a
+    chain is refused at seed time.
 Synthetic hosts and data only.
 """
 from __future__ import annotations
@@ -57,6 +63,8 @@ SPECS = (
     spec_from_input({"name": "page_id", "label": "Trang", "required": False,
                      "pattern": "^[1-9][0-9]{0,19}$"}),
 )
+ISSUES = {"FADS-1234": {"key": "FADS-1234", "issuetype": "Service Request",
+                        "summary": "Tra đơn"}}
 PAGES = {"900101": {"id": "900101", "title": "Mẫu", "space": "TADS"}}
 SPACES = {"TADS", "ABC"}
 
@@ -67,9 +75,21 @@ def calls(monkeypatch):
 
     async def fake(conn, step, args, **kw):
         seen.append((step.tool, dict(args), kw))
+        if step.tool == "jira_get_issue":
+            if args["issue_key"].startswith("DENY-"):
+                raise McpCallError("Không có quyền đọc ticket.", reason="not_permitted")
+            if args["issue_key"].startswith("BOOM-"):
+                raise RuntimeError("vault not set up")  # an unexpected fault
+            if args["issue_key"].endswith("-TEST"):
+                raise McpCallError("issue_key: does not match", reason="schema")
+            if args["issue_key"] not in ISSUES:
+                raise McpCallError("Không tìm thấy ticket.", reason="http")
+            return ISSUES[args["issue_key"]]
         if step.tool == "confluence_get_page":
+            if args["page_id"] == "500500":
+                raise RuntimeError("worker bind failed")
             if args["page_id"] not in PAGES:
-                raise McpCallError("Không tìm thấy trang.", reason="not_found")
+                raise McpCallError("Không tìm thấy trang.", reason="http")
             return PAGES[args["page_id"]]
         key = args["space_key"]
         hit = [s for s in SPACES if s.casefold() == key.casefold()]
@@ -237,9 +257,19 @@ def test_a_link_that_cannot_be_read_is_not_replaced_by_a_word(calls):
 def test_a_failed_read_leaves_the_slot_asked_with_a_reason(calls):
     derived, filled = _filled(f"xem https://{WIKI}/pages/viewpage.action?pageId=404404")
     assert "space_key" not in filled.params
-    assert "«Space Confluence»" in derived.reasons["space_key"]
-    assert "Không tìm thấy trang" in derived.reasons["space_key"]
+    assert derived.reasons["space_key"] == (  # plain words; the system text goes to the log
+        "Em chưa đọc được link anh chị gửi lúc này nên chưa biết «Space Confluence» — "
+        "anh chị nhập giúp em.")
     assert filled.params == {"page_id": "404404"}  # the id itself is in the link
+
+
+def test_an_unexpected_fault_of_a_link_read_never_breaks_the_turn(calls, metered, caplog):
+    with caplog.at_level("ERROR", logger="agentos.runtime.intent.slot_derive"):
+        derived, filled = _filled(f"xem https://{WIKI}/pages/viewpage.action?pageId=500500")
+    assert "space_key" not in filled.params
+    assert derived.reasons["space_key"].startswith("Em chưa đọc được link anh chị gửi lúc này")
+    assert "worker bind failed" not in derived.reasons["space_key"]
+    assert ("link", "error") in metered and "worker bind failed" in caplog.text
 
 
 def test_a_space_the_system_does_not_list_is_not_taken(calls):
@@ -325,6 +355,317 @@ def test_a_tool_that_is_not_a_no_approval_read_is_refused_before_any_call(monkey
         slot_options._run(slot_derive.call_read_tool(
             None, step, {"page_id": "1"}, tenant_id="t1", principal_token="tok",
             principal_sub="u1"))
+
+
+# --- R-21: an input read from another input's value (second pass) -----------------------
+
+D_ISSUE = {"from_url": {"hosts_config": "jira", "path": ["/browse/{value}"]}}
+D_PREFIX = {"from_slot": {"slot": "issue_key", "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-"}}
+READ_ISSUE = {"server": "jira-requester-read", "tool": "jira_get_issue",
+              "args": {"issue_key": "{slot.issue_key}"}}
+D_TYPE = {"from_tool": [{**READ_ISSUE, "take": "/issuetype"}]}
+D_SUMMARY = {"from_tool": [{**READ_ISSUE, "take": "/summary"}]}
+TICKET = {"issue_key": D_ISSUE, "project_key": D_PREFIX, "issue_type": D_TYPE,
+          "summary": D_SUMMARY}
+TICKET_INPUTS = [
+    {"name": "issue_key", "label": "Mã ticket Jira", "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$"},
+    {"name": "project_key", "label": "Project Jira"},
+    {"name": "issue_type", "label": "Loại ticket"},
+    {"name": "summary", "label": "Tiêu đề", "required": False},
+]
+TICKET_SPECS = tuple(spec_from_input(i) for i in TICKET_INPUTS)
+
+
+def _two_passes(text, given=None, declared=TICKET, specs=TICKET_SPECS):
+    derived = _derive_with(specs, text, given, declared)
+    filled = derived.settle(fill_deterministic(specs, text, today=date(2026, 10, 28),
+                                               given=derived.given))
+    from_slots = slot_derive.prepare_from_slots(specs, filled, reads=derived.reads)
+    return from_slots, from_slots.settle(filled)
+
+
+def _derive_with(specs, text, given, declared):
+    return slot_derive.prepare(
+        None, specs, label="workflow:wf", tenant_id="t1", text=text, given=given,
+        principal_token="tok", principal_sub="u1", declarations=declared,
+        hosts_of=lambda tenant, name: HOSTS.get(name, frozenset()))
+
+
+def test_the_project_is_the_prefix_of_the_ticket_typed_in_the_sentence(calls):
+    from_slots, filled = _two_passes("tra giúp em ticket FADS-1234",
+                                     declared={"project_key": D_PREFIX})
+    assert filled.params == {"issue_key": "FADS-1234", "project_key": "FADS"}
+    assert filled.sources["project_key"] == slot_derive.SOURCE_SLOT
+    assert from_slots.derived_from == {"project_key": "issue_key"}
+    assert calls == []  # a prefix is read with no tool
+
+
+def test_both_inputs_are_read_from_one_ticket_with_one_call(calls):
+    from_slots, filled = _two_passes("tra giúp em ticket FADS-1234")
+    assert filled.params == {"issue_key": "FADS-1234", "project_key": "FADS",
+                             "issue_type": "Service Request", "summary": "Tra đơn"}
+    assert {filled.sources[n] for n in ("project_key", "issue_type", "summary")} == {"slot"}
+    assert [(c[0], c[1]) for c in calls] == [("jira_get_issue", {"issue_key": "FADS-1234"})]
+    assert calls[0][2]["principal_token"] == "tok"  # as the requester
+    assert from_slots.reasons == {}
+
+
+def test_a_jira_link_fills_the_ticket_then_both_inputs_in_the_same_turn(calls):
+    from_slots, filled = _two_passes(f"em cần xem https://{JIRA}/browse/FADS-1234")
+    assert filled.params["issue_key"] == "FADS-1234"
+    assert filled.sources["issue_key"] == slot_derive.SOURCE_LINK
+    assert (filled.params["project_key"], filled.params["issue_type"]) == (
+        "FADS", "Service Request")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("text", ["tra giúp em đơn này", "ticket fads-1234 nhé"])
+def test_no_source_value_means_nothing_is_read(calls, text):
+    from_slots, filled = _two_passes(text)
+    assert filled.params == {} and from_slots.reasons == {} and calls == []
+
+
+def test_a_source_that_does_not_fit_the_prefix_is_asked_with_a_reason(calls):
+    from_slots, filled = _two_passes("x", given={"issue_key": "1234"},
+                                     declared={"project_key": D_PREFIX})
+    assert "project_key" not in filled.params and calls == []
+    assert from_slots.reasons["project_key"] == (
+        "Em không tra được «1234» nên chưa biết «Project Jira» — anh chị nhập giúp em.")
+
+
+@pytest.mark.parametrize("key, reason", [
+    ("FADS-404", "Em chưa đọc được «FADS-404» lúc này nên chưa biết «Loại ticket» — anh chị "
+                 "nhập giúp em."),
+    ("DENY-1", "Em chưa đọc được «DENY-1» bằng tài khoản của anh chị nên chưa biết «Loại "
+               "ticket» — anh chị nhập giúp em. (Lưu kết nối ở «Kết nối của tôi» thì lần sau "
+               "em tự điền.)"),
+    ("FADS-TEST", "Em không tra được «FADS-TEST» nên chưa biết «Loại ticket» — anh chị nhập "
+                  "giúp em."),
+])
+def test_a_ticket_that_cannot_be_read_leaves_the_type_asked(calls, key, reason):
+    from_slots, filled = _two_passes(f"ticket {key}")
+    assert filled.params["project_key"] == key.split("-")[0]  # the prefix still holds
+    assert "issue_type" not in filled.params
+    assert from_slots.reasons["issue_type"] == reason  # no system text
+    refs = from_slots.context_refs({slot_options.REASONS_KEY: {"x": "y"}})
+    assert {"x", "issue_type", "summary"} <= set(refs[slot_options.REASONS_KEY])
+
+
+def test_a_typed_value_wins_over_the_derived_one(calls):
+    _, filled = _two_passes("ticket FADS-1234",
+                            given={"project_key": "OTHER", "issue_type": "Bug"})
+    assert (filled.params["project_key"], filled.params["issue_type"]) == ("OTHER", "Bug")
+    assert filled.sources["issue_type"] == slots.SOURCE_CALLER
+
+
+def test_a_model_guess_gives_way_and_is_dropped_on_a_reason(calls):
+    guessed = slots.SlotFill({"issue_key": "FADS-404", "issue_type": "Bug"},
+                             {"issue_key": "text", "issue_type": slots.SOURCE_MODEL})
+    reads = slot_derive.TurnReads(None, "workflow:wf", tenant_id="t1",
+                                  principal_token="tok", declarations=TICKET)
+    from_slots = slot_derive.prepare_from_slots(TICKET_SPECS, guessed, reads=reads)
+    filled = from_slots.settle(guessed)
+    assert "issue_type" not in filled.params and "issue_type" in from_slots.reasons
+
+
+def test_a_model_guess_is_never_a_source(calls):
+    guessed = slots.SlotFill({"issue_key": "FADS-1234"}, {"issue_key": slots.SOURCE_MODEL})
+    reads = slot_derive.TurnReads(None, "workflow:wf", tenant_id="t1",
+                                  principal_token="tok", declarations=TICKET)
+    from_slots = slot_derive.prepare_from_slots(TICKET_SPECS, guessed, reads=reads)
+    assert from_slots.values == {} and from_slots.reasons == {} and calls == []
+
+
+@pytest.fixture
+def metered(monkeypatch):
+    from services.runtime.intent import metrics
+
+    seen: list = []
+    monkeypatch.setattr(metrics, "count",
+                        lambda counter, **kw: seen.append((kw.get("source"), kw.get("outcome"))))
+    return seen
+
+
+def test_an_unexpected_read_fault_becomes_the_reason(calls, metered, caplog):
+    with caplog.at_level("ERROR", logger="agentos.runtime.intent.slot_derive"):
+        from_slots, filled = _two_passes("ticket BOOM-1")
+    assert filled.params["project_key"] == "BOOM"  # no read needed: still filled
+    assert from_slots.reasons["issue_type"] == (
+        "Em chưa đọc được «BOOM-1» lúc này nên chưa biết «Loại ticket» — anh chị nhập giúp em.")
+    assert ("slot", "error") in metered and "vault not set up" in caplog.text
+
+
+def test_a_worker_lookup_fault_never_breaks_the_turn(calls, metered, monkeypatch):
+    def broken(conn, label, *, tenant_id):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(slot_derive, "workflow_worker", broken)
+    from_slots, filled = _two_passes("ticket FADS-1234")
+    assert "issue_type" not in filled.params and "issue_type" in from_slots.reasons
+    assert calls == []
+
+
+def test_a_declarations_fault_never_breaks_the_turn(metered):
+    class Broken:
+        def cursor(self):
+            raise RuntimeError("db down")
+
+    reads = slot_derive.TurnReads(Broken(), "workflow:wf", tenant_id="t1",
+                                  principal_token="tok")
+    filled = slots.SlotFill({"issue_key": "FADS-1"}, {"issue_key": slots.SOURCE_TEXT})
+    assert slot_derive.prepare_from_slots(TICKET_SPECS, filled, reads=reads) == \
+        slot_derive.FromSlots()
+    assert metered == [("slot", "error")]
+
+
+def test_a_malformed_declaration_is_metered_once_per_turn(calls, metered):
+    bad = {**TICKET, "project_key": {"from_slot": {"slot": "issue_key", "pattern": "(["}}}
+    _two_passes("ticket FADS-1234", declared=bad)  # no link: the slot pass meters it
+    assert metered.count(("slot", "bad_declaration")) == 1
+    metered.clear()
+    bad = {**TICKET, "project_key": {"from_url": {"hosts_config": "jira"}}}
+    _two_passes(f"https://{JIRA}/browse/FADS-1234", declared=bad)  # the link pass meters
+    assert [m for m in metered if m[1] == "bad_declaration"] == [("link", "bad_declaration")]
+
+
+def test_a_blank_form_value_is_no_value_so_it_is_read(calls):
+    _, filled = _two_passes("", given={"issue_key": "FADS-1234", "project_key": "",
+                                       "issue_type": " "})
+    assert (filled.params["project_key"], filled.params["issue_type"]) == (
+        "FADS", "Service Request")
+    assert filled.sources["issue_type"] == slot_derive.SOURCE_SLOT
+
+
+def _ticket_plan(text, given=None):
+    from services.runtime.intent.plan import TargetSchema, compile_plan
+
+    from_slots, filled = _two_passes(text, given=given)
+    schema = TargetSchema(required=("issue_key", "project_key", "issue_type"),
+                          optional=("summary",), source="workflow", fields=TICKET_SPECS)
+    return compile_plan(label="workflow:wf", turn_id="t1", label_source="pinned",
+                        confidence=1.0, schema=schema, inputs=filled.params,
+                        context_refs=from_slots.context_refs(filled.context_refs()))
+
+
+def _ticket_form(plan, submitted=None):
+    from services.runtime.ai.chat_card_form import missing_form
+
+    card = missing_form({"inputs": _with(**TICKET)}, plan, title="Tra ticket", text="",
+                        today=date(2026, 10, 28), submitted=submitted)
+    return {f["name"]: f for f in card["fields"]}
+
+
+def test_the_form_lets_the_inputs_read_from_an_asked_ticket_be_left_blank(calls):
+    plan = _ticket_plan("tra giúp em ticket")  # no ticket in the sentence
+    assert plan.missing == ("issue_key", "project_key", "issue_type")  # never run blank
+    fields = _ticket_form(plan)
+    assert fields["issue_key"]["required"] is True and "note" not in fields["issue_key"]
+    for name in ("project_key", "issue_type"):
+        assert fields[name]["required"] is False
+        assert fields[name]["note"] == "Để trống, em tự lấy từ «Mã ticket Jira»."
+
+
+def test_a_ticket_sent_from_the_form_fills_the_blank_inputs(calls):
+    plan = _ticket_plan("", given={"issue_key": "FADS-1234", "project_key": "",
+                                   "issue_type": ""})
+    assert plan.missing == ()
+    assert (plan.params["project_key"], plan.params["issue_type"]) == (
+        "FADS", "Service Request")
+
+
+def test_a_ticket_that_cannot_be_read_asks_its_inputs_with_the_reason(calls):
+    submitted = {"issue_key": "DENY-1", "project_key": "", "issue_type": ""}
+    plan = _ticket_plan("", given=submitted)
+    assert plan.missing == ("issue_type",)
+    fields = _ticket_form(plan, submitted=submitted)
+    assert fields["issue_type"]["required"] is True  # its source is given: asked as usual
+    assert fields["issue_type"]["note"].startswith("Em chưa đọc được «DENY-1» bằng tài khoản")
+
+
+def test_a_chain_is_not_read_at_turn_time(calls):
+    chained = {**TICKET, "issue_type": {"from_slot": {"slot": "project_key",
+                                                      "pattern": "(?P<value>.+)"}}}
+    _, filled = _two_passes("ticket FADS-1234", declared=chained)
+    assert "issue_type" not in filled.params
+
+
+@pytest.mark.parametrize("raw", [
+    {"from_slot": {"slot": "issue_key", "pattern": "([A-Z"}},
+    {"from_slot": {"slot": "issue_key", "pattern": "^([A-Z]+)-"}},
+    {"from_slot": {"slot": "issue key", "pattern": "(?P<value>.+)"}},
+    {"from_tool": [{**READ_ISSUE, "args": {"k": "{value}"}, "take": "/x"}]},
+    {"from_tool": [{**READ_ISSUE, "args": {"k": "{slot.issue_key}-{query.x}"},
+                    "take": "/x"}]},
+    {**D_ISSUE, **D_PREFIX, "from_tool": [{**READ_ISSUE, "args": {"k": "{value}"},
+                                           "take": "/x"}]},
+    # R-21 review: a slot step that can never run (no value is set before it)
+    {"from_tool": [{**READ_ISSUE, "args": {"issue_key": "{slot.issue_key}", "t": "{value}"},
+                    "take": "/x"}]},
+    {"from_tool": [{**READ_ISSUE, "take": "/x", "verify": True}]},
+])
+def test_a_malformed_slot_declaration_is_refused(raw):
+    with pytest.raises(DeriveSpecError):
+        slot_derive.parse(raw)
+
+
+def test_a_value_set_by_an_earlier_slot_step_may_be_used():
+    derive = slot_derive.parse({"from_tool": [
+        {**READ_ISSUE, "take": "/issuetype"},
+        {**READ_ISSUE, "args": {"issue_key": "{slot.issue_key}", "t": "{value}"},
+         "take": "/x"}]})
+    assert len(derive.slot_steps) == 2
+
+
+def test_a_slot_declaration_needs_no_link():
+    derive = slot_derive.parse(D_TYPE)
+    assert derive.hosts_config == "" and derive.steps == ()
+    assert derive.sources == ("issue_key",) and len(derive.all_steps) == 1
+
+
+def _with(**declared):
+    return [{**i, DERIVE_KEY: declared[i["name"]]} if i["name"] in declared else i
+            for i in TICKET_INPUTS]
+
+
+def test_the_pack_check_accepts_the_ticket_envelope():
+    from services.runtime.workforce_seed.pack_checks import check_derive_declarations
+
+    tools = {("jira-requester-read", "jira_get_issue"): {"effects": "read",
+                                                         "delegation_level": "L0"}}
+    check_derive_declarations({"inputs": _with(**TICKET)}, tools)
+    with pytest.raises(ValueError, match="does not declare"):
+        check_derive_declarations({"inputs": _with(**TICKET)}, {})
+
+
+@pytest.mark.parametrize("declared, words", [
+    ({"project_key": {"from_slot": {"slot": "ticket", "pattern": "(?P<value>.+)"}}},
+     "không phải đầu vào"),
+    ({"project_key": D_PREFIX, "issue_type": {"from_slot": {
+        "slot": "project_key", "pattern": "(?P<value>.+)"}}}, "dây chuyền"),
+    ({"project_key": {"from_slot": {"slot": "project_key", "pattern": "(?P<value>.+)"}}},
+     "dây chuyền"),
+])
+def test_the_seed_check_refuses_an_unknown_source_or_a_chain(declared, words):
+    from services.runtime.workforce_seed.pack_checks import check_derive_declarations
+
+    with pytest.raises(ValueError, match=words):
+        check_derive_declarations({"inputs": _with(**declared)}, {})
+
+
+def test_the_confirm_card_names_the_input_a_value_was_read_from():
+    from services.runtime.ai import chat_cards
+
+    plan = SimpleNamespace(params={"issue_key": "FADS-1234", "project_key": "FADS",
+                                   "summary": "Tra đơn"},
+                           context_refs={"slot_sources": {"issue_key": "text",
+                                                          "project_key": "slot",
+                                                          "summary": "slot"},
+                                         "slot_derived_from": {"project_key": "issue_key"}},
+                           plan_hash="h", turn_id="t", label="workflow:wf")
+    card = chat_cards.confirm_from_plan(plan, definition={"inputs": TICKET_INPUTS})
+    rows = {r["value"]: r["label"] for r in card["rows"]}
+    assert rows["FADS"] == "Project Jira (em suy ra từ «Mã ticket Jira» — anh chị kiểm lại)"
+    assert rows["Tra đơn"] == "Tiêu đề" + chat_cards.AUTO_FILLED_SUFFIXES["slot"]
 
 
 # --- through the gateway (PG) --------------------------------------------------------------

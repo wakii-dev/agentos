@@ -115,7 +115,9 @@ def _norm(text: str) -> str:
 #: label (the ``ticket_envelope`` items are copied whole). ``pattern`` is what lets chat
 #: read the value out of a sentence (``intent/slots``: a code that fullmatches it) and
 #: check a typed one; the reason is the sentence shown when a typed value misses it.
-_CONTRACT_KEYS = ("pattern", "x-agentos-pattern-reason", "max_length")
+#: ``x-agentos-derive`` fills the input from a link / another input / a read (``intent.
+#: slot_derive``; spec access-request-chat-self-service R-21).
+_CONTRACT_KEYS = ("pattern", "x-agentos-pattern-reason", "max_length", "x-agentos-derive")
 
 
 def _phrases(cell: str, separator: str) -> list[str]:

@@ -30,6 +30,7 @@ check 8) refuses — a draft is never seedable (``drafts/`` is not discovered).
 from __future__ import annotations
 
 import collections
+import copy
 import json
 import re
 
@@ -263,6 +264,20 @@ def _servers(records: list[dict]) -> list[dict]:
     return out
 
 
+def _read_servers(pack: dict, cfg: dict) -> list[dict]:
+    """The READ-ONLY servers (config ``workflow_inputs.read_servers``) the generated input
+    data reads with no step of its own (an ``x-agentos-derive`` read, spec access-request-
+    chat-self-service R-21), each with exactly the tools read — so a draft passes the
+    loader's derive check on its own; the finish keeps them (``_pack_from_template_finish``)."""
+    from _pack_from_template_finish import authored_reads
+
+    declared = (cfg.get("workflow_inputs") or {}).get("read_servers") or {}
+    called = {s["server_key"] for s in pack["mcp_servers"]}
+    return [{"server_key": key, **copy.deepcopy(declared[key]), "allow_tools": sorted(tools)}
+            for key, tools in sorted(authored_reads(pack).items())
+            if key in declared and key not in called]
+
+
 def workflow_id(team: str, wf: str) -> str:
     body = _snake(wf.removeprefix("WF-"))
     return f"wf_{body}" if body.startswith(team.lower()) else f"wf_{team.lower()}_{body}"
@@ -384,6 +399,8 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
         "workflows": workflows,
         "intent_labels": [f"workflow:{w['id']}" for w in workflows],
     }
+    pack["mcp_servers"] = sorted(pack["mcp_servers"] + _read_servers(pack, flow.cfg),
+                                 key=lambda s: s["server_key"])
     if uses_routes:
         pack["tables"] = [FLOW.route_table(flow)]
     if concluding:

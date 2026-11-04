@@ -189,6 +189,14 @@ def _base_url_on_v2_server(doc):
     doc["mcp_servers"][0]["base_url"] = "http://mcp-mock.agentos.svc.cluster.local:8000"
 
 
+def _aegis_server_without_transport(doc):
+    doc["mcp_servers"][0]["aegis_server"] = "jira"
+
+
+def _aegis_server_bad_key(doc):
+    doc["mcp_servers"][0].update(transport="aegis", aegis_server="Jira/x")
+
+
 def _v2_with_v1_workflow(doc):
     doc["workflow"] = {"id": "wf_x", "definition": {"steps": [{"id": "a"}]}}
 
@@ -262,6 +270,8 @@ INVALID = {
     "credential_headers_carry_values": _credential_header_with_value,
     "credential_headers_over_max": _too_many_credential_headers,
     "base_url_on_v2_server": _base_url_on_v2_server,
+    "aegis_server_without_transport": _aegis_server_without_transport,
+    "aegis_server_outside_key_grammar": _aegis_server_bad_key,
     "table_provenance_outside_enum": _table_bogus_provenance,
     "table_owner_empty": _table_empty_owner,
     "file_input_provenance_outside_enum": _file_input_bogus_provenance,
@@ -293,6 +303,14 @@ def test_provenance_fields_and_declared_gaps_validate(validator, generated):
     assert dumped["workflows"][0]["definition"]["inputs"][0]["provenance"] == "synthetic"
     assert dumped["workflows"][0]["definition"]["inputs"][0]["type"] == "file"
     assert dumped["workflows"][0]["declared_gaps"] == [_GAP]
+
+
+def test_aegis_server_on_an_aegis_server_validates(validator):
+    """access-request-chat-self-service R-21: an aegis server may name the aegis key it is
+    served at (``jira-requester-read`` → aegis ``jira``)."""
+    doc = _v2_pack()
+    doc["mcp_servers"][0].update(transport="aegis", aegis_server="jira")
+    assert _errors(validator, doc) == []
 
 
 def test_library_skill_needs_a_skill_spec(validator):

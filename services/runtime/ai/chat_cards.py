@@ -227,18 +227,26 @@ def _labels_of(definition: Mapping[str, Any] | None) -> dict[str, str]:
 #: into a form (spec capability-registry R-9 / T-11).
 #: ``"link"`` = derived from a pasted link (``intent/slot_derive.SOURCE_LINK``, spec
 #: access-request-chat-self-service R-4/R-5) — said as such, so the person checks it.
-AUTO_FILLED_SOURCES = ("text", "model", "link")
+#: ``"slot"`` = derived from another input's value (``intent/slot_derive.SOURCE_SLOT``,
+#: R-21) — the row names that input (``context_refs["slot_derived_from"]``).
+AUTO_FILLED_SOURCES = ("text", "model", "link", "slot")
 AUTO_FILLED_SUFFIX = " (em hiểu từ câu chat — anh chị kiểm lại)"
 #: The suffix per source; a source without its own wording uses :data:`AUTO_FILLED_SUFFIX`.
 AUTO_FILLED_SUFFIXES: dict[str, str] = {
     "link": " (em suy ra từ link — anh chị kiểm lại)",
+    "slot": " (em suy ra từ ô khác — anh chị kiểm lại)",
 }
+#: ``"slot"`` suffix when the source input's label is known.
+FROM_SLOT_SUFFIX = " (em suy ra từ «{label}» — anh chị kiểm lại)"
 
 
-def auto_filled_suffix(source: str | None) -> str:
-    """The confirm-row suffix of a value the platform filled itself, else ``""``."""
+def auto_filled_suffix(source: str | None, from_label: str | None = None) -> str:
+    """The confirm-row suffix of a value the platform filled itself, else ``""``.
+    ``from_label`` = the label of the input a ``"slot"`` value was read from."""
     if source not in AUTO_FILLED_SOURCES:
         return ""
+    if source == "slot" and from_label:
+        return FROM_SLOT_SUFFIX.format(label=from_label)
     return AUTO_FILLED_SUFFIXES.get(str(source), AUTO_FILLED_SUFFIX)
 
 
@@ -261,9 +269,12 @@ def confirm_from_plan(
     # they STAND FOR (file, row count …); the hash still binds those very params.
     # Otherwise a value the platform READ from the chat turn (code or the checked
     # light-tier proposal, intent/slots.py) is flagged, so the person checks it first.
-    sources = dict((getattr(plan, "context_refs", {}) or {}).get("slot_sources") or {})
+    refs = getattr(plan, "context_refs", {}) or {}
+    sources = dict(refs.get("slot_sources") or {})
+    read_from = dict(refs.get("slot_derived_from") or {})  # R-21: input → its source input
     pairs = ([(str(r["label"]), r["value"]) for r in rows] if rows is not None
-             else [(labels.get(name, name) + auto_filled_suffix(sources.get(name)), value)
+             else [(labels.get(name, name) + auto_filled_suffix(
+                 sources.get(name), labels.get(str(read_from.get(name) or ""))), value)
                    for name, value in shown_params(plan).items()])  # R-4: label of a code
     shown = [{"label": label, "value": str(value)[:ROW_VALUE_CHARS]}
              for label, value in pairs[:MAX_ROWS]]
@@ -414,7 +425,8 @@ def approval_from_row(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 __all__ = [
-    "AUTO_FILLED_SOURCES", "AUTO_FILLED_SUFFIX", "AUTO_FILLED_SUFFIXES", "MAX_FIELDS",
+    "AUTO_FILLED_SOURCES", "AUTO_FILLED_SUFFIX", "AUTO_FILLED_SUFFIXES", "FROM_SLOT_SUFFIX",
+    "MAX_FIELDS",
     "MAX_NEXT_STEPS", "MAX_ROWS", "approval", "approval_from_row", "auto_filled_suffix",
     "citation", "citations_from_kb", "clarify", "confirm_from_plan",
     "derive_date", "error_recovery", "form_from_definition", "held", "missing_form",

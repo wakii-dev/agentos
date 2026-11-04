@@ -297,8 +297,9 @@ def check_derive_declarations(definition: dict, tools: dict[tuple[str, str], dic
     """``x-agentos-derive`` on a ``definition.inputs`` item parses (``intent.slot_derive``)
     and every ``from_tool`` step is a tool THIS pack declares, a read at a no-approval
     level (spec access-request-chat-self-service, Design boundary "Đầu vào workflow ↔
-    gateway": a malformed declaration refuses the pack instead of being found per turn)."""
-    from ..intent.slot_derive import DERIVE_KEY, DeriveSpecError, parse
+    gateway": a malformed declaration refuses the pack instead of being found per turn).
+    R-21: an input read from another input names an input of this workflow, one tier."""
+    from ..intent.slot_derive_spec import DERIVE_KEY, DeriveSpecError, check_slot_sources, parse
 
     for item in definition.get("inputs") or []:
         if not isinstance(item, dict) or DERIVE_KEY not in item:
@@ -308,7 +309,7 @@ def check_derive_declarations(definition: dict, tools: dict[tuple[str, str], dic
             derive = parse(item[DERIVE_KEY])
         except DeriveSpecError as exc:
             raise ValueError(f"{where}: {exc}") from exc
-        for step in derive.steps:
+        for step in derive.all_steps:
             decl = tools.get((step.server, step.tool))
             if decl is None:
                 raise ValueError(f"{where}: {DERIVE_KEY} reads {step.server}.{step.tool} "
@@ -317,6 +318,10 @@ def check_derive_declarations(definition: dict, tools: dict[tuple[str, str], dic
             if problem:
                 raise ValueError(f"{where}: {DERIVE_KEY} tool {step.server}.{step.tool} "
                                  f"{problem} — a link is read only by a no-approval read")
+    try:
+        check_slot_sources(definition.get("inputs") or [])
+    except DeriveSpecError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def check_option_sources(definition: dict, tools: dict[tuple[str, str], dict]) -> None:

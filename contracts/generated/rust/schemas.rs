@@ -21945,6 +21945,9 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackV2IntentLabelsItem {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackV2McpServer {
+    #[doc = "Only with transport 'aegis' (dependentRequired): the aegis server key this server is served at, when it differs from server_key (access-request-chat-self-service R-21) — the seed writes AGENTOS_MCP_AEGIS_BASE_URL/mcp/<aegis_server>. Absent = server_key. Mirror of mcp_aegis_result.py::AEGIS_KEY_RE."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub aegis_server: ::std::option::Option<WorkerPackSlug>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub allow_tools: ::std::option::Option<::std::vec::Vec<WorkerPackV2McpServerAllowToolsItem>>,
     #[doc = "Only with transport 'aegis' (dependentRequired): the kind mock URL; AGENTOS_MCP_AEGIS_BASE_URL overrides it at seed."]
