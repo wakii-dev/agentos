@@ -1639,12 +1639,7 @@
                 {
                   "conditions": [
                     {
-                      "column": "use_case",
-                      "op": "==",
-                      "value": ""
-                    },
-                    {
-                      "column": "use_case_keyword",
+                      "column": "route_workflow",
                       "op": "==",
                       "value": ""
                     }
@@ -2174,7 +2169,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.17.0"
+      "version": "1.18.0"
     },
     {
       "data_classes": [

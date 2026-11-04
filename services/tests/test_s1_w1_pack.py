@@ -144,7 +144,8 @@ def test_missing_input_info_is_blocked_per_use_case(ctx, facts, check):
 
 
 def test_complete_info_is_not_blocked(ctx):
-    verdict = _missing_info(ctx, [{**BLANK, "use_case": "INC-05.1", "order_code": "DH-MAU-2"}])
+    verdict = _missing_info(ctx, [{**BLANK, "use_case": "INC-05.1", "order_code": "DH-MAU-2",
+                                   "route_workflow": "wf_ams_inc_05_1"}])  # routed (#1831)
     assert verdict["blocked"] == 0
 
 
