@@ -3069,6 +3069,7 @@
               "cases": [
                 {
                   "reason": "Không tìm thấy tài khoản ${s00_jira_username.rows_derived.0.jira_username} trên Jira. Người này cần đăng nhập Jira (https://reqs.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                  "recheck": true,
                   "when": "(jira_group or jira_project) and not s02a_jira_get_user_access.name"
                 },
                 {
@@ -3132,6 +3133,7 @@
                 },
                 {
                   "reason": "Không tìm thấy tài khoản ${s00_jira_username.rows_derived.0.jira_username} trên Confluence. Người này cần đăng nhập Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                  "recheck": true,
                   "when": "space_key and not s02f_confluence_get_user_groups.found"
                 }
               ],
@@ -3377,7 +3379,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.15.0"
+      "version": "1.15.1"
     },
     {
       "data_classes": [

@@ -65,18 +65,28 @@ CASES_KEY = "cases"
 #: the step guard: an unknown ref is not TRUE, so a doubtful skip still degrades (fail-loud).
 UNLESS_KEY = "unless"
 
+#: Optional ``degrade_when_skipped.recheck`` and ``cases[].recheck`` (GitLab #1828, spec
+#: access-request-chat-self-service R-8): ``true`` = the person can remove THIS cause
+#: themselves (a first sign-in, a connection, a permission) and the SAME request run again
+#: may then get further — so the chat offers «Em đăng nhập rồi, kiểm lại». Absent/false =
+#: a business stop (the run reached its conclusion; a person takes it from here), where
+#: re-running the same request would only stop at the same place. Each sentence carries
+#: its own flag: the plain ``reason`` the top-level one, a case its own.
+RECHECK_KEY = "recheck"
 
-def _case_reasons(declared: Mapping[str, Any], vars_: Mapping[str, Any] | None) -> list[str]:
+
+def _case_reasons(declared: Mapping[str, Any],
+                  vars_: Mapping[str, Any] | None) -> list[tuple[str, bool]]:
     if vars_ is None:
         return []
-    out: list[str] = []
+    out: list[tuple[str, bool]] = []
     for case in declared.get(CASES_KEY) or ():
         if not isinstance(case, Mapping):
             continue
         if eval_guard_tristate(str(case.get("when") or ""), dict(vars_)) is True:
             text = render_text(str(case.get("reason") or ""), vars_).strip()
             if text:
-                out.append(text)
+                out.append((text, case.get(RECHECK_KEY) is True))
     return out
 
 
@@ -117,8 +127,30 @@ def terminal_run_status(
     """
     if not degrade_enabled:
         return STATUS_SUCCEEDED, outputs, None
+    causes = degrade_causes(steps, outputs, vars_=vars_)
+    if not causes:
+        return STATUS_SUCCEEDED, outputs, None
+    return STATUS_DEGRADED, outputs, join_reasons(causes)
+
+
+def join_reasons(causes: Sequence[tuple[str, bool]]) -> str:
+    """The ``runs.error`` sentence of :func:`degrade_causes` — one place for the format."""
+    return " · ".join(text for text, _recheck in causes)[:MAX_REASON_CHARS]
+
+
+def degrade_causes(
+    steps: Sequence[Any] | None,
+    outputs: Any,
+    *,
+    vars_: Mapping[str, Any] | None = None,
+) -> list[tuple[str, bool]]:
+    """``[(reason, recheck)]`` — every declared skip that degrades the run, in step order.
+
+    The ONE rule behind :func:`terminal_run_status` (the engine) and the chat that words
+    the result (``ai/chat_run_followup``): ``recheck`` is the sentence's
+    :data:`RECHECK_KEY` flag. Empty ⇒ the run is not degraded."""
     results = outputs if isinstance(outputs, Mapping) else {}
-    reasons: list[str] = []
+    causes: list[tuple[str, bool]] = []
     for step in steps or ():
         if not isinstance(step, Mapping):
             continue
@@ -128,14 +160,14 @@ def terminal_run_status(
         step_id = str(step.get("id") or "")
         result = results.get(step_id)
         if isinstance(result, Mapping) and result.get("skipped"):
-            unless = str((step.get(DECLARE_KEY) or {}).get(UNLESS_KEY) or "").strip()
+            declared = step.get(DECLARE_KEY) or {}
+            unless = str(declared.get(UNLESS_KEY) or "").strip()
             if unless and vars_ is not None and eval_guard_tristate(unless, dict(vars_)) is True:
                 continue
-            cases = _case_reasons(step.get(DECLARE_KEY) or {}, vars_)
-            reasons.extend(cases or [reason or f"bước '{step_id}' không chạy"])
-    if not reasons:
-        return STATUS_SUCCEEDED, outputs, None
-    return STATUS_DEGRADED, outputs, " · ".join(reasons)[:MAX_REASON_CHARS]
+            cases = _case_reasons(declared, vars_)
+            causes.extend(cases or [(reason or f"bước '{step_id}' không chạy",
+                                     declared.get(RECHECK_KEY) is True)])
+    return causes
 
 
 __all__ = [
@@ -143,9 +175,12 @@ __all__ = [
     "DECLARE_KEY",
     "DEGRADE_PATCH",
     "MAX_REASON_CHARS",
+    "RECHECK_KEY",
     "STATUS_DEGRADED",
     "STATUS_SUCCEEDED",
     "UNLESS_KEY",
     "declared_degrade_reason",
+    "degrade_causes",
+    "join_reasons",
     "terminal_run_status",
 ]

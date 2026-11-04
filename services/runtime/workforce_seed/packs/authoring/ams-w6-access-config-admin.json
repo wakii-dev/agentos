@@ -768,7 +768,8 @@
             "cases": [
               {
                 "when": "(jira_group or jira_project) and not s02a_jira_get_user_access.name",
-                "reason": "Không tìm thấy tài khoản ${username} trên Jira. Người này cần đăng nhập Jira (https://reqs.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại»."
+                "reason": "Không tìm thấy tài khoản ${username} trên Jira. Người này cần đăng nhập Jira (https://reqs.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                "recheck": true
               },
               {
                 "when": "jira_project and s02a_jira_get_user_access.name and s02b_jira_list_project_roles.items and jira_role and not s02c_role_id.matched.0.id",
@@ -808,7 +809,8 @@
               },
               {
                 "when": "space_key and not s02f_confluence_get_user_groups.found",
-                "reason": "Không tìm thấy tài khoản ${username} trên Confluence. Người này cần đăng nhập Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại»."
+                "reason": "Không tìm thấy tài khoản ${username} trên Confluence. Người này cần đăng nhập Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                "recheck": true
               }
             ]
           }

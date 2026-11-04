@@ -3893,6 +3893,10 @@ export interface WorkerPackDegrade {
    */
   unless?: string;
   /**
+   * The person can remove the cause of this skip themselves (a first sign-in, a connection, a permission) and the SAME request run again may get further: a degraded run whose sentence carries it offers the chat chip «Em đăng nhập rồi, kiểm lại» (GitLab #1828, spec access-request-chat-self-service R-8). Absent/false = a business stop: the run reached its conclusion and a person takes it from here, no chip (specs/run_terminal.py RECHECK_KEY).
+   */
+  recheck?: boolean;
+  /**
    * Which precondition failed (spec mcp-aegis-jira-confluence R-5/R-16): when the step is skipped, every case whose `when` guard is true on the run's blackboard gives its `reason` (a sentence with `${ref}`s; a list reads `a, b`) instead of the plain `reason` (specs/run_terminal.py).
    *
    * @minItems 1
@@ -3901,10 +3905,18 @@ export interface WorkerPackDegrade {
     {
       when: string;
       reason: string;
+      /**
+       * Same as the top-level `recheck`, for this case's sentence.
+       */
+      recheck?: boolean;
     },
     ...{
       when: string;
       reason: string;
+      /**
+       * Same as the top-level `recheck`, for this case's sentence.
+       */
+      recheck?: boolean;
     }[]
   ];
 }

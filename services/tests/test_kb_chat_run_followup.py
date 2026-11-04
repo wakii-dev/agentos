@@ -44,7 +44,7 @@ DEFINITION = {
         {"id": "s01_check"},
         {"id": "s02_approval", "type": "approval"},
         {"id": "s03_grant", "guard": "s01_check.found",
-         "degrade_when_skipped": {"reason": SKIP_REASON}},
+         "degrade_when_skipped": {"reason": SKIP_REASON, "recheck": True}},
         # guard waits on a LATER step ⇒ not decidable while the run is parked
         {"id": "s04_comment", "guard": "s03_grant.ok",
          "degrade_when_skipped": {"reason": "WRONG — not decidable yet"}},

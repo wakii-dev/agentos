@@ -18594,6 +18594,9 @@ pub struct WorkerPackDegrade {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub cases: ::std::vec::Vec<WorkerPackDegradeCasesItem>,
     pub reason: WorkerPackDegradeReason,
+    #[doc = "The person can remove the cause of this skip themselves (a first sign-in, a connection, a permission) and the SAME request run again may get further: a degraded run whose sentence carries it offers the chat chip «Em đăng nhập rồi, kiểm lại» (GitLab #1828, spec access-request-chat-self-service R-8). Absent/false = a business stop: the run reached its conclusion and a person takes it from here, no chip (specs/run_terminal.py RECHECK_KEY)."]
+    #[serde(default)]
+    pub recheck: bool,
     #[doc = "Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub unless: ::std::option::Option<WorkerPackDegradeUnless>,
@@ -18603,6 +18606,9 @@ pub struct WorkerPackDegrade {
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackDegradeCasesItem {
     pub reason: WorkerPackDegradeCasesItemReason,
+    #[doc = "Same as the top-level `recheck`, for this case's sentence."]
+    #[serde(default)]
+    pub recheck: bool,
     pub when: WorkerPackDegradeCasesItemWhen,
 }
 #[doc = "`WorkerPackDegradeCasesItemReason`"]
