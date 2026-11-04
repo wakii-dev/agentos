@@ -131,7 +131,12 @@ def test_drafts_are_not_discovered_by_the_loader():
 @pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
 def test_mcp_usages_carry_the_owner_credential_requirement(path):
     pack, library = _load(path), _library()
-    assert all(s["token_strategy"] == "skill_owner_secret" for s in pack["mcp_servers"])
+    # a step-called server runs on the owner's credential; a config read server (R-21: the
+    # ticket derive read with the asker's own PAT, no step) keeps its declared identity
+    reads = json.loads(CONFIG.read_text(encoding="utf-8"))["workflow_inputs"]["read_servers"]
+    for s in pack["mcp_servers"]:
+        expected = reads.get(s["server_key"], {}).get("token_strategy", "skill_owner_secret")
+        assert s["token_strategy"] == expected, s["server_key"]
     declared = {(s["server_key"], t) for s in pack["mcp_servers"] for t in s["allow_tools"]}
     for _, steps in _steps(pack):
         for step in steps:

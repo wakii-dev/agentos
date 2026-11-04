@@ -1,0 +1,284 @@
+{
+  "server_key": "jira-requester-read",
+  "display_name": "Jira — đọc ticket bằng PAT của người hỏi (aegis, mock)",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) Jira read server used with the ASKER's own Jira PAT (token_strategy runner_pat; spec access-request-chat-self-service R-21 / OQ-14): the chat derives a ticket's type (jira_get_issue → /issuetype) before the run, with the asker's permission. On CI the server row points at the aegis 'jira' read path (client-pat). The tool is a byte copy of jira.json's jira_get_issue (same aegis contract, read L0) — keep the two identical (test_mcp_mock_catalog). The wire publishes NO annotations and NO outputSchema; missing X-Jira-Token ⇒ HTTP 403 (as aegis).",
+  "credential_headers": [
+    "X-Jira-Token"
+  ],
+  "wire": {
+    "mcp_path": "/mcp/jira-requester-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "jira_get_issue",
+      "records": {
+        "by_argument": "issue_key",
+        "field": "key"
+      },
+      "description": "Đọc một issue Jira theo mã (ví dụ AMS-123): tiêu đề, mô tả, trạng thái, người xử lý, các comment, danh sách file đính kèm (chỉ tên và id) và issue liên kết.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}-[1-9][0-9]{0,9}$",
+            "description": "Mã issue, ví dụ AMS-123"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuetype": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reporter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reporter_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duedate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "body": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "attachments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "filename": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mime_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "size": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "links": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "inward": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outward": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "key": "TADS-9001",
+          "summary": "Xin cấp quyền Jira/Confluence cho nhân viên mới (mẫu)",
+          "issuetype": "Service Request",
+          "status": "Open",
+          "priority": "Medium",
+          "assignee": "Nhân viên Mẫu 02",
+          "reporter": "Trưởng nhóm Mẫu",
+          "created": "2026-10-20T09:15:00.000+0700",
+          "updated": "2026-10-20T09:15:00.000+0700",
+          "duedate": "2026-11-17",
+          "labels": [
+            "onboarding"
+          ],
+          "description": "Nhờ AMS cấp quyền cho 90001: Jira project TADS (vai trò Developers), Confluence group tads-space-readers.",
+          "comments": [
+            {
+              "author": "Trưởng nhóm Mẫu",
+              "created": "2026-10-20T09:15:00.000+0700",
+              "body": "Nhân viên mới bắt đầu ngày 17/11 (mẫu).",
+              "author_name": "truongnhommau"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "10001",
+              "filename": "danh-sach-mau.xlsx",
+              "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "size": 2048
+            }
+          ],
+          "links": [],
+          "assignee_name": "nhanvienmau02",
+          "reporter_name": "truongnhommau",
+          "monitor": "Giám sát Mẫu",
+          "monitor_name": "giamsatmau"
+        }
+      }
+    }
+  ]
+}

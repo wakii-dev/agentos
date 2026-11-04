@@ -1,9 +1,8 @@
-"""Catalog for the digital-worker-factory generators: system map, MCP server/tool catalog,
-external systems, and the reviewed skill-row -> tool bindings (``dwf-tool-bindings.json``).
-
-Imported by ``gen-dwf-inventory.py`` (spec tables) and the MCP endpoint-requirements builder,
-so both read ONE catalog and ONE binding table. Bindings are reviewed data, not inferred:
-``bind()`` fails loud on a missing row, a changed skill text, or an unknown server/tool.
+"""Catalog for the digital-worker-factory generators: system map, MCP server/tool catalog, external
+systems, and the reviewed skill-row -> tool bindings (``dwf-tool-bindings.json``). Imported by
+``gen-dwf-inventory.py`` (spec tables) and the MCP endpoint-requirements builder, so both read ONE
+catalog and ONE binding table. Bindings are reviewed data, not inferred: ``bind()`` fails loud on a
+missing row, a changed skill text, or an unknown server/tool.
 """
 from __future__ import annotations
 
@@ -123,6 +122,7 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("jira_get_transitions", R, "L0", "issue_key", "items[{id, name, to}]"),
         ("jira_get_edit_fields", R, "L0", "issue_key", "items[{id, name, schema_type, allowed_values[{id, value}]}]"),  # WF-W1-02 PL/Chuỗi/Monitor
     ]),
+    ("jira-requester-read", "Jira — đọc ticket bằng PAT của người hỏi", "cả hai", "runner_pat (PAT Jira của người hỏi — BYOT)", [("jira_get_issue", R, "L0", "issue_key", "key, summary, issuetype, status, … (cùng hợp đồng jira.jira_get_issue)")]),  # access-request-chat-self-service R-21
     ("jira-files", "Jira — tệp đính kèm", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [  # WF-W1-01 đọc tệp văn bản, ≤1MB
         ("jira_get_attachment", R, "L0", "attachment_id", "attachment_id, filename, mime_type, size_bytes, encoding (text|base64), text|base64, truncated"),
     ]),

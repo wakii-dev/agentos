@@ -16,6 +16,8 @@ Spec ``access-request-chat-self-service``:
   empty in this mode (every asked input is something the run cannot start without).
 * **R-3** — an input flagged ``handoff_only: true`` is never a field, in any mode:
   it exists only so a dispatcher hand-off can pass it.
+* **R-21** — an input read from another input that is asked on the same card is shown
+  NOT required, with a note naming that input (:func:`derived_from_asked`).
 """
 from __future__ import annotations
 
@@ -122,6 +124,42 @@ def required_with_open(inputs: Iterable[Any], params: Mapping[str, Any]) -> set[
     return out
 
 
+def _label(spec: Mapping[str, Any]) -> str:
+    return str(spec.get("label") or spec.get("title") or _name(spec))
+
+
+def derived_from_asked(inputs: Iterable[Any], asked: set[str], params: Mapping[str, Any],
+                       notes: Mapping[str, str]) -> dict[str, str]:
+    """R-21: ``{input: source label}`` for each asked input declared to be read from
+    ANOTHER input (``x-agentos-derive`` ``from_slot`` / ``{slot.x}``) whose source is
+    asked on the same card and still empty — the person may leave it blank, the next
+    turn reads it from the source. An input with a note (its read failed, or its value
+    was refused) is asked as usual. The plan still counts it missing until it is read.
+    """
+    from services.runtime.intent.slot_derive_spec import (
+        DERIVE_KEY, DeriveSpecError, parse, slot_based,
+    )
+    from services.runtime.tools.mcp_run_readiness import _given
+
+    by_name = {_name(i): i for i in inputs if isinstance(i, Mapping) and _name(i)}
+    out: dict[str, str] = {}
+    for name in asked:
+        raw = (by_name.get(name) or {}).get(DERIVE_KEY)
+        if raw is None or name in notes:
+            continue
+        try:
+            derive = parse(raw)
+        except DeriveSpecError:
+            continue  # refused at seed time; a malformed one is asked as usual
+        if not slot_based(derive):
+            continue
+        source = next((s for s in derive.sources if s in asked and s in by_name
+                       and not _given(params.get(s))), None)
+        if source is not None:
+            out[name] = _label(by_name[source])
+    return out
+
+
 def form_from_definition(
     definition: Mapping[str, Any] | None, *, form_id: str, turn_id: str,
     plan_hash: str, title: str, params: Mapping[str, Any] | None = None,
@@ -153,6 +191,8 @@ def form_from_definition(
     given = params or {}
     conditional = required_with_open(inputs, given) if only is not None else set()
     asked = None if only is None else {str(n) for n in only} | conditional
+    from_source = {} if asked is None else derived_from_asked(inputs, asked - conditional,
+                                                              given, notes or {})
     fields: list[dict[str, Any]] = []
     advanced: list[dict[str, Any]] = []
     for spec in inputs:
@@ -163,9 +203,12 @@ def form_from_definition(
         name = _name(spec)
         if not name or (asked is not None and name not in asked):
             continue
+        hint = (f"Để trống, em tự lấy từ «{from_source[name]}»."
+                if name in from_source else None)
         built = _build_field(spec, params=given, text=text, today=today,
-                             note=(notes or {}).get(name),
-                             required=True if name in conditional else None)
+                             note=(notes or {}).get(name) or hint,
+                             required=True if name in conditional
+                             else (False if hint else None))
         bucket = advanced if (asked is None and spec.get("advanced")) else fields
         if len(bucket) < MAX_FIELDS:
             bucket.append(built)
@@ -242,5 +285,5 @@ def missing_form(
     return card if card["fields"] else None
 
 
-__all__ = ["MAX_FIELDS", "form_from_definition", "missing_form", "required_with_open",
+__all__ = ["MAX_FIELDS", "derived_from_asked", "form_from_definition", "missing_form", "required_with_open",
            "value_problems"]

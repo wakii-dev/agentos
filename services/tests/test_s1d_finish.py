@@ -445,3 +445,51 @@ def test_an_include_list_is_refused_loud(library, tmp_path, include, match):
     overlay["include_workflows"] = include
     with pytest.raises(fin.FinishError, match=match):
         _finish_with(overlay, library, tmp_path)
+
+
+def test_an_authored_null_removes_the_generated_input_key(library):
+    """spec access-request-chat-self-service OQ-7 / R-21: SR-10.1's ``issue_key`` is the
+    access-request ticket, so the overlay nulls the generated link derive and pattern — the
+    finish DROPS those keys (a ``null`` never reaches ``pack_checks.check_derive_declarations``)
+    while the generated derives of its partners stay."""
+    stem = "ams-w6-access-config-admin"
+    pack = _finish(stem, _load(cli.AUTHORING_DIR / f"{stem}.json"), library)
+    sr10 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_sr_10_1")
+    inputs = {i["name"]: i for i in sr10["definition"]["inputs"]}
+    assert not any(v is None for i in inputs.values() for v in i.values())
+    assert not {"x-agentos-derive", "pattern", "x-agentos-pattern-reason"} & set(
+        inputs["issue_key"])
+    assert "from_slot" in inputs["project_key"]["x-agentos-derive"]
+    assert "from_tool" in inputs["issue_type"]["x-agentos-derive"]
+    merged = fin._merge_inputs([{"name": "a", "type": "string", "pattern": "^x$"}],
+                               [{"name": "a", "pattern": None}], "w")
+    assert merged == [{"name": "a", "type": "string"}]
+    # Only an AUTHORED null removes a key: a generated null is left for the loader to judge.
+    kept = fin._merge_inputs([{"name": "b", "type": "string", "default": None}],
+                             [{"name": "b", "label": "B"}], "w")
+    assert kept == [{"name": "b", "type": "string", "default": None, "label": "B"}]
+
+
+def test_a_derive_read_on_a_server_no_step_calls_needs_a_declared_read_server(library):
+    """spec access-request-chat-self-service R-21: the ticket-envelope derive reads
+    ``jira-requester-read`` (no step calls it). The finish installs it from the generator
+    config ``workflow_inputs.read_servers`` with exactly the tools the data reads; an
+    undeclared server stays refused; a declared one a step also calls is refused."""
+    from _pack_from_template_source import load_config
+
+    declared = load_config()["workflow_inputs"]["read_servers"]
+    stem = "ams-w7-data-export"
+    pack = _finish(stem, _load(cli.AUTHORING_DIR / f"{stem}.json"), library)
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    assert servers["jira-requester-read"] == {"server_key": "jira-requester-read",
+                                              **declared["jira-requester-read"],
+                                              "allow_tools": ["jira_get_issue"]}
+    assert servers["jira-requester-read"]["token_strategy"] == "runner_pat"
+    assert [s["server_key"] for s in pack["mcp_servers"]] == sorted(servers)
+    draft = _load(cli.DRAFT_DIR / f"{stem}.json")
+    draft["workflows"] = [{**pack["workflows"][0]}]
+    with pytest.raises(fin.FinishError, match="no deployed step calls"):
+        fin._servers(draft, library, _level_of, {})
+    with pytest.raises(fin.FinishError, match="also called by a step"):
+        fin._servers(draft, library, _level_of,
+                     {**declared, "jira-confluence": declared["jira-requester-read"]})

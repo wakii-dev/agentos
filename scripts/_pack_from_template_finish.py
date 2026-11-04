@@ -115,16 +115,23 @@ def _unknown(got: dict, allowed: set, where: str) -> None:
 
 
 def _merge_inputs(generated: list, authored: list, where: str) -> list:
+    """Generated inputs + authored ones, merged by name. An authored ``null`` value REMOVES
+    that generated key (e.g. ``"x-agentos-derive": null`` — this workflow's input must not
+    be filled the generated way, spec access-request-chat-self-service OQ-7), so no
+    ``null`` contract value ever reaches the loader. Only the keys an authored entry sets
+    to ``null`` are removed — a generated ``null`` stays for the loader to judge."""
     out = [dict(i) for i in generated or []]
     by_name = {i["name"]: i for i in out}
     for entry in authored or []:
         if not isinstance(entry, dict) or not entry.get("name"):
             raise FinishError(f"{where}: every authored input needs a name")
-        if entry["name"] in by_name:
-            by_name[entry["name"]].update(copy.deepcopy(entry))
-        else:
-            out.append(copy.deepcopy(entry))
+        if entry["name"] not in by_name:
+            out.append({})
             by_name[entry["name"]] = out[-1]
+        item = by_name[entry["name"]]
+        item.update(copy.deepcopy(entry))
+        for key in [k for k, v in entry.items() if v is None]:
+            del item[key]
     untyped = [i["name"] for i in out if not i.get("type")]
     if untyped:
         raise FinishError(f"{where}: input(s) {untyped} have no type")
@@ -220,13 +227,19 @@ def step_tools(workflows: list, library: list) -> dict[str, set]:
     return used
 
 
-def _servers(pack: dict, library: list, level_of) -> list:
+def _servers(pack: dict, library: list, level_of, read_servers: dict | None = None) -> list:
     """The draft's servers cut to the tools the deployed steps still call, plus the reads
     the authored data makes on a server a step already calls (:func:`authored_reads` — a
-    read never raises the server's level, which stays the steps' own)."""
+    read never raises the server's level, which stays the steps' own). A read on a server
+    no step calls is allowed only on a READ-ONLY server the generator config declares
+    (``workflow_inputs.read_servers``: ``{server_key: wire + identity + level}``, spec
+    access-request-chat-self-service R-21 — e.g. a ticket read with the asker's own PAT);
+    it is installed with exactly the tools the data reads (``pack_checks`` then refuses a
+    tool that is not a no-approval read)."""
     used = step_tools(pack["workflows"], library)
     reads = authored_reads(pack)
-    stray = sorted(set(reads) - set(used))
+    declared = read_servers or {}
+    stray = sorted(set(reads) - set(used) - set(declared))
     if stray:
         raise FinishError(f"authored reads on server(s) {stray} that no deployed step calls")
     out = []
@@ -236,7 +249,14 @@ def _servers(pack: dict, library: list, level_of) -> list:
         if tools:
             out.append({**server, "allow_tools": sorted(set(tools) | reads.get(key, set())),
                         "delegation_level": max(level_of(key, t) for t in tools)})
-    return out
+    clash = sorted(set(declared) & {s["server_key"] for s in out})
+    if clash:
+        raise FinishError(f"read server(s) {clash} are also called by a step — declare the "
+                          "read on that server instead")
+    for key in sorted(set(reads) - set(used)):
+        out.append({"server_key": key, **copy.deepcopy(declared[key]),
+                    "allow_tools": sorted(reads[key])})
+    return sorted(out, key=lambda s: s["server_key"])
 
 
 def _narrow_deployment(pack: dict) -> None:
@@ -330,7 +350,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     ids = {wf["id"] for wf in kept}
     pack["intent_labels"] = [lb for lb in pack.get("intent_labels") or []
                              if lb.split(":", 1)[-1] in ids]
-    pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of),
+    read_servers = (cfg.get("workflow_inputs") or {}).get("read_servers") or {}
+    pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of, read_servers),
                                           top.get("mcp_servers") or {}, stem)
     scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, known, stem))
     INCLUDE.scope_tenants(pack, scopes, stem)

@@ -7,7 +7,8 @@
       "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
       "Every 'khớp' branch hands back to WF-W1-04 (reply to the requester, generator reply_handback); the other branch to WF-W1-02 with the decision id when AMS gave no PL.",
-      "Approver role platform.admin = stand-in for AMS (the realm has no ams.* role — OQ-W1-2, as W1)."
+      "Approver role platform.admin = stand-in for AMS (the realm has no ams.* role — OQ-W1-2, as W1).",
+      "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "worker": {
@@ -168,7 +169,7 @@
           }
         }
       },
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     "wf_ams_inc_02_2": {
       "status": "tested",
@@ -319,7 +320,7 @@
           }
         }
       },
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     "wf_ams_inc_02_3": {
       "status": "tested",
@@ -470,7 +471,7 @@
           }
         }
       },
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",
@@ -669,7 +670,7 @@
           "required": true
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     "wf_ams_inc_04_2": {
       "status": "tested",
@@ -868,7 +869,7 @@
           "required": true
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     "wf_ams_inc_06_1": {
       "status": "tested",
@@ -997,7 +998,7 @@
           }
         }
       },
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     "wf_ams_inc_09_1": {
       "status": "published",
@@ -1119,7 +1120,7 @@
           }
         }
       },
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "wf_ams_inc_18_1": {
       "status": "published",
@@ -1242,7 +1243,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     }
   }
 }

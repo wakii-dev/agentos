@@ -837,6 +837,10 @@ export type WorkerPackDelegationLevel = "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
  */
 export type WorkerPackDeployment = WorkerPackDeploymentTenant | WorkerPackDeploymentHoShared;
 /**
+ * Pack identifier: ASCII lowercase kebab-case, English (rules §13.1). Matches the file name without .json.
+ */
+export type WorkerPackSlug1 = string;
+/**
  * One credential header name, e.g. X-Jira-Token. A name, never a value.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -3575,6 +3579,7 @@ export interface WorkerPackV2McpServer {
    * Only with transport 'aegis' (dependentRequired): the kind mock URL; AGENTOS_MCP_AEGIS_BASE_URL overrides it at seed.
    */
   base_url?: string;
+  aegis_server?: WorkerPackSlug1;
   token_strategy?: WorkerPackTokenStrategy;
   delegation_level?: WorkerPackDelegationLevel;
   timeout_s?: number;

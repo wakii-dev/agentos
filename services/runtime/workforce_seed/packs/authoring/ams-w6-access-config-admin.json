@@ -14,7 +14,8 @@
       "SR-10.1 1.6.0 (spec mcp-aegis-jira-confluence R-21, owner 2026-10-27): after the writes the workflow READS BACK every grant with the aegis read tools (generated from the bindings row SR-10.1#4: jira.jira_get_project_role + its library follow-up entry_by_name, jira.jira_get_user_access, confluence.confluence_get_user_groups), each guarded like the write it checks. The ticket comment runs only when every requested grant was seen; a grant that was accepted but is not visible ends the run 'Dừng có lý do' per system (cases on the comment step), with no ticket or the same read-back is required for a no-ticket run to end 'Hoàn thành' (unless). Tailieu is not read back (not connected). The read-backs use the runner's PAT (the pack sets the PAT per SERVER: jira/confluence = runner_pat).",
       "SR-10.1 1.9.0 (spec access-request-chat-self-service T-8; CI had 1.7.0 published, the dropped table branch 1.8.0 — R-16): chat self-service. Inputs read from a pasted link (x-agentos-derive: jira_project from reqs links, space_key from confluence links — ?spaceKey, /display, /spaces, a ?pageId page read via aegis — verified with confluence_list_spaces; access_request = the ticket/project/space key or page title, hosts_config 'atlassian'); a pasted business ticket never fills issue_key (OQ-7); the Confluence group is no longer required_with the space (AMS picks it on the card). Jira group SUGGESTIONS = the groups standing in the target project's roles (#2 binding 'after': entry_link_ids minus admin roles → mcp_jira_jira_get_project_role_groups per role, for_each max 50, people dropped at the hub). One suggestion and no typed group ⇒ that group is granted; several/none ⇒ AMS chooses on the card (editable_inputs, R-10, suggested = the candidates). Each system is checked on its own (R-7): a system whose account is missing is left out of the phiếu and its write, the chat says why at once (degrade_when_skipped on s04a Jira / s04c Confluence); already in the group ⇒ no phiếu for Jira, run Hoàn thành (R-9). The phiếu names requester + grantee + the original request + candidates with their role (R-11). Result told to the requester on FPT Chat (s05b_notify, #5 binding 'notify', R-13). Read-back R-21 unchanged.",
       "SR-10.1 1.9.2 (spec access-request-chat-self-service T-19, review Pass 2 P1 R-13): s05b_notify on_failure 'report' — a definite FPT Chat failure (no recipient, directory unavailable, a refused send on the last attempt) is reported (notify_sends row failed, audit notify.send.failed, metric outcome 'reported', receipt status 'failed') instead of failing a run whose grants are done.",
-      "SR-10.1 1.9.3 (spec access-request-chat-self-service T-20, owner option A, ADR-0099): every READ (s01 ticket, s02a/s02b/s02e/s02f before the approval, read-backs s04e/s04g/s04h) runs on the OWNER's connection (servers jira + confluence = skill_owner_secret, bound per usage like Tailieu; mcp_credential_gate refuses publish until bound) — the requester needs NO PAT; every grant keeps approver_pat (jira-admin, confluence-admin), the AMS-ticket comment keeps runner_pat (jira-write). The role-group suggestion steps (s02d/s02e) and the s04a cases test s02b.items (every contract has it) instead of the presence key found, which a catalog row older than its contract lacks (kind: s02d skipped silently ⇒ no suggestions). The 'Kết nối của tôi' chip after a confirm is gone (no PAT needed to start); the guide card still comes with a run waiting for a missing PAT (awaiting_login)."
+      "SR-10.1 1.9.3 (spec access-request-chat-self-service T-20, owner option A, ADR-0099): every READ (s01 ticket, s02a/s02b/s02e/s02f before the approval, read-backs s04e/s04g/s04h) runs on the OWNER's connection (servers jira + confluence = skill_owner_secret, bound per usage like Tailieu; mcp_credential_gate refuses publish until bound) — the requester needs NO PAT; every grant keeps approver_pat (jira-admin, confluence-admin), the AMS-ticket comment keeps runner_pat (jira-write). The role-group suggestion steps (s02d/s02e) and the s04a cases test s02b.items (every contract has it) instead of the presence key found, which a catalog row older than its contract lacks (kind: s02d skipped silently ⇒ no suggestions). The 'Kết nối của tôi' chip after a confirm is gone (no PAT needed to start); the guide card still comes with a run waiting for a missing PAT (awaiting_login).",
+      "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16). SR-10.1 keeps OQ-7: its issue_key is the access-request ticket, so the link derive is removed (\"x-agentos-derive\": null — the finish drops null keys); project_key / issue_type still derive from the key typed for that ticket."
     ],
     "pack_version": "1.1.0",
     "requested_by": "khoipd",
@@ -147,7 +148,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     "wf_ams_inc_17_2": {
       "status": "published",
@@ -227,7 +228,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     "wf_ams_sr_05_1": {
       "status": "published",
@@ -351,7 +352,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     "wf_ams_sr_09_1": {
       "data_classes": [
@@ -444,7 +445,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     "wf_ams_sr_10_1": {
       "status": "published",
@@ -461,7 +462,8 @@
           "label": "Mã ticket Jira (để trống khi AMS chủ động cấp)",
           "note": "Ticket XIN QUYỀN — kết quả được bình luận vào đây. AMS chủ động cấp hoặc xin qua chat (không có ticket xin quyền) thì để trống: hệ thống bỏ qua bước đọc ticket và bước bình luận (spec mcp-aegis-jira-confluence R-18). Link ticket nghiệp vụ người dùng dán trong chat (vd TADS-65703) là ĐÍCH cần quyền, không bao giờ điền ô này (spec access-request-chat-self-service OQ-7).",
           "pattern": null,
-          "x-agentos-pattern-reason": null
+          "x-agentos-pattern-reason": null,
+          "x-agentos-derive": null
         },
         {
           "name": "project_key",
@@ -907,7 +909,7 @@
           }
         }
       },
-      "version": "1.9.4"
+      "version": "1.16.1"
     },
     "wf_ams_sr_12_1": {
       "status": "published",
@@ -981,7 +983,7 @@
           }
         }
       },
-      "version": "1.2.3",
+      "version": "1.2.4",
       "approver_role": "finance.approver"
     },
     "wf_ams_sr_17_1": {
@@ -1044,7 +1046,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     }
   }
 }

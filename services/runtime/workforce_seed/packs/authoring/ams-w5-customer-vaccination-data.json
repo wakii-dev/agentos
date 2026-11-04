@@ -7,7 +7,8 @@
       "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
       "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. Deletions (SR-04.x) and the TCQG push (SR-19.1) are done by a person (approval-type human step), never by the worker.",
       "wf_ams_sr_01_1 published (S3i-gen): the generator emits TWO update steps for its two-change row (split_writes) — s04a sets the TCQG code on the right customer, s04b removes it from the other one, both after AMS approval.",
-      "Approver roles are realm stand-ins held by B (R-18): finance.approver = AMS / Trưởng bộ phận CSKH; platform.admin = người thực hiện / dự án (no ams.* role)."
+      "Approver roles are realm stand-ins held by B (R-18): finance.approver = AMS / Trưởng bộ phận CSKH; platform.admin = người thực hiện / dự án (no ams.* role).",
+      "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16)."
     ],
     "pack_version": "1.0.0",
     "requested_by": "khoipd",
@@ -164,7 +165,7 @@
           }
         }
       },
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     "wf_ams_sr_01_2": {
       "data_classes": [
@@ -292,7 +293,7 @@
           }
         }
       },
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     "wf_ams_sr_04_1": {
       "data_classes": [
@@ -367,7 +368,7 @@
           }
         }
       },
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     "wf_ams_sr_04_2": {
       "data_classes": [
@@ -442,7 +443,7 @@
           }
         }
       },
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     "wf_ams_sr_11_1": {
       "data_classes": [
@@ -515,7 +516,7 @@
           }
         }
       },
-      "version": "1.2.3",
+      "version": "1.2.4",
       "approver_role": "finance.approver"
     },
     "wf_ams_sr_14_1": {
@@ -592,7 +593,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     "wf_ams_sr_15_1": {
       "data_classes": [
@@ -706,7 +707,7 @@
           }
         }
       },
-      "version": "1.2.3",
+      "version": "1.2.4",
       "approver_role": "finance.approver"
     },
     "wf_ams_sr_16_1": {
@@ -788,7 +789,7 @@
           }
         }
       },
-      "version": "1.2.3",
+      "version": "1.2.4",
       "approver_role": "finance.approver"
     },
     "wf_ams_sr_18_1": {
@@ -862,7 +863,7 @@
           }
         }
       },
-      "version": "1.2.3",
+      "version": "1.2.4",
       "approver_role": "finance.approver"
     },
     "wf_ams_sr_18_2": {
@@ -936,7 +937,7 @@
           }
         }
       },
-      "version": "1.2.3",
+      "version": "1.2.4",
       "approver_role": "finance.approver"
     },
     "wf_ams_sr_19_1": {
@@ -1013,7 +1014,7 @@
           }
         }
       },
-      "version": "1.1.3"
+      "version": "1.1.4"
     }
   }
 }

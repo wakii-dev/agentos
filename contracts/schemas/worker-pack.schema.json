@@ -271,6 +271,10 @@
           "type": "string",
           "format": "uri"
         },
+        "aegis_server": {
+          "description": "Only with transport 'aegis' (dependentRequired): the aegis server key this server is served at, when it differs from server_key (access-request-chat-self-service R-21) — the seed writes AGENTOS_MCP_AEGIS_BASE_URL/mcp/<aegis_server>. Absent = server_key. Mirror of mcp_aegis_result.py::AEGIS_KEY_RE.",
+          "$ref": "#/$defs/WorkerPackSlug"
+        },
         "token_strategy": {
           "$ref": "#/$defs/WorkerPackTokenStrategy"
         },
@@ -313,6 +317,9 @@
       },
       "dependentRequired": {
         "base_url": [
+          "transport"
+        ],
+        "aegis_server": [
           "transport"
         ]
       }

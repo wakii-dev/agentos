@@ -262,8 +262,9 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     assert by_id[INC08_ORDER]["title"].startswith("Tra RSA ICT:")
     assert "Thuốc" not in json.dumps(_wf(pack, INC08)["definition"], ensure_ascii=False)
     # #1818 F-1: result_steps display metadata changed the definition hash ⇒ new version.
-    # #1825: issue_key / order_code carry a pattern (chat reads them from the turn) ⇒ 1.4.1.
-    assert _wf(pack, INC08)["version"] == "1.4.1"
+    # #1825: issue_key / order_code carry a pattern (chat reads them from the turn) ⇒ 1.4.1;
+    # #1832 R-21: the ticket envelope derives issue_key / project_key / issue_type ⇒ 1.4.2.
+    assert _wf(pack, INC08)["version"] == "1.4.2"
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():

@@ -5,7 +5,8 @@
     "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
     "S3i-gen: a use case whose template conclusions include 'Bước 8: phản hồi Requester' now also hands back to WF-W1-04 (generator reply_handback); the overlay guards that branch with the same decision the W1-02 hand-back excludes.",
     "ams-inc-08-1-aegis (2026-11-02, draft 3): INC-08.1 is RSA ICT (FPTShop) and reads ONE aegis server, ict-order-read (getOrderByOrderCode: order + payments[] in one call), with the REQUESTER's token (token_strategy user, aegis checks the SSO token — as lc-inside-hr); no token ⇒ the call fails loud, never a mock or a platform identity. payments[] is folded by the generic rule_check_summary (paid / unpaid / owing rows) and concluded by rule_table_decision; no order ({}) or no payment ⇒ degraded with the reason, no step reads an empty order. rsa-by-project stays for the other W2 use cases.",
-    "ams-inc-08-1-aegis draft 4 (2026-11-03, R-8/R-9, OQ-10/11/12): the same ONE read now also yields the payment table (column_derive: paid = total - remainingAmount WITHOUT num(), so an unknown remainingAmount stays null and is never counted as paid; methods / paid dates / partner transaction codes joined with join_text) renamed by template_columns_select, the one-row totals (library table_totals: sum skips null, the unknown-remaining count sits beside the sums), the OMS <-> payment-gateway reconcile by paymentCode (keyed_reconcile, tolerance 0) and its count (rule_check_summary). A mismatch is its own conclusion with precedence (rules exclusive by mismatch == 0); omsPayments absent/null => reconcile skipped, run degraded with the reason, the conclusion still made on isPayment (oms_checked = 0, mismatch facts null); omsPayments [] => reconciled (every gateway code only on one side = mismatch). W1-02 receives ticket_note, one deterministic paragraph (embedded refs)."
+    "ams-inc-08-1-aegis draft 4 (2026-11-03, R-8/R-9, OQ-10/11/12): the same ONE read now also yields the payment table (column_derive: paid = total - remainingAmount WITHOUT num(), so an unknown remainingAmount stays null and is never counted as paid; methods / paid dates / partner transaction codes joined with join_text) renamed by template_columns_select, the one-row totals (library table_totals: sum skips null, the unknown-remaining count sits beside the sums), the OMS <-> payment-gateway reconcile by paymentCode (keyed_reconcile, tolerance 0) and its count (rule_check_summary). A mismatch is its own conclusion with precedence (rules exclusive by mismatch == 0); omsPayments absent/null => reconcile skipped, run degraded with the reason, the conclusion still made on isPayment (oms_checked = 0, mismatch facts null); omsPayments [] => reconciled (every gateway code only on one side = mismatch). W1-02 receives ticket_note, one deterministic paragraph (embedded refs).",
+    "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -86,6 +87,22 @@
       "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
+    },
+    {
+      "aegis_server": "jira",
+      "allow_tools": [
+        "jira_get_issue"
+      ],
+      "base_url": "http://mcp-mock-jira-requester-read.agentos.svc.cluster.local:8000/mcp/jira-requester-read",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira — đọc ticket bằng PAT của người hỏi",
+      "server_key": "jira-requester-read",
+      "token_strategy": "runner_pat",
+      "transport": "aegis"
     },
     {
       "allow_tools": [
@@ -229,19 +246,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -1026,7 +1069,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     {
       "data_classes": [
@@ -1045,19 +1088,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -1889,7 +1958,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     {
       "data_classes": [
@@ -1908,19 +1977,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -2560,7 +2655,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -2577,19 +2672,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -3665,7 +3786,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.1"
+      "version": "1.4.2"
     },
     {
       "data_classes": [
@@ -3683,19 +3804,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -4255,7 +4402,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -4272,19 +4419,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -4781,7 +4954,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -4798,19 +4971,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -5344,7 +5543,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -5363,19 +5562,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -5931,7 +6156,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -5950,19 +6175,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -6539,7 +6790,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -6558,19 +6809,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -7355,7 +7632,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     {
       "data_classes": [
@@ -7373,19 +7650,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -7935,7 +8238,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -7952,19 +8255,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "Mã đơn hàng",
@@ -8461,7 +8790,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -8478,19 +8807,45 @@
             "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
             "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
             "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
             "name": "project_key",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
           },
           {
             "label": "Loại ticket",
             "name": "issue_type",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
           },
           {
             "label": "SĐT khách hàng",
@@ -9076,7 +9431,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.3"
+      "version": "1.2.4"
     }
   ]
 }

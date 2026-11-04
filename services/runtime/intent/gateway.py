@@ -330,20 +330,23 @@ def gateway_turn(
     fields, inputs, option_refs = slot_options.prepare(
         conn, schema.fields, label=label, tenant_id=tenant_id, given=inputs,
         principal_token=principal_token, principal_sub=sub)
-    # R-4/R-5 (access-request-chat-self-service): `x-agentos-derive` inputs read from a link.
-    derived = slot_derive.prepare(
+    # R-4/R-5/R-21 (access-request-chat-self-service): `x-agentos-derive` from a link, then
+    derived = slot_derive.prepare(  # (after the fill) from another input's value
         conn, fields, label=label, tenant_id=tenant_id, text=redacted, given=inputs,
         principal_token=principal_token, principal_sub=sub)
     filled = derived.settle(slots.fill(fields, redacted, tenant_id=tenant_id,
                                        given=derived.given, model_fill=settings.slot_model_fill,
                                        conn=conn, surface=surface, turn_id=turn))
+    from_slots = slot_derive.prepare_from_slots(fields, filled, reads=derived.reads)
+    filled = from_slots.settle(filled)
     effects, level = effect_and_level(label, kind=kind_of(label))
     plan = compile_plan(
         label=label, turn_id=turn, label_source=label_source,
         confidence=verdict_t0.score if label_source != "t1"
         else max((t1_payload or {}).get("probs", {}).values(), default=0.0),
         schema=schema, inputs=filled.params, effects=effects, delegation_level=level,
-        context_refs=derived.context_refs(filled, option_refs) if fields else None)
+        context_refs=from_slots.context_refs(derived.context_refs(filled, option_refs))
+        if fields else None)
 
     # S5 — gate.
     gate = policy_gate(plan, allowed=allowed, policy_decision=policy_decision)

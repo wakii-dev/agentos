@@ -8,7 +8,7 @@
     "slugs: English kebab slug of each worker code (rules §13.1); pack file = <team>-<code>-<slug>.json.",
     "notify_channels: a `notify:<channel>` definition key → the channel of the platform notify_send step (activity, run owner only); a channel the platform notify step does not send on fails the build.",
     "templates[].inputs (S1d G-b): the use-case column whose ';'-separated phrases are the workflow's needed inputs (mapped by workflow_inputs.phrases); templates[].conditions: the step sheet + column whose condition text can ask for a match (compare rule).",
-    "workflow_inputs: ticket_envelope = the inputs of every ticket-started use-case workflow; phrases (case/space-insensitive) → an input {name,type,label} | {skip: reason} (not a run input: an approval, evidence the AMS reads) | {not_ticket: reason} (the workflow does not start from a ticket ⇒ no envelope). An unmapped phrase becomes a TODO_AUTHOR input.",
+    "workflow_inputs: ticket_envelope = the inputs of every ticket-started use-case workflow; phrases (case/space-insensitive) → an input {name,type,label} | {skip: reason} (not a run input: an approval, evidence the AMS reads) | {not_ticket: reason} (the workflow does not start from a ticket ⇒ no envelope). An unmapped phrase becomes a TODO_AUTHOR input. Envelope items may carry `x-agentos-derive` (filled from a Jira link, from another input, or from a pre-run read — spec access-request-chat-self-service R-21). read_servers = READ-ONLY servers no step calls, installed only for such a derive read ({server_key: wire + identity + delegation_level}; `jira-requester-read` reads the ticket with the ASKER's own PAT, OQ-14; `aegis_server` = the aegis key it is served at — aegis's client-pat `jira`, so on aegis it dials <base>/mcp/jira).",
     "notify_systems (G-d): a token in a notify row's system → the notify key it adds. part_order (G-e): [before key, after key] — the discovery tool runs before the write.",
     "evidence (G-a): attach_keys = attachment parts kept only after a step whose definition outputs a name in producer_outputs (or a new part). compare: the comparison definition after a read phase of >= 2 systems that asks for a match (row_types / condition_words).",
     "handback (G-f): a row whose text matches marker hands back to that workflow (definition, suffix). dispatch (G-g): a handoff with no named target routes through table <team>_<table> (use-case code → workflow id, generated from the ticket-started use-case workflows) via route_definition.",
@@ -169,19 +169,59 @@
         "type": "string",
         "label": "Mã ticket Jira",
         "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
-        "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+        "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234).",
+        "x-agentos-derive": {
+          "from_url": {
+            "hosts_config": "jira",
+            "path": [
+              "/browse/{value}"
+            ]
+          }
+        }
       },
       {
         "name": "project_key",
         "type": "string",
-        "label": "Project Jira"
+        "label": "Project Jira",
+        "x-agentos-derive": {
+          "from_slot": {
+            "slot": "issue_key",
+            "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-"
+          }
+        }
       },
       {
         "name": "issue_type",
         "type": "string",
-        "label": "Loại ticket"
+        "label": "Loại ticket",
+        "x-agentos-derive": {
+          "from_tool": [
+            {
+              "server": "jira-requester-read",
+              "tool": "jira_get_issue",
+              "args": {
+                "issue_key": "{slot.issue_key}"
+              },
+              "take": "/issuetype"
+            }
+          ]
+        }
       }
     ],
+    "read_servers": {
+      "jira-requester-read": {
+        "display_name": "Jira — đọc ticket bằng PAT của người hỏi",
+        "transport": "aegis",
+        "aegis_server": "jira",
+        "base_url": "http://mcp-mock-jira-requester-read.agentos.svc.cluster.local:8000/mcp/jira-requester-read",
+        "token_strategy": "runner_pat",
+        "credential_system": "jira",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "delegation_level": "L0"
+      }
+    },
     "phrases": {
       "Mã đơn hàng": {
         "name": "order_code",
