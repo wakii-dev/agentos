@@ -16,7 +16,9 @@ vi.mock("../ipc", async (orig) => ({
 import type { RunResultTable } from "../cards";
 import {
   CHAT_RESULT_MAX_ROWS,
+  RESULT_CELL_MAX_ITEMS,
   RunResultTablesView,
+  formatCell,
   resultCellText,
   resultHeader,
 } from "./RunResultTablesView";
@@ -156,5 +158,40 @@ describe("resultHeader / resultCellText", () => {
     expect(resultCellText(t, "code", null)).toBe("chưa có");
     expect(resultCellText(t, "amount", "paid")).toBe("paid");
     expect(resultHeader(t, 1)).toBe("amount");
+  });
+});
+
+// #1826 — a list / object cell is readable text, never raw JSON or "[object Object]".
+// Synthetic fixture with the SHAPE of the OMS reconcile step's `methods` column (no real data).
+describe("formatCell — structured cells (#1826, same rule as the Portal)", () => {
+  it("list of objects ⇒ one line per item, values joined ' · ', nested in '(…)'", () => {
+    const methods = [
+      { name: "Tiền mặt", amount: [16055000], details: [{ amount: 16055000, createdDate: "2026-11-02T04:31:43Z" }],
+        paymentMethodId: 1, paymentRequestCode: "REQ-1" },
+      { name: "Thẻ", amount: [500.5], details: [], paymentMethodId: 2, paymentRequestCode: null },
+    ];
+    expect(formatCell(methods)).toBe(
+      "Tiền mặt · 16.055.000 · (16.055.000 · 2026-11-02T04:31:43Z) · 1 · REQ-1\nThẻ · 500,5 · 2");
+  });
+
+  it("scalar list ', '; object ' · '; empty ⇒ 'chưa có'; caps", () => {
+    expect(formatCell([1500000, "A", true])).toBe("1.500.000, A, Có");
+    expect(formatCell({ name: "Ví", amount: 2000, note: "" })).toBe("Ví · 2.000");
+    for (const empty of [[], {}, [null, ""], { a: null }]) expect(formatCell(empty)).toBe("chưa có");
+    const many = Array.from({ length: RESULT_CELL_MAX_ITEMS + 3 }, (_, i) => i);
+    expect(formatCell(many)).toBe(`${many.slice(0, RESULT_CELL_MAX_ITEMS).join(", ")} (+3 mục)`);
+    expect(formatCell({ a: { b: { c: { d: { e: 1 } } } } })).toBe("(((…)))");
+  });
+
+  it("drawn in the table as text lines (pre-line), no JSON", () => {
+    const table: RunResultTable = {
+      step_id: "s_oms", title: "Đối soát", status: "succeeded", columns: ["code", "methods"],
+      rows: [["P1", [{ name: "Tiền mặt", amount: 29190000 }, { name: "Thẻ", amount: 10 }]]],
+      row_count: 1, truncated: false,
+    };
+    const { container } = render(<RunResultTablesView results={[table]} runId="run_1" />);
+    const cell = container.querySelectorAll("td")[1];
+    expect(cell.textContent).toBe("Tiền mặt · 29.190.000\nThẻ · 10");
+    expect(cell.className).toContain("whitespace-pre-line");
   });
 });

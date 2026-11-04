@@ -22815,6 +22815,10 @@
     "defaultMessage": "chưa có",
     "description": "Ô bảng kết quả không có giá trị (rỗng / null)"
   },
+  "work.runs.result-tables.more-items": {
+    "defaultMessage": "(+{count} mục)",
+    "description": "Ô bảng kết quả là danh sách dài, chỉ hiện vài mục đầu; {count} = số mục còn lại (đã định dạng số)"
+  },
   "work.runs.result-tables.no": {
     "defaultMessage": "Không",
     "description": "Ô bảng kết quả có giá trị sai (false)"
