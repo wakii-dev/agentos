@@ -376,7 +376,8 @@ class PgStore:
 
     def get_run(self, run_id: str) -> dict | None:
         with self._conn() as c:
-            row = self._fetchone(c, "SELECT * FROM runs WHERE run_id=%s", (run_id,))
+            row = self._fetchone(c, "SELECT r.*, w.name AS workflow_name FROM runs r LEFT JOIN "
+                                 "workflows w ON r.workflow_id = w.id WHERE r.run_id=%s", (run_id,))
         return self._row(row, json_cols=["inputs_json", "outputs_json"])
 
     def _run_tenant(self, run_id: str) -> str | None:
