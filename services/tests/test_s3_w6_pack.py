@@ -616,7 +616,8 @@ def test_sr10_the_approver_edits_the_oq8_inputs_with_choices_from_the_system():
     the account). Each choices source picks on the mock as the hub answers it (lists of
     TEXTS use value/label "." — mcp_options.ITSELF)."""
     from services.runtime.approval_amendments import editable_entries, suggested_values
-    from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY, parse_source, pick
+    from services.runtime.tools.mcp_options import (OPTIONS_FROM_KEY, bound_arguments,
+                                                    parse_source, pick)
     from services.tests._golden_fake_engine import GoldenMocks
 
     entries = editable_entries(_steps(_pack(), S10)["s03_approval"])
@@ -631,11 +632,14 @@ def test_sr10_the_approver_edits_the_oq8_inputs_with_choices_from_the_system():
         args = {raw["search"]: q for q in ["bo"] if raw.get("search") == "query"}
         if raw.get("search") == "space_key":
             args = {"space_key": "MAUSPACE"}
-        out = mocks.run(raw["server"], raw["tool"], args, key=None)
+        bound, missing = bound_arguments(raw, {"jira_project": "TADS"})  # #1831: depends on
+        assert missing == []                                             # the chosen project
+        out = mocks.run(raw["server"], raw["tool"], {**bound, **args}, key=None)
         picked[name] = [c.value for c in pick(out, parse_source(raw, default_server=None))]
     assert "bo-longchau" in picked["jira_group"] and all("bo" in g for g in picked["jira_group"])
     assert picked["space_key"] == ["MAUSPACE"]
     assert "nhom-mau-xem" in picked["group"]
+    assert "Developers" in picked["jira_role"]  # #1831: the project's real roles, picked
     board = {"s02e_role_groups": {"groups": ["bo-fptshop", "bo-longchau", "bo-fptshop"]}}
     assert suggested_values(entries["jira_group"], board) == ["bo-fptshop", "bo-longchau"]
     assert suggested_values(entries["jira_group"], {"s02e_role_groups": {"skipped": True}}) == []

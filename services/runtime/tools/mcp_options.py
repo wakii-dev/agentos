@@ -25,6 +25,7 @@ case (rules §3.2). The one call door is :func:`.mcp_client_hub.call_tool`.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Mapping, NamedTuple
 
@@ -114,6 +115,43 @@ def parse_source(raw: Any, *, default_server: str | None) -> OptionsSource:
         raise OptionsSourceError(f"{OPTIONS_FROM_KEY} thiếu server.")
     return OptionsSource(server, str(raw["tool"]), items, str(raw["value"]),
                          str(raw["label"]), _parse_hint(raw.get("hint")))
+
+
+#: Optional source key (GitLab #1831): ``{"<tool argument>": "${<input or step path>}"}`` —
+#: a list that depends on another value of the same card (the roles OF the chosen project).
+ARGUMENTS_KEY = "arguments"
+_ONE_REF = re.compile(r"^\$\{([^}]+)\}$")
+
+
+def bound_arguments(raw: Any, values: Mapping[str, Any]) -> tuple[dict[str, str], list[str]]:
+    """``(arguments, missing)`` for a source's :data:`ARGUMENTS_KEY`, each ``${ref}`` read
+    on ``values`` (the card's current inputs + the run's blackboard). ``missing`` names the
+    refs with no value yet — the caller then asks for them instead of calling the tool with
+    an invented one. A declaration that is not ``{str: "${ref}"}`` raises
+    :class:`OptionsSourceError` (fail-loud, never a silent empty list)."""
+    from ..refs import walk_path
+
+    declared = raw.get(ARGUMENTS_KEY) if isinstance(raw, Mapping) else None
+    if declared is None:
+        return {}, []
+    if not isinstance(declared, Mapping):
+        raise OptionsSourceError(f"{OPTIONS_FROM_KEY}.{ARGUMENTS_KEY} phải là một đối tượng.")
+    out: dict[str, str] = {}
+    missing: list[str] = []
+    for arg, ref in declared.items():
+        found = _ONE_REF.match(ref.strip()) if isinstance(ref, str) else None
+        if not isinstance(arg, str) or not arg or found is None:
+            raise OptionsSourceError(
+                f"{OPTIONS_FROM_KEY}.{ARGUMENTS_KEY}.{arg} phải là đúng một ${{…}}.")
+        path = found.group(1).strip()
+        value = walk_path(dict(values), path.split("."))
+        text = str(value).strip() if isinstance(value, (str, int)) and not isinstance(
+            value, bool) else ""
+        if text:
+            out[arg] = text
+        else:
+            missing.append(path)
+    return out, missing
 
 
 def source_tool_problem(effects: str, level: str) -> str | None:
@@ -236,6 +274,6 @@ async def load_options(
     return pick(outcome.output, source)
 
 
-__all__ = ["HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS", "OPTIONS_FROM_KEY", "Choice",
-           "OptionsHint", "OptionsSource", "OptionsSourceError", "call_read", "load_options",
-           "parse_source", "pick", "source_tool_problem"]
+__all__ = ["ARGUMENTS_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS", "OPTIONS_FROM_KEY",
+           "Choice", "OptionsHint", "OptionsSource", "OptionsSourceError", "bound_arguments",
+           "call_read", "load_options", "parse_source", "pick", "source_tool_problem"]

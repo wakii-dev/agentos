@@ -133,6 +133,18 @@ def terminal_run_status(
     return STATUS_DEGRADED, outputs, join_reasons(causes)
 
 
+#: Engine-provided run variable (GitLab #1831): the degrade reasons KNOWN when a step starts,
+#: worded exactly like ``runs.error`` — so a step can tell the requester why nothing was
+#: done (e.g. the ticket comment of an access request approved without a valid target).
+SKIP_REASONS_VAR = "_skip_reasons"
+
+
+def skip_reasons_so_far(steps: Sequence[Any] | None, outputs: Any,
+                        vars_: Mapping[str, Any] | None) -> str:
+    """:func:`join_reasons` of :func:`degrade_causes` over the steps finished so far."""
+    return join_reasons(degrade_causes(steps, outputs, vars_=vars_))
+
+
 def join_reasons(causes: Sequence[tuple[str, bool]]) -> str:
     """The ``runs.error`` sentence of :func:`degrade_causes` — one place for the format."""
     return " · ".join(text for text, _recheck in causes)[:MAX_REASON_CHARS]
@@ -177,10 +189,12 @@ __all__ = [
     "MAX_REASON_CHARS",
     "RECHECK_KEY",
     "STATUS_DEGRADED",
+    "SKIP_REASONS_VAR",
     "STATUS_SUCCEEDED",
     "UNLESS_KEY",
     "declared_degrade_reason",
     "degrade_causes",
     "join_reasons",
+    "skip_reasons_so_far",
     "terminal_run_status",
 ]

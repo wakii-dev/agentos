@@ -112,15 +112,15 @@ def with_editable_inputs(store: Any, rows: list[dict]) -> list[dict]:
 
 
 async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
-                        token: str | None, sub: str,
-                        worker_id: str | None = None) -> list[Choice]:
+                        token: str | None, sub: str, worker_id: str | None = None,
+                        bound: dict[str, str] | None = None) -> list[Choice]:
     from services.runtime.intent.slot_values import fold
     from services.runtime.tools.mcp_client_hub import call_tool
     from services.runtime.tools.mcp_options import load_options, parse_source
 
     source = parse_source(raw, default_server=None)
     search = raw.get(SEARCH_KEY) if isinstance(raw.get(SEARCH_KEY), str) else ""
-    arguments = {search: query} if (search and query) else {}
+    arguments = {**(bound or {}), **({search: query} if (search and query) else {})}
 
     async def _call(conn: Any, **kw: Any) -> Any:  # same door, the search argument added
         return await call_tool(conn, **{**kw, "arguments": arguments})
@@ -133,6 +133,23 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
         needle = fold(query)
         pairs = [c for c in pairs if needle in fold(c.value) or needle in fold(c.label)]
     return pairs
+
+
+def _bound(store: Any, raw: Any, run: Mapping[str, Any],
+           definition: dict) -> tuple[dict[str, str], list[str]]:
+    """The source's ``arguments`` (``tools/mcp_options.bound_arguments``) read on the run's
+    CURRENT values: its blackboard under the effective inputs (request + amendments)."""
+    from services.runtime.tools.mcp_options import ARGUMENTS_KEY, bound_arguments
+
+    if not isinstance(raw, Mapping) or raw.get(ARGUMENTS_KEY) is None:
+        return {}, []
+    from services.runtime.ai.chat_run_followup import blackboard
+    from services.runtime.approval_amendments import effective_inputs
+
+    current = effective_inputs(store, run)
+    board = {**blackboard(definition, run, store.list_steps(str(run.get("run_id") or "")))[0],
+             **current}
+    return bound_arguments(raw, board)
 
 
 async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
@@ -162,8 +179,13 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
         # read as the approver, for the run's own worker (the vault binds a PAT to it)
         worker = worker_of_run(store, str(run.get("run_id") or "")) or None
         try:
-            pairs = await _tool_choices(store, raw, tenant_id=str(run.get("tenant_id") or ""),
-                                        query=query, token=token, sub=sub, worker_id=worker)
+            bound, missing = _bound(store, raw, run, definition)
+            if missing:  # a list that depends on another value: ask for it first
+                pairs, reason = [], f"Chọn {', '.join(missing)} trước để xem danh sách."
+            else:
+                pairs = await _tool_choices(
+                    store, raw, tenant_id=str(run.get("tenant_id") or ""), query=query,
+                    token=token, sub=sub, worker_id=worker, bound=bound)
         except (OptionsSourceError, McpCallError) as exc:
             pairs, reason = [], f"Không tải được danh sách: {exc}"
     return {"items": [{"value": c.value, "label": c.label, "hint": c.hint}
