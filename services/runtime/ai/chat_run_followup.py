@@ -17,9 +17,12 @@ Two messages, one composer (:func:`compose`):
   matters (``degrade_when_skipped``) are already known to be skipped, their reasons
   are said NOW (:func:`skip_notice`), before the approver decides (R-8, OQ-1).
 * ``run_result`` — the run ended (succeeded / degraded / rejected / failed …): one
-  message, what was asked, how it ended, the run link (R-12). A ``degraded`` run
-  carries the ``recheck:<run_id>`` chip (R-8): the SAME request, same inputs, same
-  person, started again through the canonical confirm door.
+  message, what was asked, how it ended, the run link (R-12). A ``degraded`` run whose
+  cause the person can remove themselves carries the ``recheck:<run_id>`` chip (R-8):
+  the SAME request, same inputs, same person, started again through the canonical
+  confirm door. Which cause it was is DATA (:func:`recheck_offered`, GitLab #1828): the
+  declared skip's ``recheck`` flag, re-derived by the engine's own rule — never the
+  wording of the reason. A business stop ("AMS khai PL rồi chuyển …") gets no chip.
 
 **Why the notice is safe (no silent-wrong).** A step counts as "will be skipped"
 only when its guard is DECIDABLE now — every step it mentions has already finished
@@ -168,6 +171,35 @@ def skip_notice(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
     return reason or None
 
 
+def recheck_offered(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
+                    steps: Iterable[Mapping[str, Any]]) -> bool:
+    """Does the chat offer «Em đăng nhập rồi, kiểm lại» for this run? (R-8, #1828)
+
+    Only a ``degraded`` run. Its causes are re-derived from the run's OWN rows with the
+    engine's terminal rule (``specs/run_terminal.degrade_causes``): a declared skip on a
+    finished run is a step with a ``skipped`` row OR no row at all (the Temporal path
+    writes none). Offered when any cause is flagged ``recheck`` (a first sign-in, a
+    connection, a permission the person can fix). Not offered when every cause is a
+    business stop. UNKNOWN — no definition, no declared cause found, or the re-derived
+    sentence differs from ``runs.error`` (another definition, a different blackboard) —
+    keeps the chip: it was the behaviour before #1828 and a re-run is harmless."""
+    from ..specs.run_terminal import DECLARE_KEY, degrade_causes, join_reasons
+
+    if str(run.get("status") or "") != "degraded":
+        return False
+    defined = [s for s in _as_dict(definition).get("steps") or ()
+               if isinstance(s, Mapping) and s.get("id")]
+    vars_, finished = blackboard(definition, run, steps)
+    for step in defined:
+        step_id = str(step["id"])
+        if isinstance(step.get(DECLARE_KEY), Mapping) and step_id not in finished:
+            vars_[step_id] = {"skipped": True}
+    causes = degrade_causes(defined, vars_, vars_=vars_)
+    if not causes or join_reasons(causes) != str(run.get("error") or "").strip():
+        return True
+    return any(recheck for _reason, recheck in causes)
+
+
 # ── composing one message ────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -201,15 +233,17 @@ def request_rows(definition: Mapping[str, Any] | None,
     return rows[:MAX_REQUEST_ROWS]
 
 
-def _headline(phase: str, run: Mapping[str, Any], notice: str | None) -> str:
-    from .chat_cards import _PHASE_TEXT
+def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
+              recheck: bool = True) -> str:
+    from .chat_cards import _PHASE_TEXT, DEGRADED_HANDOFF_TEXT
 
     if phase == "succeeded" and str(run.get("outcome") or "") == "rejected":
         reason = str(_as_dict(run.get("outcome_detail")).get("reason") or "").strip()
         return "Yêu cầu không được duyệt." + (f" Lý do: {reason}" if reason else "")
     if phase == "degraded":
         reason = str(run.get("error") or "").strip()
-        return "Đã dừng giữa chừng." + (f" {reason}" if reason else "")
+        lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
+        return lead + (f" {reason}" if reason else "")
     if phase == "awaiting_approval":
         line = "Em đã gửi yêu cầu đi duyệt."
         return line + (f"\nPhần chưa gửi được: {notice}" if notice else "")
@@ -238,12 +272,12 @@ def compose(
     phase = str(run.get("status") or "pending")
     terminal = phase in TERMINAL_RUN_PHASES
     notice = None if terminal else skip_notice(definition, run, steps)
-    lines = [f"«{name}»: {_headline(phase, run, notice)}"]
+    offer_recheck = recheck_offered(definition, run, steps)
+    lines = [f"«{name}»: {_headline(phase, run, notice, offer_recheck)}"]
     lines += [f"• {label}: {value}" for label, value in
               request_rows(definition, run.get("inputs_json") or run.get("inputs"))]
     if tool_reply:
         lines.append(str(tool_reply))
-    offer_recheck = phase == "degraded"
     if offer_recheck:
         lines.append(f"Xử lý xong, anh chị bấm «{RECHECK_LABEL}» để em chạy lại đúng "
                      "yêu cầu này.")
@@ -257,6 +291,8 @@ def compose(
     status = cards.run_status(
         run_id=run_id, workflow_id=str(run.get("workflow_id") or ""), phase=phase,
         step_index=done, steps_total=max(steps_total, done), step_id=current,
+        status_text=cards.DEGRADED_HANDOFF_TEXT
+        if phase == "degraded" and not offer_recheck else "",
         degraded_reason=None if refusal else (str(run.get("error") or "") or None))
     built: list[dict[str, Any]] = [status]
     if result_card and not refusal:
@@ -276,5 +312,6 @@ def compose(
 __all__ = [
     "CHAT_RUN_MESSAGE", "KINDS", "KIND_FOLLOW", "KIND_RESULT", "RECHECK_LABEL",
     "RECHECK_PREFIX", "RunMessage", "SERVER_INPUT_KEYS", "blackboard", "compose",
-    "recheck_chip_id", "recheck_run_of", "request_params", "request_rows", "skip_notice",
+    "recheck_chip_id", "recheck_offered", "recheck_run_of", "request_params", "request_rows",
+    "skip_notice",
 ]

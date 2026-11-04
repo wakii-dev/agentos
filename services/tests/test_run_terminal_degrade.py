@@ -227,3 +227,71 @@ def test_a_malformed_unless_is_refused_where_definitions_enter():
     step = {"id": "c", "guard": "x", DECLARE_KEY: {"reason": "r", "unless": "x and"}}
     with pytest.raises(ValueError, match="unless"):
         check_degrade_declaration(step)
+
+
+# ── GitLab #1828: each degrade sentence says whether the person can fix it themselves ──
+
+RECHECK_STEPS = [
+    {"id": "who", "type": "activity", "activity": "mcp_call"},
+    {"id": "grant", "type": "activity", "activity": "mcp_call", "guard": "who.name and pl",
+     DECLARE_KEY: {"reason": "Template chưa nêu PL — AMS khai PL rồi chuyển tiếp.", "cases": [
+         {"when": "not who.name", "recheck": True,
+          "reason": "Không tìm thấy tài khoản ${username} — đăng nhập một lần rồi kiểm lại."}]}},
+]
+
+
+def test_degrade_causes_carry_each_sentences_recheck_flag():
+    """The SAME rule as the engine's reason, plus the flag (RED when the flag is dropped
+    or a case's flag leaks to the plain reason)."""
+    from services.runtime.specs.run_terminal import degrade_causes, join_reasons
+
+    login = {"username": "90099", "who": {}, "grant": {"skipped": True}}
+    causes = degrade_causes(RECHECK_STEPS, login, vars_=login)
+    assert causes == [("Không tìm thấy tài khoản 90099 — đăng nhập một lần rồi kiểm lại.",
+                       True)]
+    assert join_reasons(causes) == terminal_run_status(
+        RECHECK_STEPS, login, degrade_enabled=True, vars_=login)[2]
+    business = {"username": "90001", "who": {"name": "90001"}, "pl": "",
+                "grant": {"skipped": True}}
+    assert degrade_causes(RECHECK_STEPS, business, vars_=business) == [
+        ("Template chưa nêu PL — AMS khai PL rồi chuyển tiếp.", False)]
+
+
+def test_a_non_boolean_recheck_is_refused_where_definitions_enter():
+    from services.runtime.workforce_seed.pack_checks import check_degrade_declaration
+
+    check_degrade_declaration(RECHECK_STEPS[1])                      # the valid shape loads
+    step = {"id": "g", "guard": "x", DECLARE_KEY: {"reason": "r", "recheck": "yes"}}
+    with pytest.raises(ValueError, match="recheck"):
+        check_degrade_declaration(step)
+    step[DECLARE_KEY] = {"reason": "r", "cases": [{"when": "x", "reason": "r", "recheck": 1}]}
+    with pytest.raises(ValueError, match="cases"):
+        check_degrade_declaration(step)
+
+
+def test_the_shipped_sign_in_cases_are_the_only_recheck_ones():
+    """W6 SR-10.1: only "account not found — sign in once" lets the person fix it; every
+    other shipped degrade sentence is a business stop (no «kiểm lại» chip, #1828)."""
+    flagged = []
+    for path in sorted(PACK_DIR.glob("*.json")):
+        def walk(node, stem=path.stem):
+            if isinstance(node, dict):
+                declared = node.get(DECLARE_KEY)
+                if isinstance(declared, dict):
+                    if declared.get("recheck") is True:
+                        flagged.append((stem, node.get("id"), "reason"))
+                    flagged.extend((stem, node.get("id"), c["when"])
+                                   for c in declared.get("cases") or ()
+                                   if c.get("recheck") is True)
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        walk(json.loads(path.read_text(encoding="utf-8")))
+    assert flagged == [
+        ("ams-w6-access-config-admin", "s04a_jira_add_user_to_project_role",
+         "(jira_group or jira_project) and not s02a_jira_get_user_access.name"),
+        ("ams-w6-access-config-admin", "s04c_confluence_add_user_to_group",
+         "space_key and not s02f_confluence_get_user_groups.found"),
+    ]

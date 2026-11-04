@@ -296,7 +296,7 @@
           }
         }
       },
-      "version": "1.2.2",
+      "version": "1.2.3",
       "approver_role": "platform.admin"
     },
     "wf_ams_inc_03_2": {
@@ -616,7 +616,7 @@
           }
         }
       },
-      "version": "1.2.2",
+      "version": "1.2.3",
       "approver_role": "platform.admin"
     },
     "wf_ams_inc_07_1": {
@@ -815,7 +815,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_inc_08_1": {
       "data_classes": [
@@ -1332,7 +1332,7 @@
           }
         }
       },
-      "version": "1.4.0",
+      "version": "1.4.1",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -1613,7 +1613,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_inc_11_1": {
       "data_classes": [
@@ -1716,7 +1716,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_inc_14_1": {
       "data_classes": [
@@ -1829,7 +1829,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_inc_15_1": {
       "data_classes": [
@@ -1976,7 +1976,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_inc_15_2": {
       "data_classes": [
@@ -2144,7 +2144,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_inc_20_1": {
       "data_classes": [
@@ -2418,7 +2418,7 @@
           }
         }
       },
-      "version": "1.2.2",
+      "version": "1.2.3",
       "approver_role": "platform.admin"
     },
     "wf_ams_sr_02_1": {
@@ -2577,7 +2577,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_sr_03_1": {
       "data_classes": [
@@ -2676,7 +2676,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     "wf_ams_sr_13_1": {
       "data_classes": [
@@ -2849,7 +2849,7 @@
           }
         }
       },
-      "version": "1.2.2",
+      "version": "1.2.3",
       "approver_role": "platform.admin"
     }
   }

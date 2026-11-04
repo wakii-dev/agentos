@@ -114,6 +114,48 @@ def test_one_value_two_slots_could_take_is_ambiguous():
     assert res.params == {} and set(res.ambiguous) == {"a", "b"}
 
 
+def test_a_value_that_fits_only_one_slot_leaves_the_others():
+    """#1825: the ticket key fits the order slot too, but it is the ONLY reading of the
+    ticket slot, so the order slot keeps the order code (one value fills one slot)."""
+    ticket = SlotSpec("issue_key", pattern=r"^[A-Z][A-Z0-9_]+-[A-Z0-9]+$")
+    order = SlotSpec("order_code", pattern=r"^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$")
+    res = _fill([ticket, order], "kiểm tra đơn 314381061191793593393161, ticket FADS-9202")
+    assert res.params == {"issue_key": "FADS-9202", "order_code": "314381061191793593393161"}
+    res = _fill([ticket, order], "đơn 314381061191793593393161 và 1856022568, ticket FADS-9202")
+    assert res.params == {"issue_key": "FADS-9202"} and res.ambiguous == ("order_code",)
+
+
+def test_the_inc_08_1_turn_fills_the_ticket_and_the_order_from_the_pack_inputs():
+    """#1825 (the INC-08.1 repro): the shipped pack inputs give chat what it needs to
+    read the ticket key and the order code; project / issue type are still asked."""
+    pack = json.loads((Path(__file__).parents[1] / "runtime" / "workforce_seed" / "packs"
+                       / "ams-w2-order-payment-investigation.json").read_text(encoding="utf-8"))
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_08_1")
+    specs = [s for s in map(spec_from_input, wf["definition"]["inputs"]) if s is not None]
+    text = ("Hoàn tất đơn báo đã được ghi nhận thanh toán bằng phương thức đã chọn, kiểm "
+            "tra giúp em đơn 314381061191793593393161, ticket FADS-TEST")
+    res = _fill(specs, text)
+    assert res.params == {"issue_key": "FADS-TEST", "order_code": "314381061191793593393161"}
+    assert res.ambiguous == ()
+
+
+def test_the_access_request_ticket_is_never_read_from_a_bare_key():
+    """Spec access-request-chat-self-service OQ-7: in SR-10.1 a ticket key the person types
+    is the TARGET of the access, never the request ticket — its issue_key keeps no pattern
+    (the authoring overlay clears the one the ticket envelope gives every AMS workflow)."""
+    packs = Path(__file__).parents[1] / "runtime" / "workforce_seed" / "packs"
+    for path in (packs / "ams-w6-access-config-admin.json",
+                 packs / "authoring" / "ams-w6-access-config-admin.json"):
+        pack = json.loads(path.read_text(encoding="utf-8"))
+        wfs = pack["workflows"]
+        wf = wfs["wf_ams_sr_10_1"] if isinstance(wfs, dict) else next(
+            w for w in wfs if w["id"] == "wf_ams_sr_10_1")
+        inputs = wf.get("inputs") or wf["definition"]["inputs"]
+        spec = spec_from_input(next(i for i in inputs if i["name"] == "issue_key"))
+        assert spec.kind == slots.KIND_TEXT, path.name
+        assert _fill([spec], "cho anh quyền vào TADS-65703").params == {}
+
+
 def test_enum_number_and_quoted_text():
     bank = SlotSpec("bank", type="enum", choices=("MBBank", "VNPay"))
     assert _fill([bank], "đối soát mbbank").params == {"bank": "MBBank"}

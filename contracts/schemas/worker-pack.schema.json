@@ -514,6 +514,11 @@
           "minLength": 1,
           "description": "Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py)."
         },
+        "recheck": {
+          "type": "boolean",
+          "default": false,
+          "description": "The person can remove the cause of this skip themselves (a first sign-in, a connection, a permission) and the SAME request run again may get further: a degraded run whose sentence carries it offers the chat chip «Em đăng nhập rồi, kiểm lại» (GitLab #1828, spec access-request-chat-self-service R-8). Absent/false = a business stop: the run reached its conclusion and a person takes it from here, no chip (specs/run_terminal.py RECHECK_KEY)."
+        },
         "cases": {
           "type": "array",
           "minItems": 1,
@@ -533,6 +538,11 @@
               "reason": {
                 "type": "string",
                 "minLength": 1
+              },
+              "recheck": {
+                "type": "boolean",
+                "default": false,
+                "description": "Same as the top-level `recheck`, for this case's sentence."
               }
             }
           }

@@ -192,8 +192,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -331,8 +333,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -466,8 +470,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -679,8 +685,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -837,8 +845,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1244,8 +1254,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1371,8 +1383,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",

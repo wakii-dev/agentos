@@ -167,7 +167,9 @@
       {
         "name": "issue_key",
         "type": "string",
-        "label": "Mã ticket Jira"
+        "label": "Mã ticket Jira",
+        "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+        "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
       },
       {
         "name": "project_key",
@@ -184,7 +186,9 @@
       "Mã đơn hàng": {
         "name": "order_code",
         "type": "string",
-        "label": "Mã đơn hàng"
+        "label": "Mã đơn hàng",
+        "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
+        "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
       },
       "hình thức thanh toán": {
         "name": "payment_method",

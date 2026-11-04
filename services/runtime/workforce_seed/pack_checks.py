@@ -11,6 +11,7 @@ from typing import Any
 
 from ..specs.run_terminal import CASES_KEY as DEGRADE_CASES_KEY
 from ..specs.run_terminal import DECLARE_KEY as DEGRADE_DECLARE_KEY
+from ..specs.run_terminal import RECHECK_KEY as DEGRADE_RECHECK_KEY
 from ..specs.run_terminal import UNLESS_KEY as DEGRADE_UNLESS_KEY
 
 
@@ -69,6 +70,9 @@ def check_degrade_declaration(step: dict) -> None:
         raise ValueError(
             f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY} is meaningless "
             "without a `guard` — nothing would ever skip the step")
+    if not isinstance(declared.get(DEGRADE_RECHECK_KEY, False), bool):
+        raise ValueError(f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY}."
+                         f"{DEGRADE_RECHECK_KEY} must be true or false")
     unless = declared.get(DEGRADE_UNLESS_KEY)
     if unless is not None:
         from ..specs.guard_algebra import guard_conjuncts
@@ -80,11 +84,14 @@ def check_degrade_declaration(step: dict) -> None:
     if cases is None:
         return
     if not isinstance(cases, list) or not cases or not all(
-            isinstance(c, dict) and set(c) == {"when", "reason"}
+            isinstance(c, dict) and {"when", "reason"} <= set(c)
+            <= {"when", "reason", DEGRADE_RECHECK_KEY}
+            and isinstance(c.get(DEGRADE_RECHECK_KEY, False), bool)
             and str(c["when"]).strip() and str(c["reason"]).strip() for c in cases):
         raise ValueError(
             f"step {step.get('id')!r}: {DEGRADE_DECLARE_KEY}.{DEGRADE_CASES_KEY} must be a "
-            "non-empty list of {\"when\": \"<guard>\", \"reason\": \"<sentence>\"}")
+            "non-empty list of {\"when\": \"<guard>\", \"reason\": \"<sentence>\"} "
+            f"(optional \"{DEGRADE_RECHECK_KEY}\": true|false)")
     from ..specs.guard_algebra import guard_conjuncts
 
     bad = [c["when"] for c in cases if guard_conjuncts(c["when"]) is None]

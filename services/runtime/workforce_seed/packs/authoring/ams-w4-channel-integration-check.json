@@ -167,7 +167,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.0.1"
     },
     "wf_ams_inc_02_2": {
       "status": "tested",
@@ -317,7 +318,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.0.1"
     },
     "wf_ams_inc_02_3": {
       "status": "tested",
@@ -467,7 +469,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.0.1"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",
@@ -665,7 +668,8 @@
           "label": "Comment đến thời điểm (ISO 8601)",
           "required": true
         }
-      ]
+      ],
+      "version": "1.0.1"
     },
     "wf_ams_inc_04_2": {
       "status": "tested",
@@ -863,7 +867,8 @@
           "label": "Comment đến thời điểm (ISO 8601)",
           "required": true
         }
-      ]
+      ],
+      "version": "1.0.1"
     },
     "wf_ams_inc_06_1": {
       "status": "tested",
@@ -991,7 +996,8 @@
             }
           }
         }
-      }
+      },
+      "version": "1.0.1"
     },
     "wf_ams_inc_09_1": {
       "status": "published",
@@ -1113,7 +1119,7 @@
           }
         }
       },
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_18_1": {
       "status": "published",
@@ -1236,7 +1242,7 @@
           }
         }
       },
-      "version": "1.1.2"
+      "version": "1.1.3"
     }
   }
 }

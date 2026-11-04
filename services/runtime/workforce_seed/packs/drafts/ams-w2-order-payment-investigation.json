@@ -216,8 +216,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -234,8 +236,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
@@ -461,8 +465,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -479,8 +485,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
@@ -728,8 +736,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -746,8 +756,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "Mã voucher",
@@ -937,8 +949,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -955,8 +969,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
         "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
@@ -1136,8 +1152,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1154,8 +1172,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "SĐT khách hàng",
@@ -1308,8 +1328,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1326,8 +1348,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
         "name": "Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"",
@@ -1424,8 +1448,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1442,8 +1468,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
         "name": "Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
@@ -1575,8 +1603,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1593,8 +1623,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "SĐT khách hàng",
@@ -1733,8 +1765,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1751,8 +1785,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "SĐT khách hàng",
@@ -1891,8 +1927,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -1909,8 +1947,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
@@ -2136,8 +2176,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -2154,8 +2196,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "Mã sản phẩm",
@@ -2296,8 +2340,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",
@@ -2314,8 +2360,10 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
         "name": "Hỗ trợ kiểm tra INC của user",
@@ -2416,8 +2464,10 @@
           {
             "label": "Mã ticket Jira",
             "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
             "required": true,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
           },
           {
             "label": "Project Jira",

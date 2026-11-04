@@ -52,6 +52,11 @@ _PHASE_TEXT: dict[str, str] = {
     "failed": "Việc chạy không thành công.",
     "cancelled": "Việc đã bị huỷ.",
 }
+#: ``degraded`` for a BUSINESS stop (GitLab #1828): the run reached its conclusion and a
+#: declared step stops before hand-off — a person takes it from here; nothing to sign in
+#: to and re-run. The plain ``degraded`` text above stays for a cause the person can fix
+#: (sign-in / connection / permission) and for an unknown cause.
+DEGRADED_HANDOFF_TEXT = "Đã có kết quả — cần anh chị xử lý tiếp."
 
 
 # ── simple cards ─────────────────────────────────────────────────────────────

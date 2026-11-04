@@ -717,6 +717,7 @@ The region and the region code are looked up by the employee's <strong>ward code
     </ul>
     Workflows that declare no result tables show the result message as before. In Cowork the result message shows the same tables.</li>
   <li>Stopped because a connection was missing? Register it in <a href="#s6b-connections">My connections</a>, then press <b>"Em đăng nhập rồi, kiểm lại"</b> (I have signed in, check again) under the result message: Tím runs the <b>same request</b> again (same values, same requester) and follows it. Pressing it twice does not run it twice. If the earlier run is still running or awaiting approval, or the request no longer matches, Tím says why instead of running.</li>
+  <li>The <b>"Em đăng nhập rồi, kiểm lại"</b> button only shows when the workflow declares that the stop is something you can <b>fix yourself</b> (a first sign-in, a connection, a permission). A stop for a business reason — the workflow reached its conclusion but the next part needs a person (e.g. <i>"Template chưa nêu PL … AMS khai PL rồi chuyển WF-W1-02"</i>) — opens with <b>"Đã có kết quả — cần anh chị xử lý tiếp."</b> (there is a result — please take it from here) plus the reason, the status card says the same, and there is <b>no</b> check-again button: running the same request again would stop at the same place. When the kind of stop cannot be told, the message stays as before (<b>"Đã dừng giữa chừng."</b> — stopped midway — with the button).</li>
 </ul>
 
 <h3 id="s6c-admin">Knowledge base admin (<code>/kb-admin</code>)</h3>
