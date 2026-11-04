@@ -16,7 +16,7 @@ import { defineMessages, t } from "@/lib/i18n";
 import { fmtNumber } from "@/lib/format";
 import type { RunSummaryResultTable } from "@/lib/teachRunResultApi";
 import {
-  MoreRowsLink, ResultTable, formatResultCell, resultCellText, resultHeader,
+  MoreRowsLink, ResultTable, formatResultCell, isStructured, resultCellText, resultHeader,
 } from "@/components/runs/RunResultTables";
 
 /** Mirror `services/runtime/ai/chat_card_run_result.py :: CHAT_RESULT_MAX_ROWS`. */
@@ -58,7 +58,8 @@ function ConclusionTable({ table, runId, headline }: {
               {keys.map((index) => (
                 <div key={table.columns[index]} className="contents">
                   <dt className="text-muted">{resultHeader(table, index)}</dt>
-                  <dd className={typeof row[index] === "number" ? "tabular-nums text-ink" : "text-ink"}>
+                  <dd className={typeof row[index] === "number" ? "tabular-nums text-ink"
+                    : isStructured(row[index]) ? "whitespace-pre-line text-ink" : "text-ink"}>
                     {resultCellText(table, table.columns[index], row[index])}
                   </dd>
                 </div>

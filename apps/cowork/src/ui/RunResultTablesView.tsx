@@ -46,13 +46,74 @@ export function statusNote(status: string): string | null {
 
 const NUMBER = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 20 });
 
-/** A raw cell → text, as the run page draws it (no rounding, nothing invented). */
-export function formatCell(value: unknown): string {
+/**
+ * Display caps of a structured cell (#1826): at most this many items per list (the rest ⇒
+ * "(+N mục)"), nesting deeper than this ⇒ "…". Mirrors the Portal `RunResultTables.tsx`.
+ */
+export const RESULT_CELL_MAX_ITEMS = 10;
+export const RESULT_CELL_MAX_DEPTH = 3;
+
+/** The cell is a list / object (not a scalar). */
+export function isStructured(value: unknown): value is object {
+  return value !== null && typeof value === "object";
+}
+
+function scalarText(value: unknown): string {
   if (value === null || value === undefined || value === "") return "chưa có";
   if (typeof value === "boolean") return value ? "Có" : "Không";
   if (typeof value === "number") return NUMBER.format(value);
-  if (typeof value === "string") return value;
-  return JSON.stringify(value);
+  return String(value);
+}
+
+/** Worth showing: drops absent values and empty lists / objects inside a structure. */
+function present(value: unknown): boolean {
+  if (value === null || value === undefined || value === "") return false;
+  if (Array.isArray(value)) return value.some(present);
+  if (isStructured(value)) return Object.values(value).some(present);
+  return true;
+}
+
+function capped(items: readonly unknown[]): { shown: unknown[]; more: string } {
+  const kept = items.filter(present);
+  const hidden = kept.length - RESULT_CELL_MAX_ITEMS;
+  return {
+    shown: kept.slice(0, RESULT_CELL_MAX_ITEMS),
+    more: hidden > 0 ? `(+${NUMBER.format(hidden)} mục)` : "",
+  };
+}
+
+const isScalarList = (value: unknown) => Array.isArray(value) && !value.some(isStructured);
+
+/** One value on ONE line: an object's values joined " · ", a list ", " ("; " when nested). */
+function inlineText(value: unknown, depth: number): string {
+  if (!isStructured(value)) return scalarText(value);
+  if (Array.isArray(value)) {
+    const { shown, more } = capped(value);
+    const parts = shown.map((v) => (isStructured(v) && !Array.isArray(v) ? inlineText(v, depth + 1) : partText(v, depth + 1)));
+    return [parts.join(shown.some(isStructured) ? "; " : ", "), more].filter(Boolean).join(" ");
+  }
+  return Object.values(value).filter(present).map((v) => partText(v, depth + 1)).join(" · ");
+}
+
+/** A nested part: a list of scalars as is, any other structure in "(…)". */
+function partText(value: unknown, depth: number): string {
+  if (isStructured(value) && depth > RESULT_CELL_MAX_DEPTH) return "…";
+  return isStructured(value) && !isScalarList(value) ? `(${inlineText(value, depth)})` : inlineText(value, depth);
+}
+
+/**
+ * A raw cell → text, as the run page draws it (no rounding, nothing invented). A list of
+ * objects ⇒ ONE LINE PER ITEM (its values joined " · "); a list of scalars ⇒ ", "; an
+ * object ⇒ its values joined " · " (#1826 — never raw JSON / "[object Object]").
+ */
+export function formatCell(value: unknown): string {
+  if (!isStructured(value)) return scalarText(value);
+  if (!present(value)) return "chưa có";
+  if (Array.isArray(value) && value.some(isStructured)) {
+    const { shown, more } = capped(value);
+    return [...shown.map((v) => inlineText(v, 1)), more].filter(Boolean).join("\n");
+  }
+  return inlineText(value, 0);
 }
 
 /** Column header: the declared label, else the column name. */
@@ -121,7 +182,8 @@ function FullTable({ table }: { table: RunResultTable }) {
               {table.columns.map((column, c) => (
                 <td key={`${column}:${c}`}
                   className={typeof row[c] === "number"
-                    ? "whitespace-nowrap px-2 py-1 text-right tabular-nums text-ink" : "px-2 py-1 text-ink"}>
+                    ? "whitespace-nowrap px-2 py-1 text-right tabular-nums text-ink"
+                    : isStructured(row[c]) ? "whitespace-pre-line px-2 py-1 text-ink" : "px-2 py-1 text-ink"}>
                   {resultCellText(table, column, row[c])}
                 </td>
               ))}
@@ -150,7 +212,8 @@ function HeadlineRows({ table, headline }: { table: RunResultTable; headline: nu
               {keys.map(({ column, index }) => (
                 <div key={column} className="contents">
                   <dt className="text-muted">{resultHeader(table, index)}</dt>
-                  <dd className="text-ink" data-key-column={column}>{resultCellText(table, column, row[index])}</dd>
+                  <dd className={isStructured(row[index]) ? "whitespace-pre-line text-ink" : "text-ink"}
+                    data-key-column={column}>{resultCellText(table, column, row[index])}</dd>
                 </div>
               ))}
             </dl>

@@ -1101,6 +1101,7 @@
   "work.artifact-preview.download-error": "Could not get the download link — try again.",
   "work.runs.result-tables.title": "Results",
   "work.runs.result-tables.missing": "not available",
+  "work.runs.result-tables.more-items": "(+{count} more)",
   "work.runs.result-tables.yes": "Yes",
   "work.runs.result-tables.no": "No",
   "work.runs.result-tables.empty": "The table has no rows.",

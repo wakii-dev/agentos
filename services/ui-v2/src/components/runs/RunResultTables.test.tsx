@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RunResultTables, formatResultCell } from "@/components/runs/RunResultTables";
+import { RESULT_CELL_MAX_ITEMS, RunResultTables, formatResultCell } from "@/components/runs/RunResultTables";
 import { teachRunResultApi, type RunSummary, type RunSummaryResultTable } from "@/lib/teachRunResultApi";
 
 vi.mock("@/lib/teachRunResultApi", async (importOriginal) => {
@@ -33,7 +33,7 @@ function renderCard(ready = true) {
 beforeEach(() => vi.clearAllMocks());
 
 describe("formatResultCell", () => {
-  it("số có dấu phân cách hàng nghìn, ô vắng = 'chưa có', đúng/sai = Có/Không, đối tượng = JSON", () => {
+  it("số có dấu phân cách hàng nghìn, ô vắng = 'chưa có', đúng/sai = Có/Không, chuỗi nguyên văn", () => {
     expect(formatResultCell(1500000)).toBe("1.500.000");
     expect(formatResultCell(0)).toBe("0");
     expect(formatResultCell(1234.56789)).toBe("1.234,56789");
@@ -41,8 +41,37 @@ describe("formatResultCell", () => {
     expect(formatResultCell(true)).toBe("Có");
     expect(formatResultCell(false)).toBe("Không");
     expect(formatResultCell("PAID")).toBe("PAID");
-    expect(formatResultCell({ n: 1 })).toBe('{"n":1}');
-    expect(formatResultCell([1, 2])).toBe("[1,2]");
+  });
+
+  // #1826 — ô là danh sách / đối tượng: chữ đọc được, không JSON thô, không "[object Object]".
+  // Fixture tổng hợp cùng HÌNH với cột `methods` của bước đối soát OMS (không dữ liệu thật).
+  it("danh sách đối tượng = mỗi mục một dòng, các giá trị nối ' · ', lồng trong '(…)'", () => {
+    const methods = [
+      { name: "Tiền mặt", amount: [16055000], details: [{ amount: 16055000, createdDate: "2026-11-02T04:31:43Z" }],
+        paymentMethodId: 1, paymentRequestCode: "REQ-1" },
+      { name: "Thẻ", amount: [500.5], details: [], paymentMethodId: 2, paymentRequestCode: null },
+    ];
+    expect(formatResultCell(methods)).toBe(
+      "Tiền mặt · 16.055.000 · (16.055.000 · 2026-11-02T04:31:43Z) · 1 · REQ-1\nThẻ · 500,5 · 2");
+  });
+
+  it("danh sách giá trị đơn nối ', '; đối tượng = giá trị nối ' · '; rỗng = 'chưa có'", () => {
+    expect(formatResultCell([1500000, "A", true])).toBe("1.500.000, A, Có");
+    expect(formatResultCell({ name: "Ví", amount: 2000, note: "" })).toBe("Ví · 2.000");
+    for (const empty of [[], {}, [null, ""], { a: null }]) expect(formatResultCell(empty)).toBe("chưa có");
+  });
+
+  it("có trần: tối đa RESULT_CELL_MAX_ITEMS mục + '(+N mục)', lồng quá RESULT_CELL_MAX_DEPTH tầng = '…'", () => {
+    const many = Array.from({ length: RESULT_CELL_MAX_ITEMS + 3 }, (_, i) => i);
+    expect(formatResultCell(many)).toBe(`${many.slice(0, RESULT_CELL_MAX_ITEMS).join(", ")} (+3 mục)`);
+    const rows = Array.from({ length: RESULT_CELL_MAX_ITEMS + 2 }, (_, i) => ({ k: `r${i}` }));
+    const lines = formatResultCell(rows).split("\n");
+    expect(lines).toHaveLength(RESULT_CELL_MAX_ITEMS + 1);
+    expect(lines.at(-1)).toBe("(+2 mục)");
+    expect(formatResultCell({ a: { b: { c: { d: { e: 1 } } } } })).toBe("(((…)))");
+    for (const v of [many, rows, { a: { b: 1 } }]) {
+      expect(formatResultCell(v)).not.toMatch(/\[object Object\]|[{}"]/);
+    }
   });
 });
 
@@ -64,6 +93,18 @@ describe("RunResultTables (T-15)", () => {
     expect(within(first).getByRole("columnheader", { name: "amount" })).toBeTruthy();
     const cells = within(first).getAllByRole("cell").map((c) => c.textContent);
     expect(cells).toEqual(["not_paid", "2.500.000", "Không", "chưa có"]);
+  });
+
+  it("ô danh sách đối tượng (#1826) ⇒ mỗi mục một dòng, giữ xuống dòng, không JSON", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...BASE, results: [table({ columns: ["code", "methods"], row_count: 1,
+        rows: [["P1", [{ name: "Tiền mặt", amount: 29190000 }, { name: "Thẻ", amount: 10 }]]] })],
+    });
+    renderCard();
+    const region = await screen.findByRole("region", { name: "Bảng thanh toán" });
+    const cell = within(region).getAllByRole("cell")[1];
+    expect(cell.textContent).toBe("Tiền mặt · 29.190.000\nThẻ · 10");
+    expect(cell.className).toContain("whitespace-pre-line");
   });
 
   it("bảng bị cắt ⇒ nói rõ số dòng hiện / tổng", async () => {
