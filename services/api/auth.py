@@ -97,6 +97,15 @@ VALID_ROLES: frozenset[str] = frozenset({
     "marketing.planner",
     "marketing.publisher",
     "marketing.analyst",
+    # Domain-pack onboarding — AMS pack (spec ``docs/specs/approver-executor-split.html``
+    # R-7 / D-5). Code half of ``services/runtime/domain_packs/builtin/ams.json``;
+    # mirrored in BOTH Keycloak realm files (drift test asserts realm == VALID_ROLES).
+    # ``ams.approver`` decides AMS approvals; ``ams.lead`` owns the AMS workflows (the
+    # executor account whose bound credentials run the gated steps).
+    "ams.lead",
+    "ams.operator",
+    "ams.approver",
+    "ams.auditor",
     # KB document / FAQ lifecycle (spec ``docs/specs/kb-doc-faq-lifecycle.html`` D-3/D-5):
     # the TWO approval levels every department's KB chain uses — level 1 "Nhân viên
     # soạn" and level 2 "Trưởng bộ phận". Department-agnostic on purpose: WHICH

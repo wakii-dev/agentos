@@ -186,8 +186,8 @@ def test_read_only_but_the_templated_comment():
 def test_inc14_dry_run_payment_check_only_after_ams_approval():
     steps = _steps("wf_ams_inc_14_1")
     assert steps["s02_approval"]["type"] == "approval"
-    assert steps["s02_approval"]["approver_role"] == "platform.admin"
-    assert "platform.admin" in set().union(*realm_roles().values())
+    assert steps["s02_approval"]["approver_role"] == "ams.approver"  # approver-executor-split R-9
+    assert "ams.approver" in set().union(*realm_roles().values())
     assert steps["s03_check_order_payment"]["depends_on"] == ["s02_approval"]
     lib = json.loads((PACKS / "library-rsa.json").read_text(encoding="utf-8"))
     check = next(d for d in lib["skills"] if d["skill_id"] == "mcp_rsa_check_order_payment")

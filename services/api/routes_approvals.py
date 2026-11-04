@@ -111,7 +111,7 @@ def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str) ->
 
 
 def _assert_assigned_approver(store, run_id: str, p: Principal,
-                              approval_id: str) -> None:
+                              approval_id: str) -> str:
     """Spec O-4: an L3+ step goes to the owning worker's ASSIGNED approver.
 
     When the digital worker that owns the run has ``approver`` assignments, holding
@@ -125,13 +125,14 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
     above: locking every admin out of a stuck approval is an operational hazard, and
     an admin decision is still audited. It does NOT bypass
     :func:`_assert_not_initiator` — separation of duties has no admin escape hatch
-    (TD-0465), and that gate runs independently.
+    (TD-0465), and that gate runs independently. Returns the allowing branch
+    (``membership.Decision.via``) for :func:`_assert_approver_role`.
     """
     from ..runtime.workers.membership import may_decide
 
     decision = may_decide(store, p, run_id=run_id)
     if decision.allowed:
-        return
+        return decision.via
     from .errors import workflow_problem
     raise workflow_problem(
         "PERMISSION_DENIED",
@@ -146,8 +147,57 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
         extensions={"reason": decision.via, "worker_id": decision.worker_id})
 
 
+# ``membership.may_decide`` branches that already name THIS principal as a decider of
+# this approval: admin, or an O-4 assigned approver (a stricter, identity-level grant).
+_ROLE_GATE_EXEMPT_VIAS = frozenset({"admin", "assigned_approver"})
+
+
+def approver_role_required(appr: dict, p: Principal, *, via: str = "") -> str:
+    """The ``approver_role`` ``p`` lacks to decide ``appr``; ``""`` when allowed.
+
+    Spec approver-executor-split R-8 / D-6 (OQ-1: every workflow): holding the
+    ``approvals.decide`` permission is not enough — a ``finance.approver`` must not
+    decide an AMS approval that only ``ams.approver`` may. An approval with no
+    ``approver_role`` keeps the pre-R-8 behaviour; admin and an O-4 assigned
+    approver (``via``) pass without the role.
+
+    "No ``approver_role``" means no PLATFORM role (``auth.VALID_ROLES`` — the closed set
+    a token can carry, realm == VALID_ROLES): the runtime default ``"approver"``
+    (``workflow.py``, a step without one — e.g. the chat tool plan's write gate), an
+    intake label (``"quản lý"``) or a builder-typed label is held by nobody, so enforcing
+    it would turn every such approval admin-only. Also gates enabling auto-approve.
+    """
+    from .auth import VALID_ROLES
+
+    required = str(appr.get("approver_role") or "").strip()
+    if not required or required not in VALID_ROLES:
+        return ""
+    from ..runtime.workers.membership import is_admin
+
+    if via in _ROLE_GATE_EXEMPT_VIAS or is_admin(p):
+        return ""
+    roles = {r.strip() for r in (getattr(p, "roles", None) or []) if isinstance(r, str)}
+    return "" if required in roles else required
+
+
+def _assert_approver_role(appr: dict, p: Principal, *, via: str, approval_id: str) -> None:
+    required = approver_role_required(appr, p, via=via)
+    if not required:
+        return
+    from .errors import workflow_problem
+    raise workflow_problem(
+        "PERMISSION_DENIED",
+        detail=f"Phiếu này chỉ người có vai trò '{required}' được quyết.",
+        detail_en=f"Only a holder of the '{required}' role may decide this request.",
+        resolution=f"Nhờ người có vai trò '{required}' xử lý phiếu này.",
+        resolution_en=f"Ask a holder of the '{required}' role to decide it.",
+        scope="approvals", phase="approval",
+        resource_id=approval_id,
+        extensions={"reason": "approver_role_required", "required_role": required})
+
+
 def _decidable(store, approval_id: str, p: Principal) -> dict:
-    """The approval, after every gate a decider must pass (tenant, O-4, TD-0465)."""
+    """The approval, after every gate a decider must pass (tenant, O-4, R-8, TD-0465)."""
     appr = store.get_approval(approval_id)
     if not appr:
         raise HTTPException(404, "approval not found")
@@ -158,11 +208,15 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
     # 404 unknown run; 403 cross-tenant. Reuses the run-scoped gate.
     from .routes_runs_views import _assert_run_tenant
     from .routes_runs import _get_store as _runs_get_store
+    via = ""
     if appr.get("run_id"):  # always set by create_approval; legacy run-less rows
         _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
         # O-4 BEFORE the self-decision rule: "you are not the assigned approver" is
         # the coarser, identity-level answer; both are 403 and both are fail-closed.
-        _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id)
+        via = _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id)
+    # R-8: the approval's role (unless admin / assigned approver), then SoD.
+    _assert_approver_role(appr, p, via=via, approval_id=approval_id)
+    if appr.get("run_id"):
         _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id)
     return appr
 

@@ -55,6 +55,11 @@ LEGACY_ROLE_MAP: dict[str, tuple[str, str] | None] = {
     "marketing.planner": ("marketing", "operator"),
     "marketing.publisher": ("marketing", "approver"),
     "marketing.analyst": ("marketing", "auditor"),
+    # ams (spec approver-executor-split D-5) — straight decomposition.
+    "ams.lead": ("ams", "lead"),
+    "ams.operator": ("ams", "operator"),
+    "ams.approver": ("ams", "approver"),
+    "ams.auditor": ("ams", "auditor"),
     # KB lifecycle levels (spec kb-doc-faq-lifecycle D-3/D-5): department-agnostic, so
     # they decompose onto a ``kb`` domain; the department a holder acts for comes
     # from the identity token (ADR-0097), not from the role.

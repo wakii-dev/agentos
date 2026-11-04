@@ -4,7 +4,8 @@
     "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 (fptshop) and INC-19.1 (long_chau) finished at S4 once Wave L defined their reads (PIM, AR, RSA Ecom); the template names no PL for them, so AMS gives it (run input pl). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
     "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
     "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_w3_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>).",
-    "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16)."
+    "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
+    "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2509,7 +2510,7 @@
             "type": "activity"
           },
           {
-            "approver_role": "finance.approver",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s02_notify"
             ],
@@ -2690,7 +2691,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "data_classes": [

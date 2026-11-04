@@ -127,10 +127,11 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     the hand-off inputs flagged ``handoff_only`` (spec access-request-chat-self-service R-3);
     1.1.2 = SR-10.1's required ``request_reason`` (R-20) joins the widened contract;
     1.1.3 = the ticket envelope's ``issue_key`` carries its pattern (#1825);
-    1.1.4 = the envelope derives issue_key / project_key / issue_type (#1832 R-21)."""
+    1.1.4 = the envelope derives issue_key / project_key / issue_type (#1832 R-21);
+    1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.4"
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.5"
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 
@@ -283,7 +284,9 @@ def test_sr10_the_one_suggestion_is_granted_and_writes_follow_the_one_approval()
         assert s10[read]["guard"] == s10[write]["guard"], read  # R-21 read-back unchanged
 
 
-#: T-20 / ADR-0099 (owner option A): who each SR-10.1 MCP step acts as.
+#: T-20 / ADR-0099 (owner option A) + approver-executor-split R-1/R-6: who each SR-10.1 MCP
+#: step acts as — the grants run on the OWNER's connection (Executor), the AMS approver only
+#: decides; the ticket comment is written with the approver's PAT (#1745).
 S10_STRATEGIES = {
     "s01_jira_get_issue": "skill_owner_secret",
     "s02a_jira_get_user_access": "skill_owner_secret",
@@ -292,20 +295,22 @@ S10_STRATEGIES = {
     "s02f_confluence_get_user_groups": "skill_owner_secret",
     "s02g_confluence_list_spaces": "skill_owner_secret",     # R-20/G3: the space exists
     "s02h_get_user_access": "skill_owner_secret",            # Tailieu (unchanged)
-    "s04a_jira_add_user_to_project_role": "approver_pat",
-    "s04b_jira_add_user_to_group": "approver_pat",
-    "s04c_confluence_add_user_to_group": "approver_pat",
+    "s04a_jira_add_user_to_project_role": "skill_owner_secret",
+    "s04b_jira_add_user_to_group": "skill_owner_secret",
+    "s04c_confluence_add_user_to_group": "skill_owner_secret",
     "s04d_grant_user_access": "skill_owner_secret",          # Tailieu (unchanged)
     "s04e_jira_get_project_role": "skill_owner_secret",
     "s04g_jira_get_user_access": "skill_owner_secret",
     "s04h_confluence_get_user_groups": "skill_owner_secret",
-    "s05a_jira_add_comment": "runner_pat",                   # the AMS-ticket comment
+    "s05a_jira_add_comment": "approver_pat",                 # the AMS-ticket comment
+    "s05d_jira_comment_not_granted": "approver_pat",         # the "why not granted" comment
 }
 
 
 def test_sr10_reads_use_the_owners_connection_and_writes_the_approvers_pat():
     """T-20 (ADR-0099): every READ runs on the owner's bound connection — the requester
-    needs no PAT; every grant keeps the approver's PAT; the ticket comment the runner's.
+    needs no PAT; approver-executor-split R-1: every grant runs on the owner's connection
+    too (the approver needs no admin PAT); R-6: the ticket comment keeps the approver's PAT.
     The strategy is pack DATA per server (``_seed_usage_strategies``), so a read and a
     write never share a server."""
     pack = _pack()

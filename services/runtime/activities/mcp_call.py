@@ -363,6 +363,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             egress = egress_context_for(
                 connection, tenant_id=tenant_id, run_id=run_id,
                 step_id=usage_id, audit=_egress_audit)
+        from ..tools.mcp_approval_audit import approval_audit_fields, gating_approval
+        gate = gating_approval(connection, run_id=run_id, step_id=usage_id)  # D-4, pre-dial
         if durable_claim:
             # T-13 A1: the claim outlives this attempt. Whatever happens after the dial (a
             # non-McpCallError fault, an activity timeout, a worker crash ⇒ rollback), the
@@ -396,7 +398,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                          "reason": exc.reason, "idempotency_key": key,
                          "worker_id": worker_id, "requester": principal_sub,
                          "acting_as": acting["acting_as"],
-                         "token_strategy": acting["token_strategy"]},
+                         "token_strategy": acting["token_strategy"],
+                         **approval_audit_fields(gate)},
             )
             connection.commit()
             from ..tools.mcp_person_pat import park_if_person_wait  # PAT / session: wait
@@ -444,7 +447,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                      "token_strategy": outcome.policy.token_strategy,
                      "worker_id": worker_id,
                      # mcp-external-gateway R-10: hash, approver, data classes, audience
-                     **outcome.egress,
+                     **outcome.egress,  # approval_id/approved_by: gate, egress (D-4)
+                     **approval_audit_fields(gate, outcome.egress),
                      "zone": outcome.policy.zone,
                      "response": response_redacted},
         )
@@ -491,10 +495,5 @@ def _result(
     }
 
 
-__all__ = [
-    "IDEMPOTENCY_NONE",
-    "IDEMPOTENCY_RUN_STEP",
-    "McpCallActivityError",
-    "idempotency_key",
-    "mcp_call",
-]
+__all__ = ["IDEMPOTENCY_NONE", "IDEMPOTENCY_RUN_STEP", "McpCallActivityError",
+           "idempotency_key", "mcp_call"]

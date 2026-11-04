@@ -47,8 +47,30 @@ def planned_actions(store: Any, run_id: str, candidates: list[dict]) -> list[dic
     workflow_id, tenant_id = str(run.get("workflow_id") or ""), str(run.get("tenant_id") or "")
     with store._conn() as conn:
         strategies = usage_strategies(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+        executors = {i: _bound_executor(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                                        candidate=c) for i, c in enumerate(candidates)
+                     if strategies.get(str(c.get("server"))) == "skill_owner_secret"}
     owner = worker_owner(store, workflow_id)
     browse = get_ticket_browse_url()
-    return [describe_action(c, strategy=strategies.get(str(c.get("server"))), owner=owner,
+    return [describe_action(c, strategy=strategies.get(str(c.get("server"))),
+                            owner=executors.get(i) or owner,
                             runner=str(run.get("initiator") or ""), browse_url=browse)
-            for c in candidates]
+            for i, c in enumerate(candidates)]
+
+
+def _bound_executor(conn: Any, *, tenant_id: str, workflow_id: str,
+                    candidate: dict) -> str | None:
+    """Whose credential a ``skill_owner_secret`` row will present: the bound credential's
+    owner — the workflow owner, or the admin who bound their own (spec
+    approver-executor-split R-11/R-5) — read through THE resolver the call uses. ``None``
+    when the usage is not bound yet (the run refuses it at call time; the card then names
+    the workflow owner, who must bind it)."""
+    from .mcp_credentials_resolve import CredentialUnavailable, resolve_owner_credential
+
+    try:
+        return resolve_owner_credential(
+            conn, tenant_id=tenant_id, server_key=str(candidate.get("server") or ""),
+            usage_id=str(candidate.get("step_id") or "") or None,
+            workflow_id=workflow_id or None).owner_sub
+    except CredentialUnavailable:
+        return None

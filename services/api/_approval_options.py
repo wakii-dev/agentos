@@ -6,7 +6,8 @@ new value passes the workflow's own input contract — ``runtime/approval_amendm
 which calls the ONE value check ``chat_card_form.value_problems``; a fixed ``values``/``enum`` list still refuses
 anything outside it) + **Context**
 (the card's pickers list the system's own choices, fetched AS THE APPROVER: their
-bearer, read tools only — the rule ``tools/mcp_options.source_tool_problem`` applies
+bearer — or the workflow OWNER's bound credential when the source server's strategy is
+``skill_owner_secret`` (spec approver-executor-split R-3) — read tools only — the rule ``tools/mcp_options.source_tool_problem`` applies
 inside ``load_options``).
 
 A choices source is ``x-agentos-options-from`` on the ``editable_inputs`` entry, else on
@@ -113,10 +114,14 @@ def with_editable_inputs(store: Any, rows: list[dict]) -> list[dict]:
 
 async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
                         token: str | None, sub: str, worker_id: str | None = None,
-                        bound: dict[str, str] | None = None) -> list[Choice]:
+                        bound: dict[str, str] | None = None,
+                        owner_of: Mapping[str, Any] | None = None) -> list[Choice]:
+    """``owner_of`` = ``{run, definition, approval_step}``: a ``skill_owner_secret``
+    source is read with the workflow OWNER's bound credential, through the usage the
+    approval gates (``tools/mcp_options.owner_usage``, spec approver-executor-split R-3)."""
     from services.runtime.intent.slot_values import fold
     from services.runtime.tools.mcp_client_hub import call_tool
-    from services.runtime.tools.mcp_options import load_options, parse_source
+    from services.runtime.tools.mcp_options import load_options, owner_usage, parse_source
 
     source = parse_source(raw, default_server=None)
     search = raw.get(SEARCH_KEY) if isinstance(raw.get(SEARCH_KEY), str) else ""
@@ -126,9 +131,16 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
         return await call_tool(conn, **{**kw, "arguments": arguments})
 
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        usage = None
+        if owner_of is not None:
+            run = owner_of["run"]
+            usage = owner_usage(
+                conn, tenant_id=tenant_id, workflow_id=str(run.get("workflow_id") or ""),
+                run_id=str(run.get("run_id") or ""), definition=owner_of["definition"],
+                approval_step=str(owner_of["approval_step"]), server=source.server)
         pairs = await load_options(conn, tenant_id=tenant_id, source=source,
                                    principal_token=token, principal_sub=sub,
-                                   worker_id=worker_id, call=_call)
+                                   worker_id=worker_id, call=_call, usage=usage)
     if query and not search:
         needle = fold(query)
         pairs = [c for c in pairs if needle in fold(c.value) or needle in fold(c.label)]
@@ -194,7 +206,8 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     else:
         from services.runtime.workers.membership import worker_of_run
 
-        # read as the approver, for the run's own worker (the vault binds a PAT to it)
+        # read as the approver — or, for a skill_owner_secret source, with the owner's
+        # bound credential (R-3) — for the run's own worker (the vault binds it)
         worker = worker_of_run(store, str(run.get("run_id") or "")) or None
         try:
             bound, missing = _bound(store, raw, run, definition, card_edits(edits, allowed))
@@ -205,7 +218,9 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
             else:
                 pairs = await _tool_choices(
                     store, raw, tenant_id=str(run.get("tenant_id") or ""), query=query,
-                    token=token, sub=sub, worker_id=worker, bound=bound)
+                    token=token, sub=sub, worker_id=worker, bound=bound,
+                    owner_of={"run": run, "definition": definition,
+                              "approval_step": appr["step_id"]})
         except (OptionsSourceError, McpCallError) as exc:
             pairs, reason = [], f"Không tải được danh sách: {exc}"
     return {"items": [{"value": c.value, "label": c.label, "hint": c.hint}

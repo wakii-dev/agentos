@@ -271,6 +271,16 @@ def _workflow(cur, *, tenant_id: str, workflow_id: str) -> dict:
     return row
 
 
+def may_bind_credential(credential_owner: str, *, workflow_owner: str, actor: str,
+                        is_admin: bool) -> bool:
+    """R-11 (approver-executor-split): the ONE bind rule. The workflow owner's own
+    credential, or — for a platform admin — the admin's OWN credential (the admin
+    configures the executor account independent of the owner). Never a third person's."""
+    if credential_owner == workflow_owner:
+        return True
+    return bool(is_admin and (actor or "").strip() and credential_owner == actor)
+
+
 def bind_credential(
     conn, vault: Any, *, tenant_id: str, workflow_id: str, usage_id: str, server_key: str,
     credential_id: str, actor: str, is_admin: bool = False,
@@ -287,9 +297,11 @@ def bind_credential(
             raise CredentialRefused(
                 "unknown_usage", f"Quy trình không có bước {usage_id!r} gọi {server_key!r}.")
         cred = _owned_live(cur, tenant_id=tenant_id, credential_id=credential_id)
-        if cred["owner_sub"] != wf["owner"]:
+        if not may_bind_credential(cred["owner_sub"], workflow_owner=wf["owner"],
+                                   actor=actor, is_admin=is_admin):
             raise CredentialRefused("not_owner_credential",
-                                    "Chỉ gắn được kết nối của chính chủ sở hữu quy trình.")
+                                    "Chỉ gắn được kết nối của chính chủ sở hữu quy trình "
+                                    "(quản trị: kết nối của chính mình).")
         if not credential_serves(conn, tenant_id=tenant_id, credential_server=cred["server_key"],
                                  server_key=server_key):
             raise CredentialRefused("server_mismatch", "Kết nối không thuộc máy chủ này.")
@@ -317,7 +329,8 @@ def bind_credential(
         _audit(cur, tenant_id=tenant_id, actor=actor, event_type="mcp.credential.bound",
                payload={"credential_id": credential_id, "workflow_id": workflow_id,
                         "usage_id": usage_id, "server": server_key,
-                        "skill_id": usage.get("skill_id")},
+                        "skill_id": usage.get("skill_id"), "bound_by": actor,
+                        "credential_owner": cred["owner_sub"]},
                acting_tenant=acting_tenant)
     # The vault's service read requires the worker to be bound to the key.
     vault.bind_worker(cred["vault_ref"], wf["worker_id"], bound_by=actor)
@@ -422,6 +435,7 @@ __all__ = [
     "credentials_due_for_reminder",
     "get_credential",
     "list_credentials",
+    "may_bind_credential",
     "mark_expired_credentials",
     "register_credential",
     "revoke_credential",

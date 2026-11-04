@@ -1400,8 +1400,8 @@
     "description": "Nhãn mã tham chiếu (tên lớp lỗi) trong phần kỹ thuật của sự kiện nhật ký"
   },
   "admin.audit.payload.key.acting-as": {
-    "defaultMessage": "Làm thay",
-    "description": "Nhãn khoá payload `acting_as`"
+    "defaultMessage": "Thực hiện bằng tài khoản",
+    "description": "Nhãn khoá payload `acting_as` (tài khoản/credential đã thực hiện lệnh gọi)"
   },
   "admin.audit.payload.key.amount": {
     "defaultMessage": "Số tiền",
@@ -1410,6 +1410,10 @@
   "admin.audit.payload.key.approvals": {
     "defaultMessage": "Đã ký",
     "description": "Nhãn khoá payload `approvals`"
+  },
+  "admin.audit.payload.key.approved-by": {
+    "defaultMessage": "Người duyệt",
+    "description": "Nhãn khoá payload `approved_by` (người bấm duyệt phiếu gác bước này)"
   },
   "admin.audit.payload.key.chars": {
     "defaultMessage": "Số ký tự",
@@ -1486,6 +1490,10 @@
   "admin.audit.payload.key.replaces": {
     "defaultMessage": "Thay cho văn bản",
     "description": "Nhãn khoá payload `replaces` (id văn bản bị thay)"
+  },
+  "admin.audit.payload.key.requester": {
+    "defaultMessage": "Người yêu cầu",
+    "description": "Nhãn khoá payload `requester` (người chạy lượt)"
   },
   "admin.audit.payload.key.required": {
     "defaultMessage": "Cần",
@@ -15931,6 +15939,22 @@
     "defaultMessage": "Mở {page}",
     "description": "Nút mở trang Chạy quy trình; {page} = nhãn nav của trang đó"
   },
+  "shell.role.ams-approver": {
+    "defaultMessage": "Người duyệt AMS",
+    "description": "Vai trò ams.approver"
+  },
+  "shell.role.ams-auditor": {
+    "defaultMessage": "Kiểm toán AMS",
+    "description": "Vai trò ams.auditor"
+  },
+  "shell.role.ams-lead": {
+    "defaultMessage": "Trưởng nhóm AMS",
+    "description": "Vai trò ams.lead"
+  },
+  "shell.role.ams-operator": {
+    "defaultMessage": "Vận hành AMS",
+    "description": "Vai trò ams.operator"
+  },
   "shell.role.builder-finance": {
     "defaultMessage": "Người xây dựng Tài chính",
     "description": "Vai trò builder.finance"
@@ -15942,6 +15966,10 @@
   "shell.role.composed": {
     "defaultMessage": "{fn} {domain}",
     "description": "Nhãn vai trò ghép <lĩnh vực>.<chức năng> chưa có nhãn riêng; {fn} = chức năng, {domain} = lĩnh vực (EN đảo thứ tự)"
+  },
+  "shell.role.domain.ams": {
+    "defaultMessage": "AMS",
+    "description": "Tên lĩnh vực trong mã vai trò ams.*"
   },
   "shell.role.domain.ecommerce": {
     "defaultMessage": "Thương mại điện tử",
@@ -20895,9 +20923,13 @@
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
     "description": "Ghi chú dưới dòng Dùng giá trị đã gõ"
   },
+  "work.approvals.planned.approved-by": {
+    "defaultMessage": "Người duyệt: bạn",
+    "description": "Vai người duyệt (người đang xem phiếu), tách khỏi tài khoản thực hiện"
+  },
   "work.approvals.planned.approver": {
-    "defaultMessage": "Thực hiện bằng PAT của người bấm duyệt",
-    "description": "Quyền dùng để ghi"
+    "defaultMessage": "Thực hiện bằng tài khoản của bạn (người bấm duyệt)",
+    "description": "Tài khoản thực hiện lệnh ghi"
   },
   "work.approvals.planned.conditional": {
     "defaultMessage": "Chỉ chạy khi thoả điều kiện của bước",
@@ -20908,16 +20940,16 @@
     "description": "Tiêu đề khối hành động sau khi duyệt"
   },
   "work.approvals.planned.owner": {
-    "defaultMessage": "Thực hiện bằng PAT của chủ nhân viên số: {name}",
-    "description": "Quyền dùng để ghi"
+    "defaultMessage": "Thực hiện bằng tài khoản: {name}",
+    "description": "Tài khoản thực hiện lệnh ghi bằng kết nối đã gắn cho bước (chủ nhân viên số, hoặc quản trị đã gắn kết nối của mình)"
   },
   "work.approvals.planned.rejected": {
     "defaultMessage": "Nếu từ chối: không thực hiện các việc này.",
     "description": "Hệ quả khi từ chối phiếu"
   },
   "work.approvals.planned.runner": {
-    "defaultMessage": "Thực hiện bằng PAT của người chạy: {name}",
-    "description": "Quyền dùng để ghi"
+    "defaultMessage": "Thực hiện bằng tài khoản: {name} (người chạy)",
+    "description": "Tài khoản thực hiện lệnh ghi"
   },
   "work.approvals.planned.service": {
     "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",

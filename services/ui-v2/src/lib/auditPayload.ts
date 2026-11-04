@@ -22,6 +22,17 @@ import { KEY_LABELS, PAYLOAD_MSG, STATUS_LABELS, STEP_TYPE_LABELS } from "@/lib/
 /** Khoá chỉ phục vụ truy vết / trạng thái nội bộ, không hiện cho người đọc (kể cả ở phần kỹ thuật). */
 const PAYLOAD_NOISE_KEYS = new Set(["__type", "request_id", "client_ip", "user_agent", "trace_id", "narrative_status"]);
 
+/**
+ * Hai vai của một lệnh ghi (spec approver-executor-split R-4): người duyệt và tài khoản thực hiện
+ * luôn đứng đầu dòng đọc, không bị đẩy xuống "Chi tiết kỹ thuật" bởi giới hạn `maxFacts`.
+ */
+const FIRST_KEYS = ["approved_by", "acting_as"];
+
+function keyRank(key: string): number {
+  const i = FIRST_KEYS.indexOf(key);
+  return i < 0 ? FIRST_KEYS.length : i;
+}
+
 /** Khoá là định danh / vân tay / mã băm: có ích để truy vết, vô nghĩa với người đọc. */
 const TECHNICAL_KEY = /(^|_)(id|ids|uuid|fingerprint|hash|digest|sha\d*|etag|checksum)$/i;
 
@@ -98,7 +109,8 @@ export function describePayload(
   const view: PayloadView = { sentence: "", sentenceRaw: "", facts: [], technical: [] };
   if (!payload || typeof payload !== "object") return view;
 
-  for (const [key, v] of Object.entries(payload)) {
+  const entries = Object.entries(payload).sort(([a], [b]) => keyRank(a) - keyRank(b)); // sort ổn định
+  for (const [key, v] of entries) {
     if (PAYLOAD_NOISE_KEYS.has(key) || v === null || v === undefined || v === "") continue;
     const label = keyLabel(key);
     const raw = rawValue(v);

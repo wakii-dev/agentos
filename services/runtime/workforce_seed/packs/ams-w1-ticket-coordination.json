@@ -1,8 +1,10 @@
 {
   "_comment": [
     "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-    "Owner, approver roles (platform.admin: realm has no ams.* role — OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
-    "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit)."
+    "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
+    "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
+    "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
+    "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -1973,7 +1975,7 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s03_evaluator"
             ],
@@ -2169,7 +2171,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.18.0"
+      "version": "1.19.1"
     },
     {
       "data_classes": [
@@ -2475,7 +2477,7 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s04_narrative"
             ],
@@ -2628,7 +2630,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.6.1"
     },
     {
       "data_classes": [
@@ -2699,7 +2701,7 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s03_stale"
             ],
@@ -2776,7 +2778,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.6.1"
     },
     {
       "data_classes": [
@@ -2838,7 +2840,7 @@
           {
             "auto_approve_allowed": true,
             "auto_approve_from_parent": true,
-            "approver_role": "platform.admin",
+            "approver_role": "ams.approver",
             "depends_on": [
               "s02_narrative"
             ],
@@ -3069,7 +3071,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.5.1"
     }
   ]
 }

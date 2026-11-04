@@ -130,6 +130,17 @@ async def put_auto_approve(workflow_id: str, step_id: str, body: AutoApprovePut,
                 raise _denied("Chỉ người duyệt phiếu của nhân viên số này mới bật được "
                               "tự duyệt.", "Only an approver of this digital worker can "
                               "turn auto-approve on.", step_id, decision.via)
+            # R-8 (approver-executor-split): the rule decides AS the enabler, so the
+            # enabler must hold the step's approver_role like a decider would.
+            from .routes_approvals import approver_role_required
+            step = next((s for s in rules.approval_steps(definition)
+                         if str(s.get("id")) == step_id), {})
+            required = approver_role_required(
+                {"approver_role": step.get("approver_role")}, p, via=decision.via)
+            if required:
+                raise _denied(f"Chỉ người có vai trò '{required}' mới bật được tự duyệt.",
+                              f"Only a holder of the '{required}' role can turn "
+                              "auto-approve on.", step_id, "approver_role_required")
             rules.enable(conn, tenant_id=tenant, workflow_id=workflow_id, step_id=step_id,
                          by=p.username, departments=getattr(p, "departments", ()) or ())
             event = "approval.auto_rule.enabled"

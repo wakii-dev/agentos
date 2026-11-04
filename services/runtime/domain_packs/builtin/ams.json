@@ -1,0 +1,71 @@
+{
+  "slug": "ams",
+  "name": "AMS / Application Management Service",
+  "vertical": "ams",
+  "keywords": [
+    "ams", "application management", "jira", "confluence", "ticket",
+    "cấp quyền", "phân quyền", "access request", "quyền truy cập",
+    "tài khoản", "account", "service request", "yêu cầu dịch vụ"
+  ],
+  "owner_role": "ams.lead",
+  "default_approver_role": "ams.approver",
+  "nist": {
+    "name": "NIST AI RMF — AMS",
+    "mandatory_controls": [
+      "human_approval_all_decisions",
+      "audit_trail_immutable",
+      "pii_redaction_enforced",
+      "human_escalation_available"
+    ],
+    "delegation_max": "L2",
+    "confidence_threshold": 0.95,
+    "amount_threshold_vnd": null,
+    "extra": {"access_grant_approval_required": true}
+  },
+  "redaction": [
+    {
+      "feature": "access_request_review",
+      "mask_identity": true,
+      "mask_sample_values": false,
+      "preserve_deidentified_amounts": true,
+      "extra": {}
+    }
+  ],
+  "department": {
+    "slug": "ams",
+    "name": "AMS",
+    "domain": "ams",
+    "display_order": 90,
+    "icon": ""
+  },
+  "tenants": ["fptshop", "long_chau"],
+  "roles": ["ams.lead", "ams.operator", "ams.approver", "ams.auditor"],
+  "permission_grants": {
+    "inbox.read": ["ams.lead", "ams.operator", "ams.approver", "ams.auditor"],
+    "inbox.write": ["ams.lead", "ams.operator", "ams.approver"],
+    "sse.run": ["ams.lead", "ams.operator", "ams.approver", "ams.auditor"],
+    "runs.read_details": ["ams.lead", "ams.operator", "ams.approver", "ams.auditor"],
+    "metrics.read": ["ams.lead", "ams.operator", "ams.approver", "ams.auditor"],
+    "diagnosis.read": ["ams.lead", "ams.operator", "ams.approver", "ams.auditor"],
+    "goals.read": ["ams.lead", "ams.operator", "ams.approver", "ams.auditor"],
+    "cross_domain.run": ["ams.lead", "ams.operator", "ams.approver"],
+    "runs.trigger": ["ams.lead", "ams.operator"],
+    "mcp.invoke": ["ams.lead", "ams.operator"],
+    "uploads.preview": ["ams.lead", "ams.operator"],
+    "policy.read": ["ams.lead", "ams.approver", "ams.auditor"],
+    "approvals.decide": ["ams.approver"],
+    "approvals.inbox_read": ["ams.approver"],
+    "sse.approvals": ["ams.approver"],
+    "runs.resolve_unverified": ["ams.approver"],
+    "session_vault.resubmit": ["ams.approver"],
+    "skill_type.review": ["ams.approver"],
+    "domain_pack.review": ["ams.approver"],
+    "builder.publish": ["ams.lead"],
+    "builder_v3.assist": ["ams.lead"],
+    "workflows.manage": ["ams.lead"],
+    "workers.publish": ["ams.lead"],
+    "runs.manage": ["ams.lead"],
+    "audit.read": ["ams.auditor"],
+    "runs.audit_export": ["ams.auditor"]
+  }
+}

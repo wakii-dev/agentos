@@ -225,12 +225,33 @@ def acting_identity(conn: Any, *, tenant_id: str, server_key: str, run_id: str |
             out["acting_as"] = (approver_of(conn, run_id=run_id, step_id=step_id)
                                 or {}).get("decided_by")
         elif strategy == "skill_owner_secret" and run_id:
+            bound = _bound_owner(conn, tenant_id=tenant_id, server_key=server_key,
+                                 run_id=run_id, step_id=step_id)
+            if bound:  # the bound credential's owner acts (an admin's own one, R-11)
+                out["acting_as"] = bound
+                return out
             cur.execute("SELECT COALESCE(NULLIF(wk.owner_sub, ''), NULLIF(w.owner_sub, '')) "
                         "FROM runs r JOIN workflows w ON w.id = r.workflow_id "
                         "LEFT JOIN workers wk ON wk.worker_id = w.worker_id "
                         "WHERE r.run_id = %s AND r.tenant_id = %s", (run_id, tenant_id))
             out["acting_as"] = _first(cur.fetchone())
     return out
+
+
+def _bound_owner(conn: Any, *, tenant_id: str, server_key: str, run_id: str,
+                 step_id: str | None) -> str | None:
+    """Owner of the credential bound to this usage (THE resolver the call uses), else
+    ``None`` — the refusal then names the workflow's current owner, as before."""
+    from .mcp_credentials_resolve import CredentialUnavailable, resolve_owner_credential
+
+    if not step_id:
+        return None
+    try:
+        return resolve_owner_credential(conn, tenant_id=tenant_id, server_key=server_key,
+                                        usage_id=str(step_id).split("[", 1)[0],
+                                        run_id=run_id).owner_sub
+    except CredentialUnavailable:
+        return None
 
 
 def _register() -> None:

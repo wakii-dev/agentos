@@ -209,7 +209,7 @@ async def workflow_credential_readiness(
         servers = view.owner_secret_servers(conn, wf["tenant_id"])
         out = view.workflow_readiness(conn, wf, servers=servers, show_ids=True)
         out["tenant_id"] = wf["tenant_id"]
-        out["candidates"] = view.bind_candidates(conn, wf, servers)
+        out["candidates"] = view.bind_candidates(conn, wf, servers, viewer=p)
     return out
 
 
