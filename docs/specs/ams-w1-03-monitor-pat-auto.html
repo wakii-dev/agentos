@@ -198,12 +198,14 @@
 
     <h3>Data model / API changes</h3>
     <ul>
-      <li><b>Pack</b> <code>ams-w1-ticket-coordination</code>: server <code>jira-write</code> đổi <code>token_strategy</code> sang <code>item_actor_pat</code> cho usage ghi comment của W1-03 (qua <code>mcp_usage_strategies</code>, không đổi default toàn tenant); bump pack version + golden.</li>
-      <li><b><code>comment_staleness</code></b>: đảm bảo mỗi row stale mang <code>monitor_name</code> (đã có) + cờ "đủ điều kiện auto" sau bước resolve actor.</li>
-      <li><b>Bước resolve actor</b> (s04): op tất định map monitor_name→sub + kiểm (user tồn tại? PAT sống? consent?) để phân luồng auto vs duyệt-tay.</li>
-      <li><b>Consent</b>: cột/ghi consent version mới trên <code>mcp_credentials</code> (tái dùng <code>consent_text_version</code>), FE checkbox ở màn cấu hình PAT Jira.</li>
-      <li><b><code>mcp_person_pat</code></b>: thêm <code>item_actor_pat</code> strategy + hàm resolve actor-từ-item; <b>không</b> đổi <code>runner_pat</code>/<code>approver_pat</code>.</li>
-      <li><b>Metric/audit</b>: nhãn outcome per-item.</li>
+      <li><b><code>TOKEN_STRATEGIES</code></b> (<code>mcp_schema_ddl.py</code>): thêm <code>item_actor_pat</code> — nếu không CHECK constraint của <code>mcp_servers.token_strategy</code> + <code>mcp_usage_strategies</code> sẽ reject strategy mới.</li>
+      <li><b>Per-workflow override</b> (<code>writers._seed_usage_strategies</code>): một workflow khai <code>definition.mcp_server_strategies = {server_key: strategy}</code> để override pack default cho ĐÚNG workflow đó. W1-03 đặt <code>jira-write → item_actor_pat</code> trong khi W1-02/W1-04 giữ default — không đụng nhau. Generic, mọi pack dùng được.</li>
+      <li><b>Pack</b> <code>ams-w1-ticket-coordination</code>: definition <code>wf_ams_w1_03</code> thêm <code>mcp_server_strategies: {"jira-write": "item_actor_pat"}</code>; bước <code>s05_jira_add_comment</code> for_each thêm <code>actor_from: "${item.monitor_name}"</code>; bump pack version + golden. <b>(T-6, cần EKS/template để chạy --check + golden.)</b></li>
+      <li><b><code>comment_staleness</code></b>: đã có <code>monitor_name</code> mỗi row stale.</li>
+      <li><b>Bước resolve actor</b> (s04) — op <code>actor_readiness</code> (đã viết): map monitor_name→sub + kiểm user/PAT/consent, chia auto-ready/fallback.</li>
+      <li><b>Consent</b>: <code>AUTO_COMMENT_CONSENT_VERSION = mcp-auto-comment-consent-v1</code> trên <code>mcp_credentials.consent_text_version</code>; FE checkbox data-driven.</li>
+      <li><b><code>mcp_person_pat</code></b>: <code>item_actor_pat</code> strategy + <code>item_actor_identity</code> + <code>actor_can_comment</code>; KHÔNG đổi <code>runner_pat</code>/<code>approver_pat</code>.</li>
+      <li><b>Metric/audit</b>: <code>identity_sub</code>=Monitor + metric per token_strategy (reuse).</li>
     </ul>
 
     <h3>Autonomous Decisions (ghi khi tự quyết lúc implement)</h3>
@@ -230,7 +232,8 @@
       <tr><td>T-3</td><td>BE+Data: bước resolve actor (s04) — op <code>actor_readiness</code> (đọc store, chia auto-ready/fallback + lý do); helper <code>actor_can_comment</code> dùng chung với <code>item_actor_identity</code>.</td><td>M</td><td>T-1</td><td>🔄</td></tr>
       <tr><td>T-4</td><td>BE: consent version mới (<code>AUTO_COMMENT_CONSENT_VERSION</code>) + view/route trả đúng consent cho server <code>item_actor_pat</code>; <code>item_actor_identity</code> chỉ đọc PAT có consent này (chặn PAT consent cũ TD-2089).</td><td>M</td><td>T-1</td><td>🔄</td></tr>
       <tr><td>T-5</td><td>FE (ui-v2): màn cấu hình PAT đã data-driven theo <code>servers[].consent</code> ⇒ tự hiển thị văn bản + gửi version mới; thêm test vitest chốt hành vi (12/12 pass).</td><td>M</td><td>T-4</td><td>✅</td></tr>
-      <tr><td>T-6</td><td>Pack: W1-03 usage ghi comment dùng <code>item_actor_pat</code> + <code>actor_from</code>; bước <code>actor_readiness</code>; phiếu duyệt fallback liệt kê đầy đủ; bump version + golden <code>wf_ams_w1_03.jsonl</code>. <b>Chưa làm — cần PG/EKS để chạy golden.</b></td><td>M</td><td>T-1,T-3</td><td>⬜</td></tr>
+      <tr><td>T-6a</td><td>BE: <code>TOKEN_STRATEGIES</code> += <code>item_actor_pat</code> (CHECK) + per-workflow override <code>definition.mcp_server_strategies</code> trong <code>writers._seed_usage_strategies</code> (generic). compile OK.</td><td>M</td><td>T-1</td><td>🔄</td></tr>
+      <tr><td>T-6b</td><td>Pack: definition <code>wf_ams_w1_03</code> thêm <code>mcp_server_strategies:{jira-write:item_actor_pat}</code> + <code>actor_from</code> ở s05 + bước <code>actor_readiness</code> + phiếu duyệt fallback liệt kê đầy đủ; bump version + golden. <b>Chưa làm — cần EKS + template xlsx đủ team để chạy --check + golden (không viết mù).</b></td><td>M</td><td>T-6a,T-3</td><td>⬜</td></tr>
       <tr><td>T-7</td><td>Audit/metric per-item: đạt bằng tái dùng — <code>mcp_call</code> đã ghi <code>identity_sub</code>=Monitor + <code>credential_id</code> + metric <code>agentos_mcp_calls_total{token_strategy}</code>. Không cần code thêm.</td><td>M</td><td>T-1</td><td>✅</td></tr>
       <tr><td>T-8</td><td>Real E2E trên EKS qua ingress + chạy toàn bộ test backend (PG-only) + senior review + security scan. <b>Chưa làm — cần truy cập EKS.</b></td><td>M</td><td>T-2..T-7</td><td>⬜</td></tr>
     </table>

@@ -91,3 +91,34 @@ Issue GitLab: **#1833** (assignee @110199 · milestone ams-w1-03-monitor-pat-aut
 2. T-6: sửa authoring (jira-write → item_actor_pat) + generator/template (bước actor_readiness + actor_from),
    `--finish`, cập nhật golden wf_ams_w1_03.jsonl, phiếu duyệt liệt kê đầy đủ ticket + comment body + lý do.
 3. T-8 E2E 3-Monitor + 1-fallback; senior review; secret scan; sync spec §Tasks + #1833.
+
+## STATUS 2026-11-04 (phiên 2 — sau rebase lên ci + pre-commit fixes)
+
+- Rename vì legacy-name gate (T-20): AGENT_COMMENT_* → AUTO_COMMENT_* ; value mcp-agent-comment-consent-v1 → mcp-auto-comment-consent-v1 ; "agent-comment" → "auto-comment". FE vitest 12/12 vẫn PASS.
+- File-size: mcp_call.py & mcp_client_hub.py gộp dòng về đúng 500 LOC (budget).
+- Commit fa8e1480 Refs #1833, rebase sạch lên origin/ci (12 commit mới), push --force-with-lease.
+
+### T-6a (đã viết + compile OK, CHƯA chạy DB)
+- services/runtime/tools/mcp_schema_ddl.py: TOKEN_STRATEGIES += "item_actor_pat" (CHECK constraint — thiếu thì DB reject).
+- services/runtime/workforce_seed/writers.py::_seed_usage_strategies: đọc per-workflow override
+  `definition.mcp_server_strategies = {server_key: strategy}` (thắng pack default cho ĐÚNG workflow đó).
+  → cho phép W1-03 dùng item_actor_pat mà W1-02/W1-04 giữ nguyên, KHÔNG đụng nhau. Generic.
+
+### T-6b (CHƯA làm — cần EKS + template xlsx đủ team)
+Phát hiện quan trọng: pack chỉ có MỘT token_strategy/server cho CẢ pack (mcp_servers[].token_strategy),
+không per-workflow — nên KHÔNG đổi jira-write global (vỡ W1-02/W1-04). Đường đúng là override per-workflow
+(T-6a đã mở). Còn phải, trong definition wf_ams_w1_03:
+  1. thêm "mcp_server_strategies": {"jira-write": "item_actor_pat"}
+  2. s05_jira_add_comment: thêm for_each.actor_from = "${item.monitor_name}"
+  3. (tùy chọn) bước actor_readiness + phân luồng phiếu duyệt fallback liệt kê đầy đủ (OQ-3)
+  4. bump pack_version + cập nhật golden wf_ams_w1_03.jsonl (4 case) + chạy pack_from_template --check
+Chặn: --check đòi template xlsx MỌI team (máy thiếu HR; chỉ có review/DW-AMS/AMS-Top20-usecase-v02-template.xlsx);
+golden cần PG (EKS). psycopg chưa cài trên máy. Viết pack JSON mù mà không chạy --check/golden = drift chắc chắn
+(4 golden case rất dễ vỡ) → dừng đúng rule G4 no-drift.
+Lưu ý: authoring hiện jira-write=skill_owner_secret nhưng finished pack=approver_pat → có bước finish/overlay
+chưa rõ trên máy; phải hiểu trước khi sửa pack.
+
+### Verify còn nợ (cần EKS)
+- test_mcp_item_actor_pat.py async (PG) — mới compile.
+- Sau rebase có 12 commit W1 mới (feat/1831-w1-04-inherit-parent-approver …) → chạy lại test để chắc không regress.
+- T-8 E2E + senior review + scan.

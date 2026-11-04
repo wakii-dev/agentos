@@ -359,12 +359,19 @@ def _seed_usage_strategies(store, conn, pack: dict, tenant_id: str, workflow_id:
     """AD-S5-1: the token strategy THIS pack declares for each server its workflow calls
     (``mcp_servers[].token_strategy``, default ``user`` — the same default the server
     row takes) is written for the workflow's usages, so two packs that disagree on one
-    server of one tenant coexist. Returns the rows written."""
+    server of one tenant coexist. A workflow MAY override the pack default for one server
+    via ``definition.mcp_server_strategies`` (``{server_key: strategy}``) — e.g. W1-03
+    writes comments with ``item_actor_pat`` while the other W1 workflows keep the pack
+    default (spec ams-w1-03-monitor-pat-auto) — so the override touches only ITS workflow.
+    Returns the rows written."""
     from ..tools.mcp_credentials_ddl import TABLE_USAGE_STRATEGIES
     from ..tools.mcp_credentials_resolve import definition_usages
 
     declared = {str(s["server_key"]): str(s.get("token_strategy") or "user")
                 for s in pack.get("mcp_servers") or []}
+    overrides = definition.get("mcp_server_strategies") or {}
+    if isinstance(overrides, dict):
+        declared.update({str(k): str(v) for k, v in overrides.items() if v})
     used = {u["server_key"] for u in definition_usages(definition)} & set(declared)
     for server_key in sorted(used):
         store._exec(

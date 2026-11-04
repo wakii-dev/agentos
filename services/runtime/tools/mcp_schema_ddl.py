@@ -67,8 +67,11 @@ TABLE_MANAGER_OVERRIDE = "user_manager_override"
 #: ``runner_pat`` / ``approver_pat`` (spec mcp-aegis-jira-confluence R-11) = the PAT of the
 #: PERSON acting at that step — the person the run acts for, or the approver of the step's
 #: gating approval (``tools/mcp_person_pat``) — in the same ``credential_headers``.
+#: ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto) = the PAT of the person named PER
+#: for_each item (e.g. the ticket's Monitor, from ``for_each.actor_from``), used unattended,
+#: so one auto run comments on many tickets each AS its own monitor (``tools/mcp_person_pat``).
 TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials", "skill_owner_secret",
-                                     "runner_pat", "approver_pat")
+                                     "runner_pat", "approver_pat", "item_actor_pat")
 
 #: ``mcp_servers.credential_system`` (R-12): servers that name the same system share ONE
 #: personal connection (a slug, e.g. ``jira``). NULL = the credential serves its own server.
