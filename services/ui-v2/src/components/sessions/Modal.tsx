@@ -5,6 +5,7 @@
  * Chuyển chủ / Thu hồi / Tạo phiên / màn chụp browser.
  */
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/format";
 import { Button } from "@/components/ui";
@@ -77,7 +78,10 @@ export function Modal({
   }, [open]);
 
   if (!open) return null;
-  return (
+  // Portal ra `document.body`: một tổ tiên có `transform`/`filter` (vd `.ao-rise` với
+  // `animation-fill-mode: both`) biến `position: fixed` thành tương đối với tổ tiên đó ⇒
+  // overlay chỉ phủ vùng trang và đầu modal (tiêu đề + nút đóng) bị đẩy khỏi màn hình.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
       onMouseDown={(e) => {
@@ -109,6 +113,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
