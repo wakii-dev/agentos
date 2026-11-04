@@ -2194,7 +2194,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.15.1"
+      "version": "1.16.0"
     },
     {
       "data_classes": [
@@ -2653,7 +2653,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.1"
+      "version": "1.6.0"
     },
     {
       "data_classes": [
@@ -2801,7 +2801,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.6.0"
     },
     {
       "data_classes": [
@@ -3094,7 +3094,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     }
   ]
 }
