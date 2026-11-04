@@ -1027,6 +1027,10 @@
     "defaultMessage": "Chuyển việc sang quy trình khác",
     "description": "Nhãn loại sự kiện nhật ký `run.handoff`"
   },
+  "admin.audit.event.run-handoff-reused": {
+    "defaultMessage": "Việc này đã được chuyển trước đó — không chuyển lại",
+    "description": "Nhãn loại sự kiện nhật ký `run.handoff.reused`"
+  },
   "admin.audit.event.run-login-resolved": {
     "defaultMessage": "Đã đăng nhập / đăng ký — chạy tiếp",
     "description": "Nhãn loại sự kiện nhật ký `run.login_resolved`"

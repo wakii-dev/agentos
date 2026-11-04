@@ -299,3 +299,29 @@ def test_handoff_counts_a_started_run_once(store, tmp_path):
     _handoff(store, parent, "wf_ho_b")
     _handoff(store, parent, "wf_ho_b")          # idempotent replay: not a second start
     assert value("started") == before + 1
+
+
+def test_the_same_item_is_not_handed_twice_from_another_parent_run(store, tmp_path):
+    """#1835: the ticket poll re-spawns the intake run on every ticket update — each new
+    parent run must reuse the live/succeeded hand of that item, never mint a 2nd child."""
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    again = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    assert again["run_id"] == first["run_id"]
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded' WHERE run_id=%s",
+                    (first["run_id"],))
+    done = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    assert done["run_id"] == first["run_id"]
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='failed' WHERE run_id=%s",
+                    (first["run_id"],))
+    retry = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    assert retry["run_id"] != first["run_id"]  # a failed hand may be made again
+    other = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-8")
+    assert other["run_id"] not in (first["run_id"], retry["run_id"])
+    with store._conn() as conn:
+        reused = store._fetchall(conn, "SELECT 1 FROM audit_events "
+                                       "WHERE event_type='run.handoff.reused'", ())
+    assert len(reused) == 2
