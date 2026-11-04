@@ -146,9 +146,8 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s02_detect", "s07a_project_key", "s07b_route", "s08a_confirm_source",
                      "s08d_confirm_image_fetch", "s08e_confirm_image_ocr",
                      "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
-                     "s03_evaluator", "s04_approval", "s05_jira_add_comment",
-                     "s06_jira_update_issue", "s07c_action"]
-    assert wf["version"] == "1.16.0"
+                     "s03_evaluator", "s04_approval", "s05_jira_add_comment", "s07c_action"]
+    assert wf["version"] == "1.17.0"
     steps = _steps()
     assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
     assert steps["s04_approval"]["auto_approve_allowed"] is True
@@ -178,7 +177,9 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
     act = steps["s07c_action"]
     assert act["guard"] == ("s03_evaluator.verdict.blocked == 0 and "
                             "(s07b_route.rows_mapped.0.workflow_id or '') != ''")
-    assert "s06_jira_update_issue" in act["depends_on"]
+    # owner 2026-11-04 (#1831): W1-01 no longer renames the ticket — no update_issue step
+    assert "s05_jira_add_comment" in act["depends_on"]
+    assert not any("jira_update_issue" in str(s.get("skill_ref")) for s in steps.values())
     assert "s08c_confirm_facts.rows_derived.0.evidence_text" in         act["params"]["handoff_inputs"]["request_reason"]
 
 

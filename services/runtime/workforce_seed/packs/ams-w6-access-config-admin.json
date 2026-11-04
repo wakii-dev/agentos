@@ -3203,8 +3203,8 @@
             "id": "s03_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "Người xin (đăng nhập Portal): ${initiator} · Người được cấp (tài khoản đã gõ): ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'} — hai tên khác nhau là xin hộ. Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu (người xin tự ghi, hệ thống không đọc): ${reference || 'không có'}. Ticket xin quyền: ${issue_key || 'không có (xin qua chat hoặc AMS chủ động cấp)'}.",
-              "title": "Cấp quyền Jira/Confluence/Tailieu cho tài khoản ${username}",
+              "summary": "Ticket ${issue_key || 'không có (xin qua chat hoặc AMS chủ động cấp)'}: «${s01_jira_get_issue.summary || '—'}» — người tạo ${s01_jira_get_issue.reporter || '—'}. Nội dung ticket: ${s01_jira_get_issue.description || '—'}. Người xin (đăng nhập Portal): ${initiator} · Người được cấp (tài khoản đã gõ): ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'} — hai tên khác nhau là xin hộ. Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu (người xin tự ghi, hệ thống không đọc): ${reference || 'không có'}.",
+              "title": "Cấp quyền Jira/Confluence/Tailieu cho tài khoản ${username} — ticket ${issue_key || 'xin qua chat'}",
               "why": "Jira — project đích: ${jira_project || 'không yêu cầu'}; group gợi ý (đang đứng trong vai trò «${s02e_role_groups.candidates.*.role}» của project đó trên Jira): «${s02e_role_groups.groups}»; group sẽ cấp: ${jira_group || 'chưa chọn'} (để trống mà chỉ có đúng một group gợi ý thì hệ thống cấp group đó; AMS có thể chọn group ngoài danh sách gợi ý — phiếu gắn cờ «ngoài danh sách đề xuất»); vai trò project: ${jira_role || '—'}. Confluence: space ${space_key || 'không yêu cầu'}, group ${group || 'AMS chọn'}. Tailieu: group ${doc_group || 'không yêu cầu'}. Tài khoản đang có — Jira: ${s02a_jira_get_user_access.name || 'không có hoặc không yêu cầu'}, group ${s02a_jira_get_user_access.groups || '—'}; Confluence: group ${s02f_confluence_get_user_groups.items || '—'}. Hệ thống nào được xin mà tài khoản chưa có (chưa đăng nhập lần đầu) thì không nằm trong phiếu này và không được cấp; phần Jira mà người đó đã có quyền cũng vậy. Yêu cầu chưa nêu hệ thống nào (chỉ có «Yêu cầu gốc») thì AMS đọc yêu cầu và chọn project/group Jira hoặc space/group Confluence ở phần sửa bên dưới; duyệt mà không chọn gì ⇒ không cấp gì, lượt chạy nêu lý do."
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#3",
@@ -3526,7 +3526,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.16.1"
+      "version": "1.17.0"
     },
     {
       "data_classes": [

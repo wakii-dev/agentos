@@ -89,3 +89,17 @@ def test_w1_04_reply_card_inherits_the_w6_approver():
     assert rules.step_refusal(wf["definition"], STEP) is None
     card = next(s for s in wf["definition"]["steps"] if s["id"] == STEP)
     assert card[rules.PARENT_FLAG] is True
+
+
+def test_w6_access_card_shows_the_ticket_it_approves():
+    # owner 2026-11-04: the card title alone says nothing — the approver sees the ticket
+    pack = json.loads((ROOT / "services/runtime/workforce_seed/packs/"
+                       "ams-w6-access-config-admin.json").read_text("utf-8"))
+    wf = next(w for w in pack["workflows"] if (w.get("id") or w.get("workflow_id"))
+              == "wf_ams_sr_10_1")
+    card = next(s for s in wf["definition"]["steps"] if s["id"] == "s03_approval")
+    summary = card["payload"]["summary"]
+    assert summary.startswith("Ticket ${issue_key")
+    for field in ("summary", "reporter", "description"):
+        assert "${s01_jira_get_issue." + field in summary
+    assert "${issue_key" in card["payload"]["title"]

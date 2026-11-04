@@ -1986,10 +1986,10 @@
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "[${ticket.key}] ${ticket.summary} — AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)"
+              "summary": "[${ticket.key}] ${ticket.summary} — AMS xác nhận câu hỏi lại (chế độ đề xuất)"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#4",
-            "title": "AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất)",
+            "title": "AMS xác nhận câu hỏi lại (chế độ đề xuất)",
             "type": "approval",
             "auto_approve_allowed": true
           },
@@ -2012,26 +2012,6 @@
             "type": "ai_generated"
           },
           {
-            "depends_on": [
-              "s05_jira_add_comment"
-            ],
-            "guard": "(s02_detect.extraction.data.use_case_keyword or '') != '' and ('[' + (s02_detect.extraction.data.use_case_keyword or '') + ']') not in (s01a_jira_get_issue.summary or '')",
-            "id": "s06_jira_update_issue",
-            "params": {
-              "fields": {
-                "summary": "[${s02_detect.extraction.data.use_case_keyword}] ${s01a_jira_get_issue.summary}"
-              },
-              "issue_key": "${ticket.key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_write_jira_update_issue",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#6",
-            "title": "Chuẩn hoá tiêu đề, mô tả ticket",
-            "type": "ai_generated"
-          },
-          {
             "degrade_when_skipped": {
               "cases": [
                 {
@@ -2046,7 +2026,7 @@
               "reason": "Chưa chuyển sang quy trình xử lý."
             },
             "depends_on": [
-              "s06_jira_update_issue",
+              "s05_jira_add_comment",
               "s07b_route"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
@@ -2194,7 +2174,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.16.0"
+      "version": "1.17.0"
     },
     {
       "data_classes": [
