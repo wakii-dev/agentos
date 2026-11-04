@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any
 
 from ..runtime.tools.mcp_credentials import PERSONAL_PAT_CONSENT_VERSION
+from ..runtime.tools.mcp_person_pat import AUTO_COMMENT_CONSENT_VERSION
 from .errors import workflow_problem
 
 logger = logging.getLogger("agentos.api.mcp_credentials_view")
@@ -40,6 +41,21 @@ PERSONAL_CONSENT_TEXT = (
 )
 OWNER_CONSENT = {"version": CONSENT_TEXT_VERSION, "text": CONSENT_TEXT}
 PERSONAL_CONSENT = {"version": PERSONAL_CONSENT_TEXT_VERSION, "text": PERSONAL_CONSENT_TEXT}
+
+#: Consent for an UNATTENDED auto comment attributed to this person per item (spec
+#: ams-w1-03-monitor-pat-auto R-3): the digital worker may present this PAT to comment AS
+#: the person on a ticket they monitor, even when the person is not the one running the
+#: step. Distinct from PERSONAL_CONSENT (which is "only when I run/approve") — a PAT stored
+#: under THAT consent is never used here (``mcp_person_pat.item_actor_identity``).
+AUTO_COMMENT_CONSENT_TEXT_VERSION = AUTO_COMMENT_CONSENT_VERSION  # the writer owns the value
+AUTO_COMMENT_CONSENT_TEXT = (
+    "Tôi cho phép nhân viên số dùng mã truy cập này để tự động ghi comment trên {server} "
+    "đứng tên tôi cho các ticket tôi phụ trách (giám sát), kể cả khi không phải tôi là "
+    "người chạy bước đó. Nhân viên số chỉ làm được những gì chính tôi được phép làm trên "
+    "{server}. Tôi có thể thu hồi bất cứ lúc nào; mọi lượt dùng đều được ghi nhật ký."
+)
+AUTO_COMMENT_CONSENT = {"version": AUTO_COMMENT_CONSENT_TEXT_VERSION,
+                        "text": AUTO_COMMENT_CONSENT_TEXT}
 
 _PHASE = {"scope": "mcp_credentials", "phase": "connections",
           "phase_label": "Kết nối của tôi", "phase_label_en": "My connections"}
@@ -155,19 +171,32 @@ def registrable_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
 
 
 def _consents(conn, tenant_id: str, rows: list[dict]) -> dict[str, dict[str, str]]:
-    """``{server_key: consent}`` for PAT-taking server rows (TD-2089): the owner consent
-    when any usage reaches the server — or another server of its ``credential_system``,
-    which shares the one PAT (R-12) — with ``skill_owner_secret``; else the personal-PAT
-    consent (only ``runner_pat`` / ``approver_pat`` reach it). A system reached both
-    ways keeps the owner text, i.e. today's behaviour for it."""
-    from ..runtime.tools.mcp_credentials_resolve import owner_secret_server_keys
+    """``{server_key: consent}`` for PAT-taking server rows: the auto-comment consent when
+    any usage reaches the server (or another server of its ``credential_system``, which
+    shares the one PAT, R-12) with ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto R-3 —
+    the widest grant: unattended comment AS the person, so it wins); else the owner consent
+    when reached with ``skill_owner_secret`` (TD-2089); else the personal-PAT consent (only
+    ``runner_pat`` / ``approver_pat`` reach it)."""
+    from ..runtime.tools.mcp_credentials_resolve import (
+        item_actor_server_keys, owner_secret_server_keys,
+    )
+
+    def _systems(keys: set[str]) -> set[str]:
+        return {r["credential_system"] for r in rows
+                if r.get("credential_system") and r["server_key"] in keys}
 
     owner = owner_secret_server_keys(conn, tenant_id)
-    owner_systems = {r["credential_system"] for r in rows
-                     if r.get("credential_system") and r["server_key"] in owner}
-    return {r["server_key"]: dict(OWNER_CONSENT if r["server_key"] in owner
-                                  or r.get("credential_system") in owner_systems
-                                  else PERSONAL_CONSENT) for r in rows}
+    auto = item_actor_server_keys(conn, tenant_id)
+    owner_systems, auto_systems = _systems(owner), _systems(auto)
+
+    def _pick(r: dict) -> dict[str, str]:
+        if r["server_key"] in auto or r.get("credential_system") in auto_systems:
+            return dict(AUTO_COMMENT_CONSENT)
+        if r["server_key"] in owner or r.get("credential_system") in owner_systems:
+            return dict(OWNER_CONSENT)
+        return dict(PERSONAL_CONSENT)
+
+    return {r["server_key"]: _pick(r) for r in rows}
 
 
 def server_consent(conn, tenant_id: str, server_key: str) -> dict[str, str]:

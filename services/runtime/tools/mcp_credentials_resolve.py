@@ -352,9 +352,21 @@ def owner_secret_server_keys(conn, tenant_id: str) -> set[str]:
     return {r["server_key"] for r in rows}
 
 
+def item_actor_server_keys(conn, tenant_id: str) -> set[str]:
+    """Servers at least one usage of the tenant reaches with ``item_actor_pat`` (spec
+    ams-w1-03-monitor-pat-auto) — the servers whose PAT needs the auto-comment consent."""
+    rows = _all(conn, f"SELECT server_key FROM {TABLE_SERVERS} WHERE tenant_id = %s "
+                "AND token_strategy = %s UNION SELECT server_key FROM "
+                f"{TABLE_USAGE_STRATEGIES} WHERE tenant_id = %s AND token_strategy = %s",
+                (tenant_id, "item_actor_pat", tenant_id, "item_actor_pat"))
+    return {r["server_key"] for r in rows}
+
+
 #: Strategies that present a PAT registered in "Kết nối của tôi": the owner's per usage
-#: (``skill_owner_secret``) and the acting person's own (``mcp_person_pat``, R-11).
-PAT_STRATEGIES: tuple[str, ...] = (STRATEGY, "runner_pat", "approver_pat")
+#: (``skill_owner_secret``), the acting person's own (``mcp_person_pat``, R-11), and the
+#: per-item actor's (``item_actor_pat``, spec ams-w1-03-monitor-pat-auto — e.g. a ticket's
+#: Monitor), so a person may register a PAT for a server any of them reaches.
+PAT_STRATEGIES: tuple[str, ...] = (STRATEGY, "runner_pat", "approver_pat", "item_actor_pat")
 
 
 def pat_server_keys(conn, tenant_id: str) -> set[str]:
@@ -450,6 +462,7 @@ __all__ = [
     "credential_headers",
     "credential_serves",
     "definition_usages",
+    "item_actor_server_keys",
     "missing_credentials",
     "owner_secret_server_keys",
     "pat_server_keys",

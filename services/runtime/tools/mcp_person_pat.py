@@ -155,14 +155,40 @@ _PAT_SQL = """
      WHERE c.tenant_id = %s AND c.owner_sub = %s AND c.credential_kind = 'pat'
        AND c.status = 'active' AND c.expires_at > NOW()
        AND (c.server_key = %s OR s.credential_system = %s)
+       AND (%s::text IS NULL OR c.consent_text_version = %s)
      ORDER BY c.updated_at DESC, c.created_at DESC LIMIT 1
 """
 
 
 def person_credential(conn, *, tenant_id: str, person: str, server_key: str,
-                      system: str) -> dict | None:
-    """``person``'s OWN live PAT for ``server_key``'s system (R-12) — no one else's."""
-    return _one(conn, _PAT_SQL, (tenant_id, person, server_key, system))
+                      system: str, consent_text_version: str | None = None) -> dict | None:
+    """``person``'s OWN live PAT for ``server_key``'s system (R-12) — no one else's.
+
+    ``consent_text_version`` (spec ams-w1-03-monitor-pat-auto R-3): when given, ONLY a PAT
+    registered under that consent is returned — so an UNATTENDED auto-comment read
+    (``item_actor_identity``) never picks a PAT the person consented only to use themselves
+    (``PERSONAL_PAT_CONSENT_VERSION``, TD-2089). ``None`` (the default) keeps the legacy
+    runner/approver behaviour (any live PAT of the person)."""
+    return _one(conn, _PAT_SQL, (tenant_id, person, server_key, system,
+                                 consent_text_version, consent_text_version))
+
+
+def actor_can_comment(conn, *, tenant_id: str, person: str | None, server_key: str) -> bool:
+    """Whether ``person`` can have an UNATTENDED ``item_actor_pat`` comment attributed to
+    them on ``server_key`` (spec ams-w1-03-monitor-pat-auto R-5): they named a sub AND hold
+    a live PAT for the server's system carrying :data:`AUTO_COMMENT_CONSENT_VERSION`. ONE
+    reading shared by the pre-approval split (``operations/actor_readiness``) and the
+    run-time identity (:func:`item_actor_identity`), so the readiness check and the credential
+    read can never disagree (a ticket marked auto-ready that then fails at comment time, or
+    vice-versa). Only a person the platform knows (they registered the PAT) can pass — so
+    "is a real user" is answered by the PAT's existence, not a separate directory lookup."""
+    sub = str(person or "").strip()
+    if not sub:
+        return False
+    system = system_of(conn, tenant_id=tenant_id, server_key=server_key)
+    return person_credential(conn, tenant_id=tenant_id, person=sub, server_key=server_key,
+                             system=system,
+                             consent_text_version=AUTO_COMMENT_CONSENT_VERSION) is not None
 
 
 def _needs_bearer(policy: Any) -> bool:
@@ -204,42 +230,39 @@ def _acting(conn, policy: Any, *, principal_sub: str | None,
     return str(approval["decided_by"]), str(approval["approval_id"]), bool(approval.get("auto"))
 
 
-def person_identity(policy: Any, *, principal_token: str | None, principal_sub: str | None,
-                    vault: Any, worker_id: str | None, conn: Any,
-                    usage: dict[str, Any]) -> CallIdentity:
-    """The ``runner_pat`` / ``approver_pat`` identity: the acting person's own PAT in the
-    server's ``credential_headers`` + that person's bearer. Raises
-    :class:`PersonPatMissing` (resolvable) when the person has no live PAT for the system."""
+#: Per-item acting person, token-strategy and vault consent (spec ams-w1-03-monitor-pat-auto).
+#: Unlike ``runner_pat``/``approver_pat`` the acting person is NOT the run's initiator/approver
+#: but a value stamped per for_each item by ``step_for_each.child_step`` (``_item_actor_sub``),
+#: so one auto run can comment on many tickets each as ITS OWN monitor — never one shared actor.
+ITEM_ACTOR_PAT = "item_actor_pat"
+#: ``usage`` key carrying the per-item acting person's sub (set by ``mcp_call`` from the
+#: platform-stamped ``inputs._item_actor_sub``). Absent ⇒ the strategy fails closed.
+ITEM_ACTOR_SUB_KEY = "item_actor_sub"
+#: Consent a PAT must carry to be used UNATTENDED on the owner's behalf (R-3). Distinct from
+#: ``mcp_credentials.PERSONAL_PAT_CONSENT_VERSION`` (TD-2089), which forbids unattended use — so a
+#: PAT registered under the personal-only consent is NEVER picked here (no silent widening).
+AUTO_COMMENT_CONSENT_VERSION = "mcp-auto-comment-consent-v1"
+
+
+def _read_person_pat(policy: Any, vault: Any, worker_id: str | None, *, conn: Any,
+                     person: str, cred: dict, system: str) -> tuple[str, dict[str, str]]:
+    """Read ``person``'s PAT secret for ``cred`` and the server's credential headers, binding
+    the worker to the vault key (same door as ``mcp_credentials.bind_credential``). ONE place
+    the vault read lives so ``person_identity`` and ``item_actor_identity`` cannot drift.
+    Raises on a missing worker / unreadable / absent secret (fail-loud)."""
     from ..api_credentials import load_api_secret
     from .mcp_credentials import vault_op_ref
     from .mcp_credentials_resolve import (
-        CredentialUnavailable,
-        build_credential_headers,
-        credential_headers,
+        CredentialUnavailable, build_credential_headers, credential_headers,
     )
 
-    if conn is None or vault is None:
-        raise McpCallError("Không có kết nối dữ liệu/vault để đọc mã truy cập cá nhân.",
-                           reason="auth")
     try:
         spec = credential_headers(conn, tenant_id=policy.tenant_id,
                                   server_key=policy.server_key)
     except CredentialUnavailable as exc:
         raise McpCallError(str(exc), reason="policy") from None
-    person, approval_id, auto = _acting(conn, policy, principal_sub=principal_sub, usage=usage)
-    system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
-    cred = person_credential(conn, tenant_id=policy.tenant_id, person=person,
-                             server_key=policy.server_key, system=system)
-    if cred is None:
-        label = system_label(conn, tenant_id=policy.tenant_id, system=system)
-        raise PersonPatMissing(missing_message(person, label),
-                               person=person, system=system, label=label)
     if not worker_id:
         raise _final("Không xác định được nhân viên số của lượt chạy để đọc mã truy cập.")
-    # The vault's service read is authorised by a worker binding (same door as
-    # ``mcp_credentials.bind_credential``); the person check above is what scopes it. Written
-    # once, never re-stamped: ``bound_at`` drives the legacy newest-binding session pick,
-    # which now skips machine keys anyway (``session_vault.PERSONAL_SESSION_KEY_SQL``).
     if worker_id not in vault.bound_workers(cred["vault_ref"]):
         vault.bind_worker(cred["vault_ref"], worker_id, bound_by=person)
     try:
@@ -252,6 +275,64 @@ def person_identity(policy: Any, *, principal_token: str | None, principal_sub: 
     if not secret:
         raise McpCallError(f"Mã truy cập {system} của {person} không còn trong vault — "
                            "cần đăng ký lại.", reason="auth")
+    return secret, build_credential_headers(spec, secret)
+
+
+def item_actor_identity(policy: Any, *, vault: Any, worker_id: str | None, conn: Any,
+                        usage: dict[str, Any]) -> CallIdentity:
+    """The ``item_actor_pat`` identity (spec ams-w1-03-monitor-pat-auto): the PAT of the
+    person named per-item (``usage['item_actor_sub']`` — e.g. the ticket's Monitor), used
+    UNATTENDED, so the write is attributed to THAT person. Runs with the platform service
+    JWT as the bearer (no human signs in on an auto run — same posture as the auto-approve
+    branch of ``person_identity``), while the person's PAT scopes the write.
+
+    Fail-closed, never widened to another person (R-5): no actor named ⇒ ``_final``; actor
+    has no PAT carrying :data:`AUTO_COMMENT_CONSENT_VERSION` ⇒ :class:`PersonPatMissing`
+    (resolvable — register/consent the PAT, or the step falls back to human approval)."""
+    if conn is None or vault is None:
+        raise McpCallError("Không có kết nối dữ liệu/vault để đọc mã truy cập cá nhân.",
+                           reason="auth")
+    person = str(usage.get(ITEM_ACTOR_SUB_KEY) or "").strip()
+    if not person:
+        raise _final(f"Không xác định được người đứng tên (Monitor) cho lượt gọi "
+                     f"{policy.server_key}.{policy.tool_name} — không chọn được mã truy cập.")
+    system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
+    cred = person_credential(conn, tenant_id=policy.tenant_id, person=person,
+                             server_key=policy.server_key, system=system,
+                             consent_text_version=AUTO_COMMENT_CONSENT_VERSION)
+    if cred is None:
+        label = system_label(conn, tenant_id=policy.tenant_id, system=system)
+        raise PersonPatMissing(missing_message(person, label),
+                               person=person, system=system, label=label)
+    _secret, headers = _read_person_pat(policy, vault, worker_id, conn=conn, person=person,
+                                        cred=cred, system=system)
+    bearer = ""
+    if _needs_bearer(policy):
+        from .mcp_gateway_identity import service_bearer
+        bearer = service_bearer(policy.tenant_id)
+    return CallIdentity(kind="user", sub=person, token=bearer,
+                        credential_id=cred["id"], headers=headers)
+
+
+def person_identity(policy: Any, *, principal_token: str | None, principal_sub: str | None,
+                    vault: Any, worker_id: str | None, conn: Any,
+                    usage: dict[str, Any]) -> CallIdentity:
+    """The ``runner_pat`` / ``approver_pat`` identity: the acting person's own PAT in the
+    server's ``credential_headers`` + that person's bearer. Raises
+    :class:`PersonPatMissing` (resolvable) when the person has no live PAT for the system."""
+    if conn is None or vault is None:
+        raise McpCallError("Không có kết nối dữ liệu/vault để đọc mã truy cập cá nhân.",
+                           reason="auth")
+    person, approval_id, auto = _acting(conn, policy, principal_sub=principal_sub, usage=usage)
+    system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
+    cred = person_credential(conn, tenant_id=policy.tenant_id, person=person,
+                             server_key=policy.server_key, system=system)
+    if cred is None:
+        label = system_label(conn, tenant_id=policy.tenant_id, system=system)
+        raise PersonPatMissing(missing_message(person, label),
+                               person=person, system=system, label=label)
+    _secret, headers = _read_person_pat(policy, vault, worker_id, conn=conn, person=person,
+                                        cred=cred, system=system)
     bearer = principal_token
     if policy.token_strategy == APPROVER_PAT:
         if auto:
@@ -271,7 +352,7 @@ def person_identity(policy: Any, *, principal_token: str | None, principal_sub: 
     if _needs_bearer(policy) and bearer_expired(bearer):  # review P1-1: a wait, not a stop
         raise PersonSessionExpired(person, approval_id=approval_id)
     return CallIdentity(kind="user", sub=person, token=bearer or "",
-                        credential_id=cred["id"], headers=build_credential_headers(spec, secret))
+                        credential_id=cred["id"], headers=headers)
 
 
 def refused_by_system(exc: McpCallError, conn: Any, policy: Any,
@@ -377,17 +458,22 @@ def vault_approver_bearer(conn, vault: Any, *, run_id: str, approval_id: str,
 
 
 __all__ = [
+    "AUTO_COMMENT_CONSENT_VERSION",
     "APPROVER_PAT",
     "AUTO_DECIDER",
     "CONNECTIONS_PATH",
+    "ITEM_ACTOR_PAT",
+    "ITEM_ACTOR_SUB_KEY",
     "PAT_MISSING_CODE",
     "PERSON_PAT_STRATEGIES",
     "RUNNER_PAT",
     "WAIT_SOURCE_PREFIX",
     "PersonPatMissing",
+    "actor_can_comment",
     "approver_of",
     "gates_approver_step",
     "is_person_pat",
+    "item_actor_identity",
     "missing_message",
     "park_if_person_wait",
     "person_credential",

@@ -142,6 +142,30 @@ describe("Kết nối của tôi", () => {
     expect(document.activeElement).not.toBe(secret);
   });
 
+  it("ams-w1-03-monitor-pat-auto: server item_actor_pat hiện văn bản đồng ý cho nhân viên số comment thay tôi và gửi đúng phiên bản", async () => {
+    const AUTO_CONSENT = {
+      version: "mcp-auto-comment-consent-v1",
+      text: "Tôi cho phép nhân viên số dùng mã truy cập này để tự động ghi comment trên {server} đứng tên tôi cho các ticket tôi phụ trách (giám sát).",
+    };
+    api.listMine.mockResolvedValue({
+      ...MINE,
+      servers: [
+        { server_key: "jira-confluence", display_name: "Jira", enabled: true, consent: OWNER_CONSENT },
+        { server_key: "jira-write", display_name: "Jira (ghi)", enabled: true, consent: AUTO_CONSENT },
+      ],
+    });
+    api.register.mockResolvedValue({ ...CRED, id: "mcpc_4", consent_text_version: AUTO_CONSENT.version });
+    wrap(<MyConnectionsPage />);
+    fireEvent.change(await screen.findByLabelText("Hệ thống"), { target: { value: "jira-write" } });
+    fireEvent.change(screen.getByLabelText("Mã truy cập cá nhân (PAT)"), { target: { value: PAT } });
+    const consent = screen.getByLabelText(/tự động ghi comment trên Jira \(ghi\) đứng tên tôi/);
+    fireEvent.click(consent);
+    fireEvent.click(screen.getByRole("button", { name: "Lưu kết nối" }));
+    await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1));
+    expect(api.register.mock.calls[0][0]).toMatchObject({
+      server_key: "jira-write", consent_text_version: "mcp-auto-comment-consent-v1" });
+  });
+
   it("thu hồi cần bấm xác nhận lần hai", async () => {
     api.revoke.mockResolvedValue({ status: "revoked", credential_id: "mcpc_1", bindings_revoked: 2 });
     wrap(<MyConnectionsPage />);

@@ -195,10 +195,14 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
 #: run, usage) — the compiler never writes them (``ai.mcp_step._MCP_INPUT_KEYS``), so an
 #: authored one (PUT /workflows, pack data) could re-point the call at another tenant's
 #: server/credential or relabel who acts. ``usage_id`` names WHOSE approval / owner PAT a
-#: call uses (spec mcp-aegis-jira-confluence review P1-2); only ``step_for_each`` stamps it,
-#: at run time, after this gate. Refused on every governed step.
+#: call uses (spec mcp-aegis-jira-confluence review P1-2); ``_item_actor_sub`` names WHOSE
+#: PAT a per-item ``item_actor_pat`` write is attributed to (spec ams-w1-03-monitor-pat-auto).
+#: Both are stamped by ``step_for_each`` at run time, after this gate. Refused on every
+#: governed step so a pack/user can never relabel who acts.
+ITEM_ACTOR_SUB_INPUT = "_item_actor_sub"
 RESERVED_CALL_INPUTS = frozenset({"tenant_id", "_tenant_id", "worker_id", "principal_token",
-                                  "delegation_level", "run_id", "usage_id"})
+                                  "delegation_level", "run_id", "usage_id",
+                                  ITEM_ACTOR_SUB_INPUT})
 #: Activities a governed side effect dispatches (never allowed in an approval branch).
 _GOVERNED_ACTIVITIES = frozenset({MCP_ACTIVITY, DEVICE_SUBMIT_SHAPE["activity"]})
 
