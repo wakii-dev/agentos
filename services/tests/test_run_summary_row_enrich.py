@@ -165,6 +165,32 @@ def test_the_pushed_chat_card_carries_diff_and_row_counts(pg_store):
     (message,) = chat.list_messages(SESSION, TENANT)
     card = validate_card(message["tool_calls"][0]["card"])
     assert card["diff"] == DIFF and card["summary"] == ROW_SUMMARY
+    assert "results" not in card                     # no result_steps ⇒ card as before
+
+
+def test_the_pushed_chat_card_carries_the_declared_result_tables(pg_store):
+    """Spec chat-run-result-tables R-1 (teach chat): ``_push_chat_card`` builds the card
+    through ``run_result_chat.result_card_for`` — the run page's tables (pinned/live
+    definition of the run), first 20 rows."""
+    from services.api.teams_chat_store import TeamsChatStore
+    from services.runtime.ai.chat_card_schema import validate_card
+    from services.runtime.run_result_tables import load_results
+    from services.runtime.run_summary import finalize
+
+    rows = [{"k": f"r{i}", "v": i} for i in range(25)]
+    definition = {**DEFINITION, "result_steps": [{"step": "report_output",
+                                                  "columns": ["k", "v"]}]}
+    run_id = _seed(pg_store, run_id="run_rows_tables", status="succeeded",
+                   outputs={"report_output": {"table": rows}}, session=SESSION,
+                   wf="wf_sum_tables", definition=definition)
+    chat = TeamsChatStore(pg_store.dsn)
+    with patch("services.api.teams_chat_store.get_teams_chat_store", return_value=chat):
+        finalize(run_id, store=pg_store, narrate=False)
+    (message,) = chat.list_messages(SESSION, TENANT)
+    (table,) = validate_card(message["tool_calls"][0]["card"])["results"]
+    (page,) = load_results(run_id, run=pg_store.get_run(run_id), store=pg_store)
+    assert table["rows"] == page["rows"][:20] and len(table["rows"]) == 20
+    assert table["row_count"] == page["row_count"] == 25 and table["truncated"]
 
 
 # ── R-9 after the relay: the summary carries the error_recovery card (stage 4b) ──────

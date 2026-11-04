@@ -123,6 +123,23 @@ describe("còn lượt chạy chưa kết thúc ⇒ nạp lại transcript theo 
     expect(calls()).toBe(1);
   });
 
+  it("tin kết quả mang thẻ `run_result` có bảng ⇒ 'Kết luận' + bảng ngay trong tin (chat-run-result-tables)", async () => {
+    const message = runMessage("kbm_4", RESULT_TEXT, { kind: "run_result", phase: "degraded" });
+    message.next_step = { ...message.next_step!, cards: [{ card: "run_result", run_id: "run_1", results: [
+      { step_id: "s1", title: "Kết luận", status: "succeeded", columns: ["reason", "paid"],
+        rows: [["Đơn còn 1 mã chưa thu.", 1]], row_count: 1, truncated: false,
+        headline_column: "reason", key_columns: ["paid"], column_labels: [null, "Đã thu"] },
+      { step_id: "s2", title: "Tổng thanh toán", status: "succeeded", columns: ["Tổng đã thu"],
+        rows: [[1500000]], row_count: 1, truncated: false },
+    ] }] };
+    vi.mocked(kbApi.getConversation).mockResolvedValue(conversation([message]));
+    renderChat();
+    expect(await screen.findByText("Kết luận: Đơn còn 1 mã chưa thu.")).toBeTruthy();
+    expect(screen.getByText("Đã thu")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Tổng đã thu" })).toBeTruthy();
+    expect(screen.getByText("1.500.000")).toBeTruthy();
+  });
+
   it("tin lượt chạy bị giữ (tier intent, verdict abstained) ⇒ KHÔNG gắn nhãn 'Không đủ căn cứ'", async () => {
     vi.mocked(kbApi.getConversation).mockResolvedValue(conversation([runMessage(
       "kbm_3", "Em giữ lại kết quả này.", { kind: "run_result", phase: "succeeded" }, "abstained")]));

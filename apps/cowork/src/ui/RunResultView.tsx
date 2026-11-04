@@ -16,6 +16,9 @@
  * `summary` (the chat's task block) draws the numbers, the download and
  * "Xem chi tiết", which opens the run in "Lượt chạy" — the table lives there only.
  * No run id on either surface (R-4): it is on `data-run-id` for the e2e lane.
+ *
+ * `results` (spec chat-run-result-tables R-4): the declared result tables, both
+ * variants, drawn by `RunResultTablesView`; a card without it draws as before (R-9).
  */
 import { useCallback, useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
@@ -24,6 +27,7 @@ import { Badge, Button, Card, ErrorNote } from "@/components/ui";
 
 import type { RunResultCard, RunResultDiffRow } from "../cards";
 import { artifactDownloadUrl, isDesktopHost } from "../ipc";
+import { RunResultTablesView } from "./RunResultTablesView";
 
 /** Generic count names the summary uses (no domain words) → Vietnamese. */
 const COUNT_LABEL: Readonly<Record<string, string>> = {
@@ -185,6 +189,7 @@ export function RunResultView({
             ))}
           </ul>
         )}
+        {card.results && <RunResultTablesView results={card.results} runId={card.run_id} />}
         {variant === "full" && hasDiff && <RunResultDiff rows={card.diff ?? []} />}
         {card.narrative_status === "verified" && card.narrative && (
           <p className="text-sm text-ink" data-testid="run-result-narrative">{card.narrative}</p>

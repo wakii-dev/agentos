@@ -117,9 +117,31 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
         return guard_answer(conn, question=name, answer=text, tenant_id=tenant_id,
                             turn_id=str(turn_id or run_id))
 
-    return compose(run=run, steps=store.list_steps(run_id), definition=definition or {},
+    steps = store.list_steps(run_id)
+    return compose(run=run, steps=steps, definition=definition or {},
                    name=name, turn_id=turn_id, tool_reply=tool_reply,
-                   approval_card=approval_card, guard=guard)
+                   approval_card=approval_card, guard=guard,
+                   result_card=_result_card(store, run, definition=definition, steps=steps))
+
+
+def _result_card(store: Any, run: Mapping[str, Any], *, definition: dict | None,
+                 steps: list) -> dict[str, Any] | None:
+    """The ``run_result`` card with the run's result tables (spec chat-run-result-tables
+    R-1) — ONLY when the pinned definition declares ``result_steps`` (R-8: otherwise the
+    message is exactly as before). Best-effort: a card that cannot be built is logged
+    and counted, the message still goes."""
+    from ..run_result_chat import CHAT_RUN_RESULTS, result_card_for
+    from ..run_result_tables import declared_result_steps
+
+    if not declared_result_steps(definition):
+        return None
+    try:
+        return result_card_for(run, store=store, door="kb_chat", definition=definition,
+                               steps=steps)
+    except Exception:  # noqa: BLE001 — the text message is the truth; the card is extra
+        CHAT_RUN_RESULTS.labels(door="kb_chat", outcome="error").inc()
+        logger.warning("run result card failed (run=%s)", run.get("run_id"), exc_info=True)
+        return None
 
 
 def post_result(run_id: str, *, store: Any | None = None) -> str | None:

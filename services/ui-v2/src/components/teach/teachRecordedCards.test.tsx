@@ -146,6 +146,39 @@ describe("TeachRunResultCard", () => {
     expect(screen.getByText(/đã bị giữ lại/)).toBeTruthy();
   });
 
+  it("tóm tắt có `results` ⇒ bảng kết quả trong thẻ: 'Kết luận' + trường chính (chat-run-result-tables)", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      run_id: "run_1", numbers: { counts: {} }, narrative: null, narrative_status: "none", artifacts: [],
+      results: [{ step_id: "s1", title: "Kết luận", status: "succeeded", columns: ["check_id", "reason"],
+        rows: [["paid", "Đơn đã thu đủ."]], row_count: 1, truncated: false, headline_column: "reason",
+        key_columns: ["check_id"], column_labels: ["Kết quả kiểm", "Lý do"],
+        value_labels: { check_id: { paid: "Đã thu đủ" } } }],
+    });
+    render(<TeachRunResultCard runId="run_1" />, { wrapper: Wrap });
+    expect(await screen.findByText("Kết luận: Đơn đã thu đủ.")).toBeTruthy();
+    expect(screen.getByText("Kết quả kiểm")).toBeTruthy();
+    expect(screen.getByText("Đã thu đủ")).toBeTruthy();
+  });
+
+  it("thẻ xem trước mang `results` ⇒ vẽ ngay khi tóm tắt chưa về", async () => {
+    vi.mocked(teachRunResultApi.summary).mockReturnValue(new Promise(() => {}));
+    const card = { card: "run_result", run_id: "run_1", numbers: { counts: {} }, narrative_status: "none",
+      results: [{ step_id: "s1", title: "Tổng", status: "succeeded", columns: ["Tổng đã thu"],
+        rows: [[1500000]], row_count: 1, truncated: false }] };
+    render(<TeachRunResultCard runId="run_1" card={card} />, { wrapper: Wrap });
+    expect(await screen.findByRole("columnheader", { name: "Tổng đã thu" })).toBeTruthy();
+    expect(screen.getByText("1.500.000")).toBeTruthy();
+  });
+
+  it("tóm tắt không có `results` ⇒ thẻ như cũ, không vùng bảng", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      run_id: "run_1", numbers: { counts: { matched: 3 } }, narrative: null, narrative_status: "none", artifacts: [],
+    });
+    render(<TeachRunResultCard runId="run_1" />, { wrapper: Wrap });
+    expect(await screen.findByText("Khớp")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Kết quả trong tin" })).toBeNull();
+  });
+
   it("câu kể đã kiểm thì hiện; tải file xin link qua API", async () => {
     vi.mocked(teachRunResultApi.summary).mockResolvedValue({
       run_id: "run_1", numbers: { counts: { matched: 3 } }, narrative: "3 dòng khớp.", narrative_status: "verified",

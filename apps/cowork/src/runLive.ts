@@ -252,6 +252,8 @@ export function summaryCard(summary: unknown): RunResultCard | null {
     artifacts: s.artifacts ?? [],
     ...(s.diff !== undefined ? { diff: s.diff } : {}),
     ...(s.summary !== undefined ? { summary: s.summary } : {}),
+    // Copied WHOLE (spec chat-run-result-tables F-10): the view cuts to 20 rows; no second cap here.
+    ...(s.results !== undefined ? { results: s.results } : {}),
   };
   return isChatCard(card) && card.card === "run_result" ? card : null;
 }

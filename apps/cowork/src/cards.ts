@@ -175,6 +175,9 @@ export type RunResultCard = Extract<ContractChatCard, { card: "run_result" }>;
  */
 export type RunResultDiffRow = NonNullable<RunResultCard["diff"]>[number];
 
+/** One `run_result.results[]` table (spec chat-run-result-tables §3) — the generated type. */
+export type { RunResultTable } from "../../../contracts/generated/ts/schemas";
+
 /**
  * The cowork-sheet-row-enrich cards (H10 + stage-2a), the generated contract
  * types themselves (`chat-card.schema.json`) — no hand copy to drift:
@@ -267,13 +270,39 @@ function isDiffRow(row: unknown): boolean {
   );
 }
 
-/** `run_result.diff` / `.summary` are optional — present ⇒ well-formed, or the card is skipped. */
+function isStringArray(value: unknown): boolean {
+  return Array.isArray(value) && value.every((v) => typeof v === "string");
+}
+
+/**
+ * One `run_result.results[]` table (`RunResultTable`, spec chat-run-result-tables
+ * §3) — only what `RunResultTablesView` dereferences; the row cap is the server's
+ * and the view's (F-10), not re-checked here.
+ */
+function isResultTable(t: unknown): boolean {
+  return (
+    isRecord(t) &&
+    typeof t.step_id === "string" && typeof t.title === "string" && typeof t.status === "string" &&
+    isStringArray(t.columns) &&
+    Array.isArray(t.rows) && t.rows.every(Array.isArray) &&
+    isCount(t.row_count) && typeof t.truncated === "boolean" &&
+    (t.column_labels === undefined || (Array.isArray(t.column_labels) && t.column_labels.every(isStringOrNull))) &&
+    (t.value_labels === undefined || (isRecord(t.value_labels) && Object.values(t.value_labels)
+      .every((m) => isRecord(m) && Object.values(m).every((l) => typeof l === "string")))) &&
+    (t.headline_column === undefined || typeof t.headline_column === "string") &&
+    (t.key_columns === undefined || isStringArray(t.key_columns))
+  );
+}
+
+/** `run_result.diff` / `.summary` / `.results` are optional — present ⇒ well-formed, or the card is skipped. */
 function isRunResultExtras(value: Record<string, unknown>): boolean {
   const diffOk = value.diff === undefined || (Array.isArray(value.diff) && value.diff.every(isDiffRow));
   const s = value.summary;
   const summaryOk = s === undefined ||
     (isRecord(s) && isCount(s.ok) && isCount(s.partial) && isCount(s.failed) && isCount(s.total));
-  return diffOk && summaryOk;
+  const resultsOk = value.results === undefined ||
+    (Array.isArray(value.results) && value.results.every(isResultTable));
+  return diffOk && summaryOk && resultsOk;
 }
 
 function isWorkPlan(value: Record<string, unknown>): boolean {

@@ -1332,7 +1332,7 @@
           }
         }
       },
-      "version": "1.3.0",
+      "version": "1.4.0",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -1354,6 +1354,44 @@
             "oms_only",
             "gateway_only",
             "severity"
+          ],
+          "labels": {
+            "check_id": "Kết quả kiểm",
+            "reason": "Lý do",
+            "order_status": "Trạng thái đơn",
+            "total_bill": "Tổng hoá đơn",
+            "payments": "Số mã thanh toán",
+            "paid": "Đã thu",
+            "unpaid": "Chưa thu",
+            "owing": "Số mã còn phải thu",
+            "paid_total": "Tổng đã thu",
+            "owing_total": "Tổng còn thiếu",
+            "unknown_remaining": "Số mã chưa có số còn phải thu",
+            "oms_checked": "Số mã đã đối chiếu OMS",
+            "mismatch": "Lệch OMS",
+            "amount_mismatch": "Lệch số tiền",
+            "oms_only": "Chỉ có ở OMS",
+            "gateway_only": "Chỉ có ở cổng thanh toán",
+            "severity": "Mức độ"
+          },
+          "value_labels": {
+            "check_id": {
+              "paid": "Đã thu đủ",
+              "partly_paid": "Thu một phần",
+              "not_paid": "Chưa thu",
+              "oms_gateway_mismatch": "OMS lệch cổng thanh toán"
+            }
+          },
+          "headline": "reason",
+          "key_columns": [
+            "order_status",
+            "total_bill",
+            "payments",
+            "paid",
+            "unpaid",
+            "paid_total",
+            "owing_total",
+            "mismatch"
           ]
         },
         {
@@ -1389,7 +1427,21 @@
             "total_left",
             "total_right",
             "_match"
-          ]
+          ],
+          "labels": {
+            "paymentCode": "Mã thanh toán",
+            "total_left": "Số tiền cổng thanh toán",
+            "total_right": "Số tiền OMS",
+            "_match": "Đối chiếu"
+          },
+          "value_labels": {
+            "_match": {
+              "match": "Khớp",
+              "mismatch": "Lệch số tiền",
+              "missing_right": "Chỉ có ở cổng thanh toán",
+              "missing_left": "Chỉ có ở OMS"
+            }
+          }
         }
       ]
     },

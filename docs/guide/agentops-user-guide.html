@@ -705,6 +705,16 @@ The region and the region code are looked up by the employee's <strong>ward code
   <li>After <b>Đồng ý</b> (agree), Tím stays in the conversation: the line <b>"Đang theo dõi lượt chạy…"</b> (following the run) and the run status card update live (current step, link <b>Xem lượt chạy</b> — view run).</li>
   <li>When the run stops to wait for an approver, Tím writes a message into the conversation: sent for approval, who approves, and which part <b>could not be done</b> (with the reason) — you know before the approver decides. With no conversation open, Tím opens a new one named after the task.</li>
   <li>When the run ends (or stops part-way), the result is a message in <b>this same conversation</b>. With the conversation open, the result message appears by itself when the run finishes, no page reload needed (the conversation checks again every 10–30 seconds, for up to 30 minutes, and only while the tab is visible); reopening the conversation always shows the result card. Run messages carry no <b>Không đủ căn cứ</b> (not enough grounds) badge — the message text already says what happened.</li>
+  <li>If the workflow declares result tables, the result message shows them right away (region <b>"Kết quả trong tin"</b> — results in this message), with <b>the same numbers as the run page</b>:
+    <ul>
+      <li>The first table is the <b>conclusion table</b>: each row opens with <b>"Kết luận: …"</b> (Conclusion) — the run's conclusion sentence, <b>verbatim</b> as the conclusion step wrote it (e.g. <i>"Kết luận: Đơn đã thu đủ, không còn khoản nào phải thu."</i> — the order is fully collected, nothing left to collect) — followed by the key fields the workflow declares, as label: value (e.g. <i>Tổng đã thu</i> (total collected): 12,500,000, <i>Tổng còn thiếu</i> (total still owed): 0).</li>
+      <li>The second table (e.g. the totals) shows every column.</li>
+      <li>From the third table on, tables are collapsed under <b>"Xem thêm N bảng"</b> (show N more tables) — press it to open them.</li>
+      <li>Every table shows at most 20 rows; when there are more, the link <b>"Còn N dòng — xem chi tiết"</b> (N more rows — see details) opens the run page.</li>
+      <li>A table too large for a message shows <b>"Bảng này lớn — xem ở trang lượt chạy."</b> (this table is large — see it on the run page) — open the run page for the whole table.</li>
+      <li>Column names and values may show as readable labels the workflow declares (e.g. the value <i>paid</i> shows as <i>Đã thu đủ</i> — fully collected); the run page shows the same labels.</li>
+    </ul>
+    Workflows that declare no result tables show the result message as before. In Cowork the result message shows the same tables.</li>
   <li>Stopped because a connection was missing? Register it in <a href="#s6b-connections">My connections</a>, then press <b>"Em đăng nhập rồi, kiểm lại"</b> (I have signed in, check again) under the result message: Tím runs the <b>same request</b> again (same values, same requester) and follows it. Pressing it twice does not run it twice. If the earlier run is still running or awaiting approval, or the request no longer matches, Tím says why instead of running.</li>
 </ul>
 

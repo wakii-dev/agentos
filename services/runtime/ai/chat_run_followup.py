@@ -222,10 +222,14 @@ def compose(
     definition: Mapping[str, Any] | None, name: str, turn_id: str | None = None,
     tool_reply: str | None = None, approval_card: Mapping[str, Any] | None = None,
     guard: Callable[[str], str | None],
+    result_card: Mapping[str, Any] | None = None,
 ) -> RunMessage:
     """The message for ``run`` as it stands. ``guard`` = the end-user output guard
     (``surface_cowork.guard_answer`` bound; fail-closed) — a refusal replaces the text
-    and the run card loses its reason, which carried the same words (rules §4.6)."""
+    and the run card loses its reason, which carried the same words (rules §4.6).
+    ``result_card`` = the validated ``run_result`` card (``run_result_chat``), placed
+    right after ``run_status``; dropped on a refusal like the approval card (spec
+    chat-run-result-tables R-10). The text never changes for it (AD-3)."""
     from . import chat_cards as cards
     from .chat_card_schema import TERMINAL_RUN_PHASES
     from .chat_stream import _step_progress
@@ -255,6 +259,8 @@ def compose(
         step_index=done, steps_total=max(steps_total, done), step_id=current,
         degraded_reason=None if refusal else (str(run.get("error") or "") or None))
     built: list[dict[str, Any]] = [status]
+    if result_card and not refusal:
+        built.append(dict(result_card))
     if approval_card and not refusal:
         built.append(dict(approval_card))
     if offer_recheck:

@@ -802,6 +802,92 @@
             "failed",
             "total"
           ]
+        },
+        "results": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "rows": {
+                "type": "array",
+                "maxItems": 20,
+                "tsType": "unknown[][]",
+                "items": {
+                  "type": "array",
+                  "maxItems": 40,
+                  "items": {}
+                }
+              },
+              "row_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "column_labels": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "Aligned with columns; null = no declared label."
+              },
+              "value_labels": {
+                "type": "object",
+                "description": "column -> {raw cell value -> label}.",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              },
+              "headline_column": {
+                "type": "string",
+                "description": "The conclusion column (first table)."
+              },
+              "key_columns": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string"
+                },
+                "tsType": "string[]"
+              }
+            },
+            "required": [
+              "step_id",
+              "title",
+              "status",
+              "columns",
+              "rows",
+              "row_count",
+              "truncated"
+            ],
+            "title": "RunResultTable"
+          }
         }
       },
       "required": [

@@ -18,6 +18,7 @@ import { teachRunResultApi, type RunSummary } from "@/lib/teachRunResultApi";
 import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
 import { ArtifactPreviewButton } from "@/components/runs/preview/ArtifactPreviewButton";
 import { RunSummaryNumbers } from "@/components/runs/RunSummaryNumbers";
+import { ChatRunResults } from "@/components/runs/ChatRunResults";
 import { teachErrorMessage } from "@/lib/teachApi";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -42,6 +43,8 @@ function previewFromCard(card: Record<string, unknown> | null | undefined, runId
     narrative: typeof card.narrative === "string" ? card.narrative : null,
     narrative_status: status === "verified" || status === "held" ? status : "none",
     artifacts: Array.isArray(card.artifacts) ? (card.artifacts as RunSummary["artifacts"]) : [],
+    // Bảng kết quả của thẻ (chat-run-result-tables §5) — cùng shape `RunSummaryResultTable`.
+    ...(Array.isArray(card.results) ? { results: card.results as RunSummary["results"] } : {}),
   };
 }
 
@@ -68,6 +71,7 @@ export function TeachRunResultCard({
       {summary && (
         <div className="mt-2 flex flex-col gap-2">
           <RunSummaryNumbers summary={summary} />
+          <ChatRunResults results={summary.results} runId={runId} />
           {(summary.artifacts ?? []).length > 0 && (
             <div className="flex flex-wrap gap-2">
               {(summary.artifacts ?? []).map((artifact) => (

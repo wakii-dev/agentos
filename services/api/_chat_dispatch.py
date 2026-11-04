@@ -232,9 +232,9 @@ async def sheet_run_stream(prepared: Mapping[str, Any]) -> Any:
     when the window closes ends the turn; the client follows ``/runs/{id}/events``."""
     import secrets
 
-    from services.runtime import run_summary
     from services.runtime.ai.chat_card_schema import TERMINAL_RUN_PHASES
     from services.runtime.ai.chat_stream import UiMessageStream, relay_run_status
+    from services.runtime.run_result_chat import result_card_for
     from services.runtime.intent.sheet_run_end import end_cards
 
     from .routes_chat_gateway import _pending_approval, _safe_error
@@ -255,9 +255,10 @@ async def sheet_run_stream(prepared: Mapping[str, Any]) -> Any:
         phase = str(run.get("status") or "")
         if phase in TERMINAL_RUN_PHASES:
             steps = await asyncio.to_thread(store.list_steps, run_id)
-            summary = await asyncio.to_thread(run_summary.load, run_id, store=store)
-            base = run_summary.run_result_card(summary) if summary else (
-                _bare_result(store, run_id, steps, prepared.get("definition")))
+            # the run's PINNED definition, loaded by the builder — never the live
+            # ``prepared["definition"]`` (spec chat-run-result-tables AD-6)
+            base = await asyncio.to_thread(result_card_for, run, store=store,
+                                           door="cowork_chat", steps=steps)
             text, cards_ = end_cards(run_id=run_id, phase=phase, base_card=base, steps=steps)
             for frame in out.text(text):
                 yield frame
@@ -268,21 +269,6 @@ async def sheet_run_stream(prepared: Mapping[str, Any]) -> Any:
         yield out.error(_safe_error(exc))
     for frame in out.finish():
         yield frame
-
-
-def _bare_result(store: Any, run_id: str, steps: list, definition: Any) -> dict[str, Any]:
-    """A ``run_result`` for a run with no stored summary yet (the completion hook has not
-    written it when the relay ends) — the same
-    deterministic numbers ``run_summary`` computes, the run's own artifacts."""
-    from services.runtime import run_summary
-
-    numbers = run_summary.compute_numbers(steps, definition if isinstance(definition, dict)
-                                          else None)
-    artifacts = [{"artifact_id": int(a["id"]), "name": str(a.get("name") or "")}
-                 for a in store.list_artifacts(run_id) if a.get("path") and a.get("id")]
-    return run_summary.run_result_card({"run_id": run_id, "numbers": numbers,
-                                        "narrative": None, "narrative_status": "none",
-                                        "artifacts": artifacts})
 
 
 def run_context(conn: Any, plan: Any, turn_id: str, tenant_id: str,

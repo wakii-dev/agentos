@@ -46,6 +46,17 @@ export interface RunSummaryResultTable {
   rows: unknown[][];
   row_count: number;
   truncated: boolean;
+  /**
+   * Nhãn cột khai ở `result_steps[].labels` (spec chat-run-result-tables §2) — thẳng hàng
+   * `columns`; `null` / vắng = hiện tên cột gốc.
+   */
+  column_labels?: (string | null)[];
+  /** `{cột: {giá trị thô: nhãn}}` (vd `check_id.paid` → "Đã thu đủ"); `rows` vẫn giữ giá trị thô. */
+  value_labels?: Record<string, Record<string, string>>;
+  /** Cột câu kết luận (chỉ bảng đầu) — chat hiện "Kết luận: <ô>". */
+  headline_column?: string;
+  /** Trường chính đi kèm câu kết luận (chỉ bảng đầu, ≤ 8, đúng thứ tự khai). */
+  key_columns?: string[];
 }
 
 /**

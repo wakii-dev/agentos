@@ -1336,6 +1336,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 
 <h3 id="teach-run-result">Kết quả lượt chạy trong hội thoại</h3>
 <p>Mỗi lượt chạy xong, hội thoại của phiên dạy có thẻ <b>Kết quả lượt chạy</b>: bảng số do hệ thống tính (khớp / lệch / chỉ có ở một nguồn…, và số dòng trước → sau của từng quy tắc), câu tóm tắt bằng lời <b>chỉ khi đã kiểm khớp số</b> (nếu không thẻ ghi rõ phần tóm tắt bị giữ lại), nút <b>Tải …</b> cho từng file kết quả (link tải ngắn hạn, chỉ chủ lượt chạy hoặc người có quyền mở được) và link <b>Xem lượt chạy</b>.</p>
+<p>Nếu quy trình có khai bảng kết quả, thẻ còn hiện các bảng đó giống tin kết quả ở <a href="#kb-chat-run-follow">Hỏi đáp</a>: bảng đầu là bảng kết luận (dòng <b>"Kết luận: …"</b> nguyên văn kèm các trường chính), bảng thứ hai hiện đủ cột, từ bảng thứ ba thu gọn dưới <b>"Xem thêm N bảng"</b>, mỗi bảng tối đa 20 dòng kèm link <b>"Còn N dòng — xem chi tiết"</b> và câu <b>"Bảng này lớn — xem ở trang lượt chạy."</b> khi bảng quá lớn. Số liệu đúng như trang lượt chạy.</p>
 
 <h3>Quy tắc xử lý file</h3>
 <p>Khung <b>Quy tắc xử lý file</b> liệt kê bằng lời các quy tắc lọc, chuẩn hoá, gộp, đối soát mà quy trình sẽ làm mỗi lần chạy. Khung này <b>chỉ để đọc</b>; muốn đổi một quy tắc, hãy nói ở khung hội thoại. Quy tắc bạn đã nói mà hệ thống hỏi lại 3 lần vẫn chưa làm được hiện ở mục <b>Quy tắc chưa biểu diễn được</b> (nguyên câu bạn nói, nhãn <i>chưa biểu diễn được</i>) — nói lại cụ thể hơn (cột nào, điều kiện gì).</p>
@@ -1659,6 +1660,16 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Bấm <b>Đồng ý</b> xong, Tím ở lại cùng hội thoại: dòng <b>"Đang theo dõi lượt chạy…"</b> và thẻ trạng thái lượt chạy cập nhật trực tiếp (bước đang làm, link <b>Xem lượt chạy</b>).</li>
   <li>Khi việc dừng chờ người duyệt, Tím viết một tin vào hội thoại: đã gửi đi duyệt, người duyệt là ai, và phần nào <b>chưa làm được</b> (kèm lý do) — anh chị biết ngay, không phải đợi người duyệt. Chưa có hội thoại thì Tím mở hội thoại mới mang tên việc.</li>
   <li>Khi việc xong (hoặc dừng giữa chừng), kết quả là một tin trong <b>chính hội thoại này</b>. Đang mở hội thoại thì tin kết quả tự hiện khi lượt chạy xong, không cần tải lại trang (hội thoại tự kiểm lại khoảng 10–30 giây một lần, trong tối đa 30 phút và chỉ khi tab đang mở); mở lại hội thoại lúc nào cũng thấy thẻ kết quả. Tin về lượt chạy không mang nhãn <b>Không đủ căn cứ</b> — nội dung tin đã nói chuyện gì xảy ra.</li>
+  <li>Nếu quy trình có khai bảng kết quả, tin kết quả hiện luôn các bảng đó (vùng <b>Kết quả trong tin</b>), số liệu <b>đúng như trang lượt chạy</b>:
+    <ul>
+      <li>Bảng đầu tiên là <b>bảng kết luận</b>: mỗi dòng mở đầu bằng <b>"Kết luận: …"</b> — câu kết luận của lượt chạy, giữ <b>nguyên văn</b> như bước kết luận ghi (ví dụ <i>"Kết luận: Đơn đã thu đủ, không còn khoản nào phải thu."</i>) — kèm các trường chính mà quy trình khai, dạng nhãn: giá trị (ví dụ <i>Tổng đã thu: 12.500.000</i>, <i>Tổng còn thiếu: 0</i>).</li>
+      <li>Bảng thứ hai (ví dụ bảng tổng) hiện đủ các cột.</li>
+      <li>Từ bảng thứ ba trở đi được thu gọn dưới <b>"Xem thêm N bảng"</b> — bấm để mở.</li>
+      <li>Mỗi bảng hiện tối đa 20 dòng; còn nhiều hơn thì có link <b>"Còn N dòng — xem chi tiết"</b> mở trang lượt chạy.</li>
+      <li>Bảng quá lớn để đưa vào tin hiện câu <b>"Bảng này lớn — xem ở trang lượt chạy."</b> — mở trang lượt chạy để xem đủ bảng.</li>
+      <li>Tên cột và giá trị có thể hiện bằng nhãn dễ đọc do quy trình khai (ví dụ giá trị <i>paid</i> hiện là <i>Đã thu đủ</i>); trang lượt chạy hiện cùng các nhãn đó.</li>
+    </ul>
+    Quy trình không khai bảng kết quả thì tin kết quả hiện như trước. Trên Cowork, tin kết quả hiện cùng các bảng này.</li>
   <li>Việc dừng giữa chừng vì thiếu kết nối? Đăng ký ở <a href="#my-connections">Kết nối của tôi</a> rồi bấm nút <b>"Em đăng nhập rồi, kiểm lại"</b> dưới tin kết quả: Tím chạy lại <b>đúng yêu cầu cũ</b> (cùng thông tin, cùng người xin) và theo dõi tiếp. Bấm lại nút đó không chạy hai lần. Nếu việc trước còn đang chạy hoặc chờ duyệt, hay yêu cầu không còn khớp, Tím nói rõ lý do thay vì chạy.</li>
 </ol>
 <h3>Câu trả lời bị giữ lại</h3>

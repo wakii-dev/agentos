@@ -286,6 +286,60 @@ def test_a_held_message_keeps_its_reason_off_the_card(
                if name == "card")
 
 
+# ── spec chat-run-result-tables R-1 / R-2 / R-10: the result tables in the message ──
+
+RESULT_ROWS = [{"account": "90001", "granted": "yes"}]
+
+
+def _result_run(monkeypatch, *, guard: str | None) -> str:
+    """The workflow declares ``result_steps`` (live definition = the run's, unpinned) and
+    the run ended ``succeeded`` with a table output."""
+    monkeypatch.setattr(surface_cowork, "guard_answer", lambda conn, **kw: guard)
+    declared = {**DEFINITION, "result_steps": [{"step": "s01_check",
+                                                "columns": ["account", "granted"]}]}
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE workflows SET definition_json = %s::jsonb WHERE id = %s",
+                        (json.dumps(declared), WF))
+        conn.commit()
+    run_id = _run("succeeded", inputs={"username": "90001"})
+    store = get_store()
+    sid = store.step_started(run_id, "s01_check", "ai_generated")
+    store.step_finished(sid, "succeeded", outputs={"found": True, "rows": RESULT_ROWS})
+    _starts(monkeypatch, run_id)
+    return run_id
+
+
+def test_a_result_message_carries_the_run_page_tables(
+        client, workflow, decision_tier, monkeypatch):
+    from services.runtime.run_result_tables import load_results
+
+    run_id = _result_run(monkeypatch, guard=None)
+    card = _confirm_card(client)
+    done = _frames(client.post(
+        "/kb/chat/confirm", headers=_hdr(key="idem-follow-rt1"),
+        json={"turn_id": card["turn_id"], "plan_hash": card["plan_hash"],
+              "decision": "approve", "follow": True}))[-1][1]
+    assert [c["card"] for c in done["cards"]][:2] == ["run_status", "run_result"]
+    (table,) = done["cards"][1]["results"]
+    store = get_store()
+    (page,) = load_results(run_id, run=store.get_run(run_id), store=store)
+    assert table["rows"] == page["rows"] == [["90001", "yes"]]          # one source (R-2)
+    stored = _messages(done["conversation_id"])[-1]["next_step"]["cards"]
+    assert stored[1]["results"] == done["cards"][1]["results"]          # in the transcript
+
+
+def test_a_held_result_message_has_no_tables(client, workflow, decision_tier, monkeypatch):
+    _result_run(monkeypatch, guard="HELD")
+    card = _confirm_card(client)
+    done = _frames(client.post(
+        "/kb/chat/confirm", headers=_hdr(key="idem-follow-rt2"),
+        json={"turn_id": card["turn_id"], "plan_hash": card["plan_hash"],
+              "decision": "approve", "follow": True}))[-1][1]
+    assert done["reply"] == "HELD"
+    assert "run_result" not in [c["card"] for c in done["cards"]]
+
+
 def test_without_follow_the_confirm_answer_is_unchanged(
         client, workflow, decision_tier, monkeypatch):
     run_id = _run("awaiting_approval", found=False)

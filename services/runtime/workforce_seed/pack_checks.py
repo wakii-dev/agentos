@@ -98,8 +98,18 @@ def check_result_steps(definition: dict) -> None:
     run result page shows as "Kết quả". Optional; when present it is a non-empty list of
     items naming distinct steps of THIS definition — a typo would silently show nothing.
     An item is a step id or ``{"step": id, "columns": [..]}`` (F-4 / AD-26: the column
-    display order — non-empty, distinct, non-empty strings)."""
-    from ..run_result_tables import RESULT_COLUMNS_KEY, RESULT_STEP_ID_KEY, RESULT_STEPS_KEY
+    display order — non-empty, distinct, non-empty strings), optionally with the display
+    metadata of spec chat-run-result-tables §1 (``labels``, ``value_labels``, and on the
+    FIRST item ``headline`` + ``key_columns``): every column it names must be in the
+    item's ``columns`` — rules in ``run_result_tables.metadata_problems`` (one rule set,
+    the runtime drops what this refuses)."""
+    from ..run_result_tables import (
+        RESULT_COLUMNS_KEY,
+        RESULT_ITEM_KEYS,
+        RESULT_STEP_ID_KEY,
+        RESULT_STEPS_KEY,
+        metadata_problems,
+    )
 
     declared = definition.get(RESULT_STEPS_KEY)
     if declared is None:
@@ -109,25 +119,27 @@ def check_result_steps(definition: dict) -> None:
     if not isinstance(declared, list) or not declared:
         raise ValueError(shape)
     step_ids: list[str] = []
-    for item in declared:
+    for index, item in enumerate(declared):
         if isinstance(item, str) and item:
             step_ids.append(item)
             continue
-        if (not isinstance(item, dict) or not set(item) <= {RESULT_STEP_ID_KEY,
-                                                            RESULT_COLUMNS_KEY}
+        if (not isinstance(item, dict) or not set(item) <= RESULT_ITEM_KEYS
                 or not isinstance(item.get(RESULT_STEP_ID_KEY), str)
                 or not item[RESULT_STEP_ID_KEY]):
             raise ValueError(shape)
         step_ids.append(item[RESULT_STEP_ID_KEY])
-        if RESULT_COLUMNS_KEY not in item:
-            continue
-        columns = item[RESULT_COLUMNS_KEY]
-        if (not isinstance(columns, list) or not columns
+        columns = item.get(RESULT_COLUMNS_KEY)
+        if RESULT_COLUMNS_KEY in item and (
+                not isinstance(columns, list) or not columns
                 or not all(isinstance(c, str) and c.strip() for c in columns)
                 or len(set(columns)) != len(columns)):
             raise ValueError(f"{RESULT_STEPS_KEY} item {item[RESULT_STEP_ID_KEY]!r}: "
                              f"{RESULT_COLUMNS_KEY} must be a non-empty list of distinct "
                              "column names")
+        problems = metadata_problems(item, first=index == 0)
+        if problems:
+            raise ValueError(f"{RESULT_STEPS_KEY} item {item[RESULT_STEP_ID_KEY]!r}: "
+                             f"{next(iter(problems.values()))}")
     if len(set(step_ids)) != len(step_ids):
         raise ValueError(shape)
     ids = {str(s.get("id")) for s in definition.get("steps") or [] if isinstance(s, dict)}
