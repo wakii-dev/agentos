@@ -135,10 +135,27 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
     return pairs
 
 
-def _bound(store: Any, raw: Any, run: Mapping[str, Any],
-           definition: dict) -> tuple[dict[str, str], list[str]]:
+def card_edits(raw: str, allowed: Mapping[str, Any]) -> dict[str, str]:
+    """The card's unsaved edits (``values`` JSON of the options route), kept only for the
+    inputs this step lets the approver edit, as non-empty texts. Malformed ⇒ ``{}``: a
+    list just falls back to the run's saved values (nothing is ever written from here)."""
+    import json
+
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    if not isinstance(data, Mapping):
+        return {}
+    return {k: v.strip()[:MAX_QUERY_LEN] for k, v in data.items()
+            if k in allowed and isinstance(v, str) and v.strip()}
+
+
+def _bound(store: Any, raw: Any, run: Mapping[str, Any], definition: dict,
+           edits: Mapping[str, str] | None = None) -> tuple[dict[str, str], list[str]]:
     """The source's ``arguments`` (``tools/mcp_options.bound_arguments``) read on the run's
-    CURRENT values: its blackboard under the effective inputs (request + amendments)."""
+    CURRENT values: its blackboard under the effective inputs (request + amendments) under
+    the card's unsaved ``edits`` (the project just typed must drive its roles, #1831)."""
     from services.runtime.tools.mcp_options import ARGUMENTS_KEY, bound_arguments
 
     if not isinstance(raw, Mapping) or raw.get(ARGUMENTS_KEY) is None:
@@ -148,12 +165,13 @@ def _bound(store: Any, raw: Any, run: Mapping[str, Any],
 
     current = effective_inputs(store, run)
     board = {**blackboard(definition, run, store.list_steps(str(run.get("run_id") or "")))[0],
-             **current}
+             **current, **dict(edits or {})}
     return bound_arguments(raw, board)
 
 
 async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
-                  token: str | None, sub: str, limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
+                  token: str | None, sub: str, limit: int = DEFAULT_LIMIT,
+                  edits: str = "") -> dict[str, Any]:
     """``{items:[{value,label,hint}], has_more, reason}`` for one editable input (at most
     ``limit`` items; ``hint`` is ``None`` unless the source declares one). A source that cannot be loaded gives no items and the reason
     (never a 500)."""
@@ -179,9 +197,11 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
         # read as the approver, for the run's own worker (the vault binds a PAT to it)
         worker = worker_of_run(store, str(run.get("run_id") or "")) or None
         try:
-            bound, missing = _bound(store, raw, run, definition)
-            if missing:  # a list that depends on another value: ask for it first
-                pairs, reason = [], f"Chọn {', '.join(missing)} trước để xem danh sách."
+            bound, missing = _bound(store, raw, run, definition, card_edits(edits, allowed))
+            if missing:  # a list that depends on another value: ask for it first, by label
+                labels = [str(allowed[m][1].get("label") or m) if m in allowed else m
+                          for m in missing]
+                pairs, reason = [], f"Chọn «{'», «'.join(labels)}» trước để xem danh sách."
             else:
                 pairs = await _tool_choices(
                     store, raw, tenant_id=str(run.get("tenant_id") or ""), query=query,

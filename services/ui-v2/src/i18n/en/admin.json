@@ -1159,6 +1159,7 @@
   "admin.audit.event.admin-worker-updated": "Digital worker updated",
   "admin.audit.event.admin-workflow-ocr-setting-set": "Workflow image-reading (OCR) settings changed",
   "admin.audit.event.approval-skipped": "Approval step skipped",
+  "admin.audit.event.approval-parent-approver-refused": "Not auto-approved for the previous shift's approver",
   "admin.audit.event.capability-card-approved": "Capability card approved",
   "admin.audit.event.capability-card-generated": "Capability card generated",
   "admin.audit.event.capability-card-retired": "Capability card retired",

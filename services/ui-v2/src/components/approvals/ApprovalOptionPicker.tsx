@@ -30,13 +30,15 @@ const MSG = defineMessages({
 });
 
 export function ApprovalOptionPicker({
-  approvalId, inputName, inputId, value, disabled, describedBy, invalid, onPick, onTermChange,
+  approvalId, inputName, inputId, value, values, disabled, describedBy, invalid, onPick, onTermChange,
 }: {
   approvalId: string;
   inputName: string;
   /** `id` của ô gõ tìm — `<label htmlFor>` của nơi gọi trỏ vào đây. */
   inputId: string;
   value: string;
+  /** Các ô đang sửa trên phiếu — danh sách phụ thuộc ô khác đọc theo đó (#1831). */
+  values?: Record<string, string>;
   disabled?: boolean;
   describedBy?: string;
   invalid?: boolean;
@@ -50,8 +52,8 @@ export function ApprovalOptionPicker({
   const q = useDebouncedValue(term.trim());
 
   const results = useQuery({
-    queryKey: ["approvals", approvalId, "options", inputName, q],
-    queryFn: () => approvalAmendmentsApi.options(approvalId, inputName, q),
+    queryKey: ["approvals", approvalId, "options", inputName, q, values ?? {}],
+    queryFn: () => approvalAmendmentsApi.options(approvalId, inputName, q, values),
     enabled: open,
     retry: false,
   });

@@ -149,9 +149,12 @@ export function amendmentFieldErrors(error: unknown): Record<string, string> {
 }
 
 export const approvalAmendmentsApi = {
-  /** A2 — lựa chọn của một ô sửa được, tìm theo `q`. */
-  options(approvalId: string, inputName: string, q: string): Promise<ApprovalOptionsPage> {
+  /** A2 — lựa chọn của một ô sửa được, tìm theo `q`. `values` = các ô đang sửa trên phiếu
+   *  (chưa lưu): danh sách phụ thuộc ô khác (vai trò CỦA project đang chọn, #1831) đọc theo đó. */
+  options(approvalId: string, inputName: string, q: string,
+    values?: Record<string, string>): Promise<ApprovalOptionsPage> {
     const path = `/approvals/${encodeURIComponent(approvalId)}/options/${encodeURIComponent(inputName)}`;
-    return call(`${path}${qs({ q: q || null, limit: APPROVAL_OPTIONS_LIMIT })}`);
+    const sent = values && Object.keys(values).length > 0 ? JSON.stringify(values) : null;
+    return call(`${path}${qs({ q: q || null, limit: APPROVAL_OPTIONS_LIMIT, values: sent })}`);
   },
 };

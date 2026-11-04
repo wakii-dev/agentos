@@ -79,5 +79,16 @@ def test_approved_but_not_granted_comments_the_reason():
     # (an approval that auto-skips must never let this comment out — L3 gate)
     gate = steps["s03_approval"]["guard"]
     assert told["guard"] == f"issue_key and ({gate}) and not ({done['guard']})"
-    assert "${_skip_reasons}" in told["params"]["comment_body"]
+    # the card previews the comment before any reason exists ⇒ a fallback, never a blank
+    assert "${_skip_reasons || '" in told["params"]["comment_body"]
     assert "degrade_when_skipped" not in told  # telling why never degrades the run again
+
+
+def test_the_cards_unsaved_edits_drive_a_dependent_list_but_only_editable_ones():
+    # TADS-66326: the project typed on the card (not saved yet) must list ITS roles
+    from services.api._approval_options import card_edits
+
+    allowed = {"jira_project": ({}, {}), "jira_role": ({}, {})}
+    raw = json.dumps({"jira_project": " TADS ", "username": "someone", "jira_role": 3})
+    assert card_edits(raw, allowed) == {"jira_project": "TADS"}  # never a non-editable input
+    assert card_edits("not json", allowed) == {} and card_edits("[1]", allowed) == {}
