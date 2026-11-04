@@ -3175,7 +3175,20 @@
                 }
               },
               "jira_project",
-              "jira_role",
+              {
+                "name": "jira_role",
+                "suggested": "${s02b_jira_list_project_roles.items.*.key}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "project_key": "${jira_project}"
+                  },
+                  "items": "/items",
+                  "label": "key",
+                  "server": "jira",
+                  "tool": "jira_list_project_roles",
+                  "value": "key"
+                }
+              },
               {
                 "name": "space_key",
                 "x-agentos-options-from": {
@@ -3203,8 +3216,8 @@
             "id": "s03_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "Người xin (đăng nhập Portal): ${initiator} · Người được cấp (tài khoản đã gõ): ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'} — hai tên khác nhau là xin hộ. Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu (người xin tự ghi, hệ thống không đọc): ${reference || 'không có'}. Ticket xin quyền: ${issue_key || 'không có (xin qua chat hoặc AMS chủ động cấp)'}.",
-              "title": "Cấp quyền Jira/Confluence/Tailieu cho tài khoản ${username}",
+              "summary": "Ticket ${issue_key || 'không có (xin qua chat hoặc AMS chủ động cấp)'}: «${s01_jira_get_issue.summary || '—'}» — người tạo ${s01_jira_get_issue.reporter || '—'}. Nội dung ticket: ${s01_jira_get_issue.description || '—'}. Người xin (đăng nhập Portal): ${initiator} · Người được cấp (tài khoản đã gõ): ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'} — hai tên khác nhau là xin hộ. Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu (người xin tự ghi, hệ thống không đọc): ${reference || 'không có'}.",
+              "title": "Cấp quyền Jira/Confluence/Tailieu cho tài khoản ${username} — ticket ${issue_key || 'xin qua chat'}",
               "why": "Jira — project đích: ${jira_project || 'không yêu cầu'}; group gợi ý (đang đứng trong vai trò «${s02e_role_groups.candidates.*.role}» của project đó trên Jira): «${s02e_role_groups.groups}»; group sẽ cấp: ${jira_group || 'chưa chọn'} (để trống mà chỉ có đúng một group gợi ý thì hệ thống cấp group đó; AMS có thể chọn group ngoài danh sách gợi ý — phiếu gắn cờ «ngoài danh sách đề xuất»); vai trò project: ${jira_role || '—'}. Confluence: space ${space_key || 'không yêu cầu'}, group ${group || 'AMS chọn'}. Tailieu: group ${doc_group || 'không yêu cầu'}. Tài khoản đang có — Jira: ${s02a_jira_get_user_access.name || 'không có hoặc không yêu cầu'}, group ${s02a_jira_get_user_access.groups || '—'}; Confluence: group ${s02f_confluence_get_user_groups.items || '—'}. Hệ thống nào được xin mà tài khoản chưa có (chưa đăng nhập lần đầu) thì không nằm trong phiếu này và không được cấp; phần Jira mà người đó đã có quyền cũng vậy. Yêu cầu chưa nêu hệ thống nào (chỉ có «Yêu cầu gốc») thì AMS đọc yêu cầu và chọn project/group Jira hoặc space/group Confluence ở phần sửa bên dưới; duyệt mà không chọn gì ⇒ không cấp gì, lượt chạy nêu lý do."
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#3",
@@ -3481,6 +3494,23 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#5.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (5.2)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_notify"
+            ],
+            "guard": "issue_key and ((((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))) and not (issue_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not space_key or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found)) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and (not ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) or (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))))) and (not (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or (group and group in s04h_confluence_get_user_groups.items)))",
+            "id": "s05d_jira_comment_not_granted",
+            "params": {
+              "comment_body": "AMS đã duyệt yêu cầu phân quyền cho ${s00_jira_username.rows_derived.0.jira_username} (${access_request}) nhưng chưa cấp được — lý do: ${_skip_reasons || 'hệ thống ghi khi chạy'}. Nhờ AMS kiểm tra lại thông tin cần cấp (project và vai trò, group Jira, space/group Confluence hoặc group Tailieu) rồi xử lý tiếp.",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "title": "Duyệt nhưng chưa cấp được: ghi lý do lên ticket",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -3526,7 +3556,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.16.1"
+      "version": "1.18.0"
     },
     {
       "data_classes": [

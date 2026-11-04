@@ -34,10 +34,12 @@ const MSG = defineMessages({
 const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
 
-function AmendField({ approvalId, field, value, error, disabled, onChange, onTermChange }: {
+function AmendField({ approvalId, field, value, edits, error, disabled, onChange, onTermChange }: {
   approvalId: string;
   field: ApprovalEditableField;
   value: string;
+  /** Các ô đã sửa trên phiếu (chưa lưu) — gửi kèm khi nạp lựa chọn (#1831). */
+  edits?: ApprovalAmendments;
   error?: string;
   disabled?: boolean;
   onChange: (value: string) => void;
@@ -53,7 +55,7 @@ function AmendField({ approvalId, field, value, error, disabled, onChange, onTer
   if (field.has_options) {
     control = (
       <ApprovalOptionPicker approvalId={approvalId} inputName={field.name} inputId={id} value={value}
-        disabled={disabled} describedBy={hintId} invalid={Boolean(error)}
+        values={edits} disabled={disabled} describedBy={hintId} invalid={Boolean(error)}
         onPick={(option) => onChange(option.value)} onTermChange={onTermChange} />
     );
   } else if (field.values?.length) {
@@ -121,7 +123,7 @@ export function ApprovalAmendFields({
       </div>
       {fields.map((field) => (
         <AmendField key={field.name} approvalId={approvalId} field={field}
-          value={edits[field.name] ?? currentValue(field)} error={fieldErrors?.[field.name]}
+          value={edits[field.name] ?? currentValue(field)} edits={edits} error={fieldErrors?.[field.name]}
           disabled={disabled} onChange={(v) => onChange(field.name, v)}
           onTermChange={(term) => onTermChange?.(field.name, term)} />
       ))}

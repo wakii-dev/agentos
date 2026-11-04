@@ -170,14 +170,17 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
 @router.get("/approvals/{approval_id}/options/{input_name}")
 async def options(approval_id: str, input_name: str, q: str = "",
                   limit: int = Query(20, ge=1, le=100),
+                  values: str = Query("", max_length=4000),
                   p: Principal = Depends(require_permission("approvals.decide")),
                   creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
-    """R-10: choices of one editable input, loaded AS THE APPROVER (``q`` = search)."""
+    """R-10: choices of one editable input, loaded AS THE APPROVER (``q`` = search;
+    ``values`` = the card's unsaved edits as JSON, read only to fill a dependent list)."""
     from ._approval_options import choices
     store = _get_store()
     appr = _decidable(store, approval_id, p)
     return await choices(store, appr, input_name, query=q, limit=limit,
-                         token=getattr(creds, "credentials", None), sub=str(p.username))
+                         token=getattr(creds, "credentials", None), sub=str(p.username),
+                         edits=values)
 
 
 @router.post("/approvals/{approval_id}/decide")

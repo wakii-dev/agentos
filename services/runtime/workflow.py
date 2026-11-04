@@ -48,7 +48,8 @@ with workflow.unsafe.imports_passed_through():
     from .specs import expr_engine as _expr_engine  # noqa: F401 — transitive guard dep
     from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
                               barrier_skip as _shared_barrier_skip)
-    from .specs.run_terminal import DEGRADE_PATCH, terminal_run_status  # F-2 writer
+    from .specs.run_terminal import (DEGRADE_PATCH, SKIP_REASONS_VAR,  # F-2 writer
+                                     skip_reasons_so_far, terminal_run_status)
     from .specs.text_render import resolve_display  # an approval card's text
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
@@ -1329,6 +1330,11 @@ class RunWorkflow(FrontierSchedulerMixin):
                              governance reject); the caller returns ``outputs``
                              immediately WITHOUT a second ``set_run_status``.
         """
+        # #1831: a step that reads ${_skip_reasons} sees the degrade reasons known so far
+        # (pure, no command emitted — replay-safe); every other step is untouched.
+        if SKIP_REASONS_VAR in json.dumps(step, default=str, ensure_ascii=False):
+            vars_[SKIP_REASONS_VAR] = skip_reasons_so_far(
+                getattr(self, "_def_steps", []), _json_safe(outputs), vars_)
         # S1c-data: once per item through THIS dispatcher (D-1: un-patched replay = once)
         if step.get(FOR_EACH_KEY) and workflow.patched(FOR_EACH_PATCH):
             return await run_for_each_on_temporal(

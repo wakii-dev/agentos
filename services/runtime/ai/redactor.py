@@ -28,6 +28,10 @@ logger = logging.getLogger(__name__)
 # A category may itself contain "_" (NER's EMAIL_ADDRESS / PHONE_NUMBER / CREDIT_CARD):
 # without that, such sentinels were neither restored nor caught as leftovers.
 _TOKEN_PATTERN = re.compile(r"«([A-Z]+(?:_[A-Z]+)*)_(\d+)»")
+#: The same sentinel with its guillemets dropped (a model often echoes ``NAME_1`` bare,
+#: GitLab #1831). Restored ONLY when ``«…»`` of it is a token THIS map issued — any other
+#: upper-case word (``SR_10``, ``API_V2``) is never touched.
+_BARE_TOKEN_PATTERN = re.compile(r"(?<![«\w])([A-Z]+(?:_[A-Z]+)*_\d+)(?![»\w])")
 
 
 # ---------------------------------------------------------------------------
@@ -334,7 +338,12 @@ class Redactor:
             token = m.group(0)
             original = token_map.resolve(token)
             return original if original is not None else token
-        return _TOKEN_PATTERN.sub(_replace, text)
+
+        def _replace_bare(m: re.Match) -> str:
+            original = token_map.resolve(f"«{m.group(1)}»")
+            return original if original is not None else m.group(0)
+
+        return _BARE_TOKEN_PATTERN.sub(_replace_bare, _TOKEN_PATTERN.sub(_replace, text))
 
     def unredact_obj(self, obj: Any, token_map: TokenMap) -> Any:
         """Restore tokenised identity text inside an arbitrary JSON-like object.

@@ -70,7 +70,7 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
     fireEvent.focus(search);
     fireEvent.change(search, { target: { value: "longchau" } });
     // tìm phía server: gõ xong (debounce) mới gọi, với đúng phiếu + ô + chữ đã gõ
-    await waitFor(() => expect(approvalAmendmentsApi.options).toHaveBeenCalledWith("ap_9", "jira_group", "longchau"));
+    await waitFor(() => expect(approvalAmendmentsApi.options).toHaveBeenCalledWith("ap_9", "jira_group", "longchau", {}));
     fireEvent.click(await screen.findByRole("button", { name: "bo-longchau" }));
     expect(screen.queryByText(t(OFF_SUGGESTED_LABEL))).toBeNull();
     fillReason();

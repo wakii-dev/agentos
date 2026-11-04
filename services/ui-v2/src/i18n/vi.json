@@ -463,6 +463,10 @@
     "defaultMessage": "Đã quyết định duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.decided`"
   },
+  "admin.audit.event.approval-parent-approver-refused": {
+    "defaultMessage": "Không tự duyệt theo người duyệt ca trước",
+    "description": "Nhãn loại sự kiện nhật ký `approval.parent_approver.refused` (#1831): bước duyệt không được tự duyệt thay người đã duyệt ca trước, chờ người duyệt"
+  },
   "admin.audit.event.approval-rejected": {
     "defaultMessage": "Duyệt từ chối",
     "description": "Nhãn loại sự kiện nhật ký `approval.rejected`"

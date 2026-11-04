@@ -43,7 +43,7 @@ from .pack_tables import TABLE_REF_ROOT
 #: ``source`` values a usage binds through ``inputs`` (``const`` / unset ⇒ ``params``).
 BINDABLE_SOURCES = ("skill", "user", "upload", "fetch")
 #: Run variables every engine puts on the blackboard (``executor._run``, workflow body).
-RUN_VARS = ("run_id", "initiator", "chain")
+RUN_VARS = ("run_id", "initiator", "chain", "_skip_reasons")  # specs/run_terminal.SKIP_REASONS_VAR
 #: What an ``mcp_call`` result carries besides the tool's declared outputs (flattened).
 MCP_RESULT_KEYS = ("ok", "output", "idempotency_key", "server", "tool", "latency_ms",
                    "delegation_level", "reused")
