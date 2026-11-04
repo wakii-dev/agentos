@@ -24,7 +24,7 @@
   "skills": [
     {
       "skill_id": "mcp_jira_jira_get_issue",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "published",
       "mcp_server": "jira",
       "tools": [
@@ -79,6 +79,22 @@
           },
           {
             "name": "reporter",
+            "type": "string"
+          },
+          {
+            "name": "assignee_name",
+            "type": "string"
+          },
+          {
+            "name": "reporter_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor",
+            "type": "string"
+          },
+          {
+            "name": "monitor_name",
             "type": "string"
           },
           {
