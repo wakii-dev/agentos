@@ -193,6 +193,36 @@ export type ChatCard =
         failed: number;
         total: number;
       };
+      /**
+       * @maxItems 8
+       */
+      results?:
+        | []
+        | [RunResultTable]
+        | [RunResultTable, RunResultTable]
+        | [RunResultTable, RunResultTable, RunResultTable]
+        | [RunResultTable, RunResultTable, RunResultTable, RunResultTable]
+        | [RunResultTable, RunResultTable, RunResultTable, RunResultTable, RunResultTable]
+        | [RunResultTable, RunResultTable, RunResultTable, RunResultTable, RunResultTable, RunResultTable]
+        | [
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable
+          ]
+        | [
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable,
+            RunResultTable
+          ];
     }
   | {
       card: "work_plan";
@@ -989,6 +1019,43 @@ export interface BffFrame {
    * W3C trace id, the same value as in the portal request, the core span, the Temporal worker and the edge job — so one incident is one trace across all three languages.
    */
   trace_id?: string | null;
+}
+export interface RunResultTable {
+  step_id: string;
+  title: string;
+  status: string;
+  /**
+   * @maxItems 40
+   */
+  columns: string[];
+  /**
+   * @maxItems 20
+   */
+  rows: unknown[][];
+  row_count: number;
+  truncated: boolean;
+  /**
+   * Aligned with columns; null = no declared label.
+   *
+   * @maxItems 40
+   */
+  column_labels?: (string | null)[];
+  /**
+   * column -> {raw cell value -> label}.
+   */
+  value_labels?: {
+    [k: string]: {
+      [k: string]: string;
+    };
+  };
+  /**
+   * The conclusion column (first table).
+   */
+  headline_column?: string;
+  /**
+   * @maxItems 8
+   */
+  key_columns?: string[];
 }
 /**
  * Server to device, first frame after the credential checks out: prove you hold the private key. Authentication finishes before the connection is accepted, not after.
@@ -3693,6 +3760,39 @@ export interface WorkerPackDefinition {
            * @minItems 1
            */
           columns?: [string, ...string[]];
+          /**
+           * Optional (spec chat-run-result-tables §1): column -> display label, shown by the run page and the chat. Needs `columns`; every column named must be in this item's `columns` (cross-field rule — pack_checks.check_result_steps).
+           */
+          labels?: {
+            [k: string]: string;
+          };
+          /**
+           * Optional: column -> {raw cell value -> display label} (a string cell matches whole, an integer cell by its decimal text; anything else is shown raw). Needs `columns`; every column named must be in this item's `columns` (pack_checks.check_result_steps).
+           */
+          value_labels?: {
+            [k: string]: {
+              [k: string]: string;
+            };
+          };
+          /**
+           * Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).
+           */
+          headline?: string;
+          /**
+           * Optional, FIRST item only and only with `headline`: the key fields the chat shows under the conclusion, in this order. Each must be in this item's `columns` (pack_checks.check_result_steps).
+           *
+           * @minItems 1
+           * @maxItems 8
+           */
+          key_columns?:
+            | [string]
+            | [string, string]
+            | [string, string, string]
+            | [string, string, string, string]
+            | [string, string, string, string, string]
+            | [string, string, string, string, string, string]
+            | [string, string, string, string, string, string, string]
+            | [string, string, string, string, string, string, string, string];
         }
     ),
     ...(
@@ -3705,6 +3805,39 @@ export interface WorkerPackDefinition {
            * @minItems 1
            */
           columns?: [string, ...string[]];
+          /**
+           * Optional (spec chat-run-result-tables §1): column -> display label, shown by the run page and the chat. Needs `columns`; every column named must be in this item's `columns` (cross-field rule — pack_checks.check_result_steps).
+           */
+          labels?: {
+            [k: string]: string;
+          };
+          /**
+           * Optional: column -> {raw cell value -> display label} (a string cell matches whole, an integer cell by its decimal text; anything else is shown raw). Needs `columns`; every column named must be in this item's `columns` (pack_checks.check_result_steps).
+           */
+          value_labels?: {
+            [k: string]: {
+              [k: string]: string;
+            };
+          };
+          /**
+           * Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).
+           */
+          headline?: string;
+          /**
+           * Optional, FIRST item only and only with `headline`: the key fields the chat shows under the conclusion, in this order. Each must be in this item's `columns` (pack_checks.check_result_steps).
+           *
+           * @minItems 1
+           * @maxItems 8
+           */
+          key_columns?:
+            | [string]
+            | [string, string]
+            | [string, string, string]
+            | [string, string, string, string]
+            | [string, string, string, string, string]
+            | [string, string, string, string, string, string]
+            | [string, string, string, string, string, string, string]
+            | [string, string, string, string, string, string, string, string];
         }
     )[]
   ];

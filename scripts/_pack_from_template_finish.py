@@ -28,7 +28,9 @@ an id, a skill) goes to the generator. Shape::
                             "next_steps" (into ``definition``: chips after a confirm),
                             "result_steps" (into ``definition``: the steps whose table the
                                             run page shows, run_result_tables — a step id
-                                            or {"step", "columns": display order}),
+                                            or {"step", "columns": display order,
+                                            "labels", "value_labels", and on the first
+                                            item "headline" + "key_columns"}),
                             "approver_role" (of the generated notice approvals),
                             "inputs": [{"name", …attrs}],          # merged by name
                                        (a file input may carry "provenance" / "owner")

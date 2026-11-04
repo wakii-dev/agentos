@@ -101,6 +101,34 @@ describe("RunResultTables (T-15)", () => {
     expect(screen.queryByText("Kết quả")).toBeNull();
   });
 
+  it("nhãn cột (`column_labels`) + nhãn giá trị (`value_labels`) khai ⇒ trang lượt chạy hiện nhãn (chat-run-result-tables)", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...BASE,
+      results: [table({ step_id: "s2", title: "Kết luận", columns: ["check_id", "amount", "reason"],
+        column_labels: ["Kết quả kiểm", null, "Lý do"],
+        value_labels: { check_id: { paid: "Đã thu đủ" } }, headline_column: "reason",
+        key_columns: ["check_id"], rows: [["paid", 10, "Đủ"], ["other", 5, "x"]], row_count: 2 })],
+    });
+    renderCard();
+    const region = await screen.findByRole("region", { name: "Kết luận" });
+    expect(within(region).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Kết quả kiểm", "amount", "Lý do"]);
+    const cells = within(region).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual(["Đã thu đủ", "10", "Đủ", "other", "5", "x"]);
+    // Trang lượt chạy giữ bảng đầy đủ — không vẽ dạng "Kết luận:" của tin chat.
+    expect(screen.queryByText(/Kết luận:/)).toBeNull();
+  });
+
+  it("trang lượt chạy hiện mọi dòng server gửi (không cắt 20 dòng của tin chat)", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...BASE, results: [table({ columns: ["i"], rows: Array.from({ length: 25 }, (_, i) => [i]), row_count: 25 })],
+    });
+    renderCard();
+    const region = await screen.findByRole("region", { name: "Bảng thanh toán" });
+    expect(within(region).getAllByRole("row")).toHaveLength(26);
+    expect(screen.queryByText(/xem chi tiết/)).toBeNull();
+  });
+
   it("lượt chưa kết thúc ⇒ chưa gọi tóm tắt", () => {
     renderCard(false);
     expect(teachRunResultApi.summary).not.toHaveBeenCalled();

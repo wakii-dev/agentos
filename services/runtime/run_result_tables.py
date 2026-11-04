@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from typing import Any, Callable
 
 logger = logging.getLogger("agentos.runtime.run_result_tables")
@@ -46,6 +47,19 @@ RESULT_STEPS_KEY = "result_steps"
 #: Object form of a ``result_steps`` item: ``{"step": id, "columns": [display order]}``.
 RESULT_STEP_ID_KEY = "step"
 RESULT_COLUMNS_KEY = "columns"
+#: Display metadata of an object item (spec chat-run-result-tables §1). ``headline`` and
+#: ``key_columns`` are valid on the FIRST item only (the conclusion table).
+RESULT_LABELS_KEY = "labels"
+RESULT_VALUE_LABELS_KEY = "value_labels"
+RESULT_HEADLINE_KEY = "headline"
+RESULT_KEY_COLUMNS_KEY = "key_columns"
+RESULT_METADATA_KEYS = (RESULT_LABELS_KEY, RESULT_VALUE_LABELS_KEY, RESULT_HEADLINE_KEY,
+                        RESULT_KEY_COLUMNS_KEY)
+RESULT_ITEM_KEYS = frozenset({RESULT_STEP_ID_KEY, RESULT_COLUMNS_KEY, *RESULT_METADATA_KEYS})
+#: Longest column / value label (characters) — same cap in worker-pack.schema.json.
+RESULT_LABEL_MAX_CHARS = 80
+#: Most key fields the conclusion table may declare — same cap in the schemas.
+RESULT_KEY_COLUMNS_MAX = 8
 #: Rows served per table (the full table stays in the step output / report file).
 RESULT_MAX_ROWS = 200
 NOT_RUN = "not_run"
@@ -54,29 +68,146 @@ UNREADABLE = "unreadable"
 SUCCEEDED = "succeeded"
 
 
-def declared_result_entries(definition: dict | None) -> list[tuple[str, list[str] | None]]:
-    """``(step id, declared column order or None)`` per ``result_steps`` item, in order
-    (``[]`` when the definition declares none). An item is a step id or
-    ``{"step": id, "columns": [..]}``; malformed items are skipped here (the install check
-    ``pack_checks.check_result_steps`` refuses them)."""
+@dataclass(frozen=True)
+class ResultEntry:
+    """One ``result_steps`` item as the runtime reads it. ``None`` = not declared (or, for
+    a metadata key, declared but invalid — dropped and logged, AD-8)."""
+
+    step_id: str
+    columns: list[str] | None = None
+    labels: dict[str, str] | None = None
+    value_labels: dict[str, dict[str, str]] | None = None
+    headline: str | None = None
+    key_columns: list[str] | None = None
+
+
+def _is_label(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip()) \
+        and len(value) <= RESULT_LABEL_MAX_CHARS
+
+
+def _unknown(names: Any, columns: list) -> list:
+    return [n for n in names if n not in columns]
+
+
+def metadata_problems(item: dict, *, first: bool) -> dict[str, str]:
+    """``{metadata key: why it is invalid}`` for one object ``result_steps`` item (``{}``
+    = all valid). The ONE rule set: the install check raises the first problem, the
+    runtime drops exactly the keys named here. ``first`` = the item is ``result_steps[0]``
+    (``headline`` / ``key_columns`` belong to the conclusion table only)."""
+    present = [k for k in RESULT_METADATA_KEYS if k in item]
+    if not present:
+        return {}
+    columns = item.get(RESULT_COLUMNS_KEY)
+    if not isinstance(columns, list) or not columns:
+        return {k: f"{k} needs the item's {RESULT_COLUMNS_KEY}" for k in present}
+    out: dict[str, str] = {}
+    labels = item.get(RESULT_LABELS_KEY)
+    if RESULT_LABELS_KEY in item:
+        if not isinstance(labels, dict) or not labels \
+                or not all(_is_label(v) for v in labels.values()):
+            out[RESULT_LABELS_KEY] = (f"{RESULT_LABELS_KEY} must be a non-empty "
+                                      f"{{column: label}} (1..{RESULT_LABEL_MAX_CHARS} chars)")
+        elif _unknown(labels, columns):
+            out[RESULT_LABELS_KEY] = (f"{RESULT_LABELS_KEY} names column(s) "
+                                      f"{_unknown(labels, columns)} that "
+                                      f"{RESULT_COLUMNS_KEY} does not list")
+    values = item.get(RESULT_VALUE_LABELS_KEY)
+    if RESULT_VALUE_LABELS_KEY in item:
+        if not isinstance(values, dict) or not values or not all(
+                isinstance(m, dict) and m and all(isinstance(raw, str) and raw
+                                                  and _is_label(v) for raw, v in m.items())
+                for m in values.values()):
+            out[RESULT_VALUE_LABELS_KEY] = (
+                f"{RESULT_VALUE_LABELS_KEY} must be a non-empty {{column: {{raw value: "
+                f"label}}}} (non-empty values, labels 1..{RESULT_LABEL_MAX_CHARS} chars)")
+        elif _unknown(values, columns):
+            out[RESULT_VALUE_LABELS_KEY] = (f"{RESULT_VALUE_LABELS_KEY} names column(s) "
+                                            f"{_unknown(values, columns)} that "
+                                            f"{RESULT_COLUMNS_KEY} does not list")
+    headline = item.get(RESULT_HEADLINE_KEY)
+    if RESULT_HEADLINE_KEY in item:
+        if not first:
+            out[RESULT_HEADLINE_KEY] = f"{RESULT_HEADLINE_KEY} is valid on the first item only"
+        elif not isinstance(headline, str) or headline not in columns:
+            out[RESULT_HEADLINE_KEY] = (f"{RESULT_HEADLINE_KEY} names column {headline!r} "
+                                        f"that {RESULT_COLUMNS_KEY} does not list")
+    keys = item.get(RESULT_KEY_COLUMNS_KEY)
+    if RESULT_KEY_COLUMNS_KEY in item:
+        if not first:
+            out[RESULT_KEY_COLUMNS_KEY] = (f"{RESULT_KEY_COLUMNS_KEY} is valid on the first "
+                                           "item only")
+        elif RESULT_HEADLINE_KEY not in item or RESULT_HEADLINE_KEY in out:
+            out[RESULT_KEY_COLUMNS_KEY] = (f"{RESULT_KEY_COLUMNS_KEY} needs a valid "
+                                           f"{RESULT_HEADLINE_KEY}")
+        elif (not isinstance(keys, list) or not keys or len(keys) > RESULT_KEY_COLUMNS_MAX
+              or len(set(map(str, keys))) != len(keys)
+              or not all(isinstance(k, str) and k for k in keys)):
+            out[RESULT_KEY_COLUMNS_KEY] = (f"{RESULT_KEY_COLUMNS_KEY} must be 1..."
+                                           f"{RESULT_KEY_COLUMNS_MAX} distinct column names")
+        elif _unknown(keys, columns):
+            out[RESULT_KEY_COLUMNS_KEY] = (f"{RESULT_KEY_COLUMNS_KEY} names column(s) "
+                                           f"{_unknown(keys, columns)} that "
+                                           f"{RESULT_COLUMNS_KEY} does not list")
+    return out
+
+
+def _entry(item: dict, *, first: bool) -> ResultEntry:
+    step_id = item[RESULT_STEP_ID_KEY]
+    columns = item.get(RESULT_COLUMNS_KEY)
+    problems = metadata_problems(item, first=first)
+    if problems:  # AD-8: drop the bad keys alone; never log a label / cell value
+        logger.warning("result step %r: ignoring invalid display metadata %s",
+                       step_id, sorted(problems))
+
+    def ok(key: str) -> Any:
+        return item.get(key) if key in item and key not in problems else None
+
+    labels, values, keys = ok(RESULT_LABELS_KEY), ok(RESULT_VALUE_LABELS_KEY), \
+        ok(RESULT_KEY_COLUMNS_KEY)
+    return ResultEntry(
+        step_id=step_id,
+        columns=[str(c) for c in columns] if isinstance(columns, list) else None,
+        labels=dict(labels) if labels else None,
+        value_labels={c: dict(m) for c, m in values.items()} if values else None,
+        headline=ok(RESULT_HEADLINE_KEY), key_columns=list(keys) if keys else None)
+
+
+def declared_result_entries(definition: dict | None) -> list[ResultEntry]:
+    """One :class:`ResultEntry` per ``result_steps`` item, in order (``[]`` when the
+    definition declares none). An item is a step id or ``{"step": id, "columns": [..],
+    …display metadata}``; malformed items are skipped here, invalid metadata keys dropped
+    (the install check ``pack_checks.check_result_steps`` refuses both)."""
     declared = (definition or {}).get(RESULT_STEPS_KEY)
     if not isinstance(declared, list):
         return []
-    out: list[tuple[str, list[str] | None]] = []
-    for item in declared:
+    out: list[ResultEntry] = []
+    for index, item in enumerate(declared):
         if isinstance(item, str) and item:
-            out.append((item, None))
+            out.append(ResultEntry(step_id=item))
         elif isinstance(item, dict) and isinstance(item.get(RESULT_STEP_ID_KEY), str) \
                 and item[RESULT_STEP_ID_KEY]:
-            columns = item.get(RESULT_COLUMNS_KEY)
-            out.append((item[RESULT_STEP_ID_KEY],
-                        [str(c) for c in columns] if isinstance(columns, list) else None))
+            out.append(_entry(item, first=index == 0))
     return out
 
 
 def declared_result_steps(definition: dict | None) -> list[str]:
     """The step ids ``result_steps`` declares (``[]`` when it declares none)."""
-    return [step_id for step_id, _columns in declared_result_entries(definition)]
+    return [entry.step_id for entry in declared_result_entries(definition)]
+
+
+def _metadata(entry: ResultEntry, columns: list[str]) -> dict[str, Any]:
+    """The contract's optional display fields — present ONLY when declared (R-8)."""
+    out: dict[str, Any] = {}
+    if entry.labels:
+        out["column_labels"] = [entry.labels.get(c) for c in columns]
+    if entry.value_labels:
+        out["value_labels"] = entry.value_labels
+    if entry.headline:
+        out["headline_column"] = entry.headline
+    if entry.key_columns:
+        out["key_columns"] = entry.key_columns
+    return out
 
 
 def _ordered_columns(step_id: str, stored: list[str], declared: list[str] | None
@@ -155,7 +286,8 @@ def result_tables(steps: list[dict], definition: dict | None, *,
                  if isinstance(s, dict)}
     rows_by_id = {str(r.get("step_id")): r for r in steps}
     out: list[dict[str, Any]] = []
-    for step_id, declared_columns in declared:
+    for result_entry in declared:
+        step_id, declared_columns = result_entry.step_id, result_entry.columns
         step_def = step_defs.get(step_id) or {}
         if not step_def:
             logger.warning("result_steps names %r, which the definition does not have",
@@ -165,6 +297,7 @@ def result_tables(steps: list[dict], definition: dict | None, *,
             "step_id": step_id, "title": str(step_def.get("title") or step_id),
             "status": str(row.get("status") or NOT_RUN) if row else NOT_RUN,
             "columns": [], "rows": [], "row_count": 0, "truncated": False,
+            **_metadata(result_entry, []),
         }
         out.append(entry)
         if entry["status"] != SUCCEEDED:
@@ -182,7 +315,8 @@ def result_tables(steps: list[dict], definition: dict | None, *,
             continue
         columns = _ordered_columns(step_id, columns, declared_columns)
         entry.update(columns=columns, row_count=total, truncated=total > len(records),
-                     rows=[[r.get(c) for c in columns] for r in records])
+                     rows=[[r.get(c) for c in columns] for r in records],
+                     **_metadata(result_entry, columns))
     return out
 
 
@@ -198,6 +332,9 @@ def load_results(run_id: str, *, run: dict, store: Any) -> list[dict[str, Any]] 
     return result_tables(store.list_steps(run_id), definition)
 
 
-__all__ = ["RESULT_COLUMNS_KEY", "RESULT_MAX_ROWS", "RESULT_STEPS_KEY", "RESULT_STEP_ID_KEY",
-           "declared_result_entries", "declared_result_steps", "load_results",
-           "result_tables"]
+__all__ = ["RESULT_COLUMNS_KEY", "RESULT_HEADLINE_KEY", "RESULT_ITEM_KEYS",
+           "RESULT_KEY_COLUMNS_KEY", "RESULT_KEY_COLUMNS_MAX", "RESULT_LABELS_KEY",
+           "RESULT_LABEL_MAX_CHARS", "RESULT_MAX_ROWS", "RESULT_METADATA_KEYS",
+           "RESULT_STEPS_KEY", "RESULT_STEP_ID_KEY", "RESULT_VALUE_LABELS_KEY",
+           "ResultEntry", "declared_result_entries", "declared_result_steps",
+           "load_results", "metadata_problems", "result_tables"]

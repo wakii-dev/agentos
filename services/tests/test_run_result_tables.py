@@ -16,7 +16,14 @@ forms (inline records, frame-envelope, TableRef). Red when reverted:
   AD-26): a declared column the table lacks is listed with null cells (and logged), the
   table's undeclared columns follow in stored order — never dropped;
 * the install check refuses an unknown / duplicate / malformed declaration and the
-  loader runs it.
+  loader runs it;
+* display metadata (spec chat-run-result-tables §1–§2): declared ``labels`` /
+  ``value_labels`` / ``headline`` / ``key_columns`` come out as ``column_labels``
+  (aligned, null = unlabelled), ``value_labels``, ``headline_column``, ``key_columns``;
+  undeclared ⇒ none of those keys (R-8); rows stay raw; the install check refuses a
+  column the item's ``columns`` does not list, an empty / over-long label, headline /
+  key_columns off the first item, key_columns without headline / over 8 / duplicated;
+  at run time a bad key is dropped ALONE and logged without its value (AD-8).
 Synthetic data only.
 """
 from __future__ import annotations
@@ -24,7 +31,11 @@ from __future__ import annotations
 import pytest
 
 from services.runtime.perf.table_transport import FRAME_ENVELOPE_KIND, TABLE_REF_KIND
-from services.runtime.run_result_tables import result_tables
+from services.runtime.run_result_tables import (
+    ResultEntry,
+    declared_result_entries,
+    result_tables,
+)
 from services.runtime.workforce_seed.pack_checks import check_result_steps
 
 ROWS = [{"key": "A1", "amount": 1500000, "paid": True, "note": None},
@@ -186,3 +197,117 @@ def test_the_loader_runs_the_check_at_install():
                                            "result_steps": ["b"]}}
     with pytest.raises(loader.PackValidationError, match="result_steps"):
         loader._validate_workflow(pack, workflow, tools={})
+
+
+# ── display metadata (spec chat-run-result-tables §1–§2) ─────────────────────
+_META = {"step": "s1", "columns": ["paid", "key"],
+         "labels": {"key": "Mã", "paid": "Đã trả"},
+         "value_labels": {"paid": {"true": "Có"}, "key": {"A1": "Đơn A1"}},
+         "headline": "key", "key_columns": ["paid"]}
+_NEW_KEYS = {"column_labels", "value_labels", "headline_column", "key_columns"}
+
+
+def test_declared_metadata_is_served_aligned_and_rows_stay_raw():
+    out = result_tables([_row("s1", outputs={"t": ROWS}), _row("s4", "skipped")],
+                        _definition(dict(_META), {"step": "s4", "columns": ["a"],
+                                                  "labels": {"a": "Cột A"}}))
+    table = out[0]
+    assert table["columns"] == ["paid", "key", "amount", "note", "extra"]
+    assert table["column_labels"] == ["Đã trả", "Mã", None, None, None]
+    assert table["value_labels"] == {"paid": {"true": "Có"}, "key": {"A1": "Đơn A1"}}
+    assert table["headline_column"] == "key" and table["key_columns"] == ["paid"]
+    assert table["rows"][0][:2] == [True, "A1"]  # raw values, never relabelled
+    assert out[1]["status"] == "skipped" and out[1]["column_labels"] == []
+    assert "headline_column" not in out[1]
+
+
+def test_undeclared_metadata_adds_no_key():
+    for item in ("s1", {"step": "s1"}, {"step": "s1", "columns": ["key"]}):
+        (table,) = result_tables([_row("s1", outputs={"t": ROWS})], _definition(item))
+        assert not _NEW_KEYS & set(table)
+        assert set(table) == {"step_id", "title", "status", "columns", "rows",
+                              "row_count", "truncated"}
+
+
+def test_declared_entries_are_result_entries():
+    entries = declared_result_entries(_definition(dict(_META), "s2"))
+    assert entries == [
+        ResultEntry(step_id="s1", columns=["paid", "key"], labels=_META["labels"],
+                    value_labels=_META["value_labels"], headline="key",
+                    key_columns=["paid"]),
+        ResultEntry(step_id="s2")]
+
+
+@pytest.mark.parametrize("bad,dropped", [
+    ({"labels": {"absent": "X"}}, {"labels"}),
+    ({"labels": {"key": ""}}, {"labels"}),
+    ({"value_labels": {"key": {"A1": "x" * 81}}}, {"value_labels"}),
+    ({"headline": "absent"}, {"headline", "key_columns"}),
+    ({"key_columns": ["paid", "paid"]}, {"key_columns"}),
+])
+def test_at_run_time_a_bad_metadata_key_is_dropped_alone_and_logged(bad, dropped, caplog):
+    item = {**_META, **bad}
+    (entry,) = declared_result_entries(_definition(item))
+    fields = {"labels": entry.labels, "value_labels": entry.value_labels,
+              "headline": entry.headline, "key_columns": entry.key_columns}
+    assert {k for k, v in fields.items() if v is None} == dropped
+    assert entry.columns == ["paid", "key"]
+    assert "s1" in caplog.text and "ignoring invalid display metadata" in caplog.text
+    assert "Đơn A1" not in caplog.text and "xxxxx" not in caplog.text  # no values logged
+    (table,) = result_tables([_row("s1", outputs={"t": ROWS})], _definition(item))
+    assert table["status"] == "succeeded" and table["rows"]  # the table still shows
+
+
+def test_at_run_time_first_item_only_keys_on_a_later_item_are_dropped():
+    later = {"step": "s3", "columns": ["key"], "headline": "key", "key_columns": ["key"],
+             "labels": {"key": "Mã"}}
+    _first, entry = declared_result_entries(_definition("s1", later))
+    assert entry.headline is None and entry.key_columns is None
+    assert entry.labels == {"key": "Mã"}
+
+
+def test_install_check_accepts_declared_metadata():
+    check_result_steps(_definition(dict(_META), {"step": "s3", "columns": ["a"],
+                                                 "labels": {"a": "A"},
+                                                 "value_labels": {"a": {"1": "Một"}}}))
+    check_result_steps(_definition({**_META, "key_columns": [f"c{i}" for i in range(8)],
+                                    "columns": ["key", *[f"c{i}" for i in range(8)]],
+                                    "labels": {"key": "Mã"}, "value_labels": {
+                                        "key": {"A1": "x" * 80}}}))
+
+
+@pytest.mark.parametrize("bad,message", [
+    ({"labels": {"absent": "X"}}, r"labels names column\(s\) \['absent'\]"),
+    ({"labels": {}}, "labels must be"), ({"labels": {"key": " "}}, "labels must be"),
+    ({"labels": {"key": "x" * 81}}, "labels must be"), ({"labels": ["key"]}, "labels must"),
+    ({"value_labels": {"absent": {"a": "A"}}}, r"value_labels names column\(s\)"),
+    ({"value_labels": {"key": {}}}, "value_labels must be"),
+    ({"value_labels": {"key": {"": "A"}}}, "value_labels must be"),
+    ({"value_labels": {"key": {"A1": ""}}}, "value_labels must be"),
+    ({"value_labels": {"key": "A"}}, "value_labels must be"),
+    ({"headline": "absent"}, "headline names column 'absent'"),
+    ({"headline": 1}, "headline names column"),
+    ({"key_columns": ["absent"]}, r"key_columns names column\(s\) \['absent'\]"),
+    ({"key_columns": []}, "key_columns must be"),
+    ({"key_columns": ["paid", "paid"]}, "key_columns must be"),
+    ({"key_columns": ["paid"] + [f"c{i}" for i in range(8)]}, "key_columns must be"),
+])
+def test_install_check_refuses_bad_metadata_on_the_first_item(bad, message):
+    item = {**_META, **bad}
+    with pytest.raises(ValueError, match=message):
+        check_result_steps(_definition(item))
+
+
+def test_install_check_refuses_misplaced_or_columnless_metadata():
+    with pytest.raises(ValueError, match="key_columns needs a valid headline"):
+        check_result_steps(_definition({k: v for k, v in _META.items() if k != "headline"}))
+    with pytest.raises(ValueError, match="headline is valid on the first item only"):
+        check_result_steps(_definition("s3", {"step": "s1", "columns": ["key"],
+                                              "headline": "key"}))
+    with pytest.raises(ValueError, match="key_columns is valid on the first item only"):
+        check_result_steps(_definition("s3", {"step": "s1", "columns": ["key"],
+                                              "key_columns": ["key"]}))
+    with pytest.raises(ValueError, match="labels needs the item's columns"):
+        check_result_steps(_definition({"step": "s1", "labels": {"key": "Mã"}}))
+    with pytest.raises(ValueError, match="result_steps"):  # unknown item key
+        check_result_steps(_definition({**_META, "label": {"key": "Mã"}}))

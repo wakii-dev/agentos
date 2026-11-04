@@ -35,3 +35,24 @@ describe("RunResultView download", () => {
     expect(within(container).getByTestId("run-result-artifacts").textContent).toContain("ket-qua.xlsx");
   });
 });
+
+describe("RunResultView results (chat-run-result-tables R-4/R-9)", () => {
+  const table = {
+    step_id: "s1", title: "Kết luận", status: "succeeded", columns: ["reason"],
+    rows: [["Đã thu đủ."]], row_count: 1, truncated: false, headline_column: "reason",
+  };
+
+  it("thẻ không có results ⇒ vẽ như cũ (không có vùng bảng)", () => {
+    const { container } = render(<RunResultView card={card} />);
+    expect(within(container).queryByTestId("run-results")).toBeNull();
+    expect(within(container).getByTestId("run-result-counts").textContent).toContain("104");
+  });
+
+  it("có results ⇒ bảng hiện ở cả bản đầy đủ lẫn bản tóm tắt của chat", () => {
+    for (const variant of ["full", "summary"] as const) {
+      const { container, unmount } = render(<RunResultView card={{ ...card, results: [table] }} variant={variant} />);
+      expect(within(container).getByTestId("run-results-conclusion").textContent).toBe("Kết luận: Đã thu đủ.");
+      unmount();
+    }
+  });
+});

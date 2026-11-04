@@ -4454,7 +4454,9 @@ class RunSummaryResultTable(BaseModel):
     null cells, the table's other columns follow in stored order; with no declared
     order, the stored order. `rows` are aligned with `columns` (missing key = null), at most
     200; `row_count` is the full table size and `truncated` says rows were cut. Cells
-    are the step's raw JSON values — the client formats them.
+    are the step's raw JSON values — the client formats them. The four optional
+    display fields (spec chat-run-result-tables §2) are present ONLY when the item
+    declares them; the same shape rides in the `run_result` chat card (`results`).
 
     """
 
@@ -4468,6 +4470,22 @@ class RunSummaryResultTable(BaseModel):
     rows: Annotated[list[list[Any]], Field(max_length=200)]
     row_count: Annotated[int, Field(ge=0)]
     truncated: bool
+    column_labels: list[str | None] | None = None
+    """
+    Aligned with `columns`; null = the column has no declared label.
+    """
+    value_labels: dict[str, dict[str, str]] | None = None
+    """
+    column -> {raw cell value -> label}; `rows` keep the raw values.
+    """
+    headline_column: str | None = None
+    """
+    The conclusion column (first declared table only).
+    """
+    key_columns: Annotated[list[str] | None, Field(max_length=8)] = None
+    """
+    Key fields shown under the conclusion (first table only), ⊆ `columns`.
+    """
 
 
 class Card(StrEnum):

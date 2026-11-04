@@ -12,6 +12,8 @@
  * - `next_steps` → link trong Portal (mở phiên Dạy việc, danh sách lượt chạy…), và chip
  *                  `recheck:<run_id>` "Em đăng nhập rồi, kiểm lại" ⇒ `onRecheck` (R-8).
  * - `clarify`    → các lựa chọn; bấm ⇒ hỏi lại đúng câu đó kèm `intent_label`.
+ * - `run_result` → bảng kết quả khai ở `result_steps` ngay trong tin (`ChatRunResults`,
+ *                  spec chat-run-result-tables R-4); không có `results` ⇒ không vẽ gì.
  * - `held`       → không vẽ thêm: câu giữ lại đã là chữ của lượt (`done.reply`).
  * - `form`       → ô còn thiếu ngay trong chat (access-request-chat-self-service R-1);
  *                  gửi ⇒ lượt chat kế qua `onSubmitForm`.
@@ -29,6 +31,7 @@ import { Badge, Button } from "@/components/ui";
 import { IntentFormCard } from "@/components/kb/IntentFormCard";
 import { IntentConnectionGuide, isConnectionsLink } from "@/components/kb/IntentConnectionGuide";
 import { ApprovalView, RecheckChips, isRecheckChip } from "@/components/kb/IntentRunCards";
+import { ChatRunResults } from "@/components/runs/ChatRunResults";
 
 export interface IntentCardsProps {
   cards: KbChatCard[] | null | undefined;
@@ -192,6 +195,8 @@ export function IntentCards({
               <IntentFormCard key={`${key}-${card.turn_id}`} card={card} disabled={disabled}
                 onSubmit={onSubmitForm} />
             );
+          case "run_result":
+            return <ChatRunResults key={key} results={card.results} runId={card.run_id} />;
           case "held":
             return null; // the same copy is already the turn's text (`done.reply`)
           default:

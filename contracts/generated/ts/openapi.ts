@@ -11542,16 +11542,30 @@ export interface components {
          *     null cells, the table's other columns follow in stored order; with no declared
          *     order, the stored order. `rows` are aligned with `columns` (missing key = null), at most
          *     200; `row_count` is the full table size and `truncated` says rows were cut. Cells
-         *     are the step's raw JSON values — the client formats them.
+         *     are the step's raw JSON values — the client formats them. The four optional
+         *     display fields (spec chat-run-result-tables §2) are present ONLY when the item
+         *     declares them; the same shape rides in the `run_result` chat card (`results`).
          */
         RunSummaryResultTable: {
+            /** @description Aligned with `columns`; null = the column has no declared label. */
+            column_labels?: (string | null)[];
             columns: string[];
+            /** @description The conclusion column (first declared table only). */
+            headline_column?: string;
+            /** @description Key fields shown under the conclusion (first table only), ⊆ `columns`. */
+            key_columns?: string[];
             row_count: number;
             rows: unknown[][];
             status: string;
             step_id: string;
             title: string;
             truncated: boolean;
+            /** @description column -> {raw cell value -> label}; `rows` keep the raw values. */
+            value_labels?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
         };
         /**
          * @description Rows of a row-by-row run by outcome (`run_result.summary`): read with every

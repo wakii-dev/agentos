@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CHAT_CARD_KINDS, isChatCard } from "./cards";
+import { summaryCard } from "./runLive";
 import { SAMPLES } from "./test/samples";
 
 describe("isChatCard", () => {
@@ -65,7 +66,57 @@ describe("isChatCard — cowork-sheet-row-enrich kinds", () => {
     expect(isChatCard({ ...result, summary: { ok: 1, partial: 0, failed: -1, total: 1 } })).toBe(false);
   });
 
+  it("run_result.results (chat-run-result-tables R-9): optional, well-formed accepted, malformed ⇒ skipped", () => {
+    const result = SAMPLES.run_result as unknown as Record<string, unknown>;
+    const table = {
+      step_id: "s1", title: "Kết luận", status: "succeeded", columns: ["check_id", "reason"],
+      rows: [["paid", "Đã thu đủ"]], row_count: 1, truncated: false,
+      column_labels: ["Kết quả kiểm", null], value_labels: { check_id: { paid: "Đã thu đủ" } },
+      headline_column: "reason", key_columns: ["check_id"],
+    };
+    expect(isChatCard(result)).toBe(true); // a card without results: as before
+    expect(isChatCard({ ...result, results: [] })).toBe(true);
+    expect(isChatCard({ ...result, results: [table] })).toBe(true);
+    const { column_labels: _c, value_labels: _v, headline_column: _h, key_columns: _k, ...bare } = table;
+    expect(isChatCard({ ...result, results: [bare] })).toBe(true);
+    // 25 rows pass the guard — the 20-row cut is the view's, not a second rule here (F-10).
+    expect(isChatCard({ ...result, results: [{ ...bare, rows: Array.from({ length: 25 }, () => ["a", "b"]) }] })).toBe(true);
+    for (const broken of [
+      "nope",
+      [null],
+      [{ ...table, rows: ["not a row"] }],
+      [{ ...table, columns: [1] }],
+      [{ ...table, row_count: -1 }],
+      [{ ...table, truncated: "no" }],
+      [{ ...table, column_labels: [3] }],
+      [{ ...table, value_labels: { check_id: { paid: 1 } } }],
+      [{ ...table, headline_column: 0 }],
+      [{ ...table, key_columns: "check_id" }],
+    ]) {
+      expect(isChatCard({ ...result, results: broken }), JSON.stringify(broken)).toBe(false);
+    }
+  });
+
   it("a kind this client does not know is still skipped", () => {
     expect(isChatCard({ card: "hologram", text: "x" })).toBe(false);
+  });
+});
+
+describe("summaryCard copies results whole (chat-run-result-tables F-10)", () => {
+  const base = { run_id: "run_1", created_at: "x", numbers: { counts: { rows: 3 } }, narrative: null, narrative_status: "none", artifacts: [] };
+  const big = {
+    step_id: "s1", title: "Bảng", status: "succeeded", columns: ["a"],
+    rows: Array.from({ length: 200 }, (_, i) => [i]), row_count: 230, truncated: true,
+  };
+
+  it("200 dòng của GET …/summary đi qua nguyên vẹn — view mới cắt 20", () => {
+    const card = summaryCard({ ...base, results: [big] });
+    expect(card?.results).toEqual([big]);
+    expect(card?.results?.[0]?.rows).toHaveLength(200);
+  });
+
+  it("không có results ⇒ thẻ không có khoá results; results hỏng ⇒ bỏ thẻ", () => {
+    expect(summaryCard(base)).not.toHaveProperty("results");
+    expect(summaryCard({ ...base, results: [{ step_id: "s1" }] })).toBeNull();
   });
 });

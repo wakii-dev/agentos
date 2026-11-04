@@ -22459,6 +22459,22 @@
     "defaultMessage": "Kết quả chạy",
     "description": "Tiêu đề khi ca làm không có tên quy trình"
   },
+  "work.runs.chat-results.conclusion": {
+    "defaultMessage": "Kết luận: {text}",
+    "description": "Dòng kết luận của bảng kết quả đầu trong tin chat; {text} = câu kết luận nguyên văn của lượt chạy"
+  },
+  "work.runs.chat-results.more-rows": {
+    "defaultMessage": "Còn {count} dòng — xem chi tiết",
+    "description": "Link dưới bảng kết quả trong tin chat khi còn dòng chưa hiện; {count} = số dòng còn lại (đã định dạng số)"
+  },
+  "work.runs.chat-results.more-tables": {
+    "defaultMessage": "Xem thêm {count} bảng",
+    "description": "Nút mở các bảng kết quả còn lại (thu gọn) trong tin chat; {count} = số bảng"
+  },
+  "work.runs.chat-results.region": {
+    "defaultMessage": "Kết quả trong tin",
+    "description": "Nhãn vùng (aria-label) các bảng kết quả lượt chạy trong một tin chat"
+  },
   "work.runs.field.loading": {
     "defaultMessage": "Đang lấy danh sách…",
     "description": "Ô chọn đang nạp danh sách lựa chọn"
@@ -22822,6 +22838,10 @@
   "work.runs.result-tables.title": {
     "defaultMessage": "Kết quả",
     "description": "Tiêu đề thẻ các bảng kết quả của ca làm (bước quy trình khai là kết quả)"
+  },
+  "work.runs.result-tables.too-large": {
+    "defaultMessage": "Bảng này lớn — xem ở trang lượt chạy.",
+    "description": "Bảng kết quả quá trần để gửi trong tin chat (status too_large_for_chat)"
   },
   "work.runs.result-tables.truncated": {
     "defaultMessage": "Chỉ hiện {shown} dòng đầu trên tổng {total} dòng.",

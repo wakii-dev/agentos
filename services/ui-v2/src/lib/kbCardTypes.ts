@@ -8,6 +8,8 @@
 // Hợp đồng nguồn: `services/runtime/ai/chat_card_schema.py`. Thẻ lạ ⇒ bỏ qua
 // (union đóng — client gặp `card` chưa biết thì vẫn hiện chữ, không vỡ lượt).
 
+import type { RunSummaryResultTable } from "@/lib/teachRunResultApi";
+
 export interface KbConfirmRow {
   label: string;
   value: string;
@@ -138,9 +140,21 @@ export interface KbApprovalCard {
   comment: string | null;
 }
 
+/**
+ * Thẻ kết quả lượt chạy (`chat_card_schema` CARD_RUN_RESULT) — Portal chỉ vẽ `results`
+ * (spec chat-run-result-tables R-4): bảng kết quả khai ở `result_steps`, cùng shape
+ * `RunSummaryResultTable`, ≤ 8 bảng × ≤ 20 dòng. Các trường khác của thẻ (số đếm, file…) Portal
+ * kb-chat không vẽ; thẻ không có `results` ⇒ không vẽ gì (như trước).
+ */
+export interface KbRunResultCard {
+  card: "run_result";
+  run_id: string;
+  results?: RunSummaryResultTable[];
+}
+
 export type KbChatCard =
   | KbConfirmCard | KbRunStatusCard | KbNextStepsCard | KbIntentClarifyCard | KbHeldCard
-  | KbFormCard | KbApprovalCard;
+  | KbFormCard | KbApprovalCard | KbRunResultCard;
 
 /** `KbChatRequest.form` — giá trị của một thẻ form (routes_kb_chat.KbFormBody, ≤ 32 ô). */
 export interface KbChatForm {

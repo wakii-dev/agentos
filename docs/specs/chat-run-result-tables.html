@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kết quả lượt chạy hiện ngay trong tin chat — spec chat-run-result-tables</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+<style>
+  svg.flowsvg { width: 100%; height: auto; display: block; margin: 12px 0; }
+  svg.flowsvg .box { fill: var(--code-bg); stroke: var(--line); stroke-width: 1.2; }
+  svg.flowsvg .box.chg { stroke: var(--accent); stroke-width: 1.8; }
+  svg.flowsvg .box.new { stroke: var(--ok); stroke-width: 1.8; }
+  svg.flowsvg .t { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+  svg.flowsvg .d { fill: var(--muted); font-size: 11px; }
+  svg.flowsvg .ln { stroke: var(--muted); stroke-width: 1.4; fill: none; marker-end: url(#arr); }
+  svg.flowsvg .ah { fill: var(--muted); }
+  .note { border-left: 3px solid var(--accent); padding: 6px 12px; background: var(--code-bg); border-radius: 0 8px 8px 0; margin: 10px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kết quả lượt chạy hiện ngay trong tin chat</h1>
+  <div class="sub">Spec slug <code>chat-run-result-tables</code> · Issue <code>#1818</code> · Owner <code>B</code> · Born 2026-11-04 · Nối tiếp <code>ams-inc-08-1-aegis</code> T-15</div>
+
+  <!-- ═════════════════════════ CHANGELOG ═════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-04</td><td>Bản nháp đầu. Ghi nhận yêu cầu + 5 quyết định của B (04/11): (1) tin kết quả của lượt chạy giao từ chat hiện thẳng câu kết luận + số chính, khỏi mở <code>/runs/:id</code>; (2) tầng chung — workflow nào khai <code>result_steps</code> cũng có, không code riêng INC-08.1; dùng ĐÚNG dữ liệu trang lượt chạy đang hiện (<code>results</code> do <code>run_result_tables.py</code> dựng), chat và trang lượt chạy cùng một con số; số chỉ từ tính toán tất định, dòng kết luận là trường <code>reason</code> của bước kết luận nguyên văn, không LLM viết lại số; (3) bố cục: bảng đầu (kết luận) = dòng "Kết luận: …" + vài trường chính, bảng thứ hai (tổng) hiện đủ, các bảng còn lại thu gọn, mỗi bảng ≤ ~20 dòng trong chat, dư ⇒ "còn N dòng, xem chi tiết" + link; (4) nhãn cột dễ đọc làm luôn đợt này: <code>result_steps</code> khai được nhãn cột và nhãn giá trị (vd kết luận <code>paid</code> → "Đã thu đủ"), INC-08.1 là test case; bảng mã paymentType/paymentStatus ICT (OQ-13 của <code>ams-inc-08-1-aegis</code>) NGOÀI phạm vi; (5) lưu bảng trong transcript hội thoại được chấp nhận (dữ liệu đã nằm trong lượt chạy, PII đã lọc ở biên aegis) — vẫn phải nêu trần kích thước + thời gian giữ. Phạm vi: cả Portal kb-chat (<code>kb_run_message</code>), chat Dạy việc (<code>run_summary._push_chat_card</code>) và Cowork (vẽ thẻ <code>run_result</code>). <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-11-04</td><td><b>B ủy quyền điều phối (04/11): review hợp lý thì triển khai; OQ-1, OQ-2 chốt theo đề xuất.</b> OQ-1: nhãn giá trị <code>check_id</code> (paid → "Đã thu đủ", partly_paid → "Thu một phần", not_paid → "Chưa thu", oms_gateway_mismatch → "OMS lệch cổng thanh toán") + 8 trường chính (Trạng thái đơn · Tổng hoá đơn · Số mã thanh toán · Đã thu · Chưa thu · Tổng đã thu · Tổng còn thiếu · Lệch OMS ↔ cột <code>order_status</code>, <code>total_bill</code>, <code>payments</code>, <code>paid</code>, <code>unpaid</code>, <code>paid_total</code>, <code>owing_total</code>, <code>mismatch</code> — cả 8 có thật trong <code>columns</code> của <code>s03a_detect</code>). OQ-2: E2E thật 3 đơn INC-08.1 sau merge vào <code>ci</code>, kiểm khói trên dev EKS trước merge.</td></tr>
+      <tr><td>2026-11-04</td><td><b>Spec review Pass 1</b> (trước khi code, xem Reviewer Log): đối chiếu từng file:dòng với code; mục "Phải kiểm" giải xong 6/7, chuyển vào §Design "Đã kiểm" có bằng chứng; sửa: kiểu trả về <code>declared_result_entries</code> có caller thứ hai (<code>test_s3_w2_pack.py:464</code>), INC-08.1 PHẢI nâng <code>version</code> 1.3.0 → 1.4.0 (loader từ chối cùng version khác hash), sinh lại pack không cần xlsx (drafts đã commit — <code>_dwf_finish_support</code>), cổng thoát <code>pack_from_template --check</code> không chạy được không có xlsx ⇒ thay; <code>result_card_for</code> luôn dùng định nghĩa ĐÃ GHIM (dispatch hôm nay dùng định nghĩa sống); trần <code>results</code> 32 → 16 KiB (trần 4 MiB phản hồi HTTP của Cowork × 200 tin); test thẻ sang file mới (<code>test_chat_cards_schema.py</code> 787/800); <code>ResultTable</code> dùng <code>useId</code> (id trùng khi nhiều tin chat); Cowork không cắt dòng trong <code>summaryCard</code>; DAG + cổng thoát sửa theo lệnh có thật. Bỏ nhãn "CHỜ APPROVE" ở đầu trang (G1: không lưu trạng thái duyệt trong HTML).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ CONTEXT ═════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Hôm nay chat nói gì khi lượt chạy xong</h3>
+    <table>
+      <tr><th>Cửa</th><th>Đường code (đã đọc, nhánh <code>ci</code> 04/11)</th><th>Người dùng thấy</th></tr>
+      <tr><td>Portal kb-chat (Tím, <code>/kb-chat</code>)</td>
+        <td><code>worker.py:51-56</code> gọi <code>kb_run_message.run_end_hook</code> (song song với <code>_finalize_run_summary</code>, mỗi hook một luồng executor) → <code>post_result</code> (<code>kb_run_message.py:125-146</code>) → <code>message_for</code> (<code>:102-122</code>) → <code>chat_run_followup.compose</code> (<code>chat_run_followup.py:220-267</code>). Luồng đang theo (relay) dùng cùng <code>message_for</code> ở <code>services/api/_kb_chat_follow.py::_record</code>.</td>
+        <td>Chữ: "«tên»: &lt;headline&gt;" + dòng yêu cầu + "Chi tiết lượt chạy: /runs/…". Thẻ: <code>run_status</code> (+ <code>approval</code>, + chip <code>recheck:</code> khi <code>degraded</code>). <b>Không có số kết quả nào.</b> FE <code>IntentCards.tsx:175-199</code> không có nhánh <code>run_result</code>.</td></tr>
+      <tr><td>Chat Dạy việc (Portal <code>TeachChatPanel</code>, Cowork <code>TeachConversation</code>)</td>
+        <td><code>run_summary.publish</code> → <code>_push_chat_card</code> (<code>run_summary.py:458-480</code>) ghi tin + thẻ <code>run_result_card(summary)</code> (<code>:418-438</code>) vào transcript phiên dạy. <code>summary</code> = <code>run_summary.load</code> — KHÔNG có <code>results</code>.</td>
+        <td>Portal <code>TeachRunResultCard.tsx:51-86</code> gọi <code>GET /runs/{id}/summary</code> nhưng chỉ vẽ <code>RunSummaryNumbers</code> (khớp/lệch, quy tắc) + file. Cowork <code>RunResultView.tsx</code> vẽ thẻ từ transcript, không có bảng.</td></tr>
+      <tr><td>Cowork <code>/chat</code> (relay lượt chạy đọc trang)</td>
+        <td><code>services/api/_chat_dispatch.py:255-263</code> dựng <code>run_result</code> từ <code>run_summary.load</code> hoặc <code>_bare_result</code> (<code>:273-285</code>) rồi <code>sheet_run_end.end_cards</code> (chỉ gắn thẻ khi pha ∈ succeeded/partially_failed/degraded). <code>_bare_result</code> tính số với <code>prepared["definition"]</code> = định nghĩa SỐNG (<code>workflow_context</code>), không phải bản ghim.</td>
+        <td>Thẻ <code>run_result</code> không có bảng.</td></tr>
+      <tr><td>Trang lượt chạy <code>/runs/:id</code></td>
+        <td><code>routes_run_summary.py:50-56</code>: <code>results</code> thêm lúc đọc bằng <code>run_result_tables.load_results</code>; FE <code>RunResult.tsx:109</code> → <code>RunResultTables.tsx</code>.</td>
+        <td>Thẻ "Kết quả": mọi bảng của các bước khai trong <code>result_steps</code>, ≤ 200 dòng/bảng, tên cột = khoá thô (<code>check_id</code>, <code>paid_total</code>…).</td></tr>
+    </table>
+    <h3>Khoảng trống</h3>
+    <ul>
+      <li>AMS giao INC-08.1 qua Tím, lượt chạy xong ⇒ phải bấm link sang <code>/runs/:id</code> mới biết "đã thu đủ chưa, thiếu bao nhiêu". Dữ liệu đã có sẵn (<code>results</code>), chỉ chưa đi vào tin chat.</li>
+      <li>Tên cột thô (<code>check_id</code>, <code>owing_total</code>, <code>total_left</code>) và giá trị thô (<code>paid</code>, <code>missing_right</code>) khó đọc cho AMS, ở cả chat lẫn trang lượt chạy. <code>result_steps</code> hôm nay chỉ khai được thứ tự cột (<code>run_result_tables.py:58-75</code>, <code>pack_checks.py:96-137</code>).</li>
+      <li>Ba cửa chat dựng thẻ kết quả theo ba cách (<code>compose</code> không có <code>run_result</code>; <code>_push_chat_card</code> và <code>_chat_dispatch._bare_result</code> mỗi nơi tự dựng) — thêm bảng vào từng nơi bằng tay sẽ thành ba đường. Spec này gom về MỘT builder.</li>
+    </ul>
+    <h3>Test case</h3>
+    <p>Workflow <code>wf_ams_inc_08_1</code> (pack <code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code>, overlay <code>packs/authoring/ams-w2-order-payment-investigation.json</code>) khai 4 bước kết quả: <code>s03a_detect</code> (kết luận, <code>rule_table_decision</code>: <code>check_id</code> ∈ {<code>paid</code>, <code>partly_paid</code>, <code>not_paid</code>, <code>oms_gateway_mismatch</code>} + <code>reason</code>), <code>s01e_payment_totals</code> (tổng, cột đã là chữ Việt), <code>s01d_payment_table</code> (từng mã), <code>s01f_oms_reconcile</code> (<code>keyed_reconcile</code>: left = <code>payments</code> cổng thanh toán, right = <code>omsPayments</code>). Không có <code>pl</code> ⇒ <code>s03b_handoff</code> bỏ qua ⇒ lượt chạy kết thúc <code>degraded</code> (thuộc <code>run_summary.SUMMARY_STATUSES</code>).</p>
+  </section>
+
+  <!-- ═════════════════════════ REQUIREMENTS ═════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Lượt chạy giao từ chat kết thúc với kết quả (trạng thái ∈ <code>SUMMARY_STATUSES</code> = <code>succeeded</code> / <code>degraded</code> / <code>partially_failed</code>) và workflow ghim khai <code>result_steps</code> ⇒ tin kết quả trong chat mang các bảng kết quả.</td><td>Thẻ <code>run_result</code> có <code>results</code> ở cả 3 cửa: kb-chat (cả tin relay lẫn tin do hook ghi), chat Dạy việc, Cowork <code>/chat</code>. Test backend mỗi cửa + FE render.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>MỘT nguồn dữ liệu: bảng trong chat = bảng trang lượt chạy (cùng <code>run_result_tables.result_tables</code>, cùng định nghĩa ghim, cùng step rows).</td><td>Với 3 đơn INC-08.1 trên CI: mọi ô của mọi dòng hiện trong chat == ô tương ứng trong <code>GET /runs/{id}/summary.results</code> (so máy, không nhìn mắt). Không có hàm dựng bảng thứ hai (grep).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Số chỉ từ tính toán tất định; dòng kết luận = ô của cột kết luận (<code>reason</code> của bước kết luận) NGUYÊN VĂN; không LLM tạo/viết lại số hay câu kết luận.</td><td>Không lời gọi <code>LLMService</code>/<code>gateway</code> nào mới (grep diff). Test: chuỗi "Kết luận: …" == <code>rows[i][headline]</code> từng ký tự.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Bố cục trong chat (B 04/11): bảng 1 có khai cột kết luận ⇒ mỗi dòng = "Kết luận: &lt;câu&gt;" + các trường chính đã khai; bảng 2 hiện đủ cột; bảng 3+ thu gọn (mở bằng tay); mỗi bảng tối đa 20 dòng, dư ⇒ "Còn N dòng — xem chi tiết" link <code>/runs/:id</code>.</td><td>Vitest: 1/2/4 bảng, bảng 25 dòng ⇒ 20 dòng + "Còn 5 dòng"; bảng 1 không khai cột kết luận ⇒ vẽ như bảng thường; trạng thái <code>skipped</code>/<code>failed</code>/<code>not_run</code> dùng đúng câu của trang lượt chạy.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Nhãn cột + nhãn giá trị khai trong <code>result_steps</code>; trang lượt chạy và chat cùng hiện nhãn (một hàm FE). Khai nhãn cho cột không có trong <code>columns</code> của mục ⇒ cài pack thất bại (fail-loud).</td><td>Test <code>check_result_steps</code>: cột lạ trong <code>labels</code>/<code>value_labels</code>/<code>headline</code>/<code>key_columns</code> ⇒ <code>ValueError</code>. INC-08.1 khai nhãn cho bảng kết luận (<code>s03a_detect</code>) và bảng đối chiếu OMS (<code>s01f_oms_reconcile</code>); hai bảng giữa (<code>s01e</code>, <code>s01d</code>) đã có tên cột tiếng Việt nên không khai (§7, sửa 2026-11-04 theo stage 2); <code>pack_lint</code> + schema <code>worker-pack</code> xanh. Bảng mã paymentType/paymentStatus: không làm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Hợp đồng thẻ đóng: <code>run_result.results</code> khai trong <code>chat_card_schema</code> (union đóng), dump <code>contracts/schemas/chat-card.schema.json</code> + client sinh lại; shape bảng trong thẻ = shape <code>RunSummaryResultTable</code> (OpenAPI).</td><td><code>validate_card</code> nhận thẻ mới, từ chối trường lạ / vượt trần; <code>jsonschema</code> validate từng thẻ dựng được với <code>chat_card_schema()</code> (test ở file MỚI <code>services/tests/test_chat_card_run_result.py</code> — <code>test_chat_cards_schema.py</code> đã 787/800 dòng); test so tập trường bảng thẻ == tập trường <code>RunSummaryResultTable</code>; <code>make contracts-check</code> sạch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Trần kích thước trong thẻ: ≤ 8 bảng, ≤ 40 cột/bảng, ≤ 20 dòng/bảng, ô chữ ≤ 500 ký tự, cả <code>results</code> ≤ 16 KiB (JSON, UTF-8). <span class="muted">(Pass 1: 32 → 16 KiB — transcript Dạy việc trả tối đa 200 tin, <code>teams_chat_store._MAX_LIST_LIMIT</code>; Cowork từ chối phản hồi HTTP &gt; 4 MiB, <code>apps/cowork/src-tauri/src/http.rs:42</code>; 200 × 16 KiB = 3,2 MiB còn dư cho phần khác của tin.)</span> Vượt trần ⇒ bảng đó mang trạng thái <code>too_large_for_chat</code> (không dòng) và chat hiện "xem ở trang lượt chạy" — KHÔNG cắt chữ trong ô (không đổi giá trị).</td><td>Test builder: ô 501 ký tự / tổng &gt; 16 KiB ⇒ bảng cuối chuyển <code>too_large_for_chat</code>, các bảng trước giữ nguyên; metric <code>outcome="too_large"</code> tăng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Workflow không khai <code>result_steps</code> — không đổi gì: kb-chat không có thẻ mới, chữ tin không đổi; thẻ Dạy việc/Cowork không có <code>results</code>.</td><td>Test hồi quy: <code>compose</code> / <code>run_result_card</code> cho workflow không khai ⇒ output byte-giống bản trước (snapshot test hiện có xanh, không sửa test).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Tương thích ngược: transcript/thẻ cũ không có <code>results</code> vẫn vẽ như cũ; client cũ (Cowork bản trước) gặp trường mới không vỡ.</td><td>Vitest + test Cowork: thẻ không <code>results</code> ⇒ render như trước; <code>isChatCard</code> của Cowork bản hiện tại nhận thẻ có <code>results</code> (test).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Đường guard của kb-chat giữ nguyên: câu tin bị guard từ chối (<code>held</code>) ⇒ thẻ <code>run_result</code> cũng không đi (như thẻ approval hôm nay, <code>chat_run_followup.py:258</code>).</td><td>Test: guard trả refusal ⇒ <code>cards</code> không chứa <code>run_result</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Đo được: mỗi lần dựng bảng cho chat đếm theo cửa + kết quả.</td><td>Counter <code>agentos_chat_run_results_total{door,outcome}</code> có trên <code>/metrics</code> worker + api; test đếm.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-12</td><td>Hướng dẫn người dùng cập nhật (VN + EN) cùng thay đổi.</td><td><code>docs/guide/user-guide.html</code> (#kb-chat-run-follow, #teach-run-result) + <code>docs/guide/agentops-user-guide.html</code> (#s6c-chat-run-follow) mô tả bảng trong tin.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted">Ngoài phạm vi: bảng mã → nhãn paymentType/paymentStatus ICT (OQ-13 <code>ams-inc-08-1-aegis</code>); câu tóm tắt bằng LLM; trang/tab/nav mới; tải file từ thẻ kb-chat; bảng cho lượt chạy <code>failed</code>/<code>cancelled</code> (trang lượt chạy cũng không có — <code>routes_run_summary.py:42-49</code> trả 404).</p>
+  </section>
+
+  <!-- ═════════════════════════ DESIGN ═════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Harness component (G0)</h3>
+    <table>
+      <tr><th>Component</th><th>Phần trong spec này</th></tr>
+      <tr><td>1 Context</td><td>Định nghĩa workflow KHAI bảng nào là kết quả, nhãn cột/giá trị, cột kết luận, trường chính (<code>result_steps</code>) — không suy luận gì từ dữ liệu.</td></tr>
+      <tr><td>3 Validation</td><td><code>pack_checks.check_result_steps</code> fail-loud khi khai cột lạ; <code>validate_card</code> + union đóng kiểm thẻ trước khi lên dây; trần kích thước suy biến thành "xem ở trang lượt chạy" (degrade-to-resolvable, không cắt giá trị).</td></tr>
+      <tr><td>6 Observability</td><td><code>agentos_chat_run_results_total{door,outcome}</code>.</td></tr>
+      <tr><td>7 Orchestration</td><td>Hook cuối lượt chạy (đã có) → MỘT builder thẻ cho mọi cửa.</td></tr>
+    </table>
+    <p>Độ tin cậy đến từ harness: số do bước tất định tính và lưu (<code>outputs_json</code>), chat chỉ chiếu lại; không có prompt/model nào trong đường này (G0 inv. 2).</p>
+
+    <h3>Luồng dữ liệu</h3>
+    <div class="diagram">
+      <svg class="flowsvg" viewBox="0 0 860 400" role="img" aria-label="Luồng: lượt chạy xong, bảng kết quả, thẻ run_result, ba cửa chat, giao diện">
+        <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <rect class="box" x="10" y="20" width="190" height="62" rx="10"/>
+        <text class="t" x="22" y="44">Lượt chạy kết thúc</text>
+        <text class="d" x="22" y="62">worker set_run_status → hooks</text>
+        <rect class="box chg" x="10" y="120" width="190" height="78" rx="10"/>
+        <text class="t" x="22" y="144">result_steps (định nghĩa ghim)</text>
+        <text class="d" x="22" y="162">+ labels · value_labels</text>
+        <text class="d" x="22" y="178">+ headline · key_columns</text>
+        <rect class="box chg" x="250" y="20" width="200" height="78" rx="10"/>
+        <text class="t" x="262" y="44">run_result_tables.result_tables</text>
+        <text class="d" x="262" y="62">MỘT hàm dựng bảng</text>
+        <text class="d" x="262" y="78">+ column_labels / value_labels</text>
+        <rect class="box" x="250" y="130" width="200" height="62" rx="10"/>
+        <text class="t" x="262" y="154">GET /runs/{id}/summary</text>
+        <text class="d" x="262" y="172">results ≤ 200 dòng → /runs/:id</text>
+        <rect class="box new" x="500" y="20" width="200" height="78" rx="10"/>
+        <text class="t" x="512" y="44">run_result_chat (mới)</text>
+        <text class="d" x="512" y="62">chat_results: trần 20 dòng, 16 KiB</text>
+        <text class="d" x="512" y="78">result_card_for: MỘT builder thẻ</text>
+        <rect class="box chg" x="500" y="130" width="200" height="62" rx="10"/>
+        <text class="t" x="512" y="154">run_result card + results</text>
+        <text class="d" x="512" y="172">validate_card (union đóng)</text>
+        <rect class="box chg" x="250" y="240" width="170" height="62" rx="10"/>
+        <text class="t" x="262" y="264">kb_run_message</text>
+        <text class="d" x="262" y="282">compose → kb_message.next_step</text>
+        <rect class="box chg" x="440" y="240" width="170" height="62" rx="10"/>
+        <text class="t" x="452" y="264">_push_chat_card</text>
+        <text class="d" x="452" y="282">team_chat_messages</text>
+        <rect class="box chg" x="630" y="240" width="170" height="62" rx="10"/>
+        <text class="t" x="642" y="264">_chat_dispatch relay</text>
+        <text class="d" x="642" y="282">Cowork /chat stream</text>
+        <rect class="box new" x="250" y="330" width="360" height="56" rx="10"/>
+        <text class="t" x="262" y="352">Portal ChatRunResults (mới)</text>
+        <text class="d" x="262" y="370">dùng lại ResultTable của /runs/:id — IntentCards + TeachRunResultCard</text>
+        <rect class="box new" x="630" y="330" width="170" height="56" rx="10"/>
+        <text class="t" x="642" y="352">Cowork RunResultTablesView</text>
+        <text class="d" x="642" y="370">trong RunResultView</text>
+        <path class="ln" d="M200,51 L250,51"/>
+        <path class="ln" d="M200,150 C225,150 225,80 250,80"/>
+        <path class="ln" d="M350,98 L350,130"/>
+        <path class="ln" d="M450,59 L500,59"/>
+        <path class="ln" d="M600,98 L600,130"/>
+        <path class="ln" d="M560,192 C460,215 340,215 335,240"/>
+        <path class="ln" d="M600,192 L525,240"/>
+        <path class="ln" d="M640,192 L715,240"/>
+        <path class="ln" d="M335,302 L380,330"/>
+        <path class="ln" d="M525,302 L480,330"/>
+        <path class="ln" d="M715,302 L715,330"/>
+        <path class="ln" d="M350,192 C350,320 300,320 300,330"/>
+      </svg>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>1. Khai trong <code>result_steps</code> (Context)</h3>
+    <p>Dạng đối tượng của một mục (hôm nay <code>{"step", "columns"}</code>) thêm 4 khoá TUỲ CHỌN. Mọi khoá mới chỉ hợp lệ khi mục có <code>columns</code>, và mọi tên cột nêu ra phải nằm trong <code>columns</code> của chính mục đó.</p>
+<pre>{"step": "s03a_detect",
+ "columns": ["check_id", "reason", ...],
+ "labels":       {"check_id": "Kết quả kiểm", "paid_total": "Tổng đã thu", ...},   // cột → nhãn (1..80 ký tự)
+ "value_labels": {"check_id": {"paid": "Đã thu đủ", "not_paid": "Chưa thu", ...}}, // cột → {giá trị thô → nhãn}
+ "headline":     "reason",                                                         // cột câu kết luận — CHỈ mục đầu tiên
+ "key_columns":  ["check_id", "order_status", "total_bill", ...]}                  // ≤ 8 trường chính — CHỈ mục đầu tiên, cần headline</pre>
+    <ul>
+      <li><b>Kiểm (fail-loud, lúc cài pack):</b> <code>pack_checks.check_result_steps</code> mở rộng: khoá mục ⊆ {<code>step</code>, <code>columns</code>, <code>labels</code>, <code>value_labels</code>, <code>headline</code>, <code>key_columns</code>}; cột lạ ⇒ <code>ValueError("result_steps item 's03a_detect': labels names column(s) ['x'] that columns does not list")</code>; nhãn rỗng / &gt; 80 ký tự; <code>value_labels</code> khoá giá trị là chuỗi không rỗng; <code>headline</code>/<code>key_columns</code> trên mục không phải đầu tiên, <code>key_columns</code> không có <code>headline</code>, &gt; 8 phần tử hoặc trùng ⇒ lỗi. Cùng luật vào <code>contracts/schemas/worker-pack.schema.json</code> (<code>additionalProperties: false</code>, <code>maxItems</code>, <code>maxLength</code>); luật "cột phải thuộc <code>columns</code>" và "chỉ mục đầu" là luật chéo trường ⇒ chỉ ở <code>check_result_steps</code>, mô tả trong <code>description</code> của schema (cùng cách <code>narrative</code> hôm nay).</li>
+      <li><b>Lúc chạy:</b> <code>declared_result_entries</code> đổi kiểu trả về từ tuple <code>(step, columns)</code> sang <code>ResultEntry</code> (frozen dataclass: <code>step_id</code>, <code>columns</code>, <code>labels</code>, <code>value_labels</code>, <code>headline</code>, <code>key_columns</code>); <code>declared_result_steps</code> giữ chữ ký. Caller (grep Pass 1): <code>run_result_tables.py</code> + <code>services/tests/test_s3_w2_pack.py:461-464</code> (<code>dict(declared_result_entries(definition))</code> — vỡ với dataclass ⇒ stage 1 sửa dòng đó thành <code>{e.step_id: e.columns for e in …}</code>, cùng lúc đổi kiểu).</li>
+      <li><b>Định nghĩa không qua cổng cài (Pass 1):</b> <code>check_result_steps</code> chỉ chạy ở <code>loader._validate_workflow</code> (<code>loader.py:163</code>, cũng là đường của <code>scripts/pack_lint.py:103</code> và <code>pack_files.py:73</code>). Hai đường phát hành qua API — <code>services/api/_workflows_publish.py:119</code>, <code>services/api/_workflows_lifecycle_routes.py:240</code> → <code>workflow_versions.publish_version</code> — KHÔNG gọi nó (có từ trước spec này). Vì vậy lúc chạy <code>declared_result_entries</code> giữ luật hiện có "mục hỏng bị bỏ qua": khoá nhãn hỏng / nhắc cột không có trong <code>columns</code> ⇒ bỏ RIÊNG khoá đó (log <code>warning</code> kèm step id, không log giá trị), bảng vẫn hiện với tên cột thô — degrade-to-resolvable, không raise trong hook cuối lượt chạy. Đưa <code>check_result_steps</code> vào <code>publish_version</code> là việc chung ngoài phạm vi ⇒ orchestrator mở issue <code>kind::tech-debt</code> (T-7).</li>
+      <li><b>Nhãn giá trị khớp thế nào:</b> ô là chuỗi ⇒ so nguyên chuỗi; ô là số nguyên ⇒ so <code>str(int)</code>; kiểu khác (số thực, bool, list, object, null) không bao giờ đổi nhãn. Không khớp ⇒ hiện giá trị thô (không bịa).</li>
+    </ul>
+
+    <h3>2. Bảng trả ra — hợp đồng <code>RunSummaryResultTable</code> (OpenAPI) thêm 4 trường tuỳ chọn</h3>
+    <table>
+      <tr><th>Trường</th><th>Kiểu</th><th>Có khi</th><th>Ghi chú</th></tr>
+      <tr><td><code>column_labels</code></td><td><code>array&lt;string|null&gt;</code>, thẳng hàng <code>columns</code></td><td>mục khai <code>labels</code></td><td><code>null</code> = cột không có nhãn (cột chưa khai, nối sau) ⇒ FE hiện tên cột.</td></tr>
+      <tr><td><code>value_labels</code></td><td><code>object&lt;column, object&lt;string, string&gt;&gt;</code></td><td>mục khai <code>value_labels</code></td><td>Giá trị thô trong <code>rows</code> KHÔNG đổi — FE tra bảng này lúc vẽ.</td></tr>
+      <tr><td><code>headline_column</code></td><td><code>string</code></td><td>mục đầu khai <code>headline</code></td><td>Tên cột (không phải chỉ số).</td></tr>
+      <tr><td><code>key_columns</code></td><td><code>array&lt;string&gt;</code>, ≤ 8</td><td>mục đầu khai <code>key_columns</code></td><td>Tập con của <code>columns</code>.</td></tr>
+    </table>
+    <p>Trang <code>/runs/:id</code> dùng <code>column_labels</code>/<code>value_labels</code> (cùng hàm FE với chat ⇒ cùng chữ). <code>headline_column</code>/<code>key_columns</code> chỉ chat dùng. Không khai ⇒ trường vắng ⇒ JSON trả ra byte-giống hôm nay (R-8).</p>
+
+    <h3>3. Thẻ <code>run_result</code> thêm <code>results</code> (union đóng)</h3>
+    <ul>
+      <li><code>chat_card_schema.py</code> đang đúng 500 dòng (ngân sách 500, không có trong baseline) ⇒ tách các schema con của <code>run_result</code> (<code>_RULE_IMPACT</code>, <code>_RUN_NUMBERS</code>, <code>_RUN_ARTIFACT</code>, <code>_RUN_DIFF</code>, <code>_RUN_ROW_SUMMARY</code>) + schema bảng mới sang module mới <code>services/runtime/ai/chat_card_run_result.py</code>; <code>chat_card_schema</code> import lại (net giảm dòng). <code>_CARDS</code> vẫn là bảng DUY NHẤT.</li>
+      <li><code>CARD_RUN_RESULT</code> thêm thuộc tính tuỳ chọn <code>results: {"type": "array", "maxItems": 8, "items": _RUN_RESULT_TABLE}</code>, không vào <code>required</code>.</li>
+      <li><code>_RUN_RESULT_TABLE</code> = <code>_obj({...}, required=(step_id, title, status, columns, rows, row_count, truncated))</code>: <code>step_id</code>/<code>title</code>/<code>status</code> string; <code>columns</code> array string <code>maxItems 40</code>; <code>rows</code> array <code>maxItems 20</code> của array <code>items {}</code>; <code>row_count</code> int ≥ 0; <code>truncated</code> bool; 4 trường tuỳ chọn như §2. Tập trường == tập trường <code>RunSummaryResultTable</code> (test boundary chốt).</li>
+      <li><b>Lưu ý validator tay</b> (<code>_check</code>/<code>_check_object</code>, đã đọc): không đi vào <code>additionalProperties: {schema}</code> (như <code>counts</code> hôm nay) và không có <code>maxLength</code> ⇒ kiểu bên trong <code>value_labels</code> + trần 500 ký tự/ô do builder bảo đảm, test kiểm lại bằng <code>jsonschema</code> thật với <code>chat_card_schema()</code> (mẫu <code>test_chat_cards_schema.py</code>). Không mở rộng validator tay (ngoài phạm vi).</li>
+      <li>Dump <code>contracts/schemas/chat-card.schema.json</code> bằng <code>scripts/contracts/dump-owned.py</code>; <code>make contracts-gen</code> sinh lại TS/Py/Rust.</li>
+    </ul>
+
+    <h3>4. MỘT builder cho mọi cửa — module mới <code>services/runtime/run_result_chat.py</code></h3>
+    <p>Lý do module mới: <code>run_summary.py</code> 487/500 dòng; <code>_chat_dispatch._bare_result</code> là bản dựng thứ hai đang có — gom về đây (DRY, G5).</p>
+<pre>CHAT_RESULT_MAX_TABLES = 8; CHAT_RESULT_MAX_COLUMNS = 40; CHAT_RESULT_MAX_ROWS = 20
+CHAT_CELL_MAX_CHARS = 500;  CHAT_RESULTS_MAX_BYTES = 16 * 1024;  TOO_LARGE = "too_large_for_chat"
+
+def chat_results(tables: list[dict]) -> list[dict]
+    # chiếu bảng của result_tables(max_rows=CHAT_RESULT_MAX_ROWS) vào trần chat; bảng vượt
+    # trần cột/ô hoặc làm tổng JSON > 16 KiB (tính từ bảng cuối ngược lên) ⇒ status TOO_LARGE,
+    # columns/rows rỗng, row_count giữ nguyên. Không bao giờ cắt chữ trong ô.
+
+def result_card_for(run: Mapping, *, store, door: str, summary: dict | None = None,
+                    definition: dict | None = None, steps: list | None = None) -> dict | None
+    # None khi run.status ∉ SUMMARY_STATUSES.
+    # definition: CHỈ bản ghim — None ⇒ tự nạp definition_for_activity(store, workflow_id,
+    #   run_id=…) (cùng hàm load_results dùng). Caller đã có bản ghim (kb_run_message.message_for)
+    #   thì truyền vào; _chat_dispatch KHÔNG truyền prepared["definition"] (định nghĩa sống).
+    # summary: caller có sẵn (run_summary._push_chat_card) ⇒ dùng; không ⇒ run_summary.load(...);
+    #   chưa có hàng run_summaries (hook tóm tắt chạy SONG SONG, worker.py:51-56) ⇒ bản trần:
+    #   numbers = compute_numbers(steps, definition) + artifacts của run (đúng như _bare_result
+    #   hôm nay), narrative None/"none". Không bao giờ chờ / ghi run_summaries.
+    # results = chat_results(result_tables(steps, definition, max_rows=20)) CHỈ khi definition
+    #   khai result_steps; không khai ⇒ thẻ KHÔNG có khoá "results" (không phải []) — R-8.
+    # → run_summary.run_result_card(summary, results=results) (validate_card). Import
+    #   run_summary ở mức module; run_summary._push_chat_card import module này TRONG hàm (vòng).
+    # Đếm agentos_chat_run_results_total{door, outcome}.</pre>
+    <table>
+      <tr><th>Cửa</th><th>Sửa</th></tr>
+      <tr><td>kb-chat (relay + hook)</td><td><code>kb_run_message.message_for</code> (đã nạp bản ghim ở <code>kb_run_message.py:113</code>) gọi <code>result_card_for(run, door="kb_chat", definition=definition, steps=…)</code> CHỈ khi định nghĩa khai <code>result_steps</code> (R-8: không khai ⇒ không thẻ mới), truyền vào <code>compose(..., result_card=…)</code>. <code>compose</code> (thuần) thêm <code>result_card</code> vào <code>built</code> sau <code>run_status</code>, bỏ khi <code>refusal</code> (R-10). Chữ tin KHÔNG đổi (AD-3).</td></tr>
+      <tr><td>Chat Dạy việc</td><td><code>run_summary._push_chat_card</code> thay <code>run_result_card(summary)</code> bằng <code>result_card_for(run, door="teach_chat", summary=summary, store=store)</code> (hàng tóm tắt luôn đã có ở đường này — gọi sau <code>finalize</code>/<code>attach_narrative</code>); <code>attach_narrative</code> → <code>publish</code> đi cùng đường nên tin phát lại sau câu kể cũng mang bảng. <code>run_result_card</code> thêm tham số <code>results: list | None = None</code> (không có ⇒ thẻ như cũ).</td></tr>
+      <tr><td>Cowork <code>/chat</code> relay</td><td><code>_chat_dispatch</code> dòng 257-260 gọi <code>result_card_for(run, door="cowork_chat", store=store, steps=steps)</code> (không truyền <code>prepared["definition"]</code>); xoá <code>_bare_result</code> (đã gom). <code>end_cards</code> → <code>chat_cards.with_row_details</code> giữ mọi khoá của thẻ (<code>dict(card)</code>, <code>chat_cards.py:331-341</code>) ⇒ <code>results</code> đi qua nguyên vẹn, được validate lại. <b>Đổi hành vi có chủ ý (AD-6):</b> số của thẻ bản trần nay tính trên bản ghim thay vì bản sống.</td></tr>
+    </table>
+    <p><b>Vì sao số giống trang lượt chạy (R-2):</b> cả hai gọi <code>run_result_tables.result_tables(list_steps(run_id), definition_for_activity(...))</code>; step outputs đã ghi xong khi lượt chạy kết thúc và không đổi; chat lấy 20 dòng đầu, trang lấy 200 dòng đầu, cùng thứ tự. Thẻ trong transcript là ảnh chụp lúc kết thúc; trang đọc lại lúc xem — cùng dữ liệu bất biến.</p>
+    <p><b>Kết quả <code>outcome</code> của metric:</b> <code>attached</code> · <code>none</code> (không khai / lượt chạy ĐÃ KẾT THÚC mà trạng thái không có tóm tắt — lượt chạy còn đang chạy, vd tin relay kb-chat khi cửa sổ theo dõi đóng trước, KHÔNG đếm; Pass 2 F2-1) · <code>too_large</code> (≥ 1 bảng chuyển <code>too_large_for_chat</code>) · <code>error</code> (dựng hỏng — log + không thẻ; tin chữ vẫn đi, như <code>publish</code> hôm nay "best-effort").</p>
+
+    <h3>5. Portal — dùng lại bảng của <code>/runs/:id</code></h3>
+    <ul>
+      <li><code>components/runs/RunResultTables.tsx</code>: <b>export</b> <code>ResultTable</code> (đang là hàm nội bộ dòng 46) thêm prop tuỳ chọn <code>maxRows?: number</code> và <code>runId?: string</code> (dư dòng ⇒ "Còn {count} dòng — xem chi tiết" <code>Link</code> tới <code>/runs/:id</code>); thêm hàm thuần <code>resultHeader(table, i)</code> (<code>column_labels[i] ?? columns[i]</code>) và <code>resultCellText(table, column, value)</code> (<code>value_labels</code> rồi <code>formatResultCell</code>). Trang lượt chạy dùng cùng hai hàm ⇒ cùng nhãn. Thêm câu cho trạng thái <code>too_large_for_chat</code> vào <code>STATUS_NOTE</code>. <b>Pass 1:</b> <code>headingId</code> hôm nay là <code>run-result-table-${index}</code> (dòng 47) — nhiều tin chat trên một trang ⇒ trùng id, <code>aria-labelledby</code> chỉ sai bảng ⇒ đổi sang <code>useId()</code> của React; sửa luôn chú thích đầu file dòng 8 ("Tên cột = tên cột của bảng") cho khớp nhãn. "Còn N dòng" tính <code>row_count − rows.length</code> hiển thị (đúng cả khi dữ liệu là 200 dòng từ <code>GET …/summary</code> ở thẻ Dạy việc, cắt hiển thị 20).</li>
+      <li>Mới <code>components/runs/ChatRunResults.tsx</code> (presentational, props <code>{results, runId}</code>): bảng 0 có <code>headline_column</code> ⇒ mỗi dòng (≤ 20) "Kết luận: &lt;ô&gt;" + <code>&lt;dl&gt;</code> các <code>key_columns</code> (nhãn: giá trị); không có ⇒ <code>ResultTable</code>. Bảng 1 ⇒ <code>ResultTable maxRows=20</code>. Bảng 2+ ⇒ trong <code>&lt;details&gt;</code> "Xem thêm {count} bảng". Hằng <code>CHAT_RESULT_MAX_ROWS = 20</code> mirror Python (như <code>TERMINAL_RUN_PHASES</code> ở <code>runResultPoll.ts:22-24</code>).</li>
+      <li><code>components/kb/IntentCards.tsx</code>: <code>case "run_result"</code> ⇒ <code>&lt;ChatRunResults results={card.results ?? []} runId={card.run_id} /&gt;</code> (không <code>results</code> ⇒ null). <code>lib/kbCardTypes.ts</code>: thêm <code>KbRunResultCard</code> vào union <code>KbChatCard</code> (chỉ trường Portal vẽ: <code>card</code>, <code>run_id</code>, <code>results?</code>).</li>
+      <li><code>components/teach/TeachRunResultCard.tsx</code>: thêm <code>&lt;ChatRunResults results={summary.results ?? []} runId={runId} /&gt;</code> dưới <code>RunSummaryNumbers</code>; <code>previewFromCard</code> mang <code>results</code> của thẻ. <code>lib/teachRunResultApi.ts</code>: <code>RunSummaryResultTable</code> thêm 4 trường tuỳ chọn.</li>
+      <li><b>IA:</b> không trang/tab/mục nav mới; chỉ nội dung trong thẻ chat đã có (bóng chat Tím, thẻ "Kết quả lượt chạy" Dạy việc). Ai thấy: người thấy tin chat đó (chủ hội thoại / chủ phiên dạy) — không mở rộng quyền; link "xem chi tiết" đi qua kiểm quyền <code>/runs/:id</code> hiện có.</li>
+      <li><b>i18n (ADR-0100):</b> khoá mới trong <code>src/i18n/en/work.json</code> + <code>vi.json</code> (<code>npm run i18n:extract</code>): <code>work.runs.chat-results.conclusion</code> "Kết luận: {text}", <code>work.runs.chat-results.more-rows</code> "Còn {count} dòng — xem chi tiết", <code>work.runs.chat-results.more-tables</code> "Xem thêm {count} bảng", <code>work.runs.chat-results.region</code> "Kết quả trong tin", <code>work.runs.result-tables.too-large</code> "Bảng này lớn — xem ở trang lượt chạy.". Nhãn cột/giá trị là DỮ LIỆU định nghĩa (<code>data-i18n="user-content"</code>), không qua <code>t()</code>, không dịch EN. <code>check:i18n</code> cân bằng.</li>
+      <li><b>a11y:</b> vùng có <code>aria-label</code>; <code>&lt;details&gt;/&lt;summary&gt;</code> gốc (bàn phím sẵn); bảng giữ <code>scope="col"</code>, vùng cuộn <code>role="region"</code> + <code>tabIndex</code> như <code>ResultTable</code> hiện có; <code>&lt;dl&gt;</code> cho trường chính. Token màu sẵn có (<code>text-ink</code>, <code>text-muted</code>, <code>border-line</code>, <code>bg-card-2</code>); không palette thô.</li>
+      <li><b>Ngân sách file:</b> <code>IntentCards.tsx</code> 203 (+~4), <code>RunResultTables.tsx</code> 106 (+~25), <code>TeachRunResultCard.tsx</code> 89 (+~3), <code>ChatRunResults.tsx</code> mới ≤ 120.</li>
+    </ul>
+
+    <h3>6. Cowork</h3>
+    <ul>
+      <li>Cowork vẽ thẻ <code>run_result</code> ở <code>apps/cowork/src/ui/RunResultView.tsx</code> (dùng trong <code>TeachConversation.tsx:63</code>); guard <code>isChatCard</code> (<code>apps/cowork/src/cards.ts:352-364</code>) không từ chối trường lạ (đã đọc: không kiểm <code>Object.keys</code>) ⇒ bản Cowork cũ bỏ qua <code>results</code>, không vỡ (R-9). Rust (<code>src-tauri</code>) chỉ chuyển thẻ dạng JSON — <b>đã kiểm Pass 1:</b> <code>contracts.rs:27-31</code> chỉ re-export kiểu <code>EdgeFrame*</code>/<code>EdgeJob*</code>/<code>PolicyPack*</code>; <code>ChatCardPhase</code> chỉ trong <code>#[cfg(test)]</code> (<code>contracts.rs:46-103</code>); <code>chat.rs</code> chuyển nguyên văn chuỗi SSE cho webview (không parse, trần 8 MiB/stream), các lệnh <code>ipc_teach*.rs</code> trả <code>serde_json::Value</code>; <code>deny_unknown_fields</code> duy nhất ở <code>ipc_auth.rs:59</code> (<code>SsoProvider</code>). ⇒ trường mới không làm Rust từ chối thẻ. Trần cần nhớ: phản hồi HTTP ≤ 4 MiB (<code>http.rs:42</code>) — lý do trần 16 KiB (R-7).</li>
+      <li>Mới <code>apps/cowork/src/ui/RunResultTablesView.tsx</code>: cùng bố cục §5 (Cowork là app riêng, không dùng chung component với <code>services/ui-v2</code> — không có thư viện UI chung); cùng luật nhãn/ô/trần; "xem chi tiết" mở trang lượt chạy Portal như link hiện có của <code>RunResultView</code>. <code>cards.ts</code>: <code>isRunResultExtras</code> kiểm <code>results</code> nếu có (hỏng ⇒ bỏ cả thẻ, như <code>diff</code>). <code>runLive.ts::summaryCard</code> chép <code>results</code> từ tóm tắt NGUYÊN VẸN (Pass 1: không cắt dòng ở đây — một bản sao thứ hai của luật trần; view cắt hiển thị 20 dòng như Portal). Kiểu <code>RunResultCard</code> của Cowork lấy từ TS sinh ra (<code>cards.ts:19,170</code>) ⇒ Cowork làm sau stage 1.</li>
+    </ul>
+
+    <h3>7. INC-08.1 (test case, không code riêng)</h3>
+    <p>Chỉ sửa DỮ LIỆU: overlay <code>packs/authoring/ams-w2-order-payment-investigation.json</code> (<code>workflows.wf_ams_inc_08_1.result_steps</code> — <code>_pack_from_template_finish.DEFINITION_KEYS</code> chép nguyên văn vào <code>definition</code>) + <b>nâng <code>version</code> 1.3.0 → 1.4.0</b> cùng overlay, rồi sinh lại pack hoàn tất bằng ĐÚNG đường finish (không sửa tay pack hoàn tất). Nhãn: OQ-1 đã chốt (B 04/11, ủy quyền).</p>
+    <p><b>Sinh lại không cần xlsx (đã kiểm Pass 1):</b> drafts đã commit ở <code>packs/drafts/</code>; <code>services/tests/_dwf_finish_support._finished()</code> chạy đúng chuỗi của <code>--finish</code> (<code>finish</code> từng overlay → <code>derive_dispatch</code> → <code>widen_contracts</code> → <code>check_markers</code>) trên drafts + overlays. Chạy 04/11 trên HEAD: kết quả == pack đang ship từng byte (<code>True</code>). Lệnh ghi lại mọi pack hoàn tất:</p>
+<pre>../../.venv/bin/python -c "import sys; sys.path.insert(0,'.'); from pathlib import Path
+from services.tests._dwf_finish_support import _finished
+[Path(f'services/runtime/workforce_seed/packs/{s}.json').write_text(t, 'utf-8') for s, t in _finished().items()]"
+git status --short services/runtime/workforce_seed/packs/   # chỉ được đổi: authoring/ + ams-w2-…json</pre>
+    <p><code>scripts/pack_from_template.py --check</code> bắt buộc <code>--template team=xlsx</code> (<code>pack_from_template.py:113</code>) ⇒ KHÔNG dùng làm cổng thoát; cổng là <code>test_s3_w2_pack.py::test_the_finished_pack_is_the_draft_plus_the_overlay</code> (finished == finish(draft, overlay)) + <code>scripts/pack_lint.py</code> (0 finding, đã chạy 04/11 trên HEAD).</p>
+    <p><b>Vì sao phải nâng version (đã kiểm Pass 1):</b> <code>result_steps</code> nằm trong <code>definition</code> ⇒ đổi nhãn đổi <code>definition_hash</code> (<code>workflow_versions/_common.py:14-27</code>, băm cả định nghĩa); <code>loader.py:246-257</code> từ chối "version đã phát hành với định nghĩa KHÁC" ⇒ giữ 1.3.0 thì cài pack trên CI thất bại. <code>pack_sync.fingerprint_document</code> băm cả file pack ⇒ file đổi là đủ để sync cài lại (<code>pack_sync.py:205-216</code>). Bản mới vào <code>workflows</code> với <code>status='tested'</code> rồi loader tự phát hành (<code>loader.py:274-329</code>) và trỏ <code>current_version_id</code> sang 1.4.0 — trừ khi trên môi trường đã có bản MỚI HƠN (TD-2219, <code>_newer_current</code>) thì chỉ ghi nhận. Lượt chạy ghim bản lúc tạo (<code>store.create_run</code> → <code>_pin</code>, <code>store.py:294-310</code>) ⇒ lượt mới dùng 1.4.0 có nhãn, lượt cũ (1.3.0) hiện khoá thô (§9). Tiền lệ: #1790 nâng 1.2.0 → 1.3.0 khi thêm <code>result_steps</code>. Test phải sửa theo: <code>test_s3_w2_pack.py:264</code> (<code>== "1.3.0"</code>).</p>
+    <table>
+      <tr><th>Bước</th><th>Khai</th></tr>
+      <tr><td><code>s03a_detect</code></td><td><code>headline: "reason"</code>; <code>key_columns</code> (B 04/11, đúng thứ tự): <code>order_status</code>, <code>total_bill</code>, <code>payments</code>, <code>paid</code>, <code>unpaid</code>, <code>paid_total</code>, <code>owing_total</code>, <code>mismatch</code>. <code>labels</code>: order_status "Trạng thái đơn", total_bill "Tổng hoá đơn", payments "Số mã thanh toán", paid "Đã thu", unpaid "Chưa thu", paid_total "Tổng đã thu", owing_total "Tổng còn thiếu", mismatch "Lệch OMS" (8 nhãn B chốt); các cột còn lại theo đề xuất: check_id "Kết quả kiểm", reason "Lý do", owing "Số mã còn phải thu", unknown_remaining "Số mã chưa có số còn phải thu", oms_checked "Số mã đã đối chiếu OMS", amount_mismatch "Lệch số tiền", oms_only "Chỉ có ở OMS", gateway_only "Chỉ có ở cổng thanh toán", severity "Mức độ". <code>value_labels.check_id</code> (B 04/11): paid "Đã thu đủ", partly_paid "Thu một phần", not_paid "Chưa thu", oms_gateway_mismatch "OMS lệch cổng thanh toán". Nghĩa cột (đọc ở <code>s03a_detect.inputs.facts</code> của overlay): <code>paid</code>/<code>unpaid</code> = SỐ MÃ thanh toán đã thu / chưa thu (<code>s01b_payment_summary.verdict.by_check.*</code>), <code>mismatch</code> = số mã lệch OMS (<code>s01g_reconcile_summary…oms_mismatch_row</code>). <span class="muted">Ghi chú: <code>check_id</code> không nằm trong 8 trường chính ⇒ trong chat nhãn "Đã thu đủ"… không hiện ở bảng 1 (câu <code>reason</code> đã nói kết luận); nhãn đó hiện ở bảng đầy đủ của trang <code>/runs/:id</code>.</span></td></tr>
+      <tr><td><code>s01e_payment_totals</code></td><td>Cột đã là chữ Việt — không khai thêm.</td></tr>
+      <tr><td><code>s01d_payment_table</code></td><td>Cột đã là chữ Việt — không khai thêm.</td></tr>
+      <tr><td><code>s01f_oms_reconcile</code></td><td><code>labels</code>: paymentCode "Mã thanh toán", total_left "Số tiền cổng thanh toán", total_right "Số tiền OMS", _match "Đối chiếu". <code>value_labels._match</code>: match "Khớp", mismatch "Lệch số tiền", missing_right "Chỉ có ở cổng thanh toán", missing_left "Chỉ có ở OMS" (left = <code>payments</code>, right = <code>omsPayments</code>, đọc ở step <code>s01f_oms_reconcile.inputs</code>; nghĩa <code>missing_*</code> theo <code>run_summary.COUNT_NAMES</code>).</td></tr>
+    </table>
+
+    <h3>8. Trong transcript: kích thước + thời gian giữ</h3>
+    <ul>
+      <li>kb-chat: thẻ nằm trong <code>kb_message.next_step.cards</code> (JSONB, <code>kb_run_message.envelope</code>), một dòng cho mỗi (run, kind) — khoá advisory hiện có bảo đảm không nhân bản. Dạy việc: <code>team_chat_messages.tool_calls[].card</code>. Mỗi thẻ ≤ 16 KiB phần <code>results</code> (R-7).</li>
+      <li>Thời gian giữ = vòng đời hội thoại / phiên dạy hiện có (không thêm bản sao nào ngoài transcript). <b>Đã kiểm Pass 1:</b> không có job dọn nào cho <code>kb_message</code> / <code>team_chat_messages</code> — <code>DELETE FROM team_chat_messages</code> duy nhất là test helper <code>teams_chat_store._reset</code> (<code>teams_chat_store.py:287-291</code>), không có <code>DELETE FROM kb_message</code> nào trong <code>services/</code>; giữ theo hạng mục chỉ có cho artifact (<code>artifact_retention.py</code>, theo <code>data_classes</code>). ⇒ transcript giữ vô hạn, nay mang thêm bản chụp ≤ 16 KiB/thẻ của dữ liệu lượt chạy. Không thiết kế job ở đây; orchestrator mở issue <code>kind::tech-debt</code> "thời gian giữ transcript kb_message / team_chat_messages theo data_classes" (T-7).</li>
+      <li>PII: dữ liệu bảng là output đã lưu của lượt chạy (đã lọc ở biên aegis theo B); không log nội dung ô (chỉ log step id + kích thước khi <code>too_large</code>).</li>
+    </ul>
+
+    <h3>9. Tương thích ngược</h3>
+    <ul>
+      <li>Transcript kb-chat cũ: không có thẻ <code>run_result</code> ⇒ như cũ. Thẻ Dạy việc cũ không có <code>results</code>: Portal vẫn vẽ bảng vì <code>TeachRunResultCard</code> đọc <code>GET /runs/{id}/summary</code> (đã có <code>results</code>) — cùng dữ liệu trang lượt chạy, chấp nhận (AD-4). Cowork cũ: bỏ qua trường.</li>
+      <li>Lượt chạy cũ ghim định nghĩa không nhãn ⇒ trường nhãn vắng ⇒ hiện khoá thô như hôm nay.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do / phương án bỏ</th></tr>
+      <tr><td>AD-1</td><td>Cột kết luận + trường chính được KHAI (<code>headline</code>, <code>key_columns</code>) thay vì ngầm hiểu cột tên <code>reason</code>.</td><td>Ngầm hiểu tên cột = luật per-skill trong code (G0 inv. 3). Khai là dữ liệu, kiểm được lúc cài.</td></tr>
+      <tr><td>AD-2</td><td>Vượt trần ⇒ bảng <code>too_large_for_chat</code>, không cắt chữ trong ô.</td><td>Cắt chữ = đổi giá trị hiển thị (silent-wrong). "Xem ở trang lượt chạy" là trạng thái người dùng tự xử được.</td></tr>
+      <tr><td>AD-3</td><td>Chữ của tin (<code>compose</code> / <code>summary_text</code>) không thêm dòng kết luận; câu kết luận chỉ nằm trong thẻ.</td><td>Bóng chat vẽ chữ + thẻ ⇒ thêm vào chữ sẽ lặp hai lần. <code>summary_text</code> giữ nguyên cho kênh chỉ-chữ (<code>notify_send</code>).</td></tr>
+      <tr><td>AD-4</td><td>Dạy việc vẽ bảng từ <code>GET /runs/{id}/summary</code> (đã có), thẻ trong transcript chỉ là bản xem trước — như hôm nay với số khớp/lệch.</td><td>Giữ MỘT nguồn sự thật cho thẻ Dạy việc như thiết kế D-12 hiện có; kb-chat lưu bảng trong thẻ vì <code>kb_message</code> là bản ghi duy nhất của hội thoại (B chấp nhận lưu).</td></tr>
+      <tr><td>AD-5</td><td>Cowork có component riêng mirror bố cục.</td><td>Cowork là app Tauri riêng, không import <code>services/ui-v2</code>; dùng chung hằng/luật qua hợp đồng thẻ.</td></tr>
+      <tr><td>AD-6</td><td>(Pass 1) Builder luôn dùng định nghĩa ĐÃ GHIM của lượt chạy cho cả số lẫn bảng — kể cả cửa Cowork <code>/chat</code> mà hôm nay <code>_bare_result</code> tính số trên định nghĩa sống.</td><td>R-2 "cùng định nghĩa ghim"; trang lượt chạy (<code>load_results</code>) dùng bản ghim. Bản sống có thể đã đổi giữa lúc chạy ⇒ số lệch trang (silent-wrong).</td></tr>
+      <tr><td>AD-7</td><td>(Pass 1) Trần <code>results</code> 16 KiB thay vì 32 KiB.</td><td>Transcript ≤ 200 tin × thẻ phải lọt trần 4 MiB phản hồi HTTP của Cowork; INC-08.1 ước ~4–6 KiB/thẻ (bảng 1 dòng × 17 cột, tổng 1 × 5, thanh toán ≤ ~10 × 11, đối chiếu ≤ ~10 × 4) ⇒ còn dư.</td></tr>
+      <tr><td>AD-8</td><td>(Pass 1) Lúc chạy, metadata nhãn không hợp lệ bị bỏ riêng khoá đó (log), không raise; fail-loud ở cổng cài (<code>check_result_steps</code>, <code>pack_lint</code>).</td><td>Đường phát hành qua API không qua <code>check_result_steps</code> (có từ trước); raise trong hook cuối lượt chạy sẽ làm mất cả tin kết quả. Nâng cổng vào <code>publish_version</code> = issue tech-debt riêng.</td></tr>
+      <tr><td>AD-9</td><td>(Stage 1) MỘT bộ luật nhãn: <code>run_result_tables.metadata_problems(item, first=)</code> trả <code>{khoá: lý do}</code>; <code>check_result_steps</code> raise lý do đầu tiên (cài pack), <code>declared_result_entries</code> bỏ đúng các khoá đó + log step id (AD-8).</td><td>Hai chính sách (raise / bỏ) trên một luật — không có bản sao thứ hai của luật để lệch nhau (G5 DRY). <code>pack_checks.py</code> chỉ +12 dòng (443/500), không cần tách <code>pack_checks_result_steps.py</code>.</td></tr>
+      <tr><td>AD-10</td><td>(Stage 1) Hằng trần chat (<code>CHAT_RESULT_MAX_TABLES/COLUMNS/ROWS</code>, <code>CHAT_CELL_MAX_CHARS</code>, <code>CHAT_RESULTS_MAX_BYTES</code>, <code>TOO_LARGE</code>, <code>KEY_COLUMNS_MAX</code>) sống ở <code>services/runtime/ai/chat_card_run_result.py</code> (chủ của hợp đồng thẻ); builder stage 2 (<code>run_result_chat.py</code>) import từ đó, không khai lại.</td><td>Schema thẻ cần chính các số đó (<code>maxItems</code>); một chủ cho hằng ngưỡng (G4 Core). Trần nhãn 80 ký tự + 8 trường chính của khai báo ở <code>run_result_tables.RESULT_LABEL_MAX_CHARS</code>/<code>RESULT_KEY_COLUMNS_MAX</code> (khai báo), cùng số trong <code>worker-pack.schema.json</code>.</td></tr>
+      <tr><td>AD-11</td><td>(Stage 1) <code>chat_card_schema.py</code> nạp <code>chat_card_run_result.py</code> bằng import tương đối khi ở trong package, và bằng đường dẫn file (stdlib) khi chính nó được <code>scripts/contracts/dump-owned.py</code> nạp theo đường dẫn; <code>chat_card_run_result.py</code> chỉ stdlib, không import ngược (có <code>_obj</code> 3 dòng riêng).</td><td><code>dump-owned.py</code> nạp chủ ngoài package (không có <code>__package__</code>) ⇒ import tương đối hỏng ở <code>make contracts-gen</code>. Test <code>test_chat_card_run_result.py::test_the_owner_still_dumps_by_file_path_with_the_stdlib_only</code> chốt.</td></tr>
+      <tr><td>AD-12</td><td>(Stage 1) Bảng trong thẻ có <code>title: "RunResultTable"</code> (kiểu có tên ở TS/Rust/Python) và <code>tsType</code> (từ khoá của json-schema-to-typescript, mọi bên khác bỏ qua) cho <code>rows</code> = <code>unknown[][]</code>, <code>key_columns</code> = <code>string[]</code>.</td><td>json-schema-to-typescript sinh <code>maxItems ≤ 20</code> thành union mọi độ dài tuple: bản đầu ra 8 835 dòng TS. Còn <code>results</code> (≤ 8) là union tuple của <code>RunResultTable</code> (như tiền lệ <code>sample_rows</code>). Không sửa công cụ sinh (ngoài phạm vi).</td></tr>
+      <tr><td>AD-13</td><td>(Stage 2, B) Dựng bảng lỗi (kể cả nạp bản ghim lỗi) ⇒ thẻ vẫn gửi, không có <code>results</code>, outcome <code>error</code>; lỗi dựng phần số vẫn raise như trước (riêng kb-chat bắt lại, tin chữ vẫn gửi).</td><td>Fail-loud cho số, degrade-to-resolvable cho bảng (link "Xem chi tiết" vẫn còn) — G0 inv. 4.</td></tr>
+      <tr><td>AD-14</td><td>(Stage 2, B) Bảng <code>too_large_for_chat</code>: bỏ <code>columns</code>/<code>rows</code>/<code>value_labels</code>/<code>headline_column</code>/<code>key_columns</code>, <code>column_labels=[]</code>, giữ <code>row_count</code>, <code>truncated = row_count &gt; 0</code>; vượt 16 KiB ⇒ chuyển bảng thành too-large từ bảng cuối ngược lên.</td><td>Không bao giờ cắt chữ trong ô (R-7).</td></tr>
+      <tr><td>AD-15</td><td>(Stage 2, B) Hơn 8 bảng khai ⇒ giữ 8 bảng đầu + log. (Stage 2, C/D) Dòng "Kết luận" chỉ vẽ khi bảng <code>succeeded</code> và có <code>headline_column</code>; ô kết luận nguyên văn, không áp <code>value_labels</code> (R-3) — Portal và Cowork cùng luật.</td><td>Một luật cho hai client.</td></tr>
+    </table>
+
+    <h3>Đã kiểm trước khi code (Pass 1, 04/11 — trước đây "Phải kiểm")</h3>
+    <table>
+      <tr><th>#</th><th>Câu hỏi</th><th>Kết luận + bằng chứng</th></tr>
+      <tr><td>1</td><td>Sinh lại pack W2 có cần xlsx?</td><td><span class="ok">Không.</span> Drafts đã commit; <code>services/tests/_dwf_finish_support._finished()</code> = chuỗi <code>--finish</code> trên drafts + overlays, chạy trên HEAD cho đúng pack đang ship (so byte: <code>True</code>). <code>pack_from_template.py --check</code> cần <code>--template</code> xlsx (<code>:113</code>) ⇒ không dùng làm cổng. Chi tiết + lệnh: §7.</td></tr>
+      <tr><td>2</td><td>Đổi nhãn có cần nâng version?</td><td><span class="ok">Có — 1.3.0 → 1.4.0.</span> <code>loader.py:246-257</code> từ chối cùng version khác <code>definition_hash</code>; hash băm cả <code>result_steps</code>; <code>pack_sync</code> băm file pack nên sẽ cài lại; lượt mới ghim <code>current_version_id</code> lúc tạo (<code>store.py:294-310</code>). Rủi ro còn lại: môi trường có bản mới hơn 1.4.0 (TD-2219) thì không trỏ sang — kiểm ở T-7. Chi tiết: §7.</td></tr>
+      <tr><td>3</td><td>Đường khác đưa <code>result_steps</code> vào nền tảng mà không qua <code>check_result_steps</code>?</td><td><span class="ok">Có, từ trước:</span> phát hành qua API (<code>_workflows_publish.py:119</code>, <code>_workflows_lifecycle_routes.py:240</code> → <code>publish_version</code>) không gọi nó; các đường pack (<code>loader.py:163</code>, <code>pack_lint.py:103</code>, <code>pack_files.py:73</code>) đều qua. Xử lý: AD-8 + issue tech-debt (T-7).</td></tr>
+      <tr><td>4</td><td>Rust Cowork deserialize <code>ChatCard</code> chặt?</td><td><span class="ok">Không.</span> §6 (<code>contracts.rs:27-31,46-103</code>, <code>chat.rs</code> chuyển chuỗi, <code>ipc_teach*.rs</code> trả <code>serde_json::Value</code>, <code>deny_unknown_fields</code> chỉ ở <code>ipc_auth.rs:59</code>). <code>contracts.rs</code> test vẫn phải xanh sau <code>make contracts-gen</code> (tên <code>ChatCardPhase</code> không được đổi — <code>chat_card_schema.py:350-357</code> giải thích vì sao không dùng nhánh <code>oneOf</code>/<code>if</code>).</td></tr>
+      <tr><td>5</td><td>Hook tóm tắt vs hook kb chạy song song</td><td><span class="ok">Quyết:</span> hai hook chạy song song trong executor (<code>worker.py:51-56</code>), không thứ tự. <code>result_card_for</code> không bao giờ cần hàng <code>run_summaries</code>: bảng đọc từ step rows; số = <code>run_summary.load</code> nếu có, không thì bản trần <code>compute_numbers</code> + artifacts (như <code>_bare_result</code> hôm nay). Cửa Dạy việc luôn có summary (gọi từ <code>publish</code>). Test cả hai thứ tự (§Verification R-1).</td></tr>
+      <tr><td>6</td><td>kb lane trên dev EKS với mock MCP cho tool ICT?</td><td><span class="muted">Khả thi theo code, CHƯA kiểm trên cụm:</span> <code>infra/eks/mcp-mocks.yaml:427-481</code> có <code>mcp-mock-ict-order-read</code> (transport <code>aegis</code>), pack W2 trỏ <code>base_url</code> vào đúng service đó; golden dùng mã giả <code>ICT-MOCK-0801…0808</code> (<code>services/tests/fixtures/workflow_golden/wf_ams_inc_08_1.jsonl</code>). Kiểm khói trước merge = kb-chat trên dev EKS với <code>ICT-MOCK-0801</code> (đã thu đủ), <code>0805</code> (thu một phần), <code>0806</code> (OMS lệch). Chưa xác minh: pack W2 đã cài cho tenant <code>fptshop</code> trên dev EKS và mock chấp nhận token người dùng — orchestrator kiểm đầu stage 3; không được ⇒ kiểm khói bằng test PG + vitest, E2E thật trên CI (OQ-2).</td></tr>
+      <tr><td>7</td><td>Job dọn <code>kb_message</code> / <code>team_chat_messages</code>?</td><td><span class="ok">Không có</span> (§8). Ghi nhận, không thiết kế; issue tech-debt (T-7).</td></tr>
+    </table>
+    <h3>Ngân sách file (đã đo Pass 1, <code>wc -l</code> trên HEAD)</h3>
+    <p><code>chat_card_schema.py</code> 500/500 (không trong <code>scripts/.code-health-size-baseline.tsv</code> ⇒ phải tách, §3) · <code>run_summary.py</code> 487/500 (chỉ thêm tham số + gọi builder, ≤ +8) · <code>worker.py</code> 500/500 (KHÔNG sửa) · <code>_chat_dispatch.py</code> 378/500 · <code>chat_run_followup.py</code> 274 · <code>kb_run_message.py</code> 160 · <code>run_result_tables.py</code> 203 · <code>pack_checks.py</code> 431/500 (luật mới ≤ ~60 dòng; vượt ⇒ tách <code>pack_checks_result_steps.py</code>) · test: <code>test_chat_cards_schema.py</code> 787/800 (KHÔNG thêm — file mới), <code>test_kb_chat_run_followup.py</code> 396, <code>test_run_summary_row_enrich.py</code> 342, <code>test_s3_w2_pack.py</code> 554, <code>test_run_result_tables.py</code> 188 · FE: <code>IntentCards.tsx</code> 203, <code>RunResultTables.tsx</code> 106, <code>TeachRunResultCard.tsx</code> 89 · Cowork <code>RunResultView.tsx</code> 257/300 (bảng vào file mới), <code>cards.ts</code> 390/500, <code>runLive.ts</code> 271.</p>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện nào. Chỉ dùng thứ đã có (phiên bản đọc từ <code>services/ui-v2/package.json</code>, chưa chạy <code>npm view</code> vì không nâng cấp): <code>react ^19.3.1</code>, <code>@tanstack/react-query ^5.104.5</code>, <code>react-router-dom ^6.28.0</code>, <code>vitest ^3.2.0</code>; Python <code>prometheus_client</code> (Counter, đã dùng ở <code>chat_run_followup.py:63</code>), <code>jsonschema</code> (chỉ trong test, đã dùng). Không API mới/đã deprecated nào được đưa vào. <span class="tag">không có thư viện mới ⇒ không cần Context7</span></p>
+  </section>
+
+  <!-- ═════════════════════════ TASKS ═════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Hợp đồng + khai + bảng: <code>result_steps</code> 4 khoá mới (<code>pack_checks.check_result_steps</code>, <code>worker-pack.schema.json</code>); <code>run_result_tables</code> (<code>ResultEntry</code>, 4 trường ra); OpenAPI <code>RunSummaryResultTable</code>; thẻ <code>run_result.results</code> (tách <code>chat_card_run_result.py</code>); dump chat-card + <code>make contracts-gen</code>. Test: <code>test_run_result_tables.py</code>, mới <code>test_chat_card_run_result.py</code> (thẻ + boundary trường bảng thẻ == OpenAPI; <code>test_chat_cards_schema.py</code> không thêm — 787/800), sửa dòng <code>dict(declared_result_entries…)</code> ở <code>test_s3_w2_pack.py:464</code>.</td><td>M</td><td>—</td><td>✅ (stage 1, 04/11: <code>make contracts-check</code> OK (index tạm); <code>cargo test contracts</code> 3/3; pytest không PG: <code>test_run_result_tables</code> 53, <code>test_chat_card_run_result</code> 19, <code>test_chat_cards_schema</code> 90, <code>test_run_status_contract</code> 11, <code>test_contracts_owned_dumps</code> 5, <code>test_s3_w2_golden</code> 44, <code>test_s3_w2_pack</code> 23+1s (2 ERROR PG = baseline); đỏ ⊆ baseline; AD-9…AD-12; <code>docs/_handoff/chat-run-result-tables-stage-1-done.md</code>)</td></tr>
+      <tr><td>T-2</td><td>Builder chung <code>run_result_chat.py</code> (<code>chat_results</code>, <code>result_card_for</code>, metric) + gắn 3 cửa: <code>kb_run_message.message_for</code>, <code>chat_run_followup.compose</code> (<code>result_card</code>, bỏ khi refusal), <code>run_summary.run_result_card(results=)</code> + <code>_push_chat_card</code>, <code>_chat_dispatch</code> (xoá <code>_bare_result</code>). Test mới <code>test_run_result_chat.py</code> + bổ sung <code>test_kb_chat_run_followup.py</code>, <code>test_run_summary_row_enrich.py</code>.</td><td>M</td><td>T-1</td><td>✅ <code>run_result_chat.py</code> (186 dòng) + 3 cửa; <code>test_run_result_chat.py</code> 21 xanh; đỏ khi gỡ từng luật trần/R-8/R-10; grep <code>_bare_result</code> = 0, LLM = 0. Chưa chạy (cần PG): 2 test mới ở <code>test_kb_chat_run_followup.py</code>, 1 ở <code>test_run_summary_row_enrich.py</code> (stage-2-b)</td></tr>
+      <tr><td>T-3</td><td>Portal: export <code>ResultTable</code> + nhãn, <code>ChatRunResults.tsx</code>, <code>IntentCards</code> nhánh <code>run_result</code>, <code>kbCardTypes</code>, <code>teachRunResultApi</code>, <code>TeachRunResultCard</code>, i18n en/vi. Vitest: <code>RunResultTables.test.tsx</code>, mới <code>ChatRunResults.test.tsx</code>, <code>KbChatRunResultPoll.test.tsx</code> (thẻ từ transcript).</td><td>M</td><td>T-1</td><td>✅ <code>check:fe</code> exit 0; vitest runs/kb/teach 97 file · 848 xanh; cả bộ ui-v2 2545 xanh, 2 đỏ sẵn trên <code>b6c78028</code> (#1792) (stage-2-c)</td></tr>
+      <tr><td>T-4</td><td>Cowork: <code>RunResultTablesView.tsx</code>, <code>RunResultView.tsx</code>, <code>cards.ts</code>, <code>runLive.ts::summaryCard</code>; test <code>cards.test.ts</code>, <code>RunResultView.test.tsx</code>.</td><td>M</td><td>T-1</td><td>✅ Cowork <code>typecheck</code> exit 0; vitest 45 file · 410 xanh; <code>cargo test contracts</code> 3 xanh; thẻ cũ không <code>results</code> vẽ như cũ (stage-2-d)</td></tr>
+      <tr><td>T-5</td><td>INC-08.1 nhãn (dữ liệu, OQ-1 đã chốt): overlay authoring (<code>result_steps</code> + <code>version</code> 1.3.0 → 1.4.0) + sinh lại mọi pack hoàn tất qua <code>_dwf_finish_support._finished()</code> (§7, chỉ W2 được đổi); <code>pack_lint</code>; <code>test_s3_w2_pack.py</code> kiểm nhãn + 8 <code>key_columns</code> + <code>headline</code> có mặt, version 1.4.0 (dòng 264), <code>check_result_steps</code> qua.</td><td>M</td><td>T-1</td><td>✅ <code>wf_ams_inc_08_1</code> 1.4.0; <code>pack_lint</code> 0 finding; chỉ workflow này đổi (13 workflow so JSON chuẩn); <code>test_s3_w2_pack</code> 23 xanh (2 ERROR cần PG, có trong baseline) (stage-2-e)</td></tr>
+      <tr><td>T-6</td><td>Hướng dẫn: <code>docs/guide/user-guide.html</code> (#kb-chat-run-follow bước 3, #teach-run-result) + <code>docs/guide/agentops-user-guide.html</code> (#s6c-chat-run-follow).</td><td>M</td><td>T-3</td><td>✅ VN #kb-chat-run-follow + #teach-run-result, EN #s6c-chat-run-follow; sửa ở review Pass 2 (F2-4): bảng 1 = bảng kết luận, bảng 2 đủ cột, 3+ thu gọn, MỌI bảng ≤ 20 dòng; HTML parse OK</td></tr>
+      <tr><td>T-7</td><td>Kiểm khói dev EKS trước merge (mã <code>ICT-MOCK-*</code>, Đã kiểm #6) → merge vào <code>ci</code> (tự deploy) → E2E thật trên CI (kb-chat, 3 đơn INC-08.1, không <code>pl</code>) + so số chat ↔ <code>/runs/:id</code> (OQ-2); review G8; scan G9; mở 2 issue <code>kind::tech-debt</code>: (a) <code>check_result_steps</code> trong <code>publish_version</code> (AD-8), (b) thời gian giữ transcript <code>kb_message</code>/<code>team_chat_messages</code> (§8).</td><td>M + B</td><td>T-2…T-6</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+
+    <h3>DAG (G2)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Stage 1</span><span class="d">T-1 hợp đồng (1 agent — <code>contracts/generated</code> chỉ một người sinh)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Stage 2 (song song)</span><span class="d">T-2 backend · T-3 Portal · T-4 Cowork · T-5 pack</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Stage 3</span><span class="d">T-6 guide · T-7 deploy + E2E + review + scan</span></div>
+      </div>
+    </div>
+    <table>
+      <tr><th>Stage · Agent</th><th>FILES TO WRITE (không chồng trong stage)</th><th>Exit gate (lệnh)</th></tr>
+      <tr><td>0 · orchestrator (chuẩn bị, không sinh mã)</td><td>— (chỉ cài công cụ trong worktree, gitignored)</td><td><code>bash scripts/contracts/install.sh</code> (worktree chưa có <code>scripts/contracts/node_modules</code>/<code>.venv</code>); <code>(cd services/ui-v2 &amp;&amp; npm ci)</code>; <code>(cd apps/cowork &amp;&amp; npm ci)</code>; Python dùng <code>../../.venv/bin/python</code> (worktree không có <code>.venv</code>). Ghi danh sách test đỏ sẵn trên baseline <code>ci</code> cho các bộ lọc dưới (G4.3.7).</td></tr>
+      <tr><td>1 · A (T-1)</td><td><code>services/runtime/run_result_tables.py</code>, <code>services/runtime/workforce_seed/pack_checks.py</code> (+ mới <code>pack_checks_result_steps.py</code> nếu vượt 500), <code>services/runtime/ai/chat_card_schema.py</code>, mới <code>services/runtime/ai/chat_card_run_result.py</code>, <code>contracts/schemas/worker-pack.schema.json</code>, <code>contracts/schemas/chat-card.schema.json</code> (dump), <code>contracts/openapi/agentos-core.yaml</code>, <code>contracts/generated/**</code>, <code>scripts/_pack_from_template_finish.py</code> (chỉ docstring <code>result_steps</code>), <code>services/tests/test_run_result_tables.py</code>, mới <code>services/tests/test_chat_card_run_result.py</code>, <code>services/tests/test_s3_w2_pack.py</code> (chỉ dòng 464)</td><td><code>make contracts-check</code> sạch; <code>(cd apps/cowork/src-tauri &amp;&amp; cargo test contracts)</code> xanh; <code>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests/test_run_result_tables.py services/tests/test_chat_card_run_result.py services/tests/test_chat_cards_schema.py services/tests/test_run_status_contract.py services/tests/test_contracts_owned_dumps.py services/tests/test_s3_w2_pack.py services/tests/test_teach_rec_summary.py -n 4</code> xanh; <code>wc -l services/runtime/ai/chat_card_schema.py services/runtime/workforce_seed/pack_checks.py</code> ≤ 500</td></tr>
+      <tr><td>2 · B (T-2)</td><td>mới <code>services/runtime/run_result_chat.py</code>, <code>services/runtime/run_summary.py</code>, <code>services/runtime/ai/kb_run_message.py</code>, <code>services/runtime/ai/chat_run_followup.py</code>, <code>services/api/_chat_dispatch.py</code>, mới <code>services/tests/test_run_result_chat.py</code>, <code>services/tests/test_kb_chat_run_followup.py</code>, <code>services/tests/test_run_summary_row_enrich.py</code></td><td><code>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests -k "run_result or kb_chat_run or run_summary or chat_card or guard_surfaces or chat_page_read or teach_rec or worker_metrics" -n 4</code> xanh (so DANH SÁCH đỏ với baseline stage 0); <code>grep -rn "_bare_result" services/</code> = 0; <code>grep -rn "LLMService\|ai.gateway" services/runtime/run_result_chat.py</code> = 0; <code>bash scripts/lint-guardrails.sh</code> không FAILED (HEAD 04/11: PASSED WITH WARNINGS)</td></tr>
+      <tr><td>2 · C (T-3)</td><td><code>services/ui-v2/src/components/runs/RunResultTables.tsx</code>, mới <code>…/runs/ChatRunResults.tsx</code> + <code>.test.tsx</code>, <code>…/runs/RunResultTables.test.tsx</code>, <code>…/kb/IntentCards.tsx</code>, <code>…/kb/KbChatRunResultPoll.test.tsx</code>, <code>src/lib/kbCardTypes.ts</code>, <code>src/lib/teachRunResultApi.ts</code>, <code>…/teach/TeachRunResultCard.tsx</code>, <code>src/i18n/en/work.json</code>, <code>src/i18n/vi.json</code> (sinh bằng <code>npm run i18n:extract</code>)</td><td><code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npx vitest run src/components/runs src/components/kb src/components/teach</code> xanh</td></tr>
+      <tr><td>2 · D (T-4)</td><td>mới <code>apps/cowork/src/ui/RunResultTablesView.tsx</code> (+ <code>.test.tsx</code>), <code>apps/cowork/src/ui/RunResultView.tsx</code> + <code>.test.tsx</code>, <code>apps/cowork/src/cards.ts</code> + <code>cards.test.ts</code>, <code>apps/cowork/src/runLive.ts</code></td><td><code>cd apps/cowork &amp;&amp; npm run typecheck &amp;&amp; npx vitest run src/cards.test.ts src/ui/RunResultView.test.tsx src/ui/RunResultTablesView.test.tsx src/ui/rowEnrichCards.test.tsx</code> xanh (<code>typecheck</code>/<code>test</code> có trong <code>apps/cowork/package.json</code>)</td></tr>
+      <tr><td>2 · E (T-5)</td><td><code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code>, <code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code> (sinh ra), <code>services/tests/test_s3_w2_pack.py</code></td><td>lệnh sinh lại §7 rồi <code>git status --short services/runtime/workforce_seed/packs/</code> = đúng 2 file trên; <code>../../.venv/bin/python scripts/pack_lint.py services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code> 0 finding; <code>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests/test_s3_w2_pack.py services/tests/test_s3_w2_golden.py services/tests/test_run_result_tables.py -n 4</code> xanh</td></tr>
+      <tr><td>3 · F (T-6) ∥ orchestrator (T-7)</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code> (F); orchestrator: spec §Tasks/§Verification, handoff stage 3</td><td>HTML parse OK (lệnh <code>html.parser</code>); <code>grep -n "Kết luận" docs/guide/user-guide.html</code> có trong <code>#kb-chat-run-follow</code>; deploy <code>./scripts/deploy-fast.sh api worker ui-v2</code> + kiểm khói dev EKS (Đã kiểm #6); sau merge: E2E CI theo §Verification; review G8 0 P0–P1; <code>bash scripts/secret-scan.sh --staged</code> CLEAN</td></tr>
+    </table>
+    <p class="muted">Handoff mỗi stage: <code>docs/_handoff/chat-run-result-tables-stage-N-done.md</code>; orchestrator <code>docs/_handoff/chat-run-result-tables.md</code> viết sau khi duyệt. Không commit trong stage; commit chỉ sau khi người dùng test và xác nhận.</p>
+  </section>
+
+  <!-- ═════════════════════════ VERIFICATION ═════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Unit / contract (hai phía biên)</h3>
+    <ul>
+      <li><b>R-5:</b> <code>check_result_steps</code>: mỗi khoá mới có test nhận + test từ chối (cột lạ, rỗng, &gt; 80 ký tự, <code>headline</code> ở mục thứ 2, <code>key_columns</code> 9 phần tử/trùng/không headline). <code>result_tables</code>: <code>column_labels</code> thẳng hàng cả khi bảng có cột chưa khai nối sau (<code>null</code>); không khai ⇒ dict trả ra không có khoá mới (R-8).</li>
+      <li><b>R-6:</b> mọi thẻ dựng được qua <code>jsonschema.validate(..., chat_card_schema())</code>; <code>validate_card</code> từ chối trường lạ trong bảng, &gt; 20 dòng, &gt; 8 bảng; test so <code>set(_RUN_RESULT_TABLE["properties"]) == set(openapi RunSummaryResultTable.properties)</code>; <code>test_run_status_contract.py</code> (dump == owner) xanh.</li>
+      <li><b>R-2/R-3:</b> <code>test_run_result_chat.py</code>: với step rows giả của INC-08.1 (fixture tổng hợp, không dữ liệu thật), <code>chat_results(result_tables(...))[i].rows == load_results(...)[i].rows[:20]</code>; chuỗi kết luận FE == ô <code>reason</code>.</li>
+      <li><b>R-7:</b> ô 501 ký tự ⇒ bảng đó <code>too_large_for_chat</code>; 4 bảng tổng &gt; 16 KiB ⇒ cắt từ bảng cuối, bảng đầu còn nguyên; metric <code>outcome="too_large"</code>.</li>
+      <li><b>R-1/R-10:</b> <code>compose</code> có <code>result_card</code> ⇒ thẻ đứng sau <code>run_status</code>; guard refusal ⇒ không có; <code>post_result</code> gọi 2 lần ⇒ 1 dòng (test idempotent hiện có vẫn xanh). <code>_push_chat_card</code>: <code>tool_calls[0].card.results</code> có mặt; thứ tự hook: chưa có <code>run_summaries</code> ⇒ vẫn dựng được (numbers từ <code>compute_numbers</code>).</li>
+      <li><b>R-8:</b> test snapshot/so byte hiện có cho <code>compose</code>, <code>run_result_card</code>, <code>summary_text</code> không sửa và vẫn xanh.</li>
+      <li><b>R-11:</b> counter tăng đúng nhãn <code>door</code>/<code>outcome</code>; <code>test_worker_metrics_endpoint.py</code> xanh.</li>
+    </ul>
+    <h3>FE (vitest)</h3>
+    <ul>
+      <li><code>ChatRunResults.test.tsx</code>: bảng đầu có <code>headline_column</code> ⇒ "Kết luận: …" + <code>&lt;dl&gt;</code> trường chính với nhãn và nhãn giá trị ("Đã thu đủ"); bảng 2 đủ cột; bảng 3–4 trong <code>&lt;details&gt;</code>; 25 dòng ⇒ 20 + "Còn 5 dòng — xem chi tiết" trỏ <code>/runs/&lt;id&gt;</code>; <code>too_large_for_chat</code> ⇒ câu "xem ở trang lượt chạy".</li>
+      <li><code>RunResultTables.test.tsx</code>: trang lượt chạy hiện <code>column_labels</code> + nhãn giá trị; không nhãn ⇒ như cũ (test hiện có không sửa).</li>
+      <li><code>KbChatRunResultPoll.test.tsx</code>: tin transcript có <code>next_step.cards</code> chứa <code>run_result</code> ⇒ bảng hiện; tin cũ không có ⇒ như cũ. Cowork: <code>isChatCard</code> nhận thẻ có/không <code>results</code>, từ chối <code>results</code> hỏng.</li>
+    </ul>
+    <h3>E2E thật (G1.7)</h3>
+    <ol>
+      <li>Deploy (<code>./scripts/deploy-fast.sh api worker ui-v2</code> trên dev EKS cho kiểm khói; môi trường CI nhận bản qua merge vào <code>ci</code> — tự build/deploy). Kiểm top-down P3.4 (pod, <code>/api/healthz</code>, log sạch).</li>
+      <li><b>Kiểm khói dev EKS trước merge (OQ-2):</b> qua ingress dev EKS (port-forward ingress, P3.1), realm CI, <code>/kb-chat</code>: giao INC-08.1 với mã giả <code>ICT-MOCK-0801</code>, <code>ICT-MOCK-0805</code>, <code>ICT-MOCK-0806</code> (mock <code>mcp-mock-ict-order-read</code>) ⇒ tin kết quả có "Kết luận", 8 trường chính có nhãn, bảng tổng, 2 bảng thu gọn; số khớp <code>GET /api/runs/{id}/summary</code>. Điều kiện đầu vào (Đã kiểm #6, chưa xác minh trên cụm): pack W2 đã cài cho tenant <code>fptshop</code>, mock nhận token người dùng. Không đạt điều kiện ⇒ ghi lý do trong handoff stage 3, đi tiếp bằng E2E CI.</li>
+      <li>Trên môi trường CI (sau merge), qua ingress thật, đăng nhập thật (realm CI), trình duyệt tự động (Playwright) ở <code>/kb-chat</code>: giao INC-08.1 cho 3 đơn <code>314381061191793593393161</code>, <code>30831213311793599728928</code>, <code>31438240921793592086099</code>, <b>không</b> nhập <code>pl</code>; bấm <b>Đồng ý</b>; chờ tin kết quả (relay hoặc tin hook sau tải lại).</li>
+      <li>Mỗi đơn: đọc từ DOM tin chat (dòng "Kết luận", trường chính, bảng tổng, các bảng thu gọn) và từ <code>GET /api/runs/{id}/summary</code> qua ingress; script so từng ô (sau khi áp cùng nhãn giá trị) ⇒ 0 lệch. Dòng "Kết luận" == <code>results[0].rows[0][reason]</code> nguyên văn. Lượt chạy kết thúc <code>degraded</code> (không <code>pl</code>) vẫn có bảng.</li>
+      <li>Mở lại hội thoại (tải lại trang) ⇒ bảng vẫn hiện từ transcript. Mở phiên Dạy việc nếu workflow có <code>activated_by_session</code> ⇒ thẻ "Kết quả lượt chạy" có bảng (nếu INC-08.1 không có phiên dạy: kiểm bằng một workflow dạy việc có khai <code>result_steps</code> — ghi rõ trong handoff).</li>
+      <li>Hồi quy R-8: một workflow không khai <code>result_steps</code> giao qua kb-chat ⇒ tin như trước (không thẻ mới).</li>
+      <li>Metric <code>agentos_chat_run_results_total{door="kb_chat",outcome="attached"}</code> tăng 3.</li>
+    </ol>
+    <p class="muted">Không phải port v2 ⇒ không có mục "So với v2".</p>
+  </section>
+
+  <!-- ═════════════════════════ OPEN QUESTIONS ═════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Chữ nhãn INC-08.1 ở §Design mục 7 (đặc biệt <code>owing</code> vs <code>unpaid</code>, <code>partly_paid</code> "Thu một phần", <code>oms_gateway_mismatch</code>, và chọn 8 trường chính) — AMS/B chốt chữ trước T-5? Cơ chế không phụ thuộc chữ.</td><td><b>Chốt (B 04/11, ủy quyền điều phối — theo đề xuất):</b> <code>value_labels.check_id</code>: paid → "Đã thu đủ", partly_paid → "Thu một phần", not_paid → "Chưa thu", oms_gateway_mismatch → "OMS lệch cổng thanh toán". 8 trường chính (<code>key_columns</code>, theo thứ tự) và nhãn: Trạng thái đơn (<code>order_status</code>) · Tổng hoá đơn (<code>total_bill</code>) · Số mã thanh toán (<code>payments</code>) · Đã thu (<code>paid</code> — số mã đã thu) · Chưa thu (<code>unpaid</code> — số mã chưa thu) · Tổng đã thu (<code>paid_total</code>) · Tổng còn thiếu (<code>owing_total</code>) · Lệch OMS (<code>mismatch</code> — số mã lệch OMS). Cả 8 khoá có thật trong <code>result_steps[0].columns</code> của <code>wf_ams_inc_08_1</code> (overlay, đã đọc) — không cần thay cột gần nhất.</td><td>2026-11-04</td></tr>
+      <tr><td>OQ-2</td><td>E2E thật với RSA ICT chỉ chạy được trên CI ⇒ chấp nhận E2E 3 đơn SAU merge vào <code>ci</code> (như T-13 <code>ams-inc-08-1-aegis</code>), với kiểm khói trước merge trên dev EKS bằng workflow có <code>result_steps</code> + MCP mock? Hay cần đường khác?</td><td><b>Chốt (B 04/11, ủy quyền):</b> E2E thật 3 đơn INC-08.1 SAU merge vào <code>ci</code> (CI tự build/deploy); kiểm khói TRƯỚC merge trên dev EKS (kb-chat, mock <code>mcp-mock-ict-order-read</code>, mã <code>ICT-MOCK-0801/0805/0806</code> — Đã kiểm #6).</td><td>2026-11-04</td></tr>
+    </table>
+    <p class="muted">Đã quyết (B 04/11, không còn mở): phạm vi 3 cửa; một nguồn dữ liệu; bố cục chat; nhãn cột/giá trị làm đợt này (bảng mã ICT ngoài phạm vi); lưu bảng trong transcript.</p>
+  </section>
+
+  <!-- ═════════════════════════ REFERENCES ═════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-08-1-aegis.html</code> — T-15 (thẻ "Kết quả", <code>result_steps</code>), AD-26 (thứ tự cột), OQ-11, OQ-13 (bảng mã ICT — ngoài phạm vi).</li>
+      <li><code>docs/specs/access-request-chat-self-service.html</code> — R-8, R-12 (tin kết quả trong hội thoại Portal).</li>
+      <li><code>docs/specs/teach-recorded-workflow-e2e.html</code> — D-12, R-14 (thẻ <code>run_result</code>, tóm tắt tất định).</li>
+      <li>Code: <code>services/runtime/run_result_tables.py</code>, <code>services/runtime/run_summary.py</code>, <code>services/runtime/ai/kb_run_message.py</code>, <code>services/runtime/ai/chat_run_followup.py</code>, <code>services/runtime/ai/chat_card_schema.py</code>, <code>services/runtime/ai/chat_cards.py</code>, <code>services/api/_chat_dispatch.py</code>, <code>services/api/_kb_chat_follow.py</code>, <code>services/api/routes_run_summary.py</code>, <code>services/runtime/workforce_seed/pack_checks.py</code>; FE <code>services/ui-v2/src/components/runs/RunResultTables.tsx</code>, <code>…/kb/IntentCards.tsx</code>, <code>…/kb/runResultPoll.ts</code>, <code>…/teach/TeachRunResultCard.tsx</code>, <code>src/lib/kbCardTypes.ts</code>; Cowork <code>apps/cowork/src/cards.ts</code>, <code>runLive.ts</code>, <code>ui/RunResultView.tsx</code>.</li>
+      <li>Hợp đồng: <code>contracts/schemas/chat-card.schema.json</code> (dump), <code>contracts/schemas/worker-pack.schema.json</code>, <code>contracts/openapi/agentos-core.yaml</code> (<code>RunSummary</code>, <code>RunSummaryResultTable</code>).</li>
+      <li>Rules: G0, G1, G2, G4, G5 (ngân sách file), G6 (không đường LLM mới), P1.5, P4, P5.6.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ REVIEWER LOG ═════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Review G8 (senior architect, model mạnh nhất) chạy SAU khi implement xong và test xanh; mỗi lượt thêm một mục "Pass N — YYYY-MM-DD".</p>
+    <h3>Pass 1 — 2026-11-04 (spec review trước khi code)</h3>
+    <p class="muted">Senior architect (G1/G4/G8). Đọc toàn spec, rồi đối chiếu MỌI symbol/file:dòng với code worktree <code>tmp/wt-1818</code> (HEAD <code>b6c78028</code>, nhánh <code>feat/1818-…</code> từ <code>ci</code>). Không sửa code.</p>
+    <p><b>Đã xác nhận đúng:</b> <code>chat_run_followup.compose</code> (:220-267, refusal bỏ approval :258); <code>kb_run_message.message_for</code> (:102-122, nạp bản ghim :113) / <code>post_result</code> (:125-146); <code>run_summary.run_result_card</code> (:418-438), <code>_push_chat_card</code> (:458-480), <code>load</code> không có <code>results</code>, <code>SUMMARY_STATUSES</code>, <code>COUNT_NAMES</code>; <code>routes_run_summary.py:50-56</code> thêm <code>results</code> lúc đọc; <code>run_result_tables.result_tables</code>/<code>load_results</code>/<code>declared_result_entries</code> (:57-74); <code>pack_checks.check_result_steps</code> (:96-137); <code>loader.py:163</code>; <code>_chat_dispatch._bare_result</code> (:273-285); <code>IntentCards.tsx:175-199</code> không có <code>run_result</code>; <code>RunResultTables.tsx</code> <code>ResultTable</code> nội bộ (:46); <code>TeachRunResultCard.tsx:51-86</code>; Cowork <code>isChatCard</code> (<code>cards.ts:315-390</code>, nhánh <code>run_result</code> :352-364, không kiểm khoá lạ), <code>TeachConversation.tsx:63</code>; OpenAPI <code>RunSummaryResultTable</code> (<code>agentos-core.yaml:13168-13198</code>, <code>additionalProperties: false</code>); <code>worker-pack.schema.json:827-859</code> <code>result_steps</code>; dump <code>chat-card.schema.json</code> do <code>scripts/contracts/dump-owned.py</code> (gọi trong <code>gen.sh:104</code>, kiểm ở <code>check.sh:31</code>); ngân sách file (đo <code>wc -l</code>).</p>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>Phát hiện</th><th>Đã vá trong spec</th></tr>
+      <tr><td>F-1</td><td><span class="pill p1">P1</span></td><td>INC-08.1 đổi <code>result_steps</code> mà giữ version 1.3.0 ⇒ <code>loader.py:246-257</code> từ chối cài (cùng version, khác <code>definition_hash</code>) ⇒ CI không lên bản có nhãn. Spec để "nếu cần".</td><td>§7 + T-5: nâng 1.4.0 bắt buộc, kèm bằng chứng pin/sync; sửa <code>test_s3_w2_pack.py:264</code>.</td></tr>
+      <tr><td>F-2</td><td><span class="pill p1">P1</span></td><td>Cổng thoát T-5 <code>pack_from_template.py … --check</code> không chạy được không có xlsx (<code>--template</code> bắt buộc) — cổng không phải lệnh chạy được.</td><td>§7 + DAG: sinh lại qua <code>_dwf_finish_support._finished()</code> (đã chạy: == pack đang ship), cổng = test finish + <code>pack_lint</code> + <code>git status</code>.</td></tr>
+      <tr><td>F-3</td><td><span class="pill p1">P1</span></td><td>Spec nói <code>declared_result_entries</code> không có caller khác — sai: <code>test_s3_w2_pack.py:461-464</code> gọi <code>dict(...)</code>; đổi sang dataclass làm đỏ cổng stage 1.</td><td>§1 + T-1/DAG: stage 1 sửa dòng 464.</td></tr>
+      <tr><td>F-4</td><td><span class="pill p1">P1</span></td><td>R-2 "cùng định nghĩa ghim" nhưng <code>_chat_dispatch</code> truyền <code>prepared["definition"]</code> = định nghĩa SỐNG; chữ ký <code>result_card_for(definition=None)</code> để mở đường đó.</td><td>§4: builder chỉ dùng bản ghim (tự nạp <code>definition_for_activity</code>); AD-6.</td></tr>
+      <tr><td>F-5</td><td><span class="pill p2">P2</span></td><td>Định nghĩa phát hành qua API không qua <code>check_result_steps</code>; nếu builder raise trên nhãn hỏng thì hook cuối lượt mất cả tin.</td><td>§1 + AD-8: bỏ riêng khoá hỏng lúc chạy (log); issue tech-debt (T-7).</td></tr>
+      <tr><td>F-6</td><td><span class="pill p2">P2</span></td><td>Trần 32 KiB × 200 tin transcript = 6,4 MiB &gt; trần 4 MiB phản hồi HTTP Cowork (<code>http.rs:42</code>) ⇒ Cowork có thể không tải được transcript.</td><td>R-7/§4/§8: 16 KiB; AD-7.</td></tr>
+      <tr><td>F-7</td><td><span class="pill p2">P2</span></td><td><code>test_chat_cards_schema.py</code> 787/800 — thêm test thẻ sẽ vượt ngân sách test.</td><td>R-6/T-1/DAG: file mới <code>test_chat_card_run_result.py</code>.</td></tr>
+      <tr><td>F-8</td><td><span class="pill p2">P2</span></td><td><code>ResultTable</code> id tiêu đề theo chỉ số ⇒ trùng id khi nhiều tin chat có bảng (a11y <code>aria-labelledby</code> sai).</td><td>§5: <code>useId()</code>.</td></tr>
+      <tr><td>F-9</td><td><span class="pill p2">P2</span></td><td>Cổng thoát dùng công cụ worktree chưa có (<code>.venv</code>, <code>node_modules</code>, toolchain contracts); cổng stage 2 B thiếu <code>DEV_EKS_TEST_IMAGE_REPO</code> và bỏ sót <code>test_chat_page_read_turn_run.py</code> (cửa Cowork), <code>teach_rec</code>; lệnh Cowork <code>npx tsc</code> thay vì script có thật.</td><td>DAG: stage 0 chuẩn bị; sửa lệnh từng cổng.</td></tr>
+      <tr><td>F-10</td><td><span class="pill p3">P3</span></td><td>Cowork <code>summaryCard</code> "cắt 20 dòng như server" = bản sao thứ hai của luật trần.</td><td>§6: chép nguyên vẹn, view cắt hiển thị.</td></tr>
+      <tr><td>F-11</td><td><span class="pill p3">P3</span></td><td>Toạ độ lệch nhỏ (<code>worker.py:50-52</code> → 51-56; <code>_chat_dispatch</code> 257-262 → 255-263); nhãn "CHỜ APPROVE" ở đầu trang là trạng thái duyệt trong HTML (G1).</td><td>Context sửa; bỏ nhãn đầu trang (hàng Changelog cũ giữ nguyên, append-only).</td></tr>
+      <tr><td>F-12</td><td><span class="pill p3">P3</span></td><td>Không thấy gold-plating: không trang/tab/nav, không thư viện, không LLM, không endpoint mới; 4 khoá <code>result_steps</code> đều phục vụ đúng quyết định B (nhãn cột/giá trị, kết luận + trường chính). Metric R-11 là Observability bắt buộc (G0 inv. 5).</td><td>—</td></tr>
+    </table>
+    <p><b>"Phải kiểm" → §Design "Đã kiểm":</b> 6/7 giải bằng code; #6 (kb lane dev EKS với mock ICT) khả thi theo code, điều kiện trên cụm chưa xác minh ⇒ orchestrator kiểm đầu stage 3, có đường lui (OQ-2).</p>
+    <p><b>Verdict: SẴN SÀNG TRIỂN KHAI</b> (0 P0; 4 P1 đã vá trong spec; P2/P3 đã vá). Điều kiện: chạy DAG theo <code>docs/_handoff/chat-run-result-tables.md</code>; T-7 mở 2 issue tech-debt (AD-8, §8).</p>
+
+    <h3>Pass 2 — 2026-11-04 (G8 review sau implement)</h3>
+    <p class="muted">Senior architect (G8, model mạnh nhất). Đọc spec + orchestrator + handoff stage 0/1/2 (b–e), rồi MỌI file đổi/mới của worktree <code>tmp/wt-1818</code> (54 mục, gồm contracts sinh ra). Tự vá trong phạm vi file đã đổi; không commit. Máy không có dev EKS / PG.</p>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>file:dòng</th><th>Phát hiện</th><th>Vá</th></tr>
+      <tr><td>F2-1</td><td><span class="pill p2">P2</span></td><td><code>services/runtime/run_result_chat.py:155-160</code></td><td>Metric R-11: <code>result_card_for</code> đếm <code>outcome="none"</code> cho MỌI trạng thái ngoài <code>SUMMARY_STATUSES</code> ⇒ tin relay kb-chat (<code>_kb_chat_follow._record</code>) khi cửa sổ theo dõi đóng lúc lượt chạy còn <code>running</code>/<code>awaiting_*</code> bị đếm "none", rồi hook cuối lượt đếm "attached" cho CÙNG lượt — số "none" sai nghĩa (không phải "không có gì để gắn").</td><td>Chỉ đếm "none" khi trạng thái ∈ <code>TERMINAL_RUN_PHASES</code> (lượt đã kết thúc không có kết quả); lượt chưa xong trả <code>None</code>, không đếm. Test <code>test_a_run_without_a_result_gets_no_card</code> chốt cả 4 trạng thái (đỏ khi gỡ). §4 ghi lại nghĩa <code>none</code>.</td></tr>
+      <tr><td>F2-2</td><td><span class="pill p3">P3</span></td><td><code>services/ui-v2/src/components/runs/ChatRunResults.tsx:31-37</code></td><td>Bảng kết luận <code>succeeded</code> nhưng 0 dòng: Portal vẽ tiêu đề trống (không câu nào), Cowork vẽ "Bảng không có dòng nào." — hai client lệch luật (AD-15).</td><td><code>headlineIndex</code> đòi có dòng ⇒ rơi về <code>ResultTable</code> (câu rỗng như trang lượt chạy). Test vitest mới.</td></tr>
+      <tr><td>F2-3</td><td><span class="pill p3">P3</span></td><td><code>apps/cowork/src/ui/RunResultTablesView.tsx:58-62</code></td><td><code>resultHeader</code> Cowork dùng <code>??</code> (nhãn rỗng ⇒ tiêu đề rỗng), Portal coi <code>""</code> là không nhãn — lệch luật nhãn giữa hai client.</td><td>Cùng luật với Portal (chuỗi khác rỗng mới là nhãn).</td></tr>
+      <tr><td>F2-4</td><td><span class="pill p2">P2</span></td><td><code>docs/guide/user-guide.html</code> #kb-chat-run-follow (~1665-1671), #teach-run-result (~1339); <code>docs/guide/agentops-user-guide.html</code> #s6c-chat-run-follow (~710-716)</td><td>Hướng dẫn (T-6) sai với code + R-4: gọi bảng 1 là "bảng tổng" (thật ra là bảng KẾT LUẬN); chỉ nói trần 20 dòng cho bảng 2 (thật ra MỌI bảng); ví dụ "Kết luận: Đã thu đủ" sai (dòng là câu <code>reason</code> nguyên văn, "Đã thu đủ" là nhãn giá trị của <code>check_id</code>); "Tổng phải thu" không phải nhãn có thật.</td><td>Viết lại VN + EN: bảng 1 = bảng kết luận (câu nguyên văn + trường chính dạng nhãn: giá trị, ví dụ trung tính "Tổng đã thu" / "Tổng còn thiếu" — nhãn có thật), bảng 2 đủ cột, 3+ thu gọn, mỗi bảng ≤ 20 dòng + "Còn N dòng — xem chi tiết", bảng quá lớn, nhãn giá trị (<i>paid</i> → "Đã thu đủ"). HTML parse OK.</td></tr>
+      <tr><td>F2-5</td><td><span class="pill p3">P3</span></td><td><code>services/runtime/ai/kb_run_message.py:136-137</code></td><td>kb-chat với định nghĩa không khai <code>result_steps</code> trả <code>None</code> trước builder ⇒ không đếm "none" (teach/cowork thì đếm). Đúng R-8 (không thẻ mới), chỉ lệch nhãn metric giữa cửa.</td><td>Không vá (chấp nhận: "none" của kb-chat = lượt kết thúc không có kết quả); ghi vào issue tech-debt metric ở T-7 nếu cần.</td></tr>
+      <tr><td>F2-6</td><td><span class="pill p3">P3</span></td><td><code>services/runtime/run_result_chat.py:163-185</code></td><td>Nạp bản ghim lỗi (DB) ⇒ bảng bỏ (AD-13) nhưng số bản trần tính với <code>definition=None</code> (cowork trước đây dùng bản sống) — có thể thiếu tác động quy tắc trong số. Chỉ xảy ra khi đọc DB lỗi (khi đó <code>list_artifacts</code> cũng lỗi ⇒ raise như trước).</td><td>Không vá (ngoài đường thường, degrade có log); ghi nhận.</td></tr>
+    </table>
+    <p><b>Không thấy:</b> symptom-patch / special case; file ngoài T-1…T-7 (<code>.githooks/pre-commit</code> = cổng G cho chủ hợp đồng mới — T-1; <code>scripts/_pack_from_template_finish.py</code> chỉ docstring — T-1); symbol chưa có (đã đọc <code>definition_for_activity</code>, <code>TERMINAL_RUN_PHASES</code>, <code>end_cards</code>, <code>with_row_details</code>, <code>publish</code>/<code>finalize</code> gate <code>SUMMARY_STATUSES</code>); đường thứ hai (<code>_bare_result</code> đã xoá, grep = 0; không <code>LLMService</code>/<code>ai.gateway</code> trong builder). Trần chat chỉ ở <code>chat_results</code> (hằng ở <code>chat_card_run_result</code>, AD-10), không cắt ô; Cowork <code>summaryCard</code> chép nguyên. XSS: ô/nhãn vào DOM dạng text React ở cả hai client, không <code>dangerouslySetInnerHTML</code>. Log AD-8 chỉ ghi step id + tên khoá, <code>chat_results</code> chỉ ghi step id + số byte — không giá trị ô.</p>
+    <h4>Scope</h4>
+    <table>
+      <tr><th>R / T</th><th>Trạng thái</th><th>Bằng chứng</th></tr>
+      <tr><td>R-1</td><td>✅ code + unit · ⬜ E2E</td><td>3 cửa gọi <code>result_card_for</code> (<code>kb_run_message._result_card</code>, <code>run_summary._push_chat_card</code>, <code>_chat_dispatch.sheet_run_stream</code>); test PG của kb/teach CHƯA chạy (cần PG)</td></tr>
+      <tr><td>R-2</td><td>✅ unit</td><td><code>test_chat_tables_are_the_run_page_tables_first_twenty_rows</code>; vết INC-08.1 bên dưới; so máy trên CI = T-7</td></tr>
+      <tr><td>R-3</td><td>✅</td><td>ô <code>reason</code> byte-giống; FE không áp <code>value_labels</code> lên dòng kết luận (Portal + Cowork)</td></tr>
+      <tr><td>R-4</td><td>✅</td><td><code>ChatRunResults.test.tsx</code>, <code>RunResultTablesView.test.tsx</code></td></tr>
+      <tr><td>R-5</td><td>✅</td><td><code>metadata_problems</code> một bộ luật; <code>test_run_result_tables.py</code> 53; pack 1.4.0</td></tr>
+      <tr><td>R-6</td><td>✅</td><td><code>test_chat_card_run_result.py</code> 19; <code>make contracts-check</code> OK (index tạm)</td></tr>
+      <tr><td>R-7</td><td>✅</td><td>4 test trần ở <code>test_run_result_chat.py</code></td></tr>
+      <tr><td>R-8</td><td>✅</td><td><code>test_no_result_steps_means_no_results_key_and_the_old_card</code>; kb trả <code>None</code> trước builder; test cũ không sửa</td></tr>
+      <tr><td>R-9</td><td>✅</td><td>vitest thẻ cũ; Cowork <code>isChatCard</code> có/không <code>results</code></td></tr>
+      <tr><td>R-10</td><td>✅</td><td><code>test_a_guard_refusal_drops_the_result_card</code></td></tr>
+      <tr><td>R-11</td><td>✅ (sau F2-1)</td><td>counter + test nhãn; <code>test_worker_metrics_endpoint.py</code> 20</td></tr>
+      <tr><td>R-12</td><td>✅ (sau F2-4)</td><td>3 mục guide VN/EN</td></tr>
+      <tr><td>T-1…T-5</td><td>✅</td><td>handoff stage 1/2 + lệnh chạy lại ở đây</td></tr>
+      <tr><td>T-6</td><td>✅</td><td>F2-4</td></tr>
+      <tr><td>T-7</td><td>❌ chưa làm</td><td>kiểm khói dev EKS + E2E CI + 2 issue tech-debt — ngoài khả năng máy này</td></tr>
+    </table>
+    <h4>Boundary (đọc cả hai phía, từng trường)</h4>
+    <table>
+      <tr><th>Biên</th><th>Kết quả</th></tr>
+      <tr><td><code>result_steps</code> pack ↔ <code>worker-pack.schema.json</code> ↔ <code>check_result_steps</code> ↔ <code>declared_result_entries</code></td><td>khớp: 4 khoá, trần 80 ký tự / 8 trường chính, luật chéo trường ở <code>metadata_problems</code> (một bộ luật, raise ở cài / bỏ khoá lúc chạy)</td></tr>
+      <tr><td><code>result_tables</code> ↔ OpenAPI <code>RunSummaryResultTable</code> ↔ <code>RUN_RESULT_TABLE</code> (thẻ)</td><td>tập trường bằng nhau (test boundary); <code>column_labels</code> thẳng hàng <code>columns</code> (cả bảng không thành công: <code>[]</code>); trường vắng khi không khai</td></tr>
+      <tr><td>thẻ ↔ TS sinh ra ↔ Portal <code>kbCardTypes.KbRunResultCard</code> / <code>teachRunResultApi.RunSummaryResultTable</code></td><td>snake_case giữ nguyên; optional đúng; <code>rows</code> <code>unknown[][]</code></td></tr>
+      <tr><td>thẻ ↔ Cowork <code>RunResultTable</code> (sinh ra) ↔ <code>isResultTable</code></td><td>khớp từng trường; <code>results</code> hỏng ⇒ bỏ cả thẻ (như <code>diff</code>)</td></tr>
+      <tr><td>Vết một giá trị INC-08.1</td><td>pack 1.4.0 → <code>result_tables</code>/<code>chat_results</code> trên step row tổng hợp <code>s03a_detect</code>: <code>paid_total=1000000</code>, <code>column_labels[i]="Tổng đã thu"</code>, <code>headline_column="reason"</code>, 8 <code>key_columns</code> đúng thứ tự B; trang == chat (<code>True</code>); thẻ qua <code>jsonschema</code> với <code>chat_card_schema()</code>; FE Portal/Cowork vẽ <code>dt</code> "Tổng đã thu" / <code>dd</code> số định dạng (vitest)</td></tr>
+    </table>
+    <h4>Test đã chạy (máy này, sau mọi bản vá)</h4>
+    <ul>
+      <li>Backend không PG, từng file (77 file baseline + 2 file mới): đỏ mới so <code>tmp/baseline-1818/baseline-1818.txt</code> = đúng 1 dòng được phép <code>test_run_summary_row_enrich.py::test_the_pushed_chat_card_carries_the_declared_result_tables</code> (ERROR thiếu <code>pg_store</code>); không test nào chuyển đỏ. Sau F2-1: <code>test_run_result_chat</code> + <code>test_chat_card_run_result</code> + <code>test_run_result_tables</code> + <code>test_worker_metrics_endpoint</code> = 113 xanh. ruff sạch.</li>
+      <li>ui-v2: <code>npm run check:fe</code> exit 0; <code>vitest run src/components/runs src/components/kb src/components/teach</code> 97 file · 849 xanh.</li>
+      <li>Cowork: <code>npm run typecheck</code> exit 0; <code>vitest run</code> 45 file · 410 xanh.</li>
+      <li><code>make contracts-check</code> (index tạm, <code>git add -A contracts services</code>) OK; index thật không đổi.</li>
+    </ul>
+    <p><b>Chưa chạy (cần PG / dev EKS):</b> 2 test mới ở <code>test_kb_chat_run_followup.py</code> (file cần PG ngay khi import), <code>test_run_summary_row_enrich.py::test_the_pushed_chat_card_carries_the_declared_result_tables</code>, test cài pack ở <code>test_s3_w2_pack.py</code> (2 ERROR PG như baseline); kiểm khói dev EKS + E2E CI (T-7).</p>
+    <p><b>Verdict: APPROVED cho code (0 P0–P1; P2 F2-1, F2-4 và P3 F2-2, F2-3 đã vá; F2-5, F2-6 ghi nhận)</b> — điều kiện trước merge: chạy các test PG trên EKS/CI (xanh) và T-7 (kiểm khói, E2E thật 3 đơn, 2 issue tech-debt). Chưa đủ để gọi "done" (G1.6: T-7 ❌).</p>
+  </section>
+
+</div>
+</body>
+</html>

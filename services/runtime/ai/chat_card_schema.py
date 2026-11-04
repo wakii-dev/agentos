@@ -33,6 +33,19 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+if __package__:
+    from . import chat_card_run_result as _rr
+else:  # loaded by FILE PATH, stdlib only (scripts/contracts/dump-owned.py): same for the sibling
+    import importlib.util as _iu
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    _spec = _iu.spec_from_file_location(
+        "_owned_chat_card_run_result", _Path(__file__).with_name("chat_card_run_result.py"))
+    _rr = _iu.module_from_spec(_spec)  # type: ignore[arg-type]
+    _sys.modules[_spec.name] = _rr  # type: ignore[union-attr]
+    _spec.loader.exec_module(_rr)  # type: ignore[union-attr]
+
 # ── card kinds ───────────────────────────────────────────────────────────────
 CARD_THINKING = "thinking"
 CARD_CITATION = "citation"
@@ -206,31 +219,6 @@ _FIELD = _obj({
 }, ("name", "type", "label", "required", "value"))
 _ROW = _obj({"label": _STR, "value": _STR}, ("label", "value"))
 _NON_NEG = {"type": "integer", "minimum": 0}
-#: ``run_result.numbers`` mirrors the OpenAPI ``RunSummary.numbers``: counts by name
-#: (``match`` / ``mismatch`` / ``missing_left`` …) + the per-rule row impact.
-_RULE_IMPACT = _obj({"rule_id": _STR, "label": _STR, "rows_before": _NON_NEG,
-                     "rows_after": _NON_NEG}, ("rule_id", "label", "rows_before", "rows_after"))
-_RUN_NUMBERS = _obj({"counts": {"type": "object", "additionalProperties": _NON_NEG},
-                     "rules": {"type": "array", "items": _RULE_IMPACT}}, ("counts",))
-#: A result file: ``artifact_id`` is opened through the permission-checked download route
-#: ``GET /artifacts/{artifact_id}/download-url`` (never a public URL — spec D-12; the
-#: storage key never reaches a client, review UI-9), as in ``RunSummary.artifacts``.
-_RUN_ARTIFACT = _obj({"artifact_id": {"type": "integer", "minimum": 1}, "name": _STR},
-                     ("artifact_id", "name"))
-#: ``run_result.diff[]`` — one cell the run changed (or chose not to) in the COPY of the
-#: person's sheet (H7 ``update_cells_by_key``): ``old`` is what the cell held (a number,
-#: or the text that was there), ``new`` the verified value written — a number, or the
-#: text of a ``kind: "text"`` field (H11 §7) — (``null`` = left as it was), ``approx`` =
-#: the page showed a rounded figure (always ``False`` for text), ``note`` the row's
-#: ✅/⚠/❌ explanation in Vietnamese.
-_NUM_STR_OR_NULL = {"type": ["number", "string", "null"]}
-_RUN_DIFF = _obj({"row_key": _STR, "label": _STR, "field": _STR,
-                  "old": _NUM_STR_OR_NULL, "new": _NUM_STR_OR_NULL,
-                  "approx": {"type": "boolean"}, "note": _STR},
-                 ("row_key", "label", "field", "old", "new", "approx", "note"))
-#: ``run_result.summary`` — rows by outcome (a ``partially_failed`` run's headline).
-_RUN_ROW_SUMMARY = _obj({"ok": _NON_NEG, "partial": _NON_NEG, "failed": _NON_NEG,
-                         "total": _NON_NEG}, ("ok", "partial", "failed", "total"))
 #: ``work_plan`` parts. ``sheet`` is ``null`` for a CSV; ``link_column`` is ``null`` when
 #: no column of links was found (the plan still renders and ``readiness`` says why).
 _PLAN_HOST = _obj({"host": _STR, "count": _NON_NEG}, ("host", "count"))
@@ -319,11 +307,13 @@ _CARDS: dict[str, dict[str, Any]] = {
         {"card": _enum((CARD_HELD,)), "reason": _enum(HELD_REASONS),
          "text": _STR}, ("card", "reason", "text")),
     CARD_RUN_RESULT: _obj(
-        {"card": _enum((CARD_RUN_RESULT,)), "run_id": _STR, "numbers": _RUN_NUMBERS,
+        {"card": _enum((CARD_RUN_RESULT,)), "run_id": _STR, "numbers": _rr.RUN_NUMBERS,
          "narrative": _STR_OR_NULL, "narrative_status": _enum(NARRATIVE_STATUSES),
-         "artifacts": {"type": "array", "items": _RUN_ARTIFACT},
-         "diff": {"type": "array", "items": _RUN_DIFF},
-         "summary": _RUN_ROW_SUMMARY},
+         "artifacts": {"type": "array", "items": _rr.RUN_ARTIFACT},
+         "diff": {"type": "array", "items": _rr.RUN_DIFF},
+         "summary": _rr.RUN_ROW_SUMMARY,
+         # Result tables (spec chat-run-result-tables §3; parts in chat_card_run_result).
+         "results": _rr.RUN_RESULTS},
         ("card", "run_id", "numbers", "narrative", "narrative_status", "artifacts")),
     CARD_WORK_PLAN: _obj(
         {"card": _enum((CARD_WORK_PLAN,)), "plan_id": _STR, "file": _PLAN_FILE,

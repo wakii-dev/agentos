@@ -407,6 +407,36 @@ class Summary(BaseModel):
     total: Annotated[int, Field(ge=0)]
 
 
+class Row1(RootModel[list[Any]]):
+    root: Annotated[list[Any], Field(max_length=40)]
+
+
+class Result(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: str
+    title: str
+    status: str
+    columns: Annotated[list[str], Field(max_length=40)]
+    rows: Annotated[list[Row1], Field(max_length=20)]
+    row_count: Annotated[int, Field(ge=0)]
+    truncated: bool
+    column_labels: Annotated[list[str | None] | None, Field(max_length=40)] = None
+    """
+    Aligned with columns; null = no declared label.
+    """
+    value_labels: dict[str, dict[str, str]] | None = None
+    """
+    column -> {raw cell value -> label}.
+    """
+    headline_column: str | None = None
+    """
+    The conclusion column (first table).
+    """
+    key_columns: Annotated[list[str] | None, Field(max_length=8)] = None
+
+
 class ChatCard10(BaseModel):
     """
     A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
@@ -426,6 +456,7 @@ class ChatCard10(BaseModel):
     artifacts: list[Artifact]
     diff: list[DiffItem] | None = None
     summary: Summary | None = None
+    results: Annotated[list[Result] | None, Field(max_length=8)] = None
 
 
 class Card10(StrEnum):
@@ -2631,6 +2662,30 @@ class Column1(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
+LabelsAdditionalProperty = TypeAliasType(
+    "LabelsAdditionalProperty", Annotated[str, Field(max_length=80, min_length=1)]
+)
+
+
+ValueLabelsAdditionalPropertyAdditionalProperty = TypeAliasType(
+    "ValueLabelsAdditionalPropertyAdditionalProperty",
+    Annotated[str, Field(max_length=80, min_length=1)],
+)
+
+
+ValueLabelsAdditionalProperty = TypeAliasType(
+    "ValueLabelsAdditionalProperty",
+    Annotated[
+        dict[constr(min_length=1), ValueLabelsAdditionalPropertyAdditionalProperty],
+        Field(min_length=1),
+    ],
+)
+
+
+class KeyColumn(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class Case(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -4073,6 +4128,24 @@ class ResultSteps(BaseModel):
     columns: Annotated[list[Column1] | None, Field(min_length=1)] = None
     """
     Column display order of this step's result table.
+    """
+    labels: Annotated[dict[str, LabelsAdditionalProperty] | None, Field(min_length=1)] = None
+    """
+    Optional (spec chat-run-result-tables §1): column -> display label, shown by the run page and the chat. Needs `columns`; every column named must be in this item's `columns` (cross-field rule — pack_checks.check_result_steps).
+    """
+    value_labels: Annotated[dict[str, ValueLabelsAdditionalProperty] | None, Field(min_length=1)] = (
+        None
+    )
+    """
+    Optional: column -> {raw cell value -> display label} (a string cell matches whole, an integer cell by its decimal text; anything else is shown raw). Needs `columns`; every column named must be in this item's `columns` (pack_checks.check_result_steps).
+    """
+    headline: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).
+    """
+    key_columns: Annotated[list[KeyColumn] | None, Field(max_length=8, min_length=1)] = None
+    """
+    Optional, FIRST item only and only with `headline`: the key fields the chat shows under the conclusion, in this order. Each must be in this item's `columns` (pack_checks.check_result_steps).
     """
 
 

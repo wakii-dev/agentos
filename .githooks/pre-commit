@@ -248,7 +248,7 @@ fi
 # that only half-lands — exactly the silent-wrong class this gate exists for.
 # The Python owners of dumped contract files (scripts/contracts/dump-owned.py OWNED,
 # #1608) are contract sources too: changing one without re-publishing is drift.
-STAGED_CONTRACTS="$(staged | grep -E '^contracts/|^scripts/contracts/|^services/runtime/ai/chat_card_schema\.py$' || true)"
+STAGED_CONTRACTS="$(staged | grep -E '^contracts/|^scripts/contracts/|^services/runtime/ai/chat_card_schema\.py$|^services/runtime/ai/chat_card_run_result\.py$' || true)"
 if [ -n "$STAGED_CONTRACTS" ]; then
   bold "[G] contracts codegen drift (make contracts-check)"
   if make contracts-check; then

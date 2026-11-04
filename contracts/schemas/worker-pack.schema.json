@@ -852,6 +852,49 @@
                       "type": "string",
                       "minLength": 1
                     }
+                  },
+                  "labels": {
+                    "type": "object",
+                    "description": "Optional (spec chat-run-result-tables §1): column -> display label, shown by the run page and the chat. Needs `columns`; every column named must be in this item's `columns` (cross-field rule — pack_checks.check_result_steps).",
+                    "minProperties": 1,
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "value_labels": {
+                    "type": "object",
+                    "description": "Optional: column -> {raw cell value -> display label} (a string cell matches whole, an integer cell by its decimal text; anything else is shown raw). Needs `columns`; every column named must be in this item's `columns` (pack_checks.check_result_steps).",
+                    "minProperties": 1,
+                    "additionalProperties": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "propertyNames": {
+                        "minLength": 1
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      }
+                    }
+                  },
+                  "headline": {
+                    "type": "string",
+                    "description": "Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as \"Kết luận: …\"). Must be in this item's `columns` (pack_checks.check_result_steps).",
+                    "minLength": 1
+                  },
+                  "key_columns": {
+                    "type": "array",
+                    "description": "Optional, FIRST item only and only with `headline`: the key fields the chat shows under the conclusion, in this order. Each must be in this item's `columns` (pack_checks.check_result_steps).",
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 },
                 "additionalProperties": false

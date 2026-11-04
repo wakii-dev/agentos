@@ -261,7 +261,8 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     assert by_id[INC08_SUMMARY]["inputs"] == {"facts": f"${{{INC08_ORDER}.payments}}"}
     assert by_id[INC08_ORDER]["title"].startswith("Tra RSA ICT:")
     assert "Thuốc" not in json.dumps(_wf(pack, INC08)["definition"], ensure_ascii=False)
-    assert _wf(pack, INC08)["version"] == "1.3.0"
+    # #1818 F-1: result_steps display metadata changed the definition hash ⇒ new version.
+    assert _wf(pack, INC08)["version"] == "1.4.0"
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -461,7 +462,7 @@ def test_inc08_declares_its_result_tables():
     from services.runtime.run_result_tables import declared_result_entries
 
     definition = _wf(_pack(), INC08)["definition"]
-    entries = dict(declared_result_entries(definition))
+    entries = {e.step_id: e.columns for e in declared_result_entries(definition)}
     assert list(entries) == ["s03a_detect", INC08_TOTALS, INC08_TABLE, INC08_RECONCILE]
     # F-4 / AD-26: each table declares its display order — conclusion + reason first, the
     # payment table + totals in their authored (template) order, the reconcile key first.
@@ -473,6 +474,24 @@ def test_inc08_declares_its_result_tables():
     assert entries[INC08_TOTALS] == [a["as"] for a in
                                      steps[INC08_TOTALS]["params"]["aggregations"]]
     assert entries[INC08_RECONCILE] == ["paymentCode", "total_left", "total_right", "_match"]
+    # #1818 R-5 / OQ-1: the conclusion's chat headline + 8 key fields (in order) and the
+    # labels a reader sees — every labelled column/value is one this table really has.
+    meta = {e.step_id: e for e in declared_result_entries(definition)}
+    head = meta["s03a_detect"]
+    assert head.headline == "reason"
+    assert head.key_columns == ["order_status", "total_bill", "payments", "paid", "unpaid",
+                                "paid_total", "owing_total", "mismatch"]
+    assert set(head.labels) == set(entries["s03a_detect"])
+    assert head.labels["mismatch"] == "Lệch OMS"
+    assert head.value_labels == {"check_id": {
+        "paid": "Đã thu đủ", "partly_paid": "Thu một phần", "not_paid": "Chưa thu",
+        "oms_gateway_mismatch": "OMS lệch cổng thanh toán"}}
+    rec = meta[INC08_RECONCILE]
+    assert set(rec.labels) == set(entries[INC08_RECONCILE])
+    assert set(rec.value_labels["_match"]) == {"match", "mismatch", "missing_left",
+                                               "missing_right"}
+    assert rec.headline is None and rec.key_columns is None
+    assert meta[INC08_TOTALS].labels is None and meta[INC08_TABLE].labels is None
     check_result_steps(definition)
     with pytest.raises(ValueError, match="does not have"):
         check_result_steps({**definition, "steps": [s for s in definition["steps"]

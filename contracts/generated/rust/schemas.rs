@@ -264,6 +264,8 @@ pub enum ChatCard {
         narrative: ::std::option::Option<::std::string::String>,
         narrative_status: ChatCardNarrativeStatus,
         numbers: ChatCardNumbers,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        results: ::std::vec::Vec<RunResultTable>,
         run_id: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         summary: ::std::option::Option<ChatCardSummary>,
@@ -9608,6 +9610,35 @@ impl ::std::convert::TryFrom<::std::string::String> for RuleIrTestOp {
         value.parse()
     }
 }
+#[doc = "`RunResultTable`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RunResultTable {
+    #[doc = "Aligned with columns; null = no declared label."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub column_labels: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    pub columns: ::std::vec::Vec<::std::string::String>,
+    #[doc = "The conclusion column (first table)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub headline_column: ::std::option::Option<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub key_columns: ::std::vec::Vec<::std::string::String>,
+    pub row_count: u64,
+    pub rows: ::std::vec::Vec<::std::vec::Vec<::serde_json::Value>>,
+    pub status: ::std::string::String,
+    pub step_id: ::std::string::String,
+    pub title: ::std::string::String,
+    pub truncated: bool,
+    #[doc = "column -> {raw cell value -> label}."]
+    #[serde(
+        default,
+        skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+    )]
+    pub value_labels: ::std::collections::HashMap<
+        ::std::string::String,
+        ::std::collections::HashMap<::std::string::String, ::std::string::String>,
+    >,
+}
 #[doc = "Versioned, schema-validated description of ONE skill's detailed work. It captures requirement logic as PARAMETERS (merging six files becomes expected_parts: 6 plus on_missing_part: 'fail') rather than as prose labels, so the runtime can execute it faithfully and the trial can assert the acceptance criteria instead of a human eyeballing the output. This is the AgentOS successor of the v2 `agent_spec`: a node is a SKILL, not a persona — personas live only on workers.display_name (spec D-4b). Stored in skill_versions.spec_json; a published version is immutable, so a change always produces a new version."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -18180,7 +18211,36 @@ pub enum WorkerPackDefinitionResultStepsItem {
         columns: ::std::option::Option<
             ::std::vec::Vec<WorkerPackDefinitionResultStepsItemObjectColumnsItem>,
         >,
+        #[doc = "Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as \"Kết luận: …\"). Must be in this item's `columns` (pack_checks.check_result_steps)."]
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        headline: ::std::option::Option<WorkerPackDefinitionResultStepsItemObjectHeadline>,
+        #[doc = "Optional, FIRST item only and only with `headline`: the key fields the chat shows under the conclusion, in this order. Each must be in this item's `columns` (pack_checks.check_result_steps)."]
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        key_columns: ::std::option::Option<
+            ::std::vec::Vec<WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem>,
+        >,
+        #[doc = "Optional (spec chat-run-result-tables §1): column -> display label, shown by the run page and the chat. Needs `columns`; every column named must be in this item's `columns` (cross-field rule — pack_checks.check_result_steps)."]
+        #[serde(
+            default,
+            skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+        )]
+        labels: ::std::collections::HashMap<
+            ::std::string::String,
+            WorkerPackDefinitionResultStepsItemObjectLabelsValue,
+        >,
         step: WorkerPackId,
+        #[doc = "Optional: column -> {raw cell value -> display label} (a string cell matches whole, an integer cell by its decimal text; anything else is shown raw). Needs `columns`; every column named must be in this item's `columns` (pack_checks.check_result_steps)."]
+        #[serde(
+            default,
+            skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+        )]
+        value_labels: ::std::collections::HashMap<
+            ::std::string::String,
+            ::std::collections::HashMap<
+                WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey,
+                WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue,
+            >,
+        >,
     },
 }
 impl ::std::convert::From<WorkerPackId> for WorkerPackDefinitionResultStepsItem {
@@ -18231,6 +18291,290 @@ impl ::std::convert::TryFrom<::std::string::String>
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WorkerPackDefinitionResultStepsItemObjectColumnsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as \"Kết luận: …\"). Must be in this item's `columns` (pack_checks.check_result_steps)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDefinitionResultStepsItemObjectHeadline(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDefinitionResultStepsItemObjectHeadline {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDefinitionResultStepsItemObjectHeadline>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDefinitionResultStepsItemObjectHeadline) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDefinitionResultStepsItemObjectHeadline {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDefinitionResultStepsItemObjectHeadline {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDefinitionResultStepsItemObjectHeadline
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDefinitionResultStepsItemObjectHeadline {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDefinitionResultStepsItemObjectKeyColumnsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDefinitionResultStepsItemObjectLabelsValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDefinitionResultStepsItemObjectLabelsValue(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDefinitionResultStepsItemObjectLabelsValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDefinitionResultStepsItemObjectLabelsValue>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDefinitionResultStepsItemObjectLabelsValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDefinitionResultStepsItemObjectLabelsValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 80usize {
+            return Err("longer than 80 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDefinitionResultStepsItemObjectLabelsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDefinitionResultStepsItemObjectLabelsValue
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDefinitionResultStepsItemObjectLabelsValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str>
+    for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey
+{
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+    for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueKey
+{
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue>
+    for ::std::string::String
+{
+    fn from(value: WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 80usize {
+            return Err("longer than 80 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str>
+    for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue
+{
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de>
+    for WorkerPackDefinitionResultStepsItemObjectValueLabelsValueValue
+{
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

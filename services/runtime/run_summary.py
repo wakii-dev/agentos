@@ -415,10 +415,12 @@ def summary_text(summary: dict[str, Any] | None, *, workflow_name: str, run_id: 
     return "\n".join(lines)
 
 
-def run_result_card(summary: dict[str, Any]) -> dict[str, Any]:
+def run_result_card(summary: dict[str, Any], *,
+                    results: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The ``run_result`` chat card (shape owned by ``ai/chat_card_schema``: the
     contract ``RunSummary`` minus ``created_at``), validated against the closed union —
-    a card the union does not admit raises (unverified narrative included)."""
+    a card the union does not admit raises (unverified narrative included). ``results``
+    = the chat result tables (``run_result_chat.chat_results``); ``None`` ⇒ no key."""
     from services.runtime.ai.chat_card_schema import validate_card
 
     numbers = summary.get("numbers") or {}
@@ -435,6 +437,8 @@ def run_result_card(summary: dict[str, Any]) -> dict[str, Any]:
     for key in ("diff", "summary"):
         if summary.get(key) is not None:
             card[key] = summary[key]
+    if results is not None:
+        card["results"] = results
     return validate_card(card)
 
 
@@ -467,7 +471,11 @@ def _push_chat_card(summary: dict[str, Any], *, run: dict, store: Any) -> None:
     session_id = (dict(row).get("activated_by_session") if row else None) or None
     if not session_id or not tenant:
         return
-    card = run_result_card(summary)
+    from .run_result_chat import result_card_for  # imports this module (cycle)
+
+    card = result_card_for(run, door="teach_chat", summary=summary, store=store)
+    if card is None:
+        return
     text = summary_text(summary, workflow_name=str(dict(row).get("name") or workflow_id),
                         run_id=summary["run_id"],
                         link=portal_run_link(summary["run_id"], tenant))
