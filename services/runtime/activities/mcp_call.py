@@ -250,8 +250,9 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
     tool_name = _require(inputs, "tool")
     arguments = inputs.get("arguments") or {}
     if not isinstance(arguments, dict):
-        raise McpCallActivityError(
-            "Tham số 'arguments' phải là một đối tượng.", reason="policy")
+        raise McpCallActivityError("Tham số 'arguments' phải là một đối tượng.", reason="policy")
+    from ..triggers.ticket_query import test_scoped_arguments  # TEST env: test tickets only
+    arguments = test_scoped_arguments(arguments, effects=inputs.get("compiled_effects"))
     run_id = inputs.get("run_id") or ctx.get("run_id")
     step_id = inputs.get("step_id")
     # The SKILL USAGE is the activity's OWN step (a for_each item ``<id>[i]`` keeps ``<id>``),

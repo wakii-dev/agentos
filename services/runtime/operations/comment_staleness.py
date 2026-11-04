@@ -113,7 +113,7 @@ def _pick_last_valid(comments: list, *, bot_username: str, max_len: int,
     for c in comments:
         if not isinstance(c, dict):
             continue
-        author = str(c.get("author") or "")
+        author = _username(c, "author") or ""
         if bot_username and author == bot_username:  # OQ-7b: bot never counts
             continue
         body = str(c.get("body") or "")
@@ -244,9 +244,9 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
         tagged = _dedup(_MENTION.findall(str(last.get("body") or "")))
         branch, mentions = _route(
             tagged,
-            assignee=_clean(record.get("assignee")),
-            monitor=_clean(record.get("monitor")),
-            reporter=_clean(record.get("reporter")),
+            assignee=_username(record, "assignee"),
+            monitor=_username(record, "monitor"),
+            reporter=_username(record, "reporter"),
         )
         if not mentions:  # no one resolvable to mention ⇒ cannot remind; skip, don't guess
             continue
@@ -258,7 +258,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             "mention_text": _mention_text(mentions),
             "comment_body": _comment_body(branch, mentions, str(record.get("key") or "")),
             "last_comment_hours": round(hours, 4),
-            "last_comment_author": str(last.get("author") or ""),
+            "last_comment_author": _username(last, "author") or "",
         })
 
     if not rows:
@@ -275,3 +275,11 @@ def _clean(value: object) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _username(row: dict, field: str) -> str | None:
+    """The Jira USERNAME of ``row[field]``: ``<field>_name`` when the row carries it (the
+    aegis ``jira_get_issue`` contract: ``assignee`` = display name, ``assignee_name`` =
+    username), else ``field`` itself. A mention ``[~x]`` and the routing compare
+    usernames (OQ-3); a display name tags no one (GitLab #1822)."""
+    return _clean(row.get(f"{field}_name")) or _clean(row.get(field))

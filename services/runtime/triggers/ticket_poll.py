@@ -151,8 +151,10 @@ async def _search(store: Any, cursor: dict[str, Any], target: Any) -> tuple[dict
         if policy.is_write:
             raise SpawnRefused(f"{server}.{tool} là công cụ ghi — không dùng để quét ticket",
                                code="TicketPollForbidden")
+        from services.api.config_tunables import get_ticket_poll_summary_prefixes
         arguments = build_poll_arguments(policy.input_schema, query=cursor["query"],
-                                         since=_since(cursor))
+                                         since=_since(cursor),
+                                         test_prefixes=get_ticket_poll_summary_prefixes())
         # What :func:`poll_once` needs to tell a FULL page (more tickets than one call
         # returns) from a complete one, and whether the server was told the order.
         cursor["_page_limit"] = arguments.get("top_k")

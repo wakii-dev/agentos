@@ -215,3 +215,19 @@ def test_no_summary_prefix_keeps_every_ticket_prod_default():
                 _ticket_sum("TADS-2", "Loi that")],
                summary_prefixes=[])
     assert set(out["key"]) == {"TADS-1", "TADS-2"}
+
+
+# ── usernames, not display names (GitLab #1822) ──────────────────────────────────
+
+def test_mentions_and_bot_check_use_the_username_fields():
+    # aegis jira_get_issue: assignee/monitor/reporter/author = display name, *_name =
+    # username. A [~display name] tags no one, so routing + mention read *_name.
+    row = {"key": "TADS-9", "assignee": "Nhân Viên Mẫu", "assignee_name": "nv.mau",
+           "monitor": "Giám Sát Mẫu", "monitor_name": "gs.mau",
+           "reporter": "Người Tạo Mẫu", "reporter_name": "nt.mau",
+           "comments": [{**_c("Nhân Viên Mẫu", 30, "đang kiểm tra"), "author_name": "nv.mau"},
+                        {**_c("Bot Mẫu", 2, "nhắc"), "author_name": "ams.bot"}]}
+    out = _run([row])
+    assert out.iloc[0]["mention_usernames"] == ["gs.mau", "nv.mau"]
+    assert out.iloc[0]["comment_body"].startswith("[~gs.mau] [~nv.mau] ")
+    assert out.iloc[0]["last_comment_author"] == "nv.mau"
