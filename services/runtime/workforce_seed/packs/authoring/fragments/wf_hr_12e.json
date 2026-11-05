@@ -54,15 +54,6 @@
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "inputs": [
         {
-          "name": "run_date",
-          "type": "date",
-          "required": true,
-          "advanced": false,
-          "label": "Ngày chạy",
-          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
-          "note": "Chạy ngày 16 hằng tháng. Tháng N (tháng điều chỉnh) là tháng liền trước tháng của ngày chạy: chạy 16/11/2026 ⇒ tháng N = 10/2026, cột Y và AE = 01/10/2026, cột Z = 10/2026. Ngày này cũng được gửi nguyên cho Inside (currentDate)."
-        },
-        {
           "name": "bhxh_salary_template",
           "provenance": "synthetic",
           "owner": "HR QHLĐ",
@@ -85,6 +76,18 @@
           "advanced": false,
           "label": "File quy đổi BHXH (vùng theo mã phường, chức danh, tỉnh/phường)",
           "note": "Lưu một lần trên trang cấu hình; HR đổi bảng thì lưu bản mới (có phiên bản), lượt chạy không chọn file dùng bản mới nhất. Cần 3 sheet, đọc theo tên cột ở dòng tiêu đề (dòng 1): 'Mã Vùng BHXH' (wardCode, Mã Vùng BHXH, Vùng BHXH), 'Chức danh' (Mã chức danh, Chức danh chuyển đổi), 'Mapping tỉnh' (hai bảng cạnh nhau: Tỉnh trên Inside → Tên Tỉnh mới; Phường trên inside → Phường mapping). Thiếu sheet / thiếu cột / trùng mã thì lượt chạy dừng và nêu đúng sheet, cột, giá trị."
+        },
+        {
+          "name": "run_date",
+          "type": "date",
+          "required": true,
+          "advanced": false,
+          "label": "Ngày chạy",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "note": "Mặc định là hôm nay; chạy ngày 16 hằng tháng. Tháng N (tháng điều chỉnh) là tháng liền trước tháng của ngày chạy: chạy 16/11/2026 ⇒ tháng N = 10/2026, cột Y và AE = 01/10/2026, cột Z = 10/2026. Ngày này cũng được gửi nguyên cho Inside (currentDate).",
+          "default": {
+            "relative": "D"
+          }
         }
       ],
       "steps": [

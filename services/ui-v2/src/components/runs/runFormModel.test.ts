@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowInput } from "@/lib/types";
-import { typedRunPayload, type FieldChoices } from "@/components/runs/runFormModel";
+import { fieldHint, initialValues, typedRunPayload, type FieldChoices } from "@/components/runs/runFormModel";
+import { todayIso } from "@/components/datePickerModel";
 
 const SOURCED: WorkflowInput = {
   name: "leave_type", label: "Loại phép", type: "string", required: true,
@@ -36,5 +37,41 @@ describe("typedRunPayload — ô có danh sách (review độc lập MR !95)", (
     const { payload, errors } = typedRunPayload([plain], { reason: "Việc gia đình" }, {}, noFile, () => undefined);
     expect(errors).toEqual({});
     expect(payload).toEqual({ reason: "Việc gia đình" });
+  });
+});
+
+describe("initialValues — ô ngày có mốc tương đối (#1847)", () => {
+  const date = (rel: string): WorkflowInput => ({ name: "run_date", type: "date", required: true, default: { relative: rel } });
+
+  it("D điền sẵn hôm nay; D-1 / D+2 tính theo hôm nay, kể cả qua tháng/năm", () => {
+    expect(initialValues([date("D")], "2026-11-05")).toEqual({ run_date: "2026-11-05" });
+    expect(initialValues([date("D0")], "2026-11-05")).toEqual({ run_date: "2026-11-05" });
+    expect(initialValues([date("D-1")], "2027-01-01")).toEqual({ run_date: "2026-12-31" });
+    expect(initialValues([date("D+2")], "2028-02-28")).toEqual({ run_date: "2028-03-01" });
+  });
+
+  it("mốc tháng/tuần/có neo hoặc ô không phải ngày: không điền sẵn (server tính lúc chạy)", () => {
+    expect(initialValues([date("M-1:SOM"), date("W-1:SOW")], "2026-11-05")).toEqual({});
+    const text: WorkflowInput = { name: "note", type: "string", default: { relative: "D" } };
+    expect(initialValues([text], "2026-11-05")).toEqual({});
+  });
+
+  it("ô bắt buộc có mốc D điền sẵn: xoá trống thì form báo lỗi, không gửi lượt thiếu ngày", () => {
+    const { errors, payload } = typedRunPayload([date("D")], { run_date: "" }, {}, noFile);
+    expect(Object.keys(errors)).toEqual(["run_date"]);
+    expect(payload).toEqual({});
+    const month = typedRunPayload([date("M-1:SOM")], { run_date: "" }, {}, noFile);
+    expect(month.errors).toEqual({}); // mốc server tự tính: để trống vẫn được
+  });
+
+  it("gợi ý «Để trống = …» chỉ cho mốc server tính, không cho mốc D đã điền sẵn", () => {
+    expect(fieldHint(date("D"))).toBeUndefined();
+    expect(fieldHint(date("M-1:SOM"))).toContain("tính lúc chạy");
+  });
+
+  it("mặc định cố định giữ như cũ; không truyền ngày thì dùng hôm nay của máy", () => {
+    const fixed: WorkflowInput = { name: "d", type: "date", default: "2026-01-02" };
+    expect(initialValues([fixed])).toEqual({ d: "2026-01-02" });
+    expect(initialValues([date("D")]).run_date).toBe(todayIso());
   });
 });

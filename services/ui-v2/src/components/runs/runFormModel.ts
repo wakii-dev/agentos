@@ -12,6 +12,7 @@
 import type { InputChoice, WorkflowInput, WorkflowInputOptions } from "@/lib/types";
 import type { RecordingParamType } from "@/lib/recordingStepsApi";
 import { checkParamValue, relativeLabel, type ValueRule } from "@/components/recording/paramRules";
+import { addDays, todayIso } from "@/components/datePickerModel";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -55,24 +56,43 @@ export function relativeDefaultOf(input: WorkflowInput): string | null {
 
 export function ruleOf(input: WorkflowInput): ValueRule {
   const values = Array.isArray(input.values) ? input.values.filter((v): v is string => typeof v === "string") : null;
+  const rel = relativeDefaultOf(input);
   return {
     type: fieldType(input),
-    // Ô có mặc định tương đối được phép để trống — server tự tính mốc lúc chạy.
-    required: !!input.required && relativeDefaultOf(input) === null,
+    // Ô có mặc định tương đối được phép để trống — server tự tính mốc lúc chạy. Mốc `D±N`
+    // form đã điền sẵn (`initialValues`) thì ô vẫn bắt buộc: xoá trống là lỗi ngay ở form.
+    required: !!input.required && (rel === null || relativeDayIso(rel, todayIso()) !== null),
     enum_values: values,
     min: numberOrNull(input.min),
     max: numberOrNull(input.max),
   };
 }
 
-/** Giá trị ban đầu: mặc định cố định của server; công tắc có/không luôn có giá trị. */
-export function initialValues(inputs: WorkflowInput[]): Record<string, RunFieldValue> {
+/**
+ * Ngày của mốc tương đối không neo `D±N` (ngữ pháp `relative_date.py`) tính theo hôm nay
+ * của máy, hoặc `null` (mốc khác — tuần/tháng/năm, có neo — không điền sẵn: server tính).
+ */
+function relativeDayIso(token: string, today: string): string | null {
+  const m = /^D([+-]?\d+)?$/.exec(token.trim());
+  return m ? addDays(today, m[1] ? Number(m[1]) : 0) : null;
+}
+
+/**
+ * Giá trị ban đầu: mặc định cố định của server; ô ngày có mốc `D±N` điền sẵn ngày đó (người
+ * dùng thấy và sửa được, lượt chạy gửi ngày cụ thể); công tắc có/không luôn có giá trị.
+ */
+export function initialValues(inputs: WorkflowInput[], today: string = todayIso()): Record<string, RunFieldValue> {
   const out: Record<string, RunFieldValue> = {};
   for (const input of inputs) {
     const type = fieldType(input);
     const d = input.default as unknown;
+    const rel = relativeDefaultOf(input);
     if (type === "boolean") out[input.name] = d === true || d === "true";
     else if (typeof d === "string" || typeof d === "number") out[input.name] = String(d);
+    else if (rel && type === "date") {
+      const day = relativeDayIso(rel, today);
+      if (day) out[input.name] = day;
+    }
   }
   return out;
 }
@@ -208,7 +228,8 @@ export function fieldError(input: WorkflowInput, raw: RunFieldValue | undefined,
 export function fieldHint(input: WorkflowInput): string | undefined {
   const parts: string[] = [];
   const rel = relativeDefaultOf(input);
-  if (rel) parts.push(t(MSG.hintRelative, { when: relativeLabel(rel) }));
+  // Mốc `D±N` đã điền sẵn ngày cụ thể (`initialValues`) và không được để trống ⇒ không gợi ý.
+  if (rel && relativeDayIso(rel, todayIso()) === null) parts.push(t(MSG.hintRelative, { when: relativeLabel(rel) }));
   if (typeof input.format === "string" && input.format) parts.push(t(MSG.hintFormat, { format: input.format }));
   const kind = (input.type ?? "").toLowerCase();
   if (kind === "array") parts.push(t(MSG.hintArray));
