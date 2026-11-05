@@ -18,7 +18,8 @@ Double-resolution guard (TWO layers):
      resolver threaded) is left untouched.
 
 Fail-closed: a generically-resolvable op whose activity yields zero rows RAISES (never a
-silent empty frame). A live op pointing at a NON-EMPTY but UNREGISTERED ``access_method``
+silent empty frame) — unless its capability declares ``allow_empty`` (``prior_run_table``: "no
+saved run" is the answer). A live op pointing at a NON-EMPTY but UNREGISTERED ``access_method``
 RAISES (a deterministic config error). A live op with NO ``access_method`` (an
 incompletely-configured bare 'live') is left untouched → the fetch op honestly
 fail-closes to ``FetchNotAvailable`` downstream. Runs ONLY in the prod ``run_skill_spec``
@@ -87,6 +88,10 @@ async def resolve_live_fetch_data(
         # (e.g. targets) is found, mirroring resolve_price_fetch_data.
         result = await activity_fn(ctx, run_id=run_id, fetch=dict(params))
         rows = (result or {}).get(cap.records_key) or []
+        if not rows and cap.allow_empty:
+            fetch_data[op_id] = records_to_frame([])  # "nothing found" IS the answer
+            logger.info("live fetch %r (%s) found no rows (allowed)", op_id, access_method)
+            continue
         if not rows:
             raise RuntimeError(
                 f"live fetch {op_id!r} ({access_method}) produced no rows "

@@ -366,6 +366,127 @@
           "match": "operations/1/params/group_by"
         }
       ]
+    },
+    {
+      "skill_id": "keyed_reconcile",
+      "version": "1.1.0",
+      "params": {
+        "keys": [
+          "action"
+        ],
+        "compare_fields": [],
+        "tolerance": 0,
+        "time_fields": {
+          "left": "expected_at",
+          "right": "logged_at"
+        },
+        "time_window_seconds": 300
+      },
+      "inputs": {
+        "left": [
+          {
+            "step": "S-1",
+            "action": "create",
+            "expected_at": "2026-11-01T09:00:00+07:00"
+          },
+          {
+            "step": "S-2",
+            "action": "pay",
+            "expected_at": "2026-11-01T09:10:00+07:00"
+          },
+          {
+            "step": "S-3",
+            "action": "close",
+            "expected_at": "2026-11-01T10:00:00+07:00"
+          }
+        ],
+        "right": [
+          {
+            "ref": "R-1",
+            "action": "create",
+            "logged_at": "2026-11-01T02:01:00Z"
+          },
+          {
+            "ref": "R-2",
+            "action": "create",
+            "logged_at": "2026-11-01T02:00:30Z"
+          },
+          {
+            "ref": "R-3",
+            "action": "pay",
+            "logged_at": "2026-11-01T02:30:00Z"
+          },
+          {
+            "ref": "R-4",
+            "action": "close",
+            "logged_at": "2026-11-01T03:02:00"
+          }
+        ]
+      },
+      "expect": {
+        "reconciled": [
+          {
+            "action": "close",
+            "step": "S-3",
+            "ref": "R-4",
+            "_time_delta_seconds": 120.0,
+            "_match": "match"
+          },
+          {
+            "action": "create",
+            "step": "S-1",
+            "ref": "R-2",
+            "_time_delta_seconds": 30.0,
+            "_match": "match"
+          },
+          {
+            "action": "create",
+            "ref": "R-1",
+            "_match": "missing_left"
+          },
+          {
+            "action": "pay",
+            "step": "S-2",
+            "_match": "missing_right"
+          },
+          {
+            "action": "pay",
+            "ref": "R-3",
+            "_match": "missing_left"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": [
+              "action"
+            ],
+            "compare_fields": [],
+            "tolerance": 0,
+            "time_fields": {
+              "left": "expected_at"
+            },
+            "time_window_seconds": 300
+          },
+          "match": "time_fields"
+        },
+        {
+          "params": {
+            "keys": [
+              "action"
+            ],
+            "compare_fields": [],
+            "tolerance": 0,
+            "time_fields": {
+              "left": "expected_at",
+              "right": "logged_at"
+            },
+            "time_window_seconds": -1
+          },
+          "match": "time_window_seconds"
+        }
+      ]
     }
   ]
 }

@@ -16,6 +16,7 @@ rules §3.2). The case is DATA, shipped beside the library pack in
                 "compile":  {"type": "handoff", "inputs": {...}}, # compile-only ops
                 "templates": {"<run input>": {"sheet": "...", "header": [...]}},
                 "objects":  {"minio://<bucket>/<key>": {"text": "..."} | {"base64": "..."}},
+                "fetch_data": {"<fetch op id>": rows},                # a source snapshot
                 "refuse":   [{"params": {...}, "match": "<validator path>"}],
                 "clock":    {"at": "<ISO with offset>", "tz": "<IANA zone>"}}]}  # frozen run clock
 
@@ -29,6 +30,9 @@ rules §3.2). The case is DATA, shipped beside the library pack in
   a report ``template`` deliverable fills — the run's ``template_files`` seam, no real file;
 * ``objects`` (S2b) are the synthetic files behind the object-store refs a ``read_ref`` op
   reads (``extra["ref_objects"]``, trial only — a trial never opens the object store);
+* ``fetch_data`` (#1851) is the snapshot a ``fetch`` op returns (``extra["fetch_data"]``,
+  what the run's resolvers thread in — a trial never reaches the source); rows may be ``[]``
+  (a capability whose "nothing found" is the answer);
 * a ``report`` output is compared through its public projection (``public_dict``: format,
   columns, row_count, deliverables) plus ``rows`` (its frame);
 * an op the interpreter never runs (``workflow_call``) is compiled through its ONE build
@@ -52,7 +56,8 @@ CASES_DIR = Path(__file__).resolve().parents[1] / "workforce_seed" / "packs" / "
 #: Ops no interpreter runs: their trial is the compiled step.
 COMPILED_OPS = frozenset({"workflow_call"})
 _CASE_KEYS = frozenset({"skill_id", "version", "params", "inputs", "expect", "simulated",
-                        "compile", "refuse", "templates", "objects", "clock"})
+                        "compile", "refuse", "templates", "objects", "clock",
+                        "fetch_data"})
 
 
 def _error(where: str, message: str) -> Exception:
@@ -154,12 +159,16 @@ def _objects(objects: dict) -> dict[str, bytes]:
 def _run(spec: dict, case: dict, where: str) -> None:
     import asyncio
 
+    import pandas as pd
+
     from ..specs.interpreter import Interpreter
 
     extra: dict[str, Any] = {"run_id": "trial", "step_id": "trial", "trial": True,
                              "_llm_simulated": [],
                              "template_files": _workbooks(case.get("templates") or {}),
-                             "ref_objects": _objects(case.get("objects") or {})}
+                             "ref_objects": _objects(case.get("objects") or {}),
+                             "fetch_data": {str(k): pd.DataFrame(v) for k, v
+                                            in (case.get("fetch_data") or {}).items()}}
     if case.get("clock"):  # the frozen run clock a real run stamps (trial_runner shape)
         from ..run_param_check import PARAM_CLOCK_KEY
 

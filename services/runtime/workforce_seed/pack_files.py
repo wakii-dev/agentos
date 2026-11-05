@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from . import pack_checks, pack_tables, pack_v2
+from .pack_deploy import check_deploy_refs
 from .skill_library import LibraryError
 
 class PackValidationError(Exception):
@@ -61,6 +62,7 @@ def _validate_document(pack: dict, source: str) -> None:
         workflows = pack_v2.pack_workflows(pack)
         pack_v2.check_intent_labels(pack, [str(w["id"]) for w in workflows])
         pack_v2.check_tenant_scoping(pack, workflows)  # R-14 trigger tenancy
+        check_deploy_refs(pack)  # ${deploy.<name>} names a known parameter (#1852)
     except (pack_v2.PackShapeError, LibraryError) as exc:
         raise PackValidationError(f"pack {source}: {exc}") from exc
     _validate_worker_name(pack, source)
