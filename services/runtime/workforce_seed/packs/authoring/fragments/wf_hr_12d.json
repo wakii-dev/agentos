@@ -798,7 +798,8 @@
         "getFirstContractEmployees",
         "getMaternityEndEmployees",
         "getMaternityLeaveEmployees",
-        "getResignedEmployees"
+        "getResignedEmployees",
+        "getSalaryChangeEmployees"
       ]
     }
   ],
