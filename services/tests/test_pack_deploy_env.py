@@ -74,3 +74,14 @@ def test_current_deploy_params_reads_the_config_owner(monkeypatch):
     assert pack_deploy.current_deploy_params() == {"env": "ci"}
     monkeypatch.setenv("AGENTOS_ENVIRONMENT", "prod")
     assert pack_deploy.current_deploy_params() == {"env": "production"}
+
+
+def test_deploy_view_returns_a_library_pack_unchanged():
+    """#1864: seed_worker_pack binds ${deploy.*} for EVERY pack before branching on its
+    kind; a library pack has no workflows, so deploy_view must not ask for them (on CI a
+    changed library failed to sync with 'a worker pack needs workflows')."""
+    from services.runtime.workforce_seed import pack_deploy
+
+    library = {"pack_id": "library-x", "pack_version": "1.0.0", "schema": 2,
+               "skills": [{"skill_id": "s", "version": "1.0.0"}]}
+    assert pack_deploy.deploy_view(library, {"env": "ci"}) is library
