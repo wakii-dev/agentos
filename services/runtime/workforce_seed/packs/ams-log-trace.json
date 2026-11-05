@@ -2828,10 +2828,66 @@
             "type": "ai_generated"
           },
           {
+            "id": "s07a_shown",
+            "type": "ai_generated",
+            "depends_on": [
+              "s04c_timeline",
+              "s04s_saved_timeline"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "actions": "${s04c_timeline.rows_derived || s04s_saved_timeline.rows_derived || null}",
+                  "limits": "${table.log_trace_limits}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "all_rows",
+                  "expr": "map_value('records', col['actions'], col['actions']) or []"
+                },
+                {
+                  "as": "win",
+                  "expr": "num(map_value('dedupe_seconds', (col['limits'] or [{}])[0], 0))"
+                },
+                {
+                  "as": "cand",
+                  "expr": "[r for r in [col['all_rows'][p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate(col['all_rows'])])] if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and cell_text(map_value('method', r, '')) != '' and cell_text(map_value('path', r, '')) != '' and (num(map_value('status', r, 0)) >= 400 or map_value('_join_status', r, '') != 'both' or map_value('is_user_action', r, False) == True)]"
+                },
+                {
+                  "as": "main_rows",
+                  "expr": "len(col['cand'])"
+                },
+                {
+                  "as": "shown",
+                  "expr": "[r for i, r in enumerate(col['cand']) if len([1 for j, q in enumerate(col['cand']) if j < i and (cell_text(map_value('method', q, '')) + ' ' + cell_text(map_value('path', q, '')) + ' ' + cell_text(map_value('employee_code', q, '')) + ' ' + cell_text(map_value('status', q, ''))) == (cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' ' + cell_text(map_value('employee_code', r, '')) + ' ' + cell_text(map_value('status', r, ''))) and num(map_value('ts_sec', r, 0)) > 0 and 0 <= num(map_value('ts_sec', r, 0)) - num(map_value('ts_sec', q, 0)) <= col['win']]) == 0]"
+                },
+                {
+                  "as": "filtered",
+                  "expr": "len(col['all_rows']) - len(col['shown'])"
+                },
+                {
+                  "as": "duplicates",
+                  "expr": "len(col['cand']) - len(col['shown'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s07a_shown",
+            "title": "Chọn dòng đưa vào câu trả lời: chỉ thao tác người dùng chính (gọi vào, có method + path, bản đồ đánh dấu là thao tác hoặc chưa định danh) và lời gọi lỗi; bỏ dòng hệ thống / không giá trị / trùng trong vài giây — chỉ đếm; main_rows = số dòng là thao tác chính (định nghĩa DUY NHẤT, kết luận s06 dựa trên nó)"
+          },
+          {
             "depends_on": [
               "s01b_scope",
               "s04b_log_summary",
-              "s05b_compare_summary"
+              "s05b_compare_summary",
+              "s07a_shown"
             ],
             "id": "s06_conclusion",
             "inputs": {
@@ -2843,6 +2899,7 @@
                   "partly_expired": "${s01b_scope.decisions.0.partly_expired || 0}",
                   "log_rows": "${s04b_log_summary.verdict.by_check.log_row || 0}",
                   "user_rows": "${s04b_log_summary.verdict.by_check.inbound_row || 0}",
+                  "main_rows": "${s07a_shown.rows_derived.0.main_rows || 0}",
                   "outbound_rows": "${s04b_log_summary.verdict.by_check.outbound_row || 0}",
                   "other_rows": "${s04b_log_summary.verdict.by_check.other_row || 0}",
                   "employee_rows": "${s04b_log_summary.verdict.by_check.with_employee_row || 0}",
@@ -2954,7 +3011,7 @@
                       ]
                     },
                     {
-                      "column": "user_rows",
+                      "column": "main_rows",
                       "op": ">",
                       "value": 0
                     },
@@ -2980,6 +3037,41 @@
                     },
                     {
                       "column": "user_rows",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "main_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "expected_missing",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "no_action_in_log",
+                  "reason": "Không có thao tác thay đổi đơn trong log của mốc tra; chỉ có lượt xem/tra cứu (đã lọc khỏi nhật ký)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
+                    },
+                    {
+                      "column": "user_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "main_rows",
                       "op": "==",
                       "value": 0
                     }
@@ -2995,59 +3087,8 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s06_conclusion",
-            "title": "Kết luận: thiếu mốc / môi trường chưa có bảng index / hết hạn log / không có nguồn log / mâu thuẫn lời khai / thấy thao tác / không thấy thao tác",
+            "title": "Kết luận: thiếu mốc / môi trường chưa có bảng index / hết hạn log / không có nguồn log / mâu thuẫn lời khai / thấy thao tác chính / không thấy thao tác (kể cả chỉ có lượt xem)",
             "type": "ai_generated"
-          },
-          {
-            "id": "s07a_shown",
-            "type": "ai_generated",
-            "depends_on": [
-              "s04c_timeline",
-              "s04s_saved_timeline"
-            ],
-            "inputs": {
-              "rows": [
-                {
-                  "actions": "${s04c_timeline.rows_derived || s04s_saved_timeline.rows_derived || null}",
-                  "limits": "${table.log_trace_limits}"
-                }
-              ]
-            },
-            "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "all_rows",
-                  "expr": "map_value('records', col['actions'], col['actions']) or []"
-                },
-                {
-                  "as": "win",
-                  "expr": "num(map_value('dedupe_seconds', (col['limits'] or [{}])[0], 0))"
-                },
-                {
-                  "as": "cand",
-                  "expr": "[r for r in [col['all_rows'][p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate(col['all_rows'])])] if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and cell_text(map_value('method', r, '')) != '' and cell_text(map_value('path', r, '')) != '' and (num(map_value('status', r, 0)) >= 400 or map_value('_join_status', r, '') != 'both' or map_value('is_user_action', r, False) == True)]"
-                },
-                {
-                  "as": "shown",
-                  "expr": "[r for i, r in enumerate(col['cand']) if len([1 for j, q in enumerate(col['cand']) if j < i and (cell_text(map_value('method', q, '')) + ' ' + cell_text(map_value('path', q, '')) + ' ' + cell_text(map_value('employee_code', q, '')) + ' ' + cell_text(map_value('status', q, ''))) == (cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' ' + cell_text(map_value('employee_code', r, '')) + ' ' + cell_text(map_value('status', r, ''))) and num(map_value('ts_sec', r, 0)) > 0 and 0 <= num(map_value('ts_sec', r, 0)) - num(map_value('ts_sec', q, 0)) <= col['win']]) == 0]"
-                },
-                {
-                  "as": "filtered",
-                  "expr": "len(col['all_rows']) - len(col['shown'])"
-                },
-                {
-                  "as": "duplicates",
-                  "expr": "len(col['cand']) - len(col['shown'])"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "spec:ams-log-trace-worker#s07a_shown",
-            "title": "Chọn dòng đưa vào câu trả lời: chỉ thao tác người dùng chính (gọi vào, có method + path, bản đồ đánh dấu là thao tác hoặc chưa định danh) và lời gọi lỗi; bỏ dòng hệ thống / không giá trị / trùng trong vài giây — chỉ đếm"
           },
           {
             "depends_on": [
@@ -3166,7 +3207,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     }
   ]
 }

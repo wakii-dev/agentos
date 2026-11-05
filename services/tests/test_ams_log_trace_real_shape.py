@@ -9,7 +9,9 @@ pack's own params and the real ops (each red when the property is broken):
     (target_service = first host label, path = URL path), no method/path ⇒ other, else
     inbound; only inbound lines reach the catalog;
   * the reply lists only main actions (B 2026-11-06): the duplicate window is the limits
-    table's ``dedupe_seconds`` (data), a catalog non-action is filtered, an error is kept.
+    table's ``dedupe_seconds`` (data), a catalog non-action is filtered, an error is kept;
+  * #1873: the conclusion counts the SAME main actions (s07a ``main_rows``) — only views ⇒
+    no_action_in_log, never action_found with an empty list.
 The golden cases real_shape_* / no_employee_code_* run the whole workflow on the mock.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import pandas as pd
 import pytest
 
 from services.runtime.operations import derive_column
+from services.runtime.operations._detect_partition import partition
 from services.runtime.operations.base import OpContext
 from services.runtime.perf.table_transport import TABLE_REF_KIND
 from services.runtime.refs import FRAME_ENVELOPE_KIND
@@ -129,3 +132,34 @@ def test_the_reply_keeps_main_actions_and_the_window_is_data():
     got = _shown(rows, 0)  # the window is the table's number, not code
     assert [r["id"] for r in got["shown"]] == ["mock-log-1", "mock-log-2", "mock-log-4",
                                                "mock-log-7"]
+
+
+def _conclude(**facts) -> list[str]:
+    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0,
+            "expected_missing": 0}
+    rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
+    out = partition(pd.DataFrame([{**base, **facts}]), rules, "exceptions", CTX.expr,
+                    check_form="conditions")
+    return out["check_id"].tolist()
+
+
+def test_the_conclusion_counts_main_actions_from_the_one_definition():
+    """#1873: log rows that are ALL catalog views concluded action_found with an empty list.
+    s06 reads main_rows from s07a (the same ``cand`` the reply lists) — never a second
+    predicate — and only views ⇒ no_action_in_log, saying what was there."""
+    s06 = _bound_steps()["s06_conclusion"]
+    assert s06["inputs"]["facts"][0]["main_rows"] == "${s07a_shown.rows_derived.0.main_rows || 0}"
+    assert "s07a_shown" in s06["depends_on"]
+    views = [_row(1, "2026-11-03T03:00:00.000Z", 100, is_user_action=False),
+             _row(2, "2026-11-03T03:30:00.000Z", 1900, is_user_action=False)]
+    got = _shown(views, 10)
+    assert (got["main_rows"], got["shown"]) == (0, [])
+    assert _conclude(main_rows=got["main_rows"]) == ["no_action_in_log"]
+    got = _shown(views + [_row(3, "2026-11-03T03:40:00.000Z", 2500)], 10)
+    assert got["main_rows"] == 1 and _conclude(main_rows=got["main_rows"]) == ["action_found"]
+    # every fact combination yields exactly ONE conclusion (the rules never overlap)
+    for user, main, missing in [(0, 0, 0), (0, 0, 1), (3, 0, 0), (3, 0, 1), (3, 2, 0),
+                                (3, 2, 1)]:
+        assert len(_conclude(user_rows=user, main_rows=main, expected_missing=missing)) == 1
+    reason = _bound_steps()["s06_conclusion"]["params"]["rules"]
+    assert any("chỉ có lượt xem" in r["reason"] for r in reason if r["id"] == "no_action_in_log")

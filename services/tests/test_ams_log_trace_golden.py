@@ -87,7 +87,7 @@ def test_every_conclusion_and_shadow_on_every_case():
     assert {c["expect"]["decisions"][CONCLUSION] for c in cases} == CONCLUSIONS
     kinds = {c["kind"] for c in cases}
     assert {"error_and_unknown", "log_expired", "missing_anchor", "no_action_in_log",
-            "use_saved", "claim_contradicted"} <= kinds
+            "use_saved", "claim_contradicted", "only_views"} <= kinds
     for case in cases:
         d = case["expect"]["decisions"]
         assert d["calls.jira-write.jira_add_comment"] == 0 and d["writes"] == 0, case["id"]
@@ -159,6 +159,23 @@ def test_the_reuse_case_runs_after_a_case_that_saves_its_timeline():
                if c["trigger"]["inputs"].get("order_code") == anchor
                and c["expect"]["decisions"][CONCLUSION] in {"action_found", "claim_contradicted"}]
     assert sources, f"{SAVED_CASE} needs an EARLIER case of {anchor} that searched the log"
+
+
+def test_only_views_concludes_no_action_and_lists_none(tmp_path):
+    """#1873: every inbound line is a catalog view ⇒ no_action_in_log, the reply says only
+    views were there and lists no action (it used to say "Tìm thấy thao tác" with none)."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    views = [r for r in engine.runs.values() if "s07_reply" in r["outputs"]
+             and _reply(r).startswith(("Truy vết thao tác cho mốc 00000TEST00000006 ",
+                                       "Truy vết thao tác cho mốc 00000TEST00000007 "))]
+    assert len(views) == 2
+    for run in views:
+        decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
+        assert (decision["check_id"], decision["main_rows"]) == ("no_action_in_log", 0)
+        reply = _reply(run)
+        assert "chỉ có lượt xem/tra cứu" in reply and "Tìm thấy thao tác" not in reply
+        assert "Giờ Việt Nam, theo thứ tự thời gian" not in reply
 
 
 def test_without_an_earlier_run_an_expired_window_stays_log_expired(tmp_path):
