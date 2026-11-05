@@ -12,7 +12,8 @@ Pinned (red when the property breaks):
   * R-5: AB TL ⇔ ``dualInsuranceFlag`` true (null ⇒ TM + warn note);
   * R-6: unreadable date ⇒ X, AD empty + reason, row kept; a column with no readable date at
     all fails the run loud;
-  * R-11: no sổ BHXH ⇒ C empty, AG empty, "Thiếu số sổ BHXH" (12c: AG = 1, no reason);
+  * R-11: no sổ BHXH ⇒ C empty, "Thiếu số sổ BHXH" (12c: no reason); AC and AG always
+    empty in both (#1842);
   * R-10: every step but s01 and s05x is 12c's (``assert_shared_steps_equal``);
   * R-7 / R-8 / R-9: worker, tenant, trigger, form, intents, ``health_data``, no model step.
 """
@@ -90,7 +91,7 @@ def test_the_workflow_is_hr_12d_of_the_bhxh_worker_long_chau_only_chat_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.0.0", "published", WF)
+        "1.0.1", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12d-bhxh-increase-maternity-return.html"
@@ -219,16 +220,17 @@ def test_the_shared_steps_are_12cs_byte_for_byte_and_the_two_private_ones_differ
     assert _steps(WF_C)[PRIVATE_STEPS[1]] != _steps()[PRIVATE_STEPS[1]]
 
 
-def test_the_variant_step_makes_the_five_boundary_columns_from_maternity_end_date():
-    """R-3 / R-4 / R-11: X = AD = end + 1 (parsed date, not text), AG null, the book-number
-    check switched on."""
+def test_the_variant_step_makes_the_boundary_columns_from_maternity_end_date():
+    """R-3 / R-4 / R-11: X = AD = end + 1 (parsed date, not text), AC and AG null (#1842),
+    the book-number check switched on."""
     variant = _steps()["s05x_variant"]
     assert variant["depends_on"] == ["s04_address"]
     assert variant["params"]["column_formats"] == {"maternityEndDate": "dd/MM/yyyy"}
     by_as = {d["as"]: d["expr"] for d in variant["params"]["derivations"]}
     assert list(by_as) == list(VARIANT_COLUMNS)
     assert by_as == {
-        "hieu_luc_tu_ngay": PLUS_ONE, "ngay_ky_qd": PLUS_ONE, "chua_co_so": "null",
+        "hieu_luc_tu_ngay": PLUS_ONE, "ngay_ky_qd": PLUS_ONE, "so_qd": "null",
+        "chua_co_so": "null",
         "phuong_an": "'TL' if dualInsuranceFlag == true else 'TM'",
         "bat_buoc_so_so_bhxh": "true"}
     assert "contractSignDate" not in json.dumps(_wf()["definition"], ensure_ascii=False)
@@ -334,9 +336,9 @@ def test_an_unreadable_date_leaves_x_and_ad_empty_with_a_reason_and_keeps_the_ro
     assert not any("HĐLĐ đầu tiên" in r["ghi_chu"] for r in rows.values())
 
 
-def test_the_filled_sheet_numbers_ac_and_keeps_every_flagged_row(golden_records):
-    """R-4 / R-11: the frame s08 delivers fills the marked template — X and AD real Excel
-    dates, Y text, AC 1..n, AG and (for a missing sổ) C empty, reasons in BN."""
+def test_the_filled_sheet_leaves_ac_ag_empty_and_keeps_every_flagged_row(golden_records):
+    """R-4 / R-11 / #1842: the frame s08 delivers fills the marked template — X and AD real
+    Excel dates, Y text, AC and AG empty on every row, C empty for a missing sổ, reasons in BN."""
     import pandas as pd
     from openpyxl import load_workbook
 
@@ -345,7 +347,8 @@ def test_the_filled_sheet_numbers_ac_and_keeps_every_flagged_row(golden_records)
     report = golden_records[2][MONTH]["run"]["outputs"]["s08_fill"]["report"]
     frame = report["frame"]
     assert report["deliverables"][0]["filename"] == "d02-lt-increase-maternity-return.xlsx"
-    assert [r["so_qd"] for r in frame] == list(range(1, 13))
+    assert len(frame) == 12
+    assert all(r["so_qd"] is None and r["chua_co_so"] is None for r in frame)
     filled = fill_marker_template(pd.DataFrame(frame), TEMPLATE.read_bytes(), sheet=SHEET)
     assert filled.rows == 12 and filled.warnings == ()
     ws = load_workbook(io.BytesIO(filled.content))[SHEET]
@@ -354,7 +357,7 @@ def test_the_filled_sheet_numbers_ac_and_keeps_every_flagged_row(golden_records)
     assert (ws[f"X{first}"].value, ws[f"AD{first}"].value) == (datetime(2026, 10, 2),) * 2
     assert (ws[f"X{second}"].value, ws[f"AD{second}"].value) == (datetime(2026, 11, 1),) * 2
     assert (ws[f"Y{second}"].value, ws[f"AB{second}"].value, ws[f"AE{second}"].value,
-            ws[f"AC{second}"].value) == ("11/2026", "TL", 0.5, 2)
+            ws[f"AC{second}"].value) == ("11/2026", "TL", 0.5, None)
     assert (ws[f"AM{first}"].value, ws[f"AN{first}"].value, ws[f"AK{first}"].value) == (
         "VN", "01", "99")
     assert ws[f"L{first}"].value == "Số 11 Đường Mock, Phường Hòa Bình, Thành phố Cần Thơ"
@@ -366,7 +369,7 @@ def test_the_filled_sheet_numbers_ac_and_keeps_every_flagged_row(golden_records)
     assert ws[f"BN{at['NV-MOCK-0519']}"].value == "Thiếu số điện thoại"
     assert ws[f"X{at['NV-MOCK-0520']}"].value in (None, "")
     assert ws[f"BN{first}"].value in (None, "")
-    assert all(ws[f"AG{r}"].value is None for r in at.values())
+    assert all(ws[f"AC{r}"].value is None and ws[f"AG{r}"].value is None for r in at.values())
 
 
 # ── runs that stop (R-6, R-12): the golden case, changed ─────────────────────

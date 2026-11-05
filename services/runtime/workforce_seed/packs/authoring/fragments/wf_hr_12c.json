@@ -8,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_hr_12c",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
@@ -275,7 +275,7 @@
         },
         {
           "id": "s05x_variant",
-          "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD), chưa có sổ (AG)",
+          "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD); số QĐ (AC) và chưa có sổ (AG) để trống",
           "type": "ai_generated",
           "depends_on": [
             "s04_address"
@@ -305,8 +305,12 @@
                 "expr": "dt_text(contractSignDate, 'dd/MM/yyyy')"
               },
               {
+                "as": "so_qd",
+                "expr": "null"
+              },
+              {
                 "as": "chua_co_so",
-                "expr": "1 if text_replace(cell_text(socialInsuranceCode), ' ', '') == '' else null"
+                "expr": "null"
               },
               {
                 "as": "bat_buoc_so_so_bhxh",
@@ -672,6 +676,10 @@
                 "as": "phuong_an"
               },
               {
+                "field": "so_qd",
+                "as": "so_qd"
+              },
+              {
                 "field": "ngay_ky_qd",
                 "as": "ngay_ky_qd"
               },
@@ -752,13 +760,7 @@
             "template_input": "bhxh_template",
             "sheet": "Tăng BHXH",
             "mode": "marker",
-            "filename": "d02-lt-increase-new-contract.xlsx",
-            "column_map": [
-              {
-                "as": "so_qd",
-                "row_number": 1
-              }
-            ]
+            "filename": "d02-lt-increase-new-contract.xlsx"
           }
         },
         {
