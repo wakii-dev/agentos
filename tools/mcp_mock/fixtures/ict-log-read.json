@@ -374,6 +374,44 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000007": {
+          "hits": [
+            {
+              "id": "mock-log-0701",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T05:00:01.100Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000007?isReal=true",
+              "status": 200,
+              "trace_id": "trace-mock-0701",
+              "employee_code": "NV000777",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-0702",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T05:00:01.300Z",
+              "method": "GET",
+              "path": "http://kong-kong-proxy.kong.svc.cluster.local/ict-oms-service/api/oms/order/00000TEST00000007",
+              "status": 200,
+              "trace_id": "trace-mock-0701",
+              "kind": "CoreService"
+            },
+            {
+              "id": "mock-log-0703",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T05:30:12.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000007?isReal=true",
+              "status": 200,
+              "trace_id": "trace-mock-0702",
+              "employee_code": "NV000777",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 3,
+          "truncated": false
         }
       },
       "annotations": {
@@ -619,6 +657,21 @@
           ],
           "total": 2,
           "truncated": false
+        },
+        "00000TEST00000007": {
+          "hits": [
+            {
+              "id": "mock-log-0710",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T05:00:01.500Z",
+              "method": "GET",
+              "path": "/api/v1/order-ecom/00000TEST00000007",
+              "status": 200,
+              "trace_id": "trace-mock-0701"
+            }
+          ],
+          "total": 1,
+          "truncated": false
         }
       },
       "annotations": {
@@ -824,6 +877,11 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000007": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
         }
       },
       "annotations": {
@@ -1026,6 +1084,11 @@
           "truncated": false
         },
         "00000TEST00000006": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000007": {
           "hits": [],
           "total": 0,
           "truncated": false
