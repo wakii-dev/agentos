@@ -3350,15 +3350,6 @@
         },
         "inputs": [
           {
-            "advanced": false,
-            "label": "Ngày chạy",
-            "name": "run_date",
-            "note": "Chạy ngày 16 hằng tháng. Tháng N (tháng điều chỉnh) là tháng liền trước tháng của ngày chạy: chạy 16/11/2026 ⇒ tháng N = 10/2026, cột Y và AE = 01/10/2026, cột Z = 10/2026. Ngày này cũng được gửi nguyên cho Inside (currentDate).",
-            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
-            "required": true,
-            "type": "date"
-          },
-          {
             "accept": ".xlsx",
             "advanced": false,
             "label": "File mẫu điều chỉnh lương BHXH đã đánh dấu (sheet Điều chỉnh lương - BHXH)",
@@ -3381,6 +3372,18 @@
             "required": true,
             "stored": true,
             "type": "file"
+          },
+          {
+            "advanced": false,
+            "default": {
+              "relative": "D"
+            },
+            "label": "Ngày chạy",
+            "name": "run_date",
+            "note": "Mặc định là hôm nay; chạy ngày 16 hằng tháng. Tháng N (tháng điều chỉnh) là tháng liền trước tháng của ngày chạy: chạy 16/11/2026 ⇒ tháng N = 10/2026, cột Y và AE = 01/10/2026, cột Z = 10/2026. Ngày này cũng được gửi nguyên cho Inside (currentDate).",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+            "required": true,
+            "type": "date"
           }
         ],
         "name": "HR-12e - Điều chỉnh lương BHXH",

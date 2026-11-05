@@ -103,9 +103,12 @@ def test_the_workflow_is_hr_12e_of_the_bhxh_worker_long_chau_only_chat_only():
 
 def test_the_run_form_is_one_iso_run_date_and_two_stored_files():
     inputs = {i["name"]: i for i in _wf()["definition"]["inputs"]}
-    assert list(inputs) == ["run_date", TEMPLATE_INPUT, "bhxh_mapping"]
+    # #1847: the two stored files side by side on the 2-column form, the run date last,
+    # prefilled with today (the form resolves the ``D`` default; the run sends a real date).
+    assert list(inputs) == [TEMPLATE_INPUT, "bhxh_mapping", "run_date"]
     run_date = inputs["run_date"]
     assert (run_date["type"], run_date["required"], run_date["pattern"]) == ("date", True, ISO_DAY)
+    assert run_date["default"] == {"relative": "D"}
     assert run_date["label"] == "Ngày chạy" and "tháng N = 10/2026" in run_date["note"]
     for name in (TEMPLATE_INPUT, "bhxh_mapping"):
         assert inputs[name]["type"] == "file" and inputs[name]["stored"] is True
