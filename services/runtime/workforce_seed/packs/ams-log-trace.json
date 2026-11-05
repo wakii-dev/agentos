@@ -4,7 +4,7 @@
     "Chỉ đọc Log Center qua aegis ict-log-read (4 tool, index cố định mỗi tool ở aegis — AD-6); khoá ES do quản trị gắn trên Portal (skill_owner_secret, header X-Log-Api-Key — AD-2/AD-8). Tenant → nguồn log là DỮ LIỆU (bảng log_index_registry, R-17).",
     "Chạy bóng (R-16): deployment.tenant_params.<tenant>.log_trace_mode = 'shadow' ⇒ bước duyệt + ghi comment Jira (s08a/s08b) không chạy; đổi sang 'live' = đổi dữ liệu (phiên bản pack mới), chỉ khi golden đạt ngưỡng R-12.",
     "Môi trường (#1852): hạn lưu log chọn theo ${deploy.env} — tầng môi trường của bản cài (AGENTOS_ENVIRONMENT phân loại bởi config_environments: production | staging | ci | development | unknown), gắn lúc cài pack, KHÔNG theo tenant. Bảng log_index_registry khoá theo tầng: development + ci = index/hạn lưu CI (CI không đặt AGENTOS_ENVIRONMENT ⇒ development), staging = UAT, production = PROD. Tầng không có dòng nào (vd unknown) ⇒ kết luận env_unknown, không tra (fail-loud), hạn lưu không bao giờ thành 0 âm thầm.",
-    "Bản đồ thao tác log_action_catalog = bản có căn cứ mã nguồn (T-R, 56 dòng, source_ref file:dòng@sha); reviewed_by còn rỗng ⇒ mọi tenant phải chạy bóng (validator trong test_ams_log_trace_pack). Dòng log được gắn nguồn (s02t_*) và mẫu path gắn service (s02c_catalog) trước khi khớp, vì rsa_order và rsa_ecom có cùng mẫu path. Khoảng tra không bắt buộc: thiếu ⇒ suy từ ngày nhận ticket; dài quá số ngày tối đa / hạn lưu ⇒ tự cắt (R-15). Nhật ký trả lời theo giờ Việt Nam, sắp theo thời gian.",
+    "Bản đồ thao tác log_action_catalog = bản có căn cứ mã nguồn (T-R, 57 dòng, source_ref file:dòng@sha); reviewed_by còn rỗng ⇒ mọi tenant phải chạy bóng (validator trong test_ams_log_trace_pack). Dòng log được gắn nguồn (s02t_*) và mẫu path gắn service (s02c_catalog) trước khi khớp, vì rsa_order và rsa_ecom có cùng mẫu path. Khoảng tra không bắt buộc: thiếu ⇒ suy từ ngày nhận ticket; dài quá số ngày tối đa / hạn lưu ⇒ tự cắt (R-15). Nhật ký trả lời theo giờ Việt Nam, sắp theo thời gian.",
     "Dùng lại nhật ký đã lưu (#1851, R-14): s00_saved (prior_run_table@1.0.0) lấy bảng s04c_timeline của lượt chạy thành công gần nhất cùng quy trình, cùng tenant, cùng mốc; s01b chọn use_saved CHỈ khi mọi nguồn log đã hết hạn lưu VÀ có bảng đã lưu (nguồn còn hạn ⇒ luôn tra lại). Lượt use_saved không chạy s04c (s04s_saved_timeline hiển thị bảng đã lưu) ⇒ lượt sau vẫn trỏ về lượt có căn cứ log gốc, không 'rửa' căn cứ; câu trả lời nêu mã lượt + giờ kết thúc của lượt đã lưu.",
     "Đối chiếu trong cửa sổ thời gian (#1850, R-8/R-15): s05 = keyed_reconcile@1.1.0, khoá bước + mã NV VÀ |ts kỳ vọng − ts log| ≤ time_window_seconds (mỗi dòng ghép tối đa một lần, gần giờ nhất trước); ngoài cửa sổ ⇒ cả hai dòng là 'kỳ vọng nhưng không thấy log' / 'chỉ có trong log'. Số giây = cột match_window_seconds của log_trace_limits; tham số bước là hằng lúc cài (nền tảng chưa gắn được ô bảng vào tham số op) ⇒ test_ams_log_trace_pack ép hai giá trị bằng nhau.",
     "Log thật (#1866, bản 2.4): s02t_* chuẩn hoá mọi trường của dòng log (trường thiếu ⇒ rỗng, không vỡ) và phân loại chiều từ DỮ LIỆU — outbound khi kind == CoreService hoặc path là URL tuyệt đối (http/https), other khi thiếu method/path, còn lại inbound; outbound tách target_service = nhãn đầu của host và path = phần path của URL. Chỉ dòng inbound đi qua bản đồ thao tác và được đếm là thao tác người dùng / chưa định danh / lỗi; outbound hiện trong nhật ký là 'Hệ thống gọi <service>' (căn cứ phụ), other đếm riêng. Mã NV: dòng không có mã NV nhận mã của DÒNG INBOUND CÙNG trace_id (s03d–s03g: path_template_lookup làm phép tra khoá chính xác 1-1 — hai dòng inbound cùng trace ⇒ ambiguous, không gắn; table_lookup sẽ nhân dòng), employee_from = log | trace. Mọi dòng không có mã NV ⇒ câu trả lời nêu 'Chưa có mã NV trong log nguồn'. B 06/11: câu trả lời chỉ liệt kê thao tác chính — dòng gọi vào có method + path mà bản đồ đánh dấu is_user_action (hoặc chưa định danh, để vào hàng chờ) và mọi lời gọi lỗi ≥ 400; dòng hệ thống gọi ra, không có method/path, tra cứu không phải thao tác và trùng trong log_trace_limits.dedupe_seconds giây bị lọc (s07a_shown) và chỉ được đếm; bảng s04c_timeline giữ đủ mọi dòng làm căn cứ."
@@ -271,8 +271,8 @@
     },
     {
       "name": "log_action_catalog",
-      "version": "1.1.0",
-      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 56 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code.",
+      "version": "1.2.0",
+      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 57 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code.",
       "columns": [
         {
           "name": "service",
@@ -395,7 +395,7 @@
           "action_vi": "Xem chi tiết đơn hàng (kèm nút thao tác)",
           "screen_vi": "Lịch sử đơn hàng › Chi tiết đơn",
           "process_step": null,
-          "is_user_action": true,
+          "is_user_action": false,
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:178@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -575,7 +575,7 @@
           "action_vi": "Xem hoá đơn điện tử của đơn",
           "screen_vi": "Chi tiết đơn › Hoá đơn (InvoiceView)",
           "process_step": null,
-          "is_user_action": true,
+          "is_user_action": false,
           "source_ref": "src/modules/e-invoices/controllers/e-invoices.controller.ts:67@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -659,7 +659,7 @@
           "action_vi": "Xem chi tiết đơn online",
           "screen_vi": "RSA Ecom › Lịch sử đơn › Chi tiết đơn",
           "process_step": null,
-          "is_user_action": true,
+          "is_user_action": false,
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:191@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -673,6 +673,18 @@
           "process_step": null,
           "is_user_action": true,
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:247@d968e7eb",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "rsa_ecom",
+          "http_method": "GET",
+          "path_template": "/api/v1/order-ecom/{orderCode}",
+          "action_vi": "Xem chi tiết đơn online",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "source_ref": "src/modules/ecom-order/controllers/ecom-order.controller.ts:17@0feca7da",
           "confidence": "high",
           "reviewed_by": ""
         },
@@ -3154,7 +3166,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     }
   ]
 }

@@ -192,7 +192,7 @@ def test_catalog_validator_r4():
         key = (row["service"], row["http_method"], row["path_template"])
         assert key not in seen, key
         seen.add(key)
-    assert len(seen) == 56
+    assert len(seen) == 57
 
 
 @pytest.mark.parametrize("bad", [
@@ -225,17 +225,19 @@ def test_every_mock_log_line_resolves_to_exactly_one_catalog_row():
     """The mock is realistic against the catalog: each served path is an instance of ONE
     row of its own source (rsa_order and rsa_ecom share templates — the source decides),
     through the pack's own s02t / s02c / s04 params and the real op. The only exception is
-    the deliberately unknown endpoint (exercises 'thao tác chưa định danh')."""
+    the deliberately unknown endpoint (exercises 'thao tác chưa định danh'); the real-shape
+    GET /api/v1/order-ecom/{orderCode} is catalogued since #1872 (a view, not a main action)."""
     mapped = _identify(_all_mock_hits())
     # #1866: only INBOUND lines are user actions sent to the catalog; outbound / other never
     # match (svc_path empty) and are counted apart, not as "chưa định danh"
     assert (mapped.loc[mapped["direction"] != "inbound", "_join_status"] == "left_only").all()
     mapped = mapped[mapped["direction"] == "inbound"]
     unknown = mapped[mapped["_join_status"] != "both"]
-    assert unknown["path"].tolist() == [UNKNOWN_PATH, REAL_ECOM_PATH]
-    assert unknown["_join_status"].tolist() == ["left_only", "left_only"]
+    assert unknown["path"].tolist() == [UNKNOWN_PATH]
+    assert unknown["_join_status"].tolist() == ["left_only"]
     known = mapped[mapped["_join_status"] == "both"]
-    assert len(known) == len(mapped) - 2 >= 10
+    assert REAL_ECOM_PATH in known["path"].tolist()
+    assert len(known) == len(mapped) - 1 >= 10
     assert (known["service"] == known["log_source"]).all()
     assert set(known["log_source"]) == set(TOOL_SOURCE.values())
     finish = known["path"].str.startswith("/api/v1/order/finish-order/")
