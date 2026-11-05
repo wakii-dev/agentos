@@ -77,6 +77,7 @@
       <tr><td>2026-11-04</td><td>Bản nháp đầu. Feature mới: token-strategy <b>per-item</b> chọn PAT theo <b>Monitor của từng ticket</b> khi W1-03 chạy auto (một job quét nhiều ticket của nhiều Monitor khác nhau). Xuất phát từ yêu cầu AMS: comment nhắc phải đứng tên Monitor của chính ticket đó, không phải người duyệt/người bật auto. <span class="gate">CHỜ <code>approve spec ams-w1-03-monitor-pat-auto</code></span></td></tr>
       <tr><td>2026-11-04</td><td>OQ-3 chốt (B): phiếu duyệt fallback gom một phiếu/lượt, liệt kê đầy đủ từng ticket + nội dung comment sẽ ghi + lý do (phản ánh vào R-5).</td></tr>
       <tr><td>2026-11-05</td><td>Review fix: consent auto-comment là <b>ô tuỳ chọn thêm</b> trên văn bản bắt buộc (đúng R-3), không thay văn bản của cả hệ thống Jira — W1-01/02/04 và các bước đọc bằng PAT chủ sở hữu không đổi. <code>GET /mcp/credentials</code> trả <code>servers[].auto_consent</code>; <code>POST</code> nhận phiên bản auto chỉ cho hệ thống có bước <code>item_actor_pat</code> (trước đó cổng nhận từ chối phiên bản này ⇒ không Monitor nào đăng ký được). Mở OQ-6.</td></tr>
+      <tr><td>2026-11-05</td><td>Thêm R-9 (B 2026-11-05): nhịp test chỉ ở môi trường test — quét mỗi 5 phút, ticket im lặng quá 5 phút được nhắc; môi trường không đặt <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> giữ 8h–17h / 24h.</td></tr>
     </table>
   </section>
 
@@ -150,6 +151,10 @@
       <tr><td>R-8</td>
         <td><b>Không mở đường thứ hai</b>: tái dùng <code>mcp_person_pat</code> (vault read + headers), <code>_skill_factory.op_to_skill</code>, <code>step_for_each</code> stamp <code>usage_id</code>; chỉ thêm nhánh strategy mới, không copy pipeline.</td>
         <td>Review xác nhận không có pipeline/credential path song song; strategy mới nằm cạnh <code>runner_pat</code>/<code>approver_pat</code> trong <code>_resolve_token</code>.</td>
+        <td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td>
+        <td><b>Nhịp test (chỉ môi trường test)</b>: khi <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> có giá trị (<code>config_tunables.is_test_ticket_env</code>), trigger lịch dùng <code>test_cron</code> (W1-03: <code>*/5 * * * *</code>) và <code>comment_staleness</code> dùng <code>test_stale_hours</code> (W1-03: 5 phút) thay cho <code>cron</code> / <code>stale_hours</code>. Không đặt biến (dev/prod) ⇒ giữ nguyên. Câu nhắc nêu đúng ngưỡng thật ("5 phút" / "24 giờ").</td>
+        <td>Test: có biến ⇒ arm <code>*/5 * * * *</code>, comment 10 phút trước được chọn và câu nhắc ghi "5 phút"; không biến ⇒ arm cron gốc, ticket đó không được chọn, câu nhắc ghi "24 giờ" (<code>test_trigger_test_cron.py</code>, <code>test_comment_staleness.py</code>).</td>
         <td><span class="pill p2">Should</span></td></tr>
     </table>
   </section>

@@ -21519,6 +21519,9 @@ pub struct WorkerPackTriggerSchedule {
     #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
     pub inputs: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub kind: ::std::string::String,
+    #[doc = "Optional 5-field cron used INSTEAD of `cron` only in a test environment (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES set), e.g. `*/5 * * * *`; prod/dev ignore it (triggers.arming.effective_cron)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub test_cron: ::std::option::Option<WorkerPackTriggerScheduleTestCron>,
     #[doc = "IANA zone, e.g. Asia/Ho_Chi_Minh."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub time_zone: ::std::option::Option<WorkerPackTriggerScheduleTimeZone>,
@@ -21564,6 +21567,58 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTriggerSchedul
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WorkerPackTriggerScheduleCron {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Optional 5-field cron used INSTEAD of `cron` only in a test environment (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES set), e.g. `*/5 * * * *`; prod/dev ignore it (triggers.arming.effective_cron)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackTriggerScheduleTestCron(::std::string::String);
+impl ::std::ops::Deref for WorkerPackTriggerScheduleTestCron {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackTriggerScheduleTestCron> for ::std::string::String {
+    fn from(value: WorkerPackTriggerScheduleTestCron) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackTriggerScheduleTestCron {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^\\S+( \\S+){4}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^\\S+( \\S+){4}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackTriggerScheduleTestCron {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackTriggerScheduleTestCron {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackTriggerScheduleTestCron {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

@@ -154,11 +154,24 @@ def _trigger_not_ready(store: Any, wf: dict, trigger_id: str) -> list[str]:
     return []
 
 
+def effective_cron(trigger: dict) -> str:
+    """The cron a schedule trigger is armed with: its optional ``test_cron`` in a test
+    environment (``config_tunables.is_test_ticket_env`` — spec ams-w1-03-monitor-pat-auto
+    R-9, e.g. every 5 minutes so a tester need not wait for the business cadence), else its
+    declared ``cron``. Prod/dev never see ``test_cron``."""
+    from services.api.config_tunables import is_test_ticket_env
+
+    test_cron = trigger.get("test_cron")
+    if test_cron and is_test_ticket_env():
+        return str(test_cron)
+    return str(trigger["cron"])
+
+
 def _upsert_schedule_row(store: Any, wf: dict, row_id: str, trigger: dict,
                          enabled: bool) -> None:
     from ..run_param_check import DEFAULT_SCHEDULE_TZ
 
-    cron = str(trigger["cron"])
+    cron = effective_cron(trigger)
     with store._conn() as conn:
         store._exec(
             conn,
@@ -190,7 +203,7 @@ async def _sync_schedules(client: Any, store: Any, wf: dict, declared: list, arm
             _upsert_schedule_row(store, wf, row_id, trigger, enabled=True)
             await create_or_update_schedule(client, temporal_schedule_id(row_id),
                                             build_scheduled_run_schedule(
-                workflow_id=wf["id"], cron=str(trigger["cron"]),
+                workflow_id=wf["id"], cron=effective_cron(trigger),
                 time_zone_name=trigger.get("time_zone") or DEFAULT_SCHEDULE_TZ,
                 action_run_id=f"sched-run-{row_id}",  # PACK_ACTION_PREFIX + …
                 default_inputs=trigger.get("inputs") or {}))

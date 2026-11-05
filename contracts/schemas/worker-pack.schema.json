@@ -1033,6 +1033,11 @@
           "pattern": "^\\S+( \\S+){4}$",
           "description": "5-field cron, evaluated in `time_zone` (default: the tenant's)."
         },
+        "test_cron": {
+          "type": "string",
+          "pattern": "^\\S+( \\S+){4}$",
+          "description": "Optional 5-field cron used INSTEAD of `cron` only in a test environment (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES set), e.g. `*/5 * * * *`; prod/dev ignore it (triggers.arming.effective_cron)."
+        },
         "time_zone": {
           "type": "string",
           "minLength": 1,

@@ -101,10 +101,19 @@ def get_ticket_poll_summary_prefixes() -> tuple[str, ...]:
     return tuple(p.strip() for p in raw.split(",") if p.strip())
 
 
+def is_test_ticket_env() -> bool:
+    """THE one reading of "this is a test environment" for ticket automation: summary
+    prefixes are set (spec ams-w1-03-monitor-pat-auto R-9). Gates the test-only
+    cadence knobs — a schedule's ``test_cron`` and ``comment_staleness.test_stale_hours``
+    — so prod/dev (unset) keep the declared ``cron`` / ``stale_hours``."""
+    return bool(get_ticket_poll_summary_prefixes())
+
+
 __all__ = [
     "ARTIFACT_RETENTION_DAYS_DEFAULT", "FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT",
     "FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT",
     "MAP_MAX_ROWS_DEFAULT", "get_artifact_retention_days",
     "get_feedback_attachment_retention_days", "get_feedback_closed_retention_days",
     "get_map_breaker_consecutive", "get_map_max_rows", "get_ticket_poll_summary_prefixes",
+    "is_test_ticket_env",
 ]
