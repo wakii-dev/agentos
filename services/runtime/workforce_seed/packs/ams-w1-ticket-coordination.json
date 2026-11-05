@@ -1111,7 +1111,8 @@
                   "key": "${ticket.key}",
                   "text": "${s01a_jira_get_issue.summary} ${s01a_jira_get_issue.description} ${s01c_jira_get_attachment.text || ''}",
                   "use_case_code": "${s02_detect.extraction.data.use_case || ''}",
-                  "target_user": "${s02_detect.extraction.data.target_user || ''}"
+                  "target_user": "${s02_detect.extraction.data.target_user || ''}",
+                  "comments": "${s01a_jira_get_issue.comments?}"
                 }
               ]
             },
@@ -1252,7 +1253,7 @@
                 },
                 {
                   "as": "kw_32",
-                  "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ Manager\\\\ phê\\\\ duyệt', '(?i)phân\\\\ quyền', '(?i)FIM'] if regex_match(col['text'], k)])"
+                  "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ Manager\\\\ phê\\\\ duyệt', '(?i)FIM'] if regex_match(col['text'], k)])"
                 },
                 {
                   "as": "kw_33",
@@ -1268,7 +1269,7 @@
                 },
                 {
                   "as": "kw_36",
-                  "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ Confluence', '(?i)Jira', '(?i)tailieu', '(?i)space', '(?i)project'] if regex_match(col['text'], k)])"
+                  "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ Confluence', '(?i)Confluence', '(?i)Jira', '(?i)tailieu', '(?i)space', '(?i)project'] if regex_match(col['text'], k)])"
                 },
                 {
                   "as": "kw_37",
@@ -1317,6 +1318,10 @@
                 {
                   "as": "ticket_role",
                   "expr": "regex_extract(col['text'], '(?im)^\\s*vai trò\\s*:\\s*(\\S.*?)\\s*$', 1)"
+                },
+                {
+                  "as": "asked_already",
+                  "expr": "1 if len([b for b in [cell_text(c['body']) for c in (col['comments'] or [])][-1:] if ('AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp') in b]) > 0 else 0"
                 }
               ]
             },
@@ -1992,9 +1997,10 @@
           },
           {
             "depends_on": [
-              "s04_approval"
+              "s04_approval",
+              "s07a_project_key"
             ],
-            "guard": "s03_evaluator.verdict.blocked > 0",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s07a_project_key.rows_derived.0.asked_already",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.",
@@ -2171,7 +2177,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.19.1"
+      "version": "1.19.2"
     },
     {
       "data_classes": [

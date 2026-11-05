@@ -147,7 +147,7 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s08d_confirm_image_fetch", "s08e_confirm_image_ocr",
                      "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
                      "s03_evaluator", "s04_approval", "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.19.1"
+    assert wf["version"] == "1.19.2"
     steps = _steps()
     assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
     assert steps["s04_approval"]["auto_approve_allowed"] is True
@@ -204,7 +204,8 @@ def test_guards_evaluate_cleanly_on_every_branch(route, blocked, want_s08, want_
     """Through the platform guard evaluator, every guard is cleanly True/False."""
     steps = _steps()
     vars_ = {"s03_evaluator": {"verdict": {"blocked": blocked}},
-             "s07b_route": {"rows_mapped": [] if route is None else [{"workflow_id": route}]}}
+             "s07b_route": {"rows_mapped": [] if route is None else [{"workflow_id": route}]},
+             "s07a_project_key": {"rows_derived": [{"asked_already": 0}]}}
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
         assert _guard(steps[sid]["guard"], vars_) is want_s08, sid
     assert _guard(steps["s05_jira_add_comment"]["guard"], vars_) is bool(blocked)
