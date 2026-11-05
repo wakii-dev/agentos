@@ -106,9 +106,22 @@ def _is_ack(body: str, folded_keywords: list[str], max_len: int) -> bool:
     return any(kw and kw in folded for kw in folded_keywords)
 
 
+#: This workflow's OWN reminder, recognised by its TEXT (accent-folded ``_BRANCH_TEMPLATE``
+#: core "Ticket <key> đã hơn <age> chưa có trao đổi mới"), not by its author: since
+#: ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto) the reminder is written AS the
+#: ticket's Monitor, so ``bot_username`` alone no longer catches it — counting it would
+#: reset the clock and re-remind every cycle (every 5 minutes on a test cadence).
+_OWN_REMINDER = re.compile(r"ticket \S+ da hon .{1,24}? chua co trao doi moi")
+
+
+def _is_own_reminder(body: str) -> bool:
+    return bool(_OWN_REMINDER.search(_fold(body)))
+
+
 def _pick_last_valid(comments: list, *, bot_username: str, max_len: int,
                      folded_keywords: list[str]) -> dict | None:
-    """The newest comment that is not the bot's and not a short ack. ``None`` if none."""
+    """The newest comment that is not the bot's, not this workflow's own reminder (whoever
+    it is attributed to) and not a short ack. ``None`` if none."""
     candidates: list[tuple[dt.datetime, dict]] = []
     for c in comments:
         if not isinstance(c, dict):
@@ -117,6 +130,8 @@ def _pick_last_valid(comments: list, *, bot_username: str, max_len: int,
         if bot_username and author == bot_username:  # OQ-7b: bot never counts
             continue
         body = str(c.get("body") or "")
+        if _is_own_reminder(body):  # our reminder, even when written AS the Monitor
+            continue
         if _is_ack(body, folded_keywords, max_len):  # R-3: short ack skipped
             continue
         created = _parse_instant(c.get("created"), field="comment.created")

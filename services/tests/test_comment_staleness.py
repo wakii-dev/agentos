@@ -249,3 +249,29 @@ def test_test_stale_hours_applies_only_in_a_test_environment(monkeypatch):
 def test_default_reminder_still_states_24_hours():
     out = _run([_ticket(comments=[_c("an", 25, "lỗi vẫn còn")])])
     assert "đã hơn 24 giờ chưa có trao đổi mới" in out.iloc[0]["comment_body"]
+
+
+def test_own_reminder_written_as_the_monitor_does_not_reset_the_clock():
+    # Since item_actor_pat the reminder is authored by the Monitor, not the bot: it must still
+    # be skipped by its text, else every cycle re-reminds (spec ams-w1-03-monitor-pat-auto).
+    reminder = "[~an] Ticket TADS-1 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+    out = _run([_ticket(comments=[_c("an", 30, "lỗi vẫn còn, cần log"),
+                                  _c("mon", 1, reminder)])])
+    assert list(out["key"]) == ["TADS-1"]          # the 30h human comment decides
+    assert out.iloc[0]["last_comment_author"] == "an"
+
+
+def test_own_reminder_is_recognised_at_the_test_threshold_too(monkeypatch):
+    monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+    reminder = "[~an] Ticket TADS-1 đã hơn 5 phút chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+    out = _run([_ticket(comments=[_c("an", 1, "đang kiểm tra lỗi này"),
+                                  _c("mon", 2 / 60, reminder)])],
+               test_stale_hours=5 / 60, summary_prefixes=[])
+    assert out.iloc[0]["last_comment_author"] == "an"
+
+
+def test_a_human_reply_after_the_reminder_still_counts():
+    reminder = "[~an] Ticket TADS-1 đã hơn 24 giờ chưa có trao đổi mới."
+    out = _run([_ticket(comments=[_c("mon", 30, reminder),
+                                  _c("an", 2, "em đã cập nhật hướng xử lý")])])
+    assert out.empty                               # 2h-old real reply ⇒ not stale
