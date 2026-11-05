@@ -76,6 +76,7 @@
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-04</td><td>Bản nháp đầu. Feature mới: token-strategy <b>per-item</b> chọn PAT theo <b>Monitor của từng ticket</b> khi W1-03 chạy auto (một job quét nhiều ticket của nhiều Monitor khác nhau). Xuất phát từ yêu cầu AMS: comment nhắc phải đứng tên Monitor của chính ticket đó, không phải người duyệt/người bật auto. <span class="gate">CHỜ <code>approve spec ams-w1-03-monitor-pat-auto</code></span></td></tr>
       <tr><td>2026-11-04</td><td>OQ-3 chốt (B): phiếu duyệt fallback gom một phiếu/lượt, liệt kê đầy đủ từng ticket + nội dung comment sẽ ghi + lý do (phản ánh vào R-5).</td></tr>
+      <tr><td>2026-11-05</td><td>Review fix: consent auto-comment là <b>ô tuỳ chọn thêm</b> trên văn bản bắt buộc (đúng R-3), không thay văn bản của cả hệ thống Jira — W1-01/02/04 và các bước đọc bằng PAT chủ sở hữu không đổi. <code>GET /mcp/credentials</code> trả <code>servers[].auto_consent</code>; <code>POST</code> nhận phiên bản auto chỉ cho hệ thống có bước <code>item_actor_pat</code> (trước đó cổng nhận từ chối phiên bản này ⇒ không Monitor nào đăng ký được). Mở OQ-6.</td></tr>
     </table>
   </section>
 
@@ -233,7 +234,7 @@
       <tr><td>T-4</td><td>BE: consent version mới (<code>AUTO_COMMENT_CONSENT_VERSION</code>) + view/route trả đúng consent cho server <code>item_actor_pat</code>; <code>item_actor_identity</code> chỉ đọc PAT có consent này (chặn PAT consent cũ TD-2089).</td><td>M</td><td>T-1</td><td>🔄</td></tr>
       <tr><td>T-5</td><td>FE (ui-v2): màn cấu hình PAT đã data-driven theo <code>servers[].consent</code> ⇒ tự hiển thị văn bản + gửi version mới; thêm test vitest chốt hành vi (12/12 pass).</td><td>M</td><td>T-4</td><td>✅</td></tr>
       <tr><td>T-6a</td><td>BE: <code>TOKEN_STRATEGIES</code> += <code>item_actor_pat</code> (CHECK) + per-workflow override <code>definition.mcp_server_strategies</code> trong <code>writers._seed_usage_strategies</code> (generic). compile OK.</td><td>M</td><td>T-1</td><td>🔄</td></tr>
-      <tr><td>T-6b</td><td>Pack: definition <code>wf_ams_w1_03</code> thêm <code>mcp_server_strategies:{jira-write:item_actor_pat}</code> + <code>actor_from</code> ở s05 + bước <code>actor_readiness</code> + phiếu duyệt fallback liệt kê đầy đủ; bump version + golden. <b>Chưa làm — cần EKS + template xlsx đủ team để chạy --check + golden (không viết mù).</b></td><td>M</td><td>T-6a,T-3</td><td>⬜</td></tr>
+      <tr><td>T-6b</td><td>Pack: <code>wf_ams_w1_03</code> definition thêm <code>mcp_server_strategies:{jira-write:item_actor_pat}</code> + <code>actor_from:${item.monitor_name}</code> ở s05 + bump 1.7.0; schema <code>WorkerPackForEach</code> thêm <code>actor_from</code>. <b>Verify: pack_lint 0 finding mới (41 baseline). Golden không cần sửa (fake engine không resolve PAT).</b> Còn: <code>make contracts-gen</code> (regen generated tree — cần Linux/mac, schema đổi) + chạy test backend. jira-write global giữ approver_pat ⇒ W1-02/04 không đổi.</td><td>M</td><td>T-6a,T-3</td><td>🔄</td></tr>
       <tr><td>T-7</td><td>Audit/metric per-item: đạt bằng tái dùng — <code>mcp_call</code> đã ghi <code>identity_sub</code>=Monitor + <code>credential_id</code> + metric <code>agentos_mcp_calls_total{token_strategy}</code>. Không cần code thêm.</td><td>M</td><td>T-1</td><td>✅</td></tr>
       <tr><td>T-8</td><td>Real E2E trên EKS qua ingress + chạy toàn bộ test backend (PG-only) + senior review + security scan. <b>Chưa làm — cần truy cập EKS.</b></td><td>M</td><td>T-2..T-7</td><td>⬜</td></tr>
     </table>
@@ -265,6 +266,7 @@
       <tr><td>OQ-3</td><td>Auto-confirm: khi auto bật mà MỘT phần item phải fallback, phiếu duyệt gom nhóm item fallback trong cùng run, hay mỗi item một phiếu?</td><td><b>Một phiếu/lượt</b>, và phiếu phải <b>liệt kê đầy đủ từng ticket fallback kèm nội dung comment sẽ ghi vào ticket đó</b> + lý do fallback — người duyệt thấy chính xác sẽ comment gì vào đâu trước khi đồng ý. (B 2026-11-04)</td><td>2026-11-04</td></tr>
       <tr><td>OQ-4</td><td>Consent mới đặt ở màn cấu hình PAT Jira "tạm thời" — sau này tách thành consent per-usecase không?</td><td>B 2026-11-04: làm trước ở màn config Jira; tách sau nếu cần.</td><td>2026-11-04</td></tr>
       <tr><td>OQ-5</td><td>Tên strategy: <code>item_actor_pat</code> (generic) có hợp không, hay B muốn tên khác?</td><td>Đề xuất <code>item_actor_pat</code>. Chờ B.</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>(a) Field Monitor trên Jira ai sửa được ticket là đổi được ⇒ đổi được người đứng tên comment tự động (chỉ trong số người đã tick ủy quyền). Chấp nhận, hay cần thêm kiểm (vd danh sách Monitor hợp lệ theo dự án)? (b) Một PAT Jira lưu MỘT phiên bản consent; PAT đã tick ủy quyền tự động hiện vẫn gắn được làm kết nối chủ sở hữu (vì người dùng đã đồng ý cả văn bản bắt buộc). Giữ, hay tách?</td><td>Chờ B.</td><td>—</td></tr>
     </table>
   </section>
 

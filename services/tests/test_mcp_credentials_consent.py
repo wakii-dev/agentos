@@ -25,6 +25,7 @@ PERSON = "finance.lead"   # fptshop, mcp.credential.manage
 PERSONAL = "mcp-personal-pat-consent-v1"
 OWNER_V = "mcp-owner-consent-v1"
 RUNNER_ONLY, MIXED_RUNNER = "lone", "tracker-write"
+AUTO_V, AUTO_ONLY = "mcp-auto-comment-consent-v1", "auto-write"
 
 
 def _hdr(username: str) -> dict:
@@ -54,6 +55,7 @@ def env(monkeypatch, pg_store, pg_conn):
                     "WHERE tenant_id = %s AND server_key = %s", (sup.TENANT, sup.SERVER))
         _add_server(cur, MIXED_RUNNER, "runner_pat", "tracker")
         _add_server(cur, RUNNER_ONLY, "runner_pat", None)
+        _add_server(cur, AUTO_ONLY, "item_actor_pat", None)
     pg_conn.commit()
     monkeypatch.setattr(app_mod, "_store", pg_store)
     monkeypatch.setattr(routes_sessions, "_vault_instance", TestSessionVault())
@@ -80,7 +82,11 @@ def test_each_server_shows_the_consent_of_its_credential_kind(env):
     client, _ = env
     body = client.get("/mcp/credentials", headers=_hdr(PERSON)).json()
     by = {s["server_key"]: s["consent"] for s in body["servers"]}
-    assert sorted(by) == [RUNNER_ONLY, sup.SERVER]          # one entry per system (R-12)
+    assert sorted(by) == [AUTO_ONLY, RUNNER_ONLY, sup.SERVER]  # one entry per system (R-12)
+    assert by[AUTO_ONLY]["version"] == PERSONAL             # the required text is unchanged
+    autos = {s["server_key"]: s["auto_consent"] for s in body["servers"]}
+    assert autos[AUTO_ONLY]["version"] == AUTO_V            # item_actor_pat ⇒ opt-in (R-3)
+    assert autos[RUNNER_ONLY] is None and autos[sup.SERVER] is None
     assert by[RUNNER_ONLY]["version"] == PERSONAL           # runner_pat only
     assert by[RUNNER_ONLY]["text"] == view.PERSONAL_CONSENT_TEXT
     assert by[sup.SERVER]["version"] == OWNER_V             # system reached by owner secret
@@ -93,7 +99,27 @@ def test_a_personal_pat_is_stored_with_the_personal_consent(env):
     assert resp.json()["consent_text_version"] == PERSONAL
 
 
+def test_an_auto_comment_pat_registers_through_the_route(env):
+    """Review ams-w1-03 P0: the Portal shows the auto-comment consent for an
+    ``item_actor_pat`` server — POST must accept it (RED when ``secret_fields`` drops
+    ``AUTO_COMMENT_CONSENT_TEXT_VERSION`` from its whitelist)."""
+    client, _ = env
+    resp = _register(client, AUTO_ONLY, AUTO_V)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["consent_text_version"] == AUTO_V
+
+
+def test_the_auto_opt_in_is_optional(env):
+    """R-3: not ticking the opt-in keeps today's behaviour — the required text alone is
+    accepted for an ``item_actor_pat`` server (other flows on the system are unaffected)."""
+    client, _ = env
+    resp = _register(client, AUTO_ONLY, PERSONAL)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["consent_text_version"] == PERSONAL
+
+
 @pytest.mark.parametrize(("server", "version"), [
+    (RUNNER_ONLY, AUTO_V),         # the auto text for a runner-only server
     (RUNNER_ONLY, OWNER_V),        # the owner text for a personal PAT
     (sup.SERVER, PERSONAL),        # the personal text for an owner-secret system
     (MIXED_RUNNER, PERSONAL),      # same system as an owner-secret server ⇒ owner text

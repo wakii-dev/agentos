@@ -241,7 +241,7 @@ ITEM_ACTOR_SUB_KEY = "item_actor_sub"
 #: Consent a PAT must carry to be used UNATTENDED on the owner's behalf (R-3). Distinct from
 #: ``mcp_credentials.PERSONAL_PAT_CONSENT_VERSION`` (TD-2089), which forbids unattended use — so a
 #: PAT registered under the personal-only consent is NEVER picked here (no silent widening).
-AUTO_COMMENT_CONSENT_VERSION = "mcp-auto-comment-consent-v1"
+from .mcp_credentials import AUTO_COMMENT_CONSENT_VERSION  # noqa: E402 — one owner of the value
 
 
 def _read_person_pat(policy: Any, vault: Any, worker_id: str | None, *, conn: Any,

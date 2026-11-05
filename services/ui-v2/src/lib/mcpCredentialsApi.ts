@@ -94,6 +94,12 @@ export interface Consent { version: string; text: string }
  */
 export interface RegistrableServer extends OwnerSecretServer {
   consent: Consent;
+  /**
+   * Ủy quyền TUỲ CHỌN (spec ams-w1-03-monitor-pat-auto R-3) cho nhân viên số tự comment đứng tên
+   * mình ở luồng tự động; chỉ có khi hệ thống có bước dùng `item_actor_pat`. Đánh dấu ⇒ gửi
+   * phiên bản này thay cho `consent.version`; không đánh dấu ⇒ mã dùng như cũ.
+   */
+  auto_consent?: Consent | null;
 }
 
 export interface MyCredentials {

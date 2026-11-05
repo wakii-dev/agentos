@@ -67,18 +67,21 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
   const [secret, setSecret] = useState("");
   const [expiry, setExpiry] = useState(dateInDays(90));
   const [agreed, setAgreed] = useState(false);
+  const [autoAgreed, setAutoAgreed] = useState(false);
   const [alsoOthers, setAlsoOthers] = useState(false);
   const others = (data.tenants ?? []).filter((t) => t !== data.tenant_id);
   const chosen = servers.find((s) => s.server_key === server);
   const serverName = chosen?.display_name ?? server;
   // TD-2089: mỗi hệ thống mang văn bản của đúng loại kết nối (chủ sở hữu / mã cá nhân).
   const consent = chosen?.consent;
+  // ams-w1-03-monitor-pat-auto R-3: ủy quyền comment tự động là tuỳ chọn, thêm trên văn bản bắt buộc.
+  const autoConsent = chosen?.auto_consent ?? null;
 
   const save = useMutation({
     mutationFn: async () => {
       const body = {
         server_key: server, secret, label: label.trim(), expires_at: endOfDayIso(expiry),
-        consent_text_version: consent?.version ?? "",
+        consent_text_version: (autoConsent && autoAgreed ? autoConsent.version : consent?.version) ?? "",
       };
       const tenant = foreignTenant(data);
       const row = await mcpCredentialsApi.register(tenant ? { ...body, tenant } : body);
@@ -87,7 +90,7 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
       return { row, extra };
     },
     onSuccess: ({ row, extra }) => {
-      setSecret(""); setLabel(""); setAgreed(false); setAlsoOthers(false);
+      setSecret(""); setLabel(""); setAgreed(false); setAutoAgreed(false); setAlsoOthers(false);
       const name = row.label || serverName;
       onDone(extra.length ? t(MSG.savedUnits, { name, units: extra.join(", ") }) : t(MSG.saved, { name }));
     },
@@ -107,7 +110,7 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
     <form className="flex flex-col gap-4" aria-label={t(MSG.formAria)} onSubmit={submit}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t(MSG.system)} id="cred-server">
-          <SelectInput id="cred-server" value={server} onChange={(e) => { setServer(e.target.value); setAgreed(false); }}>
+          <SelectInput id="cred-server" value={server} onChange={(e) => { setServer(e.target.value); setAgreed(false); setAutoAgreed(false); }}>
             {servers.map((s) => <option key={s.server_key} value={s.server_key}>{s.display_name}</option>)}
           </SelectInput>
         </Field>
@@ -127,6 +130,11 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
         <CheckboxField id="cred-consent" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
           label={consent.text.replaceAll("{server}", serverName)}
           hint={t(MSG.consentVersion, { version: consent.version })} />
+      )}
+      {consent && autoConsent && (
+        <CheckboxField id="cred-auto-consent" checked={autoAgreed} onChange={(e) => setAutoAgreed(e.target.checked)}
+          label={autoConsent.text.replaceAll("{server}", serverName)}
+          hint={t(MSG.consentVersion, { version: autoConsent.version })} />
       )}
       {others.length > 0 && (
         <CheckboxField id="cred-also-others" checked={alsoOthers} onChange={(e) => setAlsoOthers(e.target.checked)}

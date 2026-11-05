@@ -14,8 +14,9 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from ..runtime.tools.mcp_credentials import PERSONAL_PAT_CONSENT_VERSION
-from ..runtime.tools.mcp_person_pat import AUTO_COMMENT_CONSENT_VERSION
+from ..runtime.tools.mcp_credentials import (
+    AUTO_COMMENT_CONSENT_VERSION, PERSONAL_PAT_CONSENT_VERSION,
+)
 from .errors import workflow_problem
 
 logger = logging.getLogger("agentos.api.mcp_credentials_view")
@@ -155,6 +156,7 @@ def registrable_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
                     "ORDER BY length(server_key), server_key", (tenant_id, keys))
         rows = [dict(r) for r in cur.fetchall()]
     consents = _consents(conn, tenant_id, rows)
+    auto = _auto_servers(conn, tenant_id, rows)
     out: dict[str, dict[str, Any]] = {}
     seen: set[str] = set()
     for r in rows:
@@ -166,42 +168,47 @@ def registrable_servers(conn, tenant_id: str) -> dict[str, dict[str, Any]]:
                                 "display_name": r["display_name"] or r["server_key"],
                                 "enabled": bool(r["enabled"]), "zone": r["zone"],
                                 "credential_system": system,
-                                "consent": consents[r["server_key"]]}
+                                "consent": consents[r["server_key"]],
+                                "auto_consent": (dict(AUTO_COMMENT_CONSENT)
+                                                 if r["server_key"] in auto else None)}
     return dict(sorted(out.items()))
 
 
 def _consents(conn, tenant_id: str, rows: list[dict]) -> dict[str, dict[str, str]]:
-    """``{server_key: consent}`` for PAT-taking server rows: the auto-comment consent when
-    any usage reaches the server (or another server of its ``credential_system``, which
-    shares the one PAT, R-12) with ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto R-3 —
-    the widest grant: unattended comment AS the person, so it wins); else the owner consent
-    when reached with ``skill_owner_secret`` (TD-2089); else the personal-PAT consent (only
-    ``runner_pat`` / ``approver_pat`` reach it)."""
-    from ..runtime.tools.mcp_credentials_resolve import (
-        item_actor_server_keys, owner_secret_server_keys,
-    )
-
-    def _systems(keys: set[str]) -> set[str]:
-        return {r["credential_system"] for r in rows
-                if r.get("credential_system") and r["server_key"] in keys}
+    """``{server_key: consent}`` for PAT-taking server rows (TD-2089): the owner consent
+    when any usage reaches the server — or another server of its ``credential_system``,
+    which shares the one PAT (R-12) — with ``skill_owner_secret``; else the personal-PAT
+    consent (only ``runner_pat`` / ``approver_pat`` reach it). A system reached both
+    ways keeps the owner text, i.e. today's behaviour for it. ``item_actor_pat`` does NOT
+    change this required text — its consent is an OPT-IN on top (:func:`_auto_servers`)."""
+    from ..runtime.tools.mcp_credentials_resolve import owner_secret_server_keys
 
     owner = owner_secret_server_keys(conn, tenant_id)
+    owner_systems = _systems_of(rows, owner)
+    return {r["server_key"]: dict(OWNER_CONSENT if r["server_key"] in owner
+                                  or r.get("credential_system") in owner_systems
+                                  else PERSONAL_CONSENT) for r in rows}
+
+
+def _systems_of(rows: list[dict], keys: set[str]) -> set[str]:
+    return {r["credential_system"] for r in rows
+            if r.get("credential_system") and r["server_key"] in keys}
+
+
+def _auto_servers(conn, tenant_id: str, rows: list[dict]) -> set[str]:
+    """Server keys of ``rows`` reached — directly or through their ``credential_system``
+    (one shared PAT, R-12) — by an ``item_actor_pat`` usage: they OFFER the optional
+    auto-comment consent (spec ams-w1-03-monitor-pat-auto R-3: an opt-in checkbox; not
+    ticked ⇒ the PAT works exactly as before, never used unattended)."""
+    from ..runtime.tools.mcp_credentials_resolve import item_actor_server_keys
+
     auto = item_actor_server_keys(conn, tenant_id)
-    owner_systems, auto_systems = _systems(owner), _systems(auto)
-
-    def _pick(r: dict) -> dict[str, str]:
-        if r["server_key"] in auto or r.get("credential_system") in auto_systems:
-            return dict(AUTO_COMMENT_CONSENT)
-        if r["server_key"] in owner or r.get("credential_system") in owner_systems:
-            return dict(OWNER_CONSENT)
-        return dict(PERSONAL_CONSENT)
-
-    return {r["server_key"]: _pick(r) for r in rows}
+    systems = _systems_of(rows, auto)
+    return {r["server_key"] for r in rows
+            if r["server_key"] in auto or r.get("credential_system") in systems}
 
 
-def server_consent(conn, tenant_id: str, server_key: str) -> dict[str, str]:
-    """The consent a PAT for ``server_key`` must carry — the one GET showed for it. A
-    server that takes no PAT gets the owner text (the writer refuses it anyway)."""
+def _pat_rows(conn, tenant_id: str) -> list[dict]:
     from ..runtime.tools.mcp_credentials_resolve import pat_server_keys
     from ..runtime.tools.mcp_schema_ddl import TABLE_SERVERS
 
@@ -209,8 +216,14 @@ def server_consent(conn, tenant_id: str, server_key: str) -> dict[str, str]:
         cur.execute(f"SELECT server_key, credential_system FROM {TABLE_SERVERS} "
                     "WHERE tenant_id = %s AND server_key = ANY(%s)",
                     (tenant_id, sorted(pat_server_keys(conn, tenant_id))))
-        rows = [dict(r) for r in cur.fetchall()]
-    return _consents(conn, tenant_id, rows).get(server_key, dict(OWNER_CONSENT))
+        return [dict(r) for r in cur.fetchall()]
+
+
+def server_consent(conn, tenant_id: str, server_key: str) -> dict[str, str]:
+    """The consent a PAT for ``server_key`` must carry — the one GET showed for it. A
+    server that takes no PAT gets the owner text (the writer refuses it anyway)."""
+    return _consents(conn, tenant_id, _pat_rows(conn, tenant_id)).get(
+        server_key, dict(OWNER_CONSENT))
 
 
 def check_consent(conn, tenant_id: str, fields: dict[str, Any]) -> str:
@@ -218,6 +231,10 @@ def check_consent(conn, tenant_id: str, fields: dict[str, Any]) -> str:
     :func:`secret_fields`), or a ``consent_required`` 422 when the Portal sent another
     one (stale screen, or the other credential kind's text)."""
     expected = server_consent(conn, tenant_id, fields["server_key"])["version"]
+    if (fields["consent"] == AUTO_COMMENT_CONSENT_TEXT_VERSION and fields["server_key"]
+            in _auto_servers(conn, tenant_id, _pat_rows(conn, tenant_id))):
+        # The opt-in (R-3) is ticked ON TOP of the required text the screen also showed.
+        return AUTO_COMMENT_CONSENT_TEXT_VERSION
     if fields["consent"] != expected:
         raise input_problem("consent_required",
                             "Hãy đọc và đồng ý văn bản ủy quyền đang hiển thị.")
@@ -372,7 +389,8 @@ def secret_fields(body: Any, *, need_server: bool) -> dict[str, Any]:
         if not isinstance(server_key, str) or not server_key.strip():
             raise input_problem("server_key", "Chọn hệ thống cần kết nối.")
         version = body.get("consent_text_version")
-        if version not in (CONSENT_TEXT_VERSION, PERSONAL_CONSENT_TEXT_VERSION):
+        if version not in (CONSENT_TEXT_VERSION, PERSONAL_CONSENT_TEXT_VERSION,
+                           AUTO_COMMENT_CONSENT_TEXT_VERSION):
             raise input_problem("consent_required",
                                 "Hãy đọc và đồng ý văn bản ủy quyền đang hiển thị.")
         label, tenant = body.get("label") or "", body.get("tenant")
