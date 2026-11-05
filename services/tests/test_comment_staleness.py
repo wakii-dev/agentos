@@ -231,3 +231,21 @@ def test_mentions_and_bot_check_use_the_username_fields():
     assert out.iloc[0]["mention_usernames"] == ["gs.mau", "nv.mau"]
     assert out.iloc[0]["comment_body"].startswith("[~gs.mau] [~nv.mau] ")
     assert out.iloc[0]["last_comment_author"] == "nv.mau"
+
+
+# ── test-only cadence (spec ams-w1-03-monitor-pat-auto R-9) ──────────────────────
+
+def test_test_stale_hours_applies_only_in_a_test_environment(monkeypatch):
+    # A comment 10 minutes old: stale under the 5-minute test threshold, not under 24h.
+    fresh = [_ticket(comments=[_c("an", 10 / 60, "lỗi vẫn còn")])]
+    monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+    out = _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[])
+    assert list(out["key"]) == ["TADS-1"]
+    assert "đã hơn 5 phút chưa có trao đổi mới" in out.iloc[0]["comment_body"]
+    monkeypatch.delenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES")  # prod/dev: ignored
+    assert _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[]).empty
+
+
+def test_default_reminder_still_states_24_hours():
+    out = _run([_ticket(comments=[_c("an", 25, "lỗi vẫn còn")])])
+    assert "đã hơn 24 giờ chưa có trao đổi mới" in out.iloc[0]["comment_body"]

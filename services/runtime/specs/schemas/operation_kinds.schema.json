@@ -674,6 +674,7 @@
       "properties": {
         "now": { "type": "string", "description": "ISO 8601 có offset; bỏ trống ⇒ clock_of(run)." },
         "stale_hours": { "type": "number", "minimum": 0, "default": 24 },
+        "test_stale_hours": { "type": "number", "minimum": 0, "description": "Ngưỡng thay cho stale_hours CHỈ ở môi trường test (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES có giá trị); prod/dev bỏ qua." },
         "max_len": { "type": "integer", "minimum": 0, "default": 100 },
         "bot_username": { "type": "string", "description": "Tác giả comment của chính workflow — bỏ qua khi chọn comment cuối (OQ-7b)." },
         "ack_keywords": { "type": "array", "items": { "type": "string" }, "description": "Bộ từ cảm ơn/xác nhận; comment ≤max_len khớp thì bỏ qua (so khớp bỏ dấu)." }

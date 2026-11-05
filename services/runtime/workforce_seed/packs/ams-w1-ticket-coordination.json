@@ -2697,7 +2697,7 @@
             },
             "skill_ref": {
               "skill_id": "comment_staleness",
-              "version": "1.0.1"
+              "version": "1.1.0"
             },
             "params": {
               "bot_username": "${worker.owner_sub}"
@@ -2785,10 +2785,11 @@
         {
           "cron": "0 8-17 * * 1-6",
           "kind": "schedule",
+          "test_cron": "*/5 * * * *",
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     },
     {
       "data_classes": [

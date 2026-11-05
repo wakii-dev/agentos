@@ -146,13 +146,13 @@ def _route(tagged: list[str], *, assignee: str | None, monitor: str | None,
 
 #: Câu nhắc theo nhánh (R-6, template tất định). {m} = chuỗi mention, {key} = mã ticket.
 _BRANCH_TEMPLATE: dict[int, str] = {
-    1: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+    1: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
         "cập nhật lại thông tin xử lý lên ticket giúp em ạ. Em cảm ơn anh/chị."),
-    2: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+    2: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
         "phản hồi tiếp để dự án có đủ thông tin xử lý ticket ạ. Em cảm ơn anh/chị."),
-    3: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
+    3: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra và "
         "phản hồi tiếp để dự án có đủ thông tin xử lý ticket ạ. Em cảm ơn anh/chị."),
-    4: ("{m} Ticket {key} đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra lại "
+    4: ("{m} Ticket {key} đã hơn {age} chưa có trao đổi mới. Nhờ anh/chị kiểm tra lại "
         "thông tin báo lỗi và cập nhật thông tin xử lý lên ticket giúp em ạ. Em cảm ơn anh/chị."),
 }
 
@@ -162,9 +162,18 @@ def _mention_text(mentions: list[str]) -> str:
     return " ".join(f"[~{u}]" for u in mentions)
 
 
-def _comment_body(branch: int, mentions: list[str], key: str) -> str:
+def _age_label(stale_hours: float) -> str:
+    """``24 giờ`` / ``5 phút`` — the threshold the reminder states, so a test cadence
+    (``test_stale_hours``) never writes "24 giờ" on a ticket silent for 5 minutes."""
+    if stale_hours >= 1:
+        return f"{stale_hours:g} giờ"
+    return f"{max(1, round(stale_hours * 60))} phút"
+
+
+def _comment_body(branch: int, mentions: list[str], key: str, stale_hours: float = 24) -> str:
     """The deterministic reminder text for one ticket (R-6, template per branch)."""
-    return _BRANCH_TEMPLATE[branch].format(m=_mention_text(mentions), key=key)
+    return _BRANCH_TEMPLATE[branch].format(m=_mention_text(mentions), key=key,
+                                           age=_age_label(stale_hours))
 
 
 def _dedup(items: list[str]) -> list[str]:
@@ -198,6 +207,18 @@ def _resolve_summary_matcher(params: dict):
     return summary_prefix_matcher(prefixes)
 
 
+def _stale_hours(params: dict) -> float:
+    """``stale_hours`` (default 24), or ``test_stale_hours`` in a test environment
+    (``config_tunables.is_test_ticket_env`` — the same signal as the summary filter, spec
+    ams-w1-03-monitor-pat-auto R-9). Prod/dev never see the test threshold."""
+    from services.api.config_tunables import is_test_ticket_env
+
+    test = params.get("test_stale_hours")
+    if test is not None and is_test_ticket_env():
+        return float(test)
+    return float(params.get("stale_hours", 24))
+
+
 @register("comment_staleness")
 async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     if not isinstance(data, pd.DataFrame):
@@ -206,7 +227,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             kind="comment_staleness")
 
     now = _resolve_now(params.get("now"), ctx)
-    stale_hours = float(params.get("stale_hours", 24))
+    stale_hours = _stale_hours(params)
     max_len = int(params.get("max_len", 100))
     bot_username = str(params.get("bot_username") or "")
     keywords = params.get("ack_keywords") or []
@@ -256,7 +277,8 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             "branch": branch,
             "mention_usernames": mentions,
             "mention_text": _mention_text(mentions),
-            "comment_body": _comment_body(branch, mentions, str(record.get("key") or "")),
+            "comment_body": _comment_body(branch, mentions, str(record.get("key") or ""),
+                                          stale_hours),
             "last_comment_hours": round(hours, 4),
             "last_comment_author": _username(last, "author") or "",
         })
