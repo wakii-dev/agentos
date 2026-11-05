@@ -25,7 +25,7 @@ import copy
 import re
 from typing import Any
 
-from .pack_v2 import PackShapeError, pack_workflows
+from .pack_v2 import KIND_LIBRARY, PackShapeError, pack_kind, pack_workflows
 
 DEPLOY_REF = re.compile(r"\$\{deploy\.([^}]*)\}")
 #: Every ``${deploy.<name>}`` a pack may use.
@@ -89,7 +89,10 @@ def bind_deploy_params(value: Any, params: dict[str, str], where: str) -> Any:
 
 def deploy_view(pack: dict, params: dict[str, str]) -> dict:
     """The pack with ``${deploy.*}`` bound in every workflow (pure; input not mutated).
-    A pack with no reference is returned as is."""
+    A pack with no reference — or a library pack, which has no workflow (#1864) — is
+    returned as is."""
+    if pack_kind(pack) == KIND_LIBRARY:
+        return pack
     workflows = pack_workflows(pack)
     if not any(_refs(_scope(wf)) for wf in workflows):
         return pack
