@@ -5,8 +5,10 @@
     "aegis ict-log-read (spec ams-log-trace-worker R-5 / AD-4 / AD-6 / AD-8 / AD-10, T-1): Log Center (Elasticsearch ITBU) behind aegis, read only. ONE tool per log source, the index FIXED per tool on the aegis side (AD-6: no index name crosses as an argument); the query is fixed at aegis (AD-4), the model only fills phrase / from / to / size. aegis MR not delivered yet: no tools/list probe, names and schemas follow the spec contract v1.",
     "T-0: aegis checks only name/type/required of an argument, NOT pattern / maxLength / maximum ⇒ the value shape (phrase ^[A-Za-z0-9_-]{4,40}$, size 1..100) must be enforced by AgentOS before dialling (R-5). input_schema carries those constraints; additionalProperties false as the mock contract requires.",
     "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). Auth: the caller's own read-only ES key (client-apikey, AD-8) ⇒ credential required; no credential_headers declared until the aegis header name is fixed.",
-    "SYNTHETIC. output_schema = the allowlist of the aegis select (AD-10): only the outer fields of a log line (id, index, ts UTC, method, path, status, employee_code, trace_id, request_id); NEVER the body, headers, customer name / phone / id. Every field optional and nullable (GJSON multipath omits a missing field).",
-    "Keyed on phrase (fixture_by_argument). Default = no hits. Every path is a concrete instance of a row of the pack's Action Catalog (ams-log-trace log_action_catalog, researched seed), except ONE deliberately unknown path. 00000TEST00000001 = rsa-v2 create order → choose promotion → payment request (payment-gateway) → finish order → remove promotion → e-invoice create (server-to-server, no employee). 00000TEST00000002 = finish order answers HTTP 500, then an UNKNOWN endpoint (.../reprint-receipt, not in the catalog ⇒ 'thao tác chưa định danh'). 00000TEST00000003 = no hits on any source. 00000TEST00000004 = the same create / finish paths on rsa-ecom (same templates as rsa-v2 ⇒ identified by source). Employee codes NV000123 / NV000456 / NV000789 and index names are placeholders."
+    "SYNTHETIC. output_schema = the allowlist of the aegis select (AD-10): only the outer fields of a log line (id, index, ts UTC, method, path, status, employee_code, trace_id, request_id, kind — optional, the logger family: NestLogger inbound / CoreService outbound / InternalException; declared BEFORE aegis sends it because additionalProperties is false, #1866); NEVER the body, headers, customer name / phone / id. Every field optional and nullable (GJSON multipath omits a missing field).",
+    "Keyed on phrase (fixture_by_argument). Default = no hits. Every path is a concrete instance of a row of the pack's Action Catalog (ams-log-trace log_action_catalog, researched seed), except ONE deliberately unknown path. 00000TEST00000001 = rsa-v2 create order → choose promotion → payment request (payment-gateway) → finish order → remove promotion → e-invoice create (server-to-server, no employee). 00000TEST00000002 = finish order answers HTTP 500, then an UNKNOWN endpoint (.../reprint-receipt, not in the catalog ⇒ 'thao tác chưa định danh'). 00000TEST00000003 = no hits on any source. 00000TEST00000004 = the same create / finish paths on rsa-ecom (same templates as rsa-v2 ⇒ identified by source). Employee codes NV000123 / NV000456 / NV000789 and index names are placeholders.",
+    "00000TEST00000005 = REAL-SHAPE (#1866, anonymised from the first CI run on Log Center): rsa-v2 lines are mostly OUTBOUND calls with absolute URLs (kind CoreService, or no kind ⇒ inferred from the absolute URL), one line with method null + empty path (InternalException), inbound GET /api/v1/order/<code>?isReal=true (NestLogger) carrying the employee code, the same view repeated 3.5 s later (duplicate), a finish-order answered 500; rsa-ecom logs one inbound line WITHOUT employee_code sharing the trace of an rsa-v2 inbound line (inherits NV000555 by trace). employee_code is absent from outbound / other lines, as on CI.",
+    "00000TEST00000006 = rsa-ecom only, NO employee_code on any line (rsa-ecom CI logs no employee field) ⇒ the reply must say 'Chưa có mã NV trong log nguồn' (#1866)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -17,7 +19,7 @@
   "tools": [
     {
       "name": "searchRsaOrderLogs",
-      "description": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "description": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -133,6 +135,13 @@
                     "null"
                   ],
                   "description": "Mã yêu cầu"
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại dòng log theo logger nguồn (tuỳ chọn): NestLogger = request người dùng gọi vào service, CoreService = service gọi ra service khác, InternalException = ghi lỗi nội bộ, giá trị khác giữ nguyên. Thiếu ⇒ AgentOS suy chiều từ path (URL tuyệt đối = gọi ra)."
                 }
               }
             },
@@ -261,6 +270,110 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000005": {
+          "hits": [
+            {
+              "id": "mock-log-0501",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:10:01.100Z",
+              "method": "GET",
+              "path": "http://kong-kong-proxy.kong.svc.cluster.local/ict-oms-service/api/oms/order/00000TEST00000005",
+              "status": 200,
+              "trace_id": "trace-mock-0501",
+              "kind": "CoreService"
+            },
+            {
+              "id": "mock-log-0502",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:10:01.250Z",
+              "method": "POST",
+              "path": "http://ict-warranty-app-api/api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode",
+              "status": 200,
+              "trace_id": "trace-mock-0501"
+            },
+            {
+              "id": "mock-log-0503",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:10:01.300Z",
+              "method": "GET",
+              "path": "http://ict-be-rca-service.service-application.svc.cluster.local/api/v2/cart-confirm/by-order-code/00000TEST00000005",
+              "status": 404,
+              "trace_id": "trace-mock-0501",
+              "kind": "CoreService"
+            },
+            {
+              "id": "mock-log-0504",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:10:01.700Z",
+              "method": null,
+              "path": "",
+              "status": 200,
+              "trace_id": "trace-mock-0501",
+              "kind": "InternalException"
+            },
+            {
+              "id": "mock-log-0505",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:10:01.720Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000005?isReal=true",
+              "status": 200,
+              "trace_id": "trace-mock-0501",
+              "employee_code": "NV000555",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-0506",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:20:05.010Z",
+              "method": "GET",
+              "path": "http://ict-order-promising-api/api/delivery/searchbookingdetail",
+              "status": 200,
+              "trace_id": "trace-mock-0502",
+              "kind": "CoreService"
+            },
+            {
+              "id": "mock-log-0507",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:20:05.400Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000005?isReal=true",
+              "status": 200,
+              "trace_id": "trace-mock-0502",
+              "employee_code": "NV000556",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-0508",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:20:08.900Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000005?isReal=true",
+              "status": 200,
+              "trace_id": "trace-mock-0503",
+              "employee_code": "NV000556",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-0509",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:21:30.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000005",
+              "status": 500,
+              "trace_id": "trace-mock-0504",
+              "employee_code": "NV000556",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 9,
+          "truncated": false
+        },
+        "00000TEST00000006": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
         }
       },
       "annotations": {
@@ -272,7 +385,7 @@
     },
     {
       "name": "searchRsaEcomLogs",
-      "description": "Tra log HTTP của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "description": "Tra log HTTP của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -388,6 +501,13 @@
                     "null"
                   ],
                   "description": "Mã yêu cầu"
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại dòng log theo logger nguồn (tuỳ chọn): NestLogger = request người dùng gọi vào service, CoreService = service gọi ra service khác, InternalException = ghi lỗi nội bộ, giá trị khác giữ nguyên. Thiếu ⇒ AgentOS suy chiều từ path (URL tuyệt đối = gọi ra)."
                 }
               }
             },
@@ -460,6 +580,45 @@
           ],
           "total": 2,
           "truncated": false
+        },
+        "00000TEST00000005": {
+          "hits": [
+            {
+              "id": "mock-log-0510",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:10:01.500Z",
+              "method": "GET",
+              "path": "/api/v1/order-ecom/00000TEST00000005",
+              "status": 200,
+              "trace_id": "trace-mock-0501"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "00000TEST00000006": {
+          "hits": [
+            {
+              "id": "mock-log-0601",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T04:25:17.120Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000006",
+              "status": 200,
+              "trace_id": "trace-mock-0601"
+            },
+            {
+              "id": "mock-log-0602",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T04:40:02.500Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000006",
+              "status": 200,
+              "trace_id": "trace-mock-0602"
+            }
+          ],
+          "total": 2,
+          "truncated": false
         }
       },
       "annotations": {
@@ -471,7 +630,7 @@
     },
     {
       "name": "searchEinvoiceLogs",
-      "description": "Tra log HTTP của tích hợp hoá đơn điện tử (nguồn einvoice-integration, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "description": "Tra log HTTP của tích hợp hoá đơn điện tử (nguồn einvoice-integration, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -587,6 +746,13 @@
                     "null"
                   ],
                   "description": "Mã yêu cầu"
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại dòng log theo logger nguồn (tuỳ chọn): NestLogger = request người dùng gọi vào service, CoreService = service gọi ra service khác, InternalException = ghi lỗi nội bộ, giá trị khác giữ nguyên. Thiếu ⇒ AgentOS suy chiều từ path (URL tuyệt đối = gọi ra)."
                 }
               }
             },
@@ -648,6 +814,16 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000005": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000006": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
         }
       },
       "annotations": {
@@ -659,7 +835,7 @@
     },
     {
       "name": "searchPaymentGatewayLogs",
-      "description": "Tra log HTTP của cổng thanh toán (nguồn payment-gateway, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "description": "Tra log HTTP của cổng thanh toán (nguồn payment-gateway, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -775,6 +951,13 @@
                     "null"
                   ],
                   "description": "Mã yêu cầu"
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại dòng log theo logger nguồn (tuỳ chọn): NestLogger = request người dùng gọi vào service, CoreService = service gọi ra service khác, InternalException = ghi lỗi nội bộ, giá trị khác giữ nguyên. Thiếu ⇒ AgentOS suy chiều từ path (URL tuyệt đối = gọi ra)."
                 }
               }
             },
@@ -833,6 +1016,16 @@
           "truncated": false
         },
         "00000TEST00000004": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000005": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000006": {
           "hits": [],
           "total": 0,
           "truncated": false
