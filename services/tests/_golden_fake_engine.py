@@ -306,6 +306,8 @@ class GoldenEngine:
                  if "default" in d}
         vars_.update({k: self._read_upload(v) for k, v in (body.get("inputs") or {}).items()})
         vars_.update(run_id=run_id, initiator=user)
+        if self.tenant:  # the server-authoritative chain (_run_start_service: inputs["chain"])
+            vars_["chain"] = self.tenant
         run = {"run_id": run_id, "workflow_id": body["workflow_id"], "initiator": user,
                "status": "running", "error": None, "outputs": {}, "steps": [],
                "approvals": []}

@@ -58,6 +58,7 @@ from typing import Any
 from prometheus_client import Counter, Histogram
 from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
 from .mcp_arg_format import ArgumentFormatError, render_arguments
+from .mcp_arg_validate import validate_schema as _validate  # both directions (T-2c)
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
 from .mcp_keep_items import keep_at_hub
@@ -151,32 +152,6 @@ class McpCallOutcome:
     identity: CallIdentity | None = None
     #: Egress-guard audit fields of an external write (content hash, approver, classes).
     egress: dict[str, Any] = field(default_factory=dict)
-
-
-def _schema_error_text(payload: Any, schema: dict) -> str:
-    from .mcp_wire import error_text
-
-    return error_text(payload, schema.get("x-agentos-error-text"))
-
-
-def _validate(payload: Any, schema: dict, *, what: str) -> None:
-    """Validate against a stored JSON Schema — OUR gate on both directions (MCP SDK v2
-    dropped automatic validation). The seed loader refuses a tool without schemas."""
-    import jsonschema
-
-    try:
-        jsonschema.validate(payload, schema)
-    except jsonschema.ValidationError as exc:
-        # exc.message is the library's own short reason; the path locates the
-        # offending field. Neither echoes a secret (the value is not interpolated).
-        path = "/".join(str(p) for p in exc.absolute_path) or "(gốc)"
-        raise McpCallError(
-            f"{what} không đạt lược đồ tại {path}: {exc.message}"
-            + _schema_error_text(payload, schema), reason="schema",
-        ) from exc
-    except jsonschema.SchemaError as exc:
-        raise McpCallError(
-            f"Lược đồ {what} được lưu bị sai: {exc.message}", reason="policy") from exc
 
 
 async def _resolve_token(
@@ -426,7 +401,8 @@ async def call_tool(
             arguments = render_arguments(arguments, policy.input_schema)
         except ArgumentFormatError as exc:
             raise McpCallError(f"Tham số đầu vào: {exc}", reason="schema") from exc
-        _validate(arguments, policy.input_schema, what="Tham số đầu vào")
+        _validate(arguments, policy.input_schema,  # names the tool + argument (T-2c)
+                  what=f"Tham số đầu vào của {policy.server_key}.{policy.tool_name}")
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,

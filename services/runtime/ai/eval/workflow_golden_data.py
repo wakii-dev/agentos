@@ -31,7 +31,10 @@ A case::
                       "records": {server_key: [<record>, …]}}  (records: tools/mcp_mock/records.py)
     approvals        ordered [{"step_id", "decision": approved|rejected, "as_user"}]
     expect.decisions {path: expected} — the business decision, scored strict per case
-    expect.evidence  [{"conclusion": path, "tools": ["<server>.<tool>", ...]}] (≥ 1)
+    expect.evidence  [{"conclusion": path, "tools": ["<server>.<tool>", ...]}] (≥ 1); a
+                     conclusion reached BEFORE any tool by design (a stop on missing input /
+                     expired data) declares ``{"conclusion": path, "no_tools": true}`` instead
+                     — backed only when the case's run called NO tool at all (fail-closed)
 
 An expected value is a literal (compared with ``==``) or ``{"$present": true|false}``.
 Paths address :func:`build_view` (``run.status``, ``outputs.<step>.<field>``,
@@ -162,8 +165,10 @@ def _check_case(case: dict[str, Any], config: dict[str, Any], seen: set[str]) ->
     expect = _require(case, "expect", dict, where)
     _require(expect, "decisions", dict, f"{where}.expect")
     for item in _require(expect, "evidence", list, f"{where}.expect"):
-        if not isinstance(item, dict) or not item.get("conclusion") or not item.get("tools"):
-            raise GoldenError(f"{where}: evidence items need conclusion + tools")
+        if not isinstance(item, dict) or not item.get("conclusion") or (
+                bool(item.get("tools")) == (item.get("no_tools") is True)):
+            raise GoldenError(f"{where}: evidence items need conclusion + tools "
+                              f"(or no_tools: true, never both)")
 
 
 def load_golden(path: Path) -> GoldenSet:

@@ -1,0 +1,849 @@
+{
+  "server_key": "ict-log-read",
+  "display_name": "FPTShop — tra log thao tác theo mốc tra (aegis ict-log-read)",
+  "_comment": [
+    "aegis ict-log-read (spec ams-log-trace-worker R-5 / AD-4 / AD-6 / AD-8 / AD-10, T-1): Log Center (Elasticsearch ITBU) behind aegis, read only. ONE tool per log source, the index FIXED per tool on the aegis side (AD-6: no index name crosses as an argument); the query is fixed at aegis (AD-4), the model only fills phrase / from / to / size. aegis MR not delivered yet: no tools/list probe, names and schemas follow the spec contract v1.",
+    "T-0: aegis checks only name/type/required of an argument, NOT pattern / maxLength / maximum ⇒ the value shape (phrase ^[A-Za-z0-9_-]{4,40}$, size 1..100) must be enforced by AgentOS before dialling (R-5). input_schema carries those constraints; additionalProperties false as the mock contract requires.",
+    "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). Auth: the caller's own read-only ES key (client-apikey, AD-8) ⇒ credential required; no credential_headers declared until the aegis header name is fixed.",
+    "SYNTHETIC. output_schema = the allowlist of the aegis select (AD-10): only the outer fields of a log line (id, index, ts UTC, method, path, status, employee_code, trace_id, request_id); NEVER the body, headers, customer name / phone / id. Every field optional and nullable (GJSON multipath omits a missing field).",
+    "Keyed on phrase (fixture_by_argument). Default = no hits. Every path is a concrete instance of a row of the pack's Action Catalog (ams-log-trace log_action_catalog, researched seed), except ONE deliberately unknown path. 00000TEST00000001 = rsa-v2 create order → choose promotion → payment request (payment-gateway) → finish order → remove promotion → e-invoice create (server-to-server, no employee). 00000TEST00000002 = finish order answers HTTP 500, then an UNKNOWN endpoint (.../reprint-receipt, not in the catalog ⇒ 'thao tác chưa định danh'). 00000TEST00000003 = no hits on any source. 00000TEST00000004 = the same create / finish paths on rsa-ecom (same templates as rsa-v2 ⇒ identified by source). Employee codes NV000123 / NV000456 / NV000789 and index names are placeholders."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-log-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "searchRsaOrderLogs",
+      "description": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Số dòng log tối đa trả về (1–100)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (căn cứ trích dẫn)"
+                },
+                "index": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Index log chứa bản ghi"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601, UTC)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi (có thể chứa mã đơn)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP của phản hồi"
+                },
+                "employee_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên thực hiện thao tác"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                },
+                "request_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã yêu cầu"
+                }
+              }
+            },
+            "description": "Các dòng log khớp mốc tra, theo thời gian; chỉ trường tầng ngoài, không có body"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng khớp (có thể lớn hơn số dòng trả về)"
+          },
+          "truncated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true khi số dòng khớp vượt giới hạn size (danh sách bị cắt)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "00000TEST00000001": {
+          "hits": [
+            {
+              "id": "mock-log-0001",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:15:04.120Z",
+              "method": "POST",
+              "path": "/api/v1/order",
+              "status": 200,
+              "employee_code": "NV000123",
+              "trace_id": "trace-mock-0001",
+              "request_id": "req-mock-0001"
+            },
+            {
+              "id": "mock-log-0002",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:16:41.508Z",
+              "method": "POST",
+              "path": "/api/v1/cart/selected-promotion",
+              "status": 200,
+              "employee_code": "NV000123",
+              "trace_id": "trace-mock-0001",
+              "request_id": "req-mock-0002"
+            },
+            {
+              "id": "mock-log-0003",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:19:02.317Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000001",
+              "status": 200,
+              "employee_code": "NV000123",
+              "trace_id": "trace-mock-0001",
+              "request_id": "req-mock-0003"
+            },
+            {
+              "id": "mock-log-0004",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:24:55.902Z",
+              "method": "DELETE",
+              "path": "/api/v1/order/00000TEST00000001/promotion",
+              "status": 200,
+              "employee_code": "NV000123",
+              "trace_id": "trace-mock-0001",
+              "request_id": "req-mock-0004"
+            }
+          ],
+          "total": 4,
+          "truncated": false
+        },
+        "00000TEST00000002": {
+          "hits": [
+            {
+              "id": "mock-log-0005",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:40:10.044Z",
+              "method": "POST",
+              "path": "/api/v1/order",
+              "status": 200,
+              "employee_code": "NV000456",
+              "trace_id": "trace-mock-0002",
+              "request_id": "req-mock-0005"
+            },
+            {
+              "id": "mock-log-0006",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:42:27.731Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000002",
+              "status": 500,
+              "employee_code": "NV000456",
+              "trace_id": "trace-mock-0002",
+              "request_id": "req-mock-0006"
+            },
+            {
+              "id": "mock-log-0009",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:43:05.210Z",
+              "method": "POST",
+              "path": "/api/v1/order/00000TEST00000002/reprint-receipt",
+              "status": 200,
+              "employee_code": "NV000456",
+              "trace_id": "trace-mock-0002",
+              "request_id": "req-mock-0009"
+            }
+          ],
+          "total": 3,
+          "truncated": false
+        },
+        "00000TEST00000003": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000004": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "searchRsaEcomLogs",
+      "description": "Tra log HTTP của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Số dòng log tối đa trả về (1–100)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (căn cứ trích dẫn)"
+                },
+                "index": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Index log chứa bản ghi"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601, UTC)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi (có thể chứa mã đơn)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP của phản hồi"
+                },
+                "employee_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên thực hiện thao tác"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                },
+                "request_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã yêu cầu"
+                }
+              }
+            },
+            "description": "Các dòng log khớp mốc tra, theo thời gian; chỉ trường tầng ngoài, không có body"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng khớp (có thể lớn hơn số dòng trả về)"
+          },
+          "truncated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true khi số dòng khớp vượt giới hạn size (danh sách bị cắt)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "00000TEST00000001": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000002": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000003": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000004": {
+          "hits": [
+            {
+              "id": "mock-log-0010",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T04:05:00.000Z",
+              "method": "POST",
+              "path": "/api/v1/order",
+              "status": 200,
+              "employee_code": "NV000789",
+              "trace_id": "trace-mock-0004",
+              "request_id": "req-mock-0010"
+            },
+            {
+              "id": "mock-log-0011",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T04:07:31.250Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000004",
+              "status": 200,
+              "employee_code": "NV000789",
+              "trace_id": "trace-mock-0004",
+              "request_id": "req-mock-0011"
+            }
+          ],
+          "total": 2,
+          "truncated": false
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "searchEinvoiceLogs",
+      "description": "Tra log HTTP của tích hợp hoá đơn điện tử (nguồn einvoice-integration, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Số dòng log tối đa trả về (1–100)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (căn cứ trích dẫn)"
+                },
+                "index": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Index log chứa bản ghi"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601, UTC)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi (có thể chứa mã đơn)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP của phản hồi"
+                },
+                "employee_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên thực hiện thao tác"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                },
+                "request_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã yêu cầu"
+                }
+              }
+            },
+            "description": "Các dòng log khớp mốc tra, theo thời gian; chỉ trường tầng ngoài, không có body"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng khớp (có thể lớn hơn số dòng trả về)"
+          },
+          "truncated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true khi số dòng khớp vượt giới hạn size (danh sách bị cắt)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "00000TEST00000001": {
+          "hits": [
+            {
+              "id": "mock-log-0007",
+              "index": "logs-test-ict-einvoice-integration-2026.11.03",
+              "ts": "2026-11-03T02:26:13.415Z",
+              "method": "POST",
+              "path": "/api/fis/e-invoice/VAT/create",
+              "status": 200,
+              "employee_code": null,
+              "trace_id": "trace-mock-0001",
+              "request_id": "req-mock-0007"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "00000TEST00000002": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000003": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000004": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "searchPaymentGatewayLogs",
+      "description": "Tra log HTTP của cổng thanh toán (nguồn payment-gateway, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Số dòng log tối đa trả về (1–100)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (căn cứ trích dẫn)"
+                },
+                "index": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Index log chứa bản ghi"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601, UTC)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi (có thể chứa mã đơn)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP của phản hồi"
+                },
+                "employee_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên thực hiện thao tác"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                },
+                "request_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã yêu cầu"
+                }
+              }
+            },
+            "description": "Các dòng log khớp mốc tra, theo thời gian; chỉ trường tầng ngoài, không có body"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng khớp (có thể lớn hơn số dòng trả về)"
+          },
+          "truncated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true khi số dòng khớp vượt giới hạn size (danh sách bị cắt)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "00000TEST00000001": {
+          "hits": [
+            {
+              "id": "mock-log-0008",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T02:18:47.660Z",
+              "method": "POST",
+              "path": "/api/PaymentGateway/core/payment-request",
+              "status": 200,
+              "employee_code": "NV000123",
+              "trace_id": "trace-mock-0001",
+              "request_id": "req-mock-0008"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "00000TEST00000002": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000003": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000004": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

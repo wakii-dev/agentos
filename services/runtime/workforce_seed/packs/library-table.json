@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.12.0",
+  "pack_version": "1.13.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -15,7 +15,8 @@
     "1.8.0 (spec hr-12-bhxh-decrease-resigned R-17, T-14): column_derive@1.1.0 — 1.0.x + the OPTIONAL table input `replacements` (a reference table of phrase pairs, bound by the usage, e.g. ${table.<name>}) and the derivation {op: replace_by_table, as, column, table: \"replacements\", from, to}: rewrite the phrases of a text column from the table (longest first, one pass, whole phrase, already-target text kept; operations/_replace_by_table.py) — the pairs are DATA the business owner edits, never code. Hand-authored packs only: 1.1.0 declares NO library key, so the template generator (and the H2 follow-up) keep resolving column_derive to 1.0.x and every generated pack stays byte-identical; 1.0.0 / 1.0.1 unchanged (immutable). Contract case: packs/trials/library-table.json.",
     "1.9.0 (spec hr-12-bhxh-decrease-resigned R-20, T-19): uploaded_table_intake@1.1.0 — 1.0.0 + OPTIONAL usage params `sheet` (the exact workbook sheet THIS step reads: the upload bridge specs/upload_data.py reads it from the ingest op, so one definition reads any sheet of a multi-sheet file), `required_columns` (missing ⇒ stop naming sheet + columns), `text_columns` (Excel number 57013 ⇒ \"57013\", text \"00791\" kept) and `unique_key` (duplicate ⇒ stop naming the value) — merge op checks, operations/_intake_checks.py. The file may be the saved version of a workflow input declared \"stored\": true (R-20, report_delivery/template_store.choose_for_run). Hand-authored packs only: 1.1.0 declares NO library key, so the template generator keeps resolving form_upload:file to 1.0.0 (unchanged, immutable) and every generated pack stays byte-identical. Contract case: packs/trials/library-table.json.",
     "1.10.0 (spec ams-w1-03-stale-comment-remind, issue #1751): comment_staleness — từ bảng ticket (cột comments, assignee, monitor, reporter) giữ ticket mà comment hợp lệ cuối đã quá stale_hours và gắn branch (1..4) + mention_usernames. Op kind riêng comment_staleness (operations/comment_staleness.py): tất định, lọc comment ack ngắn (≤max_len + bộ từ ack, bỏ dấu) + bỏ comment bot, now lấy từ clock đóng băng của run. Hand-authored packs only (WF-W1-03); định nghĩa khai NO library key nên generator không tự dùng. Contract case: packs/trials/library-table.json.",
-    "1.11.0 (spec ams-inc-08-1-aegis T-11, AD-16): table_totals — \"Tổng của bảng\": ONE aggregate op with group_by [] (the whole table → exactly one row), the totals the usage declares ({field, func, as}; func sum | count | mean | min | max | nunique | first | last). sum / count skip an empty cell: a null is never read as a value — a usage summing a nullable column also counts its rows of unknown value (first usage: spec ams-inc-08-1-aegis). Deterministic, no model. Contract case: packs/trials/library-table.json."
+    "1.11.0 (spec ams-inc-08-1-aegis T-11, AD-16): table_totals — \"Tổng của bảng\": ONE aggregate op with group_by [] (the whole table → exactly one row), the totals the usage declares ({field, func, as}; func sum | count | mean | min | max | nunique | first | last). sum / count skip an empty cell: a null is never read as a value — a usage summing a nullable column also counts its rows of unknown value (first usage: spec ams-inc-08-1-aegis). Deterministic, no model. Contract case: packs/trials/library-table.json.",
+    "1.13.0 (spec ams-log-trace-worker T-2b): path_template_lookup — map each row (method, path) to the catalog row whose path TEMPLATE matches ({name} = one segment, literal case-sensitive, method case-insensitive, * = any method, query + trailing slash ignored); most literal segments wins, a tie ⇒ _join_status ambiguous, no match ⇒ left_only; variables in _path_vars. Own op kind path_template_lookup (operations/path_template_lookup.py), deterministic, no model. Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1285,6 +1286,134 @@
         "version": 1,
         "provenance": {
           "library_key": "transform:tổng của bảng"
+        }
+      }
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "left_method",
+          "description": "Cột method của bảng dòng",
+          "required": true
+        },
+        {
+          "name": "left_path",
+          "description": "Cột path của bảng dòng",
+          "required": true
+        },
+        {
+          "name": "right_method",
+          "description": "Cột method của bảng mẫu (* = mọi method)",
+          "required": true
+        },
+        {
+          "name": "right_template",
+          "description": "Cột mẫu path của bảng mẫu, biến viết {tên}",
+          "required": true
+        },
+        {
+          "name": "strip_query",
+          "description": "Bỏ phần ?… của path trước khi khớp (mặc định có)",
+          "required": false,
+          "default": true
+        }
+      ],
+      "spec": {
+        "skill_id": "path_template_lookup",
+        "name": "Tra bảng mẫu theo method + mẫu path",
+        "skill_type": "transform",
+        "mission": "Gắn dòng bảng mẫu (danh mục API) vào từng dòng theo method + path khớp mẫu có biến (vd GET /a/v1/item/{code} khớp GET /a/v1/item/123?x=1) và tách giá trị biến; mẫu cụ thể nhất thắng, hai mẫu ngang nhau thì đánh dấu ambiguous, dòng không khớp đánh dấu left_only — không bỏ dòng, không đoán, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dòng có cột method + path"
+          },
+          {
+            "name": "catalog",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng mẫu: cột method + mẫu path"
+          },
+          {
+            "name": "left_method",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột method của bảng dòng"
+          },
+          {
+            "name": "left_path",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột path của bảng dòng"
+          },
+          {
+            "name": "right_method",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột method của bảng mẫu (* = mọi method)"
+          },
+          {
+            "name": "right_template",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột mẫu path của bảng mẫu, biến viết {tên}"
+          },
+          {
+            "name": "strip_query",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Bỏ phần ?… của path",
+            "default": true
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_mapped",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "match_template",
+            "kind": "path_template_lookup",
+            "input_ref": [
+              "rows",
+              "catalog"
+            ],
+            "description": "Nối trái theo mẫu path; _join_status = both | left_only | ambiguous; _path_vars = giá trị biến của mẫu.",
+            "params": {
+              "left_method": "${left_method}",
+              "left_path": "${left_path}",
+              "right_method": "${right_method}",
+              "right_template": "${right_template}",
+              "strip_query": "${strip_query}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào; dòng không khớp có _join_status = left_only, dòng khớp hai mẫu ngang nhau có _join_status = ambiguous."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "mapping:tra theo mẫu path"
         }
       }
     }

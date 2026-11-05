@@ -1,0 +1,388 @@
+"""Pack ``ams-log-trace`` — digital worker "Truy vết thao tác" (spec ams-log-trace-worker T-1/T-3).
+
+Pinned (red when the property is broken), all offline (no DB):
+  * the hand-written pack lints clean except the signed RAI record (A signs it), and is
+    registered once in the pack-sync manifest;
+  * every ``skill_ref`` names a PUBLISHED library definition; every non-approval step has one;
+  * the tables are data with the contract columns (R-4 / R-17 / AD-5); the tenant sees only
+    its own chain's log sources;
+  * shadow mode (R-16): the approval and the Jira write are guarded on the tenant's
+    ``log_trace_mode`` and the shipped value is ``shadow`` ⇒ the bound guard is false;
+  * the write step runs only after an approval step; the log tools receive only
+    phrase / from / to / size (no body / header field, AD-10); no host but ``*.svc.cluster.local``;
+  * the Action Catalog validator (R-4): source_ref file:line@sha, method, balanced template,
+    known service, no duplicate key; an unreviewed row only while every tenant runs shadow;
+  * behaviour of the generic steps on the pack's own params: scope + retention + optional /
+    clipped window (R-3/R-6/R-15), source-aware path-template identification of every mock
+    log line except the deliberately unknown one (R-8).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from services.runtime.operations import derive_column, path_template_lookup
+from services.runtime.operations._detect_partition import partition
+from services.runtime.operations.base import OpContext
+from services.runtime.specs.expr_engine import ExprEngine
+from services.runtime.workforce_seed import pack_v2
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
+PACK_FILE = PACKS / "ams-log-trace.json"
+FIXTURE = ROOT / "tools" / "mcp_mock" / "fixtures" / "ict-log-read.json"
+WF = "wf_ams_log_trace"
+TENANT = "fptshop"
+LOG_TOOLS = ("searchRsaOrderLogs", "searchRsaEcomLogs", "searchEinvoiceLogs",
+             "searchPaymentGatewayLogs")
+LOG_ARGS = {"phrase", "from", "to", "size"}
+CATALOG_COLUMNS = {"service", "http_method", "path_template", "action_vi", "screen_vi",
+                   "process_step", "is_user_action", "source_ref", "confidence", "reviewed_by"}
+REGISTRY_COLUMNS = {"tenant_chain", "service", "env", "tool", "logger_family", "index_pattern",
+                    "retention_days", "has_user_actions"}
+LIVE_GUARD = "'${tenant.log_trace_mode}' == 'live'"
+SOURCE_REF = re.compile(r"^.+:\d+@[0-9a-f]{7,40}$")
+HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+TOOL_SOURCE = dict(zip(LOG_TOOLS, ("rsa_order", "rsa_ecom", "einvoice", "payment_gateway")))
+UNKNOWN_PATH = "/api/v1/order/00000TEST00000002/reprint-receipt"  # not in the catalog, on purpose
+
+
+def _pack() -> dict:
+    return json.loads(PACK_FILE.read_text(encoding="utf-8"))
+
+
+def _steps(pack: dict) -> list[dict]:
+    return next(w for w in pack["workflows"] if w["id"] == WF)["definition"]["steps"]
+
+
+def _bound_steps() -> dict[str, dict]:
+    view = pack_v2.instance_view(_pack(), TENANT)
+    wf = next(w for w in view["workflows"] if w["id"] == f"{WF}.{TENANT}")  # instance id
+    return {s["id"]: s for s in wf["definition"]["steps"]}
+
+
+def _tables() -> dict[str, list[dict]]:
+    return {t["name"]: t["rows"] for t in _pack()["tables"]}
+
+
+def _library() -> dict[tuple[str, str], dict]:
+    out = {}
+    for path in PACKS.glob("library-*.json"):
+        for skill in json.loads(path.read_text(encoding="utf-8")).get("skills") or []:
+            out[(skill["skill_id"], skill["version"])] = skill
+    return out
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+CTX = OpContext(expr=ExprEngine())
+
+
+# ── shape ────────────────────────────────────────────────────────────────────
+
+
+def test_the_pack_lints_with_only_rai_left():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pack_lint
+    from _pack_lint_context import build_context
+
+    found = pack_lint.lint_pack(_pack(), build_context(library_paths=[PACK_FILE]))
+    # rai = A signs the L3 record (jira-write); the golden is wf_ams_log_trace.jsonl
+    assert {f.check for f in found} <= {"rai"}, [(f.check, f.message) for f in found]
+
+
+def test_registered_once_in_the_sync_manifest():
+    manifest = json.loads((PACKS / "sync" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["workers"].count("ams-log-trace") == 1
+    assert "library-ict-log" in manifest["libraries"]
+    assert "library-atlassian-aegis" in manifest["libraries"]
+
+
+def test_identity_and_tenant_scope():
+    pack = _pack()
+    assert pack["pack_id"] == "ams-log-trace" and "built_by" not in pack
+    assert pack["worker"]["worker_id"] == "wk_ams_log_trace"
+    assert pack["deployment"]["workflow_tenants"] == {WF: [TENANT]}
+    assert [w["id"] for w in pack["workflows"]] == [WF]
+
+
+def test_every_skill_ref_resolves_to_a_published_library_definition():
+    library = _library()
+    for step in _steps(_pack()):
+        if step["type"] == "approval":
+            continue
+        ref = step.get("skill_ref")
+        assert ref, f"{step['id']}: a non-approval step needs a skill_ref"
+        skill = library.get((ref["skill_id"], ref["version"]))
+        assert skill is not None, f"{step['id']}: {ref} not in any library pack"
+        assert skill["status"] == "published", step["id"]
+
+
+def test_tables_are_data_with_the_contract_columns():
+    tables = _tables()
+    cols = {t["name"]: {c["name"] for c in t["columns"]} for t in _pack()["tables"]}
+    assert cols["log_action_catalog"] == CATALOG_COLUMNS
+    assert cols["log_index_registry"] == REGISTRY_COLUMNS
+    for row in tables["log_action_catalog"]:
+        assert row["action_vi"], row
+        assert row["process_step"] is None or isinstance(row["process_step"], int), row
+    for row in tables["log_index_registry"]:
+        assert row["tool"] in LOG_TOOLS and row["env"] in {"ci", "uat", "prod"}, row
+        assert isinstance(row["retention_days"], int) and row["retention_days"] > 0, row
+    assert {r["tenant_chain"] for r in tables["log_index_registry"]} == {TENANT}  # R-17
+    limits = tables["log_trace_limits"]
+    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 100}]
+
+
+def _balanced(template: str) -> bool:
+    depth = 0
+    for ch in template:
+        depth += {"{": 1, "}": -1}.get(ch, 0)
+        if depth not in (0, 1):
+            return False
+    return depth == 0
+
+
+def _row_valid(row: dict) -> bool:
+    tpl = row["path_template"]
+    return bool(SOURCE_REF.match(row["source_ref"] or "") and row["http_method"] in HTTP_METHODS
+                and tpl.startswith("/") and _balanced(tpl))
+
+
+def test_catalog_validator_r4():
+    """R-4: every row cites its source (file:line@sha), a real HTTP method, a balanced path
+    template, a service of the index registry, and no two rows share the matching key."""
+    tables = _tables()
+    services = {r["service"] for r in tables["log_index_registry"]}
+    seen = set()
+    for row in tables["log_action_catalog"]:
+        assert _row_valid(row), row
+        assert row["service"] in services, row
+        key = (row["service"], row["http_method"], row["path_template"])
+        assert key not in seen, key
+        seen.add(key)
+    assert len(seen) == 56
+
+
+@pytest.mark.parametrize("bad", [
+    {"source_ref": ""},
+    {"source_ref": "src/a.controller.ts:12"},
+    {"source_ref": "src/a.controller.ts:12@zzzzzzz"},
+    {"http_method": "FETCH"},
+    {"path_template": "/api/v1/order/{orderCode"},
+    {"path_template": "/api/v1/order/{a{b}}"},
+    {"path_template": "api/v1/order"},
+])
+def test_the_validator_refuses_a_bad_row(bad):
+    good = {"source_ref": "src/a.controller.ts:12@1b1b5729", "http_method": "GET",
+            "path_template": "/api/v1/order/{orderCode}"}
+    assert _row_valid(good)
+    assert not _row_valid({**good, **bad})
+
+
+def test_unreviewed_catalog_rows_only_while_every_tenant_runs_shadow():
+    """reviewed_by empty = no person checked the row ⇒ the worker may only run in shadow
+    (R-4 + R-16): one unreviewed row forces log_trace_mode = shadow for EVERY tenant."""
+    pack = _pack()
+    params = pack["deployment"]["tenant_params"]
+    assert set(params) == set(pack["deployment"]["tenants"])
+    if any(not r["reviewed_by"] for r in _tables()["log_action_catalog"]):
+        assert {p["log_trace_mode"] for p in params.values()} == {"shadow"}, params
+
+
+def test_every_mock_log_line_resolves_to_exactly_one_catalog_row():
+    """The mock is realistic against the catalog: each served path is an instance of ONE
+    row of its own source (rsa_order and rsa_ecom share templates — the source decides),
+    through the pack's own s02t / s02c / s04 params and the real op. The only exception is
+    the deliberately unknown endpoint (exercises 'thao tác chưa định danh')."""
+    mapped = _identify(_all_mock_hits())
+    unknown = mapped[mapped["_join_status"] != "both"]
+    assert unknown["path"].tolist() == [UNKNOWN_PATH]
+    assert unknown["_join_status"].tolist() == ["left_only"]
+    known = mapped[mapped["_join_status"] == "both"]
+    assert len(known) == len(mapped) - 1 >= 10
+    assert (known["service"] == known["log_source"]).all()
+    assert set(known["log_source"]) == set(TOOL_SOURCE.values())
+    finish = known["path"].str.startswith("/api/v1/order/finish-order/")
+    assert known.loc[finish, "process_step"].unique().tolist() == [2]
+
+
+def test_mock_paths_are_synthetic():
+    for hit in _all_mock_hits():
+        assert not re.search(r"\d{16,}", json.dumps(hit)), hit  # no real-looking code
+        assert hit["id"].startswith("mock-log-") and hit["trace_id"].startswith("trace-mock-")
+
+
+def test_unknown_endpoint_stays_unidentified():
+    row = dict(_all_mock_hits()[0], svc_path="/rsa_order/api/v1/unknown/thing")
+    assert list(_identify([row])["_join_status"]) == ["left_only"]
+
+
+# ── governance: shadow mode + approval before the only write ─────────────────
+
+
+def test_shadow_mode_guards_the_approval_and_the_write():
+    pack = _pack()
+    assert pack["deployment"]["tenant_params"][TENANT]["log_trace_mode"] == "shadow"
+    steps = {s["id"]: s for s in _steps(pack)}
+    for sid in ("s08a_comment_approval", "s08b_jira_add_comment"):
+        assert steps[sid]["guard"].startswith(LIVE_GUARD + " and "), sid
+    bound = _bound_steps()
+    for sid in ("s08a_comment_approval", "s08b_jira_add_comment"):
+        assert bound[sid]["guard"].startswith("'shadow' == 'live' and "), sid
+
+
+def test_the_only_write_runs_after_an_approval():
+    steps = {s["id"]: s for s in _steps(_pack())}
+    library = _library()
+    writes = [s for s in steps.values() if s.get("skill_ref") and library[(
+        s["skill_ref"]["skill_id"], s["skill_ref"]["version"])]["spec"]["skill_type"] == "action"]
+    assert [s["id"] for s in writes] == ["s08b_jira_add_comment"]
+    approval = steps[writes[0]["depends_on"][0]]
+    assert approval["type"] == "approval" and approval["approver_role"]
+    assert approval["guard"] == writes[0]["guard"]
+
+
+def test_log_tools_get_only_fixed_arguments():
+    library = _library()
+    for step in _steps(_pack()):
+        ref = step.get("skill_ref") or {}
+        skill = library.get((ref.get("skill_id"), ref.get("version")))
+        if not skill or skill.get("mcp_server") != "ict-log-read":
+            continue
+        assert set(step["params"]) == LOG_ARGS, step["id"]
+        args = skill["spec"]["operations"][0]["params"]["arguments"]
+        assert set(args) == LOG_ARGS, step["id"]
+    servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
+    log = servers["ict-log-read"]
+    assert sorted(log["allow_tools"]) == sorted(LOG_TOOLS)
+    assert log["token_strategy"] == "skill_owner_secret" and log["transport"] == "aegis"
+    assert log["credential_headers"] == ["X-Log-Api-Key"] and log["delegation_level"] == "L0"
+
+
+def test_no_host_but_in_cluster_service_names():
+    text = PACK_FILE.read_text(encoding="utf-8")
+    hosts = set(re.findall(r"://([^/:\"\s]+)", text))
+    assert hosts and all(h.endswith(".svc.cluster.local") for h in hosts), hosts
+    assert not re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text)
+    assert not re.search(r"[a-z0-9-]+\.(?:frt|fpt)\.(?:vn|com)\b", text.replace("@fpt.com", ""))
+
+
+# ── behaviour of the pack's own params on the generic ops ────────────────────
+
+
+def _all_mock_hits() -> list[dict]:
+    """Every hit the mock serves, tagged with its source by the pack's own s02t step."""
+    fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    steps = _bound_steps()
+    out = []
+    for tool in fx["tools"]:
+        hits = [h for answer in tool["fixture_overrides"].values() for h in answer["hits"]]
+        params = steps[f"s02t_{TOOL_SOURCE[tool['name']]}"]["params"]
+        out += _run(derive_column.execute(params, pd.DataFrame(hits), CTX)).to_dict("records")
+    return out
+
+
+def _identify(rows: list[dict]) -> pd.DataFrame:
+    steps = _bound_steps()
+    catalog = _run(derive_column.execute(steps["s02c_catalog"]["params"],
+                                         pd.DataFrame(_tables()["log_action_catalog"]), CTX))
+    frames = [pd.DataFrame(rows), catalog]
+    return _run(path_template_lookup.execute(steps["s04_identify"]["params"], frames, CTX))
+
+
+def _scope(anchor: str, as_of: str, window_from: str, window_to: str) -> dict:
+    steps = _bound_steps()
+    tables = _tables()
+    row = {"anchor": anchor, "as_of": as_of, "chain": TENANT,
+           "limits": tables["log_trace_limits"], "registry": tables["log_index_registry"],
+           "window_from": window_from, "window_to": window_to}
+    derived = _run(derive_column.execute(steps["s01a_scope"]["params"], pd.DataFrame([row]), CTX))
+    decisions = partition(derived, steps["s01b_scope"]["params"]["rules"], "exceptions",
+                          CTX.expr, check_form="conditions")
+    assert len(decisions) == 1, decisions  # the scope rules are mutually exclusive
+    return decisions.iloc[0].to_dict()
+
+
+@pytest.mark.parametrize(("anchor", "as_of", "start", "end", "want"), [
+    ("00000TEST00000001", "2026-11-04", "2026-11-03", "2026-11-03", "search"),
+    ("", "2026-11-04", "2026-11-03", "2026-11-03", "missing_anchor"),
+    ("a OR b", "2026-11-04", "2026-11-03", "2026-11-03", "missing_anchor"),
+    ("00000TEST00000001", "2026-11-04", "2026-11-03", "2026-11-01", "bad_window"),
+    # too long: clipped (never stopped), then the clipped window is past every retention
+    ("00000TEST00000001", "2026-11-20", "2026-10-25", "2026-11-03", "log_expired"),
+    ("00000TEST00000001", "2026-11-20", "2026-11-01", "2026-11-03", "log_expired"),
+])
+def test_scope_decision(anchor, as_of, start, end, want):
+    assert _scope(anchor, as_of, start, end)["check_id"] == want
+
+
+@pytest.mark.parametrize(("as_of", "start", "end", "want"), [
+    # R-15: no window ⇒ to = as_of, from = the later of (to − max days, as_of − retention)
+    ("2026-11-04", "", "", ("2026-10-31", "2026-11-04", 0)),
+    ("2026-11-04", "", "2026-11-03", ("2026-10-31", "2026-11-03", 0)),
+    ("2026-11-04", "2026-11-02", "", ("2026-11-02", "2026-11-04", 0)),
+    # longer than the retention / the max days ⇒ clipped and searched, never stopped
+    ("2026-11-04", "2026-10-20", "2026-11-03", ("2026-10-31", "2026-11-03", 1)),
+    ("2026-11-04", "2026-11-01", "2026-11-03", ("2026-11-01", "2026-11-03", 0)),
+])
+def test_window_is_optional_and_clipped_to_retention(as_of, start, end, want):
+    got = _scope("00000TEST00000001", as_of, start, end)
+    assert (got["win_from_text"], got["win_to_text"], got["clipped"]) == want
+    assert got["check_id"] == "search"
+    assert ("đã được cắt" in got["reason"]) is bool(want[2])
+
+
+def test_log_tools_search_the_derived_window():
+    for sid in ("s02_rsa_order", "s02_rsa_ecom", "s02_einvoice", "s02_payment_gateway"):
+        params = _bound_steps()[sid]["params"]
+        assert params["from"] == "${s01b_scope.decisions.0.win_from_text}T00:00:00+07:00"
+        assert params["to"] == "${s01b_scope.decisions.0.win_to_text}T23:59:59+07:00"
+
+
+def test_query_string_never_leaves_the_tagging_step():
+    """Review Pass 1 (R-11): a logged path may carry a query (``?customer=…``, maybe PII);
+    s02t keeps only the path, so neither the reply (Jira comment) nor the result table shows it."""
+    params = _bound_steps()["s02t_rsa_order"]["params"]
+    rows = [{"method": "GET", "path": "/api/v1/order/X1?customer=SYNTH#f"},
+            {"method": "GET", "path": None}]
+    out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
+    assert out["path"].tolist() == ["/api/v1/order/X1", ""]
+    assert out["svc_path"].tolist() == ["/rsa_order/api/v1/order/X1", "/rsa_order"]
+
+
+def test_timeline_in_vietnam_time():
+    params = _bound_steps()["s04c_timeline"]["params"]
+    rows = [{"ts": "2026-11-03T18:15:04.120Z"}, {"ts": "2026-11-03T02:15:04.120Z"}]
+    out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
+    assert out["ts_vn"].tolist() == ["04/11/2026 01:15:04", "03/11/2026 09:15:04"]
+
+def test_retention_is_read_from_the_registry_for_the_tenant_env():
+    got = _scope("00000TEST00000001", "2026-11-07", "2026-11-03", "2026-11-03")
+    env = _pack()["deployment"]["tenant_params"][TENANT]["log_env"]
+    want = {r["service"]: r["retention_days"] for r in _tables()["log_index_registry"]
+            if r["env"] == env}
+    assert {s: got[f"ret_{s}"] for s in want} == want
+    assert got["searchable"] == sum(1 for d in want.values() if 4 <= d)
+
+
+def test_s05_compare_matches_float_step_from_join_with_int_expected_step():
+    """`process_step` comes out of the catalog join as a float (2.0) while the caller's
+    expected events carry the integer 2: the reconcile must still pair them (a silent
+    "unmatched" here would report a missing action that the log actually has)."""
+    from services.runtime.operations import reconcile
+
+    params = dict(_bound_steps()["s05_compare"]["params"])
+    params["key"] = params.pop("keys")
+    actual = pd.DataFrame([{"process_step": 2.0, "employee_code": "NV000123"}])
+    expected = pd.DataFrame([{"process_step": 2, "employee_code": "NV000123"}])
+    out = _run(reconcile.execute(params, {"left": actual, "right": expected}, CTX))
+    assert len(out) == 1, out

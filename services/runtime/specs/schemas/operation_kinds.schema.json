@@ -681,6 +681,19 @@
       },
       "additionalProperties": false
     },
+    "params_path_template_lookup": {
+      "type": "object",
+      "description": "ams-log-trace-worker T-2b: mỗi dòng → dòng bảng mẫu khớp (method, mẫu path có biến {name}); mẫu cụ thể nhất thắng, hoà ⇒ ambiguous (operations/path_template_lookup.py).",
+      "required": ["left_method", "left_path", "right_method", "right_template"],
+      "properties": {
+        "left_method": { "$ref": "#/$defs/fieldName" },
+        "left_path": { "$ref": "#/$defs/fieldName" },
+        "right_method": { "$ref": "#/$defs/fieldName" },
+        "right_template": { "$ref": "#/$defs/fieldName" },
+        "strip_query": { "type": "boolean", "default": true }
+      },
+      "additionalProperties": false
+    },
     "params_extract": {
       "type": "object",
       "required": ["fields"],
@@ -718,7 +731,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "path_template_lookup"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -762,7 +775,8 @@
         { "if": { "properties": { "kind": { "const": "workflow_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_workflow_call" } } } },
         { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
         { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } },
-        { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } }
+        { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
+        { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } }
       ],
       "additionalProperties": false
     }

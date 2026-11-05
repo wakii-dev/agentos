@@ -895,6 +895,71 @@
           "match": "operations/0/params/aggregations"
         }
       ]
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.0.0",
+      "params": {
+        "left_method": "method",
+        "left_path": "path",
+        "right_method": "verb",
+        "right_template": "pattern"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "method": "get",
+            "path": "/v1/item/123?x=1"
+          },
+          {
+            "ref": "B",
+            "method": "POST",
+            "path": "/v1/other"
+          }
+        ],
+        "catalog": [
+          {
+            "verb": "GET",
+            "pattern": "/v1/item/{code}",
+            "owner": "team-a"
+          },
+          {
+            "verb": "*",
+            "pattern": "/v1/item/{code}/sub",
+            "owner": "team-b"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "owner": "team-a",
+            "_join_status": "both",
+            "_path_vars": {
+              "code": "123"
+            }
+          },
+          {
+            "ref": "B",
+            "owner": null,
+            "_join_status": "left_only",
+            "_path_vars": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "left_method": "method",
+            "left_path": "",
+            "right_method": "verb",
+            "right_template": "pattern"
+          },
+          "match": "operations/0/params/left_path"
+        }
+      ]
     }
   ]
 }

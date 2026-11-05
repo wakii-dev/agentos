@@ -18,6 +18,7 @@ SERVER_NOTES: dict[str, str] = {
     "lc-leave-request": "qua aegis (server lc-leave-request)",
     "lc-inside-hr": "qua aegis (server lc-inside-hr), chỉ đọc",
     "ict-order-read": "qua aegis (server ict-order-read, ict-be-rsa-v2-service), chỉ đọc",
+    "ict-log-read": "qua aegis (server ict-log-read, Log Center ITBU), chỉ đọc, không body",
     "jira-confluence": "server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
     "rsa-by-project": "alias: dispatch sang 1 trong 4 server RSA, cùng hợp đồng",
     "data-warehouse": "xuất data ICT/Vaccine/Nhà thuốc; tên hệ thống chưa nêu",
