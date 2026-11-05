@@ -790,7 +790,7 @@ def test_ict_order_read_mock_publishes_the_aegis_wire():
         False, False, f"/mcp/{server}")
     assert server not in mcp_mock.contract_server_keys()
     served = {t["name"]: t for t in mcp_mock.wire_tools(server)}
-    assert set(served) == {tool}
+    assert set(served) == {tool, "getOrderCheckSnapshot", "getEInvoiceByOrderCode"}  # SR-02.1
     schema = served[tool]["inputSchema"]
     assert (set(schema["properties"]), schema["required"]) == ({arg}, [arg])
     assert "annotations" not in served[tool] and "outputSchema" not in served[tool]

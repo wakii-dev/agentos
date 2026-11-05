@@ -241,7 +241,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
                              f"/mcp/{INC08_SERVER}")
     assert s["allow_tools"] == [INC08_TOOL]
     assert {t["name"]: t["effects"] for t in load_fixture(INC08_SERVER)["tools"]} == \
-        {INC08_TOOL: "read"}
+        dict.fromkeys((INC08_TOOL, "getOrderCheckSnapshot", "getEInvoiceByOrderCode"), "read")
     assert "rsa-by-project" in servers
     steps = compiled_definition(pack, INC08)["steps"]
     calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
