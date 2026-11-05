@@ -9,7 +9,7 @@
   ],
   "workflow": {
     "id": "wf_hr_12e",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-12e - Điều chỉnh lương BHXH",

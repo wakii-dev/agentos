@@ -88,7 +88,7 @@ def test_the_workflow_is_hr_12e_of_the_bhxh_worker_long_chau_only_chat_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.0.0", "published", WF)
+        "1.0.1", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12e-bhxh-salary-adjustment.html"
