@@ -7,7 +7,11 @@
     "Keyed on orderCode (fixture_by_argument) — the wf_ams_inc_08_1 golden cases: ICT-MOCK-0801 = paid (1 payment, isPayment true, remainingAmount 0); ICT-MOCK-0802 = not paid (1 payment, isPayment false, remainingAmount = total); ICT-MOCK-0803 = no order ({} — every key absent); ICT-MOCK-0804 = an order without payment history (payments key absent); ICT-MOCK-0805 = partly paid (2 payments: the deposit paid, the final one isPayment false with remainingAmount > 0). Any other code answers the default ICT-MOCK-0800 (a paid order) so the contract trial sees every field; a golden always names one of the codes above. orderStatus / paymentMethodId integers are placeholders, not the system's enumeration.",
     "Draft 4 (spec ams-inc-08-1-aegis R-8 / R-9, AD-19 / AD-20, T-11): the contract is extended to the AD-20 allowlist — totalCustomerDepositedAndPaid; payments[].onlineStatus / onlinePartner (paymentOnlineStatus.statusName / partnerIdName); methods[].paymentRequestCode and methods[].details[] = details.#.{amount, createdDate, transactionVendor}, one object per payment detail (AD-21: separate details.#.x arrays would drop a row missing x and misalign; a missing field is absent inside its object — the cash details have no transactionVendor ⇒ \"chưa có\"); methods[].amount[] stays as in draft 3; omsPayments[] = data.orderData.orderPayments.#.{paymentCode, total: paymentAmount, paymentType, paymentStatus, paymentDate} (renamed at aegis so keyed_reconcile compares `total` on both sides, AD-19). verified_against (2026-11-03) covers the draft-3 fields only: the draft-4 fields are UNVERIFIED until the aegis MR (T-10) is delivered and called on CI.",
     "Draft-4 golden cases (synthetic): ICT-MOCK-0801…0805 carry the new fields, OMS matches the gateway (same codes, same amounts; totalCustomerDepositedAndPaid = Σ(total − remainingAmount)); 0805A is paid by two methods (cash + voucher) and 0801 by two (cash + transfer) — the join of method names / dates. ICT-MOCK-0806 = paid in full on the gateway (2590000), OMS records the same code at 2500000 (amount mismatch; totalCustomerDepositedAndPaid follows OMS). ICT-MOCK-0807 = gateway has one paid code (1500000), OMS has it plus PAY-MOCK-0807X (500000) that only OMS has. ICT-MOCK-0808 = one payment, isPayment false, remainingAmount null ⇒ the amount paid is \"chưa có\", never counted as paid (AD-18).",
-    "#1810 (2026-11-04): omsPayments[].paymentType / paymentStatus are NUMBERS (codes), not strings — CI rejected every real order with \"omsPayments/0/paymentType: 1 is not of type 'string', 'null'\". Types of every draft-4 field checked against the upstream DTOs (spec ams-inc-08-1-aegis AD-28, field table): ict-nest-oms packages/oms/lib/dto/common.dto.ts OrderPaymentLib {paymentCode: string, paymentAmount: number, paymentType: number, paymentStatus: number, paymentDate: string}; ict-be-rsa-v2-service src/modules/orders/dto/get-order-es.dto.ts OrderData.totalCustomerDepositedAndPaid?: number, PaymentData.paymentOnlineStatus {statusName: string, partnerIdName: string}, MethodDeposit.paymentRequestCode: string, PaymentDetail {amount: number, createdDate: string, transactionVendor?: string} — all other draft-4 types already matched. Sample codes: paymentType 1 = payment and paymentStatus 4 = completed (be-rsa-v2 reads paymentType === 1 && paymentStatus === 4); paymentType 2 (the 0805A deposit) and paymentStatus 1 (not yet paid) are placeholders, not the system's enumeration. verified_against still dates the last call on real data (draft-3 fields); the draft-4 TYPES are verified by DTO only, their values on real data at T-13."
+    "#1810 (2026-11-04): omsPayments[].paymentType / paymentStatus are NUMBERS (codes), not strings — CI rejected every real order with \"omsPayments/0/paymentType: 1 is not of type 'string', 'null'\". Types of every draft-4 field checked against the upstream DTOs (spec ams-inc-08-1-aegis AD-28, field table): ict-nest-oms packages/oms/lib/dto/common.dto.ts OrderPaymentLib {paymentCode: string, paymentAmount: number, paymentType: number, paymentStatus: number, paymentDate: string}; ict-be-rsa-v2-service src/modules/orders/dto/get-order-es.dto.ts OrderData.totalCustomerDepositedAndPaid?: number, PaymentData.paymentOnlineStatus {statusName: string, partnerIdName: string}, MethodDeposit.paymentRequestCode: string, PaymentDetail {amount: number, createdDate: string, transactionVendor?: string} — all other draft-4 types already matched. Sample codes: paymentType 1 = payment and paymentStatus 4 = completed (be-rsa-v2 reads paymentType === 1 && paymentStatus === 4); paymentType 2 (the 0805A deposit) and paymentStatus 1 (not yet paid) are placeholders, not the system's enumeration. verified_against still dates the last call on real data (draft-3 fields); the draft-4 TYPES are verified by DTO only, their values on real data at T-13.",
+    "SR-02.1 (spec ams-sr-02-1-aegis R-3 / R-4 / R-5 / R-10 / R-11, T-0 / T-1): two NEW tools on the same aegis server and the same upstream service (ict-be-rsa-v2-service); getOrderByOrderCode above is UNCHANGED (its additionalProperties:false consumers, incident !88). aegis MR T-A not delivered yet: no tools/list probe, names and schemas follow the spec contract; verified_against null.",
+    "getOrderCheckSnapshot = GET /api/v1/order/{orderCode}?isReal=true (same operation as getOrderByOrderCode). aegis select renames data.orderData.details → lines (one object per line, AD-21 of INC-08.1). Types from the source DTOs (T-0, AD-28): ict-nest-oms packages/oms/lib/dto/create-order.dto.ts (order header: orderType STRING :325, reasonCancel string :526, createdBy / modifiedBy = employee CODE :365 / :471 — names are the separate createdByName / modifiedByName, cut), common.dto.ts DetailLib (isPromotion STRING :78, lineNum number :108), PromotionResponse (isRatio STRING :334), EmployeeLib (step number = EmployeeStep :473, orderCancelChannel number :482 — no enum, the numeric order channel, 0 = unknown/system). totalBill is RECOMPUTED by rsa-v2 = OMS totalBill − Σ paymentData.totalVoucher; totalBillWithoutVoucher = OMS totalBill (orders.service.ts:2502-2509). No order ⇒ data.orderData null ⇒ {}.",
+    "getEInvoiceByOrderCode = GET /api/v1/e-invoices?orderCode= (e-invoices.controller.ts:67). aegis select = {version, invoice: invoiceData.{allowlist}}; types from ict-nest-invoice-v2 get-einvoice-info.dto.ts (form / invoiceType / delaySign numbers, status STRING). version ∈ {invoice, preview} (InvoiceVersion: invoice when the order is Completed / FullReturn / PartialReturn). creationBy / lastModificationBy are NOT in the allowlist: T-0 could not prove they are codes (pass-through of the e-invoice backend, no creationByName sibling) ⇒ cut until line-ict confirms (AD-8). No invoice and no preview ⇒ upstream HTTP 400 RSA_EINVOICE_PREVIEW_NOT_FOUND ⇒ a TOOL error, not {} (the error body shape is synthetic). SIDE EFFECTS (T-0, e-invoices.service.ts:41-142): the GET renders a draft at print-center when numBill is empty, and uploads the issued PDF to S3 on every call when numBill is set ⇒ the workflow step stays OFF behind a data flag until OQ-6 is answered.",
+    "Keyed on orderCode (fixture_by_argument) — SR-02.1 golden cases (synthetic): ICT-MOCK-0201 completed, 2 lines (MOCK-SKU-001 with promotion KM-MOCK-01, MOCK-SKU-002), invoice issued (no taxNumber, personal); 0202 confirmed (not completed), no promotions key, invoice preview without numBill (chưa cấp); 0203 no order ({} / invoice tool error); 0204 cancelled (reasonCancel, step 4 with orderCancelChannel 2), invoice tool error; 0205 completed 2026-10-01 (older than the 7-day log retention), company invoice with taxNumber. Default ICT-MOCK-0200 carries every field (contract trial). Employee codes NV-MOCK-*, MST-MOCK-* are placeholders; orderType '1' and status strings are placeholders, not the system's values."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-order-read",
@@ -723,6 +727,906 @@
               "paymentDate": "2026-10-26T13:00:00"
             }
           ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getOrderCheckSnapshot",
+      "description": "Đọc ảnh chụp một đơn hàng FPTShop (RSA ICT) theo mã đơn để đối chiếu với phiếu: trạng thái, giờ tạo / sửa cuối, lý do huỷ, mã NV tạo / sửa cuối, các tổng tiền, dòng hàng (SKU, số lượng, giá, giảm), khuyến mãi đang áp và người theo từng bước (chỉ mã NV, chỉ lần cuối mỗi bước — không phải lịch sử). Không có đơn ⇒ {} (không trường nào); trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn (vắng = không có đơn)"
+          },
+          "orderStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái đơn (OrderStatus: 1 Confirmed · 2 Cancel · 3 FullReturn · 4 Completed · 5 PartialReturn · 6 FinishDeposit)"
+          },
+          "orderStatusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên trạng thái đơn"
+          },
+          "orderType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Loại đơn (chuỗi của hệ thống)"
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm tạo đơn"
+          },
+          "modifiedDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm sửa đơn lần cuối"
+          },
+          "commitTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm commit đơn"
+          },
+          "reasonCancel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lý do huỷ"
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã nhân viên tạo đơn (không có tên)"
+          },
+          "modifiedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã nhân viên sửa đơn lần cuối (không có tên)"
+          },
+          "subTotal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tạm tính"
+          },
+          "totalDiscount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng giảm"
+          },
+          "totalTax": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng thuế"
+          },
+          "totalBill": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền đơn SAU trừ voucher (rsa-v2 tính lại)"
+          },
+          "totalBillWithoutVoucher": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền đơn trước trừ voucher"
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Dòng hàng (details của hệ thống, theo lineNum)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã sản phẩm (SKU)"
+                },
+                "itemName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên sản phẩm"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng"
+                },
+                "unitName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đơn vị tính"
+                },
+                "price": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Đơn giá"
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tiền giảm trên dòng"
+                },
+                "discountPromotion": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tiền giảm do khuyến mãi trên dòng"
+                },
+                "isPromotion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Dòng là hàng khuyến mãi (chuỗi của hệ thống)"
+                },
+                "priceAfterDiscount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Đơn giá sau giảm"
+                },
+                "total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thành tiền trước giảm"
+                },
+                "totalBill": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thành tiền của dòng"
+                },
+                "lineNum": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số thứ tự dòng"
+                },
+                "comboSKU": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã combo (nếu có)"
+                }
+              }
+            }
+          },
+          "promotions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Khuyến mãi đang áp trên đơn",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "promotionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã chương trình khuyến mãi"
+                },
+                "promotionName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên chương trình khuyến mãi"
+                },
+                "discountCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giảm giá"
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền / tỉ lệ giảm"
+                },
+                "isRatio": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giảm theo tỉ lệ (chuỗi của hệ thống)"
+                },
+                "programType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại chương trình"
+                },
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SKU được áp"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng áp"
+                },
+                "comboSKU": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã combo (nếu có)"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm áp khuyến mãi (chuỗi ngày của hệ thống)"
+                }
+              }
+            }
+          },
+          "employees": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Người theo từng bước — CHỈ lần cuối mỗi bước, không phải lịch sử",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên (không có tên)"
+                },
+                "step": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Bước (EmployeeStep): 1 tạo đơn · 2 xác nhận thu tiền · 3 đảm trách · 4 huỷ đơn · 5 thanh toán online thành công · 6 soạn hàng · 7 hưởng doanh thu"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm của bước (lần cuối)"
+                },
+                "orderCancelChannel": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Kênh huỷ (mã số kênh đơn, 0 = không rõ / hệ thống)"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "ICT-MOCK-0200",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00.000Z",
+          "modifiedDate": "2026-11-04T02:40:00.000Z",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5580000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1,
+              "comboSKU": "MOCK-COMBO-01"
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-00",
+              "promotionName": "Khuyến mãi KM-MOCK-00",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T02:12:00.000Z",
+              "comboSKU": "MOCK-COMBO-01"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-002",
+              "step": 2,
+              "createdDate": "2026-11-04T02:30:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-003",
+              "step": 6,
+              "createdDate": "2026-11-04T02:40:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "ICT-MOCK-0201": {
+          "orderCode": "ICT-MOCK-0201",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T03:00:00.000Z",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "ICT-MOCK-0202": {
+          "orderCode": "ICT-MOCK-0202",
+          "orderStatus": 1,
+          "orderStatusName": "Confirmed",
+          "orderType": "1",
+          "createdDate": "2026-11-05T08:00:00.000Z",
+          "modifiedDate": "2026-11-05T08:05:00.000Z",
+          "commitTime": "2026-11-05T08:00:00.000Z",
+          "createdBy": "NV-MOCK-021",
+          "modifiedBy": "NV-MOCK-021",
+          "subTotal": 900000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 900000,
+          "totalBillWithoutVoucher": 900000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-003",
+              "itemName": "Tai nghe mẫu",
+              "quantity": 2,
+              "unitName": "Cái",
+              "price": 450000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 450000,
+              "total": 900000,
+              "totalBill": 900000,
+              "lineNum": 1
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-021",
+              "step": 1,
+              "createdDate": "2026-11-05T08:00:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "ICT-MOCK-0203": {},
+        "ICT-MOCK-0204": {
+          "orderCode": "ICT-MOCK-0204",
+          "orderStatus": 2,
+          "orderStatusName": "Cancel",
+          "orderType": "1",
+          "createdDate": "2026-11-03T04:00:00.000Z",
+          "modifiedDate": "2026-11-03T06:00:00.000Z",
+          "commitTime": "2026-11-03T04:00:00.000Z",
+          "createdBy": "NV-MOCK-041",
+          "modifiedBy": "NV-MOCK-042",
+          "subTotal": 8990000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 8990000,
+          "totalBillWithoutVoucher": 8990000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-004",
+              "itemName": "Máy tính bảng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 8990000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 8990000,
+              "total": 8990000,
+              "totalBill": 8990000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "Khách đổi ý (mẫu)",
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-041",
+              "step": 1,
+              "createdDate": "2026-11-03T04:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-042",
+              "step": 4,
+              "createdDate": "2026-11-03T06:00:00.000Z",
+              "orderCancelChannel": 2
+            }
+          ]
+        },
+        "ICT-MOCK-0205": {
+          "orderCode": "ICT-MOCK-0205",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-10-01T02:00:00.000Z",
+          "modifiedDate": "2026-10-01T02:30:00.000Z",
+          "commitTime": "2026-10-01T02:00:00.000Z",
+          "createdBy": "NV-MOCK-051",
+          "modifiedBy": "NV-MOCK-052",
+          "subTotal": 2490000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 2490000,
+          "totalBillWithoutVoucher": 2490000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-005",
+              "itemName": "Đồng hồ mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 2490000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 2490000,
+              "total": 2490000,
+              "totalBill": 2490000,
+              "lineNum": 1
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-051",
+              "step": 1,
+              "createdDate": "2026-10-01T02:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-052",
+              "step": 2,
+              "createdDate": "2026-10-01T02:30:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getEInvoiceByOrderCode",
+      "description": "Đọc trạng thái hoá đơn điện tử của một đơn FPTShop (RSA ICT) theo mã đơn: số / ký hiệu / mẫu / ngày HĐ, loại, trạng thái, ký chậm, MST trên HĐ (HĐ công ty), giờ tạo / sửa bản ghi HĐ. numBill vắng = chưa cấp số. Không có HĐ lẫn bản xem trước ⇒ lỗi công cụ (400 RSA_EINVOICE_PREVIEW_NOT_FOUND). Không có tên / SĐT / địa chỉ / giấy tờ khách, không link HĐ.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "invoice = đơn đã hoàn tất / trả hàng (HĐ thật) · preview = bản xem trước"
+          },
+          "invoice": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Thông tin HĐĐT (invoiceData của hệ thống, chỉ trường trong allowlist)",
+            "additionalProperties": false,
+            "properties": {
+              "transactionCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã giao dịch của HĐ (= mã đơn)"
+              },
+              "numBill": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Số hoá đơn (vắng / rỗng = chưa cấp số)"
+              },
+              "symBill": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Ký hiệu hoá đơn"
+              },
+              "form": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Mẫu số"
+              },
+              "typeBill": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Loại hoá đơn"
+              },
+              "invoiceDate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Ngày hoá đơn"
+              },
+              "invoiceType": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Mã loại HĐ"
+              },
+              "invoiceTypeName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Tên loại HĐ"
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Trạng thái HĐ (chuỗi của hệ thống)"
+              },
+              "delaySign": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Mã ký chậm"
+              },
+              "delaySignName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Tên ký chậm"
+              },
+              "taxNumber": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "MST trên hoá đơn (HĐ công ty)"
+              },
+              "creationTime": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Thời điểm tạo bản ghi HĐ"
+              },
+              "lastModificationTime": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Thời điểm sửa bản ghi HĐ lần cuối"
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "version": "invoice",
+          "invoice": {
+            "transactionCode": "ICT-MOCK-0200",
+            "symBill": "C26TMK",
+            "form": 1,
+            "typeBill": "01GTKT",
+            "invoiceDate": "2026-11-04T02:41:00.000Z",
+            "invoiceType": 1,
+            "invoiceTypeName": "Hoá đơn bán hàng",
+            "status": "Issued",
+            "delaySign": 0,
+            "delaySignName": "Ký ngay",
+            "creationTime": "2026-11-04T02:41:00.000Z",
+            "lastModificationTime": "2026-11-04T02:41:00.000Z",
+            "numBill": "0000123",
+            "taxNumber": "MST-MOCK-0200"
+          }
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "ICT-MOCK-0201": {
+          "version": "invoice",
+          "invoice": {
+            "transactionCode": "ICT-MOCK-0201",
+            "symBill": "C26TMK",
+            "form": 1,
+            "typeBill": "01GTKT",
+            "invoiceDate": "2026-11-04T03:26:00.000Z",
+            "invoiceType": 1,
+            "invoiceTypeName": "Hoá đơn bán hàng",
+            "status": "Issued",
+            "delaySign": 0,
+            "delaySignName": "Ký ngay",
+            "creationTime": "2026-11-04T03:26:00.000Z",
+            "lastModificationTime": "2026-11-04T03:26:00.000Z",
+            "numBill": "0000201"
+          }
+        },
+        "ICT-MOCK-0202": {
+          "version": "preview",
+          "invoice": {
+            "transactionCode": "ICT-MOCK-0202",
+            "symBill": "C26TMK",
+            "form": 1,
+            "typeBill": "01GTKT",
+            "invoiceDate": "2026-11-05T08:05:00.000Z",
+            "invoiceType": 1,
+            "invoiceTypeName": "Hoá đơn bán hàng",
+            "status": "Draft",
+            "delaySign": 0,
+            "delaySignName": "Ký ngay",
+            "creationTime": "2026-11-05T08:05:00.000Z",
+            "lastModificationTime": "2026-11-05T08:05:00.000Z"
+          }
+        },
+        "ICT-MOCK-0203": {
+          "$tool_error": "call failed, status: 400, response: {\"statusCode\":400,\"code\":\"BAD_REQUEST\",\"message\":\"RSA_EINVOICE_PREVIEW_NOT_FOUND\"}"
+        },
+        "ICT-MOCK-0204": {
+          "$tool_error": "call failed, status: 400, response: {\"statusCode\":400,\"code\":\"BAD_REQUEST\",\"message\":\"RSA_EINVOICE_PREVIEW_NOT_FOUND\"}"
+        },
+        "ICT-MOCK-0205": {
+          "version": "invoice",
+          "invoice": {
+            "transactionCode": "ICT-MOCK-0205",
+            "symBill": "C26TMK",
+            "form": 1,
+            "typeBill": "01GTKT",
+            "invoiceDate": "2026-10-01T02:31:00.000Z",
+            "invoiceType": 1,
+            "invoiceTypeName": "Hoá đơn bán hàng",
+            "status": "Issued",
+            "delaySign": 0,
+            "delaySignName": "Ký ngay",
+            "creationTime": "2026-10-01T02:31:00.000Z",
+            "lastModificationTime": "2026-10-01T02:31:00.000Z",
+            "numBill": "0000205",
+            "taxNumber": "MST-MOCK-0205"
+          }
         }
       },
       "annotations": {

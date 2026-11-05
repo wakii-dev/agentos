@@ -85,22 +85,24 @@ def _entries() -> list[dict]:
 
 
 def _entry(version: str = VERSIONS[-1]) -> dict:
-    (entry,) = [e for e in _entries() if e["version"] == version]
+    (entry,) = [e for e in _entries() if e["skill_id"] == SKILL_ID and e["version"] == version]
     return entry
 
 
 def _tool() -> dict:
     doc = json.loads((FIXTURES / f"{SERVER}.json").read_text(encoding="utf-8"))
-    (tool,) = doc["tools"]
-    assert tool["name"] == TOOL
+    # the server also serves the SR-02.1 reads (test_ict_sr021_library_defs.py)
+    (tool,) = [t for t in doc["tools"] if t["name"] == TOOL]
     return tool
 
 
 def test_the_pack_ships_exactly_the_one_read_shared_like_every_library():
+    """The order read (both versions) first, byte-for-byte; 1.2.0 only APPENDS the SR-02.1
+    definitions (spec ams-sr-02-1-aegis T-2, pinned in test_ict_sr021_library_defs.py)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.1.0"
+    assert pack["pack_version"] == "1.2.0"
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
-    assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
+    assert [(e["skill_id"], e["version"]) for e in pack["skills"]][:2] == [
         (SKILL_ID, v) for v in VERSIONS]
 
 
