@@ -2039,8 +2039,12 @@
                   "expr": "dt_text(contractSignDate, 'dd/MM/yyyy')"
                 },
                 {
+                  "as": "so_qd",
+                  "expr": "null"
+                },
+                {
                   "as": "chua_co_so",
-                  "expr": "1 if text_replace(cell_text(socialInsuranceCode), ' ', '') == '' else null"
+                  "expr": "null"
                 },
                 {
                   "as": "bat_buoc_so_so_bhxh",
@@ -2052,7 +2056,7 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD), chưa có sổ (AG)",
+            "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD); số QĐ (AC) và chưa có sổ (AG) để trống",
             "type": "ai_generated"
           },
           {
@@ -2406,6 +2410,10 @@
                   "field": "phuong_an"
                 },
                 {
+                  "as": "so_qd",
+                  "field": "so_qd"
+                },
+                {
                   "as": "ngay_ky_qd",
                   "field": "ngay_ky_qd"
                 },
@@ -2483,12 +2491,6 @@
               "rows": "${s07_select.rows_templated}"
             },
             "params": {
-              "column_map": [
-                {
-                  "as": "so_qd",
-                  "row_number": 1
-                }
-              ],
               "filename": "d02-lt-increase-new-contract.xlsx",
               "mode": "marker",
               "sheet": "Tăng BHXH",
@@ -2550,7 +2552,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     {
       "data_classes": [
@@ -2814,6 +2816,10 @@
                   "expr": "dt_text(dt_add_days(maternityEndDate, 1), 'dd/MM/yyyy')"
                 },
                 {
+                  "as": "so_qd",
+                  "expr": "null"
+                },
+                {
                   "as": "chua_co_so",
                   "expr": "null"
                 },
@@ -2827,7 +2833,7 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "title": "Cột riêng của HR-12d: ngày hiệu lực (X) = ngày hết thai sản + 1, phương án (AB), ngày ký QĐ (AD) = X, chưa có sổ (AG) trống",
+            "title": "Cột riêng của HR-12d: ngày hiệu lực (X) = ngày hết thai sản + 1, phương án (AB), ngày ký QĐ (AD) = X; số QĐ (AC) và chưa có sổ (AG) để trống",
             "type": "ai_generated"
           },
           {
@@ -3181,6 +3187,10 @@
                   "field": "phuong_an"
                 },
                 {
+                  "as": "so_qd",
+                  "field": "so_qd"
+                },
+                {
                   "as": "ngay_ky_qd",
                   "field": "ngay_ky_qd"
                 },
@@ -3258,12 +3268,6 @@
               "rows": "${s07_select.rows_templated}"
             },
             "params": {
-              "column_map": [
-                {
-                  "as": "so_qd",
-                  "row_number": 1
-                }
-              ],
               "filename": "d02-lt-increase-maternity-return.xlsx",
               "mode": "marker",
               "sheet": "Tăng BHXH",
@@ -3326,7 +3330,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ]
 }

@@ -9,8 +9,9 @@ Pinned (red when the property breaks):
     L0) and the library definition passes its contract trial on the mock;
   * R-2 / R-3: X = AD = ``contractSignDate`` (dd/MM/yyyy, real Excel dates in the file), Y its
     month; AB TL ⇔ ``dualInsuranceFlag`` true (null ⇒ TM + reason); AE / AF follow AB;
-  * OQ-9: no sổ BHXH ⇒ AG = 1, no reason (12d: a reason, AG empty — set in its own s05x);
-  * R-4 / R-6: the 28 template markers are exactly the filled fields; AC numbers 1..n;
+  * OQ-9: no sổ BHXH ⇒ no reason (12d: a reason — set in its own s05x);
+  * R-4 / R-6: the 28 template markers are exactly the filled fields; AC and AG are always
+    empty (#1842, B 2026-11-05: s05x makes them null, s08 numbers nothing);
   * R-5: every row stays in the file, reasons in BN;
   * R-7: the boundary with 12d — ``SHARED_STEPS`` / ``assert_shared_steps_equal`` (12d calls it);
   * R-8 / R-9 / R-10: worker, tenant, trigger, form; intents both ways; no model step.
@@ -41,16 +42,17 @@ ISO_DAY = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
 #: step that makes the per-workflow columns. Every other step is SHARED with 12d, byte for byte
 #: (bar the copy in WORKFLOW_COPY).
 PRIVATE_STEPS = ("s01_list_first_contract", "s05x_variant")
-#: The per-workflow columns s05x makes (HR 2026-11-03): X, AB, AD, AG and the switch of the
-#: shared check ``thieu_so_so_bhxh`` (12c false: no sổ ⇒ AG 1; 12d true: no sổ ⇒ a reason).
-VARIANT_COLUMNS = ("hieu_luc_tu_ngay", "phuong_an", "ngay_ky_qd", "chua_co_so",
+#: The per-workflow columns s05x makes (HR 2026-11-03, #1842): X, AB, AD, AC and AG (both
+#: always empty) and the switch of the shared check ``thieu_so_so_bhxh`` (12c false: no sổ
+#: ⇒ no reason; 12d true: no sổ ⇒ a reason).
+VARIANT_COLUMNS = ("hieu_luc_tu_ngay", "phuong_an", "ngay_ky_qd", "so_qd", "chua_co_so",
                    "bat_buoc_so_so_bhxh")
 #: Source columns only the private step may read (12d's source has no contractSignDate).
 PRIVATE_SOURCE_COLUMNS = ("contractSignDate", "socialInsuranceCode")
 SHARED_STEPS = ("s02m_ward_region_table", "s02j_job_title_table", "s02t_address_table",
                 "s02a_job_title", "s03_ward_region", "s04_address", "s05_derive", "s06_check",
                 "s06b_ward_note", "s07_select", "s08_fill", "s09_approval")
-#: Marker → template column (spec "Điền từng cột"); AC (so_qd) is numbered by s08.
+#: Marker → template column (spec "Điền từng cột"); AC (so_qd) and AG stay empty (#1842).
 MARKERS = {
     "A": "ma_nv", "B": "ho_ten", "C": "so_so_bhxh", "D": "ngay_sinh", "E": "nu", "F": "cccd",
     "G": "chuc_danh", "L": "noi_lam_viec", "M": "tien_luong", "X": "hieu_luc_tu_ngay",
@@ -101,7 +103,7 @@ def test_the_workflow_is_hr_12c_of_the_bhxh_worker_long_chau_only_chat_only():
 
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
-    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.0.0", "published", WF)
+    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.0.1", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12c-bhxh-increase-new-contract.html"
@@ -249,15 +251,19 @@ def test_the_template_has_the_28_markers_on_row_7_of_the_real_sheet():
     assert ws["BN2"].value == "Ghi chú lỗi" and ws["BN5"].value == "64"
 
 
-def test_the_selected_fields_plus_the_numbered_one_are_exactly_the_markers():
+def test_the_selected_fields_are_exactly_the_markers_and_ac_ag_are_null():
+    """#1842: AC (so_qd) and AG (chua_co_so) are selected like every marker but s05x makes
+    them null, and s08 numbers nothing (no column_map) — both columns stay empty."""
     selected = [c["as"] for c in _steps()["s07_select"]["params"]["columns"]]
     fill = _steps()["s08_fill"]
     assert (fill["skill_ref"]["skill_id"], fill["skill_ref"]["version"]) == (
         "template_report_fill", "1.2.0")
     assert fill["params"]["sheet"] == SHEET and fill["params"]["mode"] == "marker"
-    assert fill["params"]["column_map"] == [{"as": "so_qd", "row_number": 1}]
-    assert sorted([*selected, "so_qd"]) == sorted(MARKERS.values())
-    assert len(selected) == len(set(selected)) == 27
+    assert "column_map" not in fill["params"]
+    assert sorted(selected) == sorted(MARKERS.values())
+    assert len(selected) == len(set(selected)) == 28
+    exprs = {d["as"]: d["expr"] for d in _steps()["s05x_variant"]["params"]["derivations"]}
+    assert (exprs["so_qd"], exprs["chua_co_so"]) == ("null", "null")
 
 
 def test_the_template_carries_no_personal_data():
@@ -338,14 +344,14 @@ def test_x_and_ad_are_the_contract_date_and_the_variant_follows_the_dual_flag(tm
     assert rows["NV-MOCK-0420"]["ghi_chu"] == (
         "Không đọc được ngày hiệu lực (cột X); Không đọc được ngày hiệu lực")
 
-def test_a_missing_book_number_is_ag_1_not_an_error(tmp_path):
-    """OQ-9: empty or null sổ BHXH ⇒ AG = 1 and no reason of its own."""
+def test_a_missing_book_number_is_not_an_error_and_ag_stays_empty(tmp_path):
+    """OQ-9 / #1842: empty or null sổ BHXH ⇒ no reason of its own; AG is empty on every
+    row (it used to be 1 when the sổ was missing)."""
     _golden(tmp_path)
     rows = {r["ma_nv"]: r for r in _records(tmp_path)[MONTH]["run"]["outputs"]["s07_select"]
             ["rows_templated"]["records"]}
-    assert rows["NV-MOCK-0414"]["chua_co_so"] == 1 and rows["NV-MOCK-0415"]["chua_co_so"] == 1
     assert "sổ" not in rows["NV-MOCK-0415"]["ghi_chu"]  # only "Thiếu mức lương"
-    assert all(rows[c]["chua_co_so"] is None for c in ("NV-MOCK-0411", "NV-MOCK-0412"))
+    assert all(r["chua_co_so"] is None and r["so_qd"] is None for r in rows.values())
 
 
 def test_a_12d_like_flag_reports_the_missing_book_and_leaves_ag_empty(tmp_path):
@@ -384,9 +390,9 @@ def test_an_unknown_plan_leaves_rate_and_group_empty(plan):
     assert evaluate(d["ty_le"], {"phuong_an": plan}) is None
     assert evaluate(d["doi_tuong"], {"phuong_an": plan}) is None
 
-def test_the_filled_sheet_numbers_ac_and_keeps_every_flagged_row(tmp_path):
-    """R-4 / R-5 / OQ-5: the frame s08 delivers (AC numbered by the report op) fills the
-    marked template: X and AD real dates, Y text, AC 1..n, AG 1, reasons in BN."""
+def test_the_filled_sheet_leaves_ac_ag_empty_and_keeps_every_flagged_row(tmp_path):
+    """R-4 / R-5 / #1842: the frame s08 delivers fills the marked template: X and AD real
+    dates, Y text, AC and AG empty on every row, reasons in BN."""
     import pandas as pd
     from openpyxl import load_workbook
 
@@ -396,7 +402,8 @@ def test_the_filled_sheet_numbers_ac_and_keeps_every_flagged_row(tmp_path):
     report = _records(tmp_path)[MONTH]["run"]["outputs"]["s08_fill"]["report"]
     frame = report["frame"]
     assert report["deliverables"][0]["filename"] == "d02-lt-increase-new-contract.xlsx"
-    assert [r["so_qd"] for r in frame] == list(range(1, 11))  # = totalEmployee of the window
+    assert len(frame) == 10  # = totalEmployee of the window
+    assert all(r["so_qd"] is None and r["chua_co_so"] is None for r in frame)
     filled = fill_marker_template(pd.DataFrame(frame), TEMPLATE.read_bytes(), sheet=SHEET)
     assert filled.rows == 10 and filled.warnings == ()
     ws = load_workbook(io.BytesIO(filled.content))[SHEET]
@@ -404,13 +411,13 @@ def test_the_filled_sheet_numbers_ac_and_keeps_every_flagged_row(tmp_path):
     first = at["NV-MOCK-0411"]
     assert (ws[f"X{first}"].value, ws[f"AD{first}"].value) == (datetime(2026, 10, 1),) * 2
     assert (ws[f"Y{first}"].value, ws[f"AB{first}"].value, ws[f"AC{first}"].value) == (
-        "10/2026", "TM", 1)
+        "10/2026", "TM", None)
     assert (ws[f"AK{first}"].value, ws[f"AM{first}"].value, ws[f"AN{first}"].value) == (
         "99", "VN", "01")
     assert ws[f"L{first}"].value == "Số 11 Đường Mock, Phường Hòa Bình, Thành phố Cần Thơ"
     assert (ws[f"AB{at['NV-MOCK-0412']}"].value, ws[f"AE{at['NV-MOCK-0412']}"].value) == (
         "TL", 0.5)
-    assert ws[f"AG{at['NV-MOCK-0414']}"].value == 1
+    assert all(ws[f"AC{r}"].value is None and ws[f"AG{r}"].value is None for r in at.values())
     assert ws[f"BN{at['NV-MOCK-0419']}"].value == "Thiếu số điện thoại"
     assert ws[f"BN{at['NV-MOCK-0411']}"].value in (None, "")
     second = at["NV-MOCK-0412"]  # permanentWard "09102": the leading zero survives (R-6)
