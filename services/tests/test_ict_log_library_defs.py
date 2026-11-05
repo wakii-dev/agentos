@@ -12,7 +12,9 @@ Pinned (red when the property is broken):
   * the output is the AD-10 allowlist (outer fields of a log line) — no body, header, name or
     phone field at any depth;
   * the synthetic records: a create → promotion → pay → confirm → remove promotion → e-invoice
-    sequence, a confirm answered 500, an order with no hits; default = no hits.
+    sequence, a confirm answered 500, an order with no hits; default = no hits;
+  * the REAL-SHAPE order (#1866): rsa-v2 outbound calls with absolute URLs, a line without
+    method/path, inbound lines carrying ``kind`` + employee, rsa-ecom without employee_code.
 """
 from __future__ import annotations
 
@@ -40,11 +42,11 @@ TOOLS = {
 ARGS = ["phrase", "from", "to", "size"]
 OUTPUTS = [("hits", "array"), ("total", "integer"), ("truncated", "boolean")]
 HIT_FIELDS = ["id", "index", "ts", "method", "path", "status", "employee_code", "trace_id",
-              "request_id"]
+              "request_id", "kind"]  # kind: optional logger family, declared before aegis sends it (#1866)
 #: Name fragments that must never cross the aegis boundary (R-11, AD-10).
 FORBIDDEN = ("body", "header", "name", "phone", "email", "address", "customer", "idcard",
              "token", "authorization", "cookie")
-O1, O2, O3, O4 = (f"00000TEST0000000{n}" for n in (1, 2, 3, 4))
+O1, O2, O3, O4, O5 = (f"00000TEST0000000{n}" for n in (1, 2, 3, 4, 5))
 
 
 @pytest.fixture(scope="module")
@@ -199,3 +201,10 @@ def test_the_synthetic_records(mock):
     assert all(_hits(mock, tool, "X-MOCK-1") == [] for tool in TOOLS)  # default
     ids = [h["id"] for tool in TOOLS for code in (O1, O2, O4) for h in _hits(mock, tool, code)]
     assert len(ids) == len(set(ids))
+    real = _hits(mock, "searchRsaOrderLogs", O5)
+    assert sum(h["path"].startswith("http://") for h in real) == 4
+    assert [h["kind"] for h in real if h["method"] is None] == ["InternalException"]
+    assert {h.get("kind") for h in real if h["path"].startswith("/")} == {"NestLogger"}
+    assert all("employee_code" not in h for h in real if not h["path"].startswith("/"))
+    (ecom,) = _hits(mock, "searchRsaEcomLogs", O5)
+    assert "employee_code" not in ecom and ecom["trace_id"] == real[0]["trace_id"]

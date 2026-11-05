@@ -52,6 +52,9 @@ SOURCE_REF = re.compile(r"^.+:\d+@[0-9a-f]{7,40}$")
 HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 TOOL_SOURCE = dict(zip(LOG_TOOLS, ("rsa_order", "rsa_ecom", "einvoice", "payment_gateway")))
 UNKNOWN_PATH = "/api/v1/order/00000TEST00000002/reprint-receipt"  # not in the catalog, on purpose
+#: real-shape order (#1866): rsa-ecom's view endpoint is not in the catalog (rsa-v2 calls it)
+REAL_ORDER = "00000TEST00000005"
+REAL_ECOM_PATH = f"/api/v1/order-ecom/{REAL_ORDER}"
 #: ``${deploy.env}`` tiers the registry carries (#1852; ``unknown`` deliberately absent)
 DEPLOY_TIERS = {"development", "ci", "staging", "production"}
 
@@ -145,7 +148,7 @@ def test_tables_are_data_with_the_contract_columns():
     assert {r["tenant_chain"] for r in tables["log_index_registry"]} == {TENANT}  # R-17
     limits = tables["log_trace_limits"]
     assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 100,
-                       "match_window_seconds": 600}]
+                       "match_window_seconds": 600, "dedupe_seconds": 10}]
 
 
 def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():
@@ -224,11 +227,15 @@ def test_every_mock_log_line_resolves_to_exactly_one_catalog_row():
     through the pack's own s02t / s02c / s04 params and the real op. The only exception is
     the deliberately unknown endpoint (exercises 'thao tác chưa định danh')."""
     mapped = _identify(_all_mock_hits())
+    # #1866: only INBOUND lines are user actions sent to the catalog; outbound / other never
+    # match (svc_path empty) and are counted apart, not as "chưa định danh"
+    assert (mapped.loc[mapped["direction"] != "inbound", "_join_status"] == "left_only").all()
+    mapped = mapped[mapped["direction"] == "inbound"]
     unknown = mapped[mapped["_join_status"] != "both"]
-    assert unknown["path"].tolist() == [UNKNOWN_PATH]
-    assert unknown["_join_status"].tolist() == ["left_only"]
+    assert unknown["path"].tolist() == [UNKNOWN_PATH, REAL_ECOM_PATH]
+    assert unknown["_join_status"].tolist() == ["left_only", "left_only"]
     known = mapped[mapped["_join_status"] == "both"]
-    assert len(known) == len(mapped) - 1 >= 10
+    assert len(known) == len(mapped) - 2 >= 10
     assert (known["service"] == known["log_source"]).all()
     assert set(known["log_source"]) == set(TOOL_SOURCE.values())
     finish = known["path"].str.startswith("/api/v1/order/finish-order/")
@@ -378,7 +385,9 @@ def test_query_string_never_leaves_the_tagging_step():
             {"method": "GET", "path": None}]
     out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
     assert out["path"].tolist() == ["/api/v1/order/X1", ""]
-    assert out["svc_path"].tolist() == ["/rsa_order/api/v1/order/X1", "/rsa_order"]
+    # #1866: a line without a path is "other" — never sent to the catalog as a user action
+    assert out["svc_path"].tolist() == ["/rsa_order/api/v1/order/X1", ""]
+    assert out["direction"].tolist() == ["inbound", "other"]
 
 
 def test_timeline_in_vietnam_time():
