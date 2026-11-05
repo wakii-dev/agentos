@@ -602,14 +602,61 @@
   "SR-02.1#1": {
    "skill": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
    "tools": {
-    "rsa-by-project": [
-     "get_order",
-     "list_user_actions",
-     "get_order_lines"
+    "ict-payment-read": [
+     "getPaymentByTransCode"
+    ],
+    "ict-order-read": [
+     "getOrderCheckSnapshot",
+     "getOrderByOrderCode",
+     "getEInvoiceByOrderCode"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Cần log thao tác + KM/sản phẩm/HĐĐT; get_order không trả"
+   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1) và HĐĐT (ict-order-read.getEInvoiceByOrderCode, TẮT bằng cờ dữ liệu tới khi OQ-6 xong). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật).",
+   "verdict_pass2": "fixed",
+   "after": {
+    "ict-order-read.getOrderCheckSnapshot": [
+     {
+      "definition": "column_derive",
+      "suffix": "step_people",
+      "title": "Người theo từng bước của đơn (mã NV, nhãn bước, giờ VN — chỉ lần cuối mỗi bước)"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "expected_events",
+      "title": "Sự kiện kỳ vọng cho Truy vết thao tác (bước OMS, mã NV, giờ)"
+     }
+    ],
+    "ict-order-read.getOrderByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "payment_rows",
+      "title": "Tính từng mã thanh toán: số đã thu, phương thức, mã giao dịch đối tác"
+     },
+     {
+      "definition": "table_totals",
+      "suffix": "payment_totals",
+      "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)"
+     }
+    ],
+    "ict-order-read.getEInvoiceByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "check_table",
+      "title": "Bảng đối chiếu ticket ↔ hệ thống (SKU, khuyến mãi, số tiền, giao dịch ↔ đơn)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "check_facts",
+      "title": "Dữ kiện kết luận: đơn có/không, số mục lệch, tuổi đơn so với hạn lưu log, giờ VN"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "log_trace_handoff",
+      "title": "Chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace) kèm sự kiện kỳ vọng"
+     }
+    ]
+   }
   },
   "SR-02.1#2": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",

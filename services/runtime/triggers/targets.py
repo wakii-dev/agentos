@@ -140,13 +140,25 @@ _TYPE_CHECKS: dict[str, tuple[type, ...]] = {
 }
 
 
+def _is_table_value(value: Any) -> bool:
+    """A ``table`` input a step can hand over: the shapes a table takes on the activity
+    wire — rows (``list[dict]``), an inline frame envelope, or a spilled TableRef
+    (``perf.table_transport``). Anything else (a file key, a scalar) is refused."""
+    from ..perf.table_transport import is_frame_envelope, is_table_ref
+
+    if isinstance(value, list):
+        return all(isinstance(row, dict) for row in value)
+    return is_frame_envelope(value) or is_table_ref(value)
+
+
 def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) -> None:
     """``inputs`` against the target's declared ``definition.inputs`` — fail-loud.
 
     * every key must be declared (an undeclared key would be silently ignored);
     * every required input without a default must be present and non-null;
     * a value's JSON type must match the declared ``type`` (types outside the table
-      — ``file``, ``table`` … — cannot be supplied by a machine and are refused);
+      — ``file`` … — cannot be supplied by a machine and are refused); a ``table`` takes
+      the rows an upstream step produced (:func:`_is_table_value`, ams-sr-02-1-aegis);
     * an ``enum`` (``values``) must contain the value.
 
     Keys starting with ``_`` and ``chain`` are platform-stamped and not checked.
@@ -167,6 +179,11 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
                                    code="HandoffInputInvalid")
             continue
         kind = str(decl.get("type") or "string")
+        if kind == "table":
+            if not _is_table_value(value):
+                raise SpawnRefused(f"đầu vào {name!r} phải là bảng (danh sách dòng)",
+                                   code="HandoffInputInvalid")
+            continue
         allowed = _TYPE_CHECKS.get(kind)
         if allowed is None:
             raise SpawnRefused(f"đầu vào {name!r} kiểu {kind!r} không truyền tự động được",

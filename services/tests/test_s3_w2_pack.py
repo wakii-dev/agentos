@@ -56,7 +56,10 @@ INC08_ROWS, INC08_TABLE, INC08_TOTALS = ("s01c_payment_rows", "s01d_payment_tabl
 INC08_RECONCILE, INC08_MISMATCH = "s01f_oms_reconcile", "s01g_reconcile_summary"
 INC08_STEPS = (INC08_ORDER, INC08_SUMMARY, INC08_ROWS, INC08_TABLE, INC08_TOTALS,
                INC08_RECONCILE, INC08_MISMATCH, "s03a_detect", "s03b_handoff")
-USER_TOKEN_ONLY = {INC08}  # no owner credential gates publish (aegis user token, R-4)
+#: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
+SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
+#: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
+USER_TOKEN_ONLY = {INC08, SR021}
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -150,7 +153,13 @@ def test_only_author_data_differs_from_the_generator_draft():
         assert names[:len(src["definition"]["inputs"])] == \
             [i["name"] for i in src["definition"]["inputs"]]  # generated ones kept, in order
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
-    assert pack["deployment"] == draft["deployment"]  # HO-shared, per-workflow scope (G-c)
+    # HO-shared, per-workflow scope (G-c); spec ams-sr-02-1-aegis AD-5 / AD-4 / OQ-6: the
+    # author scopes SR-02.1 to fptshop and gives fptshop its data (retention, e-invoice flag)
+    authored = {**draft["deployment"], "workflow_tenants": {
+        **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"]},
+        "tenant_params": {"fptshop": {"sr021_einvoice_check": "off",
+                                      "sr021_log_retention_days": "7"}}}
+    assert pack["deployment"] == authored
 
 
 def test_status_published_except_the_promotion_phone_lookup_gap():
@@ -208,7 +217,8 @@ def test_no_comment_carries_the_customer_phone():
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
     for wf in pack["workflows"]:
-        hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff"))
+        hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
+                    and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
         if wf["id"] == "wf_ams_inc_07_1":  # PL1 / PL2.2 from the template (ams_w2_conclusions)
             assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
@@ -239,7 +249,8 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     assert (s["transport"], s["token_strategy"], s["delegation_level"]) == ("aegis", "user", "L0")
     assert s["base_url"] == (f"http://mcp-mock-{INC08_SERVER}.agentos.svc.cluster.local:8000"
                              f"/mcp/{INC08_SERVER}")
-    assert s["allow_tools"] == [INC08_TOOL]
+    assert INC08_TOOL in s["allow_tools"]  # + SR-02.1's reads on the same server (SR021_READS)
+    assert sorted(s["allow_tools"]) == sorted({INC08_TOOL, *SR021_READS})
     assert {t["name"]: t["effects"] for t in load_fixture(INC08_SERVER)["tools"]} == \
         dict.fromkeys((INC08_TOOL, "getOrderCheckSnapshot", "getEInvoiceByOrderCode"), "read")
     assert "rsa-by-project" in servers
@@ -558,7 +569,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
-    assert published == 15  # 13 published workflows; SR-02.1 + SR-13.1 in both tenants
+    assert published == 14  # 13 published workflows; SR-13.1 in both tenants (SR-02.1: fptshop)
 
 
 @pytest.mark.usefixtures("self_hosted_llm")
