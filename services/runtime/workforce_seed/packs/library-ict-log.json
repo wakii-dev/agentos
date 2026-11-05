@@ -53,7 +53,7 @@
         "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
         "name": "Tra log RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) theo mốc tra (aegis)",
         "skill_type": "fetch",
-        "mission": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "mission": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
         "inputs": [
           {
             "name": "phrase",
@@ -156,7 +156,7 @@
         "skill_id": "mcp_ict_log_read_search_rsa_ecom_logs",
         "name": "Tra log RSA ICT online (đơn kênh thương mại điện tử) theo mốc tra (aegis)",
         "skill_type": "fetch",
-        "mission": "Tra log HTTP của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "mission": "Tra log HTTP của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
         "inputs": [
           {
             "name": "phrase",
@@ -259,7 +259,7 @@
         "skill_id": "mcp_ict_log_read_search_einvoice_logs",
         "name": "Tra log tích hợp hoá đơn điện tử theo mốc tra (aegis)",
         "skill_type": "fetch",
-        "mission": "Tra log HTTP của tích hợp hoá đơn điện tử (nguồn einvoice-integration) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "mission": "Tra log HTTP của tích hợp hoá đơn điện tử (nguồn einvoice-integration) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
         "inputs": [
           {
             "name": "phrase",
@@ -362,7 +362,7 @@
         "skill_id": "mcp_ict_log_read_search_payment_gateway_logs",
         "name": "Tra log cổng thanh toán theo mốc tra (aegis)",
         "skill_type": "fetch",
-        "mission": "Tra log HTTP của cổng thanh toán (nguồn payment-gateway) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng log kind tuỳ chọn (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "mission": "Tra log HTTP của cổng thanh toán (nguồn payment-gateway) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
         "inputs": [
           {
             "name": "phrase",
