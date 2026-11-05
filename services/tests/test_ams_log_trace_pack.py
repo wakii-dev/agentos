@@ -32,6 +32,7 @@ from services.runtime.operations._detect_partition import partition
 from services.runtime.operations.base import OpContext
 from services.runtime.specs.expr_engine import ExprEngine
 from services.runtime.workforce_seed import pack_v2
+from services.runtime.workforce_seed.pack_deploy import deploy_params, deploy_view
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -51,6 +52,8 @@ SOURCE_REF = re.compile(r"^.+:\d+@[0-9a-f]{7,40}$")
 HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 TOOL_SOURCE = dict(zip(LOG_TOOLS, ("rsa_order", "rsa_ecom", "einvoice", "payment_gateway")))
 UNKNOWN_PATH = "/api/v1/order/00000TEST00000002/reprint-receipt"  # not in the catalog, on purpose
+#: ``${deploy.env}`` tiers the registry carries (#1852; ``unknown`` deliberately absent)
+DEPLOY_TIERS = {"development", "ci", "staging", "production"}
 
 
 def _pack() -> dict:
@@ -61,8 +64,10 @@ def _steps(pack: dict) -> list[dict]:
     return next(w for w in pack["workflows"] if w["id"] == WF)["definition"]["steps"]
 
 
-def _bound_steps() -> dict[str, dict]:
-    view = pack_v2.instance_view(_pack(), TENANT)
+def _bound_steps(env: str = "ci") -> dict[str, dict]:
+    """The steps as installed for TENANT in a deployment whose AGENTOS_ENVIRONMENT is ``env``
+    (``${deploy.env}`` bound by the seed's own ``deploy_view``, then the tenant instance)."""
+    view = pack_v2.instance_view(deploy_view(_pack(), deploy_params(env)), TENANT)
     wf = next(w for w in view["workflows"] if w["id"] == f"{WF}.{TENANT}")  # instance id
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
@@ -135,11 +140,26 @@ def test_tables_are_data_with_the_contract_columns():
         assert row["action_vi"], row
         assert row["process_step"] is None or isinstance(row["process_step"], int), row
     for row in tables["log_index_registry"]:
-        assert row["tool"] in LOG_TOOLS and row["env"] in {"ci", "uat", "prod"}, row
+        assert row["tool"] in LOG_TOOLS and row["env"] in DEPLOY_TIERS, row
         assert isinstance(row["retention_days"], int) and row["retention_days"] > 0, row
     assert {r["tenant_chain"] for r in tables["log_index_registry"]} == {TENANT}  # R-17
     limits = tables["log_trace_limits"]
-    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 100}]
+    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 100,
+                       "match_window_seconds": 600}]
+
+
+def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():
+    """#1852 (orchestrator decision): the CI cluster does not set AGENTOS_ENVIRONMENT ⇒ it
+    classifies ``development``; its rows must equal the ``ci`` rows (same indices, retention)."""
+    rows = _tables()["log_index_registry"]
+    by_env = {}
+    for r in rows:
+        by_env.setdefault(r["env"], {})[r["service"]] = {k: v for k, v in r.items() if k != "env"}
+    assert set(by_env) == DEPLOY_TIERS
+    assert by_env["development"] == by_env["ci"]
+    assert {r["index_pattern"].split("-")[1] for r in rows if r["env"] == "staging"} == {"uat"}
+    assert {r["index_pattern"].split("-")[1] for r in rows if r["env"] == "production"} == {"prod"}
+    assert "log_env" not in json.dumps(_pack()["deployment"])
 
 
 def _balanced(template: str) -> bool:
@@ -299,12 +319,14 @@ def _identify(rows: list[dict]) -> pd.DataFrame:
     return _run(path_template_lookup.execute(steps["s04_identify"]["params"], frames, CTX))
 
 
-def _scope(anchor: str, as_of: str, window_from: str, window_to: str) -> dict:
-    steps = _bound_steps()
+def _scope(anchor: str, as_of: str, window_from: str, window_to: str, *,
+           saved: list | None = None, env: str = "ci") -> dict:
+    steps = _bound_steps(env)
     tables = _tables()
     row = {"anchor": anchor, "as_of": as_of, "chain": TENANT,
            "limits": tables["log_trace_limits"], "registry": tables["log_index_registry"],
-           "window_from": window_from, "window_to": window_to}
+           "window_from": window_from, "window_to": window_to,
+           "saved": {"records": saved or []}}  # s00_saved.rows as the run hands it on
     derived = _run(derive_column.execute(steps["s01a_scope"]["params"], pd.DataFrame([row]), CTX))
     decisions = partition(derived, steps["s01b_scope"]["params"]["rules"], "exceptions",
                           CTX.expr, check_form="conditions")
@@ -365,13 +387,67 @@ def test_timeline_in_vietnam_time():
     out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
     assert out["ts_vn"].tolist() == ["04/11/2026 01:15:04", "03/11/2026 09:15:04"]
 
-def test_retention_is_read_from_the_registry_for_the_tenant_env():
-    got = _scope("00000TEST00000001", "2026-11-07", "2026-11-03", "2026-11-03")
-    env = _pack()["deployment"]["tenant_params"][TENANT]["log_env"]
+@pytest.mark.parametrize(("raw_env", "tier"), [
+    ("", "development"), ("dev", "development"), ("ci", "ci"), ("uat", "staging"),
+    ("prod", "production"),
+])
+def test_retention_is_read_from_the_registry_for_the_deploy_tier(raw_env, tier):
+    """#1852: ``${deploy.env}`` (the tier of AGENTOS_ENVIRONMENT; unset = development, which
+    is what the CI cluster runs as) selects the registry rows — never a tenant parameter."""
+    got = _scope("00000TEST00000001", "2026-11-07", "2026-11-03", "2026-11-03",
+                 env=raw_env or "development")
     want = {r["service"]: r["retention_days"] for r in _tables()["log_index_registry"]
-            if r["env"] == env}
+            if r["env"] == tier}
+    assert len(want) == 4 and got["env_ok"] == 1
     assert {s: got[f"ret_{s}"] for s in want} == want
     assert got["searchable"] == sum(1 for d in want.values() if 4 <= d)
+
+
+@pytest.mark.parametrize("raw_env", ["producton", "staging-2"])
+def test_an_environment_without_registry_rows_concludes_env_unknown(raw_env):
+    """No row for the bound tier ⇒ env_unknown (no search), and the retention is NULL, never
+    a silent 0 that would read as "no log coverage" (the S2-B ``or [0]`` fallback)."""
+    got = _scope("00000TEST00000001", "2026-11-04", "2026-11-03", "2026-11-03", env=raw_env)
+    assert got["check_id"] == "env_unknown" and got["env_ok"] == 0
+    for service in TOOL_SOURCE.values():
+        assert got[f"ret_{service}"] is None or got[f"ret_{service}"] != got[f"ret_{service}"]
+    assert "unknown" in got["reason"]
+    # a missing anchor still wins (it is what the requester must fix first)
+    assert _scope("", "2026-11-04", "", "", env=raw_env)["check_id"] == "missing_anchor"
+
+
+_SAVED = [{"id": "mock-log-0001", "ts": "2026-11-03T02:15:04.120", "_join_status": "both",
+           "_saved_run_id": "run_001", "_saved_finished_at": "2026-11-04T03:00:00+00:00"}]
+
+
+@pytest.mark.parametrize(("as_of", "saved", "want"), [
+    # every source expired + a saved timeline ⇒ use it (no search)
+    ("2026-11-20", _SAVED, "use_saved"),
+    # every source expired, nothing saved ⇒ log_expired (unchanged)
+    ("2026-11-20", None, "log_expired"),
+    # a source still in retention ⇒ search again: fresh evidence wins over the saved one
+    ("2026-11-04", _SAVED, "search"),
+])
+def test_saved_timeline_is_used_only_when_every_source_expired(as_of, saved, want):
+    got = _scope("00000TEST00000001", as_of, "2026-11-03", "2026-11-03", saved=saved)
+    assert got["check_id"] == want
+    if want == "use_saved":
+        assert (got["saved_rows"], got["saved_run_id"]) == (1, "run_001")
+        assert got["saved_at"] == "2026-11-04T03:00:00+00:00"
+
+
+def test_the_saved_step_reads_back_only_the_original_timeline():
+    """No evidence laundering: s00 reuses ``s04c_timeline`` — the step that only runs on LIVE
+    log rows (guarded on s04_identify) — and a use_saved run shows s04s, never s04c."""
+    steps = _bound_steps()
+    assert steps["s00_saved"]["params"] == {"step": "s04c_timeline"}
+    assert steps["s00_saved"]["skill_ref"] == {"skill_id": "prior_run_table", "version": "1.0.0"}
+    assert steps["s04c_timeline"]["guard"] == "s04_identify.rows_mapped.0"
+    assert steps["s04_identify"]["guard"].startswith("s01b_scope.decisions.0.check_id == 'search'")
+    assert steps["s04s_saved_timeline"]["guard"] == "s01b_scope.decisions.0.check_id == 'use_saved'"
+    result_steps = {r["step"] for r in next(w for w in _pack()["workflows"] if w["id"] == WF)[
+        "definition"]["result_steps"]}
+    assert {"s04c_timeline", "s04s_saved_timeline"} <= result_steps
 
 
 def test_s05_compare_matches_float_step_from_join_with_int_expected_step():
@@ -382,7 +458,40 @@ def test_s05_compare_matches_float_step_from_join_with_int_expected_step():
 
     params = dict(_bound_steps()["s05_compare"]["params"])
     params["key"] = params.pop("keys")
-    actual = pd.DataFrame([{"process_step": 2.0, "employee_code": "NV000123"}])
-    expected = pd.DataFrame([{"process_step": 2, "employee_code": "NV000123"}])
+    actual = pd.DataFrame([{"process_step": 2.0, "employee_code": "NV000123",
+                            "ts": "2026-11-03T02:19:02.317Z"}])
+    expected = pd.DataFrame([{"process_step": 2, "employee_code": "NV000123",
+                              "ts": "2026-11-03T09:19:00+07:00"}])
     out = _run(reconcile.execute(params, {"left": actual, "right": expected}, CTX))
     assert len(out) == 1, out
+
+
+def _compare(expected_ts: str) -> pd.DataFrame:
+    from services.runtime.operations import reconcile
+
+    params = dict(_bound_steps()["s05_compare"]["params"])
+    params["key"] = params.pop("keys")
+    expected = pd.DataFrame([{"process_step": 2, "employee_code": "NV000123", "ts": expected_ts}])
+    log = pd.DataFrame([{"process_step": 2.0, "employee_code": "NV000123",
+                         "ts": "2026-11-03T02:19:02.317Z", "id": "mock-log-0003"}])
+    return _run(reconcile.execute(params, {"left": expected, "right": log}, CTX))
+
+
+def test_s05_matches_within_the_time_window_from_the_limits_table():
+    """#1850 (R-8/R-15): same step + employee AND |Δt| ≤ window ⇒ match; the window is the
+    limits table's match_window_seconds (the step param is pinned to it — op params cannot
+    read a table cell at install, so this test is the guard against drift)."""
+    params = _bound_steps()["s05_compare"]["params"]
+    window = _tables()["log_trace_limits"][0]["match_window_seconds"]
+    assert params["time_window_seconds"] == window == 600
+    assert params["time_fields"] == {"left": "ts", "right": "ts"}
+    assert _bound_steps()["s05_compare"]["skill_ref"] == {"skill_id": "keyed_reconcile",
+                                                           "version": "1.1.0"}
+    inside = _compare("2026-11-03T09:10:00+07:00")  # 542 s before the log row
+    assert inside["_match"].tolist() == ["match"]
+    assert inside["_time_delta_seconds"].tolist() == [pytest.approx(542.317)]
+
+
+def test_s05_outside_the_window_is_missing_on_both_sides():
+    out = _compare("2026-11-03T09:00:00+07:00")  # 1142 s before: same key, outside 600 s
+    assert sorted(out["_match"].tolist()) == ["missing_left", "missing_right"]

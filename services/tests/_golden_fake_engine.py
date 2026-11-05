@@ -94,11 +94,16 @@ def _resolve_usages():
     return resolve_usages, build_context()
 
 
-def compile_workflows(pack: dict, tenant: str | None = None) -> dict[str, Compiled]:
+def compile_workflows(pack: dict, tenant: str | None = None, *,
+                      deploy_env: str = "ci") -> dict[str, Compiled]:
     """``{run workflow id: Compiled}`` — for an ``ho_shared`` pack the run id is the
-    tenant instance (``tenant`` required), else the pack's own id."""
+    tenant instance (``tenant`` required), else the pack's own id. ``${deploy.*}`` is bound
+    as the seed binds it (``pack_deploy.deploy_view``) for the deployment whose
+    ``AGENTOS_ENVIRONMENT`` is ``deploy_env`` (default: the CI cluster the goldens model)."""
     from services.runtime.workforce_seed import loader, pack_v2
+    from services.runtime.workforce_seed.pack_deploy import deploy_params, deploy_view
 
+    pack = deploy_view(pack, deploy_params(deploy_env))
     resolve_usages, ctx = _resolve_usages()
     shared = pack_v2.is_shared(pack)
     if shared and not tenant:
@@ -235,6 +240,8 @@ class GoldenEngine:
         self.uploads: dict[str, bytes] = {}  # D-5: what the upload door stored
         self.notified: list[dict] = []
         self._state: dict[str, dict[str, Any]] = {}
+        #: resolved inputs per (run, step) — the ``run_steps.inputs_json`` a reuse matches on
+        self.step_inputs: dict[tuple[str, str], dict] = {}
 
     def client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=httpx.MockTransport(self.handle),
@@ -452,6 +459,9 @@ class GoldenEngine:
             _record(run, sid, "succeeded", outputs)
             state["cursor"] += 1
         status, _, error = terminal_run_status(steps, vars_, degrade_enabled=True, vars_=vars_)
+        from datetime import datetime, timezone
+
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()  # runs.finished_at
         run.update(status=status, error=error,
                    outcome="completed" if status == "succeeded" else None)
 
@@ -536,8 +546,15 @@ class GoldenEngine:
         kinds = {op.get("kind") for op in spec.get("operations") or []}
         if isinstance(step.get("inputs"), dict) and step["inputs"] and not kinds & MODEL_KINDS:
             # the pack's own data-flow bindings (S1c-data) on the REAL interpreter
-            return _interpret(spec, _resolve_value(step["inputs"], vars_, fail_loud=True),
-                              run["run_id"], step["id"], self.extra)
+            from services.tests._golden_fake_prior_runs import fetch_data
+
+            data = _resolve_value(step["inputs"], vars_, fail_loud=True)
+            self.step_inputs[(run["run_id"], step["id"])] = data  # run_steps.inputs_json
+            # a live fetch op (``prior_run_table``) reads the engine's own run history
+            fetched = fetch_data(self, run, state["compiled"].definition, step["id"], spec,
+                                 data)
+            extra = {**self.extra, "fetch_data": fetched} if fetched else self.extra
+            return _interpret(spec, data, run["run_id"], step["id"], extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "
                                  f"({sorted(op['kind'] for op in spec['operations'])})")

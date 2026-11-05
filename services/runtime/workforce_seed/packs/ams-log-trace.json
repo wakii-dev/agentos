@@ -3,14 +3,15 @@
     "Nhân viên số 'Truy vết thao tác' (spec ams-log-trace-worker, T-1/T-3, #1846) — pack VIẾT TAY (T-0: pack v2 sinh từ xlsx không có cho use case này; tiền lệ hr-leave-request.json, không có built_by).",
     "Chỉ đọc Log Center qua aegis ict-log-read (4 tool, index cố định mỗi tool ở aegis — AD-6); khoá ES do quản trị gắn trên Portal (skill_owner_secret, header X-Log-Api-Key — AD-2/AD-8). Tenant → nguồn log là DỮ LIỆU (bảng log_index_registry, R-17).",
     "Chạy bóng (R-16): deployment.tenant_params.<tenant>.log_trace_mode = 'shadow' ⇒ bước duyệt + ghi comment Jira (s08a/s08b) không chạy; đổi sang 'live' = đổi dữ liệu (phiên bản pack mới), chỉ khi golden đạt ngưỡng R-12.",
-    "log_env (ci | uat | prod) chọn hạn lưu log theo môi trường trong log_index_registry — tenant_params không phân biệt môi trường nên bản ci đặt 'ci'; bản prod cần giá trị riêng (gap, xem handoff stage 2).",
-    "Bản đồ thao tác log_action_catalog = bản có căn cứ mã nguồn (T-R, 56 dòng, source_ref file:dòng@sha); reviewed_by còn rỗng ⇒ mọi tenant phải chạy bóng (validator trong test_ams_log_trace_pack). Dòng log được gắn nguồn (s02t_*) và mẫu path gắn service (s02c_catalog) trước khi khớp, vì rsa_order và rsa_ecom có cùng mẫu path. Khoảng tra không bắt buộc: thiếu ⇒ suy từ ngày nhận ticket; dài quá số ngày tối đa / hạn lưu ⇒ tự cắt (R-15). Nhật ký trả lời theo giờ Việt Nam, sắp theo thời gian."
+    "Môi trường (#1852): hạn lưu log chọn theo ${deploy.env} — tầng môi trường của bản cài (AGENTOS_ENVIRONMENT phân loại bởi config_environments: production | staging | ci | development | unknown), gắn lúc cài pack, KHÔNG theo tenant. Bảng log_index_registry khoá theo tầng: development + ci = index/hạn lưu CI (CI không đặt AGENTOS_ENVIRONMENT ⇒ development), staging = UAT, production = PROD. Tầng không có dòng nào (vd unknown) ⇒ kết luận env_unknown, không tra (fail-loud), hạn lưu không bao giờ thành 0 âm thầm.",
+    "Bản đồ thao tác log_action_catalog = bản có căn cứ mã nguồn (T-R, 56 dòng, source_ref file:dòng@sha); reviewed_by còn rỗng ⇒ mọi tenant phải chạy bóng (validator trong test_ams_log_trace_pack). Dòng log được gắn nguồn (s02t_*) và mẫu path gắn service (s02c_catalog) trước khi khớp, vì rsa_order và rsa_ecom có cùng mẫu path. Khoảng tra không bắt buộc: thiếu ⇒ suy từ ngày nhận ticket; dài quá số ngày tối đa / hạn lưu ⇒ tự cắt (R-15). Nhật ký trả lời theo giờ Việt Nam, sắp theo thời gian.",
+    "Dùng lại nhật ký đã lưu (#1851, R-14): s00_saved (prior_run_table@1.0.0) lấy bảng s04c_timeline của lượt chạy thành công gần nhất cùng quy trình, cùng tenant, cùng mốc; s01b chọn use_saved CHỈ khi mọi nguồn log đã hết hạn lưu VÀ có bảng đã lưu (nguồn còn hạn ⇒ luôn tra lại). Lượt use_saved không chạy s04c (s04s_saved_timeline hiển thị bảng đã lưu) ⇒ lượt sau vẫn trỏ về lượt có căn cứ log gốc, không 'rửa' căn cứ; câu trả lời nêu mã lượt + giờ kết thúc của lượt đã lưu.",
+    "Đối chiếu trong cửa sổ thời gian (#1850, R-8/R-15): s05 = keyed_reconcile@1.1.0, khoá bước + mã NV VÀ |ts kỳ vọng − ts log| ≤ time_window_seconds (mỗi dòng ghép tối đa một lần, gần giờ nhất trước); ngoài cửa sổ ⇒ cả hai dòng là 'kỳ vọng nhưng không thấy log' / 'chỉ có trong log'. Số giây = cột match_window_seconds của log_trace_limits; tham số bước là hằng lúc cài (nền tảng chưa gắn được ô bảng vào tham số op) ⇒ test_ams_log_trace_pack ép hai giá trị bằng nhau."
   ],
   "deployment": {
     "kind": "ho_shared",
     "tenant_params": {
       "fptshop": {
-        "log_env": "ci",
         "log_trace_mode": "shadow"
       }
     },
@@ -68,8 +69,8 @@
   "tables": [
     {
       "name": "log_index_registry",
-      "version": "1.0.0",
-      "description": "Bảng index log (R-17, AD-6/AD-7): chuỗi × service × môi trường → tool aegis, họ logger, mẫu index (tài liệu — index cố định ở aegis theo tool), số ngày lưu log, có log thao tác người dùng. Chỉ service SR-02.1 FADS v1; service chỉ ghi Error (promotion) KHÔNG có trong v1. Thêm service/chuỗi = thêm dòng, không sửa code. Nguồn: repo cấu hình DevOps (T-0).",
+      "version": "1.1.0",
+      "description": "Bảng index log (R-17, AD-6/AD-7): chuỗi × service × môi trường → tool aegis, họ logger, mẫu index (tài liệu — index cố định ở aegis theo tool), số ngày lưu log, có log thao tác người dùng. Chỉ service SR-02.1 FADS v1; service chỉ ghi Error (promotion) KHÔNG có trong v1. Thêm service/chuỗi = thêm dòng, không sửa code. Nguồn: repo cấu hình DevOps (T-0). Cột env = TẦNG môi trường của bản cài (${deploy.env}: development | ci | staging | production — development + ci là CI vì CI không đặt AGENTOS_ENVIRONMENT; staging = UAT; production = PROD), #1852.",
       "columns": [
         {
           "name": "tenant_chain",
@@ -108,6 +109,16 @@
         {
           "tenant_chain": "fptshop",
           "service": "rsa_order",
+          "env": "development",
+          "tool": "searchRsaOrderLogs",
+          "logger_family": "nest",
+          "index_pattern": "logs-ci-ict-rsa-nest.api-service-*",
+          "retention_days": 4,
+          "has_user_actions": true
+        },
+        {
+          "tenant_chain": "fptshop",
+          "service": "rsa_order",
           "env": "ci",
           "tool": "searchRsaOrderLogs",
           "logger_family": "nest",
@@ -118,7 +129,7 @@
         {
           "tenant_chain": "fptshop",
           "service": "rsa_order",
-          "env": "uat",
+          "env": "staging",
           "tool": "searchRsaOrderLogs",
           "logger_family": "nest",
           "index_pattern": "logs-uat-ict-rsa-nest.api-service-*",
@@ -128,11 +139,21 @@
         {
           "tenant_chain": "fptshop",
           "service": "rsa_order",
-          "env": "prod",
+          "env": "production",
           "tool": "searchRsaOrderLogs",
           "logger_family": "nest",
           "index_pattern": "logs-prod-ict-rsa.api-service-*",
           "retention_days": 7,
+          "has_user_actions": true
+        },
+        {
+          "tenant_chain": "fptshop",
+          "service": "rsa_ecom",
+          "env": "development",
+          "tool": "searchRsaEcomLogs",
+          "logger_family": "nest",
+          "index_pattern": "logs-ci-ict-rsa-ecom-nest.api-service-*",
+          "retention_days": 4,
           "has_user_actions": true
         },
         {
@@ -148,7 +169,7 @@
         {
           "tenant_chain": "fptshop",
           "service": "rsa_ecom",
-          "env": "uat",
+          "env": "staging",
           "tool": "searchRsaEcomLogs",
           "logger_family": "nest",
           "index_pattern": "logs-uat-ict-rsa-ecom-nest.api-service-*",
@@ -158,11 +179,21 @@
         {
           "tenant_chain": "fptshop",
           "service": "rsa_ecom",
-          "env": "prod",
+          "env": "production",
           "tool": "searchRsaEcomLogs",
           "logger_family": "nest",
           "index_pattern": "logs-prod-ict-rsa-ecom-nest.api-service-*",
           "retention_days": 15,
+          "has_user_actions": true
+        },
+        {
+          "tenant_chain": "fptshop",
+          "service": "einvoice",
+          "env": "development",
+          "tool": "searchEinvoiceLogs",
+          "logger_family": "dotnet",
+          "index_pattern": "logs-ci-ict-einvoice-integration-*",
+          "retention_days": 4,
           "has_user_actions": true
         },
         {
@@ -178,7 +209,7 @@
         {
           "tenant_chain": "fptshop",
           "service": "einvoice",
-          "env": "uat",
+          "env": "staging",
           "tool": "searchEinvoiceLogs",
           "logger_family": "dotnet",
           "index_pattern": "logs-uat-ict-einvoice-integration-*",
@@ -188,11 +219,21 @@
         {
           "tenant_chain": "fptshop",
           "service": "einvoice",
-          "env": "prod",
+          "env": "production",
           "tool": "searchEinvoiceLogs",
           "logger_family": "dotnet",
           "index_pattern": "logs-prod-ict-einvoice-integration-*",
           "retention_days": 7,
+          "has_user_actions": true
+        },
+        {
+          "tenant_chain": "fptshop",
+          "service": "payment_gateway",
+          "env": "development",
+          "tool": "searchPaymentGatewayLogs",
+          "logger_family": "dotnet",
+          "index_pattern": "logs-ci-ict-payment-gateway.search-*",
+          "retention_days": 4,
           "has_user_actions": true
         },
         {
@@ -208,7 +249,7 @@
         {
           "tenant_chain": "fptshop",
           "service": "payment_gateway",
-          "env": "uat",
+          "env": "staging",
           "tool": "searchPaymentGatewayLogs",
           "logger_family": "dotnet",
           "index_pattern": "logs-uat-ict-payment-gateway.search-*",
@@ -218,7 +259,7 @@
         {
           "tenant_chain": "fptshop",
           "service": "payment_gateway",
-          "env": "prod",
+          "env": "production",
           "tool": "searchPaymentGatewayLogs",
           "logger_family": "dotnet",
           "index_pattern": "logs-prod-ict-payment-gateway.search-*",
@@ -950,8 +991,8 @@
     },
     {
       "name": "log_trace_limits",
-      "version": "1.0.0",
-      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu.",
+      "version": "1.1.0",
+      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850).",
       "columns": [
         {
           "name": "max_window_days",
@@ -968,6 +1009,10 @@
         {
           "name": "page_size",
           "type": "integer"
+        },
+        {
+          "name": "match_window_seconds",
+          "type": "integer"
         }
       ],
       "rows": [
@@ -975,7 +1020,8 @@
           "max_window_days": 7,
           "max_rounds": 2,
           "max_calls": 5,
-          "page_size": 100
+          "page_size": 100,
+          "match_window_seconds": 600
         }
       ]
     }
@@ -1064,7 +1110,8 @@
             "label": "Sự kiện kỳ vọng từ dữ liệu đơn (process_step, employee_code, ts)",
             "name": "expected_events",
             "required": false,
-            "type": "table"
+            "type": "table",
+            "note": "Bảng mỗi dòng một sự kiện kỳ vọng: process_step (số bước OMS), employee_code (mã NV), ts (giờ sự kiện, ISO-8601 có múi giờ, vd 2026-11-03T09:19:00+07:00; không có múi giờ ⇒ hiểu là UTC). Khớp với log khi cùng bước + mã NV và lệch giờ ≤ match_window_seconds của bảng giới hạn (mặc định 600 giây)."
           }
         ],
         "name": "Truy vết thao tác theo mã đơn / mã giao dịch (Log Center)",
@@ -1114,7 +1161,8 @@
                 "no_log_coverage": "Không có log thao tác",
                 "no_action_in_log": "Không thấy thao tác trong log",
                 "action_found": "Tìm thấy thao tác",
-                "claim_contradicted": "Mâu thuẫn lời khai"
+                "claim_contradicted": "Mâu thuẫn lời khai",
+                "env_unknown": "Môi trường chưa có bảng index log"
               }
             }
           },
@@ -1155,12 +1203,51 @@
             }
           },
           {
+            "step": "s04s_saved_timeline",
+            "columns": [
+              "ts_vn",
+              "action_vi",
+              "process_step",
+              "screen_vi",
+              "method",
+              "path",
+              "status",
+              "employee_code",
+              "log_source",
+              "_join_status",
+              "id",
+              "saved_note"
+            ],
+            "labels": {
+              "action_vi": "Thao tác",
+              "process_step": "Bước quy trình",
+              "screen_vi": "Màn hình",
+              "method": "Method",
+              "path": "Path",
+              "status": "HTTP",
+              "employee_code": "Mã NV",
+              "_join_status": "Định danh",
+              "id": "Mã dòng log",
+              "ts_vn": "Giờ (Việt Nam)",
+              "log_source": "Nguồn",
+              "saved_note": "Căn cứ đã lưu"
+            },
+            "value_labels": {
+              "_join_status": {
+                "both": "Đã định danh",
+                "left_only": "Chưa định danh",
+                "ambiguous": "Khớp nhiều mẫu"
+              }
+            }
+          },
+          {
             "step": "s05_compare",
             "columns": [
               "process_step",
               "employee_code",
               "ts_left",
               "ts_right",
+              "_time_delta_seconds",
               "action_vi",
               "_match"
             ],
@@ -1170,7 +1257,8 @@
               "ts_left": "Giờ kỳ vọng",
               "ts_right": "Giờ trong log",
               "action_vi": "Thao tác",
-              "_match": "Đối chiếu"
+              "_match": "Đối chiếu",
+              "_time_delta_seconds": "Lệch giờ (giây)"
             },
             "value_labels": {
               "_match": {
@@ -1185,6 +1273,25 @@
         "steps": [
           {
             "depends_on": [],
+            "id": "s00_saved",
+            "inputs": {
+              "anchor": "${order_code || payment_trans_code || ''}"
+            },
+            "params": {
+              "step": "s04c_timeline"
+            },
+            "skill_ref": {
+              "skill_id": "prior_run_table",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s00_saved",
+            "title": "Lấy nhật ký thao tác đã lưu của lượt chạy trước cùng mốc tra (nếu có) — dùng khi log nguồn đã hết hạn lưu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_saved"
+            ],
             "id": "s01a_scope",
             "inputs": {
               "rows": [
@@ -1195,7 +1302,8 @@
                   "limits": "${table.log_trace_limits}",
                   "registry": "${table.log_index_registry}",
                   "window_from": "${window_from || ''}",
-                  "window_to": "${window_to || ''}"
+                  "window_to": "${window_to || ''}",
+                  "saved": "${s00_saved.rows}"
                 }
               ]
             },
@@ -1219,20 +1327,28 @@
                   "expr": "map_value('page_size', (col['limits'] or [{}])[0], 100)"
                 },
                 {
+                  "as": "env_rows",
+                  "expr": "len([r for r in col['registry'] if map_value('env', r, '') == '${deploy.env}'])"
+                },
+                {
+                  "as": "env_ok",
+                  "expr": "1 if col['env_rows'] > 0 else 0"
+                },
+                {
                   "as": "ret_rsa_order",
-                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${tenant.log_env}' and map_value('service', r, '') == 'rsa_order' and map_value('has_user_actions', r, False) == True]] or [0])[0]"
+                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${deploy.env}' and map_value('service', r, '') == 'rsa_order' and map_value('has_user_actions', r, False) == True]] or ([0] if col['env_ok'] == 1 else [None]))[0]"
                 },
                 {
                   "as": "ret_rsa_ecom",
-                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${tenant.log_env}' and map_value('service', r, '') == 'rsa_ecom' and map_value('has_user_actions', r, False) == True]] or [0])[0]"
+                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${deploy.env}' and map_value('service', r, '') == 'rsa_ecom' and map_value('has_user_actions', r, False) == True]] or ([0] if col['env_ok'] == 1 else [None]))[0]"
                 },
                 {
                   "as": "ret_einvoice",
-                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${tenant.log_env}' and map_value('service', r, '') == 'einvoice' and map_value('has_user_actions', r, False) == True]] or [0])[0]"
+                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${deploy.env}' and map_value('service', r, '') == 'einvoice' and map_value('has_user_actions', r, False) == True]] or ([0] if col['env_ok'] == 1 else [None]))[0]"
                 },
                 {
                   "as": "ret_payment_gateway",
-                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${tenant.log_env}' and map_value('service', r, '') == 'payment_gateway' and map_value('has_user_actions', r, False) == True]] or [0])[0]"
+                  "expr": "([map_value('retention_days', r, 0) for r in [r for r in col['registry'] if map_value('tenant_chain', r, '') == col['chain'] and map_value('env', r, '') == '${deploy.env}' and map_value('service', r, '') == 'payment_gateway' and map_value('has_user_actions', r, False) == True]] or ([0] if col['env_ok'] == 1 else [None]))[0]"
                 },
                 {
                   "as": "max_ret",
@@ -1248,7 +1364,7 @@
                 },
                 {
                   "as": "ret_floor",
-                  "expr": "dt_add_days(col['as_of'], -col['max_ret'])"
+                  "expr": "dt_add_days(col['as_of'], 0 - col['max_ret'])"
                 },
                 {
                   "as": "ret_floor_c",
@@ -1317,6 +1433,18 @@
                 {
                   "as": "partly_expired",
                   "expr": "(1 if col['live_rsa_order'] == 1 and col['age_from_days'] > col['ret_rsa_order'] else 0) + (1 if col['live_rsa_ecom'] == 1 and col['age_from_days'] > col['ret_rsa_ecom'] else 0) + (1 if col['live_einvoice'] == 1 and col['age_from_days'] > col['ret_einvoice'] else 0) + (1 if col['live_payment_gateway'] == 1 and col['age_from_days'] > col['ret_payment_gateway'] else 0)"
+                },
+                {
+                  "as": "saved_rows",
+                  "expr": "len(map_value('records', col['saved'], col['saved']) or [])"
+                },
+                {
+                  "as": "saved_run_id",
+                  "expr": "cell_text(map_value('_saved_run_id', (map_value('records', col['saved'], col['saved']) or [{}])[0], ''))"
+                },
+                {
+                  "as": "saved_at",
+                  "expr": "cell_text(map_value('_saved_finished_at', (map_value('records', col['saved'], col['saved']) or [{}])[0], ''))"
                 }
               ]
             },
@@ -1325,7 +1453,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-worker#s01a_scope",
-            "title": "Lập phạm vi tra: mốc tra, khoảng tra (tự suy / tự cắt theo hạn lưu), nguồn log của chuỗi và hạn lưu",
+            "title": "Lập phạm vi tra: mốc tra, môi trường, khoảng tra (tự suy / tự cắt theo hạn lưu), nguồn log của chuỗi, hạn lưu và nhật ký đã lưu",
             "type": "ai_generated"
           },
           {
@@ -1358,6 +1486,28 @@
                       "value": 1
                     },
                     {
+                      "column": "env_ok",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "env_unknown",
+                  "reason": "Môi trường triển khai (${deploy.env}) chưa có dòng nào trong bảng index log — không biết index / hạn lưu, chưa tra log; cần bổ sung bảng log_index_registry",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "anchor_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "env_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
                       "column": "span_ok",
                       "op": "==",
                       "value": 0
@@ -1371,6 +1521,11 @@
                   "conditions": [
                     {
                       "column": "anchor_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "env_ok",
                       "op": "==",
                       "value": 1
                     },
@@ -1397,6 +1552,11 @@
                       "value": 1
                     },
                     {
+                      "column": "env_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
                       "column": "span_ok",
                       "op": "==",
                       "value": 1
@@ -1410,6 +1570,48 @@
                       "column": "searchable",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "saved_rows",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "use_saved",
+                  "reason": "Log nguồn của khoảng tra đã hết hạn lưu ở mọi nguồn — dùng nhật ký thao tác đã lưu của lượt chạy trước cùng mốc tra, không gọi tra",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "anchor_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "env_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "span_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "covered",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "searchable",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "saved_rows",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "log_expired",
@@ -1420,6 +1622,11 @@
                   "conditions": [
                     {
                       "column": "anchor_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "env_ok",
                       "op": "==",
                       "value": 1
                     },
@@ -1451,6 +1658,11 @@
                       "value": 1
                     },
                     {
+                      "column": "env_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
                       "column": "span_ok",
                       "op": "==",
                       "value": 1
@@ -1477,7 +1689,7 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s01b_scope",
-            "title": "Kết luận phạm vi: thiếu mốc / khoảng sai / không có nguồn log / hết hạn lưu / tra",
+            "title": "Kết luận phạm vi: thiếu mốc / môi trường chưa có bảng index / khoảng sai / không có nguồn log / dùng nhật ký đã lưu / hết hạn lưu / tra",
             "type": "ai_generated"
           },
           {
@@ -1842,12 +2054,40 @@
           },
           {
             "depends_on": [
-              "s04_identify"
+              "s01b_scope",
+              "s00_saved"
+            ],
+            "id": "s04s_saved_timeline",
+            "guard": "s01b_scope.decisions.0.check_id == 'use_saved'",
+            "inputs": {
+              "rows": "${s00_saved.rows}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "saved_note",
+                  "expr": "'Nhật ký đã lưu của lượt ' + cell_text(col['_saved_run_id']) + ' (kết thúc ' + cell_text(col['_saved_finished_at']) + ')'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s04s_saved_timeline",
+            "title": "Nhật ký thao tác đã lưu (log nguồn hết hạn): bảng của lượt chạy trước, ghi rõ lượt nào, kết thúc lúc nào",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_identify",
+              "s04s_saved_timeline"
             ],
             "id": "s04b_log_summary",
-            "guard": "s04_identify.rows_mapped.0",
+            "guard": "s04_identify.rows_mapped.0 or s04s_saved_timeline.rows_derived.0",
             "inputs": {
-              "facts": "${s04_identify.rows_mapped}"
+              "facts": "${s04_identify.rows_mapped || s04s_saved_timeline.rows_derived}"
             },
             "params": {
               "checks": [
@@ -1911,13 +2151,14 @@
           },
           {
             "depends_on": [
-              "s04_identify"
+              "s04_identify",
+              "s04s_saved_timeline"
             ],
             "id": "s05_compare",
-            "guard": "expected_events and s04_identify.rows_mapped.0",
+            "guard": "expected_events and (s04_identify.rows_mapped.0 or s04s_saved_timeline.rows_derived.0)",
             "inputs": {
               "left": "${expected_events}",
-              "right": "${s04_identify.rows_mapped}"
+              "right": "${s04_identify.rows_mapped || s04s_saved_timeline.rows_derived}"
             },
             "params": {
               "compare_fields": [],
@@ -1925,14 +2166,19 @@
                 "process_step",
                 "employee_code"
               ],
-              "tolerance": 0
+              "tolerance": 0,
+              "time_fields": {
+                "left": "ts",
+                "right": "ts"
+              },
+              "time_window_seconds": 600
             },
             "skill_ref": {
               "skill_id": "keyed_reconcile",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s05_compare",
-            "title": "Đối chiếu sự kiện kỳ vọng (bước quy trình + mã NV) với thao tác trong log",
+            "title": "Đối chiếu sự kiện kỳ vọng (bước quy trình + mã NV, lệch giờ trong cửa sổ) với thao tác trong log",
             "type": "ai_generated"
           },
           {
@@ -2004,8 +2250,8 @@
                 {
                   "scope": "${s01b_scope.decisions.0.check_id}",
                   "scope_reason": "${s01b_scope.decisions.0.reason}",
-                  "searched_sources": "${s01b_scope.decisions.0.searchable}",
-                  "partly_expired": "${s01b_scope.decisions.0.partly_expired}",
+                  "searched_sources": "${s01b_scope.decisions.0.searchable || 0}",
+                  "partly_expired": "${s01b_scope.decisions.0.partly_expired || 0}",
                   "log_rows": "${s04b_log_summary.verdict.by_check.log_row || 0}",
                   "identified": "${s04b_log_summary.verdict.by_check.identified_row || 0}",
                   "unidentified": "${s04b_log_summary.verdict.by_check.unidentified_row || 0}",
@@ -2047,6 +2293,18 @@
                     {
                       "column": "scope",
                       "op": "==",
+                      "value": "env_unknown"
+                    }
+                  ],
+                  "id": "env_unknown",
+                  "reason": "Môi trường triển khai chưa có trong bảng index log — chưa tra log, cần bổ sung bảng log_index_registry cho môi trường này",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "==",
                       "value": "log_expired"
                     }
                   ],
@@ -2070,8 +2328,11 @@
                   "conditions": [
                     {
                       "column": "scope",
-                      "op": "==",
-                      "value": "search"
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
                     },
                     {
                       "column": "log_rows",
@@ -2092,8 +2353,11 @@
                   "conditions": [
                     {
                       "column": "scope",
-                      "op": "==",
-                      "value": "search"
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
                     },
                     {
                       "column": "log_rows",
@@ -2114,8 +2378,11 @@
                   "conditions": [
                     {
                       "column": "scope",
-                      "op": "==",
-                      "value": "search"
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
                     },
                     {
                       "column": "log_rows",
@@ -2134,13 +2401,14 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s06_conclusion",
-            "title": "Kết luận: hết hạn log / không có nguồn log / mâu thuẫn lời khai / thấy thao tác / không thấy thao tác",
+            "title": "Kết luận: thiếu mốc / môi trường chưa có bảng index / hết hạn log / không có nguồn log / mâu thuẫn lời khai / thấy thao tác / không thấy thao tác",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s06_conclusion",
-              "s04c_timeline"
+              "s04c_timeline",
+              "s04s_saved_timeline"
             ],
             "id": "s07_reply",
             "inputs": {
@@ -2152,9 +2420,12 @@
                   "log_rows": "${s06_conclusion.decisions.0.log_rows}",
                   "unidentified": "${s06_conclusion.decisions.0.unidentified}",
                   "errors": "${s06_conclusion.decisions.0.errors}",
-                  "actions": "${s04c_timeline.rows_derived?}",
-                  "win_from": "${s01b_scope.decisions.0.win_from_text}",
-                  "win_to": "${s01b_scope.decisions.0.win_to_text}"
+                  "actions": "${s04c_timeline.rows_derived || s04s_saved_timeline.rows_derived || null}",
+                  "win_from": "${s01b_scope.decisions.0.win_from_text || ''}",
+                  "win_to": "${s01b_scope.decisions.0.win_to_text || ''}",
+                  "scope": "${s01b_scope.decisions.0.check_id}",
+                  "saved_run_id": "${s01b_scope.decisions.0.saved_run_id}",
+                  "saved_at": "${s01b_scope.decisions.0.saved_at}"
                 }
               ]
             },
@@ -2163,7 +2434,7 @@
               "derivations": [
                 {
                   "as": "reply",
-                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ' · NV ' + cell_text(map_value('employee_code', r, '')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in [(map_value('records', col['actions'], col['actions']) or [])[p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate((map_value('records', col['actions'], col['actions']) or []))])]], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
+                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ' · NV ' + cell_text(map_value('employee_code', r, '')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in [(map_value('records', col['actions'], col['actions']) or [])[p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate((map_value('records', col['actions'], col['actions']) or []))])]], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
                 }
               ]
             },

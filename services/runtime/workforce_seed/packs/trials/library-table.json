@@ -960,6 +960,47 @@
           "match": "operations/0/params/left_path"
         }
       ]
+    },
+    {
+      "skill_id": "prior_run_table",
+      "version": "1.0.0",
+      "params": {
+        "step": "s04c_timeline"
+      },
+      "inputs": {
+        "anchor": "00000TEST00000001"
+      },
+      "fetch_data": {
+        "read_saved": [
+          {
+            "id": "mock-log-0001",
+            "ts": "2026-11-03T02:15:04.120Z",
+            "action_vi": "Đặt đơn hàng",
+            "employee_code": "NV000123",
+            "_saved_run_id": "run_mock_001",
+            "_saved_finished_at": "2026-11-04T03:00:00+00:00"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "id": "mock-log-0001",
+            "employee_code": "NV000123",
+            "_saved_run_id": "run_mock_001",
+            "_saved_finished_at": "2026-11-04T03:00:00+00:00"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "step": "s04c_timeline",
+            "max_age_days": "seven"
+          },
+          "match": "max_age_days"
+        }
+      ]
     }
   ]
 }

@@ -45,7 +45,8 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # 1.10.0: comment_staleness (#1751); 1.11.0: table_totals (ams-inc-08-1-aegis T-11)
     # 1.12.0: comment_staleness@1.1.0 test_stale_hours (ams-w1-03-monitor-pat-auto R-9)
     # 1.13.0: path_template_lookup (ams-log-trace-worker T-2b)
-    assert load_pack("library-table")["pack_version"] == "1.13.0"
+    # 1.14.0: prior_run_table (#1851, ams-log-trace-worker R-14)
+    assert load_pack("library-table")["pack_version"] == "1.14.0"
     assert load_pack("library-text")["pack_version"] == "1.3.0"
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}

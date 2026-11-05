@@ -228,7 +228,22 @@
         "key_normalize": {
           "type": "array",
           "items": { "type": "string", "enum": ["trim", "upper", "lower", "strip_leading_zeros", "digits_only"] }
-        }
+        },
+        "time_fields": {
+          "type": "object",
+          "required": ["left", "right"],
+          "properties": {
+            "left": { "$ref": "#/$defs/fieldName" },
+            "right": { "$ref": "#/$defs/fieldName" }
+          },
+          "additionalProperties": false,
+          "description": "Time-window match: the ISO-8601 time column on each side (no offset ⇒ UTC). With time_window_seconds, rows pair on key AND |left.time − right.time| ≤ window, one-to-one, nearest first; matched rows carry _time_delta_seconds."
+        },
+        "time_window_seconds": { "type": "number", "minimum": 0 }
+      },
+      "dependentRequired": {
+        "time_fields": ["time_window_seconds"],
+        "time_window_seconds": ["time_fields"]
       },
       "additionalProperties": false
     },

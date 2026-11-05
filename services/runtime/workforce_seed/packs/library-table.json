@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.13.0",
+  "pack_version": "1.14.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -16,7 +16,8 @@
     "1.9.0 (spec hr-12-bhxh-decrease-resigned R-20, T-19): uploaded_table_intake@1.1.0 — 1.0.0 + OPTIONAL usage params `sheet` (the exact workbook sheet THIS step reads: the upload bridge specs/upload_data.py reads it from the ingest op, so one definition reads any sheet of a multi-sheet file), `required_columns` (missing ⇒ stop naming sheet + columns), `text_columns` (Excel number 57013 ⇒ \"57013\", text \"00791\" kept) and `unique_key` (duplicate ⇒ stop naming the value) — merge op checks, operations/_intake_checks.py. The file may be the saved version of a workflow input declared \"stored\": true (R-20, report_delivery/template_store.choose_for_run). Hand-authored packs only: 1.1.0 declares NO library key, so the template generator keeps resolving form_upload:file to 1.0.0 (unchanged, immutable) and every generated pack stays byte-identical. Contract case: packs/trials/library-table.json.",
     "1.10.0 (spec ams-w1-03-stale-comment-remind, issue #1751): comment_staleness — từ bảng ticket (cột comments, assignee, monitor, reporter) giữ ticket mà comment hợp lệ cuối đã quá stale_hours và gắn branch (1..4) + mention_usernames. Op kind riêng comment_staleness (operations/comment_staleness.py): tất định, lọc comment ack ngắn (≤max_len + bộ từ ack, bỏ dấu) + bỏ comment bot, now lấy từ clock đóng băng của run. Hand-authored packs only (WF-W1-03); định nghĩa khai NO library key nên generator không tự dùng. Contract case: packs/trials/library-table.json.",
     "1.11.0 (spec ams-inc-08-1-aegis T-11, AD-16): table_totals — \"Tổng của bảng\": ONE aggregate op with group_by [] (the whole table → exactly one row), the totals the usage declares ({field, func, as}; func sum | count | mean | min | max | nunique | first | last). sum / count skip an empty cell: a null is never read as a value — a usage summing a nullable column also counts its rows of unknown value (first usage: spec ams-inc-08-1-aegis). Deterministic, no model. Contract case: packs/trials/library-table.json.",
-    "1.13.0 (spec ams-log-trace-worker T-2b): path_template_lookup — map each row (method, path) to the catalog row whose path TEMPLATE matches ({name} = one segment, literal case-sensitive, method case-insensitive, * = any method, query + trailing slash ignored); most literal segments wins, a tie ⇒ _join_status ambiguous, no match ⇒ left_only; variables in _path_vars. Own op kind path_template_lookup (operations/path_template_lookup.py), deterministic, no model. Contract case: packs/trials/library-table.json."
+    "1.13.0 (spec ams-log-trace-worker T-2b): path_template_lookup — map each row (method, path) to the catalog row whose path TEMPLATE matches ({name} = one segment, literal case-sensitive, method case-insensitive, * = any method, query + trailing slash ignored); most literal segments wins, a tie ⇒ _join_status ambiguous, no match ⇒ left_only; variables in _path_vars. Own op kind path_template_lookup (operations/path_template_lookup.py), deterministic, no model. Contract case: packs/trials/library-table.json.",
+    "1.14.0 (#1851, spec ams-log-trace-worker R-14): prior_run_table — the result table an EARLIER succeeded run of the SAME workflow saved for the SAME anchor (same tenant), read back through the live capability prior_run_table (activities/prior_run_table.py: only a declared result step, never raw tool output; none ⇒ empty table). No library_key: the Teach generator never picks it on its own; a workflow references it by skill_ref. Contract case: packs/trials/library-table.json (fetch_data snapshot)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1415,6 +1416,84 @@
         "provenance": {
           "library_key": "mapping:tra theo mẫu path"
         }
+      }
+    },
+    {
+      "skill_id": "prior_run_table",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "step",
+          "description": "Bước kết quả của chính quy trình cần dùng lại (phải thuộc result_steps)",
+          "required": true
+        },
+        {
+          "name": "max_age_days",
+          "description": "Chỉ dùng lượt chạy kết thúc trong số ngày gần nhất (bỏ trống = không giới hạn)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "prior_run_table",
+        "name": "Dùng lại bảng kết quả đã lưu của lượt chạy trước",
+        "skill_type": "fetch",
+        "mission": "Lấy lại bảng kết quả mà lượt chạy thành công gần nhất của CHÍNH quy trình này đã lưu cho cùng mốc (cùng tenant) — chỉ bước kết quả quy trình đã khai báo, không lấy dữ liệu thô của công cụ; mỗi dòng gắn mã lượt chạy và giờ kết thúc của lượt đó (_saved_run_id, _saved_finished_at); không có lượt nào ⇒ bảng rỗng, không đoán.",
+        "inputs": [
+          {
+            "name": "anchor",
+            "type": "string",
+            "source": "skill",
+            "required": true,
+            "description": "Mốc so khớp (vd mã đơn): lượt trước phải có cùng giá trị đầu vào này ở bước dùng kỹ năng"
+          },
+          {
+            "name": "step",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Bước kết quả cần dùng lại (do lượt dùng khai)"
+          },
+          {
+            "name": "max_age_days",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Tuổi tối đa của lượt chạy, ngày (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_saved",
+            "kind": "fetch",
+            "description": "Đọc bảng đã lưu (run_steps.outputs_json) của lượt chạy thành công gần nhất cùng quy trình, cùng tenant, cùng mốc; không có ⇒ bảng rỗng.",
+            "params": {
+              "source": "live",
+              "access_method": "prior_run_table",
+              "params": {
+                "step": "${step}",
+                "anchor_input": "anchor",
+                "max_age_days": "${max_age_days}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "provenance_kept",
+            "kind": "invariant",
+            "expect": "Mỗi dòng dùng lại mang _saved_run_id và _saved_finished_at của lượt đã lưu; không có lượt phù hợp ⇒ bảng rỗng."
+          }
+        ],
+        "version": 1
       }
     }
   ]
