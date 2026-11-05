@@ -50,6 +50,9 @@ VAULT_OP_PREFIX = "mcp_cred"
 #: a step (``runner_pat`` / ``approver_pat``). Its wording forbids a digital worker using
 #: it on the owner's behalf, so :func:`bind_credential` refuses to bind it to a usage.
 PERSONAL_PAT_CONSENT_VERSION = "mcp-personal-pat-consent-v1"
+#: Consent for an UNATTENDED per-item auto comment AS the person (spec
+#: ams-w1-03-monitor-pat-auto R-3) — read only by ``mcp_person_pat.item_actor_identity``.
+AUTO_COMMENT_CONSENT_VERSION = "mcp-auto-comment-consent-v1"
 _VAULT_KIND = "token"
 
 _META_COLS = ("id, tenant_id, owner_sub, server_key, label, "
@@ -426,6 +429,7 @@ def credentials_due_for_reminder(conn, *, days: int = REMINDER_DAYS) -> list[dic
 
 __all__ = [
     "MAX_CREDENTIAL_DAYS",
+    "AUTO_COMMENT_CONSENT_VERSION",
     "PERSONAL_PAT_CONSENT_VERSION",
     "REMINDER_DAYS",
     "VAULT_OP_PREFIX",

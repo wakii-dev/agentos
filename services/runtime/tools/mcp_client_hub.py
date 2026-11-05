@@ -258,11 +258,12 @@ async def _resolve_token(
                 reason="auth")
         return CallIdentity(kind="service", sub=grant.accountable_sub,
                             grant_id=grant.id, token=secret)
-    if policy.token_strategy in ("runner_pat", "approver_pat"):  # R-11: acting person's PAT
-        from .mcp_person_pat import person_identity
+    if policy.token_strategy in ("runner_pat", "approver_pat", "item_actor_pat"):
+        from .mcp_person_pat import item_actor_identity, person_identity  # R-11 / per-item actor
+        if policy.token_strategy == "item_actor_pat":  # per-item actor (e.g. ticket Monitor)
+            return item_actor_identity(policy, vault=vault, worker_id=worker_id, conn=conn, usage=usage or {})
         return person_identity(policy, principal_token=principal_token, vault=vault,
-                               principal_sub=principal_sub, worker_id=worker_id, conn=conn,
-                               usage=usage or {})
+                               principal_sub=principal_sub, worker_id=worker_id, conn=conn, usage=usage or {})
     if policy.token_strategy == "skill_owner_secret":  # gateway: service JWT (OQ-A)
         from .mcp_gateway_identity import owner_identity
         return await owner_identity(
@@ -376,7 +377,7 @@ async def call_tool(
     usage_id: str | None = None,
     workflow_id: str | None = None,
     egress: Any = None,
-    keep_items: Any = None,
+    keep_items: Any = None, item_actor_sub: str | None = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -429,7 +430,7 @@ async def call_tool(
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,
-            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id})
+            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id, "item_actor_sub": item_actor_sub})
         guarded: dict[str, Any] = {}
         if policy.zone == "external":  # R-6: data class + redactor + guard + approval hash
             from .mcp_external_call import guard_write

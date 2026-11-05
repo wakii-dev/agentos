@@ -2727,6 +2727,7 @@
             ],
             "for_each": {
               "as": "item",
+              "actor_from": "${item.monitor_name}",
               "max_items": 50,
               "on_item_error": "continue",
               "over": "${s03_stale.stale}"
@@ -2747,9 +2748,12 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "mcp_server_strategies": {
+          "jira-write": "item_actor_pat"
+        },
         "workflow_id": "wf_ams_w1_03"
       },
-      "description": "Nhắc ticket im lặng quá 24h (bước 7): quét ticket Incident/Support Request đang mở còn thiếu thông tin xử lý, đọc comment từng ticket, chọn ticket mà comment hợp lệ cuối đã quá 24h, nhắc đúng người theo nhánh (comment ghi bằng tài khoản người duyệt).",
+      "description": "Nhắc ticket im lặng quá 24h (bước 7): quét ticket Incident/Support Request đang mở còn thiếu thông tin xử lý, đọc comment từng ticket, chọn ticket mà comment hợp lệ cuối đã quá 24h, nhắc đúng người theo nhánh (comment ghi bằng tài khoản Monitor của từng ticket).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_03.jsonl",
       "id": "wf_ams_w1_03",
@@ -2784,7 +2788,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.6.1"
+      "version": "1.7.0"
     },
     {
       "data_classes": [

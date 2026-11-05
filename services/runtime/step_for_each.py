@@ -96,7 +96,8 @@ def config_problems(step: dict) -> list[str]:
     if not isinstance(cfg, dict):
         return [f"{where} must be an object {{over, as?, max_items?, on_item_error?}}"]
     out = []
-    unknown = sorted(set(cfg) - {"over", "as", "max_items", "on_item_error", "gather"})
+    unknown = sorted(set(cfg) - {"over", "as", "max_items", "on_item_error", "gather",
+                                 "actor_from"})
     if unknown:
         out.append(f"{where}: unknown key(s) {unknown}")
     over = cfg.get("over")
@@ -110,6 +111,7 @@ def config_problems(step: dict) -> list[str]:
         out.append(f"{where}.max_items must be an integer 1–{MAX_ITEMS_CEILING}")
     if cfg.get("on_item_error", "fail") not in ON_ITEM_ERROR:
         out.append(f"{where}.on_item_error must be one of {ON_ITEM_ERROR}")
+    out += _actor_from_problems(cfg.get("actor_from"), str(cfg.get("as", DEFAULT_AS)), where)
     out += _gather_problems(cfg.get("gather"), where)
     if step.get("type") in NOT_ITERABLE_TYPES:
         out.append(f"{where}: a {step.get('type')} step runs once, never per item")
@@ -125,6 +127,47 @@ def _gather_problems(gather: Any, where: str) -> list[str]:
             f"and path be a dotted ${{ref}} path" for name, path in gather.items()
             if not _AS_RE.match(str(name)) or name in RESULT_KEYS
             or not (isinstance(path, str) and _PATH_RE.match(path))]
+
+
+#: ``for_each.actor_from`` (spec ams-w1-03-monitor-pat-auto): a ``${<as>.<field>…}`` ref read
+#: on each item to the acting person's sub, stamped per child as ``inputs._item_actor_sub``
+#: for an ``item_actor_pat`` MCP call (e.g. the ticket's Monitor). Must reference the item
+#: binding (``as``), never another step — the actor is a property OF the item.
+def _actor_from_problems(actor_from: Any, as_var: str, where: str) -> list[str]:
+    if actor_from is None:
+        return []
+    m = _FULL_REF_RE.match(actor_from) if isinstance(actor_from, str) else None
+    if not m:
+        return [f"{where}.actor_from must be one ${{ref}} to the item's actor field "
+                f"(got {actor_from!r})"]
+    path = m.group(1).strip()
+    root = path.split(".", 1)[0]
+    if root != as_var:
+        return [f"{where}.actor_from {actor_from!r} must read the item binding "
+                f"${{{as_var}.…}}, not {root!r}"]
+    if "." not in path:
+        return [f"{where}.actor_from {actor_from!r} must name a field of the item "
+                f"(e.g. ${{{as_var}.monitor_name}})"]
+    return []
+
+
+def actor_sub_of(step: dict, item: Any) -> str | None:
+    """The acting person's sub for ``item`` per ``for_each.actor_from`` (``None`` when the
+    step declares no ``actor_from`` or the field is empty/missing). The field is read on the
+    ITEM only (``actor_from`` is ``${<as>.<field>}``); a blank/missing value ⇒ ``None`` so the
+    per-item MCP call fails closed (``item_actor_pat`` ⇒ resolvable 'no actor named')."""
+    cfg = step.get(FOR_EACH_KEY) or {}
+    ref = cfg.get("actor_from")
+    if not ref:
+        return None
+    m = _FULL_REF_RE.match(str(ref))
+    if not m:
+        return None
+    # path = "<as>.<field>[.<field>…]"; walk the tail on the item (the head is the binding).
+    tail = m.group(1).strip().split(".")[1:]
+    value = walk_path(item, tail) if tail else None
+    text = "" if value is None else str(value).strip()
+    return text or None
 
 
 def gathered(results: list[tuple[str, Any, str | None]], gather: dict | None) -> dict:
@@ -152,8 +195,14 @@ def child_id(step_id: str, index: int) -> str:
     return f"{step_id}[{index}]"
 
 
-def child_step(step: dict, index: int) -> dict:
-    """The step item ``index`` runs: no ``for_each``, its own id (and MCP call key)."""
+def child_step(step: dict, index: int, item: Any = None) -> dict:
+    """The step item ``index`` runs: no ``for_each``, its own id (and MCP call key).
+
+    ``item`` is the current list element; when the step declares ``for_each.actor_from``
+    its resolved value is stamped as ``inputs._item_actor_sub`` (spec
+    ams-w1-03-monitor-pat-auto) — the per-item acting person for an ``item_actor_pat`` MCP
+    call. It is a RESERVED platform input (``mcp_gate.RESERVED_CALL_INPUTS``): only this
+    stamp sets it, never authored pack/user data, so who-acts stays platform-decided."""
     child = copy.deepcopy({k: v for k, v in step.items() if k != FOR_EACH_KEY})
     cid = child_id(str(step["id"]), index)
     child["id"] = cid
@@ -161,6 +210,9 @@ def child_step(step: dict, index: int) -> dict:
     if isinstance(inputs, dict) and inputs.get("step_id") == step["id"]:
         inputs["step_id"] = cid
         inputs["usage_id"] = step["id"]
+        actor = actor_sub_of(step, item)
+        if actor is not None:
+            inputs["_item_actor_sub"] = actor
     return child
 
 
@@ -240,7 +292,7 @@ async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]
         scope = dict(vars_)
         scope[as_var] = item
         try:
-            result, control = await run_child(child_step(step, index), scope)
+            result, control = await run_child(child_step(step, index, item), scope)
         except Exception as exc:  # noqa: BLE001 — one item's failure is reported, not lost
             if _is_cancel(exc):
                 raise
@@ -325,7 +377,7 @@ async def run_in_process(executor: Any, wf: Any, step: Any, ctx: Any) -> dict:
 __all__ = [
     "DEFAULT_AS", "DEFAULT_MAX_ITEMS", "FOR_EACH_KEY", "FOR_EACH_PATCH", "ForEachError", "MAX_ITEMS_CEILING",
     "NOT_ITERABLE_TYPES", "ON_ITEM_ERROR", "PARENT_ROW_ACTIVITY", "PARENT_ROW_PATCH",
-    "child_id", "child_step", "collect",
+    "actor_sub_of", "child_id", "child_step", "collect",
     "config_problems", "gathered", "item_var", "resolve_items", "run_in_process", "run_items",
     "run_on_temporal",
 ]
