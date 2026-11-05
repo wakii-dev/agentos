@@ -77,6 +77,7 @@
   "admin.audit.event.run-degraded": "Shift stopped with a reason",
   "admin.audit.event.run-failed": "Shift failed",
   "admin.audit.event.run-handoff": "Handed off to another workflow",
+  "admin.audit.event.run-handoff-reused": "Already handed off earlier — not handed again",
   "admin.audit.event.run-login-resolved": "Signed in / registered — continuing",
   "admin.audit.event.run-login-wait-closed": "Sign-in wait closed",
   "admin.audit.event.run-partially-failed": "Shift partly completed",

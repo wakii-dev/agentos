@@ -131,6 +131,29 @@ def tenant_instance(store: Any, target_id: str, tenant_id: str) -> str:
     return candidate if row and row["canonical"] == target_id else target_id
 
 
+#: Run statuses after which the same item may be handed again (a retry of a failed hand).
+RETRYABLE_STATUSES = ("failed", "cancelled", "degraded", "partially_failed")
+
+
+def live_handoff(store: Any, *, tenant_id: str, target_id: str,
+                 item_key: str) -> dict[str, Any] | None:
+    """A handoff of the same ``item_key`` to the same target that is still running or
+    has succeeded — from ANY parent run. A source that re-spawns its intake run per
+    item update (ticket poll) must not hand the same item twice (#1835); a hand whose
+    run failed / degraded may be made again. No ``item_key`` ⇒ no dedupe."""
+    if not item_key:
+        return None
+    with store._conn() as conn:
+        row = store._fetchone(
+            conn, "SELECT s.spawn_key, s.run_id, s.dispatched_at, r.status, r.inputs_json "
+                  "FROM run_spawns s JOIN runs r ON r.run_id = s.run_id "
+                  "WHERE s.tenant_id = %s AND s.origin = %s AND s.workflow_id = %s "
+                  "AND s.item_key = %s AND NOT (r.status = ANY(%s)) "
+                  "ORDER BY s.claimed_at DESC LIMIT 1",
+            (tenant_id, ORIGIN, target_id, item_key, list(RETRYABLE_STATUSES)))
+    return dict(row) if row else None
+
+
 def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     """The activity body (store-injectable). Raises ``targets.SpawnRefused``."""
     from ..factory_metrics import record_run
@@ -176,6 +199,19 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     # child trusts ``_run_chain`` / ``_session_worker_map`` as its tenant and sessions
     # (senior review 2026-10-25).
     inputs = {k: v for k, v in inputs.items() if not str(k).startswith("_") and k != "chain"}
+    existing = live_handoff(store, tenant_id=tenant_id, target_id=target_id,
+                            item_key=item_key)
+    if existing is not None:
+        logger.info("handoff %s→%s item %s reuses run %s (%s)", parent_run_id, target_id,
+                    item_key, existing["run_id"], existing["status"])
+        store.audit(event_type="run.handoff.reused", run_id=parent_run_id, actor=subject,
+                    tenant_id=tenant_id,
+                    payload={"step_id": step_id, "target_workflow": target_id,
+                             "child_run_id": existing["run_id"], "item_key": item_key,
+                             "child_status": existing["status"]})
+        return {"spawn_key": existing["spawn_key"], "run_id": existing["run_id"],
+                "workflow_id": target_id, "inputs": _inputs_of(existing["inputs_json"]),
+                "dispatched": existing["dispatched_at"] is not None}
     spawned = mint_spawned_run(
         store, key=spawn_key(ORIGIN, parent_run_id, step_id, item_key),
         tenant_id=tenant_id, origin=ORIGIN, source_ref=parent_run_id, item_key=item_key,
@@ -213,5 +249,6 @@ async def start_handoff_run(payload: dict) -> dict:
         raise application_error(exc) from exc
 
 
-__all__ = ["MAX_DEPTH", "acting_subject", "allowed_target", "ancestor_workflows", "start_handoff",
-           "start_handoff_run", "tenant_instance"]
+__all__ = ["MAX_DEPTH", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
+           "ancestor_workflows", "live_handoff", "start_handoff", "start_handoff_run",
+           "tenant_instance"]
