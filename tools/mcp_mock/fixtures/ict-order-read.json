@@ -11,7 +11,8 @@
     "SR-02.1 (spec ams-sr-02-1-aegis R-3 / R-4 / R-5 / R-10 / R-11, T-0 / T-1): two NEW tools on the same aegis server and the same upstream service (ict-be-rsa-v2-service); getOrderByOrderCode above is UNCHANGED (its additionalProperties:false consumers, incident !88). aegis MR T-A not delivered yet: no tools/list probe, names and schemas follow the spec contract; verified_against null.",
     "getOrderCheckSnapshot = GET /api/v1/order/{orderCode}?isReal=true (same operation as getOrderByOrderCode). aegis select renames data.orderData.details → lines (one object per line, AD-21 of INC-08.1). Types from the source DTOs (T-0, AD-28): ict-nest-oms packages/oms/lib/dto/create-order.dto.ts (order header: orderType STRING :325, reasonCancel string :526, createdBy / modifiedBy = employee CODE :365 / :471 — names are the separate createdByName / modifiedByName, cut), common.dto.ts DetailLib (isPromotion STRING :78, lineNum number :108), PromotionResponse (isRatio STRING :334), EmployeeLib (step number = EmployeeStep :473, orderCancelChannel number :482 — no enum, the numeric order channel, 0 = unknown/system). totalBill is RECOMPUTED by rsa-v2 = OMS totalBill − Σ paymentData.totalVoucher; totalBillWithoutVoucher = OMS totalBill (orders.service.ts:2502-2509). No order ⇒ data.orderData null ⇒ {}.",
     "getEInvoiceByOrderCode = GET /api/v1/e-invoices?orderCode= (e-invoices.controller.ts:67). aegis select = {version, invoice: invoiceData.{allowlist}}; types from ict-nest-invoice-v2 get-einvoice-info.dto.ts (form / invoiceType / delaySign numbers, status STRING). version ∈ {invoice, preview} (InvoiceVersion: invoice when the order is Completed / FullReturn / PartialReturn). creationBy / lastModificationBy are NOT in the allowlist: T-0 could not prove they are codes (pass-through of the e-invoice backend, no creationByName sibling) ⇒ cut until line-ict confirms (AD-8). No invoice and no preview ⇒ upstream HTTP 400 RSA_EINVOICE_PREVIEW_NOT_FOUND ⇒ a TOOL error, not {} (the error body shape is synthetic). SIDE EFFECTS (T-0, e-invoices.service.ts:41-142): the GET renders a draft at print-center when numBill is empty, and uploads the issued PDF to S3 on every call when numBill is set ⇒ the workflow step stays OFF behind a data flag until OQ-6 is answered.",
-    "Keyed on orderCode (fixture_by_argument) — SR-02.1 golden cases (synthetic): ICT-MOCK-0201 completed, 2 lines (MOCK-SKU-001 with promotion KM-MOCK-01, MOCK-SKU-002), invoice issued (no taxNumber, personal); 0202 confirmed (not completed), no promotions key, invoice preview without numBill (chưa cấp); 0203 no order ({} / invoice tool error); 0204 cancelled (reasonCancel, step 4 with orderCancelChannel 2), invoice tool error; 0205 completed 2026-10-01 (older than the 7-day log retention), company invoice with taxNumber. Default ICT-MOCK-0200 carries every field (contract trial). Employee codes NV-MOCK-*, MST-MOCK-* are placeholders; orderType '1' and status strings are placeholders, not the system's values."
+    "Keyed on orderCode (fixture_by_argument) — SR-02.1 golden cases (synthetic): ICT-MOCK-0201 completed, 2 lines (MOCK-SKU-001 with promotion KM-MOCK-01, MOCK-SKU-002), invoice issued (no taxNumber, personal); 0202 confirmed (not completed), no promotions key, invoice preview without numBill (chưa cấp); 0203 no order ({} / invoice tool error); 0204 cancelled (reasonCancel, step 4 with orderCancelChannel 2), invoice tool error; 0205 completed 2026-10-01 (older than the 7-day log retention), company invoice with taxNumber. Default ICT-MOCK-0200 carries every field (contract trial). Employee codes NV-MOCK-*, MST-MOCK-* are placeholders; orderType '1' and status strings are placeholders, not the system's values.",
+    "SR-02.1 T-4/T-5 (2026-11-06): getOrderByOrderCode answers the SR-02.1 golden orders too (fixture data only — the tool's schema, select and every earlier case are unchanged): ICT-MOCK-0201 paid in full by MoMo (transactionVendor TXN-MOCK-0201, the code ict-payment-read maps back to this order); 0202 one payment not paid (900000 owing); 0203 no order ({}); 0204 cancelled, no payment history (payments key absent); 0205 partly paid (deposit 1000000 paid, 1490000 owing)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-order-read",
@@ -727,7 +728,176 @@
               "paymentDate": "2026-10-26T13:00:00"
             }
           ]
-        }
+        },
+        "ICT-MOCK-0201": {
+          "orderCode": "ICT-MOCK-0201",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "Bán lẻ",
+          "totalBill": 5680000,
+          "total": 5680000,
+          "totalCustomerDeposit": 0,
+          "totalCustomerDepositedAndPaid": 5680000,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "payments": [
+            {
+              "paymentCode": "PAY-MOCK-0201",
+              "isPayment": true,
+              "total": 5680000,
+              "remainingAmount": 0,
+              "totalCash": 0,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Thành công",
+              "onlinePartner": "MoMo",
+              "methods": [
+                {
+                  "name": "Ví MoMo",
+                  "paymentMethodId": 5,
+                  "paymentRequestCode": "PRQ-TXN-MOCK-0201",
+                  "amount": [
+                    5680000
+                  ],
+                  "details": [
+                    {
+                      "amount": 5680000,
+                      "createdDate": "2026-11-04T10:19:00",
+                      "transactionVendor": "TXN-MOCK-0201"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "omsPayments": [
+            {
+              "paymentCode": "PAY-MOCK-0201",
+              "total": 5680000,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-11-04T10:19:00"
+            }
+          ]
+        },
+        "ICT-MOCK-0202": {
+          "orderCode": "ICT-MOCK-0202",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "Bán lẻ",
+          "totalBill": 900000,
+          "total": 900000,
+          "totalCustomerDeposit": 0,
+          "totalCustomerDepositedAndPaid": 0,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "payments": [
+            {
+              "paymentCode": "PAY-MOCK-0202",
+              "isPayment": false,
+              "total": 900000,
+              "remainingAmount": 900000,
+              "totalCash": 0,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Chờ thanh toán",
+              "methods": []
+            }
+          ],
+          "omsPayments": [
+            {
+              "paymentCode": "PAY-MOCK-0202",
+              "total": 900000,
+              "paymentType": 1,
+              "paymentStatus": 1,
+              "paymentDate": "2026-11-05T15:05:00"
+            }
+          ]
+        },
+        "ICT-MOCK-0204": {
+          "orderCode": "ICT-MOCK-0204",
+          "orderStatus": 2,
+          "orderStatusName": "Đã huỷ",
+          "orderType": "Bán lẻ",
+          "totalBill": 8990000,
+          "total": 8990000,
+          "totalCustomerDeposit": 0,
+          "totalCustomerDepositedAndPaid": 0,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0
+        },
+        "ICT-MOCK-0205": {
+          "orderCode": "ICT-MOCK-0205",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "Bán lẻ",
+          "totalBill": 2490000,
+          "total": 2490000,
+          "totalCustomerDeposit": 1000000,
+          "totalCustomerDepositedAndPaid": 1000000,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "payments": [
+            {
+              "paymentCode": "PAY-MOCK-0205A",
+              "isPayment": true,
+              "total": 1000000,
+              "remainingAmount": 0,
+              "totalCash": 1000000,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Thành công",
+              "methods": [
+                {
+                  "name": "Tiền mặt",
+                  "paymentMethodId": 1,
+                  "paymentRequestCode": "PRQ-MOCK-0205A",
+                  "amount": [
+                    1000000
+                  ],
+                  "details": [
+                    {
+                      "amount": 1000000,
+                      "createdDate": "2026-10-01T09:05:00"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "paymentCode": "PAY-MOCK-0205B",
+              "isPayment": false,
+              "total": 1490000,
+              "remainingAmount": 1490000,
+              "totalCash": 0,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Chờ thanh toán",
+              "methods": []
+            }
+          ],
+          "omsPayments": [
+            {
+              "paymentCode": "PAY-MOCK-0205A",
+              "total": 1000000,
+              "paymentType": 2,
+              "paymentStatus": 4,
+              "paymentDate": "2026-10-01T09:05:00"
+            },
+            {
+              "paymentCode": "PAY-MOCK-0205B",
+              "total": 1490000,
+              "paymentType": 1,
+              "paymentStatus": 1,
+              "paymentDate": "2026-10-01T09:30:00"
+            }
+          ]
+        },
+        "ICT-MOCK-0203": {}
       },
       "annotations": {
         "readOnlyHint": true,

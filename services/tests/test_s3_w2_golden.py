@@ -26,7 +26,8 @@ def _pack() -> dict:
     return load_pack_file(PACK_FILE)
 
 
-#: (workflow, tenant) — every tenant a workflow installs in (SR-02.1 / SR-13.1: both)
+#: (workflow, tenant) — every tenant a workflow installs in (SR-13.1: both; SR-02.1 is FADS
+#: only since spec ams-sr-02-1-aegis AD-5)
 RUNS = [(wf["id"], t) for wf in _pack()["workflows"]
         for t in pack_v2.workflow_scope(_pack(), wf["id"])]
 WORKFLOWS = [wf["id"] for wf in _pack()["workflows"]]
@@ -39,7 +40,7 @@ def _run(tmp_path: Path, golden: Path, tenant: str) -> tuple[int, dict]:
 
 
 def test_every_workflow_names_its_golden_and_the_files_load():
-    assert len(WORKFLOWS) == 13 and len(RUNS) == 15
+    assert len(WORKFLOWS) == 13 and len(RUNS) == 14
     for wf in _pack()["workflows"]:
         assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{wf['id']}.jsonl"
         for name in (wf["id"], f"{wf['id']}_broken"):

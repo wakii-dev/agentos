@@ -65,11 +65,22 @@
   "mcp_servers": [
     {
       "allow_tools": [
-        "getOrderByOrderCode"
+        "getEInvoiceByOrderCode",
+        "getOrderByOrderCode",
+        "getOrderCheckSnapshot"
       ],
       "delegation_level": "L0",
       "display_name": "FPTShop — đọc đơn hàng và thanh toán",
       "server_key": "ict-order-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getPaymentByTransCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — tra giao dịch thanh toán",
+      "server_key": "ict-payment-read",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -129,8 +140,7 @@
     {
       "allow_tools": [
         "get_order",
-        "get_order_lines",
-        "list_user_actions"
+        "get_order_lines"
       ],
       "delegation_level": "L0",
       "display_name": "RSA theo dự án của ticket",
@@ -2514,12 +2524,13 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01a_get_order",
+            "id": "s01a_get_payment_by_trans_code",
             "params": {
-              "order_code": "TODO_AUTHOR"
+              "partner_id": "TODO_AUTHOR",
+              "payment_trans_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
+              "skill_id": "mcp_ict_payment_read_get_payment_by_trans_code",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.1",
@@ -2528,16 +2539,14 @@
           },
           {
             "depends_on": [
-              "s01a_get_order"
+              "s01a_get_payment_by_trans_code"
             ],
-            "id": "s01b_list_user_actions",
+            "id": "s01b_get_order_check_snapshot",
             "params": {
-              "from": "TODO_AUTHOR",
-              "order_code": "TODO_AUTHOR",
-              "to": "TODO_AUTHOR"
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_list_user_actions",
+              "skill_id": "mcp_ict_order_read_get_order_check_snapshot",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.2",
@@ -2546,31 +2555,168 @@
           },
           {
             "depends_on": [
-              "s01b_list_user_actions"
+              "s01b_get_order_check_snapshot"
             ],
-            "id": "s01c_get_order_lines",
+            "id": "s01c_step_people",
             "params": {
-              "order_code": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order_lines",
+              "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.3",
-            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.3)",
+            "title": "Người theo từng bước của đơn (mã NV, nhãn bước, giờ VN — chỉ lần cuối mỗi bước)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01c_get_order_lines"
+              "s01c_step_people"
             ],
-            "id": "s02a_detect",
+            "id": "s01d_expected_events",
             "params": {
-              "rules": "TODO_AUTHOR"
+              "columns": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "rule_table_decision",
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.4",
+            "title": "Sự kiện kỳ vọng cho Truy vết thao tác (bước OMS, mã NV, giờ)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_expected_events"
+            ],
+            "id": "s01e_get_order_by_order_code",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_order_read_get_order_by_order_code",
               "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.5",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01e_get_order_by_order_code"
+            ],
+            "id": "s01f_payment_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.6",
+            "title": "Tính từng mã thanh toán: số đã thu, phương thức, mã giao dịch đối tác",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01f_payment_rows"
+            ],
+            "id": "s01g_payment_totals",
+            "params": {
+              "aggregations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_totals",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.7",
+            "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01g_payment_totals"
+            ],
+            "id": "s01h_get_einvoice_by_order_code",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_order_read_get_e_invoice_by_order_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.8",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.8)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01h_get_einvoice_by_order_code"
+            ],
+            "id": "s01i_check_table",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.9",
+            "title": "Bảng đối chiếu ticket ↔ hệ thống (SKU, khuyến mãi, số tiền, giao dịch ↔ đơn)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01i_check_table"
+            ],
+            "id": "s01j_check_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.10",
+            "title": "Dữ kiện kết luận: đơn có/không, số mục lệch, tuổi đơn so với hạn lưu log, giờ VN",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01j_check_facts"
+            ],
+            "id": "s01k_log_trace_handoff",
+            "params": {
+              "allowed_targets": "TODO_AUTHOR",
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.11",
+            "title": "Chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace) kèm sự kiện kỳ vọng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01k_log_trace_handoff"
+            ],
+            "id": "s02a_select",
+            "inputs": {
+              "rows": "TODO_AUTHOR"
+            },
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.1",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.1)",
@@ -2578,9 +2724,28 @@
           },
           {
             "depends_on": [
-              "s02a_detect"
+              "s02a_select"
             ],
-            "id": "s02b_handoff",
+            "id": "s02b_detect",
+            "inputs": {
+              "facts": "${s02a_select.rows_templated}"
+            },
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.2",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_detect"
+            ],
+            "id": "s02c_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -2592,15 +2757,15 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.3",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.3)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02b_handoff"
+              "s02c_handoff"
             ],
-            "id": "s02c_handoff",
+            "id": "s02d_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -2612,8 +2777,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.4)",
             "type": "ai_generated"
           }
         ],
