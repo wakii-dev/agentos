@@ -122,3 +122,58 @@ chưa rõ trên máy; phải hiểu trước khi sửa pack.
 - test_mcp_item_actor_pat.py async (PG) — mới compile.
 - Sau rebase có 12 commit W1 mới (feat/1831-w1-04-inherit-parent-approver …) → chạy lại test để chắc không regress.
 - T-8 E2E + senior review + scan.
+
+## STATUS 2026-11-04 (phiên 3 — T-6b ĐÃ LÀM, verify lint pass)
+
+Phát hiện (bằng chứng, sửa nhận định phiên trước): đội SỬA THẲNG finished pack packs/*.json (commit
+4e153180, 7c8c73e0 …), KHÔNG qua generator; CI gate pack = scripts/check-domain-pack.mjs (chỉ quét
+services/sdk/domain_pack + services/domain, KHÔNG đụng workforce_seed/packs); pack_from_template --check
+KHÔNG ở pre-commit/CI. ⇒ sửa finished pack W1 tay là hợp lệ, verify bằng pytest test_s1_w1_pack / golden.
+
+### T-6b đã làm (verify được ở máy)
+- packs/ams-w1-ticket-coordination.json → wf_ams_w1_03:
+  * definition.mcp_server_strategies = {"jira-write": "item_actor_pat"}  (override per-workflow; jira-write
+    GLOBAL vẫn approver_pat ⇒ W1-02/W1-04 KHÔNG đổi)
+  * s05_jira_add_comment.for_each.actor_from = "${item.monitor_name}"
+  * version 1.6.0 → 1.7.0 ; description: "comment ghi bằng tài khoản Monitor của từng ticket"
+- contracts/schemas/worker-pack.schema.json → WorkerPackForEach thêm property "actor_from" (schema cũ
+  additionalProperties:false đã reject — pack_lint bắt được, đã sửa).
+- VERIFY: pack_lint.lint_pack(pack) so HEAD → 0 finding mới (41 baseline = có sẵn, không phải của tôi);
+  actor_from + mcp_server_strategies đều hợp lệ. (chạy ở máy sau khi pip install psycopg[binary] temporalio.)
+- Golden jsonl KHÔNG cần sửa: _golden_fake_engine docstring "Not modelled: credential bindings" ⇒ golden
+  không resolve PAT, chỉ đếm mock call; strategy đổi không đổi số comment (vẫn 4).
+
+### CÒN LẠI (cần môi trường chuẩn, KHÔNG làm được trên Windows)
+- contracts codegen: worker-pack.schema.json là NGUỒN gen client (contracts/generated/*). Đổi schema ⇒
+  generated tree drift ⇒ pre-commit bước G (contracts-check) + CI sẽ fail tới khi regen.
+  `make contracts-gen` cần scripts/contracts/.venv/bin (layout Linux/mac) + cargo-typify (Rust) — script
+  Linux-only; trên Windows Git Bash .venv tạo ra Scripts/ nên install.sh/gen.sh fail. ⇒ PHẢI chạy
+  `make contracts-gen` trên Linux/mac/CI rồi commit contracts/generated/* cùng MR. (đã cài openapi-typescript
+  v7.13.0; thiếu datamodel-codegen .venv + cargo-typify.)
+- Chạy test backend trên EKS: test_mcp_item_actor_pat.py (async PG), test_s1_w1_pack / test_s1_w1_03_golden.
+- T-8 E2E + senior review + scan.
+
+### LƯU Ý COMMIT
+Trên Windows, pre-commit bước G (contracts-check) sẽ CHẶN commit vì generated chưa regen. Hai đường:
+(a) commit các file T-6b trên máy Linux/mac sau `make contracts-gen`; hoặc
+(b) nếu buộc commit trên Windows: chạy regen ở CI/máy khác trước, pull generated về. KHÔNG --no-verify.
+Pip đã thêm vào interpreter máy: psycopg[binary], temporalio (để chạy pack_lint ở máy) — không ảnh hưởng repo.
+
+## STATUS 2026-11-04 (phiên 4 — rebase lên ci mới, push)
+
+- Rebase 2 commit (fa8e1480 động cơ, 5e0ddc5f T-6a) lên origin/ci mới (có feat/1837-approver-executor-split
+  + feat/1836 …). Rebase sạch; stash-pop T-6b conflict ở version wf_ams_w1_03 (ci bump 1.6.1, mình 1.7.0)
+  → giải: giữ 1.7.0 (cao hơn, định nghĩa mình đổi). Pack verify lại: mcp_server_strategies + actor_from còn.
+- Đã push --force-with-lease: fa8e1480…7651cab5 (2 commit trên nhánh).
+- ⚠️ feat/1837 chạm approver/executor split — rebase sạch về TEXT; PHẢI chạy lại test backend trên EKS
+  để chắc không regress ngữ nghĩa (mcp_person_pat / pack W1).
+
+## T-6b — CHẶN TUYỆT ĐỐI trên Windows (không phải chưa làm)
+Pre-commit bước G chạy `make contracts-check`. Máy Windows: `make: command not found` ⇒ hook fail NGAY,
+BẤT KỂ generated đúng/sai. Cộng thêm regen cần `.venv/bin` (Windows ra Scripts/) + cargo-typify (NONE) +
+datamodel-codegen. ⇒ commit T-6b KHÔNG qua được pre-commit trên máy này.
+Đường chốt (chọn 1):
+  A. Commit T-6b trên Linux/mac/CI: `make contracts-gen` → git add (gồm contracts/generated) → commit → push.
+  B. (không khuyến nghị) --no-verify = đưa generated-drift vào lịch sử, CI đỏ. Rule cấm.
+File T-6b sẵn trong working tree nhánh này (đã rebase): worker-pack.schema.json, pack wf_ams_w1_03,
+spec, handoff. mcp_schema_ddl.py + writers.py ĐÃ nằm trong commit 5e0ddc5f.

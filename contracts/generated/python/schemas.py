@@ -2817,6 +2817,10 @@ class WorkerPackForEach(BaseModel):
     """
     Fan-in: `{name: path}` — one flat, distinct list per name walked on every succeeded item's result (`*` projects a list), e.g. `{"groups": "actors.*.group"}`; a name may not be a result key (items, count, succeeded, failed, skipped, report).
     """
+    actor_from: Annotated[str | None, Field(pattern='^\\$\\{[^}]+\\}$')] = None
+    """
+    One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto).
+    """
 
 
 class WorkerPackId(RootModel[str]):
