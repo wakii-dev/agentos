@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nhân viên số Truy vết thao tác (Log Center) — spec ams-log-trace-worker</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nhân viên số "Truy vết thao tác" — đọc Log Center, dựng nhật ký thao tác có căn cứ</h1>
+  <div class="sub">Spec slug <code>ams-log-trace-worker</code> · Owner <code>DatNM</code> · Born 2026-11-05 · Phục vụ <code>ams-sr-02-1-aegis</code> (R-5) và các luồng AMS cần "ai đã làm gì" · <span class="gate">BẢN 2.1 — B DUYỆT 2026-11-05 (+ 2 quyết định sau T-0)</span></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-05</td><td>Bản nháp 1. B chốt: (1) tách thành nhân viên số riêng, các luồng khác chuyển việc sang; (2) khoá chỉ đọc do ITBU cấp, không theo từng dev; (3) <b>quản trị tự thêm khoá (PAT) trên Portal khi dùng</b>; (4) làm từng bước, v1 theo mã đơn / mã giao dịch. Yêu cầu cốt lõi của B: <b>phải nắm ngữ cảnh người dùng đã thao tác gì, kết hợp hiểu quy trình + mã nguồn (RAI), rồi mới đối chiếu với log</b> để ra nhật ký thao tác chính xác. Đọc code <code>origin/ci</code> = <code>760bd0eb</code>.</td></tr>
+      <tr><td>2026-11-05</td><td>Bản 2 — <b>B duyệt spec</b>. B bổ sung: vận hành chỉ có 2 môi trường log — <b>test (CI/UAT) và prod, mỗi môi trường 1 key, dùng chung mọi service và mọi chuỗi</b>; <b>mỗi service của mỗi chuỗi có index log riêng</b> (tra bằng RAI/git). B duyệt 4 đề xuất: chụp log ngay khi ticket vào (R-14), khoảng tra lấy từ dữ liệu đơn (R-15), dựng Catalog theo Pareto (R-4), chạy bóng trước khi tự trả lời (R-16). Nguyên tắc phạm vi: <b>xây đủ cho use case cần trước, cần thêm thì mở rộng sau</b> — v1 chỉ các service SR-02.1 FADS dùng.</td></tr>
+      <tr><td>2026-11-05</td><td>Bản 2.1 — kết quả T-0 (§Design "Kết quả T-0") và 2 quyết định B chọn: (a) aegis chưa chuyển được khoá ES ⇒ <b>mở rộng aegis</b> một chế độ xác thực chung "khoá API của người gọi" (AD-8); (b) chuyển việc chỉ một chiều ⇒ <b>nhân viên Truy vết tự trả lời ticket</b> (qua duyệt, sau chạy bóng), SR-02.1 chỉ chuyển việc ngay khi ticket vào (AD-9). Thay thế "trả kết quả cho luồng gọi" ở bản 2.</td></tr>
+      <tr><td>2026-11-05</td><td>Bản 2.2 — B chọn <b>"v1 gọn + tách issue"</b>: v1 giao những gì làm được bằng kỹ năng sẵn có + 2 kỹ năng/sửa chung mới (T-2b, T-2c); phần cần năng lực nền tảng mới tách issue riêng (bảng "Phạm vi v1" ở §Design). v1 chạy bóng nên không ảnh hưởng requester.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Vấn đề.</b> Khoảng 21/33 ticket FADS mẫu (SR-02.1) được trả lời bằng việc dev ICT trace Log Center (Elasticsearch/Kibana của ITBU, chỉ dev có quyền). Log lưu tối đa <b>7 ngày</b>; 6 ca thất bại vì chờ escalate quá hạn. Log là dòng request/response HTTP, body là chuỗi JSON nhiều PII. Một số service .NET chỉ đẩy mức <code>Error</code> (ví dụ fulfillment) nên không có log thao tác. Index theo ngày, dạng <code>logs-prod-ict-&lt;service&gt;…-{yyyy.MM.dd}</code>.</p>
+    <p><b>Đọc log thô không đủ.</b> Một dòng <code>PUT …/cart/promotion 200</code> không nói được "nhân viên X gỡ mã KM Y khỏi đơn lúc 10:02, sau khi khách đã thanh toán". Muốn ra câu đó phải ghép 4 lớp: người dùng nói gì (ticket), đơn đang ở trạng thái nào (dữ liệu đơn), endpoint đó là thao tác nào trong quy trình (mã nguồn), và log ghi gì thật.</p>
+    <p><b>Nền tảng đã có (đã đọc code <code>origin/ci</code>).</b></p>
+    <ul>
+      <li><b>Khoá do người sở hữu/quản trị tự thêm</b>: kiểu xác thực <code>skill_owner_secret</code>. API <code>services/api/routes_mcp_credentials.py</code>: đăng ký khoá có xác nhận đồng ý (<code>POST /mcp/credentials</code>), thay khoá giữ nguyên id (<code>PUT …/{credential_id}</code>), gắn khoá cho mọi lượt dùng một server của một nhân viên số (<code>PUT /mcp/credentials/workers/{worker_id}/servers/{server_key}</code>), xem sẵn sàng (<code>GET /mcp/credentials/workers/{worker_id}</code>), quản trị thu hồi kèm lý do (<code>POST /admin/mcp/credentials/{id}/revoke</code>). Khoá chỉ đi qua <code>api_credentials.put_api_secret</code>; không response, log, audit nào chứa khoá.</li>
+      <li>Khoá đi trên header do server khai trong <code>credential_headers</code> (tối đa 4, mẫu <code>^[A-Za-z0-9][A-Za-z0-9-]{0,63}$</code>). <code>Authorization</code> nằm trong <code>RESERVED_HEADERS</code> (<code>services/runtime/tools/mcp_credentials_resolve.py</code>) ⇒ khoá ES phải đi header riêng, aegis đổi thành <code>Authorization: ApiKey …</code> phía upstream. Pack W2 đã dùng đúng mẫu này cho Jira (<code>X-Jira-Token</code>).</li>
+      <li>Server <code>transport='aegis'</code> + <code>skill_owner_secret</code>: giữ bearer người gọi khi còn hạn, hết hạn thì dùng danh tính dịch vụ của runtime (<code>services/runtime/tools/mcp_gateway_identity.py</code>).</li>
+      <li><code>client_credentials</code> + <code>worker_service_grants</code> (giấy phép chỉ đọc, có người chịu trách nhiệm, hạn ≤ 180 ngày — <code>services/runtime/tools/service_grants.py</code>) có cổng chạy nhưng <b>chưa có đường nào ghi khoá</b> vào vault (<code>op_ref("mcp", server_key)</code> chỉ được đọc). Vì vậy không chọn hướng này (AD-2).</li>
+      <li>Pack mỗi nhân viên số một <code>worker</code> (ví dụ <code>wk_ams_w2</code>); kỹ năng sẵn có: <code>workflow_handoff@1.0.0</code>, <code>rule_table_decision@1.1.0</code>, <code>join_text</code>, <code>table_totals@1.0.0</code>, <code>uploaded_table_intake</code>.</li>
+      <li><b>Khoá Log Center (B, 05/11)</b>: 2 key — test (CI/UAT) và prod — dùng chung mọi service, mọi chuỗi. Mỗi bản AgentOS (CI, prod) gắn đúng key môi trường của nó. Vì key đọc được log mọi chuỗi, giới hạn phạm vi phải nằm ở phía ta (AD-6).</li>
+      <li><b>Index</b>: mỗi service × chuỗi một index theo ngày (ví dụ CI <code>logs-ci-ict-rsa-background-jobs-{yyyy.MM.dd}</code>; service Node dùng tiền tố <code>PREFIX_LOG_NAME</code>). Bảng index lấy từ RAI/git (T-R), là dữ liệu.</li>
+      <li>RAI (ngữ cảnh mã nguồn/quy trình chuỗi ICT) là công cụ <b>của người phát triển</b>; danh mục MCP của AgentOS không có server RAI (đã grep). Dev ICT có script <code>ict-rsa-web/.ai/skills/bug-trace/scripts/log_trace.py</code> (tra theo mã đơn, che PII).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Kiểm bằng</th><th>Mức</th></tr>
+      <tr><td>R-1</td><td><b>Nhân viên số riêng</b> "Truy vết thao tác" (pack <code>ams-log-trace</code>, worker <code>wk_ams_log_trace</code>, workflow <code>wf_ams_log_trace</code>, tenant <code>fptshop</code>), chỉ đọc. Luồng khác gọi qua chuyển việc với đầu vào chuẩn (R-3), không tự gọi Log Center.</td><td>Pack seed + <code>wf_readiness</code>; SR-02.1 gọi được và nhận kết quả.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Khoá do quản trị tự thêm</b>: khoá ES chỉ đọc nhập trên Portal, gắn cho <code>wk_ams_log_trace</code> × <code>ict-log-read</code>. Thiếu/thu hồi/hết hạn ⇒ lượt chạy dừng với câu hướng dẫn cụ thể (ai thêm, ở đâu), không gọi ẩn danh, không dùng khoá khác.</td><td>Test: không gắn khoá ⇒ lỗi <code>auth</code> có hướng dẫn; khoá không xuất hiện trong response/log/audit (grep).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Ngữ cảnh người dùng trước, log sau.</b> Đầu vào gồm: mốc tra (<code>order_code</code> hoặc <code>payment_trans_code</code>), khoảng thời gian, <b>lời khai của requester</b> (ai, làm gì, lúc nào, mong muốn — đã trích từ ticket), và <b>sự kiện kỳ vọng</b> từ dữ liệu đơn (người theo từng bước <code>EmployeeStep</code>, trạng thái, mốc giờ). Thiếu mốc tra ⇒ dừng sớm, nói thiếu gì.</td><td>Golden: ca thiếu mốc; ca đủ ngữ cảnh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Bản đồ thao tác (Action Catalog) là dữ liệu có nguồn gốc mã nguồn.</b> Mỗi mục: service · method · mẫu path · tên thao tác tiếng Việt · màn hình/nút người dùng bấm · bước quy trình (map <code>EmployeeStep</code> khi có) · danh sách trường nghiệp vụ được phép rút (ví dụ mã KM, SKU, số tiền, mã liên kết) · <b>căn cứ mã nguồn</b> (repo, file:line, commit) · người duyệt · phiên bản. Dựng ngoài giờ chạy bằng RAI + đọc source; runtime chỉ tra bảng.</td><td>Validator schema: thiếu căn cứ mã nguồn hoặc người duyệt ⇒ từ chối nạp; test đổi bảng không sửa code.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Tra theo khuôn cố định</b>: tool <code>ict-log-read.searchLogs</code> nhận khoá index (enum), trường mốc (enum), giá trị (mẫu <code>^[A-Za-z0-9_-]{4,40}$</code>), khoảng thời gian ≤ 7 ngày, ≤ 100 dòng; không nhận query tự do; response chỉ trường trong allowlist, <b>không có body</b>.</td><td>Test hợp đồng tool (mẫu sai ⇒ từ chối trước khi gọi); lint aegis.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Hết hạn 7 ngày</b>: khoảng cần tra cũ hơn <code>log_retention_days</code> (dữ liệu, = 7) ⇒ kết luận <code>log_expired</code> ngay, không gọi tra.</td><td>Golden đơn cũ; test đổi số qua dữ liệu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Lần manh mối có giới hạn</b>: từ kết quả vòng 1 chỉ lấy mã liên kết mà Catalog cho phép (traceId, cartId, paymentTransCode…), tra tiếp tối đa 2 vòng, tổng ≤ 5 lần gọi mỗi lượt (dữ liệu).</td><td>Test: vượt giới hạn ⇒ dừng và ghi "chưa tra hết"; không lấy mã ngoài allowlist.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Nhật ký thao tác + đối chiếu</b>: mỗi dòng = giờ VN · thao tác (từ Catalog) · bước quy trình · mã NV · kết quả (thành công / mã lỗi) · căn cứ (id bản ghi log, mục Catalog). Mỗi dòng gắn trạng thái đối chiếu với ngữ cảnh: <code>khớp kỳ vọng</code> / <code>chỉ có trong log</code> / <code>kỳ vọng nhưng không thấy log</code> / <code>mâu thuẫn lời khai</code>. Endpoint chưa có trong Catalog ⇒ "thao tác chưa định danh (path)", không đoán, và vào hàng chờ gán nhãn.</td><td>Golden từ ca dev đã trace; test endpoint lạ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Luật bất thường là dữ liệu</b>: lỗi 4xx/5xx, gọi trùng, thao tác sau khi đơn hủy/đã thu tiền, mã NV khác người theo bước, khoảng trống bất thường.</td><td>Mỗi luật một ca golden; đổi luật qua dữ liệu.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-10</td><td><b>Kết luận</b> một trong: <code>log_expired</code> / <code>no_log_coverage</code> (service không ghi log thao tác) / <code>no_action_in_log</code> / <code>action_found</code> / <code>claim_contradicted</code>, lý do nêu số. Tóm tắt bằng mô hình <b>chỉ đọc nhật ký đã che PII</b>, mỗi câu trích id dòng; câu không có căn cứ bị loại; bộ kiểm hỏng ⇒ chỉ trả bảng.</td><td>Golden <code>decision_strict</code> 1.0; test câu bịa bị loại.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>PII</b>: không body, không tên/SĐT/CCCD khách, chỉ mã NV và trường nghiệp vụ trong allowlist; redact trước mô hình, fail-closed. Nhật ký đã che lưu kèm lượt chạy để còn bằng chứng sau 7 ngày.</td><td>Test redact; grep fixture không PII.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Đo được độ chính xác</b>: golden dựng lại từ các ca dev đã trace (đáp án dev = chuẩn), báo recall/precision thao tác, độ phủ Catalog (% dòng log định danh được), tỷ lệ ca không cần dev.</td><td>Runner golden exit ≠ 0 dưới ngưỡng (OQ-8).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Chụp log ngay khi ticket vào</b>: luồng gọi chuyển việc ngay lúc nhận ticket (không chờ escalate); nhật ký đã che lưu kèm lượt chạy để dùng lại khi log nguồn đã hết hạn.</td><td>Golden: ca chạy lại sau 7 ngày dùng nhật ký đã lưu, không gọi tra.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Khoảng tra từ dữ liệu đơn</b>: từ giờ tạo đơn đến giờ hoàn tất/hủy (± biên dữ liệu), cắt theo 7 ngày; lọc thêm theo mã shop khi trường có. Thiếu mốc giờ ⇒ dùng khoảng ticket nêu, ghi rõ.</td><td>Test: khoảng tra khớp mốc đơn; thiếu mốc ⇒ dùng khoảng ticket.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Chạy bóng</b>: chế độ (dữ liệu) <code>shadow</code> — chạy, lưu kết quả, không gửi requester; so với đáp án dev. Chỉ chuyển sang trả lời (qua duyệt) khi đạt ngưỡng R-12.</td><td>Test: <code>shadow</code> không sinh bước ghi ticket; báo cáo so sánh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Bảng index là dữ liệu</b>: (chuỗi/tenant × service × môi trường) → mẫu index + họ logger + mức log + trường mốc. Tenant chỉ thấy index của chuỗi mình.</td><td>Test: tenant <code>fptshop</code> không chọn được index chuỗi khác.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Bước 2 (v2, spec sau)</b>: tra theo mã NV + ngày (check-in/check-out), qua security riêng. Không làm trong spec này.</td><td>—</td><td><span class="pill p3">Won't (v1)</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Bốn lớp ngữ cảnh ghép thành nhật ký thao tác</h3>
+    <div class="flabel">Ngữ cảnh đến trước, log đến sau — mô hình không đọc log thô</div>
+    <div class="flow">
+      <div class="fnode act"><span class="t">① Lời khai requester</span><span class="d">ai · làm gì · lúc nào · mong muốn (từ ticket, luồng gọi trích)</span></div><span class="farrow">+</span>
+      <div class="fnode act"><span class="t">② Dữ liệu đơn</span><span class="d">người theo bước <code>EmployeeStep</code>, trạng thái, mốc giờ (<code>ict-order-read</code>)</span></div><span class="farrow">+</span>
+      <div class="fnode good"><span class="t">③ Action Catalog</span><span class="d">endpoint → thao tác → bước quy trình, có căn cứ mã nguồn (dựng bằng RAI + source)</span></div><span class="farrow">+</span>
+      <div class="fnode"><span class="t">④ Log thật</span><span class="d"><code>ict-log-read.searchLogs</code>, allowlist trường</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Nhật ký thao tác đối chiếu</span><span class="d">mỗi dòng có căn cứ + trạng thái khớp / lệch</span></div>
+    </div>
+    <p>① và ② tạo <b>sự kiện kỳ vọng</b> (ví dụ "bước 2 xác nhận thu tiền — NV 12345 — 10:01"). ③ biến ④ thành <b>sự kiện thực tế</b>. Ghép kỳ vọng ↔ thực tế bằng luật tất định (cùng thao tác/bước, cùng mã NV, lệch giờ ≤ cửa sổ dữ liệu). Độ chính xác đến từ ③ có căn cứ mã nguồn và phép ghép tất định, không từ việc mô hình "hiểu" log (G0 inv. 2).</p>
+
+    <h3>Luồng chạy</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">SR-02.1 / luồng khác</span><span class="d">chuyển việc: mốc tra + ngữ cảnh ①②</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">wf_ams_log_trace</span><span class="d">wk_ams_log_trace, L1 chỉ đọc</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">MCP hub AgentOS</span><span class="d"><code>skill_owner_secret</code>: khoá quản trị đã gắn → header <code>X-Log-Api-Key</code></span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">aegis /mcp/ict-log-read</span><span class="d">khuôn query cố định; đổi header → <code>Authorization: ApiKey</code></span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Elasticsearch ITBU</span><span class="d"><code>_search</code> index log ICT, khoá chỉ đọc</span></div>
+    </div>
+
+    <h3>Các bước (mỗi bước một kỹ năng, một việc)</h3>
+    <table>
+      <tr><th>Bước</th><th>Kỹ năng</th><th>Việc</th></tr>
+      <tr><td><code>s01</code></td><td><code>rule_table_decision@1.1.0</code></td><td>Lập phạm vi: mốc → khoá index + trường mốc (bảng phủ log theo service); khoảng thời gian; quá <code>log_retention_days</code> ⇒ <code>log_expired</code>; service chỉ ghi Error ⇒ <code>no_log_coverage</code>.</td></tr>
+      <tr><td><code>s02</code></td><td>MCP <code>ict-log-read.searchLogs</code></td><td>Tra vòng 1.</td></tr>
+      <tr><td><code>s03</code></td><td>tra bảng Catalog (loại kỹ năng: T-0 chọn loại sẵn có; thiếu ⇒ thêm ở generic tier "tra theo mẫu path", không per-case)</td><td>Định danh thao tác, rút trường cho phép, lấy mã liên kết.</td></tr>
+      <tr><td><code>s04</code></td><td>MCP <code>searchLogs</code> (lặp có giới hạn)</td><td>Tra vòng 2 theo mã liên kết (R-7).</td></tr>
+      <tr><td><code>s05</code></td><td>ghép bảng (join theo thao tác/bước + mã NV + cửa sổ giờ)</td><td>Đối chiếu kỳ vọng ↔ thực tế (R-8).</td></tr>
+      <tr><td><code>s06</code></td><td><code>rule_table_decision@1.1.0</code></td><td>Luật bất thường (R-9) + một kết luận (R-10), ưu tiên <code>log_expired</code> &gt; <code>no_log_coverage</code> &gt; <code>claim_contradicted</code> &gt; <code>action_found</code> &gt; <code>no_action_in_log</code>.</td></tr>
+      <tr><td><code>s07</code></td><td><code>join_text</code> + tóm tắt có kiểm căn cứ</td><td>Câu trả lời tiếng Việt, mỗi câu trích id dòng; câu không căn cứ bị loại.</td></tr>
+      <tr><td><code>s08</code></td><td>trả kết quả cho luồng gọi</td><td>Kết luận, nhật ký đã che, bất thường, danh sách endpoint chưa định danh.</td></tr>
+    </table>
+
+    <h3>Action Catalog — dựng thế nào</h3>
+    <ol>
+      <li><b>Pareto</b>: đếm tần suất endpoint trong log thật của các service v1; gán nhãn nhóm chiếm phần lớn số dòng trước. Độ phủ báo bằng số.</li>
+      <li><b>Hạt giống</b>: endpoint xuất hiện trong ~21 ca dev đã trace + logic của <code>log_trace.py</code>.</li>
+      <li><b>Định danh bằng RAI + source</b> (lúc phát triển, không lúc chạy): với mỗi endpoint, tra RAI chuỗi ICT ra controller/service xử lý, màn hình FE gọi nó, enum bước liên quan; đọc source qua <code>glab api</code> để chốt file:line + commit.</li>
+      <li><b>Người duyệt</b> (dev ICT hoặc B) ký từng mục; validator không nạp mục thiếu căn cứ/người duyệt.</li>
+      <li><b>Vòng học</b>: endpoint chưa định danh lúc chạy vào hàng chờ; script dev (<code>scripts/</code>, dùng RAI) đề xuất nhãn; người duyệt chấp nhận ⇒ Catalog tăng phiên bản. Độ phủ là số đo (R-12).</li>
+    </ol>
+    <p class="muted">Gọi RAI lúc chạy (giải nghĩa endpoint lạ ngay trong lượt) để OQ-6: tăng tốc học nhưng đưa một nguồn chưa được duyệt vào kết luận.</p>
+
+    <h3>Khoá truy cập — quản trị tự thêm</h3>
+    <ol>
+      <li>ITBU cấp API key ES: quyền <code>read</code> chỉ trên mẫu index log ICT đã liệt kê, có hạn dùng; nếu license cho phép thì bật <b>field-level security</b> chỉ cấp các trường allowlist (OQ-3) — PII không rời ES dù aegis cấu hình sai.</li>
+      <li>Quản trị vào Portal → kết nối MCP → đăng ký khoá (có xác nhận đồng ý) → gắn cho nhân viên số "Truy vết thao tác" × <code>ict-log-read</code>.</li>
+      <li>Xoay khoá = thay giá trị (giữ id, giữ gắn kết). Thu hồi = admin revoke kèm lý do; lượt chạy sau dừng với hướng dẫn.</li>
+    </ol>
+
+    <h3>Tool aegis (ngoài repo, sau khi AgentOS lên trước — bài học INC-08.1)</h3>
+    <pre>server ict-log-read · apis/&lt;thư mục mới cho Log Center&gt;
+tool searchLogs(index_key: enum, anchor_field: enum, anchor_value: ^[A-Za-z0-9_-]{4,40}$,
+                from: ISO-8601, to: ISO-8601 (≤ 7 ngày), size ≤ 100)
+→ hits[]: { id, ts, service, method, path, status, employee_code, trace_id,
+            &lt;trường nghiệp vụ allowlist theo index&gt; }      # không body, không tên/SĐT khách
+credential header: X-Log-Api-Key  →  upstream Authorization: ApiKey &lt;encoded&gt;</pre>
+    <p>Host ES là host nội bộ ⇒ không ghi vào repo AgentOS (P7); base_url cấu hình ngoài repo.</p>
+
+    <h3>Quyết định (AD)</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Nhân viên số riêng, luồng khác chuyển việc sang.</td><td>Dùng lại cho SR-02.1, SR-03.1, INC; một chỗ giữ khoá + audit + người chịu trách nhiệm.</td></tr>
+      <tr><td>AD-2</td><td><code>skill_owner_secret</code>, không <code>client_credentials</code>.</td><td>Đúng ý B "quản trị tự thêm khoá": đã có API đăng ký/gắn/xoay/thu hồi. <code>client_credentials</code> chưa có đường ghi khoá. <i>Sửa lại đề xuất trước đó của M (đã nói <code>client_credentials</code> trước khi đọc code).</i></td></tr>
+      <tr><td>AD-3</td><td>RAI dùng lúc phát triển để dựng Catalog, không gọi lúc chạy (v1).</td><td>Kết luận chỉ dựa trên dữ liệu đã duyệt; tất định; không phụ thuộc RAI sống.</td></tr>
+      <tr><td>AD-4</td><td>Query cố định ở aegis, mô hình chỉ điền giá trị theo mẫu.</td><td>Chặn chèn query; giới hạn dữ liệu trả về.</td></tr>
+      <tr><td>AD-6</td><td>Key dùng chung mọi chuỗi ⇒ giới hạn ở 2 lớp: aegis chỉ nhận <code>index_key</code> trong enum (không nhận tên index tự do); AgentOS map tenant → index chuỗi mình (R-17).</td><td>Một key đọc được mọi chuỗi; không để mô hình hay tham số chạm index ngoài phạm vi.</td></tr>
+      <tr><td>AD-7</td><td>Phạm vi v1 = các service SR-02.1 FADS cần; thêm service/chuỗi = thêm dòng dữ liệu, không sửa code.</td><td>B: "xây đáp ứng use case cần trước, cần thêm mở rộng sau".</td></tr>
+      <tr><td>AD-8</td><td>aegis thêm chế độ xác thực chung <code>client-apikey</code>: header khoá của người gọi (khai trong danh sách nền tảng) → <code>Authorization: &lt;scheme&gt; &lt;khoá&gt;</code>, scheme là cấu hình (ES: <code>ApiKey</code>); Kong xoá header gốc như PAT hiện tại. MR aegis riêng, chủ nền tảng aegis duyệt.</td><td>B chọn 05/11. Giữ aegis là cửa duy nhất và "quản trị tự thêm khoá trên Portal".</td></tr>
+      <tr><td>AD-9</td><td>SR-02.1 chuyển việc (một chiều) ngay khi ticket vào; nhân viên Truy vết tự lưu nhật ký và — khi hết chạy bóng — tự ghi kết quả lên ticket qua bước duyệt (dùng lại bước ghi comment của MR !302).</td><td>B chọn 05/11; không cần cơ chế chờ luồng con.</td></tr>
+      <tr><td>AD-10</td><td>Rút trường từ body chuỗi: ưu tiên ở aegis (<code>@fromstr</code> + allowlist) để PII không rời aegis; nếu <code>@fromstr</code> không chạy ⇒ v1 không lấy body, chỉ dùng trường tầng ngoài (method, path, status, NV, trace) và mã trong path.</td><td>Không để body chuỗi (có PII, có JWT) vào AgentOS.</td></tr>
+      <tr><td>AD-5</td><td>Giới hạn tra (vòng, số lần, số dòng, ngày lưu) là dữ liệu.</td><td>Đổi không cần sửa code; đo được.</td></tr>
+    </table>
+
+    <h3>Kiểm công nghệ (G3)</h3>
+    <table>
+      <tr><th>Mục</th><th>Kết quả</th></tr>
+      <tr><td>Xác thực ES</td><td>Context7 <code>/elastic/elasticsearch</code>: header <code>Authorization: ApiKey &lt;base64(id:api_key)&gt;</code>; tạo key <code>POST /_security/api_key</code> với <code>role_descriptors</code> quyền <code>read</code> theo mẫu index, có <code>expiration</code>.</td></tr>
+      <tr><td>Giới hạn trường</td><td><code>_source</code> includes + <code>filter_path</code> ở request; field-level security ở key (phụ thuộc license, <b>unverified</b>).</td></tr>
+      <tr><td>Phiên bản ES của ITBU</td><td><b>unverified</b> (OQ-3).</td></tr>
+    </table>
+
+    <h3>Phạm vi v1 (B 2026-11-05)</h3>
+    <table>
+      <tr><th>Yêu cầu</th><th>v1</th><th>Hoãn (issue riêng)</th></tr>
+      <tr><td>R-1, R-2, R-3, R-5, R-6, R-11, R-16, R-17</td><td>Đủ (R-5 nhờ T-2c; R-6 hạn lưu theo index/môi trường)</td><td>—</td></tr>
+      <tr><td>R-4 Catalog</td><td>56 thao tác có căn cứ mã nguồn + bộ kiểm; <code>reviewed_by</code> trống chỉ được phép khi chế độ <code>shadow</code></td><td>Vòng học endpoint lạ (T-7)</td></tr>
+      <tr><td>R-7 Lần manh mối</td><td>—</td><td>Tra vòng 2 cần cơ chế lặp có điều kiện</td></tr>
+      <tr><td>R-8 / R-15 Đối chiếu</td><td>Khớp theo khoá (bước + mã NV); giờ VN, sắp theo thời gian (nếu kỹ năng sẵn có làm được)</td><td>Khớp trong cửa sổ thời gian</td></tr>
+      <tr><td>R-9 Bất thường</td><td>Lỗi 4xx/5xx, thao tác chưa định danh</td><td>Gọi trùng, thao tác sau hủy/thu tiền, khác NV, khoảng trống</td></tr>
+      <tr><td>R-10 Kết luận</td><td>Đủ 5 kết luận + "thiếu mốc"; câu trả lời tất định, mỗi dòng trích id log</td><td>Tóm tắt bằng mô hình có kiểm căn cứ</td></tr>
+      <tr><td>R-12 Đo</td><td>Golden trên mock (<code>decision_strict</code> = 1.0)</td><td>Chạy bóng so với đáp án dev trên dữ liệu thật (cần key + aegis)</td></tr>
+      <tr><td>R-14 Chụp khi ticket vào</td><td>Nhận <code>as_of</code> từ luồng gọi</td><td>Dùng lại nhật ký đã lưu khi log nguồn hết hạn; SR-02.1 gọi sang (T-6, chờ spec SR-02.1 duyệt)</td></tr>
+      <tr><td>Môi trường</td><td><code>log_env</code> = ci</td><td>Phân biệt CI/prod qua tham số tenant</td></tr>
+    </table>
+
+    <h3>Kết quả T-0 (2026-11-05, đọc code — chưa gọi ES)</h3>
+    <table>
+      <tr><th>Câu hỏi</th><th>Kết quả</th><th>Hệ quả</th></tr>
+      <tr><td>aegis gửi query cố định</td><td>Được: POST với <code>fixed</code> ở body (đối tượng/danh sách nguyên khối) + <code>args</code> ở trường lồng bằng dấu chấm; không đặt được tham số vào phần tử mảng; mọi trường phải có trong openapi.</td><td>Khuôn: <code>query.bool.filter</code> cố định, tham số ở <code>query.bool.must…</code> / <code>range</code>. Thử thật trên CI.</td></tr>
+      <tr><td>aegis ràng buộc tham số (enum, pattern, max)</td><td><b>Không</b> (chỉ name/type/required).</td><td>AgentOS kiểm mẫu giá trị trước khi gọi (R-5); index cố định bằng path literal mỗi tool.</td></tr>
+      <tr><td>aegis chuyển khoá ES</td><td><b>Không</b>: header PAT cố định (<code>X-Jira-Token</code>, <code>X-Confluence-Token</code>), luôn thành <code>Bearer</code>; <code>serviceKey</code> là khoá của aegis, không được là <code>Authorization</code>.</td><td>AD-8: mở rộng aegis.</td></tr>
+      <tr><td>GJSON <code>@fromstr</code></td><td>Chưa thấy dùng trong repo; <code>#.{…}</code> dùng rộng.</td><td>Thử trên CI; không được ⇒ AD-10.</td></tr>
+      <tr><td>Chuyển việc trả kết quả</td><td><b>Không</b>: <code>workflow_handoff</code> khởi luồng con tách rời, chỉ trả <code>run_id</code>.</td><td>AD-9.</td></tr>
+      <tr><td>Tra theo mẫu path</td><td>Chưa có kỹ năng (<code>table_lookup</code> chỉ khớp chính xác; điều kiện không có regex).</td><td>Thêm 1 kỹ năng chung ở generic tier (T-2b).</td></tr>
+      <tr><td>Pack</td><td>Pack v2 sinh từ xlsx (không có trong repo); pack viết tay được chấp nhận (tiền lệ <code>hr-leave-request.json</code>).</td><td>Tự quyết: viết tay <code>packs/ams-log-trace.json</code> + manifest.</td></tr>
+      <tr><td>Màn hình khoá</td><td>Có: đăng ký <code>/my-connections</code>; gắn cho nhân viên số ở <code>/workforce/:workerId</code>; thu hồi ở <code>/admin/mcp-servers</code>.</td><td>Không làm UI mới.</td></tr>
+      <tr><td>Index + cấu trúc log</td><td>Bảng index đã kiểm theo repo cấu hình DevOps (CI/UAT/PROD); hạt giống tốt nhất: <code>config/services.json</code> cạnh <code>log_trace.py</code> (~25 service). PROD có tên khác CI/UAT (rsa-v2 PROD <code>logs-prod-ict-rsa.api-service-*</code>). Hạn lưu: CI ~4, UAT ~2, PROD 7, rsa-ecom/rca 15 ngày.</td><td>R-17: hạn lưu theo từng index (thay số 7 chung).</td></tr>
+      <tr><td>Trường mốc</td><td><b>Không có trường mã đơn/shop riêng</b> — chỉ nằm trong url/body dạng chuỗi ⇒ tra cụm từ (phrase). Nest: <code>fields.fields.{method,url,status}</code>, NV = <code>fields.fields.insideId</code>, trace = <code>trace.id</code>; .NET: <code>fields.{Method,Path,StatusCode,TraceId,RequestId}</code>. Body là chuỗi JSON.</td><td>Mã NV lấy từ <code>insideId</code>; KHÔNG lấy <code>insideName</code>, <code>headers</code>.</td></tr>
+      <tr><td>Phủ log</td><td>promotion-app/core PROD chỉ ghi Error.</td><td>Thao tác KM lấy từ log rsa-v2/rsa-ecom (lời gọi sang promotion), không từ log promotion.</td></tr>
+      <tr><td>Mạng</td><td>ES UAT/PROD chỉ phân giải trong cluster ICT; dev đi qua Kibana console proxy.</td><td>OQ-9: aegis tới được ES/Kibana PROD không.</td></tr>
+    </table>
+
+    <h3>Kiểm T-0 (danh sách gốc)</h3>
+    <ol>
+      <li>aegis hỗ trợ <code>_search</code> dạng POST với body template cố định, hoặc GET với tham số đã ràng buộc mẫu.</li>
+      <li>aegis đổi được header <code>X-Log-Api-Key</code> thành <code>Authorization: ApiKey …</code> (đối chiếu cách làm cho Jira).</li>
+      <li>aegis lọc được trường lồng trong chuỗi JSON (<code>@fromstr</code>) hay chỉ lấy trường tầng ngoài.</li>
+      <li><code>workflow_handoff@1.0.0</code> trả kết quả về luồng gọi hay chỉ chuyển một chiều; nếu một chiều thì chọn cách gọi con có kết quả.</li>
+      <li>Màn hình Portal đăng ký/gắn khoá đã có cho <code>skill_owner_secret</code> chưa (API đã có).</li>
+      <li>Bảng phủ log: service nào có log thao tác, trường nào chứa mã NV / traceId.</li>
+    </ol>
+
+    <h3>File dự kiến</h3>
+    <ul>
+      <li><code>services/runtime/workforce_seed/packs/{drafts,authoring,}/ams-log-trace.json</code> (pack, worker, workflow, mcp server, bảng tham số).</li>
+      <li>Catalog + schema + validator: vị trí chốt ở T-0 (bảng của pack hoặc bảng DB có migration), theo mẫu pack sẵn có.</li>
+      <li>Golden <code>ams_log_trace</code> + mock MCP <code>mcp-mock-ict-log-read</code> (theo mẫu các mock hiện có trong <code>infra/eks/mcp-mocks.yaml</code>).</li>
+      <li>SR-02.1: thêm bước chuyển việc sang nhân viên này (sửa ở spec <code>ams-sr-02-1-aegis</code>).</li>
+      <li><code>docs/guide/user-guide.html</code> + bản EN: mục quản trị thêm khoá Log Center.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Việc</th><th>Phụ thuộc</th><th>Trạng thái</th></tr>
+      <tr><td>T-R</td><td>Dựng Catalog hạt giống: endpoint từ ca dev đã trace + <code>log_trace.py</code>, định danh bằng RAI + source, ghi căn cứ.</td><td>—</td><td>🟡 56 mục hạt giống có <code>source_ref</code> (docs/_handoff/ams-log-trace-catalog-seed.md); <code>reviewed_by</code> trống ⇒ chỉ chạy bóng</td></tr>
+      <tr><td>T-0</td><td>6 kiểm ở §Design.</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-1a</td><td>Hợp đồng MCP <code>ict-log-read</code>: <code>library-ict-log.json</code> (4 tool đọc, mỗi nguồn log một tool), mock <code>tools/mcp_mock/fixtures/ict-log-read.json</code> (dữ liệu tổng hợp), <code>infra/eks/mcp-mocks.yaml</code>, test hợp đồng.</td><td>T-0</td><td>🟡 21 test hợp đồng đạt (2026-11-05); test PG chờ chốt EKS</td></tr>
+      <tr><td>T-1</td><td>Pack <code>ams-log-trace</code>: worker, workflow s01–s08, server <code>ict-log-read</code> (<code>skill_owner_secret</code>, <code>credential_headers</code>), tham số dữ liệu.</td><td>T-0</td><td>🟡 pack + manifest + 37 test offline (2026-11-05); thiếu RAI (A ký), test PG/E2E chờ chốt EKS</td></tr>
+      <tr><td>T-2</td><td>Schema + validator Catalog (thiếu căn cứ/người duyệt ⇒ từ chối).</td><td>T-0</td><td>🟡 validator R-4 là test (test_ams_log_trace_pack); chưa có cổng từ chối lúc nạp</td></tr>
+      <tr><td>T-3</td><td>Đối chiếu kỳ vọng ↔ thực tế + luật bất thường + kết luận.</td><td>T-1, T-2</td><td>🟡 phạm vi v1 (khớp theo khoá, lỗi 4xx/5xx, chưa định danh, 5 kết luận); phần hoãn xem "Phạm vi v1"</td></tr>
+      <tr><td>T-4</td><td>Tóm tắt có kiểm căn cứ + redact.</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Golden từ ca dev đã trace (fixture tổng hợp, sạch PII) + mock MCP; ngưỡng R-12.</td><td>T-R, T-3</td><td>🟡 golden trên mock 8 ca + 1 ca hỏng, decision_strict 1.0 offline; chưa chạy qua lối vào thật</td></tr>
+      <tr><td>T-6</td><td>SR-02.1 chuyển việc sang (sửa spec SR-02.1).</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Script dev đề xuất nhãn cho endpoint chưa định danh (dùng RAI) + hàng chờ.</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-2b</td><td>Kỹ năng chung <code>path_template_lookup@1.0.0</code> (khớp method + path với mẫu có biến, ví dụ <code>/api/v1/order/{code}</code>); op <code>services/runtime/operations/path_template_lookup.py</code>.</td><td>T-0</td><td>🟡 code + 19 unit test đạt (2026-11-05); test PG chờ chốt EKS</td></tr>
+      <tr><td>T-2c</td><td>Sửa chung (Tool/Validation): ràng buộc tham số AgentOS khai (pattern, maxLength, min/max, additionalProperties, date-time) bị mất khi làm mới danh mục aegis (<code>mcp_catalog_sync.py</code> thay schema bằng <code>tools/list</code> của aegis; <code>_validate</code> không có FormatChecker) ⇒ giữ lại và kiểm trước khi gọi, cho mọi server aegis (R-5).</td><td>T-0</td><td>🟡 code + 14 test thuần (2026-11-05); test PG chờ chốt EKS</td></tr>
+      <tr><td>T-8</td><td>HDSD quản trị thêm/xoay/thu hồi khoá.</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-A1</td><td>aegis: chế độ <code>client-apikey</code> (build.py + lint + test + base.yaml + chart; token-exchange nếu cần) — MR aegis riêng.</td><td>chủ nền tảng aegis</td><td>🟡 MR aegis !97 (nhánh <code>feat/client-apikey-auth</code>, ADR-018, header <code>X-Log-Api-Key</code>) — chờ chủ nền tảng aegis duyệt; <code>kong config parse</code> + kiểm thật trên CI</td></tr>
+      <tr><td>T-A2</td><td>aegis <code>apis/&lt;log-center&gt;/</code> server <code>ict-log-read</code>: mỗi index v1 một tool, path literal, body khuôn cố định, <code>response.select</code> allowlist (ngoài repo, sau khi AgentOS merge).</td><td>T-A1, T-1, key ITBU</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Golden <code>ams_log_trace</code> qua lối vào thật (pack_goldens): mỗi kết luận R-10 ≥ 1 ca; <code>decision_strict</code> = 1.0; recall/precision thao tác so với đáp án dev ≥ ngưỡng OQ-8.</li>
+      <li>Test đỏ khi gỡ: kiểm hạn 7 ngày · allowlist mã liên kết · giới hạn vòng · kiểm căn cứ câu tóm tắt · redact.</li>
+      <li>Grep: khoá không có trong response/log/audit; fixture không PII.</li>
+      <li>E2E trên CI: quản trị gắn khoá → SR-02.1 gọi → nhận nhật ký; gỡ khoá → dừng có hướng dẫn.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th><th>Chốt</th></tr>
+      <tr><td>OQ-1</td><td>(B) Ai là người sở hữu khoá trên Portal (người đăng ký/gắn)?</td><td>Quản trị AMS do B chỉ định</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>(ITBU) Key gồm những gì?</td><td>—</td><td>B 05/11: 2 key (test CI/UAT, prod), dùng chung mọi service/chuỗi. Còn hỏi: key chỉ đọc hay không, có hạn không.</td></tr>
+      <tr><td>OQ-3</td><td>(ITBU) Phiên bản ES + license có field-level security?</td><td>Có thì bật allowlist trường ở key</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>(Security) Duyệt việc đọc log PROD bằng khoá dùng chung của nhân viên số.</td><td>Trình kèm spec này</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>(Dev ICT) Ai duyệt mục Catalog?</td><td>Dev ICT chuỗi RSA/payment</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>(B) Gọi RAI lúc chạy cho endpoint lạ?</td><td>Không ở v1 (AD-3)</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>(B) Lưu nhật ký đã che bao lâu?</td><td>Theo hạn lưu lượt chạy hiện có</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>(ITBU/aegis) aegis tới được ES (hoặc Kibana proxy) UAT/PROD không — ES ingest chỉ phân giải trong cluster ICT.</td><td>Hỏi kèm yêu cầu key</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>(Security/ICT) rsa-v2 ghi toàn bộ header (gồm JWT <code>Authorization</code>) và họ tên NV vào log; cấu hình Serilog trong repo cấu hình DevOps chứa Basic auth ES dạng rõ.</td><td>Báo chủ service ICT + ITBU sửa/xoay khoá; worker không bao giờ chọn trường <code>headers</code>/<code>insideName</code></td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>(B) Ngưỡng recall/precision thao tác.</td><td>Recall ≥ 0.9, precision ≥ 0.95</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-sr-02-1-aegis.html</code> (R-5, AD-4 hạn 7 ngày).</li>
+      <li><code>services/api/routes_mcp_credentials.py</code> · <code>services/runtime/tools/mcp_client_hub.py::_resolve_token</code> · <code>mcp_gateway_identity.py</code> · <code>mcp_credentials_resolve.py</code> · <code>service_grants.py</code>.</li>
+      <li>Pack mẫu <code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code>.</li>
+      <li>Elasticsearch: API key, <code>_source</code>/<code>filter_path</code> (Context7 <code>/elastic/elasticsearch</code>).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — chưa chạy</h3><p class="muted">Chạy sau khi implement (G8).</p></section>
+  <section class="card"><h3>Pass 1 — 2026-11-05</h3>
+    <p>Senior review (G8) nhánh <code>feat/1846-ams-log-trace-worker</code>, thay đổi chưa commit trên <code>origin/ci</code> 760bd0eb. Đọc spec, 3 handoff và mọi file đổi/mới.</p>
+    <table><tr><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>P1</td><td>Vượt ngân sách kích thước (G5, pre-commit chặn): <code>ai/intake_mapper.py</code> 533 &gt; trần 532, <code>skill_types/__init__.py</code> 624 &gt; trần 623, <code>docs/specs/_tools/dwf_catalog.py</code> 501 &gt; 500.</td><td>Đã sửa: gộp dòng, cả 3 file về đúng trần.</td></tr>
+      <tr><td>P2</td><td>R-11: <code>path</code> của dòng log có thể mang query (<code>?…</code>, có thể là PII). <code>s07_reply</code> in nguyên path của dòng chưa định danh vào comment Jira, và bảng kết quả hiện nguyên path.</td><td>Đã sửa: <code>s02t_*</code> bỏ <code>?…</code>/<code>#…</code> khỏi <code>path</code> ngay khi gắn nguồn (<code>regex_extract</code>, kỹ năng sẵn có). Test <code>test_query_string_never_leaves_the_tagging_step</code>. Lọc ở aegis (<code>response.select</code>, T-A2) vẫn là lớp chính.</td></tr>
+      <tr><td>P2</td><td><code>path_template_lookup</code>: mẫu có nhiều biến trong một đoạn (<code>{a}{b}</code>, <code>{a}-{b}</code>) sinh regex backtrack đa thức trên path không khớp (ReDoS từ dữ liệu bảng).</td><td>Đã sửa: tối đa một biến mỗi đoạn, sai thì báo lỗi nêu dòng bảng. Bảng 56 mục không có mẫu nào như vậy. Thêm 1 ca test.</td></tr>
+      <tr><td>P2</td><td><code>merge_declared_constraints</code> ghi đè <code>format</code> upstream đã nêu rõ bằng <code>format</code> của AgentOS. Như vậy trái quy tắc "upstream sở hữu format nó nêu rõ" của <code>merge_contract_keys</code>, và <code>format</code> lại không được kiểm (quyết định T-2c).</td><td>Đã sửa: chỉ khôi phục khi upstream thiếu <code>format</code>. Test <code>test_explicit_upstream_format_is_not_overridden</code>.</td></tr>
+      <tr><td>P2</td><td><code>docs/integrations/mcp-tool-contracts.html</code> (tài liệu sinh) chưa có <code>ict-log-read</code>, nên <code>test_mcp_tool_contracts_doc</code> đỏ.</td><td>Đã sinh lại bằng <code>build_mcp_tool_contracts.py</code> (kéo theo cả các dòng SR-10.1 đã cũ từ trước). Test xanh.</td></tr>
+      <tr><td>P2 (tài liệu)</td><td>§Tasks ⬜ trong khi code đã có (G1.10).</td><td>Đã cập nhật T-R, T-1, T-2, T-2c, T-3, T-5 thành 🟡, có bằng chứng.</td></tr>
+      <tr><td>P3</td><td>Bound đã gộp được lưu vào row, nên lần làm mới sau coi đó là "khai báo". Nếu upstream từng siết rồi nới lại, row vẫn giữ mức siết. aegis hiện không công bố bound nên chưa xảy ra. Mảng (<code>items</code>) không được đệ quy. <code>exclusiveMinimum</code> kiểu bool (draft-4) không được xử lý riêng.</td><td>Ghi nhận, chưa sửa.</td></tr>
+      <tr><td>P3</td><td><code>process_step</code> ra khỏi phép ghép thành float (<code>2.0</code>). <code>keyed_reconcile</code> (key_normalize trim → <code>cell_text</code>) vẫn ghép đúng với số nguyên. Bảng kết quả có thể hiện <code>2.0</code>.</td><td>Ghi nhận.</td></tr>
+      <tr><td>P3</td><td>Trong <code>s06_conclusion</code>, rule <code>bad_window</code> dùng id <code>missing_anchor</code>: kết luận đúng, lý do riêng.</td><td>Ghi nhận.</td></tr>
+    </table>
+    <p><b>Hai thay đổi eval dùng chung:</b> (A) <code>no_tools</code> chỉ tính là có căn cứ khi lượt chạy không gọi tool nào, và hợp lệ khi có đúng một trong <code>tools</code> hoặc <code>no_tools</code>. Cách tính các mục <code>tools</code> cũ giữ nguyên, nên không pack nào khác đổi điểm. (B) Fake engine gán <code>chain</code> = tenant, giống <code>_run_start_service.py:489</code> / <code>workflow.py:682</code>, là giá trị máy chủ quyết định.</p>
+    <p><b>Làm mới danh mục aegis (T-2c):</b> chỉ row <code>source='seed'</code> có schema lưu còn ràng buộc mới giữ chúng lại. Row đã được <code>tools/list</code> liệt kê (<code>last_seen_at</code> có) đã mất ràng buộc từ lần làm mới trước, và pack_tools không reseed lại. Vì vậy tool aegis đang chạy không bị từ chối thêm. Row mới seed (server mới, tenant mới) giữ đúng các ràng buộc mà nó đã áp dụng trước lần làm mới đầu.</p>
+    <p><b>Test thuần đã chạy:</b> 21 file liên quan, <code>--noconftest</code>: 982 đạt, 45 lỗi thiếu fixture PG; 1 đỏ <code>test_op_family_lookup</code>, đỏ sẵn trên <code>origin/ci</code> (đã đọc: test thiếu <code>actor_readiness</code>, map có). Lỗi còn lại chỉ là thiếu fixture <code>pg_conn</code>/<code>pg_store</code>. ruff sạch; secret-scan sạch. <b>Chưa kiểm:</b> pytest PG, deploy, E2E và golden qua lối vào thật (tạm miễn G13, local-overrides).</p>
+  </section>
+</div>
+</body>
+</html>
