@@ -2,7 +2,7 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "hr-h6-social-insurance",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "worker_id": "wk_hr_h6",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
@@ -12,8 +12,8 @@
       "A (Approver)"
     ]
   },
-  "signed_at": "2026-11-03",
-  "authority": "A, chat 2026-11-03 (nguyên văn): \"Duyệt\" — ký pack_version 1.3.0 (HR-12c #1784 + HR-12d #1785, MR !305). Bản 1.1.0 do A (hungnt49) ký 2026-11-03 (\"Tôi là A, ký ngay\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\").",
+  "signed_at": "2026-11-05",
+  "authority": "A, chat 2026-11-05 (nguyên văn): \"Duyệt\" — ký pack_version 1.4.0 (HR-12e #1843). Bản 1.3.0 do A (hungnt49) ký 2026-11-03 (\"Duyệt\", HR-12c #1784 + HR-12d #1785, MR !305); bản 1.1.0 do A (hungnt49) ký 2026-11-03 (\"Tôi là A, ký ngay\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\").",
   "data_classes": {
     "wf_hr_08": [
       "employee_personal_data",
@@ -37,6 +37,10 @@
     "wf_hr_12d": [
       "employee_personal_data",
       "health_data",
+      "social_insurance"
+    ],
+    "wf_hr_12e": [
+      "employee_personal_data",
       "social_insurance"
     ]
   },
@@ -233,6 +237,18 @@
         "Phạm vi: bỏ wf_hr_12 (Nghiệp vụ tăng/ giảm BHXH, sinh từ workbook) khỏi pack; không còn được cài, instance wf_hr_12.long_chau chuyển archived. Bốn quy trình HR-12 đổi id: wf_hr_bhxh_decrease → wf_hr_12a, wf_hr_bhxh_decrease_maternity → wf_hr_12b, wf_hr_bhxh_increase_new_contract → wf_hr_12c, wf_hr_bhxh_increase_maternity_return → wf_hr_12d (tên, định nghĩa, phiên bản, tenant long_chau giữ nguyên). Các mục ghi theo id cũ ở trên là lịch sử đúng thời điểm.",
         "Nhóm dữ liệu (data_classes) đổi khoá theo id mới; wf_hr_12 bỏ. Hạn lưu: mỗi quy trình mới giữ nhóm của quy trình cùng nội dung (sensitive). Tool, mức L3, bước duyệt hr.approver không đổi.",
         "Mẫu đã lưu (bhxh_template, bhxh_mapping) khoá theo id instance nên HR lưu lại một lần cho mỗi id mới; lịch sử chạy của id cũ nằm ở dòng đã lưu trữ."
+      ]
+    },
+    {
+      "revision": "2.4",
+      "date": "2026-11-05",
+      "source": "spec hr-12e-bhxh-salary-adjustment T-5, GitLab #1843",
+      "signature": "ký 2026-11-05 — signed_by.sub = hungnt49 (A), pack_version = 1.4.0, gồm HR-12e. Chữ ký các bản trước giữ trong lịch sử git của hồ sơ này.",
+      "changes": [
+        "Phạm vi: thêm HR-12e wf_hr_12e (điều chỉnh lương BHXH, mẫu D02-LT phương án DC, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getSalaryChangeEmployees L0 chỉ đọc, token của người chạy, tham số currentDate = ngày chạy của form; lỗi 403 FORBIDDEN dừng lượt chạy ở bước nguồn, không thành danh sách rỗng.",
+        "Dữ liệu cá nhân thêm so với 12a: lương vị trí tháng N và N-1 (positionSalaryN1/N2), địa chỉ và phường thường trú. Không có health_data. Hạn lưu: sensitive (cùng nhóm với wf_hr_12a).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; mọi dòng Inside trả về đều có trong file, dòng lỗi ghi lý do ở cột BO; HR duyệt file (hr.approver) và tự nộp BHXH.",
+        "wf_hr_12a..12d không đổi definition hay intent."
       ]
     }
   ]

@@ -34,7 +34,8 @@ DRAFT = PACKS / "drafts" / PACK_FILE
 WORKFLOWS = ("wf_hr_08",)  # the generator's (workbook rows) — draft-compared; wf_hr_12 is held (R-13)
 FRAGMENTS = ("wf_hr_12a", "wf_hr_12b",  # included (R-4)
              "wf_hr_12c",  # + HR-12c (spec hr-12c)
-             "wf_hr_12d")  # + HR-12d (spec hr-12d)
+             "wf_hr_12d",  # + HR-12d (spec hr-12d)
+             "wf_hr_12e")  # + HR-12e (spec hr-12e)
 LONG_CHAU_ONLY = FRAGMENTS  # consolidation R-3
 TENANTS = ("fptshop", "long_chau")
 RAI_FIXTURE = ROOT / "services" / "tests" / "fixtures" / "pack_lint" / "rai-checklist.json"
