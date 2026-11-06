@@ -178,6 +178,23 @@ def test_rejected_items_are_counted():
         h.close()
 
 
+def test_a_rejection_names_the_cause_without_the_log_value(caplog):
+    resp = json.dumps({"errors": True, "items": [{"create": {"status": 403, "error": {
+        "type": "security_exception",
+        "reason": "action denied. Preview of field's value: 'customer text'"}}}]}).encode()
+    t = FakeTransport(responses=[(200, resp)])
+    h = _handler(t, batch_size=1)
+    rej0 = _count("rejected")
+    try:
+        with caplog.at_level(logging.WARNING, logger="agentos.log_center"):
+            h.emit(_record())
+            assert _wait(lambda: _count("rejected") - rej0 == 1)
+    finally:
+        h.close()
+    assert "status 403 security_exception: action denied." in caplog.text
+    assert "customer text" not in caplog.text
+
+
 def test_secrets_and_pii_are_masked_and_exceptions_ship_type_only():
     t = FakeTransport()
     h = _handler(t, batch_size=1)
