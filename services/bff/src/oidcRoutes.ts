@@ -4,7 +4,8 @@
  *
  *   GET /auth/oidc/start?idp=&next=  `idp` ∈ allow-list ⇒ lượt DÒ phiên trước
  *        (`prompt=none`, `ssoProbe.ts`), rồi SSO thật (`kc_idp_hint` + `prompt=login`).
- *        Không `idp` ⇒ form Keycloak (`prompt=login`) như cũ.
+ *        Không `idp` ⇒ form Keycloak (`prompt=login`) như cũ. Có `idp` ⇒ cookie
+ *        `tenantId` theo IdP (R-9, `ssoTenantCookie.ts`) trước redirect.
  *   GET /auth/callback  tx `probe` ⇒ dọn phiên, sang SSO; tx `sso` ⇒ đổi code, kiểm
  *        IdP của danh tính, phát phiên. Chưa gán đơn vị ⇒ `NO_TENANT_REDIRECT`.
  *
@@ -28,6 +29,7 @@ import {
   verifyBrokeredIdentity,
   type ProfileResult,
 } from './ssoProbe.js';
+import { applySsoTenantCookie } from './ssoTenantCookie.js';
 
 /**
  * Trang Portal báo "Tài khoản chưa được gán đơn vị — liên hệ quản trị" (R-4).
@@ -91,9 +93,9 @@ export function registerOidcRoutes(app: FastifyInstance, deps: OidcRouteDeps): v
     if (query.idp !== undefined) {
       // `?idp=a&idp=b` ra mảng — không đoán cái nào, từ chối.
       const idp = typeof query.idp === 'string' ? query.idp : '';
-      let allowed;
+      let catalog;
       try {
-        allowed = providers === undefined ? [] : await providers.list();
+        catalog = providers === undefined ? undefined : await providers.list();
       } catch (error) {
         if (error instanceof ProvidersUnavailableError) {
           request.log.error({ err: error.cause, reason: error.reason }, 'không kiểm được idp');
@@ -101,9 +103,17 @@ export function registerOidcRoutes(app: FastifyInstance, deps: OidcRouteDeps): v
         }
         throw error;
       }
-      if (!allowed.some((provider) => provider.alias === idp)) {
+      if (catalog === undefined || !catalog.providers.some((provider) => provider.alias === idp)) {
         metrics.authRejectionsTotal.inc({ reason: 'unknown_idp' });
         return reply.code(400).send({ error: 'invalid_request', reason: 'unknown_idp' });
+      }
+      // R-9: cookie `tenantId` từ CÙNG lượt đọc allow-list; TRƯỚC mọi tác dụng phụ bên dưới,
+      // để 503 (thiếu domain) không để lại phiên Keycloak đã kết thúc nửa chừng.
+      const tenantCookie = applySsoTenantCookie(reply, catalog.tenantHints.get(idp), {
+        config, metrics, log: request.log,
+      });
+      if (tenantCookie === 'unconfigured') {
+        return reply.code(503).send({ error: 'sso_tenant_cookie_unconfigured' });
       }
       idpHint = idp;
     }

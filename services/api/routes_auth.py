@@ -167,11 +167,18 @@ async def auth_providers() -> dict:
     ``{alias, label}``; the BFF uses the same list as its ``kc_idp_hint`` allow-list.
     ``authority`` = the realm issuer the API verifies (``iss``), so the BFF can check it
     talks to the same realm. Carries no secret: issuer and IdP aliases are public, and
-    disabled entries / audit fields never leave ``sso_provider_store.enabled_providers``."""
-    from ..runtime.sso_provider_store import enabled_providers
+    disabled entries / audit fields never leave ``sso_provider_store.enabled_providers``.
+    ``tenant_hints`` = ``{alias: code}`` of enabled providers carrying the company IdP's
+    tenant code (R-9): the BFF sends it as the ``tenantId`` cookie when that button is
+    pressed. Not a secret — every visitor pressing the button receives it anyway. It sits
+    at the ROOT, not in each ``providers[]`` item: released Cowork builds parse an item
+    with ``deny_unknown_fields``."""
+    from ..runtime.sso_provider_store import enabled_providers, enabled_tenant_hints
 
+    store = _get_store()
     return {"authority": settings.keycloak_issuer,
-            "providers": enabled_providers(_get_store())}
+            "providers": enabled_providers(store),
+            "tenant_hints": enabled_tenant_hints(store)}
 
 
 @router.get("/auth/me")

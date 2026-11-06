@@ -4342,6 +4342,10 @@ paths:
         The BFF uses the same list as its `kc_idp_hint` allow-list and serves it
         to the browser as `/bff/auth/providers` (the browser never calls core).
         No secret is carried: the issuer and IdP aliases are public values.
+        `tenant_hints` (spec v3-sso-login R-9) maps an enabled alias to the
+        company IdP's tenant code; the BFF sends it as the `tenantId` cookie when
+        that button is pressed. Every visitor pressing the button receives the
+        code anyway, so it is not a secret.
       tags: [auth]
       security: []
       responses:
@@ -12036,6 +12040,13 @@ components:
       type: string
       pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'
       description: Keycloak identity-provider alias (sent as `kc_idp_hint`).
+    TenantHint:
+      type: string
+      pattern: '^[A-Za-z0-9-]{1,64}$'
+      description: |
+        The company IdP's own tenant code for one SSO button (e.g. a tenant GUID).
+        Sent by the BFF as the `tenantId` cookie value, so the pattern keeps out
+        every character that could add a cookie attribute (`;`, `=`, `,`, space).
     AuthProvider:
       type: object
       required: [alias, label]
@@ -12049,7 +12060,7 @@ components:
       additionalProperties: false
     AuthProviders:
       type: object
-      required: [authority, providers]
+      required: [authority, providers, tenant_hints]
       properties:
         authority:
           type: string
@@ -12058,6 +12069,16 @@ components:
           type: array
           description: Enabled providers only, in display order.
           items: { $ref: '#/components/schemas/AuthProvider' }
+        tenant_hints:
+          type: object
+          description: |
+            `{alias: tenant code}` of enabled providers that carry one (R-9). At the
+            root, not on each `providers[]` item, so released Cowork builds (which
+            reject unknown item fields) keep working.
+          # Inline copy of IdpAlias.pattern (pinned equal by test_sso_providers): a $ref
+          # here generates `dict[IdpAlias, …]`, whose RootModel keys are unhashable.
+          propertyNames: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }
+          additionalProperties: { $ref: '#/components/schemas/TenantHint' }
       additionalProperties: false
     AuthMe:
       type: object
@@ -12086,7 +12107,7 @@ components:
       additionalProperties: false
     SsoProvider:
       type: object
-      required: [alias, label, enabled, order, updated_by, updated_at]
+      required: [alias, label, enabled, order, tenant_hint, updated_by, updated_at]
       properties:
         alias: { $ref: '#/components/schemas/IdpAlias' }
         label: { type: string, minLength: 1, maxLength: 80 }
@@ -12096,6 +12117,9 @@ components:
           minimum: 0
           maximum: 1000
           description: Ascending display order (ties broken by alias).
+        tenant_hint:
+          oneOf: [{ $ref: '#/components/schemas/TenantHint' }, { type: 'null' }]
+          description: Tenant code sent as the `tenantId` cookie; `null` = no cookie.
         updated_by:
           type: [string, 'null']
           description: Username of the last editor; `null` for an unsaved env seed.
@@ -12128,14 +12152,21 @@ components:
           minimum: 0
           maximum: 1000
           description: Omitted ⇒ after the last entry.
+        tenant_hint:
+          oneOf: [{ $ref: '#/components/schemas/TenantHint' }, { type: 'null' }]
+          description: Omitted or `null` ⇒ no `tenantId` cookie for this button.
       additionalProperties: false
     SsoProviderPatch:
       type: object
-      description: Every field optional; an omitted field keeps its value.
+      description: |
+        Every field optional; an omitted field keeps its value. `tenant_hint` is
+        the one field where an explicit `null` acts: it clears the code.
       properties:
         label: { type: [string, 'null'], minLength: 1, maxLength: 80 }
         enabled: { type: [boolean, 'null'] }
         order: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        tenant_hint:
+          oneOf: [{ $ref: '#/components/schemas/TenantHint' }, { type: 'null' }]
       additionalProperties: false
 
     # ── teach-recorded-workflow-e2e (spec D-5 · D-6 · D-7 · D-11 · D-12 · D-13 · D-15) ──
