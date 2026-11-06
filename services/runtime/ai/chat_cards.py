@@ -57,6 +57,17 @@ _PHASE_TEXT: dict[str, str] = {
 #: to and re-run. The plain ``degraded`` text above stays for a cause the person can fix
 #: (sign-in / connection / permission) and for an unknown cause.
 DEGRADED_HANDOFF_TEXT = "Đã có kết quả — cần anh chị xử lý tiếp."
+#: A refused approval ends the run ``succeeded`` + ``outcome = rejected`` (``run_outcome``):
+#: the phase alone would read "Xong việc." over work that was stopped.
+REJECTED_TEXT = "Yêu cầu không được duyệt."
+
+
+def rejected_text(run: Mapping[str, Any]) -> str:
+    """:data:`REJECTED_TEXT` for a run whose approval was refused, else ``""`` (the phase's
+    own text). One rule for the run message and the transcript's live status card."""
+    refused = str(run.get("status") or "") == "succeeded" \
+        and str(run.get("outcome") or "") == "rejected"
+    return REJECTED_TEXT if refused else ""
 
 
 # ── simple cards ─────────────────────────────────────────────────────────────
@@ -424,10 +435,19 @@ def approval_from_row(row: Mapping[str, Any]) -> dict[str, Any]:
         comment=str(row["comment"]) if row.get("comment") else None)
 
 
+def approval_for_viewer(card: Mapping[str, Any], *, can_decide: bool,
+                        blocked_reason: str | None) -> dict[str, Any]:
+    """``card`` + what THIS viewer may do with it NOW (``api/_kb_chat_viewer``; never
+    stored in the transcript, spec chat-inline-approval R-2)."""
+    return validate_card({**card, "can_decide": bool(can_decide),
+                          "blocked_reason": blocked_reason})
+
+
 __all__ = [
     "AUTO_FILLED_SOURCES", "AUTO_FILLED_SUFFIX", "AUTO_FILLED_SUFFIXES", "FROM_SLOT_SUFFIX",
     "MAX_FIELDS",
-    "MAX_NEXT_STEPS", "MAX_ROWS", "approval", "approval_from_row", "auto_filled_suffix",
+    "MAX_NEXT_STEPS", "MAX_ROWS", "REJECTED_TEXT", "approval", "approval_for_viewer",
+    "approval_from_row", "auto_filled_suffix",
     "citation", "citations_from_kb", "clarify", "confirm_from_plan",
     "derive_date", "error_recovery", "form_from_definition", "held", "missing_form",
     "next_steps",

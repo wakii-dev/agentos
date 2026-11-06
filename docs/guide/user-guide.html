@@ -786,6 +786,8 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Dùng tab <b>Đã duyệt</b>, <b>Đã từ chối</b> hoặc <b>Tất cả</b> để theo dõi các phiếu đã xử lý. Người dùng thường chỉ thấy phiếu của chuỗi (tenant) của mình; quản trị viên thấy phiếu của mọi chuỗi.</li>
 </ol>
 
+<p>Phiếu của lượt chạy đang theo dõi trong chat cũng quyết định được ngay trong hội thoại, cùng hộp quyết định này: xem <a href="#kb-chat-approve">Duyệt phiếu ngay trong hội thoại</a>.</p>
+
 <h3 id="approvals-device-write">Khu “Xác nhận gửi biểu mẫu trên máy”</h3>
 <p>Nếu bạn liên kết máy của mình (quyền <code>devices.link</code>, ai đã đăng nhập cũng có), phía trên các tab của trang <b>Phiếu duyệt</b> có thêm khu <b>Xác nhận gửi biểu mẫu trên máy</b>: máy đã điền xong biểu mẫu và đang dừng trước nút gửi, bạn kiểm tra từng ô rồi <kbd>Xác nhận</kbd> hoặc <kbd>Huỷ</kbd>. Cách dùng đầy đủ nằm ở mục <a href="#teach-device-steps">Dạy việc · Bước làm trên máy</a>.</p>
 
@@ -1678,6 +1680,14 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
     Quy trình không khai bảng kết quả thì tin kết quả hiện như trước. Trên Cowork, tin kết quả hiện cùng các bảng này.</li>
   <li>Việc dừng giữa chừng vì thiếu kết nối? Đăng ký ở <a href="#my-connections">Kết nối của tôi</a> rồi bấm nút <b>"Em đăng nhập rồi, kiểm lại"</b> dưới tin kết quả: Tím chạy lại <b>đúng yêu cầu cũ</b> (cùng thông tin, cùng người xin) và theo dõi tiếp. Bấm lại nút đó không chạy hai lần. Nếu việc trước còn đang chạy hoặc chờ duyệt, hay yêu cầu không còn khớp, Tím nói rõ lý do thay vì chạy.</li>
   <li>Nút <b>"Em đăng nhập rồi, kiểm lại"</b> chỉ hiện khi quy trình khai rằng lý do dừng là việc anh chị <b>tự gỡ được</b> (đăng nhập lần đầu, kết nối, quyền). Việc dừng vì lý do nghiệp vụ — quy trình đã có kết luận nhưng phần tiếp theo cần người xử lý (ví dụ <i>"Template chưa nêu PL … AMS khai PL rồi chuyển WF-W1-02"</i>) — thì tin kết quả mở đầu <b>"Đã có kết quả — cần anh chị xử lý tiếp."</b> kèm lý do, thẻ trạng thái ghi cùng câu đó, và <b>không có</b> nút kiểm lại: chạy lại đúng yêu cầu cũ cũng sẽ dừng ở cùng chỗ. Khi không xác định được lý do thuộc loại nào, tin giữ như cũ (<b>"Đã dừng giữa chừng."</b> kèm nút).</li>
+</ol>
+<h3 id="kb-chat-approve">Duyệt phiếu ngay trong hội thoại</h3>
+<p>Khi lượt chạy đang theo dõi (kể cả lượt được chuyển giao sang quy trình khác) dừng chờ duyệt, thẻ <b>Chờ duyệt</b> nằm ngay trong tin. Không cần sang <a href="#approvals">Phiếu duyệt</a>:</p>
+<ol>
+  <li>Anh chị được phép quyết định thì thẻ có nút <b>Xem và duyệt</b>. Nút mở đúng hộp quyết định của trang Phiếu duyệt: thấy việc sắp ghi, sửa ô nếu phiếu cho sửa, và phải chọn <b>Nhóm lý do</b> cùng <b>Ghi chú lý do</b> cho cả <b>Đồng ý duyệt</b> lẫn <b>Từ chối</b>.</li>
+  <li>Quyết định xong, thẻ chuyển sang <b>Đã duyệt</b> hoặc <b>Không được duyệt</b> và hết nút; kết quả cuối của lượt chạy tự hiện thành tin trong hội thoại. Phiếu cần nhiều người duyệt thì thẻ báo còn thiếu bao nhiêu người; anh chị đã ký rồi thì thẻ chỉ đọc và nói phiếu đang chờ thêm người duyệt. Từ chối thì tin kết quả và thẻ lượt chạy đều báo <b>Yêu cầu không được duyệt.</b></li>
+  <li>Không được phép quyết định (không có quyền, không phải người được giao, hoặc chính anh chị chạy trực tiếp việc đó) thì thẻ chỉ đọc và nêu lý do.</li>
+  <li>Phiếu đã được quyết ở nơi khác: thẻ tự cập nhật theo trạng thái thật. Mở hộp mà phiếu không còn chờ thì Portal báo <b>"Phiếu này không còn chờ duyệt."</b> Trang Phiếu duyệt và thẻ trong chat cùng đọc một phiếu, quyết định ở đâu cũng được ghi nhật ký như nhau.</li>
 </ol>
 <h3>Câu trả lời bị giữ lại</h3>
 <p>Nếu câu trả lời không xác minh được với văn bản gốc, Tím <b>không</b> đưa nội dung chưa chắc: bóng chat hiện nhãn <b>Không xác minh được</b> kèm đầu mối liên hệ. Câu hỏi về việc riêng của anh chị (ví dụ số ngày phép còn lại) hiện nhãn <b>Việc cần thao tác</b> — kho văn bản không trả lời thay hệ thống nhân sự.</p>

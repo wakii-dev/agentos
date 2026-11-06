@@ -320,6 +320,8 @@ class ChatCard8(BaseModel):
     decided_by: str | None
     decided_at: str | None
     comment: str | None
+    can_decide: bool | None = None
+    blocked_reason: str | None = None
 
 
 class Card8(StrEnum):

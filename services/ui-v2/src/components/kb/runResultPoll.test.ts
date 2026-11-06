@@ -47,6 +47,57 @@ describe("pendingRunIds — lượt chạy nào còn chờ tin kết quả", () 
   });
 });
 
+describe("pendingRunIds — chuỗi chuyển giao (spec chat-inline-approval R-1)", () => {
+  const chain = ["run_p", "run_c"];
+
+  it("tin mang chuỗi còn dở ⇒ chỉ một lượt hiệu lực, không kể cả lượt cha", () => {
+    expect(pendingRunIds([
+      msg("a", { run_id: "run_p", phase: "running" }),
+      msg("b", { run_id: "run_c", phase: "awaiting_approval", chain_run_ids: chain }),
+    ])).toEqual(["run_c"]);
+  });
+
+  it("kết quả của lượt con khép cả tin cũ của lượt cha", () => {
+    expect(pendingRunIds([
+      msg("a", { run_id: "run_p", phase: "awaiting_approval" }),
+      msg("b", { run_id: "run_c", kind: "run_result", phase: "succeeded", chain_run_ids: chain }),
+    ])).toEqual([]);
+  });
+
+  it("hai tin cùng lượt hiệu lực ⇒ một id, theo tin mới nhất", () => {
+    const pending = { run_id: "run_c", chain_run_ids: chain };
+    expect(pendingRunIds([
+      msg("a", { ...pending, phase: "running" }),
+      msg("b", { ...pending, phase: "awaiting_approval" }),
+    ])).toEqual(["run_c"]);
+    expect(pendingRunIds([
+      msg("a", { ...pending, phase: "awaiting_approval" }),
+      msg("b", { ...pending, kind: "run_result", phase: "failed" }),
+    ])).toEqual([]);
+  });
+
+  it("tin sau chỉ nêu đoạn cuối chuỗi ⇒ tin cũ còn đứng tên lượt đầu không giữ nhịp nạp", () => {
+    expect(pendingRunIds([
+      msg("a", { run_id: "run_c", phase: "awaiting_approval", chain_run_ids: chain }),
+      msg("b", { run_id: "run_d", kind: "run_result", phase: "succeeded",
+        chain_run_ids: ["run_c", "run_d"] }),
+    ])).toEqual([]);
+  });
+
+  it("chuỗi không nêu chính lượt hiệu lực ⇒ vẫn theo lượt đó", () => {
+    expect(pendingRunIds([
+      msg("a", { run_id: "run_c", phase: "running", chain_run_ids: ["run_p"] }),
+    ])).toEqual(["run_c"]);
+  });
+
+  it("lượt độc lập trong cùng hội thoại vẫn được theo", () => {
+    expect(pendingRunIds([
+      msg("a", { run_id: "run_c", kind: "run_result", phase: "failed", chain_run_ids: chain }),
+      msg("b", { run_id: "run_x", phase: "running" }),
+    ])).toEqual(["run_x"]);
+  });
+});
+
 describe("runPollInterval — 10 s, rồi 30 s, thôi sau 30 phút", () => {
   it("nhịp nhanh trong 5 phút đầu", () => {
     expect(runPollInterval(0)).toBe(RUN_POLL.fastMs);

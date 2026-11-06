@@ -149,6 +149,8 @@ export type ChatCard =
       decided_by: string | null;
       decided_at: string | null;
       comment: string | null;
+      can_decide?: boolean;
+      blocked_reason?: string | null;
     }
   | {
       card: "held";

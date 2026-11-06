@@ -238,6 +238,10 @@ pub enum ChatCard {
         approval_id: ::std::string::String,
         approver_display: ::std::string::String,
         approver_role: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        blocked_reason: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        can_decide: ::std::option::Option<bool>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         comment: ::std::option::Option<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]

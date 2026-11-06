@@ -221,6 +221,31 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
     return appr
 
 
+#: Said when a gate refuses without a sentence of its own (the tenant gate's plain 403).
+_NOT_YOURS = "Anh chị không có quyền quyết định phiếu này."
+_NO_DECIDE_PERMISSION = "Anh chị chưa có quyền duyệt phiếu."
+
+
+def decide_refusal(store, approval_id: str, p: Principal) -> str | None:
+    """Why ``p`` may not decide this approval (safe Vietnamese text), ``None`` when they
+    may. The read-side twin of ``decide``'s gates BY CONSTRUCTION: it runs the route's
+    permission and :func:`_decidable` themselves, so a card can never promise what the
+    route refuses (spec chat-inline-approval R-2). Decides nothing, and runs on every read of a
+    transcript, so it stays out of the evaluator's enforcement telemetry."""
+    from .authz_evaluator import authorize
+    from .errors import AppException
+
+    if not authorize(p, "approvals.decide", _telemetry=False).allow:
+        return _NO_DECIDE_PERMISSION
+    try:
+        _decidable(store, approval_id, p)
+    except AppException as exc:
+        return exc.safe_detail
+    except HTTPException:
+        return _NOT_YOURS
+    return None
+
+
 @router.get("/approvals/{approval_id}/options/{input_name}")
 async def options(approval_id: str, input_name: str, q: str = "",
                   limit: int = Query(20, ge=1, le=100),

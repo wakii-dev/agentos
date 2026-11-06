@@ -6607,6 +6607,18 @@
     "defaultMessage": "Dùng đề xuất",
     "description": "Nút"
   },
+  "kb.chat-approval-card.gone": {
+    "defaultMessage": "Phiếu này không còn chờ duyệt. Trạng thái trên thẻ đang được cập nhật.",
+    "description": "Bấm mở phiếu nhưng phiếu đã được quyết ở nơi khác"
+  },
+  "kb.chat-approval-card.opening": {
+    "defaultMessage": "Đang mở phiếu…",
+    "description": "Nút trên thẻ duyệt trong chat khi đang nạp phiếu"
+  },
+  "kb.chat-approval-card.review": {
+    "defaultMessage": "Xem và duyệt",
+    "description": "Nút trên thẻ duyệt trong chat, mở hộp quyết định phiếu"
+  },
   "kb.chat-bubble.applies-to": {
     "defaultMessage": "Áp dụng cho: {scope}",
     "description": "Badge phạm vi câu trả lời"
