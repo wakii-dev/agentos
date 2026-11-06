@@ -15,7 +15,7 @@ import pytest
 from services.api import _kb_chat_follow
 from services.api.auth import Principal
 from services.runtime.activities import handoff as engine_handoff
-from services.runtime.ai import chat_cards, chat_run_chain as chain_mod
+from services.runtime.ai import chat_cards, chat_run_chain as chain_mod, chat_run_followup
 from services.runtime.ai import chat_stream, kb_run_message, surface_cowork
 from services.runtime.ai.chat_run_chain import (
     GENERIC_FAILURE, MAX_DEPTH, MAX_RUNS, STOP_DEPTH, STOP_UNREADABLE, RunChain, effective_run,
@@ -563,3 +563,15 @@ def test_a_vietnamese_error_quoting_ids_or_addresses_stays_internal(error):
 def test_a_nested_error_type_prefix_is_not_quoted():
     error = "ActivityError: ApplicationError: Tài khoản Jira chưa có quyền."
     assert safe_failure_reason({"error": error}) == "Tài khoản Jira chưa có quyền."
+
+
+def test_request_rows_hide_platform_stamps_and_handed_over_inputs():
+    """Real CI message of run_10af77f2a842403c showed the object key and ``_spawn_key``."""
+    definition = {"inputs": [
+        {"name": "issue_key", "label": "Mã ticket"},
+        {"name": "evidence_ref", "label": "Ảnh bằng chứng", "handoff_only": True}]}
+    rows = chat_run_followup.request_rows(definition, {
+        "issue_key": "FADS-1", "evidence_ref": "minio://bucket/tenants/t/runs/r/a.png",
+        "_spawn_key": "sha256:abc", "_handoff": {"step_id": "s"}, "_on_behalf_of": "someone"})
+    assert rows == [("Mã ticket", "FADS-1")]
+
