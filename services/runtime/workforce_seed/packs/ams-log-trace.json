@@ -7,7 +7,8 @@
     "Bản đồ thao tác log_action_catalog = bản có căn cứ mã nguồn (T-R, 57 dòng, source_ref file:dòng@sha); reviewed_by còn rỗng ⇒ mọi tenant phải chạy bóng (validator trong test_ams_log_trace_pack). Dòng log được gắn nguồn (s02t_*) và mẫu path gắn service (s02c_catalog) trước khi khớp, vì rsa_order và rsa_ecom có cùng mẫu path. Khoảng tra không bắt buộc: thiếu ⇒ suy từ ngày nhận ticket; dài quá số ngày tối đa / hạn lưu ⇒ tự cắt (R-15). Nhật ký trả lời theo giờ Việt Nam, sắp theo thời gian.",
     "Dùng lại nhật ký đã lưu (#1851, R-14): s00_saved (prior_run_table@1.0.0) lấy bảng s04c_timeline của lượt chạy thành công gần nhất cùng quy trình, cùng tenant, cùng mốc; s01b chọn use_saved CHỈ khi mọi nguồn log đã hết hạn lưu VÀ có bảng đã lưu (nguồn còn hạn ⇒ luôn tra lại). Lượt use_saved không chạy s04c (s04s_saved_timeline hiển thị bảng đã lưu) ⇒ lượt sau vẫn trỏ về lượt có căn cứ log gốc, không 'rửa' căn cứ; câu trả lời nêu mã lượt + giờ kết thúc của lượt đã lưu.",
     "Đối chiếu trong cửa sổ thời gian (#1850, R-8/R-15): s05 = keyed_reconcile@1.1.0, khoá bước + mã NV VÀ |ts kỳ vọng − ts log| ≤ time_window_seconds (mỗi dòng ghép tối đa một lần, gần giờ nhất trước); ngoài cửa sổ ⇒ cả hai dòng là 'kỳ vọng nhưng không thấy log' / 'chỉ có trong log'. Số giây = cột match_window_seconds của log_trace_limits; tham số bước là hằng lúc cài (nền tảng chưa gắn được ô bảng vào tham số op) ⇒ test_ams_log_trace_pack ép hai giá trị bằng nhau.",
-    "Log thật (#1866, bản 2.4): s02t_* chuẩn hoá mọi trường của dòng log (trường thiếu ⇒ rỗng, không vỡ) và phân loại chiều từ DỮ LIỆU — outbound khi kind == CoreService hoặc path là URL tuyệt đối (http/https), other khi thiếu method/path, còn lại inbound; outbound tách target_service = nhãn đầu của host và path = phần path của URL. Chỉ dòng inbound đi qua bản đồ thao tác và được đếm là thao tác người dùng / chưa định danh / lỗi; outbound hiện trong nhật ký là 'Hệ thống gọi <service>' (căn cứ phụ), other đếm riêng. Mã NV: dòng không có mã NV nhận mã của DÒNG INBOUND CÙNG trace_id (s03d–s03g: path_template_lookup làm phép tra khoá chính xác 1-1 — hai dòng inbound cùng trace ⇒ ambiguous, không gắn; table_lookup sẽ nhân dòng), employee_from = log | trace. Mọi dòng không có mã NV ⇒ câu trả lời nêu 'Chưa có mã NV trong log nguồn'. B 06/11: câu trả lời chỉ liệt kê thao tác chính — dòng gọi vào có method + path mà bản đồ đánh dấu is_user_action (hoặc chưa định danh, để vào hàng chờ) và mọi lời gọi lỗi ≥ 400; dòng hệ thống gọi ra, không có method/path, tra cứu không phải thao tác và trùng trong log_trace_limits.dedupe_seconds giây bị lọc (s07a_shown) và chỉ được đếm; bảng s04c_timeline giữ đủ mọi dòng làm căn cứ. #1875 (B 06/11 — chỉ log quan trọng): cột importance của bản đồ thao tác (change | key_read | view | system) là DỮ LIỆU quyết định thao tác chính; lượt xem/tra cứu (mọi GET xem đơn / thông tin + POST tính tiền thử) không bao giờ được liệt kê, câu trả lời chỉ nêu số lượt + mã NV đã xem; dòng chưa định danh vẫn được liệt kê (hàng chờ gán nhãn)."
+    "Log thật (#1866, bản 2.4): s02t_* chuẩn hoá mọi trường của dòng log (trường thiếu ⇒ rỗng, không vỡ) và phân loại chiều từ DỮ LIỆU — outbound khi kind == CoreService hoặc path là URL tuyệt đối (http/https), other khi thiếu method/path, còn lại inbound; outbound tách target_service = nhãn đầu của host và path = phần path của URL. Chỉ dòng inbound đi qua bản đồ thao tác và được đếm là thao tác người dùng / chưa định danh / lỗi; outbound hiện trong nhật ký là 'Hệ thống gọi <service>' (căn cứ phụ), other đếm riêng. Mã NV: dòng không có mã NV nhận mã của DÒNG INBOUND CÙNG trace_id (s03d–s03g: path_template_lookup làm phép tra khoá chính xác 1-1 — hai dòng inbound cùng trace ⇒ ambiguous, không gắn; table_lookup sẽ nhân dòng), employee_from = log | trace. Mọi dòng không có mã NV ⇒ câu trả lời nêu 'Chưa có mã NV trong log nguồn'. B 06/11: câu trả lời chỉ liệt kê thao tác chính — dòng gọi vào có method + path mà bản đồ đánh dấu is_user_action (hoặc chưa định danh, để vào hàng chờ) và mọi lời gọi lỗi ≥ 400; dòng hệ thống gọi ra, không có method/path, tra cứu không phải thao tác và trùng trong log_trace_limits.dedupe_seconds giây bị lọc (s07a_shown) và chỉ được đếm; bảng s04c_timeline giữ đủ mọi dòng làm căn cứ. #1875 (B 06/11 — chỉ log quan trọng): cột importance của bản đồ thao tác (change | key_read | view | system) là DỮ LIỆU quyết định thao tác chính; lượt xem/tra cứu (mọi GET xem đơn / thông tin + POST tính tiền thử) không bao giờ được liệt kê, câu trả lời chỉ nêu số lượt + mã NV đã xem; dòng chưa định danh vẫn được liệt kê (hàng chờ gán nhãn).",
+    "#1876 (bản 2.7, wf 1.5.1): nguồn .NET (payment-gateway, einvoice) ghi trace_id / request_id thành MẢNG chuỗi (Serilog fields.TraceId); hợp đồng ict-log-read nhận string | mảng chuỗi | null và s02t_* đọc bằng first_text (phần tử đầu không rỗng) — một mã duy nhất cho phép nối theo trace và lọc trùng."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1951,11 +1952,11 @@
                 },
                 {
                   "as": "trace_id",
-                  "expr": "cell_text(map_value('trace_id', col, ''))"
+                  "expr": "first_text(map_value('trace_id', col, ''))"
                 },
                 {
                   "as": "request_id",
-                  "expr": "cell_text(map_value('request_id', col, ''))"
+                  "expr": "first_text(map_value('request_id', col, ''))"
                 },
                 {
                   "as": "kind",
@@ -2045,11 +2046,11 @@
                 },
                 {
                   "as": "trace_id",
-                  "expr": "cell_text(map_value('trace_id', col, ''))"
+                  "expr": "first_text(map_value('trace_id', col, ''))"
                 },
                 {
                   "as": "request_id",
-                  "expr": "cell_text(map_value('request_id', col, ''))"
+                  "expr": "first_text(map_value('request_id', col, ''))"
                 },
                 {
                   "as": "kind",
@@ -2139,11 +2140,11 @@
                 },
                 {
                   "as": "trace_id",
-                  "expr": "cell_text(map_value('trace_id', col, ''))"
+                  "expr": "first_text(map_value('trace_id', col, ''))"
                 },
                 {
                   "as": "request_id",
-                  "expr": "cell_text(map_value('request_id', col, ''))"
+                  "expr": "first_text(map_value('request_id', col, ''))"
                 },
                 {
                   "as": "kind",
@@ -2233,11 +2234,11 @@
                 },
                 {
                   "as": "trace_id",
-                  "expr": "cell_text(map_value('trace_id', col, ''))"
+                  "expr": "first_text(map_value('trace_id', col, ''))"
                 },
                 {
                   "as": "request_id",
-                  "expr": "cell_text(map_value('request_id', col, ''))"
+                  "expr": "first_text(map_value('request_id', col, ''))"
                 },
                 {
                   "as": "kind",
@@ -3345,7 +3346,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.5.1"
     }
   ]
 }

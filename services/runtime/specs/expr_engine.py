@@ -37,8 +37,8 @@ from typing import Any, Callable, Mapping
 
 import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
-from .expr_text import (_cell_text, _clock_span_hours, _join_text, _regex_extract,
-                        _regex_match, _text_replace)
+from .expr_text import (_cell_text, _clock_span_hours, _first_text, _join_text,
+                        _regex_extract, _regex_match, _text_replace)
 from .expr_language import (
     ExpressionAnalysisError,
     CallShape,
@@ -508,6 +508,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     # Excel `&`-faithful cell text — the no-typing concat-derive builder's primitive
     # (null → "", integral float `12.0` → "12") so a composed MAP/key matches across files.
     "cell_text": _cell_text,
+    "first_text": _first_text,  # first non-blank text of a maybe-list cell (#1876)
     "text_replace": _text_replace,
     "join_text": _join_text,
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
@@ -556,7 +557,7 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "enumerate": (_C(1, 2, allowed_keywords=("start",)),), "zip": (_C(0, None),),
     "regex_extract": (_C(2, 3, allowed_keywords=("group",)),),
     "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
-    "clock_span_hours": (_C(1, 1),),
+    "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),),
     "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
     "join_text": (_C(1, 2, allowed_keywords=("sep",)),),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
@@ -677,6 +678,10 @@ SAFE_FUNCTION_DOCS.update({
                             "Đổi một ô sang chuỗi kiểu Excel (rỗng → \"\", 12.0 → \"12\").",
                             "Excel-faithful cell text (blank → \"\", 12.0 → \"12\").",
                             "cell_text(col['Mã']) & cell_text(col['Kỳ'])", _CALL_SHAPES["cell_text"]),
+    "first_text": VocabEntry("first_text(x)", "text", "empty-on-missing",
+                             "Chữ đầu tiên không rỗng của ô có thể là danh sách (rỗng → \"\").",
+                             "First non-blank text of a maybe-list cell (blank → \"\").",
+                             "first_text(map_value('trace_id', col, ''))", _CALL_SHAPES["first_text"]),
     "regex_extract": VocabEntry("regex_extract(text, pattern, group=0)", "text", "empty-on-missing",
                                 "Trích khớp đầu của biểu thức chính quy (hoặc nhóm bắt); không khớp → \"\".",
                                 "First regex match in the text (or a capture group); no match → \"\".",

@@ -170,3 +170,24 @@ def _join_text(items: Any, sep: Any = ", ") -> Any:
     if sum(len(p) for p in parts) + len(sep) * max(len(parts) - 1, 0) > limit:
         raise ExprLimitError(f"join_text result exceeds {limit} characters")
     return sep.join(parts)
+
+
+def _first_text(value: Any) -> str:
+    """One text from a cell that may be MULTI-VALUED (`first_text(map_value('trace_id', col,
+    ''))`): a log source can send a field as a list (.NET Serilog ``TraceId`` = ``["c09…"]``,
+    #1876). A scalar → :func:`_cell_text`; a list/tuple → its first non-blank element's text
+    (null/NaN/"" skipped); null/NaN/empty list → ``""``. Never the Python repr of a list (which
+    joins nothing and silently breaks a key). A dict, or a nested list/dict element, fails loud.
+    """
+    ExprSyntaxError, _limit = _expr_errors()
+    items = value if isinstance(value, (list, tuple)) else [value]
+    for item in items:
+        if item is None or (isinstance(item, float) and item != item):
+            continue
+        if not isinstance(item, _JOIN_SCALARS):
+            raise ExprSyntaxError(
+                f"first_text cannot read a {type(item).__name__} value as text")
+        text = _cell_text(item)
+        if text != "":
+            return text
+    return ""

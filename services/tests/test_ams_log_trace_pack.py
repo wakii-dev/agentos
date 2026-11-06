@@ -227,7 +227,7 @@ def test_versions_bumped_with_the_definition():
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
     assert versions["log_action_catalog"] == "1.3.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.5.0"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.5.1"
 
 
 @pytest.mark.parametrize("bad", [

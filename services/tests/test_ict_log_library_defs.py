@@ -208,3 +208,28 @@ def test_the_synthetic_records(mock):
     assert all("employee_code" not in h for h in real if not h["path"].startswith("/"))
     (ecom,) = _hits(mock, "searchRsaEcomLogs", O5)
     assert "employee_code" not in ecom and ecom["trace_id"] == real[0]["trace_id"]
+
+
+@pytest.mark.parametrize("tool", list(TOOLS))
+def test_a_multi_valued_trace_or_request_id_passes_the_runtime_check(tool):
+    """#1876: real .NET Serilog lines carry ``fields.TraceId`` (and RequestId) as an array of
+    strings; the hub's output check (``mcp_arg_validate.validate_schema``, the one that failed
+    the CI run at ``hits/45/trace_id``) accepts string | array of strings | null — and still
+    refuses an array of anything else."""
+    from services.runtime.tools.mcp_arg_validate import validate_schema
+
+    schema = _tools()[tool]["output_schema"]
+    hit = {"id": "x", "trace_id": ["c09abaca6095c1ddfe17388388b4ae6c"], "request_id": ["r-1"]}
+    validate_schema({"hits": [hit], "total": 1, "truncated": False}, schema,
+                    what="Kết quả trả về")
+    for field in ("trace_id", "request_id"):
+        for bad in ([1], [{"a": "b"}], 5):
+            with pytest.raises(Exception, match=field):
+                validate_schema({"hits": [{field: bad}]}, schema, what="Kết quả trả về")
+
+
+def test_the_payment_gateway_mock_carries_the_array_shape(mock):
+    """The mock now answers the real .NET shape (#1876) — ``_hits`` validates it against the
+    contract, so reverting the contract turns this red."""
+    (hit,) = _hits(mock, "searchPaymentGatewayLogs", O1)
+    assert hit["trace_id"] == ["trace-mock-0001"] and hit["request_id"] == ["req-mock-0008"]
