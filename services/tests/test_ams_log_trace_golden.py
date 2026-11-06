@@ -17,7 +17,10 @@ tables and the real interpreter. Pinned (red when the property is broken):
     saved (no log call, the reply names that run), and with no earlier run it stays
     log_expired (nothing fabricated);
   * #1852: a deployment tier with no registry row concludes env_unknown, with no call
-    (its own golden file, compiled for an unrecognised AGENTOS_ENVIRONMENT).
+    (its own golden file, compiled for an unrecognised AGENTOS_ENVIRONMENT);
+  * #1875 (B 06/11 "chỉ log quan trọng"): views-only ⇒ zero main action + ONE view summary;
+    mixed ⇒ only change / key_read rows listed (the read-only POST check-bill, a catalog view
+    still flagged is_user_action, is not) — red when s07a goes back to is_user_action.
 The real run on EKS (through the ingress) is the pre-MR gate, not this file.
 """
 from __future__ import annotations
@@ -87,7 +90,7 @@ def test_every_conclusion_and_shadow_on_every_case():
     assert {c["expect"]["decisions"][CONCLUSION] for c in cases} == CONCLUSIONS
     kinds = {c["kind"] for c in cases}
     assert {"error_and_unknown", "log_expired", "missing_anchor", "no_action_in_log",
-            "use_saved", "claim_contradicted", "only_views"} <= kinds
+            "use_saved", "claim_contradicted", "only_views", "importance_filter"} <= kinds
     for case in cases:
         d = case["expect"]["decisions"]
         assert d["calls.jira-write.jira_add_comment"] == 0 and d["writes"] == 0, case["id"]
@@ -227,3 +230,28 @@ def test_an_evidence_item_needs_tools_or_no_tools_never_both(tmp_path, item):
     path.write_text(json.dumps(head) + "\n" + json.dumps(case) + "\n", encoding="utf-8")
     with pytest.raises(GoldenError, match="evidence items"):
         load_golden(path)
+
+
+def _reply_of(engine, anchor: str) -> tuple[dict, str]:
+    run = next(r for r in engine.runs.values() if "s07_reply" in r["outputs"]
+               and _reply(r).startswith(f"Truy vết thao tác cho mốc {anchor} "))
+    return run, _reply(run)
+
+
+def test_views_are_one_summary_and_only_important_actions_are_listed(tmp_path):
+    """#1875: a view is never a line of the reply. Views-only (0007) ⇒ no action line, one
+    summary with the count and who viewed; mixed (0008) ⇒ exactly continue-buying (key_read)
+    and cancel (change), the 3 views — incl. the read-only POST check-bill — summarised."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    _, reply = _reply_of(engine, "00000TEST00000007")
+    assert "\n- " not in reply and reply.count("lượt xem/tra cứu: ") == 1
+    assert "lượt xem/tra cứu: 3 của NV000777;" in reply
+    run, reply = _reply_of(engine, "00000TEST00000008")
+    lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
+    assert [ln.rsplit(" · log ", 1)[1] for ln in lines] == ["mock-log-0803", "mock-log-0804"]
+    assert "lượt xem/tra cứu: 3 của NV000888, NV000889;" in reply
+    assert "mock-log-0802" not in reply and "check-bill" not in reply
+    decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
+    assert (decision["check_id"], decision["main_rows"], decision["view_rows"]) == \
+        ("action_found", 2, 3)

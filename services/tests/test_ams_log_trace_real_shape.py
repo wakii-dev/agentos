@@ -11,7 +11,11 @@ pack's own params and the real ops (each red when the property is broken):
   * the reply lists only main actions (B 2026-11-06): the duplicate window is the limits
     table's ``dedupe_seconds`` (data), a catalog non-action is filtered, an error is kept;
   * #1873: the conclusion counts the SAME main actions (s07a ``main_rows``) — only views ⇒
-    no_action_in_log, never action_found with an empty list.
+    no_action_in_log, never action_found with an empty list;
+  * #1875 (B 06/11 "chỉ log quan trọng"): a main action is decided by the catalog's
+    ``importance`` (change / key_read), never by ``is_user_action`` alone — a view (even a
+    read-only POST the catalog once called a user action, even an error) is never listed, only
+    counted with the employees who viewed.
 The golden cases real_shape_* / no_employee_code_* run the whole workflow on the mock.
 """
 from __future__ import annotations
@@ -108,7 +112,7 @@ def test_only_an_inbound_line_with_an_employee_lends_it_to_its_trace():
 def _row(i: int, ts: str, sec: int, **kw) -> dict:
     return {"id": f"mock-log-{i}", "ts": ts, "ts_sec": sec, "method": "GET", "path": "/v",
             "status": 200, "employee_code": "NV1", "direction": "inbound",
-            "_join_status": "both", "is_user_action": True, **kw}
+            "_join_status": "both", "is_user_action": True, "importance": "change", **kw}
 
 
 def _shown(rows: list[dict], dedupe: int) -> dict:
@@ -121,8 +125,10 @@ def test_the_reply_keeps_main_actions_and_the_window_is_data():
     assert _tables()["log_trace_limits"][0]["dedupe_seconds"] == 10
     rows = [_row(1, "2026-11-03T03:00:00.000Z", 100),
             _row(2, "2026-11-03T03:00:03.000Z", 103),                    # same view, 3 s later
-            _row(3, "2026-11-03T03:00:04.000Z", 104, is_user_action=False),  # catalog lookup
-            _row(4, "2026-11-03T03:00:05.000Z", 105, is_user_action=False, status=500),
+            _row(3, "2026-11-03T03:00:04.000Z", 104, is_user_action=False,
+                 importance="system"),                                   # machine record
+            _row(4, "2026-11-03T03:00:05.000Z", 105, is_user_action=False, importance="system",
+                 status=500),
             _row(5, "2026-11-03T03:00:06.000Z", 106, direction="outbound"),
             _row(6, "2026-11-03T03:00:07.000Z", 107, method=""),
             _row(7, "2026-11-03T03:00:08.000Z", 108, _join_status="left_only", path="/w")]
@@ -135,7 +141,7 @@ def test_the_reply_keeps_main_actions_and_the_window_is_data():
 
 
 def _conclude(**facts) -> list[str]:
-    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0,
+    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "expected_missing": 0}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([{**base, **facts}]), rules, "exceptions", CTX.expr,
@@ -150,16 +156,62 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
     s06 = _bound_steps()["s06_conclusion"]
     assert s06["inputs"]["facts"][0]["main_rows"] == "${s07a_shown.rows_derived.0.main_rows || 0}"
     assert "s07a_shown" in s06["depends_on"]
-    views = [_row(1, "2026-11-03T03:00:00.000Z", 100, is_user_action=False),
-             _row(2, "2026-11-03T03:30:00.000Z", 1900, is_user_action=False)]
+    views = [_row(1, "2026-11-03T03:00:00.000Z", 100, is_user_action=False, importance="view"),
+             _row(2, "2026-11-03T03:30:00.000Z", 1900, is_user_action=False, importance="view")]
     got = _shown(views, 10)
     assert (got["main_rows"], got["shown"]) == (0, [])
-    assert _conclude(main_rows=got["main_rows"]) == ["no_action_in_log"]
+    assert _conclude(main_rows=got["main_rows"], view_rows=got["view_rows"]) == \
+        ["no_action_in_log"]
     got = _shown(views + [_row(3, "2026-11-03T03:40:00.000Z", 2500)], 10)
     assert got["main_rows"] == 1 and _conclude(main_rows=got["main_rows"]) == ["action_found"]
     # every fact combination yields exactly ONE conclusion (the rules never overlap)
     for user, main, missing in [(0, 0, 0), (0, 0, 1), (3, 0, 0), (3, 0, 1), (3, 2, 0),
                                 (3, 2, 1)]:
-        assert len(_conclude(user_rows=user, main_rows=main, expected_missing=missing)) == 1
+        for view in (0, 2):
+            assert len(_conclude(user_rows=user, main_rows=main, view_rows=view,
+                                 expected_missing=missing)) == 1
     reason = _bound_steps()["s06_conclusion"]["params"]["rules"]
     assert any("chỉ có lượt xem" in r["reason"] for r in reason if r["id"] == "no_action_in_log")
+
+
+def _reason(**facts) -> str:
+    rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
+    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
+            "expected_missing": 0, **facts}
+    out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
+    return out["reason"].iloc[0]
+
+
+def test_a_view_is_never_a_main_action_whatever_else_the_row_says():
+    """#1875: the reply's main actions follow the catalog ``importance`` — a view that the
+    catalog still flags is_user_action (read-only POST check-bill), a view answered 500, a plain
+    order view: none is listed; each is counted once in view_rows with its employee. A
+    key_read and a change are listed; an unidentified line stays listed (labelling queue).
+    Red when s07a goes back to ``is_user_action``."""
+    rows = [_row(1, "2026-11-03T03:00:00.000Z", 100, importance="view", is_user_action=False),
+            _row(2, "2026-11-03T03:01:00.000Z", 160, importance="view", path="/bill"),
+            _row(3, "2026-11-03T03:02:00.000Z", 220, importance="view", path="/x", status=500,
+                 employee_code="NV2"),
+            _row(4, "2026-11-03T03:03:00.000Z", 280, importance="key_read", path="/resume"),
+            _row(5, "2026-11-03T03:04:00.000Z", 340, path="/cancel"),
+            _row(6, "2026-11-03T03:05:00.000Z", 400, importance="", _join_status="left_only",
+                 path="/new")]
+    got = _shown(rows, 10)
+    assert [r["id"] for r in got["shown"]] == ["mock-log-4", "mock-log-5", "mock-log-6"]
+    assert (got["main_rows"], got["view_rows"], got["view_employees"]) == (3, 3, "NV1, NV2")
+    assert got["filtered"] == 3 and got["duplicates"] == 0
+
+
+def test_a_saved_row_without_importance_falls_back_to_the_old_flag():
+    """A timeline saved by 1.4.0 has no importance cell: it is judged by is_user_action (the
+    rule it was saved under) — never silently dropped from the reply."""
+    rows = [_row(1, "2026-11-03T03:00:00.000Z", 100, importance=""),
+            _row(2, "2026-11-03T03:01:00.000Z", 160, importance="", is_user_action=False,
+                 path="/v2")]
+    got = _shown(rows, 10)
+    assert [r["id"] for r in got["shown"]] == ["mock-log-1"] and got["view_rows"] == 0
+
+
+def test_no_main_action_says_whether_views_or_only_machine_records():
+    assert "chỉ có lượt xem/tra cứu" in _reason(view_rows=2)
+    assert "chỉ có dòng hệ thống tự ghi nhận" in _reason(view_rows=0)

@@ -7,7 +7,7 @@
     "Bản đồ thao tác log_action_catalog = bản có căn cứ mã nguồn (T-R, 57 dòng, source_ref file:dòng@sha); reviewed_by còn rỗng ⇒ mọi tenant phải chạy bóng (validator trong test_ams_log_trace_pack). Dòng log được gắn nguồn (s02t_*) và mẫu path gắn service (s02c_catalog) trước khi khớp, vì rsa_order và rsa_ecom có cùng mẫu path. Khoảng tra không bắt buộc: thiếu ⇒ suy từ ngày nhận ticket; dài quá số ngày tối đa / hạn lưu ⇒ tự cắt (R-15). Nhật ký trả lời theo giờ Việt Nam, sắp theo thời gian.",
     "Dùng lại nhật ký đã lưu (#1851, R-14): s00_saved (prior_run_table@1.0.0) lấy bảng s04c_timeline của lượt chạy thành công gần nhất cùng quy trình, cùng tenant, cùng mốc; s01b chọn use_saved CHỈ khi mọi nguồn log đã hết hạn lưu VÀ có bảng đã lưu (nguồn còn hạn ⇒ luôn tra lại). Lượt use_saved không chạy s04c (s04s_saved_timeline hiển thị bảng đã lưu) ⇒ lượt sau vẫn trỏ về lượt có căn cứ log gốc, không 'rửa' căn cứ; câu trả lời nêu mã lượt + giờ kết thúc của lượt đã lưu.",
     "Đối chiếu trong cửa sổ thời gian (#1850, R-8/R-15): s05 = keyed_reconcile@1.1.0, khoá bước + mã NV VÀ |ts kỳ vọng − ts log| ≤ time_window_seconds (mỗi dòng ghép tối đa một lần, gần giờ nhất trước); ngoài cửa sổ ⇒ cả hai dòng là 'kỳ vọng nhưng không thấy log' / 'chỉ có trong log'. Số giây = cột match_window_seconds của log_trace_limits; tham số bước là hằng lúc cài (nền tảng chưa gắn được ô bảng vào tham số op) ⇒ test_ams_log_trace_pack ép hai giá trị bằng nhau.",
-    "Log thật (#1866, bản 2.4): s02t_* chuẩn hoá mọi trường của dòng log (trường thiếu ⇒ rỗng, không vỡ) và phân loại chiều từ DỮ LIỆU — outbound khi kind == CoreService hoặc path là URL tuyệt đối (http/https), other khi thiếu method/path, còn lại inbound; outbound tách target_service = nhãn đầu của host và path = phần path của URL. Chỉ dòng inbound đi qua bản đồ thao tác và được đếm là thao tác người dùng / chưa định danh / lỗi; outbound hiện trong nhật ký là 'Hệ thống gọi <service>' (căn cứ phụ), other đếm riêng. Mã NV: dòng không có mã NV nhận mã của DÒNG INBOUND CÙNG trace_id (s03d–s03g: path_template_lookup làm phép tra khoá chính xác 1-1 — hai dòng inbound cùng trace ⇒ ambiguous, không gắn; table_lookup sẽ nhân dòng), employee_from = log | trace. Mọi dòng không có mã NV ⇒ câu trả lời nêu 'Chưa có mã NV trong log nguồn'. B 06/11: câu trả lời chỉ liệt kê thao tác chính — dòng gọi vào có method + path mà bản đồ đánh dấu is_user_action (hoặc chưa định danh, để vào hàng chờ) và mọi lời gọi lỗi ≥ 400; dòng hệ thống gọi ra, không có method/path, tra cứu không phải thao tác và trùng trong log_trace_limits.dedupe_seconds giây bị lọc (s07a_shown) và chỉ được đếm; bảng s04c_timeline giữ đủ mọi dòng làm căn cứ."
+    "Log thật (#1866, bản 2.4): s02t_* chuẩn hoá mọi trường của dòng log (trường thiếu ⇒ rỗng, không vỡ) và phân loại chiều từ DỮ LIỆU — outbound khi kind == CoreService hoặc path là URL tuyệt đối (http/https), other khi thiếu method/path, còn lại inbound; outbound tách target_service = nhãn đầu của host và path = phần path của URL. Chỉ dòng inbound đi qua bản đồ thao tác và được đếm là thao tác người dùng / chưa định danh / lỗi; outbound hiện trong nhật ký là 'Hệ thống gọi <service>' (căn cứ phụ), other đếm riêng. Mã NV: dòng không có mã NV nhận mã của DÒNG INBOUND CÙNG trace_id (s03d–s03g: path_template_lookup làm phép tra khoá chính xác 1-1 — hai dòng inbound cùng trace ⇒ ambiguous, không gắn; table_lookup sẽ nhân dòng), employee_from = log | trace. Mọi dòng không có mã NV ⇒ câu trả lời nêu 'Chưa có mã NV trong log nguồn'. B 06/11: câu trả lời chỉ liệt kê thao tác chính — dòng gọi vào có method + path mà bản đồ đánh dấu is_user_action (hoặc chưa định danh, để vào hàng chờ) và mọi lời gọi lỗi ≥ 400; dòng hệ thống gọi ra, không có method/path, tra cứu không phải thao tác và trùng trong log_trace_limits.dedupe_seconds giây bị lọc (s07a_shown) và chỉ được đếm; bảng s04c_timeline giữ đủ mọi dòng làm căn cứ. #1875 (B 06/11 — chỉ log quan trọng): cột importance của bản đồ thao tác (change | key_read | view | system) là DỮ LIỆU quyết định thao tác chính; lượt xem/tra cứu (mọi GET xem đơn / thông tin + POST tính tiền thử) không bao giờ được liệt kê, câu trả lời chỉ nêu số lượt + mã NV đã xem; dòng chưa định danh vẫn được liệt kê (hàng chờ gán nhãn)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -271,8 +271,8 @@
     },
     {
       "name": "log_action_catalog",
-      "version": "1.2.0",
-      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 57 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code.",
+      "version": "1.3.0",
+      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 57 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_shown.",
       "columns": [
         {
           "name": "service",
@@ -303,6 +303,10 @@
           "type": "boolean"
         },
         {
+          "name": "importance",
+          "type": "string"
+        },
+        {
           "name": "source_ref",
           "type": "string"
         },
@@ -324,6 +328,7 @@
           "screen_vi": "Bán hàng › Giỏ hàng (CartPage)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/carts/controllers/carts.controller.ts:86@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -336,6 +341,7 @@
           "screen_vi": "Bán hàng › Giỏ hàng (CartPage)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/carts/controllers/carts.controller.ts:168@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -348,6 +354,7 @@
           "screen_vi": "Bán hàng › Giỏ hàng › Khuyến mãi theo sản phẩm",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/carts/controllers/carts.controller.ts:233@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -360,6 +367,7 @@
           "screen_vi": "Bán hàng › Giỏ hàng › Voucher (UPDATE_VOUCHER_IN_CART)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/carts/controllers/carts.controller.ts:449@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -372,6 +380,7 @@
           "screen_vi": "Bán hàng › Giỏ hàng › Đặt hàng",
           "process_step": 1,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:127@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -384,6 +393,7 @@
           "screen_vi": "Bán hàng › Giỏ hàng (sửa đơn) › Cập nhật",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:195@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -396,6 +406,7 @@
           "screen_vi": "Lịch sử đơn hàng › Chi tiết đơn",
           "process_step": null,
           "is_user_action": false,
+          "importance": "view",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:178@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -408,6 +419,7 @@
           "screen_vi": "Chi tiết đơn › nút \"Xử lý đơn hàng\"",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:212@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -420,6 +432,7 @@
           "screen_vi": "Chi tiết đơn › nút \"Tiếp tục đơn hàng\"",
           "process_step": null,
           "is_user_action": true,
+          "importance": "key_read",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:358@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -432,6 +445,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:490@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -444,6 +458,7 @@
           "screen_vi": "Thanh toán (Payment)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "view",
           "source_ref": "src/modules/payments/controllers/payments.controller.ts:66@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -456,6 +471,7 @@
           "screen_vi": "Thanh toán (Payment) › Hoàn tất",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/payments/controllers/payments.controller.ts:259@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -468,6 +484,7 @@
           "screen_vi": "Thanh toán (Payment) › Hoàn tất (finish-order)",
           "process_step": 2,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:231@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -480,6 +497,7 @@
           "screen_vi": "Thanh toán (Payment) › Hoàn tất đơn cọc",
           "process_step": 5,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:249@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -492,6 +510,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:320@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -504,6 +523,7 @@
           "screen_vi": "Chi tiết đơn › nút \"Huỷ đơn\" (ModalCancelOrder)",
           "process_step": 4,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:341@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -516,6 +536,7 @@
           "screen_vi": "",
           "process_step": 3,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:522@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -528,6 +549,7 @@
           "screen_vi": "Chi tiết đơn › nút \"Đã soạn hàng\"",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:283@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -540,6 +562,7 @@
           "screen_vi": "Chi tiết đơn › \"Huỷ đơn cọc\" (ModalCancelOrderDeposit)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/deposit-cancel/controller/deposit-cancel.controller.ts:103@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -552,6 +575,7 @@
           "screen_vi": "Huỷ cọc › Hoàn tiền mặt",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/deposit-cancel/controller/deposit-cancel.controller.ts:139@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -564,6 +588,7 @@
           "screen_vi": "Huỷ cọc › Hoàn chuyển khoản",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/deposit-cancel/controller/deposit-cancel.controller.ts:161@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -576,6 +601,7 @@
           "screen_vi": "Chi tiết đơn › Hoá đơn (InvoiceView)",
           "process_step": null,
           "is_user_action": false,
+          "importance": "view",
           "source_ref": "src/modules/e-invoices/controllers/e-invoices.controller.ts:67@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -588,6 +614,7 @@
           "screen_vi": "Chi tiết đơn › Hoá đơn (InvoiceView) › Sửa nháp",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/e-invoices/controllers/e-invoices.controller.ts:50@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -600,6 +627,7 @@
           "screen_vi": "Chi tiết đơn › Hoá đơn (InvoiceView) › Cấp phát / Cập nhật",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/e-invoices/controllers/e-invoices.controller.ts:101@1b1b5729",
           "confidence": "high",
           "reviewed_by": ""
@@ -612,6 +640,7 @@
           "screen_vi": "RSA Ecom › Bán hàng › Giỏ hàng",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/carts/controllers/carts.controller.ts:91@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -624,6 +653,7 @@
           "screen_vi": "RSA Ecom › Giỏ hàng › Khuyến mãi theo sản phẩm (PromotionsProduct)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/carts/controllers/carts.controller.ts:213@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -636,6 +666,7 @@
           "screen_vi": "RSA Ecom › Giỏ hàng › Voucher",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/carts/controllers/carts.controller.ts:441@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -648,6 +679,7 @@
           "screen_vi": "RSA Ecom › Giỏ hàng › Đặt hàng",
           "process_step": 1,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:154@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -660,6 +692,7 @@
           "screen_vi": "RSA Ecom › Lịch sử đơn › Chi tiết đơn",
           "process_step": null,
           "is_user_action": false,
+          "importance": "view",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:191@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -672,6 +705,7 @@
           "screen_vi": "RSA Ecom › Giỏ hàng (sửa đơn)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:247@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -684,6 +718,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "view",
           "source_ref": "src/modules/ecom-order/controllers/ecom-order.controller.ts:17@0feca7da",
           "confidence": "high",
           "reviewed_by": ""
@@ -696,6 +731,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:511@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -708,6 +744,7 @@
           "screen_vi": "RSA Ecom › Thanh toán (PaymentSaleEcom)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "view",
           "source_ref": "src/modules/payments/payments.controller.ts:65@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -720,6 +757,7 @@
           "screen_vi": "RSA Ecom › Thanh toán › Link/SMS online",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/payments/payments.controller.ts:166@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -732,6 +770,7 @@
           "screen_vi": "RSA Ecom › Thanh toán › QR chuyển khoản",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/payments/payments.controller.ts:294@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -744,6 +783,7 @@
           "screen_vi": "RSA Ecom › Thanh toán › Hoàn tất (PAYMENT_DEPOSIT_ALL)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/payments/payments.controller.ts:455@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -756,6 +796,7 @@
           "screen_vi": "RSA Ecom › Thanh toán › Hoàn tất",
           "process_step": 2,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:318@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -768,6 +809,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:336@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -780,6 +822,7 @@
           "screen_vi": "RSA Ecom › Chi tiết đơn › Huỷ đơn (CANCEL_ORDER_BY_ORDERID)",
           "process_step": 4,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/orders/controllers/orders.controller.ts:358@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -792,6 +835,7 @@
           "screen_vi": "RSA Ecom › Chi tiết đơn › Huỷ cọc (ModalCancelOrderDeposit)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/deposit-cancel/controllers/deposit-cancel.controller.ts:101@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -804,6 +848,7 @@
           "screen_vi": "RSA Ecom › Chi tiết đơn › Hoá đơn (InvoiceView)",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/modules/e-invoices/controllers/e-invoices.controller.ts:91@d968e7eb",
           "confidence": "high",
           "reviewed_by": ""
@@ -816,6 +861,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/FRTTMO.ICT.EInvoiceIntegrationAPI.HttpApi/Controllers/FISControllers.cs:42@c8b603db",
           "confidence": "high",
           "reviewed_by": ""
@@ -828,6 +874,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/FRTTMO.ICT.EInvoiceIntegrationAPI.HttpApi/Controllers/FISControllers.cs:48@c8b603db",
           "confidence": "high",
           "reviewed_by": ""
@@ -840,6 +887,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/FRTTMO.ICT.EInvoiceIntegrationAPI.HttpApi/Controllers/FISControllers.cs:36@c8b603db",
           "confidence": "high",
           "reviewed_by": ""
@@ -852,6 +900,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "view",
           "source_ref": "src/FRTTMO.ICT.EInvoiceIntegrationAPI.HttpApi/Controllers/FISControllers.cs:18@c8b603db",
           "confidence": "high",
           "reviewed_by": ""
@@ -864,6 +913,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/FRTTMO.ICT.EInvoiceIntegrationAPI.HttpApi/Controllers/CallbackController.cs:18@c8b603db",
           "confidence": "high",
           "reviewed_by": ""
@@ -876,6 +926,7 @@
           "screen_vi": "Thanh toán (Payment) › Hoàn tất",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/DepositCoreController.cs:55@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -888,6 +939,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/PaymentCoreController.cs:35@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -900,6 +952,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/PaymentCoreController.cs:41@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -912,6 +965,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "view",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/PaymentCoreController.cs:77@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -924,6 +978,7 @@
           "screen_vi": "Thanh toán › QR chuyển khoản trước",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/BankTransferIntegrationController.cs:24@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -936,6 +991,7 @@
           "screen_vi": "Thanh toán › QR chuyển khoản › Huỷ QR",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/QrServiceController.cs:35@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -948,6 +1004,7 @@
           "screen_vi": "Thanh toán › QR (polling 10s)",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/EWalletsIntegrationController.cs:48@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -960,6 +1017,7 @@
           "screen_vi": "Thanh toán › Chuyển khoản có phê duyệt",
           "process_step": null,
           "is_user_action": true,
+          "importance": "change",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/TransferController.cs:28@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -972,6 +1030,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/VNPayIntegrationController.cs:21@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -984,6 +1043,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/WebhookIntegrationController.cs:51@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -996,6 +1056,7 @@
           "screen_vi": "",
           "process_step": null,
           "is_user_action": false,
+          "importance": "system",
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/WebhookIntegrationController.cs:88@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
@@ -1145,6 +1206,7 @@
               "partly_expired",
               "log_rows",
               "user_rows",
+              "view_rows",
               "outbound_rows",
               "other_rows",
               "employee_rows",
@@ -1180,7 +1242,8 @@
               "outbound_rows": "Hệ thống gọi sang service khác",
               "other_rows": "Dòng không có method/path",
               "employee_rows": "Dòng có mã NV",
-              "outbound_errors": "Lời gọi hệ thống lỗi"
+              "outbound_errors": "Lời gọi hệ thống lỗi",
+              "view_rows": "Lượt xem/tra cứu (không phải thao tác chính)"
             },
             "value_labels": {
               "check_id": {
@@ -1200,6 +1263,7 @@
               "ts_vn",
               "action_label",
               "action_vi",
+              "importance",
               "process_step",
               "screen_vi",
               "method",
@@ -1228,7 +1292,8 @@
               "employee_from": "Nguồn mã NV",
               "direction": "Chiều",
               "target_service": "Service được gọi",
-              "action_label": "Dòng log"
+              "action_label": "Dòng log",
+              "importance": "Mức quan trọng"
             },
             "value_labels": {
               "_join_status": {
@@ -1244,6 +1309,12 @@
               "employee_from": {
                 "log": "Dòng log",
                 "trace": "Theo trace"
+              },
+              "importance": {
+                "change": "Thao tác thay đổi",
+                "key_read": "Lượt đọc quan trọng",
+                "view": "Lượt xem/tra cứu",
+                "system": "Hệ thống tự ghi nhận"
               }
             }
           },
@@ -1253,6 +1324,7 @@
               "ts_vn",
               "action_label",
               "action_vi",
+              "importance",
               "process_step",
               "screen_vi",
               "method",
@@ -1283,7 +1355,8 @@
               "employee_from": "Nguồn mã NV",
               "direction": "Chiều",
               "target_service": "Service được gọi",
-              "action_label": "Dòng log"
+              "action_label": "Dòng log",
+              "importance": "Mức quan trọng"
             },
             "value_labels": {
               "_join_status": {
@@ -1299,6 +1372,12 @@
               "employee_from": {
                 "log": "Dòng log",
                 "trace": "Theo trace"
+              },
+              "importance": {
+                "change": "Thao tác thay đổi",
+                "key_read": "Lượt đọc quan trọng",
+                "view": "Lượt xem/tra cứu",
+                "system": "Hệ thống tự ghi nhận"
               }
             }
           },
@@ -2854,8 +2933,24 @@
                   "expr": "num(map_value('dedupe_seconds', (col['limits'] or [{}])[0], 0))"
                 },
                 {
+                  "as": "inb",
+                  "expr": "[r for r in [col['all_rows'][p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate(col['all_rows'])])] if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and cell_text(map_value('method', r, '')) != '' and cell_text(map_value('path', r, '')) != '']"
+                },
+                {
                   "as": "cand",
-                  "expr": "[r for r in [col['all_rows'][p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate(col['all_rows'])])] if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and cell_text(map_value('method', r, '')) != '' and cell_text(map_value('path', r, '')) != '' and (num(map_value('status', r, 0)) >= 400 or map_value('_join_status', r, '') != 'both' or map_value('is_user_action', r, False) == True)]"
+                  "expr": "[r for r in col['inb'] if map_value('_join_status', r, '') != 'both' or cell_text(map_value('importance', r, '')) in ['change', 'key_read'] or (cell_text(map_value('importance', r, '')) == '' and map_value('is_user_action', r, False) == True) or (num(map_value('status', r, 0)) >= 400 and cell_text(map_value('importance', r, '')) != 'view')]"
+                },
+                {
+                  "as": "views",
+                  "expr": "[r for r in col['inb'] if map_value('_join_status', r, '') == 'both' and cell_text(map_value('importance', r, '')) == 'view']"
+                },
+                {
+                  "as": "view_rows",
+                  "expr": "len(col['views'])"
+                },
+                {
+                  "as": "view_employees",
+                  "expr": "join_text(sorted(set([cell_text(map_value('employee_code', r, '')) for r in col['views'] if cell_text(map_value('employee_code', r, '')) != ''])), ', ')"
                 },
                 {
                   "as": "main_rows",
@@ -2880,7 +2975,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-worker#s07a_shown",
-            "title": "Chọn dòng đưa vào câu trả lời: chỉ thao tác người dùng chính (gọi vào, có method + path, bản đồ đánh dấu là thao tác hoặc chưa định danh) và lời gọi lỗi; bỏ dòng hệ thống / không giá trị / trùng trong vài giây — chỉ đếm; main_rows = số dòng là thao tác chính (định nghĩa DUY NHẤT, kết luận s06 dựa trên nó)"
+            "title": "Chọn dòng đưa vào câu trả lời theo cột importance của bản đồ thao tác (#1875): thao tác chính = gọi vào có method + path và bản đồ ghi change / key_read, hoặc chưa định danh (hàng chờ), hoặc lỗi ≥ 400 không phải lượt xem; lượt xem/tra cứu (view) không bao giờ là thao tác chính — chỉ đếm (view_rows) + mã NV (view_employees); bỏ dòng hệ thống / không giá trị / trùng trong vài giây; main_rows = định nghĩa DUY NHẤT, kết luận s06 dựa trên nó"
           },
           {
             "depends_on": [
@@ -2900,6 +2995,7 @@
                   "log_rows": "${s04b_log_summary.verdict.by_check.log_row || 0}",
                   "user_rows": "${s04b_log_summary.verdict.by_check.inbound_row || 0}",
                   "main_rows": "${s07a_shown.rows_derived.0.main_rows || 0}",
+                  "view_rows": "${s07a_shown.rows_derived.0.view_rows || 0}",
                   "outbound_rows": "${s04b_log_summary.verdict.by_check.outbound_row || 0}",
                   "other_rows": "${s04b_log_summary.verdict.by_check.other_row || 0}",
                   "employee_rows": "${s04b_log_summary.verdict.by_check.with_employee_row || 0}",
@@ -3046,6 +3142,11 @@
                       "value": 0
                     },
                     {
+                      "column": "view_rows",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
                       "column": "expected_missing",
                       "op": "==",
                       "value": 0
@@ -3053,6 +3154,41 @@
                   ],
                   "id": "no_action_in_log",
                   "reason": "Không có thao tác thay đổi đơn trong log của mốc tra; chỉ có lượt xem/tra cứu (đã lọc khỏi nhật ký)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
+                    },
+                    {
+                      "column": "user_rows",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "main_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "view_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "expected_missing",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "no_action_in_log",
+                  "reason": "Không có thao tác thay đổi đơn trong log của mốc tra; chỉ có dòng hệ thống tự ghi nhận (đã lọc khỏi nhật ký)",
                   "severity": "info"
                 },
                 {
@@ -3115,7 +3251,9 @@
                   "saved_run_id": "${s01b_scope.decisions.0.saved_run_id}",
                   "saved_at": "${s01b_scope.decisions.0.saved_at}",
                   "filtered": "${s07a_shown.rows_derived.0.filtered || 0}",
-                  "duplicates": "${s07a_shown.rows_derived.0.duplicates || 0}"
+                  "duplicates": "${s07a_shown.rows_derived.0.duplicates || 0}",
+                  "view_rows": "${s07a_shown.rows_derived.0.view_rows || 0}",
+                  "view_employees": "${s07a_shown.rows_derived.0.view_employees || ''}"
                 }
               ]
             },
@@ -3124,7 +3262,7 @@
               "derivations": [
                 {
                   "as": "reply",
-                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng hệ thống/không có giá trị (hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + ', không có method/path: ' + cell_text(col['other_rows']) + ', bản đồ ghi không phải thao tác người dùng: ' + cell_text(num(col['filtered']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['duplicates'])) + ', trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ((' · NV ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ' · chưa có mã NV') + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in [(map_value('records', col['actions'], col['actions']) or [])[p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate((map_value('records', col['actions'], col['actions']) or []))])]], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
+                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng không phải thao tác chính (lượt xem/tra cứu: ' + cell_text(col['view_rows']) + ((' của ' + cell_text(col['view_employees'])) if cell_text(col['view_employees']) else '') + '; hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + '; không có method/path: ' + cell_text(col['other_rows']) + '; bản đồ ghi là hệ thống tự ghi nhận: ' + cell_text(num(col['filtered']) - num(col['view_rows']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['duplicates'])) + '; trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ((' · NV ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ' · chưa có mã NV') + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in [(map_value('records', col['actions'], col['actions']) or [])[p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate((map_value('records', col['actions'], col['actions']) or []))])]], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
                 }
               ]
             },
@@ -3207,7 +3345,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     }
   ]
 }
