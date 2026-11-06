@@ -381,6 +381,10 @@ def mcp_result_keys(step: dict, decl: dict | None) -> frozenset[str] | None:
         keys.add(schema[PRESENCE_KEY])
     if contract_zone(str((step.get("inputs") or {}).get("server") or "")) == "external":
         keys |= {PROVENANCE_KEY, VENDOR_KEY}
+    from ..tools.mcp_soft_read import TOOL_ERROR_FIELD, degrades
+
+    if degrades(step.get("inputs") or {}):  # the result of a degraded read (activities.mcp_call)
+        keys.add(TOOL_ERROR_FIELD)
     return frozenset(keys)
 
 

@@ -528,11 +528,22 @@ class GoldenEngine:
             write = inputs.get("compiled_effects") == "write"
             from services.runtime.tools.mcp_keep_items import apply as keep_items
 
-            answer = self.mocks.run(inputs["server"], inputs["tool"], args,
-                                    key=f"{run['run_id']}:{step['id']}" if write else None,
-                                    tenant=self.tenant, run_id=run["run_id"])
+            from services.runtime.tools.mcp_client_hub import McpCallError
+            from services.runtime.tools.mcp_soft_read import degraded_output, degrades
+
+            try:
+                answer = self.mocks.run(inputs["server"], inputs["tool"], args,
+                                        key=f"{run['run_id']}:{step['id']}" if write else None,
+                                        tenant=self.tenant, run_id=run["run_id"])
+            except McpCallError as exc:  # the activity's own rule (activities/mcp_call)
+                if degrades(inputs):
+                    return degraded_output(exc.reason)
+                raise
             # the hub's minimisation (mcp_client_hub.call_tool): only declared items remain
-            return keep_items(answer, _resolve_value(inputs.get("keep_items"), vars_))
+            from services.runtime.tools.mcp_redact_items import redact_at_hub
+
+            return redact_at_hub(keep_items(answer, _resolve_value(inputs.get("keep_items"), vars_)),
+                                 inputs.get("redact_items"))
         if step.get("activity") == "notify_send":
             return self._notify(run, step)
         if step["type"] == "handoff":

@@ -39,6 +39,13 @@ TOOLS = {
     "searchEinvoiceLogs": "mcp_ict_log_read_search_einvoice_logs",
     "searchPaymentGatewayLogs": "mcp_ict_log_read_search_payment_gateway_logs",
 }
+#: #1879: the error message of failed requests, one per source; size and fields fixed at aegis.
+ERROR_TOOLS = {
+    "searchRsaOrderErrorLogs": "mcp_ict_log_read_search_rsa_order_error_logs",
+    "searchRsaEcomErrorLogs": "mcp_ict_log_read_search_rsa_ecom_error_logs",
+    "searchEinvoiceErrorLogs": "mcp_ict_log_read_search_einvoice_error_logs",
+    "searchPaymentGatewayErrorLogs": "mcp_ict_log_read_search_payment_gateway_error_logs",
+}
 ARGS = ["phrase", "from", "to", "size"]
 OUTPUTS = [("hits", "array"), ("total", "integer"), ("truncated", "boolean")]
 HIT_FIELDS = ["id", "index", "ts", "method", "path", "status", "employee_code", "trace_id",
@@ -69,8 +76,8 @@ def test_the_pack_ships_one_read_per_log_source_and_is_auto_loaded():
     pack = load_pack(PACK_ID)
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
-        (sid, "1.0.0") for sid in TOOLS.values()]
-    assert list(_tools()) == list(TOOLS)
+        (sid, "1.0.0") for sid in (*TOOLS.values(), *ERROR_TOOLS.values())]
+    assert list(_tools()) == [*TOOLS, *ERROR_TOOLS]
     libraries = json.loads(MANIFEST.read_text(encoding="utf-8"))["libraries"]
     assert libraries.count(PACK_ID) == 1
 
@@ -158,7 +165,7 @@ def test_no_canned_answer_carries_a_forbidden_key():
         assert [k for k in keys(answers) if any(f in k.casefold() for f in FORBIDDEN)] == []
 
 
-@pytest.mark.parametrize("tool", list(TOOLS))
+@pytest.mark.parametrize("tool", [*TOOLS, *ERROR_TOOLS])
 def test_definition_contract_on_the_mock(mock, tool):
     assert trial(mock, _entries()[tool])
 

@@ -51,7 +51,7 @@ def _row(i: int, **kw) -> dict:
             "method": "PUT", "path": "/api/v1/order/X", "status": 200, "employee_code": "NV1",
             "direction": "inbound", "_join_status": "both", "is_user_action": True,
             "importance": "change", "action_vi": "Sửa đơn", "listed_action": "Sửa đơn",
-            "log_source": "rsa_order", "source_total": "1"}
+            "log_source": "rsa_order", "source_total": "1", "error_message": ""}
     return {**base, **kw}
 
 
@@ -230,7 +230,7 @@ def test_a_system_outcome_is_listed_without_an_employee_and_an_internal_call_is_
     assert ("03/11/2026 09:01:00 · Hệ thống: VNPay báo kết quả thanh toán (webhook) · HTTP 200"
             " · log mock-log-1") in reply
     assert ("03/11/2026 09:02:00 · Hệ thống: Phát hành hoá đơn điện tử sang FIS · HTTP 500"
-            " · log mock-log-2") in reply
+            " · ❌ chưa lấy được câu lỗi · log mock-log-2") in reply
     assert "chưa có mã NV" not in reply and "Tạo yêu cầu thanh toán" not in reply
 
 

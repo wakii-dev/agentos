@@ -117,7 +117,8 @@ def test_only_an_inbound_line_with_an_employee_lends_it_to_its_trace():
 def _row(i: int, ts: str, sec: int, **kw) -> dict:
     row = {"id": f"mock-log-{i}", "ts": ts, "ts_utc": ts, "ts_sec": sec, "method": "GET",
            "path": "/v", "status": 200, "employee_code": "NV1", "direction": "inbound",
-           "_join_status": "both", "is_user_action": True, "importance": "change", **kw}
+           "_join_status": "both", "is_user_action": True, "importance": "change",
+           "error_message": "", **kw}
     return {"listed_action": f"{row['method']} {row['path']}", **row}
 
 
@@ -433,7 +434,7 @@ def test_a_failed_request_reaches_the_reply_whatever_the_catalog_says():
             _row(5, "2026-11-03T03:04:00.000Z", 340, importance="view", path="/ok")]
     got = _shown(rows, 10)
     assert [r["id"] for r in got["shown"]] == ["mock-log-1", "mock-log-2"]
-    assert got["failed_views"] == "GET /v · HTTP 400 · log mock-log-3"
+    assert got["failed_views"] == "GET /v · HTTP 400 · log mock-log-3 · ❌ chưa lấy được câu lỗi"
     assert (got["main_rows"], got["view_rows"]) == (2, 3)
 
 

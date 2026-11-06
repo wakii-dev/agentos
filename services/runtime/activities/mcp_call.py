@@ -325,8 +325,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                           and zone_lookup(connection, tenant_id)(server_key) == "external")
         durable_claim = external_write and ctx.get("activity_uow") is None
         if requested == IDEMPOTENCY_NONE and not external_write:
-            # Still ledgered (the audit row is not optional) — just under a key that
-            # cannot collapse two calls into one.
+            # Still ledgered (the audit row is not optional), under a key that cannot collapse calls.
             key = f"once:{uuid.uuid4().hex}"
         else:
             key = idempotency_key(run_id, step_id)
@@ -380,7 +379,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
                 run_id=run_id, usage_id=usage_id, egress=egress,
-                item_actor_sub=inputs.get("_item_actor_sub"), keep_items=inputs.get("keep_items"))
+                item_actor_sub=inputs.get("_item_actor_sub"), keep_items=inputs.get("keep_items"),
+                redact_items=inputs.get("redact_items"))
         except McpCallError as exc:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",
@@ -402,20 +402,21 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                          **approval_audit_fields(gate)},
             )
             connection.commit()
+            from ..tools.mcp_soft_read import degrade_now, degraded_output
+            if degrade_now(inputs, exc.reason):  # the read op declared it: audited, the run goes on
+                return _result(output=degraded_output(exc.reason), key=key, server_key=server_key,
+                               tool_name=tool_name, latency_ms=0, reused=False,
+                               delegation_level=str(inputs.get("delegation_level") or ""))
             from ..tools.mcp_person_pat import park_if_person_wait  # PAT / session: wait
             await park_if_person_wait(exc, store, run_id=run_id, tenant_id=tenant_id,
                                       step_id=step_id, worker_id=worker_id)
-            # The message may quote upstream text (a JSON-RPC error, an isError block):
-            # it reaches the step error the Portal shows, so it is redacted like the
-            # response (review Pass 2), fail-closed to a fixed text.
+            # The message may quote upstream text: redacted for the step error, fail-closed.
             shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
-            # External zone: the retries are owned below (adapter + hub), so a Temporal
-            # re-run would only repeat a vendor call — a write a second time (T-12).
+            # External zone: the retries are owned below, a Temporal re-run only repeats (T-12).
             from ..tools.mcp_external_call import zone_lookup
             external = zone_lookup(connection, tenant_id)(server_key) == "external"
-            # A password sign-in stays a password sign-in, and a refused personal PAT is
-            # final (R-11 b): re-running cannot fix either.
+            # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.
             raise McpCallActivityError(str(shown), reason=exc.reason,
                                        non_retryable=external
                                        or exc.reason == "sso_required"

@@ -63,6 +63,7 @@ from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
 from .mcp_file_input import mask_content_echo, resolve_file_inputs
 from .mcp_keep_items import keep_at_hub
+from .mcp_redact_items import redact_at_hub
 from .mcp_usage_policy import with_usage_strategy
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_client_hub")
@@ -354,7 +355,7 @@ async def call_tool(
     usage_id: str | None = None,
     workflow_id: str | None = None,
     egress: Any = None,
-    keep_items: Any = None, item_actor_sub: str | None = None,
+    keep_items: Any = None, item_actor_sub: str | None = None, redact_items: Any = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -368,7 +369,8 @@ async def call_tool(
     ``egress`` (``mcp_external_call.EgressContext``) is what the egress guard needs for a
     WRITE to the external zone; absent there ⇒ refused before any byte leaves (R-6).
     ``keep_items`` (the read op's declaration, ``mcp_keep_items``): only those answer items
-    leave the hub — the ledger, audit and step output never see the others.
+    leave the hub — the ledger, audit and step output never see the others. ``redact_items``
+    (``mcp_redact_items``): those item fields leave the hub masked.
 
     Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential BEFORE
     network — a refusal never performs a side effect; a bad argument never goes out.
@@ -437,6 +439,8 @@ async def call_tool(
             output = contract_view(output, policy.output_schema)  # R-4: name → value map
             _validate(output, policy.output_schema, what="Kết quả trả về")
         output = keep_at_hub(output, keep_items)  # data minimisation BEFORE anything is stored
+        if redact_items:  # NER: off the event loop
+            output = await asyncio.to_thread(redact_at_hub, output, redact_items)
         if policy.output_schema:
             output = await ingest_file_refs(conn, policy, output, run_id=run_id, fetch=hub_fetch(
                 conn, tenant_id=tenant_id, server_key=server_key, principal_token=principal_token,

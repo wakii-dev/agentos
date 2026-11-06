@@ -36,7 +36,8 @@ def _row(i: int, **kw) -> dict:
     base = {"id": f"mock-log-{i}", "ts": f"2026-11-03T02:{i % 60:02d}:00.000Z", "ts_sec": sec,
             "method": "GET", "path": f"/v/{i}", "status": 200, "employee_code": "NV1",
             "direction": "inbound", "_join_status": "both", "is_user_action": True,
-            "importance": "change", "log_source": "rsa_order", "source_total": "1"}
+            "importance": "change", "log_source": "rsa_order", "source_total": "1",
+            "error_message": ""}
     row = {**base, **kw}
     return {"ts_utc": row["ts"], "listed_action": f"{row['method']} {row['path']}", **row}
 
@@ -246,6 +247,8 @@ def test_page_size_stays_inside_the_contract_and_the_expression_ceiling():
     page = _tables()["log_trace_limits"][0]["page_size"]
     fx = json.loads((ROOT / "tools/mcp_mock/fixtures/ict-log-read.json").read_text("utf-8"))
     for tool in fx["tools"]:
+        if "Error" in tool["name"]:  # size fixed at aegis (#1879), not a page of the search
+            continue
         assert tool["input_schema"]["properties"]["size"]["maximum"] >= page
     assert page * SOURCES * 2 <= simpleeval.MAX_COMPREHENSION_LENGTH
 
