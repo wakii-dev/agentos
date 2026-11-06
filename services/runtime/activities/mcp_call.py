@@ -402,14 +402,14 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                          **approval_audit_fields(gate)},
             )
             connection.commit()
-            from ..tools.mcp_person_pat import park_if_person_wait  # PAT / session: wait
-            await park_if_person_wait(exc, store, run_id=run_id, tenant_id=tenant_id,
-                                      step_id=step_id, worker_id=worker_id)
-            from ..tools.mcp_soft_read import degraded_output, degrades
-            if degrades(inputs):  # declared by the read op: audited above, the run goes on
+            from ..tools.mcp_soft_read import degrade_now, degraded_output
+            if degrade_now(inputs, exc.reason):  # the read op declared it: audited, the run goes on
                 return _result(output=degraded_output(exc.reason), key=key, server_key=server_key,
                                tool_name=tool_name, latency_ms=0, reused=False,
                                delegation_level=str(inputs.get("delegation_level") or ""))
+            from ..tools.mcp_person_pat import park_if_person_wait  # PAT / session: wait
+            await park_if_person_wait(exc, store, run_id=run_id, tenant_id=tenant_id,
+                                      step_id=step_id, worker_id=worker_id)
             # The message may quote upstream text: redacted for the step error, fail-closed.
             shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")

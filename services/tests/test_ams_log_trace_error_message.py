@@ -17,7 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from services.runtime.tools.mcp_redact_items import problems, redact_at_hub
+from services.runtime.specs.expr_engine import evaluate as ev
+from services.runtime.tools.mcp_redact_items import (ITEM_FIELD_DROPPED, MAX_LIST_ITEMS, problems,
+                                                     redact_at_hub)
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -181,3 +183,134 @@ def test_a_redactor_fault_drops_the_field_never_the_raw_text(monkeypatch):
                                  {"field": "hits", "keys": []}, {"field": "h", "keys": ["m"], "x": 1}])
 def test_a_bad_declaration_fails_the_build(bad):
     assert problems(bad)
+
+
+# ── senior review !364 ───────────────────────────────────────────────────────
+
+MSG = {"field": "hits", "keys": ["message"]}
+
+
+def _hub(value):
+    return redact_at_hub({"hits": [{"id": "a", "message": value}]}, MSG)["hits"][0]
+
+
+def test_a_bare_84_mobile_is_masked_only_when_it_is_one_ungrouped_run():
+    assert _hub("Mã đơn 84512345678")["message"] == "Mã đơn «PHONE_NUMBER»"
+
+
+@pytest.mark.parametrize("text", ["Tổng tiền 84.300.000.000 cho hợp đồng", "84-300-000-000",
+                                  "SKU 84300-000-000"])
+def test_a_grouped_amount_or_a_longer_code_stays(text):
+    assert _hub(text)["message"] == text
+
+
+def test_the_shared_redactor_keeps_reading_a_bare_84_as_no_phone():
+    from services.runtime.ai.redactor_patterns import is_vn_phone
+
+    assert not is_vn_phone("84900000999", "84900000999")  # issue on the shared redactor
+
+
+@pytest.mark.parametrize("text", [
+    "Bearer " + "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk",
+    "api_key=" + "sk-" + "a" * 40,
+    "gọi https://x.test/a?token=abc123 lỗi",
+    "gọi https://x.test/a?b=1&accessToken=abc123 lỗi",
+    "postgres://u:" + "p@db.test/x",
+])
+def test_a_credential_shaped_message_is_dropped(text):
+    before = ITEM_FIELD_DROPPED.labels("secret")._value.get()
+    assert _hub(text) == {"id": "a"}
+    assert ITEM_FIELD_DROPPED.labels("secret")._value.get() == before + 1
+
+
+@pytest.mark.parametrize(("text", "kept"), [
+    ("connect 10.20.30.40:5432 refused", "connect «INTERNAL_HOST» refused"),
+    ("host 192.168.1.2 lỗi", "host «INTERNAL_HOST» lỗi"),
+    ("host 172.16.0.9:80 lỗi", "host «INTERNAL_HOST» lỗi"),
+    ("Tổng 10.200.100.000 đ", "Tổng 10.200.100.000 đ"),  # a money amount is not an address
+    ("host 8.8.8.8 lỗi", "host 8.8.8.8 lỗi"),
+])
+def test_an_internal_address_is_masked_and_the_sentence_stays(text, kept):
+    assert _hub(text)["message"] == kept
+
+
+@pytest.mark.parametrize("value", [{"a": FAKE_NAME}, 123, True, ["x", {"k": FAKE_NAME}], [1]])
+def test_a_value_that_is_not_text_never_passes_raw(value):
+    before = ITEM_FIELD_DROPPED.labels("shape")._value.get()
+    assert _hub(value) == {"id": "a"}
+    assert ITEM_FIELD_DROPPED.labels("shape")._value.get() == before + 1
+
+
+def test_a_field_or_an_item_of_the_wrong_shape_does_not_pass_raw():
+    assert redact_at_hub({"hits": FAKE_NAME, "total": 1}, MSG) == {"total": 1}
+    assert redact_at_hub({"hits": [FAKE_NAME, {"id": "a"}]}, MSG) == {"hits": [{"id": "a"}]}
+    assert redact_at_hub({"hits": None}, MSG) == {"hits": None}
+    assert _hub(None) == {"id": "a", "message": None}
+
+
+def test_a_long_list_is_capped_and_a_redactor_fault_is_metered(monkeypatch):
+    from services.runtime.ai import redactor
+
+    assert len(_hub(["x"] * (MAX_LIST_ITEMS + 5))["message"]) == MAX_LIST_ITEMS
+    monkeypatch.setattr(redactor.Redactor, "redact",
+                        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("down")))
+    before = ITEM_FIELD_DROPPED.labels("redactor_fault")._value.get()
+    assert _hub("x") == {"id": "a"}
+    assert ITEM_FIELD_DROPPED.labels("redactor_fault")._value.get() == before + 1
+
+
+def test_repeats_outside_the_newest_rows_are_one_line_with_the_message(engine):
+    """Newest 20 of 30 identical failures: one line ×30 with the message, the reply says the 10
+    older lines have none. Also one line with an object message costs only itself."""
+    run = _run_of(engine, "00000TEST00000023")
+    (line,) = _lines(run)
+    assert "×30" in line and "HTTP 409 · ❌ Hết hàng · log mock-log-2301 … mock-log-2330" in line
+    assert "câu lỗi khác" not in line and run["status"] == "succeeded"
+    assert "số dòng lỗi cũ hơn không có câu riêng theo nguồn: rsa_order: 10" in _reply(run)
+    assert "tool_error" not in run["outputs"]["s03i_err_rsa_order"]
+    newest = run["outputs"]["s03i_err_rsa_order"]["hits"][0]
+    assert newest["id"] == "mock-log-2330" and "message" not in newest
+
+
+def test_the_reply_tells_a_tool_failure_from_a_line_without_a_message(engine):
+    down = _reply(_run_of(engine, "00000TEST00000021"))
+    assert "Công cụ lấy câu lỗi đang lỗi, chưa có câu lỗi của nguồn rsa_order" in down
+    empty = _reply(_run_of(engine, "00000TEST00000022"))
+    assert NO_MESSAGE in empty and "Công cụ lấy câu lỗi đang lỗi" not in empty
+    assert "dòng lỗi cũ hơn" not in empty
+
+
+def test_dedupe_keeps_the_message_of_a_dropped_duplicate():
+    rows = [{"k": "a", "t": 100, "m": ""}, {"k": "a", "t": 105, "m": "Hết hàng"},
+            {"k": "a", "t": 500, "m": ""}]
+    assert ev("dedupe_rows(r, ['k'], 't', 10, 'm')", {"r": rows}) == [
+        {"k": "a", "t": 100, "m": "Hết hàng"}, {"k": "a", "t": 500, "m": ""}]
+    assert ev("dedupe_rows(r, ['k'], prefer_column='m')", {"r": rows}) == [
+        {"k": "a", "t": 100, "m": "Hết hàng"}]
+    assert ev("dedupe_rows(r, ['k'])", {"r": rows}) == [rows[0]]  # default unchanged
+    assert rows[0]["m"] == ""  # the input is not changed
+
+
+def test_collapse_takes_the_text_from_the_group_and_counts_different_texts():
+    rows = [{"k": "a", "t": "1", "i": "x1", "m": ""}, {"k": "a", "t": "2", "i": "x2", "m": "A"},
+            {"k": "a", "t": "3", "i": "x3", "m": "B"}, {"k": "b", "t": "4", "i": "x4", "m": ""}]
+    first, second = ev("collapse_runs(r, ['k'], 't', 'i', 'm')", {"r": rows})
+    assert (first["run_count"], first["m"], first["run_text_count"]) == (3, "B", 2)
+    assert (second["m"], second["run_text_count"]) == ("", 0)
+
+
+def test_the_pack_keeps_the_message_of_a_later_duplicate_on_the_line_it_keeps():
+    """The pack's own s07a: the tool answers newest rows, s07a keeps the oldest of a duplicate."""
+    from services.tests.test_ams_log_trace_support_view import _row, _s07a
+
+    rows = [_row(1, status=409, ts_sec=1000), _row(2, status=409, ts_sec=1005, error_message="Hết hàng")]
+    (line,) = _s07a(rows)["listed"]
+    assert (line["id"], line["error_message"]) == ("mock-log-1", "Hết hàng")
+
+
+def test_the_pack_keeps_the_message_of_a_later_failed_view():
+    from services.tests.test_ams_log_trace_support_view import _row, _s07a
+
+    view = {"importance": "view", "status": 400, "listed_action": "Xem đơn"}
+    got = _s07a([_row(1, ts_sec=1000, **view), _row(2, ts_sec=9000, error_message="Không tìm thấy", **view)])
+    assert got["failed_views"].endswith("· log mock-log-1 · ❌ Không tìm thấy")

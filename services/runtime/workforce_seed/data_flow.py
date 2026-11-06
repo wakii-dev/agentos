@@ -151,6 +151,11 @@ class _Scope:
                for o in spec.get("outputs") or [] if isinstance(o, dict)}
         if _is_mcp(spec):
             out.update({k: "any" for k in MCP_RESULT_KEYS})
+            from ..tools.mcp_soft_read import ON_ERROR_KEY, TOOL_ERROR_FIELD
+
+            if any(((op or {}).get("params") or {}).get(ON_ERROR_KEY)
+                   for op in spec.get("operations") or []):
+                out[TOOL_ERROR_FIELD] = "any"  # a degraded read ends with it (tools/mcp_soft_read)
         return out
 
 

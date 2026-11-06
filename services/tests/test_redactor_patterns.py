@@ -53,9 +53,6 @@ class TestPhones:
         assert rp.is_vn_phone("0900000888", "0900000888")
         assert rp.is_vn_phone("02439990001", "02439990001")
         assert rp.is_vn_phone("+84900000999", "84900000999")
-        assert rp.is_vn_phone("84900000999", "84900000999")  # as error messages carry it (#1879)
-        assert not rp.is_vn_phone("8490000099", "8490000099")
-        assert not rp.is_vn_phone("849000009999", "849000009999")
         assert not rp.is_vn_phone("0012345678", "0012345678")
         assert not rp.is_vn_phone("1900000111", "1900000111")
 

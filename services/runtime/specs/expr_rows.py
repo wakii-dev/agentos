@@ -59,12 +59,14 @@ def _sort_rows(rows: Any, column: Any) -> list[dict]:
     return sorted(_rows_of(rows, "sort_rows"), key=lambda r: _cell_text(r.get(column)))
 
 
-def _dedupe_rows(rows: Any, columns: Any, time_column: Any = None, seconds: Any = None
-                 ) -> list[dict]:
+def _dedupe_rows(rows: Any, columns: Any, time_column: Any = None, seconds: Any = None,
+                 prefer_column: Any = None) -> list[dict]:
     """Rows without duplicates, in input order. Two rows are the same when the cell text of
     every one of ``columns`` is equal. With no ``time_column``: only the first of each stays.
     With ``time_column`` + ``seconds``: a row is dropped when an earlier row of the same key
     (kept or dropped) is at most ``seconds`` older; a row without a positive time always stays.
+    With ``prefer_column``: a kept row blank in that column takes the value of a row dropped as its
+    duplicate, so the detail of a later duplicate is not lost with it (#1879).
     (`dedupe_rows(col['rows'], ['method', 'path'], 'ts_sec', 10)`)"""
     syntax_error, _limit = _expr_errors()
     if not isinstance(columns, (list, tuple)) or not columns:
@@ -75,19 +77,36 @@ def _dedupe_rows(rows: Any, columns: Any, time_column: Any = None, seconds: Any 
     if time_column is not None and (window is None or window < 0):
         raise syntax_error(f"dedupe_rows seconds must be a number >= 0, got {seconds!r}")
     seen: dict[tuple, list[float]] = {}
+    last_kept: dict[tuple, int] = {}
     out: list[dict] = []
+
+    def keep(key: tuple, row: dict) -> None:
+        last_kept[key] = len(out)
+        out.append(row)
+
+    def drop(key: tuple, row: dict) -> None:
+        if prefer_column is None or key not in last_kept:
+            return
+        at_kept = last_kept[key]
+        if _cell_text(row.get(prefer_column)) and not _cell_text(out[at_kept].get(prefer_column)):
+            out[at_kept] = {**out[at_kept], prefer_column: row[prefer_column]}
+
     for row in _rows_of(rows, "dedupe_rows"):
         key = tuple(_cell_text(row.get(c)) for c in columns)
         if time_column is None:
             if key not in seen:
                 seen[key] = []
-                out.append(row)
+                keep(key, row)
+            else:
+                drop(key, row)
             continue
         moment = _number(row.get(time_column), "dedupe_rows") or 0.0
         earlier = seen.setdefault(key, [])
         at = bisect.bisect_right(earlier, moment)
         if not (moment > 0 and at > 0 and moment - earlier[at - 1] <= window):
-            out.append(row)
+            keep(key, row)
+        else:
+            drop(key, row)
         earlier.insert(at, moment)
     return out
 
@@ -116,18 +135,21 @@ def _coverage_by(rows: Any, group_column: Any, total_column: Any) -> list[dict]:
     return out
 
 
-def _collapse_runs(rows: Any, columns: Any, time_column: Any, id_column: Any) -> list[dict]:
+def _collapse_runs(rows: Any, columns: Any, time_column: Any, id_column: Any,
+                   text_column: Any = None) -> list[dict]:
     """Consecutive rows with equal cell text in every one of ``columns`` become ONE row, in input
     order (#1881): a copy of the first row of the run plus ``run_count``, ``run_first`` /
     ``run_last`` (cell text of ``time_column`` on the first / last row) and ``run_ids`` (cell
     text of ``id_column``, every row of the run, the evidence). The same key later, after another
     key, is a new run. A row without a key column fails loud: blank keys would merge unrelated
-    rows into one silently.
+    rows into one silently. With ``text_column`` (not a key): the run's row holds the LAST non-blank
+    text of that column and ``run_text_count``, the number of different texts in the run (#1879).
     (`collapse_runs(col['rows'], ['action', 'employee'], 'ts_vn', 'id')`)"""
     syntax_error, _limit = _expr_errors()
     if not isinstance(columns, (list, tuple)) or not columns:
         raise syntax_error("collapse_runs needs a non-empty list of column names")
     out: list[dict] = []
+    texts: dict[int, set[str]] = {}
     last_key: tuple | None = None
     for row in _rows_of(rows, "collapse_runs"):
         missing = [c for c in columns if c not in row]
@@ -141,9 +163,17 @@ def _collapse_runs(rows: Any, columns: Any, time_column: Any, id_column: Any) ->
             run["run_last"] = moment
             run["run_ids"].append(row_id)
         else:
-            out.append({**row, "run_count": 1, "run_first": moment, "run_last": moment,
-                        "run_ids": [row_id]})
+            run = {**row, "run_count": 1, "run_first": moment, "run_last": moment,
+                   "run_ids": [row_id]}
+            if text_column is not None:
+                run["run_text_count"], texts[id(run)] = 0, set()
+            out.append(run)
             last_key = key
+        text = _cell_text(row.get(text_column)) if text_column is not None else ""
+        if text:
+            run[text_column] = text
+            texts[id(run)].add(text)
+            run["run_text_count"] = len(texts[id(run)])
     return out
 
 
@@ -151,9 +181,9 @@ ROW_FUNCTIONS = {"sort_rows": _sort_rows, "dedupe_rows": _dedupe_rows,
                  "coverage_by": _coverage_by, "collapse_runs": _collapse_runs}
 ROW_CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "sort_rows": (CallShape(2, 2),),
-    "dedupe_rows": (CallShape(2, 4, allowed_keywords=("time_column", "seconds")),),
+    "dedupe_rows": (CallShape(2, 5, allowed_keywords=("time_column", "seconds", "prefer_column")),),
     "coverage_by": (CallShape(3, 3),),
-    "collapse_runs": (CallShape(4, 4),),
+    "collapse_runs": (CallShape(4, 5),),
 }
 ROW_VOCAB = {
     "sort_rows": VocabEntry("sort_rows(rows, column)", "general", "empty-on-missing",

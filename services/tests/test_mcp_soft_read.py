@@ -20,7 +20,9 @@ from services.runtime.activities import mcp_call as activity
 from services.runtime.ai.mcp_step import McpStepError, compile_mcp_step
 from services.runtime.tools import mcp_credentials_resolve as resolve
 from services.runtime.tools.mcp_client_hub import McpCallError
-from services.runtime.tools.mcp_soft_read import TOOL_ERROR_FIELD, degraded_output, degrades
+from services.runtime.tools.mcp_client_hub import call_tool as REAL_CALL_TOOL
+from services.runtime.tools.mcp_soft_read import (TOOL_ERROR_FIELD, degrade_now, degraded_output,
+                                                  degrades)
 
 
 def _step(params: dict, kind: str = "fetch", skill_type: str = "fetch") -> dict:
@@ -75,7 +77,7 @@ def failing_call(monkeypatch):
     monkeypatch.setattr(mcp_person_pat, "park_if_person_wait", no_wait)
     monkeypatch.setattr(mcp_external_call, "zone_lookup", lambda *_a, **_k: lambda _k2: "internal")
     monkeypatch.setattr(mcp_approval_audit, "gating_approval", lambda *_a, **_k: None)
-    monkeypatch.setattr(mcp_approval_audit, "approval_audit_fields", lambda _g: {})
+    monkeypatch.setattr(mcp_approval_audit, "approval_audit_fields", lambda *_a, **_k: {})
     monkeypatch.setattr(mcp_credential_gate, "acting_identity",
                         lambda *_a, **_k: {"acting_as": None, "token_strategy": "x"})
     monkeypatch.setattr(mcp_user_token, "load_user_token", lambda *_a, **_k: None)
@@ -132,34 +134,98 @@ def test_the_doors_do_not_wait_on_it_and_the_status_view_lists_it(monkeypatch, s
     assert [m["usage_id"] for m in missing] == expected
 
 
-def test_the_hub_masks_declared_item_fields_before_the_answer_leaves_it(monkeypatch):
-    """``redact_items`` (``tools/mcp_redact_items``): the REAL ``call_tool``, its doors replaced."""
+RAW_NAME = "Nguyễn Văn An"
+CONTRACT = {"type": "object", "properties": {"hits": {"type": "array", "items": {
+    "type": "object", "properties": {"id": {"type": "string"}, "message": {}}}}}}
+
+
+def _hub_with_answer(monkeypatch, answer: dict, output_schema: dict | None):
+    """The REAL ``call_tool`` with a non-empty contract when given, its doors replaced."""
     from types import SimpleNamespace
 
     from services.runtime.tools import mcp_client_hub as hub
 
-    raw = "Đơn đã xong bởi Nguyễn Văn An"
     policy = SimpleNamespace(server_key="s", tool_name="t", is_write=False, tenant_id="t1",
-                             input_schema={"type": "object"}, output_schema=None, zone="internal",
-                             token_strategy="x", delegation_level="L0")
+                             input_schema={"type": "object"}, output_schema=output_schema,
+                             zone="internal", token_strategy="x", delegation_level="L0",
+                             policy_revision=1, effects="read")
 
     async def token(*_a, **_k):
-        return SimpleNamespace(token="k", headers={})
+        return SimpleNamespace(token="k", headers={}, kind="service", sub="x", credential_id=None,
+                               skill_id=None, grant_id=None)
 
     async def dial(*_a, **_k):
-        return {"hits": [{"id": "a", "message": raw}]}, 200
+        return answer, 200
+
+    async def no_files(_c, _p, output, **_k):
+        return output
 
     monkeypatch.setattr(hub, "resolve_tool_policy", lambda *_a, **_k: policy)
     monkeypatch.setattr(hub, "with_usage_strategy", lambda _c, p, **_k: p)
     monkeypatch.setattr(hub, "_resolve_token", token)
     monkeypatch.setattr(hub, "resolve_file_inputs", lambda _c, _p, args, **_k: args)
     monkeypatch.setattr(hub, "_dial", dial)
-    call = dict(conn=None, tenant_id="t1", server_key="s", tool_name="t", arguments={})
+    monkeypatch.setattr(hub, "ingest_file_refs", no_files)
+    monkeypatch.setattr(hub, "hub_fetch", lambda *_a, **_k: None)
+    return hub
 
+
+@pytest.mark.parametrize("schema", [None, CONTRACT])
+def test_the_hub_masks_declared_item_fields_before_the_answer_leaves_it(monkeypatch, schema):
+    raw = f"Đơn đã xong bởi {RAW_NAME}"
+    hub = _hub_with_answer(monkeypatch, {"hits": [{"id": "a", "message": raw}]}, schema)
+    call = dict(conn=None, tenant_id="t1", server_key="s", tool_name="t", arguments={})
     masked = asyncio.run(hub.call_tool(
         **call, redact_items={"field": "hits", "keys": ["message"]})).output["hits"][0]["message"]
     assert masked == "Đơn đã xong bởi «NAME_1»"
     assert asyncio.run(hub.call_tool(**call)).output["hits"][0]["message"] == raw
+
+
+def test_an_object_passing_an_open_contract_does_not_leave_the_hub(monkeypatch):
+    hub = _hub_with_answer(monkeypatch, {"hits": [{"id": "a", "message": {"n": RAW_NAME}}]}, CONTRACT)
+    out = asyncio.run(hub.call_tool(conn=None, tenant_id="t1", server_key="s", tool_name="t",
+                                    arguments={}, redact_items={"field": "hits", "keys": ["message"]}))
+    assert out.output == {"hits": [{"id": "a"}]}
+
+
+def test_the_ledger_the_audit_and_the_result_hold_only_masked_text(failing_call, monkeypatch):
+    """No PG: the activity's own writers are captured, not the tables (PG lane not run here)."""
+    answer = {"hits": [{"id": "a", "message": f"Đơn đã xong bởi {RAW_NAME}"}]}
+    hub = _hub_with_answer(monkeypatch, answer, CONTRACT)
+    from services.runtime.tools import mcp_client_hub
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", REAL_CALL_TOOL)
+    result = failing_call(compiled_effects="read", on_tool_error="degrade",
+                          redact_items={"field": "hits", "keys": ["message"]})
+    assert hub is mcp_client_hub and result["hits"][0]["message"].endswith("«NAME_1»")
+    written = repr(failing_call.written) + repr(result)
+    assert RAW_NAME not in written and "NAME_1" in written
+
+
+class _Info:
+    def __init__(self, attempt: int) -> None:
+        self.attempt = attempt
+
+
+@pytest.mark.parametrize(("reason", "attempt", "now"), [
+    ("http", 1, False), ("timeout", 2, False), ("http", 3, True),
+    ("not_permitted", 1, True), ("schema", 1, True), ("auth", 1, True)])
+def test_a_transient_failure_takes_the_retries_and_degrades_on_the_last(monkeypatch, reason, attempt,
+                                                                        now):
+    from temporalio import activity as temporal_activity
+
+    monkeypatch.setattr(temporal_activity, "info", lambda: _Info(attempt))
+    assert degrade_now({"on_tool_error": "degrade", "compiled_effects": "read"}, reason) is now
+
+
+def test_a_missing_person_pat_does_not_park_a_degrading_read(failing_call, monkeypatch):
+    from services.runtime.tools import mcp_person_pat
+
+    async def parks(*_a, **_k):
+        raise AssertionError("parked")
+
+    monkeypatch.setattr(mcp_person_pat, "park_if_person_wait", parks)
+    assert failing_call(compiled_effects="read", on_tool_error="degrade")[TOOL_ERROR_FIELD]
 
 
 def test_the_activity_hands_the_declaration_to_the_hub(failing_call, monkeypatch):

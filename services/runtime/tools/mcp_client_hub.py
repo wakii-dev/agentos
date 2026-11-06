@@ -439,7 +439,8 @@ async def call_tool(
             output = contract_view(output, policy.output_schema)  # R-4: name → value map
             _validate(output, policy.output_schema, what="Kết quả trả về")
         output = keep_at_hub(output, keep_items)  # data minimisation BEFORE anything is stored
-        output = redact_at_hub(output, redact_items)
+        if redact_items:  # NER: off the event loop
+            output = await asyncio.to_thread(redact_at_hub, output, redact_items)
         if policy.output_schema:
             output = await ingest_file_refs(conn, policy, output, run_id=run_id, fetch=hub_fetch(
                 conn, tenant_id=tenant_id, server_key=server_key, principal_token=principal_token,
