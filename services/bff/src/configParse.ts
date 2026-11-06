@@ -115,21 +115,3 @@ export function parseAbsoluteUrl(
   }
   return parsed.toString().replace(/\/+$/, '');
 }
-
-/**
- * Hậu tố tên miền cho thuộc tính `Domain` của cookie dùng chung giữa các host con
- * (vd `.frt.vn`): bắt đầu bằng `.`, chữ thường, ≥ 2 nhãn. Không có `.` đầu = cookie chỉ
- * về đúng một host (sai ý đồ); chữ hoa / một nhãn (`.a`) = gần như chắc chắn gõ nhầm.
- */
-const COOKIE_DOMAIN = /^\.[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
-
-export function parseCookieDomain(
-  raw: string | undefined,
-  name: string,
-  problems: string[],
-): string | undefined {
-  if (raw === undefined) return undefined;
-  if (COOKIE_DOMAIN.test(raw)) return raw;
-  problems.push(`${name} phải là hậu tố tên miền chữ thường bắt đầu bằng "." (dạng: .example.com)`);
-  return undefined;
-}

@@ -107,14 +107,8 @@ export function registerOidcRoutes(app: FastifyInstance, deps: OidcRouteDeps): v
         metrics.authRejectionsTotal.inc({ reason: 'unknown_idp' });
         return reply.code(400).send({ error: 'invalid_request', reason: 'unknown_idp' });
       }
-      // R-9: cookie `tenantId` từ CÙNG lượt đọc allow-list; TRƯỚC mọi tác dụng phụ bên dưới,
-      // để 503 (thiếu domain) không để lại phiên Keycloak đã kết thúc nửa chừng.
-      const tenantCookie = applySsoTenantCookie(reply, catalog.tenantHints.get(idp), {
-        config, metrics, log: request.log,
-      });
-      if (tenantCookie === 'unconfigured') {
-        return reply.code(503).send({ error: 'sso_tenant_cookie_unconfigured' });
-      }
+      // R-9: cookie `tenantId` (Domain=.frt.vn) từ CÙNG lượt đọc allow-list với nút SSO.
+      applySsoTenantCookie(reply, catalog.tenantHints.get(idp), { metrics });
       idpHint = idp;
     }
     // T-4b (R-6a ca 5): kết thúc phía server các phiên Keycloak mà BFF BIẾT (sổ + phiên

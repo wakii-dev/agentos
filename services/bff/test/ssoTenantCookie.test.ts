@@ -3,9 +3,8 @@
  *
  * Fastify + `@fastify/cookie` thật; chỉ core (`fakeCore`) và OIDC (start giả) được thay.
  * Mỗi ca chốt một bản sửa và phải đỏ khi gỡ nó:
- *   • IdP có mã + domain ⇒ 302 kèm `Set-Cookie tenantId` đúng TỪNG thuộc tính;
- *   • IdP không mã + domain ⇒ cookie cũ bị xoá (Max-Age=0), đúng Domain;
- *   • có mã + thiếu domain ⇒ 503, không Location, không bắt đầu OIDC;
+ *   • IdP có mã ⇒ 302 kèm `Set-Cookie tenantId` đúng TỪNG thuộc tính, Domain=.frt.vn cố định;
+ *   • IdP không mã ⇒ cookie cũ bị xoá (Max-Age=0), đúng Domain;
  *   • core gửi mã sai dạng / alias lạ ⇒ 503 providers_unavailable (không tiêm thuộc tính cookie);
  *   • core cũ không có `tenant_hints` ⇒ như không mã;
  *   • `/auth/providers` public vẫn chỉ `{alias,label}`.
@@ -14,7 +13,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { BffConfig } from '../src/config.js';
 import { createMetrics, type BffMetrics } from '../src/metrics.js';
 import type { OidcService } from '../src/oidc.js';
 import { createServer } from '../src/server.js';
@@ -75,8 +73,8 @@ afterEach(async () => {
   active = undefined;
 });
 
-function harness(core: FakeCore, overrides: Partial<BffConfig> = {}): Harness {
-  const config = testConfig({ ssoTenantCookieDomain: DOMAIN, ...overrides });
+function harness(core: FakeCore): Harness {
+  const config = testConfig();
   const metrics = createMetrics();
   const starts: string[] = [];
   const { lines, stream } = logCollector();
@@ -104,7 +102,7 @@ function attributes(raw: string): Map<string, string> {
 }
 
 describe('/auth/oidc/start?idp= — cookie tenantId (R-9)', () => {
-  it('IdP có mã + domain ⇒ 302 kèm Set-Cookie tenantId đúng mọi thuộc tính', async () => {
+  it('IdP có mã ⇒ 302 kèm Set-Cookie tenantId đúng mọi thuộc tính', async () => {
     const h = harness(providersCore(WITH_HINTS));
     const response = await h.server.inject({ method: 'GET', url: '/auth/oidc/start?idp=frt-identity-lc' });
 
@@ -123,7 +121,7 @@ describe('/auth/oidc/start?idp= — cookie tenantId (R-9)', () => {
     expect(await outcomes(h.metrics)).toEqual({ set: 1 });
   });
 
-  it('IdP không mã + domain ⇒ xoá cookie tenantId cũ (Max-Age=0, cùng Domain/Path)', async () => {
+  it('IdP không mã ⇒ xoá cookie tenantId cũ (Max-Age=0, cùng Domain/Path)', async () => {
     const h = harness(providersCore(WITH_HINTS));
     const response = await h.server.inject({
       method: 'GET',
@@ -142,29 +140,6 @@ describe('/auth/oidc/start?idp= — cookie tenantId (R-9)', () => {
     expect(attrs.has('secure')).toBe(true);
     expect(attrs.get('samesite')).toBe('Lax');
     expect(await outcomes(h.metrics)).toEqual({ cleared: 1 });
-  });
-
-  it('IdP có mã + thiếu domain ⇒ 503 sso_tenant_cookie_unconfigured, không Location, không bắt đầu OIDC', async () => {
-    const h = harness(providersCore(WITH_HINTS), { ssoTenantCookieDomain: undefined });
-    const response = await h.server.inject({ method: 'GET', url: '/auth/oidc/start?idp=frt-identity-lc' });
-
-    expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({ error: 'sso_tenant_cookie_unconfigured' });
-    expect(response.headers.location).toBeUndefined();
-    // Không cookie host-only nào lọt ra (kể cả cookie tx của OIDC).
-    expect(response.headers['set-cookie']).toBeUndefined();
-    expect(h.starts).toHaveLength(0);
-    expect(await outcomes(h.metrics)).toEqual({ unconfigured: 1 });
-    expect(h.logs.join('\n')).toContain('AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN');
-  });
-
-  it('không mã + không domain ⇒ như trước R-9: 302, không Set-Cookie tenantId, không metric', async () => {
-    const h = harness(providersCore(WITH_HINTS), { ssoTenantCookieDomain: undefined });
-    const response = await h.server.inject({ method: 'GET', url: '/auth/oidc/start?idp=frt-identity' });
-
-    expect(response.statusCode).toBe(302);
-    expect(setCookieFor(response.headers['set-cookie'], SSO_TENANT_COOKIE)).toBeUndefined();
-    expect(await outcomes(h.metrics)).toEqual({});
   });
 
   it('không có idp ⇒ không đụng cookie tenantId', async () => {
