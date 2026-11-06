@@ -42,6 +42,8 @@ WF = "wf_ams_log_trace"
 TENANT = "fptshop"
 LOG_TOOLS = ("searchRsaOrderLogs", "searchRsaEcomLogs", "searchEinvoiceLogs",
              "searchPaymentGatewayLogs")
+ERROR_TOOLS = ("searchRsaOrderErrorLogs", "searchRsaEcomErrorLogs", "searchEinvoiceErrorLogs",
+               "searchPaymentGatewayErrorLogs")  # #1879: no size, aegis fixes it
 LOG_ARGS = {"phrase", "from", "to", "size"}
 CATALOG_COLUMNS = {"service", "http_method", "path_template", "action_vi", "screen_vi",
                    "process_step", "is_user_action", "importance", "source_ref", "confidence",
@@ -154,9 +156,10 @@ def test_tables_are_data_with_the_contract_columns():
         assert isinstance(row["retention_days"], int) and row["retention_days"] > 0, row
     assert {r["tenant_chain"] for r in tables["log_index_registry"]} == {TENANT}  # R-17
     limits = tables["log_trace_limits"]
-    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 500,
+    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 8, "page_size": 500,
                        "match_window_seconds": 600, "dedupe_seconds": 10,
-                       "unknown_total_cut_rows": 100, "max_listed_actions": 100}]
+                       "unknown_total_cut_rows": 100, "max_listed_actions": 100,
+                       "max_error_message_chars": 200}]
 
 
 def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():
@@ -303,7 +306,7 @@ def test_the_failed_deposit_cancel_read_of_ci_is_a_failed_view_not_an_action():
     got = _run(derive_column.execute(_bound_steps()["s07a_derive"]["params"], frame, CTX)).iloc[0]
     assert (got["main_rows"], got["view_rows"], got["shown"]) == (0, 1, [])
     assert got["failed_views"] == ("GET /api/v1/deposit-cancel/get-for-ecom/X1 · HTTP 400 · "
-                                   "log log-9")
+                                   "log log-9 · ❌ chưa lấy được câu lỗi")
 
 
 def test_s07a_shown_keeps_only_what_is_read_downstream():
@@ -329,7 +332,8 @@ def test_versions_bumped_with_the_definition():
     assert versions["log_action_catalog"] == "1.9.0"
     assert versions["log_source_identity"] == "1.0.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.10.0"
+    assert versions["log_trace_limits"] == "1.4.0"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.11.0"
 
 
 @pytest.mark.parametrize("bad", [
@@ -384,7 +388,9 @@ def test_every_mock_log_line_resolves_to_exactly_one_catalog_row():
 def test_mock_paths_are_synthetic():
     for hit in _all_mock_hits():
         assert not re.search(r"\d{16,}", json.dumps(hit)), hit  # no real-looking code
-        assert hit["id"].startswith("mock-log-") and hit["trace_id"].startswith("trace-mock-")
+        assert hit["id"].startswith("mock-log-")
+        # mock-log-2201: a real payment-gateway failure can have no trace (#1879)
+        assert hit["trace_id"].startswith("trace-mock-") or hit["id"] == "mock-log-2201"
 
 
 def test_unknown_endpoint_stays_unidentified():
@@ -424,12 +430,12 @@ def test_log_tools_get_only_fixed_arguments():
         skill = library.get((ref.get("skill_id"), ref.get("version")))
         if not skill or skill.get("mcp_server") != "ict-log-read":
             continue
-        assert set(step["params"]) == LOG_ARGS, step["id"]
         args = skill["spec"]["operations"][0]["params"]["arguments"]
-        assert set(args) == LOG_ARGS, step["id"]
+        fixed = LOG_ARGS - {"size"} if skill["tools"][0] in ERROR_TOOLS else LOG_ARGS
+        assert set(step["params"]) == fixed and set(args) == fixed, step["id"]
     servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
     log = servers["ict-log-read"]
-    assert sorted(log["allow_tools"]) == sorted(LOG_TOOLS)
+    assert sorted(log["allow_tools"]) == sorted(LOG_TOOLS + ERROR_TOOLS)
     assert log["token_strategy"] == "skill_owner_secret" and log["transport"] == "aegis"
     assert log["credential_headers"] == ["X-Log-Api-Key"] and log["delegation_level"] == "L0"
 
@@ -451,6 +457,8 @@ def _all_mock_hits() -> list[dict]:
     steps = _bound_steps()
     out = []
     for tool in fx["tools"]:
+        if tool["name"] not in TOOL_SOURCE:  # search*ErrorLogs: the same rows, never s02t (#1879)
+            continue
         hits = [h for answer in tool["fixture_overrides"].values() for h in answer["hits"]]
         params = steps[f"s02t_{TOOL_SOURCE[tool['name']]}"]["params"]
         out += _run(derive_column.execute(params, pd.DataFrame(hits), CTX)).to_dict("records")

@@ -70,7 +70,8 @@ def _cases(name: str) -> list[dict]:
 
 def _mock_phrases() -> set[str]:
     fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    per_tool = [set(t["fixture_overrides"]) for t in fx["tools"]]
+    # the search tools answer every phrase; an error tool (#1879) answers only phrases with a failure
+    per_tool = [set(t["fixture_overrides"]) for t in fx["tools"] if "Error" not in t["name"]]
     return set.intersection(*per_tool)
 
 
@@ -306,9 +307,9 @@ def test_a_failed_request_is_visible_and_counted(tmp_path):
     assert "lỗi: 2)" in reply and "không phải lời gọi HTTP" not in reply
     lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
     assert lines == ["- 03/11/2026 10:01:00 · Huỷ đơn hàng · chưa có mã NV · HTTP 400 · "
-                     "log mock-log-1002"]
+                     "❌ Đơn hàng đã thu tiền, không huỷ được · log mock-log-1002"]
     assert ("Lượt xem/tra cứu bị lỗi: GET /api/v1/deposit-cancel/approval-by-order-code · "
-            "HTTP 400 · log mock-log-1003.") in reply
+            "HTTP 400 · log mock-log-1003 · ❌ Không tìm thấy phiếu cọc của đơn.") in reply
     assert "OrderButtonService" not in reply and "COD Enought" not in reply
 
 

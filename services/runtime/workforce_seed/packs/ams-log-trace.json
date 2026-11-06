@@ -15,7 +15,8 @@
     "#1899 + #1897 (bản 2.11, wf 1.8.0, log_action_catalog 1.7.0, log_trace_limits 1.3.0): (1) đọc đủ: mỗi nguồn đọc tới page_size = 500 dòng (hợp đồng size 1..500); s02z_totals + cột source_total của s04c ghi tổng của Log Center, s07a so với số dòng đã đọc; còn dòng chưa đọc ⇒ câu trả lời nêu nguồn + số dòng, kết luận log_incomplete thay cho mọi kết luận vắng mặt (claim_contradicted, employee_unverifiable, expected_not_in_log, no_action_in_log). (2) tự nhiễu: mã NV có lượt xem sau lúc đợt tra bắt đầu (_handoff.parent_started_at) là người đang tra; mọi lượt xem của mã đó được nêu riêng (own_view_rows), chỉ lượt xem, thao tác chính không bị đụng tới. (3) lọc trùng bằng hàm chung dedupe_rows / sort_rows (specs/expr_rows.py) thay vòng lồng. (4) 3 dòng bản đồ payment_gateway; s04_identify khớp path không phân biệt hoa thường (path_template_lookup@1.1.0).",
     "#1899 sau senior review !352: guard s08a/s08b đọc cột ngắn conclusion, không dán cả câu trả lời vào biểu thức (vượt 4000 ký tự ⇒ lượt chạy chờ duyệt cả khi chạy bóng); số lượt xem chia theo từng mã NV; không rõ tổng mà đã đọc từ unknown_total_cut_rows dòng, nguồn có tổng mà không có dòng, nguồn hết hạn một phần đều tính vào incomplete_parts ⇒ log_incomplete; câu trả lời liệt kê tối đa max_listed_actions dòng và nêu số còn lại. ts_sec (tự thấy khi thêm ca 0016, có từ #1866): dt_text(ts, 'mm') đứng riêng là THÁNG theo luật định dạng Excel, nên ts_sec chỉ đúng tới giờ; hai lần cùng thao tác trong cùng một giờ bị coi là trùng trong vài giây và mất khỏi câu trả lời. Đổi sang dt_hour / dt_minute / dt_second.",
     "#1915 + #1880 + #1881 (bản 2.13, wf 1.9.0, log_action_catalog 1.8.0): (1) giờ .NET (7 chữ số lẻ, +00:00) không khớp định dạng cố định của s04c nên ts_vn rỗng, ts_sec = 0; s04c + s04s đọc ts theo ISO8601 (định dạng chung của parse_series) và sinh ts_utc = một dạng duy nhất để sắp xếp + so với parent_started_at. (2) importance system_key: liệt kê 'Hệ thống: …', không tính vào main_rows, một mình nó ⇒ no_action_in_log. (3) collapse_runs (specs/expr_rows.py): các dòng liền nhau cùng listed_action + mã NV + HTTP gộp một dòng ×N; max_listed_actions tính sau khi gộp.",
-    "#1923 (bản 2.14, wf 1.10.0, log_action_catalog 1.9.0, log_source_identity 1.0.0): mã trong log rsa_order = claim inside_id của JWT người gọi (logging.interceptor.ts:38@1377245d); employees[].employeeCode của đơn = createdBy/modifiedBy trong body do client gửi (orders.service.ts:1011@1377245d, OrderService.cs:1948@01298cba). Khác loại định danh ⇒ bảng log_source_identity khai loại cho từng nguồn + phía đơn; s05a_like_ids chỉ cho khớp khi cùng loại; s05c tách unlike_type_expected; khác loại ⇒ employee_unverifiable nêu mỗi bên ghi gì, không bao giờ claim_contradicted. Câu trả lời hiện nhãn của mã theo bảng ('ID Inside …' thay cho 'NV …'). Nhật ký đã lưu từ bản cũ không có loại ⇒ 'mã chưa rõ loại', không so được."
+    "#1923 (bản 2.14, wf 1.10.0, log_action_catalog 1.9.0, log_source_identity 1.0.0): mã trong log rsa_order = claim inside_id của JWT người gọi (logging.interceptor.ts:38@1377245d); employees[].employeeCode của đơn = createdBy/modifiedBy trong body do client gửi (orders.service.ts:1011@1377245d, OrderService.cs:1948@01298cba). Khác loại định danh ⇒ bảng log_source_identity khai loại cho từng nguồn + phía đơn; s05a_like_ids chỉ cho khớp khi cùng loại; s05c tách unlike_type_expected; khác loại ⇒ employee_unverifiable nêu mỗi bên ghi gì, không bao giờ claim_contradicted. Câu trả lời hiện nhãn của mã theo bảng ('ID Inside …' thay cho 'NV …'). Nhật ký đã lưu từ bản cũ không có loại ⇒ 'mã chưa rõ loại', không so được.",
+    "#1879 (bản 2.15, wf 1.11.0, log_trace_limits 1.4.0): thao tác lỗi hiện câu báo lỗi. s03h_failed đếm dòng gọi vào HTTP ≥ 400 theo nguồn; s03i_err_* (search*ErrorLogs, on_tool_error = degrade) chỉ chạy khi nguồn đó có dòng lỗi, lượt không lỗi không gọi thêm; câu lỗi được che ngay ở hub (redact_items) nên câu thô không vào audit, lịch sử Temporal, output bước; s03j_err_table lấy message rồi detail, cắt theo max_error_message_chars; s03k + s03l nối vào đúng dòng log theo id (cùng tài liệu Elasticsearch: payment-gateway 69/245 dòng lỗi không có trace, 8/485 cặp trace + path của rsa-v2 lặp). Thiếu câu (tool lỗi, body rỗng, chưa gắn khoá, chưa được cấp tool) ⇒ 'chưa lấy được câu lỗi', không làm hỏng lượt chạy."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -39,9 +40,13 @@
   "mcp_servers": [
     {
       "allow_tools": [
+        "searchEinvoiceErrorLogs",
         "searchEinvoiceLogs",
+        "searchPaymentGatewayErrorLogs",
         "searchPaymentGatewayLogs",
+        "searchRsaEcomErrorLogs",
         "searchRsaEcomLogs",
+        "searchRsaOrderErrorLogs",
         "searchRsaOrderLogs"
       ],
       "base_url": "http://mcp-mock-ict-log-read.agentos.svc.cluster.local:8000/mcp/ict-log-read",
@@ -1411,8 +1416,8 @@
     },
     {
       "name": "log_trace_limits",
-      "version": "1.3.0",
-      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ. page_size (#1899): số dòng đọc tối đa MỖI NGUỒN trong một lần gọi; quá số này thì câu trả lời nêu nguồn + số dòng chưa đọc và kết luận không khẳng định vắng mặt. Trần trên = maximum của size trong hợp đồng ict-log-read; 4 nguồn × page_size × 2 vòng lặp mỗi biểu thức phải ≤ trần 5000 của biểu thức (test_ams_log_trace_pack ép). unknown_total_cut_rows (#1899): nguồn không rõ tổng mà đã đọc từ số dòng này trở lên ⇒ coi như có thể bị cắt, không kết luận vắng mặt (100 = page_size nhỏ nhất từng phát hành, bảng đã lưu từ bản cũ). max_listed_actions (#1899): câu trả lời liệt kê tối đa số thao tác này (nửa đầu + nửa cuối), nêu số còn lại; bảng nhật ký vẫn giữ đủ.",
+      "version": "1.4.0",
+      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ. page_size (#1899): số dòng đọc tối đa MỖI NGUỒN trong một lần gọi; quá số này thì câu trả lời nêu nguồn + số dòng chưa đọc và kết luận không khẳng định vắng mặt. Trần trên = maximum của size trong hợp đồng ict-log-read; 4 nguồn × page_size × 2 vòng lặp mỗi biểu thức phải ≤ trần 5000 của biểu thức (test_ams_log_trace_pack ép). unknown_total_cut_rows (#1899): nguồn không rõ tổng mà đã đọc từ số dòng này trở lên ⇒ coi như có thể bị cắt, không kết luận vắng mặt (100 = page_size nhỏ nhất từng phát hành, bảng đã lưu từ bản cũ). max_listed_actions (#1899): câu trả lời liệt kê tối đa số thao tác này (nửa đầu + nửa cuối), nêu số còn lại; bảng nhật ký vẫn giữ đủ. max_error_message_chars (#1879): độ dài tối đa của câu báo lỗi trên một dòng câu trả lời, cắt sau khi đã ẩn tên/số. max_calls = 4 nguồn + tối đa 4 lần lấy câu lỗi (#1879).",
       "columns": [
         {
           "name": "max_window_days",
@@ -1445,18 +1450,23 @@
         {
           "name": "max_listed_actions",
           "type": "integer"
+        },
+        {
+          "name": "max_error_message_chars",
+          "type": "integer"
         }
       ],
       "rows": [
         {
           "max_window_days": 7,
           "max_rounds": 2,
-          "max_calls": 5,
+          "max_calls": 8,
           "page_size": 500,
           "match_window_seconds": 600,
           "dedupe_seconds": 10,
           "unknown_total_cut_rows": 100,
-          "max_listed_actions": 100
+          "max_listed_actions": 100,
+          "max_error_message_chars": 200
         }
       ]
     },
@@ -1610,7 +1620,7 @@
         "payment",
         "employee_identifier"
       ],
-      "data_purpose": "Đọc log HTTP (chỉ trường tầng ngoài: giờ, method, path, mã HTTP, mã NV, trace id — không body, không dữ liệu khách hàng) của các service bán hàng FPTShop trong khoảng tra quanh một mã đơn / mã giao dịch, để dựng nhật ký thao tác có căn cứ và đối chiếu với sự kiện kỳ vọng của ticket AMS; chỉ đọc, ghi duy nhất comment Jira sau duyệt khi hết chạy bóng.",
+      "data_purpose": "Đọc log HTTP (chỉ trường tầng ngoài: giờ, method, path, mã HTTP, mã NV, trace id, và câu báo lỗi đã ẩn tên/số của request thất bại — không body, không header) của các service bán hàng FPTShop trong khoảng tra quanh một mã đơn / mã giao dịch, để dựng nhật ký thao tác có căn cứ và đối chiếu với sự kiện kỳ vọng của ticket AMS; chỉ đọc, ghi duy nhất comment Jira sau duyệt khi hết chạy bóng.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -2445,6 +2455,10 @@
                   "expr": "cell_text(map_value('id', col, ''))"
                 },
                 {
+                  "as": "err_key",
+                  "expr": "('/err/' + col['id']) if regex_match(col['id'], '^[A-Za-z0-9_-]{1,128}$') else '/err-none'"
+                },
+                {
                   "as": "index",
                   "expr": "cell_text(map_value('index', col, ''))"
                 },
@@ -2562,6 +2576,10 @@
                 {
                   "as": "id",
                   "expr": "cell_text(map_value('id', col, ''))"
+                },
+                {
+                  "as": "err_key",
+                  "expr": "('/err/' + col['id']) if regex_match(col['id'], '^[A-Za-z0-9_-]{1,128}$') else '/err-none'"
                 },
                 {
                   "as": "index",
@@ -2683,6 +2701,10 @@
                   "expr": "cell_text(map_value('id', col, ''))"
                 },
                 {
+                  "as": "err_key",
+                  "expr": "('/err/' + col['id']) if regex_match(col['id'], '^[A-Za-z0-9_-]{1,128}$') else '/err-none'"
+                },
+                {
                   "as": "index",
                   "expr": "cell_text(map_value('index', col, ''))"
                 },
@@ -2800,6 +2822,10 @@
                 {
                   "as": "id",
                   "expr": "cell_text(map_value('id', col, ''))"
+                },
+                {
+                  "as": "err_key",
+                  "expr": "('/err/' + col['id']) if regex_match(col['id'], '^[A-Za-z0-9_-]{1,128}$') else '/err-none'"
                 },
                 {
                   "as": "index",
@@ -3173,6 +3199,10 @@
                 {
                   "as": "trace_source",
                   "field": "trace_source"
+                },
+                {
+                  "as": "err_key",
+                  "field": "err_key"
                 }
               ]
             },
@@ -3184,14 +3214,340 @@
             "title": "Giữ cột của dòng log (bỏ cột phụ của phép gắn theo trace)"
           },
           {
-            "id": "s03g_rows",
+            "id": "s03h_failed",
             "type": "ai_generated",
             "depends_on": [
               "s03f_rows"
             ],
             "guard": "s01b_scope.decisions.0.check_id == 'search' and s03c_union.rows.0",
             "inputs": {
+              "rows": [
+                {
+                  "lines": "${s03f_rows.rows_templated}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "failed",
+                  "expr": "[r for r in (map_value('records', col['lines'], col['lines']) or []) if cell_text(map_value('direction', r, '')) == 'inbound' and num(map_value('status', r, 0)) >= 400]"
+                },
+                {
+                  "as": "failed_total",
+                  "expr": "len(col['failed'])"
+                },
+                {
+                  "as": "rsa_order_failed",
+                  "expr": "len([r for r in col['failed'] if cell_text(map_value('log_source', r, '')) == 'rsa_order'])"
+                },
+                {
+                  "as": "rsa_ecom_failed",
+                  "expr": "len([r for r in col['failed'] if cell_text(map_value('log_source', r, '')) == 'rsa_ecom'])"
+                },
+                {
+                  "as": "einvoice_failed",
+                  "expr": "len([r for r in col['failed'] if cell_text(map_value('log_source', r, '')) == 'einvoice'])"
+                },
+                {
+                  "as": "payment_gateway_failed",
+                  "expr": "len([r for r in col['failed'] if cell_text(map_value('log_source', r, '')) == 'payment_gateway'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03h_failed",
+            "title": "Đếm dòng gọi vào bị lỗi (HTTP ≥ 400) theo nguồn: nguồn nào không có thì không gọi lấy câu lỗi"
+          },
+          {
+            "id": "s03h_counts",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03h_failed"
+            ],
+            "guard": "s01b_scope.decisions.0.check_id == 'search' and s03c_union.rows.0",
+            "inputs": {
+              "rows": "${s03h_failed.rows_derived}"
+            },
+            "params": {
+              "columns": [
+                "failed_total",
+                "rsa_order_failed",
+                "rsa_ecom_failed",
+                "einvoice_failed",
+                "payment_gateway_failed"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03h_counts",
+            "title": "Chỉ giữ số đếm (bỏ cột làm việc là bản sao nhật ký, như s07a_shown, #1886): guard các bước sau đọc bảng này"
+          },
+          {
+            "id": "s03i_err_rsa_order",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03h_counts",
+              "s01b_scope"
+            ],
+            "guard": "s03h_counts.rows_templated.0.rsa_order_failed > 0",
+            "params": {
+              "phrase": "${s01b_scope.decisions.0.anchor}",
+              "from": "${s01b_scope.decisions.0.win_from_text}T00:00:00+07:00",
+              "to": "${s01b_scope.decisions.0.win_to_text}T23:59:59+07:00"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_log_read_search_rsa_order_error_logs",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03i_err_rsa_order",
+            "title": "Lấy câu báo lỗi của request thất bại, nguồn rsa_order (tool lỗi ⇒ tiếp tục, dòng ghi chưa lấy được)"
+          },
+          {
+            "id": "s03i_err_rsa_ecom",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03h_counts",
+              "s01b_scope"
+            ],
+            "guard": "s03h_counts.rows_templated.0.rsa_ecom_failed > 0",
+            "params": {
+              "phrase": "${s01b_scope.decisions.0.anchor}",
+              "from": "${s01b_scope.decisions.0.win_from_text}T00:00:00+07:00",
+              "to": "${s01b_scope.decisions.0.win_to_text}T23:59:59+07:00"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_log_read_search_rsa_ecom_error_logs",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03i_err_rsa_ecom",
+            "title": "Lấy câu báo lỗi của request thất bại, nguồn rsa_ecom (tool lỗi ⇒ tiếp tục, dòng ghi chưa lấy được)"
+          },
+          {
+            "id": "s03i_err_einvoice",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03h_counts",
+              "s01b_scope"
+            ],
+            "guard": "s03h_counts.rows_templated.0.einvoice_failed > 0",
+            "params": {
+              "phrase": "${s01b_scope.decisions.0.anchor}",
+              "from": "${s01b_scope.decisions.0.win_from_text}T00:00:00+07:00",
+              "to": "${s01b_scope.decisions.0.win_to_text}T23:59:59+07:00"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_log_read_search_einvoice_error_logs",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03i_err_einvoice",
+            "title": "Lấy câu báo lỗi của request thất bại, nguồn einvoice (tool lỗi ⇒ tiếp tục, dòng ghi chưa lấy được)"
+          },
+          {
+            "id": "s03i_err_payment_gateway",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03h_counts",
+              "s01b_scope"
+            ],
+            "guard": "s03h_counts.rows_templated.0.payment_gateway_failed > 0",
+            "params": {
+              "phrase": "${s01b_scope.decisions.0.anchor}",
+              "from": "${s01b_scope.decisions.0.win_from_text}T00:00:00+07:00",
+              "to": "${s01b_scope.decisions.0.win_to_text}T23:59:59+07:00"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_log_read_search_payment_gateway_error_logs",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03i_err_payment_gateway",
+            "title": "Lấy câu báo lỗi của request thất bại, nguồn payment_gateway (tool lỗi ⇒ tiếp tục, dòng ghi chưa lấy được)"
+          },
+          {
+            "id": "s03j_err_table",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03i_err_rsa_order",
+              "s03i_err_rsa_ecom",
+              "s03i_err_einvoice",
+              "s03i_err_payment_gateway",
+              "s03h_counts"
+            ],
+            "guard": "s03h_counts.rows_templated.0.failed_total > 0",
+            "inputs": {
+              "rows": [
+                {
+                  "rsa_order": "${s03i_err_rsa_order.hits || null}",
+                  "rsa_ecom": "${s03i_err_rsa_ecom.hits || null}",
+                  "einvoice": "${s03i_err_einvoice.hits || null}",
+                  "payment_gateway": "${s03i_err_payment_gateway.hits || null}",
+                  "limits": "${table.log_trace_limits}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "hits",
+                  "expr": "(col['rsa_order'] or []) + (col['rsa_ecom'] or []) + (col['einvoice'] or []) + (col['payment_gateway'] or [])"
+                },
+                {
+                  "as": "cap",
+                  "expr": "int(num(map_value('max_error_message_chars', (col['limits'] or [{}])[0], 200)))"
+                },
+                {
+                  "as": "clean",
+                  "expr": "[{'id': cell_text(map_value('id', h, '')), 'text': text_replace(text_replace(first_text(map_value('message', h, '')) or first_text(map_value('detail', h, '')), '\\n', ' '), '\\r', ' ')} for h in col['hits']]"
+                },
+                {
+                  "as": "err_rows",
+                  "expr": "dedupe_rows([{'err_tpl': '/err/' + c['id'], 'err_method': '*', 'error_message': c['text'][:col['cap']] + ('…' if len(c['text']) > col['cap'] else '')} for c in col['clean'] if c['text'] != '' and regex_match(c['id'], '^[A-Za-z0-9_-]{1,128}$')], ['err_tpl'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03j_err_table",
+            "title": "Bảng câu báo lỗi theo id dòng log: lấy message rồi detail (đã che ở hub), cắt theo log_trace_limits; không đọc gì khác của kết quả tool"
+          },
+          {
+            "id": "s03k_err_join",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03f_rows",
+              "s03j_err_table"
+            ],
+            "guard": "s03j_err_table.rows_derived.0.err_rows.0",
+            "inputs": {
               "rows": "${s03f_rows.rows_templated}",
+              "catalog": "${s03j_err_table.rows_derived.0.err_rows}"
+            },
+            "params": {
+              "left_method": "method",
+              "left_path": "err_key",
+              "right_method": "err_method",
+              "right_template": "err_tpl",
+              "strip_query": false
+            },
+            "skill_ref": {
+              "skill_id": "path_template_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03k_err_join",
+            "title": "Gắn câu báo lỗi vào đúng dòng log theo id"
+          },
+          {
+            "id": "s03l_err_rows",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03k_err_join"
+            ],
+            "guard": "s03j_err_table.rows_derived.0.err_rows.0",
+            "inputs": {
+              "rows": "${s03k_err_join.rows_mapped}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "id",
+                  "field": "id"
+                },
+                {
+                  "as": "index",
+                  "field": "index"
+                },
+                {
+                  "as": "ts",
+                  "field": "ts"
+                },
+                {
+                  "as": "method",
+                  "field": "method"
+                },
+                {
+                  "as": "path",
+                  "field": "path"
+                },
+                {
+                  "as": "status",
+                  "field": "status"
+                },
+                {
+                  "as": "employee_code",
+                  "field": "employee_code"
+                },
+                {
+                  "as": "trace_id",
+                  "field": "trace_id"
+                },
+                {
+                  "as": "request_id",
+                  "field": "request_id"
+                },
+                {
+                  "as": "kind",
+                  "field": "kind"
+                },
+                {
+                  "as": "direction",
+                  "field": "direction"
+                },
+                {
+                  "as": "target_service",
+                  "field": "target_service"
+                },
+                {
+                  "as": "svc_path",
+                  "field": "svc_path"
+                },
+                {
+                  "as": "log_source",
+                  "field": "log_source"
+                },
+                {
+                  "as": "trace_employee",
+                  "field": "trace_employee"
+                },
+                {
+                  "as": "trace_source",
+                  "field": "trace_source"
+                },
+                {
+                  "as": "err_key",
+                  "field": "err_key"
+                },
+                {
+                  "as": "error_message",
+                  "field": "error_message"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s03l_err_rows",
+            "title": "Giữ cột của dòng log + câu báo lỗi (bỏ cột phụ của phép gắn)"
+          },
+          {
+            "id": "s03g_rows",
+            "type": "ai_generated",
+            "depends_on": [
+              "s03f_rows",
+              "s03l_err_rows"
+            ],
+            "guard": "s01b_scope.decisions.0.check_id == 'search' and s03c_union.rows.0",
+            "inputs": {
+              "rows": "${s03l_err_rows.rows_templated || s03f_rows.rows_templated}",
               "replacements": "${table.log_source_identity}"
             },
             "params": {
@@ -3232,7 +3588,7 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s03g_rows",
-            "title": "Mã NV của dòng: của chính dòng log, không có thì của dòng gọi vào cùng trace (ghi rõ nguồn: log / trace); gắn loại định danh của mã người thao tác theo bảng log_source_identity (mã lấy theo trace mang loại của nguồn đã ghi nó)"
+            "title": "Mã NV của dòng: của chính dòng log, không có thì của dòng gọi vào cùng trace (ghi rõ nguồn: log / trace); gắn loại định danh của mã người thao tác theo bảng log_source_identity (mã lấy theo trace mang loại của nguồn đã ghi nó); câu báo lỗi (nếu có) đi cùng dòng"
           },
           {
             "depends_on": [
@@ -3308,6 +3664,10 @@
                 {
                   "as": "listed_action",
                   "expr": "(('Hệ thống: ' if cell_text(map_value('importance', col, '')) == 'system_key' else '') + cell_text(map_value('action_vi', col, ''))) if cell_text(map_value('_join_status', col, '')) == 'both' else ('thao tác chưa định danh (' + cell_text(map_value('method', col, '')) + ' ' + cell_text(map_value('path', col, '')) + ')')"
+                },
+                {
+                  "as": "error_message",
+                  "expr": "cell_text(map_value('error_message', col, ''))"
                 }
               ]
             },
@@ -3381,6 +3741,10 @@
                 {
                   "as": "listed_action",
                   "expr": "(('Hệ thống: ' if cell_text(map_value('importance', col, '')) == 'system_key' else '') + cell_text(map_value('action_vi', col, ''))) if cell_text(map_value('_join_status', col, '')) == 'both' else ('thao tác chưa định danh (' + cell_text(map_value('method', col, '')) + ' ' + cell_text(map_value('path', col, '')) + ')')"
+                },
+                {
+                  "as": "error_message",
+                  "expr": "cell_text(map_value('error_message', col, ''))"
                 }
               ]
             },
@@ -3839,7 +4203,7 @@
                 },
                 {
                   "as": "failed_views",
-                  "expr": "join_text([cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in col['failed_view_rows']], '; ')"
+                  "expr": "join_text([cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) + (' · ❌ ' + (cell_text(map_value('error_message', r, '')) or 'chưa lấy được câu lỗi')) for r in col['failed_view_rows']], '; ')"
                 },
                 {
                   "as": "investigators",
@@ -3891,7 +4255,7 @@
                 },
                 {
                   "as": "runs",
-                  "expr": "collapse_runs(col['shown'], ['listed_action', 'employee_code', 'status'], 'ts_vn', 'id')"
+                  "expr": "collapse_runs(col['shown'], ['listed_action', 'employee_code', 'status', 'error_message'], 'ts_vn', 'id')"
                 },
                 {
                   "as": "unreadable_ts_rows",
@@ -4584,7 +4948,7 @@
                 },
                 {
                   "as": "reply",
-                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Nguồn log không ghi mã NV người thao tác: ' + cell_text(col['no_employee_sources']) + ' — dòng của nguồn này không xác định được người thao tác') if (cell_text(col['no_employee_sources']) and num(col['employee_rows']) > 0) else '') + col['identity_note'] + (('. Sự kiện kỳ vọng chưa thấy bước trong log (chưa đủ căn cứ kết luận mâu thuẫn): ' + cell_text(col['absent_expected'])) if num(col['absent_expected']) > 0 else '') + (('. Lượt xem/tra cứu bị lỗi: ' + cell_text(col['failed_views'])) if cell_text(col['failed_views']) else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng không phải thao tác chính (lượt xem/tra cứu: ' + cell_text(col['view_rows']) + ((', gồm ' + cell_text(col['view_breakdown'])) if cell_text(col['view_breakdown']) else '') + '; hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + '; không có method/path: ' + cell_text(col['other_rows']) + (('; không phải lời gọi HTTP (' + (cell_text(col['system_kinds']) or '-') + '): ' + cell_text(col['system_rows'])) if num(col['system_rows']) > 0 else '') + '; bản đồ ghi là hệ thống tự ghi nhận: ' + cell_text(num(col['filtered']) - num(col['view_rows']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['system_rows']) - num(col['duplicates'])) + '; trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + col['coverage_note'] + col['unlisted_note'] + col['unreadable_note'] + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or ('giờ gốc ' + cell_text(map_value('ts', r, '')) + ' (chưa đọc được giờ)')) + ' · ' + cell_text(map_value('listed_action', r, '')) + ((' ×' + cell_text(map_value('run_count', r, 1)) + (' (từ ' + cell_text(map_value('run_first', r, ''))[11:] + ' đến ' + (cell_text(map_value('run_last', r, ''))[11:] if cell_text(map_value('run_last', r, ''))[:10] == cell_text(map_value('run_first', r, ''))[:10] else cell_text(map_value('run_last', r, ''))) + ')' if cell_text(map_value('run_first', r, '')) else '')) if num(map_value('run_count', r, 1)) > 1 else '') + ((' · ' + (cell_text(map_value('employee_id_label', r, '')) or 'mã chưa rõ loại') + ' ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ('' if cell_text(map_value('importance', r, '')) == 'system_key' else ' · chưa có mã NV')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) + ((' … ' + cell_text(map_value('run_ids', r, [])[-1]) + ' (' + cell_text(map_value('run_count', r, 1)) + ' dòng)') if num(map_value('run_count', r, 1)) > 1 else '') for r in sort_rows(map_value('records', col['actions'], col['actions']), 'ts_utc')], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
+                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Nguồn log không ghi mã NV người thao tác: ' + cell_text(col['no_employee_sources']) + ' — dòng của nguồn này không xác định được người thao tác') if (cell_text(col['no_employee_sources']) and num(col['employee_rows']) > 0) else '') + col['identity_note'] + (('. Sự kiện kỳ vọng chưa thấy bước trong log (chưa đủ căn cứ kết luận mâu thuẫn): ' + cell_text(col['absent_expected'])) if num(col['absent_expected']) > 0 else '') + (('. Lượt xem/tra cứu bị lỗi: ' + cell_text(col['failed_views'])) if cell_text(col['failed_views']) else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng không phải thao tác chính (lượt xem/tra cứu: ' + cell_text(col['view_rows']) + ((', gồm ' + cell_text(col['view_breakdown'])) if cell_text(col['view_breakdown']) else '') + '; hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + '; không có method/path: ' + cell_text(col['other_rows']) + (('; không phải lời gọi HTTP (' + (cell_text(col['system_kinds']) or '-') + '): ' + cell_text(col['system_rows'])) if num(col['system_rows']) > 0 else '') + '; bản đồ ghi là hệ thống tự ghi nhận: ' + cell_text(num(col['filtered']) - num(col['view_rows']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['system_rows']) - num(col['duplicates'])) + '; trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + col['coverage_note'] + col['unlisted_note'] + col['unreadable_note'] + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or ('giờ gốc ' + cell_text(map_value('ts', r, '')) + ' (chưa đọc được giờ)')) + ' · ' + cell_text(map_value('listed_action', r, '')) + ((' ×' + cell_text(map_value('run_count', r, 1)) + (' (từ ' + cell_text(map_value('run_first', r, ''))[11:] + ' đến ' + (cell_text(map_value('run_last', r, ''))[11:] if cell_text(map_value('run_last', r, ''))[:10] == cell_text(map_value('run_first', r, ''))[:10] else cell_text(map_value('run_last', r, ''))) + ')' if cell_text(map_value('run_first', r, '')) else '')) if num(map_value('run_count', r, 1)) > 1 else '') + ((' · ' + (cell_text(map_value('employee_id_label', r, '')) or 'mã chưa rõ loại') + ' ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ('' if cell_text(map_value('importance', r, '')) == 'system_key' else ' · chưa có mã NV')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ((' · ❌ ' + (cell_text(map_value('error_message', r, '')) or 'chưa lấy được câu lỗi')) if num(map_value('status', r, 0)) >= 400 else '') + ' · log ' + cell_text(map_value('id', r, '')) + ((' … ' + cell_text(map_value('run_ids', r, [])[-1]) + ' (' + cell_text(map_value('run_count', r, 1)) + ' dòng)') if num(map_value('run_count', r, 1)) > 1 else '') for r in sort_rows(map_value('records', col['actions'], col['actions']), 'ts_utc')], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
                 }
               ]
             },
@@ -4667,7 +5031,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.0"
+      "version": "1.11.0"
     }
   ]
 }

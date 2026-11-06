@@ -15,7 +15,7 @@ Families (category → rule):
   configured shared role mailbox (``hr@…``), which is a company contact point.
 * ``PHONE_NUMBER`` — Vietnamese numbers in any grouping (space / dot / dash, ``+84``,
   ``(0xx)`` area code): a mobile is ``0`` + ``[35789]`` + 8 digits, a landline ``02`` +
-  9 digits; ``+84`` replaces the leading ``0``. A phone id inside a link on a declared
+  9 digits; ``+84``, or a bare ``84`` on a mobile, replaces the leading ``0``. A phone id inside a link on a declared
   host stays (``redactor_entities`` Links rule 2), like the NER's ``PHONE_NUMBER``.
 * ``EMPLOYEE_ID`` — a configured prefix + digits (``NV0099999``).
 * contextual ids — ``ACCOUNT`` / ``NATID`` / ``TAXID`` / ``PASSPORT``: a number of the
@@ -118,9 +118,11 @@ def _prefixes(text: str, m: re.Match) -> list[tuple[int, str]]:
 
 def is_vn_phone(raw: str, digits: str) -> bool:
     """A Vietnamese mobile / landline number (see module docstring)."""
-    if raw.lstrip("(").startswith("+"):
-        if not digits.startswith("84"):
-            return False
+    plus = raw.lstrip("(").startswith("+")
+    if plus and not digits.startswith("84"):
+        return False
+    # With or without the "+": real error messages of a log carry 84xxxxxxxxx bare (#1879).
+    if plus or (digits.startswith("84") and len(digits) == 11):
         digits = "0" + digits[2:]
     if not digits.startswith("0"):
         return False
