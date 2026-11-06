@@ -183,6 +183,15 @@ def httpx_transport(timeout_s: float = HTTP_TIMEOUT_S) -> Transport:
     return send
 
 
+def _item_error(result: dict) -> str:
+    """Status, type and reason of a rejected bulk item, capped; a value preview is cut off."""
+    error = result.get("error")
+    if not isinstance(error, dict):
+        return "status %s" % result.get("status")
+    reason = str(error.get("reason")).split("Preview of field's value", 1)[0].strip()
+    return ("status %s %s: %s" % (result.get("status"), error.get("type"), reason))[:300]
+
+
 class _ShipperThreadFilter(logging.Filter):
     """Drops records the shipper thread itself causes (httpx request lines) so shipping
     neither feeds back into the queue nor floods stdout every flush."""
@@ -324,11 +333,13 @@ class LogCenterHandler(logging.Handler):
         if not isinstance(parsed, dict) or not parsed.get("errors"):
             LOG_CENTER_RECORDS.labels(outcome="shipped").inc(n)
             return
-        rejected = sum(1 for it in parsed.get("items") or []
-                       if isinstance(it, dict)
-                       and int((next(iter(it.values()), {}) or {}).get("status", 200)) >= 300)
+        results = [next(iter(it.values()), {}) or {} for it in parsed.get("items") or []
+                   if isinstance(it, dict)]
+        failed = [r for r in results if int(r.get("status", 200)) >= 300]
+        rejected = len(failed)
         if rejected:
-            self._warn("Log Center rejected %d of %d records" % (rejected, n))
+            self._warn("Log Center rejected %d of %d records (%s)"
+                       % (rejected, n, _item_error(failed[0])))
             LOG_CENTER_RECORDS.labels(outcome="rejected").inc(rejected)
         LOG_CENTER_RECORDS.labels(outcome="shipped").inc(n - rejected)
 

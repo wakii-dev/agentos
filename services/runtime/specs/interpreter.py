@@ -263,7 +263,7 @@ def _records_to_frame(value: Any) -> Any:
         if not value:
             return pd.DataFrame()
         if all(isinstance(row, dict) for row in value):
-            return pd.DataFrame(value)
+            return pd.DataFrame(table_transport.inline_cell_tables(value))
     return value
 
 

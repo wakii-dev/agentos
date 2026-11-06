@@ -34,7 +34,7 @@ SERVER, TOOL = "ict-order-read", "getOrderByOrderCode"
 TENANT = "fptshop"
 LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
              "library-outbound-fsell", "library-jira-confluence", "library-rules",
-             "library-table", "library-reconcile", "library-workflow")
+             "library-table", "library-reconcile", "library-workflow", "library-report")
 _SCHEMA_IN = {"type": "object", "properties": {"code": {"type": "string"}}}
 _SCHEMA_OUT = {"type": "object", "properties": {"id": {"type": "string"}}}
 _WIDER_OUT = {"type": "object", "properties": {"id": {"type": "string"},

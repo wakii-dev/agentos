@@ -405,7 +405,7 @@
         { "required": ["deliverables"] }
       ],
       "properties": {
-        "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+        "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
         "language": { "type": "string", "enum": ["vi", "en"], "default": "vi" },
         "deliverables": {
           "type": "array", "minItems": 1,
@@ -413,8 +413,10 @@
             "type": "object", "required": ["channel", "format"],
             "properties": {
               "channel": { "type": "string", "enum": ["inline", "download"] },
-              "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+              "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
               "filename": { "type": "string" },
+              "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table." },
+              "source_note": { "type": "string", "minLength": 1, "description": "png only: one line under the heading saying where the data comes from." },
               "template": {
                 "type": "object",
                 "description": "xlsx download written into a COPY of an input workbook. `mode` = `fill` (default; spec excel-multi-sheet-selection R-9: replace the data block of `sheet`) or `update_by_key` (spec cowork-sheet-row-enrich H7: update the cells of the rows named by `key` — `report_delivery/template_update.update_cells_by_key`; `sheet` optional, the first sheet otherwise) or `marker` (spec hr-12-bhxh-decrease-resigned R-6: write at the template's ONE `{{field}}` row — `report_delivery/template_marker.fill_marker_template`; `sheet` required). `key`/`set` are required for `update_by_key` and refused for `fill`.",

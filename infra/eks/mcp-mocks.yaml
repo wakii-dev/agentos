@@ -8,7 +8,7 @@
 #   mcp-mock-<aegis>  aegis-wired servers at /mcp/<server_key>, one pod each:
 #                     lc-leave, lc-leave-request, lc-inside-hr, ict-order-read,
 #                     ict-log-read, ict-payment-read.
-#   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-files,jira-requester-read,jira-admin,confluence,confluence-admin`
+#   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-files,jira-files-write,jira-requester-read,jira-admin,confluence,confluence-admin`
 #                     (need X-Jira-Token / X-Confluence-Token): one process so a read-back
 #                     reflects the grant of the same run (R-21, AD-11). Each key keeps its
 #                     Service mcp-mock-<key> (selector server: atlassian) and /mcp/<key>, so
@@ -637,7 +637,7 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "jira,jira-write,jira-files,jira-requester-read,jira-admin,confluence,confluence-admin",
+          args: ["--server", "jira,jira-write,jira-files,jira-files-write,jira-requester-read,jira-admin,confluence,confluence-admin",
                  "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
@@ -692,6 +692,18 @@ metadata:
   name: mcp-mock-jira-files
   namespace: agentos
   labels: { app: mcp-mock, server: jira-files, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-jira-files-write
+  namespace: agentos
+  labels: { app: mcp-mock, server: jira-files-write, role: mock-only }
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above

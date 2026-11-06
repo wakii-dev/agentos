@@ -1,0 +1,111 @@
+{
+  "server_key": "jira-files-write",
+  "display_name": "Jira — đính kèm tệp (aegis, mock)",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'jira-files-write' (kong-routes/apis/jira-files/tools.yaml + file-adapter, read 2026-11-06; spec ams-inc-08-1-aegis T-19). Input names = the aegis contract: issue_key, filename, mime (optional, aegis default application/octet-stream), content_base64 (standard base64, at most 5 MiB decoded). Output = the adapter's {attachments:[{id, filename, size, mime}]}. The wire publishes NO annotations and NO outputSchema; effects/level are set by the platform; pattern on issue_key/filename/mime is the platform's. content_base64 is declared format agentos-object-content: inside the platform its value is a ref, and the hub sends the base64 (services/runtime/tools/mcp_file_input.py). Missing X-Jira-Token ⇒ HTTP 403 (as aegis).",
+  "credential_headers": [
+    "X-Jira-Token"
+  ],
+  "wire": {
+    "mcp_path": "/mcp/jira-files-write",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "jira_add_attachment",
+      "description": "Đính kèm một file vào issue Jira. Gửi nội dung file ở content_base64 (base64 chuẩn, tối đa 5 MB sau khi giải mã), tên file và kiểu (mime, ví dụ application/pdf). Thao tác ghi, chỉ gọi khi người dùng đã xác nhận.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "issue_key",
+          "filename",
+          "content_base64"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}-[1-9][0-9]{0,9}$",
+            "description": "Mã issue, ví dụ AMS-123"
+          },
+          "filename": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+            "description": "Tên file, ví dụ bao-cao.pdf"
+          },
+          "mime": {
+            "type": "string",
+            "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$",
+            "description": "Kiểu file, ví dụ application/pdf"
+          },
+          "content_base64": {
+            "type": "string",
+            "format": "agentos-object-content",
+            "x-agentos-max-bytes": 5242880,
+            "x-agentos-filename-field": "filename",
+            "x-agentos-content-type-field": "mime",
+            "description": "Trong nền tảng: tham chiếu tệp minio://…; hub đổi sang base64 ngay trước lời gọi"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "attachments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "filename": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "size": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "mime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "attachments": [
+            {
+              "id": "300001",
+              "filename": "evidence.png",
+              "size": 1024,
+              "mime": "image/png"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

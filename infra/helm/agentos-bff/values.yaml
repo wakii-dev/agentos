@@ -82,16 +82,6 @@ env:
   # used to rebuild absolute URLs (the OIDC callback).
   AGENTOS_BFF_PUBLIC_BASE_PATH: "/bff"
 
-  # ── SSO tenant cookie (spec v3-sso-login R-9, #1885) ────────────────────────
-  # Parent domain of the `tenantId` cookie the BFF sets on /auth/oidc/start?idp=
-  # when the admin gave that IdP a tenant code (read by the company IdP's server,
-  # so HttpOnly; Secure; SameSite=Lax; Max-Age=86400). Must start with "." and be a
-  # lowercase hostname suffix, e.g. ".frt.vn" — anything else fails the boot.
-  # Empty = unset (configParse.read treats "" as absent): an IdP WITH a code then
-  # gets 503 sso_tenant_cookie_unconfigured (never a silent host-only cookie);
-  # IdPs without a code behave as before. Each environment overlay sets it.
-  AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN: ""
-
   # ── OIDC (Authorization Code + PKCE) — intentionally UNSET ─────────────────
   # The realm's issuer is in-cluster only
   # (http://keycloak.agentos-infra.svc.cluster.local/realms/agentos) and there is

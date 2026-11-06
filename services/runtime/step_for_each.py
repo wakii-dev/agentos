@@ -52,7 +52,7 @@ import copy
 import re
 from typing import Any, Awaitable, Callable
 
-from .refs import FRAME_ENVELOPE_KIND, walk_path
+from .refs import FRAME_ENVELOPE_KIND, TABLE_REF_KIND, walk_path
 
 FOR_EACH_KEY = "for_each"
 #: ``workflow.patched`` id of step-level ``for_each`` on the Temporal engine (S1c-fix
@@ -245,6 +245,14 @@ def resolve_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]) 
         # a table step's output crossed the activity boundary as a frame envelope (column
         # lineage / 0 rows, perf.table_transport): its rows, as walk_path reads them
         items = list(items.get("records") or [])
+    if isinstance(items, dict) and items.get("__kind__") == TABLE_REF_KIND:
+        # #1887: only an activity may read the rows, and whole rows would not come back through
+        # a Temporal payload at this size. One column does (``workflow_table_cells``).
+        raise ForEachError(
+            f"step {step['id']!r} for_each.over {cfg['over']} is a table spilled to the object "
+            f"store (TableRef {items.get('uri')}, {items.get('rows')} rows, {items.get('bytes')} "
+            f"bytes), which for_each cannot iterate whole: iterate one column of it "
+            f"(${{<step>.<table>.*.<column>}}) or make the table smaller in an earlier step")
     if not isinstance(items, (list, tuple)):
         raise ForEachError(f"step {step['id']!r} for_each.over {cfg['over']} resolved to "
                            f"{type(items).__name__}, not a list")

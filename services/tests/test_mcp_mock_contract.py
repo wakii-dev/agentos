@@ -606,13 +606,16 @@ AEGIS_ATLASSIAN = {
         "jira_update_issue": ["issue_key", "fields"],
         "jira_transition": ["issue_key", "transition_id"]}),
     "jira-files": ("X-Jira-Token", {"jira_get_attachment": ["attachment_id"]}),
+    "jira-files-write": ("X-Jira-Token", {
+        "jira_add_attachment": ["issue_key", "filename", "content_base64"]}),
     "jira-admin": ("X-Jira-Token", {
         "jira_add_user_to_project_role": ["project_key", "role_id", "username"],
         "jira_add_user_to_group": ["group", "username"]}),
     "confluence-admin": ("X-Confluence-Token", {
         "confluence_add_user_to_group": ["username", "group"]}),
 }
-AEGIS_WRITES = {"jira_add_comment", "jira_create_issue", "jira_update_issue", "jira_transition",
+AEGIS_WRITES = {"jira_add_comment", "jira_add_attachment", "jira_create_issue",
+                "jira_update_issue", "jira_transition",
                 "jira_add_user_to_project_role", "jira_add_user_to_group",
                 "confluence_add_user_to_group"}
 #: Synthetic: ``nv.mau01`` exists upstream, ``nv.moi01`` does not (spec R-5).

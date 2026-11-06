@@ -1208,7 +1208,24 @@
             "depends_on": [
               "s01f_oms_reconcile"
             ],
-            "id": "s01g_reconcile_summary",
+            "id": "s01g_reconcile_state",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.7",
+            "title": "Tách mã chưa có số tiền để đối chiếu khỏi mã lệch thật",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01g_reconcile_state"
+            ],
+            "id": "s01h_reconcile_summary",
             "params": {
               "checks": "TODO_AUTHOR"
             },
@@ -1216,13 +1233,13 @@
               "skill_id": "rule_check_summary",
               "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.7",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.8",
             "title": "Đếm mã lệch OMS ↔ cổng thanh toán (lệch số tiền / chỉ một bên có)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01g_reconcile_summary"
+              "s01h_reconcile_summary"
             ],
             "id": "s03a_detect",
             "params": {
@@ -1240,7 +1257,40 @@
             "depends_on": [
               "s03a_detect"
             ],
-            "id": "s03b_handoff",
+            "id": "s03b_conclusion",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.2",
+            "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "id": "s03c_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.3",
+            "title": "Tạo ảnh bằng chứng thanh toán từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_evidence"
+            ],
+            "id": "s03d_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -1252,8 +1302,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.4)",
             "type": "ai_generated"
           }
         ],

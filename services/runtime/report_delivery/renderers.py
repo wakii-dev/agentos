@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
 from typing import Any, Callable
 from xml.sax.saxutils import escape
+from zoneinfo import ZoneInfo
+
+from numpy import floating
+from pandas import isna
+from pandas.api.types import is_scalar
 
 from .capabilities import CAPABILITIES, DeliveryRequest
 from .cell_safety import neutralize_formula_cells
@@ -18,6 +24,15 @@ from .presentation import render_extraction_text, render_markdown
 _ASSET_DIR = Path(__file__).with_name("assets")
 _FONT_LOCK = Lock()
 _FONTS_REGISTERED = False
+#: Largest image a png deliverable may produce: the ceiling of the file-attachment tools it
+#: is handed to (spec ams-inc-08-1-aegis R-13). Over it the render fails, never truncates.
+PNG_MAX_BYTES = 5 * 1024 * 1024
+#: Pages one image may stitch: a raster page is ~8 MB in memory at PNG_DPI, so this bounds
+#: the worker's memory before PNG_MAX_BYTES can be measured.
+PNG_MAX_PAGES = 20
+PNG_DPI = 150
+#: White space kept above and under the printed part of a page (PDF points).
+_PNG_PAGE_EDGE_PT = 12
 
 
 def _plain_text(report: CanonicalReport, language: str) -> str:
@@ -81,8 +96,49 @@ def _docx_bytes(report: CanonicalReport, language: str) -> bytes:
     return output.getvalue()
 
 
-def _pdf_bytes(report: CanonicalReport, language: str) -> bytes:
-    from reportlab.lib.pagesizes import A4
+def _cell_text(value: Any, absent: str) -> str:
+    """One table cell for a reader: a missing value says so (never blank, ``nan`` or 0) and a
+    whole number that pandas widened to float (a column with a gap) stays a whole number."""
+    if value is None or (is_scalar(value) and isna(value)):
+        return absent
+    if isinstance(value, (float, floating)) and value.is_integer():
+        return str(int(value))
+    return str(value).strip() or absent
+
+
+def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: float) -> Any:
+    """The table in equal columns of the page width, wrapped: a wide table can not run off
+    the page. Cells go through ``Paragraph``, so their text is escaped. No rows ⇒ one row of
+    the absent label: a reader never takes an empty grid for a checked result."""
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph, Table
+
+    absent = "not available" if language == "en" else "chưa có"
+    head = ParagraphStyle("TableHead", parent=styles["BodyText"], fontName="ReportNotoBold")
+    columns = report.frame.columns
+    rows = [[Paragraph(escape(str(name)), head) for name in columns]]
+    records = list(report.frame.itertuples(index=False, name=None)) or [(None,) * len(columns)]
+    rows.extend([Paragraph(escape(_cell_text(value, absent)), styles["BodyText"]) for value in row]
+                for row in records)
+    return Table(rows, colWidths=[width / len(columns)] * len(columns), repeatRows=1)
+
+
+def _drawn_at(language: str) -> str:
+    """The moment a png is drawn, zone named (spec ams-inc-08-1-aegis AD-33): the image outlives
+    the run on a ticket and nothing inside it would say which moment its numbers describe."""
+    from services.api.config_tunables import tenant_timezone
+
+    zone = tenant_timezone()
+    moment = datetime.now(ZoneInfo(zone)).strftime("%d/%m/%Y %H:%M:%S")
+    return f"Drawn at {moment} ({zone})" if language == "en" else f"Ảnh tạo lúc {moment} ({zone})"
+
+
+def _pdf_bytes(
+    report: CanonicalReport, language: str, *, image: DeliveryRequest | None = None
+) -> bytes:
+    """``image`` is the png deliverable this PDF is rasterized for: landscape, its heading
+    lines and the moment it is drawn above a table fitted to the page."""
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
@@ -100,15 +156,29 @@ def _pdf_bytes(report: CanonicalReport, language: str) -> bytes:
             pdfmetrics.registerFont(TTFont("ReportNotoBold", str(bold)))
             _FONTS_REGISTERED = True
     output = BytesIO()
-    document = SimpleDocTemplate(output, pagesize=A4)
+    document = SimpleDocTemplate(output, pagesize=landscape(A4) if image else A4)
     styles = getSampleStyleSheet()
     styles["BodyText"].fontName = "ReportNoto"
     styles["Heading1"].fontName = "ReportNotoBold"
     story = []
+    if image and image.title:
+        story.append(Paragraph(escape(image.title), styles["Heading1"]))
+    if image and image.source_note:
+        story.append(Paragraph(escape(image.source_note), styles["BodyText"]))
+    if image:
+        story.append(Paragraph(escape(_drawn_at(language)), styles["BodyText"]))
+        story.append(Spacer(1, 6))
     if report.kind == "extraction":
         for index, line in enumerate(_plain_text(report, language).splitlines()):
             story.append(Paragraph(escape(line) or " ", styles["Heading1"] if index == 0 else styles["BodyText"]))
             story.append(Spacer(1, 6))
+    elif image:
+        table = _fitted_table(report, language, styles, document.width)
+        table.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ]))
+        story.append(table)
     else:
         rows = [[str(column) for column in report.frame.columns]]
         rows.extend([["" if value is None else str(value) for value in row]
@@ -122,6 +192,50 @@ def _pdf_bytes(report: CanonicalReport, language: str) -> bytes:
         story.append(table)
     document.build(story)
     return output.getvalue()
+
+
+def _png_bytes(report: CanonicalReport, request: DeliveryRequest, language: str) -> bytes:
+    """The PDF render as ONE image, so the bundled Vietnamese font applies unchanged.
+
+    Pages are cropped to their printed part and stacked: every row stays at reading size and
+    each page repeats the header row. Scaling them onto one page would shrink the digits past
+    reading, and a split into several files would break the one-file hand-on."""
+    import pymupdf
+
+    document = pymupdf.open(stream=_pdf_bytes(report, language, image=request), filetype="pdf")
+    try:
+        if document.page_count > PNG_MAX_PAGES:
+            raise ValueError(
+                f"report image would span {document.page_count} pages "
+                f"(limit {PNG_MAX_PAGES}); reduce the rows")
+        strips = []
+        for index in range(document.page_count):
+            page = document.load_page(index)
+            printed = [rect for _, rect in page.get_bboxlog()]
+            top = min((rect[1] for rect in printed), default=0) - _PNG_PAGE_EDGE_PT
+            bottom = max((rect[3] for rect in printed), default=page.rect.height)
+            clip = pymupdf.Rect(0, max(top, 0), page.rect.width,
+                                min(bottom + _PNG_PAGE_EDGE_PT, page.rect.height))
+            strips.append(page.get_pixmap(dpi=PNG_DPI, clip=clip, alpha=False))
+    finally:
+        document.close()
+    canvas = pymupdf.Pixmap(
+        pymupdf.csRGB,
+        pymupdf.IRect(0, 0, max(s.width for s in strips), sum(s.height for s in strips)),
+        False,
+    )
+    canvas.clear_with(255)
+    offset = 0
+    for strip in strips:
+        strip.set_origin(0, offset)
+        canvas.copy(strip, strip.irect)
+        offset += strip.height
+    content = bytes(canvas.tobytes("png"))
+    if len(content) > PNG_MAX_BYTES:
+        raise ValueError(
+            f"report image is {len(content)} bytes, over the {PNG_MAX_BYTES}-byte limit; "
+            "reduce the rows")
+    return content
 
 
 def _template_bytes(
@@ -199,6 +313,8 @@ def render_delivery(
             content = _docx_bytes(report, language)
         elif request.format == "pdf":
             content = _pdf_bytes(report, language)
+        elif request.format == "png":
+            content = _png_bytes(report, request, language)
         else:  # capability registry and renderer dispatch must never drift
             raise RuntimeError(f"no renderer registered for {request.format!r}")
         return RenderedDelivery(request.channel, request.format, request.filename,

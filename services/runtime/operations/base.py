@@ -130,7 +130,7 @@ class ReportArtifact:
         the projection ON the object means a new field is private by default: it only
         reaches JSON when it is listed here on purpose.
         """
-        return {
+        public = {
             "format": self.format,
             "filename": self.filename,
             "columns": self.columns,
@@ -142,6 +142,9 @@ class ReportArtifact:
                 for value in self.deliveries
             ],
         }
+        # The file a later step takes (``${<step>.report.ref}``); absent for every other report.
+        ref = next((d.ref for d in self.deliveries if getattr(d, "ref", None)), None)
+        return {**public, "ref": ref} if ref else public
 
 
 #: ``(params, data, ctx) -> awaitable output``.
