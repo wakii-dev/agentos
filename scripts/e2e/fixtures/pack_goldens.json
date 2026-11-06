@@ -6,6 +6,12 @@
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_08_1.jsonl",
       "tenant": "fptshop",
       "ref": "spec ams-inc-08-1-aegis R-5 (#1718): INC-08.1 (RSA ICT, FPTShop) on the aegis ict-order-read mock"
+    },
+    {
+      "workflow_id": "wf_ams_sr_02_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-sr-02-1-aegis R-13 (#1911): SR-02.1 (FADS, FPTShop) on the aegis ict-order-read + ict-payment-read mocks"
     }
   ]
 }
