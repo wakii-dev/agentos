@@ -335,3 +335,23 @@ def test_join_text_through_derive_column_op():
     ]}, pd.DataFrame({"methods": [_METHODS]}))
     assert out["names"].iloc[0] == "VNPay + Tiền mặt"
     assert out["dates"].iloc[0] == "2026-11-01T10:00:00"
+
+
+# --- first_text (#1876: multi-valued log fields) -----------------------------------------
+
+def test_first_text_reads_one_text_from_a_scalar_or_a_list():
+    ev = ENGINE.evaluate
+    assert ev("first_text(x)", {"x": ["c09a", "d1"]}) == "c09a"
+    assert ev("first_text(x)", {"x": ["", None, float("nan"), 12.0]}) == "12"
+    assert ev("first_text(x)", {"x": ("", "b")}) == "b"
+    assert ev("first_text(x)", {"x": "t-1"}) == "t-1"
+    assert ev("first_text(x)", {"x": 7}) == "7"
+    for blank in (None, [], "", float("nan")):
+        assert ev("first_text(x)", {"x": blank}) == ""
+
+
+def test_first_text_fails_loud_on_a_shape_it_cannot_read():
+    for ctx in ({"x": {"a": 1}}, {"x": [{"a": 1}]}, {"x": [["nested"]]}):
+        with pytest.raises(ExprSyntaxError):
+            ENGINE.evaluate("first_text(x)", ctx)
+    check_expr("first_text(map_value('trace_id', col, ''))")

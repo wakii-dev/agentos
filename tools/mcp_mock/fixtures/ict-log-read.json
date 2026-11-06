@@ -9,7 +9,8 @@
     "Keyed on phrase (fixture_by_argument). Default = no hits. Every path is a concrete instance of a row of the pack's Action Catalog (ams-log-trace log_action_catalog, researched seed), except ONE deliberately unknown path. 00000TEST00000001 = rsa-v2 create order → choose promotion → payment request (payment-gateway) → finish order → remove promotion → e-invoice create (server-to-server, no employee). 00000TEST00000002 = finish order answers HTTP 500, then an UNKNOWN endpoint (.../reprint-receipt, not in the catalog ⇒ 'thao tác chưa định danh'). 00000TEST00000003 = no hits on any source. 00000TEST00000004 = the same create / finish paths on rsa-ecom (same templates as rsa-v2 ⇒ identified by source). Employee codes NV000123 / NV000456 / NV000789 and index names are placeholders.",
     "00000TEST00000005 = REAL-SHAPE (#1866, anonymised from the first CI run on Log Center): rsa-v2 lines are mostly OUTBOUND calls with absolute URLs (kind CoreService, or no kind ⇒ inferred from the absolute URL), one line with method null + empty path (InternalException), inbound GET /api/v1/order/<code>?isReal=true (NestLogger) carrying the employee code, the same view repeated 3.5 s later (duplicate), a finish-order answered 500; rsa-ecom logs one inbound line WITHOUT employee_code sharing the trace of an rsa-v2 inbound line (inherits NV000555 by trace). employee_code is absent from outbound / other lines, as on CI.",
     "00000TEST00000006 = rsa-ecom only, NO employee_code on any line (rsa-ecom CI logs no employee field) ⇒ the reply must say 'Chưa có mã NV trong log nguồn' (#1866).",
-    "00000TEST00000008 = MIXED (#1875, B 06/11 — chỉ log quan trọng): rsa-v2 only — a view of the order, a payment check-bill (read-only POST, catalog importance=view), continue-buying (GET, importance=key_read), cancel order (change) by another employee, a second view ⇒ the reply lists only continue-buying + cancel and ONE summary of the 3 views (count + employee codes NV000888 / NV000889, placeholders)."
+    "00000TEST00000008 = MIXED (#1875, B 06/11 — chỉ log quan trọng): rsa-v2 only — a view of the order, a payment check-bill (read-only POST, catalog importance=view), continue-buying (GET, importance=key_read), cancel order (change) by another employee, a second view ⇒ the reply lists only continue-buying + cancel and ONE summary of the 3 views (count + employee codes NV000888 / NV000889, placeholders).",
+    "trace_id / request_id: string | array of strings | null (#1876). Real .NET Serilog lines (payment-gateway, einvoice) log fields.TraceId / RequestId as an ARRAY; aegis passes the GJSON select value through as is. The pack's normalise steps collapse it with first_text (first non-blank element). Mock: the payment-gateway hit of 00000TEST00000001 carries the array shape."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -126,16 +127,24 @@
                 "trace_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng) — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "request_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã yêu cầu"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã yêu cầu — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "kind": {
                   "type": [
@@ -591,16 +600,24 @@
                 "trace_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng) — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "request_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã yêu cầu"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã yêu cầu — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "kind": {
                   "type": [
@@ -856,16 +873,24 @@
                 "trace_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng) — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "request_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã yêu cầu"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã yêu cầu — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "kind": {
                   "type": [
@@ -1071,16 +1096,24 @@
                 "trace_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng)"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng) — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "request_id": {
                   "type": [
                     "string",
+                    "array",
                     "null"
                   ],
-                  "description": "Mã yêu cầu"
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã yêu cầu — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
                 },
                 "kind": {
                   "type": [
@@ -1128,8 +1161,12 @@
               "path": "/api/PaymentGateway/core/payment-request",
               "status": 200,
               "employee_code": "NV000123",
-              "trace_id": "trace-mock-0001",
-              "request_id": "req-mock-0008"
+              "trace_id": [
+                "trace-mock-0001"
+              ],
+              "request_id": [
+                "req-mock-0008"
+              ]
             }
           ],
           "total": 1,

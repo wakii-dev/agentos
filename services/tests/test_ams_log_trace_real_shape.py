@@ -215,3 +215,22 @@ def test_a_saved_row_without_importance_falls_back_to_the_old_flag():
 def test_no_main_action_says_whether_views_or_only_machine_records():
     assert "chỉ có lượt xem/tra cứu" in _reason(view_rows=2)
     assert "chỉ có dòng hệ thống tự ghi nhận" in _reason(view_rows=0)
+
+
+def test_a_multi_valued_trace_or_request_id_collapses_to_its_first_value():
+    """#1876: .NET Serilog sources (payment-gateway, einvoice) log ``fields.TraceId`` /
+    ``RequestId`` as an ARRAY of strings; aegis passes it through. Every s02t normalise step
+    keeps ONE text (the first non-blank element) so the trace join and dedupe keep working —
+    never the Python repr ``"['c09…']"`` (which silently fell to /trace-unknown)."""
+    rows = [{"method": "POST", "path": "/api/PaymentGateway/core/payment-request",
+             "trace_id": ["c09abaca6095c1ddfe17388388b4ae6c"], "request_id": ["", "r-1", "r-2"],
+             "employee_code": "NV1"},
+            {"method": "GET", "path": "/x", "trace_id": [], "request_id": None},
+            {"method": "GET", "path": "/y", "trace_id": "t-9", "request_id": "r-9"}]
+    for sid in ("s02t_rsa_order", "s02t_rsa_ecom", "s02t_einvoice", "s02t_payment_gateway"):
+        params = _bound_steps()[sid]["params"]
+        out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
+        assert out["trace_id"].tolist() == ["c09abaca6095c1ddfe17388388b4ae6c", "", "t-9"], sid
+        assert out["request_id"].tolist() == ["r-1", "", "r-9"], sid
+        assert out["trace_key"].tolist() == ["/trace/c09abaca6095c1ddfe17388388b4ae6c",
+                                             "/trace-unknown", "/trace/t-9"], sid
