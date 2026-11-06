@@ -231,3 +231,50 @@ def test_the_reply_names_the_vendor_and_never_claims_a_transaction_code():
     reply = _cases()["all_match_sku_promotion_amount"]["expect"]["decisions"][
         "outputs.s01j_check_facts.rows_derived.0.reply"]
     assert "(đối tác: MoMo)" in reply
+
+
+def _facts(**col) -> dict:
+    """The reply step's own derivations, in order, on one row."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01j_check_facts")
+    col = {"order_status_code": 1, "order_status": "Confirmed", "promotions": None, **col}
+    for d in step["inputs"]["derivations"] if "derivations" in step["inputs"] \
+            else step["params"]["derivations"]:
+        if d["as"] in ("promo_items", "promo_unique", "promo_text", "completion_text"):
+            col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
+    return col
+
+
+def test_the_promotions_are_stated_without_being_asked_bounded_and_unique():
+    rows = [{"promotionCode": f"KM-{i}", "promotionName": f"Tên {i}", "discount": 0} for i in range(7)]
+    text = _facts(promotions=rows + rows[:1])["promo_text"]  # discount 0 is real data
+    assert text == "KM-0 (Tên 0); KM-1 (Tên 1); KM-2 (Tên 2); KM-3 (Tên 3); KM-4 (Tên 4) và 2 mục khác"
+    assert _facts(promotions=[{"promotionCode": "KM-9"}])["promo_text"] == "KM-9"
+    for none in (None, []):
+        assert _facts(promotions=none)["promo_text"] == "đơn không áp khuyến mãi"
+
+
+@pytest.mark.parametrize(("code", "name", "said"), [
+    (4, "Completed", "đã hoàn tất (trạng thái Completed), hệ thống không lưu giờ hoàn tất riêng"),
+    (6, "FinishDeposit", "chưa hoàn tất (trạng thái FinishDeposit)"),
+    (1, "Confirmed", "chưa hoàn tất (trạng thái Confirmed)"),
+    (2, "Cancel", "trạng thái Cancel, hệ thống không lưu giờ hoàn tất riêng"),
+])
+def test_no_field_is_passed_off_as_the_completion_time(code, name, said):
+    """OMS has no completion timestamp; commitTime is set when a POS order is created (spec #1916)."""
+    assert said in _facts(order_status_code=code, order_status=name, promotions=None)["completion_text"]
+    wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01j_check_facts")
+    assert "commitTime" not in json.dumps(step, ensure_ascii=False)
+
+
+def test_the_einvoice_line_says_the_api_is_off_and_where_the_issuance_log_is():
+    cases = _cases()
+    reply = cases["all_match_sku_promotion_amount"]["expect"]["decisions"][
+        "outputs.s01j_check_facts.rows_derived.0.reply"]
+    assert "API HĐĐT tạm tắt" in reply and "kết quả Truy vết thao tác (nguồn einvoice)" in reply
+    expired = cases["log_expired_old_order"]["expect"]["decisions"][
+        "outputs.s01j_check_facts.rows_derived.0.reply"]
+    assert "log xuất HĐĐT đã quá hạn lưu" in expired and "nguồn einvoice" not in expired
