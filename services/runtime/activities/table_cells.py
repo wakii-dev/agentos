@@ -17,7 +17,6 @@ import json
 from typing import Any
 
 from temporalio import activity
-from temporalio.exceptions import ApplicationError
 
 from services.runtime.refs import TABLE_CELLS_KEY, walk_path
 from services.runtime.workflow_table_cells import plan_table_cell_reads
@@ -51,10 +50,9 @@ def read_cells(table: dict, paths: list[str]) -> dict[str, Any]:
     size = len(json.dumps(cells, default=str))
     if size > MAX_CELLS_BYTES:
         sizes = {p: len(json.dumps(v, default=str)) for p, v in cells.items()}
-        raise ApplicationError(
+        raise table_transport.table_cells_too_large(
             f"cells {sizes} of spilled table {table.get('uri')} total {size} bytes, over the "
-            f"{MAX_CELLS_BYTES} a step input can carry; reference the whole table instead",
-            type="TableCellsTooLarge", non_retryable=True)
+            f"{MAX_CELLS_BYTES} a step input can carry; reference the whole table instead")
     return cells
 
 
