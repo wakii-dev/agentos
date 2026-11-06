@@ -42,6 +42,15 @@
     },
     {
       "allow_tools": [
+        "jira_add_attachment"
+      ],
+      "delegation_level": "L3",
+      "display_name": "Jira — đính kèm tệp",
+      "server_key": "jira-files-write",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "jira_add_comment",
         "jira_transition",
         "jira_update_issue"
@@ -634,7 +643,24 @@
             "depends_on": [
               "s02b_jira_get_edit_fields"
             ],
-            "id": "s02c_transform",
+            "id": "s02c_team_pic",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.3",
+            "title": "Tra người phụ trách theo Project + đội (khi quy trình chuyển giao nêu đội)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_team_pic"
+            ],
+            "id": "s02d_evidence_check",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -643,13 +669,30 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.3",
-            "title": "Tính Due date theo Priority (2.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.4",
+            "title": "Kiểm ticket đã có tệp bằng chứng cùng tên chưa (khi có ảnh bằng chứng)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02c_transform"
+              "s02d_evidence_check"
+            ],
+            "id": "s02e_transform",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.5",
+            "title": "Tính Due date theo Priority (2.5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_transform"
             ],
             "id": "s03_mapping",
             "params": {
@@ -699,13 +742,14 @@
             "depends_on": [
               "s05_approval"
             ],
-            "id": "s06a_jira_add_comment",
+            "id": "s06a_jira_add_attachment",
             "params": {
-              "comment_body": "TODO_AUTHOR",
+              "file_ref": "TODO_AUTHOR",
+              "filename": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_write_jira_add_comment",
+              "skill_id": "mcp_jira_files_write_jira_add_attachment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.1",
@@ -714,15 +758,15 @@
           },
           {
             "depends_on": [
-              "s06a_jira_add_comment"
+              "s06a_jira_add_attachment"
             ],
-            "id": "s06b_jira_update_issue",
+            "id": "s06b_jira_add_comment",
             "params": {
-              "fields": "TODO_AUTHOR",
+              "comment_body": "TODO_AUTHOR",
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_write_jira_update_issue",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
@@ -731,7 +775,24 @@
           },
           {
             "depends_on": [
-              "s06b_jira_update_issue"
+              "s06b_jira_add_comment"
+            ],
+            "id": "s06c_jira_update_issue",
+            "params": {
+              "fields": "TODO_AUTHOR",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.3",
+            "title": "Cập nhật 7 trường + comment lên ticket (6.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_jira_update_issue"
             ],
             "id": "s07a_jira_get_transitions",
             "params": {

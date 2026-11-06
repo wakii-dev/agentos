@@ -21,6 +21,7 @@ SCRIPTS = ROOT / "scripts"
 sys.path[:0] = [str(SCRIPTS)]
 
 import _pack_from_template_finish as fin  # noqa: E402
+import _pack_from_template_tables as TABLES  # noqa: E402
 import pack_from_template as cli  # noqa: E402
 from _pack_from_template_build import _level  # noqa: E402
 from _pack_from_template_source import CATALOG  # noqa: E402
@@ -141,6 +142,56 @@ def test_an_overlay_may_not_carry_structure(library, mutate, match):
     mutate(overlay)
     with pytest.raises(fin.FinishError, match=match):
         _finish(PILOTS[0], overlay, library)
+
+
+@pytest.mark.parametrize(("entry", "match"), [
+    ({"extends": True, "version": "9.9.9", "columns": [{"name": "x", "type": "string"}]},
+     "a default per new column"),
+    ({"extends": True, "columns": [{"name": "x", "type": "string", "default": ""}]},
+     "needs a version"),
+    ({"extends": True, "version": "9.9.9", "rows": [{"nope": 1}]}, "must fill exactly"),
+    ({"extends": True, "version": "9.9.9", "shape": 1}, "not an authored value"),
+])
+def test_extending_a_generated_table_fails_loud_on_bad_data(entry, match):
+    table = {"name": "t", "version": "1.0.0", "columns": [{"name": "a", "type": "string"}],
+             "rows": [{"a": "1"}]}
+    with pytest.raises(fin.FinishError, match=match):
+        TABLES.author_tables([table], [{"name": "t", **entry}], "stem", fin.FinishError)
+
+
+def test_an_extension_keeps_the_generated_rows_and_a_stray_one_is_refused():
+    table = {"name": "t", "version": "1.0.0", "description": "d",
+             "columns": [{"name": "a", "type": "string"}], "rows": [{"a": "1"}]}
+    extension = {"name": "t", "extends": True, "version": "1.1.0",
+                 "columns": [{"name": "b", "type": "string", "default": ""}],
+                 "rows": [{"a": "2", "b": "x"}]}
+    assert TABLES.author_tables([table], [extension], "stem", fin.FinishError) == [
+        {"name": "t", "version": "1.1.0", "description": "d",
+         "columns": [{"name": "a", "type": "string"}, {"name": "b", "type": "string"}],
+         "rows": [{"a": "1", "b": ""}, {"a": "2", "b": "x"}]}]
+    assert table["version"] == "1.0.0" and "default" in extension["columns"][0]  # inputs intact
+    with pytest.raises(fin.FinishError, match="extends no generated table"):
+        TABLES.author_tables([], [extension], "stem", fin.FinishError)
+
+
+def test_an_after_part_can_follow_a_row_that_calls_no_tool(library):
+    """A rule-table row has no ``server.tool``: ``definition:<skill id>`` names its part, and the
+    parts land between it and the hand-back (INC-08.1: decision → lookup → image → hand-off)."""
+    import _pack_from_template_parts as parts
+    from _pack_from_template_build import BuildError, mcp_key
+
+    by_id = {d.skill_id: d for d in library}
+    base = [("mapped", by_id["rule_table_decision"], ["k"], None),
+            ("mapped", by_id["workflow_handoff"], [], ("handback", "WF-W1-02"))]
+    spec = [{"definition": "table_lookup", "suffix": "conclusion", "title": "t"},
+            {"definition": "table_evidence_image", "suffix": "evidence", "title": "t"}]
+    out = parts.after_parts(base, {"after": {"definition:rule_table_decision": spec}}, library,
+                            "mapped", mcp_key, BuildError)
+    assert [p[1].skill_id for p in out] == ["rule_table_decision", "table_lookup",
+                                            "table_evidence_image", "workflow_handoff"]
+    with pytest.raises(BuildError, match="no part of the row answers"):
+        parts.after_parts(base, {"after": {"definition:table_totals": spec}}, library, "mapped",
+                          mcp_key, BuildError)
 
 
 def test_an_omitted_last_step_is_dropped_and_nothing_else_moves(library):

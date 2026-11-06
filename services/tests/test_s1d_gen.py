@@ -153,7 +153,9 @@ def test_g_e_field_discovery_runs_before_the_update(library):
     assert [p[2][0] for p in ordered] == list(reversed(keys))
     rows = [_row("WF-W1-02", 6, "WF-W1-02#6", "action", "Jira")]
     pack, _ = _build(rows, library, _flow())
-    assert _ids(pack, "wf_ams_w1_02") == ["s06a_jira_add_comment", "s06b_jira_update_issue"]
+    # binding order is step order: the evidence attachment first (ams-inc-08-1-aegis AD-35)
+    assert _ids(pack, "wf_ams_w1_02") == ["s06a_jira_add_attachment", "s06b_jira_add_comment",
+                                          "s06c_jira_update_issue"]
 
 
 # ── G-f / G-g ────────────────────────────────────────────────────────────────

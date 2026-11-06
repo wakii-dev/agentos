@@ -1,0 +1,414 @@
+"""W1-02 person by team + evidence attachment (spec ams-inc-08-1-aegis R-10, R-12, R-13, AD-32,
+AD-35, AD-36), offline on the W1 golden engine and helpers of ``test_s1_w1_pack``. No DB."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from services.tests import test_s1_w1_pack as base
+from services.tests.test_s1_w1_pack import GOLDEN, PACK_PATH, TENANT, _pack, _table
+
+#: Every Jira write W1-02 can make, in the order AD-35 requires after the approval.
+W1_02_WRITES = ("jira_add_attachment", "jira_add_comment", "jira_update_issue", "jira_transition")
+W1_02_FINISHED_STEPS = ["s05_approval", "s06a_jira_add_attachment", "s06b_jira_add_comment",
+                        "s06c_jira_update_issue", "s07a_jira_get_transitions"]
+W1_02_NARRATIVE = "s04_narrative"
+EVIDENCE_REF = "minio://agentos-artifacts/tenants/long_chau/runs/r1/s/payment-evidence-r1.png"
+EVIDENCE_FILE = "payment-evidence-r1.png"
+ANSWER_ICT21 = {"duedate": "2026-11-05", "customfield_10530": [{"id": "31017"}]}
+
+
+@pytest.fixture(scope="module")
+def definitions():
+    from services.tests._golden_fake_engine import compile_workflows
+
+    return compile_workflows(_pack(), TENANT)
+
+
+def _score(definitions, golden, out, **kw):
+    return base._score(definitions, golden, out, **kw)
+
+
+def _w1_02_writes(definitions, tmp_path, monkeypatch, case_id: str, *, inputs: dict | None = None,
+                  expect: dict | None = None, fail: str | None = None) -> list[tuple[str, dict]]:
+    """``[(tool, arguments)]`` of the Jira writes one golden case makes, in call order, on the
+    shared fake engine. ``inputs`` / ``expect`` overlay the case (``None`` removes the entry);
+    ``fail`` = the tool answering an error."""
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.tests import _golden_fake_engine as fe
+
+    lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
+    case = next(c for c in map(json.loads, lines[1:]) if c["id"] == case_id)
+    merged = {**case["trigger"]["inputs"], **(inputs or {})}
+    case["trigger"]["inputs"] = {k: v for k, v in merged.items() if v is not None}
+    decisions = {**case["expect"]["decisions"], **(expect or {})}
+    case["expect"]["decisions"] = {k: v for k, v in decisions.items() if v is not None}
+    golden = tmp_path / f"{case_id}.jsonl"
+    golden.write_text("\n".join([lines[0], json.dumps(case, ensure_ascii=False)]) + "\n", "utf-8")
+    seen: list[tuple[str, dict]] = []
+    real = fe.GoldenMocks.run
+
+    def run(self, server, tool, arguments, **kw):
+        if tool == fail:
+            raise McpCallError(f"{server}.{tool} báo lỗi (mẫu)")
+        if tool in W1_02_WRITES:
+            seen.append((tool, arguments))
+        return real(self, server, tool, arguments, **kw)
+
+    monkeypatch.setattr(fe.GoldenMocks, "run", run)
+    rc, scores = _score(definitions, golden, tmp_path / f"{case_id}_out")
+    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
+    return seen
+
+
+def _sent(writes: list[tuple[str, dict]], tool: str) -> dict:
+    return next(args for name, args in writes if name == tool)
+
+
+def _proposal(writes: list[tuple[str, dict]]) -> str:
+    """The deterministic line of the ticket comment (after the drafted summary)."""
+    return _sent(writes, "jira_add_comment")["comment_body"].split("\n\n", 1)[1]
+
+
+@pytest.mark.parametrize(("team", "person", "role"), [("ict", "VanLTB8", "SM team ICT"),
+                                                      ("payment", "KhiemHT", "SM team Payment")])
+def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp_path, monkeypatch,
+                                                                team, person, role):
+    """R-10: the PL of this case maps to doannt19; the team's person wins, on the Jira field AND
+    on the comment. No PL lookup ran, so no step can read the PL person."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch, "no_team_no_evidence_stays_as_before",
+                           inputs={"assignee_team": team},
+                           expect={"outputs.s01_mapping.rows_mapped.0.assignee": None,
+                                   "outputs.s02e_transform.rows_derived.0.fields":
+                                       {**ANSWER_ICT21, "assignee": {"name": person}},
+                                   "steps.s01_mapping.status": "skipped",
+                                   "steps.s02c_team_pic.status": "succeeded",
+                                   "steps.s06a_jira_add_attachment.status": "skipped"})
+    assert f"Người phụ trách: {person} ({role}) ·" in _proposal(writes)
+    assert "doannt19" not in str(writes)
+
+
+@pytest.mark.parametrize(("team", "project", "reason_team"), [("ops", "FADS", "ops"),
+                                                              ("ict", "TADS", "ict")])
+def test_a_team_without_a_row_assigns_nobody_and_says_why(definitions, tmp_path, monkeypatch, team,
+                                                          project, reason_team):
+    """AD-32: declared team, no row for project + team ⇒ no assignee field, the comment names
+    the reason, never the PL person (R-12)."""
+    key = f"{project}-9233"
+    case = "team_without_row_assigns_nobody_and_says_why"
+    lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
+    base = next(c for c in map(json.loads, lines[1:]) if c["id"] == case)
+    base["trigger"]["inputs"].update(issue_key=key, project_key=project, assignee_team=team)
+    record = base["mock"]["records"]["jira"][0]
+    record["key"], record["outputs"]["jira_get_issue"]["key"] = key, key
+    decisions = base["expect"]["decisions"]
+    for gone in ("outputs.s02e_transform.rows_derived.0.fields",
+                 "outputs.s02e_transform.rows_derived.0.note_team"):
+        decisions.pop(gone)
+    (tmp_path / "g.jsonl").write_text(
+        "\n".join([lines[0], json.dumps(base, ensure_ascii=False)]) + "\n", "utf-8")
+    from services.tests import _golden_fake_engine as fe
+
+    seen: dict[str, dict] = {}
+    real = fe.GoldenMocks.run
+
+    def run(self, server, tool, arguments, **kw):
+        seen[tool] = arguments
+        return real(self, server, tool, arguments, **kw)
+
+    monkeypatch.setattr(fe.GoldenMocks, "run", run)
+    rc, scores = _score(definitions, tmp_path / "g.jsonl", tmp_path / "out")
+    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
+    assert "assignee" not in seen["jira_update_issue"]["fields"]
+    body = seen["jira_add_comment"]["comment_body"]
+    assert "Người phụ trách: AMS chọn (chưa có trong masterdata) ·" in body
+    assert (f"chưa có người phụ trách đội {reason_team} của {project} trong Bảng tra cứu "
+            "— không gán Người phụ trách") in body
+
+
+def test_a_row_with_a_blank_person_assigns_nobody_keeps_the_role(tmp_path, monkeypatch):
+    """R-12: the row exists, its person is blank (or spaces) ⇒ same as no row, not the PL person."""
+    from services.tests._golden_fake_engine import compile_workflows
+
+    pack = _pack()
+    rows = _table(pack, "ams_team_pic")
+    next(r for r in rows if r["team"] == "ict")["assignee"] = "  "
+    writes = _w1_02_writes(
+        compile_workflows(pack, TENANT), tmp_path, monkeypatch,
+        "team_without_row_assigns_nobody_and_says_why", inputs={"assignee_team": "ict"},
+        expect={"outputs.s02e_transform.rows_derived.0.note_team":
+                "chưa có người phụ trách đội ict của FADS trong Bảng tra cứu "
+                "— không gán Người phụ trách"})
+    assert "assignee" not in _sent(writes, "jira_update_issue")["fields"]
+    assert "Người phụ trách: AMS chọn (SM team ICT) ·" in _proposal(writes)
+
+
+def test_a_team_of_spaces_assigns_nobody_not_the_pl_person(definitions, tmp_path, monkeypatch):
+    """AD-32: a non-empty value is a declared team. No row ⇒ no assignee, the reason on the
+    comment; never the PL person."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "team_without_row_assigns_nobody_and_says_why",
+                           inputs={"assignee_team": "   "},
+                           expect={"outputs.s02e_transform.rows_derived.0.note_team": None})
+    assert "assignee" not in _sent(writes, "jira_update_issue")["fields"]
+    assert "Người phụ trách: AMS chọn (chưa có trong masterdata) ·" in _proposal(writes)
+    assert "chưa có người phụ trách đội" in _proposal(writes) and "doannt19" not in str(writes)
+
+
+def test_a_padded_team_still_finds_its_row(definitions, tmp_path, monkeypatch):
+    """``table_lookup`` compares trimmed keys, as the first version of this rule did."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "team_ict_uses_team_person_not_pl_person",
+                           inputs={"assignee_team": " ict "})
+    assert _sent(writes, "jira_update_issue")["fields"]["assignee"] == {"name": "VanLTB8"}
+
+
+def test_changing_the_table_row_changes_the_person(tmp_path, monkeypatch):
+    """R-12: the person is data, not code."""
+    from services.tests._golden_fake_engine import compile_workflows
+
+    pack = _pack()
+    next(r for r in _table(pack, "ams_team_pic") if r["team"] == "ict")["assignee"] = "SmMau01"
+    writes = _w1_02_writes(
+        compile_workflows(pack, TENANT), tmp_path, monkeypatch,
+        "team_ict_uses_team_person_not_pl_person",
+        expect={"outputs.s02e_transform.rows_derived.0.fields":
+                {**ANSWER_ICT21, "assignee": {"name": "SmMau01"}}})
+    assert _sent(writes, "jira_update_issue")["fields"]["assignee"] == {"name": "SmMau01"}
+
+
+def test_no_team_no_evidence_writes_exactly_as_before(definitions, tmp_path, monkeypatch):
+    """AD-32: every caller sending none of the new inputs. Literal, written from the pack before
+    this change (compared on all 14 older golden cases when it was made)."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "no_team_no_evidence_stays_as_before",
+                           expect={"run.status": "succeeded"})
+    assert [t for t, _ in writes] == list(W1_02_WRITES[1:])
+    assert _proposal(writes) == (
+        "Đề xuất của nhân viên số AgentOS — PL: ICT2.1 · Chuỗi: fptshop · Hạn xử lý: 2026-11-05 · "
+        "Người phụ trách: doannt19 (Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS) · "
+        "Epic: AMS gắn. · Trường chưa ghi lên Jira: chưa có ánh xạ Project+PL → Chuỗi cho "
+        "FADS/ICT2.1 (chờ AMS) — không ghi Chuỗi · không có username Monitor hợp lệ — không ghi "
+        "Monitor.")
+    assert _sent(writes, "jira_update_issue")["fields"] == {**ANSWER_ICT21,
+                                                            "assignee": {"name": "doannt19"}}
+
+
+def test_after_approval_the_order_is_attach_comment_fields_transition(definitions, tmp_path,
+                                                                      monkeypatch):
+    """AD-35. The step's arguments carry the ref (the hub swaps it, ``mcp_file_input``), mime fixed."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "evidence_attached_before_any_other_write")
+    assert [t for t, _ in writes] == list(W1_02_WRITES)
+    sent = _sent(writes, "jira_add_attachment")
+    assert sent["issue_key"] == "FADS-9234" and sent["filename"].endswith(".png")
+    assert sent["mime"] == "image/png" and sent["content_base64"].startswith("minio://")
+
+
+def test_the_attachment_step_chain_is_declared_in_that_order():
+    """Order is the DAG's, not the fake engine's list order."""
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
+    steps = {s["id"]: s for s in wf["definition"]["steps"]}
+    for before, after in zip(W1_02_FINISHED_STEPS, W1_02_FINISHED_STEPS[1:], strict=False):
+        assert steps[after]["depends_on"] == [before]
+
+
+def test_an_attachment_failure_stops_every_other_write(definitions, tmp_path, monkeypatch):
+    """AD-35: the ticket has not moved; AMS can run it again."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "evidence_attached_before_any_other_write", fail="jira_add_attachment",
+                           expect={"run.status": "failed",
+                                   "steps.s06a_jira_add_attachment.status": "failed",
+                                   "outputs.s02e_transform.rows_derived.0.fields": None,
+                                   "calls.jira-files-write.jira_add_attachment": 0,
+                                   "calls.jira-write.jira_add_comment": 0,
+                                   "calls.jira-write.jira_update_issue": 0,
+                                   "calls.jira-write.jira_transition": 0,
+                                   "calls.jira.jira_get_transitions": 0})
+    assert writes == []
+
+
+def test_evidence_without_a_filename_fails_before_any_write(definitions, tmp_path, monkeypatch):
+    """A ref nobody can name is not silently dropped: the attachment step fails loud."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "evidence_attached_before_any_other_write",
+                           inputs={"evidence_filename": None},
+                           expect={"run.status": "failed",
+                                   "steps.s06a_jira_add_attachment.status": "failed",
+                                   "outputs.s02e_transform.rows_derived.0.fields": None,
+                                   "calls.jira-files-write.jira_add_attachment": 0,
+                                   "calls.jira-write.jira_add_comment": 0,
+                                   "calls.jira-write.jira_update_issue": 0,
+                                   "calls.jira-write.jira_transition": 0,
+                                   "calls.jira.jira_get_transitions": 0})
+    assert writes == []
+
+
+@pytest.mark.parametrize("case", ["no_team_no_evidence_stays_as_before",
+                                  "evidence_already_on_ticket_is_not_attached_again"])
+def test_a_skipped_attachment_lets_the_rest_run_with_no_new_reason(definitions, tmp_path,
+                                                                   monkeypatch, case):
+    """AD-36: no evidence / the same file already there ⇒ no attachment call, the other writes
+    run and the run ends ``succeeded`` (no degrade reason of its own)."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch, case,
+                           expect={"run.status": "succeeded",
+                                   "steps.s06a_jira_add_attachment.status": "skipped"})
+    assert [t for t, _ in writes] == list(W1_02_WRITES[1:])
+
+
+def test_another_file_on_the_ticket_does_not_stop_the_attachment(definitions, tmp_path,
+                                                                 monkeypatch):
+    """AD-36 compares by name: only the SAME file name counts as already attached."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "evidence_already_on_ticket_is_not_attached_again",
+                           inputs={"evidence_filename": "payment-evidence-other-run.png"},
+                           expect={"calls.jira-files-write.jira_add_attachment": 1,
+                                   "steps.s06a_jira_add_attachment.status": "succeeded"})
+    assert [t for t, _ in writes] == list(W1_02_WRITES)
+
+
+def test_the_approval_card_lists_the_attachment_only_when_it_has_a_ref():
+    """The card's candidates (``egress_candidates``) reach the new step by the DAG below the
+    approval, conditional because guarded; with no ref there is nothing to bind or show."""
+    from services.runtime.executor import _resolve_value
+    from services.runtime.tools.mcp_egress_bindings import egress_candidates
+    from services.tests._golden_fake_engine import compile_workflows
+
+    compiled = compile_workflows(_pack(), TENANT)
+    steps = next(c for n, c in compiled.items() if "wf_ams_w1_02" in n).definition["steps"]
+    base = {"issue_key": "FADS-1", "s02e_transform": {"rows_derived": [{"fields": {}}]},
+            "s04_narrative": {"text": "x"}, "pl": "ICT1"}
+    attach = "s06a_jira_add_attachment"
+    got = {c["step_id"]: c for c in egress_candidates(
+        steps, "s05_approval", {**base, "evidence_ref": EVIDENCE_REF,
+                                "evidence_filename": EVIDENCE_FILE}, _resolve_value)}
+    assert got[attach]["server"] == "jira-files-write" and got[attach]["conditional"] is True
+    assert got[attach]["arguments"] == {"issue_key": "FADS-1", "filename": EVIDENCE_FILE,
+                                        "mime": "image/png", "content_base64": EVIDENCE_REF}
+    none = {c["step_id"] for c in egress_candidates(steps, "s05_approval", base, _resolve_value)}
+    assert attach not in none
+
+
+#: Columns ``s04_narrative.context.due`` carried before these inputs existed (origin/ci W1-02
+#: 1.6.1, listed from a real run). Anything else in a no-team, no-evidence run must be empty.
+DUE_COLUMNS_BEFORE = {
+    "assignee", "base_date", "chain_map", "chain_option", "chain_value", "created", "due_date",
+    "due_date_rule", "duedate_override", "edit_fields", "ef", "fields", "labels", "monitor",
+    "monitor_ok", "note_chain", "note_monitor", "note_pl", "note_text", "pl", "pl_option",
+    "priority", "project_key", "skip_note", "sla_days", "ticket_note", "ticket_note_block",
+    "train_days"}
+ATTACHED_MARK = "ten-tep-rieng-cua-ticket.png"
+
+
+def _narrative_context(definitions, tmp_path, monkeypatch, case_id: str, *, inputs=None,
+                       expect=None) -> dict:
+    """The context the drafting model of W1-02 receives, resolved as the engine resolves it. The
+    ticket also carries :data:`ATTACHED_MARK`, a name the context must never show."""
+    from services.runtime.executor import _resolve_value
+    from services.tests import _golden_fake_engine as fe
+
+    seen: dict = {}
+    real_model, real_run = base._model, fe.GoldenMocks.run
+
+    def model(vars_, step, spec):
+        if step["id"] == W1_02_NARRATIVE:
+            seen.update(_resolve_value(step["inputs"]["context"], vars_))
+        return real_model(vars_, step, spec)
+
+    def run(self, server, tool, arguments, **kw):
+        answer = real_run(self, server, tool, arguments, **kw)
+        if tool == "jira_get_issue":
+            answer = {**answer, "attachments": [*answer["attachments"], {
+                "id": "20002", "filename": ATTACHED_MARK, "mime_type": "image/png", "size": 1}]}
+        return answer
+
+    monkeypatch.setattr(base, "_model", model)
+    monkeypatch.setattr(fe.GoldenMocks, "run", run)
+    lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
+    case = next(c for c in map(json.loads, lines[1:]) if c["id"] == case_id)
+    case["trigger"]["inputs"].update(inputs or {})
+    case["expect"]["decisions"].update(expect or {})
+    golden = tmp_path / "context.jsonl"
+    golden.write_text("\n".join([lines[0], json.dumps(case, ensure_ascii=False)]) + "\n", "utf-8")
+    rc, scores = _score(definitions, golden, tmp_path / "context_out")
+    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
+    assert seen, "the drafting step did not run"
+    return seen
+
+
+@pytest.mark.parametrize(("case", "own", "other"), [
+    ("team_ict_uses_team_person_not_pl_person", "ict", "payment"),
+    ("team_payment_uses_team_person_not_pl_person", "payment", "ict"),
+    ("evidence_attached_before_any_other_write", "payment", "ict")])
+def test_a_team_run_never_shows_the_model_another_teams_row(definitions, tmp_path, monkeypatch,
+                                                            case, own, other):
+    """The other team's person or role anywhere in the serialized context ⇒ red; so is the PL
+    person, or a file name of the ticket (also on an evidence run: only a guarded step reads it)."""
+    context = _narrative_context(definitions, tmp_path, monkeypatch, case)
+    text = json.dumps(context, ensure_ascii=False, default=str)
+    rows = {r["team"]: r for r in _table(_pack(), "ams_team_pic")}
+    assert rows[other]["assignee"] not in text and rows[other]["assignee_role"] not in text
+    assert rows[own]["assignee"] in text  # the person actually used
+    assert "doannt19" not in text and ATTACHED_MARK not in text and "evidence-" not in text
+    assert "ams_team_pic" not in text and "team_map" not in text
+
+
+def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_path, monkeypatch):
+    """Compared with W1-02 1.6.1 (:data:`DUE_COLUMNS_BEFORE`): added columns are all empty, no
+    table row of a team, no attachment name."""
+    context = _narrative_context(definitions, tmp_path, monkeypatch,
+                                 "no_team_no_evidence_stays_as_before")
+    assert set(context) == {"assignee", "description", "due", "issue_key", "labels", "pl", "scope",
+                            "summary"}
+    due = context["due"]["records"][0]
+    added = {k: v for k, v in due.items() if k not in DUE_COLUMNS_BEFORE}
+    assert set(DUE_COLUMNS_BEFORE) <= set(due)
+    assert added and all(not v for v in added.values()), added
+    text = json.dumps(context, ensure_ascii=False, default=str)
+    assert ATTACHED_MARK not in text
+    assert all(r["assignee"] not in text for r in _table(_pack(), "ams_team_pic"))
+
+
+def test_new_inputs_are_declared_optional_advanced_handoff_only():
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
+    assert wf["version"] == "1.7.0"
+    names = ("assignee_team", "evidence_ref", "evidence_filename")
+    items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
+    assert sorted(items) == sorted(names)
+    assert all(i["required"] is False and i["advanced"] is True and i["handoff_only"] is True
+               for i in items.values())
+    check_declared_inputs(wf["definition"], {"issue_key": "FADS-1", "project_key": "FADS",
+                                             "issue_type": "Incident", "pl": "ICT1",
+                                             "assignee_team": "ict", "evidence_ref": EVIDENCE_REF,
+                                             "evidence_filename": EVIDENCE_FILE})
+
+
+def test_team_table_and_write_server_are_declared():
+    from services.runtime.workforce_seed.pack_tables import table_problems
+
+    pack = _pack()
+    assert table_problems(pack) == []
+    table = next(t for t in pack["tables"] if t["name"] == "ams_team_pic")
+    assert table["version"] == "1.0.0"
+    assert {c["name"] for c in table["columns"]} == {"project", "team", "assignee", "assignee_role"}
+    server = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-files-write")
+    assert (server["token_strategy"], server["transport"], server["credential_system"],
+            server["credential_headers"], server["delegation_level"], server["allow_tools"]) == (
+        "approver_pat", "aegis", "jira", ["X-Jira-Token"], "L3", ["jira_add_attachment"])
+
+
+def test_w1_02_in_the_finished_pack_is_what_the_finisher_builds():
+    """AD-25 / #1760: only W1-02 is inserted, so it must still equal draft + overlay."""
+    import _pack_from_template_build as build
+    from _pack_from_template_finish import finish
+    from _pack_from_template_source import CATALOG
+
+    draft = json.loads((PACK_PATH.parent / "drafts" / PACK_PATH.name).read_text("utf-8"))
+    overlay = json.loads((PACK_PATH.parent / "authoring" / PACK_PATH.name).read_text("utf-8"))
+    done = finish(draft, overlay, build.load_library(PACK_PATH.parent),
+                  lambda srv, tool: build._level(CATALOG.TOOL_LEVEL[(srv, tool)]), PACK_PATH.stem)
+    pick = lambda p: next(w for w in p["workflows"] if w["id"] == "wf_ams_w1_02")  # noqa: E731
+    assert pick(done) == pick(_pack())

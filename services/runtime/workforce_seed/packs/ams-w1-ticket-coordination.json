@@ -66,6 +66,21 @@
     },
     {
       "allow_tools": [
+        "jira_add_attachment"
+      ],
+      "base_url": "http://mcp-mock-jira-files-write.agentos.svc.cluster.local:8000/mcp/jira-files-write",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L3",
+      "display_name": "Jira — đính kèm tệp",
+      "server_key": "jira-files-write",
+      "token_strategy": "approver_pat",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
         "jira_add_comment",
         "jira_transition",
         "jira_update_issue"
@@ -800,6 +815,43 @@
         }
       ],
       "version": "1.1.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "team",
+          "type": "string"
+        },
+        {
+          "name": "assignee",
+          "type": "string"
+        },
+        {
+          "name": "assignee_role",
+          "type": "string"
+        }
+      ],
+      "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
+      "name": "ams_team_pic",
+      "rows": [
+        {
+          "assignee": "VanLTB8",
+          "assignee_role": "SM team ICT",
+          "project": "FADS",
+          "team": "ict"
+        },
+        {
+          "assignee": "KhiemHT",
+          "assignee_role": "SM team Payment",
+          "project": "FADS",
+          "team": "payment"
+        }
+      ],
+      "version": "1.0.0"
     }
   ],
   "worker": {
@@ -2181,7 +2233,9 @@
     },
     {
       "data_classes": [
-        "ticket_content"
+        "ticket_content",
+        "order",
+        "payment"
       ],
       "data_purpose": "Đọc ticket (ngày tạo, priority, trạng thái), gắn hạn xử lý, người phụ trách, label theo masterdata và tóm tắt yêu cầu để chuyển ticket cho team dự án.",
       "definition": {
@@ -2249,12 +2303,40 @@
             "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đội phụ trách",
+            "name": "assignee_team",
+            "note": "Mã đội do quy trình chuyển giao truyền vào; có ⇒ người phụ trách lấy theo Project + đội ở bảng ams_team_pic, không dùng người của PL. Thiếu dòng hoặc thiếu người ⇒ không gán, comment nêu lý do. Trống ⇒ như cũ (theo PL).",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ảnh bằng chứng",
+            "name": "evidence_ref",
+            "note": "Tham chiếu tệp của nền tảng do quy trình chuyển giao truyền vào; có ⇒ đính kèm lên ticket sau khi duyệt, trước mọi ghi khác. Trống ⇒ như cũ.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Tên tệp ảnh bằng chứng",
+            "name": "evidence_filename",
+            "note": "Tên tệp đính kèm, cố định theo lượt; ticket đã có tệp cùng tên ⇒ không đính kèm lại. Bắt buộc khi có ảnh bằng chứng: thiếu ⇒ bước đính kèm lỗi, không ghi gì khác.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
         "steps": [
           {
             "depends_on": [],
+            "guard": "not assignee_team",
             "id": "s01_mapping",
             "inputs": {
               "reference": "${table.ams_assignee_by_pl}",
@@ -2320,11 +2402,77 @@
             "depends_on": [
               "s02b_jira_get_edit_fields"
             ],
-            "id": "s02c_transform",
+            "guard": "assignee_team",
+            "id": "s02c_team_pic",
+            "inputs": {
+              "reference": "${table.ams_team_pic}",
+              "rows": [
+                {
+                  "issue_key": "${issue_key}",
+                  "project_key": "${project_key}",
+                  "team": "${assignee_team}"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "project_key",
+                "team"
+              ],
+              "right_on": [
+                "project",
+                "team"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.3",
+            "title": "Tra người phụ trách theo Project + đội (khi quy trình chuyển giao nêu đội)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_team_pic"
+            ],
+            "guard": "evidence_ref",
+            "id": "s02d_evidence_check",
+            "inputs": {
+              "rows": [
+                {
+                  "evidence_filename": "${evidence_filename || ''}",
+                  "ticket_attachments": "${s02a_jira_get_issue.attachments?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "evidence_attached",
+                  "expr": "bool(col['evidence_filename']) and cell_text(col['evidence_filename']) in [cell_text(map_value('filename', a, '')) for a in (col['ticket_attachments'] or []) if a]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.4",
+            "title": "Kiểm ticket đã có tệp bằng chứng cùng tên chưa (khi có ảnh bằng chứng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_evidence_check"
+            ],
+            "id": "s02e_transform",
             "inputs": {
               "rows": [
                 {
                   "assignee": "${s01_mapping.rows_mapped.0.assignee || ''}",
+                  "assignee_team": "${assignee_team || ''}",
                   "chain_map": "${table.ams_pl_chain}",
                   "created": "${s02a_jira_get_issue.created}",
                   "duedate_override": "${duedate || ''}",
@@ -2334,6 +2482,7 @@
                   "pl": "${pl}",
                   "priority": "${s02a_jira_get_issue.priority || ''}",
                   "project_key": "${project_key}",
+                  "team_assignee": "${s02c_team_pic.rows_mapped.0.assignee || ''}",
                   "ticket_note": "${ticket_note || ''}"
                 }
               ]
@@ -2396,12 +2545,28 @@
                   "expr": "'' if bool(col['monitor_ok']) else 'không có username Monitor hợp lệ — không ghi Monitor'"
                 },
                 {
+                  "as": "team_given",
+                  "expr": "bool(col['assignee_team'])"
+                },
+                {
+                  "as": "team_key",
+                  "expr": "regex_extract(cell_text(col['assignee_team']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "team_person",
+                  "expr": "regex_extract(cell_text(col['team_assignee']), '^\\\\s*(\\\\S+)\\\\s*$', 1) or None"
+                },
+                {
+                  "as": "note_team",
+                  "expr": "('chưa có người phụ trách đội ' + col['team_key'] + ' của ' + cell_text(col['project_key']) + ' trong Bảng tra cứu — không gán Người phụ trách') if col['team_given'] and not col['team_person'] else ''"
+                },
+                {
                   "as": "skip_note",
-                  "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
+                  "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + (col['note_team'] + ' · ' if bool(col['note_team']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
                 },
                 {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['assignee']} if col['assignee'] else None)], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee']} if col['assignee'] and not col['team_given'] else None))], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -2417,13 +2582,13 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.3",
-            "title": "Tính Due date theo Priority (2.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.5",
+            "title": "Tính Due date theo Priority (2.5)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02c_transform"
+              "s02e_transform"
             ],
             "id": "s03_mapping",
             "inputs": {
@@ -2461,9 +2626,9 @@
             "id": "s04_narrative",
             "inputs": {
               "context": {
-                "assignee": "${s01_mapping.rows_mapped}",
+                "assignee": "${s01_mapping.rows_mapped?}",
                 "description": "${s02a_jira_get_issue.description}",
-                "due": "${s02c_transform.rows_derived}",
+                "due": "${s02e_transform.rows_derived}",
                 "issue_key": "${issue_key}",
                 "labels": "${labels?}",
                 "pl": "${pl}",
@@ -2501,34 +2666,33 @@
             "depends_on": [
               "s05_approval"
             ],
-            "id": "s06a_jira_add_comment",
+            "guard": "evidence_ref and not s02d_evidence_check.rows_derived.0.evidence_attached",
+            "id": "s06a_jira_add_attachment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02c_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02c_transform.rows_derived.0.skip_note || 'không'}.${s02c_transform.rows_derived.0.ticket_note_block || ''}",
+              "file_ref": "${evidence_ref}",
+              "filename": "${evidence_filename}",
+              "issue_key": "${issue_key}",
+              "mime": "image/png"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_write_jira_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.1",
+            "title": "Đính kèm ảnh bằng chứng lên ticket (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_jira_add_attachment"
+            ],
+            "id": "s06b_jira_add_comment",
+            "params": {
+              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || s02e_transform.rows_derived.0.team_person || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || s02c_team_pic.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_write_jira_add_comment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.1",
-            "title": "Cập nhật 7 trường + comment lên ticket (6.1)",
-            "type": "ai_generated"
-          },
-          {
-            "degrade_when_skipped": {
-              "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira."
-            },
-            "depends_on": [
-              "s06a_jira_add_comment"
-            ],
-            "guard": "s02c_transform.rows_derived.0.fields",
-            "id": "s06b_jira_update_issue",
-            "params": {
-              "fields": "${s02c_transform.rows_derived.0.fields}",
-              "issue_key": "${issue_key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_write_jira_update_issue",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
@@ -2536,8 +2700,29 @@
             "type": "ai_generated"
           },
           {
+            "degrade_when_skipped": {
+              "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira."
+            },
             "depends_on": [
-              "s06b_jira_update_issue"
+              "s06b_jira_add_comment"
+            ],
+            "guard": "s02e_transform.rows_derived.0.fields",
+            "id": "s06c_jira_update_issue",
+            "params": {
+              "fields": "${s02e_transform.rows_derived.0.fields}",
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.3",
+            "title": "Cập nhật 7 trường + comment lên ticket (6.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_jira_update_issue"
             ],
             "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
             "id": "s07a_jira_get_transitions",
@@ -2636,7 +2821,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.1"
+      "version": "1.7.0"
     },
     {
       "data_classes": [

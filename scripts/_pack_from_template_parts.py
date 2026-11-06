@@ -30,6 +30,8 @@ DISPATCH_DERIVE = "dispatch_derive"
 FOLLOW_UP = "follow_up"
 #: Reviewed-binding key: library parts added right after a tool's usage (:func:`after_parts`).
 AFTER = "after"
+#: ``after`` key prefix: the row's part of that library definition (a row calling no tool).
+AFTER_DEFINITION = "definition:"
 LIST_TABLE, PROJECTION = "list_to_table", "projection"  # S3i-gen
 
 
@@ -184,7 +186,8 @@ def after_parts(parts: list, reviewed: dict | None, library: list, mapped: str, 
     answering exactly that tool (and the follow-ups its definition declares), the named
     library definitions in order; the author binds their params/inputs (overlay). The
     same idea as a library ``follow_up``, but chosen by the reviewer for ONE row (e.g. a
-    read the row needs only for this use case). A key no part answers, or a malformed
+    read the row needs only for this use case). A row with no tool (a rule table) names
+    its part as ``definition:<skill id>`` instead. A key no part answers, or a malformed
     entry, fails loud."""
     spec = (reviewed or {}).get(AFTER)
     if spec is None:
@@ -193,10 +196,15 @@ def after_parts(parts: list, reviewed: dict | None, library: list, mapped: str, 
         raise error(f"binding {AFTER!r} must be {{'<server>.<tool>': [parts]}}")
     out = list(parts)
     for tool_key, raw in spec.items():
-        server, _, tool = str(tool_key).partition(".")
-        key = mcp_key(server, tool) if tool else ""
-        at = next((i for i, p in enumerate(out)
-                   if p[3] is None and list(p[2]) == [key]), None)
+        named = str(tool_key).removeprefix(AFTER_DEFINITION)
+        if named != str(tool_key):
+            at = next((i for i, p in enumerate(out) if p[3] is None and p[1] is not None
+                       and p[1].skill_id == named), None)
+        else:
+            server, _, tool = str(tool_key).partition(".")
+            key = mcp_key(server, tool) if tool else ""
+            at = next((i for i, p in enumerate(out)
+                       if p[3] is None and list(p[2]) == [key]), None)
         if at is None:
             raise error(f"binding {AFTER!r}: no part of the row answers {tool_key!r}")
         at += 1

@@ -9,6 +9,7 @@ from __future__ import annotations
 SERVER_NOTES: dict[str, str] = {
     "jira": "qua aegis, chỉ đọc",
     "jira-files": "qua aegis, đọc tệp đính kèm",
+    "jira-files-write": "qua aegis, ghi: đính kèm tệp, nhận ref nền tảng, hub đổi sang base64",
     "jira-requester-read": "qua aegis (đường đọc jira), PAT của người hỏi — chỉ cho bước suy ô trước khi chạy",
     "confluence": "qua aegis, chỉ đọc",
     "jira-write": "qua aegis, ghi",

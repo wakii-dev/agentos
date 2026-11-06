@@ -7,7 +7,8 @@
     "ams-inc-08-1-aegis (2026-11-02, draft 3): INC-08.1 is RSA ICT (FPTShop) and reads ONE aegis server, ict-order-read (getOrderByOrderCode: order + payments[] in one call), with the REQUESTER's token (token_strategy user, aegis checks the SSO token — as lc-inside-hr); no token ⇒ the call fails loud, never a mock or a platform identity. payments[] is folded by the generic rule_check_summary (paid / unpaid / owing rows) and concluded by rule_table_decision; no order ({}) or no payment ⇒ degraded with the reason, no step reads an empty order. rsa-by-project stays for the other W2 use cases.",
     "ams-inc-08-1-aegis draft 4 (2026-11-03, R-8/R-9, OQ-10/11/12): the same ONE read now also yields the payment table (column_derive: paid = total - remainingAmount WITHOUT num(), so an unknown remainingAmount stays null and is never counted as paid; methods / paid dates / partner transaction codes joined with join_text) renamed by template_columns_select, the one-row totals (library table_totals: sum skips null, the unknown-remaining count sits beside the sums), the OMS <-> payment-gateway reconcile by paymentCode (keyed_reconcile, tolerance 0) and its count (rule_check_summary). A mismatch is its own conclusion with precedence (rules exclusive by mismatch == 0); omsPayments absent/null => reconcile skipped, run degraded with the reason, the conclusion still made on isPayment (oms_checked = 0, mismatch facts null); omsPayments [] => reconciled (every gateway code only on one side = mismatch). W1-02 receives ticket_note, one deterministic paragraph (embedded refs).",
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
-    "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16)."
+    "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
+    "ams-inc-08-1-aegis draft 5 (2026-11-06, R-10/R-11/R-13): INC-08.1 reads PL + team from ams_w2_conclusions by its conclusion (AMS no longer has to enter a PL; a manual PL still wins, the team still applies), hands W1-02 the team and a PNG evidence image built from the run's own data (never a screen capture). A mismatch row with an amount missing on one side counts as amount_unknown_row, never as a mismatch: the order then concludes from isPayment."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -214,6 +215,10 @@
         {
           "name": "labels",
           "type": "array"
+        },
+        {
+          "name": "team",
+          "type": "string"
         }
       ],
       "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
@@ -225,6 +230,7 @@
           "labels": [],
           "pl": "PL1",
           "project": "TADS",
+          "team": "",
           "use_case": "INC-07.1"
         },
         {
@@ -233,10 +239,47 @@
           "labels": [],
           "pl": "PL2.2",
           "project": "TADS",
+          "team": "",
           "use_case": "INC-07.1"
+        },
+        {
+          "conclusion": "paid",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "project": "FADS",
+          "team": "ict",
+          "use_case": "INC-08.1"
+        },
+        {
+          "conclusion": "oms_gateway_mismatch",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "project": "FADS",
+          "team": "ict",
+          "use_case": "INC-08.1"
+        },
+        {
+          "conclusion": "partly_paid",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "project": "FADS",
+          "team": "payment",
+          "use_case": "INC-08.1"
+        },
+        {
+          "conclusion": "not_paid",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "project": "FADS",
+          "team": "payment",
+          "use_case": "INC-08.1"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ],
   "worker": {
@@ -2746,7 +2789,7 @@
             "advanced": true,
             "label": "PL do AMS kết luận",
             "name": "pl",
-            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+            "note": "PL và đội lấy theo kết luận ở bảng ams_w2_conclusions; chỉ khai khi AMS muốn dùng PL khác (đội vẫn theo bảng).",
             "required": false,
             "type": "string"
           },
@@ -3102,6 +3145,7 @@
               "oms_checked",
               "mismatch",
               "amount_mismatch",
+              "amount_unknown",
               "oms_only",
               "gateway_only",
               "severity"
@@ -3119,6 +3163,7 @@
             ],
             "labels": {
               "amount_mismatch": "Lệch số tiền",
+              "amount_unknown": "Chưa có số tiền để đối chiếu",
               "check_id": "Kết quả kiểm",
               "gateway_only": "Chỉ có ở cổng thanh toán",
               "mismatch": "Lệch OMS",
@@ -3185,9 +3230,10 @@
               "total_left": "Số tiền cổng thanh toán",
               "total_right": "Số tiền OMS"
             },
-            "step": "s01f_oms_reconcile",
+            "step": "s01g_reconcile_state",
             "value_labels": {
               "_match": {
+                "amount_unknown": "Chưa có số tiền để đối chiếu",
                 "match": "Khớp",
                 "mismatch": "Lệch số tiền",
                 "missing_left": "Chỉ có ở OMS",
@@ -3328,6 +3374,10 @@
                 {
                   "as": "remaining_unknown",
                   "expr": "0 if not_null(remainingAmount) else 1"
+                },
+                {
+                  "as": "paid_text",
+                  "expr": "'Đã thu' if isPayment == True else 'Chưa thu'"
                 }
               ]
             },
@@ -3486,9 +3536,35 @@
               "s01f_oms_reconcile"
             ],
             "guard": "s01f_oms_reconcile.reconciled.0",
-            "id": "s01g_reconcile_summary",
+            "id": "s01g_reconcile_state",
             "inputs": {
-              "facts": "${s01f_oms_reconcile.reconciled}"
+              "rows": "${s01f_oms_reconcile.reconciled}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "_match",
+                  "expr": "'amount_unknown' if col['_match'] in ['match', 'mismatch'] and (is_null(col['total_left']) or is_null(col['total_right'])) else col['_match']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.7",
+            "title": "Tách mã chưa có số tiền để đối chiếu khỏi mã lệch thật",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01g_reconcile_state"
+            ],
+            "guard": "s01g_reconcile_state.rows_derived.0",
+            "id": "s01h_reconcile_summary",
+            "inputs": {
+              "facts": "${s01g_reconcile_state.rows_derived}"
             },
             "params": {
               "checks": [
@@ -3510,6 +3586,11 @@
                       "column": "_match",
                       "op": "!=",
                       "value": "match"
+                    },
+                    {
+                      "column": "_match",
+                      "op": "!=",
+                      "value": "amount_unknown"
                     }
                   ],
                   "id": "oms_mismatch_row",
@@ -3526,6 +3607,18 @@
                   ],
                   "id": "amount_mismatch_row",
                   "reason": "Cùng mã thanh toán, số tiền OMS khác cổng thanh toán",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_match",
+                      "op": "==",
+                      "value": "amount_unknown"
+                    }
+                  ],
+                  "id": "amount_unknown_row",
+                  "reason": "Chưa có số tiền để đối chiếu: cùng mã thanh toán nhưng một bên không có số tiền (không tính là lệch)",
                   "severity": "info"
                 },
                 {
@@ -3558,24 +3651,25 @@
               "skill_id": "rule_check_summary",
               "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.7",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.8",
             "title": "Đếm mã lệch OMS ↔ cổng thanh toán (lệch số tiền / chỉ một bên có)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01g_reconcile_summary"
+              "s01h_reconcile_summary"
             ],
             "guard": "s01b_payment_summary.verdict.total",
             "id": "s03a_detect",
             "inputs": {
               "facts": [
                 {
-                  "amount_mismatch": "${s01g_reconcile_summary.verdict.by_check.amount_mismatch_row?}",
-                  "gateway_only": "${s01g_reconcile_summary.verdict.by_check.gateway_only_row?}",
-                  "mismatch": "${s01g_reconcile_summary.verdict.by_check.oms_mismatch_row?}",
-                  "oms_checked": "${s01g_reconcile_summary.verdict.by_check.checked_row || 0}",
-                  "oms_only": "${s01g_reconcile_summary.verdict.by_check.oms_only_row?}",
+                  "amount_mismatch": "${s01h_reconcile_summary.verdict.by_check.amount_mismatch_row?}",
+                  "amount_unknown": "${s01h_reconcile_summary.verdict.by_check.amount_unknown_row?}",
+                  "gateway_only": "${s01h_reconcile_summary.verdict.by_check.gateway_only_row?}",
+                  "mismatch": "${s01h_reconcile_summary.verdict.by_check.oms_mismatch_row?}",
+                  "oms_checked": "${s01h_reconcile_summary.verdict.by_check.checked_row || 0}",
+                  "oms_only": "${s01h_reconcile_summary.verdict.by_check.oms_only_row?}",
                   "order_status": "${s01a_get_order_by_order_code.orderStatusName?}",
                   "owing": "${s01b_payment_summary.verdict.by_check.owing_row}",
                   "owing_total": "${s01e_payment_totals.totals.0.Tổng còn thiếu}",
@@ -3604,7 +3698,7 @@
                     }
                   ],
                   "id": "oms_gateway_mismatch",
-                  "reason": "Ghi nhận thanh toán OMS lệch cổng thanh toán (lệch số tiền hoặc mã chỉ một bên có) — chỗ sinh lỗi 'đã được ghi nhận thanh toán'; xem bảng đối chiếu, AMS kết luận PL",
+                  "reason": "Ghi nhận thanh toán OMS lệch cổng thanh toán (lệch số tiền hoặc mã chỉ một bên có) — chỗ sinh lỗi 'đã được ghi nhận thanh toán'; xem bảng đối chiếu",
                   "severity": "info"
                 },
                 {
@@ -3621,12 +3715,44 @@
                     },
                     {
                       "column": "mismatch",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "amount_unknown",
                       "op": "==",
                       "value": 0
                     }
                   ],
                   "id": "paid",
-                  "reason": "Bước 4.2: mọi mã thanh toán của đơn đều isPayment = True (đã thu đủ), OMS khớp cổng thanh toán — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                  "reason": "Bước 4.2: mọi mã thanh toán của đơn đều isPayment = True (đã thu đủ), OMS khớp cổng thanh toán",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "unpaid",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "oms_checked",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "mismatch",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "amount_unknown",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "paid",
+                  "reason": "Bước 4.2: mọi mã thanh toán của đơn đều isPayment = True (đã thu đủ), có mã chưa có số tiền để đối chiếu OMS ↔ cổng thanh toán (không tính là lệch)",
                   "severity": "info"
                 },
                 {
@@ -3643,7 +3769,7 @@
                     }
                   ],
                   "id": "paid",
-                  "reason": "Bước 4.2: mọi mã thanh toán của đơn đều isPayment = True (đã thu đủ), chưa đối chiếu OMS ↔ cổng thanh toán (RSA ICT chưa trả ghi nhận OMS) — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                  "reason": "Bước 4.2: mọi mã thanh toán của đơn đều isPayment = True (đã thu đủ), chưa đối chiếu OMS ↔ cổng thanh toán (RSA ICT chưa trả ghi nhận OMS)",
                   "severity": "info"
                 },
                 {
@@ -3667,10 +3793,47 @@
                       "column": "mismatch",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "amount_unknown",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "partly_paid",
-                  "reason": "Bước 4.2: đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True; xem remainingAmount còn phải thu), OMS khớp cổng thanh toán — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                  "reason": "Bước 4.2: đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True; xem remainingAmount còn phải thu), OMS khớp cổng thanh toán",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "paid",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "unpaid",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "oms_checked",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "mismatch",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "amount_unknown",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "partly_paid",
+                  "reason": "Bước 4.2: đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True; xem remainingAmount còn phải thu), có mã chưa có số tiền để đối chiếu OMS ↔ cổng thanh toán (không tính là lệch)",
                   "severity": "info"
                 },
                 {
@@ -3692,7 +3855,7 @@
                     }
                   ],
                   "id": "partly_paid",
-                  "reason": "Bước 4.2: đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True; xem remainingAmount còn phải thu), chưa đối chiếu OMS ↔ cổng thanh toán (RSA ICT chưa trả ghi nhận OMS) — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                  "reason": "Bước 4.2: đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True; xem remainingAmount còn phải thu), chưa đối chiếu OMS ↔ cổng thanh toán (RSA ICT chưa trả ghi nhận OMS)",
                   "severity": "info"
                 },
                 {
@@ -3711,10 +3874,42 @@
                       "column": "mismatch",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "amount_unknown",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "not_paid",
-                  "reason": "Bước 4.2: chưa mã thanh toán nào isPayment = True (remainingAmount còn phải thu), OMS khớp cổng thanh toán — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                  "reason": "Bước 4.2: chưa mã thanh toán nào isPayment = True (remainingAmount còn phải thu), OMS khớp cổng thanh toán",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "paid",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "oms_checked",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "mismatch",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "amount_unknown",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "not_paid",
+                  "reason": "Bước 4.2: chưa mã thanh toán nào isPayment = True (remainingAmount còn phải thu), có mã chưa có số tiền để đối chiếu OMS ↔ cổng thanh toán (không tính là lệch)",
                   "severity": "info"
                 },
                 {
@@ -3731,7 +3926,7 @@
                     }
                   ],
                   "id": "not_paid",
-                  "reason": "Bước 4.2: chưa mã thanh toán nào isPayment = True (remainingAmount còn phải thu), chưa đối chiếu OMS ↔ cổng thanh toán (RSA ICT chưa trả ghi nhận OMS) — template chưa nêu nhánh kết quả, AMS kết luận PL",
+                  "reason": "Bước 4.2: chưa mã thanh toán nào isPayment = True (remainingAmount còn phải thu), chưa đối chiếu OMS ↔ cổng thanh toán (RSA ICT chưa trả ghi nhận OMS)",
                   "severity": "info"
                 }
               ]
@@ -3745,25 +3940,132 @@
             "type": "ai_generated"
           },
           {
-            "degrade_when_skipped": {
-              "reason": "Template chưa nêu PL theo kết luận thanh toán: AMS khai PL rồi chuyển WF-W1-02 (tóm tắt thanh toán ghi lên ticket).",
-              "unless": "not s03a_detect.decisions.0.check_id"
-            },
             "depends_on": [
               "s03a_detect"
             ],
-            "guard": "pl and s03a_detect.decisions.0.check_id",
-            "id": "s03b_handoff",
+            "guard": "s03a_detect.decisions.0.check_id",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": [
+                {
+                  "conclusion": "${s03a_detect.decisions.0.check_id}",
+                  "project": "${project_key}",
+                  "use_case": "INC-08.1"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.2",
+            "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id and (pl or s03b_conclusion.rows_mapped.0._join_status == 'both')",
+            "id": "s03c_evidence",
+            "inputs": {
+              "filename": "payment-evidence-${run_id}.png",
+              "rows": "${s01c_payment_rows.rows_derived}",
+              "source_note": "Dữ liệu đọc từ RSA ICT qua API tại thời điểm chạy lượt ${run_id}, không phải ảnh chụp màn hình. Kết luận ${s03a_detect.decisions.0.check_id}: ${s03a_detect.decisions.0.reason}. Tổng đã thu ${s03a_detect.decisions.0.paid_total} đ, tổng còn thiếu ${s03a_detect.decisions.0.owing_total} đ (${s03a_detect.decisions.0.unknown_remaining} mã chưa có số còn phải thu, không tính vào tổng).",
+              "title": "Bằng chứng thanh toán đơn ${order_code}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Mã thanh toán",
+                  "from": "paymentCode"
+                },
+                {
+                  "as": "Phương thức",
+                  "from": "methods_text"
+                },
+                {
+                  "as": "Số tiền",
+                  "from": "total"
+                },
+                {
+                  "as": "Đã thu",
+                  "from": "paid_text"
+                },
+                {
+                  "as": "Số đã thu",
+                  "from": "paid_amount"
+                },
+                {
+                  "as": "Còn phải thu",
+                  "from": "remainingAmount"
+                },
+                {
+                  "as": "Ngày thu",
+                  "from": "paid_dates"
+                }
+              ],
+              "columns": [
+                "Mã thanh toán",
+                "Phương thức",
+                "Số tiền",
+                "Đã thu",
+                "Số đã thu",
+                "Còn phải thu",
+                "Ngày thu"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.3",
+            "title": "Tạo ảnh bằng chứng thanh toán từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Không tra được PL + đội cho kết luận ${s03a_detect.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
+                  "when": "s03a_detect.decisions.0.check_id and not pl and s03b_conclusion.rows_mapped.0._join_status != 'both'"
+                }
+              ],
+              "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
+              "unless": "not s03a_detect.decisions.0.check_id"
+            },
+            "depends_on": [
+              "s03c_evidence"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id and (pl or s03b_conclusion.rows_mapped.0._join_status == 'both')",
+            "id": "s03d_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
               "handoff_inputs": {
+                "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
+                "evidence_filename": "payment-evidence-${run_id}.png",
+                "evidence_ref": "${s03c_evidence.report.ref}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "pl": "${pl}",
+                "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
+                "pl": "${pl || s03b_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
-                "ticket_note": "Đơn ${order_code} (RSA ICT) — kết luận ${s03a_detect.decisions.0.check_id}: ${s03a_detect.decisions.0.reason}. Thanh toán: ${s03a_detect.decisions.0.payments} mã, ${s03a_detect.decisions.0.paid} mã đã thu; tổng đã thu ${s03a_detect.decisions.0.paid_total} đ, tổng còn thiếu ${s03a_detect.decisions.0.owing_total} đ (${s03a_detect.decisions.0.unknown_remaining} mã chưa có số còn phải thu, không tính vào tổng). OMS ↔ cổng thanh toán: ${s01g_reconcile_summary.verdict.reasons_text || 'chưa đối chiếu OMS (RSA ICT chưa trả ghi nhận thanh toán OMS)'} — ${s03a_detect.decisions.0.oms_checked} mã đã đối chiếu; mã lệch: ${s03a_detect.decisions.0.mismatch || 'chưa đối chiếu'} (lệch số tiền ${s03a_detect.decisions.0.amount_mismatch || 'chưa đối chiếu'}, chỉ có ở OMS ${s03a_detect.decisions.0.oms_only || 'chưa đối chiếu'}, chỉ có ở cổng thanh toán ${s03a_detect.decisions.0.gateway_only || 'chưa đối chiếu'})."
+                "ticket_note": "Đơn ${order_code} (RSA ICT) — kết luận ${s03a_detect.decisions.0.check_id}: ${s03a_detect.decisions.0.reason}. Thanh toán: ${s03a_detect.decisions.0.payments} mã, ${s03a_detect.decisions.0.paid} mã đã thu; tổng đã thu ${s03a_detect.decisions.0.paid_total} đ, tổng còn thiếu ${s03a_detect.decisions.0.owing_total} đ (${s03a_detect.decisions.0.unknown_remaining} mã chưa có số còn phải thu, không tính vào tổng). OMS ↔ cổng thanh toán: ${s01h_reconcile_summary.verdict.reasons_text || 'chưa đối chiếu OMS (RSA ICT chưa trả ghi nhận thanh toán OMS)'} — ${s03a_detect.decisions.0.oms_checked} mã đã đối chiếu; mã lệch: ${s03a_detect.decisions.0.mismatch || 'chưa đối chiếu'} (lệch số tiền ${s03a_detect.decisions.0.amount_mismatch || 'chưa đối chiếu'}, chỉ có ở OMS ${s03a_detect.decisions.0.oms_only || 'chưa đối chiếu'}, chỉ có ở cổng thanh toán ${s03a_detect.decisions.0.gateway_only || 'chưa đối chiếu'}, chưa có số tiền để đối chiếu ${s03a_detect.decisions.0.amount_unknown || 'chưa đối chiếu'})."
               },
               "target_workflow": "wf_ams_w1_02"
             },
@@ -3771,8 +4073,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.4)",
             "type": "ai_generated"
           }
         ],
@@ -3808,7 +4110,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.2"
+      "version": "1.5.0"
     },
     {
       "data_classes": [

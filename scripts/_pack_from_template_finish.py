@@ -14,7 +14,9 @@ an id, a skill) goes to the generator. Shape::
               "worker": {"owner_sub", "display_name", "description",
                          "org_unit" (department slug, resolved by the loader)},
               "tenant_params", "tables" (each may carry "provenance" / "owner",
-                                         spec wf-readiness R-5; passed through as-is),
+                                         spec wf-readiness R-5; passed through as-is; a
+                                         generated table only with "extends": true —
+                                         ``_pack_from_template_tables``),
               "mcp_servers": {"<server_key>": {how the server is reached + whose token:
                               "display_name", "token_strategy", "transport", "base_url",
                               "credential_system", "credential_headers"}}},
@@ -68,6 +70,7 @@ import re
 from pathlib import Path
 
 import _pack_from_template_notice as NOTICE
+import _pack_from_template_tables as TABLES
 
 from services.runtime.intent.slots import HANDOFF_ONLY_KEY
 
@@ -309,11 +312,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
         elif key == "tenant_params":
             pack.setdefault("deployment", {})["tenant_params"] = copy.deepcopy(value)
         elif key == "tables":
-            names = {t["name"] for t in pack.get("tables") or []}
-            clash = sorted(names & {t["name"] for t in value})
-            if clash:
-                raise FinishError(f"{stem}.pack.tables: {clash} is a generated table")
-            pack["tables"] = [*(pack.get("tables") or []), *copy.deepcopy(value)]
+            pack["tables"] = TABLES.author_tables(pack.get("tables") or [], value, stem,
+                                                  FinishError)
         elif key == "mcp_servers":
             continue  # merged onto the servers the deployed steps still call (below)
         else:

@@ -45,7 +45,7 @@ def _envelope(statuses: dict[str, str] | None = None) -> dict:
 
 
 def test_capability_registry_is_public_and_normalizes_filename_extension():
-    assert supported_formats() == ("text", "pdf", "md", "txt", "xlsx", "docx", "csv", "attachment")
+    assert supported_formats() == ("text", "pdf", "md", "txt", "xlsx", "docx", "csv", "png", "attachment")
     assert {item["format"] for item in supported_format_options("vi")} == set(supported_formats())
     request = normalize_deliverables({"deliverables": [
         {"channel": "download", "format": "docx", "filename": "bao-cao.pdf"}
@@ -62,7 +62,7 @@ def test_download_filename_is_path_safe(filename: str):
 
 
 def test_unsupported_format_is_fail_loud_with_registry_list():
-    with pytest.raises(ValueError, match="supported: text, pdf, md, txt, xlsx, docx, csv, attachment"):
+    with pytest.raises(ValueError, match="supported: text, pdf, md, txt, xlsx, docx, csv, png, attachment"):
         normalize_deliverables({"deliverables": [{"channel": "download", "format": "pages"}]})
 
 

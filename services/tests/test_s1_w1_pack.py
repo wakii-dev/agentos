@@ -200,11 +200,12 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2") -> dict:
     from services.runtime.skills.contract_trial import bind_usage
     from services.runtime.specs.interpreter import Interpreter
 
-    step = _step(_pack(), "wf_ams_w1_02", "s02c_transform")
+    step = _step(_pack(), "wf_ams_w1_02", "s02e_transform")
     spec = bind_usage(_entry(ctx, step), step["params"])
     row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
            "monitor": monitor, "edit_fields": EDIT_FIELDS, "ticket_note": "",
+           "assignee_team": "", "team_assignee": "",
            "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}]}
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
@@ -360,7 +361,7 @@ def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | N
                                                           else {"ticket_note": note}))
         case["mock"]["records"]["jira"][0]["key"] = key
         case["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]["key"] = key
-        case["expect"]["decisions"].pop("outputs.s02c_transform.rows_derived.0.ticket_note_block")
+        case["expect"]["decisions"].pop("outputs.s02e_transform.rows_derived.0.ticket_note_block")
         cases.append(json.dumps(case, ensure_ascii=False))
     golden = tmp_path / "notes.jsonl"
     golden.write_text("\n".join([lines[0], *cases]) + "\n", "utf-8")

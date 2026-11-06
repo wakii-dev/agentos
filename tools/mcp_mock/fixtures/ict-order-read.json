@@ -897,7 +897,108 @@
             }
           ]
         },
-        "ICT-MOCK-0203": {}
+        "ICT-MOCK-0203": {},
+        "ICT-MOCK-0809": {
+          "orderCode": "ICT-MOCK-0809",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "Bán lẻ",
+          "totalBill": 1500000,
+          "total": 1500000,
+          "totalCustomerDeposit": 0,
+          "totalCustomerDepositedAndPaid": 0,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "payments": [
+            {
+              "paymentCode": "PAY-MOCK-0809",
+              "isPayment": false,
+              "total": null,
+              "remainingAmount": 1500000,
+              "totalCash": 0,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Chờ thanh toán",
+              "methods": []
+            }
+          ],
+          "omsPayments": [
+            {
+              "paymentCode": "PAY-MOCK-0809",
+              "total": 1500000,
+              "paymentType": 1,
+              "paymentStatus": 1,
+              "paymentDate": "2026-10-22T09:00:00"
+            }
+          ]
+        },
+        "ICT-MOCK-0810": {
+          "orderCode": "ICT-MOCK-0810",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "Bán lẻ",
+          "totalBill": 1500000,
+          "total": 1500000,
+          "totalCustomerDeposit": 0,
+          "totalCustomerDepositedAndPaid": 2390000,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "payments": [
+            {
+              "paymentCode": "PAY-MOCK-0810",
+              "isPayment": true,
+              "total": 1500000,
+              "remainingAmount": 0,
+              "totalCash": 390000,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Thành công",
+              "onlinePartner": "MOCKPAY",
+              "methods": [
+                {
+                  "name": "Tiền mặt",
+                  "paymentMethodId": 1,
+                  "paymentRequestCode": "PRQ-MOCK-0810-1",
+                  "amount": [
+                    390000
+                  ],
+                  "details": [
+                    {
+                      "amount": 390000,
+                      "createdDate": "2026-10-21T09:10:00"
+                    }
+                  ]
+                },
+                {
+                  "name": "Chuyển khoản",
+                  "paymentMethodId": 3,
+                  "paymentRequestCode": "PRQ-MOCK-0810-2",
+                  "amount": [
+                    2000000
+                  ],
+                  "details": [
+                    {
+                      "amount": 2000000,
+                      "createdDate": "2026-10-21T09:12:00",
+                      "transactionVendor": "TXN-MOCK-0810-2"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "omsPayments": [
+            {
+              "paymentCode": "PAY-MOCK-0810",
+              "total": null,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-10-22T09:00:00"
+            }
+          ]
+        }
       },
       "annotations": {
         "readOnlyHint": true,
