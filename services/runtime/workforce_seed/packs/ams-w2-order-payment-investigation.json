@@ -8269,7 +8269,7 @@
             },
             "params": {
               "column_formats": {
-                "createdDate": "%Y-%m-%dT%H:%M:%S.%fZ"
+                "createdDate": "ISO8601"
               },
               "derivations": [
                 {
@@ -8589,11 +8589,11 @@
             "params": {
               "column_formats": {
                 "as_of": "yyyy-MM-dd",
-                "created": "%Y-%m-%dT%H:%M:%S.%fZ",
+                "created": "ISO8601",
                 "date_from": "yyyy-MM-dd",
                 "date_to": "yyyy-MM-dd",
-                "einvoice_date": "%Y-%m-%dT%H:%M:%S.%fZ",
-                "modified": "%Y-%m-%dT%H:%M:%S.%fZ"
+                "einvoice_date": "ISO8601",
+                "modified": "ISO8601"
               },
               "derivations": [
                 {
@@ -9025,7 +9025,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "data_classes": [

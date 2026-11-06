@@ -1272,8 +1272,8 @@
           "orderStatus": 4,
           "orderStatusName": "Completed",
           "orderType": "1",
-          "createdDate": "2026-11-04T02:10:00.000Z",
-          "modifiedDate": "2026-11-04T02:40:00.000Z",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
           "commitTime": "2026-11-04T02:10:00.000Z",
           "createdBy": "NV-MOCK-001",
           "modifiedBy": "NV-MOCK-003",
@@ -1324,7 +1324,7 @@
               "programType": "PROMOTION",
               "itemCode": "MOCK-SKU-001",
               "quantity": 1,
-              "createdDate": "2026-11-04T02:12:00.000Z",
+              "createdDate": "2026-11-04T02:12:00.723201",
               "comboSKU": "MOCK-COMBO-01"
             }
           ],
@@ -1332,19 +1332,19 @@
             {
               "employeeCode": "NV-MOCK-001",
               "step": 1,
-              "createdDate": "2026-11-04T02:10:00.000Z",
+              "createdDate": "2026-11-04T02:10:00.742732",
               "orderCancelChannel": 0
             },
             {
               "employeeCode": "NV-MOCK-002",
               "step": 2,
-              "createdDate": "2026-11-04T02:30:00.000Z",
+              "createdDate": "2026-11-04T02:30:00",
               "orderCancelChannel": 0
             },
             {
               "employeeCode": "NV-MOCK-003",
               "step": 6,
-              "createdDate": "2026-11-04T02:40:00.000Z",
+              "createdDate": "2026-11-04T02:40:00.909651",
               "orderCancelChannel": 0
             }
           ]
