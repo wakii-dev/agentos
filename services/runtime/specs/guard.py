@@ -34,6 +34,8 @@ from typing import Any
 
 from ..refs import FRAME_ENVELOPE_KIND as _FRAME_ENVELOPE_KIND
 from ..refs import PROJECT_SEGMENT as _PROJECT_SEGMENT
+from ..refs import TABLE_REF_KIND
+from ..refs import table_cell as _table_cell
 from ..refs import walk_path as _walk_path
 from ..refs import lists_indexable as _lists_indexable
 
@@ -90,9 +92,6 @@ _KEEP = frozenset({
 })
 
 
-#: ``perf.table_transport.TABLE_REF_KIND`` (literal here: this module stays import-free
-#: in the Temporal sandbox; ``test_guard_table_values`` pins the two equal).
-TABLE_REF_KIND = "agentos.table_ref/v1"
 #: ``workflow.patched`` id of the table-aware guard values (#1866, :func:`_guard_value`).
 GUARD_TABLE_PATCH = "guard-table-values-v1"
 
@@ -106,7 +105,8 @@ def _lookup(path: str, vars_: dict, *, table_aware: bool = False) -> Any:
     (a ``TableRef`` handle, rows in the object store) answers ``table.0`` — "has a first
     row" — from its row count, and refuses (raise ⇒ unevaluable, fail-loud) a path INTO
     a row it does not carry. Before, ``table.0`` on a handle read ``handle["0"]`` = None:
-    a guard on a large table was silently FALSE and the step skipped."""
+    a guard on a large table was silently FALSE and the step skipped. A cell the workflow
+    body read before this step (``refs.table_cell``, #1886) is known, so it answers."""
     if " || " in path:
         for alt in path.split(" || "):
             result = _lookup(alt.strip(), vars_, table_aware=table_aware)
@@ -119,6 +119,9 @@ def _lookup(path: str, vars_: dict, *, table_aware: bool = False) -> Any:
         return _walk_path(vars_, parts, index_lists=index_lists)
     cur: Any = vars_
     for n, part in enumerate(parts):
+        found, cell = _table_cell(vars_, cur, parts[n:])
+        if found:
+            return cell
         if _is_table_ref(cur) and index_lists and (part.isdigit() or part == _PROJECT_SEGMENT):
             if part.isdigit() and n == len(parts) - 1:
                 return True if int(part) < int(cur.get("rows") or 0) else None

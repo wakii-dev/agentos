@@ -76,7 +76,9 @@ class CanonicalResolutionBackend:
             from .workflow import _resolve
             from .specs.run_skill_spec_exec import execute_skill_spec_step_detailed
 
-            resolved = _resolve(step.get("inputs") or {}, variables, fail_loud=True)
+            from .activities.table_cells import blackboard_with_table_cells
+            resolved = _resolve(step.get("inputs") or {},
+                                await blackboard_with_table_cells(step, variables), fail_loud=True)
             detailed = await execute_skill_spec_step_detailed(
                 (step.get("config") or {}).get("skill_spec"), resolved,
                 run_id=str(attempt_row["run_id"]),

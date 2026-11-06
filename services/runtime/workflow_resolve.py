@@ -16,6 +16,8 @@ from typing import Any
 from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal
 from .refs import walk_path as _walk_path
 from .refs import lists_indexable as _lists_indexable
+from .refs import spilled_table_at as _spilled_table_at
+from .refs import table_cell as _table_cell
 
 # Same logger name as workflow.py so the resolver's warnings keep their channel.
 logger = logging.getLogger("agentos.workflow")
@@ -134,7 +136,11 @@ def _resolve(val: Any, vars_: dict, *, fail_loud: bool = False) -> Any:
             ref = inner[:-1] if optional else inner
             resolved = _lookup(ref, vars_)
             if resolved is None and fail_loud and not optional and " || " not in ref:
-                raise UnresolvedReferenceError(ref)
+                # #1886: name the real cause when the value sits in a spilled table
+                # (a cell that WAS read and is empty stays "missing/None").
+                hit = _spilled_table_at(vars_, ref)
+                unread = hit is not None and not _table_cell(vars_, *hit)[0]
+                raise UnresolvedReferenceError(ref, spilled=hit[0] if unread else None)
             return resolved
 
         def repl(match: "re.Match") -> str:

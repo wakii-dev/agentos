@@ -8,6 +8,7 @@ import signal
 from datetime import timedelta
 from typing import Any
 
+from .activities.table_cells import read_table_cells
 from .worker_activities import all_activities
 
 logger = logging.getLogger("agentos.worker")
@@ -382,7 +383,7 @@ async def main() -> None:
             approval_is_terminal,
             _with_run_summary(set_run_status),
             finish_approval_step,
-            run_skill_spec,
+            run_skill_spec, read_table_cells,
             create_scheduled_run,
             governance_decide,
             emit_pre_action_audit,
