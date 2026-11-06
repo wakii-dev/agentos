@@ -8679,7 +8679,7 @@
                   "expr": "join_text([m['name'] for m in methods], ' + ') if not_null(methods) else None"
                 },
                 {
-                  "as": "partner_txn",
+                  "as": "vendor_name",
                   "expr": "join_text([map_value('transactionVendor', d) for m in methods for d in map_value('details', m, []) if not_null(map_value('transactionVendor', d))], ', ') if not_null(methods) else None"
                 },
                 {
@@ -8693,7 +8693,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.6",
-            "title": "Tính từng mã thanh toán: số đã thu, phương thức, mã giao dịch đối tác",
+            "title": "Tính từng mã thanh toán: số đã thu, phương thức, đối tác",
             "type": "ai_generated"
           },
           {
@@ -8873,9 +8873,10 @@
                   "pay_owing": "${s01g_payment_totals.totals.0.Tổng còn thiếu?}",
                   "pay_paid": "${s01g_payment_totals.totals.0.Tổng đã thu?}",
                   "pay_paid_codes": "${s01g_payment_totals.totals.0.Số mã đã thu?}",
-                  "pay_partner_txn": "${s01f_payment_rows.rows_derived?}",
+                  "pay_vendor_names": "${s01f_payment_rows.rows_derived?}",
                   "payment_trans_code": "${payment_trans_code?}",
                   "people": "${s01c_step_people.rows_derived?}",
+                  "promotions": "${s01b_get_order_check_snapshot.promotions?}",
                   "reason_cancel": "${s01b_get_order_check_snapshot.reasonCancel?}",
                   "total_bill": "${s01b_get_order_check_snapshot.totalBill?}",
                   "total_wo_voucher": "${s01b_get_order_check_snapshot.totalBillWithoutVoucher?}",
@@ -8968,11 +8969,27 @@
                 },
                 {
                   "as": "payment_text",
-                  "expr": "('đã thu ' + cell_text(col['pay_paid_codes']) + '/' + cell_text(col['pay_codes']) + ' mã, tổng đã thu ' + cell_text(col['pay_paid']) + ' đ, còn thiếu ' + cell_text(col['pay_owing']) + ' đ' + (' (mã giao dịch đối tác: ' + join_text([cell_text(map_value('partner_txn', r)) for r in (map_value('records', col['pay_partner_txn'], col['pay_partner_txn']) or []) if cell_text(map_value('partner_txn', r)) != ''], ', ') + ')' if len([1 for r in (map_value('records', col['pay_partner_txn'], col['pay_partner_txn']) or []) if cell_text(map_value('partner_txn', r)) != '']) > 0 else '')) if not_null(col['pay_codes']) else 'chưa có giao dịch thanh toán trên đơn'"
+                  "expr": "('đã thu ' + cell_text(col['pay_paid_codes']) + '/' + cell_text(col['pay_codes']) + ' mã, tổng đã thu ' + cell_text(col['pay_paid']) + ' đ, còn thiếu ' + cell_text(col['pay_owing']) + ' đ' + (' (đối tác: ' + join_text([cell_text(map_value('vendor_name', r)) for r in (map_value('records', col['pay_vendor_names'], col['pay_vendor_names']) or []) if cell_text(map_value('vendor_name', r)) != ''], ', ') + ')' if len([1 for r in (map_value('records', col['pay_vendor_names'], col['pay_vendor_names']) or []) if cell_text(map_value('vendor_name', r)) != '']) > 0 else '')) if not_null(col['pay_codes']) else 'chưa có giao dịch thanh toán trên đơn'"
+                },
+                {
+                  "as": "promo_items",
+                  "expr": "[cell_text(map_value('promotionCode', r)) + (' (' + cell_text(map_value('promotionName', r)) + ')' if cell_text(map_value('promotionName', r)) != '' else '') for r in (map_value('records', col['promotions'], col['promotions']) or [])]"
+                },
+                {
+                  "as": "promo_unique",
+                  "expr": "[x for i, x in enumerate(col['promo_items']) if x not in col['promo_items'][:i]]"
+                },
+                {
+                  "as": "promo_text",
+                  "expr": "'đơn không áp khuyến mãi' if len(col['promo_unique']) == 0 else join_text(col['promo_unique'][:5], '; ') + (' và ' + str(len(col['promo_unique']) - 5) + ' mục khác' if len(col['promo_unique']) > 5 else '')"
+                },
+                {
+                  "as": "completion_text",
+                  "expr": "('đã hoàn tất (trạng thái ' + cell_text(col['order_status']) + '), hệ thống không lưu giờ hoàn tất riêng; giờ sửa cuối không phải giờ hoàn tất') if cell_text(col['order_status_code']) == '4' else (('chưa hoàn tất (trạng thái ' + cell_text(col['order_status']) + ')') if cell_text(col['order_status_code']) in ['1', '6'] else ('trạng thái ' + cell_text(col['order_status']) + ', hệ thống không lưu giờ hoàn tất riêng'))"
                 },
                 {
                   "as": "einvoice_text",
-                  "expr": "'chưa tra (tạm tắt: API HĐĐT của RSA có tác dụng phụ — render bản nháp / tải lại PDF mỗi lần gọi; chờ line-ict, OQ-6)' if cell_text(col['einvoice_check']) != 'on' else (('đã cấp số ' + cell_text(col['einvoice_no']) + ', ký hiệu ' + cell_text(col['einvoice_sym']) + ', ngày ' + cell_text(dt_text(dt_add(col['einvoice_date'], hours=7), 'dd/MM/yyyy HH:mm:ss') if not_null(col['einvoice_date']) else None) + (', MST ' + cell_text(col['einvoice_tax']) if cell_text(col['einvoice_tax']) != '' else '')) if cell_text(col['einvoice_no']) != '' else ('chưa cấp số (bản xem trước)' if cell_text(col['einvoice_version']) == 'preview' else 'chưa có HĐĐT'))"
+                  "expr": "('API HĐĐT tạm tắt nên chưa tra số hoá đơn (API của RSA có tác dụng phụ — render bản nháp / tải lại PDF mỗi lần gọi; chờ line-ict, OQ-6); ' + ('log xuất HĐĐT đã quá hạn lưu, không còn để xem' if col['log_expired'] == 1 else 'log xuất HĐĐT xem trong kết quả Truy vết thao tác (nguồn einvoice)')) if cell_text(col['einvoice_check']) != 'on' else (('đã cấp số ' + cell_text(col['einvoice_no']) + ', ký hiệu ' + cell_text(col['einvoice_sym']) + ', ngày ' + cell_text(dt_text(dt_add(col['einvoice_date'], hours=7), 'dd/MM/yyyy HH:mm:ss') if not_null(col['einvoice_date']) else None) + (', MST ' + cell_text(col['einvoice_tax']) if cell_text(col['einvoice_tax']) != '' else '')) if cell_text(col['einvoice_no']) != '' else ('chưa cấp số (bản xem trước)' if cell_text(col['einvoice_version']) == 'preview' else 'chưa có HĐĐT'))"
                 },
                 {
                   "as": "txn_text",
@@ -8988,7 +9005,7 @@
                 },
                 {
                   "as": "reply",
-                  "expr": "join_text([x for x in ['Nguồn: RSA ICT qua aegis (ict-order-read' + (', ict-payment-read' if cell_text(col['payment_trans_code']) != '' else '') + '), giờ Việt Nam (UTC+7).', ('Không tìm thấy: ' + cell_text(col['not_found_text']) + '.') if col['found'] == 0 else None, ('Đơn ' + cell_text(col['order_code']) + ': trạng thái ' + cell_text(col['order_status']) + ', tạo lúc ' + cell_text(col['created_vn']) + ' (mã NV ' + cell_text(col['created_by']) + '), sửa cuối lúc ' + cell_text(col['modified_vn']) + ' (mã NV ' + cell_text(col['modified_by']) + ')' + ('; lý do huỷ: ' + cell_text(col['reason_cancel']) if cell_text(col['reason_cancel']) != '' else '') + '.') if col['found'] == 1 else None, ('Đối chiếu ' + cell_text(col['compared']) + ' mục requester nêu: ' + ('lệch ' + cell_text(col['mismatches']) + ' — ' + cell_text(col['mismatch_text']) if col['mismatches'] > 0 else 'khớp hết') + '.') if col['found'] == 1 and col['compared'] > 0 else None, ('Giao dịch: ' + cell_text(col['txn_text']) + '.') if col['found'] == 1 and not_null(col['txn_text']) else None, ('Người theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if col['found'] == 1 and cell_text(col['people_text']) != '' else None, ('Thanh toán: ' + cell_text(col['payment_text']) + '.') if col['found'] == 1 else None, ('HĐĐT: ' + cell_text(col['einvoice_text']) + '.') if col['found'] == 1 else None, ('Log thao tác: ' + cell_text(col['log_text']) + '.') if not_null(col['log_text']) else None, ('Mong muốn của requester: ' + cell_text(col['goal']) + '.') if cell_text(col['goal']) != '' else None] if not_null(x)], '\\n')"
+                  "expr": "join_text([x for x in ['Nguồn: RSA ICT qua aegis (ict-order-read' + (', ict-payment-read' if cell_text(col['payment_trans_code']) != '' else '') + '), giờ Việt Nam (UTC+7).', ('Không tìm thấy: ' + cell_text(col['not_found_text']) + '.') if col['found'] == 0 else None, ('Đơn ' + cell_text(col['order_code']) + ': trạng thái ' + cell_text(col['order_status']) + ', tạo lúc ' + cell_text(col['created_vn']) + ' (mã NV ' + cell_text(col['created_by']) + '), sửa cuối lúc ' + cell_text(col['modified_vn']) + ' (mã NV ' + cell_text(col['modified_by']) + ')' + ('; lý do huỷ: ' + cell_text(col['reason_cancel']) if cell_text(col['reason_cancel']) != '' else '') + '.') if col['found'] == 1 else None, ('Hoàn tất: ' + cell_text(col['completion_text']) + '.') if col['found'] == 1 else None, ('Khuyến mãi: ' + cell_text(col['promo_text']) + '.') if col['found'] == 1 else None, ('Đối chiếu ' + cell_text(col['compared']) + ' mục requester nêu: ' + ('lệch ' + cell_text(col['mismatches']) + ' — ' + cell_text(col['mismatch_text']) if col['mismatches'] > 0 else 'khớp hết') + '.') if col['found'] == 1 and col['compared'] > 0 else None, ('Giao dịch: ' + cell_text(col['txn_text']) + '.') if col['found'] == 1 and not_null(col['txn_text']) else None, ('Người theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if col['found'] == 1 and cell_text(col['people_text']) != '' else None, ('Thanh toán: ' + cell_text(col['payment_text']) + '.') if col['found'] == 1 else None, ('HĐĐT: ' + cell_text(col['einvoice_text']) + '.') if col['found'] == 1 else None, ('Log thao tác: ' + cell_text(col['log_text']) + '.') if not_null(col['log_text']) else None, ('Mong muốn của requester: ' + cell_text(col['goal']) + '.') if cell_text(col['goal']) != '' else None] if not_null(x)], '\\n')"
                 }
               ]
             },
@@ -9327,7 +9344,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.2.2"
     },
     {
       "data_classes": [

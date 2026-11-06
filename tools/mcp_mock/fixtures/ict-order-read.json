@@ -266,7 +266,7 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "Mã giao dịch phía đối tác ví/cổng/ngân hàng (vắng với tiền mặt)"
+                              "description": "Tên đối tác ví/cổng/ngân hàng của lần trả, không phải mã giao dịch (thật: VNPAY; vắng với tiền mặt)"
                             }
                           }
                         },
@@ -764,7 +764,7 @@
                     {
                       "amount": 5680000,
                       "createdDate": "2026-11-04T10:19:00",
-                      "transactionVendor": "TXN-MOCK-0201"
+                      "transactionVendor": "MoMo"
                     }
                   ]
                 }

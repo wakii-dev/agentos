@@ -311,7 +311,10 @@ class GoldenEngine:
         run_id = f"run_{len(self.runs) + 1:03d}"
         vars_ = {d["name"]: copy.deepcopy(d["default"]) for d in definition.get("inputs") or []
                  if "default" in d}
-        vars_.update({k: self._read_upload(v) for k, v in (body.get("inputs") or {}).items()})
+        from services.runtime.run_param_check import typed_run_inputs
+        # the run door's typing (_run_start_service.typed_inputs), on the caller's values only
+        vars_.update({k: self._read_upload(v) for k, v in
+                      typed_run_inputs(definition, body.get("inputs")).items()})
         vars_.update(run_id=run_id, initiator=user)
         if self.tenant:  # the server-authoritative chain (_run_start_service: inputs["chain"])
             vars_["chain"] = self.tenant
