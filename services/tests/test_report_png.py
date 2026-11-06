@@ -122,6 +122,125 @@ def test_absent_values_say_so_and_a_real_zero_stays_zero(source_pdfs):
     assert not {"nan", "NaN", "None", "NaT"} & set(cells)
 
 
+def _quantity(*names: str) -> list[dict]:
+    return [{"as": name, "from": name, "number": True} for name in names]
+
+
+def test_declared_quantities_read_with_thousands_and_keep_every_digit(source_pdfs):
+    frame = pd.DataFrame([
+        {"Mã": "A1", "Số tiền": 29190000, "Thuế": 1234.5, "Lệch": -1000000, "Đã thu": True},
+        {"Mã": "B2", "Số tiền": 999, "Thuế": 0.125, "Lệch": 0, "Đã thu": False},
+    ])
+    _render(frame, column_map=_quantity("Số tiền", "Thuế", "Lệch"))
+    cells = _text(source_pdfs[0]).split("\n")
+    assert {"29.190.000", "1.234,5", "-1.000.000", "999", "0,125", "0"} <= set(cells)
+    assert {"True", "False"} <= set(cells)  # a flag is not a number
+
+
+def test_a_code_held_as_a_number_never_gets_separators(source_pdfs):
+    """Only the author can tell an amount from an id: nothing is grouped undeclared, whatever
+    its type, including a whole number widened to float by a gap in its column."""
+    frame = pd.DataFrame([{"Mã đơn": 592086099, "Mã phiếu": 1234567.0, "Số tiền": 1500000},
+                          {"Mã đơn": 592086100, "Mã phiếu": None, "Số tiền": 2500000}])
+    assert frame["Mã phiếu"].dtype == float
+    _render(frame, column_map=_quantity("Số tiền"), columns=["Mã đơn", "Mã phiếu", "Số tiền"])
+    cells = _text(source_pdfs[0]).split("\n")
+    assert {"592086099", "592086100", "1234567", "1.500.000", "2.500.000"} <= set(cells)
+    assert not {"592.086.099", "1.234.567"} & set(cells)
+
+
+def test_a_declared_quantity_survives_the_column_selection():
+    """``number_columns`` rides on the report through both projections of ``execute``."""
+    artifact, _ = _render(pd.DataFrame([{"x": 1, "y": 2}]),
+                          column_map=[{"as": "Tiền", "from": "x", "number": True}],
+                          columns=["Tiền"])
+    assert artifact.columns == ["Tiền"]
+    with pytest.raises(OperationError, match="'number' must be"):
+        _render(pd.DataFrame([{"x": 1}]), column_map=[{"as": "T", "from": "x", "number": "yes"}])
+
+
+@pytest.mark.parametrize(("value", "language", "shown"), [
+    (1234567.5, "en", "1,234,567.5"), (1234567.5, "vi", "1.234.567,5"),
+    (2 ** 63, "vi", "9.223.372.036.854.775.808"),
+    (10 ** 400, "vi", "10." + ".".join(["000"] * 133)),
+    (1e22, "vi", "10.000.000.000.000.000.000.000"), (1e-7, "vi", "0,0000001"),
+    (-0.5, "vi", "-0,5"), (0, "vi", "0"), (float("inf"), "vi", "inf"), (True, "vi", "True"),
+])
+def test_a_quantity_keeps_every_digit_at_the_edges(value, language, shown):
+    assert renderers._cell_text(value, "x", language, quantity=True) == shown
+
+
+def test_a_code_stays_on_one_line_when_the_page_can_hold_it(source_pdfs):
+    """Equal columns (the old layout) broke this code mid-token; the short columns give way."""
+    code = "PAY-FRT-2026-11-02-0000592086099-A"
+    frame = pd.DataFrame([{"Mã thanh toán": code, "Phương thức": "Chuyển khoản", "Số tiền": 5,
+                           "Đã thu": "Chưa thu", "Số đã thu": 0, "Còn phải thu": 5,
+                           "Ngày thu": "02/11/2026 04:31 UTC"}])
+    _render(frame)
+    with pymupdf.open(stream=source_pdfs[0], filetype="pdf") as document:
+        assert code in [word[4] for word in document[0].get_text("words")]
+
+
+def test_column_widths_follow_the_content_and_fill_the_page():
+    measure = lambda text: 10.0 * len(text)  # noqa: E731 — one-line stand-in for the font
+    wide, short = renderers._column_widths([["x" * 30], ["y"]], measure, 500)
+    assert wide >= 300 + renderers._CELL_PADDING_PT and short < wide
+    assert wide + short == pytest.approx(500)
+    # more text than page: each column keeps its longest word first, the rest shares the room
+    many = renderers._column_widths([["aaaa " * 40], ["bbbbbbbbbb"], ["c"]], measure, 400)
+    assert many[1] >= 100 + renderers._CELL_PADDING_PT
+    assert sum(many) == pytest.approx(400) and many[0] > many[2]
+    # words that cannot all fit: scaled, still the whole page
+    assert sum(renderers._column_widths([["a" * 90], ["b" * 90]], measure, 400)) == \
+        pytest.approx(400)
+
+
+def test_a_short_label_stays_on_one_line_and_the_longest_text_wraps():
+    measure = lambda text: 10.0 * len(text)  # noqa: E731
+    short, long_ = renderers._column_widths([["Đã thu"], ["một câu rất dài " * 10]], measure, 400)
+    assert short >= 60 + renderers._CELL_PADDING_PT
+    assert short + long_ == pytest.approx(400)
+
+
+def test_one_huge_value_can_not_squeeze_the_other_columns_past_their_padding():
+    """Scaling every column by the same factor left a short one narrower than its padding, which
+    reportlab refuses: the short columns stay whole, the widest gives way."""
+    measure = lambda text: 10.0 * len(text)  # noqa: E731
+    tiny, huge, code = renderers._column_widths([["x"], ["y" * 2000], ["MÃ-0001"]], measure, 400)
+    assert tiny >= renderers._MIN_COLUMN_PT and code >= 70 + renderers._CELL_PADDING_PT
+    assert tiny + huge + code == pytest.approx(400)
+
+
+@pytest.mark.parametrize("row", [
+    {"a": "x", "b": "y" * 2000, "c": "z"},
+    {"a": "x", "b": "y" * 400, "c": "z" * 400, "d": "1"},
+    {"a": "x", "b": "y" * 300, **{f"k{i}": "1" for i in range(20)}},
+], ids=["one-huge", "two-huge", "huge-and-many"])
+def test_a_table_with_one_huge_value_still_renders_whole(source_pdfs, row):
+    _render(pd.DataFrame([row]))
+    text = _text(source_pdfs[0]).replace("\n", "")
+    assert max(row.values(), key=len) in text
+
+
+def test_more_columns_than_the_page_holds_fail_with_the_reason():
+    with pytest.raises(OperationError, match="120 columns, the page holds"):
+        _render(pd.DataFrame([{f"C{i}": 1 for i in range(120)}]))
+
+
+def test_no_column_at_all_fails_with_the_reason():
+    with pytest.raises(OperationError, match="at least one column"):
+        _render(pd.DataFrame([{}]))
+
+
+def test_a_word_too_wide_for_its_column_breaks_at_its_own_separator():
+    measure = lambda text: 10.0 * len(text)  # noqa: E731
+    assert renderers._soft_broken("PAY-FRT-2026", measure, 90) == "PAY-FRT-<br/>2026"
+    assert renderers._soft_broken("PAY-FRT-2026", measure, 200) == "PAY-FRT-2026"
+    assert renderers._soft_broken("a<b>-c&d", measure, 30) == "a&lt;b&gt;-<br/>c&amp;d"  # escaped
+    # no separator: left whole for the paragraph to wrap, nothing is cut
+    assert renderers._soft_broken("X" * 40, measure, 90) == "X" * 40
+
+
 def test_an_empty_table_is_stated_not_a_bare_header(source_pdfs):
     artifact, _ = _render(pd.DataFrame(columns=["Mã", "Số tiền"]))
     assert artifact.row_count == 0

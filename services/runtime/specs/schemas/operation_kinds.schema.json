@@ -497,6 +497,7 @@
               "from": { "$ref": "#/$defs/fieldName" },
               "value": { "type": ["string", "number", "boolean"] },
               "row_number": { "type": "integer" },
+              "number": { "type": "boolean", "description": "The column is a quantity: a png deliverable marks its thousands. Undeclared numbers keep their plain digits (they may be codes)." },
               "map": {
                 "type": "object",
                 "minProperties": 1,

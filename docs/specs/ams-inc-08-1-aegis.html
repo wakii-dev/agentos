@@ -95,6 +95,7 @@
     <tr><td>2026-11-06</td><td><b>Bản nháp 5 (#1888).</b> AMS bổ sung bước 4.2: đính kèm bằng chứng <code>isPayment</code> lên ticket và tự giao PIC theo kết luận. B chốt: ảnh tạo từ dữ liệu API (không chụp màn hình RSA); đã thu đủ hoặc tiền OMS khác cổng thanh toán ⇒ SM team ICT; chưa thu đủ ⇒ SM team Payment. Mở lại OQ-4, OQ-12; đóng OQ-2 cho INC-08.1. Thêm R-10…R-13, T-17…T-23, AD-30…AD-36.</td></tr>
     <tr><td>2026-11-06</td><td><b>B duyệt bản nháp 5</b> và giao M điều phối thực hiện (kèm AD-30, AD-31).</td></tr>
     <tr><td>2026-11-06</td><td><b>Review G8 Pass 6.</b> Sửa AD-31, AD-33, AD-36, AD-37, AD-39 theo code; thêm AD-40. Chi tiết ở Reviewer Log.</td></tr>
+    <tr><td>2026-11-06</td><td><b>Review G8 Pass 7 (#1888, lượt CI đầu).</b> Câu số tiền, ảnh dễ đọc, thẻ kết quả: thêm AD-42…AD-45. Pack 1.5.1. Chi tiết ở Reviewer Log.</td></tr>
   </table></section>
 
   <h2>Context</h2>
@@ -304,6 +305,16 @@
     <p class="muted">Đã kiểm (Pass 6): <code>rule_check_summary</code> nhận điều kiện ô rỗng (<code>s01h</code>, chạy thật qua interpreter). Còn chưa kiểm: quyền <code>jira-files-write</code> trên Console (T-22).</p>
 
     <p><b>AD-41 (B 06/11):</b> W1-02 khai thêm <code>order</code>, <code>payment</code> vì comment + ảnh mang dữ liệu thanh toán. Cùng nhóm <code>personal</code> với <code>ticket_content</code> (<code>category_of</code> đã chạy) nên cổng LLM và retention không đổi. Bản ký RAI <code>docs/governance/rai/ams-w1-ticket-coordination.json</code> không tự sửa: A xem lại ở MR.</p>
+
+    <h3>Sửa sau lượt CI đầu (#1888): chữ, tổng tiền, ảnh</h3>
+    <p class="muted">Lỗi: đơn …592086099 chưa thu, <code>remainingAmount</code> rỗng, ticket + ảnh + thẻ ghi "tổng còn thiếu 0 đ". Gốc: <code>table_totals</code> cộng bỏ qua null (đúng), còn chuỗi <code>${…}</code> chỉ thế chỗ nên không rẽ nhánh được khi có mã chưa có số.</p>
+    <table>
+      <tr><th>AD</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-42</td><td>Bước mới <code>s01i_payment_text</code> (<code>column_derive</code>, một dòng) viết câu số tiền và <code>paid_display</code> / <code>owing_display</code> từ các tổng đã tính; ticket note + dòng nguồn của ảnh chỉ dùng câu này. <code>s03a</code> chỉ thêm 2 fact hiển thị và đổi chữ <code>reason</code>; điều kiện luật, bảng <code>ams_w2_conclusions</code> không đổi (Pass 7 so từng luật với HEAD). Mã <code>isPayment</code> rỗng và không có số tiền cũng tính là chưa xác định (hợp đồng cho phép null); ô "Đã thu" của mã đó ghi "chưa có".</td><td>Skill có sẵn, không thêm op. Ba biểu thức nhóm chữ số lặp nhau vì biểu thức không có hàm định dạng số (đề xuất hàm chung để B quyết, xem báo cáo Pass 7).</td></tr>
+      <tr><td>AD-43</td><td>Thẻ kết quả đọc <code>paid_display</code> / <code>owing_display</code> ở key column; <code>paid_total</code> / <code>owing_total</code> giữ nguyên cho luật + golden và mang nhãn "(cộng các mã có số)" ở bảng đầy đủ + bảng tổng.</td><td>Không đổi fact mà luật đọc; số 0 của phép cộng không còn đọc như "không thiếu".</td></tr>
+      <tr><td>AD-44</td><td>Ảnh chỉ nhóm hàng nghìn cột tác giả khai (<code>column_map</code> <code>{…, number: true}</code>, schema <code>operation_kinds</code>, <code>CanonicalReport.number_columns</code>). Không khai ⇒ giữ nguyên chữ số. INC-08.1 khai Số tiền, Số đã thu, Còn phải thu. Chỉ png đọc khoá này; csv/xlsx/docx/pdf không đổi. Bề rộng cột theo nội dung: mỗi cột trước hết đủ từ dài nhất, cột cần ít được cấp trước; vượt <code>_MIN_COLUMN_PT</code> × số cột ⇒ dừng kèm lý do.</td><td>Renderer không phân biệt được số tiền với mã giữ dạng số (592.086.099 là sai). Khoá ở lượt dùng nên không phải đổi <code>table_evidence_image@1.0.0</code>. Mô tả tham số trong thư viện sẽ nêu <code>number</code> ở lần nâng phiên bản sau.</td></tr>
+      <tr><td>AD-45</td><td>Ngày thu dạng <code>dd/MM/yyyy HH:mm</code>, nguồn ghi UTC thì giữ giờ UTC và ghi chữ "UTC"; múi khác hoặc không đọc được thì giữ nguyên chữ nguồn. Không đổi múi: ngôn ngữ biểu thức chưa đọc được chuỗi ISO lồng trong dòng; đổi giờ theo #1918.</td><td>Thà ghi đúng múi giờ còn hơn đổi sai. AMS đọc giờ UTC cho tới khi có #1918.</td></tr>
+    </table>
 
     <h3>Technology verification</h3>
     <p class="muted">Bản nháp 5 không thêm thư viện: <code>reportlab&gt;=5.0,&lt;6</code> và <code>pymupdf&gt;=1.28.2,&lt;2</code> đã có trong <code>services/requirements.txt</code>; API chuyển PDF → PNG của pymupdf kiểm lại ở T-17 (G3, đã kiểm 1.28.2 ở T-18: <code>get_pixmap</code>, <code>Pixmap.copy</code>, <code>tobytes('png')</code>; dùng <code>import pymupdf</code>).</p>
@@ -596,6 +607,34 @@
     <div><b>Số đo:</b> 4 file trọng tâm 131 passed. Bộ 16 file: 9 failed + 7 errors, 810 passed; origin/ci c851c680 trên 13 file có sẵn: 10 failed + 7 errors, 701 passed. Danh sách đỏ trùng, trừ <code>test_mcp_tool_contracts_doc</code> đã xanh. Lưới luật 27 tổ hợp: 0 sai. <code>pack_lint</code> W2 0 finding; W1 không khác origin/ci. Draft + overlay dựng lại đúng từng byte W2, đúng W1-02. ruff và <code>secret-scan.sh</code> sạch; <code>lint-guardrails.sh</code> không báo mới ngoài <code>except Exception</code> có sẵn của <code>render_delivery</code>. pymupdf 1.28.2 và reportlab 5.1.0 đã cài, phân giải được; pymupdf 2.x vẫn cố ý không dùng (ghi trong <code>requirements.txt</code>).</div>
     <div><b>Chưa chạy:</b> Temporal, PG (kể cả câu <code>SELECT parent_run_id</code> mới và <code>test_s3_w2_pack</code> cần DB), kho artifact thật, aegis thật, Kong/Higress, Console (T-22), ticket thật (T-23), LLM thật, <code>--check</code> với xlsx. Tạm miễn G13 (local-overrides), phải chạy ở chốt chặn trước commit/MR. Nhánh đang sau origin/ci (có thay đổi engine #1886, không trùng file): rebase rồi chạy lại trước MR.</div>
     <div><b>Kết luận:</b> code review 0 P0–P1 còn mở sau khi sửa. CHƯA đủ điều kiện merge: T-22, T-23, đường thật ở trên chưa chạy, 2 câu hỏi cho B còn mở, F-6…F-11 chờ tạo issue.</div>
+  </section>
+  <section class="card"><h3>Pass 7 — 2026-11-06</h3>
+    <div><b>Phạm vi:</b> review G8 phần chưa commit của #1888 trên <code>tmp/wt-1888b</code> (<code>git diff HEAD</code> + file mới), base <code>dc19754e</code>: chữ, tổng tiền, độ đọc của ảnh (R-8, R-10, R-11, R-13, AD-33). Reviewer độc lập, tự vá.</div>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F-1</td><td>P1</td><td>Renderer nhóm hàng nghìn MỌI ô kiểu số của mọi png: mã đơn giữ dạng số ra <code>592.086.099</code>. INC-08.1 chưa dính (<code>paymentCode</code> là string theo hợp đồng), workflow sau sẽ dính âm thầm.</td><td>Đã sửa ở tầng chung, AD-44: chỉ cột khai <code>number</code>. Test đỏ khi bỏ khai báo / khi nhóm tất cả.</td></tr>
+      <tr><td>F-2</td><td>P1</td><td>Cột mới co theo tỉ lệ: một giá trị dài không dấu cách (đã tái hiện ở 400 ký tự) đẩy cột ngắn xuống dưới padding, reportlab báo <code>negative availWidth</code>, cả lượt lỗi. Bản HEAD (cột đều) vẽ được, đây là hồi quy.</td><td>Đã sửa: <code>_grant</code>, cột ngắn đủ trước, cột dài nhất nhường; test 3 ca. Quá nhiều cột ⇒ lỗi nêu số cột.</td></tr>
+      <tr><td>F-3</td><td>P1</td><td>Cùng lớp lỗi của bug gốc: <code>isPayment</code> null (hợp đồng cho phép) + không có số tiền ra "tổng đã thu 0 đ", ô ảnh ghi "Chưa thu".</td><td>Đã sửa: <code>paid_unknown</code> tính cả null, đổi nhãn "Số mã chưa có số đã thu"; ô ảnh "chưa có". Kết luận vẫn <code>not_paid</code>.</td></tr>
+      <tr><td>F-4</td><td>P2</td><td>Câu số tiền: số thập phân ra <code>1234567.5 đ</code> (dấu chấm đọc thành nghìn), số âm không nhóm, lệch với bảng trong cùng ảnh.</td><td>Đã sửa biểu thức: <code>1.234.567,5</code>, <code>-1.000.000</code>; test. Không đổi giá trị.</td></tr>
+      <tr><td>F-5</td><td>P3</td><td>Số còn lại âm bị bỏ khỏi câu "chưa xác định" (<code>&gt; 0</code>).</td><td>Đã sửa: <code>!= 0</code>.</td></tr>
+      <tr><td>F-6</td><td>P3</td><td><code>_grouped_number(10**400)</code> ném <code>OverflowError</code>; bảng không có cột ném <code>ZeroDivisionError</code>.</td><td>Đã sửa + test.</td></tr>
+      <tr><td>F-7</td><td>P3</td><td>Nhãn "Số mã còn phải thu" hiện 0 ở bảng đầy đủ khi mã chưa có số.</td><td>Đã sửa nhãn: "(đã có số)".</td></tr>
+      <tr><td>F-8</td><td>P3</td><td>Trừ số thập phân có nhiễu float (<code>0.19999999999999998</code>), hiện đủ chữ số, không làm tròn.</td><td>Giữ nguyên; ghi lại.</td></tr>
+      <tr><td>F-9</td><td>P3</td><td><code>digital-worker-factory-stage-0b-gen-mapping.md</code> đã lệch từ HEAD (chưa có <code>s01g</code>…); <code>s01i</code> cũng chưa có. Cần workbook ngoài repo để sinh lại.</td><td>Chưa sửa; cần issue.</td></tr>
+    </table>
+    <div><b>Biên:</b></div>
+    <table>
+      <tr><th>Biên</th><th>Trường</th><th>Kết luận</th></tr>
+      <tr><td><code>s01e</code> → <code>s01i</code></td><td>4 tổng + <code>totalBill?</code></td><td>✅ tên khoá khớp; null bill ⇒ "chưa có"</td></tr>
+      <tr><td><code>s01i</code> → <code>s03a</code> facts</td><td><code>paid_display</code>, <code>owing_display</code> (text)</td><td>✅ cùng guard, không luật nào đọc; 35 điều kiện của 10 luật không đổi</td></tr>
+      <tr><td><code>s03a</code> → <code>result_steps</code></td><td><code>key_columns</code> 8 cột, nhãn, <code>value_labels</code></td><td>✅ qua <code>result_tables</code> thật; <code>reason</code> mở đầu bằng nhãn kết luận</td></tr>
+      <tr><td><code>s01i</code> → <code>handoff_inputs.ticket_note</code></td><td><code>money_text</code></td><td>✅ chỉ <code>ticket_note</code> đổi trong handoff</td></tr>
+      <tr><td><code>ticket_note</code> → W1-02 <code>s02e</code> → context của <code>s04</code></td><td>chuỗi</td><td>✅ trace trên golden W1-02: không có "còn thiếu 0 đ"</td></tr>
+      <tr><td><code>s01c</code> → <code>s03c</code> → renderer</td><td><code>column_map.number</code> → <code>number_columns</code></td><td>✅ schema, normalize, execute, renderer; mã số giữ nguyên</td></tr>
+    </table>
+    <div><b>Số đo:</b> 4 file trọng tâm 162 passed, 1 skipped (cần workbook), 2 errors (cần PG). 64 file chạm report/pack, chạy từng file: 1542 passed, 80 đỏ; <code>origin/ci</code> <code>7d021e43</code>: 1495 passed, đúng 80 đỏ đó (thiếu PG / có sẵn), không đỏ mới. <code>pack_lint</code> 0 finding; <code>_finished()</code> == pack. Ảnh mẫu đọc qua sub-agent: mã 34 ký tự một dòng, số đúng, chữ Việt đúng.</div>
+    <div><b>Chưa chạy:</b> EKS, PG, Temporal, cài lại qua <code>pack_sync</code> (chỉ đọc code: 1.5.1 mới, các workflow khác byte-identical); <code>test_the_draft_is_reproducible_from_the_template</code> (workbook ngoài repo; draft sửa tay, so theo khuôn <code>s01g</code> + <code>after_parts</code>); lượt thật trên đơn …592086099.</div>
+    <div><b>Kết luận:</b> 0 P0–P1 còn mở sau khi sửa. Chưa đủ điều kiện merge cho tới khi chạy chốt chặn EKS và lượt thật.</div>
   </section>
 </div>
 </body>

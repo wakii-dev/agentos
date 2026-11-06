@@ -312,7 +312,7 @@
     ]
    },
    "verdict_pass1": "ok",
-   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11 (spec ams-inc-08-1-aegis R-1/T-0): aegis ict-order-read.getOrderByOrderCode (ict-be-rsa-v2-service) trả trạng thái đơn, tổng tiền, payments[] (isPayment, remainingAmount, phương thức, số tiền) và omsPayments[] trong một lời gọi; payments[] gộp ngay sau bằng rule_check_summary (đếm mã đã thu / chưa thu / còn nợ) cho kết luận ở #3. Bản nháp 4 (R-8/R-9, B 03/11): bảng thanh toán từng mã (column_derive số đã thu = total − remainingAmount + gộp phương thức / ngày thu / mã giao dịch đối tác, rồi template_columns_select đổi tên cột), tổng một dòng (table_totals), đối chiếu OMS ↔ cổng thanh toán theo mã (keyed_reconcile) và đếm mã lệch (rule_check_summary) — tất định, cùng một lời gọi Bản nháp 5 (R-11, AD-31): mã lệch mà một bên không có số tiền là 'chưa có số tiền để đối chiếu', không phải lệch; bước column_derive riêng trước khi đếm vì điều kiện của rule_check_summary phẳng (all | any), không biểu diễn được 'lệch và (trái rỗng hoặc phải rỗng)'; keyed_reconcile dùng chung không đổi.",
+   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11 (spec ams-inc-08-1-aegis R-1/T-0): aegis ict-order-read.getOrderByOrderCode (ict-be-rsa-v2-service) trả trạng thái đơn, tổng tiền, payments[] (isPayment, remainingAmount, phương thức, số tiền) và omsPayments[] trong một lời gọi; payments[] gộp ngay sau bằng rule_check_summary (đếm mã đã thu / chưa thu / còn nợ) cho kết luận ở #3. Bản nháp 4 (R-8/R-9, B 03/11): bảng thanh toán từng mã (column_derive số đã thu = total − remainingAmount + gộp phương thức / ngày thu / mã giao dịch đối tác, rồi template_columns_select đổi tên cột), tổng một dòng (table_totals), đối chiếu OMS ↔ cổng thanh toán theo mã (keyed_reconcile) và đếm mã lệch (rule_check_summary) — tất định, cùng một lời gọi Bản nháp 5 (R-11, AD-31): mã lệch mà một bên không có số tiền là 'chưa có số tiền để đối chiếu', không phải lệch; bước column_derive riêng trước khi đếm vì điều kiện của rule_check_summary phẳng (all | any), không biểu diễn được 'lệch và (trái rỗng hoặc phải rỗng)'; keyed_reconcile dùng chung không đổi. Sửa #1888 (06/11): bước column_derive một dòng viết câu số tiền cho ticket và ảnh, vì chuỗi mẫu ${…} chỉ thế chỗ, không rẽ nhánh được khi có mã chưa có số.",
    "verdict_pass2": "fixed",
    "after": {
     "ict-order-read.getOrderByOrderCode": [
@@ -350,6 +350,11 @@
       "definition": "rule_check_summary",
       "suffix": "reconcile_summary",
       "title": "Đếm mã lệch OMS ↔ cổng thanh toán (lệch số tiền / chỉ một bên có)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "payment_text",
+      "title": "Viết câu số tiền của đơn từ các tổng đã tính (chưa đủ số thì nói chưa xác định)"
      }
     ]
    }

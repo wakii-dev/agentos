@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
+from decimal import Decimal
 from io import BytesIO
+from math import isfinite
+from numbers import Integral, Real
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
@@ -11,7 +15,7 @@ from typing import Any, Callable
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
-from numpy import floating
+from numpy import bool_, floating
 from pandas import isna
 from pandas.api.types import is_scalar
 
@@ -33,6 +37,14 @@ PNG_MAX_PAGES = 20
 PNG_DPI = 150
 #: White space kept above and under the printed part of a page (PDF points).
 _PNG_PAGE_EDGE_PT = 12
+#: A table cell's left + right padding (reportlab's ``Table`` default, 6 pt each side), plus 1 pt
+#: so a word measured to the exact width of its column still fits.
+_CELL_PADDING_PT = 13
+#: The narrowest column: reportlab refuses a cell narrower than its padding. More columns than
+#: this lets the page hold fail with a reason.
+_MIN_COLUMN_PT = _CELL_PADDING_PT + 1
+#: One word in parts, each ending at a separator a reader expects a line break after.
+_WORD_PARTS = re.compile(r"[^-_/.,:+]*[-_/.,:+]+|[^-_/.,:+]+")
 
 
 def _plain_text(report: CanonicalReport, language: str) -> str:
@@ -96,31 +108,119 @@ def _docx_bytes(report: CanonicalReport, language: str) -> bytes:
     return output.getvalue()
 
 
-def _cell_text(value: Any, absent: str) -> str:
-    """One table cell for a reader: a missing value says so (never blank, ``nan`` or 0) and a
-    whole number that pandas widened to float (a column with a gap) stays a whole number."""
+def _grouped_number(value: Any, language: str) -> str | None:
+    """A number with its thousands marked, every digit kept (no rounding); ``None`` = not a
+    number. A whole number pandas widened to float (a column with a gap) stays whole."""
+    if isinstance(value, (bool, bool_)) or not isinstance(value, Real):
+        return None
+    if isinstance(value, Integral):
+        digits = str(abs(int(value)))
+    elif not isfinite(value):
+        return None
+    else:
+        digits = str(abs(int(value))) if float(value).is_integer() \
+            else f"{abs(Decimal(repr(float(value)))):f}"
+    whole, _, fraction = digits.partition(".")
+    thousands, decimal = (",", ".") if language == "en" else (".", ",")
+    grouped = f"{int(whole):,}".replace(",", thousands)
+    return ("-" if value < 0 else "") + grouped + (decimal + fraction if fraction else "")
+
+
+def _cell_text(value: Any, absent: str, language: str = "vi", *, quantity: bool = False) -> str:
+    """One table cell for a reader: a missing value says so (never blank, ``nan`` or 0), a whole
+    number pandas widened to float stays whole, and a column declared a quantity reads with its
+    thousands marked. Undeclared numbers keep their plain digits: they may be codes."""
     if value is None or (is_scalar(value) and isna(value)):
         return absent
+    number = _grouped_number(value, language) if quantity else None
+    if number is not None:
+        return number
     if isinstance(value, (float, floating)) and value.is_integer():
         return str(int(value))
     return str(value).strip() or absent
 
 
+def _grant(widths: list[float], wanted: list[float], room: float) -> float:
+    """Share ``room`` towards ``wanted``, the columns needing least first, so they are met in
+    full and only the widest fall short. What no column wants is returned."""
+    order = sorted(range(len(widths)), key=lambda i: wanted[i] - widths[i])
+    for left, i in zip(range(len(order), 0, -1), order):
+        grant = min(wanted[i] - widths[i], room / left)
+        widths[i] += grant
+        room -= grant
+    return room
+
+
+def _column_widths(lines: list[list[str]], measure: Callable[[str], float], total: float
+                   ) -> list[float]:
+    """Column widths by content, summing to ``total``. Each column first gets its longest
+    unbreakable word, so a code stays whole whenever the page can hold it; the room left goes
+    to the columns needing least first, so a short label stays on one line and only the longest
+    text wraps. Words that together exceed the page: the shortest stay whole, the longest wrap
+    (see :func:`_soft_broken`)."""
+    if len(lines) * _MIN_COLUMN_PT > total:
+        raise ValueError(f"report image has {len(lines)} columns, the page holds "
+                         f"{int(total // _MIN_COLUMN_PT)}; reduce the columns")
+    words = [max(_MIN_COLUMN_PT, _CELL_PADDING_PT + max(
+        (measure(word) for text in col for word in text.split()), default=0)) for col in lines]
+    wanted = [max(word, _CELL_PADDING_PT + max((measure(text) for text in col), default=0))
+              for col, word in zip(lines, words)]
+    widths = [float(_MIN_COLUMN_PT)] * len(lines)
+    room = _grant(widths, words, total - sum(widths))
+    room = _grant(widths, wanted, room)
+    share = room / len(lines)  # everything fits on one line: the spare room goes evenly
+    return [width + share for width in widths]
+
+
+def _soft_broken(text: str, measure: Callable[[str], float], width: float) -> str:
+    """Escaped cell markup: a word wider than its column breaks after a separator of its own
+    (``-``, ``/`` …) rather than at the last letter that fits. No separator ⇒ left to the
+    paragraph, which wraps it anyway: a value is never cut."""
+    words = []
+    for word in text.split(" "):
+        pieces, line = [], ""
+        for part in _WORD_PARTS.findall(word):
+            if line and measure(line + part) > width:
+                pieces.append(line)
+                line = ""
+            line += part
+        words.append("<br/>".join(escape(piece) for piece in [*pieces, line]))
+    return " ".join(words)
+
+
 def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: float) -> Any:
-    """The table in equal columns of the page width, wrapped: a wide table can not run off
-    the page. Cells go through ``Paragraph``, so their text is escaped. No rows ⇒ one row of
-    the absent label: a reader never takes an empty grid for a checked result."""
+    """The table across the page width, columns by content and wrapped: a wide table can not
+    run off the page. Cells go through ``Paragraph``, so their text is escaped. No rows ⇒ one
+    row of the absent label: a reader never takes an empty grid for a checked result."""
     from reportlab.lib.styles import ParagraphStyle
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import Paragraph, Table
 
     absent = "not available" if language == "en" else "chưa có"
-    head = ParagraphStyle("TableHead", parent=styles["BodyText"], fontName="ReportNotoBold")
+    body = styles["BodyText"]
+    head = ParagraphStyle("TableHead", parent=body, fontName="ReportNotoBold")
     columns = report.frame.columns
-    rows = [[Paragraph(escape(str(name)), head) for name in columns]]
+    if not len(columns):
+        raise ValueError("report image needs at least one column")
+    names = [str(name) for name in columns]
     records = list(report.frame.itertuples(index=False, name=None)) or [(None,) * len(columns)]
-    rows.extend([Paragraph(escape(_cell_text(value, absent)), styles["BodyText"]) for value in row]
-                for row in records)
-    return Table(rows, colWidths=[width / len(columns)] * len(columns), repeatRows=1)
+    quantity = [name in report.number_columns for name in columns]
+    cells = [[_cell_text(value, absent, language, quantity=quantity[i])
+              for i, value in enumerate(row)] for row in records]
+
+    def bold(text: str) -> float:  # the header is the wider face: measured as drawn
+        return stringWidth(text, head.fontName, head.fontSize)
+
+    def plain(text: str) -> float:
+        return stringWidth(text, body.fontName, body.fontSize)
+
+    widths = _column_widths([[name, *(row[i] for row in cells)] for i, name in enumerate(names)],
+                            lambda text: max(bold(text), plain(text)), width)
+    room = [w - _CELL_PADDING_PT for w in widths]
+    rows = [[Paragraph(_soft_broken(name, bold, room[i]), head) for i, name in enumerate(names)]]
+    rows.extend([Paragraph(_soft_broken(text, plain, room[i]), body)
+                 for i, text in enumerate(row)] for row in cells)
+    return Table(rows, colWidths=widths, repeatRows=1)
 
 
 def _drawn_at(language: str) -> str:

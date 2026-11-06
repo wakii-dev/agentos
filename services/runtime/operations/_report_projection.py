@@ -10,6 +10,9 @@ AT THE REPORT, on the final frame:
 * ``{as, value}``       — a constant (``Note lý do`` = ``Phụ cấp giờ công tăng ca``);
 * ``{as, row_number}``  — a running number starting at the given int (``STT`` from 1).
 
+``{…, number: true}`` declares a column a quantity: a png deliverable marks its thousands. Only
+the author can tell an amount from a code held as a number, so nothing is grouped undeclared.
+
 Row numbers live HERE, not in ``derive_column``: a derive may run per chunk (it must be
 row-independent), so a counter there would silently restart per batch — and the number must
 count the rows actually delivered, after every filter.
@@ -54,9 +57,14 @@ def normalize_column_map(raw: Any) -> list[dict[str, Any]]:
         if words is not None and (source != "from" or not isinstance(words, dict)):
             raise OperationError(f"report column {name!r}: 'map' needs 'from' and an object",
                                  kind="report")
+        number = entry.get("number", False)
+        if not isinstance(number, bool):
+            raise OperationError(f"report column {name!r}: 'number' must be true or false",
+                                 kind="report")
         seen.add(name)
         out.append({"as": name, source: value.strip() if source == "from" else value,
-                    **({"map": dict(words)} if words else {})})
+                    **({"map": dict(words)} if words else {}),
+                    **({"number": True} if number else {})})
     return out
 
 

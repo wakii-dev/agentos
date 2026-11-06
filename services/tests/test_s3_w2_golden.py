@@ -104,8 +104,8 @@ INC08 = "wf_ams_inc_08_1"
 INC08_CALL = "calls.ict-order-read.getOrderByOrderCode"
 INC08_LATER = ("s01b_payment_summary", "s01c_payment_rows", "s01d_payment_table",
                "s01e_payment_totals", "s01f_oms_reconcile", "s01g_reconcile_state",
-               "s01h_reconcile_summary", "s03a_detect", "s03b_conclusion", "s03c_evidence",
-               "s03d_handoff")
+               "s01h_reconcile_summary", "s01i_payment_text", "s03a_detect", "s03b_conclusion",
+               "s03c_evidence", "s03d_handoff")
 #: spec ams-inc-08-1-aegis draft 4: (conclusion, Σ paid, Σ owing, codes of unknown remaining,
 #: OMS ↔ gateway mismatches) per mock order — to the đồng (R-8), the mismatch first (OQ-10)
 INC08_EXPECTED = {
@@ -206,7 +206,7 @@ def _no_reconcile(steps: dict, definition: dict) -> None:
     only (``oms_checked`` falls to 0)."""
     gone = ("s01f_oms_reconcile", "s01g_reconcile_state", "s01h_reconcile_summary")
     definition["steps"] = [s for s in definition["steps"] if s["id"] not in gone]
-    steps["s03a_detect"]["depends_on"] = ["s01e_payment_totals"]
+    steps["s01i_payment_text"]["depends_on"] = ["s01e_payment_totals"]
     definition["result_steps"] = [s for s in definition["result_steps"]
                                   if s["step"] not in gone]
 
@@ -277,11 +277,13 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
         "số tiền 1, chỉ có ở OMS 0, chỉ có ở cổng thanh toán 0, chưa có số tiền để đối chiếu 0).")
     assert "chưa có số tiền để đối chiếu 1)." in notes["ICT-MOCK-0809"]
     assert notes["ICT-MOCK-0806"].startswith(
-        "Đơn ICT-MOCK-0806 (RSA ICT) — kết luận oms_gateway_mismatch: Ghi nhận thanh toán OMS "
-        "lệch cổng thanh toán")
-    assert "tổng đã thu 2590000 đ, tổng còn thiếu 0 đ" in notes["ICT-MOCK-0806"]
-    assert "tổng còn thiếu 4990000 đ" in notes["ICT-MOCK-0805"]
-    assert "(1 mã chưa có số còn phải thu, không tính vào tổng)" in notes["ICT-MOCK-0808"]
+        "Đơn ICT-MOCK-0806 (RSA ICT) — kết luận: OMS lệch cổng thanh toán — ghi nhận thanh toán "
+        "hai bên khác nhau")
+    assert "tổng đã thu 2.590.000 đ; tổng còn thiếu 0 đ" in notes["ICT-MOCK-0806"]
+    assert "tổng hoá đơn 5.990.000 đ; tổng đã thu 1.000.000 đ; tổng còn thiếu 4.990.000 đ" in \
+        notes["ICT-MOCK-0805"]
+    assert "chưa xác định được số còn thiếu (1 mã chưa có số còn phải thu)" in \
+        notes["ICT-MOCK-0808"]
     assert "chỉ có ở OMS 1" in notes["ICT-MOCK-0807"]
     assert tables["ICT-MOCK-0805"] == {  # AD-26: the declared column order, not JSONB's
         "s03a_detect": ("succeeded", ["check_id", "reason", "order_status", "total_bill"], 1),
@@ -402,7 +404,7 @@ def test_inc08_concludes_on_ict_numeric_payment_codes():
     assert run["status"] == "succeeded"
     (row,) = run["outputs"]["s03a_detect"]["decisions"]
     assert (row["check_id"], row["paid_total"], row["mismatch"]) == ("paid", 700000, 0)
-    assert "tổng đã thu 700000 đ" in note
+    assert "tổng đã thu 700.000 đ" in note
 
 
 # ── draft 5: routing, R-11, evidence image, hand-off to W1-02 (R-10, R-11, R-13) ─────────────
@@ -516,14 +518,16 @@ def test_inc08_the_image_holds_only_the_declared_fields_and_names_its_source(tmp
     step = next(s for s in _pack()["workflows"] if s["id"] == INC08)["definition"]["steps"]
     evidence = next(s for s in step if s["id"] == "s03c_evidence")
     text = _resolve_value(evidence["inputs"], {
-        "order_code": "O-1", "run_id": "run_x", "s03a_detect": {"decisions": [
-            {"check_id": "paid", "reason": "R", "paid_total": 5, "owing_total": 0,
-             "unknown_remaining": 0}]}, "s01c_payment_rows": {"rows_derived": []}})
+        "order_code": "O-1", "run_id": "run_x",
+        "s03a_detect": {"decisions": [{"check_id": "paid", "reason": "Lý do"}]},
+        "s01i_payment_text": {"rows_derived": [{"money_text": "câu số tiền"}]},
+        "s01c_payment_rows": {"rows_derived": []}})
     assert "O-1" in text["title"]
     assert text["filename"] == "payment-evidence-run_x.png"
-    for piece in ("RSA ICT qua API", "không phải ảnh chụp màn hình", "run_x", "paid",
-                  "Tổng đã thu 5 đ", "tổng còn thiếu 0 đ"):
+    for piece in ("RSA ICT qua API", "không phải ảnh chụp màn hình", "run_x",
+                  "Kết luận: Lý do.", "Số tiền: câu số tiền."):
         assert piece in text["source_note"], piece
+    assert "paid" not in text["source_note"]  # the code stays in the data, the reader gets words
 
 
 def test_inc08_a_run_whose_image_was_not_stored_fails_instead_of_handing_over(monkeypatch):

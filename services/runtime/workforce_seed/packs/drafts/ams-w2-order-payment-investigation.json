@@ -1241,6 +1241,23 @@
             "depends_on": [
               "s01h_reconcile_summary"
             ],
+            "id": "s01i_payment_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.9",
+            "title": "Viết câu số tiền của đơn từ các tổng đã tính (chưa đủ số thì nói chưa xác định)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01i_payment_text"
+            ],
             "id": "s03a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
