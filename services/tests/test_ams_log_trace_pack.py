@@ -44,7 +44,11 @@ LOG_TOOLS = ("searchRsaOrderLogs", "searchRsaEcomLogs", "searchEinvoiceLogs",
              "searchPaymentGatewayLogs")
 LOG_ARGS = {"phrase", "from", "to", "size"}
 CATALOG_COLUMNS = {"service", "http_method", "path_template", "action_vi", "screen_vi",
-                   "process_step", "is_user_action", "source_ref", "confidence", "reviewed_by"}
+                   "process_step", "is_user_action", "importance", "source_ref", "confidence",
+                   "reviewed_by"}
+#: #1875 (B 06/11): what a catalog row means for the reply — change / key_read = main action,
+#: view = never listed (one summary), system = recorded by a machine, not a person
+IMPORTANCE = {"change", "key_read", "view", "system"}
 REGISTRY_COLUMNS = {"tenant_chain", "service", "env", "tool", "logger_family", "index_pattern",
                     "retention_days", "has_user_actions"}
 LIVE_GUARD = "'${tenant.log_trace_mode}' == 'live'"
@@ -193,6 +197,37 @@ def test_catalog_validator_r4():
         assert key not in seen, key
         seen.add(key)
     assert len(seen) == 57
+
+
+def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
+    """#1875 (B 06/11 "chỉ log quan trọng"): importance is DATA on every row, from the fixed
+    vocabulary; a GET is never a change (a read with audit meaning is an explicit key_read);
+    change / key_read are user actions and system rows are not."""
+    rows = _tables()["log_action_catalog"]
+    for row in rows:
+        assert row["importance"] in IMPORTANCE, row
+        if row["http_method"] == "GET":
+            assert row["importance"] in {"view", "key_read"}, row
+        if row["importance"] in {"change", "key_read"}:
+            assert row["is_user_action"] is True, row
+        if row["importance"] == "system":
+            assert row["is_user_action"] is False and row["http_method"] != "GET", row
+    by_class = {}
+    for row in rows:
+        by_class[row["importance"]] = by_class.get(row["importance"], 0) + 1
+    assert by_class == {"change": 36, "key_read": 1, "view": 8, "system": 12}
+    keys = {(r["service"], r["http_method"], r["path_template"]): r["importance"] for r in rows}
+    assert keys[("rsa_order", "GET", "/api/v1/order/{orderCode}")] == "view"
+    assert keys[("rsa_order", "POST", "/api/v1/payment/check-bill")] == "view"  # read-only POST
+    assert keys[("rsa_order", "GET", "/api/v1/order/continue-buying/{orderCode}")] == "key_read"
+
+
+def test_versions_bumped_with_the_definition():
+    """A published table / workflow whose definition changed needs a new version (CI pack
+    sync refuses "already installed with a DIFFERENT definition")."""
+    versions = {t["name"]: t["version"] for t in _pack()["tables"]}
+    assert versions["log_action_catalog"] == "1.3.0"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.5.0"
 
 
 @pytest.mark.parametrize("bad", [
