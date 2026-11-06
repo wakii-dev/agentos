@@ -584,8 +584,30 @@ def _interpret(spec: dict, data: dict[str, Any], run_id: str, step_id: str,
     # the fake HTTP handler runs inside the runner's event loop → own loop in a thread
     with ThreadPoolExecutor(max_workers=1) as pool:
         result = pool.submit(asyncio.run, coro).result()
+    _stand_in_refs(result.outputs, run_id, step_id, (extra or {}).get("tenant_id"))
     outputs = _no_nan(jsonsafe_outputs(dict(result.outputs)))
     return {k: v for k, v in outputs.items() if not str(k).startswith("_")}
+
+
+def _stand_in_refs(outputs: dict, run_id: str, step_id: str, tenant: str | None) -> None:
+    """Stand-in for ``materialize_report_artifacts``, which this engine does not run: a report
+    format that hands a file on (``Capability.hands_on_ref``) gets the ref the real path
+    returns, so a later step's ``${<step>.report.ref}`` binds. It proves the wiring only: no
+    bytes are stored, and neither the tenant check nor a storage failure is exercised."""
+    from dataclasses import replace
+
+    from services.runtime.operations.base import ReportArtifact
+    from services.runtime.report_delivery.capabilities import CAPABILITIES
+    from services.runtime.report_delivery.contracts import RenderedDelivery
+
+    for value in outputs.values():
+        if isinstance(value, ReportArtifact) and value.deliveries:
+            value.deliveries = tuple(
+                replace(d, ref=f"minio://golden/tenants/{tenant or 'fake'}/runs/{run_id}/"
+                               f"{step_id}/{d.filename}")
+                if isinstance(d, RenderedDelivery) and CAPABILITIES[d.format].hands_on_ref
+                else d
+                for d in value.deliveries)
 
 
 def _no_nan(value: Any) -> Any:

@@ -61,6 +61,7 @@ from .mcp_arg_format import ArgumentFormatError, render_arguments
 from .mcp_arg_validate import validate_schema as _validate  # both directions (T-2c)
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
+from .mcp_file_input import mask_content_echo, resolve_file_inputs
 from .mcp_keep_items import keep_at_hub
 from .mcp_usage_policy import with_usage_strategy
 
@@ -412,15 +413,18 @@ async def call_tool(
             from .mcp_external_call import guard_write
             guarded = guard_write(conn, policy, arguments, egress=egress,
                                   requester=principal_sub, identity=identity)
+        # AD-34: a declared file field goes out as base64, on a copy, after the guard
+        wire_arguments = resolve_file_inputs(conn, policy, arguments, run_id=run_id)
         try:
             output, status = await _dial(
-                policy, arguments, token=identity.token, idempotency_key=idempotency_key,
+                policy, wire_arguments, token=identity.token, idempotency_key=idempotency_key,
                 extra_headers={**(identity.headers or {}), TENANT_HEADER: policy.tenant_id,
                                **({RUN_HEADER: str(run_id)} if run_id else {})})
         except McpCallError as exc:  # R-12: an echoed credential is masked
             from .mcp_credentials_call import scrub_secrets
             from .mcp_person_pat import refused_by_system
-            masked = refused_by_system(scrub_secrets(exc, identity), conn, policy, identity,
+            unechoed = mask_content_echo(exc, wire_arguments, arguments)
+            masked = refused_by_system(scrub_secrets(unechoed, identity), conn, policy, identity,
                                        {"run_id": run_id, "usage_id": usage_id})
             if masked is exc:
                 raise

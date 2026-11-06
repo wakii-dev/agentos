@@ -32,15 +32,18 @@ class RenderedDelivery:
     media_type: str
     text: str | None = None
     content: bytes | None = None
+    #: ``minio://<bucket>/<key>`` once stored, for a format that hands its file on.
+    ref: str | None = None
 
     def public_dict(self) -> dict[str, Any]:
-        return {
+        public = {
             "channel": self.channel,
             "format": self.format,
             "filename": self.filename,
             "media_type": self.media_type,
             "text": self.text,
         }
+        return {**public, "ref": self.ref} if self.ref else public
 
 
 @dataclass(frozen=True)

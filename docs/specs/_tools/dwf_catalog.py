@@ -87,6 +87,9 @@ SYSTEM_MAP: dict[str, list[tuple[str, str]]] = {
 #    Which skill row calls which tool is NOT inferred here: it is reviewed data in
 #    dwf-tool-bindings.json (see bind()).
 R, W = "read", "write"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dwf_catalog_atlassian import ATLASSIAN_SERVERS  # noqa: E402
+
 SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     ("jira-confluence", "Jira + Confluence", "cả hai", "skill_owner_secret (PAT Jira / PAT Confluence của owner)", [
         ("jira_search", R, "L0", "query | jql, top_k (JQL trực tiếp, port từ AI Context Engine)", "issues[{key, summary, status, priority, duedate, updated, assignee, reporter}]"),
@@ -112,36 +115,7 @@ SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     # Only the tools a workflow binds are listed. jira_get_project_role lists every member
     # of a role, so it is bound ONLY to read back a grant the workflow itself just made
     # (R-21: verify after the write), never to look people up before one.
-    ("jira", "Jira (đọc)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
-        ("jira_get_issue", R, "L0", "issue_key", "key, summary, issuetype, status, assignee, assignee_name, reporter, reporter_name, monitor, monitor_name, …, comments[{author, author_name, created, body}], attachments[], links[]"),
-        ("jira_get_user_access", R, "L0", "username", "name, display_name, active, groups[] ({} = chưa có tài khoản)"),
-        ("jira_list_project_roles", R, "L0", "project_key", "items[{key: tên vai trò, value: liên kết …/role/<id>}]"),
-        ("jira_search", R, "L0", "jql, max_results?", "total, issues[{key, summary, status, priority, assignee, assignee_name, assignee_email, reporter, updated, duedate}]"),
-        ("jira_get_project_role", R, "L0", "project_key, role_id", "id, name, actors[{type, name, display_name}] — chỉ đọc lại sau khi cấp (R-21)"),
-        # spec ams-w1-02-aegis T-1 (WF-W1-02 Open → Confirm, id lấy theo tên bước)
-        ("jira_get_transitions", R, "L0", "issue_key", "items[{id, name, to}]"),
-        ("jira_get_edit_fields", R, "L0", "issue_key", "items[{id, name, schema_type, allowed_values[{id, value}]}]"),  # WF-W1-02 PL/Chuỗi/Monitor
-    ]),
-    ("jira-requester-read", "Jira — đọc ticket bằng PAT của người hỏi", "cả hai", "runner_pat (PAT Jira của người hỏi — BYOT)", [("jira_get_issue", R, "L0", "issue_key", "key, summary, issuetype, status, … (cùng hợp đồng jira.jira_get_issue)")]),  # access-request-chat-self-service R-21
-    ("jira-files", "Jira — tệp đính kèm", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [  # WF-W1-01 đọc tệp văn bản, ≤1MB
-        ("jira_get_attachment", R, "L0", "attachment_id", "attachment_id, filename, mime_type, size_bytes, encoding (text|base64), text|base64, truncated"),
-    ]),
-    ("confluence", "Confluence (đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
-        ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
-        ("confluence_list_spaces", R, "L0", "space_key?, type?, limit?, start?", "start, size, spaces[{key, name, type, url}] (rỗng = không có space đó)"),
-    ]),
-    ("jira-write", "Jira (ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
-        ("jira_add_comment", W, "L3", "issue_key, comment_body", "id, created"),
-        ("jira_update_issue", W, "L3", "issue_key, fields{id trường: giá trị}", "(trống — 204)"),
-        ("jira_transition", W, "L3", "issue_key, transition_id", "(trống — 204)"),
-    ]),
-    ("jira-admin", "Jira (quản trị quyền)", "cả hai", "approver_pat (PAT Jira của người duyệt — BYOT)", [
-        ("jira_add_user_to_project_role", W, "L3", "project_key, role_id, username", "id, name, actors[]"),
-        ("jira_add_user_to_group", W, "L3", "group, username", "name, users"),
-    ]),
-    ("confluence-admin", "Confluence (quản trị quyền)", "cả hai", "approver_pat (PAT Confluence của người duyệt — BYOT)", [
-        ("confluence_add_user_to_group", W, "L3", "username, group", "(không nội dung — 204)"),
-    ]),
+    *ATLASSIAN_SERVERS,
 ]
 _RSA_COMMON = [
     ("get_order", R, "L0", "order_code", "status, customer_code, customer_phone (masked), payment_method, amount_total, payment_lines[{method, amount, voucher_code?}], is_payment, created_at, completed_at, cancelled_at, delivery_status"),

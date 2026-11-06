@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -11,6 +11,7 @@
     "1.4.0 (W1 finish 1/3): + mcp_jira_jira_get_edit_fields (read: id trường + allowed_values trước khi WF-W1-02 ghi PL / Chuỗi / Monitor) and the fifth-plus server jira-files: mcp_jira_files_jira_get_attachment (read L0, WF-W1-01 đọc nội dung tệp đính kèm văn bản; aegis contract input attachment_id only, ≤1MB).",
     "1.5.0 (spec access-request-chat-self-service R-6, OQ-13 approved by B 2026-10-28): + mcp_jira_jira_get_project_role_groups — the GROUPS that hold one role of a Jira project, read before a grant to suggest a group (step project_role_groups). Same tool, a different job, so its own definition: the read op declares keep_items (services/runtime/tools/mcp_keep_items.py) and the HUB keeps only actors of type atlassian-group-role-actor minus the groups the usage excludes (exclude_groups, data), each reduced to {group, role}, BEFORE the answer reaches the tool_invocations ledger, the audit event, the activity result or the step output — no person actor is ever stored. The usage runs it once per role (step for_each over entry_link_ids, library-table 1.7.0) and gathers candidates / groups (for_each.gather). mcp_jira_jira_get_project_role@1.0.0 (every actor) stays the read-back after a grant. jira_list_project_roles: an unknown project is the contract's absent answer (x-agentos-absent-on [404], presence 'found').",
     "1.5.0 (spec access-request-chat-self-service R-20/G3, owner 2026-10-28): + mcp_confluence_confluence_list_spaces — checks INSIDE the workflow (the owner's read connection) that a requested space exists, instead of a chat-time read as the requester (who may have no PAT).",
+    "1.6.0 (spec ams-inc-08-1-aegis T-19, AD-34): + mcp_jira_files_write_jira_add_attachment (write L3) on the server jira-files-write: the input file_ref is a platform ref; the tool's content_base64 is declared agentos-object-content, so the hub reads the ref and sends the base64 right before the call (tools/mcp_file_input.py). The tool takes no link by design (aegis) and base64 never reaches a step.",
     "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
   ],
@@ -950,6 +951,100 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-files.jira_get_attachment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_files_write_jira_add_attachment",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-files-write",
+      "tools": [
+        "jira_add_attachment"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue, ví dụ AMS-123",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "description": "Tên tệp, ví dụ bao-cao.pdf",
+          "required": true
+        },
+        {
+          "name": "mime",
+          "description": "Kiểu tệp, ví dụ image/png",
+          "required": false
+        },
+        {
+          "name": "file_ref",
+          "description": "Tham chiếu tệp của nền tảng (minio://…), không phải nội dung tệp",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_files_write_jira_add_attachment",
+        "name": "Đính kèm tệp vào ticket Jira (aegis)",
+        "skill_type": "action",
+        "mission": "Đính kèm một tệp của nền tảng vào ticket Jira qua aegis (tối đa 5 MB) — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue, ví dụ AMS-123"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "required": true,
+            "description": "Tên tệp, ví dụ bao-cao.pdf"
+          },
+          {
+            "name": "mime",
+            "type": "string",
+            "required": false,
+            "description": "Kiểu tệp, ví dụ image/png"
+          },
+          {
+            "name": "file_ref",
+            "type": "string",
+            "required": true,
+            "description": "Tham chiếu tệp của nền tảng (minio://…), không phải nội dung tệp"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "attachments",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_add_attachment",
+            "kind": "tool_call",
+            "description": "Đính kèm một tệp của nền tảng vào ticket Jira qua aegis (tối đa 5 MB) — ghi, cần duyệt.",
+            "params": {
+              "server": "jira-files-write",
+              "tool": "jira_add_attachment",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "filename": "${filename}",
+                "mime": "${mime}",
+                "content_base64": "${file_ref}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-files-write.jira_add_attachment"
         }
       }
     },

@@ -18,6 +18,10 @@ class Capability:
     passthrough: bool = False
     extension_locked: bool = False
     aliases: frozenset[str] = frozenset()
+    #: The rendered file is handed on to a later step of the run: it is stored under the
+    #: run's tenant (what ``object_refs`` reads) and its ``minio://`` ref rides in the step
+    #: output; a file that cannot be stored fails the step (nothing to hand on).
+    hands_on_ref: bool = False
 
 
 @dataclass(frozen=True)
@@ -30,6 +34,9 @@ class DeliveryRequest:
     #: ``mode = "update_by_key"`` (spec cowork-sheet-row-enrich H7) it also carries
     #: ``key, set, stamp?, note?`` and ``sheet`` may be omitted (first visible sheet).
     template: dict[str, Any] | None = None
+    #: Heading lines of an image deliverable, printed above the table.
+    title: str | None = None
+    source_note: str | None = None
 
 
 _CAPABILITIES: tuple[Capability, ...] = (
@@ -48,6 +55,10 @@ _CAPABILITIES: tuple[Capability, ...] = (
         "Word (.docx)", "Word (.docx)", aliases=frozenset({"word"}),
     ),
     Capability("csv", frozenset({"download"}), ".csv", "text/csv; charset=utf-8", "CSV (.csv)", "CSV (.csv)"),
+    Capability(
+        "png", frozenset({"download"}), ".png", "image/png", "Ảnh PNG (.png)", "PNG image (.png)",
+        hands_on_ref=True,
+    ),
     Capability(
         "attachment", frozenset({"download"}), None, "application/octet-stream",
         "Tệp đính kèm", "Attachment", passthrough=True, extension_locked=True,
@@ -231,6 +242,21 @@ def _update_by_key_members(raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
+    """``title`` / ``source_note`` of a deliverable: non-empty text, png only (fail loud)."""
+    out: dict[str, str] = {}
+    for name in ("title", "source_note"):
+        value = item.get(name)
+        if value is None:
+            continue
+        if fmt != "png":
+            raise ValueError(f"report {name!r} requires a png deliverable")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"report {name!r} must be non-empty text")
+        out[name] = value.strip()
+    return out
+
+
 def normalize_output_filename(fmt: str, value: Any) -> str:
     """Validate a Portal-selected download name and align its extension to ``fmt``."""
     if isinstance(value, str) and value.strip().endswith("."):
@@ -283,7 +309,8 @@ def normalize_deliverables(
             if filename in download_names:
                 raise ValueError(f"duplicate report download filename {filename!r}")
             download_names.add(filename)
-        normalized.append(DeliveryRequest(channel, fmt, filename, _template(item, fmt, channel)))
+        normalized.append(DeliveryRequest(
+            channel, fmt, filename, _template(item, fmt, channel), **_image_heading(item, fmt)))
     return tuple(normalized)
 
 

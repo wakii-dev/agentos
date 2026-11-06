@@ -285,6 +285,76 @@
           "match": "operations/0/params/column_map"
         }
       ]
+    },
+    {
+      "skill_id": "table_evidence_image",
+      "version": "1.0.0",
+      "params": {
+        "columns": [
+          "Mã",
+          "Số tiền",
+          "Ngày thu"
+        ],
+        "column_map": [
+          {
+            "as": "Mã",
+            "from": "code"
+          },
+          {
+            "as": "Số tiền",
+            "from": "amount"
+          },
+          {
+            "as": "Ngày thu",
+            "from": "paid_at"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "MOCK-0001",
+            "amount": 1500000,
+            "paid_at": "2026-11-06",
+            "secret": "x"
+          },
+          {
+            "code": "MOCK-0002",
+            "amount": null,
+            "paid_at": null,
+            "secret": "y"
+          }
+        ],
+        "title": "Bảng đối chiếu mẫu",
+        "source_note": "Nguồn: dữ liệu mẫu qua API, không phải ảnh chụp màn hình",
+        "filename": "evidence-mock.png"
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "Mã",
+            "Số tiền",
+            "Ngày thu"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "png",
+              "filename": "evidence-mock.png",
+              "media_type": "image/png"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": "code"
+          },
+          "match": "operations/0/params/columns"
+        }
+      ]
     }
   ]
 }
