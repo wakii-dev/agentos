@@ -212,6 +212,16 @@ describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
     expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
   });
 
+  it("lý do sso_relogin ⇒ giữ câu của server (cách đăng nhập lại), không Thử lại (#1877)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
+      choices: [], reason: "sso_relogin", error: "Inside - Nghỉ phép chưa nhận được phiên đăng nhập công ty.",
+    } } });
+    renderRun();
+    expect(await screen.findByText("Inside - Nghỉ phép chưa nhận được phiên đăng nhập công ty.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+  });
+
   it("lý do tạm thời (timeout) ⇒ câu của form + vẫn có Thử lại (#1711)", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
     vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {

@@ -19,6 +19,12 @@ Two doors, one rule:
 * the call itself (``mcp_client_hub._resolve_token``) — :func:`token_signed_in_via_sso`
   on the forwarded bearer, so a path with no run door (slot choices) says the same.
 
+A company sign-in can also be refused AFTER the call (#1877): the gateway reads the company
+token Keycloak stored at login, and answers 403 ``token exchange failed`` when it cannot use
+it — :func:`stale_sign_in_refusal`. Nothing AgentOS holds can predict this: the bearer carries
+no expiry of that stored token, so it is classified from the gateway's answer, never guessed
+from the age of the session.
+
 Not an authorisation decision: the company system still authorises the person. This only
 refuses a call that cannot succeed, and names the fix.
 """
@@ -32,6 +38,13 @@ from .mcp_schema_ddl import TABLE_SERVERS
 
 #: ``McpCallError.reason`` / ``CredentialNotReady.missing[].reason`` of this refusal.
 REASON_SSO_REQUIRED = "sso_required"
+#: ``McpCallError.reason`` of a company sign-in the gateway could not use (#1877).
+REASON_SSO_RELOGIN = "sso_relogin"
+#: Both are fixed only by the person signing in again: a retry cannot help.
+SIGN_IN_REASONS = frozenset({REASON_SSO_REQUIRED, REASON_SSO_RELOGIN})
+#: The aegis refusal for a stored company token it could not read or use, EXACTLY (authz-svc:
+#: ``ExchangeDenied`` adds ``: <cause>`` — e.g. ``client_pat_missing``, which a sign-in cannot fix).
+_GATEWAY_UNUSABLE_SIGN_IN = "token exchange failed"
 #: The wire path whose servers authorise the real person (spec mcp-aegis-inside).
 COMPANY_TRANSPORT = "aegis"
 
@@ -95,19 +108,54 @@ def _provider_labels(target: Any) -> list[str]:
         return []
 
 
-def sso_required_message(target: Any, server_names: list[str]) -> str:
-    """The person-facing sentence: which system, why, and which button to use."""
+def _sign_in_how(target: Any) -> str:
+    """Which button to sign in with (the labels on the login page)."""
     labels = _provider_labels(target)
     if len(labels) > 1:
-        how = ", ".join(f"«{x}»" for x in labels[:-1]) + f" hoặc «{labels[-1]}»"
-    elif labels:
-        how = f"«{labels[0]}»"
-    else:
-        how = "tài khoản công ty"
-    systems = ", ".join(dict.fromkeys(n for n in server_names if n)) or "Hệ thống công ty"
-    return (f"{systems} chỉ nhận yêu cầu từ tài khoản công ty, nhưng anh chị đang đăng "
-            "nhập bằng tên đăng nhập và mật khẩu. Anh chị đăng xuất rồi đăng nhập lại "
-            f"bằng {how} để em làm tiếp nhé.")
+        return ", ".join(f"«{x}»" for x in labels[:-1]) + f" hoặc «{labels[-1]}»"
+    return f"«{labels[0]}»" if labels else "tài khoản công ty"
+
+
+def _systems(server_names: list[str]) -> str:
+    return ", ".join(dict.fromkeys(n for n in server_names if n)) or "Hệ thống công ty"
+
+
+def sso_required_message(target: Any, server_names: list[str]) -> str:
+    """The person-facing sentence: which system, why, and which button to use."""
+    return (f"{_systems(server_names)} chỉ nhận yêu cầu từ tài khoản công ty, nhưng anh chị "
+            "đang đăng nhập bằng tên đăng nhập và mật khẩu. Anh chị đăng xuất rồi đăng nhập "
+            f"lại bằng {_sign_in_how(target)} để em làm tiếp nhé.")
+
+
+def sso_relogin_message(target: Any, server_names: list[str]) -> str:
+    """The sentence for a company sign-in the gateway could not use. It says "thường do", and
+    names the way out if signing in again does not help: the gateway's bare refusal also
+    covers causes a sign-in cannot fix (a missing group, a broker fault)."""
+    return (f"{_systems(server_names)} chưa nhận được phiên đăng nhập công ty hiện tại của "
+            "anh chị, thường do phiên đã cũ. Anh chị đăng xuất rồi đăng nhập lại bằng "
+            f"{_sign_in_how(target)}, sau đó chạy lại quy trình giúp em nhé. Nếu đăng nhập "
+            "lại vẫn gặp lỗi này, anh chị báo quản trị hệ thống giúp em.")
+
+
+def stale_sign_in_refusal(exc: Any, conn: Any, policy: Any) -> Any:
+    """``exc`` unchanged, unless it is the gateway refusing the company token behind a
+    ``user`` call: then a FINAL :class:`McpCallError` (reason :data:`REASON_SSO_RELOGIN`) that
+    tells the person how to resolve it. The gateway's reason stays on ``gateway_reason`` for
+    the log; the sentence carries none of the gateway's text and nothing of the token."""
+    from .mcp_client_hub import McpCallError
+    from .mcp_gateway_deny import GATEWAY_FORBIDDEN
+
+    if (exc.code != GATEWAY_FORBIDDEN or policy.token_strategy != "user"
+            or exc.gateway_reason.strip().lower() != _GATEWAY_UNUSABLE_SIGN_IN
+            or not requires_company_identity(token_strategy="user", transport=policy.transport,
+                                             zone=policy.zone)):
+        return exc
+    names = server_display_names(conn, tenant_id=policy.tenant_id,
+                                 server_keys=[policy.server_key])
+    refused = McpCallError(sso_relogin_message(conn, names), reason=REASON_SSO_RELOGIN,
+                           code=exc.code, gateway_reason=exc.gateway_reason)
+    refused.final = True  # type: ignore[attr-defined]  # only a new sign-in helps
+    return refused
 
 
 # ``name`` is the person-facing display name only: a server without one is NULL, never its
@@ -191,8 +239,8 @@ def assert_person_run_ready(target: Any, *, tenant_id: str, workflow_id: str,
 
 
 __all__ = [
-    "COMPANY_TRANSPORT", "REASON_SSO_REQUIRED", "assert_person_run_ready",
-    "assert_requester_identity",
-    "requires_company_identity", "server_display_names", "sso_required_message",
-    "token_signed_in_via_sso",
+    "COMPANY_TRANSPORT", "REASON_SSO_RELOGIN", "REASON_SSO_REQUIRED", "SIGN_IN_REASONS",
+    "assert_person_run_ready", "assert_requester_identity",
+    "requires_company_identity", "server_display_names", "sso_relogin_message",
+    "sso_required_message", "stale_sign_in_refusal", "token_signed_in_via_sso",
 ]

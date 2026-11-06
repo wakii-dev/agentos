@@ -227,7 +227,7 @@ READ_ACCOUNT, READ_LOOKUP, READ_LATER = "account", "lookup", "later"
 #: ``McpCallError.reason`` values that mean "not with this person's account" (a missing
 #: or expired personal access token is ``auth``; ``no_credential_headers`` is mapped to
 #: ``policy`` by the call paths today, listed so a raise site that keeps it is covered).
-_ACCOUNT_REASONS = frozenset({"auth", "not_permitted", "sso_required",
+_ACCOUNT_REASONS = frozenset({"auth", "not_permitted", "sso_required", "sso_relogin",
                               "no_credential_headers"})
 
 

@@ -77,6 +77,7 @@ MCP_TIMEOUT_DEFAULT_S = 30
 CALL_REASONS: tuple[str, ...] = (
     "policy", "schema", "http", "ssrf", "timeout", "auth", "not_permitted",
     "sso_required",  # requester signed in by password; company system needs SSO
+    "sso_relogin",  # company sign-in the gateway could not use: sign in again (#1877)
 )
 
 MCP_CALL_SECONDS = Histogram(
@@ -423,9 +424,11 @@ async def call_tool(
         except McpCallError as exc:  # R-12: an echoed credential is masked
             from .mcp_credentials_call import scrub_secrets
             from .mcp_person_pat import refused_by_system
+            from .mcp_requester_identity import stale_sign_in_refusal
             unechoed = mask_content_echo(exc, wire_arguments, arguments)
             masked = refused_by_system(scrub_secrets(unechoed, identity), conn, policy, identity,
                                        {"run_id": run_id, "usage_id": usage_id})
+            masked = stale_sign_in_refusal(masked, conn, policy)
             if masked is exc:
                 raise
             raise masked from None
