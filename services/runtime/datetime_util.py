@@ -40,6 +40,16 @@ _FIXED_TOKENS: tuple[tuple[str, str], ...] = (
 )
 
 
+#: Explicit column format for ISO-8601 text (``2023-08-15T07:58:57.723201``, with or without
+#: fraction / ``Z`` / ``+hh:mm``). A DECLARED format like any other — never inferred.
+ISO8601_FORMAT = "ISO8601"
+
+
+def is_iso8601_format(fmt: str) -> bool:
+    """True when *fmt* is the declared ISO-8601 column format (case-insensitive)."""
+    return (fmt or "").strip().upper() == ISO8601_FORMAT
+
+
 def is_friendly_format(fmt: str) -> bool:
     """True when *fmt* is user tokens (``dd/MM/yyyy``), not a strftime pattern (``%d/%m/%Y``)."""
     return "%" not in fmt
@@ -119,13 +129,18 @@ def parse_series(values: "pd.Series", fmt: str) -> ParseResult:
     Unparseable values become ``NaT`` (pandas ``errors="coerce"``) and are counted so the
     caller can fail loudly instead of shipping a wrong column.
     """
-    strftime_fmt = friendly_to_strftime(fmt)
     cleaned = (
         values.astype("string")
         .str.replace(r"^\s*'+", "", regex=True)
         .str.strip()
     )
-    parsed = pd.to_datetime(cleaned, format=strftime_fmt, errors="coerce")
+    if is_iso8601_format(fmt):
+        # Declared ISO-8601 (API payloads): optional fraction/offset per value; offsets are
+        # normalised to UTC and dropped so the column stays naive like every other format.
+        parsed = pd.to_datetime(cleaned, format="ISO8601", errors="coerce", utc=True)
+        parsed = parsed.dt.tz_convert(None)
+    else:
+        parsed = pd.to_datetime(cleaned, format=friendly_to_strftime(fmt), errors="coerce")
     # A value that was ALREADY empty is not a parse failure — it is just missing input.
     was_blank = cleaned.isna() | (cleaned == "")
     attempted = ~was_blank
@@ -218,6 +233,8 @@ def is_datetime_like(value: Any) -> bool:
 __all__ = [
     "is_friendly_format",
     "friendly_to_strftime",
+    "ISO8601_FORMAT",
+    "is_iso8601_format",
     "ParseResult",
     "parse_series",
     "is_real_datetime_series",

@@ -2576,7 +2576,7 @@
           },
           "params": {
             "column_formats": {
-              "createdDate": "%Y-%m-%dT%H:%M:%S.%fZ"
+              "createdDate": "ISO8601"
             },
             "derivations": [
               {
@@ -2818,9 +2818,9 @@
           },
           "params": {
             "column_formats": {
-              "created": "%Y-%m-%dT%H:%M:%S.%fZ",
-              "modified": "%Y-%m-%dT%H:%M:%S.%fZ",
-              "einvoice_date": "%Y-%m-%dT%H:%M:%S.%fZ",
+              "created": "ISO8601",
+              "modified": "ISO8601",
+              "einvoice_date": "ISO8601",
               "date_from": "yyyy-MM-dd",
               "date_to": "yyyy-MM-dd",
               "as_of": "yyyy-MM-dd"
@@ -3153,7 +3153,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.1",
       "tenants": [
         "fptshop"
       ],
