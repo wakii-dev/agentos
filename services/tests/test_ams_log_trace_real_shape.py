@@ -35,7 +35,8 @@ from services.runtime.specs.expr_engine import ExprEngine
 from services.runtime.specs.guard import eval_guard_strict
 from services.tests.test_ams_log_trace_pack import _bound_steps, _tables
 
-CTX = OpContext(expr=ExprEngine())
+CTX = OpContext(expr=ExprEngine(),
+                extra={"_blackboard": {"replacements": _tables()["log_record_kinds"]}})
 #: a guard term "<step>.<table>.<n>" that is NOT followed by a field (a has-a-row test)
 HAS_ROW = re.compile(r"\b(s\w+)\.(\w+)\.(\d+)\b(?!\.)")
 
@@ -142,7 +143,7 @@ def test_the_reply_keeps_main_actions_and_the_window_is_data():
 
 def _conclude(**facts) -> list[str]:
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "expected_missing": 0}
+            "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([{**base, **facts}]), rules, "exceptions", CTX.expr,
                     check_form="conditions")
@@ -168,8 +169,12 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
     for user, main, missing in [(0, 0, 0), (0, 0, 1), (3, 0, 0), (3, 0, 1), (3, 2, 0),
                                 (3, 2, 1)]:
         for view in (0, 2):
-            assert len(_conclude(user_rows=user, main_rows=main, view_rows=view,
-                                 expected_missing=missing)) == 1
+            # #1878: a missing expected event is either contradicted or unverifiable
+            for contradicted in sorted({0, missing}):
+                assert len(_conclude(user_rows=user, main_rows=main, view_rows=view,
+                                     expected_missing=missing,
+                                     contradicted_expected=contradicted,
+                                     unverifiable_expected=missing - contradicted)) == 1
     reason = _bound_steps()["s06_conclusion"]["params"]["rules"]
     assert any("chỉ có lượt xem" in r["reason"] for r in reason if r["id"] == "no_action_in_log")
 
@@ -177,7 +182,8 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
 def _reason(**facts) -> str:
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "expected_missing": 0, **facts}
+            "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
+            **facts}
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     return out["reason"].iloc[0]
 
@@ -234,3 +240,81 @@ def test_a_multi_valued_trace_or_request_id_collapses_to_its_first_value():
         assert out["request_id"].tolist() == ["r-1", "", "r-9"], sid
         assert out["trace_key"].tolist() == ["/trace/c09abaca6095c1ddfe17388388b4ae6c",
                                              "/trace-unknown", "/trace/t-9"], sid
+
+
+def _tag_with(rows: list[dict], kinds: list[dict]) -> pd.DataFrame:
+    params = _bound_steps()["s02t_rsa_ecom"]["params"]
+    ctx = OpContext(expr=ExprEngine(), extra={"_blackboard": {"replacements": kinds}})
+    return _run(derive_column.execute(params, pd.DataFrame(rows), ctx))
+
+
+def test_a_non_http_record_is_system_by_the_kinds_table():
+    """#1878 (run_8aa06112e1d44416): rsa-ecom logs Redis cache records (kind REDIS, method
+    SET / GET, path 'REDIS - SET - …'); they reached the reply as "thao tác chưa định danh".
+    Which logger kinds / methods are HTTP is the DATA table log_record_kinds: a line whose
+    method or kind is not in it is ``system`` (never sent to the catalog, never a user action);
+    a missing kind keeps the old path rule. Red when s02t loses the table rule, and the table
+    really decides: drop the NestLogger row ⇒ a NestLogger line becomes system too."""
+    redis = "REDIS - SET - undefinedNOTI_PHONE_ORDER_AT_SHOP:00000TEST00000009"
+    rows = [{"method": "SET", "path": redis, "kind": "REDIS"},
+            {"method": "GET", "path": redis.replace("SET", "GET"), "kind": "REDIS"},
+            {"method": "POST", "path": "/api/v1/order", "kind": "NestLogger"},
+            {"method": "GET", "path": "/api/v1/order-online?orderCode=X1"},
+            {"method": "GET", "path": "/api/v1/x", "kind": "CoreService"},
+            {"method": "GET", "path": "/api/v1/y", "kind": "SomeNewLogger"},
+            {"method": None, "path": "", "kind": "InternalException"}]
+    kinds = _tables()["log_record_kinds"]
+    out = _tag_with(rows, kinds)
+    assert out["direction"].tolist() == ["system", "system", "inbound", "inbound", "outbound",
+                                         "system", "other"]
+    assert out["svc_path"].tolist() == ["", "", "/rsa_ecom/api/v1/order",
+                                        "/rsa_ecom/api/v1/order-online", "", "", ""]
+    assert set(out.loc[out["direction"] == "system", "trace_ref"]) == {"/trace-none"}
+    no_nest = [k for k in kinds if k["record_type"] != "kind:NestLogger"]
+    assert _tag_with(rows, no_nest)["direction"].tolist()[2] == "system"
+    roles = {k["record_type"]: k["role"] for k in kinds}
+    assert {r for r, v in roles.items() if v == "http_method"} == {
+        f"method:{m}" for m in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")}
+
+
+def _identity(expected: list[dict], log: list[dict]) -> dict:
+    params = _bound_steps()["s05c_identity"]["params"]
+    frame = pd.DataFrame([{"expected": {"records": expected}, "log": {"records": log}}])
+    return _run(derive_column.execute(params, frame, CTX)).iloc[0].to_dict()
+
+
+def _log(step, employee, **kw) -> dict:
+    return {"process_step": step, "employee_code": employee, "direction": "inbound",
+            "_join_status": "both", **kw}
+
+
+def test_a_missing_expected_event_is_contradicted_only_when_identity_is_logged():
+    """#1878: claim_contradicted needs an expected event the log COULD confirm. Its step on a
+    line WITHOUT an employee code (rsa-ecom on CI) ⇒ unverifiable; its step logged with an
+    employee code (someone else, or outside the time window) or not logged at all ⇒
+    contradicted. Steps compare as text (1 == 1.0 after a frame)."""
+    missing = [{"_match": "missing_right", "process_step": 1, "employee_code": "NV1"},
+               {"_match": "missing_right", "process_step": 2, "employee_code": "NV1"},
+               {"_match": "missing_right", "process_step": 4, "employee_code": "NV1"},
+               {"_match": "missing_left", "process_step": 1.0, "employee_code": ""}]
+    log = [_log(1.0, ""), _log(2.0, "NV2"), _log(None, ""),
+           _log(4.0, "", direction="system"), _log(4.0, "", _join_status="left_only")]
+    got = _identity(missing, log)
+    assert (got["unverifiable_expected"], got["contradicted_expected"]) == (1, 2)
+    assert got["anonymous_steps"] == ["1"]
+    got = _identity(missing[:1], [_log(1.0, ""), _log(1.0, "NV9")])
+    assert (got["unverifiable_expected"], got["contradicted_expected"]) == (1, 0)
+
+
+def test_unverifiable_identity_never_concludes_a_contradiction():
+    """#1878: the conclusion of run_8aa06112e1d44416 (expected_missing 2, no employee code
+    on the step's lines) is employee_unverifiable — a resolvable "không đủ dữ liệu", never
+    claim_contradicted; one verifiable miss keeps the contradiction (never hidden)."""
+    assert _conclude(main_rows=1, expected_missing=2, unverifiable_expected=2) == \
+        ["employee_unverifiable"]
+    assert "Không đủ dữ liệu để đối chiếu người thao tác" in _reason(
+        expected_missing=2, unverifiable_expected=2)
+    assert _conclude(main_rows=1, expected_missing=2, unverifiable_expected=1,
+                     contradicted_expected=1) == ["claim_contradicted"]
+    assert _conclude(user_rows=0, main_rows=0, expected_missing=2,
+                     unverifiable_expected=2) == ["no_action_in_log"]
