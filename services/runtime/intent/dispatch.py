@@ -25,12 +25,13 @@ run?" assertable.
 """
 from __future__ import annotations
 
+import json
 import secrets
 from dataclasses import dataclass
 from typing import Any
 
 from ..recording_params import ParamInvalid
-from ..run_param_check import PARAM_CLOCK_KEY
+from ..run_param_check import PARAM_CLOCK_KEY, typed_run_inputs
 from .labels import ref_of
 from .plan import GATE_ASK, GATE_DENY, JobPlan
 
@@ -214,6 +215,12 @@ def _assert_assigned(store: Any, principal: Any, workflow_id: str,
     return row
 
 
+def _definition_of(row: Any) -> Any:
+    """The stored definition of a workflow row (JSON text or already parsed)."""
+    raw = (row or {}).get("definition_json") if isinstance(row, dict) else None
+    return json.loads(raw) if isinstance(raw, str) else raw
+
+
 def _stamp_param_clock(store: Any, row: Any, inputs: dict, *, tenant_id: str,
                        workflow_id: str) -> None:
     """The chat / MCP confirm is a person's door like ``POST /runs`` (review MAP-1 / R-5):
@@ -221,13 +228,10 @@ def _stamp_param_clock(store: Any, row: Any, inputs: dict, *, tenant_id: str,
     frozen parameter clock (``run_param_check.run_start_clock``) before any run row. A bad
     or missing value raises ``ParamInvalid`` (the caller asks for it); an unreadable stored
     schedule zone is a :class:`DispatchError` — never guessed."""
-    import json
-
     from ..ai.spec_inputs import recording_fetch_ops
     from ..run_param_check import ScheduleZoneError, run_start_clock
 
-    raw = (row or {}).get("definition_json") if isinstance(row, dict) else None
-    definition = json.loads(raw) if isinstance(raw, str) else raw
+    definition = _definition_of(row)
     if not isinstance(definition, dict) or not recording_fetch_ops(definition):
         return
     try:
@@ -268,11 +272,13 @@ async def start_run(
         raise DispatchError(
             "refusing to start a run without a tenant: the caller has no chain")
     row = _assert_assigned(store, principal, workflow_id, tenant_id, conn)
+    # A slot's choice is text ("11"), a declared number must reach its tool as one (#1916).
+    params = typed_run_inputs(_definition_of(row), dict(plan.params))
     _assert_credentials_ready(store, row, tenant_id=tenant_id, workflow_id=workflow_id,
                               conn=conn,
                               identity_provider=getattr(principal, "identity_provider", None),
-                              inputs=dict(plan.params))
-    inputs = {**dict(plan.params), "chain": tenant_id, "initiator": initiator,
+                              inputs=params)
+    inputs = {**params, "chain": tenant_id, "initiator": initiator,
               "plan_hash": plan.plan_hash}
     inputs.pop(PARAM_CLOCK_KEY, None)               # server-owned, never from a client
     _stamp_param_clock(store, row, inputs, tenant_id=tenant_id, workflow_id=workflow_id)

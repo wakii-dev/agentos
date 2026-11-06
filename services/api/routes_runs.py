@@ -134,7 +134,7 @@ async def start_run(
 
     from ._dataset_read_access import assert_raw_dataset_access
     assert_raw_dataset_access(p, _defn)
-
+    req.inputs = start_service.typed_inputs(_defn, req.inputs)
     # R-2 fail-loud gate: refuse to run a workflow that has NO executable steps.
     start_service.assert_workflow_runnable(_defn, req.workflow_id)
     start_service.assert_credentials_ready(store, wf_data, _defn, _tid, req.workflow_id,

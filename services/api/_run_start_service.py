@@ -11,7 +11,7 @@ Gate order (unchanged):
   1. ``resolve_workflow_for_run``      → WORKFLOW_NOT_FOUND (tenant-scoped lookup)
                                        → PERMISSION_DENIED  (worker assignment, O-3)
   2. ``parse_definition``              → definition_json decode
-  3. ``assert_workflow_runnable``      → RUN_NOT_RUNNABLE (no executable steps)
+  3. ``typed_inputs`` (422, #1916), ``assert_workflow_runnable`` → RUN_NOT_RUNNABLE
      ``assert_credentials_ready``      → RESOURCE_CONFLICT (owner credential, R-13)
   4. ``assert_input_date_ranges``      → INVALID_DATE_RANGE
      ``assert_recording_params``       → 422 param_invalid / param_missing (R-5)
@@ -34,6 +34,7 @@ import json
 import logging
 from typing import Any
 
+from ._run_typed_inputs import typed_inputs  # noqa: F401  (gate 3, #1916)
 from .errors import workflow_problem
 
 logger = logging.getLogger("agentos.api.routes_runs")

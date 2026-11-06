@@ -82,7 +82,7 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
 
     pack = _pack()
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "1.2.1"
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "1.2.2"
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \
@@ -221,3 +221,13 @@ def test_without_a_ticket_date_the_log_age_names_its_real_anchor(tmp_path):
     row = _records(run["outputs"]["s01j_check_facts"]["rows_derived"])[0]
     assert "ngày trước ngày nhận ticket" not in row["log_text"]
     assert "lượt không kèm ngày nhận ticket" in row["log_text"]
+
+
+def test_the_reply_names_the_vendor_and_never_claims_a_transaction_code():
+    """#1916, run_7b5505455a864207: ``details[].transactionVendor`` holds the vendor's NAME (real
+    order: VNPAY), so "mã giao dịch đối tác: VNPAY" claimed a code the order does not give."""
+    wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
+    assert "mã giao dịch đối tác" not in json.dumps(wf["definition"]["steps"], ensure_ascii=False)
+    reply = _cases()["all_match_sku_promotion_amount"]["expect"]["decisions"][
+        "outputs.s01j_check_facts.rows_derived.0.reply"]
+    assert "(đối tác: MoMo)" in reply

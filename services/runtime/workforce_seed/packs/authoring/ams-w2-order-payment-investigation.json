@@ -2914,6 +2914,7 @@
           }
         },
         "s01f_payment_rows": {
+          "title": "Tính từng mã thanh toán: số đã thu, phương thức, đối tác",
           "guard": "s01e_get_order_by_order_code.payments.0",
           "inputs": {
             "rows": "${s01e_get_order_by_order_code.payments}"
@@ -2930,7 +2931,7 @@
                 "expr": "join_text([m['name'] for m in methods], ' + ') if not_null(methods) else None"
               },
               {
-                "as": "partner_txn",
+                "as": "vendor_name",
                 "expr": "join_text([map_value('transactionVendor', d) for m in methods for d in map_value('details', m, []) if not_null(map_value('transactionVendor', d))], ', ') if not_null(methods) else None"
               },
               {
@@ -3082,7 +3083,7 @@
                 "pay_paid_codes": "${s01g_payment_totals.totals.0.Số mã đã thu?}",
                 "pay_paid": "${s01g_payment_totals.totals.0.Tổng đã thu?}",
                 "pay_owing": "${s01g_payment_totals.totals.0.Tổng còn thiếu?}",
-                "pay_partner_txn": "${s01f_payment_rows.rows_derived?}",
+                "pay_vendor_names": "${s01f_payment_rows.rows_derived?}",
                 "einvoice_version": "${s01h_get_einvoice_by_order_code.version?}",
                 "einvoice_no": "${s01h_get_einvoice_by_order_code.invoice.numBill?}",
                 "einvoice_sym": "${s01h_get_einvoice_by_order_code.invoice.symBill?}",
@@ -3175,7 +3176,7 @@
               },
               {
                 "as": "payment_text",
-                "expr": "('đã thu ' + cell_text(col['pay_paid_codes']) + '/' + cell_text(col['pay_codes']) + ' mã, tổng đã thu ' + cell_text(col['pay_paid']) + ' đ, còn thiếu ' + cell_text(col['pay_owing']) + ' đ' + (' (mã giao dịch đối tác: ' + join_text([cell_text(map_value('partner_txn', r)) for r in (map_value('records', col['pay_partner_txn'], col['pay_partner_txn']) or []) if cell_text(map_value('partner_txn', r)) != ''], ', ') + ')' if len([1 for r in (map_value('records', col['pay_partner_txn'], col['pay_partner_txn']) or []) if cell_text(map_value('partner_txn', r)) != '']) > 0 else '')) if not_null(col['pay_codes']) else 'chưa có giao dịch thanh toán trên đơn'"
+                "expr": "('đã thu ' + cell_text(col['pay_paid_codes']) + '/' + cell_text(col['pay_codes']) + ' mã, tổng đã thu ' + cell_text(col['pay_paid']) + ' đ, còn thiếu ' + cell_text(col['pay_owing']) + ' đ' + (' (đối tác: ' + join_text([cell_text(map_value('vendor_name', r)) for r in (map_value('records', col['pay_vendor_names'], col['pay_vendor_names']) or []) if cell_text(map_value('vendor_name', r)) != ''], ', ') + ')' if len([1 for r in (map_value('records', col['pay_vendor_names'], col['pay_vendor_names']) or []) if cell_text(map_value('vendor_name', r)) != '']) > 0 else '')) if not_null(col['pay_codes']) else 'chưa có giao dịch thanh toán trên đơn'"
               },
               {
                 "as": "einvoice_text",
@@ -3432,7 +3433,7 @@
           }
         }
       },
-      "version": "1.2.1",
+      "version": "1.2.2",
       "tenants": [
         "fptshop"
       ],
