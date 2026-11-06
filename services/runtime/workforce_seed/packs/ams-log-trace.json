@@ -11,7 +11,8 @@
     "#1876 (bản 2.7, wf 1.5.1): nguồn .NET (payment-gateway, einvoice) ghi trace_id / request_id thành MẢNG chuỗi (Serilog fields.TraceId); hợp đồng ict-log-read nhận string | mảng chuỗi | null và s02t_* đọc bằng first_text (phần tử đầu không rỗng) — một mã duy nhất cho phép nối theo trace và lọc trùng.",
     "#1878 (bản 2.8, wf 1.6.0, log_action_catalog 1.4.0, log_record_kinds 1.0.0): (1) dòng log không phải lời gọi HTTP (kind REDIS, method SET/GET của bộ nhớ đệm…) ⇒ chiều 'system' theo bảng DỮ LIỆU log_record_kinds (s02t_* column_derive@1.1.0 replace_by_table) — không bao giờ là thao tác chưa định danh, chỉ đếm + nêu loại log; thêm POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom) là lượt xem. (2) claim_contradicted chỉ khi sự kiện kỳ vọng thiếu mà ĐỐI CHIẾU ĐƯỢC người thao tác (s05c_identity: bước có dòng log mang mã NV hoặc không có dòng nào của bước); bước chỉ có dòng log không mã NV ⇒ employee_unverifiable ('không đủ dữ liệu để đối chiếu người thao tác').",
     "#1883 (bản 2.9, wf 1.7.0, log_action_catalog 1.5.0, log_record_kinds 1.1.0): (1) kind InternalException = bản ghi lỗi của request HTTP (exception filter NestJS; request lỗi không có dòng NestLogger) ⇒ vai trò http_failure: chiều inbound, qua bản đồ, đếm lỗi khi HTTP ≥ 400, không cho mã NV theo trace; lượt xem bị lỗi được nêu một câu riêng, vẫn không là thao tác chính. (2) claim_contradicted chỉ khi có bằng chứng: bước có dòng log mang mã NV (NV khác hoặc lệch giờ); không có dòng nào của bước ⇒ kết luận mới expected_not_in_log; dòng của bước không mã NV ⇒ employee_unverifiable. Thứ tự: claim_contradicted > employee_unverifiable > expected_not_in_log. (3) câu trả lời nêu nguồn log không ghi mã NV (vd rsa_ecom). (4) thêm 9 dòng bản đồ (đọc mã nguồn), gồm 3 dòng payment_gateway cho log có method/status sau aegis MR !101.",
-    "#1886 (bản 2.10, wf 1.7.1, log_action_catalog 1.6.0): (1) s07a tách hai bước: s07a_derive tính (giữ mọi cột làm việc vì column_derive không bỏ được cột) và s07a_shown chỉ giữ 9 cột s06 + s07_reply đọc, nên cột làm việc (mỗi cột một bản sao nhật ký) không còn đi xuống; phần sửa chính là ở tầng chung: tham chiếu vào bảng đã spill được đọc bằng activity read_table_cells. (2) Dòng bản đồ GET /api/v1/deposit-cancel/get-for-ecom/{orderCode} (rsa_order) = view (đề xuất của B): lượt lỗi hiện ở câu \"Lượt xem/tra cứu bị lỗi\", không còn là thao tác chưa định danh."
+    "#1886 (bản 2.10, wf 1.7.1, log_action_catalog 1.6.0): (1) s07a tách hai bước: s07a_derive tính (giữ mọi cột làm việc vì column_derive không bỏ được cột) và s07a_shown chỉ giữ 9 cột s06 + s07_reply đọc, nên cột làm việc (mỗi cột một bản sao nhật ký) không còn đi xuống; phần sửa chính là ở tầng chung: tham chiếu vào bảng đã spill được đọc bằng activity read_table_cells. (2) Dòng bản đồ GET /api/v1/deposit-cancel/get-for-ecom/{orderCode} (rsa_order) = view (đề xuất của B): lượt lỗi hiện ở câu \"Lượt xem/tra cứu bị lỗi\", không còn là thao tác chưa định danh.",
+    "#1899 + #1897 (bản 2.11, wf 1.8.0, log_action_catalog 1.7.0, log_trace_limits 1.3.0): (1) đọc đủ: mỗi nguồn đọc tới page_size = 500 dòng (hợp đồng size 1..500); s02z_totals + cột source_total của s04c ghi tổng của Log Center, s07a so với số dòng đã đọc; còn dòng chưa đọc ⇒ câu trả lời nêu nguồn + số dòng, kết luận log_incomplete thay cho mọi kết luận vắng mặt (claim_contradicted, employee_unverifiable, expected_not_in_log, no_action_in_log). (2) tự nhiễu: mã NV có lượt xem sau lúc đợt tra bắt đầu (_handoff.parent_started_at) là người đang tra; mọi lượt xem của mã đó được nêu riêng (own_view_rows), chỉ lượt xem, thao tác chính không bị đụng tới. (3) lọc trùng bằng hàm chung dedupe_rows / sort_rows (specs/expr_rows.py) thay vòng lồng. (4) 3 dòng bản đồ payment_gateway; s04_identify khớp path không phân biệt hoa thường (path_template_lookup@1.1.0)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -275,8 +276,8 @@
     },
     {
       "name": "log_action_catalog",
-      "version": "1.6.0",
-      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 60 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_derive. #1878 (1.4.0): thêm 3 dòng lượt xem/tra cứu thấy trên log thật — POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom, mã đơn trên query); rsa_order không có route /order-online.",
+      "version": "1.7.0",
+      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 60 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_derive. #1878 (1.4.0): thêm 3 dòng lượt xem/tra cứu thấy trên log thật — POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom, mã đơn trên query); rsa_order không có route /order-online. #1899: thêm 3 dòng payment_gateway (đọc mã nguồn @7981786e): get-list-redis + es-history + get-by-orderCode = view; get-by-orderCode là lời gọi ra do HttpLoggingHandler ghi (Path chỉ có phần đường dẫn nên trông như gọi vào), tiền tố /ict-oms-service lấy từ log thật, không từ mã nguồn (confidence medium).",
       "columns": [
         {
           "name": "service",
@@ -1233,13 +1234,52 @@
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/MerchantRequestController.cs:41@7981786e",
           "confidence": "high",
           "reviewed_by": ""
+        },
+        {
+          "service": "payment_gateway",
+          "http_method": "POST",
+          "path_template": "/api/PaymentGateway/core/get-list-redis",
+          "action_vi": "Đọc danh sách giao dịch thu tiền theo mã thanh toán",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/PaymentCoreController.cs:251@7981786e",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "payment_gateway",
+          "http_method": "GET",
+          "path_template": "/api/PaymentGateway/core/es-history",
+          "action_vi": "Tra lịch sử thu tiền theo mã thanh toán",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/PaymentCoreController.cs:130@7981786e",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "payment_gateway",
+          "http_method": "GET",
+          "path_template": "/ict-oms-service/api/oms/es/get-by-orderCode",
+          "action_vi": "Cổng thanh toán đọc đơn từ OMS (gọi máy-máy)",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/ICT.FRTTMO.PaymentGateway.Application/ExternalServices/OMSExternalService.cs:27@7981786e",
+          "confidence": "medium",
+          "reviewed_by": ""
         }
       ]
     },
     {
       "name": "log_trace_limits",
-      "version": "1.2.0",
-      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ.",
+      "version": "1.3.0",
+      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ. page_size (#1899): số dòng đọc tối đa MỖI NGUỒN trong một lần gọi; quá số này thì câu trả lời nêu nguồn + số dòng chưa đọc và kết luận không khẳng định vắng mặt. Trần trên = maximum của size trong hợp đồng ict-log-read; 4 nguồn × page_size × 2 vòng lặp mỗi biểu thức phải ≤ trần 5000 của biểu thức (test_ams_log_trace_pack ép).",
       "columns": [
         {
           "name": "max_window_days",
@@ -1271,7 +1311,7 @@
           "max_window_days": 7,
           "max_rounds": 2,
           "max_calls": 5,
-          "page_size": 100,
+          "page_size": 500,
           "match_window_seconds": 600,
           "dedupe_seconds": 10
         }
@@ -1469,7 +1509,9 @@
               "expected_missing",
               "unverifiable_expected",
               "contradicted_expected",
-              "absent_expected"
+              "absent_expected",
+              "unread_rows",
+              "truncated_sources"
             ],
             "key_columns": [
               "log_rows",
@@ -1500,7 +1542,9 @@
               "system_rows": "Dòng không phải lời gọi HTTP",
               "unverifiable_expected": "Kỳ vọng không đối chiếu được người thao tác",
               "contradicted_expected": "Kỳ vọng mâu thuẫn với log",
-              "absent_expected": "Sự kiện kỳ vọng chưa thấy bước trong log"
+              "absent_expected": "Sự kiện kỳ vọng chưa thấy bước trong log",
+              "unread_rows": "Số dòng log chưa đọc",
+              "truncated_sources": "Nguồn chưa đọc hết"
             },
             "value_labels": {
               "check_id": {
@@ -1510,7 +1554,8 @@
                 "no_action_in_log": "Không thấy thao tác trong log",
                 "action_found": "Tìm thấy thao tác",
                 "claim_contradicted": "Mâu thuẫn lời khai",
-                "env_unknown": "Môi trường chưa có bảng index log"
+                "env_unknown": "Môi trường chưa có bảng index log",
+                "log_incomplete": "Chưa đọc hết log"
               }
             }
           },
@@ -2647,6 +2692,52 @@
             "type": "ai_generated"
           },
           {
+            "id": "s02z_totals",
+            "type": "ai_generated",
+            "depends_on": [
+              "s02_rsa_order",
+              "s02_rsa_ecom",
+              "s02_einvoice",
+              "s02_payment_gateway"
+            ],
+            "guard": "s01b_scope.decisions.0.check_id == 'search'",
+            "inputs": {
+              "rows": [
+                {
+                  "record": "rsa_order",
+                  "total": "${s02_rsa_order.total || null}"
+                },
+                {
+                  "record": "rsa_ecom",
+                  "total": "${s02_rsa_ecom.total || null}"
+                },
+                {
+                  "record": "einvoice",
+                  "total": "${s02_einvoice.total || null}"
+                },
+                {
+                  "record": "payment_gateway",
+                  "total": "${s02_payment_gateway.total || null}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "total_text",
+                  "expr": "cell_text(col['total'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s02z_totals",
+            "title": "Tổng số dòng khớp mỗi nguồn theo Log Center (total của tool), để biết nguồn nào chưa đọc hết (#1899)"
+          },
+          {
             "depends_on": [
               "s01b_scope"
             ],
@@ -2918,11 +3009,12 @@
               "left_path": "svc_path",
               "right_method": "http_method",
               "right_template": "svc_template",
-              "strip_query": true
+              "strip_query": true,
+              "ignore_case": true
             },
             "skill_ref": {
               "skill_id": "path_template_lookup",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s04_identify",
             "title": "Định danh thao tác: khớp nguồn + method + path với bản đồ thao tác (mẫu path)",
@@ -2934,18 +3026,28 @@
           },
           {
             "depends_on": [
-              "s04_identify"
+              "s04_identify",
+              "s02z_totals"
             ],
             "id": "s04c_timeline",
             "guard": "s04_identify.rows_mapped.0",
             "inputs": {
-              "rows": "${s04_identify.rows_mapped}"
+              "rows": "${s04_identify.rows_mapped}",
+              "replacements": "${s02z_totals.rows_derived}"
             },
             "params": {
               "column_formats": {
                 "ts": "%Y-%m-%dT%H:%M:%S.%fZ"
               },
               "derivations": [
+                {
+                  "as": "source_total",
+                  "op": "replace_by_table",
+                  "column": "log_source",
+                  "table": "replacements",
+                  "from": "record",
+                  "to": "total_text"
+                },
                 {
                   "as": "ts_vn",
                   "expr": "dt_text(dt_add(col['ts'], hours=7), 'dd/MM/yyyy HH:mm:ss')"
@@ -2962,10 +3064,10 @@
             },
             "skill_ref": {
               "skill_id": "column_derive",
-              "version": "1.0.1"
+              "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s04c_timeline",
-            "title": "Nhật ký thao tác (đủ mọi dòng, làm căn cứ): giờ Việt Nam (UTC+7), mốc giây để lọc trùng, nhãn dòng (thao tác / hệ thống gọi ra / không có method-path)",
+            "title": "Nhật ký thao tác (đủ mọi dòng, làm căn cứ): giờ Việt Nam (UTC+7), mốc giây để lọc trùng, nhãn dòng (thao tác / hệ thống gọi ra / không có method-path); tổng số dòng của nguồn (source_total) đi cùng từng dòng để lượt dùng lại bảng đã lưu vẫn biết nhật ký có đủ không",
             "type": "ai_generated"
           },
           {
@@ -3347,7 +3449,8 @@
               "rows": [
                 {
                   "actions": "${s04c_timeline.rows_derived || s04s_saved_timeline.rows_derived || null}",
-                  "limits": "${table.log_trace_limits}"
+                  "limits": "${table.log_trace_limits}",
+                  "started_at": "${_handoff.parent_started_at || null}"
                 }
               ]
             },
@@ -3364,7 +3467,7 @@
                 },
                 {
                   "as": "inb",
-                  "expr": "[r for r in [col['all_rows'][p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate(col['all_rows'])])] if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and cell_text(map_value('method', r, '')) != '' and cell_text(map_value('path', r, '')) != '']"
+                  "expr": "[r for r in sort_rows(col['all_rows'], 'ts') if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and cell_text(map_value('method', r, '')) != '' and cell_text(map_value('path', r, '')) != '']"
                 },
                 {
                   "as": "cand",
@@ -3380,11 +3483,19 @@
                 },
                 {
                   "as": "failed_view_rows",
-                  "expr": "[r for i, r in enumerate(col['failed_view_all']) if len([1 for j, q in enumerate(col['failed_view_all']) if j < i and (cell_text(map_value('method', q, '')) + ' ' + cell_text(map_value('path', q, '')) + ' ' + cell_text(map_value('status', q, ''))) == (cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' ' + cell_text(map_value('status', r, '')))]) == 0]"
+                  "expr": "dedupe_rows(col['failed_view_all'], ['method', 'path', 'status'])"
                 },
                 {
                   "as": "failed_views",
                   "expr": "join_text([cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in col['failed_view_rows']], '; ')"
+                },
+                {
+                  "as": "investigators",
+                  "expr": "sorted(set([cell_text(map_value('employee_code', r, '')) for r in col['views'] if cell_text(map_value('employee_code', r, '')) != '' and cell_text(map_value('started_at', col, '')) != '' and cell_text(map_value('ts', r, '')) >= cell_text(map_value('started_at', col, ''))]))"
+                },
+                {
+                  "as": "own_view_rows",
+                  "expr": "len([r for r in col['views'] if cell_text(map_value('employee_code', r, '')) in col['investigators']])"
                 },
                 {
                   "as": "view_rows",
@@ -3392,11 +3503,19 @@
                 },
                 {
                   "as": "view_employees",
-                  "expr": "join_text(sorted(set([cell_text(map_value('employee_code', r, '')) for r in col['views'] if cell_text(map_value('employee_code', r, '')) != ''])), ', ')"
+                  "expr": "join_text(sorted(set([cell_text(map_value('employee_code', r, '')) for r in col['views'] if cell_text(map_value('employee_code', r, '')) != '' and cell_text(map_value('employee_code', r, '')) not in col['investigators']])), ', ')"
+                },
+                {
+                  "as": "inb_sources",
+                  "expr": "set([cell_text(map_value('log_source', r, '')) for r in col['inb'] if cell_text(map_value('log_source', r, '')) != '' and cell_text(map_value('importance', r, '')) != 'system'])"
+                },
+                {
+                  "as": "employee_sources",
+                  "expr": "set([cell_text(map_value('log_source', r, '')) for r in col['inb'] if cell_text(map_value('employee_from', r, '')) == 'log'])"
                 },
                 {
                   "as": "no_employee_sources",
-                  "expr": "join_text(sorted(set([cell_text(map_value('log_source', r, '')) for r in col['inb'] if cell_text(map_value('log_source', r, '')) != '' and cell_text(map_value('importance', r, '')) != 'system']) - set([cell_text(map_value('log_source', r, '')) for r in col['inb'] if cell_text(map_value('employee_from', r, '')) == 'log'])), ', ')"
+                  "expr": "join_text(sorted(col['inb_sources'] - col['employee_sources']), ', ')"
                 },
                 {
                   "as": "system_kinds",
@@ -3408,7 +3527,7 @@
                 },
                 {
                   "as": "shown",
-                  "expr": "[r for i, r in enumerate(col['cand']) if len([1 for j, q in enumerate(col['cand']) if j < i and (cell_text(map_value('method', q, '')) + ' ' + cell_text(map_value('path', q, '')) + ' ' + cell_text(map_value('employee_code', q, '')) + ' ' + cell_text(map_value('status', q, ''))) == (cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' ' + cell_text(map_value('employee_code', r, '')) + ' ' + cell_text(map_value('status', r, ''))) and num(map_value('ts_sec', r, 0)) > 0 and 0 <= num(map_value('ts_sec', r, 0)) - num(map_value('ts_sec', q, 0)) <= col['win']]) == 0]"
+                  "expr": "dedupe_rows(col['cand'], ['method', 'path', 'employee_code', 'status'], 'ts_sec', col['win'])"
                 },
                 {
                   "as": "filtered",
@@ -3417,6 +3536,22 @@
                 {
                   "as": "duplicates",
                   "expr": "len(col['cand']) - len(col['shown'])"
+                },
+                {
+                  "as": "coverage",
+                  "expr": "coverage_by(col['all_rows'], 'log_source', 'source_total')"
+                },
+                {
+                  "as": "unread_rows",
+                  "expr": "sum([map_value('unread', c, 0) or 0 for c in col['coverage']])"
+                },
+                {
+                  "as": "truncated_sources",
+                  "expr": "join_text(['nguồn ' + cell_text(map_value('source', c, '')) + ' còn ' + cell_text(map_value('unread', c, 0)) + ' dòng chưa đọc (đã đọc ' + cell_text(map_value('read', c, 0)) + '/' + cell_text(map_value('total', c, 0)) + ')' for c in col['coverage'] if (map_value('unread', c, 0) or 0) > 0], '; ')"
+                },
+                {
+                  "as": "unknown_total_sources",
+                  "expr": "join_text([cell_text(map_value('source', c, '')) for c in col['coverage'] if map_value('total', c, None) is None], ', ')"
                 }
               ]
             },
@@ -3425,7 +3560,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-worker#s07a_shown",
-            "title": "Chọn dòng đưa vào câu trả lời theo cột importance của bản đồ thao tác (#1875): thao tác chính = gọi vào có method + path và bản đồ ghi change / key_read, hoặc chưa định danh (hàng chờ), hoặc lỗi ≥ 400 không phải lượt xem; lượt xem/tra cứu (view) không bao giờ là thao tác chính — chỉ đếm (view_rows) + mã NV (view_employees); bỏ dòng hệ thống / không giá trị / trùng trong vài giây; main_rows = định nghĩa DUY NHẤT, kết luận s06 dựa trên nó"
+            "title": "Chọn dòng đưa vào câu trả lời theo cột importance của bản đồ thao tác (#1875): thao tác chính = gọi vào có method + path và bản đồ ghi change / key_read, hoặc chưa định danh (hàng chờ), hoặc lỗi ≥ 400 không phải lượt xem; lượt xem/tra cứu (view) không bao giờ là thao tác chính — chỉ đếm (view_rows) + mã NV (view_employees); bỏ dòng hệ thống / không giá trị / trùng trong vài giây; main_rows = định nghĩa DUY NHẤT, kết luận s06 dựa trên nó; lượt xem của người đang tra (mã NV có lượt xem sau lúc bắt đầu đợt tra) tách riêng, chỉ đổi cách đếm, không bao giờ đụng tới thao tác chính; so số dòng đã đọc với tổng của từng nguồn (#1899)"
           },
           {
             "id": "s07a_shown",
@@ -3446,7 +3581,12 @@
                 "no_employee_sources",
                 "system_kinds",
                 "filtered",
-                "duplicates"
+                "duplicates",
+                "own_view_rows",
+                "investigators",
+                "unread_rows",
+                "truncated_sources",
+                "unknown_total_sources"
               ]
             },
             "skill_ref": {
@@ -3489,7 +3629,9 @@
                   "expected_missing": "${s05b_compare_summary.verdict.by_check.expected_missing || 0}",
                   "unverifiable_expected": "${s05c_identity.rows_derived.0.unverifiable_expected || 0}",
                   "contradicted_expected": "${s05c_identity.rows_derived.0.contradicted_expected || 0}",
-                  "absent_expected": "${s05c_identity.rows_derived.0.absent_expected || 0}"
+                  "absent_expected": "${s05c_identity.rows_derived.0.absent_expected || 0}",
+                  "unread_rows": "${s07a_shown.rows_templated.0.unread_rows || 0}",
+                  "truncated_sources": "${s07a_shown.rows_templated.0.truncated_sources || ''}"
                 }
               ]
             },
@@ -3566,6 +3708,61 @@
                       ]
                     },
                     {
+                      "column": "unread_rows",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "expected_missing",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "log_incomplete",
+                  "reason": "Chưa đọc hết log của mốc tra (có nguồn vượt số dòng đọc tối đa) — phần chưa đọc có thể chứa thao tác, chưa đủ căn cứ kết luận vắng mặt hay mâu thuẫn lời khai",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
+                    },
+                    {
+                      "column": "unread_rows",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "main_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "expected_missing",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "log_incomplete",
+                  "reason": "Chưa đọc hết log của mốc tra (có nguồn vượt số dòng đọc tối đa) — phần chưa đọc có thể chứa thao tác, chưa đủ căn cứ kết luận vắng mặt hay mâu thuẫn lời khai",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
+                    },
+                    {
                       "column": "user_rows",
                       "op": ">",
                       "value": 0
@@ -3578,6 +3775,11 @@
                     {
                       "column": "contradicted_expected",
                       "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "unread_rows",
+                      "op": "==",
                       "value": 0
                     }
                   ],
@@ -3614,6 +3816,11 @@
                       "column": "unverifiable_expected",
                       "op": ">",
                       "value": 0
+                    },
+                    {
+                      "column": "unread_rows",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "employee_unverifiable",
@@ -3647,6 +3854,11 @@
                     },
                     {
                       "column": "unverifiable_expected",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "unread_rows",
                       "op": "==",
                       "value": 0
                     }
@@ -3709,6 +3921,11 @@
                       "column": "expected_missing",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "unread_rows",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "no_action_in_log",
@@ -3744,6 +3961,11 @@
                       "column": "expected_missing",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "unread_rows",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "no_action_in_log",
@@ -3769,6 +3991,11 @@
                       "column": "main_rows",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "unread_rows",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "no_action_in_log",
@@ -3782,7 +4009,7 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s06_conclusion",
-            "title": "Kết luận (ưu tiên từ trên xuống, mỗi tổ hợp dữ kiện đúng một kết luận): thiếu mốc / môi trường chưa có bảng index / hết hạn log / không có nguồn log / mâu thuẫn lời khai (có bằng chứng NV khác hoặc lệch giờ) / không đủ dữ liệu đối chiếu người thao tác / chưa thấy bước trong log / thấy thao tác chính / không thấy thao tác (kể cả chỉ có lượt xem)",
+            "title": "Kết luận (ưu tiên từ trên xuống, mỗi tổ hợp dữ kiện đúng một kết luận): thiếu mốc / môi trường chưa có bảng index / hết hạn log / không có nguồn log / chưa đọc hết log (không khẳng định vắng mặt) / mâu thuẫn lời khai (có bằng chứng NV khác hoặc lệch giờ) / không đủ dữ liệu đối chiếu người thao tác / chưa thấy bước trong log / thấy thao tác chính / không thấy thao tác (kể cả chỉ có lượt xem)",
             "type": "ai_generated"
           },
           {
@@ -3818,7 +4045,11 @@
                   "unverifiable_expected": "${s06_conclusion.decisions.0.unverifiable_expected || 0}",
                   "absent_expected": "${s06_conclusion.decisions.0.absent_expected || 0}",
                   "failed_views": "${s07a_shown.rows_templated.0.failed_views || ''}",
-                  "no_employee_sources": "${s07a_shown.rows_templated.0.no_employee_sources || ''}"
+                  "no_employee_sources": "${s07a_shown.rows_templated.0.no_employee_sources || ''}",
+                  "own_view_rows": "${s07a_shown.rows_templated.0.own_view_rows || 0}",
+                  "investigators": "${s07a_shown.rows_templated.0.investigators || null}",
+                  "truncated_sources": "${s07a_shown.rows_templated.0.truncated_sources || ''}",
+                  "unknown_total_sources": "${s07a_shown.rows_templated.0.unknown_total_sources || ''}"
                 }
               ]
             },
@@ -3826,8 +4057,16 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "coverage_note",
+                  "expr": "(('. Chưa đọc hết log: ' + cell_text(col['truncated_sources']) + ' — phần chưa đọc là các dòng mới nhất') if cell_text(col['truncated_sources']) else '') + (('. Không rõ tổng số dòng của nguồn ' + cell_text(col['unknown_total_sources']) + ' (bảng lưu từ bản trước), nhật ký có thể chưa đủ') if cell_text(col['unknown_total_sources']) else '')"
+                },
+                {
+                  "as": "own_view_note",
+                  "expr": "('. Trong các lượt xem có ' + cell_text(col['own_view_rows']) + ' lượt của mã NV ' + join_text(col['investigators'], ', ') + ', người đang tra: đọc đơn khi tra cũng ghi log, các lượt này không nói lên thao tác trên đơn') if num(col['own_view_rows']) > 0 else ''"
+                },
+                {
                   "as": "reply",
-                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Nguồn log không ghi mã NV người thao tác: ' + cell_text(col['no_employee_sources']) + ' — dòng của nguồn này không xác định được người thao tác') if (cell_text(col['no_employee_sources']) and num(col['employee_rows']) > 0) else '') + (('. Sự kiện kỳ vọng không đối chiếu được người thao tác (dòng log của bước không có mã NV): ' + cell_text(col['unverifiable_expected'])) if num(col['unverifiable_expected']) > 0 else '') + (('. Sự kiện kỳ vọng chưa thấy bước trong log (chưa đủ căn cứ kết luận mâu thuẫn): ' + cell_text(col['absent_expected'])) if num(col['absent_expected']) > 0 else '') + (('. Lượt xem/tra cứu bị lỗi: ' + cell_text(col['failed_views'])) if cell_text(col['failed_views']) else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng không phải thao tác chính (lượt xem/tra cứu: ' + cell_text(col['view_rows']) + ((' của ' + cell_text(col['view_employees'])) if cell_text(col['view_employees']) else '') + '; hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + '; không có method/path: ' + cell_text(col['other_rows']) + (('; không phải lời gọi HTTP (' + (cell_text(col['system_kinds']) or '-') + '): ' + cell_text(col['system_rows'])) if num(col['system_rows']) > 0 else '') + '; bản đồ ghi là hệ thống tự ghi nhận: ' + cell_text(num(col['filtered']) - num(col['view_rows']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['system_rows']) - num(col['duplicates'])) + '; trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ((' · NV ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ' · chưa có mã NV') + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in [(map_value('records', col['actions'], col['actions']) or [])[p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate((map_value('records', col['actions'], col['actions']) or []))])]], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
+                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Nguồn log không ghi mã NV người thao tác: ' + cell_text(col['no_employee_sources']) + ' — dòng của nguồn này không xác định được người thao tác') if (cell_text(col['no_employee_sources']) and num(col['employee_rows']) > 0) else '') + (('. Sự kiện kỳ vọng không đối chiếu được người thao tác (dòng log của bước không có mã NV): ' + cell_text(col['unverifiable_expected'])) if num(col['unverifiable_expected']) > 0 else '') + (('. Sự kiện kỳ vọng chưa thấy bước trong log (chưa đủ căn cứ kết luận mâu thuẫn): ' + cell_text(col['absent_expected'])) if num(col['absent_expected']) > 0 else '') + (('. Lượt xem/tra cứu bị lỗi: ' + cell_text(col['failed_views'])) if cell_text(col['failed_views']) else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng không phải thao tác chính (lượt xem/tra cứu: ' + cell_text(col['view_rows']) + ((' của ' + cell_text(col['view_employees'])) if cell_text(col['view_employees']) else '') + '; hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + '; không có method/path: ' + cell_text(col['other_rows']) + (('; không phải lời gọi HTTP (' + (cell_text(col['system_kinds']) or '-') + '): ' + cell_text(col['system_rows'])) if num(col['system_rows']) > 0 else '') + '; bản đồ ghi là hệ thống tự ghi nhận: ' + cell_text(num(col['filtered']) - num(col['view_rows']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['system_rows']) - num(col['duplicates'])) + '; trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + col['coverage_note'] + col['own_view_note'] + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ((' · NV ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ' · chưa có mã NV') + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in sort_rows(map_value('records', col['actions'], col['actions']), 'ts')], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
                 }
               ]
             },
@@ -3880,7 +4119,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_log_trace"
       },
-      "description": "Truy vết thao tác của nhân viên trên một đơn hàng / giao dịch thanh toán từ Log Center (rsa-v2, rsa-ecom, hoá đơn điện tử, cổng thanh toán): lập phạm vi + kiểm hạn lưu log, tra log theo mốc, định danh thao tác bằng bản đồ thao tác, đối chiếu với sự kiện kỳ vọng, kết luận (log hết hạn / không có log thao tác / mâu thuẫn lời khai / không đủ dữ liệu đối chiếu người thao tác / thấy thao tác / không thấy thao tác).",
+      "description": "Truy vết thao tác của nhân viên trên một đơn hàng / giao dịch thanh toán từ Log Center (rsa-v2, rsa-ecom, hoá đơn điện tử, cổng thanh toán): lập phạm vi + kiểm hạn lưu log, tra log theo mốc, định danh thao tác bằng bản đồ thao tác, đối chiếu với sự kiện kỳ vọng, kết luận (log hết hạn / không có log thao tác / chưa đọc hết log / mâu thuẫn lời khai / không đủ dữ liệu đối chiếu người thao tác / thấy thao tác / không thấy thao tác).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_log_trace.jsonl",
       "id": "wf_ams_log_trace",
@@ -3910,7 +4149,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.1"
+      "version": "1.8.0"
     }
   ]
 }

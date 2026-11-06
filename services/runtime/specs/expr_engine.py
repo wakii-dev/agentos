@@ -39,6 +39,7 @@ import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
 from .expr_text import (_cell_text, _clock_span_hours, _first_text, _join_text,
                         _regex_extract, _regex_match, _text_replace)
+from .expr_rows import ROW_CALL_SHAPES, ROW_FUNCTIONS, ROW_VOCAB, limit_message
 from .expr_language import (
     ExpressionAnalysisError,
     CallShape,
@@ -505,12 +506,11 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "regex_extract": _regex_extract,
     "map_value": _map_value,
     "regex_match": _regex_match,
-    # Excel `&`-faithful cell text — the no-typing concat-derive builder's primitive
-    # (null → "", integral float `12.0` → "12") so a composed MAP/key matches across files.
+    # Excel `&`-faithful cell text (null → "", `12.0` → "12") so a composed key matches.
     "cell_text": _cell_text,
     "first_text": _first_text,  # first non-blank text of a maybe-list cell (#1876)
     "text_replace": _text_replace,
-    "join_text": _join_text,
+    "join_text": _join_text, **ROW_FUNCTIONS,
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
     # Deliberately NOT ``dt_``-prefixed: it reads TEXT, not a date column.
     "clock_span_hours": _clock_span_hours,
@@ -557,7 +557,7 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "enumerate": (_C(1, 2, allowed_keywords=("start",)),), "zip": (_C(0, None),),
     "regex_extract": (_C(2, 3, allowed_keywords=("group",)),),
     "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
-    "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),),
+    "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),), **ROW_CALL_SHAPES,
     "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
     "join_text": (_C(1, 2, allowed_keywords=("sep",)),),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
@@ -673,7 +673,7 @@ SAFE_FUNCTION_DOCS.update({
                       "Tổng các phần tử; nếu có phần tử null → null.",
                       "Sum of the items; any null item → null.",
                       "sum([col['a'], col['b'], col['c']])", _CALL_SHAPES["sum"]),
-    # text
+    **ROW_VOCAB,  # whole-table primitives; text below
     "cell_text": VocabEntry("cell_text(x)", "text", "empty-on-missing",
                             "Đổi một ô sang chuỗi kiểu Excel (rỗng → \"\", 12.0 → \"12\").",
                             "Excel-faithful cell text (blank → \"\", 12.0 → \"12\").",
@@ -836,7 +836,7 @@ class ExprEngine:
             # typo can't silently fall through to anything dangerous.
             raise ExprSecurityError(str(exc)) from exc
         except (simpleeval.IterableTooLong, simpleeval.NumberTooHigh) as exc:
-            raise ExprLimitError(str(exc)) from exc
+            raise ExprLimitError(limit_message(exc)) from exc
         except SyntaxError as exc:
             raise ExprSyntaxError(str(exc)) from exc
         except InvalidExpression as exc:

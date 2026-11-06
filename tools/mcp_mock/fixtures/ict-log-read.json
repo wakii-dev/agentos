@@ -12,7 +12,8 @@
     "00000TEST00000008 = MIXED (#1875, B 06/11 — chỉ log quan trọng): rsa-v2 only — a view of the order, a payment check-bill (read-only POST, catalog importance=view), continue-buying (GET, importance=key_read), cancel order (change) by another employee, a second view ⇒ the reply lists only continue-buying + cancel and ONE summary of the 3 views (count + employee codes NV000888 / NV000889, placeholders).",
     "trace_id / request_id: string | array of strings | null (#1876). Real .NET Serilog lines (payment-gateway, einvoice) log fields.TraceId / RequestId as an ARRAY; aegis passes the GJSON select value through as is. The pack's normalise steps collapse it with first_text (first non-blank element). Mock: the payment-gateway hit of 00000TEST00000001 carries the array shape.",
     "#1878 (00000TEST00000009, shape of a real CI run on an online order): rsa-ecom lines carry NO employee_code; Redis cache records (kind REDIS, method SET / GET, path 'REDIS - SET - …', status null) sit beside the HTTP lines; POST /order/search + GET /order-online are views; POST /order is the only change. SYNTHETIC.",
-    "#1883: 00000TEST00000010 = failed requests as logged (NestJS exception filter: kind InternalException with method + status, no NestLogger line; the caller's CoreService line sits on the same trace) + free-text kinds with no method (one with a status) ⇒ other, never an error · 0011 expected step with no log line · 0012 another employee on the step · 0013 payment-gateway lines WITH method/status (shape after aegis MR !101): 38 repeated GET payment-request reads ⇒ one view summary; merchant-request + qr-code-online are backend calls (system)."
+    "#1883: 00000TEST00000010 = failed requests as logged (NestJS exception filter: kind InternalException with method + status, no NestLogger line; the caller's CoreService line sits on the same trace) + free-text kinds with no method (one with a status) ⇒ other, never an error · 0011 expected step with no log line · 0012 another employee on the step · 0013 payment-gateway lines WITH method/status (shape after aegis MR !101): 38 repeated GET payment-request reads ⇒ one view summary; merchant-request + qr-code-online are backend calls (system).",
+    "#1899: size 1..500 (spec R-5, aegis checks type only; the aegis query has track_total_hits true, sort @timestamp asc). aegis returns total, not truncated: the caller compares total with the rows read. 00000TEST00000014 = two views read of 261 on rsa-v2 ⇒ the reply names the unread rows and the conclusion is log_incomplete, never no_action_in_log. 00000TEST00000015 = NV000777 viewed before and after the investigation started and changed the order after it ⇒ views marked as the investigator's, the change stays listed."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -58,8 +59,8 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100,
-            "description": "Số dòng log tối đa trả về (1–100)"
+            "maximum": 500,
+            "description": "Số dòng log tối đa trả về (1–500)"
           }
         }
       },
@@ -608,6 +609,84 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000014": {
+          "hits": [
+            {
+              "id": "mock-log-9401",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:00:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000014",
+              "status": 200,
+              "trace_id": "trace-mock-9401",
+              "kind": "NestLogger",
+              "employee_code": "NV000777"
+            },
+            {
+              "id": "mock-log-9402",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:30:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000014",
+              "status": 200,
+              "trace_id": "trace-mock-9402",
+              "kind": "NestLogger",
+              "employee_code": "NV000778"
+            }
+          ],
+          "total": 261,
+          "truncated": true
+        },
+        "00000TEST00000015": {
+          "hits": [
+            {
+              "id": "mock-log-9501",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T01:00:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000015",
+              "status": 200,
+              "trace_id": "trace-mock-9501",
+              "kind": "NestLogger",
+              "employee_code": "NV000888"
+            },
+            {
+              "id": "mock-log-9502",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:00:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000015",
+              "status": 200,
+              "trace_id": "trace-mock-9502",
+              "kind": "NestLogger",
+              "employee_code": "NV000777"
+            },
+            {
+              "id": "mock-log-9503",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:05:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000015",
+              "status": 200,
+              "trace_id": "trace-mock-9503",
+              "kind": "NestLogger",
+              "employee_code": "NV000777"
+            },
+            {
+              "id": "mock-log-9504",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:06:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000015",
+              "status": 200,
+              "trace_id": "trace-mock-9504",
+              "kind": "NestLogger",
+              "employee_code": "NV000777"
+            }
+          ],
+          "total": 4,
+          "truncated": false
         }
       },
       "annotations": {
@@ -654,8 +733,8 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100,
-            "description": "Số dòng log tối đa trả về (1–100)"
+            "maximum": 500,
+            "description": "Số dòng log tối đa trả về (1–500)"
           }
         }
       },
@@ -989,6 +1068,16 @@
           ],
           "total": 1,
           "truncated": false
+        },
+        "00000TEST00000014": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000015": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
         }
       },
       "annotations": {
@@ -1035,8 +1124,8 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100,
-            "description": "Số dòng log tối đa trả về (1–100)"
+            "maximum": 500,
+            "description": "Số dòng log tối đa trả về (1–500)"
           }
         }
       },
@@ -1237,6 +1326,16 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000014": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000015": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
         }
       },
       "annotations": {
@@ -1283,8 +1382,8 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100,
-            "description": "Số dòng log tối đa trả về (1–100)"
+            "maximum": 500,
+            "description": "Số dòng log tối đa trả về (1–500)"
           }
         }
       },
@@ -1929,6 +2028,16 @@
             }
           ],
           "total": 40,
+          "truncated": false
+        },
+        "00000TEST00000014": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000015": {
+          "hits": [],
+          "total": 0,
           "truncated": false
         }
       },

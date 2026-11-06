@@ -55,7 +55,8 @@ CONCLUSION = "outputs.s06_conclusion.decisions.0.check_id"
 #: without a registry row — pinned by the rule tests in test_ams_log_trace_pack.py;
 #: env_unknown needs another deployment — ENV_UNKNOWN golden below)
 CONCLUSIONS = {"action_found", "no_action_in_log", "log_expired", "missing_anchor",
-               "claim_contradicted", "employee_unverifiable", "expected_not_in_log"}
+               "claim_contradicted", "employee_unverifiable", "expected_not_in_log",
+               "log_incomplete"}
 ENV_UNKNOWN = f"{WF}_env_unknown"
 SAVED_CASE = "saved_evidence_reused_after_log_expired"
 
@@ -339,3 +340,30 @@ def test_repeated_payment_gateway_reads_are_one_view_summary(tmp_path):
                      "log mock-log-1301"]
     assert "lượt xem/tra cứu: 38;" in reply and "bản đồ ghi là hệ thống tự ghi nhận: 2;" in reply
     assert "payment-request" not in reply and "merchant-request" not in reply
+
+
+def test_a_cut_log_says_so_and_a_reused_table_keeps_the_totals(tmp_path):
+    """#1899: rows beyond page_size are named in the reply + conclusion, never silently gone
+    (0014: 2 of 261 read), and the per-source total stays on the saved timeline."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    run, reply = _reply_of(engine, "00000TEST00000014")
+    assert "Chưa đọc hết log: nguồn rsa_order còn 259 dòng chưa đọc (đã đọc 2/261)" in reply
+    assert "chỉ có lượt xem" not in reply and "Không có thao tác" not in reply
+    assert {r["source_total"] for r in _records(run["outputs"]["s04c_timeline"]["rows_derived"])
+            } == {"261"}
+
+
+def test_the_investigators_views_are_marked_and_their_change_stays(tmp_path):
+    """#1899 (self-noise on CI): SR-02.1 reads the order with the requester's token, which logs
+    views on that order. The employee viewing after the investigation started is the
+    investigator: ALL their views are named apart, their change stays a listed action, another
+    employee's view stays an ordinary one. Red when the start time stops reaching s07a."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    _, reply = _reply_of(engine, "00000TEST00000015")
+    assert "lượt xem/tra cứu: 3 của NV000888;" in reply
+    assert "Trong các lượt xem có 2 lượt của mã NV NV000777, người đang tra" in reply
+    lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
+    assert [ln.rsplit(" · log ", 1)[1] for ln in lines] == ["mock-log-9504"]
+    assert "NV000777" in lines[0]

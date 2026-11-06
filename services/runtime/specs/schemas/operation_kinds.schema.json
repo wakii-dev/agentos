@@ -705,7 +705,8 @@
         "left_path": { "$ref": "#/$defs/fieldName" },
         "right_method": { "$ref": "#/$defs/fieldName" },
         "right_template": { "$ref": "#/$defs/fieldName" },
-        "strip_query": { "type": "boolean", "default": true }
+        "strip_query": { "type": "boolean", "default": true },
+        "ignore_case": { "type": "boolean", "default": false }
       },
       "additionalProperties": false
     },

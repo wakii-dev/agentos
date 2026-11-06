@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any
 
 from temporalio import activity
@@ -56,9 +57,17 @@ def _run_row(store: Any, run_id: str) -> dict[str, Any] | None:
     with store._conn() as conn:
         row = store._fetchone(
             conn, "SELECT run_id, workflow_id, COALESCE(tenant_id, '') AS tenant_id, "
-                  "parent_run_id, initiator, inputs_json, workspace FROM runs "
+                  "parent_run_id, initiator, inputs_json, workspace, started_at FROM runs "
                   "WHERE run_id = %s", (run_id,))
     return dict(row) if row else None
+
+
+def _utc_text(moment: Any) -> str | None:
+    """A run's start as UTC ISO text, the shape log sources write (``…T02:15:04.120000Z``), so a
+    target can compare it with a log line's time. Unknown ⇒ ``None``, never a made-up time."""
+    if not isinstance(moment, datetime):
+        return None
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def ancestor_workflows(store: Any, parent: dict[str, Any]) -> list[str]:
@@ -218,7 +227,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
         item_version="", workflow_id=target_id,
         inputs={**inputs, "chain": tenant_id, RUN_ACTOR_INPUT_KEY: subject,
                 "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
-                             "from_workflow": parent["workflow_id"], "item_key": item_key}},
+                             "from_workflow": parent["workflow_id"], "item_key": item_key,
+                             "parent_started_at": _utc_text(parent.get("started_at"))}},
         initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
         parent_run_id=parent_run_id)
     if spawned.created:

@@ -62,7 +62,7 @@ def test_seeded_constraints_survive_an_upstream_refresh():
     assert props["phrase"]["maxLength"] == 40
     assert props["from"]["format"] == props["to"]["format"] == "date-time"
     assert props["from"]["pattern"] == _declared()["properties"]["from"]["pattern"]
-    assert (props["size"]["minimum"], props["size"]["maximum"]) == (1, 100)
+    assert (props["size"]["minimum"], props["size"]["maximum"]) == (1, 500)
     assert merged["additionalProperties"] is False
     # Stable: refreshing again from the merged row changes nothing.
     again = refreshed_contract_schema(
@@ -132,7 +132,7 @@ def test_good_arguments_pass_the_refreshed_schema():
     ({"phrase": "x" * 41}, "phrase"),                   # maxLength
     ({"phrase": "a b c d"}, "phrase"),                  # pattern (free text)
     ({"size": 0}, "size"),                              # minimum
-    ({"size": 101}, "size"),                            # maximum
+    ({"size": 501}, "size"),                            # maximum
     ({"from": "2026-11-01"}, "from"),                   # datetime shape via pattern
     ({"query": "*"}, "(gốc)"),                          # additionalProperties: false
 ])
