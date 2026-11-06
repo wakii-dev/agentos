@@ -8,7 +8,7 @@ observable (code-health: "every external API call MUST have latency + error
 metric").
 """
 try:
-    from prometheus_client import Counter, Histogram
+    from prometheus_client import Counter, Gauge, Histogram
     _HAS_PROM = True
 except ImportError:  # pragma: no cover - prometheus_client is a runtime dep
     _HAS_PROM = False
@@ -24,10 +24,16 @@ except ImportError:  # pragma: no cover - prometheus_client is a runtime dep
         def inc(self, *_a, **_k):
             pass
 
+        def set(self, *_a, **_k):
+            pass
+
     def Counter(*_a, **_k):  # type: ignore[misc]
         return _NoopMetric()
 
     def Histogram(*_a, **_k):  # type: ignore[misc]
+        return _NoopMetric()
+
+    def Gauge(*_a, **_k):  # type: ignore[misc]
         return _NoopMetric()
 
 
@@ -69,4 +75,20 @@ BROWSER_TLS_POLICY = Counter(
     "DISABLED for that context; flag_off/refused_* = validation ON)",
     ["reason"],  # reason: flag_off | ci_explicit | refused_production |
     #                     refused_unknown_environment | stripped_caller_option
+)
+
+# Log Center shipping (spec agentos-log-center-shipping, #1865). ``outcome``: shipped |
+# dropped_overflow (bounded queue full — the app never waits) | dropped_error (batch given
+# up after retries / non-retryable HTTP) | rejected (Elasticsearch refused the item).
+LOG_CENTER_RECORDS = Counter(
+    "agentos_log_center_records_total",
+    "Log records handled by the Log Center shipper, by outcome",
+    ["outcome"],
+)
+# 1 on the current state: disabled | misconfigured (enabled but URL/credential missing or
+# invalid — shipping stays OFF, alert on it) | active.
+LOG_CENTER_STATE = Gauge(
+    "agentos_log_center_state",
+    "Log Center shipping state (1 = current)",
+    ["state"],
 )

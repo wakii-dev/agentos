@@ -493,8 +493,7 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(name)s | %(levelname)s | %(message)s",
-    )
+    from services.infra.log_center import configure_logging
+
+    configure_logging("worker")  # stdout + Log Center when enabled (#1865)
     asyncio.run(main())
