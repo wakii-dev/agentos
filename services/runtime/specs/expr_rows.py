@@ -1,5 +1,5 @@
 """Whole-table primitives of the expression language: order, drop duplicates, count against a
-reported total (#1897, #1899). A nested comprehension over a table is O(n²) and hits the
+reported total, collapse repeats (#1897, #1899, #1881). A nested comprehension over a table is O(n²) and hits the
 engine's safety ceiling (``simpleeval.MAX_COMPREHENSION_LENGTH``) at about 70 rows; these do
 the same work in O(n log n) outside that count, so the ceiling is not raised. Split out of
 ``expr_engine`` (size budget); the engine still registers them so the audited surface is one list.
@@ -116,12 +116,44 @@ def _coverage_by(rows: Any, group_column: Any, total_column: Any) -> list[dict]:
     return out
 
 
+def _collapse_runs(rows: Any, columns: Any, time_column: Any, id_column: Any) -> list[dict]:
+    """Consecutive rows with equal cell text in every one of ``columns`` become ONE row, in input
+    order (#1881): a copy of the first row of the run plus ``run_count``, ``run_first`` /
+    ``run_last`` (cell text of ``time_column`` on the first / last row) and ``run_ids`` (cell
+    text of ``id_column``, every row of the run, the evidence). The same key later, after another
+    key, is a new run. A row without a key column fails loud: blank keys would merge unrelated
+    rows into one silently.
+    (`collapse_runs(col['rows'], ['action', 'employee'], 'ts_vn', 'id')`)"""
+    syntax_error, _limit = _expr_errors()
+    if not isinstance(columns, (list, tuple)) or not columns:
+        raise syntax_error("collapse_runs needs a non-empty list of column names")
+    out: list[dict] = []
+    last_key: tuple | None = None
+    for row in _rows_of(rows, "collapse_runs"):
+        missing = [c for c in columns if c not in row]
+        if missing:
+            raise syntax_error(f"collapse_runs: a row has no column {missing[0]!r}")
+        key = tuple(_cell_text(row.get(c)) for c in columns)
+        moment, row_id = _cell_text(row.get(time_column)), _cell_text(row.get(id_column))
+        if out and key == last_key:
+            run = out[-1]
+            run["run_count"] += 1
+            run["run_last"] = moment
+            run["run_ids"].append(row_id)
+        else:
+            out.append({**row, "run_count": 1, "run_first": moment, "run_last": moment,
+                        "run_ids": [row_id]})
+            last_key = key
+    return out
+
+
 ROW_FUNCTIONS = {"sort_rows": _sort_rows, "dedupe_rows": _dedupe_rows,
-                 "coverage_by": _coverage_by}
+                 "coverage_by": _coverage_by, "collapse_runs": _collapse_runs}
 ROW_CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "sort_rows": (CallShape(2, 2),),
     "dedupe_rows": (CallShape(2, 4, allowed_keywords=("time_column", "seconds")),),
     "coverage_by": (CallShape(3, 3),),
+    "collapse_runs": (CallShape(4, 4),),
 }
 ROW_VOCAB = {
     "sort_rows": VocabEntry("sort_rows(rows, column)", "general", "empty-on-missing",
@@ -144,4 +176,12 @@ ROW_VOCAB = {
                               "unknown, never 0.",
                               "coverage_by(col['rows'], 'log_source', 'source_total')",
                               ROW_CALL_SHAPES["coverage_by"]),
+    "collapse_runs": VocabEntry("collapse_runs(rows, columns, time_column, id_column)", "general",
+                                "empty-on-missing",
+                                "Gộp các dòng liền nhau trùng các cột thành một dòng: số lần, "
+                                "giờ đầu, giờ cuối và mã của từng dòng.",
+                                "Merges consecutive rows equal on the columns into one: count, "
+                                "first and last time, and the id of every row.",
+                                "collapse_runs(col['rows'], ['action', 'employee'], 'ts_vn', 'id')",
+                                ROW_CALL_SHAPES["collapse_runs"]),
 }

@@ -37,7 +37,8 @@ def _row(i: int, **kw) -> dict:
             "method": "GET", "path": f"/v/{i}", "status": 200, "employee_code": "NV1",
             "direction": "inbound", "_join_status": "both", "is_user_action": True,
             "importance": "change", "log_source": "rsa_order", "source_total": "1"}
-    return {**base, **kw}
+    row = {**base, **kw}
+    return {"ts_utc": row["ts"], "listed_action": f"{row['method']} {row['path']}", **row}
 
 
 def _s07a(rows: list[dict], started_at=None, dedupe: int = 10, **cells) -> dict:
@@ -56,6 +57,7 @@ def _reply(got: dict, **over) -> str:
            "saved_run_id": None, "saved_at": None, "filtered": got["filtered"],
            "duplicates": got["duplicates"], "view_rows": got["view_rows"], "system_rows": 0, "system_kinds": "",
            "unverifiable_expected": 0, "absent_expected": 0, "failed_views": "",
+           "unreadable_ts_rows": got["unreadable_ts_rows"],
            "no_employee_sources": "", "view_breakdown": got["view_breakdown"],
            "incomplete_text": got["incomplete_text"], "unlisted_rows": got["unlisted_rows"],
            "truncated_sources": got["truncated_sources"],
@@ -65,7 +67,7 @@ def _reply(got: dict, **over) -> str:
 
 def _conclude(**facts) -> list[str]:
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
+            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0, **facts}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr,
@@ -378,7 +380,8 @@ def test_a_long_list_is_bounded_and_says_how_many_are_left():
 
 def test_a_short_list_is_all_listed():
     got = _s07a(_distinct_main(10))
-    assert got["unlisted_rows"] == 0 and got["listed"] == got["shown"]
+    assert got["unlisted_rows"] == 0
+    assert [r["id"] for r in got["listed"]] == [r["id"] for r in got["shown"]]
     assert "chưa liệt kê" not in _reply(got)
 
 

@@ -30,6 +30,8 @@ tables and the real interpreter. Pinned (red when the property is broken):
     errors > 0, never a system row; an expected step with NO log line concludes
     expected_not_in_log; another employee on the step stays claim_contradicted; 38 repeated
     payment-gateway reads with method/status are one view summary, not rows.
+  * #1915 / #1880 / #1881: golden cases dotnet_timestamps_*, system_outcomes_*, repeats_* pin the
+    whole reply; the rules are in test_ams_log_trace_support_view.
 The real run on EKS (through the ingress) is the pre-MR gate, not this file.
 """
 from __future__ import annotations

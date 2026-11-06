@@ -86,3 +86,28 @@ def test_the_engine_limit_error_names_the_ceiling():
     with pytest.raises(ExprLimitError, match="vượt trần an toàn") as err:
         ev("[1 for a in rows for b in rows]", rows=list(range(100)))
     assert "5000" in str(err.value) and "dedupe_rows" in str(err.value)
+
+
+# --- collapse_runs (#1881) ----------------------------------------------------------------------
+
+def test_collapse_runs_merges_only_consecutive_equal_rows_and_keeps_the_ids():
+    rows = [{"a": "x", "s": 200, "t": "1", "id": "i1"}, {"a": "x", "s": 200.0, "t": "2", "id": "i2"},
+            {"a": "y", "s": 200, "t": "3", "id": "i3"}, {"a": "x", "s": 200, "t": "4", "id": "i4"}]
+    out = ev("collapse_runs(rows, ['a', 's'], 't', 'id')", rows=rows)
+    assert [(r["a"], r["run_count"], r["run_first"], r["run_last"], r["run_ids"]) for r in out] == [
+        ("x", 2, "1", "2", ["i1", "i2"]), ("y", 1, "3", "3", ["i3"]), ("x", 1, "4", "4", ["i4"])]
+    assert "run_count" not in rows[0]  # the caller's rows are not touched
+    assert ev("collapse_runs(rows, ['a'], 't', 'id')", rows=None) == []
+
+
+def test_collapse_runs_fails_loud_on_a_row_without_a_key_column():
+    """A missing key would read as blank and merge unrelated rows."""
+    with pytest.raises(ExprSyntaxError, match="no column 'a'"):
+        ev("collapse_runs(rows, ['a'], 't', 'id')", rows=[{"t": "1", "id": "i1"}])
+    with pytest.raises(ExprSyntaxError, match="non-empty list"):
+        ev("collapse_runs(rows, [], 't', 'id')", rows=[])
+
+
+def test_collapse_runs_has_no_ceiling_of_its_own():
+    rows = [{"a": str(i // 3), "t": str(i), "id": str(i)} for i in range(20000)]
+    assert len(ev("collapse_runs(rows, ['a'], 't', 'id')", rows=rows)) == 6667

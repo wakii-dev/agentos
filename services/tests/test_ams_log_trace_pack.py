@@ -48,7 +48,7 @@ CATALOG_COLUMNS = {"service", "http_method", "path_template", "action_vi", "scre
                    "reviewed_by"}
 #: #1875 (B 06/11): what a catalog row means for the reply — change / key_read = main action,
 #: view = never listed (one summary), system = recorded by a machine, not a person
-IMPORTANCE = {"change", "key_read", "view", "system"}
+IMPORTANCE = {"change", "key_read", "view", "system", "system_key"}
 REGISTRY_COLUMNS = {"tenant_chain", "service", "env", "tool", "logger_family", "index_pattern",
                     "retention_days", "has_user_actions"}
 LIVE_GUARD = "'${tenant.log_trace_mode}' == 'live'"
@@ -200,7 +200,7 @@ def test_catalog_validator_r4():
         key = (row["service"], row["http_method"], row["path_template"])
         assert key not in seen, key
         seen.add(key)
-    assert len(seen) == 73
+    assert len(seen) == 78
 
 
 def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
@@ -214,12 +214,12 @@ def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
             assert row["importance"] in {"view", "key_read"}, row
         if row["importance"] in {"change", "key_read"}:
             assert row["is_user_action"] is True, row
-        if row["importance"] == "system":
+        if row["importance"] in {"system", "system_key"}:
             assert row["is_user_action"] is False and row["http_method"] != "GET", row
     by_class = {}
     for row in rows:
         by_class[row["importance"]] = by_class.get(row["importance"], 0) + 1
-    assert by_class == {"change": 39, "key_read": 1, "view": 19, "system": 14}
+    assert by_class == {"change": 39, "key_read": 1, "view": 23, "system": 7, "system_key": 8}
     keys = {(r["service"], r["http_method"], r["path_template"]): r["importance"] for r in rows}
     assert keys[("rsa_order", "GET", "/api/v1/order/{orderCode}")] == "view"
     assert keys[("rsa_order", "POST", "/api/v1/payment/check-bill")] == "view"  # read-only POST
@@ -266,9 +266,9 @@ def test_versions_bumped_with_the_definition():
     """A published table / workflow whose definition changed needs a new version (CI pack
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
-    assert versions["log_action_catalog"] == "1.7.0"
+    assert versions["log_action_catalog"] == "1.8.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.8.0"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.9.0"
 
 
 @pytest.mark.parametrize("bad", [
