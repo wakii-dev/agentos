@@ -289,6 +289,37 @@ def get_browser_ignore_https_errors() -> bool:
     return os.environ.get("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", "").strip().lower() == "true"
 
 
+# ── Log Center shipping (spec agentos-log-center-shipping, #1865) ────────────
+
+
+def _bounded_env(name: str, default: float, lo: float, hi: float) -> float:
+    """A numeric env in ``[lo, hi]``; unset / unparseable / out of range ⇒ ``default``."""
+    try:
+        value = float(os.environ.get(name, "").strip())
+    except ValueError:
+        return default
+    return value if lo <= value <= hi else default
+
+
+def get_log_center_settings() -> dict[str, object]:
+    """Log Center (Elasticsearch) shipping settings — OFF unless
+    ``AGENTOS_LOG_CENTER_ENABLED=true``.
+
+    ``url`` (``AGENTOS_LOG_CENTER_URL``) is the base URL (the shipper posts to
+    ``<url>/_bulk``); ``auth`` (``AGENTOS_LOG_CENTER_AUTH``) is the FULL ``Authorization``
+    header value and comes from the pod Secret — never log it. ``index`` (``…_INDEX``) may
+    carry ``{yyyy.MM.dd}``; empty ⇒ the shipper derives ``logs-agentos-<service>-…``.
+    Batch size 1–5000 (default 200), flush interval 0.1–60 s (default 2)."""
+    return {
+        "enabled": os.environ.get("AGENTOS_LOG_CENTER_ENABLED", "").strip().lower() == "true",
+        "url": os.environ.get("AGENTOS_LOG_CENTER_URL", "").strip(),
+        "index": os.environ.get("AGENTOS_LOG_CENTER_INDEX", "").strip(),
+        "auth": os.environ.get("AGENTOS_LOG_CENTER_AUTH", "").strip(),
+        "batch_size": int(_bounded_env("AGENTOS_LOG_CENTER_BATCH_SIZE", 200, 1, 5000)),
+        "flush_seconds": _bounded_env("AGENTOS_LOG_CENTER_FLUSH_SECONDS", 2.0, 0.1, 60.0),
+    }
+
+
 # ── S3 / MinIO (endpoint/bucket gating; client creds live in Settings) ───────
 # NOTE: the S3 *client* (services/infra/s3_client.py) reads creds + endpoint from
 # the ``Settings`` object. These accessors exist only for the call sites that
