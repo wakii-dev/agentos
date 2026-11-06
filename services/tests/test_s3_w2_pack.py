@@ -58,8 +58,8 @@ INC08_RECONCILE, INC08_STATE, INC08_MISMATCH = ("s01f_oms_reconcile", "s01g_reco
 #: draft 5 (R-10, R-13): after the conclusion, the PL + team lookup and the evidence image
 INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF = "s03b_conclusion", "s03c_evidence", "s03d_handoff"
 INC08_STEPS = (INC08_ORDER, INC08_SUMMARY, INC08_ROWS, INC08_TABLE, INC08_TOTALS,
-               INC08_RECONCILE, INC08_STATE, INC08_MISMATCH, "s03a_detect", INC08_LOOKUP,
-               INC08_EVIDENCE, INC08_HANDOFF)
+               INC08_RECONCILE, INC08_STATE, INC08_MISMATCH, "s01i_payment_text", "s03a_detect",
+               INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF)
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
@@ -284,6 +284,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
         INC08_ROWS: ("column_derive", "1.0.1"), INC08_TABLE: ("template_columns_select", "1.0.1"),
         INC08_TOTALS: ("table_totals", "1.0.0"), INC08_RECONCILE: ("keyed_reconcile", "1.0.0"),
         INC08_STATE: ("column_derive", "1.0.1"), INC08_MISMATCH: ("rule_check_summary", "1.1.0"),
+        "s01i_payment_text": ("column_derive", "1.0.1"),
         "s03a_detect": ("rule_table_decision", "1.1.0"), INC08_LOOKUP: ("table_lookup", "1.0.0"),
         INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
         INC08_HANDOFF: ("workflow_handoff", "1.0.0")}
@@ -294,7 +295,8 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1825: issue_key / order_code carry a pattern (chat reads them from the turn) ⇒ 1.4.1;
     # #1832 R-21: the ticket envelope derives issue_key / project_key / issue_type ⇒ 1.4.2.
     # #1888 draft 5: PL + team from the table, amount_unknown, the evidence image ⇒ 1.5.0.
-    assert _wf(pack, INC08)["version"] == "1.5.0"
+    # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
+    assert _wf(pack, INC08)["version"] == "1.5.1"
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -552,7 +554,7 @@ def test_inc08_declares_its_result_tables():
     head = meta["s03a_detect"]
     assert head.headline == "reason"
     assert head.key_columns == ["order_status", "total_bill", "payments", "paid", "unpaid",
-                                "paid_total", "owing_total", "mismatch"]
+                                "paid_display", "owing_display", "mismatch"]
     assert set(head.labels) == set(entries["s03a_detect"])
     assert head.labels["mismatch"] == "Lệch OMS"
     assert head.labels["amount_unknown"] == "Chưa có số tiền để đối chiếu"  # R-11
@@ -566,7 +568,10 @@ def test_inc08_declares_its_result_tables():
         "missing_right": "Chỉ có ở cổng thanh toán",
         "amount_unknown": "Chưa có số tiền để đối chiếu"}
     assert rec.headline is None and rec.key_columns is None
-    assert meta[INC08_TOTALS].labels is None and meta[INC08_TABLE].labels is None
+    assert meta[INC08_TABLE].labels is None
+    assert meta[INC08_TOTALS].labels == {
+        "Tổng đã thu": "Tổng đã thu (cộng các mã có số)",
+        "Tổng còn thiếu": "Tổng còn thiếu (cộng các mã có số)"}
     check_result_steps(definition)
     with pytest.raises(ValueError, match="does not have"):
         check_result_steps({**definition, "steps": [s for s in definition["steps"]

@@ -20,7 +20,7 @@ writes are already ``invocation_id``-keyed and need no change.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -35,7 +35,7 @@ from services.runtime.report_delivery.renderers import render_delivery
 from services.runtime.report_delivery.resolvers import resolve_report_input
 from services.runtime.report_delivery.template_source import template_loader_from_context
 
-from ._report_projection import apply_column_map
+from ._report_projection import apply_column_map, normalize_column_map
 from .base import OpContext, OperationError, ReportArtifact, register
 
 
@@ -132,14 +132,15 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
         report = resolve_report_input(data)
         columns = params.get("columns")
         if params.get("column_map"):
-            report = type(report)(report.kind, report.fields, report.data, report.validation,
-                                  apply_column_map(report.frame, params["column_map"]))
+            report = replace(
+                report, frame=apply_column_map(report.frame, params["column_map"]),
+                number_columns=frozenset(e["as"] for e in normalize_column_map(params["column_map"])
+                                         if e.get("number")))
         if columns:
             missing = [column for column in columns if column not in report.frame.columns]
             if missing:
                 raise ValueError(f"report columns absent: {missing}")
-            report = type(report)(report.kind, report.fields, report.data, report.validation,
-                                  report.frame[columns])
+            report = replace(report, frame=report.frame[columns])
         default = None
         if report.kind == "extraction" and "format" not in params and "deliverables" not in params:
             default = (

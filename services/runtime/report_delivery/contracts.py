@@ -22,6 +22,8 @@ class CanonicalReport:
     data: Any
     validation: dict[str, Any]
     frame: pd.DataFrame
+    #: Columns declared quantities (``column_map`` ``number``), never inferred from the values.
+    number_columns: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
