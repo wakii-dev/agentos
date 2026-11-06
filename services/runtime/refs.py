@@ -101,9 +101,10 @@ class UnresolvedReferenceError(Exception):
             super().__init__(
                 f"unresolved required reference ${{{ref}}} — it reads into a table spilled to "
                 f"the object store (TableRef {spilled.get('uri')}, {spilled.get('rows')} rows, "
-                f"{spilled.get('bytes')} bytes) whose rows were not read for this run; the "
-                f"value is not missing. A run started before patch {TABLE_CELLS_PATCH} cannot "
-                f"read it: start the run again."
+                f"{spilled.get('bytes')} bytes) whose rows were not read before this step; the "
+                f"value is not missing. A run started before patch {TABLE_CELLS_PATCH} never "
+                f"reads them, so a new run is needed; on a later run a retry will not help: "
+                f"the platform did not plan this read, report it as a defect."
             )
             return
         super().__init__(

@@ -1214,6 +1214,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                 ctl = await self._execute_step(dep, vars_, outputs, **kw)
                 if ctl not in (None, "continue"):
                     return appr_id, decision, ctl
+            await read_step_table_cells(step, vars_)  # #1886: a re-run step has a new table
             problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
             if problem is None:
                 break

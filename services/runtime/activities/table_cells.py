@@ -1,8 +1,10 @@
 """``read_table_cells`` — the values a step names inside a spilled table (#1886).
 
 The activity half of ``workflow_table_cells``: the object-store read the workflow body may
-not do. A cell has the SAME shape it would have had if the table had crossed inline
-(``jsonsafe_outputs``), so a workflow behaves the same whatever its data size.
+not do. A cell goes through the same ``jsonsafe_outputs`` as an inline table, so top-level
+scalars and list cells keep their shape. Not nested shape: a Parquet round-trip adds null keys
+to dicts in a cell and can turn an int inside them into a float (#1891); a pickle spill keeps
+it.
 
 Fail-loud: a missing object raises (``table_transport.resolve_ref``). A selection too large
 for an activity payload raises non-retryable, naming the table and each path's size, so the
