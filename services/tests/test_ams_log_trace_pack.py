@@ -155,7 +155,8 @@ def test_tables_are_data_with_the_contract_columns():
     assert {r["tenant_chain"] for r in tables["log_index_registry"]} == {TENANT}  # R-17
     limits = tables["log_trace_limits"]
     assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 500,
-                       "match_window_seconds": 600, "dedupe_seconds": 10}]
+                       "match_window_seconds": 600, "dedupe_seconds": 10,
+                       "unknown_total_cut_rows": 100, "max_listed_actions": 100}]
 
 
 def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():

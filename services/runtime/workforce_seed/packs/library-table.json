@@ -1205,32 +1205,10 @@
               "max_len": 100,
               "bot_username": "${bot_username}",
               "ack_keywords": [
-                "cảm ơn",
-                "cám ơn",
-                "cam on",
-                "thanks",
-                "thank you",
-                "tks",
-                "thank",
-                "đã rõ",
-                "da ro",
-                "rõ rồi",
-                "noted",
-                "ok",
-                "oke",
-                "okie",
-                "okay",
-                "đã nhận",
-                "da nhan",
-                "received",
-                "đã hiểu",
-                "da hieu",
-                "đã xác nhận",
-                "da xac nhan",
-                "confirm",
-                "ack",
-                "vâng",
-                "vang"
+                "cảm ơn", "cám ơn", "cam on", "thanks", "thank you", "tks", "thank",
+                "đã rõ", "da ro", "rõ rồi", "noted", "ok", "oke", "okie", "okay",
+                "đã nhận", "da nhan", "received", "đã hiểu", "da hieu",
+                "đã xác nhận", "da xac nhan", "confirm", "ack", "vâng", "vang"
               ]
             }
           }

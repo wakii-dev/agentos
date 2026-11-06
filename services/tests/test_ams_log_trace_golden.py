@@ -257,11 +257,11 @@ def test_views_are_one_summary_and_only_important_actions_are_listed(tmp_path):
     assert code == 0
     _, reply = _reply_of(engine, "00000TEST00000007")
     assert "\n- " not in reply and reply.count("lượt xem/tra cứu: ") == 1
-    assert "lượt xem/tra cứu: 3 của NV000777;" in reply
+    assert "lượt xem/tra cứu: 3, gồm NV000777: 3;" in reply
     run, reply = _reply_of(engine, "00000TEST00000008")
     lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
     assert [ln.rsplit(" · log ", 1)[1] for ln in lines] == ["mock-log-0803", "mock-log-0804"]
-    assert "lượt xem/tra cứu: 3 của NV000888, NV000889;" in reply
+    assert "lượt xem/tra cứu: 3, gồm NV000888: 2, NV000889: 1;" in reply
     assert "mock-log-0802" not in reply and "check-bill" not in reply
     decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
     assert (decision["check_id"], decision["main_rows"], decision["view_rows"]) == \
@@ -338,13 +338,24 @@ def test_repeated_payment_gateway_reads_are_one_view_summary(tmp_path):
     lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
     assert lines == ["- 03/11/2026 10:00:00 · Đặt đơn hàng online · chưa có mã NV · HTTP 200 · "
                      "log mock-log-1301"]
-    assert "lượt xem/tra cứu: 38;" in reply and "bản đồ ghi là hệ thống tự ghi nhận: 2;" in reply
+    assert "lượt xem/tra cứu: 38, gồm không có mã NV: 38;" in reply and "bản đồ ghi là hệ thống tự ghi nhận: 2;" in reply
     assert "payment-request" not in reply and "merchant-request" not in reply
+
+
+def test_a_long_reply_ends_succeeded_in_shadow_mode(tmp_path):
+    """Senior review !352: over ~3950 characters the guard of s08 stopped evaluating and the run
+    parked at the approval, so it never succeeded and prior_run_table could not reuse it."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    run, reply = _reply_of(engine, "00000TEST00000016")
+    assert len(reply) > 4000 and reply.count("\n- ") == 45
+    assert run["status"] == "succeeded"
 
 
 def test_a_cut_log_says_so_and_a_reused_table_keeps_the_totals(tmp_path):
     """#1899: rows beyond page_size are named in the reply + conclusion, never silently gone
-    (0014: 2 of 261 read), and the per-source total stays on the saved timeline."""
+    (0014: 2 of 261 read), and the per-source total stays on the saved timeline: the use_saved
+    case concludes log_incomplete too, with no log call."""
     code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
     assert code == 0
     run, reply = _reply_of(engine, "00000TEST00000014")
@@ -352,6 +363,11 @@ def test_a_cut_log_says_so_and_a_reused_table_keeps_the_totals(tmp_path):
     assert "chỉ có lượt xem" not in reply and "Không có thao tác" not in reply
     assert {r["source_total"] for r in _records(run["outputs"]["s04c_timeline"]["rows_derived"])
             } == {"261"}
+    saved = [r for r in engine.runs.values() if "s04s_saved_timeline" in r["outputs"]
+             and _reply(r).startswith("Truy vết thao tác cho mốc 00000TEST00000014 ")]
+    assert len(saved) == 1
+    decision = _records(saved[0]["outputs"]["s06_conclusion"]["decisions"])[0]
+    assert (decision["check_id"], decision["unread_rows"]) == ("log_incomplete", 259)
 
 
 def test_the_investigators_views_are_marked_and_their_change_stays(tmp_path):
@@ -362,8 +378,7 @@ def test_the_investigators_views_are_marked_and_their_change_stays(tmp_path):
     code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
     assert code == 0
     _, reply = _reply_of(engine, "00000TEST00000015")
-    assert "lượt xem/tra cứu: 3 của NV000888;" in reply
-    assert "Trong các lượt xem có 2 lượt của mã NV NV000777, người đang tra" in reply
+    assert "lượt xem/tra cứu: 3, gồm NV000777: 2 (người đang tra), NV000888: 1;" in reply
     lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
     assert [ln.rsplit(" · log ", 1)[1] for ln in lines] == ["mock-log-9504"]
     assert "NV000777" in lines[0]
