@@ -20,11 +20,6 @@ tolerations:
     value: agentos
     effect: NoSchedule
 
-# `env` deep-merges over values.yaml/values-local.yaml (helm map merge): only the keys below change.
-env:
-  # R-9 (#1885): `tenantId` cookie for the company SSO pages (*.frt.vn); host is dev-agentos.frt.vn.
-  AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN: ".frt.vn"
-
 # Host/realm-derived values (ingress host, OIDC issuer = the CI realm, client id, redirect/
 # logout URIs) are generated per run (scripts/lib/dev-eks.sh::dev_eks_host_values); the client
 # secret goes to tmp/dev-eks/secrets/agentos-bff.secret.yaml (spec dev-env-eks R-9).

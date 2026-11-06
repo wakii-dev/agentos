@@ -46,3 +46,11 @@ root level, matches `contracts/generated/ts/openapi.ts` `AuthProviders.tenant_hi
 
 ## Not done here
 No E2E on EKS (needs deploy + an IdP with `tenant_hint` set via admin). Spec §Tasks not edited (the orchestrator owns it).
+
+## Follow-up #1902 (2026-11-06) — domain cố định `.frt.vn`
+
+B chốt bỏ `AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN` (env.ci của agentos-bff không truy cập được). Đã gỡ:
+`BffConfig.ssoTenantCookieDomain`, `configParse.parseCookieDomain`, nhánh 503 `sso_tenant_cookie_unconfigured`,
+outcome metric `unconfigured`, key trong `values.yaml` / `values-dev-eks.yaml`. Hằng số mới
+`SSO_TENANT_COOKIE_DOMAIN = '.frt.vn'` (`ssoTenantCookie.ts`); `applySsoTenantCookie(reply, hint, {metrics})` trả `void`.
+`npm run check` (bff): 16 file / 296 test xanh. Các mục phía trên nói về env/503 là lịch sử trước #1902.

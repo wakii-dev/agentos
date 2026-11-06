@@ -84,11 +84,9 @@ export type SsoGuardResult =
 
 /**
  * Cookie `tenantId` ở `/auth/oidc/start?idp=` (spec `v3-sso-login` R-9, `ssoTenantCookie.ts`):
- * `set` = IdP có mã, đã đặt cookie; `cleared` = IdP không mã, đã xoá cookie cũ;
- * `unconfigured` = IdP có mã nhưng BFF thiếu `AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN` ⇒ 503
- * (đếm > 0 = mis-deploy cần sửa overlay).
+ * `set` = IdP có mã, đã đặt cookie (Domain=.frt.vn); `cleared` = IdP không mã, đã xoá cookie cũ.
  */
-export type SsoTenantCookieOutcome = 'set' | 'cleared' | 'unconfigured';
+export type SsoTenantCookieOutcome = 'set' | 'cleared';
 
 /** Buckets (giây) cho latency HTTP nội bộ — đủ mịn ở dải 5ms..10s. */
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
@@ -208,7 +206,7 @@ export function createMetrics(): BffMetrics {
 
   const ssoTenantCookieTotal = new Counter<SsoTenantCookieLabel>({
     name: `${METRIC_PREFIX}sso_tenant_cookie_total`,
-    help: 'Cookie tenantId ở /auth/oidc/start?idp= (R-9), theo kết cục (set/cleared/unconfigured).',
+    help: 'Cookie tenantId ở /auth/oidc/start?idp= (R-9), theo kết cục (set/cleared).',
     labelNames: ['outcome'],
     registers: [registry],
   });

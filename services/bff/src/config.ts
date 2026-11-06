@@ -22,7 +22,6 @@ import {
   parseAbsoluteUrl,
   parseAllowedOrigins,
   parseBoolean,
-  parseCookieDomain,
   parsePositiveInt,
   read,
   type EnvSource,
@@ -202,8 +201,6 @@ export interface BffConfig {
    * chối ⇒ BFF từ chối đăng nhập mật khẩu (503), không bao giờ cho qua không throttle.
    */
   readonly coreInternalToken: string | undefined;
-  /** `Domain` của cookie `tenantId` (R-9, `ssoTenantCookie.ts`); `undefined` = chưa cấu hình. */
-  readonly ssoTenantCookieDomain: string | undefined;
 }
 
 function parseEnvironment(raw: string | undefined, problems: string[]): BffEnvironment {
@@ -489,8 +486,6 @@ export function loadConfig(source: EnvSource = process.env): BffConfig {
       problems,
     ),
     coreInternalToken: read(source, 'AGENTOS_BFF_INTERNAL_TOKEN'),
-    ssoTenantCookieDomain: parseCookieDomain(
-      read(source, 'AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN'), 'AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN', problems),
   };
 
   if (problems.length > 0) throw new BffConfigError(problems);

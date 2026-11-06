@@ -152,23 +152,3 @@ describe('loadConfig — fail-loud', () => {
     expect(message).not.toContain(secret);
   });
 });
-
-describe('loadConfig — AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN (R-9)', () => {
-  it('vắng ⇒ undefined (không cookie tenantId)', () => {
-    expect(loadConfig(env({})).ssoTenantCookieDomain).toBeUndefined();
-    expect(loadConfig(env({ AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN: '' })).ssoTenantCookieDomain).toBeUndefined();
-  });
-
-  it.each(['.frt.vn', '.dev-agentos.frt.vn', '.example.com'])('%s hợp lệ ⇒ đọc nguyên văn', (domain) => {
-    expect(loadConfig(env({ AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN: domain })).ssoTenantCookieDomain).toBe(domain);
-  });
-
-  it.each(['frt.vn', '.FRT.vn', '.a', '.', '..frt.vn', '.frt.vn.', '.-frt.vn', '.frt.vn;Secure', '.frt .vn'])(
-    '%j sai dạng ⇒ ném BffConfigError nêu tên biến',
-    (domain) => {
-      expect(() => loadConfig(env({ AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN: domain }))).toThrow(
-        /AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN/,
-      );
-    },
-  );
-});
