@@ -199,7 +199,7 @@ def test_catalog_validator_r4():
         key = (row["service"], row["http_method"], row["path_template"])
         assert key not in seen, key
         seen.add(key)
-    assert len(seen) == 69
+    assert len(seen) == 70
 
 
 def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
@@ -218,20 +218,56 @@ def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
     by_class = {}
     for row in rows:
         by_class[row["importance"]] = by_class.get(row["importance"], 0) + 1
-    assert by_class == {"change": 39, "key_read": 1, "view": 15, "system": 14}
+    assert by_class == {"change": 39, "key_read": 1, "view": 16, "system": 14}
     keys = {(r["service"], r["http_method"], r["path_template"]): r["importance"] for r in rows}
     assert keys[("rsa_order", "GET", "/api/v1/order/{orderCode}")] == "view"
     assert keys[("rsa_order", "POST", "/api/v1/payment/check-bill")] == "view"  # read-only POST
     assert keys[("rsa_order", "GET", "/api/v1/order/continue-buying/{orderCode}")] == "key_read"
 
 
+def test_the_failed_deposit_cancel_read_of_ci_is_a_failed_view_not_an_action():
+    """#1886 (B's proposal, the CI row of #1883): GET deposit-cancel/get-for-ecom only reads
+    (deposit-cancel.controller.ts:224@1377245d) ⇒ view, and a failed one is the "Lượt xem/tra
+    cứu bị lỗi" sentence, no longer an unidentified action. Red when the row is removed."""
+    row = next(r for r in _tables()["log_action_catalog"]
+               if r["path_template"] == "/api/v1/deposit-cancel/get-for-ecom/{orderCode}")
+    assert (row["service"], row["http_method"], row["importance"]) == ("rsa_order", "GET", "view")
+    assert row["is_user_action"] is False
+    assert row["source_ref"].endswith("deposit-cancel.controller.ts:224@1377245d")
+    mapped = _identify([{"id": "log-9", "ts": "2026-11-03T03:00:00.000Z", "method": "GET",
+                         "svc_path": "/rsa_order/api/v1/deposit-cancel/get-for-ecom/X1",
+                         "path": "/api/v1/deposit-cancel/get-for-ecom/X1", "status": 400,
+                         "direction": "inbound", "kind": "InternalException"}])
+    frame = pd.DataFrame([{"actions": mapped.to_dict("records"), "limits": [{"dedupe_seconds": 10}]}])
+    got = _run(derive_column.execute(_bound_steps()["s07a_derive"]["params"], frame, CTX)).iloc[0]
+    assert (got["main_rows"], got["view_rows"], got["shown"]) == (0, 1, [])
+    assert got["failed_views"] == ("GET /api/v1/deposit-cancel/get-for-ecom/X1 · HTTP 400 · "
+                                   "log log-9")
+
+
+def test_s07a_shown_keeps_only_what_is_read_downstream():
+    """#1886: the working columns of s07a_derive (a copy of the timeline each) pushed the table
+    over the spill threshold. s07a_shown keeps exactly the columns s06 + s07_reply name; every
+    one of them is computed by s07a_derive. Red when a reader names a dropped column."""
+    steps = _bound_steps()
+    kept = set(steps["s07a_shown"]["params"]["columns"])
+    read = set()
+    for step in steps.values():
+        read |= set(re.findall(r"s07a_shown\.rows_templated\.0\.(\w+)", json.dumps(step)))
+    assert read == kept
+    derived = {d["as"] for d in steps["s07a_derive"]["params"]["derivations"]}
+    assert kept <= derived
+    assert not {"actions", "limits", "all_rows", "win", "inb", "cand", "views"} & kept
+    assert not re.search(r"s07a_shown\.rows_derived", json.dumps(steps))
+
+
 def test_versions_bumped_with_the_definition():
     """A published table / workflow whose definition changed needs a new version (CI pack
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
-    assert versions["log_action_catalog"] == "1.5.0"
+    assert versions["log_action_catalog"] == "1.6.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.7.0"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.7.1"
 
 
 @pytest.mark.parametrize("bad", [

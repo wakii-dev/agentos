@@ -33,7 +33,9 @@ def jsonsafe_outputs(outputs: Any, *, run_id: str | None = None,
             return {_safe_key(key): _coerce(item) for key, item in value.items()}
         if isinstance(value, (list, tuple)):
             return [_coerce(item) for item in value]
-        for attr in ("model_dump", "to_dict"):
+        # ``tolist``: a list cell read back from Parquet is a numpy array — without this it
+        # fell through to ``str(value)``, a silent text copy of the table (#1886).
+        for attr in ("model_dump", "to_dict", "tolist"):
             fn = getattr(value, attr, None)
             if callable(fn):
                 try:

@@ -29,6 +29,54 @@ LIST_INDEX_PATCH = "ref-list-index-v1"
 NO_LIST_INDEX_KEY = "_ref_no_list_index"
 
 
+#: ``workflow.patched`` id of the spilled-table cell read (#1886). A path INTO a table that
+#: crossed the activity boundary as a ``TableRef`` handle (``${s.rows.0.col}``) has no value
+#: in the workflow body: the rows are in the object store, which only an activity may read.
+#: A patched run reads such cells through the ``read_table_cells`` activity before the step
+#: that names them (``workflow_table_cells``); a run recorded before the patch replays
+#: without that command, and without :data:`TABLE_CELLS_KEY` on its blackboard.
+TABLE_CELLS_PATCH = "ref-spilled-table-cells-v1"
+
+#: Private blackboard key: ``{table uri: {path below the table: value}}``. Keyed by the
+#: content-addressed uri, so a re-run step's new table never reads the old table's cells.
+TABLE_CELLS_KEY = "_table_cells"
+
+#: ``perf.table_transport.TABLE_REF_KIND`` (literal: ``refs`` stays import-free in the
+#: Temporal sandbox; ``test_spilled_table_refs`` pins the two equal).
+TABLE_REF_KIND = "agentos.table_ref/v1"
+
+
+def is_row_path(parts: list[str]) -> bool:
+    """``True`` when the segments below a table address its rows (``0.col``, ``*.col``),
+    not a field of the handle itself (``uri``, ``rows``, ``columns``)."""
+    return bool(parts) and (parts[0].isdigit() or parts[0] == PROJECT_SEGMENT)
+
+
+def table_cell(vars_: Any, table: Any, parts: list[str]) -> tuple[bool, Any]:
+    """The value already read for ``parts`` below the spilled ``table``, as
+    ``(found, value)``. ``(True, None)`` is a real empty cell, ``(False, None)`` not read."""
+    cells = vars_.get(TABLE_CELLS_KEY) if isinstance(vars_, dict) else None
+    if not cells or not isinstance(table, dict) or table.get("__kind__") != TABLE_REF_KIND:
+        return False, None
+    bucket = cells.get(table.get("uri")) or {}
+    key = ".".join(parts)
+    return (True, bucket[key]) if key in bucket else (False, None)
+
+
+def spilled_table_at(vars_: Any, path: str) -> tuple[Any, list[str]] | None:
+    """``(table, row path)`` when dotted ``path`` goes INTO the rows of a spilled table on
+    the blackboard, else ``None``. Pure: it never reads the rows."""
+    parts = path.split(".")
+    cur = vars_
+    for n, part in enumerate(parts):
+        if isinstance(cur, dict) and cur.get("__kind__") == TABLE_REF_KIND:
+            return (cur, parts[n:]) if is_row_path(parts[n:]) else None
+        cur = walk_path(cur, [part])
+        if cur is None:
+            return None
+    return None
+
+
 def lists_indexable(vars_: Any) -> bool:
     """``False`` only on a pre-patch Temporal run (:data:`NO_LIST_INDEX_KEY` set)."""
     return not (isinstance(vars_, dict) and vars_.get(NO_LIST_INDEX_KEY) is True)
@@ -47,8 +95,17 @@ class UnresolvedReferenceError(Exception):
     run-level except (a missing-ref is deterministic — a retry resolves identically).
     """
 
-    def __init__(self, ref: str) -> None:
+    def __init__(self, ref: str, *, spilled: dict | None = None) -> None:
         self.ref = ref
+        if spilled is not None:  # #1886: the value exists, this path just cannot reach it
+            super().__init__(
+                f"unresolved required reference ${{{ref}}} — it reads into a table spilled to "
+                f"the object store (TableRef {spilled.get('uri')}, {spilled.get('rows')} rows, "
+                f"{spilled.get('bytes')} bytes) whose rows were not read for this run; the "
+                f"value is not missing. A run started before patch {TABLE_CELLS_PATCH} cannot "
+                f"read it: start the run again."
+            )
+            return
         super().__init__(
             f"unresolved required reference ${{{ref}}} — the step input refers to a "
             f"value that is missing/None. Make it optional (${{{ref}?}}) or supply a "
@@ -80,8 +137,15 @@ def walk_path(cur: Any, parts: list[str], *, index_lists: bool = True) -> Any:
     the distinct NON-EMPTY values in first-seen order (a key set for a filter argument:
     an empty cell is not a key; a row repeating a key adds nothing). Nothing to project
     (no rows, every value empty) is ``None``, so a required reference fails loud. Same
-    patch gate as the index segment (a pre-patch run resolves ``*`` to ``None``)."""
+    patch gate as the index segment (a pre-patch run resolves ``*`` to ``None``).
+
+    A path into a spilled ``TableRef`` reads the cell the body already fetched
+    (:func:`table_cell`, #1886) when ``cur`` is the blackboard; not fetched, it is ``None``."""
+    root = cur
     for n, p in enumerate(parts):
+        found, cell = table_cell(root, cur, parts[n:])
+        if found:
+            return cell
         if p == PROJECT_SEGMENT and index_lists:
             return _project(cur, parts[n + 1:])
         if isinstance(cur, dict) and p.isdigit() and index_lists \

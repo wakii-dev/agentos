@@ -121,7 +121,7 @@ def _row(i: int, ts: str, sec: int, **kw) -> dict:
 
 
 def _shown(rows: list[dict], dedupe: int) -> dict:
-    params = _bound_steps()["s07a_shown"]["params"]
+    params = _bound_steps()["s07a_derive"]["params"]
     frame = pd.DataFrame([{"actions": rows, "limits": [{"dedupe_seconds": dedupe}]}])
     return _run(derive_column.execute(params, frame, CTX)).iloc[0].to_dict()
 
@@ -159,7 +159,7 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
     s06 reads main_rows from s07a (the same ``cand`` the reply lists) — never a second
     predicate — and only views ⇒ no_action_in_log, saying what was there."""
     s06 = _bound_steps()["s06_conclusion"]
-    assert s06["inputs"]["facts"][0]["main_rows"] == "${s07a_shown.rows_derived.0.main_rows || 0}"
+    assert s06["inputs"]["facts"][0]["main_rows"] == "${s07a_shown.rows_templated.0.main_rows || 0}"
     assert "s07a_shown" in s06["depends_on"]
     views = [_row(1, "2026-11-03T03:00:00.000Z", 100, is_user_action=False, importance="view"),
              _row(2, "2026-11-03T03:30:00.000Z", 1900, is_user_action=False, importance="view")]

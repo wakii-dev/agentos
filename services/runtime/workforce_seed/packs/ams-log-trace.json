@@ -10,7 +10,8 @@
     "Log thật (#1866, bản 2.4): s02t_* chuẩn hoá mọi trường của dòng log (trường thiếu ⇒ rỗng, không vỡ) và phân loại chiều từ DỮ LIỆU — outbound khi kind == CoreService hoặc path là URL tuyệt đối (http/https), other khi thiếu method/path, còn lại inbound; outbound tách target_service = nhãn đầu của host và path = phần path của URL. Chỉ dòng inbound đi qua bản đồ thao tác và được đếm là thao tác người dùng / chưa định danh / lỗi; outbound hiện trong nhật ký là 'Hệ thống gọi <service>' (căn cứ phụ), other đếm riêng. Mã NV: dòng không có mã NV nhận mã của DÒNG INBOUND CÙNG trace_id (s03d–s03g: path_template_lookup làm phép tra khoá chính xác 1-1 — hai dòng inbound cùng trace ⇒ ambiguous, không gắn; table_lookup sẽ nhân dòng), employee_from = log | trace. Mọi dòng không có mã NV ⇒ câu trả lời nêu 'Chưa có mã NV trong log nguồn'. B 06/11: câu trả lời chỉ liệt kê thao tác chính — dòng gọi vào có method + path mà bản đồ đánh dấu is_user_action (hoặc chưa định danh, để vào hàng chờ) và mọi lời gọi lỗi ≥ 400; dòng hệ thống gọi ra, không có method/path, tra cứu không phải thao tác và trùng trong log_trace_limits.dedupe_seconds giây bị lọc (s07a_shown) và chỉ được đếm; bảng s04c_timeline giữ đủ mọi dòng làm căn cứ. #1875 (B 06/11 — chỉ log quan trọng): cột importance của bản đồ thao tác (change | key_read | view | system) là DỮ LIỆU quyết định thao tác chính; lượt xem/tra cứu (mọi GET xem đơn / thông tin + POST tính tiền thử) không bao giờ được liệt kê, câu trả lời chỉ nêu số lượt + mã NV đã xem; dòng chưa định danh vẫn được liệt kê (hàng chờ gán nhãn).",
     "#1876 (bản 2.7, wf 1.5.1): nguồn .NET (payment-gateway, einvoice) ghi trace_id / request_id thành MẢNG chuỗi (Serilog fields.TraceId); hợp đồng ict-log-read nhận string | mảng chuỗi | null và s02t_* đọc bằng first_text (phần tử đầu không rỗng) — một mã duy nhất cho phép nối theo trace và lọc trùng.",
     "#1878 (bản 2.8, wf 1.6.0, log_action_catalog 1.4.0, log_record_kinds 1.0.0): (1) dòng log không phải lời gọi HTTP (kind REDIS, method SET/GET của bộ nhớ đệm…) ⇒ chiều 'system' theo bảng DỮ LIỆU log_record_kinds (s02t_* column_derive@1.1.0 replace_by_table) — không bao giờ là thao tác chưa định danh, chỉ đếm + nêu loại log; thêm POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom) là lượt xem. (2) claim_contradicted chỉ khi sự kiện kỳ vọng thiếu mà ĐỐI CHIẾU ĐƯỢC người thao tác (s05c_identity: bước có dòng log mang mã NV hoặc không có dòng nào của bước); bước chỉ có dòng log không mã NV ⇒ employee_unverifiable ('không đủ dữ liệu để đối chiếu người thao tác').",
-    "#1883 (bản 2.9, wf 1.7.0, log_action_catalog 1.5.0, log_record_kinds 1.1.0): (1) kind InternalException = bản ghi lỗi của request HTTP (exception filter NestJS; request lỗi không có dòng NestLogger) ⇒ vai trò http_failure: chiều inbound, qua bản đồ, đếm lỗi khi HTTP ≥ 400, không cho mã NV theo trace; lượt xem bị lỗi được nêu một câu riêng, vẫn không là thao tác chính. (2) claim_contradicted chỉ khi có bằng chứng: bước có dòng log mang mã NV (NV khác hoặc lệch giờ); không có dòng nào của bước ⇒ kết luận mới expected_not_in_log; dòng của bước không mã NV ⇒ employee_unverifiable. Thứ tự: claim_contradicted > employee_unverifiable > expected_not_in_log. (3) câu trả lời nêu nguồn log không ghi mã NV (vd rsa_ecom). (4) thêm 9 dòng bản đồ (đọc mã nguồn), gồm 3 dòng payment_gateway cho log có method/status sau aegis MR !101."
+    "#1883 (bản 2.9, wf 1.7.0, log_action_catalog 1.5.0, log_record_kinds 1.1.0): (1) kind InternalException = bản ghi lỗi của request HTTP (exception filter NestJS; request lỗi không có dòng NestLogger) ⇒ vai trò http_failure: chiều inbound, qua bản đồ, đếm lỗi khi HTTP ≥ 400, không cho mã NV theo trace; lượt xem bị lỗi được nêu một câu riêng, vẫn không là thao tác chính. (2) claim_contradicted chỉ khi có bằng chứng: bước có dòng log mang mã NV (NV khác hoặc lệch giờ); không có dòng nào của bước ⇒ kết luận mới expected_not_in_log; dòng của bước không mã NV ⇒ employee_unverifiable. Thứ tự: claim_contradicted > employee_unverifiable > expected_not_in_log. (3) câu trả lời nêu nguồn log không ghi mã NV (vd rsa_ecom). (4) thêm 9 dòng bản đồ (đọc mã nguồn), gồm 3 dòng payment_gateway cho log có method/status sau aegis MR !101.",
+    "#1886 (bản 2.10, wf 1.7.1, log_action_catalog 1.6.0): (1) s07a tách hai bước: s07a_derive tính (giữ mọi cột làm việc vì column_derive không bỏ được cột) và s07a_shown chỉ giữ 9 cột s06 + s07_reply đọc, nên cột làm việc (mỗi cột một bản sao nhật ký) không còn đi xuống; phần sửa chính là ở tầng chung: tham chiếu vào bảng đã spill được đọc bằng activity read_table_cells. (2) Dòng bản đồ GET /api/v1/deposit-cancel/get-for-ecom/{orderCode} (rsa_order) = view (đề xuất của B): lượt lỗi hiện ở câu \"Lượt xem/tra cứu bị lỗi\", không còn là thao tác chưa định danh."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -274,8 +275,8 @@
     },
     {
       "name": "log_action_catalog",
-      "version": "1.5.0",
-      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 60 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_shown. #1878 (1.4.0): thêm 3 dòng lượt xem/tra cứu thấy trên log thật — POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom, mã đơn trên query); rsa_order không có route /order-online.",
+      "version": "1.6.0",
+      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 60 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_derive. #1878 (1.4.0): thêm 3 dòng lượt xem/tra cứu thấy trên log thật — POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom, mã đơn trên query); rsa_order không có route /order-online.",
       "columns": [
         {
           "name": "service",
@@ -658,6 +659,19 @@
           "is_user_action": false,
           "importance": "view",
           "source_ref": "src/modules/deposit-cancel/controller/deposit-cancel.controller.ts:258@1377245d",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "rsa_order",
+          "http_method": "GET",
+          "path_template": "/api/v1/deposit-cancel/get-for-ecom/{orderCode}",
+          "action_vi": "Xem thông tin huỷ cọc theo mã đơn",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/modules/deposit-cancel/controller/deposit-cancel.controller.ts:224@1377245d",
           "confidence": "high",
           "reviewed_by": ""
         },
@@ -3323,7 +3337,7 @@
             "title": "Phân loại sự kiện kỳ vọng không thấy trong log theo bằng chứng của bước: bước có dòng log KHÔNG có mã NV (nguồn không ghi mã NV) ⇒ không đủ dữ liệu người thao tác (unverifiable); bước có dòng log chỉ mang mã NV (NV khác, hoặc cùng NV nhưng lệch giờ) ⇒ mâu thuẫn (contradicted); không có dòng nào của bước ⇒ chưa thấy trong log (absent), không phải bằng chứng người khác làm"
           },
           {
-            "id": "s07a_shown",
+            "id": "s07a_derive",
             "type": "ai_generated",
             "depends_on": [
               "s04c_timeline",
@@ -3414,6 +3428,35 @@
             "title": "Chọn dòng đưa vào câu trả lời theo cột importance của bản đồ thao tác (#1875): thao tác chính = gọi vào có method + path và bản đồ ghi change / key_read, hoặc chưa định danh (hàng chờ), hoặc lỗi ≥ 400 không phải lượt xem; lượt xem/tra cứu (view) không bao giờ là thao tác chính — chỉ đếm (view_rows) + mã NV (view_employees); bỏ dòng hệ thống / không giá trị / trùng trong vài giây; main_rows = định nghĩa DUY NHẤT, kết luận s06 dựa trên nó"
           },
           {
+            "id": "s07a_shown",
+            "type": "ai_generated",
+            "depends_on": [
+              "s07a_derive"
+            ],
+            "inputs": {
+              "rows": "${s07a_derive.rows_derived}"
+            },
+            "params": {
+              "columns": [
+                "shown",
+                "main_rows",
+                "view_rows",
+                "view_employees",
+                "failed_views",
+                "no_employee_sources",
+                "system_kinds",
+                "filtered",
+                "duplicates"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s07a_shown",
+            "title": "Chỉ giữ các cột câu trả lời và kết luận đọc (#1886): bỏ cột làm việc của s07a_derive (actions, all_rows, inb, cand, …), mỗi cột là một bản sao nhật ký, để bảng này không tới ngưỡng spill vì dữ liệu trung gian"
+          },
+          {
             "depends_on": [
               "s01b_scope",
               "s04b_log_summary",
@@ -3431,8 +3474,8 @@
                   "partly_expired": "${s01b_scope.decisions.0.partly_expired || 0}",
                   "log_rows": "${s04b_log_summary.verdict.by_check.log_row || 0}",
                   "user_rows": "${s04b_log_summary.verdict.by_check.inbound_row || 0}",
-                  "main_rows": "${s07a_shown.rows_derived.0.main_rows || 0}",
-                  "view_rows": "${s07a_shown.rows_derived.0.view_rows || 0}",
+                  "main_rows": "${s07a_shown.rows_templated.0.main_rows || 0}",
+                  "view_rows": "${s07a_shown.rows_templated.0.view_rows || 0}",
                   "outbound_rows": "${s04b_log_summary.verdict.by_check.outbound_row || 0}",
                   "other_rows": "${s04b_log_summary.verdict.by_check.other_row || 0}",
                   "system_rows": "${s04b_log_summary.verdict.by_check.system_row || 0}",
@@ -3760,22 +3803,22 @@
                   "employee_rows": "${s06_conclusion.decisions.0.employee_rows || 0}",
                   "unidentified": "${s06_conclusion.decisions.0.unidentified}",
                   "errors": "${s06_conclusion.decisions.0.errors}",
-                  "actions": "${s07a_shown.rows_derived.0.shown}",
+                  "actions": "${s07a_shown.rows_templated.0.shown}",
                   "win_from": "${s01b_scope.decisions.0.win_from_text || ''}",
                   "win_to": "${s01b_scope.decisions.0.win_to_text || ''}",
                   "scope": "${s01b_scope.decisions.0.check_id}",
                   "saved_run_id": "${s01b_scope.decisions.0.saved_run_id}",
                   "saved_at": "${s01b_scope.decisions.0.saved_at}",
-                  "filtered": "${s07a_shown.rows_derived.0.filtered || 0}",
-                  "duplicates": "${s07a_shown.rows_derived.0.duplicates || 0}",
-                  "view_rows": "${s07a_shown.rows_derived.0.view_rows || 0}",
-                  "view_employees": "${s07a_shown.rows_derived.0.view_employees || ''}",
+                  "filtered": "${s07a_shown.rows_templated.0.filtered || 0}",
+                  "duplicates": "${s07a_shown.rows_templated.0.duplicates || 0}",
+                  "view_rows": "${s07a_shown.rows_templated.0.view_rows || 0}",
+                  "view_employees": "${s07a_shown.rows_templated.0.view_employees || ''}",
                   "system_rows": "${s06_conclusion.decisions.0.system_rows || 0}",
-                  "system_kinds": "${s07a_shown.rows_derived.0.system_kinds || ''}",
+                  "system_kinds": "${s07a_shown.rows_templated.0.system_kinds || ''}",
                   "unverifiable_expected": "${s06_conclusion.decisions.0.unverifiable_expected || 0}",
                   "absent_expected": "${s06_conclusion.decisions.0.absent_expected || 0}",
-                  "failed_views": "${s07a_shown.rows_derived.0.failed_views || ''}",
-                  "no_employee_sources": "${s07a_shown.rows_derived.0.no_employee_sources || ''}"
+                  "failed_views": "${s07a_shown.rows_templated.0.failed_views || ''}",
+                  "no_employee_sources": "${s07a_shown.rows_templated.0.no_employee_sources || ''}"
                 }
               ]
             },
@@ -3867,7 +3910,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.1"
     }
   ]
 }

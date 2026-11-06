@@ -81,7 +81,8 @@ from .tools.mcp_egress_bindings import (  # noqa: E402
     CANDIDATES_KEY, egress_candidates, strip_authored,
 )
 from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
-from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY  # noqa: E402
+from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY, TABLE_CELLS_KEY, TABLE_CELLS_PATCH  # noqa: E402
+from .workflow_table_cells import read_step_table_cells  # noqa: E402
 # Failure text + fetch routing + retry policy (pure; extracted for §6.2, re-exported).
 from .workflow_step_policy import (  # noqa: E402,F401
     _BI_FETCH_ACTIVITIES,
@@ -1330,6 +1331,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                              governance reject); the caller returns ``outputs``
                              immediately WITHOUT a second ``set_run_status``.
         """
+        await read_step_table_cells(step, vars_)  # #1886: no-op unless it reads a spilled table
         # #1831: a step that reads ${_skip_reasons} sees the degrade reasons known so far
         # (pure, no command emitted — replay-safe); every other step is untouched.
         if SKIP_REASONS_VAR in json.dumps(step, default=str, ensure_ascii=False):
@@ -1914,6 +1916,10 @@ class RunWorkflow(FrontierSchedulerMixin):
             # once per run; an in-flight older run replays the legacy ``None``).
             if not workflow.patched(LIST_INDEX_PATCH):
                 vars_[NO_LIST_INDEX_KEY] = True
+            # #1886: a path into a spilled table is read by an activity before its step
+            # (once per run; an in-flight older run keeps its recorded commands).
+            if workflow.patched(TABLE_CELLS_PATCH):
+                vars_[TABLE_CELLS_KEY] = {}
 
             # MR-M / P3-3 (fail-loud on a missing required ref). Decided ONCE per run
             # (deterministic) and gated by workflow.patched so an in-flight workflow
