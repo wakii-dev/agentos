@@ -26,6 +26,10 @@ tables and the real interpreter. Pinned (red when the property is broken):
     log_record_kinds; POST /order/search + GET /order-online are catalog views; an expected
     event whose step is in the log only on a line WITHOUT an employee code concludes
     employee_unverifiable, never claim_contradicted.
+  * #1883 (real CI runs of 06/11): a failed request (kind InternalException) is visible with
+    errors > 0, never a system row; an expected step with NO log line concludes
+    expected_not_in_log; another employee on the step stays claim_contradicted; 38 repeated
+    payment-gateway reads with method/status are one view summary, not rows.
 The real run on EKS (through the ingress) is the pre-MR gate, not this file.
 """
 from __future__ import annotations
@@ -51,7 +55,7 @@ CONCLUSION = "outputs.s06_conclusion.decisions.0.check_id"
 #: without a registry row — pinned by the rule tests in test_ams_log_trace_pack.py;
 #: env_unknown needs another deployment — ENV_UNKNOWN golden below)
 CONCLUSIONS = {"action_found", "no_action_in_log", "log_expired", "missing_anchor",
-               "claim_contradicted", "employee_unverifiable"}
+               "claim_contradicted", "employee_unverifiable", "expected_not_in_log"}
 ENV_UNKNOWN = f"{WF}_env_unknown"
 SAVED_CASE = "saved_evidence_reused_after_log_expired"
 
@@ -282,3 +286,56 @@ def test_online_order_without_employee_code_is_unverifiable_not_contradicted(tmp
     assert (decision["check_id"], decision["unidentified"], decision["system_rows"],
             decision["unverifiable_expected"], decision["contradicted_expected"]) == \
         ("employee_unverifiable", 0, 3, 1, 0)
+
+
+def test_a_failed_request_is_visible_and_counted(tmp_path):
+    """#1883 (run_375eba3840d946b9): the InternalException line is the only record of a failed
+    request. A failed change is a listed action, a failed view is named in one sentence, both
+    count in ``errors``; the caller's CoreService line and the free-text kinds (one with a status
+    but no method) are not errors. Red when kind:InternalException leaves log_record_kinds."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    run, reply = _reply_of(engine, "00000TEST00000010")
+    decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
+    assert (decision["errors"], decision["outbound_errors"], decision["system_rows"],
+            decision["other_rows"]) == (2, 1, 0, 3)
+    assert "lỗi: 2)" in reply and "không phải lời gọi HTTP" not in reply
+    lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
+    assert lines == ["- 03/11/2026 10:01:00 · Huỷ đơn hàng · chưa có mã NV · HTTP 400 · "
+                     "log mock-log-1002"]
+    assert ("Lượt xem/tra cứu bị lỗi: GET /api/v1/deposit-cancel/approval-by-order-code · "
+            "HTTP 400 · log mock-log-1003.") in reply
+    assert "OrderButtonService" not in reply and "COD Enought" not in reply
+
+
+def test_an_expected_step_without_a_log_line_is_not_a_contradiction(tmp_path):
+    """#1883 (run_5fe75e34a69c47e0, run_e639c6fcf471422c): a step with no line is not evidence
+    that someone else did it. Another employee's line on the step still is."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    run, reply = _reply_of(engine, "00000TEST00000011")
+    decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
+    assert decision["check_id"] == "expected_not_in_log"
+    assert (decision["absent_expected"], decision["contradicted_expected"],
+            decision["unverifiable_expected"], decision["matched"]) == (1, 0, 0, 1)
+    assert "chưa đủ căn cứ kết luận mâu thuẫn" in reply and "mâu thuẫn với log" not in reply
+    run, reply = _reply_of(engine, "00000TEST00000012")
+    decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
+    assert (decision["check_id"], decision["contradicted_expected"]) == ("claim_contradicted", 1)
+    assert "ghi mã NV khác" in reply and "NV NV001299" in reply
+
+
+def test_repeated_payment_gateway_reads_are_one_view_summary(tmp_path):
+    """Real Log Center docs: 38 of 40 payment-gateway lines are GET payment-request/{code} (a
+    repeated status read). Once they carry method/status they reach the catalog and must stay
+    one summary; the two backend POSTs are system, never listed or "chưa định danh"."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    run, reply = _reply_of(engine, "00000TEST00000013")
+    decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
+    assert (decision["view_rows"], decision["main_rows"], decision["unidentified"]) == (38, 1, 0)
+    lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
+    assert lines == ["- 03/11/2026 10:00:00 · Đặt đơn hàng online · chưa có mã NV · HTTP 200 · "
+                     "log mock-log-1301"]
+    assert "lượt xem/tra cứu: 38;" in reply and "bản đồ ghi là hệ thống tự ghi nhận: 2;" in reply
+    assert "payment-request" not in reply and "merchant-request" not in reply

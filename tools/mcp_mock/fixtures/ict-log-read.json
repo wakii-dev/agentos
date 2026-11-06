@@ -11,7 +11,8 @@
     "00000TEST00000006 = rsa-ecom only, NO employee_code on any line (rsa-ecom CI logs no employee field) ⇒ the reply must say 'Chưa có mã NV trong log nguồn' (#1866).",
     "00000TEST00000008 = MIXED (#1875, B 06/11 — chỉ log quan trọng): rsa-v2 only — a view of the order, a payment check-bill (read-only POST, catalog importance=view), continue-buying (GET, importance=key_read), cancel order (change) by another employee, a second view ⇒ the reply lists only continue-buying + cancel and ONE summary of the 3 views (count + employee codes NV000888 / NV000889, placeholders).",
     "trace_id / request_id: string | array of strings | null (#1876). Real .NET Serilog lines (payment-gateway, einvoice) log fields.TraceId / RequestId as an ARRAY; aegis passes the GJSON select value through as is. The pack's normalise steps collapse it with first_text (first non-blank element). Mock: the payment-gateway hit of 00000TEST00000001 carries the array shape.",
-    "#1878 (00000TEST00000009, shape of a real CI run on an online order): rsa-ecom lines carry NO employee_code; Redis cache records (kind REDIS, method SET / GET, path 'REDIS - SET - …', status null) sit beside the HTTP lines; POST /order/search + GET /order-online are views; POST /order is the only change. SYNTHETIC."
+    "#1878 (00000TEST00000009, shape of a real CI run on an online order): rsa-ecom lines carry NO employee_code; Redis cache records (kind REDIS, method SET / GET, path 'REDIS - SET - …', status null) sit beside the HTTP lines; POST /order/search + GET /order-online are views; POST /order is the only change. SYNTHETIC.",
+    "#1883: 00000TEST00000010 = failed requests as logged (NestJS exception filter: kind InternalException with method + status, no NestLogger line; the caller's CoreService line sits on the same trace) + free-text kinds with no method (one with a status) ⇒ other, never an error · 0011 expected step with no log line · 0012 another employee on the step · 0013 payment-gateway lines WITH method/status (shape after aegis MR !101): 38 repeated GET payment-request reads ⇒ one view summary; merchant-request + qr-code-online are backend calls (system)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -501,6 +502,112 @@
           ],
           "total": 1,
           "truncated": false
+        },
+        "00000TEST00000010": {
+          "hits": [
+            {
+              "id": "mock-log-1001",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:00:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000010?isReal=true",
+              "status": 200,
+              "trace_id": "trace-mock-1001",
+              "employee_code": "NV001010",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-1002",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:01:00.000Z",
+              "method": "POST",
+              "path": "/api/v1/order/cancel",
+              "status": 400,
+              "trace_id": "trace-mock-1002",
+              "kind": "InternalException"
+            },
+            {
+              "id": "mock-log-1003",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:02:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/deposit-cancel/approval-by-order-code?orderCode=00000TEST00000010",
+              "status": 400,
+              "trace_id": "trace-mock-1003",
+              "kind": "InternalException"
+            },
+            {
+              "id": "mock-log-1004",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:03:00.000Z",
+              "method": null,
+              "path": "",
+              "status": 200,
+              "trace_id": "trace-mock-1004",
+              "kind": "OrderButtonService resolveButtonsByOrder ctx"
+            },
+            {
+              "id": "mock-log-1005",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:03:05.000Z",
+              "method": null,
+              "path": "log/cod-noti-hot/00000TEST00000010",
+              "status": null,
+              "trace_id": "trace-mock-1005",
+              "kind": "log noti hot 00000TEST00000010"
+            },
+            {
+              "id": "mock-log-1006",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:03:10.000Z",
+              "method": null,
+              "path": "",
+              "status": 400,
+              "trace_id": "trace-mock-1006",
+              "kind": "COD Enought stock: 00000TEST00000010"
+            }
+          ],
+          "total": 6,
+          "truncated": false
+        },
+        "00000TEST00000011": {
+          "hits": [
+            {
+              "id": "mock-log-1101",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:00:30.000Z",
+              "method": "POST",
+              "path": "/api/v1/order",
+              "status": 200,
+              "trace_id": "trace-mock-1101",
+              "employee_code": "NV001111",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "00000TEST00000012": {
+          "hits": [
+            {
+              "id": "mock-log-1201",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T03:00:30.000Z",
+              "method": "POST",
+              "path": "/api/v1/order/cancel",
+              "status": 200,
+              "trace_id": "trace-mock-1201",
+              "employee_code": "NV001299",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "00000TEST00000013": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
         }
       },
       "annotations": {
@@ -840,6 +947,48 @@
           ],
           "total": 6,
           "truncated": false
+        },
+        "00000TEST00000010": {
+          "hits": [
+            {
+              "id": "mock-log-1007",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:02:01.000Z",
+              "method": "GET",
+              "path": "http://ict-rsa-nest/api/v1/deposit-cancel/approval-by-order-code?orderCode=00000TEST00000010",
+              "status": 400,
+              "trace_id": "trace-mock-1003",
+              "kind": "CoreService"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "00000TEST00000011": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000012": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000013": {
+          "hits": [
+            {
+              "id": "mock-log-1301",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:00:00.000Z",
+              "method": "POST",
+              "path": "/api/v1/order",
+              "status": 200,
+              "trace_id": "trace-mock-1301",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 1,
+          "truncated": false
         }
       },
       "annotations": {
@@ -1065,6 +1214,26 @@
           "truncated": false
         },
         "00000TEST00000009": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000010": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000011": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000012": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000013": {
           "hits": [],
           "total": 0,
           "truncated": false
@@ -1299,6 +1468,467 @@
         "00000TEST00000009": {
           "hits": [],
           "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000010": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000011": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000012": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000013": {
+          "hits": [
+            {
+              "id": "mock-log-1302",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:00:05.000Z",
+              "method": "POST",
+              "path": "/api/PaymentGateway/integration/merchant-request",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1302"
+              ]
+            },
+            {
+              "id": "mock-log-1303",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:00:06.000Z",
+              "method": "POST",
+              "path": "/api/PaymentIntegration/banktransfer/qr-code-online",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1303"
+              ]
+            },
+            {
+              "id": "mock-log-1310",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:01:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1310"
+              ]
+            },
+            {
+              "id": "mock-log-1311",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:01:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1311"
+              ]
+            },
+            {
+              "id": "mock-log-1312",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:02:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1312"
+              ]
+            },
+            {
+              "id": "mock-log-1313",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:02:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1313"
+              ]
+            },
+            {
+              "id": "mock-log-1314",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:03:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1314"
+              ]
+            },
+            {
+              "id": "mock-log-1315",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:03:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1315"
+              ]
+            },
+            {
+              "id": "mock-log-1316",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:04:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1316"
+              ]
+            },
+            {
+              "id": "mock-log-1317",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:04:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1317"
+              ]
+            },
+            {
+              "id": "mock-log-1318",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:05:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1318"
+              ]
+            },
+            {
+              "id": "mock-log-1319",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:05:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1319"
+              ]
+            },
+            {
+              "id": "mock-log-1320",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:06:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1320"
+              ]
+            },
+            {
+              "id": "mock-log-1321",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:06:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1321"
+              ]
+            },
+            {
+              "id": "mock-log-1322",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:07:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1322"
+              ]
+            },
+            {
+              "id": "mock-log-1323",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:07:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1323"
+              ]
+            },
+            {
+              "id": "mock-log-1324",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:08:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1324"
+              ]
+            },
+            {
+              "id": "mock-log-1325",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:08:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1325"
+              ]
+            },
+            {
+              "id": "mock-log-1326",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:09:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1326"
+              ]
+            },
+            {
+              "id": "mock-log-1327",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:09:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1327"
+              ]
+            },
+            {
+              "id": "mock-log-1328",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:10:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1328"
+              ]
+            },
+            {
+              "id": "mock-log-1329",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:10:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1329"
+              ]
+            },
+            {
+              "id": "mock-log-1330",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:11:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1330"
+              ]
+            },
+            {
+              "id": "mock-log-1331",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:11:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1331"
+              ]
+            },
+            {
+              "id": "mock-log-1332",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:12:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1332"
+              ]
+            },
+            {
+              "id": "mock-log-1333",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:12:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1333"
+              ]
+            },
+            {
+              "id": "mock-log-1334",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:13:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1334"
+              ]
+            },
+            {
+              "id": "mock-log-1335",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:13:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1335"
+              ]
+            },
+            {
+              "id": "mock-log-1336",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:14:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1336"
+              ]
+            },
+            {
+              "id": "mock-log-1337",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:14:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1337"
+              ]
+            },
+            {
+              "id": "mock-log-1338",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:15:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1338"
+              ]
+            },
+            {
+              "id": "mock-log-1339",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:15:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1339"
+              ]
+            },
+            {
+              "id": "mock-log-1340",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:16:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1340"
+              ]
+            },
+            {
+              "id": "mock-log-1341",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:16:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1341"
+              ]
+            },
+            {
+              "id": "mock-log-1342",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:17:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1342"
+              ]
+            },
+            {
+              "id": "mock-log-1343",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:17:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1343"
+              ]
+            },
+            {
+              "id": "mock-log-1344",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:18:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1344"
+              ]
+            },
+            {
+              "id": "mock-log-1345",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:18:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1345"
+              ]
+            },
+            {
+              "id": "mock-log-1346",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:19:00.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1346"
+              ]
+            },
+            {
+              "id": "mock-log-1347",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T03:19:30.000Z",
+              "method": "GET",
+              "path": "/api/PaymentGateway/core/payment-request/PMTEST0013",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1347"
+              ]
+            }
+          ],
+          "total": 40,
           "truncated": false
         }
       },
