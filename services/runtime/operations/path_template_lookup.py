@@ -11,7 +11,10 @@ Inputs (``input_ref`` = [rows, catalog]): exactly two tables.
 Params:
 - ``left_method`` / ``left_path``       — columns of the rows table;
 - ``right_method`` / ``right_template`` — columns of the catalog table;
-- ``strip_query`` (default ``true``)    — drop ``?…`` from the row path before matching.
+- ``strip_query`` (default ``true``)    — drop ``?…`` from the row path before matching;
+- ``ignore_case`` (default ``false``)   — literals match case-insensitively, for a service whose
+  router is case-insensitive (#1899: ``/api/paymentGateway/...`` is the catalog's
+  ``/api/PaymentGateway/...``). Two templates differing only in case then tie ⇒ ``ambiguous``.
 
 Matching rules:
 - a ``{name}`` variable matches ONE path segment piece (``[^/]+``), at most one variable
@@ -85,7 +88,8 @@ def _norm_path(path: str, *, strip_query: bool) -> str:
     return path
 
 
-def _compile(template: str, row: int) -> tuple[re.Pattern, int, int]:
+def _compile(template: str, row: int, *, ignore_case: bool = False
+             ) -> tuple[re.Pattern, int, int]:
     """Template → (anchored matcher, segment count, literal segment count)."""
     where = f"bảng mẫu dòng {row + 1} ({template[:80]!r})"
     if len(template) > MAX_TEMPLATE_LEN:
@@ -120,10 +124,12 @@ def _compile(template: str, row: int) -> tuple[re.Pattern, int, int]:
         pos = close_at + 1
     segments = path.split("/")
     literals = sum(1 for s in segments if "{" not in s)
-    return re.compile("".join(parts)), len(segments), literals
+    flags = re.IGNORECASE if ignore_case else 0
+    return re.compile("".join(parts), flags), len(segments), literals
 
 
-def _catalog(frame: pd.DataFrame, method_col: str, template_col: str) -> dict[int, list]:
+def _catalog(frame: pd.DataFrame, method_col: str, template_col: str, *,
+             ignore_case: bool = False) -> dict[int, list]:
     """Catalog → templates grouped by segment count (a variable never spans a ``/``)."""
     by_segments: dict[int, list[_Template]] = {}
     for row, (method, template) in enumerate(zip(frame[method_col], frame[template_col])):
@@ -131,7 +137,7 @@ def _catalog(frame: pd.DataFrame, method_col: str, template_col: str) -> dict[in
         if not method_s or not template_s:
             raise OperationError(f"{KIND}: bảng mẫu dòng {row + 1} thiếu method hoặc mẫu path",
                                  kind=KIND)
-        pattern, segments, literals = _compile(template_s, row)
+        pattern, segments, literals = _compile(template_s, row, ignore_case=ignore_case)
         method_u = ANY_METHOD if method_s == ANY_METHOD else method_s.upper()
         by_segments.setdefault(segments, []).append(
             _Template(row, method_u, pattern, segments, literals))
@@ -189,7 +195,11 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     if not isinstance(strip_query, bool):
         raise OperationError(f"{KIND} 'strip_query' phải là true/false", kind=KIND)
 
-    by_segments = _catalog(catalog, right_method, right_template)
+    ignore_case = params.get("ignore_case", False)
+    if not isinstance(ignore_case, bool):
+        raise OperationError(f"{KIND} 'ignore_case' phải là true/false", kind=KIND)
+
+    by_segments = _catalog(catalog, right_method, right_template, ignore_case=ignore_case)
     memo: dict[tuple[str, str], tuple[str, int | None, dict | None]] = {}
     statuses, indexes, variables = [], [], []
     for method, path in zip(rows[left_method], rows[left_path]):

@@ -94,6 +94,31 @@ def merge_declared_constraints(declared: dict[str, Any], merged: dict[str, Any],
     return dropped
 
 
+def follow_declared_constraints(declared: dict[str, Any], stored: dict[str, Any]
+                                ) -> dict[str, Any]:
+    """``stored`` (a listed seed row: the server's shape) with the value constraints the CURRENT
+    contract declares for the properties both have. Unlike a refresh this may widen a bound:
+    AgentOS owns these constraints (T-2c) and the contract is where they change (#1899: size
+    1..100 → 1..500 would otherwise never reach a row a live ``tools/list`` has already listed,
+    and every call would be refused before dialling). Properties and ``type`` stay the server's;
+    a property whose ``type`` differs keeps what it has. Pure; generic over servers."""
+    merged = deepcopy(stored)
+    new_props, old_props = merged.get("properties"), declared.get("properties")
+    if not isinstance(new_props, dict) or not isinstance(old_props, dict):
+        return merged
+    for name, old in old_props.items():
+        new = new_props.get(name)
+        if not isinstance(old, dict) or not isinstance(new, dict):
+            continue
+        if "type" in new and "type" in old and new["type"] != old["type"]:
+            continue
+        for key in _LOWER + _UPPER + _OURS:
+            if key in old and key != "format":
+                new[key] = deepcopy(old[key])
+        new_props[name] = follow_declared_constraints(old, new)
+    return merged
+
+
 def refreshed_contract_schema(old_row: dict[str, Any], row: dict[str, Any]
                               ) -> dict[str, Any]:
     """Merge a catalog row's input schema and meter each contract key that is lost.

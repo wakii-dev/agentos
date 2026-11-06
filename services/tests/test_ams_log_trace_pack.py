@@ -154,8 +154,9 @@ def test_tables_are_data_with_the_contract_columns():
         assert isinstance(row["retention_days"], int) and row["retention_days"] > 0, row
     assert {r["tenant_chain"] for r in tables["log_index_registry"]} == {TENANT}  # R-17
     limits = tables["log_trace_limits"]
-    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 100,
-                       "match_window_seconds": 600, "dedupe_seconds": 10}]
+    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 5, "page_size": 500,
+                       "match_window_seconds": 600, "dedupe_seconds": 10,
+                       "unknown_total_cut_rows": 100, "max_listed_actions": 100}]
 
 
 def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():
@@ -199,7 +200,7 @@ def test_catalog_validator_r4():
         key = (row["service"], row["http_method"], row["path_template"])
         assert key not in seen, key
         seen.add(key)
-    assert len(seen) == 70
+    assert len(seen) == 73
 
 
 def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
@@ -218,7 +219,7 @@ def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
     by_class = {}
     for row in rows:
         by_class[row["importance"]] = by_class.get(row["importance"], 0) + 1
-    assert by_class == {"change": 39, "key_read": 1, "view": 16, "system": 14}
+    assert by_class == {"change": 39, "key_read": 1, "view": 19, "system": 14}
     keys = {(r["service"], r["http_method"], r["path_template"]): r["importance"] for r in rows}
     assert keys[("rsa_order", "GET", "/api/v1/order/{orderCode}")] == "view"
     assert keys[("rsa_order", "POST", "/api/v1/payment/check-bill")] == "view"  # read-only POST
@@ -265,9 +266,9 @@ def test_versions_bumped_with_the_definition():
     """A published table / workflow whose definition changed needs a new version (CI pack
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
-    assert versions["log_action_catalog"] == "1.6.0"
+    assert versions["log_action_catalog"] == "1.7.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.7.1"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.8.0"
 
 
 @pytest.mark.parametrize("bad", [
@@ -469,8 +470,12 @@ def test_query_string_never_leaves_the_tagging_step():
 
 def test_timeline_in_vietnam_time():
     params = _bound_steps()["s04c_timeline"]["params"]
-    rows = [{"ts": "2026-11-03T18:15:04.120Z"}, {"ts": "2026-11-03T02:15:04.120Z"}]
-    out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
+    rows = [{"ts": "2026-11-03T18:15:04.120Z", "log_source": "rsa_order"},
+            {"ts": "2026-11-03T02:15:04.120Z", "log_source": "rsa_order"}]
+    totals = [{"record": "rsa_order", "total_text": "2"}]
+    ctx = OpContext(expr=ExprEngine(), extra={"_blackboard": {"replacements": totals}})
+    out = _run(derive_column.execute(params, pd.DataFrame(rows), ctx))
+    assert out["source_total"].tolist() == ["2", "2"]
     assert out["ts_vn"].tolist() == ["04/11/2026 01:15:04", "03/11/2026 09:15:04"]
 
 @pytest.mark.parametrize(("raw_env", "tier"), [

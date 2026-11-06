@@ -12,7 +12,8 @@ from the PLATFORM, so a pack can neither weaken a schema nor relabel a write as 
    reaches a tenant that installed earlier. Contract-owned: ``output_schema`` always (a
    refresh never writes an absent ``outputSchema`` over it); ``description`` +
    ``input_schema`` only while no live ``tools/list`` has listed the row
-   (``last_seen_at IS NULL``) — once listed, the live server owns them. ``effects`` /
+   (``last_seen_at IS NULL``) — once listed, the live server owns them, except the value
+   constraints the contract declares (bounds, pattern: T-2c, #1899). ``effects`` /
    ``delegation_level`` only ever RISE (a write never becomes a read, a level never drops)
    and never under an admin override. Never touched: ``enabled``, ``annotations``, the
    override columns, ``label_source``. A gateway-sourced row (``source = 'gateway'``) is
@@ -136,6 +137,7 @@ def reseeded(row: dict, contract_decl: dict | None) -> dict | None:
 
     ``row`` is a :func:`catalog_lookup` row. Pure; the write is ``writers._reseed_tool``."""
     from ..tools.mcp_catalog_levels import _LEVEL_ORDER
+    from ..tools.mcp_contract_keys import follow_declared_constraints
 
     if row.get("row_source") != "seed" or contract_decl is None:
         return None
@@ -145,6 +147,10 @@ def reseeded(row: dict, contract_decl: dict | None) -> dict | None:
     # an empty contract schema never blanks a row (the seed refuses one, _seed_tool)
     new = {k: fresh[k] for k in owned if k == "description" or (
         isinstance(fresh[k], dict) and fresh[k])}
+    if row.get("listed") and isinstance(row.get("input_schema"), dict):
+        followed = follow_declared_constraints(fresh["input_schema"] or {}, row["input_schema"])
+        if followed != row["input_schema"]:
+            new["input_schema"] = followed
     effects = row.get("effects") or "write"
     if not row.get("override_effects") and fresh["effects"] == "write":
         effects = "write"  # rises only: a write is never relabeled a read

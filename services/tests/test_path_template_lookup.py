@@ -133,3 +133,26 @@ def test_requires_two_tables():
 
     with pytest.raises(OperationError, match="2 bảng"):
         asyncio.run(execute(PARAMS, pd.DataFrame(), OpContext(expr=ExprEngine())))
+
+
+def test_ignore_case_matches_literals_and_keeps_the_variable_text():
+    """#1899: ASP.NET routes ignore case, the log keeps what the caller sent
+    (``/api/paymentGateway/...`` beside ``/api/PaymentGateway/...``). Off by default."""
+    catalog = _cat(("GET", "/api/PaymentGateway/core/{code}", "read"))
+    rows = [{"method": "GET", "path": "/api/paymentGateway/core/AbC"}]
+    assert _run(rows, catalog)["_join_status"].tolist() == ["left_only"]
+    out = _run(rows, catalog, ignore_case=True)
+    assert out["_join_status"].tolist() == ["both"] and out["name"].tolist() == ["read"]
+    assert out["_path_vars"].tolist() == [{"code": "AbC"}]
+
+
+def test_ignore_case_never_picks_between_two_templates_that_differ_only_in_case():
+    catalog = _cat(("GET", "/a/Item", "one"), ("GET", "/a/item", "two"))
+    out = _run([{"method": "GET", "path": "/a/ITEM"}], catalog, ignore_case=True)
+    assert out["_join_status"].tolist() == ["ambiguous"]
+
+
+def test_ignore_case_must_be_a_boolean():
+    with pytest.raises(OperationError, match="ignore_case"):
+        _run([{"method": "GET", "path": "/a"}], _cat(("GET", "/a", "x")), ignore_case="yes")
+

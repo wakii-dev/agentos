@@ -8,7 +8,7 @@ Pinned (red when the property is broken):
     runner's own read-only key, AD-8), arguments ``phrase`` / ``from`` / ``to`` / ``size``
     mapped 1:1; every declared output a field of the contract; it passes the contract trial;
   * the input contract carries the value shape aegis does NOT check (T-0): phrase pattern
-    ``^[A-Za-z0-9_-]{4,40}$`` + maxLength 40, size 1..100, no free query, no extra argument;
+    ``^[A-Za-z0-9_-]{4,40}$`` + maxLength 40, size 1..500, no free query, no extra argument;
   * the output is the AD-10 allowlist (outer fields of a log line) — no body, header, name or
     phone field at any depth;
   * the synthetic records: a create → promotion → pay → confirm → remove promotion → e-invoice
@@ -112,13 +112,13 @@ def test_the_input_contract_is_the_fixed_shape_aegis_does_not_check(tool):
     assert schema["additionalProperties"] is False
     phrase, size = schema["properties"]["phrase"], schema["properties"]["size"]
     assert (phrase["pattern"], phrase["maxLength"]) == ("^[A-Za-z0-9_-]{4,40}$", 40)
-    assert (size["type"], size["minimum"], size["maximum"]) == ("integer", 1, 100)
+    assert (size["type"], size["minimum"], size["maximum"]) == ("integer", 1, 500)
     assert all(schema["properties"][k]["format"] == "date-time" for k in ("from", "to"))
     ok = {"phrase": O1, "from": "2026-11-03T00:00:00Z", "to": "2026-11-04T00:00:00Z",
-          "size": 100}
+          "size": 500}
     jsonschema.validate(ok, schema)
     for bad in ({"phrase": "abc"}, {"phrase": "x" * 41}, {"phrase": "a OR b"},
-                {"phrase": "*:*"}, {"size": 0}, {"size": 101}, {"index": "logs-*"},
+                {"phrase": "*:*"}, {"size": 0}, {"size": 501}, {"index": "logs-*"},
                 {"query": "status:500"}):
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate({**ok, **bad}, schema)
