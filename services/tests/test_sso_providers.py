@@ -122,8 +122,10 @@ class TestPublicProviders:
         r = client.get("/auth/providers")
         assert r.status_code == 200, r.text
         body = r.json()
-        assert set(body) == _schema_keys(spec, "AuthProviders") == {"authority", "providers"}
+        assert set(body) == _schema_keys(spec, "AuthProviders") == {
+            "authority", "providers", "tenant_hints"}
         assert body["providers"] == _SEED
+        assert body["tenant_hints"] == {}
         for p in body["providers"]:
             assert set(p) == _schema_keys(spec, "AuthProvider")
         assert spec["paths"]["/auth/providers"]["get"]["security"] == []
@@ -252,6 +254,102 @@ class TestAdminWrites:
         r = client.patch("/admin/sso-providers/frt-none", headers=_hdr(_ADMIN),
                          json={"label": "x"})
         assert r.status_code == 404 and r.json()["code"] == "SSO_PROVIDER_NOT_FOUND"
+
+
+# ── R-9: tenant_hint → public tenant_hints (the BFF's `tenantId` cookie) ──────
+
+_GUID = "3f2a9c1e-0b7d-4c55-9a1e-6d2f8b0c4e11"
+
+
+class TestTenantHint:
+    def test_patch_sets_publishes_and_audits(self, client, realm_ok):
+        r = client.patch("/admin/sso-providers/frt-identity-lc", headers=_hdr(_ADMIN),
+                         json={"tenant_hint": _GUID})
+        assert r.status_code == 200, r.text
+        assert r.json()["tenant_hint"] == _GUID
+        assert client.get("/auth/providers").json()["tenant_hints"] == {
+            "frt-identity-lc": _GUID}
+        rows = [r for r in _audits("admin.sso_provider.update") if r["actor"] == _ADMIN]
+        payload = rows[0].get("payload") or json.loads(rows[0].get("payload_json") or "{}")
+        assert payload["before"]["tenant_hint"] is None
+        assert payload["after"]["tenant_hint"] == _GUID
+
+    def test_omitted_keeps_and_explicit_null_clears(self, client, realm_ok):
+        client.patch("/admin/sso-providers/frt-identity-lc", headers=_hdr(_ADMIN),
+                     json={"tenant_hint": _GUID})
+        kept = client.patch("/admin/sso-providers/frt-identity-lc", headers=_hdr(_ADMIN),
+                            json={"label": "Long Châu"}).json()
+        assert kept["tenant_hint"] == _GUID
+        cleared = client.patch("/admin/sso-providers/frt-identity-lc", headers=_hdr(_ADMIN),
+                               json={"tenant_hint": None}).json()
+        assert cleared["tenant_hint"] is None
+        assert client.get("/auth/providers").json()["tenant_hints"] == {}
+
+    def test_create_with_hint(self, client, realm_ok):
+        r = client.post("/admin/sso-providers", headers=_hdr(_ADMIN),
+                        json={"alias": "frt-x", "label": "X", "tenant_hint": "LC01"})
+        assert r.status_code == 201, r.text
+        assert r.json()["tenant_hint"] == "LC01"
+
+    @pytest.mark.parametrize("bad", ["a;Domain=evil.com", "a b", "a=b", "a,b", "", "x" * 65,
+                                     "đơn-vị"])
+    def test_cookie_injection_shapes_are_422_and_nothing_saved(self, client, realm_ok, bad):
+        r = client.patch("/admin/sso-providers/frt-identity-lc", headers=_hdr(_ADMIN),
+                         json={"tenant_hint": bad})
+        assert r.status_code == 422, r.text
+        assert sso_store.list_providers(get_store())[1] == "env"
+
+    def test_store_rejects_bad_hint_even_without_the_api(self):
+        # "LC01\n": `re.match` lets `$` match before a trailing newline — fullmatch must not.
+        for bad in ("x;Path=/", "LC01\n"):
+            with pytest.raises(ValueError):
+                sso_store.update_provider(get_store(), "frt-identity", actor="t",
+                                          tenant_hint=bad)
+
+    def test_disabled_provider_hint_is_not_public(self, client):
+        sso_store.update_provider(get_store(), "frt-identity-lc", actor="t",
+                                  tenant_hint=_GUID, enabled=False)
+        assert client.get("/auth/providers").json()["tenant_hints"] == {}
+
+    def test_row_saved_before_r9_still_reads(self):
+        """Backward compatible: a stored entry without ``tenant_hint`` reads as None."""
+        from services.runtime.governance_policy_store import PLATFORM_TENANT
+        from services.runtime.tenant_config_store import set_value
+        set_value(get_store(), PLATFORM_TENANT, "auth.sso_providers", json.dumps([
+            {"alias": "frt-identity", "label": "FPTShop", "enabled": True, "order": 0,
+             "updated_by": "t", "updated_at": None}]))
+        _bust_cache()
+        entries, source = sso_store.list_providers(get_store())
+        assert source == "db" and entries[0]["tenant_hint"] is None
+
+    def test_corrupt_stored_hint_fails_loud(self):
+        from services.runtime.governance_policy_store import PLATFORM_TENANT
+        from services.runtime.tenant_config_store import set_value
+        set_value(get_store(), PLATFORM_TENANT, "auth.sso_providers", json.dumps([
+            {"alias": "frt-identity", "label": "FPTShop", "enabled": True, "order": 0,
+             "tenant_hint": "x; Domain=evil", "updated_by": "t", "updated_at": None}]))
+        _bust_cache()
+        with pytest.raises(sso_store.SsoProviderStoreCorrupt):
+            sso_store.enabled_tenant_hints(get_store())
+
+    def test_pattern_matches_contract(self, spec):
+        assert spec["components"]["schemas"]["TenantHint"]["pattern"] == \
+            sso_store.TENANT_HINT_PATTERN
+        # `tenant_hints` keys copy IdpAlias.pattern inline (a $ref generates unhashable keys).
+        schemas = spec["components"]["schemas"]
+        assert schemas["AuthProviders"]["properties"]["tenant_hints"]["propertyNames"][
+            "pattern"] == schemas["IdpAlias"]["pattern"]
+
+    def test_bff_and_ui_copies_match_the_store_pattern(self):
+        """The code becomes a Set-Cookie value in the BFF: every copy of the pattern must
+        be the store's, or one side accepts what the other refuses."""
+        root = Path(__file__).resolve().parents[2]
+        bff = (root / "services/bff/src/authProviders.ts").read_text(encoding="utf-8")
+        ui = (root / "services/ui-v2/src/lib/ssoApi.ts").read_text(encoding="utf-8")
+        assert f"const TENANT_HINT = /{sso_store.TENANT_HINT_PATTERN}/;" in bff
+        # ssoApi.ts holds an HTML `pattern` string literal (`\\-` = escaped hyphen).
+        ui_literal = sso_store.TENANT_HINT_PATTERN.replace("9-]", "9\\\\-]")
+        assert f'TENANT_HINT_PATTERN = "{ui_literal}";' in ui
 
 
 # ── realm check (broker endpoint) ────────────────────────────────────────────

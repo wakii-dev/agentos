@@ -4,13 +4,17 @@
  * Danh sách IdP công ty có nút trên `/login` (alias · nhãn · bật/tắt · thứ tự).
  * Lưu ở DB cấp nền tảng qua `/admin/sso-providers` (quyền `admin_flags.manage`),
  * có hiệu lực ngay, mọi thay đổi được ghi kiểm toán. Không có xoá: TẮT là cách
- * gỡ một IdP (soft-delete). Khi `source="env"` danh sách vẫn là seed môi trường —
+ * gỡ một IdP (soft-delete). Cột "Mã đơn vị bên IdP" (R-9) là cookie `tenantId` mà
+ * BFF gửi kèm khi bấm nút của IdP đó; để trống = không gửi. Khi `source="env"` danh sách vẫn là seed môi trường —
  * lần lưu đầu tiên chép seed + thay đổi vào DB.
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminErrorMessage } from "@/lib/adminApi";
-import { LABEL_MAX, ORDER_MAX, ssoApi, type SsoProvider, type UpdateSsoProviderBody } from "@/lib/ssoApi";
+import {
+  LABEL_MAX, ORDER_MAX, TENANT_HINT_MAX, TENANT_HINT_PATTERN, ssoApi,
+  type SsoProvider, type UpdateSsoProviderBody,
+} from "@/lib/ssoApi";
 import { Badge, Button, ErrorNote, Spinner, TextInput } from "@/components/ui";
 import { AdminTable, CheckboxField, SavedNote } from "@/components/admin/adminUi";
 import { SsoProviderCreateForm } from "@/components/admin/SsoProviderCreateForm";
@@ -18,6 +22,7 @@ import { t } from "@/lib/i18n";
 import { COLUMNS, MSG } from "./SsoProvidersPanel.messages";
 
 const QK = ["admin", "sso-providers"] as const;
+const TENANT_HINT_RE = new RegExp(TENANT_HINT_PATTERN);
 
 export function SsoProvidersPanel() {
   const qc = useQueryClient();
@@ -65,7 +70,7 @@ export function SsoProvidersPanel() {
         <p className="text-sm text-muted">{t(MSG.empty)}</p>
       )}
       {rows.length > 0 && (
-        <AdminTable caption={t(MSG.caption)} columns={COLUMNS.map((c) => (c ? t(c) : ""))} minWidth="44rem">
+        <AdminTable caption={t(MSG.caption)} columns={COLUMNS.map((c) => (c ? t(c) : ""))} minWidth="56rem">
           {rows.map((p) => (
             <SsoProviderRow
               key={p.alias} provider={p} busy={update.isPending}
@@ -85,18 +90,26 @@ function SsoProviderRow({
 }: { provider: SsoProvider; busy: boolean; onSave: (body: UpdateSsoProviderBody) => void }) {
   const [label, setLabel] = useState(provider.label);
   const [order, setOrder] = useState(String(provider.order));
-  useEffect(() => { setLabel(provider.label); setOrder(String(provider.order)); }, [provider.label, provider.order]);
+  const [hint, setHint] = useState(provider.tenant_hint ?? "");
+  useEffect(() => {
+    setLabel(provider.label); setOrder(String(provider.order)); setHint(provider.tenant_hint ?? "");
+  }, [provider.label, provider.order, provider.tenant_hint]);
 
-  const dirty = label.trim() !== provider.label || Number(order) !== provider.order;
+  // Mã đơn vị: rỗng (sau trim) = null = không gửi cookie `tenantId` (R-9).
+  const hintValue = hint.trim() || null;
+  const hintChanged = hintValue !== (provider.tenant_hint ?? null);
+  const hintValid = hintValue === null || TENANT_HINT_RE.test(hintValue);
+  const dirty = label.trim() !== provider.label || Number(order) !== provider.order || hintChanged;
   // `order` là số nguyên (schema `SsoProvider.order: integer`) — "1.5" sẽ bị core trả 422.
   const valid = label.trim().length > 0 && order.trim() !== "" && Number.isInteger(Number(order))
-    && Number(order) >= 0 && Number(order) <= ORDER_MAX;
+    && Number(order) >= 0 && Number(order) <= ORDER_MAX && hintValid;
   const id = `sso-${provider.alias}`;
 
   const save = () => {
     const body: UpdateSsoProviderBody = {};
     if (label.trim() !== provider.label) body.label = label.trim();
     if (Number(order) !== provider.order) body.order = Number(order);
+    if (hintChanged) body.tenant_hint = hintValue;
     onSave(body);
   };
 
@@ -113,6 +126,14 @@ function SsoProviderRow({
         <TextInput
           id={`${id}-order`} aria-label={t(MSG.orderOf, { alias: provider.alias })} type="number" min={0} max={ORDER_MAX}
           value={order} className="w-24" onChange={(e) => setOrder(e.target.value)}
+        />
+      </td>
+      <td className="px-4 py-3">
+        <TextInput
+          id={`${id}-tenant`} aria-label={t(MSG.tenantOf, { alias: provider.alias })} value={hint}
+          pattern={TENANT_HINT_PATTERN} maxLength={TENANT_HINT_MAX} placeholder={t(MSG.tenantPlaceholder)}
+          aria-invalid={hintValid ? undefined : true} className="w-40 font-mono"
+          onChange={(e) => setHint(e.target.value)}
         />
       </td>
       <td className="px-4 py-3">

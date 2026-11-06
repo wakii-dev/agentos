@@ -26,6 +26,8 @@ export interface SsoProvider {
   label: string;
   enabled: boolean;
   order: number;
+  /** Mã đơn vị gửi sang IdP làm cookie `tenantId` (R-9); null = không gửi cookie. */
+  tenant_hint: string | null;
   /** null khi còn là seed env chưa lưu lần nào. */
   updated_by: string | null;
   updated_at: string | null;
@@ -42,14 +44,19 @@ export interface CreateSsoProviderBody {
   label: string;
   enabled?: boolean;
   order?: number;
+  tenant_hint?: string | null;
 }
 
-export type UpdateSsoProviderBody = Partial<Pick<SsoProvider, "label" | "enabled" | "order">>;
+/** Trường bỏ qua = giữ nguyên; riêng `tenant_hint: null` = xoá mã (R-9). */
+export type UpdateSsoProviderBody = Partial<Pick<SsoProvider, "label" | "enabled" | "order" | "tenant_hint">>;
 
 /** Ràng buộc trùng `config_infra.IDP_ALIAS_PATTERN` — chặn sớm ở form, server vẫn kiểm. */
 export const IDP_ALIAS_PATTERN = "^[a-z0-9][a-z0-9._\\-]{0,63}$";
 export const LABEL_MAX = 80;
 export const ORDER_MAX = 1000;
+/** Trùng `sso_provider_store.TENANT_HINT_PATTERN` (dạng thuộc tính `pattern` HTML). */
+export const TENANT_HINT_PATTERN = "^[A-Za-z0-9\\-]{1,64}$";
+export const TENANT_HINT_MAX = 64;
 
 /**
  * URL bắt đầu SSO của BFF. `next` chỉ nhận path nội bộ (`/…`, không `//`) — BFF
@@ -61,15 +68,34 @@ export function ssoStartUrl(alias: string, next: string | null): string {
   return `${BFF_ROOT}/auth/oidc/start?${sp.toString()}`;
 }
 
+/**
+ * Trường của body mà server gắn lỗi vào, hoặc null. Hiểu cả hai dạng 422:
+ * problem canonical (`location.field`, vd alias không có trên realm) và lỗi
+ * validate FastAPI (`detail[].loc = ["body", <field>]`, vd `tenant_hint` sai mẫu).
+ */
+export function apiErrorField(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  try {
+    const body = JSON.parse(error.body) as {
+      location?: { field?: unknown };
+      detail?: unknown;
+    };
+    if (typeof body?.location?.field === "string") return body.location.field;
+    if (Array.isArray(body?.detail)) {
+      for (const issue of body.detail as { loc?: unknown }[]) {
+        const loc = issue?.loc;
+        if (Array.isArray(loc) && loc[0] === "body" && typeof loc[1] === "string") return loc[1];
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /** `true` khi lỗi 422 do server gắn vào trường `alias` (không có trên realm / trùng). */
 export function isAliasFieldError(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false;
-  try {
-    const body = JSON.parse(error.body) as { location?: { field?: string } };
-    return body?.location?.field === "alias";
-  } catch {
-    return false;
-  }
+  return apiErrorField(error) === "alias";
 }
 
 export const ssoApi = {

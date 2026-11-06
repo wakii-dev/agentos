@@ -4971,6 +4971,10 @@
     "defaultMessage": "Trạng thái",
     "description": "Cột trạng thái"
   },
+  "admin.sso.col-tenant": {
+    "defaultMessage": "Mã đơn vị bên IdP",
+    "description": "Cột mã đơn vị (cookie tenantId gửi sang IdP) + nhãn ô trong form thêm"
+  },
   "admin.sso.create.add-error": {
     "defaultMessage": "Không thêm được nhà cung cấp SSO.",
     "description": "Lỗi thêm IdP"
@@ -5006,6 +5010,14 @@
   "admin.sso.create.order-hint": {
     "defaultMessage": "Bỏ trống = xếp cuối.",
     "description": "Gợi ý ô thứ tự"
+  },
+  "admin.sso.create.tenant-hint": {
+    "defaultMessage": "Gửi sang trang đăng nhập SSO dưới dạng cookie tenantId. Để trống nếu IdP không cần.",
+    "description": "Gợi ý ô mã đơn vị trong form thêm"
+  },
+  "admin.sso.create.tenant-invalid": {
+    "defaultMessage": "Mã đơn vị chỉ gồm chữ không dấu, số và dấu gạch ngang, tối đa 64 ký tự.",
+    "description": "Lỗi khi server từ chối mã đơn vị"
   },
   "admin.sso.empty": {
     "defaultMessage": "Chưa có nhà cung cấp nào — trang đăng nhập chỉ có form mật khẩu.",
@@ -5066,6 +5078,14 @@
   "admin.sso.shown": {
     "defaultMessage": "Đang hiện",
     "description": "Huy hiệu: nút đang hiện"
+  },
+  "admin.sso.tenant-of": {
+    "defaultMessage": "Mã đơn vị bên IdP của {alias}",
+    "description": "aria-label ô mã đơn vị"
+  },
+  "admin.sso.tenant-placeholder": {
+    "defaultMessage": "Trống = không gửi",
+    "description": "Placeholder ô mã đơn vị: để trống thì không gửi cookie"
   },
   "admin.teach-lesson.idle-timeout-hint": {
     "defaultMessage": "Không chat trong bài dạy quá số phút này thì lượt dạy kết thúc; lần dạy tiếp theo có lại đủ hạn mức.",

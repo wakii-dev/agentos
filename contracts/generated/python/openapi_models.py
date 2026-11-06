@@ -17,7 +17,16 @@ from datetime import date as date_aliased
 from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel, SecretStr
+from pydantic import (
+    AnyUrl,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    SecretStr,
+    constr,
+)
 from typing_extensions import TypeAliasType
 
 
@@ -3297,6 +3306,16 @@ class IdpAlias(RootModel[str]):
     """
 
 
+class TenantHint(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[A-Za-z0-9-]{1,64}$')]
+    """
+    The company IdP's own tenant code for one SSO button (e.g. a tenant GUID).
+    Sent by the BFF as the `tenantId` cookie value, so the pattern keeps out
+    every character that could add a cookie attribute (`;`, `=`, `,`, space).
+
+    """
+
+
 class AuthProvider(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -3319,6 +3338,13 @@ class AuthProviders(BaseModel):
     providers: list[AuthProvider]
     """
     Enabled providers only, in display order.
+    """
+    tenant_hints: dict[constr(pattern=r'^[a-z0-9][a-z0-9._-]{0,63}$'), TenantHint]
+    """
+    `{alias: tenant code}` of enabled providers that carry one (R-9). At the
+    root, not on each `providers[]` item, so released Cowork builds (which
+    reject unknown item fields) keep working.
+
     """
 
 
@@ -3355,6 +3381,10 @@ class SsoProvider(BaseModel):
     order: Annotated[int, Field(ge=0, le=1000)]
     """
     Ascending display order (ties broken by alias).
+    """
+    tenant_hint: TenantHint | None
+    """
+    Tenant code sent as the `tenantId` cookie; `null` = no cookie.
     """
     updated_by: str | None
     """
@@ -3397,11 +3427,17 @@ class SsoProviderCreate(BaseModel):
     """
     Omitted ⇒ after the last entry.
     """
+    tenant_hint: TenantHint | None = None
+    """
+    Omitted or `null` ⇒ no `tenantId` cookie for this button.
+    """
 
 
 class SsoProviderPatch(BaseModel):
     """
-    Every field optional; an omitted field keeps its value.
+    Every field optional; an omitted field keeps its value. `tenant_hint` is
+    the one field where an explicit `null` acts: it clears the code.
+
     """
 
     model_config = ConfigDict(
@@ -3410,6 +3446,7 @@ class SsoProviderPatch(BaseModel):
     label: Annotated[str | None, Field(max_length=80, min_length=1)] = None
     enabled: bool | None = None
     order: Annotated[int | None, Field(ge=0, le=1000)] = None
+    tenant_hint: TenantHint | None = None
 
 
 class TeachRecordedErrorCode(StrEnum):

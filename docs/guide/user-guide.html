@@ -2565,6 +2565,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li><b>Sửa nhãn / thứ tự:</b> đổi ô tương ứng rồi bấm <b>Lưu</b> trên dòng đó. Nút hiện theo thứ tự tăng dần.</li>
   <li><b>Tắt / bật:</b> tích hoặc bỏ tích <b>Bật</b>. Tắt là cách gỡ một nhà cung cấp (không có xoá).</li>
   <li><b>Thêm:</b> nhập alias, nhãn, thứ tự (bỏ trống = xếp cuối) rồi bấm <b>Thêm nhà cung cấp</b>. Hệ thống kiểm alias có trên realm trước khi lưu.</li>
+  <li><b>Mã đơn vị bên IdP:</b> khi người dùng bấm nút của nhà cung cấp này, hệ thống gửi mã này sang trang đăng nhập SSO dưới dạng cookie <code>tenantId</code> (cho IdP cần biết người dùng thuộc đơn vị nào). Để trống thì không gửi cookie. Mã chỉ gồm chữ không dấu, số và dấu gạch ngang, tối đa 64 ký tự; nhập ở ô thêm mới hoặc sửa trên dòng rồi bấm <b>Lưu</b> — xoá trắng ô rồi <b>Lưu</b> là bỏ mã. Mã này không phải bí mật.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Alias không có trên realm ⇒ lỗi hiện ngay dưới ô alias, chưa lưu gì. “Keycloak không phản hồi” ⇒ thử lại sau ít phút. Dòng chữ <i>“Chưa lưu trên Portal — đang dùng giá trị môi trường”</i> nghĩa là danh sách vẫn là seed env; lần lưu đầu sẽ chép nó vào cấu hình nền tảng. Mọi thay đổi có hiệu lực ngay, không cần triển khai lại, và được ghi kiểm toán.</div>
 <h3 id="admin-settings-kb">Kho văn bản</h3>

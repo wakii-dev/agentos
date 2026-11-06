@@ -9,7 +9,8 @@
  * Hai người dùng của module:
  *   • `GET /auth/providers` (public) — FE vẽ nút. Chỉ trả `{alias,label}`.
  *   • `/auth/oidc/start?idp=` — `idp` phải nằm trong danh sách này mới được
- *     gửi sang Keycloak làm `kc_idp_hint`.
+ *     gửi sang Keycloak làm `kc_idp_hint`; `tenant_hints` của cùng lượt đọc quyết
+ *     định cookie `tenantId` (R-9, `ssoTenantCookie.ts`).
  *
  * **Fail-loud:** core không trả lời / trả non-2xx / trả shape sai ⇒
  * `ProvidersUnavailableError` (route trả 503). Lỗi KHÔNG được cache, và KHÔNG
@@ -28,6 +29,13 @@ export const PROVIDERS_CACHE_TTL_MS = 30_000;
 const IDP_ALIAS = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 /**
+ * Cùng pattern với core (`sso_provider_store.TENANT_HINT_PATTERN`). Mã đi thẳng vào
+ * giá trị một `Set-Cookie`: ký tự ngoài tập này (`;`, `=`, khoảng trắng…) có thể tiêm
+ * thuộc tính cookie, nên BFF kiểm lại dù core đã kiểm (phòng thủ ở biên).
+ */
+const TENANT_HINT = /^[A-Za-z0-9-]{1,64}$/;
+
+/**
  * `{alias,label}` của core `AuthProvider`. Khai tại chỗ vì `src/contracts.ts` bị loại
  * khỏi build emit (`tsconfig.build.json`) — module runtime KHÔNG được import nó.
  * Khớp với OpenAPI được chốt ở tầng type trong `test/contracts.test.ts`.
@@ -44,35 +52,58 @@ export class ProvidersUnavailableError extends Error {
   }
 }
 
-export interface ProvidersSource {
-  /** Danh sách IdP đang bật, đúng thứ tự hiển thị. */
-  list(): Promise<readonly AuthProvider[]>;
+/** Một lượt đọc `GET /auth/providers` của core, đã kiểm. */
+export interface ProviderCatalog {
+  /** IdP đang bật, đúng thứ tự hiển thị. */
+  readonly providers: readonly AuthProvider[];
+  /** `alias → mã đơn vị bên IdP` (R-9); chỉ alias có trong `providers`. */
+  readonly tenantHints: ReadonlyMap<string, string>;
 }
 
-/** `unknown` của core → danh sách đã kiểm; `null` khi shape sai. */
-export function providersFrom(raw: unknown): AuthProvider[] | null {
+export interface ProvidersSource {
+  list(): Promise<ProviderCatalog>;
+}
+
+/** `tenant_hints` của core → Map đã kiểm; `null` khi có BẤT KỲ mục sai (fail-loud cả payload). */
+function tenantHintsFrom(raw: unknown, aliases: ReadonlySet<string>): Map<string, string> | null {
+  // Core cũ (trước R-9) không gửi khoá này — rolling deploy: coi như không IdP nào có mã.
+  if (raw === undefined) return new Map();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const out = new Map<string, string>();
+  for (const [alias, code] of Object.entries(raw)) {
+    if (!aliases.has(alias)) return null;
+    if (typeof code !== 'string' || !TENANT_HINT.test(code)) return null;
+    out.set(alias, code);
+  }
+  return out;
+}
+
+/** `unknown` của core → catalog đã kiểm; `null` khi shape sai. */
+export function providersFrom(raw: unknown): ProviderCatalog | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const providers = (raw as Record<string, unknown>).providers;
-  if (!Array.isArray(providers)) return null;
-  const out: AuthProvider[] = [];
-  for (const item of providers) {
+  const body = raw as Record<string, unknown>;
+  if (!Array.isArray(body.providers)) return null;
+  const providers: AuthProvider[] = [];
+  for (const item of body.providers) {
     if (typeof item !== 'object' || item === null) return null;
     const { alias, label } = item as Record<string, unknown>;
     if (typeof alias !== 'string' || !IDP_ALIAS.test(alias)) return null;
     if (typeof label !== 'string' || label === '') return null;
-    out.push({ alias, label });
+    providers.push({ alias, label });
   }
-  return out;
+  const tenantHints = tenantHintsFrom(body.tenant_hints, new Set(providers.map((p) => p.alias)));
+  if (tenantHints === null) return null;
+  return { providers, tenantHints };
 }
 
 export function createProvidersSource(
   core: CoreClient,
   now: () => number = Date.now,
 ): ProvidersSource {
-  let cached: { readonly value: readonly AuthProvider[]; readonly at: number } | undefined;
+  let cached: { readonly value: ProviderCatalog; readonly at: number } | undefined;
 
   return {
-    async list(): Promise<readonly AuthProvider[]> {
+    async list(): Promise<ProviderCatalog> {
       if (cached !== undefined && now() - cached.at < PROVIDERS_CACHE_TTL_MS) return cached.value;
 
       let response: Response;
@@ -108,7 +139,8 @@ export function registerProvidersRoute(
   app.get('/auth/providers', async (request, reply) => {
     if (providers === undefined) return reply.code(200).send({ providers: [] });
     try {
-      const list = await providers.list();
+      const { providers: list } = await providers.list();
+      // Chỉ `{alias,label}`: `tenant_hints` là việc của `/auth/oidc/start`, FE không cần.
       return reply
         .code(200)
         .header('cache-control', 'no-store')

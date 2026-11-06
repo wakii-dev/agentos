@@ -6,8 +6,9 @@ on ``/login``. Data lives in ``runtime.sso_provider_store`` (platform-level
 
   - ``GET   /admin/sso-providers``          list (enabled AND disabled) + ``source``
   - ``POST  /admin/sso-providers``          add one; the alias must exist on the realm
-  - ``PATCH /admin/sso-providers/{alias}``  change label / order / enabled
-                                            (disable = ``{"enabled": false}``)
+  - ``PATCH /admin/sso-providers/{alias}``  change label / order / enabled / tenant_hint
+                                            (disable = ``{"enabled": false}``;
+                                            ``{"tenant_hint": null}`` clears the code)
 
 No delete: a provider is retired by disabling it (soft-delete, rules §5.3), which also
 keeps its audit history readable.
@@ -48,13 +49,17 @@ class SsoProviderCreate(BaseModel):
     label: str = Field(min_length=1, max_length=sso_store.LABEL_MAX)
     enabled: bool = True
     order: int | None = Field(default=None, ge=0, le=sso_store.ORDER_MAX)
+    tenant_hint: str | None = Field(default=None, pattern=sso_store.TENANT_HINT_PATTERN)
 
 
 class SsoProviderPatch(BaseModel):
+    """Omitted field = keep. ``tenant_hint`` is the one field where an explicit ``null``
+    means something (clear the code), told apart by ``model_fields_set``."""
     model_config = ConfigDict(extra="forbid")
     label: str | None = Field(default=None, min_length=1, max_length=sso_store.LABEL_MAX)
     enabled: bool | None = None
     order: int | None = Field(default=None, ge=0, le=sso_store.ORDER_MAX)
+    tenant_hint: str | None = Field(default=None, pattern=sso_store.TENANT_HINT_PATTERN)
 
 
 def _verify_or_problem(alias: str) -> None:
@@ -112,7 +117,7 @@ async def create_sso_provider(
     try:
         entry = sso_store.create_provider(store, alias=body.alias, label=body.label,
                                           enabled=body.enabled, order=body.order,
-                                          actor=p.username)
+                                          tenant_hint=body.tenant_hint, actor=p.username)
     except sso_store.SsoProviderExists:
         raise _conflict(body.alias) from None
     _audit(store, p, "create", body.alias, None, entry)
@@ -124,7 +129,8 @@ async def create_sso_provider(
 async def update_sso_provider(
     alias: str, body: SsoProviderPatch, p: Principal = Depends(require_permission(_PERM)),
 ) -> dict:
-    """Change label / order / enabled. Re-enabling re-checks the alias on the realm."""
+    """Change label / order / enabled / tenant_hint (``null`` clears it). Re-enabling
+    re-checks the alias on the realm."""
     store = _get_store()
     before = sso_store.get_provider(store, alias)
     if before is None:
@@ -141,8 +147,11 @@ async def update_sso_provider(
         )
     if body.enabled is True and before["enabled"] is not True:
         _verify_or_problem(alias)
+    tenant_hint = (body.tenant_hint if "tenant_hint" in body.model_fields_set
+                   else sso_store.KEEP)
     after = sso_store.update_provider(store, alias, actor=p.username, label=body.label,
-                                      enabled=body.enabled, order=body.order)
+                                      enabled=body.enabled, order=body.order,
+                                      tenant_hint=tenant_hint)
     _audit(store, p, "update", alias, before, after)
     return after
 

@@ -534,6 +534,10 @@ export interface paths {
          *     The BFF uses the same list as its `kc_idp_hint` allow-list and serves it
          *     to the browser as `/bff/auth/providers` (the browser never calls core).
          *     No secret is carried: the issuer and IdP aliases are public values.
+         *     `tenant_hints` (spec v3-sso-login R-9) maps an enabled alias to the
+         *     company IdP's tenant code; the BFF sends it as the `tenantId` cookie when
+         *     that button is pressed. Every visitor pressing the button receives the
+         *     code anyway, so it is not a secret.
          */
         get: operations["list_auth_providers"];
         put?: never;
@@ -6432,6 +6436,14 @@ export interface components {
             authority: string;
             /** @description Enabled providers only, in display order. */
             providers: components["schemas"]["AuthProvider"][];
+            /**
+             * @description `{alias: tenant code}` of enabled providers that carry one (R-9). At the
+             *     root, not on each `providers[]` item, so released Cowork builds (which
+             *     reject unknown item fields) keep working.
+             */
+            tenant_hints: {
+                [key: string]: components["schemas"]["TenantHint"];
+            };
         };
         /** @description One catalog hit, carrying enough signal to rank by reliability. */
         CatalogEntry: {
@@ -11782,6 +11794,8 @@ export interface components {
             label: string;
             /** @description Ascending display order (ties broken by alias). */
             order: number;
+            /** @description Tenant code sent as the `tenantId` cookie; `null` = no cookie. */
+            tenant_hint: components["schemas"]["TenantHint"] | null;
             /**
              * Format: date-time
              * @description UTC ISO-8601 of the last edit; `null` for an unsaved env seed.
@@ -11797,6 +11811,8 @@ export interface components {
             label: string;
             /** @description Omitted ⇒ after the last entry. */
             order?: number | null;
+            /** @description Omitted or `null` ⇒ no `tenantId` cookie for this button. */
+            tenant_hint?: components["schemas"]["TenantHint"] | null;
         };
         SsoProviderList: {
             providers: components["schemas"]["SsoProvider"][];
@@ -11806,11 +11822,15 @@ export interface components {
              */
             source: "db" | "env";
         };
-        /** @description Every field optional; an omitted field keeps its value. */
+        /**
+         * @description Every field optional; an omitted field keeps its value. `tenant_hint` is
+         *     the one field where an explicit `null` acts: it clears the code.
+         */
         SsoProviderPatch: {
             enabled?: boolean | null;
             label?: string | null;
             order?: number | null;
+            tenant_hint?: components["schemas"]["TenantHint"] | null;
         };
         TeachChatTurnPayload: {
             /** @description A chat card (contracts/schemas/chat-card.schema.json) when the turn carries one. */
@@ -12094,6 +12114,12 @@ export interface components {
             test_replay_id: string;
             verdict: components["schemas"]["DeviceTestReplayVerdict"];
         };
+        /**
+         * @description The company IdP's own tenant code for one SSO button (e.g. a tenant GUID).
+         *     Sent by the BFF as the `tenantId` cookie value, so the pattern keeps out
+         *     every character that could add a cookie attribute (`;`, `=`, `,`, space).
+         */
+        TenantHint: string;
         /** @description `POST /uploads` form fields (`routes_uploads.upload`). */
         UploadForm: {
             /**
@@ -13216,6 +13242,7 @@ export type SchemaTeachSessionPatched = components['schemas']['TeachSessionPatch
 export type SchemaTeachSessionSummary = components['schemas']['TeachSessionSummary'];
 export type SchemaTeachTeamProposal = components['schemas']['TeachTeamProposal'];
 export type SchemaTeachTestReplayPayload = components['schemas']['TeachTestReplayPayload'];
+export type SchemaTenantHint = components['schemas']['TenantHint'];
 export type SchemaUploadForm = components['schemas']['UploadForm'];
 export type SchemaUploadResult = components['schemas']['UploadResult'];
 export type SchemaUsageStats = components['schemas']['UsageStats'];
