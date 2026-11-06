@@ -115,9 +115,10 @@ def test_only_an_inbound_line_with_an_employee_lends_it_to_its_trace():
 
 
 def _row(i: int, ts: str, sec: int, **kw) -> dict:
-    return {"id": f"mock-log-{i}", "ts": ts, "ts_sec": sec, "method": "GET", "path": "/v",
-            "status": 200, "employee_code": "NV1", "direction": "inbound",
-            "_join_status": "both", "is_user_action": True, "importance": "change", **kw}
+    row = {"id": f"mock-log-{i}", "ts": ts, "ts_utc": ts, "ts_sec": sec, "method": "GET",
+           "path": "/v", "status": 200, "employee_code": "NV1", "direction": "inbound",
+           "_join_status": "both", "is_user_action": True, "importance": "change", **kw}
+    return {"listed_action": f"{row['method']} {row['path']}", **row}
 
 
 def _shown(rows: list[dict], dedupe: int) -> dict:
@@ -147,7 +148,7 @@ def test_the_reply_keeps_main_actions_and_the_window_is_data():
 
 def _conclude(**facts) -> list[str]:
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
+            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([{**base, **facts}]), rules, "exceptions", CTX.expr,
@@ -189,7 +190,7 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
 def _reason(**facts) -> str:
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
+            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0, **facts}
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     return out["reason"].iloc[0]

@@ -14,7 +14,8 @@
     "#1878 (00000TEST00000009, shape of a real CI run on an online order): rsa-ecom lines carry NO employee_code; Redis cache records (kind REDIS, method SET / GET, path 'REDIS - SET - …', status null) sit beside the HTTP lines; POST /order/search + GET /order-online are views; POST /order is the only change. SYNTHETIC.",
     "#1883: 00000TEST00000010 = failed requests as logged (NestJS exception filter: kind InternalException with method + status, no NestLogger line; the caller's CoreService line sits on the same trace) + free-text kinds with no method (one with a status) ⇒ other, never an error · 0011 expected step with no log line · 0012 another employee on the step · 0013 payment-gateway lines WITH method/status (shape after aegis MR !101): 38 repeated GET payment-request reads ⇒ one view summary; merchant-request + qr-code-online are backend calls (system).",
     "#1899: size 1..500 (spec R-5, aegis checks type only; the aegis query has track_total_hits true, sort @timestamp asc). aegis returns total, not truncated: the caller compares total with the rows read. 00000TEST00000014 = two views read of 261 on rsa-v2 ⇒ the reply names the unread rows and the conclusion is log_incomplete, never no_action_in_log. 00000TEST00000015 = NV000777 viewed before and after the investigation started and changed the order after it ⇒ views marked as the investigator's, the change stays listed.",
-    "#1899: 00000TEST00000016 = 45 finish-order requests a minute apart (long reply, over the 4000-character ceiling of a guard expression) ⇒ the run still ends succeeded in shadow mode."
+    "#1899: 00000TEST00000016 = 45 finish-order requests a minute apart (long reply, over the 4000-character ceiling of a guard expression) ⇒ the run still ends succeeded in shadow mode.",
+    "#1915 + #1880 + #1881: 00000TEST00000017 = chỉ có dòng payment-gateway dạng .NET (7 chữ số lẻ, +00:00 và +07:00; dòng +07:00 đứng giữa theo giờ thật, cuối theo chữ). 00000TEST00000018 = một lượt xem, kết quả hệ thống (webhook VNPay, phát hành hoá đơn lỗi, FIS báo kết quả) + một lời gọi nội bộ payment-request. 00000TEST00000019 = sửa đơn 3 lần liền cùng NV, một lần lỗi, NV khác, một lượt xem xen giữa. 00000TEST00000016: hai NV xen kẽ để câu trả lời vẫn dài sau khi gộp lần lặp."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -709,7 +710,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9601",
               "kind": "NestLogger"
             },
@@ -731,7 +732,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9603",
               "kind": "NestLogger"
             },
@@ -753,7 +754,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9605",
               "kind": "NestLogger"
             },
@@ -775,7 +776,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9607",
               "kind": "NestLogger"
             },
@@ -797,7 +798,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9609",
               "kind": "NestLogger"
             },
@@ -819,7 +820,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9611",
               "kind": "NestLogger"
             },
@@ -841,7 +842,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9613",
               "kind": "NestLogger"
             },
@@ -863,7 +864,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9615",
               "kind": "NestLogger"
             },
@@ -885,7 +886,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9617",
               "kind": "NestLogger"
             },
@@ -907,7 +908,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9619",
               "kind": "NestLogger"
             },
@@ -929,7 +930,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9621",
               "kind": "NestLogger"
             },
@@ -951,7 +952,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9623",
               "kind": "NestLogger"
             },
@@ -973,7 +974,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9625",
               "kind": "NestLogger"
             },
@@ -995,7 +996,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9627",
               "kind": "NestLogger"
             },
@@ -1017,7 +1018,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9629",
               "kind": "NestLogger"
             },
@@ -1039,7 +1040,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9631",
               "kind": "NestLogger"
             },
@@ -1061,7 +1062,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9633",
               "kind": "NestLogger"
             },
@@ -1083,7 +1084,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9635",
               "kind": "NestLogger"
             },
@@ -1105,7 +1106,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9637",
               "kind": "NestLogger"
             },
@@ -1127,7 +1128,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9639",
               "kind": "NestLogger"
             },
@@ -1149,7 +1150,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9641",
               "kind": "NestLogger"
             },
@@ -1171,7 +1172,7 @@
               "method": "PUT",
               "path": "/api/v1/order/finish-order/00000TEST00000016",
               "status": 200,
-              "employee_code": "NV000777",
+              "employee_code": "NV000778",
               "trace_id": "trace-mock-9643",
               "kind": "NestLogger"
             },
@@ -1188,6 +1189,111 @@
             }
           ],
           "total": 45,
+          "truncated": false
+        },
+        "00000TEST00000017": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000018": {
+          "hits": [
+            {
+              "id": "mock-log-1801",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:00:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000018",
+              "status": 200,
+              "trace_id": "trace-mock-1801",
+              "employee_code": "NV000181",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 1,
+          "truncated": false
+        },
+        "00000TEST00000019": {
+          "hits": [
+            {
+              "id": "mock-log-1901",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:00:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/00000TEST00000019",
+              "status": 200,
+              "trace_id": "trace-mock-1901",
+              "employee_code": "NV000191",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-1902",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:01:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/00000TEST00000019",
+              "status": 200,
+              "trace_id": "trace-mock-1902",
+              "employee_code": "NV000191",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-1903",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:02:30.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/00000TEST00000019",
+              "status": 200,
+              "trace_id": "trace-mock-1903",
+              "employee_code": "NV000191",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-1904",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:03:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/00000TEST00000019",
+              "status": 500,
+              "trace_id": "trace-mock-1904",
+              "employee_code": "NV000191",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-1905",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:04:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/00000TEST00000019",
+              "status": 200,
+              "trace_id": "trace-mock-1905",
+              "employee_code": "NV000192",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-1906",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:05:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000019",
+              "status": 200,
+              "trace_id": "trace-mock-1906",
+              "employee_code": "NV000192",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-1907",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:06:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/00000TEST00000019",
+              "status": 200,
+              "trace_id": "trace-mock-1907",
+              "employee_code": "NV000192",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 7,
           "truncated": false
         }
       },
@@ -1585,6 +1691,21 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000017": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000018": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000019": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
         }
       },
       "annotations": {
@@ -1845,6 +1966,40 @@
           "truncated": false
         },
         "00000TEST00000016": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000017": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000018": {
+          "hits": [
+            {
+              "id": "mock-log-1804",
+              "index": "logs-test-ict-einvoice-integration-2026.11.03",
+              "ts": "2026-11-03T02:10:00.1234567+00:00",
+              "method": "POST",
+              "path": "/api/fis/e-invoice/vat-invoice/create",
+              "status": 500,
+              "trace_id": "trace-mock-1804"
+            },
+            {
+              "id": "mock-log-1805",
+              "index": "logs-test-ict-einvoice-integration-2026.11.03",
+              "ts": "2026-11-03T02:11:00.1234567+00:00",
+              "method": "POST",
+              "path": "/api/fis-callback/e-invoice",
+              "status": 200,
+              "trace_id": "trace-mock-1805"
+            }
+          ],
+          "total": 2,
+          "truncated": false
+        },
+        "00000TEST00000019": {
           "hits": [],
           "total": 0,
           "truncated": false
@@ -2553,6 +2708,78 @@
           "truncated": false
         },
         "00000TEST00000016": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000017": {
+          "hits": [
+            {
+              "id": "mock-log-1701",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-02T16:58:08.4531607+00:00",
+              "method": "POST",
+              "path": "/api/PaymentGateway/core/deposit/deposit-all",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1701"
+              ]
+            },
+            {
+              "id": "mock-log-1702",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T00:10:00.1234567+07:00",
+              "method": "POST",
+              "path": "/api/PaymentIntegration/banktransfer/qr-code",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1702"
+              ]
+            },
+            {
+              "id": "mock-log-1703",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-02T17:30:00.5000000+00:00",
+              "method": "POST",
+              "path": "/api/payment-gateway/qr-history/in-active",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1703"
+              ]
+            }
+          ],
+          "total": 3,
+          "truncated": false
+        },
+        "00000TEST00000018": {
+          "hits": [
+            {
+              "id": "mock-log-1802",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T02:05:00.1234567+00:00",
+              "method": "POST",
+              "path": "/api/PaymentGateway/core/payment-request",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1802"
+              ]
+            },
+            {
+              "id": "mock-log-1803",
+              "index": "logs-test-ict-payment-gateway-2026.11.03",
+              "ts": "2026-11-03T02:06:00.1234567+00:00",
+              "method": "POST",
+              "path": "/api/PaymentGateway/integration/webhook/vnpay",
+              "status": 200,
+              "trace_id": [
+                "trace-mock-1803"
+              ]
+            }
+          ],
+          "total": 2,
+          "truncated": false
+        },
+        "00000TEST00000019": {
           "hits": [],
           "total": 0,
           "truncated": false
