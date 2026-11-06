@@ -15,7 +15,11 @@ pack's own params and the real ops (each red when the property is broken):
   * #1875 (B 06/11 "chỉ log quan trọng"): a main action is decided by the catalog's
     ``importance`` (change / key_read), never by ``is_user_action`` alone — a view (even a
     read-only POST the catalog once called a user action, even an error) is never listed, only
-    counted with the employees who viewed.
+    counted with the employees who viewed;
+  * #1883: kind InternalException is the failure record of an inbound request (never a system
+    row), a failed view is named in one sentence, a free-text kind stays ``other``, a source
+    that logs no employee code is named, and an expected step with no log line is not a
+    contradiction.
 The golden cases real_shape_* / no_employee_code_* run the whole workflow on the mock.
 """
 from __future__ import annotations
@@ -170,11 +174,13 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
                                 (3, 2, 1)]:
         for view in (0, 2):
             # #1878: a missing expected event is either contradicted or unverifiable
-            for contradicted in sorted({0, missing}):
+            # #1883: ... or its step has no log line at all (absent)
+            for contradicted, unverifiable in sorted({(0, 0), (0, missing), (missing, 0),
+                                                      (missing, missing)}):
                 assert len(_conclude(user_rows=user, main_rows=main, view_rows=view,
                                      expected_missing=missing,
                                      contradicted_expected=contradicted,
-                                     unverifiable_expected=missing - contradicted)) == 1
+                                     unverifiable_expected=unverifiable)) == 1
     reason = _bound_steps()["s06_conclusion"]["params"]["rules"]
     assert any("chỉ có lượt xem" in r["reason"] for r in reason if r["id"] == "no_action_in_log")
 
@@ -288,22 +294,25 @@ def _log(step, employee, **kw) -> dict:
             "_join_status": "both", **kw}
 
 
-def test_a_missing_expected_event_is_contradicted_only_when_identity_is_logged():
-    """#1878: claim_contradicted needs an expected event the log COULD confirm. Its step on a
-    line WITHOUT an employee code (rsa-ecom on CI) ⇒ unverifiable; its step logged with an
-    employee code (someone else, or outside the time window) or not logged at all ⇒
-    contradicted. Steps compare as text (1 == 1.0 after a frame)."""
+def test_a_missing_expected_event_is_contradicted_only_on_positive_evidence():
+    """#1878 + #1883: claim_contradicted needs a line of the step that carries an employee code
+    (someone else, or the same one outside the time window). A step only on a line WITHOUT a
+    code (rsa-ecom on CI) ⇒ unverifiable; NO identified inbound line of the step ⇒ absent, which
+    is not evidence that someone else did it. Steps compare as text (1 == 1.0 after a frame)."""
     missing = [{"_match": "missing_right", "process_step": 1, "employee_code": "NV1"},
                {"_match": "missing_right", "process_step": 2, "employee_code": "NV1"},
                {"_match": "missing_right", "process_step": 4, "employee_code": "NV1"},
+               {"_match": "missing_right", "process_step": 5, "employee_code": "NV1"},
                {"_match": "missing_left", "process_step": 1.0, "employee_code": ""}]
     log = [_log(1.0, ""), _log(2.0, "NV2"), _log(None, ""),
            _log(4.0, "", direction="system"), _log(4.0, "", _join_status="left_only")]
     got = _identity(missing, log)
-    assert (got["unverifiable_expected"], got["contradicted_expected"]) == (1, 2)
-    assert got["anonymous_steps"] == ["1"]
+    assert (got["unverifiable_expected"], got["contradicted_expected"],
+            got["absent_expected"]) == (1, 1, 2)
+    assert got["anonymous_steps"] == ["1"] and got["attributed_steps"] == ["2"]
     got = _identity(missing[:1], [_log(1.0, ""), _log(1.0, "NV9")])
-    assert (got["unverifiable_expected"], got["contradicted_expected"]) == (1, 0)
+    assert (got["unverifiable_expected"], got["contradicted_expected"],
+            got["absent_expected"]) == (1, 0, 0)
 
 
 def test_unverifiable_identity_never_concludes_a_contradiction():
@@ -318,3 +327,94 @@ def test_unverifiable_identity_never_concludes_a_contradiction():
                      contradicted_expected=1) == ["claim_contradicted"]
     assert _conclude(user_rows=0, main_rows=0, expected_missing=2,
                      unverifiable_expected=2) == ["no_action_in_log"]
+
+
+def test_the_conclusion_priority_is_explicit():
+    """#1883 (run_5fe75e34a69c47e0: step 1 without an employee code + step 5 with no line):
+    claim_contradicted > employee_unverifiable > expected_not_in_log, and the rules stay in
+    that order in the table."""
+    assert _conclude(main_rows=1, expected_missing=3, contradicted_expected=1,
+                     unverifiable_expected=1) == ["claim_contradicted"]
+    assert _conclude(main_rows=1, expected_missing=2, unverifiable_expected=1) == \
+        ["employee_unverifiable"]
+    assert _conclude(main_rows=1, expected_missing=1) == ["expected_not_in_log"]
+    assert _conclude(user_rows=0, main_rows=0, expected_missing=1) == ["no_action_in_log"]
+    ids = [r["id"] for r in _bound_steps()["s06_conclusion"]["params"]["rules"]]
+    assert ids.index("claim_contradicted") < ids.index("employee_unverifiable") < \
+        ids.index("expected_not_in_log") < ids.index("action_found")
+    assert "chưa đủ căn cứ kết luận mâu thuẫn" in _reason(main_rows=1, expected_missing=1)
+    assert "ghi mã NV khác" in _reason(main_rows=1, expected_missing=1, contradicted_expected=1)
+
+
+FAILED_ROW = {"method": "GET", "path": "/api/v1/deposit-cancel/get-for-ecom/X1", "status": 400,
+              "kind": "InternalException", "trace_id": "t-1"}
+
+
+def test_internal_exception_is_the_failure_of_an_inbound_request():
+    """#1883 (run_375eba3840d946b9, regression from #1878): the row went to ``system``, so the
+    reply said "lỗi: 0". The table's http_failure role keeps it inbound and sent to the catalog.
+    It lends no employee to its trace: a trace crosses services, and a second inbound row with a
+    code would make the trace join ambiguous for every other row. Red when the table row or the
+    s02t rule is removed."""
+    kinds = _tables()["log_record_kinds"]
+    out = _tag_with([dict(FAILED_ROW, employee_code="NV1")], kinds)
+    assert out["direction"].tolist() == ["inbound"]
+    assert out["svc_path"].tolist() == ["/rsa_ecom/api/v1/deposit-cancel/get-for-ecom/X1"]
+    assert out["trace_ref"].tolist() == ["/trace-none"]
+    no_row = [k for k in kinds if k["record_type"] != "kind:InternalException"]
+    assert _tag_with([FAILED_ROW], no_row)["direction"].tolist() == ["system"]
+
+
+def test_free_text_kinds_without_a_method_stay_other():
+    """Real docs: a logger message lands in ``kind`` with no method ("COD Enought stock: …",
+    "log noti hot …"), and 4 rsa_order rows have a status but no method. All are ``other``:
+    out of the main actions, out of the error count (error_row needs inbound)."""
+    rows = [{"method": None, "path": "", "kind": "COD Enought stock: X1"},
+            {"method": None, "path": "log/cod-noti-hot/X1", "kind": "log noti hot X1"},
+            {"method": None, "path": "", "status": 200,
+             "kind": "OrderButtonService resolveButtonsByOrder ctx"},
+            {"method": None, "path": "", "status": 400, "kind": "free text"},
+            {"method": "GET", "path": "/x", "status": 400, "kind": "free text"}]
+    out = _tag_with(rows, _tables()["log_record_kinds"])
+    assert out["direction"].tolist() == ["other", "other", "other", "other", "system"]
+    checks = _bound_steps()["s04b_log_summary"]["params"]["checks"]
+    error = next(c for c in checks if c["id"] == "error_row")
+    assert {"column": "direction", "op": "==", "value": "inbound"} in error["conditions"]
+
+
+def test_a_failed_request_reaches_the_reply_whatever_the_catalog_says():
+    """#1883: unidentified or change ⇒ a listed action; view ⇒ still not a main action (#1875)
+    but named once in failed_views, a repeated failure collapsed."""
+    rows = [_row(1, "2026-11-03T03:00:00.000Z", 100, importance="", _join_status="left_only",
+                 status=400, kind="InternalException", path="/get-for-ecom/X1"),
+            _row(2, "2026-11-03T03:01:00.000Z", 160, status=400, path="/cancel"),
+            _row(3, "2026-11-03T03:02:00.000Z", 220, importance="view", status=400, path="/v"),
+            _row(4, "2026-11-03T03:03:00.000Z", 280, importance="view", status=400, path="/v"),
+            _row(5, "2026-11-03T03:04:00.000Z", 340, importance="view", path="/ok")]
+    got = _shown(rows, 10)
+    assert [r["id"] for r in got["shown"]] == ["mock-log-1", "mock-log-2"]
+    assert got["failed_views"] == "GET /v · HTTP 400 · log mock-log-3"
+    assert (got["main_rows"], got["view_rows"]) == (2, 3)
+
+
+def test_a_failed_request_with_a_sibling_line_is_listed_once():
+    """Source: the NestJS interceptor logs NestLogger on success only and the exception filter
+    logs InternalException, so a failed request has one line. Were a sibling ever logged with the
+    same method, path, employee and status, the existing dedupe window lists it once."""
+    rows = [_row(1, "2026-11-03T03:00:00.000Z", 100, status=400, kind="NestLogger"),
+            _row(2, "2026-11-03T03:00:00.000Z", 100, status=400, kind="InternalException")]
+    got = _shown(rows, 10)
+    assert [r["id"] for r in got["shown"]] == ["mock-log-1"] and got["duplicates"] == 1
+
+
+def test_a_source_that_logs_no_employee_code_is_named():
+    """rsa-ecom logs insideId on 0 of 64 real rows. Named from the rows, not hardcoded: a source
+    with a code of its own, or only machine rows, or a code lent by the trace, is told apart."""
+    rows = [_row(1, "2026-11-03T03:00:00.000Z", 100, employee_code="", log_source="rsa_ecom"),
+            _row(2, "2026-11-03T03:01:00.000Z", 160, employee_code="NV1", employee_from="trace",
+                 log_source="rsa_ecom"),
+            _row(3, "2026-11-03T03:02:00.000Z", 220, employee_from="log",
+                 log_source="rsa_order"),
+            _row(4, "2026-11-03T03:03:00.000Z", 280, employee_code="", importance="system",
+                 log_source="einvoice")]
+    assert _shown(rows, 10)["no_employee_sources"] == "rsa_ecom"

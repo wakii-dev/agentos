@@ -9,7 +9,8 @@
     "Đối chiếu trong cửa sổ thời gian (#1850, R-8/R-15): s05 = keyed_reconcile@1.1.0, khoá bước + mã NV VÀ |ts kỳ vọng − ts log| ≤ time_window_seconds (mỗi dòng ghép tối đa một lần, gần giờ nhất trước); ngoài cửa sổ ⇒ cả hai dòng là 'kỳ vọng nhưng không thấy log' / 'chỉ có trong log'. Số giây = cột match_window_seconds của log_trace_limits; tham số bước là hằng lúc cài (nền tảng chưa gắn được ô bảng vào tham số op) ⇒ test_ams_log_trace_pack ép hai giá trị bằng nhau.",
     "Log thật (#1866, bản 2.4): s02t_* chuẩn hoá mọi trường của dòng log (trường thiếu ⇒ rỗng, không vỡ) và phân loại chiều từ DỮ LIỆU — outbound khi kind == CoreService hoặc path là URL tuyệt đối (http/https), other khi thiếu method/path, còn lại inbound; outbound tách target_service = nhãn đầu của host và path = phần path của URL. Chỉ dòng inbound đi qua bản đồ thao tác và được đếm là thao tác người dùng / chưa định danh / lỗi; outbound hiện trong nhật ký là 'Hệ thống gọi <service>' (căn cứ phụ), other đếm riêng. Mã NV: dòng không có mã NV nhận mã của DÒNG INBOUND CÙNG trace_id (s03d–s03g: path_template_lookup làm phép tra khoá chính xác 1-1 — hai dòng inbound cùng trace ⇒ ambiguous, không gắn; table_lookup sẽ nhân dòng), employee_from = log | trace. Mọi dòng không có mã NV ⇒ câu trả lời nêu 'Chưa có mã NV trong log nguồn'. B 06/11: câu trả lời chỉ liệt kê thao tác chính — dòng gọi vào có method + path mà bản đồ đánh dấu is_user_action (hoặc chưa định danh, để vào hàng chờ) và mọi lời gọi lỗi ≥ 400; dòng hệ thống gọi ra, không có method/path, tra cứu không phải thao tác và trùng trong log_trace_limits.dedupe_seconds giây bị lọc (s07a_shown) và chỉ được đếm; bảng s04c_timeline giữ đủ mọi dòng làm căn cứ. #1875 (B 06/11 — chỉ log quan trọng): cột importance của bản đồ thao tác (change | key_read | view | system) là DỮ LIỆU quyết định thao tác chính; lượt xem/tra cứu (mọi GET xem đơn / thông tin + POST tính tiền thử) không bao giờ được liệt kê, câu trả lời chỉ nêu số lượt + mã NV đã xem; dòng chưa định danh vẫn được liệt kê (hàng chờ gán nhãn).",
     "#1876 (bản 2.7, wf 1.5.1): nguồn .NET (payment-gateway, einvoice) ghi trace_id / request_id thành MẢNG chuỗi (Serilog fields.TraceId); hợp đồng ict-log-read nhận string | mảng chuỗi | null và s02t_* đọc bằng first_text (phần tử đầu không rỗng) — một mã duy nhất cho phép nối theo trace và lọc trùng.",
-    "#1878 (bản 2.8, wf 1.6.0, log_action_catalog 1.4.0, log_record_kinds 1.0.0): (1) dòng log không phải lời gọi HTTP (kind REDIS, method SET/GET của bộ nhớ đệm…) ⇒ chiều 'system' theo bảng DỮ LIỆU log_record_kinds (s02t_* column_derive@1.1.0 replace_by_table) — không bao giờ là thao tác chưa định danh, chỉ đếm + nêu loại log; thêm POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom) là lượt xem. (2) claim_contradicted chỉ khi sự kiện kỳ vọng thiếu mà ĐỐI CHIẾU ĐƯỢC người thao tác (s05c_identity: bước có dòng log mang mã NV hoặc không có dòng nào của bước); bước chỉ có dòng log không mã NV ⇒ employee_unverifiable ('không đủ dữ liệu để đối chiếu người thao tác')."
+    "#1878 (bản 2.8, wf 1.6.0, log_action_catalog 1.4.0, log_record_kinds 1.0.0): (1) dòng log không phải lời gọi HTTP (kind REDIS, method SET/GET của bộ nhớ đệm…) ⇒ chiều 'system' theo bảng DỮ LIỆU log_record_kinds (s02t_* column_derive@1.1.0 replace_by_table) — không bao giờ là thao tác chưa định danh, chỉ đếm + nêu loại log; thêm POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom) là lượt xem. (2) claim_contradicted chỉ khi sự kiện kỳ vọng thiếu mà ĐỐI CHIẾU ĐƯỢC người thao tác (s05c_identity: bước có dòng log mang mã NV hoặc không có dòng nào của bước); bước chỉ có dòng log không mã NV ⇒ employee_unverifiable ('không đủ dữ liệu để đối chiếu người thao tác').",
+    "#1883 (bản 2.9, wf 1.7.0, log_action_catalog 1.5.0, log_record_kinds 1.1.0): (1) kind InternalException = bản ghi lỗi của request HTTP (exception filter NestJS; request lỗi không có dòng NestLogger) ⇒ vai trò http_failure: chiều inbound, qua bản đồ, đếm lỗi khi HTTP ≥ 400, không cho mã NV theo trace; lượt xem bị lỗi được nêu một câu riêng, vẫn không là thao tác chính. (2) claim_contradicted chỉ khi có bằng chứng: bước có dòng log mang mã NV (NV khác hoặc lệch giờ); không có dòng nào của bước ⇒ kết luận mới expected_not_in_log; dòng của bước không mã NV ⇒ employee_unverifiable. Thứ tự: claim_contradicted > employee_unverifiable > expected_not_in_log. (3) câu trả lời nêu nguồn log không ghi mã NV (vd rsa_ecom). (4) thêm 9 dòng bản đồ (đọc mã nguồn), gồm 3 dòng payment_gateway cho log có method/status sau aegis MR !101."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -273,7 +274,7 @@
     },
     {
       "name": "log_action_catalog",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 60 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_shown. #1878 (1.4.0): thêm 3 dòng lượt xem/tra cứu thấy trên log thật — POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom, mã đơn trên query); rsa_order không có route /order-online.",
       "columns": [
         {
@@ -648,6 +649,19 @@
           "reviewed_by": ""
         },
         {
+          "service": "rsa_order",
+          "http_method": "GET",
+          "path_template": "/api/v1/deposit-cancel/approval-by-order-code",
+          "action_vi": "Xem danh sách duyệt huỷ cọc theo mã đơn",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/modules/deposit-cancel/controller/deposit-cancel.controller.ts:258@1377245d",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
           "service": "rsa_ecom",
           "http_method": "POST",
           "path_template": "/api/v1/cart",
@@ -895,6 +909,71 @@
           "reviewed_by": ""
         },
         {
+          "service": "rsa_ecom",
+          "http_method": "POST",
+          "path_template": "/api/v1/payment/payment-link/generate-for-ecom",
+          "action_vi": "Tạo link thanh toán cho đơn online",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": true,
+          "importance": "change",
+          "source_ref": "src/modules/payments/payments.controller.ts:347@d2fcadf8",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "rsa_ecom",
+          "http_method": "POST",
+          "path_template": "/api/v1/payment/payment-link/cancel-transfer-qr",
+          "action_vi": "Huỷ QR chuyển khoản (đơn online)",
+          "screen_vi": "RSA Ecom › Thanh toán › QR chuyển khoản",
+          "process_step": null,
+          "is_user_action": true,
+          "importance": "change",
+          "source_ref": "src/modules/payments/payments.controller.ts:321@d2fcadf8",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "rsa_ecom",
+          "http_method": "GET",
+          "path_template": "/api/v1/deposit-cancel/approval-by-order-code",
+          "action_vi": "Xem danh sách duyệt huỷ cọc theo mã đơn (đơn online)",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/modules/deposit-cancel/controllers/deposit-cancel.controller.ts:457@d2fcadf8",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "rsa_ecom",
+          "http_method": "GET",
+          "path_template": "/api/v1/order/by-payment-code/{paymentRequestCode}",
+          "action_vi": "Tra cứu đơn online theo mã yêu cầu thanh toán",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/modules/orders/controllers/orders.controller.ts:229@d2fcadf8",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "rsa_ecom",
+          "http_method": "POST",
+          "path_template": "/api/v1/ecom/push",
+          "action_vi": "Đẩy đơn online xuống shop",
+          "screen_vi": "RSA Ecom › Thanh toán › Hoàn tất (UPDATE_ECOM_DISPLAY)",
+          "process_step": null,
+          "is_user_action": true,
+          "importance": "change",
+          "source_ref": "src/modules/ecom-business/controllers/ecom-business.controller.ts:20@d2fcadf8",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
           "service": "einvoice",
           "http_method": "POST",
           "path_template": "/api/fis/e-invoice/{typeInvoice}/create",
@@ -1101,6 +1180,45 @@
           "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/WebhookIntegrationController.cs:88@0481dfc5",
           "confidence": "high",
           "reviewed_by": ""
+        },
+        {
+          "service": "payment_gateway",
+          "http_method": "GET",
+          "path_template": "/api/PaymentGateway/core/payment-request/{paymentRequestCode}",
+          "action_vi": "Tra cứu thanh toán theo mã yêu cầu thanh toán",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "view",
+          "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/PaymentCoreController.cs:154@7981786e",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "payment_gateway",
+          "http_method": "POST",
+          "path_template": "/api/PaymentIntegration/banktransfer/qr-code-online",
+          "action_vi": "Tạo QR chuyển khoản online (backend gọi)",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "system",
+          "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/BankTransferIntegrationController.cs:37@7981786e",
+          "confidence": "high",
+          "reviewed_by": ""
+        },
+        {
+          "service": "payment_gateway",
+          "http_method": "POST",
+          "path_template": "/api/PaymentGateway/integration/merchant-request",
+          "action_vi": "Tạo yêu cầu merchant (backend gọi khi tạo đơn)",
+          "screen_vi": "",
+          "process_step": null,
+          "is_user_action": false,
+          "importance": "system",
+          "source_ref": "src/ICT.FRTTMO.PaymentGateway.HttpApi/Controller/MerchantRequestController.cs:41@7981786e",
+          "confidence": "high",
+          "reviewed_by": ""
         }
       ]
     },
@@ -1147,8 +1265,8 @@
     },
     {
       "name": "log_record_kinds",
-      "version": "1.0.0",
-      "description": "Loại dòng log là lời gọi HTTP (#1878): mỗi dòng một loại (record_type) → vai trò. s02t_* ghép 'method:<METHOD>' và 'kind:<kind>' (kind trống ⇒ 'kind:-') của từng dòng log rồi tra bảng này (column_derive replace_by_table, khớp nguyên cụm): dòng có method + path mà method KHÔNG có vai trò http_method hoặc kind KHÔNG có vai trò http_logger ⇒ chiều 'system' (vd REDIS SET / GET của bộ nhớ đệm) — không bao giờ là thao tác người dùng, chỉ đếm và nêu tên loại log trong câu trả lời. Loại log mới là lời gọi HTTP ⇒ thêm dòng, không sửa code. kind:- = nguồn không gửi kind (suy chiều từ path như trước).",
+      "version": "1.1.0",
+      "description": "Loại dòng log là lời gọi HTTP (#1878): mỗi dòng một loại (record_type) → vai trò. s02t_* ghép 'method:<METHOD>' và 'kind:<kind>' (kind trống ⇒ 'kind:-') của từng dòng log rồi tra bảng này (column_derive replace_by_table, khớp nguyên cụm): dòng có method + path mà method KHÔNG có vai trò http_method hoặc kind KHÔNG có vai trò http_logger ⇒ chiều 'system' (vd REDIS SET / GET của bộ nhớ đệm) — không bao giờ là thao tác người dùng, chỉ đếm và nêu tên loại log trong câu trả lời. Vai trò http_failure (#1883) = bản ghi lỗi của request gọi vào: vẫn là dòng gọi vào (qua bản đồ thao tác, đếm lỗi khi mã HTTP ≥ 400) nhưng không cho mã NV theo trace. Loại log mới là lời gọi HTTP ⇒ thêm dòng, không sửa code. kind:- = nguồn không gửi kind (suy chiều từ path như trước).",
       "columns": [
         {
           "name": "record_type",
@@ -1213,6 +1331,11 @@
           "record_type": "kind:CoreService",
           "role": "http_logger",
           "note": "Service gọi ra service khác qua HTTP"
+        },
+        {
+          "record_type": "kind:InternalException",
+          "role": "http_failure",
+          "note": "Bản ghi lỗi của một request HTTP (exception filter của NestJS, có method + path + status): request thất bại CHỈ có dòng này, không có dòng NestLogger"
         }
       ]
     }
@@ -1331,7 +1454,8 @@
               "log_only",
               "expected_missing",
               "unverifiable_expected",
-              "contradicted_expected"
+              "contradicted_expected",
+              "absent_expected"
             ],
             "key_columns": [
               "log_rows",
@@ -1361,7 +1485,8 @@
               "view_rows": "Lượt xem/tra cứu (không phải thao tác chính)",
               "system_rows": "Dòng không phải lời gọi HTTP",
               "unverifiable_expected": "Kỳ vọng không đối chiếu được người thao tác",
-              "contradicted_expected": "Kỳ vọng mâu thuẫn với log"
+              "contradicted_expected": "Kỳ vọng mâu thuẫn với log",
+              "absent_expected": "Sự kiện kỳ vọng chưa thấy bước trong log"
             },
             "value_labels": {
               "check_id": {
@@ -2110,7 +2235,7 @@
                 },
                 {
                   "as": "direction",
-                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] != 'http_logger') else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
+                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] not in ['http_logger', 'http_failure']) else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
                 },
                 {
                   "as": "target_service",
@@ -2134,7 +2259,7 @@
                 },
                 {
                   "as": "trace_ref",
-                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
+                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['kind_role'] == 'http_logger' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
                 },
                 {
                   "as": "trace_any",
@@ -2229,7 +2354,7 @@
                 },
                 {
                   "as": "direction",
-                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] != 'http_logger') else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
+                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] not in ['http_logger', 'http_failure']) else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
                 },
                 {
                   "as": "target_service",
@@ -2253,7 +2378,7 @@
                 },
                 {
                   "as": "trace_ref",
-                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
+                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['kind_role'] == 'http_logger' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
                 },
                 {
                   "as": "trace_any",
@@ -2348,7 +2473,7 @@
                 },
                 {
                   "as": "direction",
-                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] != 'http_logger') else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
+                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] not in ['http_logger', 'http_failure']) else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
                 },
                 {
                   "as": "target_service",
@@ -2372,7 +2497,7 @@
                 },
                 {
                   "as": "trace_ref",
-                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
+                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['kind_role'] == 'http_logger' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
                 },
                 {
                   "as": "trace_any",
@@ -2467,7 +2592,7 @@
                 },
                 {
                   "as": "direction",
-                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] != 'http_logger') else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
+                  "expr": "'other' if (col['method'] == '' or col['raw_path'] == '') else ('system' if (col['method_role'] != 'http_method' or col['kind_role'] not in ['http_logger', 'http_failure']) else ('outbound' if (col['kind'] == 'CoreService' or regex_match(col['raw_path'], '^[A-Za-z]+:[/][/]')) else 'inbound'))"
                 },
                 {
                   "as": "target_service",
@@ -2491,7 +2616,7 @@
                 },
                 {
                   "as": "trace_ref",
-                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
+                  "expr": "col['trace_key'] if (col['direction'] == 'inbound' and col['kind_role'] == 'http_logger' and col['employee_code'] != '' and col['trace_key'] != '/trace-unknown') else '/trace-none'"
                 },
                 {
                   "as": "trace_any",
@@ -3173,12 +3298,20 @@
                   "expr": "sorted(set([cell_text(map_value('process_step', r, None)) for r in col['log_rows'] if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and map_value('_join_status', r, '') == 'both' and cell_text(map_value('process_step', r, None)) != '' and cell_text(map_value('employee_code', r, '')) == '']))"
                 },
                 {
+                  "as": "attributed_steps",
+                  "expr": "sorted(set([cell_text(map_value('process_step', r, None)) for r in col['log_rows'] if (cell_text(map_value('direction', r, '')) or 'inbound') == 'inbound' and map_value('_join_status', r, '') == 'both' and cell_text(map_value('process_step', r, None)) != '' and cell_text(map_value('employee_code', r, '')) != '']))"
+                },
+                {
                   "as": "unverifiable_expected",
                   "expr": "len([r for r in col['missing'] if cell_text(map_value('process_step', r, None)) in col['anonymous_steps']])"
                 },
                 {
                   "as": "contradicted_expected",
-                  "expr": "len(col['missing']) - col['unverifiable_expected']"
+                  "expr": "len([r for r in col['missing'] if cell_text(map_value('process_step', r, None)) in col['attributed_steps'] and cell_text(map_value('process_step', r, None)) not in col['anonymous_steps']])"
+                },
+                {
+                  "as": "absent_expected",
+                  "expr": "len(col['missing']) - col['unverifiable_expected'] - col['contradicted_expected']"
                 }
               ]
             },
@@ -3187,7 +3320,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-worker#s05c_identity",
-            "title": "Sự kiện kỳ vọng không thấy trong log: đối chiếu được người thao tác (bước có dòng log mang mã NV, hoặc không có dòng nào của bước) ⇒ mâu thuẫn; bước chỉ có dòng log KHÔNG có mã NV (nguồn không ghi mã NV) ⇒ không đủ dữ liệu, không kết luận mâu thuẫn"
+            "title": "Phân loại sự kiện kỳ vọng không thấy trong log theo bằng chứng của bước: bước có dòng log KHÔNG có mã NV (nguồn không ghi mã NV) ⇒ không đủ dữ liệu người thao tác (unverifiable); bước có dòng log chỉ mang mã NV (NV khác, hoặc cùng NV nhưng lệch giờ) ⇒ mâu thuẫn (contradicted); không có dòng nào của bước ⇒ chưa thấy trong log (absent), không phải bằng chứng người khác làm"
           },
           {
             "id": "s07a_shown",
@@ -3228,12 +3361,28 @@
                   "expr": "[r for r in col['inb'] if map_value('_join_status', r, '') == 'both' and cell_text(map_value('importance', r, '')) == 'view']"
                 },
                 {
+                  "as": "failed_view_all",
+                  "expr": "[r for r in col['views'] if num(map_value('status', r, 0)) >= 400]"
+                },
+                {
+                  "as": "failed_view_rows",
+                  "expr": "[r for i, r in enumerate(col['failed_view_all']) if len([1 for j, q in enumerate(col['failed_view_all']) if j < i and (cell_text(map_value('method', q, '')) + ' ' + cell_text(map_value('path', q, '')) + ' ' + cell_text(map_value('status', q, ''))) == (cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' ' + cell_text(map_value('status', r, '')))]) == 0]"
+                },
+                {
+                  "as": "failed_views",
+                  "expr": "join_text([cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in col['failed_view_rows']], '; ')"
+                },
+                {
                   "as": "view_rows",
                   "expr": "len(col['views'])"
                 },
                 {
                   "as": "view_employees",
                   "expr": "join_text(sorted(set([cell_text(map_value('employee_code', r, '')) for r in col['views'] if cell_text(map_value('employee_code', r, '')) != ''])), ', ')"
+                },
+                {
+                  "as": "no_employee_sources",
+                  "expr": "join_text(sorted(set([cell_text(map_value('log_source', r, '')) for r in col['inb'] if cell_text(map_value('log_source', r, '')) != '' and cell_text(map_value('importance', r, '')) != 'system']) - set([cell_text(map_value('log_source', r, '')) for r in col['inb'] if cell_text(map_value('employee_from', r, '')) == 'log'])), ', ')"
                 },
                 {
                   "as": "system_kinds",
@@ -3296,7 +3445,8 @@
                   "log_only": "${s05b_compare_summary.verdict.by_check.log_only || 0}",
                   "expected_missing": "${s05b_compare_summary.verdict.by_check.expected_missing || 0}",
                   "unverifiable_expected": "${s05c_identity.rows_derived.0.unverifiable_expected || 0}",
-                  "contradicted_expected": "${s05c_identity.rows_derived.0.contradicted_expected || 0}"
+                  "contradicted_expected": "${s05c_identity.rows_derived.0.contradicted_expected || 0}",
+                  "absent_expected": "${s05c_identity.rows_derived.0.absent_expected || 0}"
                 }
               ]
             },
@@ -3389,7 +3539,7 @@
                     }
                   ],
                   "id": "claim_contradicted",
-                  "reason": "Có sự kiện kỳ vọng (bước + mã NV) không thấy trong log dù log của bước đó có ghi mã NV (hoặc không có dòng nào của bước) — mâu thuẫn với lời khai / dữ liệu đơn",
+                  "reason": "Có sự kiện kỳ vọng (bước + mã NV) mâu thuẫn với log: dòng log của bước đó ghi mã NV khác, hoặc cùng mã NV nhưng lệch giờ ngoài cửa sổ đối chiếu",
                   "severity": "info"
                 },
                 {
@@ -3416,10 +3566,50 @@
                       "column": "contradicted_expected",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "unverifiable_expected",
+                      "op": ">",
+                      "value": 0
                     }
                   ],
                   "id": "employee_unverifiable",
                   "reason": "Không đủ dữ liệu để đối chiếu người thao tác: bước của sự kiện kỳ vọng có trong log nhưng dòng log không có mã NV (nguồn log không ghi mã NV) — chưa kết luận mâu thuẫn, cần đối chiếu người thao tác bằng nguồn khác",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
+                    },
+                    {
+                      "column": "user_rows",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "expected_missing",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "contradicted_expected",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "unverifiable_expected",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "expected_not_in_log",
+                  "reason": "Chưa thấy bước của sự kiện kỳ vọng trong log (không có dòng nào của bước) — chưa đủ căn cứ kết luận mâu thuẫn, cần đối chiếu bằng nguồn khác",
                   "severity": "info"
                 },
                 {
@@ -3549,7 +3739,7 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s06_conclusion",
-            "title": "Kết luận: thiếu mốc / môi trường chưa có bảng index / hết hạn log / không có nguồn log / mâu thuẫn lời khai / không đủ dữ liệu đối chiếu người thao tác / thấy thao tác chính / không thấy thao tác (kể cả chỉ có lượt xem)",
+            "title": "Kết luận (ưu tiên từ trên xuống, mỗi tổ hợp dữ kiện đúng một kết luận): thiếu mốc / môi trường chưa có bảng index / hết hạn log / không có nguồn log / mâu thuẫn lời khai (có bằng chứng NV khác hoặc lệch giờ) / không đủ dữ liệu đối chiếu người thao tác / chưa thấy bước trong log / thấy thao tác chính / không thấy thao tác (kể cả chỉ có lượt xem)",
             "type": "ai_generated"
           },
           {
@@ -3582,7 +3772,10 @@
                   "view_employees": "${s07a_shown.rows_derived.0.view_employees || ''}",
                   "system_rows": "${s06_conclusion.decisions.0.system_rows || 0}",
                   "system_kinds": "${s07a_shown.rows_derived.0.system_kinds || ''}",
-                  "unverifiable_expected": "${s06_conclusion.decisions.0.unverifiable_expected || 0}"
+                  "unverifiable_expected": "${s06_conclusion.decisions.0.unverifiable_expected || 0}",
+                  "absent_expected": "${s06_conclusion.decisions.0.absent_expected || 0}",
+                  "failed_views": "${s07a_shown.rows_derived.0.failed_views || ''}",
+                  "no_employee_sources": "${s07a_shown.rows_derived.0.no_employee_sources || ''}"
                 }
               ]
             },
@@ -3591,7 +3784,7 @@
               "derivations": [
                 {
                   "as": "reply",
-                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Sự kiện kỳ vọng không đối chiếu được người thao tác (dòng log của bước không có mã NV): ' + cell_text(col['unverifiable_expected'])) if num(col['unverifiable_expected']) > 0 else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng không phải thao tác chính (lượt xem/tra cứu: ' + cell_text(col['view_rows']) + ((' của ' + cell_text(col['view_employees'])) if cell_text(col['view_employees']) else '') + '; hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + '; không có method/path: ' + cell_text(col['other_rows']) + (('; không phải lời gọi HTTP (' + (cell_text(col['system_kinds']) or '-') + '): ' + cell_text(col['system_rows'])) if num(col['system_rows']) > 0 else '') + '; bản đồ ghi là hệ thống tự ghi nhận: ' + cell_text(num(col['filtered']) - num(col['view_rows']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['system_rows']) - num(col['duplicates'])) + '; trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ((' · NV ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ' · chưa có mã NV') + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in [(map_value('records', col['actions'], col['actions']) or [])[p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate((map_value('records', col['actions'], col['actions']) or []))])]], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
+                  "expr": "'Truy vết thao tác cho mốc ' + cell_text(col['anchor']) + ' (khoảng tra ' + cell_text(col['win_from']) + ' → ' + cell_text(col['win_to']) + '): ' + cell_text(col['reason']) + (('. Dùng nhật ký đã lưu của lượt chạy ' + cell_text(col['saved_run_id']) + ' (kết thúc ' + cell_text(col['saved_at']) + ') vì log nguồn đã hết hạn lưu') if col['scope'] == 'use_saved' else '') + ' (dòng log: ' + cell_text(col['log_rows']) + ', chưa định danh: ' + cell_text(col['unidentified']) + ', lỗi: ' + cell_text(col['errors']) + ')' + ('. Chưa có mã NV trong log nguồn' if (num(col['log_rows']) > 0 and num(col['employee_rows']) == 0) else '') + (('. Nguồn log không ghi mã NV người thao tác: ' + cell_text(col['no_employee_sources']) + ' — dòng của nguồn này không xác định được người thao tác') if (cell_text(col['no_employee_sources']) and num(col['employee_rows']) > 0) else '') + (('. Sự kiện kỳ vọng không đối chiếu được người thao tác (dòng log của bước không có mã NV): ' + cell_text(col['unverifiable_expected'])) if num(col['unverifiable_expected']) > 0 else '') + (('. Sự kiện kỳ vọng chưa thấy bước trong log (chưa đủ căn cứ kết luận mâu thuẫn): ' + cell_text(col['absent_expected'])) if num(col['absent_expected']) > 0 else '') + (('. Lượt xem/tra cứu bị lỗi: ' + cell_text(col['failed_views'])) if cell_text(col['failed_views']) else '') + (('. Đã lọc khỏi nhật ký ' + cell_text(col['filtered']) + ' dòng không phải thao tác chính (lượt xem/tra cứu: ' + cell_text(col['view_rows']) + ((' của ' + cell_text(col['view_employees'])) if cell_text(col['view_employees']) else '') + '; hệ thống gọi sang service khác: ' + cell_text(col['outbound_rows']) + '; không có method/path: ' + cell_text(col['other_rows']) + (('; không phải lời gọi HTTP (' + (cell_text(col['system_kinds']) or '-') + '): ' + cell_text(col['system_rows'])) if num(col['system_rows']) > 0 else '') + '; bản đồ ghi là hệ thống tự ghi nhận: ' + cell_text(num(col['filtered']) - num(col['view_rows']) - num(col['outbound_rows']) - num(col['other_rows']) - num(col['system_rows']) - num(col['duplicates'])) + '; trùng trong vài giây: ' + cell_text(col['duplicates']) + ')') if num(col['filtered']) > 0 else '') + (('. Giờ Việt Nam, theo thứ tự thời gian:' + join_text(['\\n- ' + (cell_text(map_value('ts_vn', r, '')) or (cell_text(map_value('ts', r, '')) + ' UTC')) + ' · ' + (cell_text(map_value('action_vi', r, '')) if map_value('_join_status', r, '') == 'both' else 'thao tác chưa định danh (' + cell_text(map_value('method', r, '')) + ' ' + cell_text(map_value('path', r, '')) + ')') + ((' · NV ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ' · chưa có mã NV') + ' · HTTP ' + cell_text(map_value('status', r, '')) + ' · log ' + cell_text(map_value('id', r, '')) for r in [(map_value('records', col['actions'], col['actions']) or [])[p[1]] for p in sorted([(cell_text(map_value('ts', a, '')), i) for i, a in enumerate((map_value('records', col['actions'], col['actions']) or []))])]], '')) if (map_value('records', col['actions'], col['actions']) or []) else '.')"
                 }
               ]
             },
@@ -3674,7 +3867,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     }
   ]
 }
