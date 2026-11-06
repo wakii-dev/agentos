@@ -231,7 +231,12 @@ def request_rows(definition: Mapping[str, Any] | None,
     from .chat_cards import _labels_of
 
     labels = _labels_of(definition)
-    params = {k: v for k, v in request_params(inputs).items() if k not in HANDOFF_STAMP_KEYS}
+    # Not what the person asked: platform stamps (``_…``) and what another workflow handed over.
+    handed_over = {str(spec.get("name")) for spec in _as_dict(definition).get("inputs") or ()
+                   if isinstance(spec, Mapping) and spec.get("handoff_only")}
+    params = {k: v for k, v in request_params(inputs).items()
+              if k not in HANDOFF_STAMP_KEYS and not str(k).startswith("_")
+              and k not in handed_over}
     ordered = [n for n in labels if n in params] + [n for n in params if n not in labels]
     rows: list[tuple[str, str]] = []
     for name in ordered:
