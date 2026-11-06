@@ -36,9 +36,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Sequence
 
 from prometheus_client import Counter
+
+if TYPE_CHECKING:
+    from .chat_run_chain import ChainContext
 
 #: Chip id prefix of "Em đăng nhập rồi, kiểm lại" (R-8): ``recheck:<run_id>``.
 RECHECK_PREFIX = "recheck"
@@ -54,6 +57,10 @@ KINDS: tuple[str, ...] = (KIND_FOLLOW, KIND_RESULT)
 #: Run input keys the platform stamps (``intent/dispatch.start_run``) — not the request.
 SERVER_INPUT_KEYS: frozenset[str] = frozenset(
     {"chain", "initiator", "plan_hash", "worker_id", "run_id", "_param_clock"})
+#: Stamped on a hand-off child's inputs (``activities/handoff.start_handoff``): not the
+#: request, so never a row of the message. Not in ``SERVER_INPUT_KEYS``, which also feeds
+#: the recheck hash of a person's own run.
+HANDOFF_STAMP_KEYS: frozenset[str] = frozenset({"_handoff", "_on_behalf_of"})
 #: Rows of "what was asked" in a message (the confirm card's own cap).
 MAX_REQUEST_ROWS = 12
 ROW_VALUE_CHARS = 200
@@ -214,6 +221,8 @@ class RunMessage:
     held: bool = False
     #: The workflow's name (a conversation opened for the run is named after it).
     title: str = ""
+    #: Every run this message speaks for, when a hand-off is involved (else empty).
+    chain_run_ids: tuple[str, ...] = ()
 
 
 def request_rows(definition: Mapping[str, Any] | None,
@@ -222,7 +231,7 @@ def request_rows(definition: Mapping[str, Any] | None,
     from .chat_cards import _labels_of
 
     labels = _labels_of(definition)
-    params = request_params(inputs)
+    params = {k: v for k, v in request_params(inputs).items() if k not in HANDOFF_STAMP_KEYS}
     ordered = [n for n in labels if n in params] + [n for n in params if n not in labels]
     rows: list[tuple[str, str]] = []
     for name in ordered:
@@ -235,11 +244,11 @@ def request_rows(definition: Mapping[str, Any] | None,
 
 def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
               recheck: bool = True) -> str:
-    from .chat_cards import _PHASE_TEXT, DEGRADED_HANDOFF_TEXT
+    from .chat_cards import _PHASE_TEXT, DEGRADED_HANDOFF_TEXT, REJECTED_TEXT
 
     if phase == "succeeded" and str(run.get("outcome") or "") == "rejected":
         reason = str(_as_dict(run.get("outcome_detail")).get("reason") or "").strip()
-        return "Yêu cầu không được duyệt." + (f" Lý do: {reason}" if reason else "")
+        return REJECTED_TEXT + (f" Lý do: {reason}" if reason else "")
     if phase == "degraded":
         reason = str(run.get("error") or "").strip()
         lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
@@ -257,13 +266,16 @@ def compose(
     tool_reply: str | None = None, approval_card: Mapping[str, Any] | None = None,
     guard: Callable[[str], str | None],
     result_card: Mapping[str, Any] | None = None,
+    chain: ChainContext | None = None,
 ) -> RunMessage:
     """The message for ``run`` as it stands. ``guard`` = the end-user output guard
     (``surface_cowork.guard_answer`` bound; fail-closed) — a refusal replaces the text
     and the run card loses its reason, which carried the same words (rules §4.6).
     ``result_card`` = the validated ``run_result`` card (``run_result_chat``), placed
     right after ``run_status``; dropped on a refusal like the approval card (spec
-    chat-run-result-tables R-10). The text never changes for it (AD-3)."""
+    chat-run-result-tables R-10). The text never changes for it (AD-3).
+    ``chain`` (``chat_run_chain.chain_context``, spec chat-inline-approval R-1/R-5): ``run``
+    is reached through a hand-off; ``None`` leaves the message exactly as it was."""
     from . import chat_cards as cards
     from .chat_card_schema import TERMINAL_RUN_PHASES
     from .chat_stream import _step_progress
@@ -273,16 +285,23 @@ def compose(
     terminal = phase in TERMINAL_RUN_PHASES
     notice = None if terminal else skip_notice(definition, run, steps)
     offer_recheck = recheck_offered(definition, run, steps)
-    lines = [f"«{name}»: {_headline(phase, run, notice, offer_recheck)}"]
+    failure = chain.failure_reason if chain else None
+    because = f" Lý do: {failure}" if failure else ""
+    lines = [f"«{name}»: {_headline(phase, run, notice, offer_recheck)}{because}"]
+    if chain and chain.from_name:
+        lines.append(f"Việc này được chuyển tiếp từ «{chain.from_name}».")
     lines += [f"• {label}: {value}" for label, value in
               request_rows(definition, run.get("inputs_json") or run.get("inputs"))]
     if tool_reply:
         lines.append(str(tool_reply))
-    if offer_recheck:
+    chip_offered = offer_recheck and not (chain and chain.handed)
+    if chip_offered:
         lines.append(f"Xử lý xong, anh chị bấm «{RECHECK_LABEL}» để em chạy lại đúng "
                      "yêu cầu này.")
     elif not terminal:
         lines.append("Có kết quả em sẽ báo ngay trong hội thoại này.")
+    if chain and chain.note:
+        lines.append(chain.note)
     lines.append(f"Chi tiết lượt chạy: {RUN_PATH.format(run_id=run_id)}")
     text = "\n".join(lines)
     refusal = guard(text)
@@ -292,25 +311,30 @@ def compose(
         run_id=run_id, workflow_id=str(run.get("workflow_id") or ""), phase=phase,
         step_index=done, steps_total=max(steps_total, done), step_id=current,
         status_text=cards.DEGRADED_HANDOFF_TEXT
-        if phase == "degraded" and not offer_recheck else "",
+        if phase == "degraded" and not offer_recheck
+        else (f"{cards._PHASE_TEXT[phase]}{because}" if because and not refusal
+              else cards.rejected_text(run)),
         degraded_reason=None if refusal else (str(run.get("error") or "") or None))
     built: list[dict[str, Any]] = [status]
+    if chain and not refusal:
+        built.extend(dict(c) for c in chain.result_cards)
     if result_card and not refusal:
         built.append(dict(result_card))
     if approval_card and not refusal:
         built.append(dict(approval_card))
-    if offer_recheck:
+    if chip_offered:
         chip = cards.next_steps([{"id": recheck_chip_id(run_id), "label": RECHECK_LABEL,
                                   "kind": "chip"}], turn_id)
         if chip:
             built.append(chip)
     return RunMessage(kind=KIND_RESULT if terminal else KIND_FOLLOW, run_id=run_id,
                       phase=phase, text=refusal or text, cards=tuple(built),
-                      held=bool(refusal), title=name)
+                      held=bool(refusal), title=name,
+                      chain_run_ids=chain.run_ids if chain else ())
 
 
 __all__ = [
-    "CHAT_RUN_MESSAGE", "KINDS", "KIND_FOLLOW", "KIND_RESULT", "RECHECK_LABEL",
+    "CHAT_RUN_MESSAGE", "HANDOFF_STAMP_KEYS", "KINDS", "KIND_FOLLOW", "KIND_RESULT", "RECHECK_LABEL",
     "RECHECK_PREFIX", "RunMessage", "SERVER_INPUT_KEYS", "blackboard", "compose",
     "recheck_chip_id", "recheck_offered", "recheck_run_of", "request_params", "request_rows",
     "skip_notice",

@@ -9,10 +9,14 @@ same frames ``POST /kb/chat`` sends, one FE parser):
 
 * ``card`` — a ``run_status`` card each time the run changes, from the EXISTING relay
   (``chat_stream.relay_run_status``, ``RELAY_MAX_SECONDS``). ``degraded_reason`` is
-  held back on these: it is shown only in the final, guard-cleared message (§4.6);
+  held back on these: it is shown only in the final, guard-cleared message (§4.6).
+  A run that hands work on is followed into the child in the same turn and the same
+  ``RELAY_MAX_SECONDS`` (``chat_run_chain``, spec chat-inline-approval R-1), so
+  ``run_id`` on these cards changes when the chain moves;
 * ``done`` — the pinned ``done`` payload (``_kb_chat_contract.done_payload``):
   ``reply`` = the message text, ``cards`` = final ``run_status`` (+ ``approval`` when
-  parked, + ``next_steps`` recheck chip when degraded), ``conversation_id`` /
+  parked, carrying what THIS viewer may do — ``_kb_chat_viewer``, never stored —, +
+  ``next_steps`` recheck chip when degraded), ``conversation_id`` /
   ``message_id`` = the row now in the transcript (``ai/kb_run_message``);
 * ``error`` — ``{error: "STREAM_FAILED", message_vi}``, like the KB stream.
 
@@ -51,12 +55,13 @@ def _without_reason(card: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, username: str,
+def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, principal: Principal,
             tenant_id: str, turn_id: str, reply: str | None,
             approval: Mapping[str, Any] | None) -> dict[str, Any]:
     """Compose + write the message for the run as it stands; the ``done`` data."""
     from services.runtime.ai import kb_answer_store, kb_run_message
 
+    from ._kb_chat_viewer import viewer_cards
     from ._kb_db import kb_connection
 
     store, run_id = prepared["store"], str(prepared["run_id"])
@@ -66,7 +71,7 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, username: str
                                              tool_reply=reply, approval_card=approval)
         if not state.get("conversation_id"):
             state["conversation_id"] = kb_answer_store.create_conversation(
-                conn, tenant_id, username, title=message.title or _TITLE_FALLBACK)
+                conn, tenant_id, principal.username, title=message.title or _TITLE_FALLBACK)
         message_id, _created = kb_run_message.write(
             conn, tenant_id=tenant_id, conversation_id=str(state["conversation_id"]),
             message=message)
@@ -74,28 +79,59 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, username: str
     return {"reply": message.text, "verdict": "abstained" if message.held else "answered",
             "tier": kb_run_message.TIER, "intent": message.kind, "turn_id": turn_id,
             "conversation_id": state["conversation_id"], "message_id": message_id,
-            "cards": list(message.cards)}
+            "cards": viewer_cards(message.cards, principal, store=store)}
+
+
+async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str
+                       ) -> AsyncIterator[dict[str, Any]]:
+    """The started run's relay, then its hand-off children's while time is left: one window
+    for the whole chain, not one per run. Ends on the run the chain now points at."""
+    from services.runtime.ai import chat_stream
+    from services.runtime.ai.chat_run_chain import chain_from_store, definition_of
+
+    from .routes_chat_gateway import _pending_approval
+
+    store, root_id = prepared["store"], str(prepared["run_id"])
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + chat_stream.RELAY_MAX_SECONDS
+    run_id, workflow_id = root_id, str(prepared["workflow_id"])
+    steps_total = int(prepared.get("steps_total") or 0)
+    followed: set[str] = set()
+    while True:
+        followed.add(run_id)
+        watched = run_id
+        async for card in chat_stream.relay_run_status(
+                run_id=watched, workflow_id=workflow_id, steps_total=steps_total,
+                read_run=lambda: store.get_run(watched),
+                read_steps=lambda: store.list_steps(watched),
+                read_approval=lambda: _pending_approval(store, watched, tenant_id),
+                max_seconds=deadline - loop.time()):
+            yield card
+        if loop.time() >= deadline:
+            return
+
+        def _next() -> tuple[Mapping[str, Any], int]:
+            target = chain_from_store(store, store.get_run(root_id) or {}).effective
+            if str(target.get("run_id") or "") in followed:
+                return target, 0
+            return target, len((definition_of(store, target) or {}).get("steps") or ())
+
+        target, steps_total = await asyncio.to_thread(_next)
+        run_id, workflow_id = str(target.get("run_id") or ""), str(target.get("workflow_id") or "")
+        if not run_id or run_id in followed:
+            return
 
 
 async def follow_stream(prepared: Mapping[str, Any], *, principal: Principal,
                         tenant_id: str, turn_id: str,
                         conversation_id: str | None) -> AsyncIterator[str]:
     """Relay the started run, then write + send its message (module docstring)."""
-    from services.runtime.ai.chat_stream import relay_run_status
-
-    from .routes_chat_gateway import _pending_approval
-
-    run_id, store = str(prepared["run_id"]), prepared["store"]
+    run_id = str(prepared["run_id"])
     state: dict[str, Any] = {"conversation_id": conversation_id}
     approval: dict[str, Any] | None = None
-    record = {"username": principal.username, "tenant_id": tenant_id, "turn_id": turn_id}
+    record = {"principal": principal, "tenant_id": tenant_id, "turn_id": turn_id}
     try:
-        async for card in relay_run_status(
-                run_id=run_id, workflow_id=str(prepared["workflow_id"]),
-                steps_total=int(prepared.get("steps_total") or 0),
-                read_run=lambda: store.get_run(run_id),
-                read_steps=lambda: store.list_steps(run_id),
-                read_approval=lambda: _pending_approval(store, run_id, tenant_id)):
+        async for card in _relay_chain(prepared, tenant_id=tenant_id):
             if card.get("card") == "approval":
                 approval = card  # shown in the final message, after the guard
                 continue

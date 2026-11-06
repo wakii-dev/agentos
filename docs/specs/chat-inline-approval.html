@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Duyệt ngay trong khung chat — spec chat-inline-approval</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Duyệt ngay trong khung chat</h1>
+  <div class="sub">Spec slug <code>chat-inline-approval</code> · Issue #1914 · Owner <code>DatNM</code> · Born 2026-11-06 · Nối tiếp <code>ams-inc-08-1-aegis</code>, <code>chat-run-result-tables</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-11-06</td><td>Bản nháp 1. B: một người AMS chat xử lý ticket, chốt xong duyệt luôn trong khung chat, không sang <code>/approvals</code>.</td></tr>
+    <tr><td>2026-11-06</td><td><b>B duyệt bản nháp 1.</b></td></tr>
+    <tr><td>2026-11-06</td><td>Review G8 Pass 1: 10 phát hiện đã vá, sửa AD-2, AD-5, thêm AD-8, AD-9 (xem Reviewer Log).</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Vấn đề.</b> Lượt chạy từ chat có thể chuyển giao sang workflow khác có bước duyệt (INC-08.1 → W1-02). Người dùng không thấy thẻ duyệt ở nơi đang làm việc, và không biết lượt sau đang chờ hay đã lỗi.</p>
+    <p><b>Đã kiểm trên code (origin/ci dc19754e) và CI 06/11.</b></p>
+    <ul>
+      <li><code>_kb_chat_follow.follow_stream</code> chỉ theo <code>run_id</code> đã khởi chạy; lượt cha kết thúc khi <code>workflow_handoff</code> xong. Output bước có <code>{run_id, handoff: true, target_workflow}</code>.</li>
+      <li>Lượt cha <code>succeeded</code> dù lượt con lỗi: <code>run_8883b640b06e40ec</code> → <code>run_0189b2d2b1b84984</code> (#1910 phần 2).</li>
+      <li>Thẻ <code>approval</code> trong chat (<code>IntentRunCards.ApprovalView</code>) chỉ đọc: trạng thái + người duyệt.</li>
+      <li>Quyết định đã có đường chuẩn: <code>POST /approvals/{id}/decide</code>; giao diện đầy đủ ở <code>ApprovalDecisionDialog</code> + <code>PlannedActionsPanel</code>.</li>
+      <li>Lượt con có <code>initiator = handoff</code>, nên <code>_assert_not_initiator</code> không chặn người chat. Lượt do chính người đó chạy trực tiếp vẫn bị chặn.</li>
+    </ul>
+    <p><b>Harness.</b> Orchestration (nối lượt cha → con), Governance (giữ nguyên cổng duyệt, không mở đường thứ hai), Observability (trạng thái đúng). Không thêm lời gọi LLM.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>Sau chuyển giao, chat theo tiếp lượt con trong cùng tin nhắn, kể cả nhiều nấc (tối đa 3).</td><td>Test: cha xong → hiện trạng thái lượt con; quá 3 nấc dừng, có link lượt chạy.</td><td>Must</td></tr>
+    <tr><td>R-2</td><td>Lượt nào trong chuỗi chờ duyệt: thẻ có nút mở quyết định ngay trong chat, chỉ với người được phép quyết định.</td><td>Test: người có quyền thấy nút; không có quyền hoặc là người khởi tạo thì thẻ chỉ đọc, kèm lý do.</td><td>Must</td></tr>
+    <tr><td>R-3</td><td>Quyết định dùng lại <code>ApprovalDecisionDialog</code> và <code>/approvals/{id}/decide</code>: thấy đủ việc sắp ghi, cùng cổng kiểm tra.</td><td>Grep: không có route quyết định mới; test FE gọi đúng client; từ chối cần lý do như hiện tại.</td><td>Must</td></tr>
+    <tr><td>R-4</td><td>Sau quyết định, chat cập nhật kết quả cuối: đã chuyển, bị từ chối, hoặc lỗi kèm lý do. Tải lại trang vẫn đúng.</td><td>Test transcript sau tải lại; thẻ đã quyết không còn nút.</td><td>Must</td></tr>
+    <tr><td>R-5</td><td>Lượt con lỗi thì tin nhắn nói rõ, không để "đã xong" (#1910 phần 2).</td><td>Test: cha succeeded + con failed ⇒ chữ và badge báo lỗi, nêu lý do người đọc hiểu.</td><td>Must</td></tr>
+    <tr><td>R-6</td><td>Nơi khác không đổi: <code>/approvals</code> vẫn thấy phiếu đó; quyết định ở một nơi thì nơi kia cập nhật; workflow không chuyển giao giữ nguyên hành vi.</td><td>Test hồi quy luồng chat hiện có. Quyết định ở nơi khác: thẻ về đúng trạng thái; <code>decide</code> trên phiếu đã chốt trả 200 (đường hiện có, không phải conflict) và không báo thành công giả.</td><td>Must</td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Ngân chat</span><span class="d">INC-08.1 kết luận</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Chat theo lượt con</span><span class="d">đọc output handoff</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Thẻ duyệt có nút</span><span class="d">W1-02 chờ duyệt</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Hộp quyết định sẵn có</span><span class="d">/approvals/{id}/decide</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Kết quả trong chat</span><span class="d">ảnh, gán, chuyển ticket</span></div>
+    </div><div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div></div>
+    <h3>Thay đổi</h3>
+    <table><tr><th>Lớp</th><th>Việc</th><th>File dự kiến</th></tr>
+      <tr><td>Backend</td><td>Một hàm chung tìm chuỗi lượt con từ output handoff, có giới hạn nấc và kiểm cùng tenant. Follow + tin nhắn dùng trạng thái của lượt cuối chuỗi.</td><td><code>services/runtime/ai/chat_run_followup.py</code>, <code>kb_run_message.py</code>, <code>services/api/_kb_chat_follow.py</code>, module mới <code>services/runtime/ai/chat_run_chain.py</code></td></tr>
+      <tr><td>Backend</td><td>Thẻ <code>approval</code> thêm <code>approval_id</code>, <code>run_id</code>, <code>can_decide</code>, <code>blocked_reason</code>, dựng từ cổng đọc sẵn có của <code>routes_approvals</code> (bản đọc của cổng <code>decide</code>), tách hàm dùng chung nếu cần.</td><td><code>routes_approvals.py</code>, <code>routes_chat_gateway.py</code>, <code>routes_kb_chat_intent.py</code></td></tr>
+      <tr><td>FE</td><td><code>ApprovalView</code> thêm nút mở <code>ApprovalDecisionDialog</code>; poll kết quả theo run cuối chuỗi; i18n vi/en.</td><td><code>IntentRunCards.tsx</code>, <code>runResultPoll.ts</code>, <code>kbTypes.ts</code>, <code>i18n/en/*.json</code></td></tr>
+      <tr><td>Tài liệu</td><td>Cập nhật hướng dẫn (P4).</td><td><code>docs/guide/user-guide.html</code>, <code>agentops-user-guide.html</code></td></tr>
+    </table>
+    <p><b>Vị trí IA.</b> Không thêm trang hay mục nav. Thẻ nằm trong tin nhắn của khung chat <code>/kb-chat</code>; hộp quyết định là modal có focus trap sẵn.</p>
+    <p><b>Mẫu đi theo:</b> <code>RecheckChips</code> (nút trên thẻ chat), <code>pages/Approvals.tsx</code> (mở hộp + gọi client). <b>Biên hợp đồng:</b> thẻ server ↔ <code>KbApprovalCard</code>; output <code>workflow_handoff</code> ↔ hàm chuỗi; <code>decide</code> ↔ client hiện có. Nếu thẻ nằm trong <code>contracts/</code> thì sinh lại client.</p>
+    <h3>Quyết định của B</h3>
+    <ul>
+      <li>Một người AMS vừa chat vừa duyệt (06/11). Hệ quả: với luồng chuyển giao, người chat và người duyệt có thể trùng nhau; phần tách vai trò của TD-0465 không áp dụng. Lượt chạy trực tiếp vẫn bị chặn. Audit vẫn ghi người khởi tạo qua <code>_on_behalf_of</code> và người duyệt.</li>
+    </ul>
+    <h3>Autonomous decisions</h3>
+    <table><tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Không có nút duyệt nhanh một chạm; mở hộp quyết định sẵn có.</td><td>Người duyệt phải thấy việc sắp ghi và nhập lý do theo luật hiện tại; không có bề mặt thứ hai để lệch.</td></tr>
+      <tr><td>AD-2</td><td>Thẻ do server dựng, không qua mô hình; không thêm bề mặt guard mới. Chữ của tin (kể cả lý do lỗi của lượt con) vẫn qua <code>guard_answer</code> trong <code>compose</code>; guard chặn thì lý do cũng rời khỏi thẻ. <code>blocked_reason</code> chỉ là câu cố định trong code, không chứa dữ liệu lượt chạy.</td><td>G6: bề mặt hội thoại vẫn qua guard cũ; trạng thái là tất định.</td></tr>
+      <tr><td>AD-3</td><td>Thiếu PAT của người duyệt: kiểm ở T-1 đường hiện có báo lỗi ra sao; dùng lại, không thêm kiểm mới nếu đã rõ ràng.</td><td>Không mở đường song song.</td></tr>
+    </table>
+    <p><b>Ngoài phạm vi:</b> Cowork (OQ-1); 4 điểm của ảnh và câu "còn thiếu 0 đ" làm ở <code>ams-inc-08-1-aegis</code> (#1888); cổng synthetic-only (#1910 phần 1).</p>
+    <p><b>Kết quả stage 1:</b> file thực tế thêm <code>chat_card_schema.py</code>, <code>chat_cards.py</code>, <code>routes_kb_chat.py</code>, <code>_kb_chat_viewer.py</code>, <code>contracts/*</code>; không cần <code>routes_chat_gateway.py</code>, <code>routes_kb_chat_intent.py</code>. AD-4: <code>can_decide</code> không lưu trong transcript, tính theo người xem lúc đọc. AD-5: chỉ nhận lượt con khi <code>initiator=handoff</code>, đúng workflow, cùng tenant, và đúng cha; riêng lượt dùng lại (<code>live_handoff</code>, tìm trên mọi cha) thì phải có bước khai <code>type: handoff</code> và cùng người đứng tên, nếu không chuỗi dừng và tin nói rõ. AD-6: lượt con degraded không có chip kiểm lại.</p>
+    <p><b>Kết quả stage 2:</b> <code>ChatApprovalCard</code> (container) + <code>ApprovalView</code> + <code>ApprovalDecisionDialog</code> sẵn có; logic quyết định gộp vào <code>useApprovalDecision</code>, dùng chung với <code>/approvals</code>. AD-7: không có <code>GET /approvals/{id}</code>, thẻ đọc danh sách pending qua client sẵn có rồi tìm theo id; không thêm route.</p>
+    <p><b>Kết quả review G8:</b> AD-8: tin <code>run_follow</code> ghi một lần, không có gì ghi khi lượt dừng chờ duyệt, nên phần phủ theo người xem thêm thẻ của phiếu đang chờ mà tin chưa có (trừ tin guard đã giữ). AD-9: người đã ký phiếu chưa đủ quorum thấy thẻ chỉ đọc kèm lý do, vì duyệt lần hai là no-op; route vẫn cho họ từ chối ở <code>/approvals</code>, đây là chỗ thẻ chặt hơn route một cách có chủ ý.</p>
+    <h3>Technology verification</h3>
+    <p class="muted">Không thêm thư viện. Dùng React + TanStack Query đang có của <code>services/ui-v2</code>.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Đọc caller + mẫu; kiểm cổng đọc của approval, thẻ có trong <code>contracts/</code> không, luồng thiếu PAT; chốt file list.</td><td>M</td><td>approve</td><td>✅ thẻ nằm trong <code>contracts/</code>; thiếu PAT: lượt chờ <code>awaiting_login</code> + việc đăng ký PAT</td></tr>
+    <tr><td>T-2</td><td>Hàm chuỗi lượt con + follow + tin nhắn (R-1, R-5) + test.</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh; còn PG</td></tr>
+    <tr><td>T-3</td><td>Thẻ approval có <code>can_decide</code> (R-2) + test.</td><td>M</td><td>T-2</td><td>🔄 code + test offline xanh; còn PG</td></tr>
+    <tr><td>T-4</td><td>FE: nút, hộp quyết định, cập nhật kết quả, i18n, guide (R-2, R-3, R-4) + vitest.</td><td>M</td><td>T-3</td><td>🔄 code + vitest xanh (2 đỏ trùng origin/ci, #1792); chưa chạy trình duyệt thật</td></tr>
+    <tr><td>T-5</td><td>Review G8, scan, MR, deploy CI; chạy thật bằng tài khoản AMS trên FADS-51633 qua trình duyệt.</td><td>M + B</td><td>T-4</td><td>⬜</td></tr>
+  </table><p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Local: <code>npm run check:fe</code> + vitest, ruff, pytest <code>--noconftest</code> các file mới. Test PG qua pipeline nếu runner chạy được; không có EKS trên máy này.</li>
+    <li>E2E thật trên ci-agentos bằng trình duyệt: AMS chat mã đơn + ticket → thấy thẻ → mở hộp → duyệt → chat báo xong; đối chiếu Jira: ảnh, comment, người gán, trạng thái. Ghi Jira thật: hỏi B trước khi bấm.</li>
+    <li>Ca từ chối: không ghi Jira, chat nói rõ. Ca lượt con lỗi: chat báo lỗi. Ca không có quyền: thẻ chỉ đọc.</li>
+    <li>Đo được: số lần AMS phải rời chat để duyệt luồng này, từ 1 về 0.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table><tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Cowork có cần nút duyệt tương tự không?</td><td>Đề xuất: làm sau, khi AMS dùng Cowork cho luồng này</td><td>—</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/ams-inc-08-1-aegis.html</code>, <code>docs/specs/chat-run-result-tables.html</code>, <code>docs/specs/approver-executor-split.html</code></li>
+    <li>GitLab #1914, #1910, #1888</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — chưa chạy</h3><p class="muted">Chạy sau khi implement (G8).</p>
+    <h3>Pass 1 — 2026-11-06</h3>
+    <p><b>Phạm vi:</b> <code>git diff HEAD</code> + file mới của nhánh <code>feat/1914-chat-inline-approval</code>, đọc code thật, có đọc migration và các route quyết định. Không có PG, EKS, trình duyệt.</p>
+    <table><tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>1</td><td>P1</td><td>Tin <code>run_follow</code> ghi trước khi lượt dừng chờ duyệt (hết cửa sổ relay, hook của lượt cha, phiếu thứ hai của cùng lượt) không bao giờ có thẻ duyệt: trạng thái báo chờ duyệt nhưng không có nút. <code>write</code> giữ dòng đầu, không có gì ghi lúc dừng.</td><td>Đã vá, AD-8.</td></tr>
+      <tr><td>2</td><td>P1</td><td>Bảo mật: <code>live_handoff</code> tìm trên mọi cha nên lượt của người khác cùng mã việc được đọc vào chat (đầu vào, bảng kết quả, lỗi).</td><td>Đã vá, AD-5.</td></tr>
+      <tr><td>3</td><td>P1</td><td>Từ chối (R-4): lượt kết thúc <code>succeeded</code> + <code>outcome=rejected</code>; chữ đúng nhưng thẻ lượt chạy ghi "Xong việc.", cả tin kết quả lẫn phần phủ khi tải lại; lượt anh em sạch phía sau che mất lượt bị từ chối.</td><td>Đã vá.</td></tr>
+      <tr><td>4</td><td>P2</td><td>Sau chữ ký một phần, tải lại vẫn có nút mời duyệt lại, dù duyệt lần hai là no-op (<code>compute_decision</code>).</td><td>Đã vá, AD-9.</td></tr>
+      <tr><td>5</td><td>P2</td><td>Lý do lỗi: câu tiếng Việt của engine vẫn lộ id, danh sách, địa chỉ máy; prefix lỗi lồng nhau không bị bỏ.</td><td>Đã vá.</td></tr>
+      <tr><td>6</td><td>P2</td><td>Phần phủ chạy DB đồng bộ trên event loop, lặp 10 giây một lần.</td><td>Đã vá: <code>to_thread</code>.</td></tr>
+      <tr><td>7</td><td>P2</td><td>Phần phủ lỗi ở tầng ngoài làm <code>GET</code> hội thoại trả 500, trái với fail-closed đã ghi.</td><td>Đã vá.</td></tr>
+      <tr><td>8</td><td>P2</td><td>Quyết định xong, nút mở hộp không còn nên focus rơi về đầu trang.</td><td>Đã vá: focus về thẻ.</td></tr>
+      <tr><td>9</td><td>P3</td><td>Đọc thẻ bị đếm vào telemetry thực thi quyền, mỗi lần nạp hội thoại.</td><td>Đã vá.</td></tr>
+      <tr><td>10</td><td>P3</td><td><code>blocked_reason</code> thiếu <code>data-i18n="user-content"</code>.</td><td>Đã vá.</td></tr>
+    </table>
+    <p><b>Còn mở, chờ B hoặc issue:</b> requester không có vai trò duyệt mở <code>/runs/&lt;con&gt;</code> bị 403 trong khi tin chỉ tới đó; nới tách vai trò đang áp cho mọi workflow có chuyển giao, không riêng AMS; badge vẫn màu xanh trên lượt bị từ chối (schema không có phase riêng); lượt cha hết cửa sổ vẫn hiện "Xong việc." ở tin riêng của nó phía trên tin lỗi của lượt con; chữ <code>awaiting_login</code> nói "anh chị" cả khi người xem không phải người cần đăng nhập; lượt cha còn bước sau chuyển giao có thể mất bảng kết quả của nó trong tin cuối.</p>
+    <p><b>Số đo:</b> ruff sạch; 87 test mới của chuỗi + phần phủ xanh, mỗi bản vá có test đỏ khi bỏ vá (kiểm bằng cách bỏ từng bản vá); nhóm chat không cần PG 192 xanh, 6 đỏ trùng danh sách với <code>origin/ci</code> 7d021e43; <code>check:fe</code> OK; vitest 2633 xanh, 2 đỏ, cùng hai file đỏ trên <code>origin/ci</code> (mỗi file một ca); sinh lại contracts ra đúng file đang có; secret scan các file mới sạch.</p>
+    <p><b>Chưa kiểm (tạm miễn G13, local-overrides, chạy ở chốt chặn trước commit/MR):</b> test PG (<code>test_kb_chat_run_followup</code>, <code>test_approvals_separation_of_duties</code>, <code>test_kb_routes</code>), SQL của <code>kb_run_message</code> trên PG thật (chỉ đối chiếu với migration), hook kết thúc lượt trên Temporal thật, guard trên mô hình thật, E2E trình duyệt T-5.</p>
+  </section>
+</div>
+</body>
+</html>

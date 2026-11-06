@@ -138,6 +138,13 @@ export interface KbApprovalCard {
   decided_by: string | null;
   decided_at: string | null;
   comment: string | null;
+  /**
+   * Người ĐANG XEM quyết định được không, ngay lúc đọc (spec chat-inline-approval R-2). Server
+   * phủ khi trả `done` + `GET /kb/conversations/{id}`, không lưu trong transcript. Vắng ⇒ chỉ đọc.
+   */
+  can_decide?: boolean;
+  /** Vì sao người đang xem không quyết định được: câu của server, hiện nguyên văn. */
+  blocked_reason?: string | null;
 }
 
 /**
@@ -194,8 +201,11 @@ export interface KbRecheckRequest {
  * mọi câu trả lời KB.
  */
 export interface KbRunNextStep {
+  /** Lượt hiệu lực: lượt cuối của chuỗi chuyển giao (spec chat-inline-approval R-1). */
   run_id: string;
   kind: "run_follow" | "run_result";
   phase: KbRunPhase;
   cards: KbChatCard[];
+  /** Mọi lượt tin này nói thay khi có chuyển giao; vắng ⇒ chỉ một lượt `run_id`. */
+  chain_run_ids?: string[];
 }

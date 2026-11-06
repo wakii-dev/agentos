@@ -591,6 +591,15 @@
             "string",
             "null"
           ]
+        },
+        "can_decide": {
+          "type": "boolean"
+        },
+        "blocked_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

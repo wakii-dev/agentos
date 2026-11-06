@@ -2022,5 +2022,8 @@
   "kb.gate-log-tab.reason-document-replace-confirmed": "Document replacement confirmed",
   "kb.gate-log-tab.reason-document-ocr-edited": "OCR text edited",
   "kb.gate-log-tab.reason-document-reuploaded": "Document file re-uploaded",
-  "kb.gate-log-tab.reason-document-dates-edited": "Document effective dates edited"
+  "kb.gate-log-tab.reason-document-dates-edited": "Document effective dates edited",
+  "kb.chat-approval-card.review": "Review and approve",
+  "kb.chat-approval-card.opening": "Opening the request…",
+  "kb.chat-approval-card.gone": "This request is no longer pending approval. The status on the card is being updated."
 }

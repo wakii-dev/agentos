@@ -299,7 +299,10 @@ _CARDS: dict[str, dict[str, Any]] = {
          "state": _enum(APPROVAL_STATES), "approver_role": _STR,
          "approver_display": _STR, "manager_source": _enum(MANAGER_SOURCES),
          "requested_at": _STR, "decided_by": _STR_OR_NULL,
-         "decided_at": _STR_OR_NULL, "comment": _STR_OR_NULL},
+         "decided_at": _STR_OR_NULL, "comment": _STR_OR_NULL,
+         # Per VIEWER and per moment (spec chat-inline-approval R-2): set on the way out,
+         # never stored, hence not required. Absent = read-only.
+         "can_decide": {"type": "boolean"}, "blocked_reason": _STR_OR_NULL},
         ("card", "approval_id", "run_id", "state", "approver_role",
          "approver_display", "manager_source", "requested_at", "decided_by",
          "decided_at", "comment")),
