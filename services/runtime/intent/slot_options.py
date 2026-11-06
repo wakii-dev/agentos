@@ -94,8 +94,11 @@ def load_failure_reason(exc: Exception, title: str) -> str:
     ONE wording for the chat turn and the run form (``api/_run_form_options``). A
     password sign-in will not fix itself on retry: the hub's own sentence already
     names the system and the SSO button (``mcp_requester_identity``), so it is kept
-    whole; every other failure names the input and asks to retry later."""
-    if getattr(exc, "reason", "") == "sso_required":
+    whole — likewise a company sign-in the gateway could not use; every other failure
+    names the input and asks to retry later."""
+    from ..tools.mcp_requester_identity import SIGN_IN_REASONS
+
+    if getattr(exc, "reason", "") in SIGN_IN_REASONS:
         return str(exc)
     return (f"Em chưa lấy được danh sách «{title}» từ hệ thống ({exc}), "
             f"anh chị thử lại sau giúp em.")
