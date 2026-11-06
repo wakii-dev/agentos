@@ -21,6 +21,11 @@ tables and the real interpreter. Pinned (red when the property is broken):
   * #1875 (B 06/11 "chỉ log quan trọng"): views-only ⇒ zero main action + ONE view summary;
     mixed ⇒ only change / key_read rows listed (the read-only POST check-bill, a catalog view
     still flagged is_user_action, is not) — red when s07a goes back to is_user_action.
+  * #1878 (real CI run on an online order): Redis cache records (kind REDIS, SET / GET) are
+    never "thao tác chưa định danh" — counted as non-HTTP records by the DATA table
+    log_record_kinds; POST /order/search + GET /order-online are catalog views; an expected
+    event whose step is in the log only on a line WITHOUT an employee code concludes
+    employee_unverifiable, never claim_contradicted.
 The real run on EKS (through the ingress) is the pre-MR gate, not this file.
 """
 from __future__ import annotations
@@ -46,7 +51,7 @@ CONCLUSION = "outputs.s06_conclusion.decisions.0.check_id"
 #: without a registry row — pinned by the rule tests in test_ams_log_trace_pack.py;
 #: env_unknown needs another deployment — ENV_UNKNOWN golden below)
 CONCLUSIONS = {"action_found", "no_action_in_log", "log_expired", "missing_anchor",
-               "claim_contradicted"}
+               "claim_contradicted", "employee_unverifiable"}
 ENV_UNKNOWN = f"{WF}_env_unknown"
 SAVED_CASE = "saved_evidence_reused_after_log_expired"
 
@@ -90,7 +95,8 @@ def test_every_conclusion_and_shadow_on_every_case():
     assert {c["expect"]["decisions"][CONCLUSION] for c in cases} == CONCLUSIONS
     kinds = {c["kind"] for c in cases}
     assert {"error_and_unknown", "log_expired", "missing_anchor", "no_action_in_log",
-            "use_saved", "claim_contradicted", "only_views", "importance_filter"} <= kinds
+            "use_saved", "claim_contradicted", "only_views", "importance_filter",
+            "employee_unverifiable"} <= kinds
     for case in cases:
         d = case["expect"]["decisions"]
         assert d["calls.jira-write.jira_add_comment"] == 0 and d["writes"] == 0, case["id"]
@@ -255,3 +261,24 @@ def test_views_are_one_summary_and_only_important_actions_are_listed(tmp_path):
     decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
     assert (decision["check_id"], decision["main_rows"], decision["view_rows"]) == \
         ("action_found", 2, 3)
+
+
+def test_online_order_without_employee_code_is_unverifiable_not_contradicted(tmp_path):
+    """#1878: the shape of run_8aa06112e1d44416 (rsa-ecom on CI logs no employee code). Main
+    actions = only "Đặt đơn hàng online"; the 3 Redis records and the 3 views (order search,
+    order-online, order detail) are counted, not listed; the expected creator cannot be checked
+    against a line without an employee code ⇒ employee_unverifiable. Red when s02t drops the
+    log_record_kinds rule (Redis rows listed as unidentified) or when s06 goes back to
+    expected_missing alone (claim_contradicted)."""
+    code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
+    assert code == 0
+    run, reply = _reply_of(engine, "00000TEST00000009")
+    lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
+    assert lines == ["- 03/11/2026 10:00:30 · Đặt đơn hàng online · chưa có mã NV · HTTP 200 · "
+                     "log mock-log-0903"]
+    assert "REDIS" not in "".join(lines) and "chưa định danh (" not in reply
+    assert "không phải lời gọi HTTP (REDIS GET, REDIS SET): 3" in reply
+    decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
+    assert (decision["check_id"], decision["unidentified"], decision["system_rows"],
+            decision["unverifiable_expected"], decision["contradicted_expected"]) == \
+        ("employee_unverifiable", 0, 3, 1, 0)

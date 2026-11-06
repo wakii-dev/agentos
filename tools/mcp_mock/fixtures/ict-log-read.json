@@ -10,7 +10,8 @@
     "00000TEST00000005 = REAL-SHAPE (#1866, anonymised from the first CI run on Log Center): rsa-v2 lines are mostly OUTBOUND calls with absolute URLs (kind CoreService, or no kind ⇒ inferred from the absolute URL), one line with method null + empty path (InternalException), inbound GET /api/v1/order/<code>?isReal=true (NestLogger) carrying the employee code, the same view repeated 3.5 s later (duplicate), a finish-order answered 500; rsa-ecom logs one inbound line WITHOUT employee_code sharing the trace of an rsa-v2 inbound line (inherits NV000555 by trace). employee_code is absent from outbound / other lines, as on CI.",
     "00000TEST00000006 = rsa-ecom only, NO employee_code on any line (rsa-ecom CI logs no employee field) ⇒ the reply must say 'Chưa có mã NV trong log nguồn' (#1866).",
     "00000TEST00000008 = MIXED (#1875, B 06/11 — chỉ log quan trọng): rsa-v2 only — a view of the order, a payment check-bill (read-only POST, catalog importance=view), continue-buying (GET, importance=key_read), cancel order (change) by another employee, a second view ⇒ the reply lists only continue-buying + cancel and ONE summary of the 3 views (count + employee codes NV000888 / NV000889, placeholders).",
-    "trace_id / request_id: string | array of strings | null (#1876). Real .NET Serilog lines (payment-gateway, einvoice) log fields.TraceId / RequestId as an ARRAY; aegis passes the GJSON select value through as is. The pack's normalise steps collapse it with first_text (first non-blank element). Mock: the payment-gateway hit of 00000TEST00000001 carries the array shape."
+    "trace_id / request_id: string | array of strings | null (#1876). Real .NET Serilog lines (payment-gateway, einvoice) log fields.TraceId / RequestId as an ARRAY; aegis passes the GJSON select value through as is. The pack's normalise steps collapse it with first_text (first non-blank element). Mock: the payment-gateway hit of 00000TEST00000001 carries the array shape.",
+    "#1878 (00000TEST00000009, shape of a real CI run on an online order): rsa-ecom lines carry NO employee_code; Redis cache records (kind REDIS, method SET / GET, path 'REDIS - SET - …', status null) sit beside the HTTP lines; POST /order/search + GET /order-online are views; POST /order is the only change. SYNTHETIC."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -483,6 +484,23 @@
           ],
           "total": 5,
           "truncated": false
+        },
+        "00000TEST00000009": {
+          "hits": [
+            {
+              "id": "mock-log-0901",
+              "index": "logs-test-ict-rsa-v2-2026.11.03",
+              "ts": "2026-11-03T02:58:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/order/00000TEST00000009?isReal=true",
+              "status": 200,
+              "trace_id": "trace-mock-0901",
+              "employee_code": "NV000991",
+              "kind": "NestLogger"
+            }
+          ],
+          "total": 1,
+          "truncated": false
         }
       },
       "annotations": {
@@ -756,6 +774,72 @@
           "hits": [],
           "total": 0,
           "truncated": false
+        },
+        "00000TEST00000009": {
+          "hits": [
+            {
+              "id": "mock-log-0902",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T02:59:40.000Z",
+              "method": "POST",
+              "path": "/api/v1/order/search",
+              "status": 200,
+              "trace_id": "trace-mock-0902",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-0903",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:00:30.000Z",
+              "method": "POST",
+              "path": "/api/v1/order",
+              "status": 200,
+              "trace_id": "trace-mock-0903",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-0904",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:00:31.000Z",
+              "method": "SET",
+              "path": "REDIS - SET - undefinedNOTI_PHONE_ORDER_AT_SHOP:00000TEST00000009",
+              "status": null,
+              "trace_id": "trace-mock-0904",
+              "kind": "REDIS"
+            },
+            {
+              "id": "mock-log-0905",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:00:32.000Z",
+              "method": "GET",
+              "path": "REDIS - GET - undefinedNOTI_PHONE_ORDER_AT_SHOP:00000TEST00000009",
+              "status": null,
+              "trace_id": "trace-mock-0905",
+              "kind": "REDIS"
+            },
+            {
+              "id": "mock-log-0906",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:01:10.000Z",
+              "method": "GET",
+              "path": "/api/v1/order-online?orderCode=00000TEST00000009",
+              "status": 200,
+              "trace_id": "trace-mock-0906",
+              "kind": "NestLogger"
+            },
+            {
+              "id": "mock-log-0907",
+              "index": "logs-test-ict-rsa-ecom-2026.11.03",
+              "ts": "2026-11-03T03:20:00.000Z",
+              "method": "SET",
+              "path": "REDIS - SET - undefinedNOTI_PHONE_ORDER_AT_SHOP:00000TEST00000009",
+              "status": null,
+              "trace_id": "trace-mock-0907",
+              "kind": "REDIS"
+            }
+          ],
+          "total": 6,
+          "truncated": false
         }
       },
       "annotations": {
@@ -976,6 +1060,11 @@
           "truncated": false
         },
         "00000TEST00000008": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000009": {
           "hits": [],
           "total": 0,
           "truncated": false
@@ -1203,6 +1292,11 @@
           "truncated": false
         },
         "00000TEST00000008": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "00000TEST00000009": {
           "hits": [],
           "total": 0,
           "truncated": false

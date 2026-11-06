@@ -95,7 +95,10 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-CTX = OpContext(expr=ExprEngine())
+#: #1878: s02t_* read the pack table log_record_kinds as their ``replacements`` input (bound by
+#: the run from ``${table.log_record_kinds}``; here straight from the pack's own rows)
+CTX = OpContext(expr=ExprEngine(),
+                extra={"_blackboard": {"replacements": _tables()["log_record_kinds"]}})
 
 
 # ── shape ────────────────────────────────────────────────────────────────────
@@ -196,7 +199,7 @@ def test_catalog_validator_r4():
         key = (row["service"], row["http_method"], row["path_template"])
         assert key not in seen, key
         seen.add(key)
-    assert len(seen) == 57
+    assert len(seen) == 60
 
 
 def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
@@ -215,7 +218,7 @@ def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
     by_class = {}
     for row in rows:
         by_class[row["importance"]] = by_class.get(row["importance"], 0) + 1
-    assert by_class == {"change": 36, "key_read": 1, "view": 8, "system": 12}
+    assert by_class == {"change": 36, "key_read": 1, "view": 11, "system": 12}
     keys = {(r["service"], r["http_method"], r["path_template"]): r["importance"] for r in rows}
     assert keys[("rsa_order", "GET", "/api/v1/order/{orderCode}")] == "view"
     assert keys[("rsa_order", "POST", "/api/v1/payment/check-bill")] == "view"  # read-only POST
@@ -226,8 +229,9 @@ def test_versions_bumped_with_the_definition():
     """A published table / workflow whose definition changed needs a new version (CI pack
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
-    assert versions["log_action_catalog"] == "1.3.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.5.1"
+    assert versions["log_action_catalog"] == "1.4.0"
+    assert versions["log_record_kinds"] == "1.0.0"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.6.0"
 
 
 @pytest.mark.parametrize("bad", [
