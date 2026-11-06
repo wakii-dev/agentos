@@ -148,7 +148,8 @@ def test_the_reply_keeps_main_actions_and_the_window_is_data():
 
 def _conclude(**facts) -> list[str]:
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
+            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
+            "unlike_type_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([{**base, **facts}]), rules, "exceptions", CTX.expr,
@@ -190,7 +191,8 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
 def _reason(**facts) -> str:
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
+            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
+            "unlike_type_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0, **facts}
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     return out["reason"].iloc[0]
@@ -287,13 +289,14 @@ def test_a_non_http_record_is_system_by_the_kinds_table():
 
 def _identity(expected: list[dict], log: list[dict]) -> dict:
     params = _bound_steps()["s05c_identity"]["params"]
-    frame = pd.DataFrame([{"expected": {"records": expected}, "log": {"records": log}}])
+    frame = pd.DataFrame([{"expected": {"records": expected}, "log": {"records": log},
+                           "identity": _tables()["log_source_identity"]}])
     return _run(derive_column.execute(params, frame, CTX)).iloc[0].to_dict()
 
 
 def _log(step, employee, **kw) -> dict:
     return {"process_step": step, "employee_code": employee, "direction": "inbound",
-            "_join_status": "both", **kw}
+            "_join_status": "both", "employee_id_type": "order_employee_code", **kw}
 
 
 def test_a_missing_expected_event_is_contradicted_only_on_positive_evidence():
@@ -315,6 +318,41 @@ def test_a_missing_expected_event_is_contradicted_only_on_positive_evidence():
     got = _identity(missing[:1], [_log(1.0, ""), _log(1.0, "NV9")])
     assert (got["unverifiable_expected"], got["contradicted_expected"],
             got["absent_expected"]) == (1, 0, 0)
+
+
+def test_a_code_of_another_type_is_unverifiable_and_each_side_is_named():
+    """#1923: a step whose line carries a code of another identity type (or of no declared type,
+    a table saved by an older version) is unverifiable, never contradicted; a mix on one step is
+    unverifiable too. side_text names both sides. Red when s05c ignores employee_id_type."""
+    missing = [{"_match": "missing_right", "process_step": 1, "employee_code": "E1"},
+               {"_match": "missing_right", "process_step": 2, "employee_code": "E2"},
+               {"_match": "missing_right", "process_step": 3, "employee_code": "E3"},
+               {"_match": "missing_right", "process_step": 4, "employee_code": "E4"}]
+    inside = {"employee_id_type": "token_inside_id", "employee_id_label": "ID Inside",
+              "action_vi": "Đặt đơn"}
+    log = [_log(1.0, "L1", **inside), _log(1.0, "L1", **inside),
+           _log(2.0, "L2", employee_id_type="", employee_id_label=""),
+           _log(3.0, "L3", employee_id_label="mã NV", action_vi="Huỷ"),
+           _log(4.0, "L4", employee_id_label="mã NV"), _log(4.0, "L5", **inside)]
+    got = _identity(missing, log)
+    assert (got["unverifiable_expected"], got["unlike_type_expected"],
+            got["contradicted_expected"], got["absent_expected"]) == (3, 3, 1, 0)
+    assert got["attributed_steps"] == ["3", "4"] and got["unlike_steps"] == ["1", "2", "4"]
+    text = got["side_text"]
+    assert text.startswith("Bước 1 (Đặt đơn): dữ liệu đơn ghi mã NV trên đơn E1; log ghi ID Inside L1")
+    assert "Bước 2 (): dữ liệu đơn ghi mã NV trên đơn E2; log ghi mã chưa rõ loại L2" in text
+    assert "Bước 3 (Huỷ): dữ liệu đơn ghi mã NV trên đơn E3; log ghi mã NV L3" in text
+
+
+def test_two_code_types_conclude_unverifiable_with_their_own_reason():
+    """#1923: one conclusion per fact combination; the sentence says the code types differ."""
+    assert _conclude(main_rows=1, expected_missing=1, unverifiable_expected=1,
+                     unlike_type_expected=1) == ["employee_unverifiable"]
+    assert "hai loại mã khác nhau" in _reason(expected_missing=1, unverifiable_expected=1,
+                                              unlike_type_expected=1)
+    assert "nguồn log không ghi mã NV" in _reason(expected_missing=1, unverifiable_expected=1)
+    assert _conclude(main_rows=1, expected_missing=2, unverifiable_expected=1,
+                     unlike_type_expected=1, contradicted_expected=1) == ["claim_contradicted"]
 
 
 def test_unverifiable_identity_never_concludes_a_contradiction():

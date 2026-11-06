@@ -200,7 +200,67 @@ def test_catalog_validator_r4():
         key = (row["service"], row["http_method"], row["path_template"])
         assert key not in seen, key
         seen.add(key)
-    assert len(seen) == 78
+    assert len(seen) == 83
+
+
+def test_the_payment_paths_of_run_e7b7977d_are_identified_from_source():
+    """#1923: read from source. payment-method only lists methods ⇒ view (rsa_ecom has no v2
+    route); create-qr creates a wallet QR and missed-webhook-deposits records money ⇒ change.
+    Red when a row is removed: the line goes back to unidentified."""
+    keys = {(r["service"], r["path_template"]): r for r in _tables()["log_action_catalog"]}
+    assert keys[("rsa_order", "/api/v1/payment/payment-method")]["importance"] == "view"
+    assert keys[("rsa_order", "/api/v2/payment/payment-method")]["importance"] == "view"
+    assert keys[("rsa_ecom", "/api/v1/payment/payment-method")]["importance"] == "view"
+    assert ("rsa_ecom", "/api/v2/payment/payment-method") not in keys
+    for path in ("/api/PaymentGateway/integration/ewallets/create-qr",
+                 "/api/PaymentGateway/core/missed-webhook-deposits"):
+        row = keys[("payment_gateway", path)]
+        assert (row["importance"], row["is_user_action"]) == ("change", True), row
+        assert row["source_ref"].endswith("@30ebfbbd"), row
+    mapped = _identify([{"id": "log-1", "ts": "2026-11-03T03:00:00.000Z", "method": "POST",
+                         "svc_path": "/rsa_order/api/v2/payment/payment-method",
+                         "path": "/api/v2/payment/payment-method", "status": 200,
+                         "direction": "inbound", "kind": "NestLogger"}])
+    assert mapped["_join_status"].tolist() == ["both"]
+
+
+def test_every_source_declares_the_identity_type_of_its_employee_field():
+    """#1923: like is compared with like only, so each log source and the order side declare
+    their type as data, with the source that proves it. The shipped order side differs from
+    every log source, which is what keeps claim_contradicted off the real data."""
+    rows = {r["log_source"]: r for r in _tables()["log_source_identity"]}
+    services = {r["service"] for r in _tables()["log_index_registry"]}
+    assert set(rows) == services | {"expected_events"}
+    for row in rows.values():
+        assert row["employee_id_type"] in {"token_inside_id", "order_employee_code", "none"}, row
+        assert row["employee_id_label"] and re.search(r":\d+@[0-9a-f]{7,}$", row["source_ref"]), row
+    assert rows["rsa_order"]["employee_id_type"] == "token_inside_id"
+    assert rows["rsa_order"]["employee_id_label"] == "ID Inside"
+    assert rows["expected_events"]["employee_id_type"] == "order_employee_code"
+    assert all(rows[s]["employee_id_type"] != "order_employee_code" for s in services)
+
+
+def _like_ids(rows: list[dict]) -> pd.DataFrame:
+    step = _bound_steps()["s05a_like_ids"]
+    ctx = OpContext(expr=CTX.expr,
+                    extra={"_blackboard": {"replacements": _tables()["log_source_identity"]}})
+    return _run(derive_column.execute(step["params"], pd.DataFrame(rows), ctx))
+
+
+def test_s05a_only_a_code_of_the_same_type_can_equal_the_order_code():
+    """#1923: a code of another type keeps its label, so equal digits never match; a saved row
+    of an older version has no type and is never comparable; a blank code stays blank. Red when
+    s05a_like_ids compares the bare code."""
+    got = _like_ids([
+        {"employee_code": "111", "employee_id_type": "token_inside_id",
+         "employee_id_label": "ID Inside"},
+        {"employee_code": "222", "employee_id_type": "order_employee_code",
+         "employee_id_label": "mã NV"},
+        {"employee_code": "333"},
+        {"employee_code": "", "employee_id_type": "none", "employee_id_label": "x"}])
+    assert got["employee_code"].tolist() == ["ID Inside 111", "222", "mã chưa rõ loại 333", ""]
+    assert got["log_employee_code"].tolist() == ["111", "222", "333", ""]
+    assert _bound_steps()["s05_compare"]["inputs"]["right"] == "${s05a_like_ids.rows_derived}"
 
 
 def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
@@ -219,7 +279,7 @@ def test_every_catalog_row_has_one_importance_and_a_view_is_never_a_change():
     by_class = {}
     for row in rows:
         by_class[row["importance"]] = by_class.get(row["importance"], 0) + 1
-    assert by_class == {"change": 39, "key_read": 1, "view": 23, "system": 7, "system_key": 8}
+    assert by_class == {"change": 41, "key_read": 1, "view": 26, "system": 7, "system_key": 8}
     keys = {(r["service"], r["http_method"], r["path_template"]): r["importance"] for r in rows}
     assert keys[("rsa_order", "GET", "/api/v1/order/{orderCode}")] == "view"
     assert keys[("rsa_order", "POST", "/api/v1/payment/check-bill")] == "view"  # read-only POST
@@ -266,9 +326,10 @@ def test_versions_bumped_with_the_definition():
     """A published table / workflow whose definition changed needs a new version (CI pack
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
-    assert versions["log_action_catalog"] == "1.8.0"
+    assert versions["log_action_catalog"] == "1.9.0"
+    assert versions["log_source_identity"] == "1.0.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.9.0"
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.10.0"
 
 
 @pytest.mark.parametrize("bad", [

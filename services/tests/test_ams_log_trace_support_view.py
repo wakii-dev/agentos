@@ -80,7 +80,7 @@ def _reply(got: dict) -> str:
 
 def _conclude(**facts) -> list[str]:
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
-            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
+            "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unlike_type_expected": 0,
             "unverifiable_expected": 0, "incomplete_parts": 0, **facts}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
@@ -248,7 +248,8 @@ def test_a_system_outcome_is_not_a_user_action_for_the_conclusion():
     assert _conclude(**facts) == ["no_action_in_log"]
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     base = {"scope": "search", "log_rows": 4, "user_rows": 3, "view_rows": 0,
-            "expected_missing": 0, "contradicted_expected": 0, "unverifiable_expected": 0,
+            "expected_missing": 0, "contradicted_expected": 0,
+            "unlike_type_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0, **facts}
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     assert "chỉ có kết quả phía hệ thống" in out["reason"].iloc[0]
@@ -284,7 +285,7 @@ def test_consecutive_repeats_are_one_line_with_their_evidence():
     assert (got["main_rows"], len(got["shown"]), len(got["listed"])) == (3, 3, 1)
     line = got["listed"][0]
     assert (line["run_count"], line["run_ids"]) == (3, ["mock-log-1", "mock-log-2", "mock-log-3"])
-    assert ("03/11/2026 09:01:00 · Sửa đơn ×3 (từ 09:01:00 đến 09:03:00) · NV NV1 · HTTP 200"
+    assert ("03/11/2026 09:01:00 · Sửa đơn ×3 (từ 09:01:00 đến 09:03:00) · mã chưa rõ loại NV1 · HTTP 200"
             " · log mock-log-1 … mock-log-3 (3 dòng)") in _reply(got)
 
 
