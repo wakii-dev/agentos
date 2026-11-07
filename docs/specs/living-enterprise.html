@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Digital Workforce — Living Enterprise</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Digital Workforce — Living Enterprise</h1>
+<div class="sub">Nguyên mẫu điều hành 4D trên AgentOS v3. Slug: living-enterprise. Ứng dụng: apps/living-enterprise.</div>
+<h2>Changelog</h2><section class="card"><ul><li>2026-11-07: chủ dự án chốt mô hình một người phụ trách nhiều nhân viên số, giảm còn 5 người (R-5).</li><li>2026-11-07: viết spec gộp mọi yêu cầu. Việc code đã bắt đầu trước spec theo lệnh "START IMPLEMENTING NOW" của prompt gốc; đây là ngoại lệ so với G1.</li></ul></section>
+<h2>Context</h2><section class="card"><p>Lãnh đạo cần thấy nhân viên số là đồng nghiệp làm việc cùng con người, phối hợp và tạo ra giá trị đo được. Nguyên mẫu là lớp hiển thị cô lập, không đổi nền tảng, chạy độc lập ở Demo Mode. Hai lớp: trải nghiệm điện ảnh và trí tuệ doanh nghiệp.</p><p>Thành phần harness: Observability và Governance được làm cho nhìn thấy, không thêm năng lực mới vào nền tảng.</p></section>
+<h2>Requirements</h2><section class="card"><table><thead><tr><th>Mã</th><th>Yêu cầu</th><th>Nguồn</th><th>Phần việc</th></tr></thead><tbody><tr><td>R-1</td><td>Cảnh 3D chiếm trọn màn hình, giao diện nổi trên cảnh, đóng được</td><td>Meta §14, review FAIL</td><td>Bố cục</td></tr><tr><td>R-2</td><td>Văn phòng cao cấp, vật liệu thật, không dollhouse; thấy trời Sài Gòn qua kính</td><td>Meta §5, chủ dự án</td><td>Cảnh 3D</td></tr><tr><td>R-3</td><td>Bối cảnh FPT Retail tại TP.HCM: FPT Shop, FPT Long Châu, tiêm chủng; biển chữ, không logo</td><td>Chủ dự án</td><td>Cảnh 3D</td></tr><tr><td>R-4</td><td>14 nhân viên số thật từ nền tảng: tên, cấp uỷ quyền, loại kỹ năng, quy trình; AI xếp theo execution_mode</td><td>Chủ dự án</td><td>Dữ liệu</td></tr><tr><td>R-5</td><td>5 nhân viên con người, mỗi người phụ trách một đội từ 2 nhân viên số trở lên và ngồi gần đội; mỗi nhân viên số có đúng một người phụ trách; quan hệ này là minh hoạ; chức danh, không tên; không tính vào KPI số</td><td>Chủ dự án</td><td>Dữ liệu, cảnh, UI</td></tr><tr><td>R-6</td><td>Giao tiếp như người thật: đi sang bàn, trao đổi, đưa tài liệu, gọi video, bong bóng lời; không tia sáng</td><td>Chủ dự án</td><td>Cảnh 3D</td></tr><tr><td>R-7</td><td>Năm màn: Trụ sở sống, Gặp đồng nghiệp, Giao nhiệm vụ, Giá trị hiện ra, Tua lại doanh nghiệp</td><td>Tài liệu tầm nhìn</td><td>Tất cả</td></tr><tr><td>R-8</td><td>Bấm một lần: camera tiến sát và mở hồ sơ sống</td><td>Màn 02</td><td>Cảnh, UI</td></tr><tr><td>R-9</td><td>Nhiệm vụ chính dùng đúng câu của chủ dự án; gõ hoặc nói; thấy phân rã; ghi rõ chạy theo kịch bản</td><td>Màn 03</td><td>Bảng, dữ liệu</td></tr><tr><td>R-10</td><td>Lãnh đạo bấm Duyệt ở cổng phê duyệt; cảnh người duyệt ký; chỉ có Duyệt trong bản này</td><td>Đề xuất, chủ dự án cho phép</td><td>Engine, UI, cảnh</td></tr><tr><td>R-11</td><td>Mỗi số giá trị truy ngược về sự kiện; Demo ghi rõ mô phỏng</td><td>Màn 04</td><td>Bảng</td></tr><tr><td>R-12</td><td>Tua lại tất định; xem tắc nghẽn và vì sao thất bại; có một lần chạy thất bại thật</td><td>Màn 05, Meta §13</td><td>Dữ liệu, bảng</td></tr><tr><td>R-13</td><td>Kinh tế 5 chiều theo từng nhân viên số; Trust có mức tự chủ; ước tính đầu tư thêm, công thức minh bạch</td><td>Tài liệu tầm nhìn</td><td>Bảng, UI</td></tr><tr><td>R-14</td><td>Mô hình tự vận hành: chi phí token $0, chi phí nằm ở hạ tầng; tiền tệ USD</td><td>Rule P5.1, chủ dự án</td><td>Dữ liệu, bảng</td></tr><tr><td>R-15</td><td>Live Mode chỉ đọc, không dữ liệu mô phỏng, không con người giả</td><td>Meta §7, §21</td><td>Adapter</td></tr><tr><td>R-16</td><td>Trình chiếu 3 phút theo năm màn, thao tác tay được</td><td>Meta §15</td><td>Bảng</td></tr><tr><td>R-17</td><td>Số công ty lấy từ một nguồn có ngày; số mô phỏng luôn có nhãn</td><td>Meta §12</td><td>Dữ liệu</td></tr><tr><td>R-18</td><td>Avatar chất lượng cao hơn nếu có model CC0 kiểm chứng được giấy phép; không thì giữ dựng sẵn và báo rõ</td><td>Tài liệu tầm nhìn</td><td>Cảnh 3D</td></tr></tbody></table></section>
+<h2>Design</h2><section class="card"><div class="diagram"><div class="layers">
+<div class="layer"><span class="label">Trải nghiệm</span><div class="nodes"><div class="node"><span class="t">Cảnh 3D</span><span class="d">src/scene</span></div><div class="node"><span class="t">Giao diện nổi</span><span class="d">src/ui</span></div></div></div>
+<div class="layer"><span class="label">Trạng thái</span><div class="nodes"><div class="node"><span class="t">Store một nơi ghi</span><span class="d">src/engine/store.ts</span></div><div class="node"><span class="t">Hàm thuần theo thời gian</span><span class="d">src/engine/projection.ts</span></div></div></div>
+<div class="layer"><span class="label">Dữ liệu</span><div class="nodes"><div class="node"><span class="t">Kịch bản DEMO</span><span class="d">src/demo</span></div><div class="node"><span class="t">Nền tảng, chỉ đọc</span><span class="d">src/adapters</span></div></div></div>
+</div></div><p>Dòng dữ liệu một chiều: dữ liệu vào store, store chiếu theo thời gian, cảnh và giao diện chỉ đọc. Tư thế và trạng thái là hàm thuần của nhiệm vụ và thời điểm, nên tua lại luôn cho cùng kết quả.</p><h3>Quyết định khác prompt gốc</h3><table><thead><tr><th>Điểm</th><th>Quyết định</th><th>Lý do</th></tr></thead><tbody><tr><td>Tia sáng</td><td>Tắt mặc định, thay bằng tương tác người</td><td>Thay Meta §7, §9 trong cảnh 3D; sơ đồ 2D giữ cạnh</td></tr><tr><td>Marketing</td><td>Thay bằng khu Nhân sự, nhiệm vụ BHXH</td><td>Nền tảng không có nhân viên số marketing</td></tr><tr><td>Vắc xin</td><td>Giữ, ghi rõ kịch bản minh hoạ</td><td>Chưa có nhân viên số thật phụ trách</td></tr><tr><td>"Hàng chục" đồng nghiệp</td><td>14 thật cộng 5 con người</td><td>Không dựng nhân viên số ảo</td></tr><tr><td>Người duyệt</td><td>Chức danh, không tên</td><td>Tránh nhầm với lãnh đạo thật</td></tr><tr><td>Số CI thật</td><td>Không đưa vào Demo</td><td>Số từ môi trường test dễ gây hiểu sai</td></tr></tbody></table><h3>Phiên bản đã xác minh</h3><p>three 0.187.0, @react-three/fiber 9.8.2, @react-three/drei 10.7.9, zustand 5.0.16, motion 14.10.0, Vite 8.3.6, kiểm bằng npm view ngày 2026-11-06.</p></section>
+<h2>Tasks</h2><section class="card"><p class="muted">Cột trạng thái cố ý không có: trạng thái kiểm từ code và test, không từ ô đánh dấu (G1.10).</p><table><thead><tr><th>Mã</th><th>Việc</th><th>Người làm</th><th>Truy vết</th></tr></thead><tbody><tr><td>T-1</td><td>Bố cục toàn màn hình, KPI, HUD, thẻ Duyệt, hồ sơ con người</td><td>Nhánh bố cục</td><td>R-1, R-5, R-8, R-10, R-13</td></tr><tr><td>T-2</td><td>Tầng văn phòng, Sài Gòn, biển hiệu, con người, đi lại, gọi video, avatar</td><td>Nhánh cảnh 3D</td><td>R-2, R-3, R-5, R-6, R-8, R-18</td></tr><tr><td>T-3</td><td>14 nhân viên thật, con người, 5 nhiệm vụ, lần chạy thất bại, tính giá trị</td><td>Nhánh dữ liệu</td><td>R-4, R-5, R-9, R-12, R-14, R-17</td></tr><tr><td>T-4</td><td>Giao nhiệm vụ, truy ngược số, tắc nghẽn, kinh tế, đầu tư thêm, trình chiếu</td><td>Nhánh bảng điều hành</td><td>R-7, R-9, R-11, R-12, R-13, R-16</td></tr><tr><td>T-5</td><td>Nền: kiểu dữ liệu con người, giữ ở cổng duyệt</td><td>Điều phối</td><td>R-5, R-10; đã có test</td></tr><tr><td>T-6</td><td>Ghép, build, Playwright, FPS trên GPU, chấm ảnh độc lập, review cấp cao, quét bảo mật</td><td>Điều phối</td><td>Sau T-1 đến T-4</td></tr><tr><td>T-7</td><td>Tạo issue GitLab, chờ chủ dự án test, rồi commit</td><td>Điều phối, chủ dự án</td><td>P8: chỉ sau khi xác nhận</td></tr></tbody></table></section>
+<h2>Verification</h2><section class="card"><pre>cd apps/living-enterprise
+npm run check    # eslint, tsc, vitest
+npm run build
+npm run e2e      # Playwright qua trình duyệt thật</pre><p>Cổng hình ảnh: một người đọc độc lập chấm ảnh chụp mới theo Meta §3 đến §7 và năm màn. FPS đo trên GPU thật; nếu chỉ có render phần mềm thì ghi rõ. Dữ liệu nền tảng đối chiếu với portal CI, chỉ đọc.</p><p class="muted">Giới hạn đã biết: máy này không có quyền EKS; thay đổi chỉ chạm app FE nên kiểm local là đủ theo local-overrides.</p></section>
+<h2>Open Questions</h2><section class="card"><table><thead><tr><th>Mã</th><th>Câu hỏi</th><th>Hiện tại</th></tr></thead><tbody><tr><td>OQ-1</td><td>Logo và mã màu chính thức</td><td>Mặc định biển chữ</td></tr><tr><td>OQ-2</td><td>Số công ty nội bộ thay số báo chí</td><td>Mặc định số báo chí, đến hết 9/2026</td></tr><tr><td>OQ-3</td><td>Nhánh Từ chối ở cổng phê duyệt</td><td>Chưa làm, cần kịch bản riêng</td></tr><tr><td>OQ-4</td><td>API đọc từng lượt gọi mô hình để truy về lần chạy thật</td><td>Ngoài phạm vi nguyên mẫu</td></tr></tbody></table></section>
+<h2>References</h2><section class="card"><ul><li>Điều phối: docs/_handoff/living-enterprise.md</li><li>Số công ty: apps/living-enterprise/src/demo/company.ts</li><li>Danh sách thật: apps/living-enterprise/src/demo/platformSnapshot.ts</li></ul></section>
+<h2>Reviewer Log</h2><section class="card"><p>Pass 1 — 2026-11-07: đọc ảnh độc lập trên 9 màn hình: FAIL, cảnh 3D chỉ chiếm khoảng 36% màn hình. Đang sửa theo R-1, R-2.</p></section>
+</div></body></html>

@@ -1,0 +1,259 @@
+/**
+ * Domain model of the Living Enterprise visualization layer.
+ *
+ * These types are the ONE contract shared by the 3D scene, the executive UI, the simulation
+ * engine and the platform adapters. They are deliberately independent from AgentOS API shapes:
+ * adapters (src/adapters/*) map platform data (workers, runs, approvals, metrics) into them, so
+ * animation logic is never coupled to production APIs (meta-prompt §17).
+ */
+import type { Message } from "@/i18n";
+
+export type WorkerKind = "ai" | "automation";
+
+/** Visual + behavioural state of a digital worker at one instant (meta-prompt §7). */
+export type WorkerState =
+  | "IDLE"
+  | "WORKING"
+  | "COLLABORATING"
+  | "WAITING_APPROVAL"
+  | "COMPLETED"
+  | "FAILED"
+  | "OFFLINE";
+
+export const WORKER_STATES: readonly WorkerState[] = [
+  "IDLE", "WORKING", "COLLABORATING", "WAITING_APPROVAL", "COMPLETED", "FAILED", "OFFLINE",
+];
+
+export type DepartmentId =
+  | "executive"
+  | "it_ops"
+  | "finance"
+  | "hr"
+  | "legal"
+  | "business_ops"
+  /** Store-side teams of the FPT Retail chains (Stage 5 roster): FPT Shop, Long Châu pharmacies, Long Châu vaccination. */
+  | "fpt_shop"
+  | "pharmacy"
+  | "vaccination";
+
+/** A floor zone of the office. `zone` is in scene units (metres), origin at the office centre. */
+export interface Department {
+  id: DepartmentId;
+  name: Message;
+  /** Token suffix: text-dept-<token>, bg-dept-<token>; also the 3D floor tint key. */
+  token: "executive" | "it-ops" | "finance" | "hr" | "legal" | "business-ops" | "fpt-shop" | "pharmacy" | "vaccination";
+  /** Hex colour used by the 3D renderer (tokens are CSS-only; three.js needs a number/hex). */
+  color: string;
+  zone: { x: number; z: number; w: number; d: number };
+}
+
+export type Vec3 = [number, number, number];
+
+/** Procedural avatar styling (no external assets, meta-prompt §21.8). */
+export interface AvatarLook {
+  skin: string;
+  hair: string;
+  outfit: string;
+  accent: string;
+  /** Pseudo-gender silhouette only affects proportions, nothing else. */
+  build: "a" | "b";
+  glasses?: boolean;
+}
+
+/** Reporting-period statistics for a worker. Every number is tagged with its provenance. */
+export interface WorkerStats {
+  period: { from: string; to: string };
+  tasksCompleted: number;
+  tasksFailed: number;
+  avgExecutionMs: number;
+  humanHoursSaved: number;
+  humanInterventions: number;
+  approvalsRequested: number;
+  approvalsCompliant: number;
+  handoffs: number;
+  workflowsParticipated: number;
+  /** Token totals for the period (0 for automation workers). */
+  tokens: TokenUsage;
+  /** Non-LLM operating cost for the period (infra, tool/API, runtime, allocated platform). */
+  infraCostUsd: number;
+  toolCostUsd: number;
+  platformCostUsd: number;
+  /** Business value attributed to this worker for the period (never double counted across workers). */
+  businessValueUsd: number;
+  /** Where the number comes from — shown next to every metric (meta-prompt §10 "traceable"). */
+  provenance: "simulated" | "measured" | "estimated";
+}
+
+export interface Worker {
+  id: string;
+  name: string;
+  role: Message;
+  kind: WorkerKind;
+  department: DepartmentId;
+  skills: Message[];
+  capabilities: Message[];
+  /** Skill-type ids of the platform (services/runtime/skill_types) this worker is built from. */
+  skillTypes: string[];
+  /** Primary LLM model id for AI workers (pricing key); undefined for automation workers. */
+  model?: string;
+  /** Platform delegation level L0–L5 (human approval required at ≥ L3, P8.4). */
+  delegationLevel: number;
+  look: AvatarLook;
+  /** Workstation anchor in scene units and the direction the chair faces (radians around Y). */
+  workstation: { position: Vec3; rotationY: number };
+  /** Human colleague responsible for this worker (illustrative, Demo Mode). One person leads many workers. */
+  supervisorId?: string;
+  /** Baseline state when no mission touches the worker (e.g. one colleague is OFFLINE for realism). */
+  baseState: Extract<WorkerState, "IDLE" | "OFFLINE">;
+  stats: WorkerStats;
+  /** Short narrative "what I do" blurb for the profile overview. */
+  summary: Message;
+  /**
+   * Where the worker comes from (owner decision 2026-11-07, Stage 5): "platform" = one of the real workers
+   * read from the AgentOS CI snapshot (and its parallel runs); "roster" = a demo role built from the real
+   * skill types, with no claim that it exists on the platform. Undefined for Live Mode workers.
+   */
+  source?: "platform" | "roster";
+  /**
+   * Parallel runs ("bản chạy"): the id of the worker this desk is one run of, its 1-based number, and how many
+   * there are. With more than one run, `name` reads "<baseName> · bản k/N" and `baseName` is the worker's own name.
+   */
+  baseName?: string;
+  instanceOf?: string;
+  instance?: number;
+  instances?: number;
+}
+
+/**
+ * A human employee sharing the office with digital workers. Deliberately NOT a `Worker`: humans have
+ * no tokens, salary or digital KPIs, so no economy formula can ever count them by accident.
+ * Illustrative roles only, never a real person's name. Demo Mode only: Live Mode has none.
+ */
+export interface HumanColleague {
+  id: string;
+  /** Role-based display name, e.g. "Trưởng nhóm AMS". */
+  role: Message;
+  department: DepartmentId;
+  responsibility: Message;
+  look: AvatarLook;
+  workstation: { position: Vec3; rotationY: number };
+  baseState: Extract<WorkerState, "IDLE" | "OFFLINE">;
+}
+
+/** Anything that occupies a desk and has a state in a snapshot. `supervisorId` groups digital workers into pods (ambient work). */
+export type Actor = Pick<Worker, "id" | "baseState"> & { supervisorId?: string; department?: DepartmentId };
+
+/** Token counts for one LLM call or an aggregate. Cached tokens are a SUBSET of input. */
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cached: number;
+  /** Reasoning tokens when the provider reports them — part of `output`, never added again. */
+  reasoning?: number;
+}
+
+export const ZERO_TOKENS: TokenUsage = { input: 0, output: 0, cached: 0 };
+
+// ── Missions (scripted, deterministic — meta-prompt §8, §16) ───────────────────────────────
+
+export type StepStatus = "pending" | "running" | "awaiting_approval" | "succeeded" | "failed";
+
+export interface MissionStep {
+  id: string;
+  name: Message;
+  workerId: string;
+  /** Step ids whose output feeds this step (drawn as handoff edges in the 2D timeline). */
+  inputs: string[];
+  requiresApproval?: boolean;
+}
+
+export type MissionEvent =
+  | { t: number; type: "mission.started" }
+  | { t: number; type: "step.started"; stepId: string }
+  | { t: number; type: "handoff"; stepId: string; from: string; to: string; label: Message }
+  | { t: number; type: "tokens"; stepId: string; model: string; usage: TokenUsage; latencyMs: number }
+  | { t: number; type: "output"; stepId: string; text: Message }
+  | { t: number; type: "approval.requested"; stepId: string; title: Message; risk: "low" | "med" | "high"; /** Human colleague who decides. */ approverId?: string }
+  | { t: number; type: "approval.decided"; stepId: string; decision: "approved" | "rejected"; by: string }
+  | { t: number; type: "step.failed"; stepId: string; error: Message }
+  | { t: number; type: "step.retried"; stepId: string }
+  | { t: number; type: "step.completed"; stepId: string }
+  | { t: number; type: "mission.completed"; outcome: Message };
+
+export type MissionEventType = MissionEvent["type"];
+
+export interface Mission {
+  id: string;
+  title: Message;
+  /** Natural-language instruction the executive "typed" (prefilled template). */
+  prompt: Message;
+  department: DepartmentId;
+  /** Wall-clock start used for timeline labels (ISO). */
+  startedAt: string;
+  durationMs: number;
+  steps: MissionStep[];
+  /** Sorted by `t` ascending; deterministic — replay always yields the same state. */
+  events: MissionEvent[];
+  /** Estimated business value of the completed mission (DEMO estimate, labelled). */
+  estimatedValueUsd: number;
+  /** Value split: `savings` vs `revenue` share (0..1 each, sums to 1) — meta-prompt §12 "distinguish". */
+  valueSplit: { savings: number; revenue: number };
+  /** Manual effort the same work would take a human team vs human effort actually spent (approvals). */
+  manualEffortHours: number;
+  humanEffortHours: number;
+  /** Non-LLM cost attributed to this mission (automation runtime + infra), USD. */
+  infraCostUsd: number;
+  summary: Message;
+}
+
+// ── Snapshot derived by the engine (what the scene + UI render) ────────────────────────────
+
+export interface ActiveLink {
+  from: string;
+  to: string;
+  stepId: string;
+  /** 0..1 progress of the data-transfer animation. */
+  progress: number;
+  /** What is handed over, in the sender's words (the handoff event's label). Drawn on the work packet. */
+  label?: Message;
+  /** Background work between colleagues outside the running mission (the office's own daily traffic). */
+  ambient?: boolean;
+}
+
+export interface StepSnapshot {
+  status: StepStatus;
+  startedAt?: number;
+  finishedAt?: number;
+  tokens: TokenUsage;
+  llmCostUsd: number;
+  outputs: Message[];
+  error?: Message;
+  approval?: { title: Message; risk: "low" | "med" | "high"; approverId?: string; decision?: "approved" | "rejected"; by?: string; requestedAt: number; decidedAt?: number };
+  retries: number;
+}
+
+export interface MissionSnapshot {
+  missionId: string;
+  tMs: number;
+  /** Index of the last event with `t <= tMs` (−1 before the first). */
+  eventIndex: number;
+  status: "idle" | "running" | "finished";
+  workerStates: Record<string, WorkerState>;
+  steps: Record<string, StepSnapshot>;
+  links: ActiveLink[];
+  currentStepId: string | null;
+  pendingApprovalStepId: string | null;
+  tokensByWorker: Record<string, TokenUsage>;
+  tokensByModel: Record<string, TokenUsage>;
+  llmCostByWorker: Record<string, number>;
+  llmCostUsd: number;
+  completedSteps: number;
+  failedSteps: number;
+  /** Events already passed, newest last (feeds the live timeline / activity log). */
+  passed: MissionEvent[];
+  /**
+   * Workers whose state at `tMs` comes from the office's background work (src/engine/ambient.ts), not from
+   * the mission. Never counted as "on a mission", never carries tokens or value. Empty when ambient is off.
+   */
+  ambientWorkerIds?: string[];
+}

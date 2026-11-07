@@ -1,0 +1,214 @@
+/**
+ * What only the intro needs: the outside of the HQ the visitor then enters. The company's three
+ * office floors (engine/levels.ts) are one warm, lit glass band — full-height curtain wall, vertical
+ * fins, a light line at every floor plate — with the chains' signs on a band right above them,
+ * and the rest of the tower (darker glass, a stepped crown) rising over it. Floor 0 is the real
+ * office seen through its own glass, so the camera flies into exactly what it saw from outside;
+ * floors 1–2 are a curtain-wall shell (the building only renders its active floor in full). The
+ * outside-only parts hide the moment the camera is inside the building, so nothing pops or blocks.
+ *
+ * Signs (owner, 2026-11-07 evening: "logo nhà thuốc Long Châu phía ngoài k đúng"): the pharmacy's
+ * current header logo on its own brand blue, as on its website and its stores, and the FPT Shop
+ * logo on a dark panel; each file as-is, at its own aspect ratio, with clear space; the company name
+ * as text if a file fails to load. The city, sky and fog are the always-on WorldBackdrop.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import * as THREE from "three";
+import { Sparkles } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { BRAND_LOGOS, LONG_CHAU_BLUE, type LogoFile } from "@/demo/brands";
+import { COMPANY_COPY } from "@/demo/company";
+import { BUILDING_HEIGHT, FLOOR_COUNT, FLOOR_HEIGHT, SLAB_T } from "@/engine/levels";
+import { t } from "@/i18n";
+import { useLogoTexture } from "./brandTextures";
+import { introClock } from "./CinematicIntro";
+import { ENTRY_CLEAR } from "./introPath";
+import { CITY_DIM, officeGlassMaterial } from "./cityMaterial";
+import { geo, glowMat, makeTextTexture } from "./sceneMaterials";
+import { FOG, TOWER_D, TOWER_W, towerFacade } from "./WorldBackdrop";
+
+/** The sign band over the office floors, then the tower above it. Fictional, and modest: Landmark 81 stays the tallest by far. */
+const SIGN_BAND = 5.2;
+const UPPER_BASE = BUILDING_HEIGHT + SIGN_BAND;
+const UPPER_H = 62;
+const FRONT = TOWER_D / 2;
+const SIGN_Y = BUILDING_HEIGHT + SIGN_BAND / 2;
+/** Logo height on the panels; both share it, so they read as one sign. */
+const LOGO_H = 2.4;
+const PAD = 0.75;
+const PANEL_GAP = 2.4;
+/** How far the sign panels stand proud of the facade: in front of the fin line. */
+const SIGN_PROUD = 1.05;
+const FIN_STEP = 3;
+const BAND_MAT = new THREE.MeshBasicMaterial({ color: "#0b1022" });
+const FPT_SHOP_PANEL = "#0d1530";
+const FIN_MAT = new THREE.MeshStandardMaterial({ color: "#1c2236", roughness: 0.35, metalness: 0.8 });
+const UP = new THREE.Vector3(0, 1, 0);
+/** How far outside the facade the camera must be before the outside-only parts may show again. */
+const REARM_M = 30;
+
+/** A backlit panel with the logo on it, centred at x; null-sized until the texture loads. */
+function LogoPanel({ logo, plate, x }: { logo: LogoFile; plate: string; x: number }) {
+  const texture = useLogoTexture(logo);
+  const material = useMemo(() => texture && new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, depthWrite: false, color: new THREE.Color(1.08, 1.08, 1.08) }), [texture]);
+  useEffect(() => () => material?.dispose(), [material]);
+  const w = LOGO_H * logo.aspect;
+  return (
+    <group position={[x, 0, 0]}>
+      <mesh position={[0, 0, -0.04]} geometry={geo.box(w + PAD * 2, LOGO_H + PAD * 2, 0.12)} material={glowMat(plate, 1)} />
+      {material && <mesh name="facade-logo" userData={{ logo: logo.file }} position={[0, 0, 0.03]} geometry={geo.plane(w, LOGO_H)} material={material} renderOrder={3} />}
+    </group>
+  );
+}
+
+/** Long Châu (on its blue) and FPT Shop, side by side and centred on the facade. */
+function SignBand() {
+  const lc = BRAND_LOGOS.longChau;
+  const shop = BRAND_LOGOS.fptShop;
+  const lcW = LOGO_H * lc.onDark.aspect + PAD * 2;
+  const shopW = LOGO_H * shop.onDark.aspect + PAD * 2;
+  const left = -(lcW + PANEL_GAP + shopW) / 2;
+  return (
+    <group position={[0, SIGN_Y, FRONT + SIGN_PROUD]}>
+      <LogoPanel logo={lc.onDark} plate={lc.plate ?? LONG_CHAU_BLUE} x={left + lcW / 2} />
+      <LogoPanel logo={shop.onDark} plate={FPT_SHOP_PANEL} x={left + lcW + PANEL_GAP + shopW / 2} />
+    </group>
+  );
+}
+
+/** The company name on the crown, in warm light, for the wide shots. */
+function CrownName({ y }: { y: number }) {
+  const tex = useMemo(() => makeTextTexture(t(COMPANY_COPY.name), "#fff3dc"), []);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5), depthWrite: false }), [tex]);
+  useEffect(() => () => { tex.dispose(); mat.dispose(); }, [tex, mat]);
+  const w = TOWER_W * 0.62;
+  return <mesh position={[0, y, FRONT * 0.72 + 0.2]} geometry={geo.plane(w, w / 4)} material={mat} renderOrder={3} />;
+}
+
+/** Vertical fins along all four faces of the office floors (not the sign band: nothing crosses a sign), one instanced draw. */
+function Fins() {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const spots = useMemo(() => {
+    const out: [number, number, number][] = [];
+    for (let x = -Math.floor(TOWER_W / 2 / FIN_STEP) * FIN_STEP; x <= TOWER_W / 2; x += FIN_STEP) {
+      // The intro flies in through the front glass near the centre line: no fin in its way.
+      if (Math.abs(x) > ENTRY_CLEAR) out.push([x, FRONT + 0.45, 0]);
+      out.push([x, -FRONT - 0.45, 0]);
+    }
+    for (let z = -Math.floor(FRONT / FIN_STEP) * FIN_STEP; z <= FRONT; z += FIN_STEP) { out.push([TOWER_W / 2 + 0.45, z, Math.PI / 2]); out.push([-TOWER_W / 2 - 0.45, z, Math.PI / 2]); }
+    return out;
+  }, []);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const mx = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3(1, 1, 1);
+    spots.forEach(([a, b, rot], i) => {
+      q.setFromAxisAngle(UP, rot);
+      m.setMatrixAt(i, mx.compose(new THREE.Vector3(a, BUILDING_HEIGHT / 2 - 0.2, b), q, s));
+    });
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+  }, [spots]);
+  return <instancedMesh ref={ref} args={[geo.box(0.22, BUILDING_HEIGHT + 0.4, 0.9), FIN_MAT, spots.length]} />;
+}
+
+/** A warm light line on every floor plate edge, all four faces. */
+function FloorLines() {
+  const levels = Array.from({ length: FLOOR_COUNT + 1 }, (_, i) => i * FLOOR_HEIGHT);
+  const mat = glowMat("#ffd9a6", 1.7);
+  return (
+    <group>
+      {levels.map((y) => (
+        <group key={y} position={[0, y - SLAB_T / 2, 0]}>
+          <mesh position={[0, 0, FRONT + 0.3]} geometry={geo.box(TOWER_W + 0.6, 0.12, 0.08)} material={mat} />
+          <mesh position={[0, 0, -FRONT - 0.3]} geometry={geo.box(TOWER_W + 0.6, 0.12, 0.08)} material={mat} />
+          <mesh position={[TOWER_W / 2 + 0.3, 0, 0]} geometry={geo.box(0.08, 0.12, TOWER_D + 0.6)} material={mat} />
+          <mesh position={[-TOWER_W / 2 - 0.3, 0, 0]} geometry={geo.box(0.08, 0.12, TOWER_D + 0.6)} material={mat} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Floors 1..n-1 as a curtain-wall shell just outside the facade (floor 0 is the real office). */
+function OfficeShell() {
+  const mat = useMemo(() => officeGlassMaterial({ baseY: 0, floorHeight: FLOOR_HEIGHT, floors: FLOOR_COUNT, slab: SLAB_T }), []);
+  useEffect(() => () => mat.dispose(), [mat]);
+  const h = BUILDING_HEIGHT - FLOOR_HEIGHT;
+  return <mesh name="office-shell" position={[0, FLOOR_HEIGHT + h / 2, 0]} geometry={geo.box(TOWER_W + 0.2, h, TOWER_D + 0.2)} material={mat} />;
+}
+
+/**
+ * True once the camera is inside the building's office band: the outside-only parts then stay hidden
+ * (no popping while the camera sweeps the floor and rises past the facade), until the camera is well
+ * outside again (a replay, or a seek back to the approach).
+ */
+function useInsideLatch(group: RefObject<THREE.Group | null>) {
+  const inside = useRef(false);
+  useFrame(({ camera }) => {
+    const p = camera.position;
+    if (Math.abs(p.x) > TOWER_W / 2 + REARM_M || Math.abs(p.z) > FRONT + REARM_M) inside.current = false;
+    if (!inside.current && Math.abs(p.x) < TOWER_W / 2 + 0.5 && Math.abs(p.z) < FRONT + 0.6 && p.y > -0.5 && p.y < UPPER_BASE) inside.current = true;
+    if (group.current) group.current.visible = !inside.current;
+  });
+}
+
+function Tower() {
+  const upper = useMemo(() => towerFacade(), []);
+  useEffect(() => () => upper.dispose(), [upper]);
+  const outside = useRef<THREE.Group>(null);
+  useInsideLatch(outside);
+  const top = UPPER_BASE + UPPER_H;
+  return (
+    <group>
+      <group ref={outside} name="intro-office-band">
+        <OfficeShell />
+        <Fins />
+        <FloorLines />
+        {/* The sign band: a dark spandrel, so no lit window runs through the signs. */}
+        <mesh position={[0, SIGN_Y, 0]} geometry={geo.box(TOWER_W + 0.4, SIGN_BAND - 0.2, TOWER_D + 0.4)} material={BAND_MAT} />
+        <SignBand />
+      </group>
+      <mesh position={[0, UPPER_BASE + UPPER_H / 2, 0]} geometry={geo.box(TOWER_W, UPPER_H, TOWER_D)} material={upper} />
+      {/* Stepped crown, then the spire: a silhouette nothing else in the skyline has. */}
+      <mesh position={[0, top + 7, 0]} geometry={geo.box(TOWER_W * 0.72, 14, TOWER_D * 0.72)} material={upper} />
+      <mesh position={[0, top + 19, 0]} geometry={geo.box(TOWER_W * 0.44, 10, TOWER_D * 0.44)} material={upper} />
+      <mesh position={[0, top + 0.1, 0]} geometry={geo.box(TOWER_W + 0.1, 0.5, TOWER_D + 0.1)} material={glowMat("#ffd9a6", 2.4)} />
+      <mesh position={[0, top + 14.1, 0]} geometry={geo.box(TOWER_W * 0.72 + 0.1, 0.4, TOWER_D * 0.72 + 0.1)} material={glowMat("#ffd9a6", 2.0)} />
+      <mesh position={[0, top + 34, 0]} geometry={geo.box(0.6, 20, 0.6)} material={glowMat("#a78bfa", 2.2)} />
+      <CrownName y={top + 7} />
+      {[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => (
+        <mesh key={`${sx}${sz}`} position={[sx * (TOWER_W / 2 + 0.15), UPPER_BASE + UPPER_H / 2, sz * (FRONT + 0.15)]} geometry={geo.box(0.4, UPPER_H, 0.4)} material={glowMat("#ffd9a6", 1.6)} />
+      ))}
+    </group>
+  );
+}
+
+/** The city steps back while HQ is the subject, and returns as the camera comes through the glass. */
+const DIM_LOW = 0.38;
+function CityDimmer() {
+  const scene = useThree((s) => s.scene);
+  useFrame(() => {
+    const p = introClock.progress;
+    const u = Math.max(0, Math.min(1, (p - 0.5) / 0.32));
+    CITY_DIM.value = DIM_LOW + (1 - DIM_LOW) * u * u * (3 - 2 * u);
+    // The haze has to go down with it, or the blocks only turn a paler mauve.
+    if (scene.fog) scene.fog.color.set(FOG).multiplyScalar(0.45 + 0.55 * u * u * (3 - 2 * u));
+  });
+  useEffect(() => () => { CITY_DIM.value = 1; scene.fog?.color.set(FOG); }, [scene]);
+  return null;
+}
+
+export function IntroExterior() {
+  return (
+    <group name="intro-exterior">
+      <CityDimmer />
+      <Tower />
+      <Sparkles count={160} scale={[320, 120, 320]} position={[0, 30, 140]} size={3} speed={0.25} color="#9db8ff" opacity={0.45} />
+      <directionalLight position={[-220, 36, 320]} intensity={0.9} color="#f0a06a" />
+    </group>
+  );
+}
+
