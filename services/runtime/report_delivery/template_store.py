@@ -1,8 +1,7 @@
 """Stored templates — a workflow file input kept ONCE by its owner (spec
 ``docs/specs/hr-12-bhxh-decrease-resigned.html`` R-11 / R-12, T-16).
 
-Declare: a workflow input ``{"type": "file", "stored": true}`` (no new input type, no new
-skill type). Save: the owner uploads the workbook on the workflow settings page; it lands in
+Declare: a workflow input ``{"type": "file", "stored": true}`` (no new input type). Save: the owner uploads the workbook on the workflow settings page; it lands in
 MinIO under ``tenants/{tenant}/workflow-templates/{workflow}/{input}/v{n}/template.xlsx`` and
 a ``workflow_stored_templates`` row records the version, who/when, the content sha256 and the
 header fingerprint. Replacing = a NEW version; older rows stay (soft-delete by ``status``).
@@ -17,8 +16,8 @@ exactly one marker row, the cell values of the header block above it. A run whos
 differs stops with "mẫu đã đổi, cần xác nhận lại", naming the first differing cell — the owner
 confirms the new layout by saving it as a new version.
 
-Generic: no form-specific names. Fail-loud: every refusal is a ``ValueError`` subclass
-(:class:`StoredTemplateError`) the report op turns into an ``OperationError``.
+Generic, fail-loud: every refusal is a :class:`StoredTemplateError` (``ValueError``).
+A ``.docx`` template (spec ``hr-16`` G-4) is fingerprinted by its ``{{…}}`` name set.
 """
 
 from __future__ import annotations
@@ -34,6 +33,7 @@ from uuid import uuid4
 
 from services.infra.object_key_scope import require_tenant_scoped_key, tenant_key_prefix
 
+from .template_docx_marker import content_type_of, docx_difference, docx_fingerprint, is_docx, object_name_of
 from .template_marker import MARKER
 from .template_writer import MACRO_PART, TEMPLATE_MAX_BYTES, _zip_parts
 from .xlsx_sheet_xml import cell_text, parse_xml, q, shared_strings, split_ref, workbook_sheet_part
@@ -41,8 +41,7 @@ from .xlsx_sheet_xml import cell_text, parse_xml, q, shared_strings, split_ref, 
 #: Object-key scope segment under ``tenants/{tenant}/`` (``object_key_scope``).
 KEY_SCOPE = "workflow-templates"
 OBJECT_NAME = "template.xlsx"
-AUDIT_SAVED = "workflow_template.saved"
-AUDIT_USED = "workflow_template.used"
+AUDIT_SAVED, AUDIT_USED = "workflow_template.saved", "workflow_template.used"
 AUDIT_DOWNLOADED = "workflow_template.downloaded"
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 #: Lifetime of a presigned download link (same hour as ``/artifacts/{id}/download-url``).
@@ -50,8 +49,8 @@ DOWNLOAD_URL_TTL_SECONDS = 3600
 #: ``workflow_template.used`` sources (``choose_for_run``).
 SOURCE_STORED = "stored"
 SOURCE_RUN_UPLOAD = "run_upload"
-#: Only a macro-free OOXML workbook is a template (the marker writer refuses ``.xlsm``).
-ALLOWED_SUFFIXES = (".xlsx",)
+#: Macro-free OOXML only (the marker writers refuse ``.xlsm`` / ``.docm``).
+ALLOWED_SUFFIXES = (".xlsx", ".docx")
 #: Version history returned with a summary (newest first).
 HISTORY_LIMIT = 20
 
@@ -95,12 +94,12 @@ def stored_inputs(definition: Any) -> list[dict]:
 
 def safe_filename(name: Any) -> str:
     """``Path(name).name`` of an upload, refusing empty / dot / traversal names and any
-    suffix other than ``.xlsx``."""
+    suffix other than ``.xlsx`` / ``.docx``."""
     base = Path(str(name or "")).name.strip()
     if not base or base in {".", ".."} or base.startswith(".") or "\\" in base:
         raise StoredTemplateError("tên tệp mẫu không hợp lệ")
     if Path(base).suffix.lower() not in ALLOWED_SUFFIXES:
-        raise StoredTemplateError("chỉ nhận tệp mẫu Excel .xlsx (không nhận .xls, .xlsm, .csv)")
+        raise StoredTemplateError("chỉ nhận tệp mẫu .xlsx hoặc .docx (không nhận .xls, .xlsm, .docm, .csv)")
     return base
 
 
@@ -159,6 +158,8 @@ def _sheet_header(parts: dict[str, bytes], sheet: str, label: str) -> dict | Non
 
 def header_fingerprint(content: bytes, label: str = "tệp mẫu") -> dict[str, dict]:
     """Per marker sheet, the header block above its marker row (R-12)."""
+    if is_docx(content):  # Word: the fingerprint is its marker-name set (G-4)
+        return docx_fingerprint(content, label)
     parts = validate_workbook(content, label)
     out: dict[str, dict] = {}
     for sheet in _sheet_names(parts):
@@ -180,6 +181,8 @@ def _ref_order(ref: str) -> tuple[int, int]:
 def first_difference(saved: dict, current: dict | None, sheet: str) -> str | None:
     """The first differing header cell (row-major) between two sheet headers, as a
     Vietnamese sentence; ``None`` when identical."""
+    if "marker_names" in saved:
+        return docx_difference(saved, current)
     if current is None:
         return f"sheet '{sheet}' không còn đúng một dòng đánh dấu {{{{tên_trường}}}}"
     if int(saved.get("marker_row") or 0) != int(current.get("marker_row") or 0):
@@ -292,7 +295,7 @@ def _put_object(key: str, content: bytes) -> None:
 
     bucket = _bucket()
     try:
-        get_s3_client().put_object(Bucket=bucket, Key=key, Body=content, ContentType=XLSX_TYPE)
+        get_s3_client().put_object(Bucket=bucket, Key=key, Body=content, ContentType=content_type_of(key, XLSX_TYPE))
     except Exception as exc:  # any SDK/network failure ⇒ nothing recorded, fail loud
         raise StoredTemplateStorageError(f"không ghi được tệp mẫu vào kho lưu trữ: {exc}") from exc
 
@@ -317,7 +320,7 @@ def save_version(store, *, tenant_id: str, workflow_id: str, input_name: str, fi
             (tenant_id, workflow_id, input_name))
         version = int(dict(top)["top"]) + 1
         key = tenant_key_prefix(tenant_id, KEY_SCOPE, workflow_id, input_name,
-                                f"v{version}") + OBJECT_NAME
+                                f"v{version}") + object_name_of(name, OBJECT_NAME)
         _put_object(key, content)
         row = store._fetchone(
             conn, "INSERT INTO workflow_stored_templates (template_id, tenant_id, workflow_id, "
@@ -352,7 +355,7 @@ def download_link(store, row: dict, *, actor: str, disposition: str) -> dict:
     from services.infra.s3_client import get_s3_presign_client
 
     key = require_tenant_scoped_key(row["object_key"], row["tenant_id"], KEY_SCOPE)
-    params = {"Bucket": _bucket(), "Key": key, "ResponseContentType": XLSX_TYPE,
+    params = {"Bucket": _bucket(), "Key": key, "ResponseContentType": content_type_of(key, XLSX_TYPE),
               "ResponseContentDisposition": disposition}
     try:
         url = get_s3_presign_client().generate_presigned_url(

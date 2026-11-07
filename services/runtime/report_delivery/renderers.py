@@ -383,6 +383,23 @@ def _template_bytes(
     return filled.content
 
 
+def _docx_template_bytes(
+    report: CanonicalReport, template: dict[str, Any], language: str,
+    loader: "Callable[[dict[str, Any]], bytes] | None", warnings: "list[str] | None",
+) -> bytes:
+    """Fill the Word template's ``{{field}}`` markers (spec hr-16 G-1); no CSV-injection
+    prefixing (that guards spreadsheet formulas, not Word text)."""
+    if loader is None:
+        raise ValueError("report template needs the input document, which this path does not provide")
+    from .template_docx_marker import fill_docx_marker
+
+    filled = fill_docx_marker(_presentation_frame(report, language), loader(template),
+                              label=str(template.get("input") or "tệp Word mẫu"))
+    if warnings is not None:
+        warnings.extend(filled.warnings)
+    return filled.content
+
+
 def render_delivery(
     report: CanonicalReport, request: DeliveryRequest, language: str, *,
     template_loader: "Callable[[dict[str, Any]], bytes] | None" = None,
@@ -407,6 +424,9 @@ def render_delivery(
         elif request.format == "xlsx" and request.template:
             content = _template_bytes(
                 report, request.template, language, template_loader, warnings, diff)
+        elif request.format == "docx" and request.template:
+            content = _docx_template_bytes(
+                report, request.template, language, template_loader, warnings)
         elif request.format in {"csv", "xlsx"}:
             content = _tabular_bytes(report, request.format, language)
         elif request.format == "docx":

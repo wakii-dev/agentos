@@ -229,7 +229,7 @@ def test_template_report_fill_1_1_0_has_its_own_key_so_wf_hr_08_stays_on_1_0_0()
     # hr-12c OQ-5: 1.2.0 (= 1.1.0 + optional column_map, proved equal without it below)
     # answers the marker key now; WF-HR-08's key still resolves to 1.0.0.
     assert (by_key("report:lập báo cáo theo").version,
-            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.2.0")
+            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.3.0")
     assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
 
 

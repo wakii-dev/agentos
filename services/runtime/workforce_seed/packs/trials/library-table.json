@@ -1067,6 +1067,159 @@
           "match": "max_age_days"
         }
       ]
+    },
+    {
+      "skill_id": "table_sort",
+      "version": "1.0.0",
+      "params": {
+        "by": [
+          {
+            "field": "n",
+            "order": "desc"
+          }
+        ],
+        "group_first_seen": "g"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          },
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          }
+        ]
+      },
+      "expect": {
+        "rows_sorted": [
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "by": "n"
+          },
+          "match": "operations/0/params/rules/0/by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.0",
+      "params": {
+        "group_by": [
+          "g"
+        ],
+        "aggregations": [
+          {
+            "field": "k",
+            "func": "count",
+            "as": "n"
+          },
+          {
+            "field": "v",
+            "func": "first",
+            "as": "v_first"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "k": "a",
+            "v": null
+          },
+          {
+            "g": "y",
+            "k": "b",
+            "v": "p"
+          },
+          {
+            "g": "x",
+            "k": "c",
+            "v": "q"
+          },
+          {
+            "g": "x",
+            "k": "d",
+            "v": "r"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "g": "x",
+            "n": 3,
+            "v_first": "q"
+          },
+          {
+            "g": "y",
+            "n": 1,
+            "v_first": "p"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": "g",
+            "aggregations": [
+              {
+                "field": "k",
+                "func": "count",
+                "as": "n"
+              }
+            ]
+          },
+          "match": "operations/0/params/group_by"
+        }
+      ]
     }
   ]
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any, Iterable
@@ -37,6 +38,9 @@ class DeliveryRequest:
     #: Heading lines of an image deliverable, printed above the table.
     title: str | None = None
     source_note: str | None = None
+    #: One file per distinct value of this column (spec hr-16 G-2); ``filename`` then holds
+    #: ``{column}`` placeholders filled per group (``operations/report.py``).
+    split_by: str | None = None
 
 
 _CAPABILITIES: tuple[Capability, ...] = (
@@ -199,14 +203,16 @@ def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, Any] | 
     raw = item.get("template")
     if raw is None:
         return None
-    if fmt != "xlsx" or channel != "download":
-        raise ValueError("report template requires an xlsx download deliverable")
+    if fmt not in ("xlsx", "docx") or channel != "download":
+        raise ValueError("report template requires an xlsx or docx download deliverable")
     if not isinstance(raw, dict):
         raise ValueError("report template requires non-empty 'input' and 'sheet'")
     mode = raw.get("mode", "fill")
     if mode not in TEMPLATE_MODES:
         raise ValueError(f"report template mode must be one of {', '.join(TEMPLATE_MODES)}")
-    required = ("input",) if mode == "update_by_key" else ("input", "sheet")
+    if fmt == "docx" and mode != "marker":
+        raise ValueError("a docx report template requires mode 'marker'")
+    required = ("input",) if mode == "update_by_key" or fmt == "docx" else ("input", "sheet")
     if not all(isinstance(raw.get(key), str) and raw[key].strip() for key in required):
         raise ValueError(f"report template requires non-empty {' and '.join(map(repr, required))}")
     # ``fill`` stays byte-identical to the historic shape (no ``mode`` key added).
@@ -255,6 +261,28 @@ def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
             raise ValueError(f"report {name!r} must be non-empty text")
         out[name] = value.strip()
     return out
+
+
+SPLIT_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
+
+
+def _split_by(item: dict[str, Any], channel: str, filename: str | None,
+              template: dict[str, Any] | None) -> str | None:
+    """``split_by`` of a deliverable: a column name, download only, with ``{column}`` in the
+    file name (else every group would get the same name). Shape only; the column itself is
+    checked against the table at run time."""
+    value = item.get("split_by")
+    if value is None:
+        return None
+    if channel != "download":
+        raise ValueError("report 'split_by' requires a download deliverable")
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("report 'split_by' must be a column name")
+    if (template or {}).get("mode") == "update_by_key":
+        raise ValueError("report 'split_by' cannot be combined with an update_by_key template")
+    if not SPLIT_PLACEHOLDER.search(filename or ""):
+        raise ValueError("report 'split_by' requires a filename with a {column} placeholder")
+    return value.strip()
 
 
 def normalize_output_filename(fmt: str, value: Any) -> str:
@@ -306,11 +334,13 @@ def normalize_deliverables(
         filename = None
         if channel == "download":
             filename = _safe_filename(item.get("filename"), capability)
-            if filename in download_names:
+            if item.get("split_by") is None and filename in download_names:
                 raise ValueError(f"duplicate report download filename {filename!r}")
             download_names.add(filename)
+        template = _template(item, fmt, channel)
         normalized.append(DeliveryRequest(
-            channel, fmt, filename, _template(item, fmt, channel), **_image_heading(item, fmt)))
+            channel, fmt, filename, template, **_image_heading(item, fmt),
+            split_by=_split_by(item, channel, filename, template)))
     return tuple(normalized)
 
 

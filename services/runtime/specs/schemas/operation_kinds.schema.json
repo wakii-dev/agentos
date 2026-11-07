@@ -27,7 +27,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select"]
+          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select", "sort"]
         }
       },
       "allOf": [
@@ -89,6 +89,30 @@
                   ]
                 }
               }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "sort" } } },
+          "then": {
+            "description": "Stable multi-key row sort (operations/_sort_rows.py): ties keep input order, empty cells last. group_first_seen keeps the groups of that column in first-seen order and sorts inside each group. Absent column / mixed-type column fail closed at run time.",
+            "required": ["by"],
+            "properties": {
+              "by": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["field"],
+                  "properties": {
+                    "field": { "$ref": "#/$defs/fieldName" },
+                    "order": { "enum": ["asc", "desc"] }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "group_first_seen": { "$ref": "#/$defs/fieldName" },
+              "nulls": { "const": "last" }
             }
           }
         },
@@ -415,6 +439,7 @@
               "channel": { "type": "string", "enum": ["inline", "download"] },
               "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
               "filename": { "type": "string" },
+              "split_by": { "type": "string", "minLength": 1, "description": "download only: one file per distinct value of this table column, in first-seen order (`operations/report.py`, cap REPORT_SPLIT_MAX_FILES = 500). `filename` must hold a `{column}` placeholder, filled per group with the value reduced to a safe base name." },
               "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table." },
               "source_note": { "type": "string", "minLength": 1, "description": "png only: one line under the heading saying where the data comes from." },
               "template": {
@@ -475,7 +500,7 @@
                 "if": { "properties": { "mode": { "const": "update_by_key" } }, "required": ["mode"] },
                 "then": { "required": ["input", "key", "set"] },
                 "else": {
-                  "required": ["input", "sheet"],
+                  "required": ["input"],
                   "not": { "anyOf": [{ "required": ["key"] }, { "required": ["set"] }, { "required": ["stamp"] }, { "required": ["note"] }] }
                 },
                 "additionalProperties": false
