@@ -9698,6 +9698,14 @@ class RunSummary(BaseModel):
     from that step's own persisted table output (never stored, never computed).
 
     """
+    notes: list[str] | None = None
+    """
+    Present only when a step of the run left a note (`outputs._warnings`: an op skipped
+    because its input table had no rows, a `split_by` that made no file, a report that
+    was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
+    step order, read at request time (never stored), at most 20 of at most 300 characters.
+
+    """
     created_at: AwareDatetime
 
 

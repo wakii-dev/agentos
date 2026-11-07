@@ -50,6 +50,12 @@ def materialize_report_artifacts(
                         for item in value.deliveries
                     )
                 continue
+            if value.format == "bundle":
+                # The deliverables path (``report`` op) answered with NO file — e.g. a ``split_by``
+                # over an empty table (spec hr-16 AD-13, #1931). That is the whole answer: the
+                # legacy frame fallback below is only for the frame-only artifact (csv/xlsx), and
+                # must never invent a ``<name>.csv`` the author did not ask for.
+                continue
             filename = value.filename or f"{name}.csv"
             ext = Path(filename).suffix.lower()
             if ext == ".xls":

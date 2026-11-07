@@ -28,6 +28,11 @@ export interface RunSummary {
   artifacts?: RunSummaryArtifact[];
   /** Bảng "Kết quả" — chỉ có khi định nghĩa quy trình khai `result_steps` (spec ams-inc-08-1-aegis T-15). */
   results?: RunSummaryResultTable[];
+  /**
+   * Lưu ý các bước để lại (`outputs._warnings`: bước bỏ qua vì bảng đầu vào không có dòng, tách file
+   * không ra file…) — server đọc lúc yêu cầu, chữ của chính bước (spec hr-16 AD-13, #1931).
+   */
+  notes?: string[];
   created_at?: string;
 }
 
@@ -105,7 +110,8 @@ export function summaryHasContent(summary: RunSummary): boolean {
   return verifiedNarrative(summary) !== null
     || summary.narrative_status === "held"
     || Object.keys(summary.numbers?.counts ?? {}).length > 0
-    || (summary.numbers?.rules ?? []).length > 0;
+    || (summary.numbers?.rules ?? []).length > 0
+    || (summary.notes ?? []).length > 0;
 }
 
 /** Mã lượt chạy từ `turn_id` của lượt `run_result` (`run_result:<run_id>:<status>`). */

@@ -570,6 +570,7 @@
   "work.runs.login-wait.send-failed": "Could not send.",
   "work.runs.login-wait.sending": "Sending…",
   "work.runs.summary.narrative-held": "The written summary was held back because it did not match the computed numbers — showing the numbers only.",
+  "work.runs.summary.notes-label": "Notes left by the steps",
   "work.runs.summary.numbers-caption": "Figures computed deterministically from the shift's results",
   "work.runs.summary.rule-impact": "{label}: {before} → {after} rows",
   "work.runs.summary.rules-label": "Impact of each rule",
