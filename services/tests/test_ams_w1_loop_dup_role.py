@@ -1,8 +1,8 @@
 """#1835 — AMS W1-01 ask-back loop, W6 role already held, bare-keyword routing (offline, no DB).
 
 * W1-01 asks the requester back ONCE: a bot ask-back is itself a ticket update, so the poll
-  re-runs W1-01 every interval — when the ticket's LAST comment is already that ask-back,
-  ``s05`` is skipped (a requester reply after it re-opens the ask).
+  re-runs W1-01 every interval — when the ticket already carries that exact ask-back text
+  (``s05a_ask_text.posted_before``), ``s05`` is skipped (R-8, ams-w1-auto-access-monitor).
 * SR-10.1 reads the project role BEFORE granting: a user who already holds it is not added
   again (Jira answers 404 "already a member" and the run failed) — the read-back, comment
   and hand-off to W1-04 then proceed as for a fresh grant.
@@ -54,27 +54,30 @@ def _derive(step: dict, row: dict) -> dict:
     return out.iloc[0].to_dict()
 
 
-ASK = "@nv.mau AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: x."
+ASK = "[~nv.mau] AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: x."
 
 
 @pytest.mark.parametrize("comments,want", [
     (None, 0),                                                      # no comment yet
     ([{"author": "bot", "body": ASK}], 1),                          # just asked ⇒ wait
-    ([{"author": "bot", "body": ASK}, {"author": "nv.mau", "body": "đã bổ sung"}], 0),
+    # spec ams-w1-auto-access-monitor R-8: the SAME text is never posted twice on a ticket,
+    # even after a requester reply (a new / different reason is a new text ⇒ posted)
+    ([{"author": "bot", "body": ASK}, {"author": "nv.mau", "body": "đã bổ sung"}], 1),
     ([{"author": "bot", "body": ASK.replace("TADS-1", "TADS-2")}], 0),  # another ticket
+    ([{"author": "bot", "body": ASK.replace(": x.", ": y.")}], 0),       # another reason
 ])
-def test_asked_already_is_the_last_comment_being_our_ask_back(comments, want):
-    got = _derive(_w1()["s07a_project_key"], {"key": "TADS-1", "text": "x", "use_case_code": "",
-                                              "target_user": "", "comments": comments})
-    assert got["asked_already"] == want
+def test_the_same_ask_back_text_is_posted_once_per_ticket(comments, want):
+    got = _derive(_w1()["s05a_ask_text"], {"comments": comments, "body": ASK})
+    assert got["posted_before"] == want
 
 
-@pytest.mark.parametrize("asked,want", [(0, True), (1, False)])
-def test_the_ask_back_is_written_once(asked, want):
+@pytest.mark.parametrize("posted,want", [(0, True), (1, False)])
+def test_the_ask_back_is_written_once(posted, want):
     step = _w1()["s05_jira_add_comment"]
-    assert "s07a_project_key" in step["depends_on"]
+    assert "s05a_ask_text" in step["depends_on"]
+    assert step["params"]["comment_body"] == "${s05a_ask_text.rows_derived.0.body}"
     vars_ = {"s03_evaluator": {"verdict": {"blocked": 1}},
-             "s07a_project_key": {"rows_derived": [{"asked_already": asked}]}}
+             "s05a_ask_text": {"rows_derived": [{"posted_before": posted}]}}
     assert _guard(step["guard"], vars_) is want
 
 
@@ -97,37 +100,41 @@ def test_the_role_is_read_before_the_grant_and_a_member_is_not_added_again():
     assert "s04f_role_actor.matched.0.name" in steps["s05a_jira_add_comment"]["guard"]
 
 
-def _keywords(kw: str) -> list[str]:
-    step = _w1()["s07a_project_key"]
-    expr = next(d["expr"] for d in step["params"]["derivations"] if d["as"] == kw)
-    body = expr.split("for k in [", 1)[1].split("] if", 1)[0]
-    return [re.sub(r"\\(.)", r"\1", lit[1:-1]) for lit in re.findall(r"'(?:[^'\\]|\\.)*'", body)]
+def _rules() -> list[dict]:
+    data = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+    return next(t["rows"] for t in data["tables"] if t["name"] == "ams_use_case_keywords")
 
 
-def _kw_of(use_case: str) -> str:
-    scores = next(d["expr"] for d in _w1()["s07a_project_key"]["params"]["derivations"]
-                  if d["as"] == "kw_scores")
-    return re.search(r"\['" + re.escape(use_case) + r"', col\['(kw_\d+)'\]\]", scores).group(1)
+def _route(text: str) -> dict:
+    return _derive(_w1()["s07a_project_key"], {"key": "TADS-1", "text": text,
+                                               "use_case_code": "", "target_user": "",
+                                               "comments": None, "kw_rules": _rules()})
 
 
 def test_bare_access_word_is_not_epayment_vocabulary():
-    inc = _keywords(_kw_of("INC-17.1"))
-    sr = _keywords(_kw_of("SR-10.1"))
-    assert not any(re.search(k, "Hỗ trợ phân quyền") for k in inc)
-    assert any(re.search(k, "Hỗ trợ phân quyền Confluence") for k in sr)
-    assert any(re.search(k, "phân quyền Jira") for k in sr)
+    rules = _rules()
+    inc = [r for r in rules if r["use_case"] == "INC-17.1"]
+    assert not any(all(re.search(t, "Hỗ trợ phân quyền") for t in r["all_of"]) for r in inc)
+    assert _route("Hỗ trợ phân quyền Confluence")["use_case"] == "SR-10.1"
 
 
-def test_ask_back_marker_matches_the_comment_it_dedupes():
-    """The ``asked_already`` marker is a literal copy of the ``s05`` comment's opening —
-    reword one without the other and the ask-back loop silently returns."""
-    steps = _w1()
-    expr = next(d["expr"] for d in steps["s07a_project_key"]["params"]["derivations"]
-                if d["as"] == "asked_already")
-    head, tail = re.search(r"\('([^']*)' \+ cell_text\(col\['key'\]\) \+ '([^']*)'\)",
-                           expr).groups()
-    body = steps["s05_jira_add_comment"]["params"]["comment_body"]
-    assert (head + "${ticket.key}" + tail) in body
+def test_generic_words_weigh_low_and_combos_need_no_adjacency():
+    """R-1: generic words (space/project/role/PO/shop) weigh 0.25; 'phân quyền' + a system
+    name anywhere in the text is a strong SR-10.1 combo."""
+    rules = _rules()
+    low = {r["all_of"][0] for r in rules if r["weight"] == 0.25}
+    assert {"(?i)space", "(?i)project", "(?i)role", r"(?i)\bPO\b", "(?i)shop"} <= low
+    for text in ("Phân quyền user vào user vào conflu", "Phân quyền user vào jira",
+                 "Phân quyền JIRA cho user 42113"):
+        assert _route(text)["use_case"] == "SR-10.1", text
+
+
+def test_a_tie_names_the_tied_use_cases():
+    got = _route("Lệch báo cáo quỹ")
+    assert got["use_case"] == ""
+    assert got["route_reason"] == ("mơ hồ giữa INC-01.1 / INC-05.1 / INC-16.1 / INC-16.2 "
+                                   "(điểm từ khoá bằng nhau)")
+    assert "AMS chọn quy trình" in got["route_note"]
 
 
 @pytest.mark.parametrize("text,want", [
@@ -137,10 +144,7 @@ def test_ask_back_marker_matches_the_comment_it_dedupes():
     ("Phân quyền ePayment không tìm thấy Manager phê duyệt", "INC-17.1"),
 ])
 def test_bare_access_word_asks_back_and_named_systems_route(text, want):
-    got = _derive(_w1()["s07a_project_key"], {"key": "TADS-1", "text": text,
-                                              "use_case_code": "", "target_user": "",
-                                              "comments": None})
-    assert got["use_case"] == want
+    assert _route(text)["use_case"] == want
 
 
 def test_w1_04_handoff_does_not_wait_on_the_skipped_grant():

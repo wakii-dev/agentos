@@ -498,6 +498,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
@@ -1132,6 +1159,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Hỗ trợ cập nhật thông tin khách hàng – Inactive Khách hàng",
@@ -1743,6 +1797,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàng",
@@ -2284,6 +2365,33 @@
             "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -2831,6 +2939,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Lỗi đẩy mũi tiêm lên cổng báo lỗi \"Lỗi đẩy tiêm TCQG\"",
@@ -3338,6 +3473,33 @@
             "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -3864,6 +4026,33 @@
             "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4431,6 +4620,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Cập nhật Account tiêm chủng quốc gia",
@@ -4938,6 +5154,33 @@
             "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -5451,6 +5694,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Hỗ trợ cập nhật mũi tiêm – Xoá lịch sử mũi tiêm",
@@ -5958,6 +6228,33 @@
             "handoff_only": true,
             "label": "Khu vực mới",
             "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"

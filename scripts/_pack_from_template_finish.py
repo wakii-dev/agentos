@@ -91,7 +91,7 @@ WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden
 #: ``ai/chat_cards.next_steps_from_definition``; ``result_steps`` = the steps whose first
 #: table the run page shows, ``run_result_tables`` — checked by ``pack_checks``).
 DEFINITION_KEYS = {"next_steps", "result_steps"}
-STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
+STEP_KEYS = {"params", "config", "approver_role", "approver_from", "guard", "degrade_when_skipped",
              "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
@@ -403,6 +403,15 @@ def widen_contracts(packs: dict[str, dict]) -> None:
                 for t in allowed:
                     for i in _required(by_id[t]):
                         union.setdefault(i["name"], i)
+                # #1845: every key the dispatcher hands on must be declared by every
+                # target, else check_declared_inputs refuses the hand-off — optional
+                # target inputs (jira_project, monitor …) included, not only required.
+                for key in (params.get("handoff_inputs") or {}):
+                    if key in union or str(key).startswith("_") or key == "chain":
+                        continue
+                    decl = next((i for t in allowed for i in by_id[t]["definition"]
+                                 .get("inputs") or [] if i.get("name") == key), None)
+                    union[key] = decl or {"name": key, "type": "string", "label": key}
                 for t in allowed:
                     declared = {i["name"] for i in by_id[t]["definition"].get("inputs") or []}
                     extra = [{"name": i["name"], "type": i.get("type") or "string",
