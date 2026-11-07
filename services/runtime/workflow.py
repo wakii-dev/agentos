@@ -47,10 +47,11 @@ with workflow.unsafe.imports_passed_through():
     import simpleeval  # noqa: F401 — pulled through; used transitively by expr_engine
     from .specs import expr_engine as _expr_engine  # noqa: F401 — transitive guard dep
     from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
-                              barrier_skip as _shared_barrier_skip)
+                              barrier_skip as _shared_barrier_skip, skip_record)
     from .specs.run_terminal import (DEGRADE_PATCH, SKIP_REASONS_VAR,  # F-2 writer
                                      skip_reasons_so_far, terminal_run_status)
     from .specs.text_render import resolve_display  # an approval card's text
+    from .approval_assignee import ASSIGNEE_PATCH, with_assignee  # ams-w1 R-9 (pure)
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
@@ -236,6 +237,9 @@ async def record_governed_approval_step(
         return {"approval_id": None, "auto_skip": True, "auto_approved": False,
                 "required_approvers": 1, "escalated": False}
     payload = dict(payload or {})
+    from .approval_assignee import ASSIGNEE_KEY, assign_or_fail  # ams-w1 R-9
+    assigned = assign_or_fail(store, sid=sid, run_id=run_id, step_id=step_id, role=role,
+                              spec=payload.pop(ASSIGNEE_KEY, None))
     candidates = payload.pop(CANDIDATES_KEY, None)
     # T-13 A2: ``egress_bindings`` is written ONLY from ``bindings_for`` — an authored one
     # (the step's own payload) is dropped, even when this approval binds nothing.
@@ -298,6 +302,7 @@ async def record_governed_approval_step(
                 required_approvers=1,
                 escalated=False,
                 amount=amount,
+                assigned_sub=assigned,
             )
         )
         store.decide_approval(appr_id, status="approved", decided_by=decider, comment=outcome)
@@ -333,6 +338,7 @@ async def record_governed_approval_step(
             required_approvers=eff.required_approvers,
             escalated=eff.escalate,
             amount=amount,
+            assigned_sub=assigned,
         )
     )
     return {
@@ -1221,6 +1227,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                 break
             payload = strip_authored(resolve_display(step.get("payload", {}), vars_, _resolve))
             payload[PROBLEM_KEY] = problem
+            if workflow.patched(ASSIGNEE_PATCH):  # the re-opened card keeps its one decider
+                payload = with_assignee(payload, step, vars_, _resolve)
             if workflow.patched("external-egress-bindings-v1"):  # same as the first card
                 payload[CANDIDATES_KEY] = egress_candidates(steps, step["id"], vars_, _resolve)
             # amount None: a re-opened card is never policy-auto-approved (quorum applies).
@@ -1365,6 +1373,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                 # T-13 A2: the authored payload never carries platform-only keys (pure dict
                 # op — the command sequence is unchanged, so no new patch id is needed).
                 payload = strip_authored(payload)
+                if workflow.patched(ASSIGNEE_PATCH):  # ams-w1 R-9: approver_from → one decider
+                    payload = with_assignee(payload, step, vars_, _resolve)
                 if workflow.patched("external-egress-bindings-v1"):  # mcp-external-gateway R-6
                     payload = {**payload, CANDIDATES_KEY: egress_candidates(
                         getattr(self, "_def_steps", []), step_id, vars_, _resolve)}
@@ -1552,7 +1562,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             # Guard check (mirrors the generic branch + the dev executor).
             guard_expr = step.get("guard")
             if guard_expr and not guard(guard_expr, vars_):
-                vars_[step_id] = {"skipped": True, "guard": guard_expr}
+                vars_[step_id] = skip_record(guard_expr, vars_, workflow.patched)  # R-1
                 outputs[step_id] = vars_[step_id]
                 return "continue"
 
@@ -1624,7 +1634,8 @@ class RunWorkflow(FrontierSchedulerMixin):
             return "continue"
         elif step_type == "handoff":  # ADR-0093 / T-6: detached child run, triggers.workflows
             if step.get("guard") and not guard(step["guard"], vars_):
-                vars_[step_id] = outputs[step_id] = {"skipped": True, "guard": step["guard"]}
+                vars_[step_id] = outputs[step_id] = skip_record(step["guard"], vars_,
+                                                                workflow.patched)
                 return "continue"
             hand = _resolve(step.get("inputs", {}), vars_, fail_loud=fail_loud_refs)
             vars_[step_id] = outputs[step_id] = await _run_handoff_step(step, hand, run_id=run_id)
@@ -1786,7 +1797,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             # Guard check
             guard_expr = step.get("guard")
             if guard_expr and not guard(guard_expr, vars_):
-                vars_[step_id] = {"skipped": True, "guard": guard_expr}
+                vars_[step_id] = skip_record(guard_expr, vars_, workflow.patched)  # R-1
                 outputs[step_id] = vars_[step_id]
                 return "continue"
 

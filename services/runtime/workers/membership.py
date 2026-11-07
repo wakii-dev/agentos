@@ -11,7 +11,7 @@ door                         call
 chat confirm → start a run   ``intent/dispatch.start_run``
 intent candidate labels      ``intent/context.allowed_labels`` (SQL predicate)
 scheduled firing             ``may_run_as_subject`` (handoff IR-5)
-approval inbox + decide      ``may_decide`` / ``decidable_run_ids``
+approval inbox + decide      ``may_decide`` / ``visible_approvals`` (+ R-9 assignee)
 ===========================  ==============================================
 
 The roster CRUD the ``/workers/{id}/members`` route needs lives in the sibling
@@ -27,11 +27,8 @@ The rule
 
 There is deliberately **no visibility carve-out** (spec ``v3-teach-byot`` AD-1): once
 a worker has a roster, ONLY its members run its workflows. Workers default to a
-SHARED visibility, so a "tenant-visible workflow on a shared worker is open to
-everyone" branch would have reopened every such process to the whole tenant even
-after somebody had been assigned — measured at 17/34 published workflows and 21/21
-workers on the cluster, i.e. it voided O-3 exactly in the state O-3 is about. Opening
-a process tenant-wide is expressed as DATA instead: assign the tenant's own org unit.
+SHARED visibility, so such a branch would reopen every process to the whole tenant
+(measured: 17/34 workflows, 21/21 workers). Tenant-wide = assign the tenant's org unit.
 
 Keeping existing data working (deliberate, documented)
 ------------------------------------------------------
@@ -415,16 +412,25 @@ def _matches_approver(approvers: Sequence[dict[str, Any]], *, sub: str,
     return False
 
 
+def _assignee_verdict(principal: Any, assigned_sub: Any) -> bool | None:
+    """R-9: a stamped ``assigned_sub`` is for that subject ALONE (admin bypasses); ``None``
+    = no per-ticket assignee, so the O-4 worker/role rule applies."""
+    who = str(assigned_sub or "").strip()
+    return None if not who else (is_admin(principal) or subject_of(principal) == who)
+
+
 def may_decide(target: Any, principal: Any, *, run_id: str = "",
-               worker_id: str | None = None) -> Decision:
+               worker_id: str | None = None, assigned_sub: str | None = None) -> Decision:
     """May ``principal`` decide an approval of this run? (spec O-4)
 
-    When the owning worker HAS assigned approvers, only they may decide — holding the
-    approver ROLE is not enough, which is the whole point of O-4. With none assigned
-    (or no owning worker) the role-based behaviour is unchanged. Separation of duties
-    ("the requester may not decide") is enforced separately in the route and is NOT
-    weakened by an allow here.
-    """
+    A per-ticket ``assigned_sub`` (R-9) wins first. Else, when the owning worker HAS
+    assigned approvers, only they may decide (the role alone is not enough — O-4);
+    none assigned / no worker ⇒ role-based as before. Separation of duties is
+    enforced separately in the route and is NOT weakened by an allow here."""
+    mine = _assignee_verdict(principal, assigned_sub)  # checked BEFORE O-4 (R-9)
+    if mine is not None:
+        return Decision(bool(mine), "assigned_sub" if mine else "not_assigned_sub", "" if mine
+                        else f"phiếu này chỉ dành cho người duyệt '{assigned_sub}'")
     wid = worker_id if worker_id is not None else worker_of_run(target, run_id)
     if is_admin(principal):
         return Decision(True, "admin", worker_id=wid)
@@ -446,10 +452,8 @@ def decidable_run_ids(target: Any, principal: Any,
                       run_ids: Sequence[str]) -> set[str]:
     """Subset of ``run_ids`` whose approvals ``principal`` may see / decide.
 
-    Batched on purpose: the inbox read must not become one query per row. Resolves
-    every run's owning worker in ONE statement, then applies :func:`may_decide`'s
-    rule once per distinct worker (a handful, not one per approval). A ``run_id``
-    with no row (deleted / legacy) keeps the old behaviour: visible.
+    Batched: ONE statement resolves every run's owning worker, then :func:`may_decide`'s
+    rule runs once per distinct worker. A ``run_id`` with no row stays visible.
     """
     ids = [str(r) for r in dict.fromkeys(run_ids) if str(r or "").strip()]
     if not ids:
@@ -477,10 +481,20 @@ def decidable_run_ids(target: Any, principal: Any,
     return out
 
 
+def visible_approvals(target: Any, principal: Any, rows: Sequence[dict]) -> list[dict]:
+    """The approvals ``principal`` may see / decide — the read twin of :func:`may_decide`
+    (assignee first, then :func:`decidable_run_ids`; a run-less row stays visible)."""
+    mine = [_assignee_verdict(principal, r.get("assigned_sub")) for r in rows]
+    ok = decidable_run_ids(target, principal, [str(r.get("run_id") or "")
+                                               for r, m in zip(rows, mine) if m is None])
+    return [r for r, m in zip(rows, mine)
+            if m or (m is None and (not r.get("run_id") or str(r["run_id"]) in ok))]
+
+
 __all__ = [
     "ASSIGNMENT_PARAM_KEYS", "PERMISSION_RUN_TRIGGER", "Decision",
     "approvers_for", "assignment_params", "assignment_predicate", "cursor_of",
     "decidable_run_ids", "fetch_one", "fetch_rows", "has_permission", "is_admin",
     "may_decide", "may_run", "may_run_as_subject", "principal_unit_refs",
-    "subject_of", "worker_of_run",
+    "subject_of", "visible_approvals", "worker_of_run",
 ]

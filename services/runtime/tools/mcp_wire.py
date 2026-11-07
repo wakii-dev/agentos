@@ -159,9 +159,11 @@ def parse_rpc_body(body: bytes, content_type: str | None, *, request_id: int) ->
             continue  # notifications / other ids on the same stream
         if "error" in msg:
             err = msg.get("error") or {}
+            invalid = err.get("code") == -32602  # invalid params ⇒ final (R-7)
             raise McpCallError(
                 f"Cổng MCP từ chối yêu cầu (mã {err.get('code')}): {err.get('message', '')}",
-                reason="http")
+                reason="schema" if invalid else "http",
+                code="invalid_arguments" if invalid else "")
         result = msg.get("result")
         if not isinstance(result, dict):
             break

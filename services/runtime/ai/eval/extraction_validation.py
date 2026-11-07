@@ -5,7 +5,7 @@ from typing import Any
 
 from services.runtime.ai.extraction_contract import validate_raw_result
 
-from .grounding import verify_span
+from .grounding import ground_value_in_source, verify_span
 
 
 #: Field confidence is DETERMINISTIC (factory S2a, spec digital-worker-factory R-8): a value
@@ -50,7 +50,7 @@ def validate_extraction_result(
     optional param) the result also carries per-field ``confidence`` and the
     ``review`` routing (:func:`review_fields`).
     """
-    validated = validate_raw_result(result, fields)
+    validated = validate_raw_result(result, fields, source_text=source_text)
     data = validated["data"]
     raw_evidence = validated["evidence"]
     output_data: dict[str, Any] = {}
@@ -67,6 +67,12 @@ def validate_extraction_result(
             continue
 
         verdict = verify_span(source_text, value, source_span, field["type"])
+        if verdict["status"] != "verified":
+            # R-6: the model's quote failed, but the value may be in the source verbatim;
+            # ground it there (never trust the quote). Absent value ⇒ stays unverified.
+            recovered = ground_value_in_source(source_text, value, field["type"])
+            if recovered is not None:
+                source_span, verdict = recovered, {"status": "verified", "reason": ""}
         if verdict["status"] == "verified":
             output_data[name] = value
             output_evidence[name] = {

@@ -23,6 +23,12 @@ EXTRACTION_DEMOTED = Counter(
     "agentos_extraction_demoted_total", "Extracted fields demoted to null", ["reason"])
 
 
+#: Evidence spans synthesised from the source for a value found verbatim there (R-6).
+EXTRACTION_SPAN_RECOVERED = Counter(
+    "agentos_extraction_span_recovered_total",
+    "Extraction evidence spans grounded from the source text", ["reason"])
+
+
 def _has_quote(span: Any) -> bool:
     return (isinstance(span, dict) and set(span) == {"quote"}
             and isinstance(span["quote"], str) and bool(span["quote"].strip()))
@@ -136,7 +142,8 @@ def count_request_tokens(*, system_prompt: str, user_prompt: str, tools: list[di
     return max(1, math.ceil(payload_bytes / _APPROX_BYTES_PER_TOKEN) + 64)
 
 
-def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, Any]:
+def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
+                        source_text: str | None = None) -> dict[str, Any]:
     """Validate the raw LLM extraction envelope without publishing it.
 
     This is the single structural source of truth shared by Phase B's public
@@ -165,6 +172,16 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, 
         if value is None:
             ev["source_span"] = None  # no value: a leftover span proves nothing (#1717)
             continue
+        if not _has_quote(span) and source_text:
+            # R-6 (ams-w1): no quote, but the value itself may sit verbatim in the source
+            # (``User: 39668``). The span is taken from the SOURCE, never from the model,
+            # and Phase C still verifies it; a value absent from the source stays demoted.
+            from services.runtime.ai.eval.grounding import ground_value_in_source
+
+            recovered = ground_value_in_source(source_text, value, by_name[name]["type"])
+            if recovered is not None:
+                span = ev["source_span"] = recovered
+                EXTRACTION_SPAN_RECOVERED.labels("missing_span").inc()
         if not _has_quote(span):
             # G0 inv. 4 / G8: a value with no evidence is unverified, so it is demoted to
             # null and the field reads as missing. One unproved field must not stop the

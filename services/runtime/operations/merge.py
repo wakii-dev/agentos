@@ -102,6 +102,23 @@ def _keep_integer_columns(result: pd.DataFrame, frames: list[pd.DataFrame]) -> p
     return result
 
 
+def _nulls_to_none(result: pd.DataFrame) -> pd.DataFrame:
+    """Unmatched join rows leave NaN / NaT / pd.NA in the other side's cells. Downstream
+    templates read those cells as plain values (``(x.col or '')``) — NaN is truthy and pd.NA
+    raises, so a "no match" silently reads as a match. Make every missing cell Python
+    ``None`` (JSON null) in the columns that have one; complete columns keep their dtype.
+    Float columns keep NaN (and their dtype) so downstream arithmetic / aggregates in
+    other packs are unchanged (senior review #1845)."""
+    for c in result.columns:
+        col = result[c]
+        if pd.api.types.is_float_dtype(col):
+            continue
+        if col.isna().any():
+            result[c] = pd.Series([None if pd.isna(v) else v for v in col.tolist()],
+                                  index=result.index, dtype=object)
+    return result
+
+
 def _as_frames(data) -> list[pd.DataFrame]:
     if data is None:
         return []
@@ -191,7 +208,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
                 raise OperationError(f"join_key {join_key} join failed: {exc}", kind="merge") from exc
         if created_ind and created_ind in result.columns:  # Categorical → plain text (JSON-safe, comparable)
             result[created_ind] = result[created_ind].astype(str)
-        result = _joined_lineage(_keep_integer_columns(result, frames), frames)
+        result = _joined_lineage(_nulls_to_none(_keep_integer_columns(result, frames)), frames)
     elif mode == "union":
         # Vertical UNION of ONE key column from EACH input frame into a single DISTINCT
         # column — the reconciliation "key spine" built from two DIFFERENTLY-NAMED key

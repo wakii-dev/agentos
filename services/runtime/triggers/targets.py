@@ -155,7 +155,8 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
     """``inputs`` against the target's declared ``definition.inputs`` — fail-loud.
 
     * every key must be declared (an undeclared key would be silently ignored);
-    * every required input without a default must be present and non-null;
+    * every required input without a default must be present, non-null and (a string)
+      non-blank — ``''`` / whitespace counts as missing;
     * a value's JSON type must match the declared ``type`` (types outside the table
       — ``file`` … — cannot be supplied by a machine and are refused); a ``table`` takes
       the rows an upstream step produced (:func:`_is_table_value`, ams-sr-02-1-aegis);
@@ -173,6 +174,8 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
                            code="HandoffInputInvalid")
     for name, decl in declared.items():
         value = supplied.get(name)
+        if isinstance(value, str) and not value.strip() and decl.get("required"):
+            value = None  # R-7: a blank required input is MISSING, never handed on as ''
         if value is None:
             if decl.get("required") and decl.get("default") is None:
                 raise SpawnRefused(f"thiếu đầu vào bắt buộc {name!r}",

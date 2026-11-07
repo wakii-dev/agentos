@@ -49,6 +49,9 @@ MAX_AMENDMENTS = 32
 MAX_VALUE_LEN = 512
 #: ``editable_inputs`` entry key: a ``${ref}`` to the run's own suggestions (R-11).
 SUGGESTED_KEY = "suggested"
+# R-11: suggestions read from a tool on the card's CURRENT values (an options-source shape:
+# server/tool/arguments with ${input} refs/items/value), resolved per options request.
+SUGGESTED_FROM_KEY = "suggested_from"
 #: Most suggestions shown on one field (a card, not a list page).
 MAX_SUGGESTED = 50
 #: Step types never re-run by an amendment: control barriers and detached hand-offs
@@ -365,7 +368,7 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
     return approval_id, decision
 
 
-__all__ = ["AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
+__all__ = ["SUGGESTED_FROM_KEY", "AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
            "MAX_VALUE_LEN", "PROBLEM_KEY", "amended_values", "amendment_problems",
            "conjuncts", "dependent_steps", "editable_entries", "editable_inputs",
            "effective_inputs", "find_step", "input_specs", "recheck_problem", "record",

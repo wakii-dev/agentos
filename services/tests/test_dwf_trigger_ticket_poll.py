@@ -218,6 +218,9 @@ def test_an_updated_ticket_is_a_new_run(store, monkeypatch, tmp_path):
     later = {"issues": [_issue("AMS-101", "2026-10-24T10:00:00.000+0700")], "total": 1}
     _fake_search(monkeypatch, [BATCH, later])
     _mark(store, _poll(store, key, tmp_path))
+    # R-8 (#1845): a newer version is only a new run once the open one is terminal.
+    with store._conn() as conn:
+        conn.execute("UPDATE runs SET status = 'succeeded' WHERE workflow_id = %s", (WF,))
     again = _poll(store, key, tmp_path)
     assert [i["inputs"]["ticket"]["updated"] for i in again["items"]] == [
         "2026-10-24T10:00:00.000+0700"]

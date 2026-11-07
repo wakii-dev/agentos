@@ -56,6 +56,13 @@ def _apply_approvals_tenant_postgres(conn) -> None:
     apply_appr_tenant_pg(conn)
 
 
+def _apply_approvals_assignee_postgres(conn) -> None:
+    """Add ``approvals.assigned_sub`` (ams-w1 R-9: a ticket's approval for ONE person,
+    stamped by ``store.create_approval``). Idempotent."""
+    from .approvals_assignee import apply_postgres as apply_appr_assignee_pg
+    apply_appr_assignee_pg(conn)
+
+
 def _apply_approvals_quorum_postgres(conn) -> None:
     from .approvals_quorum import apply_postgres as apply_appr_quorum_pg
     apply_appr_quorum_pg(conn)
