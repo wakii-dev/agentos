@@ -32,7 +32,7 @@ import logging
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from services.infra.object_key_scope import ObjectKeyScopeError
-from services.runtime.report_delivery import template_store
+from services.runtime.report_delivery import template_accept, template_store
 from services.runtime.report_delivery.template_writer import TEMPLATE_MAX_BYTES
 
 from ._lifecycle_permissions import require_lifecycle_permission
@@ -49,12 +49,14 @@ def _store():
     return get_store()
 
 
-def _stored_input(row: dict, wf_id: str, input_name: str) -> None:
-    """404 unless ``input_name`` is a ``stored`` file input of the workflow's definition."""
-    names = {str(d["name"]) for d in template_store.stored_inputs(row.get("definition"))}
-    if input_name not in names:
+def _stored_input(row: dict, wf_id: str, input_name: str) -> dict:
+    """The ``stored`` file input's declaration; 404 unless ``input_name`` is one of the
+    workflow definition's."""
+    declared = {str(d["name"]): d for d in template_store.stored_inputs(row.get("definition"))}
+    if input_name not in declared:
         raise HTTPException(404, detail=(
             f"Quy trình {wf_id} không có ô dữ liệu '{input_name}' dùng mẫu cố định"))
+    return declared[input_name]
 
 
 def _workflow(store, p: Principal, wf_id: str, *, write: bool) -> dict:
@@ -90,9 +92,10 @@ async def save_stored_template(
         p: Principal = Depends(require_lifecycle_permission("workflow.edit"))) -> dict:
     store = _store()
     row = _workflow(store, p, wf_id, write=True)
-    _stored_input(row, wf_id, input_name)
-    try:
-        filename = template_store.safe_filename(file.filename)  # sanitized: Path(name).name
+    decl = _stored_input(row, wf_id, input_name)
+    try:  # sanitized: Path(name).name; then the type the input is declared for
+        filename = template_accept.check_accepted(
+            template_store.safe_filename(file.filename), decl.get("accept"))
     except template_store.StoredTemplateError as exc:
         raise HTTPException(422, detail=f"Chưa lưu: {exc}.") from None
     content = await read_bounded(file, TEMPLATE_MAX_BYTES)

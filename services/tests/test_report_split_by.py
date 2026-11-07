@@ -164,3 +164,38 @@ def test_normalize_keeps_split_by_and_allows_same_name_pattern_once():
         {"deliverables": [{"channel": "download", "format": "docx", "filename": "q-{shop}.docx",
                            "split_by": " shop ", "template": {"input": "t", "mode": "marker"}}]})
     assert request.split_by == "shop" and request.filename == "q-{shop}.docx"
+
+
+# ── file names go through the same normalisation as every other download name (#1931) ──
+
+def test_a_value_ending_in_a_dot_does_not_leave_a_double_dot_in_the_name():
+    """``x.`` + ``.csv`` would be ``x..csv`` (a dot-dot name, and Windows drops the trailing dot)."""
+    frame = pd.DataFrame({"k": ["x.", "y. "]})
+    names = [d.filename for d in _run(_params(filename="f-{k}.csv", split_by="k"), frame).deliveries]
+    assert names == ["f-x.csv", "f-y.csv"]
+
+
+def test_the_extension_always_comes_from_the_deliverable_format():
+    frame = pd.DataFrame({"k": ["x.pdf"]})
+    (delivery,) = _run(_params(filename="f-{k}", split_by="k"), frame).deliveries
+    assert delivery.filename.endswith(".csv") and delivery.filename.count(".csv") == 1
+
+
+def test_names_that_differ_only_by_case_are_a_clash():
+    frame = pd.DataFrame({"k": ["Ab", "aB"]})
+    with pytest.raises(OperationError, match="same file name"):
+        _run(_params(filename="{k}.csv", split_by="k"), frame)
+
+
+def test_a_split_file_clashing_by_case_with_another_download_fails_loud():
+    params = {"deliverables": [
+        {"channel": "download", "format": "csv", "filename": "{shop}.csv", "split_by": "shop"},
+        {"channel": "download", "format": "csv", "filename": "b1.csv"}]}
+    with pytest.raises(OperationError, match="share a name"):
+        _run(params, FRAME)
+
+
+def test_a_too_long_file_name_fails_loud():
+    frame = pd.DataFrame({"k": ["a" * 300]})
+    with pytest.raises(OperationError, match="too long"):
+        _run(_params(filename="{k}.csv", split_by="k"), frame)

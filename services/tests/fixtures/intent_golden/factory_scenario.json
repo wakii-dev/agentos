@@ -113,6 +113,12 @@
       "description": "Điều chỉnh lương BHXH (mẫu D02-LT, phương án DC): lấy danh sách nhân viên có lương chức danh tháng N khác tháng N-1 từ Inside (aegis lc-inside-hr, theo ngày chạy), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu điều chỉnh lương (ngày hiệu lực và ngày ký = ngày 01 tháng N, tháng N là tháng trước tháng chạy; lương tháng N và N-1; đối tượng theo tỷ lệ đóng; địa chỉ và phường thường trú), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi BO), điền vào file mẫu điều chỉnh lương đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với ngày chạy (ngày 16 hằng tháng)."
     },
     {
+      "id": "wf_hr_16",
+      "pack": "hr-h9-work-assignment-decision",
+      "name": "HR-16 - Quyết định phân công công việc TTTC",
+      "description": "Quyết định phân công công việc Trung tâm tiêm chủng Long Châu: lấy nhân viên cốt lõi của các shop có thay đổi tại ngày chạy từ Inside, tra mapping cửa hàng và chức danh, gán thay Bác sĩ trưởng khi thiếu, rồi điền mẫu Word của HR — một file QĐPC mỗi shop. Không có bước duyệt: HR kiểm tra file, điền số quyết định và trình ký ngoài AgentOS. Shop thiếu nhóm chức danh hoặc thiếu mapping được báo ở bảng Cảnh báo theo shop."
+    },
+    {
       "id": "wf_leave_request",
       "name": "Xin nghỉ phép",
       "description": "Nộp đơn nghỉ phép vào Inside rồi hiện lại danh sách đơn.",
