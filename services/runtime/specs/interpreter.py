@@ -35,6 +35,10 @@ from .expr_engine import ExprEngine
 from .sandbox import SandboxRejected, SandboxRunner, get_sandbox
 from .validator import validate_skill_spec
 from .content_input_bindings import bind_declared_upload_inputs, require_accepted_content
+from .empty_passthrough import (
+    EMPTY_INPUT_NOTE, EMPTY_INPUT_WARNING, empty_output, op_trace_summary as _op_trace_summary,
+    plan_empty_passthrough,
+)
 
 def _ground_operations(operations: list, namespace: dict[str, Any]) -> list:
     """Resolve op COLUMN refs against the REAL input columns before the ops execute.
@@ -378,24 +382,6 @@ class RunResult:
     trace: list[dict[str, Any]] = field(default_factory=list)
 
 
-def _op_trace_summary(output: Any) -> str:
-    """A short, safe description of an op's result for the Log trace (no heavy
-    serialization): row count for a frame/list, key count for a dict, else type."""
-    try:
-        shape = getattr(output, "shape", None)
-        if shape is not None and len(shape) >= 1:
-            return f"{shape[0]} dòng"
-        if isinstance(output, (list, tuple)):
-            return f"{len(output)} mục"
-        if isinstance(output, dict):
-            return f"{len(output)} khoá"
-        if isinstance(output, str):
-            return f"{len(output)} ký tự"
-        return type(output).__name__
-    except Exception:  # noqa: BLE001 - a trace summary must never break a run
-        return "?"
-
-
 class Interpreter:
     def __init__(self, expr: ExprEngine | None = None, sandbox: SandboxRunner | None = None) -> None:
         self.expr = expr or ExprEngine()
@@ -458,7 +444,13 @@ class Interpreter:
         # Bind op column refs to the REAL input columns before executing (RC-1/RC-2): a portal
         # team's column names were guessed by the intake LLM with no sample to ground against,
         # so resolve them here — the ONE shared interpreter seam, so trial == run.
-        operations = _ground_operations(spec.get("operations", []), namespace)
+        # AD-13: an op whose primary table input is untyped-empty (0 rows, 0 columns) is not run
+        # nor grounded — "no data in, no data out" (specs/empty_passthrough.py).
+        all_ops = spec.get("operations", [])
+        passthrough = plan_empty_passthrough(spec, all_ops, namespace)
+        grounded = iter(_ground_operations([o for o in all_ops if o["id"] not in passthrough],
+                                           namespace))
+        operations = [o if o["id"] in passthrough else next(grounded) for o in all_ops]
         # B1: substitute user-supplied SCALAR run-params (${name}) into op params, at the
         # SAME seam as column grounding so trial == run. Identity no-op for a spec with no
         # declared scalar user-params (every existing workflow today).
@@ -480,6 +472,15 @@ class Interpreter:
             kind = op["kind"]
             ctx.extra["_current_op_id"] = op_id
 
+            if op_id in passthrough:
+                if EMPTY_INPUT_WARNING not in ctx.extra["warnings"]:
+                    ctx.extra["warnings"].append(EMPTY_INPUT_WARNING)
+                output = empty_output()
+                op_outputs[op_id] = namespace[op_id] = namespace[f"{op_id}.output"] = output
+                lineage_by_ref[op_id] = lineage_by_ref[f"{op_id}.output"] = ColumnLineage()
+                op_trace.append({"op_id": op_id, "kind": kind, "input_ref": op.get("input_ref"),
+                                 "result": _op_trace_summary(output), "note": EMPTY_INPUT_NOTE})
+                continue
             data = self._resolve_data(op, namespace)
             require_accepted_content(kind, data, op_id=op_id)
             # Expose the live blackboard (declared inputs + every prior op output,
