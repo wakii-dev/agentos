@@ -88,6 +88,12 @@ def _render_requested(report: CanonicalReport, request: DeliveryRequest, languag
                                 warnings=warnings, diff=diff)]
     column, frame = request.split_by, report.frame
     names = [column, *dict.fromkeys(SPLIT_PLACEHOLDER.findall(request.filename or ""))]
+    if frame.shape == (0, 0):
+        # Untyped-empty (AD-13: the source answered with no rows at all, so no column was ever
+        # known): nothing to split, same outcome as a typed table with no rows below.
+        if warnings is not None:
+            warnings.append(f"split_by '{column}': bảng không có dòng nào nên không tạo file.")
+        return []
     absent = [n for n in names if n not in frame.columns]
     if absent:
         raise ValueError(f"split_by: column(s) absent from the report table: {', '.join(absent)}")

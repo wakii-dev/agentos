@@ -149,6 +149,17 @@ def test_zero_rows_gives_no_file_and_a_warning():
     assert any("shop" in w for w in extra["warnings"])
 
 
+def test_an_untyped_empty_table_gives_no_file_and_a_warning_not_a_column_error():
+    """AD-13: a source that answered with no rows hands the report a table with no columns at
+    all; that is "nothing to split", not a missing split column (a typed table still fails)."""
+    extra: dict = {}
+    art = _run(_params(filename="{shop}-{day}.csv", split_by="shop"), pd.DataFrame(), extra)
+    assert art.deliveries == ()
+    assert any("shop" in w for w in extra["warnings"])
+    with pytest.raises(OperationError, match="nope"):
+        _run(_params(filename="a-{nope}.csv", split_by="nope"), FRAME.iloc[0:0])
+
+
 @pytest.mark.parametrize("deliverable, message", [
     ({"channel": "inline", "format": "text", "split_by": "shop"}, "download"),
     ({"channel": "download", "format": "csv", "filename": "a.csv", "split_by": "shop"}, "placeholder"),

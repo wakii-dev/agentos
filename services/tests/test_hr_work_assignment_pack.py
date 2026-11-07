@@ -295,11 +295,18 @@ def test_inside_403_stops_the_run_at_the_source_never_an_empty_list(tmp_path):
 
 
 def test_a_day_with_no_change_does_not_produce_files(tmp_path):
-    """Inside answers ``totalEmployee 0``: no file may appear. Today the run stops loud at the
-    first column step (a column-less frame) instead of finishing with an empty result; the
-    follow-up (a generic empty-table rule) is logged in the stage-3 handoff."""
+    """Inside answers ``totalEmployee 0`` (``data []``): the run COMPLETES, no file appears and
+    every result table is empty (the result screen says "Bảng không có dòng nào."). The generic
+    rule (specs/empty_passthrough.py, AD-13) hands the untyped-empty table down the whole chain;
+    the ``split_by`` fill step warns and renders nothing (``test_report_split_by``)."""
     golden = _single_case_golden(tmp_path, "hr16_empty_day", "2026-11-07")
     _run(tmp_path, golden)
     run = _records(tmp_path)["hr16_empty_day"]["run"]
-    assert "s14_fill" not in (run.get("outputs") or {})
-    assert run["status"] == "failed" and "s03_scope" in run["error"]
+    assert run["status"] == "succeeded" and run["outcome"] == "completed" and not run["error"]
+    outputs = run["outputs"]
+    assert outputs["s01_list"] == {"data": [], "totalEmployee": 0}
+    assert outputs["s14_fill"]["report"]["deliverables"] == []
+    assert outputs["s14_fill"]["report"]["row_count"] == 0
+    for step, name in (("s03_scope", "rows_derived"), ("s05_shop", "rows_mapped"),
+                       ("s11_warnings", "rows_templated"), ("s14a_select", "rows_templated")):
+        assert outputs[step][name] == [], step
