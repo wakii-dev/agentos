@@ -14,7 +14,8 @@ rules §3.2). The case is DATA, shipped beside the library pack in
                 "expect":   {<declared output>: rows | value},    # subset match
                 "simulated": ["<op id>"],                        # LLM ops that ran on the mock
                 "compile":  {"type": "handoff", "inputs": {...}}, # compile-only ops
-                "templates": {"<run input>": {"sheet": "...", "header": [...]}},
+                "templates": {"<run input>": {"sheet": "...", "header": [...]}
+                              | {"docx": ["paragraph with {{marker}}", ...]}},
                 "objects":  {"minio://<bucket>/<key>": {"text": "..."} | {"base64": "..."}},
                 "fetch_data": {"<fetch op id>": rows},                # a source snapshot
                 "refuse":   [{"params": {...}, "match": "<validator path>"}],
@@ -28,6 +29,7 @@ rules §3.2). The case is DATA, shipped beside the library pack in
   case pins the prompt/field wiring and the grounding validation, not model quality;
 * ``templates`` (S2a) builds a synthetic workbook (one sheet, one header row) per run input
   a report ``template`` deliverable fills — the run's ``template_files`` seam, no real file;
+  ``{"docx": [paragraph, …]}`` builds a minimal Word form instead (hr-16, ``template_docx_fill``);
 * ``objects`` (S2b) are the synthetic files behind the object-store refs a ``read_ref`` op
   reads (``extra["ref_objects"]``, trial only — a trial never opens the object store);
 * ``fetch_data`` (#1851) is the snapshot a ``fetch`` op returns (``extra["fetch_data"]``,
@@ -129,14 +131,35 @@ def _as_data(value: Any) -> Any:
     return _normal(value)
 
 
+def _docx_form(paragraphs: list) -> bytes:
+    """A minimal Word form: one body paragraph per text (``{{marker}}`` cells inside)."""
+    import io
+    import zipfile
+    from xml.sax.saxutils import escape
+
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    body = "".join(f'<w:p><w:r><w:t xml:space="preserve">{escape(str(t))}</w:t></w:r></w:p>'
+                   for t in paragraphs)
+    document = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                f'<w:document xmlns:w="{ns}"><w:body>{body}</w:body></w:document>')
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", document)
+    return buffer.getvalue()
+
 def _workbooks(templates: dict) -> dict[str, bytes]:
-    """Synthetic template workbooks: ``{run input: {sheet, header}}`` → xlsx bytes."""
+    """Synthetic template files: ``{run input: {sheet, header}}`` → xlsx bytes,
+    ``{run input: {docx: [paragraph…]}}`` → a minimal .docx."""
     import io
 
     from openpyxl import Workbook
 
     out = {}
     for name, spec in (templates or {}).items():
+        if "docx" in spec:
+            out[str(name)] = _docx_form(spec["docx"])
+            continue
         book = Workbook()
         sheet = book.active
         sheet.title = str(spec["sheet"])
@@ -145,7 +168,6 @@ def _workbooks(templates: dict) -> dict[str, bytes]:
         book.save(buffer)
         out[str(name)] = buffer.getvalue()
     return out
-
 
 def _objects(objects: dict) -> dict[str, bytes]:
     """Synthetic object-store files of a case: ``{ref: {text} | {base64}}`` → bytes."""

@@ -1310,14 +1310,12 @@
             },
             "params": {
               "filename": "QDPC_{shopCode}_{ngay_file}.docx",
-              "format": "docx",
-              "mode": "marker",
               "split_by": "shopCode",
               "template_input": "qdpc_template"
             },
             "skill_ref": {
-              "skill_id": "template_report_fill",
-              "version": "1.3.0"
+              "skill_id": "template_docx_fill",
+              "version": "1.0.0"
             },
             "title": "Điền mẫu QĐPC (.docx) đã đánh dấu, một file mỗi shop",
             "type": "ai_generated"
