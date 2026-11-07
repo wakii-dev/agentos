@@ -182,6 +182,10 @@ def supported_format_options(language: str = "vi") -> list[dict[str, Any]]:
     ]
 
 
+#: Longest download file name (characters, extension included) — a file system / object-key bound.
+MAX_FILENAME_CHARS = 200
+
+
 def _safe_filename(value: Any, capability: Capability) -> str:
     raw = str(value or "report").strip()
     if not raw or raw in {".", ".."} or raw.startswith("."):
@@ -190,7 +194,11 @@ def _safe_filename(value: Any, capability: Capability) -> str:
         raise ValueError("report filename must not contain a directory")
     extension = capability.extension or ""
     stem = PurePath(raw).stem if PurePath(raw).suffix else raw
-    return f"{stem}{extension}"
+    name = f"{stem}{extension}"
+    if len(name) > MAX_FILENAME_CHARS:
+        raise ValueError(f"report filename is too long ({len(name)} characters, "
+                         f"at most {MAX_FILENAME_CHARS})")
+    return name
 
 
 #: Template write modes: ``fill`` replaces the sheet's data block (R-9, the default);

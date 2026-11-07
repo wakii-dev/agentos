@@ -33,6 +33,7 @@ from services.runtime.report_delivery.capabilities import (
     DeliveryRequest,
     normalize_attachment_deliverable,
     normalize_deliverables,
+    normalize_output_filename,
 )
 from services.runtime.report_delivery.contracts import (
     AttachmentDelivery,
@@ -60,7 +61,7 @@ def _name_part(value: Any, column: str) -> str:
     text = PurePosixPath(text.replace("\\", "/")).name
     if text in {".", ".."}:
         text = ""
-    text = re.sub(r"\.{2,}", "_", _UNSAFE_NAME_CHARS.sub("_", text)).lstrip(".")
+    text = re.sub(r"\.{2,}", "_", _UNSAFE_NAME_CHARS.sub("_", text)).strip(".")
     if not text:
         raise ValueError(f"split_by: column {column!r} has an empty value, no file name can be built")
     return text
@@ -109,11 +110,14 @@ def _render_requested(report: CanonicalReport, request: DeliveryRequest, languag
     out: list[RenderedDelivery] = []
     seen: set[str] = set()
     for group in groups:
-        filename = SPLIT_PLACEHOLDER.sub(
-            lambda m: _name_part(group[m.group(1)].iloc[0], m.group(1)), request.filename or "")
-        if filename in seen:
+        # The same normalisation as every other download name (extension aligned to the format,
+        # length bound), THEN the clash check — two values can normalise to one name, and a
+        # file system / zip may fold case.
+        filename = normalize_output_filename(request.format, SPLIT_PLACEHOLDER.sub(
+            lambda m: _name_part(group[m.group(1)].iloc[0], m.group(1)), request.filename or ""))
+        if filename.casefold() in seen:
             raise ValueError(f"split_by '{column}': two groups give the same file name {filename!r}")
-        seen.add(filename)
+        seen.add(filename.casefold())
         part = replace(report, frame=group.drop(columns=drop).reset_index(drop=True))
         out.append(render_delivery(part, replace(request, filename=filename, split_by=None),
                                    language, template_loader=loader, warnings=warnings, diff=diff))
@@ -249,7 +253,8 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
         # split_by names are only known after rendering: one name per download, across
         # every deliverable, or one file would replace another under the same name.
         names = [d.filename for d in deliveries if d.channel == "download" and d.filename]
-        clashes = sorted({n for n in names if names.count(n) > 1})
+        folded = [n.casefold() for n in names]
+        clashes = sorted({n for n in names if folded.count(n.casefold()) > 1})
         if clashes:
             raise ValueError(f"two download files share a name: {', '.join(clashes)}")
     except Exception as exc:

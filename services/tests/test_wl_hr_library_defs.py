@@ -64,7 +64,7 @@ NEW_PACKS = ("library-sharepoint", "library-bapp", "library-econtract", "library
 #: 1.3.0 = S3i-gen (min_group_size: grouped_summary_report / grouped_rate / group_pass_rate
 #: @1.1.0, test_s3i_gen_platform).
 #: 1.4.0 = senior review 2026-10-25 (group_pass_rate@1.2.0: khong_du_nhom / chua_gan_nhom).
-EXTENDED = {"library-inside": "1.1.0", "library-long-chill": "1.1.0", "library-hr": "1.4.0"}
+EXTENDED = {"library-inside": "1.2.0", "library-long-chill": "1.1.0", "library-hr": "1.4.0"}
 #: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up);
 #: S3i-gen: the small-group suppression versions.
 PATCHED = {("criteria_evidence_score", "1.0.1"), ("grouped_summary_report", "1.1.0"),
