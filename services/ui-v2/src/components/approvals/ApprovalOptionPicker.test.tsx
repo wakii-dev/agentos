@@ -80,3 +80,24 @@ describe("ApprovalOptionPicker — danh sách chỉ là đề xuất (T-22)", ()
     expect(screen.queryByRole("button", { name: new RegExp(t(USE_TYPED_LABEL)) })).toBeNull();
   });
 });
+
+describe("ApprovalOptionPicker — giá trị quy trình đề xuất (R-11)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("lựa chọn đề xuất đứng đầu, có nhãn; chọn giá trị ngoài ⇒ suggested=false", async () => {
+    vi.mocked(approvalAmendmentsApi.options).mockResolvedValue({
+      items: [
+        { value: "grp-a", label: "grp-a", suggested: true },
+        { value: "grp-z", label: "grp-z", suggested: false },
+      ],
+      has_more: false, reason: null,
+    });
+    const onPick = renderPicker();
+    const options = await screen.findAllByRole("option");
+    expect(options[0].textContent).toContain("grp-a");
+    expect(options[0].textContent).toContain("Đề xuất");
+    expect(options[1].textContent).not.toContain("Đề xuất");
+    fireEvent.click(screen.getByText("grp-z"));
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ value: "grp-z", suggested: false }));
+  });
+});

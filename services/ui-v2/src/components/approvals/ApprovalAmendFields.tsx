@@ -7,7 +7,7 @@
  * ("Dùng giá trị đã gõ", T-22). Server kiểm lại mọi giá trị
  * theo hợp đồng đầu vào và trả lỗi theo ô (`fieldErrors`).
  */
-import { useId } from "react";
+import { useId, useState } from "react";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 import { Badge, RequiredMark, TextInput } from "@/components/ui";
 import { ApprovalOptionPicker } from "@/components/approvals/ApprovalOptionPicker";
@@ -48,7 +48,9 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
   const id = `amend-${useId()}`;
   const before = currentValue(field);
   const changed = value.trim() !== before.trim();
-  const off = isOffSuggested(field, value);
+  // giá trị chọn từ ô chọn mà ngoài các đề xuất server trả (gồm `suggested_from`, R-11)
+  const [picked, setPicked] = useState<{ value: string; off: boolean } | null>(null);
+  const off = isOffSuggested(field, value) || (picked?.value === value && picked.off);
   const hintId = `${id}-hint`;
 
   let control;
@@ -56,7 +58,10 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
     control = (
       <ApprovalOptionPicker approvalId={approvalId} inputName={field.name} inputId={id} value={value}
         values={edits} disabled={disabled} describedBy={hintId} invalid={Boolean(error)}
-        onPick={(option) => onChange(option.value)} onTermChange={onTermChange} />
+        onPick={(option) => {
+          setPicked({ value: option.value, off: option.suggested === false });
+          onChange(option.value);
+        }} onTermChange={onTermChange} />
     );
   } else if (field.values?.length) {
     control = (

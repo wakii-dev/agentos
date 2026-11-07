@@ -37,6 +37,7 @@
   "admin.audit.error.load": "Could not load the audit log — try again.",
   "admin.audit.event.approval-amended": "Data edited during approval",
   "admin.audit.event.approval-approved": "Approval granted",
+  "admin.audit.event.approval-approver-missing": "Approval not created: assigned approver invalid",
   "admin.audit.event.approval-auto-approved": "Auto-approved (below threshold)",
   "admin.audit.event.approval-created": "Approval request created",
   "admin.audit.event.approval-decided": "Approval decided",
