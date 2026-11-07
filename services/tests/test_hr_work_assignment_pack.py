@@ -2,7 +2,7 @@
 
 Spec ``docs/specs/hr-16-work-assignment-decision.html`` (B duyệt 2026-11-07, GitLab #1930).
 The fake engine runs the golden through the REAL runner, scorer and interpreter (tools answered
-by the aegis mock catalog); the .docx files are rendered by the REAL ``template_report_fill``.
+by the aegis mock catalog); the .docx files are rendered by the REAL ``template_docx_fill``.
 
 Pinned (red when the property breaks):
   * R-1: s01 reads aegis ``lc-inside-hr.getCoreEmployeesByShopChange(date)`` (read, L0);
@@ -163,9 +163,10 @@ def test_inputs_are_stored_files_and_a_date_with_chat_and_daily_schedule():
 
 def test_fill_step_is_one_docx_per_shop_and_the_warning_table_is_shown_first():
     fill = _steps()["s14_fill"]
-    assert fill["skill_ref"] == {"skill_id": "template_report_fill", "version": "1.3.0"}
-    assert fill["params"] == {"template_input": "qdpc_template", "mode": "marker", "format": "docx",
-                              "split_by": "shopCode", "filename": "QDPC_{shopCode}_{ngay_file}.docx"}
+    # R-20 (#1930): the Word fill is its own skill (marker mode + docx are fixed by it).
+    assert fill["skill_ref"] == {"skill_id": "template_docx_fill", "version": "1.0.0"}
+    assert fill["params"] == {"template_input": "qdpc_template", "split_by": "shopCode",
+                              "filename": "QDPC_{shopCode}_{ngay_file}.docx"}
     result_steps = _wf()["definition"]["result_steps"]
     assert result_steps[0]["step"] == "s11_warnings"
     select = _steps()["s14a_select"]["params"]["columns"]

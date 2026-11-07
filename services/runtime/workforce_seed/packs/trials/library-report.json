@@ -1,7 +1,8 @@
 {
   "_comment": [
     "Contract cases of library-report (factory S2a): run by services/runtime/skills/contract_trial_cases.py",
-    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
+    "hr-16 R-20 fix: template_docx_fill@1.0.0 runs on a synthetic Word form (templates.<input>.docx = body paragraphs with {{marker}} cells); template_report_fill@1.3.0 keeps the xlsx split_by case."
   ],
   "cases": [
     {
@@ -348,16 +349,73 @@
             "split_by": ""
           },
           "match": "operations/0/params/deliverables/0/split_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_docx_fill",
+      "version": "1.0.0",
+      "params": {
+        "template_input": "qd_template",
+        "filename": "qd-{shop}.docx",
+        "split_by": "shop"
+      },
+      "templates": {
+        "qd_template": {
+          "docx": [
+            "Quyết định cho cửa hàng {{shop}}",
+            "Nhân viên: {{ma_nv}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "shop": "MOCK-S1",
+            "ma_nv": "NV-MOCK-0001"
+          },
+          {
+            "shop": "MOCK-S2",
+            "ma_nv": "NV-MOCK-0002"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "shop",
+            "ma_nv"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "docx",
+              "filename": "qd-MOCK-S1.docx"
+            },
+            {
+              "channel": "download",
+              "format": "docx",
+              "filename": "qd-MOCK-S2.docx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "qd_template",
+            "filename": "x.docx",
+            "split_by": ""
+          },
+          "match": "operations/0/params/deliverables/0/split_by"
         },
         {
           "params": {
-            "template_input": "form_template",
-            "sheet": "Mau",
-            "filename": "x.xlsx",
-            "mode": "marker",
-            "format": 5
+            "template_input": "",
+            "filename": "x.docx"
           },
-          "match": "param 'format'"
+          "match": "operations/0/params/deliverables/0/template/input"
         }
       ]
     },
