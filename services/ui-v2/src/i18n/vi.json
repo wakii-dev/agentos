@@ -22935,6 +22935,10 @@
     "defaultMessage": "Phần tóm tắt bằng lời đã bị giữ lại vì chưa khớp số đã tính — chỉ hiện bảng số.",
     "description": "Khi câu kể tóm tắt bị giữ (chưa khớp số)"
   },
+  "work.runs.summary.notes-label": {
+    "defaultMessage": "Lưu ý của các bước",
+    "description": "aria-label danh sách lưu ý các bước để lại (vd bước bỏ qua vì không có dữ liệu đầu vào)"
+  },
   "work.runs.summary.numbers-caption": {
     "defaultMessage": "Số liệu tính tất định từ kết quả lượt chạy",
     "description": "Caption (ẩn) của bảng số tóm tắt"

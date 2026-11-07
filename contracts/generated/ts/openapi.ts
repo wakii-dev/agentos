@@ -11472,6 +11472,13 @@ export interface components {
             narrative?: string | null;
             /** @enum {string} */
             narrative_status: "verified" | "held" | "none";
+            /**
+             * @description Present only when a step of the run left a note (`outputs._warnings`: an op skipped
+             *     because its input table had no rows, a `split_by` that made no file, a report that
+             *     was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
+             *     step order, read at request time (never stored), at most 20 of at most 300 characters.
+             */
+            notes?: string[];
             numbers: components["schemas"]["RunSummaryNumbers"];
             recovery?: components["schemas"]["RunSummaryRecovery"];
             /**

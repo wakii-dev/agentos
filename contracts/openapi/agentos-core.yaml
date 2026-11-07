@@ -13197,6 +13197,14 @@ components:
             tables — one item per declared step, in declared order, read at request time
             from that step's own persisted table output (never stored, never computed).
           items: { $ref: '#/components/schemas/RunSummaryResultTable' }
+        notes:
+          type: array
+          description: |
+            Present only when a step of the run left a note (`outputs._warnings`: an op skipped
+            because its input table had no rows, a `split_by` that made no file, a report that
+            was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
+            step order, read at request time (never stored), at most 20 of at most 300 characters.
+          items: { type: string }
         created_at: { type: string, format: date-time }
       additionalProperties: false
     RunSummaryResultTable:

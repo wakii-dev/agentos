@@ -14,6 +14,7 @@ const MSG = defineMessages({
   held: { id: "work.runs.summary.narrative-held", defaultMessage: "Phần tóm tắt bằng lời đã bị giữ lại vì chưa khớp số đã tính — chỉ hiện bảng số.", description: "Khi câu kể tóm tắt bị giữ (chưa khớp số)" },
   caption: { id: "work.runs.summary.numbers-caption", defaultMessage: "Số liệu tính tất định từ kết quả lượt chạy", description: "Caption (ẩn) của bảng số tóm tắt" },
   rules: { id: "work.runs.summary.rules-label", defaultMessage: "Tác động từng quy tắc", description: "aria-label danh sách tác động của từng quy tắc" },
+  notes: { id: "work.runs.summary.notes-label", defaultMessage: "Lưu ý của các bước", description: "aria-label danh sách lưu ý các bước để lại (vd bước bỏ qua vì không có dữ liệu đầu vào)" },
   ruleImpact: { id: "work.runs.summary.rule-impact", defaultMessage: "{label}: {before} → {after} dòng", description: "Tác động một quy tắc; {label} = tên quy tắc, {before}/{after} = số dòng đã định dạng" },
 });
 
@@ -23,6 +24,7 @@ export function RunSummaryNumbers({ summary }: { summary: RunSummary }) {
   const narrative = verifiedNarrative(summary);
   const counts = Object.entries(summary.numbers.counts);
   const rules = summary.numbers.rules ?? [];
+  const notes = summary.notes ?? [];
   return (
     <div className="flex flex-col gap-2">
       {narrative && <p className="whitespace-pre-wrap text-sm leading-6 text-ink" data-i18n="user-content">{narrative}</p>}
@@ -41,6 +43,13 @@ export function RunSummaryNumbers({ summary }: { summary: RunSummary }) {
             ))}
           </tbody>
         </table>
+      )}
+      {notes.length > 0 && (
+        <ul className="list-disc pl-5 text-sm text-ink" aria-label={t(MSG.notes)}>
+          {notes.map((note) => (
+            <li key={note} data-i18n="user-content">{note}</li>
+          ))}
+        </ul>
       )}
       {rules.length > 0 && (
         <ul className="text-xs text-muted" aria-label={t(MSG.rules)}>
