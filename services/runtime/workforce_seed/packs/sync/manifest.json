@@ -60,7 +60,8 @@
     "hr-h7-employee-support",
     "hr-h8-hr-analytics",
     "hr-leave-request",
-    "ams-log-trace"
+    "ams-log-trace",
+    "hr-h9-work-assignment-decision"
   ],
   "excluded": [
     "device-sample"

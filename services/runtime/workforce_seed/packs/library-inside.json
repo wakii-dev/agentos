@@ -525,6 +525,69 @@
       }
     },
     {
+      "skill_id": "mcp_lc_inside_hr_get_core_employees_by_shop_change",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-inside-hr",
+      "tools": [
+        "getCoreEmployeesByShopChange"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "run_date",
+          "description": "Ngày chạy (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_inside_hr_get_core_employees_by_shop_change",
+        "name": "Đọc nhân viên cốt lõi của cửa hàng có thay đổi tại ngày chạy (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên cốt lõi của các cửa hàng có thay đổi tại ngày chạy (date): mã, tên, địa chỉ cửa hàng, mã tỉnh, nhân viên, chức danh và cờ chứng chỉ hành nghề trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "run_date",
+            "type": "string",
+            "required": true,
+            "description": "Ngày chạy (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_core_employees_by_shop_change",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên cốt lõi của các cửa hàng có thay đổi tại ngày chạy (date): mã, tên, địa chỉ cửa hàng, mã tỉnh, nhân viên, chức danh và cờ chứng chỉ hành nghề trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-inside-hr",
+              "tool": "getCoreEmployeesByShopChange",
+              "idempotency": "none",
+              "arguments": {
+                "date": "${run_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-inside-hr.getCoreEmployeesByShopChange"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_inside_get_headcount",
       "version": "1.0.0",
       "status": "published",
