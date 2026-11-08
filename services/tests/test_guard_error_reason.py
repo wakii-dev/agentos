@@ -12,7 +12,7 @@ from prometheus_client import REGISTRY
 from services.runtime.specs import guard as g
 from services.runtime.specs import run_terminal as rt
 
-BROKEN = "(x or '') != ''"
+BROKEN = "(x or '') !="  # unevaluable (syntax); NaN itself is read as None since #1866
 NAN_VARS = {"x": float("nan")}  # the W1-01 shape: a missed lookup came back NaN
 
 

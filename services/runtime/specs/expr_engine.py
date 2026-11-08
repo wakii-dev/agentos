@@ -38,8 +38,7 @@ from typing import Any, Callable, Mapping
 import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
 from .expr_text import (_cell_text, _clock_span_hours, _first_text, _join_text,
-                        _pick_stable, _regex_extract, _regex_match,
-                        _text_replace)
+                        _regex_extract, _regex_match, _text_replace)
 from .expr_rows import ROW_CALL_SHAPES, ROW_FUNCTIONS, ROW_VOCAB, limit_message
 from .expr_language import (
     ExpressionAnalysisError,
@@ -515,7 +514,6 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
     # Deliberately NOT ``dt_``-prefixed: it reads TEXT, not a date column.
     "clock_span_hours": _clock_span_hours,
-    "pick_stable": _pick_stable,  # sha256(str(seed)) → one list item; deterministic, no RNG
     # date/time (spec derive-date-format R-2) — ALL prefixed ``dt_`` so a column of the
     # same name cannot shadow them. None-safe: a missing moment yields None/False/"".
     "dt_parse": _coerce_moment,
@@ -559,8 +557,7 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "enumerate": (_C(1, 2, allowed_keywords=("start",)),), "zip": (_C(0, None),),
     "regex_extract": (_C(2, 3, allowed_keywords=("group",)),),
     "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
-    "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),),
-    "pick_stable": (_C(2, 2),), **ROW_CALL_SHAPES,
+    "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),), **ROW_CALL_SHAPES,
     "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
     "join_text": (_C(1, 2, allowed_keywords=("sep",)),),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
@@ -703,10 +700,6 @@ SAFE_FUNCTION_DOCS.update({
                                    "Hours in a \"start-end\" clock range (15h-19h30 → 4.5); unreadable "
                                    "or end ≤ start → null.",
                                    "clock_span_hours(col['Khung giờ'])", _CALL_SHAPES["clock_span_hours"]),
-    "pick_stable": VocabEntry("pick_stable(items, seed)", "text", "null-on-missing",
-                              "Chọn ổn định 1 phần tử theo băm sha256 của seed; danh sách rỗng → null.",
-                              "Stable pick of one item by sha256 of the seed; empty list → null.",
-                              "pick_stable([r['username'] for r in col['monitors']], col['key'])", _CALL_SHAPES["pick_stable"]),
     # datetime — extractors, spans, shifts, comparisons, parse/format
     "dt_parse": VocabEntry("dt_parse(value)", "datetime", "propagate",
                            "Đọc một thời điểm đã là ngày thật; chuỗi chưa parse → null (không đoán định dạng).",

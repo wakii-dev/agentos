@@ -15,7 +15,7 @@ from typing import Any
 import simpleeval
 
 from .expr_language import CallShape, VocabEntry
-from .expr_text import _cell_text, _expr_errors
+from .expr_text import _cell_text, _expr_errors, _pick_stable
 
 
 def limit_message(exc: Exception) -> str:
@@ -178,14 +178,22 @@ def _collapse_runs(rows: Any, columns: Any, time_column: Any, id_column: Any,
 
 
 ROW_FUNCTIONS = {"sort_rows": _sort_rows, "dedupe_rows": _dedupe_rows,
-                 "coverage_by": _coverage_by, "collapse_runs": _collapse_runs}
+                 "coverage_by": _coverage_by, "collapse_runs": _collapse_runs,
+                 "pick_stable": _pick_stable}  # #1845: list pick, lives here for engine size
 ROW_CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "sort_rows": (CallShape(2, 2),),
     "dedupe_rows": (CallShape(2, 5, allowed_keywords=("time_column", "seconds", "prefer_column")),),
     "coverage_by": (CallShape(3, 3),),
     "collapse_runs": (CallShape(4, 5),),
+    "pick_stable": (CallShape(2, 2),),
 }
 ROW_VOCAB = {
+    "pick_stable": VocabEntry(
+        "pick_stable(items, seed)", "text", "null-on-missing",
+        "Chọn ổn định 1 phần tử theo băm sha256 của seed (không ngẫu nhiên); danh sách rỗng → null.",
+        "Stable pick of one item by sha256 of the seed (no randomness); empty list → null.",
+        "pick_stable([r['username'] for r in col['monitors']], col['key'])",
+        ROW_CALL_SHAPES["pick_stable"]),
     "sort_rows": VocabEntry("sort_rows(rows, column)", "general", "empty-on-missing",
                             "Sắp các dòng theo chữ của một cột, giữ thứ tự các dòng bằng nhau.",
                             "Rows ordered by a column's text, stable.",
