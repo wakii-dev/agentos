@@ -1,0 +1,3 @@
+[submodule "connectors/aegis"]
+	path = connectors/aegis
+	url = https://git2.fptshop.com.vn/frt-public-projects/ecc-public/aegis.git
