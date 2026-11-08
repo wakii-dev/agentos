@@ -127,7 +127,7 @@ def test_the_groups_definition_names_no_group_and_keeps_groups_only():
     text = json.dumps(entry, ensure_ascii=False)
     assert not any(g in text for g in [*TADS_GROUPS, "jira-administrators"])
     assert "follow_up" not in entry["spec"]["provenance"]  # nothing person-shaped to read
-    assert load_pack("library-atlassian-aegis")["pack_version"] == "1.6.0"  # + add_attachment
+    assert load_pack("library-atlassian-aegis")["pack_version"] == "1.7.0"  # + monitor_email
     assert load_pack("library-table")["pack_version"] == "1.9.0"
 
 

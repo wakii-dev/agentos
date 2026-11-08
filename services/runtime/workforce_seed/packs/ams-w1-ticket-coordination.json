@@ -4243,7 +4243,7 @@
             ],
             "for_each": {
               "as": "item",
-              "actor_from": "${item.monitor_name}",
+              "actor_from": "${item.monitor_email}",
               "max_items": 50,
               "on_item_error": "continue",
               "over": "${s03_stale.stale}"
@@ -4305,7 +4305,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.9.0"
     },
     {
       "data_classes": [

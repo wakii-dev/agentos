@@ -182,7 +182,9 @@ def actor_can_comment(conn, *, tenant_id: str, person: str | None, server_key: s
     read can never disagree (a ticket marked auto-ready that then fails at comment time, or
     vice-versa). Only a person the platform knows (they registered the PAT) can pass — so
     "is a real user" is answered by the PAT's existence, not a separate directory lookup."""
-    sub = str(person or "").strip()
+    from ..directory_subject import subject_of
+
+    sub = subject_of(person)  # an email (Jira Monitor) ⇒ its AgentOS username (R-10)
     if not sub:
         return False
     system = system_of(conn, tenant_id=tenant_id, server_key=server_key)
@@ -296,6 +298,9 @@ def item_actor_identity(policy: Any, *, vault: Any, worker_id: str | None, conn:
     if not person:
         raise _final(f"Không xác định được người đứng tên (Monitor) cho lượt gọi "
                      f"{policy.server_key}.{policy.tool_name} — không chọn được mã truy cập.")
+    from .mcp_actor_subject import actor_subject
+
+    person = actor_subject(person)
     system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
     cred = person_credential(conn, tenant_id=policy.tenant_id, person=person,
                              server_key=policy.server_key, system=system,
