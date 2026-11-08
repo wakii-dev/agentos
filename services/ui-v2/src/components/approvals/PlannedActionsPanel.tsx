@@ -16,12 +16,13 @@ const MSG = defineMessages({
   owner: { id: "work.approvals.planned.owner", defaultMessage: "Thực hiện bằng tài khoản: {name}", description: "Tài khoản thực hiện lệnh ghi bằng kết nối đã gắn cho bước (chủ nhân viên số, hoặc quản trị đã gắn kết nối của mình)" },
   approver: { id: "work.approvals.planned.approver", defaultMessage: "Thực hiện bằng tài khoản của bạn (người bấm duyệt)", description: "Tài khoản thực hiện lệnh ghi" },
   runner: { id: "work.approvals.planned.runner", defaultMessage: "Thực hiện bằng tài khoản: {name} (người chạy)", description: "Tài khoản thực hiện lệnh ghi" },
+  item: { id: "work.approvals.planned.item", defaultMessage: "Thực hiện bằng tài khoản của người phụ trách ticket: {name}", description: "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản" },
   service: { id: "work.approvals.planned.service", defaultMessage: "Thực hiện bằng tài khoản dịch vụ", description: "Quyền dùng để ghi" },
   unknown: { id: "work.approvals.planned.unknown", defaultMessage: "Chưa xác định được tài khoản thực hiện", description: "Quyền dùng để ghi" },
 });
 
-const ACTOR = { owner: MSG.owner, approver: MSG.approver, runner: MSG.runner, service: MSG.service, unknown: MSG.unknown };
-const NAMED = new Set(["owner", "runner"]);
+const ACTOR = { owner: MSG.owner, approver: MSG.approver, runner: MSG.runner, item: MSG.item, service: MSG.service, unknown: MSG.unknown };
+const NAMED = new Set(["owner", "runner", "item"]);
 
 /** Tài khoản thực hiện (spec approver-executor-split R-5): vai cần tên mà thiếu tên ⇒ "chưa xác định". */
 function executorLine(actor: string, name: string): string {

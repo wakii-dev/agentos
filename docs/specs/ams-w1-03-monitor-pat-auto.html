@@ -79,6 +79,7 @@
       <tr><td>2026-11-05</td><td>Review fix: consent auto-comment là <b>ô tuỳ chọn thêm</b> trên văn bản bắt buộc (đúng R-3), không thay văn bản của cả hệ thống Jira — W1-01/02/04 và các bước đọc bằng PAT chủ sở hữu không đổi. <code>GET /mcp/credentials</code> trả <code>servers[].auto_consent</code>; <code>POST</code> nhận phiên bản auto chỉ cho hệ thống có bước <code>item_actor_pat</code> (trước đó cổng nhận từ chối phiên bản này ⇒ không Monitor nào đăng ký được). Mở OQ-6.</td></tr>
       <tr><td>2026-11-05</td><td>Thêm R-9 (B 2026-11-05): nhịp test chỉ ở môi trường test — quét mỗi 5 phút, ticket im lặng quá 5 phút được nhắc; môi trường không đặt <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> giữ 8h–17h / 24h.</td></tr>
       <tr><td>2026-11-08</td><td>OQ-1 mở lại và đổi (B 2026-11-08): username Jira của Monitor có thể là mã nhân viên (<code>75986</code>) khác username AgentOS (<code>anhhh30</code>) ⇒ thêm R-10: ánh xạ Monitor theo <b>email</b> (aegis <code>jira_get_issue</code> trả <code>monitor_email</code>, ecc-public/aegis#83). Ghi OQ-7 (biến môi trường test dùng chung).</td></tr>
+      <tr><td>2026-11-08</td><td>Test trên CI: phiếu duyệt W1-03 trống (bước comment chạy theo từng ticket nên không có preview) và ca chạy theo lịch không mang <code>worker_id</code> ⇒ không đọc được PAT. Thêm R-11 (preview từng ticket) + sửa <code>schedule_identity</code> ghi <code>worker_id</code>.</td></tr>
     </table>
   </section>
 
@@ -160,6 +161,10 @@
       <tr><td>R-10</td>
         <td><b>Ánh xạ Monitor theo email</b>: <code>for_each.actor_from</code> của W1-03 đọc <code>${item.monitor_email}</code>; <code>keycloak_client.subject_of</code> đổi email ra username của <b>đúng một</b> người dùng Keycloak đang bật (không phân biệt hoa/thường), giá trị không có <code>@</code> đi thẳng như username. Không có / trùng nhiều người ⇒ <code>_final</code> nêu email (không mượn PAT người khác); danh bạ không trả lời ⇒ lỗi tạm thời, thử lại.</td>
         <td>Monitor Jira <code>75986</code> có email của <code>anhhh30</code> ⇒ comment bằng PAT của <code>anhhh30</code>; email không khớp / trùng / tài khoản tắt ⇒ không gọi Jira (<code>test_keycloak_subject_of.py</code>, <code>test_mcp_item_actor_pat.py</code>).</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td>
+        <td><b>Phiếu duyệt nói rõ từng ticket</b>: bước ghi <code>for_each</code> sau một phiếu duyệt hiện <b>mỗi mục một dòng</b> trong "Nếu duyệt, hệ thống sẽ" — mã ticket, nội dung comment, người đứng tên (<code>actor_from</code>, đổi email ra tài khoản AgentOS; vai <code>item</code>). Chỉ để hiển thị: dòng theo từng mục không bao giờ thành egress binding (R-6 không đổi). Ca chạy theo lịch mang <code>worker_id</code> của quy trình (như ca do ticket khởi chạy) để bước PAT cá nhân đọc được vault.</td>
+        <td><code>test_approval_item_preview.py</code> (dòng theo từng mục, không thành binding, tên người đứng tên), <code>test_dwf_gate_runs.py::test_schedule_firing_stamps_the_workflows_worker</code>, vitest <code>PlannedActionsPanel.test.tsx</code>.</td>
         <td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>

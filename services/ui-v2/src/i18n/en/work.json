@@ -88,6 +88,7 @@
   "work.approvals.planned.owner": "Runs as account: {name}",
   "work.approvals.planned.approver": "Runs as your own account (the approver)",
   "work.approvals.planned.runner": "Runs as account: {name} (who started it)",
+  "work.approvals.planned.item": "Runs as the ticket's own person in charge: {name}",
   "work.approvals.planned.service": "Uses a service account",
   "work.approvals.planned.unknown": "The account could not be determined",
   "work.approvals.egress.heading": "Content to be sent to an external vendor",

@@ -4230,8 +4230,8 @@
             "guard": "s03_stale.stale.0.key",
             "id": "s04_approval",
             "payload": {
-              "approver_hint": "AMS/Monitor xác nhận trên AgentOS; comment ghi bằng tài khoản người duyệt",
-              "summary": "Xác nhận nhắc các ticket im lặng quá 24h trước khi comment lên Jira"
+              "approver_hint": "Mỗi comment ghi bằng tài khoản người phụ trách (Monitor) của chính ticket đó, không phải tài khoản người duyệt; ticket nào người phụ trách chưa ủy quyền thì không comment được",
+              "summary": "Xác nhận nhắc các ticket chưa có trao đổi mới trước khi comment lên Jira — danh sách ticket, nội dung comment và người đứng tên ở mục \"Nếu duyệt, hệ thống sẽ\""
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
             "title": "AMS/Monitor xác nhận nhắc",
@@ -4305,7 +4305,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.9.1"
+      "version": "1.9.2"
     },
     {
       "data_classes": [
