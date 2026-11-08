@@ -4231,11 +4231,13 @@
             "id": "s04_approval",
             "payload": {
               "approver_hint": "Mỗi comment ghi bằng tài khoản người phụ trách (Monitor) của chính ticket đó, không phải tài khoản người duyệt; ticket nào người phụ trách chưa ủy quyền thì không comment được",
-              "summary": "Xác nhận nhắc các ticket chưa có trao đổi mới trước khi comment lên Jira — danh sách ticket, nội dung comment và người đứng tên ở mục \"Nếu duyệt, hệ thống sẽ\""
+              "summary": "Xác nhận nhắc các ticket chưa có trao đổi mới trước khi comment lên Jira — danh sách ticket, nội dung comment và người đứng tên ở mục \"Nếu duyệt, hệ thống sẽ\"",
+              "title": "[AUTO REMIND] Theo dõi SLA, nhắc assignee"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
             "title": "AMS/Monitor xác nhận nhắc",
-            "type": "approval"
+            "type": "approval",
+            "auto_approve_allowed": true
           },
           {
             "depends_on": [
@@ -4305,7 +4307,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.9.2"
+      "version": "1.10.0"
     },
     {
       "data_classes": [

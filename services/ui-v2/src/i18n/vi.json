@@ -20688,7 +20688,7 @@
     "description": "Nút trên phiếu duyệt: bật tự duyệt cho bước duyệt này của quy trình"
   },
   "work.approvals.auto.enable-hint": {
-    "defaultMessage": "Các ca làm sau, bước này được duyệt tự động thay mặt anh/chị (dùng PAT của chính anh/chị). Tắt được ở trang quy trình.",
+    "defaultMessage": "Các ca làm sau, bước này được duyệt tự động thay mặt anh/chị; lệnh ghi dùng đúng tài khoản ghi ở mục \"Nếu duyệt, hệ thống sẽ\". Tắt được bất cứ lúc nào ở trang quy trình (khối Tự duyệt).",
     "description": "Giải thích dưới nút bật tự duyệt"
   },
   "work.approvals.auto.enabled-by": {
