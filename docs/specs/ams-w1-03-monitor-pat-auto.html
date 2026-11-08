@@ -80,6 +80,7 @@
       <tr><td>2026-11-05</td><td>Thêm R-9 (B 2026-11-05): nhịp test chỉ ở môi trường test — quét mỗi 5 phút, ticket im lặng quá 5 phút được nhắc; môi trường không đặt <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> giữ 8h–17h / 24h.</td></tr>
       <tr><td>2026-11-08</td><td>OQ-1 mở lại và đổi (B 2026-11-08): username Jira của Monitor có thể là mã nhân viên (<code>75986</code>) khác username AgentOS (<code>anhhh30</code>) ⇒ thêm R-10: ánh xạ Monitor theo <b>email</b> (aegis <code>jira_get_issue</code> trả <code>monitor_email</code>, ecc-public/aegis#83). Ghi OQ-7 (biến môi trường test dùng chung).</td></tr>
       <tr><td>2026-11-08</td><td>Test trên CI: phiếu duyệt W1-03 trống (bước comment chạy theo từng ticket nên không có preview) và ca chạy theo lịch không mang <code>worker_id</code> ⇒ không đọc được PAT. Thêm R-11 (preview từng ticket) + sửa <code>schedule_identity</code> ghi <code>worker_id</code>.</td></tr>
+      <tr><td>2026-11-09</td><td>B 2026-11-09: phiếu W1-03 mang tên quy trình (<code>title</code> "[AUTO REMIND] Theo dõi SLA, nhắc assignee"); bước <code>s04_approval</code> cho phép "Tự duyệt bước này từ lần sau" (<code>auto_approve_allowed</code>, cơ chế sẵn có của approval_auto_rules — mặc định tắt, bật/tắt bất cứ lúc nào). Tự duyệt không đổi người đứng tên comment (vẫn Monitor từng ticket). W1-03 1.10.0.</td></tr>
     </table>
   </section>
 

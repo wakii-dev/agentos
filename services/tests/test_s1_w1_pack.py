@@ -480,6 +480,19 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
     assert "auto_approve_from_parent" not in s03
 
 
+def test_w1_03_card_is_titled_and_auto_approvable():
+    """W1-03 s04 (#1940 follow-up, owner 2026-11-09): the card is named after the flow and
+    may be auto-approved "từ lần sau" like W1-01/02/04 — the rule itself stays OFF until a
+    person turns it on (approval_auto_rules, default deny per run)."""
+    from services.runtime import approval_auto_rules as rules
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_03")
+    s04 = _step(_pack(), "wf_ams_w1_03", "s04_approval")
+    assert s04["payload"]["title"] == "[AUTO REMIND] Theo dõi SLA, nhắc assignee"
+    assert s04.get("auto_approve_allowed") is True
+    assert rules.step_refusal(wf["definition"], "s04_approval") is None
+
+
 def test_epic_is_written_only_when_jira_offers_the_epic_field(ctx):
     epic_field = {"id": "customfield_10101", "name": "Epic Link", "schema_type": "any",
                   "allowed_values": []}
