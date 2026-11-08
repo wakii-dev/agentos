@@ -63,8 +63,9 @@ def _tool(server: str, tool: str) -> dict:
 
 
 #: Definitions republished under a new version (a published one is immutable): get_issue
-#: 1.0.1 declares the username outputs aegis already answers (GitLab #1824).
-BUMPED = {"mcp_jira_jira_get_issue": "1.0.1"}
+#: 1.0.1 declares the username outputs aegis already answers (GitLab #1824); 1.0.2 adds
+#: ``monitor_email`` (aegis#83, GitLab #1938).
+BUMPED = {"mcp_jira_jira_get_issue": "1.0.2"}
 
 
 def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
@@ -123,8 +124,9 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # 1.1.0 W1-01 search/update, 1.2.0 R-21, 1.3.0 W1-02 transitions (ams-w1-02-aegis),
     # 1.4.0 W1-02 edit fields + W1-01 attachment text (jira-files), 1.5.0 the groups read
     # (R-6 of the child spec) + the space existence read (R-20/G3 of the child spec),
-    # 1.6.0 the attachment write (spec ams-inc-08-1-aegis T-19)
-    assert load_pack(PACK_ID)["pack_version"] == "1.6.0"
+    # 1.6.0 the attachment write (spec ams-inc-08-1-aegis T-19), 1.7.x get_issue
+    # monitor_email + its skill republished as 1.0.2 (GitLab #1938)
+    assert load_pack(PACK_ID)["pack_version"] == "1.7.1"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 

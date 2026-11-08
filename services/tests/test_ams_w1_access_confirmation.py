@@ -165,7 +165,7 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
                      "s08g_jira_get_user_access", "s03_evaluator", "s05a_ask_text",
                      "s04_approval", "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.20.0"
+    assert wf["version"] == "1.20.1"  # mcp_jira_jira_get_issue 1.0.2 (#1938)
     steps = _steps()
     assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
     assert steps["s04_approval"]["auto_approve_allowed"] is True
