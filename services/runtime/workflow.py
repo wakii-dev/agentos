@@ -637,7 +637,9 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     definition: dict[str, Any] = {}
     with store._conn() as c:
         row = store._fetchone(
-            c, "SELECT tenant_id, definition_json, created_by, owner_role "
+            # worker_id: a scheduled run is the worker's run (schedule_identity stamps it,
+            # #1940) — without it in the row the stamp silently had nothing to write.
+            c, "SELECT tenant_id, definition_json, created_by, owner_role, worker_id "
                "FROM workflows WHERE id=%s", (workflow_def_id,)
         )
     # D1b+D2: the workflow is GONE (deleted / never persisted) — an ORPHAN schedule fired this. Falling through to store.create_run below would
