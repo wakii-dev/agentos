@@ -1,7 +1,8 @@
 /**
- * Work packets: when one digital colleague hands work to another, a small card with what is handed
- * over rises from the sender's monitor, travels the aisles and docks into the receiver's monitor
- * (owner, 2026-11-07: "thông minh hơn là việc bắn các tia sáng"). This module is the timing: which
+ * Work packets: when one digital colleague hands work to another, a small point of light (glow.ts)
+ * rises from the sender's monitor, travels the aisles and docks into the receiver's monitor, while
+ * the sender's bubble says what is handed over (owner, 2026-11-07: "thông minh hơn là việc bắn các
+ * tia sáng"). This module is the timing: which
  * live links are drawn as packets right now, and where each one is in its short life. Pure over the
  * store state, one answer for the packet layer, the camera, the bubbles and the name tags.
  *

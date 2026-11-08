@@ -5,7 +5,7 @@ import { DEPARTMENTS } from "@/demo/departments";
 import { FLOORS, floorOf, walkable, type FloorIndex, type FloorRect, type Walkable } from "@/engine/levels";
 import { fromSeat, type Seated } from "../floorplan";
 import { buildWalkable, BUILDING_WALKABLE } from "./walkable";
-import { ATRIUM, FIXTURES, fixtureRect, LIFT } from "./plan";
+import { atriumOpening, FIXTURES, fixtureRect, LIFT } from "./plan";
 
 const people: Seated[] = [...DEMO_WORKERS, ...DEMO_HUMANS];
 const w: Walkable = buildWalkable(() => ({ people, departments: DEPARTMENTS }));
@@ -65,7 +65,9 @@ describe("the building's walkable", () => {
     expect(obstacles.length).toBeGreaterThan(20);
     const covers = (r: FloorRect) => obstacles.some((o) => o.minX <= r.minX + 1e-9 && o.maxX >= r.maxX - 1e-9 && o.minZ <= r.minZ + 1e-9 && o.maxZ >= r.maxZ - 1e-9);
     expect(covers(LIFT)).toBe(true);
-    expect(covers(ATRIUM)).toBe(floor > 0);
+    const opening = atriumOpening(floor);
+    expect(opening === null).toBe(floor === 0);
+    if (opening) expect(covers(opening)).toBe(true);
     for (const f of FIXTURES.filter((x) => x.floor === floor)) expect(covers(fixtureRect(f)), f.kind).toBe(true);
     const s = w.spawn(floor);
     expect(free(floor, s.x, s.z)).toBe(true);
@@ -80,6 +82,19 @@ describe("the building's walkable", () => {
       if (!spots.some(([x, z]) => free(floor, x, z) && ok(x, z))) stuck.push(p.id);
     }
     expect(stuck).toEqual([]);
+  });
+
+  it.each(FLOORS.map((f) => [f] as const))("floor %i: the spawn looks into the floor, at least 5 m of open floor ahead (round 2: not at a desk, the glass or a wall)", (floor) => {
+    const s = w.spawn(floor);
+    const b = w.bounds(floor);
+    let d = 0;
+    while (d < 30) {
+      const x = s.x + Math.sin(s.yaw) * (d + 0.1);
+      const z = s.z + Math.cos(s.yaw) * (d + 0.1);
+      if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ || !free(floor, x, z)) break;
+      d += 0.1;
+    }
+    expect(d).toBeGreaterThanOrEqual(5);
   });
 
   it("has a stair and a lift on every floor, the lift doors one above the other, each reachable", () => {

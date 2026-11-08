@@ -13,10 +13,13 @@ import type { Actor, Department, HumanColleague, Mission, MissionSnapshot, Worke
 import { projectMission, validateMission } from "./projection";
 import type { CameraPreset } from "./presets";
 import { DISPLAY_PRESETS, loadDisplay, presetOf, saveDisplay, type DisplayOptions, type DisplayPreset } from "./display";
+import { loadQuality, saveQuality } from "./quality";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { DEMO_HUMANS } from "@/demo/humans";
+import { DEMO_LOBBY_STAFF } from "@/demo/lobby";
 import { DEPARTMENTS } from "@/demo/departments";
 import { DEMO_MISSIONS } from "@/demo/missions";
+import { createRound3Slice, type Round3Slice } from "./storeRound3";
 
 export type Mode = "demo" | "live";
 export type IntroPhase = "pending" | "playing" | "done";
@@ -27,7 +30,7 @@ export const VIEWS: readonly View[] = [
   "office", "colleagues", "mission", "collaboration", "performance", "economy", "tokens", "time-travel", "settings",
 ];
 export type PlaybackStatus = "idle" | "running" | "paused" | "finished";
-export type Quality = "auto" | "high" | "balanced" | "low";
+export type Quality = "auto" | "smooth" | "high" | "balanced" | "low";
 export const SPEEDS = [1, 2, 4, 8, 16] as const;
 export const DEFAULT_SPEED = 4;
 
@@ -89,7 +92,8 @@ export const IDLE_COMMISSION: Commission = { phase: "idle", prompt: "", workerId
  */
 export interface CommandBar { open: boolean; draft: string; seq: number; heldPlayback: PlaybackStatus | null }
 
-export interface AppState {
+/** Round 3 slices (engine/storeRound3.ts) are part of the one store: feed, X-Ray, Ask, day, What-If, split, proposals, assumptions. */
+export interface AppState extends Round3Slice {
   mode: Mode;
   intro: IntroPhase;
   view: View;
@@ -221,7 +225,9 @@ export function canAdvanceCommission(current: CommissionPhase, next: CommissionP
   return COMMISSION_PHASES.indexOf(next) > COMMISSION_PHASES.indexOf(current);
 }
 
-const DEMO_ACTORS: readonly Actor[] = [...DEMO_WORKERS, ...DEMO_HUMANS];
+/** The people on the floor in Demo Mode: the team leads, and the front desk at reception (demo/lobby.ts; she leads no pod). */
+const DEMO_ON_FLOOR: HumanColleague[] = [...DEMO_HUMANS, ...DEMO_LOBBY_STAFF];
+const DEMO_ACTORS: readonly Actor[] = [...DEMO_WORKERS, ...DEMO_ON_FLOOR];
 for (const m of DEMO_MISSIONS) validateMission(m, DEMO_ACTORS);
 
 const firstMission = DEMO_MISSIONS[0];
@@ -245,17 +251,17 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
   mode: "demo",
   intro: "pending",
   view: "office",
-  quality: "auto",
+  quality: loadQuality(),
   reducedMotion: prefersReducedMotion(),
   workers: DEMO_WORKERS,
-  humans: DEMO_HUMANS,
+  humans: DEMO_ON_FLOOR,
   departments: DEPARTMENTS,
   missions: DEMO_MISSIONS,
   missionId: firstMission.id,
   playback: "idle",
   tMs: 0,
   speed: DEFAULT_SPEED,
-  snapshot: projectMission(firstMission, actorsOf({ workers: DEMO_WORKERS, humans: DEMO_HUMANS }), 0, { ambient: true }),
+  snapshot: projectMission(firstMission, actorsOf({ workers: DEMO_WORKERS, humans: DEMO_ON_FLOOR }), 0, { ambient: true }),
   liveStates: {},
   live: { state: "disconnected" },
   liveSummary: null,
@@ -276,20 +282,20 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
   bloom: true,
 
   setMode: (mode) => set((s) => {
-    const humans = mode === "live" ? [] : DEMO_HUMANS;
+    const humans = mode === "live" ? [] : DEMO_ON_FLOOR;
     const next = { workers: s.workers, humans, mode };
     const m = missionById(s.missions, s.missionId);
     // Live Mode stops the scripted playback where it is: back to the start, nothing in flight, no
     // packets or handoff bubbles left over from the demo (the projection drops them in Live Mode too).
     if (mode === "live") {
-      return { mode, humans, playback: "idle" as const, tMs: 0, approvalsGranted: [], commission: IDLE_COMMISSION, snapshot: project(next, m, 0) };
+      return { mode, humans, playback: "idle" as const, tMs: 0, approvalsGranted: [], commission: IDLE_COMMISSION, snapshot: project(next, m, 0), liveFeed: null };
     }
     // Re-project so the office's background work comes back with Demo Mode.
     return { mode, humans, snapshot: project(next, m, s.tMs) };
   }),
   setIntro: (intro) => set({ intro }),
   setView: (view) => set({ view }),
-  setQuality: (quality) => set({ quality }),
+  setQuality: (quality) => { saveQuality(quality); set({ quality }); },
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
 
   selectMission: (id) => {
@@ -404,6 +410,16 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
   }),
   setDisplayPreset: (preset) => set(displayPatch(DISPLAY_PRESETS[preset], preset)),
   setDisplay: (patch) => set((s) => displayPatch({ ...s.display, ...patch }, "custom")),
+
+  // Round 3 (spec T-8). The day replay hands back the mission it interrupted, at the time it stood.
+  ...createRound3Slice(set, get, (s, r) => ({
+    missionId: r.missionId,
+    tMs: r.tMs,
+    playback: r.playback,
+    autoPilot: r.autoPilot,
+    snapshot: project(s, missionById(s.missions, r.missionId), r.tMs),
+    camera: { ...r.camera, seq: s.camera.seq + 1 },
+  })),
 })));
 
 /** Effective worker state for rendering: live adapter states in Live Mode, snapshot otherwise. */

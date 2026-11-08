@@ -10,12 +10,35 @@
  */
 import { MEETING_ROOM, OFFICE } from "@/engine/presets";
 import { FLOORS, FLOOR_HEIGHT, type FloorIndex, type FloorRect } from "@/engine/levels";
+import { fx, lounge, R0, R90, R180 } from "./kit";
+import { ZONE_FIXTURES } from "./zones";
 
 export const HALF_W = OFFICE.width / 2;
 export const HALF_D = OFFICE.depth / 2;
 
 /** The void through floors 1 and 2, front centre: the stair and the lift sit in and beside it. */
 export const ATRIUM: FloorRect = { minX: -4.6, maxX: 4.6, minZ: 5, maxZ: 13.6 };
+
+/**
+ * Where floor 2's slab starts again over the atrium (Gate 6B blind review, round 2b): its opening is the
+ * front of the void only, where the upper flight comes up and the intro camera rises (introPath.ts
+ * RISE_Z). Behind it floor 2 is solid floor up to its middle-row pods, so the default view stands over
+ * the void and looks across floor, not over a balustrade and down the void (no pose with the hero pods
+ * at 80–150 px keeps the full-depth void's back rail out of mid-frame, src/scene/defaultFrame.test.ts).
+ * The upper flight passes under it with 2.4 m of headroom (FLIGHTS[1] is 1.8 m up at this line).
+ */
+export const UPPER_OPENING_Z = 8.4;
+
+/** The opening cut through a floor's slab over the atrium; `null` on the ground floor (no void below). */
+export function atriumOpening(floor: FloorIndex): FloorRect | null {
+  if (floor === 0) return null;
+  return floor === FLOORS[FLOORS.length - 1] ? { ...ATRIUM, minZ: UPPER_OPENING_Z } : ATRIUM;
+}
+
+/** The opening in a floor's ceiling: the floor above's slab opening; under the roof, the whole atrium's skylight. */
+export function openingAbove(floor: FloorIndex): FloorRect {
+  return floor === FLOORS[FLOORS.length - 1] ? ATRIUM : (atriumOpening((floor + 1) as FloorIndex) ?? ATRIUM);
+}
 
 /**
  * The cut-away overview shows the upper floors back from this line only (a section along the
@@ -56,7 +79,9 @@ export const RECEPTION = { x: 0, z: 16.4, w: 4.4, d: 0.8 } as const;
 /** Furniture that is not a workstation; each kind has one footprint (local, facing +z). */
 export type FixtureKind =
   | "sofa" | "armchair" | "coffeeTable" | "booth" | "meetingPod" | "bookshelf" | "pantry"
-  | "mediaWall" | "greenWall" | "planter" | "partition" | "standTable";
+  | "mediaWall" | "greenWall" | "planter" | "partition" | "standTable"
+  // R3 DENSITY (building/zones.ts): glass meeting room, collaboration table, mobile whiteboard, file storage, retail display, service counter.
+  | "glassRoom" | "collabTable" | "whiteboard" | "storage" | "display" | "counter" | "bench";
 
 export interface Fixture { kind: FixtureKind; floor: FloorIndex; x: number; z: number; ry: number }
 
@@ -74,49 +99,41 @@ export const FOOTPRINT: Readonly<Record<FixtureKind, readonly [number, number]>>
   planter: [1.25, 0.3],
   partition: [1.2, 0.05],
   standTable: [0.45, 0.45],
+  glassRoom: [2.7, 1.9],
+  collabTable: [1.9, 0.95],
+  whiteboard: [0.8, 0.25],
+  storage: [1.5, 0.3],
+  display: [1.1, 0.5],
+  counter: [2.0, 0.45],
+  bench: [1.3, 0.32],
 };
-
-const R0 = 0;
-const R90 = Math.PI / 2;
-const R180 = Math.PI;
-const fx = (floor: FloorIndex, kind: FixtureKind, x: number, z: number, ry = R0): Fixture => ({ kind, floor, x, z, ry });
-
-/** A lounge corner: a sofa facing `ry`, two armchairs across a low table. */
-function lounge(floor: FloorIndex, x: number, z: number, ry = R0): Fixture[] {
-  const c = Math.cos(ry);
-  const s = Math.sin(ry);
-  const at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
-  const [tx, tz] = at(0, 1.25);
-  const [ax, az] = at(-0.85, 2.35);
-  const [bx, bz] = at(0.85, 2.35);
-  return [fx(floor, "sofa", x, z, ry), fx(floor, "coffeeTable", tx, tz, ry), fx(floor, "armchair", ax, az, ry + R180), fx(floor, "armchair", bx, bz, ry + R180)];
-}
 
 /** Every fixture of the building. Placed in the space the pods leave on each floor (src/demo/layout.ts). */
 export const FIXTURES: readonly Fixture[] = [
-  // Ground floor: café at the front left (seen from the street and the overview), lounges and a library
-  // behind it, a green wall, booths and two meeting pods on the right, FPT Shop at the front right.
-  fx(0, "pantry", -16, 6.6), fx(0, "standTable", -19, 10.4), fx(0, "standTable", -15.4, 10.4), fx(0, "standTable", -12.2, 11.8),
-  fx(0, "planter", -10.7, 9.8, R90),
+  // Ground floor (R3 DENSITY): the lobby's lounges and planters, the library and lounge in the back-left corner, booths and
+  // a media wall in the back-right, bookshelves on the right wall. The café, the showroom and the meeting hubs are zones
+  // (zones.ts); the middle row is FPT Shop's three teams.
   fx(0, "bookshelf", -19.6, -19.55), fx(0, "bookshelf", -16.9, -19.55), fx(0, "bookshelf", -14.2, -19.55),
-  ...lounge(0, -15.5, -15.2, R0),
-  ...lounge(0, -15, -6.6, R0), ...lounge(0, -15, 0.6, R180),
-  fx(0, "greenWall", -23.6, -10, R90), ...lounge(0, 0, -2.2, R180), fx(0, "planter", -9.2, -9.6, R90), fx(0, "planter", -9.2, 1.6, R90),
-  fx(0, "booth", 21.6, -18.4), fx(0, "booth", 19.8, -18.4), fx(0, "booth", 18.0, -18.4),
-  fx(0, "meetingPod", 15.8, -10.6), fx(0, "meetingPod", 15.8, -4.4),
+  ...lounge(0, -15.5, -17.4, R0),
+  fx(0, "greenWall", -23.6, -10, R90),
+  fx(0, "booth", 19.2, -18.4), fx(0, "booth", 17.4, -18.4), fx(0, "booth", 15.6, -18.4),
+  ...lounge(0, 14.0, -16.4, R0),
   fx(0, "bookshelf", 21.4, -1.2, -R90), fx(0, "bookshelf", 21.4, 1.6, -R90),
   fx(0, "mediaWall", 23.75, -10.6, -R90),
-  fx(0, "partition", 10.6, -1.2, R90), fx(0, "partition", 10.6, -7.6, R90),
-  // Floor 1, Long Châu: pantry and library at the back, booths and lounges round the front corners.
+  // The lobby (round 2, "not sparse"): a lounge facing the atrium and the stair, low planters along the front glass.
+  ...lounge(0, -7.6, 11, R90), fx(0, "planter", -12.6, 19.0), fx(0, "planter", 12.6, 19.0),
+  // ...and under the atrium, between the stair and the lift: a lounge island backed by a low planter.
+  ...lounge(0, 2.0, 6.9, R0), fx(0, "planter", 2.0, 5.7),
+  // Floor 1, Long Châu: the pharmacies' three teams and Vaccination across the middle, HR at the back right. Pantry at the
+  // back right with the stand tables, bookshelves and a green wall at the back, two meeting pods and booths at the front,
+  // a lounge in the front-right corner; the library, the hub and the project tables are zones.
   fx(1, "pantry", 15, -17.6), fx(1, "standTable", 12.8, -13.6), fx(1, "standTable", 17.2, -13.6),
   fx(1, "bookshelf", -19.6, -19.55), fx(1, "bookshelf", -16.9, -19.55), fx(1, "bookshelf", -14.2, -19.55),
-  ...lounge(1, -15.5, -14.2, R0), ...lounge(1, 1.8, -12.6, R0),
   fx(1, "greenWall", -4, -19.6), fx(1, "mediaWall", 6.4, -19.65),
-  fx(1, "meetingPod", -18.2, 9.8), fx(1, "meetingPod", -18.2, 15.6),
+
+  fx(1, "meetingPod", -18.2, 15.6),
   fx(1, "booth", 21.6, 7.4), fx(1, "booth", 21.6, 9.2), fx(1, "booth", 21.6, 11.0),
   ...lounge(1, 15.6, 15.2, R180),
-  fx(1, "planter", -10.8, -6.6, R90), fx(1, "planter", 10.8, -6.6, R90),
-  fx(1, "partition", 0, -6.4),
   // Floor 2, back office: pantry and lounge across the front, booths, a library wall by the meeting room.
   fx(2, "pantry", -15.5, 17.6, R180), fx(2, "standTable", -17.6, 13.8), fx(2, "standTable", -13.4, 13.8),
   ...lounge(2, 15.4, 15.6, R180), fx(2, "greenWall", 23.6, 9.4, -R90),
@@ -124,6 +141,14 @@ export const FIXTURES: readonly Fixture[] = [
   fx(2, "bookshelf", -9.9, -18.2, R90), fx(2, "bookshelf", 9.9, -18.2, -R90),
   fx(2, "mediaWall", -14.6, -19.65), fx(2, "mediaWall", 14.6, -19.65),
   fx(2, "partition", -9.4, 1.4, R90), fx(2, "partition", 10.3, 1.4, R90),
+  // A lounge at the front left of floor 2, beside the atrium and facing it (polish after Gate 6B: the
+  // sofa and table that stood on the slab over the back of the atrium filled the bottom centre of the
+  // default view, a sofa back and empty floor in front of the people). In their place, against the
+  // atrium's back rail, one low planter: foreground greenery along the bottom edge of the default view,
+  // below every hero's feet on screen.
+  ...lounge(2, -8.2, 9.6, R90), fx(2, "planter", 1.4, 8.05),
+  // The zones' fixtures (zones.ts).
+  ...ZONE_FIXTURES,
 ];
 
 export function fixturesOn(floor: FloorIndex): Fixture[] {
@@ -161,7 +186,8 @@ export const LOBBY_SOFAS: readonly (readonly [number, number])[] = [[-18.5, HALF
  */
 export function staticObstacles(floor: FloorIndex): FloorRect[] {
   const out: FloorRect[] = [LIFT, BACK_CENTRE];
-  if (floor > 0) out.push(ATRIUM);
+  const opening = atriumOpening(floor);
+  if (opening) out.push(opening);
   for (const f of FLIGHTS) if (f.from === floor) out.push(flightRect(f));
   if (floor === 0) {
     out.push(box(RECEPTION.x, RECEPTION.z, RECEPTION.w / 2 + 0.1, RECEPTION.d / 2 + 0.1), box(-3.6, RECEPTION.z + 0.2, 0.3, 0.08));

@@ -1,6 +1,6 @@
 /**
  * DOM tags above people (owner 2026-11-07, R6-2: small tags, info on hover): a compact one-line tag
- * (status dot + name, ~11.5 px, at most 160 px) for whoever `display.names` and the projector's
+ * (status dot + name, ~11.5 px, the whole name on one line, never truncated) for whoever `display.names` and the projector's
  * `tagKind` say, the LED info card (NameplateLed.tsx) for the person under the pointer, and speech
  * bubbles in dark glass whenever someone speaks. Tokens only. Rendered as ONE React layer beside the canvas (`Nameplates`, inside the office
  * wrapper) and positioned every frame by `NameplateProjector` (NameplateProjector.tsx, inside the
@@ -73,7 +73,7 @@ function NameplateCard({ worker }: { worker: Person }) {
         "nameplate-hit group absolute left-0 top-0 flex w-max origin-top-left flex-col whitespace-normal text-left will-change-transform",
         speech
           ? "max-w-[260px] gap-0.5 rounded-2xl border border-line-soft bg-bg-2/90 px-3 py-2 shadow-float backdrop-blur-md"
-          : "max-w-[160px] rounded-full border border-line-soft bg-bg/70 px-2 py-0.5 backdrop-blur-sm",
+          : "whitespace-nowrap rounded-full border border-line-soft bg-bg/70 px-2 py-0.5 backdrop-blur-sm",
         selected && "border-accent",
         hovered && !selected && "border-line-strong",
         landing && !speech && "border-accent shadow-[var(--shadow-glow-ai)]",
@@ -93,9 +93,10 @@ function NameplateCard({ worker }: { worker: Person }) {
           <span aria-hidden data-testid={`speech-tail-${worker.id}`} style={{ left: "var(--tail-x, 50%)" }} className="absolute -bottom-1.5 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-line-soft bg-bg-2 group-data-[tail=up]:-top-1.5 group-data-[tail=up]:bottom-auto group-data-[tail=up]:border-b-0 group-data-[tail=up]:border-r-0 group-data-[tail=up]:border-l group-data-[tail=up]:border-t" />
         </>
       ) : (
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex items-center gap-1.5">
           <span aria-hidden className={clsx("h-1.5 w-1.5 shrink-0 rounded-full", DOT_CLASS[tone])} />
-          <span className="truncate text-[11.5px] font-medium leading-4 text-ink">{name}</span>
+          {/* The whole name, never cut (Gate 6B blind review: "An Kiểm Tra KênhTích…" read as broken). */}
+          <span className="text-[11.5px] font-medium leading-4 text-ink">{name}</span>
         </span>
       )}
     </div>

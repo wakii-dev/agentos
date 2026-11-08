@@ -98,6 +98,37 @@ export function layoutPlates(plates: PlateInput[], chrome: Rect[], bounds: Rect,
   return out;
 }
 
+/** How wide a figure reads for its height on screen. */
+const BODY_ASPECT = 0.42;
+
+/** A person's body (head top to feet) and head rects on screen, from the projected head centre, head top and feet. */
+export function personRects(head: { x: number; y: number }, top: { x: number; y: number }, feet: { x: number; y: number }, headBoxPx: number): { body: Rect; head: Rect } {
+  const h = Math.max(4, feet.y - top.y);
+  const half = Math.max(4, (h * BODY_ASPECT) / 2);
+  const hb = Math.max(4, headBoxPx / 2);
+  return {
+    body: { l: head.x - half, r: head.x + half, t: top.y, b: Math.max(feet.y, top.y + 4) },
+    head: { l: head.x - hb, r: head.x + hb, t: top.y, b: top.y + hb * 2 },
+  };
+}
+
+/**
+ * Speech bubbles, laid out before anything else (Gate 6B blind review: a bubble over the floor-2 team
+ * in the tower section): clear of the floating UI, the signs and every person on screen; one that
+ * cannot clear whole figures within `maxShift` keeps at least off every face and off every speaker
+ * (never sat on the person talking); one that cannot do that either is not drawn (strict), since a
+ * bubble over someone hides the people the story is about. Bubble ids are the speakers' ids.
+ */
+export function layoutBubbles(bubbles: PlateInput[], obstacles: Rect[], bodies: (Rect & { id: string })[], heads: Rect[], bounds: Rect, maxShift: number): Map<string, Rect> {
+  const clear = layoutPlates(bubbles, [...obstacles, ...bodies], bounds, maxShift, true);
+  const rest = bubbles.filter((b) => !clear.has(b.id));
+  if (rest.length === 0) return clear;
+  const speakers = new Set(bubbles.map((b) => b.id));
+  const faces = layoutPlates(rest, [...obstacles, ...heads, ...bodies.filter((b) => speakers.has(b.id)), ...clear.values()], bounds, maxShift, true);
+  for (const [id, r] of faces) clear.set(id, r);
+  return clear;
+}
+
 /**
  * What a person gets over their head (display.names, owner 2026-11-07: "bảng tên quá to, khi nào đưa
  * chuột vào mới hiển thị thông tin"): a speech bubble whenever they speak, whatever the mode; nothing

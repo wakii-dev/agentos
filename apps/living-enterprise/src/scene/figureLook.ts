@@ -284,24 +284,58 @@ export function hashOf(id: string): number {
 }
 
 /**
+ * A digital worker's shirt under the dark suit: crisp white, pale grey, or a dark knit worn without a tie.
+ * `dark` shirts never take a tie.
+ */
+const DIGITAL_SHIRTS = [
+  { shirt: "#eef1f4", dark: false },
+  { shirt: "#d7dde3", dark: false },
+  { shirt: "#232a33", dark: true },
+] as const;
+
+/** How a digital worker's own skin tone is cooled: a person, a shade more even and composed than one. */
+const DIGITAL_SKIN_COOL = "#a9aeb7";
+
+/**
  * The difference is the message: human colleagues dress as ordinary office staff in their own warm,
- * natural colours, solid and with no light on them; a digital worker is a solid figure in a dark
- * kind-tinted suit, faceless but for a lit visor, with a lit core and a rim glow (figureShader.ts, `accent` set).
- * Round 3 (S7): a recoloured suit on the same mannequin could not be told from a person at the
- * default camera; the silhouette itself now carries the difference.
+ * natural colours, solid and with no light on them; a digital worker wears a dark, tailored suit in its
+ * own outfit colour (navy, slate, deep green, src/demo) with the kind's colour in the piping, the tie and a
+ * lit ID on a lanyard, and has a person's face with one thin light line at the temple (figureShader.ts,
+ * `accent` set). Polish after Gate 6B (blind review: "uniform shiny green mannequins with visors"): no
+ * visor, no glowing core, no rim glow; matte cloth and skin; shirt, tie and hair vary per person.
  */
 export function dressOf(p: Person, offline: boolean): Dress {
   const tone = (hex: string) => (offline ? desaturate(hex) : hex);
   const { look } = p;
+  const h = hashOf(p.id);
   if (isHuman(p)) {
-    const w = WARDROBE[hashOf(p.id) % WARDROBE.length];
+    const w = WARDROBE[h % WARDROBE.length];
     return { skin: tone(look.skin), hair: tone(look.hair), jacket: tone(w.jacket), trousers: tone(w.trousers), shoe: tone("#33261d"), shirt: tone(w.shirt), tie: tone(mix(w.jacket, "#000000", 0.35)), accent: null, hasTie: w.tie, lanyard: tone("#26221e") };
   }
   const accent = offline ? desaturate(KIND_HEX[p.kind]) : KIND_HEX[p.kind];
-  // Stage 6B (owner: pale see-through figures looked like ghosts): a finished, solid figure in a dark
-  // suit tinted by the kind, a satin silver head, white shirt; the kind shows in the piping, the lit
-  // visor, the chest core and the rim glow, not in a washed-out body.
-  return { skin: tone(mix(accent, "#cfd8e3", 0.85)), hair: tone(mix(accent, "#0b1424", 0.85)), jacket: tone(mix(accent, "#101a2e", 0.8)), trousers: tone(mix(accent, "#0c1322", 0.88)), shoe: tone("#151a22"), shirt: tone(mix(accent, "#f2f5f8", 0.88)), tie: tone(mix(accent, "#0b1424", 0.25)), accent, hasTie: true, lanyard: null };
+  // The person's own outfit colour, deepened to a dark suit: no two pods in one uniform.
+  const suit = mix(look.outfit, "#15181d", 0.5);
+  const s = DIGITAL_SHIRTS[(h >> 1) % DIGITAL_SHIRTS.length];
+  return {
+    skin: tone(mix(look.skin, DIGITAL_SKIN_COOL, 0.22)),
+    hair: tone(mix(look.hair, "#0d1014", 0.3)),
+    jacket: tone(suit),
+    trousers: tone(mix(suit, "#0a0d12", 0.5)),
+    shoe: tone("#14171c"),
+    shirt: tone(s.shirt),
+    tie: tone(mix(accent, "#0b1424", 0.55)),
+    accent,
+    hasTie: !s.dark && (h >> 3) % 3 !== 0,
+    lanyard: tone(mix(accent, "#0d141c", 0.74)),
+  };
+}
+
+/**
+ * A digital worker's hair, by id: the person's own cut (as for a colleague), or close-cropped. Never the
+ * bare mannequin scalp.
+ */
+function digitalHair(style: HairStyle, h: number): HairStyle {
+  return (h >> 4) % 3 === 0 ? { long: false, part: style.part, volume: 0.32, fringe: 0 } : style;
 }
 
 function faceParts(base: BaseMesh, p: Person, dress: Dress): BakePart[] {
@@ -349,10 +383,10 @@ export function detailsOf(base: BaseMesh, p: Person, dress: Dress, offline: bool
   const h = hashOf(p.id);
   // Long or short, parted left or right, three volumes, with or without a fringe: 24 heads of hair, by id.
   const style: HairStyle = { long: p.look.build === "b", part: h % 2 === 0 ? 1 : -1, volume: [0.85, 1.1, 1.35][h % 3], fringe: (h >> 2) % 3 === 0 ? 1 : 0 };
-  // A digital worker's head is sleek and bare: no hair, no glasses; the visor is painted by the body shader.
-  const face = bake(faceParts(base, isHuman(p) ? p : { ...p, look: { ...p.look, glasses: false } }, dress));
+  // Everyone has hair and their own glasses; a digital worker's temple line is painted by the body shader.
+  const face = bake(faceParts(base, p, dress));
   face.deleteAttribute("uv");
-  const merged = isHuman(p) ? mergeGeometries([hairColored(base, style, dress.hair), face]) : face;
+  const merged = mergeGeometries([hairColored(base, isHuman(p) ? style : digitalHair(style, h), dress.hair), face]);
   if (!merged) throw new Error("figureLook: hair and face details could not be merged");
   const built: FigureDetails = {
     head: merged,

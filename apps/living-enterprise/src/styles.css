@@ -22,13 +22,17 @@
   --color-accent-ink: #ffffff;
   --color-accent-soft: rgba(79, 124, 255, 0.16);
 
-  /* Worker classification identity. */
-  --color-ai: #22d3ee;            /* cyan */
+  /* Worker classification identity (KINDS, 2026-11-08): one colour per kind, used for that kind ONLY,
+     each at CIEDE2000 >= 20 from every status colour (status-* and the 3D STATE_HEX in ui/labels.ts,
+     which mirrors these as KIND_HEX; humanDigital.test.ts checks both). AI aqua-teal, automation
+     orchid-violet, people a warm sand (UI only: people carry no light in 3D). */
+  --color-ai: #5ce1f0;            /* aqua teal */
   --color-ai-2: #a78bfa;          /* violet */
-  --color-ai-soft: rgba(34, 211, 238, 0.14);
-  --color-automation: #34d399;    /* green */
-  --color-automation-soft: rgba(52, 211, 153, 0.14);
-  --color-human: #fbbf24;
+  --color-ai-soft: rgba(92, 225, 240, 0.14);
+  --color-automation: #e879f9;    /* orchid violet */
+  --color-automation-soft: rgba(232, 121, 249, 0.14);
+  --color-human: #f8d9c2;         /* warm sand */
+  --color-human-soft: rgba(248, 217, 194, 0.14);
 
   /* Worker / step status. */
   --color-status-ok: #34d399;
@@ -59,10 +63,31 @@
   --color-series-2: #0ea8b5;
   --color-series-3: #8a4cf5;
 
+  /* Round 3 (spec R-24, R-21, R-23). Mirrored as hex in src/scene/sharedUniforms.ts for three.js; the
+     test there keeps both equal. X-Ray: one hue, 5 steps, low → high; bottleneck lens: warm, 5 steps by
+     hours waited; a department with no value is neutral with an N/A label. Pulse: the status colour,
+     always next to the status written out (never colour alone). */
+  --color-xray-1: #16324d;
+  --color-xray-2: #1d5582;
+  --color-xray-3: #237db3;
+  --color-xray-4: #3ca6dc;
+  --color-xray-5: #8fd6ff;
+  --color-xray-warm-1: #3d2417;
+  --color-xray-warm-2: #6e3516;
+  --color-xray-warm-3: #a64d18;
+  --color-xray-warm-4: #dc7424;
+  --color-xray-warm-5: #ffb067;
+  --color-xray-na: #4b5568;
+  --color-pulse-healthy: #34d399;
+  --color-pulse-slow: #fbbf24;
+  --color-pulse-abnormal: #fb7185;
+  --color-pulse-resting: #94a3b8;
+  --color-pulse-unknown: #64748b;
+
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
   --shadow-float: 0 20px 60px rgba(0, 0, 0, 0.6);
-  --shadow-glow-ai: 0 0 24px rgba(34, 211, 238, 0.35);
-  --shadow-glow-automation: 0 0 24px rgba(52, 211, 153, 0.35);
+  --shadow-glow-ai: 0 0 24px rgba(92, 225, 240, 0.35);
+  --shadow-glow-automation: 0 0 24px rgba(232, 121, 249, 0.35);
 
   --radius-card: 16px;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;

@@ -8,7 +8,8 @@ import * as THREE from "three";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { DEPARTMENTS } from "@/demo/departments";
-import { PRESET_POSE } from "@/engine/presets";
+import { PRESET_FLOOR, PRESET_POSE } from "@/engine/presets";
+import { floorOf } from "@/engine/levels";
 import { CHROME_REFRESH_MS, chromeDue, overlaps, type PlateInput, type Rect } from "./nameplateLayout";
 import { BANNER_MAX_SHIFT_PX, COMPACT_BELOW_PX, layoutBanners } from "./PodBanner";
 import { buildPods } from "./pods";
@@ -26,14 +27,26 @@ const CHROME: Rect[] = [
 const BOUNDS: Rect = { l: 8, t: 8, r: W - 8, b: H - 8 };
 
 const pods = buildPods([...DEMO_WORKERS, ...DEMO_HUMANS], DEPARTMENTS);
-const cam = new THREE.PerspectiveCamera(48, W / H, 0.25, 12000);
-cam.position.set(...PRESET_POSE["executive-overview"].position);
-cam.lookAt(new THREE.Vector3(...PRESET_POSE["executive-overview"].target));
-cam.updateMatrixWorld();
-const px = (x: number, y: number, z: number): [number, number] => {
-  const v = new THREE.Vector3(x, y, z).project(cam);
+function cameraAt(preset: "executive-overview" | "tower-section"): THREE.PerspectiveCamera {
+  const c = new THREE.PerspectiveCamera(48, W / H, 0.25, 12000);
+  c.position.set(...PRESET_POSE[preset].position);
+  c.lookAt(new THREE.Vector3(...PRESET_POSE[preset].target));
+  c.updateMatrixWorld();
+  return c;
+}
+const cam = cameraAt("executive-overview");
+const project = (c: THREE.Camera, x: number, y: number, z: number): [number, number] => {
+  const v = new THREE.Vector3(x, y, z).project(c);
   return [(v.x * 0.5 + 0.5) * W, (0.5 - v.y * 0.5) * H];
 };
+const px = (x: number, y: number, z: number): [number, number] => project(cam, x, y, z);
+/**
+ * Stage 6B premise (coordinator-approved): the default camera is the owner's one-floor, eye-level hero
+ * view (defaultFrame.test.ts), so it shows the pods of its floor; the floors below are under its slab and
+ * their banners are hidden (PodBanner.projectBanners). Every pod of every floor is shown by the tower in
+ * section, which is where all of them must be placed.
+ */
+const onDefaultFloor = pods.filter((p) => floorOf(p.floorY) === PRESET_FLOOR["executive-overview"]);
 
 function noOverlaps(placed: Map<string, Rect>): void {
   const rects = [...placed.values()];
@@ -44,13 +57,15 @@ function noOverlaps(placed: Map<string, Rect>): void {
 }
 
 describe("pod banners", () => {
-  it("places every pod's banner at the default camera, clear of each other and the UI, near their pods", () => {
-    const input: PlateInput[] = pods.map((p) => {
-      const [x, y] = px(...p.banner);
+  it.each([["executive-overview", onDefaultFloor], ["tower-section", pods]] as const)("places every pod's banner on show at %s, clear of each other and the UI, near their pods", (preset, list) => {
+    const c = cameraAt(preset);
+    expect(list.length).toBeGreaterThan(0);
+    const input: PlateInput[] = list.map((p) => {
+      const [x, y] = project(c, ...p.banner);
       return { id: p.id, active: true, rect: { l: x - BANNER.w / 2, r: x + BANNER.w / 2, t: y - BANNER.h, b: y } };
     });
     const placed = layoutBanners(input, CHROME, BOUNDS);
-    expect([...placed.keys()].sort()).toEqual(pods.map((p) => p.id).sort());
+    expect([...placed.keys()].sort()).toEqual(list.map((p) => p.id).sort());
     noOverlaps(placed);
     for (const p of input) {
       const r = placed.get(p.id)!;

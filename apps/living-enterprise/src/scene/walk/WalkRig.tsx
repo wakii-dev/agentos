@@ -16,7 +16,7 @@ import { useStore } from "@/engine/store";
 import "../building/walkable";
 import { useWalk, type WalkPrompt } from "@/engine/walkStore";
 import { clearInput, consumeLook, readIntent, walkInput } from "./input";
-import { pickTarget, type Candidate } from "./interact";
+import { offsetsOf, pickTarget, type Candidate } from "./interact";
 import { speedOf } from "./physics";
 import { WalkSession } from "./session";
 import { useWalkInput } from "./useWalkInput";
@@ -88,7 +88,7 @@ export function WalkRig({ controls }: { controls: RefObject<CameraControlsImpl |
       const id = session.kind === "free" ? pickTarget(r.pose.position, session.body.yaw, session.body.pitch, session.floor, candidatesOn(s, session.floor, candidates.current), session.arrivedAt) : null;
       prompt = id ? { id, screen: atDesk(s, id), follow: !!packetLeaving(s, id) } : null;
     }
-    ws.report({ floor: session.floor, activity: session.activity, focusId: session.focusId, prompt });
+    ws.report({ floor: session.floor, viewFloor: session.viewFloor, activity: session.activity, rideTo: session.rideTo, focusId: session.focusId, prompt });
 
     walkPose.activity = session.activity;
     walkPose.floor = session.floor;
@@ -103,6 +103,8 @@ export function WalkRig({ controls }: { controls: RefObject<CameraControlsImpl |
       walkPose.frames++;
       walkPose.inObstacle = session.inObstacle(world.walkable);
       walkPose.obstacles = world.walkable.obstacles(session.floor).length;
+      walkPose.arrivedAt = session.arrivedAt;
+      walkPose.near = offsetsOf(r.pose.position, session.body.yaw, session.body.pitch, session.floor, candidatesOn(s, session.floor, candidates.current));
     }
 
     function land() {

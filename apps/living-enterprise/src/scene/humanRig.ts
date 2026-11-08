@@ -11,7 +11,8 @@ import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import type { WorkerState } from "@/domain/types";
 import type { WorkerPose } from "./encounters";
 import { DETAIL_MAT, detailsOf, dressOf, paperGeometry, PAPER_MAT, PHONE_MAT, prepareBase } from "./figureLook";
-import { aimHand, reach, rotateWorld, UP } from "./figureIk";
+import { aimHand, reach, rotateWorld, UP, walkLegs } from "./figureIk";
+import { deskHabit, TYPING, type DeskHabit } from "./figureProfile";
 import { bodyMaterial } from "./figureShader";
 import type { Person } from "./people";
 import { geo } from "./sceneMaterials";
@@ -47,6 +48,8 @@ export interface Figure {
   doc: THREE.Mesh;
   pen: THREE.Mesh;
   phone: THREE.Mesh;
+  /** A person's coffee, in hand for the coffee habit (KINDS: people only). */
+  mug: THREE.Mesh;
   headset: THREE.Mesh;
   /** The bones posed after the mixer, and what the mixer last gave them. */
   posed: THREE.Bone[];
@@ -56,6 +59,8 @@ export interface Figure {
   phase: number;
   tick: number;
   frozen: boolean; // this frame left the pose as it was (far, seated): nothing to recompute (viewCull.ts)
+  /** Posed at least once: its world matrices hang under its desk (until then they are the model's, at the origin). */
+  driven: boolean;
 }
 
 /** Attach to a bone with the child authored in the model's rest space. */
@@ -99,7 +104,9 @@ export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationCl
   const material = bodyMaterial(dress, base.head);
   const body = new THREE.SkinnedMesh(base.geometry, material);
   body.bind(skeleton, originals[0].bindMatrix);
-  body.castShadow = true;
+  // People cast nothing into the sun's shadow map (Stage 6B r2, LOOK): it converges once and freezes,
+  // and a moving caster would keep it re-rendering. A foot shadow grounds whoever stands (PersonFigure).
+  body.castShadow = false;
   body.frustumCulled = false;
   // The hit test is a simple proxy (see PersonFigure): testing a skinned mesh per pointer move is far too slow.
   body.raycast = () => {};
@@ -144,6 +151,10 @@ export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationCl
   phone.visible = false;
   phone.raycast = noHit;
   root.add(phone);
+  const mug = new THREE.Mesh(geo.cylinder(0.04, 0.034, 0.09, 12), PAPER_MAT);
+  mug.visible = false;
+  mug.raycast = noHit;
+  root.add(mug);
 
   // Fingers keep one relaxed curl and leave the clips: hands read better, and the mixer has a third of the work.
   for (const b of skeleton.bones) {
@@ -169,7 +180,17 @@ export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationCl
   const footRest = restOf(bones.toeL).sub(restOf(bones.footL)).setX(0).normalize();
   const fingersR = find("DEF-f_middle01R");
   const fingersL = find("DEF-f_middle01L");
-  return { root, body, mixer, actions, weights, bones, posed, clipPose: posed.map((b) => b.quaternion.clone()), doc, phone, pen, headset, material, footRest, fingersR, fingersL, phase, tick: phase | 0, frozen: false };
+  return { root, body, mixer, actions, weights, bones, posed, clipPose: posed.map((b) => b.quaternion.clone()), doc, phone, mug, pen, headset, material, footRest, fingersR, fingersL, phase, tick: phase | 0, frozen: false, driven: false };
+}
+
+/**
+ * Does this frame hold the figure's last pose (skeleton and world matrices frozen, viewCull.ts)? Only
+ * at the desk, on a held drive, between updates, and never before its first update: a figure just
+ * mounted (a floor coming into view) still has the model's own matrices, at the origin, so holding it
+ * would draw a floor-1 person at ground-floor height until its first update (Gate 6B e2e, floors.spec).
+ */
+export function holdsPose(f: Pick<Figure, "tick" | "driven">, atDesk: boolean, hold: number): boolean {
+  return f.driven && atDesk && hold > 1 && f.tick % hold !== 0;
 }
 
 const _q = new THREE.Quaternion();
@@ -180,14 +201,8 @@ const _pole = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 
-/** Small desk behaviours, a pure function of time: typing, reading, a phone call. Nothing frozen. */
-export type DeskHabit = "typing" | "reading" | "phone" | "still";
-export function deskHabit(human: boolean, phase: number, seconds: number): DeskHabit {
-  const slot = Math.floor((seconds + phase * 37) / 9);
-  const roll = Math.abs(Math.sin(slot * 12.9898 + phase * 78.233) * 43758.5453) % 1;
-  if (human) return roll < 0.55 ? "typing" : roll < 0.82 ? "reading" : "phone";
-  return roll < 0.72 ? "typing" : "reading";
-}
+/** Small desk behaviours by kind (typing, reading, a call, a coffee): figureProfile.ts. */
+export type { DeskHabit } from "./figureProfile";
 
 export interface DriveInput {
   pose: WorkerPose | null;
@@ -199,8 +214,10 @@ export interface DriveInput {
   animate: boolean;
   /** Who to face, relative to their own facing; null for nobody. */
   lookYaw: number | null;
-  /** Far away and at the desk: may update less often and skip the arm work. */
+  /** Far away and at the desk: skip the posture and arm work. */
   far: boolean;
+  /** At the desk, the pose is recomputed one frame in `hold` and held in between (1: every frame; default 4 when `far`). */
+  hold?: number;
   /** Where the viewer is: a carried page turns a little towards them. */
   viewer: THREE.Vector3;
 }
@@ -215,35 +232,6 @@ const HANDS_Z = 0.4 - SEAT_Z;
 const SIT_UP_SPINE = 0.2;
 const SIT_UP_NECK = 0.2;
 const SIT_UP_HEAD = 0.14;
-/** Walking: the pelvis a little higher and the swing a little lower than the clip, for a straighter, calmer leg. */
-const PELVIS_LIFT = 0.045;
-const SWING_KEEP = 0.6;
-const FOOT_REST_Y = 0.103;
-
-const _footL = new THREE.Vector3();
-const _footR = new THREE.Vector3();
-
-function walkLegs(f: Figure): void {
-  const { thighL, shinL, footL, toeL, thighR, shinR, footR, toeR } = f.bones;
-  f.root.worldToLocal(footL.getWorldPosition(_footL));
-  f.root.worldToLocal(footR.getWorldPosition(_footR));
-  f.root.position.y = PELVIS_LIFT;
-  f.root.updateMatrixWorld(true);
-  f.root.getWorldQuaternion(_q);
-  const knee = new THREE.Vector3(0, 0, 1).applyQuaternion(_q).addScaledVector(UP, 0.1);
-  const leg = (thigh: THREE.Bone, shin: THREE.Bone, foot: THREE.Bone, toe: THREE.Bone, at: THREE.Vector3) => {
-    const lifted = Math.max(0, at.y - FOOT_REST_Y);
-    const target = f.root.localToWorld(new THREE.Vector3(at.x, FOOT_REST_Y + lifted * SWING_KEEP - PELVIS_LIFT / f.root.scale.x, at.z));
-    reach(thigh, shin, foot, target, knee);
-    // Flat while planted; heel down on landing ahead, heel up pushing off behind, toes low through the swing.
-    const ahead = at.z + 0.05;
-    const pitch = lifted > 0.015 ? 0.04 + lifted * 0.55 : ahead > 0.2 ? -(ahead - 0.2) * 1.3 : ahead < -0.2 ? (-0.2 - ahead) * 0.9 : 0;
-    const dir = f.footRest.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch).applyQuaternion(_q);
-    aimHand(foot, toe, dir);
-  };
-  leg(thighL, shinL, footL, toeL, _footL);
-  leg(thighR, shinR, footR, toeR, _footR);
-}
 
 export function driveFigure(f: Figure, o: DriveInput): void {
   const pose = o.pose;
@@ -251,7 +239,9 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   const stand = pose?.stand ?? 0;
   const atDesk = activity === "desk";
   f.tick++;
-  if ((f.frozen = o.far && atDesk && f.tick % 4 !== 0)) return;
+  const hold = o.hold ?? (o.far ? 4 : 1);
+  if ((f.frozen = holdsPose(f, atDesk, hold))) return;
+  f.driven = true;
 
   // ── Clip: walking and rising are pure functions of the pose ─────────────────────────────
   const clock = o.animate ? o.clock + f.phase : 0;
@@ -295,6 +285,7 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   if (activity === "walking") walkLegs(f);
   f.doc.visible = false;
   f.phone.visible = false;
+  f.mug.visible = false;
   f.pen.visible = false;
   f.headset.visible = activity === "calling";
   if (o.far && atDesk) return;
@@ -311,6 +302,9 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   const habit: DeskHabit = atDesk && o.state !== "FAILED" && o.state !== "OFFLINE"
     ? (o.state === "WORKING" || o.state === "COLLABORATING" ? "typing" : o.animate ? deskHabit(o.human, f.phase, o.clock) : "still")
     : "still";
+  // KINDS: an AI types quicker, smaller and steadier than a person; a person's coffee comes up to the lips now and then.
+  const cadence = TYPING[o.human ? "human" : "ai"];
+  const sipping = habit === "coffee" && o.animate && ((o.clock * 0.3 + f.phase) % 1) < 0.28;
   let chestYaw = 0;
   let headYaw = 0;
   let chestPitch = 0;
@@ -341,11 +335,14 @@ export function driveFigure(f: Figure, o: DriveInput): void {
       headYaw = THREE.MathUtils.clamp(yaw - chestYaw, -0.75, 0.75);
     } else if (habit === "typing") {
       chestPitch = 0.09;
-      headPitch = 0.16 + osc(2.1, 0.025);
+      headPitch = 0.16 + osc(2.1, cadence.head);
     } else if (habit === "reading") {
       chestPitch = 0.05;
       headYaw = -0.28;
       headPitch = 0.42 + osc(0.7, 0.03);
+    } else if (habit === "coffee") {
+      headPitch = sipping ? -0.12 : 0.05;
+      headYaw = sipping ? 0 : osc(0.5, 0.18);
     } else {
       headYaw = osc(0.45, 0.14);
     }
@@ -392,8 +389,8 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     return { out, toward };
   };
   const typing = (kx: number, phase: number) => {
-    const y = KEYS_Y + osc(10.5, 0.006, phase);
-    const z = HANDS_Z + osc(7, 0.01, phase * 1.7);
+    const y = KEYS_Y + osc(cadence.rate, cadence.lift, phase);
+    const z = HANDS_Z + osc(cadence.rate * 0.67, cadence.travel, phase * 1.7);
     return [kx, y, z] as const;
   };
 
@@ -473,6 +470,19 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     pageOnDesk(-0.32);
     reachR(-0.3, KEYS_Y, HANDS_Z + 0.03);
     aimHand(f.bones.handR, f.fingersR, onDesk);
+    const [lx, ly, lz] = typing(0.115, Math.PI);
+    reachL(lx, ly, lz);
+    aimHand(f.bones.handL, f.fingersL, onDesk);
+  } else if (habit === "coffee") {
+    // The mug in the right hand: at the lips for a sip, otherwise held just over the desk; the left hand on the keys.
+    f.bones.head.getWorldPosition(_c);
+    const lips = _c.clone().addScaledVector(_fwd, 0.1).addScaledVector(UP, -0.1).addScaledVector(_right, -0.03);
+    if (sipping) reach(f.bones.upperR, f.bones.foreR, f.bones.handR, lips, _right.clone().multiplyScalar(-0.9).addScaledVector(UP, -0.4));
+    else reachR(-0.24, KEYS_Y + 0.07, HANDS_Z + 0.04);
+    f.bones.handR.getWorldPosition(_e);
+    f.mug.visible = true;
+    f.mug.position.copy(f.root.worldToLocal(_e.addScaledVector(UP, 0.03).addScaledVector(_fwd, 0.04)));
+    f.mug.rotation.set(sipping ? -0.5 : 0, 0, 0);
     const [lx, ly, lz] = typing(0.115, Math.PI);
     reachL(lx, ly, lz);
     aimHand(f.bones.handL, f.fingersL, onDesk);

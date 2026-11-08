@@ -181,9 +181,9 @@ describe("demo roles are built from the platform's skill types, one job each", (
     expect(() => castRole({ ...ROSTER_ROLES[0], delegationLevel: 3, skillTypes: ["fetch"] })).toThrow(/approval/);
   });
 
-  it("adds 20–25 roles across FPT Shop, Long Châu pharmacies and vaccination, and the back office", () => {
-    expect(roster.length).toBeGreaterThanOrEqual(20);
-    expect(roster.length).toBeLessThanOrEqual(25);
+  it("adds 35-40 roles (R3 DENSITY: FPT Shop and the pharmacies grew to three teams each) across FPT Shop, Long Châu pharmacies and vaccination, and the back office", () => {
+    expect(roster.length).toBeGreaterThanOrEqual(35);
+    expect(roster.length).toBeLessThanOrEqual(40);
     const depts = new Set(roster.map((w) => w.department));
     for (const d of ["fpt_shop", "pharmacy", "vaccination", "it_ops", "finance", "legal"] as const) expect(depts, d).toContain(d);
     for (const w of roster) {
@@ -293,7 +293,7 @@ describe("one person leads many digital workers", () => {
       h_ams_lead: ["w_coordinator"], h_ams_orders: ["w_incident"], h_it_access: ["w_collector", "w_integrator"],
       h_hr_director: ["w_hrbp", "w_marketing", "w_reporting", "w_sentinel"], h_labour: ["w_legal", "w_reviewer"],
       h_cfo: ["w_business", "w_invoice"], h_ops_director: ["w_docgen", "w_export"],
-      h_fptshop_lead: [], h_pharmacy_lead: [], h_vaccine_lead: [],
+      h_fptshop_lead: [], h_pharmacy_lead: [], h_vaccine_lead: [], h_fptshop_care: [], h_fptshop_repair: [], h_pharmacy_wh: [], h_pharmacy_care: [],
     });
   });
 
@@ -305,15 +305,15 @@ describe("one person leads many digital workers", () => {
     expect(DEMO_HUMANS.flatMap((h) => teamOf(h.id).map((w) => w.id)).sort()).toEqual(DEMO_WORKERS.map((w) => w.id).sort());
   });
 
-  it("has every person lead a pod of 4–8, and puts about 70 people on the floor", () => {
+  it("has every person lead a pod of 4-8, and puts about 90 people on the floor (R3 DENSITY: was about 70)", () => {
     for (const h of DEMO_HUMANS) {
       expect(teamOf(h.id).length, h.id).toBeGreaterThanOrEqual(4);
       expect(teamOf(h.id).length, h.id).toBeLessThanOrEqual(8);
     }
-    expect(DEMO_HUMANS.length).toBeGreaterThanOrEqual(9);
-    expect(DEMO_HUMANS.length).toBeLessThanOrEqual(10);
-    expect(seated.length).toBeGreaterThanOrEqual(60);
-    expect(seated.length).toBeLessThanOrEqual(75);
+    expect(DEMO_HUMANS.length).toBeGreaterThanOrEqual(13);
+    expect(DEMO_HUMANS.length).toBeLessThanOrEqual(14);
+    expect(seated.length).toBeGreaterThanOrEqual(85);
+    expect(seated.length).toBeLessThanOrEqual(95);
   });
 
   it("describes each person as leading a team, by role title, never by a personal name", () => {

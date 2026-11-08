@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEPARTMENT_BY_ID } from "@/demo/departments";
 import {
   DESKS_PER_ZONE, DESK_SPACING_M, RunResolver, TRANSIENT_STATES, hashId, isValueSummary, isWorkerPage, lookFor,
-  mapDepartment, mapKind, mapSummary, mapWorker, mapWorkers, normalise, stateForEvent, workflowIndex, workstationFor,
+  mapDepartment, mapKind, mapSummary, mapWorker, mapWorkers, normalise, runGroupIndex, stateForEvent, workflowIndex, workstationFor,
   type PortalWorker,
 } from "./liveMapping";
 
@@ -228,5 +228,34 @@ describe("RunResolver (envelope → workers)", () => {
     expect(r.resolve({ event: "run.succeeded", run_id: "run_s" })).toEqual({ workerIds: ["A", "B"], state: "COMPLETED", terminal: true });
     expect(r.resolve({ event: "run.created", data: { workflow_id: "wf_1" } })).toEqual({ workerIds: ["A"], state: "WORKING", terminal: false });
     expect(r.resolve({ event: "run.created", data: "not-an-object" })).toBeNull();
+  });
+});
+
+describe("runGroupIndex (Round 3 feed: a run's department through its workflow)", () => {
+  const workers = [
+    { id: "A", department: "finance" as const },
+    { id: "B", department: "finance" as const },
+    { id: "C", department: "hr" as const },
+  ];
+  const index = new Map([["wf_fin", ["A", "B"]], ["wf_mixed", ["A", "C"]], ["wf_ghost", ["Z"]]]);
+
+  it("one department for all the workflow's workers ⇒ that department", () => {
+    expect(runGroupIndex(workers, index).get("wf_fin")).toEqual({ workerIds: ["A", "B"], groupId: "finance" });
+  });
+
+  it("workers of different departments ⇒ department not known (null), never a guess", () => {
+    expect(runGroupIndex(workers, index).get("wf_mixed")).toEqual({ workerIds: ["A", "C"], groupId: null });
+  });
+
+  it("a worker not in the roster gives no department; a workflow nobody owns is absent", () => {
+    const out = runGroupIndex(workers, index);
+    expect(out.get("wf_ghost")).toEqual({ workerIds: ["Z"], groupId: null });
+    expect(out.has("wf_none")).toBe(false);
+  });
+
+  it("does not share arrays with its input", () => {
+    const out = runGroupIndex(workers, index);
+    out.get("wf_fin")!.workerIds.push("X");
+    expect(index.get("wf_fin")).toEqual(["A", "B"]);
   });
 });

@@ -258,6 +258,47 @@ describe("the mission beat", () => {
     act(() => store().setIntro("done"));
   });
 
+  it.each([false, true])("leaves in the same render when Live Mode starts mid-beat, and never comes back (reduced motion %s)", async (reducedMotion) => {
+    store().setReducedMotion(reducedMotion);
+    render(<Harness />);
+    start();
+    expect(screen.getByTestId("mission-beat")).toBeTruthy();
+    // R-28: Live never shows a simulated line, not even for the length of an exit fade.
+    act(() => store().setMode("live"));
+    expect(screen.queryByTestId("mission-beat")).toBeNull();
+    expect(screen.queryByTestId("beat-prompt")).toBeNull();
+    // Back in Demo, the interrupted beat's timers do not bring it back.
+    act(() => store().setMode("demo"));
+    await new Promise((r) => window.setTimeout(r, BEAT_RECEIVER_MS + 200));
+    expect(screen.queryByTestId("mission-beat")).toBeNull();
+  }, 8_000);
+
+  it("the beat and the Demo HUD are hidden by the store write that switches to Live, before React re-renders", async () => {
+    render(<Harness />);
+    start();
+    const beat = screen.getByTestId("mission-beat");
+    const hud = screen.getByTestId("mission-hud-demo");
+    const hidden = (el: HTMLElement) => !el.isConnected || el.closest('[style*="display: none"]') !== null;
+    expect(hidden(beat)).toBe(false);
+    // Outside act: React has not re-rendered yet, as in the browser while the Live office is being built.
+    store().setMode("live");
+    expect(hidden(beat)).toBe(true);
+    expect(hidden(hud)).toBe(true);
+    await act(async () => {});
+    await waitFor(() => expect(screen.queryByTestId("mission-beat")).toBeNull());
+    expect(screen.queryByTestId("mission-hud-demo")).toBeNull();
+  });
+
+  it("the Value Reveal's simulated figures leave in the same render when Live Mode starts", async () => {
+    store().setReducedMotion(false);
+    render(<Harness />);
+    act(() => { store().startMission(store().missionId); });
+    act(() => { store().seek(selectMission(store()).durationMs); });
+    await waitFor(() => expect(screen.getByTestId("value-reveal")).toBeTruthy(), { timeout: 3000 });
+    act(() => store().setMode("live"));
+    expect(screen.queryByTestId("value-reveal")).toBeNull();
+  }, 8_000);
+
   it("is timed to stay under four seconds", () => {
     expect(BEAT_RECEIVER_MS).toBeLessThan(BEAT_TEAM_MS);
     expect(BEAT_TEAM_MS).toBeLessThan(BEAT_HIDE_MS);

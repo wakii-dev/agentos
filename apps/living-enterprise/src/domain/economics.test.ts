@@ -3,8 +3,9 @@ import { DEMO_MISSIONS, DEMO_MISSION_BY_ID } from "@/demo/missions";
 import { DEMO_WORKERS, DEMO_WORKER_BY_ID } from "@/demo/workers";
 import { projectMission } from "@/engine/projection";
 import {
-  approvalCompliance, costPerTask, humanInterventionRate, missionEconomy, roiPercent, successRate,
-  timeSavedHours, valuePer1kTokens, valuePerTask, workerEconomy, workforceKpis,
+  approvalCompliance, costPerTask, dailyTotals, DAY_MS, dayCountersAt, dayLoad, humanInterventionRate, impliedRatePerHourUsd,
+  missionEconomy, perDay, periodDays, roiPercent, successRate, tasksDoneToday, timeSavedHours, valuePer1kTokens, valuePerTask,
+  vnDayStartMs, VN_OFFSET_MS, workerEconomy, workforceKpis,
 } from "./economics";
 import { tokenCostUsd, totalTokens } from "./pricing";
 import type { Worker } from "./types";
@@ -204,5 +205,106 @@ describe("workforceKpis", () => {
     expect(k.successRate).toBeNull();
     expect(k.roiPercent).toBeNull();
     expect(k.totalWorkers).toBe(0);
+  });
+});
+
+// ── Round 3: daily averages and the day curve (spec R-20) ──────────────────────────────────────────
+
+describe("periodDays / perDay", () => {
+  it.each([
+    ["October, both ends included", { from: "2026-10-01", to: "2026-10-31" }, 31],
+    ["one day", { from: "2026-11-08", to: "2026-11-08" }, 1],
+    ["ISO with a time keeps the day", { from: "2026-10-07T10:00:00Z", to: "2026-11-06T01:00:00Z" }, 31],
+    ["to before from ⇒ null", { from: "2026-10-31", to: "2026-10-01" }, null],
+    ["unreadable ⇒ null", { from: "soon", to: "2026-10-01" }, null],
+  ] as const)("%s", (_, period, want) => {
+    expect(periodDays(period)).toBe(want);
+  });
+  it("perDay = x / days; no days ⇒ null", () => {
+    expect(perDay(310, 31)).toBe(10);
+    expect(perDay(0, 31)).toBe(0);
+    expect(perDay(310, 0)).toBeNull();
+    expect(perDay(310, -1)).toBeNull();
+    expect(perDay(310, null)).toBeNull();
+    expect(perDay(Number.NaN, 31)).toBeNull();
+  });
+});
+
+describe("impliedRatePerHourUsd = Σ savings / Σ hours saved", () => {
+  it("over every mission; no hours ⇒ null", () => {
+    expect(impliedRatePerHourUsd([{ savingsUsd: 300, timeSavedHours: 10 }, { savingsUsd: 100, timeSavedHours: 10 }])).toBe(20);
+    expect(impliedRatePerHourUsd([{ savingsUsd: 300, timeSavedHours: 0 }])).toBeNull();
+    expect(impliedRatePerHourUsd([])).toBeNull();
+  });
+});
+
+describe("dayLoad L(τ): 08–12 → 0..0.45 · 12–13 → 0.45..0.50 · 13–18 → 0.50..1", () => {
+  it.each([[0, 0], [8, 0], [10, 0.225], [12, 0.45], [12.5, 0.475], [13, 0.5], [15.5, 0.75], [18, 1], [23, 1], [Number.NaN, 0]])("L(%s) = %s", (h, want) => {
+    expect(dayLoad(h)).toBeCloseTo(want, 12);
+  });
+  it("never decreases over the day", () => {
+    let prev = -1;
+    for (let h = 0; h <= 24; h += 0.05) {
+      const l = dayLoad(h);
+      expect(l).toBeGreaterThanOrEqual(prev);
+      prev = l;
+    }
+  });
+});
+
+describe("dailyTotals / dayCountersAt", () => {
+  const oct = { from: "2026-10-01", to: "2026-10-31" };
+  it("Σ_w perDay over each worker's own period", () => {
+    const d = dailyTotals([
+      { period: oct, tasksCompleted: 310, humanHoursSaved: 62 },
+      { period: { from: "2026-11-01", to: "2026-11-10" }, tasksCompleted: 50, humanHoursSaved: 5 },
+    ]);
+    expect(d.tasks).toBeCloseTo(10 + 5, 12);
+    expect(d.hours).toBeCloseTo(2 + 0.5, 12);
+    expect(dailyTotals([{ period: { from: "x", to: "y" }, tasksCompleted: 1, humanHoursSaved: 1 }])).toEqual({ tasks: null, hours: null });
+    expect(dailyTotals([])).toEqual({ tasks: 0, hours: 0 });
+  });
+  it("counters = totals × L(τ); usd = hours × rate; no rate ⇒ usd N/A", () => {
+    expect(dayCountersAt({ tasks: 100, hours: 20 }, 15, 13)).toEqual({ tasks: 50, hours: 10, usd: 150 });
+    expect(dayCountersAt({ tasks: 100, hours: 20 }, null, 18)).toEqual({ tasks: 100, hours: 20, usd: null });
+    expect(dayCountersAt({ tasks: null, hours: null }, 15, 18)).toEqual({ tasks: null, hours: null, usd: null });
+  });
+  it("demo roster: never decreasing, and at 18:00 exactly the daily totals (missions are not added on top)", () => {
+    const daily = dailyTotals(DEMO_WORKERS.map((w) => w.stats));
+    const finished = DEMO_MISSIONS.filter((m) => m.id !== STOPPED).map((m) => missionEconomy(m, projectMission(m, DEMO_WORKERS, m.durationMs)));
+    const rate = impliedRatePerHourUsd(finished);
+    expect(rate).not.toBeNull();
+    let prev = { tasks: -1, hours: -1, usd: -1 };
+    for (let h = 8; h <= 18; h += 0.25) {
+      const c = dayCountersAt(daily, rate, h);
+      expect(c.tasks as number).toBeGreaterThanOrEqual(prev.tasks);
+      expect(c.hours as number).toBeGreaterThanOrEqual(prev.hours);
+      expect(c.usd as number).toBeGreaterThanOrEqual(prev.usd);
+      prev = c as typeof prev;
+    }
+    expect(prev).toEqual({ tasks: daily.tasks, hours: daily.hours, usd: (daily.hours as number) * (rate as number) });
+  });
+});
+
+describe("Live R-20: vnDayStartMs / tasksDoneToday", () => {
+  const at = Date.UTC(2026, 10, 9, 6, 0); // 13:00 in Vietnam
+  const start = Date.UTC(2026, 10, 8, 17, 0); // 00:00 of the 9th in Vietnam
+  it("00:00 Vietnam time (UTC+7) of the day", () => {
+    expect(vnDayStartMs(at)).toBe(start);
+    expect(vnDayStartMs(start)).toBe(start);
+    expect(vnDayStartMs(start - 1)).toBe(start - DAY_MS);
+    expect(VN_OFFSET_MS).toBe(7 * 3_600_000);
+  });
+  it("counts done items finished in [00:00, at]; failed, yesterday's, later and unknown ones are not counted", () => {
+    const items = [
+      { status: "done" as const, finishedAt: start },
+      { status: "done" as const, finishedAt: at },
+      { status: "done" as const, finishedAt: start - 1 },
+      { status: "done" as const, finishedAt: at + 1 },
+      { status: "failed" as const, finishedAt: at - 1 },
+      { status: "done" as const, finishedAt: null },
+    ];
+    expect(tasksDoneToday(items, at)).toBe(2);
+    expect(tasksDoneToday([], at)).toBe(0);
   });
 });

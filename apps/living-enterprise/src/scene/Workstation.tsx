@@ -1,35 +1,29 @@
 /**
  * Workstations: static furniture (desk, chair, monitor, keyboard) is INSTANCED across all workers
- * (10 draw calls for the whole floor); per-worker dynamic parts (emissive screen with scrolling
- * lines, state floor ring) sit in the worker's own group together with the avatar.
+ * (14 draw calls for the whole floor), and so are the lit parts, screens and light pools
+ * (WorkstationScreens: four per floor); the state floor ring sits in the worker's own group with the avatar.
  */
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { Vec3, WorkerState } from "@/domain/types";
 import { selectWorkerState, useStore } from "@/engine/store";
-import { KIND_HEX, STATE_HEX } from "@/ui/labels";
+import { FRONT_DESK_ID } from "@/demo/lobby";
+import { CHAIR_PARTS, hasChair } from "./chairs";
+import { STATE_HEX } from "@/ui/labels";
 import { WORKSTATION, workstationMatrix } from "./anchors";
 import { markerFeet, occupantAway } from "./markerRules";
-import { callTexture, geo, glowMat, makeKeyboardTexture, makeRadialTexture, makeScreenTexture, standardMat, woodMat } from "./sceneMaterials";
-import { poseNow } from "./encounters";
+import { geo, makeKeyboardTexture, standardMat, woodMat } from "./sceneMaterials";
 import { BlobShadows } from "./BlobShadows";
-import { PersonFigure } from "./PersonFigure";
-import { displayName, findPerson, isHuman, teamOf, usePeople, type Person } from "./people";
+import { WorkstationScreens } from "./WorkstationScreens";
+import { keepsZ, useFloorView } from "./building/floorView";
+import { floorOfSeat } from "./floorplan";
+import { FLOORS, type FloorIndex } from "@/engine/levels";
+import { PersonFigure, type FigureDrive } from "./PersonFigure";
+import { teamOf, usePeople, type Person } from "./people";
 import { useIsHovered, useIsSelected, useWorkerState } from "./useSceneState";
 
 const { desk, screen, keyboard } = WORKSTATION;
-
-/** Shared procedural textures (created on first use — needs a DOM canvas). */
-const textures: { screen?: Record<"ai" | "automation", THREE.CanvasTexture>; radial?: THREE.CanvasTexture } = {};
-function screenTexture(kind: "ai" | "automation"): THREE.CanvasTexture {
-  textures.screen ??= { ai: makeScreenTexture("ai"), automation: makeScreenTexture("automation") };
-  return textures.screen[kind];
-}
-function radialTexture(): THREE.CanvasTexture {
-  textures.radial ??= makeRadialTexture();
-  return textures.radial;
-}
 
 let keys: THREE.MeshStandardMaterial | null = null;
 function keyboardMat(): THREE.MeshStandardMaterial {
@@ -74,93 +68,7 @@ function InstancedPart({ part, workers }: { part: Part; workers: Person[] }) {
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
   }, [workers, part]);
-  return <instancedMesh ref={ref} castShadow={part.shadow} receiveShadow={part.shadow} args={[part.geometry, part.material, count]} />;
-}
-
-/** Screen tint per state: colour × intensity (multiplies the desktop texture); `lines` = scrolling activity strips. */
-const SCREEN: Record<WorkerState, { color: string; intensity: number; lines: boolean }> = {
-  IDLE: { color: "#8fb0e8", intensity: 1.15, lines: false },
-  WORKING: { color: STATE_HEX.WORKING, intensity: 2.1, lines: true },
-  COLLABORATING: { color: STATE_HEX.COLLABORATING, intensity: 1.9, lines: true },
-  WAITING_APPROVAL: { color: STATE_HEX.WAITING_APPROVAL, intensity: 1.7, lines: false },
-  COMPLETED: { color: STATE_HEX.COMPLETED, intensity: 1.6, lines: false },
-  FAILED: { color: STATE_HEX.FAILED, intensity: 1.6, lines: false },
-  OFFLINE: { color: "#1a2240", intensity: 0.6, lines: false },
-};
-
-/** Light pool on the floor around an active workstation (0 = none). Visible from the overview. */
-const POOL: Record<WorkerState, number> = {
-  IDLE: 0, WORKING: 0.26, COLLABORATING: 0.26, WAITING_APPROVAL: 0.26, COMPLETED: 0.2, FAILED: 0.42, OFFLINE: 0,
-};
-/** A digital worker's desk is lit in their kind's colour even at rest: from across the floor the glow says "digital" before any figure can. */
-const DIGITAL_DESK_POOL = 0.16;
-
-function LightPool({ worker }: { worker: Person }) {
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: radialTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 }), []);
-  const ref = useRef<THREE.Mesh>(null);
-  const target = useRef(new THREE.Color());
-  const digital = !isHuman(worker);
-  useFrame((_, dt) => {
-    const s = useStore.getState();
-    const st = selectWorkerState(s, worker.id);
-    const resting = digital && POOL[st] === 0 && st !== "OFFLINE";
-    const goal = occupantAway(s, worker) ? 0 : resting ? DIGITAL_DESK_POOL : POOL[st];
-    target.current.set(resting ? KIND_HEX[worker.kind] : STATE_HEX[st]);
-    const k = s.reducedMotion ? 1 : 1 - Math.exp(-dt * 3);
-    mat.opacity += (goal - mat.opacity) * k;
-    mat.color.lerp(target.current, k);
-    if (ref.current) ref.current.visible = mat.opacity > 0.01;
-  });
-  return <mesh ref={ref} visible={false} position={[0, 0.016, 0.45]} rotation={[-Math.PI / 2, 0, 0]} geometry={geo.plane(3.6, 3.6)} material={mat} renderOrder={1} />;
-}
-const LINES = 6;
-const LINE_MAT = glowMat("#dbe7ff", 2.2, 0.75, true);
-
-function Screen({ worker }: { worker: Person }) {
-  const state = useWorkerState(worker.id);
-  const mat = useRef<THREE.MeshBasicMaterial>(null);
-  const lines = useRef<THREE.InstancedMesh>(null);
-  // A digital worker's idle screen glows in their kind's colour; a person's stays desktop blue.
-  const tint = useMemo(() => (state === "IDLE" && !isHuman(worker) ? { ...SCREEN.IDLE, color: KIND_HEX[worker.kind], intensity: 1.35 } : SCREEN[state]), [state, worker]);
-  const map = useMemo(() => screenTexture(isHuman(worker) ? "ai" : worker.kind), [worker]);
-  const widths = useMemo(() => Array.from({ length: LINES }, (_, i) => 0.35 + ((i * 37) % 11) / 20), []);
-  const onCallWith = useRef<string | null>(null);
-  useLayoutEffect(() => { if (!onCallWith.current) mat.current?.color.set(tint.color).multiplyScalar(tint.intensity); }, [tint]);
-  useFrame(({ clock }) => {
-    const s = useStore.getState();
-    const m = lines.current;
-    // On a call the screen shows the colleague: a pure function of (mission, tMs), like the pose.
-    const partner = poseNow(s, worker.id)?.callPartner ?? null;
-    if (partner !== onCallWith.current && mat.current) {
-      onCallWith.current = partner;
-      const who = findPerson(s, partner);
-      mat.current.map = who ? callTexture(who.id, displayName(who), who.look) : map;
-      if (who) mat.current.color.setScalar(1.25);
-      else mat.current.color.set(tint.color).multiplyScalar(tint.intensity);
-    }
-    if (m) m.visible = tint.lines && !partner;
-    if (s.reducedMotion || !m) return;
-    const st = selectWorkerState(s, worker.id);
-    if (st === "FAILED" && mat.current && !partner) {
-      const f = 1.1 + (Math.sin(clock.elapsedTime * 23) > 0.6 ? 0.6 : 0);
-      mat.current.color.set(SCREEN.FAILED.color).multiplyScalar(f);
-    }
-    if (!m.visible) return;
-    const mx = new THREE.Matrix4();
-    for (let i = 0; i < LINES; i++) {
-      const u = (clock.elapsedTime * 0.22 + i / LINES) % 1;
-      mx.makeScale(widths[i], 1, 1);
-      mx.setPosition(-screen.w * 0.42 + (widths[i] * 0.42) / 2, screen.h * 0.42 - u * screen.h * 0.84, 0);
-      m.setMatrixAt(i, mx);
-    }
-    m.instanceMatrix.needsUpdate = true;
-  });
-  return (
-    <mesh position={[0, screen.y, screen.z]} rotation={[0, Math.PI, 0]} geometry={geo.plane(screen.w, screen.h)}>
-      <meshBasicMaterial ref={mat} map={map} toneMapped={false} />
-      <instancedMesh ref={lines} visible={tint.lines} args={[geo.plane(0.42, 0.014), LINE_MAT, LINES]} position={[0, 0, 0.004]} frustumCulled={false} />
-    </mesh>
-  );
+  return <instancedMesh ref={ref} name={`desk-${part.key}`} castShadow={part.shadow} receiveShadow={part.shadow} args={[part.geometry, part.material, count]} />;
 }
 
 /** States worth a ring at the chair on their own; the rest of the time the state lives on the pool, the strip and the tag. */
@@ -170,9 +78,9 @@ function FloorRing({ worker }: { worker: Person }) {
   const state = useWorkerState(worker.id);
   const selected = useIsSelected(worker.id);
   const hovered = useIsHovered(worker.id);
-  // A digital worker's chair already carries the kind halo (KindBadges): a second ring on top of it
-  // read as a target. Theirs shows only when asked for or when the state needs attention.
-  const shown = isHuman(worker) || selected || hovered || RING_STATES.has(state);
+  // A ring at the chair only when asked for or when the state needs attention, for humans and digital
+  // workers alike (Gate 6B blind review: a ring under every desk read as clutter).
+  const shown = selected || hovered || RING_STATES.has(state);
   const ring = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide }), []);
   const glow = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false, opacity: 0.45, side: THREE.DoubleSide }), []);
   useLayoutEffect(() => {
@@ -203,11 +111,12 @@ const MAX_TEAM = 32;
 const TEAM_RING = new THREE.MeshBasicMaterial({ color: "#ffe6c8", transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
 
 /** Selecting someone lightly marks who goes with them: a person's team, a worker's supervisor. Floor only, under each of them wherever they are. */
-function TeamRings() {
+function TeamRings({ seated }: { seated: readonly Person[] }) {
   const workers = usePeople();
   const selectedId = useStore((s) => s.selectedWorkerId);
   const ref = useRef<THREE.InstancedMesh>(null);
-  const team = useMemo(() => teamOf(workers.find((w) => w.id === selectedId), workers).slice(0, MAX_TEAM), [workers, selectedId]);
+  // Only the team members seated on this floor: each floor draws its own rings, none over another floor.
+  const team = useMemo(() => teamOf(workers.find((w) => w.id === selectedId), workers).filter((w) => seated.includes(w)).slice(0, MAX_TEAM), [workers, selectedId, seated]);
   const mx = useMemo(() => new THREE.Matrix4(), []);
   const flat = useMemo(() => new THREE.Matrix4().makeRotationX(-Math.PI / 2), []);
   useFrame(() => {
@@ -216,7 +125,7 @@ function TeamRings() {
     const s = useStore.getState();
     team.forEach((w, i) => {
       const [fx, fz] = markerFeet(s, w);
-      m.setMatrixAt(i, mx.makeTranslation(fx, 0.022, fz).multiply(flat));
+      m.setMatrixAt(i, mx.makeTranslation(fx, (w.workstation.position[1] ?? 0) + 0.022, fz).multiply(flat));
     });
     m.count = team.length;
     m.visible = team.length > 0;
@@ -230,19 +139,37 @@ function TeamRings() {
  * the simple figure, as the software renderer already does, and no body casts a shadow; one blob per
  * person grounds them instead (Stage 6A: ~70 people × 7 shadow-casting parts was the frame).
  */
-export function Workstations({ simpleFigures, lite }: { simpleFigures: boolean; lite: boolean }) {
-  const workers = usePeople();
+export function Workstations({ simpleFigures, lite, drive }: { simpleFigures: boolean; lite: boolean; drive?: FigureDrive }) {
+  const everyone = usePeople();
+  const view = useFloorView();
+  // Only the floors in full view seat their people (Stage 6B: the others are a shell, or lifted off).
+  const byFloor = useMemo(() => FLOORS.filter((f) => view.show[f] === "full").map((f) => ({
+    floor: f,
+    workers: everyone.filter((w) => floorOfSeat(w) === f && keepsZ(view, f, w.workstation.position[2])),
+  })).filter(({ workers }) => workers.length > 0), [everyone, view]);
   return (
-    <group>
-      {PARTS.map((p) => <InstancedPart key={p.key} part={p} workers={workers} />)}
-      <TeamRings />
-      {lite && <BlobShadows />}
+    <group name="workstations">
+      {byFloor.map(({ floor, workers }) => <FloorDesks key={floor} floor={floor} workers={workers} simpleFigures={simpleFigures} lite={lite} drive={drive} />)}
+    </group>
+  );
+}
+
+/** One floor's desks and the people at them, tagged with the floor (building/floorIntegrity.ts). World coordinates. */
+function FloorDesks({ floor, workers, simpleFigures, lite, drive }: { floor: FloorIndex; workers: Person[]; simpleFigures: boolean; lite: boolean; drive?: FigureDrive }) {
+  // The front desk sits at the reception counter, which is her desk (building/pieces/rooms.ts): no second desk, chair or screen.
+  const desks = useMemo(() => workers.filter((w) => w.id !== FRONT_DESK_ID), [workers]);
+  // An automation worker stands at its desk as a station: the desk, monitor and keyboard stay, the chair does not (KINDS).
+  const seated = useMemo(() => desks.filter(hasChair), [desks]);
+  return (
+    <group name={`desks-${floor}`} userData={{ floor, level: "full" }}>
+      {PARTS.map((p) => <InstancedPart key={p.key} part={p} workers={CHAIR_PARTS.has(p.key) ? seated : desks} />)}
+      <TeamRings seated={workers} />
+      {lite && <BlobShadows people={workers} />}
+      <WorkstationScreens workers={desks} />
       {workers.map((w) => (
         <group key={w.id} position={w.workstation.position} rotation={[0, w.workstation.rotationY, 0]}>
-          <Screen worker={w} />
-          <LightPool worker={w} />
           <FloorRing worker={w} />
-          <PersonFigure person={w} simple={simpleFigures || lite} shadows={!lite} />
+          <PersonFigure person={w} simple={simpleFigures} lite={lite} shadows={!lite} drive={drive} />
         </group>
       ))}
     </group>

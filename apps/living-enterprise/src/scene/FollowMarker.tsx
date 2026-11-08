@@ -6,9 +6,10 @@
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { floorOf, floorY } from "@/engine/levels";
 import { useStore } from "@/engine/store";
 import { followFocus } from "./followFocus";
-import { liveAnchor } from "./liveAnchor";
+import { floorHidden, liveAnchor } from "./liveAnchor";
 import { findPerson } from "./people";
 import { geo } from "./sceneMaterials";
 
@@ -30,11 +31,14 @@ export function FollowMarker() {
     if (!g) return;
     const s = useStore.getState();
     const who = findPerson(s, followFocus.id);
-    if (!who) { g.visible = false; return; }
+    // The people's own rule (liveAnchor.floorHidden): a subject on a shell, hidden or cut-away floor has no figure to ring.
+    if (!who || floorHidden(who)) { g.visible = false; return; }
+    const floor = floorOf(who.workstation.position[1] ?? 0);
     const a = liveAnchor(s, who);
     g.visible = true;
+    g.userData.floor = floor;
     // On the floor they are on (three floors).
-    g.position.set(a.feet[0], (who.workstation.position[1] ?? 0) + Y, a.feet[1]);
+    g.position.set(a.feet[0], floorY(floor) + Y, a.feet[1]);
     const p = pulse.current;
     if (!p) return;
     if (s.reducedMotion) { p.visible = false; return; }
@@ -44,7 +48,7 @@ export function FollowMarker() {
     mats.pulse.opacity = (1 - u) * 0.8;
   });
   return (
-    <group ref={group} name="follow-marker" visible={false} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
+    <group ref={group} name="follow-marker" visible={false} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4} userData={{ floor: 0 }}>
       <mesh geometry={geo.ring(STEADY_R[0], STEADY_R[1], 64)} material={mats.steady} renderOrder={4} />
       <mesh ref={pulse} geometry={geo.ring(PULSE_R[0], PULSE_R[1], 64)} material={mats.pulse} renderOrder={4} />
     </group>

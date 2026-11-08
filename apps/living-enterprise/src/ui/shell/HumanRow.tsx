@@ -1,4 +1,5 @@
 /** A human colleague in the roster: same interactions as a digital worker, warm accent, clear tag. */
+import { memo } from "react";
 import clsx from "clsx";
 import { Crosshair } from "lucide-react";
 import { selectWorkerState, useStore } from "@/engine/store";
@@ -16,7 +17,7 @@ const MSG = defineMessages({
   leads: { vi: "Phụ trách {n} nhân viên số", en: "Leads {n} digital workers" },
 });
 
-export function HumanRow({ human, compact }: { human: HumanColleague; compact: boolean }) {
+function HumanRowView({ human, compact }: { human: HumanColleague; compact: boolean }) {
   const state = useStore((s) => selectWorkerState(s, human.id));
   const selected = useStore((s) => s.selectedWorkerId === human.id);
   const hovered = useStore((s) => s.hoveredWorkerId === human.id);
@@ -58,3 +59,6 @@ export function HumanRow({ human, compact }: { human: HumanColleague; compact: b
     </li>
   );
 }
+
+/** Memoised, like ColleagueRow: re-rendered only when its own props or store slices change. */
+export const HumanRow = memo(HumanRowView);

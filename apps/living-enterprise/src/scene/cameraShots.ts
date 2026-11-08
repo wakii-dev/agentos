@@ -9,7 +9,9 @@ import type { AppState } from "@/engine/store";
 import { facePose, standingFacePose, type Pose } from "./anchors";
 import { poseNow, type WorkerPose } from "./encounters";
 import { floorObstacles, type Box } from "./floorplan";
+import { personFloor } from "./liveAnchor";
 import { peopleOf, type Person } from "./people";
+import { BOTTOM_INSET, MARGIN, PANEL_W, PODS_BAND_H, RAIL_W, TOP_BAND_BOTTOM, WALK_DOCK_H } from "@/ui/shell/layout";
 
 /** Obstacles for framing, kept per roster: the same array means route grids and the like stay cached. */
 const obstacleMemo = new WeakMap<object, Box[]>();
@@ -57,10 +59,78 @@ export function standingBodies(s: AppState, except: string, floor: number | null
 export function closeupOf(w: Person, s: AppState): Pose {
   const pose = poseNow(s, w.id);
   // Anyone standing about counts as furniture here: a body in front of the lens is what we are avoiding.
-  const floor = floorOf(w.workstation.position[1] ?? 0);
+  const { floor, floorY: y0 } = personFloor(w);
   const boxes = [...obstaclesOn(s, floor), ...standingBodies(s, w.id, floor)];
-  if (pose && isAway(w, pose)) return raised(standingFacePose(pose.x, pose.z, pose.yaw, boxes), w.workstation.position[1] ?? 0);
+  if (pose && isAway(w, pose)) return raised(standingFacePose(pose.x, pose.z, pose.yaw, boxes), y0);
   return facePose(w, boxes, pose?.look);
+}
+
+/** The stage camera's vertical field of view, degrees (Office3D's Canvas). */
+export const STAGE_FOV_DEG = 48;
+/** With the floating panel open the view shifts this far (px) so the subject moves left, clear of it (CameraRigFraming). */
+export const PANEL_SHIFT = 200;
+/**
+ * A name tag sits centred over its head and may be nudged up to 150 px clear of the chrome
+ * (NameplateProjector): the head keeps this far inside the sides, so the widest tag (260 px) needs a
+ * nudge of at most 130 - 12 = 118 px.
+ */
+const TAG_SIDE_PX = 12;
+/** A name tag stands over its head: the head keeps this far below the top of the safe area. */
+const TAG_ABOVE_PX = 56;
+/** The viewport the stage is designed at, used when there is no window (tests, SSR). */
+const DESIGN_W = 1440;
+const DESIGN_H = 900;
+
+/** Screen rect in px, from the stage's top-left. */
+export interface PxRect { l: number; t: number; r: number; b: number }
+/** The stage camera as the viewer sees it: lens, viewport, the panel's view shift, and the area no floating UI covers. */
+export interface Lens { fovDeg: number; width: number; height: number; shiftPx: number; safe: PxRect }
+
+/**
+ * The stage's lens and safe area for a viewport. The safe area leaves out the nav rail on the left,
+ * the header + KPI + pods band on top, the timeline with the walk dock on it at the bottom, and the
+ * floating panel on the right when it is open. Sizes come from the shell's one layout source
+ * (ui/shell/layout.ts); the bottom assumes the timeline shows (the larger inset).
+ */
+export function stageLens(width: number, height: number, panelOpen: boolean): Lens {
+  return {
+    fovDeg: STAGE_FOV_DEG, width, height, shiftPx: panelOpen ? PANEL_SHIFT : 0,
+    safe: { l: MARGIN + RAIL_W, t: TOP_BAND_BOTTOM + PODS_BAND_H, r: width - MARGIN - (panelOpen ? PANEL_W : 0), b: height - BOTTOM_INSET - WALK_DOCK_H },
+  };
+}
+
+/** The lens right now: the window's size (the stage is full-bleed) and whether the panel is open. */
+export function liveLens(s: Pick<AppState, "panelOpen">): Lens {
+  const ok = typeof window !== "undefined" && window.innerWidth > 0 && window.innerHeight > 0;
+  return stageLens(ok ? window.innerWidth : DESIGN_W, ok ? window.innerHeight : DESIGN_H, s.panelOpen);
+}
+
+/** Screen px of world point `p` for a camera at `pose.position` looking at `pose.target` (up +y); null behind the lens. */
+export function screenOf(lens: Lens, pose: Pose, p: readonly number[]): [number, number] | null {
+  const [cx, cy, cz] = pose.position;
+  let fx = pose.target[0] - cx, fy = pose.target[1] - cy, fz = pose.target[2] - cz;
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+  // right = forward × up(0,1,0); up' = right × forward.
+  let rx = -fz, rz = fx;
+  const rl = Math.hypot(rx, rz) || 1;
+  rx /= rl; rz /= rl;
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  const dx = p[0] - cx, dy = p[1] - cy, dz = p[2] - cz;
+  const depth = dx * fx + dy * fy + dz * fz;
+  if (depth <= 0.05) return null;
+  const tanV = Math.tan((lens.fovDeg * Math.PI) / 360);
+  const nx = (dx * rx + dz * rz) / (depth * tanV * (lens.width / lens.height));
+  const ny = (dx * ux + dy * uy + dz * uz) / (depth * tanV);
+  return [(nx * 0.5 + 0.5) * lens.width - lens.shiftPx, (0.5 - ny * 0.5) * lens.height];
+}
+
+/** A head the viewer can read: on screen inside the safe area, with room for its name tag over it. */
+export function framesHead(lens: Lens, pose: Pose, head: readonly number[]): boolean {
+  const at = screenOf(lens, pose, head);
+  if (!at) return false;
+  const { l, t, r, b } = lens.safe;
+  return at[0] >= l + TAG_SIDE_PX && at[0] <= r - TAG_SIDE_PX && at[1] >= t + TAG_ABOVE_PX && at[1] <= b;
 }
 
 /** A pose placed over the ground floor, lifted onto the floor at height `y` (anchors' standing poses are over y 0). */

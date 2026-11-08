@@ -3,6 +3,7 @@
  * colleagues apart, so the name gets its own line and wraps rather than truncates; chips go below.
  * Subscribes only to ITS worker's state/selection so a tick re-renders one row at most.
  */
+import { memo } from "react";
 import clsx from "clsx";
 import { Crosshair } from "lucide-react";
 import { useStore } from "@/engine/store";
@@ -23,7 +24,7 @@ const MSG = defineMessages({
   select: { vi: "Mở hồ sơ {name}", en: "Open profile of {name}" },
 });
 
-export function ColleagueRow({ worker, compact }: { worker: Worker; compact: boolean }) {
+function ColleagueRowView({ worker, compact }: { worker: Worker; compact: boolean }) {
   const state = useStore((s) => selectEffectiveWorkerState(s, worker.id));
   const selected = useStore((s) => s.selectedWorkerId === worker.id);
   const hovered = useStore((s) => s.hoveredWorkerId === worker.id);
@@ -71,3 +72,6 @@ export function ColleagueRow({ worker, compact }: { worker: Worker; compact: boo
     </li>
   );
 }
+
+/** Memoised: the roster re-renders its groups whenever any state flips, and a row only needs to when its own props do (Gate 6B: 61 rows and their icons re-rendered on every flip, closed panel included). */
+export const ColleagueRow = memo(ColleagueRowView);

@@ -4,14 +4,15 @@
  * exists once. Checked over every demo mission, sampled through its whole run.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEMO_MISSIONS } from "@/demo/missions";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEPARTMENTS } from "@/demo/departments";
+import { useStore } from "@/engine/store";
 import { computeEncounters, poseAt } from "./encounters";
-import { deskMarkerShown, MARKER_MAX_OFFSET_M } from "./markerRules";
+import { deskMarkerShown, inFocus, MARKER_MAX_OFFSET_M } from "./markerRules";
 
 const PEOPLE = [...DEMO_WORKERS, ...DEMO_HUMANS];
 const SRC = join(__dirname, "..");
@@ -71,9 +72,24 @@ describe("marker producers", () => {
     const MOVES_WITH_FIGURE = new Set(["WorkerAvatar.tsx"]);
     const loose = files
       .filter((f) => f.text.includes("geo.ring("))
-      .filter((f) => !MOVES_WITH_FIGURE.has(f.path.split("/").pop() ?? ""))
+      // basename, not split("/"): on Windows the path separator is a backslash.
+      .filter((f) => !MOVES_WITH_FIGURE.has(basename(f.path)))
       .filter((f) => !/from "\.\/(liveAnchor|markerRules)"/.test(f.text))
       .map((f) => f.path);
     expect(loose).toEqual([]);
+  });
+});
+
+describe("who carries a floor ring (Gate 6B blind review: a ring under every desk read as clutter)", () => {
+  it("rings only the person in focus or in the story: hovered, selected or followed, nobody by default", () => {
+    const s = useStore.getState();
+    const everyone = [...s.workers.map((w) => w.id), ...s.humans.map((h) => h.id)];
+    expect(everyone.length).toBeGreaterThan(0);
+    expect(everyone.filter((id) => inFocus(s, id, null))).toEqual([]);
+    const id = everyone[0];
+    expect(inFocus({ ...s, hoveredWorkerId: id }, id, null)).toBe(true);
+    expect(inFocus({ ...s, selectedWorkerId: id }, id, null)).toBe(true);
+    expect(inFocus(s, id, id)).toBe(true);
+    expect(inFocus({ ...s, selectedWorkerId: id }, everyone[1], null)).toBe(false);
   });
 });

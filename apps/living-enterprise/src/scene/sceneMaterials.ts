@@ -5,6 +5,32 @@
  */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { SHARED_UNIFORMS } from "./sharedUniforms";
+
+/** How far X-Ray takes the architecture towards a cool, dim grey (at uXray = 1): the people and the lit departments stand out. */
+export const XRAY_MUTE = 0.78;
+
+/**
+ * The one X-Ray uniform on a building material (spec R-24): at `uXray` 1 the surface is a dim, cool grey, so
+ * the departments' floors lit by the lens and the people (whose materials are not touched) carry the picture.
+ * A uniform only: turning X-Ray on compiles nothing and adds no draw call. Chains a hook already set.
+ */
+export function withXray<T extends THREE.Material>(m: T): T {
+  const prev = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.uniforms.uXray = SHARED_UNIFORMS.uXray;
+    shader.fragmentShader = `uniform float uXray;\n${shader.fragmentShader}`.replace(
+      "#include <dithering_fragment>",
+      `#include <dithering_fragment>
+  float xrayL = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.30, 0.36, 0.48) * (0.18 + 0.5 * xrayL), uXray * ${XRAY_MUTE.toFixed(2)});`,
+    );
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${key()}|xray-1`;
+  return m;
+}
 
 const standardCache = new Map<string, THREE.MeshStandardMaterial>();
 const glowCache = new Map<string, THREE.MeshBasicMaterial>();

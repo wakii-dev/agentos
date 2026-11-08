@@ -9,9 +9,10 @@ import type { AvatarLook, Department, Vec3, Worker } from "@/domain/types";
 /** Anyone with a desk and a silhouette: digital worker or human colleague. */
 type Placed = Pick<Worker, "workstation" | "look">;
 type AtDesk = Pick<Worker, "workstation">;
+import { floorOf, floorY } from "@/engine/levels";
 import { OFFICE } from "@/engine/presets";
 import { seatedHeadZ } from "./figureProfile";
-import { blockedAt, closeupSpot, fromSeat, MEETING_ROOM_BOX, monitorBox, sightClear, type Box, type P2, type Seated } from "./floorplan";
+import { blockedAt, closeupSpot, floorOfDepartment, fromSeat, MEETING_ROOM_BOX, monitorBox, sightClear, type Box, type P2, type Seated } from "./floorplan";
 
 /** Local workstation layout (metres): the worker sits at the origin facing +z. */
 export const WORKSTATION = {
@@ -82,10 +83,19 @@ export function followPose(worker: AtDesk): Pose {
   return { position: insideOffice(a) ? a : insideOffice(b) ? b : clampToOffice(a), target: toWorld(worker, [0, 1.12, 0.3]) };
 }
 
+/**
+ * The walking surface of the floor a desk is on (levels.ts: a desk's height is its floor's; the same
+ * rule as liveAnchor.personFloor). A shot's camera height is lifted by it as `toWorld` lifts its
+ * target, so a shot on someone upstairs never stands at the ground floor's height, inside a slab.
+ */
+function deskFloorY(worker: AtDesk): number {
+  return floorY(floorOf(worker.workstation.position[1] ?? 0));
+}
+
 /** Someone at work: their face and hands from a little further back than a close-up. */
 export function workPose(worker: Seated & AtDesk, boxes: Box[], look?: readonly [number, number] | null): Pose {
   const [x, z] = closeupSpot(worker, boxes, 1.35, turnedTo(worker, look));
-  return { position: [x, 2.0, z], target: toWorld(worker, [0, 1.08, 0.28]) };
+  return { position: [x, deskFloorY(worker) + 2.0, z], target: toWorld(worker, [0, 1.08, 0.28]) };
 }
 
 /** Which side of their chair someone is looking towards: the camera wants to be there. */
@@ -97,7 +107,7 @@ function turnedTo(worker: AtDesk, look: readonly [number, number] | null | undef
 /** A mid shot of one person at their desk: three-quarter from the front, on the side they are turned to. */
 export function facePose(worker: Seated & AtDesk, boxes: Box[], look?: readonly [number, number] | null): Pose {
   const [x, z] = closeupSpot(worker, boxes, 1, turnedTo(worker, look));
-  return { position: [x, 1.46, z], target: toWorld(worker, [0, 1.12, 0.28]) };
+  return { position: [x, deskFloorY(worker) + 1.46, z], target: toWorld(worker, [0, 1.12, 0.28]) };
 }
 
 /** A mid shot of someone standing away from their desk: from in front of them and to one side. */
@@ -210,12 +220,18 @@ export function localYawTo(worker: AtDesk, target: Vec3): number {
   return Math.atan2(lx, lz);
 }
 
-/** Zone bounds for `CameraControls.fitToBox` (floor → above the avatars' heads). */
+/**
+ * Zone bounds for `CameraControls.fitToBox`, on the department's floor (floorplan.floorOfDepartment,
+ * the layout's one floor per department): from its walking surface to above the seated heads. The box
+ * once stood on the ground floor for every department, so focusing Finance (floor 2) framed an empty
+ * patch downstairs (ASK handoff R3-2; departmentFrame.test.ts).
+ */
 export function departmentBox(dept: Department): THREE.Box3 {
   const { x, z, w, d } = dept.zone;
+  const y0 = floorY(floorOfDepartment(dept));
   return new THREE.Box3(
-    new THREE.Vector3(x - w / 2, 0, z - d / 2),
-    new THREE.Vector3(x + w / 2, 3.2, z + d / 2),
+    new THREE.Vector3(x - w / 2, y0, z - d / 2),
+    new THREE.Vector3(x + w / 2, y0 + 3.2, z + d / 2),
   );
 }
 

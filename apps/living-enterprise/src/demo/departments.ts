@@ -18,11 +18,11 @@ export const DEPARTMENTS: Department[] = [
   { id: "it_ops", name: { vi: "Vận hành AMS & CNTT", en: "AMS & IT Operations" }, token: "it-ops", color: "#22d3ee", zone: around(-5, -7, 3) },
   { id: "finance", name: { vi: "Tài chính & Đối soát", en: "Finance Reconciliation" }, token: "finance", color: "#34d399", zone: around(5, 2.2) },
   { id: "hr", name: { vi: "Nhân sự", en: "Human Resources" }, token: "hr", color: "#f472b6", zone: around(15, -7) },
-  { id: "legal", name: { vi: "Pháp chế & Lao động", en: "Legal & Labour Relations" }, token: "legal", color: "#93a4d4", zone: around(-15, 2.2) },
+  { id: "legal", name: { vi: "Pháp chế & Lao động", en: "Legal & Labour Relations" }, token: "legal", color: "#93a4d4", zone: around(-15, 11.4) },
   { id: "business_ops", name: { vi: "Vận hành chuỗi", en: "Store-Chain Operations" }, token: "business-ops", color: "#fb923c", zone: around(-5, 2.2) },
-  { id: "fpt_shop", name: { vi: "FPT Shop", en: "FPT Shop" }, token: "fpt-shop", color: "#f87171", zone: around(15, 11.4) },
-  { id: "pharmacy", name: { vi: "Nhà thuốc Long Châu", en: "Long Châu Pharmacies" }, token: "pharmacy", color: "#60a5fa", zone: around(-5, 2.2) },
-  { id: "vaccination", name: { vi: "Tiêm chủng Long Châu", en: "Long Châu Vaccination" }, token: "vaccination", color: "#2dd4bf", zone: around(5, 2.2) },
+  { id: "fpt_shop", name: { vi: "FPT Shop", en: "FPT Shop" }, token: "fpt-shop", color: "#f87171", zone: { x: 10, z: 4.55, w: 20, d: 17.2 } },
+  { id: "pharmacy", name: { vi: "Nhà thuốc Long Châu", en: "Long Châu Pharmacies" }, token: "pharmacy", color: "#60a5fa", zone: { x: -10, z: -4.65, w: 20, d: 17.2 } },
+  { id: "vaccination", name: { vi: "Tiêm chủng Long Châu", en: "Long Châu Vaccination" }, token: "vaccination", color: "#2dd4bf", zone: around(15, 2.2) },
 ];
 
 export const DEPARTMENT_BY_ID: Record<DepartmentId, Department> = Object.fromEntries(

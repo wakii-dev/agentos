@@ -1,24 +1,28 @@
 /**
- * The command moment: the executive types or speaks the mission over the office, picks a sample if
- * they prefer, and hands it to the team. Demo Mode maps the words to the closest scripted scenario
- * (scenarioMatch) and says so. Modal while open: focus trapped, Esc closes. A draft another writer
- * put in the store (Mission Control, the show) arrives through `commandBar.draft`; during the show it
- * is typed out, so the audience sees the words being given.
+ * The command moment: the executive asks a question or gives a mission over the office, typed or spoken,
+ * in one field (spec R-19). A question is answered over the office and the camera flies to the answer
+ * (engine/ask); a mission goes to the team, and Demo Mode maps its words to the closest scripted scenario
+ * (scenarioMatch) and says so. Live Mode only asks. Modal while open: focus trapped, Esc closes. A draft
+ * another writer put in the store (Mission Control, the show) arrives through `commandBar.draft`; during
+ * the show it is typed out, so the audience sees the words being given.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Mic, MicOff, PauseCircle, Send, X } from "lucide-react";
+import { Mic, MicOff, MessageCircleQuestionMark, PauseCircle, Send, X } from "lucide-react";
 import clsx from "clsx";
-import { fmt, t, useLocale } from "@/i18n";
+import { COMMON, fmt, t, useLocale } from "@/i18n";
 import { selectMission, useStore } from "@/engine/store";
+import { ask, askOnlyHere, closeAnswer, routeOf } from "@/engine/ask";
+import { ASK } from "@/engine/ask/messages";
 import { DEPARTMENT_BY_ID } from "@/demo/departments";
 import { Button, Chip, DemoBadge, IconButton, Kbd } from "@/ui/common";
 import { DEPARTMENT_SHORT } from "@/ui/labels";
 import { useFocusTrap } from "@/ui/shell/useFocusTrap";
+import { AskQuick } from "./AskQuick";
 import { matchScenario } from "./scenarioMatch";
 import { useSpeechInput } from "./useSpeechInput";
 import { useReduced } from "./useCommissionSequence";
-import { COMMAND, MISSION } from "./messages";
+import { ASK_UI, COMMAND, MISSION } from "./messages";
 
 /** Characters per second when the show types a draft. */
 export const TYPEWRITER_CPS = 28;
@@ -55,6 +59,8 @@ export function CommandComposer() {
   const reduced = useReduced();
   const ref = useRef<HTMLDivElement>(null);
   const missions = useStore((s) => s.missions);
+  const workers = useStore((s) => s.workers);
+  const live = useStore((s) => s.mode === "live");
   const current = useStore(selectMission);
   const draft = useStore((s) => s.commandBar.draft);
   const seq = useStore((s) => s.commandBar.seq);
@@ -63,55 +69,78 @@ export function CommandComposer() {
   const held = useStore((s) => s.commandBar.heldPlayback !== null);
   const giveMission = useStore((s) => s.giveMission);
   const close = useStore((s) => s.closeCommandBar);
-  const [text, setText] = useState(() => draft || t(current.prompt));
+  // Live has no scripted mission to offer: the field starts empty, for a question.
+  const [text, setText] = useState(() => draft || (live ? "" : t(current.prompt)));
   useTypewriter(draft, seq, presenting && !reduced, setText);
   const speech = useSpeechInput(setText);
   const match = useMemo(() => matchScenario(text, missions, current), [text, missions, current]);
+  const route = useMemo(() => routeOf({ workers, missions }, text), [text, workers, missions]);
+  const question = route.kind === "question";
   const matched = t(match.mission.title);
   const onClose = useCallback(() => close(), [close]);
   useFocusTrap(ref, true, onClose);
   // Locale flips: a template's text follows, free text stays the executive's.
   useEffect(() => { setText((prev) => { const tpl = missions.find((m) => m.prompt.vi === prev || m.prompt.en === prev); return tpl ? t(tpl.prompt) : prev; }); }, [locale, missions]);
 
-  const start = () => {
-    const typed = text.trim();
+  /** A question is answered over the office; a mission goes to the team (Demo); Live only asks. */
+  const submit = (words: string) => {
+    const typed = words.trim();
+    const r = words === text ? route : routeOf({ workers, missions }, typed);
+    if (r.kind === "question" || live) {
+      if (!typed) return;
+      close();
+      if (r.kind === "question") ask(typed);
+      else askOnlyHere(typed);
+      return;
+    }
+    closeAnswer();
     giveMission(match.mission.id, match.kind === "template" || !typed ? t(match.mission.prompt) : typed);
   };
-  const mapping = match.kind === "template"
-    ? t(MISSION.scenarioTemplate, { title: matched })
-    : match.kind === "keywords"
-      ? t(MISSION.scenarioKeywords, { words: match.words.slice(0, 4).join(", "), title: matched })
-      : t(MISSION.scenarioNone, { title: matched });
+  const start = () => submit(text);
+  const mapping = question
+    ? t(route.intent ? ASK_UI.routeQuestion : ASK_UI.routeQuestionUnknown)
+    : live
+      ? t(ASK.liveAskOnly)
+      : match.kind === "template"
+        ? t(MISSION.scenarioTemplate, { title: matched })
+        : match.kind === "keywords"
+          ? t(MISSION.scenarioKeywords, { words: match.words.slice(0, 4).join(", "), title: matched })
+          : t(MISSION.scenarioNone, { title: matched });
 
   return (
     <motion.div
       ref={ref}
       role="dialog"
       aria-modal="true"
-      aria-label={t(COMMAND.composerTitle)}
+      aria-label={t(live ? COMMAND.composerTitleLive : COMMAND.composerTitle)}
       data-testid="command-composer"
+      data-route={route.kind}
       tabIndex={-1}
       initial={reduced ? false : { opacity: 0, y: 14, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: reduced ? 0 : 0.3 }}
       className="glass-strong scroll-thin pointer-events-auto min-h-0 w-full overflow-y-auto rounded-[var(--radius-card)] px-5 py-4 outline-none"
-      onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); } }}
+      onKeyDown={(e) => {
+        // ⌘/Ctrl+Enter anywhere; plain Enter in the field (Shift+Enter keeps a new line).
+        const inField = e.target instanceof HTMLTextAreaElement;
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey || (inField && !e.shiftKey && !e.nativeEvent.isComposing))) { e.preventDefault(); start(); }
+      }}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-human">{t(COMMAND.composerTitle)}</div>
-          <p className="m-0 mt-0.5 text-[12px] leading-snug text-ink-2">{t(COMMAND.composerLead)}</p>
+          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-human">{t(live ? COMMAND.composerTitleLive : COMMAND.composerTitle)}</div>
+          <p className="m-0 mt-0.5 text-[12px] leading-snug text-ink-2">{t(live ? COMMAND.composerLeadLive : COMMAND.composerLead)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {held && <Chip tone="idle" className="hidden whitespace-nowrap sm:inline-flex" testId="command-hold"><PauseCircle size={11} aria-hidden />{t(COMMAND.holdNote)}</Chip>}
-          <DemoBadge />
+          {live ? <Chip tone="ok" testId="command-live-chip">{t(COMMON.live)}</Chip> : <DemoBadge />}
           <IconButton label={t(COMMAND.close)} onClick={onClose} data-testid="command-close"><X size={16} aria-hidden /></IconButton>
         </div>
       </div>
       <div className="relative mt-3">
         <textarea
-          aria-label={t(MISSION.composer)} value={text} onChange={(e) => setText(e.target.value)} rows={3} autoFocus
-          placeholder={t(MISSION.composerPlaceholder)} data-testid="command-input"
+          aria-label={t(live ? ASK_UI.inputLive : ASK_UI.input)} value={text} onChange={(e) => setText(e.target.value)} rows={live ? 2 : 3} autoFocus
+          placeholder={t(ASK_UI.placeholder)} data-testid="command-input"
           className="scroll-thin w-full resize-none rounded-xl border border-line bg-card-2 py-2.5 pl-3.5 pr-11 text-[15px] leading-relaxed text-ink placeholder:text-muted focus:border-accent"
         />
         {speech.supported && (
@@ -122,32 +151,37 @@ export function CommandComposer() {
       </div>
       {speech.supported && <p data-testid="command-mic-note" className="m-0 mt-1 text-[11px] leading-snug text-muted">{t(MISSION.micNote)}</p>}
       {speech.error && <p role="status" className="m-0 mt-1 text-[11px] leading-snug text-status-warn">{t(MISSION.micError, { error: speech.error })}</p>}
-      <p data-testid="scenario-map" className={clsx("m-0 mt-1.5 text-[11px] leading-snug", match.kind === "template" ? "text-muted" : "text-status-warn")}>{mapping}</p>
+      <p data-testid="scenario-map" className={clsx("m-0 mt-1.5 text-[11px] leading-snug", question || match.kind === "template" ? "text-muted" : "text-status-warn")}>{mapping}</p>
 
-      <div className="mt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t(COMMAND.templates)}</div>
-      <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label={t(MISSION.templates)}>
-        {missions.map((m) => {
-          const active = m.id === match.mission.id;
-          return (
-            <li key={m.id}>
-              <button
-                type="button" aria-pressed={active} onClick={() => setText(t(m.prompt))} data-testid={`command-template-${m.id}`}
-                title={`${t(m.prompt)} · ${fmt.duration(m.durationMs)} · ${t(MISSION.stepsCount, { n: m.steps.length })}`}
-                className={clsx("flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:bg-card-2", active ? "border-accent/60 bg-accent-soft text-ink" : "border-line-soft text-ink-2")}
-              >
-                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: DEPARTMENT_BY_ID[m.department].color }} />
-                <span className="sr-only">{t(DEPARTMENT_SHORT[m.department])}</span>
-                {t(m.title)}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <AskQuick onAsk={submit} />
+      {!live && (
+        <>
+          <div className="mt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t(COMMAND.templates)}</div>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label={t(MISSION.templates)}>
+            {missions.map((m) => {
+              const active = !question && m.id === match.mission.id;
+              return (
+                <li key={m.id}>
+                  <button
+                    type="button" aria-pressed={active} onClick={() => setText(t(m.prompt))} data-testid={`command-template-${m.id}`}
+                    title={`${t(m.prompt)} · ${fmt.duration(m.durationMs)} · ${t(MISSION.stepsCount, { n: m.steps.length })}`}
+                    className={clsx("flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:bg-card-2", active ? "border-accent/60 bg-accent-soft text-ink" : "border-line-soft text-ink-2")}
+                  >
+                    <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: DEPARTMENT_BY_ID[m.department].color }} />
+                    <span className="sr-only">{t(DEPARTMENT_SHORT[m.department])}</span>
+                    {t(m.title)}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        <p className="m-0 text-[11px] leading-snug text-muted">{t(MISSION.demoNote)} <Kbd>⌘</Kbd> <Kbd>Enter</Kbd></p>
-        <Button variant="primary" size="lg" className="shrink-0 whitespace-nowrap" data-testid="command-start" onClick={start}>
-          <Send size={16} aria-hidden />{t(COMMAND.start)}
+        <p className="m-0 text-[11px] leading-snug text-muted">{t(live ? ASK_UI.liveNote : MISSION.demoNote)} <Kbd>Enter</Kbd></p>
+        <Button variant="primary" size="lg" className="shrink-0 whitespace-nowrap" data-testid="command-start" onClick={start} disabled={(question || live) && !text.trim()}>
+          {question || live ? <MessageCircleQuestionMark size={16} aria-hidden /> : <Send size={16} aria-hidden />}{t(question || live ? ASK_UI.ask : COMMAND.start)}
         </Button>
       </div>
     </motion.div>

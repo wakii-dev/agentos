@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "@/domain/types";
-import { floorY, type FloorIndex } from "@/engine/levels";
+import { floorY, SLAB_T, type FloorIndex } from "@/engine/levels";
 import type { WalkRequest } from "@/engine/walkStore";
+import { crossesSlab } from "./crane";
 import { findWalkPath, pathLength, standSpot, type Desk } from "./path";
 import { NO_INTENT, blocked, EYE_HEIGHT } from "./physics";
 import { SCREEN_HOLD_S, WalkSession, type DeskOn, type WalkWorld } from "./session";
@@ -75,6 +76,7 @@ describe("walk session", () => {
     const s = landed(w);
     s.request(req({ kind: "floor", floor: 2 }), w, null);
     expect(s.kind).toBe("trip");
+    expect(s.rideTo).toBe(2);
     const seen: string[] = [];
     let ys: number[] = [];
     for (let i = 0; i < 60 * 30 && s.kind === "trip"; i++) {
@@ -230,5 +232,86 @@ describe("walk path", () => {
 
   it("has no route to a point inside an obstacle (fails loud with null)", () => {
     expect(findWalkPath(fakeWalkable(), 0, [0, 6], [0, 0])).toBeNull();
+  });
+});
+
+describe("the building is drawn: no slab crossed, the floor in view is the camera's", () => {
+  /** The real default view sits inside floor 2 (src/engine/presets.ts executive-overview). */
+  const inside = (): WalkWorld => world({ overview: { position: [0, floorY(2) + 3, 4], target: [0, floorY(2) + 1.4, -4] } });
+
+  /** Runs the session until `until` and returns every camera position and floor in view on the way. */
+  function trace(s: WalkSession, w: WalkWorld, until: () => boolean, max = 60 * 30): { at: Vec3[]; view: number[] } {
+    const at: Vec3[] = [];
+    const view: number[] = [];
+    for (let i = 0; i < max && !until(); i++) { at.push([...s.step(DT, STILL, w).pose.position]); view.push(s.viewFloor); }
+    return { at, view };
+  }
+
+  const noSlab = (at: Vec3[]) => {
+    for (let i = 1; i < at.length; i++) expect(crossesSlab(at[i - 1], at[i], FAKE_BOUNDS, null), `frame ${i}: ${at[i - 1]} → ${at[i]}`).toBe(false);
+  };
+
+  it("flies in from inside floor 2 down to the ground floor without crossing a slab, the view following the camera down", () => {
+    const w = inside();
+    const s = new WalkSession();
+    s.begin(w.overview, 0, w);
+    const { at, view } = trace(s, w, () => s.kind !== "fly");
+    expect(s.kind).toBe("free");
+    noSlab(at);
+    expect(view[0]).toBe(2);
+    expect(view[view.length - 1]).toBe(0);
+    for (let i = 1; i < view.length; i++) expect(view[i]).toBeLessThanOrEqual(view[i - 1]);
+  });
+
+  it("flies out from the ground floor up to the overview inside floor 2 without crossing a slab", () => {
+    const w = inside();
+    const s = landed(w);
+    s.leave(w);
+    const { at, view } = trace(s, w, () => s.kind === "idle");
+    expect(s.kind).toBe("idle");
+    noSlab(at);
+    expect(at[at.length - 1]).toEqual(w.overview.position);
+    expect(view[view.length - 1]).toBe(2);
+  });
+
+  it("riding the lift, the floor in view is the storey the camera is passing, never one above its head", () => {
+    const w = world();
+    const s = landed(w);
+    s.body.x = LIFT.x - 0.1; s.body.z = LIFT.z;
+    s.request(req({ kind: "floor", floor: 2 }), w, null);
+    const { at, view } = trace(s, w, () => s.kind !== "trip");
+    expect(s.floor).toBe(2);
+    expect(new Set(view)).toEqual(new Set([0, 1, 2]));
+    // The camera is always at or above the floor in view's walking surface and under the next slab.
+    at.forEach((p, i) => { expect(p[1]).toBeGreaterThan(floorY(view[i]) - SLAB_T - 1e-9); expect(p[1]).toBeLessThan(floorY(view[i] + 1) - SLAB_T + 1e-9); });
+  });
+});
+
+describe("the lift", () => {
+  /** The car the doors at LIFT face (as the building's: the obstacle right beside the portal). */
+  const CAR = { minX: 8.6, maxX: 9.9, minZ: 1.2, maxZ: 2.8 };
+  const OBS = [...FAKE_OBSTACLES, CAR];
+  const withCar = (): WalkWorld => world({ walkable: { ...fakeWalkable(), obstacles: () => OBS } });
+
+  it("steps into the car, rides inside it (not at the doors, through the slab), then steps out clear of it", () => {
+    const w = withCar();
+    const s = landed(w);
+    s.request(req({ kind: "floor", floor: 1 }), w, null);
+    const cx = (CAR.minX + CAR.maxX) / 2;
+    const cz = (CAR.minZ + CAR.maxZ) / 2;
+    let rising = 0;
+    let prevY = s.eye(true)[1];
+    for (let i = 0; i < 60 * 30 && s.kind === "trip"; i++) {
+      s.step(DT, STILL, w);
+      const y = s.eye(true)[1];
+      if (Math.abs(y - prevY) > 1e-6) {
+        rising++;
+        expect(Math.hypot(s.body.x - cx, s.body.z - cz), `riding at ${s.body.x},${s.body.z}`).toBeLessThan(1e-6);
+      }
+      prevY = y;
+    }
+    expect(rising).toBeGreaterThan(30);
+    expect(s.floor).toBe(1);
+    expect(blocked(s.body.x, s.body.z, FAKE_BOUNDS, OBS, 0.29)).toBe(false);
   });
 });

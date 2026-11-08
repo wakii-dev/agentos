@@ -4,7 +4,7 @@
  * three lines at once, still and briefly. It sits at the top of the free stage, clear of the
  * presentation card at the bottom, so it plays during Presentation Mode too.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { selectMission, useStore } from "@/engine/store";
 import { defineMessages, t, useLocale } from "@/i18n";
@@ -27,6 +27,20 @@ export const BEAT_HIDE_MS = 3500;
 export const BEAT_FADE_MS = 300;
 const BEAT_HIDE_REDUCED_MS = 3000;
 
+/**
+ * Scripted (Demo) chrome is hidden in the very store write that switches to Live, before React renders: the
+ * Live switch re-renders the whole office in one long task (~0.8 s on the GPU lane), and until that commit
+ * the browser could still paint the Demo line. `display` is the element's own value in Demo ("" or
+ * "contents"); React never sets `display` on it, so the two writers do not fight.
+ */
+export function useHideOutsideDemo(ref: RefObject<HTMLElement | null>, display = ""): void {
+  useLayoutEffect(() => {
+    const apply = (mode: string) => { if (ref.current) ref.current.style.display = mode === "demo" ? display : "none"; };
+    apply(useStore.getState().mode);
+    return useStore.subscribe((s) => s.mode, apply);
+  }, [ref, display]);
+}
+
 export function MissionBeat() {
   useLocale();
   const systemReduced = useReducedMotion() ?? false;
@@ -36,6 +50,11 @@ export function MissionBeat() {
   const workers = useStore((s) => s.workers);
   const humans = useStore((s) => s.humans);
   const inset = useStore(rightInset);
+  // The beat is scripted (Demo): it exists only while the mode is Demo. Derived, not timed, so a switch to
+  // Live removes it in the same render, with no exit fade (R-28: Live never shows a simulated line).
+  const demo = useStore((s) => s.mode === "demo");
+  const host = useRef<HTMLDivElement>(null);
+  useHideOutsideDemo(host);
   const [run, setRun] = useState(0);
   const [step, setStep] = useState(-1);
 
@@ -43,6 +62,8 @@ export function MissionBeat() {
     // An executive commission has its own mobilisation sequence on the stage; the beat stays quiet then.
     if (s.mode === "demo" && s.intro === "done" && s.commission.phase === "idle" && isMissionStart(prev, s)) setRun((n) => n + 1);
   }), []);
+  // Leaving Demo ends the beat for good: its pending timers are cleared, so coming back does not replay it.
+  useEffect(() => { if (!demo) { setRun(0); setStep(-1); } }, [demo]);
 
   useEffect(() => {
     if (run === 0) return;
@@ -63,9 +84,11 @@ export function MissionBeat() {
   }, [mission, workers]);
   const first = mission.steps[0];
   const appear = reduced ? { initial: false as const, animate: { opacity: 1 } } : { initial: { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 } };
+  // Not inside AnimatePresence: outside Demo nothing is rendered, not even a fading copy.
+  if (!demo) return null;
 
   return (
-    <div className="pointer-events-none fixed z-20 flex justify-center" style={{ left: MARGIN + RAIL_W + MARGIN, right: inset, top: TOP_BAND_BOTTOM + PODS_BAND_H + 10 }}>
+    <div ref={host} className="pointer-events-none fixed z-20 flex justify-center" style={{ left: MARGIN + RAIL_W + MARGIN, right: inset, top: TOP_BAND_BOTTOM + PODS_BAND_H + 10 }}>
       <AnimatePresence mode="wait">
         {step >= 0 && (
           <motion.section

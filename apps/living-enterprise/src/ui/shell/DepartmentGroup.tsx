@@ -2,6 +2,7 @@
  * One department of the roster, by person: each lead with their team under them, so one person over
  * many workers reads at a glance. With no leads visible (Live Mode, or a filter) it is a flat list.
  */
+import { memo } from "react";
 import clsx from "clsx";
 import { useStore } from "@/engine/store";
 import type { Department, HumanColleague, Worker } from "@/domain/types";
@@ -16,7 +17,7 @@ const MSG = defineMessages({
   people: { vi: "{h} nhân viên", en: "{h} employees" },
 });
 
-export function DepartmentGroup({ dept, workers, people, compact }: { dept: Department; workers: readonly Worker[]; people: readonly HumanColleague[]; compact: boolean }) {
+function DepartmentGroupView({ dept, workers, people, compact }: { dept: Department; workers: readonly Worker[]; people: readonly HumanColleague[]; compact: boolean }) {
   const focused = useStore((s) => s.focusedDepartment === dept.id);
   const focusDepartment = useStore((s) => s.focusDepartment);
   const name = t(dept.name);
@@ -59,3 +60,6 @@ export function DepartmentGroup({ dept, workers, people, compact }: { dept: Depa
     </div>
   );
 }
+
+/** Renders again only when its department, the filtered lists or the density change (not on every tick). */
+export const DepartmentGroup = memo(DepartmentGroupView);

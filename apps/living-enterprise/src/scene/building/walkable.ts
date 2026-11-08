@@ -30,11 +30,18 @@ const PORTALS: readonly FloorPortal[] = FLOORS.flatMap((floor): FloorPortal[] =>
   { kind: "lift", floor, x: LIFT_DOOR[0], z: LIFT_DOOR[1] },
 ]);
 
-/** Arrive on the ground floor at the entrance, facing in; on the others at the lift doors, facing out of the car (+x). */
+/**
+ * Arrive on the ground floor just inside the entrance, to the right of reception, looking diagonally
+ * into the lobby (reception, the lounge, the stair and the lit glass lift ahead; round 2: the old spawn
+ * faced the reception desk 1.6 m away); on the others just out of the lift doors, turned towards the
+ * back of the floor where its pods are (WALK round 2: facing +x looked at the side glass). Gate 6B round
+ * 2b: a step further out of the doors (+1.0 m, was +0.4) and turned 11° off the back wall, so the lift's
+ * call panel (1.5 m away before) is out of the first view.
+ */
 const SPAWN: Readonly<Record<FloorIndex, { x: number; z: number; yaw: number }>> = {
-  0: { x: 0, z: HALF_D - 1.2, yaw: Math.PI },
-  1: { x: LIFT_DOOR[0] + 0.4, z: LIFT_DOOR[1], yaw: Math.PI / 2 },
-  2: { x: LIFT_DOOR[0] + 0.4, z: LIFT_DOOR[1], yaw: Math.PI / 2 },
+  0: { x: 4.2, z: 18.6, yaw: Math.atan2(-0.3, -0.95) },
+  1: { x: LIFT_DOOR[0] + 1.0, z: LIFT_DOOR[1], yaw: Math.atan2(-0.2, -0.98) },
+  2: { x: LIFT_DOOR[0] + 1.0, z: LIFT_DOOR[1], yaw: Math.atan2(-0.2, -0.98) },
 };
 
 /** A walkable over a roster source; memoised per roster array. */

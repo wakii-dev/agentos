@@ -4,13 +4,17 @@
  * the cinematic intro, and bloom. Falls back to a DOM roster when WebGL is unavailable (checked
  * up front — R3F's `fallback` prop is <canvas> alt-content and is always mounted, so not used).
  */
-import { Suspense, useLayoutEffect, useReducer, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdaptiveDpr, ContactShadows, PerformanceMonitor } from "@react-three/drei";
 import { useStore } from "@/engine/store";
+import { floorY } from "@/engine/levels";
 import { OFFICE, PRESET_POSE } from "@/engine/presets";
-import { FPS_BOUNDS, initialAdaptive, isSoftwareRenderer, nextAdaptive } from "./adaptiveQuality";
+import { FPS_BOUNDS, initialAdaptive, isSoftwareRenderer, nextAdaptive, renderProfile } from "./adaptiveQuality";
+// Registers the building's walkable (floors, obstacles, stair and lift) with walk mode at load.
+import "./building/walkable";
+import { useFloorView } from "./building/floorView";
 import { CameraRig, StageFraming } from "./CameraRig";
 import { CinematicIntro } from "./CinematicIntro";
 import { CollaborationLinks } from "./CollaborationLinks";
@@ -22,11 +26,16 @@ import { Lighting } from "./Lighting";
 import { Nameplates } from "./Nameplate";
 import { NameplateProjector } from "./NameplateProjector";
 import { OfficeBuilding } from "./OfficeBuilding";
+import { sceneDebug } from "./sceneDebug";
 import { SceneTelemetry } from "./SceneTelemetry";
 import { WebGLFallback } from "./WebGLFallback";
+import { SmoothHint } from "@/ui/shell/SmoothHint";
 import { WorldBackdrop } from "./WorldBackdrop";
 import { Workstations } from "./Workstation";
 import { KindBadges } from "./KindBadges";
+import { LifeLayer } from "./life";
+import { ParallelLayer } from "./parallel";
+import { XrayLayer } from "./xray";
 
 const NO_WEBGL = { available: false, renderer: null } as const;
 
@@ -46,6 +55,34 @@ function probeWebGL(): { available: boolean; renderer: string | null } {
 
 const OVERVIEW = PRESET_POSE["executive-overview"];
 
+/** Contact shadows on the floor in view (the ground floor for the whole tower), re-baked when it changes. */
+function FloorContactShadows() {
+  const focus = useFloorView().focus ?? 0;
+  return <ContactShadows key={focus} position={[0, floorY(focus) + 0.05, 0]} scale={[OFFICE.width, OFFICE.depth]} resolution={1024} far={1.4} blur={3} opacity={0.42} frames={1} color="#05070f" />;
+}
+
+/** After the composer, which renders at priority 1 (@react-three/postprocessing): the frame is complete. */
+const RENDER_STATS_PRIORITY = 2;
+
+/**
+ * DEV only: the renderer's counts for the whole last frame, every pass (shadow map, scene, post-FX),
+ * into `window.__le_scene.render` (R-30: e2e/budget.spec.ts and scripts/fps-probe.cjs read it). three
+ * resets its counters at every render call, so they are summed over the frame here and reset after it.
+ */
+function RenderStats() {
+  const gl = useThree((s) => s.gl);
+  const frame = useRef(0);
+  useEffect(() => {
+    gl.info.autoReset = false;
+    return () => { gl.info.autoReset = true; sceneDebug.render = null; };
+  }, [gl]);
+  useFrame(() => {
+    sceneDebug.render = { calls: gl.info.render.calls, triangles: gl.info.render.triangles, frame: ++frame.current };
+    gl.info.reset();
+  }, RENDER_STATS_PRIORITY);
+  return null;
+}
+
 declare global {
   interface Window {
     /** Dev-only handle for the smoke lane to read renderer stats (draw calls, triangles). */
@@ -64,23 +101,22 @@ export function Office3D() {
   const [adaptive, report] = useReducer(nextAdaptive, webgl.renderer, initialAdaptive);
   // With no GPU, 22 skinned figures and their shader cost more than the page can spare: the simpler figures.
   const simpleFigures = isSoftwareRenderer(webgl.renderer);
-  // Only "auto" adapts: an explicit choice in Settings is the user's to make.
-  const degraded = quality === "auto" && adaptive.degraded;
-  // The low and degraded tiers draw the simple figure without body shadows (Workstations).
-  const liteFigures = quality === "low" || degraded;
-  // Every head-borne marker reads where the drawn figure's head is from one place.
-  const figureKind = simpleFigures || liteFigures ? "simple" : "rigged";
+  // What this quality draws (adaptiveQuality.renderProfile): only "auto" adapts; Smooth is fixed.
+  const profile = renderProfile(quality, adaptive);
+  const { degraded, liteFigures } = profile;
+  // Every head-borne marker reads where the drawn figure's head is from one place. Every GPU tier draws
+  // the rig (Gate 6B: the degraded tier's procedural figures read as mannequins); tiers only change its cost.
+  const figureKind = simpleFigures ? "simple" : "rigged";
   useLayoutEffect(() => { setFigureKind(figureKind); }, [figureKind]);
   if (!webgl.available) return <WebGLFallback />;
 
-  const dpr: number | [number, number] = quality === "low" || degraded ? 1 : quality === "balanced" ? [1, 1.5] : [1, 2];
   // Planar floor reflections re-render the scene once more per frame: only on capable machines.
-  const reflections = !degraded && (quality === "high" || quality === "auto");
+  const reflections = !degraded && !profile.smooth && (quality === "high" || quality === "auto");
   return (
-    <div data-testid="office-canvas" data-render-tier={degraded ? "degraded" : "full"} className="absolute inset-0 overflow-hidden">
+    <div data-testid="office-canvas" data-render-tier={profile.smooth ? "smooth" : degraded ? "degraded" : "full"} className="absolute inset-0 overflow-hidden">
       <Canvas
         shadows="percentage"
-        dpr={dpr}
+        dpr={profile.dpr}
         gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.18 }}
         camera={{ fov: 48, near: 0.25, far: 12000, position: OVERVIEW.position }}
         onCreated={({ gl, scene, camera }) => { if (import.meta.env.DEV) { window.__livingEnterpriseGL = gl; window.__livingEnterpriseScene = scene; window.__livingEnterpriseCamera = camera; } }}
@@ -92,24 +128,31 @@ export function Office3D() {
             <Lighting />
             <WorldBackdrop />
             <OfficeBuilding reflections={reflections} />
-            <Workstations simpleFigures={simpleFigures} lite={liteFigures} />
+            <Workstations simpleFigures={simpleFigures} lite={liteFigures} drive={profile.figureDrive ?? undefined} />
             <KindBadges />
-            {/* Soft contact shadows under desks and people; baked once. Above the floor decals, whose
-                closeness to the shadow camera would otherwise render whole zones black. */}
-            {quality !== "low" && <ContactShadows position={[0, 0.05, 0]} scale={[OFFICE.width, OFFICE.depth]} resolution={1024} far={1.4} blur={3} opacity={0.42} frames={1} color="#05070f" />}
-            <CollaborationLinks lite={quality === "low" || degraded} />
+            {/* Soft contact shadows under desks and people of the floor in view; baked once per floor. Above the
+                floor decals, whose closeness to the shadow camera would otherwise render whole zones black. */}
+            {profile.contactShadows && <FloorContactShadows />}
+            <CollaborationLinks lite={profile.liteLinks} />
             <HoloStatus />
+            {/* Round 3 (spec T-8 mount points): time of day + heartbeat (R-22, R-23), X-Ray (R-24), split view (R-26). */}
+            <LifeLayer />
+            <XrayLayer />
+            <ParallelLayer />
             <StageFraming />
             {intro === "done" ? <CameraRig /> : <CinematicIntro />}
             {/* After the rig: the marker reads the beat's subject the rig has just chosen, never last frame's. */}
             <FollowMarker />
             {import.meta.env.DEV && <SceneTelemetry />}
+            {import.meta.env.DEV && <RenderStats />}
             <NameplateProjector />
             <Effects degraded={degraded} />
           </PerformanceMonitor>
         </Suspense>
       </Canvas>
       <Nameplates />
+      {/* On "auto" only: a slow machine is offered Smooth mode once per session. */}
+      <SmoothHint />
     </div>
   );
 }

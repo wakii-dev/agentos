@@ -12,14 +12,19 @@
  * seconds at the default playback speed, so walking looks like walking at that speed.
  */
 import type { Department, Mission } from "@/domain/types";
+import type { Message } from "@/i18n";
 import { DEFAULT_SPEED, selectMission, type AppState } from "@/engine/store";
 import { bestRoute, EXIT_SPOTS, floorObstacles, floorOfSeat, freeSpots, fromSeat, LAST_RESORT_SPOTS, routePoint, SIGN_OFF_POINT, sliceRoute, VISIT_SPOTS, type P2, type Route, type Seated, type Way } from "./floorplan";
 import { STAND_S, TALK_S, CALL_S, LISTEN_LEAD_S, HAND_S, overlaps, poseAt, type WorkerPose, type Leg, type Encounter, type ApprovalSpan, type ApprovalVisit, type ApproverSpan, type Failure, type Schedule } from "./encounterPose";
 import { peopleOf } from "./people";
+import { staysAtStation } from "./automation/station";
 
 export * from "./encounterPose";
 
 const WALK_M_PER_S = 1.35;
+/** AI workers move a little quicker and smoother than people (KINDS); still a walking pace. */
+const AI_WALK_M_PER_S = 1.6;
+const paceOf = (p: object): number => ("kind" in p && p.kind === "ai" ? AI_WALK_M_PER_S : WALK_M_PER_S);
 const BRIEF_S = 2.5;
 /** The approver needs a moment to read before the decision can land while the document is present. */
 const MIN_REVIEW_S = 1.5;
@@ -57,7 +62,7 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
   const standMs = STAND_S * rate;
   const leadMs = LISTEN_LEAD_S * rate;
   const talkMs = TALK_S * rate;
-  const walkMs = (route: Route) => (route.length / WALK_M_PER_S) * rate;
+  const walkMs = (route: Route, walker: Seated) => (route.length / paceOf(walker)) * rate;
 
   // When each person's own work is running: they may not leave then.
   const busy = new Map<string, { a: number; b: number; stepId: string }[]>();
@@ -92,8 +97,8 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     if (own && own.b - at <= OWN_STEP_SLACK_MS) at = freeFromAt(id, own.b);
     return at;
   };
-  const leg = (way: Way, tArrive: number, tLeave: number): Leg => {
-    const walk = walkMs(way.route);
+  const leg = (way: Way, tArrive: number, tLeave: number, walker: Seated): Leg => {
+    const walk = walkMs(way.route, walker);
     const tStand = tArrive - walk;
     const tBack = tLeave + walk;
     return { t0: tStand - standMs, tStand, tArrive, tBack, tSat: tBack + standMs, route: way.route, exit: way.exit, spot: way.spot };
@@ -131,17 +136,20 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     const decided = mission.events.find((x) => x.type === "approval.decided" && x.stepId === e.stepId);
     if (!w || !decided || w.baseState === "OFFLINE") return;
     const approver = e.approverId ? byId.get(e.approverId) : undefined;
+    // A station asks from where it stands (KINDS): the page reaches the approver as a packet, no call,
+    // and the station waits at its desk with its ring in the waiting colour (AutomationStations).
+    const station = staysAtStation(w);
     if (approver && approver.baseState !== "OFFLINE") {
       const tSigned = decided.t + SIGN_S * rate;
       const signed = tSigned + HAND_S * rate;
       commit(approver.id, e.t, signed);
-      approvers.push({ approver: approver.id, worker: w.id, t0: e.t, tDecided: decided.t, tSigned, t1: signed });
-      const way = wayBetween(w, approver);
+      approvers.push({ approver: approver.id, worker: w.id, t0: e.t, tDecided: decided.t, tSigned, t1: signed, byPacket: station });
+      const way = station ? null : wayBetween(w, approver);
       if (way) {
         // Leave once anything already booked is over, a handover that has just landed for instance.
         let t0 = freeFromAt(w.id, e.t);
         for (let tries = 0; tries < 4; tries++) {
-          const visit = leg(way, t0 + standMs + walkMs(way.route), signed);
+          const visit = leg(way, t0 + standMs + walkMs(way.route, w), signed, w);
           if (visit.tArrive > decided.t - MIN_REVIEW_S * rate || visit.tSat > end) break;
           const clash = (engaged.get(w.id) ?? []).find(([x, y]) => overlaps(t0, visit.tSat, x, y));
           if (!clash) {
@@ -155,6 +163,8 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     }
     // Too far to walk there: waits beside the desk with the page. Not while hosting a visitor or on a
     // call that is already booked: the wait starts when those are over (or does not happen at all).
+    // A station does not get up to wait.
+    if (station) return;
     const busyUntil = (engaged.get(w.id) ?? []).filter(([x, y]) => overlaps(e.t, decided.t + standMs, x, y)).reduce((t, [, y]) => Math.max(t, y), e.t);
     // A wait too short to get up for is not staged.
     if (decided.t - busyUntil < standMs * 2) return;
@@ -172,6 +182,12 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
       encounters.push({ ...base, kind: "brief", t1: ev.t + BRIEF_S * rate });
       return;
     }
+    // A station never leaves its desk, nor is it visited or called (KINDS): the work moves as a packet
+    // the moment it is handed over, and whoever is at the other end turns to it.
+    if (staysAtStation(from) || staysAtStation(to)) {
+      deskToDesk(base, ev.t, "packet");
+      return;
+    }
     // The talk must begin while the colleague is still on what is being handed over; colleagues in
     // the same pod are a few steps apart, and always go over. (Stage 5: one zone can hold several pods
     // 10 m apart, so the pod, not the zone, is what "a few steps" means.)
@@ -182,16 +198,25 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     const ready = readyAt(ev.from, ev.t);
 
     if (way && (sameZone || way.route.length <= CALL_BEYOND_M)) {
-      const walk = walkMs(way.route);
-      // Arrive once the colleague is free to look up, if they are in the middle of something.
-      const earliest = ready + standMs + walk;
-      const tArrive = Math.max(earliest, freeFromAt(ev.to, earliest - leadMs) + leadMs);
-      const visitor = leg(way, tArrive, tArrive + talkMs);
-      if (tArrive <= deadline && visitor.tSat <= end && atDesk(ev.from, visitor.t0, visitor.tSat) && free(ev.from, visitor.t0, visitor.tSat) && free(ev.to, tArrive - leadMs, tArrive + talkMs)) {
-        encounters.push({ ...base, ...visitor, kind: "walk", t0: visitor.t0, tTalkEnd: tArrive + talkMs });
-        commit(ev.from, visitor.t0, visitor.tSat);
-        commit(ev.to, tArrive - leadMs, tArrive + talkMs);
-        return;
+      const walk = walkMs(way.route, from);
+      // Something booked earlier (a call planned first, say) may take the first free minutes: then go
+      // once it is over, while there is still time. Bounded; the deadline still decides.
+      let goAt = ready;
+      for (let tries = 0; tries < 4; tries++) {
+        // Arrive once the colleague is free to look up, if they are in the middle of something.
+        const earliest = goAt + standMs + walk;
+        const tArrive = Math.max(earliest, freeFromAt(ev.to, earliest - leadMs) + leadMs);
+        const visitor = leg(way, tArrive, tArrive + talkMs, from);
+        if (tArrive > deadline || visitor.tSat > end) break;
+        if (atDesk(ev.from, visitor.t0, visitor.tSat) && free(ev.from, visitor.t0, visitor.tSat) && free(ev.to, tArrive - leadMs, tArrive + talkMs)) {
+          encounters.push({ ...base, ...visitor, kind: "walk", t0: visitor.t0, tTalkEnd: tArrive + talkMs });
+          commit(ev.from, visitor.t0, visitor.tSat);
+          commit(ev.to, tArrive - leadMs, tArrive + talkMs);
+          return;
+        }
+        const clash = [...(engaged.get(ev.from) ?? []), ...(engaged.get(ev.to) ?? [])].filter(([x, y]) => overlaps(visitor.t0, visitor.tSat, x, y)).reduce((t, [, y]) => Math.max(t, y), goAt);
+        if (clash <= goAt) break;
+        goAt = readyAt(ev.from, clash);
       }
       // Too long for one to go there in time: both get up and meet halfway along the same route.
       if (way.route.length >= MEET_FROM_M) {
@@ -204,9 +229,9 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
         if (hostWay) {
           const vRoute = sliceRoute(way.route, 0, mid - MEET_GAP_M / 2);
           const hostReady = readyAt(ev.to, ev.t);
-          const meetAt = Math.max(ready + standMs + walkMs(vRoute), hostReady + standMs + walkMs(hostWay.route));
-          const visitorLeg = leg({ route: vRoute, exit: way.exit, spot: vSpot }, meetAt, meetAt + talkMs);
-          const hostLeg = leg(hostWay, meetAt, meetAt + talkMs);
+          const meetAt = Math.max(ready + standMs + walkMs(vRoute, from), hostReady + standMs + walkMs(hostWay.route, to));
+          const visitorLeg = leg({ route: vRoute, exit: way.exit, spot: vSpot }, meetAt, meetAt + talkMs, from);
+          const hostLeg = leg(hostWay, meetAt, meetAt + talkMs, to);
           // The host's whole step must not vanish into the outing: back at the desk with work left to do.
           if (meetAt <= deadline && hostLeg.tSat <= hostStep && Math.max(visitorLeg.tSat, hostLeg.tSat) <= end
             && atDesk(ev.from, visitorLeg.t0, visitorLeg.tSat) && free(ev.from, visitorLeg.t0, visitorLeg.tSat)
@@ -231,18 +256,21 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     } else {
       // No time for a call before the colleague moves on: a word from the desk, as soon as both are
       // free if that is still in time, otherwise the moment the work is handed over.
-      const asked = start + leadMs <= hostStep ? start : ev.t;
-      // Said from desk to desk, so both must be at them: one out on another errand, it is said when they are back.
-      let say = asked;
-      const both = [ev.from, ev.to];
-      for (let guard = 0; guard < 32 && !both.every((id) => free(id, say, say + BRIEF_S * rate)); guard++) {
-        say = both.flatMap((id) => engaged.get(id) ?? []).filter(([x, y]) => overlaps(say, say + BRIEF_S * rate, x, y)).reduce((t, [, y]) => Math.max(t, y), say);
-      }
-      encounters.push({ ...base, kind: "brief", t0: say, t1: say + BRIEF_S * rate });
-      // Booked like any other engagement, so no later walk or call takes either of them away mid-sentence.
-      commit(ev.from, say, say + BRIEF_S * rate);
-      commit(ev.to, say, say + BRIEF_S * rate);
+      deskToDesk(base, start + leadMs <= hostStep ? start : ev.t, "brief");
     }
+  };
+
+  /** Said (or sent) from desk to desk, so both must be at them: one out on another errand, it happens when they are back. */
+  const deskToDesk = (base: { from: string; to: string; stepId: string; label: Message; t0: number }, asked: number, kind: "brief" | "packet") => {
+    let say = asked;
+    const both = [base.from, base.to];
+    for (let guard = 0; guard < 32 && !both.every((id) => free(id, say, say + BRIEF_S * rate)); guard++) {
+      say = both.flatMap((id) => engaged.get(id) ?? []).filter(([x, y]) => overlaps(say, say + BRIEF_S * rate, x, y)).reduce((t, [, y]) => Math.max(t, y), say);
+    }
+    encounters.push({ ...base, kind, t0: say, t1: say + BRIEF_S * rate });
+    // Booked like any other engagement, so no later walk or call takes either of them away mid-sentence.
+    commit(base.from, say, say + BRIEF_S * rate);
+    commit(base.to, say, say + BRIEF_S * rate);
   };
 
   // In the order they happen: whoever is asked first gets the person first. Except that a delivery
@@ -256,7 +284,7 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     if (e.type === "handoff") planHandoff(e);
   }
 
-  const seats = new Map(workers.map((w) => [w.id, { x: w.workstation.position[0], z: w.workstation.position[2], yaw: w.workstation.rotationY, offline: w.baseState === "OFFLINE" }]));
+  const seats = new Map(workers.map((w) => [w.id, { x: w.workstation.position[0], z: w.workstation.position[2], yaw: w.workstation.rotationY, offline: w.baseState === "OFFLINE", station: staysAtStation(w) }]));
   return { encounters, approvals, visits, approvers, failures, reactMs: FAIL_REACT_S * rate, seats, rate };
 }
 

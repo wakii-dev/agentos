@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useStore } from "@/engine/store";
 import { markerFeet } from "./markerRules";
-import { usePeople } from "./people";
+import type { Person } from "./people";
 import { geo, makeRadialTexture } from "./sceneMaterials";
 
 const BLOB_M = 1.25;
@@ -20,8 +20,7 @@ function material(): THREE.MeshBasicMaterial {
   return blobMat;
 }
 
-export function BlobShadows() {
-  const people = usePeople();
+export function BlobShadows({ people }: { people: readonly Person[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const mx = useMemo(() => new THREE.Matrix4(), []);
   const flat = useMemo(() => new THREE.Matrix4().makeRotationX(-Math.PI / 2), []);
@@ -31,7 +30,8 @@ export function BlobShadows() {
     const s = useStore.getState();
     for (let i = 0; i < people.length; i++) {
       const [x, z] = markerFeet(s, people[i]);
-      m.setMatrixAt(i, mx.makeTranslation(x, 0.018, z).multiply(flat));
+      // On the person's own floor (walks stay on it, src/scene/encounters.ts).
+      m.setMatrixAt(i, mx.makeTranslation(x, (people[i].workstation.position[1] ?? 0) + 0.018, z).multiply(flat));
     }
     m.count = people.length;
     m.instanceMatrix.needsUpdate = true;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INITIAL_ADAPTIVE, MAX_DECLINES, initialAdaptive, nextAdaptive, type AdaptiveEvent, type AdaptiveState, isSoftwareRenderer } from "./adaptiveQuality";
+import { INITIAL_ADAPTIVE, MAX_DECLINES, SMOOTH_DPR, SMOOTH_FIGURE_DRIVE, initialAdaptive, nextAdaptive, renderProfile, type AdaptiveEvent, type AdaptiveState, isSoftwareRenderer } from "./adaptiveQuality";
 
 const run = (events: AdaptiveEvent[], from: AdaptiveState = INITIAL_ADAPTIVE) => events.reduce(nextAdaptive, from);
 
@@ -56,5 +56,26 @@ describe("isSoftwareRenderer", () => {
     expect(isSoftwareRenderer("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)")).toBe(true);
     expect(isSoftwareRenderer("ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)")).toBe(false);
     expect(isSoftwareRenderer(null)).toBe(false);
+  });
+});
+
+describe("renderProfile: what each quality draws", () => {
+  const down = { degraded: true, declines: MAX_DECLINES };
+
+  it("Smooth is fixed: the same light profile whatever the performance monitor says (no flip-flop)", () => {
+    const a = renderProfile("smooth", INITIAL_ADAPTIVE, 0.75);
+    expect(renderProfile("smooth", down, 0.75)).toEqual(a);
+    expect(a).toMatchObject({ smooth: true, degraded: false, dpr: 0.75, liteFigures: true, liteLinks: true, figureDrive: SMOOTH_FIGURE_DRIVE });
+    expect(SMOOTH_DPR).toBeLessThan(1);
+    // The selected, followed and story figures are driven every frame by PersonFigure itself; Smooth holds the rest longer.
+    expect(SMOOTH_FIGURE_DRIVE.hold).toBeGreaterThan(8);
+  });
+
+  it("only auto adapts; an explicit choice stays as chosen", () => {
+    expect(renderProfile("auto", INITIAL_ADAPTIVE)).toMatchObject({ degraded: false, dpr: [1, 2], liteFigures: false, figureDrive: null });
+    expect(renderProfile("auto", down)).toMatchObject({ degraded: true, dpr: 1, liteFigures: true });
+    expect(renderProfile("high", down)).toMatchObject({ degraded: false, dpr: [1, 2], liteFigures: false });
+    expect(renderProfile("balanced", INITIAL_ADAPTIVE).dpr).toEqual([1, 1.5]);
+    expect(renderProfile("low", INITIAL_ADAPTIVE)).toMatchObject({ dpr: 1, liteFigures: true, contactShadows: false });
   });
 });

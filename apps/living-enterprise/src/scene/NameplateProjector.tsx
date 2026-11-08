@@ -1,7 +1,7 @@
 /**
  * Inside the Canvas: projects every person's live head anchor and positions the registered cards
  * (Nameplate.tsx) each frame. Order of claim on the screen: speech bubbles first (a bubble must stay
- * on its speaker's head, tail pointing at them), then the pod banners, then the name tags, nearest
+ * on its speaker's head, tail pointing at them, and never cover a person: `layoutBubbles`), then the pod banners, then the name tags, nearest
  * first — never overlapping, never under the floating UI. A tag hides with its figure: when a
  * column or a plant stands between the camera and the head there is no one to label. The follow
  * beat's subject is marked (`data-follow`) so a still frame shows who the camera is on.
@@ -12,12 +12,13 @@ import * as THREE from "three";
 import { selectWorkerState, useStore, type AppState } from "@/engine/store";
 import type { WorkerState } from "@/domain/types";
 import { BRAND_PANELS } from "./BrandWall";
+import { currentFloorView } from "./building/floorView";
 import { emblemTop } from "./emblem";
 import { encounterAt, scheduleOf } from "./encounters";
 import { followFocus } from "./followFocus";
 import { floorHidden, liveAnchor, markerExempt } from "./liveAnchor";
 import { cards } from "./Nameplate";
-import { chromeDue, layoutPlates, placeCard, tagKind, type PlateInput, type Rect } from "./nameplateLayout";
+import { chromeDue, layoutBubbles, layoutPlates, personRects, placeCard, tagKind, type PlateInput, type Rect } from "./nameplateLayout";
 import { ledCard } from "./NameplateLed";
 import { isHuman, usePeople } from "./people";
 import { projectBanners } from "./PodBanner";
@@ -96,6 +97,18 @@ function packetRects(s: AppState, camera: THREE.Camera, size: { width: number; h
 
 interface Plate extends PlateInput { dist: number; scale: number; speech: boolean; first: boolean; headX: number; headY: number }
 
+/** Head top above the head anchor. */
+const BODY_TOP_M = 0.15;
+/** The face and shoulders: what a bubble that cannot clear a whole figure must still keep off. */
+const HEAD_BOX_M = 0.32;
+
+/**
+ * Who is on screen this frame, as stage rects (head top to feet, and the head alone): a speech bubble
+ * never covers a person (Gate 6B blind review: a bubble over the floor-2 team in the tower section).
+ * Exported for the browser lane (e2e/scene.spec.ts), which checks every visible bubble against them.
+ */
+export const onScreen: { bodies: (Rect & { id: string })[]; heads: (Rect & { id: string })[] } = { bodies: [], heads: [] };
+
 export function NameplateProjector() {
   const workers = usePeople();
   const chrome = useRef<Rect[]>([]);
@@ -114,12 +127,16 @@ export function NameplateProjector() {
     const subject = followFocus.id;
     const plates: Plate[] = [];
     const heads: Record<string, [number, number]> = {};
+    const bodies: (Rect & { id: string })[] = [];
+    const faces: (Rect & { id: string })[] = [];
     const schedule = scheduleOf(s);
     const names = s.display.names;
     const emblems = s.display.emblems;
     const hovered = s.hoveredWorkerId;
     let hoverHead: { x: number; y: number } | null = null;
     const encounterOn = schedule !== null && (encounterAt(schedule, s.tMs) !== null || schedule.visits.some((v) => s.tMs >= v.t0 && s.tMs < v.tSat));
+    // One floor view for the frame (building/floorView.ts).
+    const view = currentFloorView();
     for (const w of workers) {
       const el = cards.get(w.id);
       if (!el) continue;
@@ -129,10 +146,26 @@ export function NameplateProjector() {
       const pose = a.pose;
       // Who is talking: an encounter line, else a mission handoff line (packets/speech.ts).
       const speech = speechOf(s, w.id, pose);
-      // On a floor that is cut away (or not the walker's): no figure to label.
-      if (floorHidden(w)) { el.style.visibility = "hidden"; continue; }
+      // On a floor not drawn in full (a shell below, lifted off above, cut away, or not the walker's): no figure to label.
+      if (floorHidden(w, view)) { el.style.visibility = "hidden"; continue; }
       _p.set(a.head[0], a.head[1], a.head[2]).project(camera);
       heads[w.id] = [(_p.x * 0.5 + 0.5) * size.width, (0.5 - _p.y * 0.5) * size.height];
+      const headBehind = _p.z > 1;
+      const streamed = inStream(s, w.id);
+      // No figure to label: a column or a plant hides them, and a tag over it would float over nothing.
+      const concealed = !markerExempt(s, w.id, pose, streamed, subject) && headHidden(cam, a.head);
+      if (!concealed && !headBehind) {
+        _p.set(a.head[0], a.head[1] + BODY_TOP_M, a.head[2]).project(camera);
+        const top = { x: (_p.x * 0.5 + 0.5) * size.width, y: (0.5 - _p.y * 0.5) * size.height };
+        _p.set(a.feet[0], a.floorY, a.feet[1]).project(camera);
+        if (_p.z <= 1) {
+          const feet = { x: (_p.x * 0.5 + 0.5) * size.width, y: (0.5 - _p.y * 0.5) * size.height };
+          const tall = Math.max(0.5, a.head[1] + BODY_TOP_M - a.floorY);
+          const r = personRects({ x: heads[w.id][0], y: heads[w.id][1] }, top, feet, ((feet.y - top.y) * HEAD_BOX_M) / tall);
+          bodies.push({ id: w.id, ...r.body });
+          faces.push({ id: w.id, ...r.head });
+        }
+      }
       _p.set(a.head[0], a.head[1], a.head[2]);
       const headDist = camera.position.distanceTo(_p);
       const wearsEmblem = !isHuman(w) && emblems;
@@ -142,10 +175,8 @@ export function NameplateProjector() {
       const dist = camera.position.distanceTo(_p);
       if (_v.z > 1 || dist > HIDE_BEYOND_M || Math.abs(_v.x) > 1.05 || Math.abs(_v.y) > 1.05) { el.style.visibility = "hidden"; continue; }
       const landing = landingAt(s, w.id) > 0;
-      const streamed = inStream(s, w.id);
       const wanted = w.id === s.selectedWorkerId || w.id === hovered || streamed || w.id === subject;
-      // No figure to label: a column or a plant hides them, and a tag over it would float over nothing.
-      if (!markerExempt(s, w.id, pose, streamed, subject) && headHidden(cam, a.head)) { el.style.visibility = "hidden"; continue; }
+      if (concealed) { el.style.visibility = "hidden"; continue; }
       // The person under the pointer gets the LED card, anchored to the top of their head.
       if (w.id === hovered) hoverHead = { x: (_v.x * 0.5 + 0.5) * size.width, y: (0.5 - _v.y * 0.5) * size.height };
       const kind = tagKind(names, { speech: speech !== null, hovered: w.id === hovered, selected: w.id === s.selectedWorkerId, subject: w.id === subject, streamed, landing });
@@ -167,6 +198,8 @@ export function NameplateProjector() {
       plates.push({ id: w.id, active, first, dist: first ? 0 : dist, scale, speech: speech !== null, headX: heads[w.id][0], headY: heads[w.id][1], rect: { l: x - width / 2, r: x + width / 2, t: y - h, b: y } });
     }
     sceneDebug.heads = heads;
+    onScreen.bodies = bodies;
+    onScreen.heads = faces;
     plates.sort((p, q) => p.dist - q.dist);
     // The brand wall and the pod banners count as occupied too: a tag on top of one garbles both.
     const signs: Rect[] = [];
@@ -188,7 +221,10 @@ export function NameplateProjector() {
     // (their tags are what make "A hands to B" readable); the banners then keep out of their way;
     // everyone else fits in last. Any tag that would have to stray far from its head is hidden instead.
     const priority = plates.filter((p) => p.first);
-    const front = layoutPlates(priority, [...chrome.current, ...signs], bounds, MAX_SHIFT_PX);
+    // Speech bubbles claim first, and never over a person (layoutBubbles); then the tags the story is on.
+    const front = layoutBubbles(priority.filter((p) => p.speech), [...chrome.current, ...signs], bodies, faces, bounds, MAX_SHIFT_PX);
+    const firstTags = layoutPlates(priority.filter((p) => !p.speech), [...chrome.current, ...signs, ...front.values()], bounds, MAX_SHIFT_PX);
+    for (const [id, r] of firstTags) front.set(id, r);
     // The lane from each of those tags down to its head is taken too: a banner that slid in between
     // a bubble and its speaker would be the one the tail points at.
     const lanes: Rect[] = [];

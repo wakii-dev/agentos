@@ -200,8 +200,7 @@ export function mapWorkers(items: PortalWorker[], period: WorkerStats["period"])
   });
 }
 
-/** LIMITATION: `LiveSummary` (engine/store) types hours/value as numbers; a platform `null`
- * ("assumptions not configured") maps to 0 here — see handoff for the proposed type widening. */
+/** A platform `null` (assumptions not configured on the platform) stays null: the UI shows N/A, never 0. */
 export function mapSummary(v: PortalValueSummary): LiveSummary {
   const c = v.cost_value;
   return {
@@ -245,6 +244,25 @@ export function workflowIndex(workers: Pick<Worker, "id" | "skills">[], roster: 
     for (const wf of byWorker.get(w.id) ?? []) idx.set(wf, [...(idx.get(wf) ?? []), w.id]);
   }
   return idx;
+}
+
+/** Who a run belongs to (Round 3 feed, spec R-28): the workflow's digital workers and their department. */
+export interface RunGroup { workerIds: string[]; groupId: DepartmentId | null }
+export type RunGroupIndex = Map<string, RunGroup>;
+
+/**
+ * workflow id → its workers and department, from the roster's `workflows[]` (the same index the worker
+ * animation uses). Workers of different departments sharing one workflow ⇒ `groupId` null ("chưa rõ
+ * khối"), never a guess between them. A workflow nobody owns is absent: its runs have no department.
+ */
+export function runGroupIndex(workers: Pick<Worker, "id" | "department">[], index: WorkflowIndex): RunGroupIndex {
+  const deptOf = new Map(workers.map((w) => [w.id, w.department] as const));
+  const out: RunGroupIndex = new Map();
+  for (const [workflowId, workerIds] of index) {
+    const depts = new Set(workerIds.map((id) => deptOf.get(id)).filter((d): d is DepartmentId => d !== undefined));
+    out.set(workflowId, { workerIds: [...workerIds], groupId: depts.size === 1 ? [...depts][0] : null });
+  }
+  return out;
 }
 
 export interface ResolvedRunEvent { workerIds: string[]; state: WorkerState; terminal: boolean }

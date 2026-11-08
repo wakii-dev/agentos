@@ -83,8 +83,8 @@ tl.at(376).output("finance",
   "23 giao dịch thu hộ và thẻ nạp lỗi",
   "23 failed collection and top-up transactions");
 tl.at(396).output("finance",
-  "4 giao dịch chênh lệch, tổng 7,8 triệu VND",
-  "4 transactions differ, VND 7.8M in total");
+  "4 giao dịch chênh lệch, tổng 300 USD",
+  "4 transactions differ, USD 300 in total");
 tl.at(402).complete("finance");
 
 tl.at(406).handoff("people", W.reconciler, W.hrAnalyst, "Tài chính xong, xem giúp báo cáo nhân sự.", "Finance done. Can you check the HR reports?");
@@ -121,8 +121,8 @@ tl.at(622).output("decisions",
   "Quyết định 1: tăng người trực nhóm xử lý đơn hàng tối nay? 14 ticket sắp quá SLA",
   "Decision 1: add on-call staff to the order team tonight? 14 tickets are about to breach SLA");
 tl.at(634).output("decisions",
-  "Quyết định 2: xử lý ngay 4 giao dịch chênh lệch 7,8 triệu VND, hay chờ đối chiếu xong?",
-  "Decision 2: process the 4 transactions that differ by VND 7.8M now, or wait for the cross-check?");
+  "Quyết định 2: xử lý ngay 4 giao dịch chênh lệch 300 USD, hay chờ đối chiếu xong?",
+  "Decision 2: process the 4 transactions that differ by USD 300 now, or wait for the cross-check?");
 tl.at(646).output("decisions",
   "Quyết định 3: 9 vị trí nghỉ việc khối Dược, tuyển thay thế hay điều chuyển nội bộ trước?",
   "Decision 3: for the 9 pharmacy vacancies, hire replacements or transfer internally first?");

@@ -14,7 +14,7 @@ export interface Dress {
   /** Digital workers' classification colour, lit on the person; null for humans, who have no light on them. */
   accent: string | null;
   hasTie: boolean;
-  /** A staff ID on a lanyard; humans wear one. */
+  /** A staff ID on a lanyard: everyone wears one (a digital worker's is lit in its kind's colour). */
   lanyard: string | null;
 }
 export interface HeadBox { x: number; y: number; z: number; rx: number; ry: number; rz: number }
@@ -22,7 +22,7 @@ export interface HeadBox { x: number; y: number; z: number; rx: number; ry: numb
 const PAINT = /* glsl */ `
 varying vec3 vRest;
 uniform vec3 uSkin, uHair, uJacket, uTrousers, uShoe, uShirt, uTie, uAccent, uLanyard, uHeadC, uHeadR;
-uniform float uGlow, uHasTie, uHasLanyard, uBlink, uHolo;
+uniform float uGlow, uHasTie, uHasLanyard, uBlink, uDigital;
 
 float below(float v, float a) { float w = max(fwidth(v), 1e-4); return 1.0 - smoothstep(a - w, a + w, v); }
 float above(float v, float a) { return 1.0 - below(v, a); }
@@ -127,21 +127,30 @@ vec3 figurePaint(vec3 p, out vec3 emit, out float rough) {
 
   // What each kind of person wears on the chest.
   if (uGlow > 0.5) {
+    // Fine wool, a touch less matte than an ordinary jacket; the kind's colour only in a thin piping and a pin.
+    r = mix(r, 0.74, 1.0 - inV);
     float piping = fr * below(abs(X - vh), 0.0016) * inside(y, 1.19, 1.47);
     float badge = step(0.0, p.z) * inside(p.x, 0.066, 0.09) * inside(y, 1.29, 1.305);
     c = mix(c, uAccent, max(piping, badge));
-    emit += uAccent * (piping * 0.9 + badge * 0.7);
+    emit += uAccent * (piping * 0.55 + badge * 0.5);
   }
   if (uHasLanyard > 0.5) {
-    // Two straps from the collar, down to one card on the breastbone: a staff ID, unlit.
+    // Two straps from the collar, down to one card on the breastbone: a staff ID, unlit on a colleague;
+    // on a digital worker a dark card with a lit stripe in the kind's colour.
     float strapX = mix(0.07, 0.004, smoothstep(1.54, 1.25, y));
     float strap = fr * below(abs(X - strapX), 0.0042) * inside(y, 1.245, 1.54);
     c = mix(c, uLanyard, strap);
     float card = fr * below(X, 0.03) * inside(y, 1.165, 1.25);
-    c = mix(c, vec3(0.8, 0.79, 0.74), card);
+    c = mix(c, uGlow > 0.5 ? vec3(0.07, 0.085, 0.1) : vec3(0.8, 0.79, 0.74), card);
     c = mix(c, uLanyard, fr * below(X, 0.03) * inside(y, 1.232, 1.25));
-    c = mix(c, vec3(0.2, 0.17, 0.15), fr * ellipse(vec2(p.x, y - 1.205), vec2(0.012, 0.016)));
-    c = mix(c, vec3(0.38), fr * below(X, 0.022) * below(abs(y - 1.176), 0.0024));
+    if (uGlow > 0.5) {
+      float stripe = fr * below(X, 0.024) * below(abs(y - 1.19), 0.004);
+      c = mix(c, uAccent, stripe);
+      emit += uAccent * stripe * 1.1;
+    } else {
+      c = mix(c, vec3(0.2, 0.17, 0.15), fr * ellipse(vec2(p.x, y - 1.205), vec2(0.012, 0.016)));
+      c = mix(c, vec3(0.38), fr * below(X, 0.022) * below(abs(y - 1.176), 0.0024));
+    }
   }
 
   // Arms, out to the side in this pose: sleeve, a line of shirt cuff, the hand.
@@ -166,18 +175,18 @@ vec3 figurePaint(vec3 p, out vec3 emit, out float rough) {
 
   // Skin: face and neck above the collar, and the hands.
   float head = above(y, 1.565);
-  vec3 skin = head > 0.0 ? (uHolo > 0.5 ? uSkin : figureFace(p)) : uSkin;
+  vec3 skin = head > 0.0 ? figureFace(p) : uSkin;
   float bare = max(head, hand);
   c = mix(c, skin, bare);
-  r = mix(r, 0.56, bare);
-  if (uHolo > 0.5) {
-    // The hologram: no face, one lit visor across where the eyes would be, a lit core in the chest.
-    float visor = head * smoothstep(0.0, 0.02, p.z - uHeadC.z) * inside(p.y - uHeadC.y, uHeadR.y * 0.0, uHeadR.y * 0.22) * below(abs(p.x - uHeadC.x), uHeadR.x * 0.95);
-    c = mix(c, uAccent, visor);
-    emit += uAccent * visor * 1.6;
-    float core = fr * (1.0 - smoothstep(0.0, 0.09, length(vec2(p.x, y - 1.3))));
-    emit += uAccent * core * 0.9;
-    r = mix(r, 0.3, 0.6);
+  r = mix(r, 0.6, bare);
+  if (uDigital > 0.5) {
+    // The one digital trait on the face: a thin line of light at each temple, in front of the ear and
+    // under the hairline, in the kind's colour. Subtle at the default camera, clear close up.
+    vec2 q = vec2(abs(p.x - uHeadC.x), p.y - uHeadC.y);
+    float side = smoothstep(uHeadR.x * 0.72, uHeadR.x * 0.86, q.x);
+    float temple = head * side * below(abs(p.z - uHeadC.z - uHeadR.z * 0.3), 0.0032) * inside(q.y, -uHeadR.y * 0.3, uHeadR.y * 0.12);
+    c = mix(c, uAccent, temple);
+    emit += uAccent * temple * 1.5;
   }
   rough = r;
   return c;
@@ -199,15 +208,9 @@ export function withCameraFill(m: THREE.MeshStandardMaterial): THREE.MeshStandar
 
 const color = (hex: string) => new THREE.Color(hex);
 
-/**
- * A digital worker's body is solid (owner 2026-11-07: see-through "ghost" figures looked broken) and
- * glows at its edges in the kind's colour: the rim, the visor and the chest core say "digital".
- */
-const HOLO_RIM = "totalEmissiveRadiance += uAccent * uHolo * (0.06 + 0.9 * pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.6));";
-
-/** One material per person, one shader program between them all. */
+/** One material per person, one shader program between them all. Everyone is solid and matte; a digital worker's light is in its piping, ID and temple line only. */
 export function bodyMaterial(dress: Dress, head: HeadBox): THREE.MeshStandardMaterial {
-  const holo = dress.accent !== null;
+  const digital = dress.accent !== null;
   const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.84, metalness: 0, envMapIntensity: 0.8, transparent: false, opacity: 1 });
   const blink = { value: 0 };
   const uniforms = {
@@ -215,7 +218,7 @@ export function bodyMaterial(dress: Dress, head: HeadBox): THREE.MeshStandardMat
     uTrousers: { value: color(dress.trousers) }, uShoe: { value: color(dress.shoe) }, uShirt: { value: color(dress.shirt) },
     uTie: { value: color(dress.tie) }, uAccent: { value: color(dress.accent ?? "#000000") }, uLanyard: { value: color(dress.lanyard ?? "#000000") },
     uHeadC: { value: new THREE.Vector3(head.x, head.y, head.z) }, uHeadR: { value: new THREE.Vector3(head.rx, head.ry, head.rz) },
-    uGlow: { value: dress.accent ? 1 : 0 }, uHasTie: { value: dress.hasTie ? 1 : 0 }, uHasLanyard: { value: dress.lanyard ? 1 : 0 }, uBlink: blink, uHolo: { value: holo ? 1 : 0 },
+    uGlow: { value: digital ? 1 : 0 }, uHasTie: { value: dress.hasTie ? 1 : 0 }, uHasLanyard: { value: dress.lanyard ? 1 : 0 }, uBlink: blink, uDigital: { value: digital ? 1 : 0 },
   };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -223,9 +226,9 @@ export function bodyMaterial(dress: Dress, head: HeadBox): THREE.MeshStandardMat
     shader.fragmentShader = `${PAINT}\n${shader.fragmentShader}`
       .replace("#include <color_fragment>", "vec3 figEmit; float figRough; diffuseColor.rgb = figurePaint(vRest, figEmit, figRough);")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = figRough;")
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n  totalEmissiveRadiance += figEmit;\n  ${CAMERA_FILL}\n  ${HOLO_RIM}`);
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n  totalEmissiveRadiance += figEmit;\n  ${CAMERA_FILL}`);
   };
-  m.customProgramCacheKey = () => "figure-body-6";
+  m.customProgramCacheKey = () => "figure-body-7";
   m.userData.blink = blink;
   return m;
 }

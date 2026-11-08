@@ -1,7 +1,8 @@
 /**
  * Cinematic intro camera path (~18 s): wide city → approach the HQ tower and its lit office floors
  * (the signs read in the closing frames of the approach) → through the ground floor's glass
- * (~11.7 s) → low sweep across the office → rise to the executive overview.
+ * (~11.7 s) → low sweep across the ground floor → up the atrium past floor 1 → the executive overview.
+ * The building's slabs, stair and lift are drawn, so the path keeps clear of all of them (tested).
  *
  * Smoothness: the path is a centripetal Catmull-Rom through the keyframes, travelled by ARC LENGTH,
  * and the distance covered over time is a monotone cubic (PCHIP) through the keyframes' times with
@@ -13,6 +14,7 @@
 import * as THREE from "three";
 import type { Vec3 } from "@/domain/types";
 import { PRESET_POSE } from "@/engine/presets";
+import { ATRIUM, FLIGHTS, FLIGHT_W, LIFT } from "./building/plan";
 
 export const INTRO_DURATION = 18;
 
@@ -23,6 +25,15 @@ interface Key { t: number; pos: Vec3; tgt: Vec3 }
 
 const OVERVIEW = PRESET_POSE["executive-overview"];
 
+/**
+ * The column the camera rises through: inside the atrium (open through floors 1 and 2), between the
+ * stair's upper flight and the atrium's far edge (the glass lift stands beside it). Floor 1's slab
+ * is drawn, so any other way up would cut through it.
+ */
+const STAIR_EDGE = Math.max(...FLIGHTS.map((f) => f.x + FLIGHT_W / 2));
+export const RISE_X = (STAIR_EDGE + Math.min(ATRIUM.maxX, LIFT.minX)) / 2;
+export const RISE_Z = (ATRIUM.minZ + ATRIUM.maxZ) / 2;
+
 export const INTRO_KEYS: readonly Key[] = [
   // Opens wide over the city on the river, Landmark 81 and Bitexco in shot, then closes on the HQ.
   { t: 0, pos: [-560, 112, 1000], tgt: [240, 70, -1500] },
@@ -30,8 +41,12 @@ export const INTRO_KEYS: readonly Key[] = [
   // The office band and its signs fill the frame before the camera dives to the entrance.
   { t: 9.2, pos: [3, 12.5, 66], tgt: [0, 11, 0] },
   { t: 11.7, pos: [0, 2.4, 13], tgt: [0, 1.5, -8] },
-  { t: 14.2, pos: [-8, 3.2, 4], tgt: [9, 1.1, -6] },
-  { t: 16.5, pos: [9, 3.4, -3], tgt: [-6, 1, -9] },
+  // Low sweep across the ground floor on the side away from the stair, behind the lift.
+  { t: 13.9, pos: [8, 3.0, 0], tgt: [-8, 1.1, -7] },
+  // Into the atrium from behind, then straight up it past floor 1, looking back over each floor.
+  { t: 15.2, pos: [RISE_X, 3.0, RISE_Z - 3.2], tgt: [-2, 3.2, -8] },
+  { t: 16.3, pos: [RISE_X, 6.9, RISE_Z - 0.9], tgt: [-1, 6.6, -6] },
+  { t: 17.1, pos: [RISE_X - 0.4, 10.4, RISE_Z + 0.9], tgt: [0, 9.8, -4] },
   { t: INTRO_DURATION, pos: OVERVIEW.position, tgt: OVERVIEW.target },
 ];
 

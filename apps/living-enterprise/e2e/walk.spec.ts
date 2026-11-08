@@ -12,7 +12,7 @@ import { collectErrors, enter } from "./helpers/shell";
 const walk = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify(window.__le_walk ?? null)) as WalkPoseDebug | null);
 
 test("walk mode: enter, walk, take the lift, talk to someone, back to the overview", async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const errors = collectErrors(page);
   await enter(page, "/office", { display: "watch" });
   await page.evaluate(() => window.__livingEnterpriseStore!.getState().setAutoPilot(false));
@@ -55,13 +55,23 @@ test("walk mode: enter, walk, take the lift, talk to someone, back to the overvi
   expect(up.position[1]).toBeGreaterThan(9.2 + 1.4);
   expect(up.inObstacle).toBe(false);
 
-  // A team lead's pin on the floor map: walk over to them, then E opens their card.
-  const pin = page.locator('[data-testid^="walk-pin-"]').first();
-  await expect(pin).toBeVisible();
-  await pin.click();
-  await expect.poll(async () => (await walk(page))?.activity, { timeout: 120_000, intervals: [1000] }).toBe("free");
-  await expect.poll(async () => (await walk(page))?.prompt ?? null, { timeout: 30_000 }).not.toBeNull();
-  const who = (await walk(page))!.prompt!;
+  // A team lead's pin on the floor map (the one sitting nearest, to keep the SwiftShader walk short):
+  // walk over to them, they are under the reticle, then E opens their card. Waits for the walk to have
+  // arrived at them (`arrivedAt`), not for activity "free": that is also true before the rig has read
+  // the request, and at ~2 fps the walk itself takes longer than any prompt poll.
+  const pins = page.locator('[data-testid^="walk-pin-"]');
+  await expect(pins.first()).toBeVisible();
+  const ids = (await pins.evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")!.replace("walk-pin-", ""))));
+  const id = await page.evaluate((ids) => {
+    const s = window.__livingEnterpriseStore!.getState();
+    const w = window.__le_walk!;
+    const d = (i: string) => { const p = [...s.workers, ...s.humans].find((x) => x.id === i)!.workstation.position; return Math.hypot(p[0] - w.x, p[2] - w.z); };
+    return [...ids].sort((a, b) => d(a) - d(b))[0];
+  }, ids);
+  await page.getByTestId(`walk-pin-${id}`).click();
+  await expect.poll(async () => (await walk(page))?.arrivedAt ?? null, { timeout: 240_000, intervals: [1000] }).toBe(id);
+  await expect.poll(async () => (await walk(page))?.prompt ?? null, { timeout: 30_000 }).toBe(id);
+  const who = id;
   await expect(page.getByTestId("walk-prompt")).toBeVisible();
   await page.keyboard.press("e");
   await expect(page.locator(`[data-testid="worker-profile"][data-worker-id="${who}"]`)).toBeVisible({ timeout: 30_000 });

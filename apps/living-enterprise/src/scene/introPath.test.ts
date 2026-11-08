@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { FLOOR_HEIGHT } from "@/engine/levels";
+import { BUILDING_HEIGHT, FLOOR_COUNT, FLOOR_HEIGHT, SLAB_T, floorY } from "@/engine/levels";
+import { ATRIUM, FLIGHTS, FLIGHT_W, HALF_D, HALF_W, LIFT } from "./building/plan";
 import { ENTRY_CLEAR, INTRO_DURATION, INTRO_KEYS, pchip, samplePath } from "./introPath";
 import { TOWER_D, TOWER_W } from "./WorldBackdrop";
 
@@ -46,6 +47,30 @@ describe("intro camera path", () => {
     let worst = 0;
     for (let i = 1; i < speeds.length; i++) worst = Math.max(worst, Math.abs(speeds[i] - speeds[i - 1]) / peak);
     expect(worst).toBeLessThan(0.03);
+  });
+
+  it("never cuts through a drawn slab, the stair or the lift (rises inside the atrium)", () => {
+    // Clearance for the camera's near plane (0.25 m) plus a little.
+    const M = 0.4;
+    const inRect = (r: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number, pad: number) =>
+      x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad;
+    const plate = { minX: -HALF_W, maxX: HALF_W, minZ: -HALF_D, maxZ: HALF_D };
+    const hits: string[] = [];
+    for (const { t, pos } of s) {
+      const { x, y, z } = pos;
+      for (let f = 1; f <= FLOOR_COUNT; f++) {
+        const top = floorY(f);
+        // Floors 1..n-1 are open over the atrium; the roof is not.
+        const open = f < FLOOR_COUNT && inRect(ATRIUM, x, z, -M);
+        if (y > top - SLAB_T - M && y < top + M && inRect(plate, x, z, M) && !open) hits.push(`slab ${f} at ${t.toFixed(2)} s`);
+      }
+      for (const fl of FLIGHTS) {
+        const r = { minX: fl.x - FLIGHT_W / 2, maxX: fl.x + FLIGHT_W / 2, minZ: Math.min(fl.zBottom, fl.zTop), maxZ: Math.max(fl.zBottom, fl.zTop) };
+        if (inRect(r, x, z, M) && y > floorY(fl.from) && y < floorY(fl.from) + FLOOR_HEIGHT + 1.2) hits.push(`stair ${fl.from} at ${t.toFixed(2)} s`);
+      }
+      if (inRect(LIFT, x, z, M) && y > -0.5 && y < BUILDING_HEIGHT) hits.push(`lift at ${t.toFixed(2)} s`);
+    }
+    expect([...new Set(hits.map((h) => h.replace(/ at .*/, "")))]).toEqual([]);
   });
 
   it("flies into the ground floor through the entrance gap, under floor 1", () => {

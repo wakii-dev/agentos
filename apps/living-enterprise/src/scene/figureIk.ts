@@ -1,5 +1,6 @@
 /** Moving a rig's bones after its clip: world-space rotations and two-bone IK. Shared scratch only. */
 import * as THREE from "three";
+import type { Figure } from "./humanRig";
 
 export const UP = new THREE.Vector3(0, 1, 0);
 
@@ -56,4 +57,36 @@ export function aimHand(hand: THREE.Bone, fingers: THREE.Bone, dir: THREE.Vector
   fingers.getWorldPosition(_b);
   swing(hand, _b.clone().sub(_a).normalize(), dir.clone().normalize());
   hand.updateWorldMatrix(false, true);
+}
+
+/** Walking: the pelvis a little higher and the swing a little lower than the clip, for a straighter, calmer leg. */
+const PELVIS_LIFT = 0.045;
+const SWING_KEEP = 0.6;
+const FOOT_REST_Y = 0.103;
+
+const _footL = new THREE.Vector3();
+const _footR = new THREE.Vector3();
+const _qr = new THREE.Quaternion();
+
+/** The legs on the walk clip, planted (humanRig.ts): moved here from humanRig to keep that file in its budget. */
+export function walkLegs(f: Pick<Figure, "bones" | "root" | "footRest">): void {
+  const { thighL, shinL, footL, toeL, thighR, shinR, footR, toeR } = f.bones;
+  f.root.worldToLocal(footL.getWorldPosition(_footL));
+  f.root.worldToLocal(footR.getWorldPosition(_footR));
+  f.root.position.y = PELVIS_LIFT;
+  f.root.updateMatrixWorld(true);
+  f.root.getWorldQuaternion(_qr);
+  const knee = new THREE.Vector3(0, 0, 1).applyQuaternion(_qr).addScaledVector(UP, 0.1);
+  const leg = (thigh: THREE.Bone, shin: THREE.Bone, foot: THREE.Bone, toe: THREE.Bone, at: THREE.Vector3) => {
+    const lifted = Math.max(0, at.y - FOOT_REST_Y);
+    const target = f.root.localToWorld(new THREE.Vector3(at.x, FOOT_REST_Y + lifted * SWING_KEEP - PELVIS_LIFT / f.root.scale.x, at.z));
+    reach(thigh, shin, foot, target, knee);
+    // Flat while planted; heel down on landing ahead, heel up pushing off behind, toes low through the swing.
+    const ahead = at.z + 0.05;
+    const pitch = lifted > 0.015 ? 0.04 + lifted * 0.55 : ahead > 0.2 ? -(ahead - 0.2) * 1.3 : ahead < -0.2 ? (-0.2 - ahead) * 0.9 : 0;
+    const dir = f.footRest.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch).applyQuaternion(_qr);
+    aimHand(foot, toe, dir);
+  };
+  leg(thighL, shinL, footL, toeL, _footL);
+  leg(thighR, shinR, footR, toeR, _footR);
 }

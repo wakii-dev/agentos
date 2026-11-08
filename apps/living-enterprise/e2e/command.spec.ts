@@ -63,7 +63,7 @@ for (const viewport of VIEWPORTS) {
     // The entry on the stage, with its first-time hint; `/` opens the composer over the office.
     const pill = page.getByTestId("command-pill");
     await expect(pill).toBeVisible({ timeout: 30_000 });
-    await expect(pill).toContainText(/Giao nhiệm vụ|Give a mission/);
+    await expect(pill).toContainText(/Hỏi hoặc giao việc|Ask or give work/);
     // The first-time hint lasts 12 s of wall clock: on software rendering the pill may arrive after it.
     const hintSeen = await page.getByTestId("command-hint").isVisible();
     await shot(page, "command-pill", viewport.width);
@@ -199,26 +199,74 @@ test("Mission Control opens the same stage bar; ⌘K works; a field keeps its sl
   await expect(composer).toBeHidden();
 });
 
-test("Live Mode: the command bar is off and says why, nothing simulated appears", async ({ page }) => {
+test("Live Mode: the bar only asks (R-19), says giving work is off, and nothing is written or simulated", async ({ page }) => {
   test.setTimeout(120_000);
   const crashes: string[] = [];
   page.on("pageerror", (e) => crashes.push(e.message));
+  // Read-only for the whole test: nothing that writes leaves the page (HEAD / OPTIONS probes read nothing back
+  // to the platform), and every request to the BFF is a GET.
+  const writes: string[] = [];
+  page.on("request", (r) => {
+    const m = r.method();
+    if (!["GET", "HEAD", "OPTIONS"].includes(m) || (r.url().includes("/bff/") && m !== "GET")) writes.push(`${m} ${r.url()}`);
+  });
   await enter(page, "/office");
   await expect(page.getByTestId("command-pill")).toBeVisible({ timeout: 30_000 });
-  await page.evaluate(() => window.__livingEnterpriseStore!.getState().setMode("live"));
+  // R-28: a Demo beat on screen when Live starts is gone within 100 ms (it is derived from the mode, not timed out).
+  await page.evaluate(() => { const s = window.__livingEnterpriseStore!.getState(); s.setReducedMotion(false); s.reset(); s.startMission(s.missions[0].id); });
+  const beat = page.getByTestId("mission-beat");
+  await expect(beat).toBeVisible({ timeout: 15_000 });
+  const prompt = (await page.getByTestId("beat-prompt").textContent()) ?? "";
+  expect(prompt.length).toBeGreaterThan(10);
+  const left = await page.evaluate(async (words) => {
+    const t0 = performance.now();
+    window.__livingEnterpriseStore!.getState().setMode("live");
+    // The switch itself re-projects the office and re-renders the app in one blocking task: time from its end,
+    // when the store says Live and React has committed.
+    const t1 = performance.now();
+    // Shown = in the DOM and rendered (a host hidden with display:none renders nothing), or its words on screen.
+    const shown = () => {
+      const el = document.querySelector('[data-testid="mission-beat"], [data-testid="value-reveal"]') as HTMLElement | null;
+      return (el !== null && el.checkVisibility()) || document.body.innerText.includes(words);
+    };
+    // Poll the DOM every few ms, not per (slow) frame.
+    while (shown() && performance.now() - t1 < 100) await new Promise((r) => setTimeout(r, 5));
+    return { ms: performance.now() - t1, switchMs: t1 - t0, shown: shown() };
+  }, prompt);
+  console.log(`[live-switch] setMode("live") took ${Math.round(left.switchMs)} ms; Demo beat gone ${Math.round(left.ms)} ms after it`);
+  expect(left.shown, `the Demo beat was still on screen ${Math.round(left.ms)} ms after Live started`).toBe(false);
+  expect(left.ms).toBeLessThanOrEqual(100);
   await page.waitForTimeout(1000);
+  await expect(beat).toHaveCount(0);
   // A floor without people has no pods (src/demo/pods.ts); switching to Live Mode must not unmount the app.
   expect(crashes, crashes.join("\n")).toEqual([]);
   const pill = page.getByTestId("command-pill");
-  await expect(pill).toHaveAttribute("aria-disabled", "true");
-  await expect(pill).toContainText(/Chế độ trực tiếp chỉ đọc|Live Mode is read-only/);
-  await expect(page.getByTestId("command-live-note")).toBeVisible();
-  // The pill is aria-disabled; a forced click must still open nothing.
-  await pill.click({ force: true });
+  await expect(pill).toHaveAttribute("data-mode", "live");
+  await expect(pill).not.toHaveAttribute("aria-disabled", "true");
+  await expect(pill).toContainText(/Hỏi|Ask/);
+  await expect(pill).not.toContainText(/giao việc|give work/);
+  await expect(page.getByTestId("command-live-note")).toContainText(/chỉ hỏi được.*không giao việc|only ask.*no work is given/);
+  // `/` opens the composer for questions: empty field, no scripted mission to pick, and it says Live is read-only.
   await page.keyboard.press("/");
-  await expect(page.getByTestId("command-composer")).toBeHidden();
+  const composer = page.getByTestId("command-composer");
+  await expect(composer).toBeVisible({ timeout: 15_000 });
+  await expect(composer).toContainText(/chỉ đọc: hỏi được, không giao việc|read-only: you can ask, not give work/);
+  await expect(page.getByTestId("command-input")).toHaveValue("");
+  await expect(page.locator('[data-testid^="command-template-"]')).toHaveCount(0);
+  // Words that give work are refused in so many words, and no mission starts.
+  await page.getByTestId("command-input").fill("Đối soát toàn bộ hoá đơn tuần này");
+  await expect(composer).toHaveAttribute("data-route", "mission");
+  await expect(page.getByTestId("scenario-map")).toContainText(/chỉ hỏi được, không giao việc|only ask, not give work/);
+  await page.getByTestId("command-start").click();
+  await expect(composer).toBeHidden();
+  await expect(page.getByTestId("ask-answer")).toHaveAttribute("data-ask-kind", "unknown");
+  await expect(page.getByTestId("ask-text")).toContainText(/chỉ hỏi được, không giao việc|only ask, not give work/);
   await expect(page.getByTestId("mobilisation")).toBeHidden();
   await expect(page.getByTestId("command-bar")).toBeHidden();
+  const s = await page.evaluate(() => { const st = window.__livingEnterpriseStore!.getState(); return { phase: st.commission.phase, playback: st.playback }; });
+  expect(s).toEqual({ phase: "idle", playback: "idle" });
+  await page.waitForTimeout(1000);
+  expect(writes, writes.join("\n")).toEqual([]);
   await page.evaluate(() => window.__livingEnterpriseStore!.getState().setMode("demo"));
 });
 

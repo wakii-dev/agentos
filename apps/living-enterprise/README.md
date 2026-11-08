@@ -25,6 +25,19 @@ transport control (Start, Pause, Reset, scrubber, mission template) hands contro
 the loop; the timeline shows an "Auto-run" chip while it is on, and it can be re-enabled in Settings →
 "Tự chạy nhiệm vụ DEMO nối tiếp".
 
+**Render quality.** Settings → "Chất lượng hiển thị 3D": Tự động (adapts to the machine), **Mượt** (Smooth:
+a fixed light profile for slower computers, also a one-click switch in the header's "Hiển thị" popover),
+Cao, Cân bằng, Thấp. The choice is kept for the next visit. On "Tự động", a machine that stays under
+40 fps for 5 s is offered Smooth once per session.
+
+**FPS and draw-call probe** (spec R-30): with a dev server running,
+`node scripts/fps-probe.cjs --size 1440x900 --min-fps 45 --target-calls 250` drives every scenario
+(default, tower in section, each floor, walk, follow-workflow, presentation, X-Ray, the 60-second day)
+in Smooth, Auto and High on the local GPU, writes `test-results/fps-probe.json` (machine, GPU, browser
+included) and exits non-zero when a gated quality (Smooth and High by default, `--gate`) runs under
+45 fps. `--gpu-timers` adds GPU ms per render pass; `--uncapped` lifts vsync for a remote desktop.
+`e2e/budget.spec.ts` holds the draw-call targets; exceptions go in `e2e/budget-exceptions.json`.
+
 ## Layout
 
 The 3D canvas fills the whole viewport and the UI floats over it as glass. The layers are transparent
@@ -36,7 +49,7 @@ to the pointer and only the chrome takes events, so orbit and click work everywh
 | Header | Two slim floating glass pills (hairline edge, soft shadow, the card radius) with the stage between them: wordmark + FPT mark + where it is set + mode; **Hiển thị**, camera, VI/EN, Present, replay intro, fullscreen. |
 | Display ("Hiển thị") | What is on screen (`src/engine/display.ts`), one choice read by the scene and the shell, kept per viewer in localStorage. Presets: **Ngắm văn phòng** (default: the office, the slim header, the command pill and this control; names on hover), **Điều hành** (+ headline numbers, team strip and banners, timeline, mission card), **Đầy đủ thông tin** (everything, name tags always on). Per layer: name tags off / on hover / always, digital worker emblems, team banners, work flow, headline numbers, team strip, timeline, mission card; a change that matches no preset reads "Tuỳ chỉnh". The header popover and Settings show the same form (`src/ui/shell/DisplayOptionsForm.tsx`). A mission the executive gives from the command bar shows the timeline and the mission card even in "Ngắm văn phòng" until its Value Reveal is dismissed (`src/ui/shell/useLayer.tsx`); the Value Reveal and approvals always show; Presentation Mode uses at least the "Điều hành" layers. In "Ngắm văn phòng" the nav rail fades back until the pointer or focus reaches it. |
 | Name tags + LED card | No tag at rest in "on hover": the person under the pointer gets the **LED info card** (dark glass, an edge glowing in their kind colour, a dot-matrix title; name, role, team lead, live state with a pulse, the step they are on, today's output, autonomy, "bản k/N" for a run; a person gets the warm version with no metric). It sits beside the head with a thin leader line, never off-screen, fades in 120 ms, stays while the pointer moves onto it, and a click opens the profile (`src/scene/NameplateLed.tsx`, `nameplateInfo.ts`, placement `nameplateLayout.placeCard`). The selected person, the one the camera follows and the two ends of a handoff keep a compact one-line tag (status dot + name, ~11.5 px, at most 160 px); "always" gives everyone that tag; "off" leaves speech bubbles only (`nameplateLayout.tagKind`). Speech bubbles are dark glass too. |
-| Emblems | A small floating LED hologram over a digital worker's head: AI = two thin rings turning slowly round a glowing core; automation = a hexagon chip with a light running round its edge; people none. About 0.18 m close up, shown on people near the camera and on whoever is hovered, selected, followed or handing work over; further away the floor halo says who is digital. Follows the figure, hides with it (column, cut-away floor, offline), honours the "emblems" switch and reduced motion; instanced (`src/scene/KindBadges.tsx`, sizes `emblem.ts`). Every figure is solid: digital workers are told apart by colour, rim glow and visor, not by being see-through. |
+| Emblems | A small floating LED hologram over a digital worker's head: AI = two thin rings turning slowly round a glowing core; automation = a hexagon chip with a light running round its edge; people none. About 6 cm close up (a first-person visitor stands 1.6 m from a head), shown within 7 m of the camera and on whoever is hovered, selected, followed or handing work over; further away a faint floor halo says who is digital. Follows the figure, hides with it (column, a floor not drawn in full, offline), honours the "emblems" switch and reduced motion; instanced, one set per floor drawn in full, a mesh with nothing to show is not drawn (`src/scene/KindBadges.tsx`, sizes and the near rule `emblem.ts`). Every figure is solid at every level of detail: digital workers wear a dark suit and a dark graphite head and are told apart by colour, rim glow and a lit visor, not by being see-through. The procedural figure is one skinned mesh per person (`src/scene/avatarSkin.ts`, one draw call, a lighter far level of detail past 13 m), and no figure casts into the sun's shadow map. |
 | Figure menu | Right-click (or long-press on touch) on a figure: **Xem hồ sơ**, **Theo dõi** (the camera stays on them, no profile), **Giao việc** (the command bar opens with "Giao cho <tên>: "), **Đi tới** (walk mode walks up to them, `useWalk.walkTo`). Arrows move round the ring, Enter acts, Escape or a click elsewhere closes (`src/ui/shell/FigureMenu.tsx`, `src/scene/figurePointer.ts`). |
 | DEMO labels | Hidden by default (owner: "bỏ chữ demo, biểu diễn như thật"). **Settings → Hiện nhãn DEMO** brings every badge back at once (one hook, `useShowDemoLabels`, `src/ui/common/demoLabels.ts`), kept per viewer. Honesty stays: Settings → Giới thiệu always says "Số liệu vận hành là mô phỏng" in Demo Mode, every number keeps its Simulated / Measured / Estimated tag, the 14 platform workers keep their provenance line, and Live Mode never shows a simulated number. |
 | Walk dock | `data-testid="walk-dock"`, bottom centre (on the timeline when it shows): the walk controls (`src/ui/walk`). The command pill sits just above it and steps aside while walking. |
@@ -56,8 +69,13 @@ chrome by test id (`src/ui/presentation/useChromeRect.ts`).
 
 Live Mode (read-only, optional): run the portal BFF reachable at `/bff` and start with
 `VITE_BFF_PROXY=http://127.0.0.1:<bff-port> npm run dev`, then switch **Settings → Live**.
-The adapter only calls `GET /bff/api/workers`, `GET /bff/api/metrics/value/summary` and the
-SSE firehose `GET /bff/api/runs/stream` (permissions `workers.read`, `metrics.read`, `sse.run`).
+The adapter only calls `GET /bff/api/workers` (all pages, up to 10 × 50), `GET /bff/api/metrics/value/summary`,
+`GET /bff/api/v2/runs`, `GET /bff/api/approvals` and the SSE firehose `GET /bff/api/runs/stream`
+(permissions `workers.read`, `metrics.read`, `sse.run`). Each source degrades on its own: a user without a
+permission (403) sees that part as N/A with the reason "Không có quyền xem …" and everything else keeps working
+(`metrics.read` and `sse.run` are finance roles only); a 401 sends the user to the portal login (back to this page);
+network / 5xx is N/A and retried
+with backoff and jitter. See `src/adapters/liveSources.ts`.
 It never triggers workflows and never shows simulated numbers while in Live Mode.
 
 ## Architecture

@@ -8,7 +8,7 @@
 import type { Vec3 } from "@/domain/types";
 import { floorY, type FloorIndex, type Walkable } from "@/engine/levels";
 import type { WalkActivity, WalkRequest } from "@/engine/walkStore";
-import { buildingFlight, clonePose, eyePose, flight, flightDone, GLIDE_S, stepFlight, yawPitchOf, type Flight, type Pose3 } from "./flight";
+import { buildingFlight, clonePose, eyePose, flight, flightDone, GLIDE_S, stepFlight, storeyOf, yawPitchOf, type Flight, type Pose3 } from "./flight";
 import { findWalkPath, standSpot, type Desk } from "./path";
 import { blocked, clampPitch, EYE_HEIGHT, headBob, newBody, pushOut, stepBody, type Body, type Intent } from "./physics";
 import { advancePath, advanceTrip, pathWalk, planTrip, turnTowards, type PathWalk, type Trip } from "./trip";
@@ -104,14 +104,29 @@ export class WalkSession {
     this.floor = floor;
     this.rideY = null;
     const to = this.eyePoseNow(true);
-    this.st = { k: "fly", f: buildingFlight(clonePose(from), to, to.position, w.walkable.bounds(floor).maxZ, w.reduced), out: false };
+    this.st = { k: "fly", f: buildingFlight(clonePose(from), to, w.walkable.bounds(floor), w.reduced), out: false };
   }
 
   /** Back out to the overview from wherever the view is now. */
   leave(w: WalkWorld): void {
     if (this.st.k === "idle" || (this.st.k === "fly" && this.st.out)) return;
     const from = clonePose(this.pose);
-    this.st = { k: "fly", f: buildingFlight(from, clonePose(w.overview), from.position, w.walkable.bounds(this.floor).maxZ, w.reduced), out: true };
+    this.st = { k: "fly", f: buildingFlight(from, clonePose(w.overview), w.walkable.bounds(this.floor), w.reduced), out: true };
+  }
+
+  /** The floor the lift is taking the walker to, while in a trip. */
+  get rideTo(): FloorIndex | null {
+    return this.st.k === "trip" ? this.st.trip.to : null;
+  }
+
+  /**
+   * The floor the camera is in right now, which the building draws in full (floors above hidden, below
+   * as a shell): the walker's floor on foot, and while the camera travels (the fly, the lift ride, a
+   * packet between floors) the storey it is passing, so nothing is drawn over its head and it never
+   * looks into a hidden floor.
+   */
+  get viewFloor(): FloorIndex {
+    return storeyOf(this.pose.position[1]);
   }
 
   /** Applies a UI request once (by `seq`). */

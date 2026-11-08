@@ -15,6 +15,24 @@ export interface Candidate { id: string; head: readonly [number, number, number]
 /** Score bonus (radians) for the colleague one has just walked up to: E then talks to them, not their neighbour. */
 const PREFER_RAD = (10 * Math.PI) / 180;
 
+/** How a colleague sits relative to the reticle: heading and pitch offsets (radians) and plan distance (m). */
+export interface Offset { id: string; h: number; v: number; plan: number }
+
+/** The offsets of the `n` nearest colleagues on the floor (DEV report for the browser lane). */
+export function offsetsOf(eye: readonly [number, number, number], yaw: number, pitch: number, floor: number, people: readonly Candidate[], n = 3): Offset[] {
+  const out: Offset[] = [];
+  for (const p of people) {
+    if (p.floor !== floor) continue;
+    const dx = p.head[0] - eye[0];
+    const dz = p.head[2] - eye[2];
+    const plan = Math.hypot(dx, dz);
+    const bearing = Math.atan2(dx, dz);
+    const h = Math.atan2(Math.sin(bearing - yaw), Math.cos(bearing - yaw));
+    out.push({ id: p.id, h, v: Math.atan2(p.head[1] - eye[1], plan) - pitch, plan });
+  }
+  return out.sort((a, b) => a.plan - b.plan).slice(0, n);
+}
+
 export function pickTarget(eye: readonly [number, number, number], yaw: number, pitch: number, floor: number, people: readonly Candidate[], prefer: string | null = null): string | null {
   let best: string | null = null;
   let bestScore = Infinity;

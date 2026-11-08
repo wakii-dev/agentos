@@ -291,22 +291,15 @@ describe("people, failed runs and tracing", () => {
   });
 });
 
-describe("what if we invest more", () => {
-  it("shows an estimate with its assumptions, per department or worker, and never a forecast", () => {
+describe("Thử nếu như (R-25: a forecast in two columns, replaces the old linear estimate)", () => {
+  it("always says it is a forecast, puts today's team beside the assumed one, and lists its assumptions", () => {
     wrap(<EconomyPanel />);
     const section = screen.getByTestId("economy-what-if");
-    expect(within(section).getByTestId("what-if-assumptions").textContent).toMatch(/không phải dự báo/);
-    const result = within(section).getByTestId("what-if-result");
-    // One tag for the section, not one per tile.
-    expect(section.textContent?.match(/Ước tính/g)?.length).toBe(1);
-    expect(result.textContent).not.toContain("Ước tính");
-    const before = result.textContent;
-    fireEvent.click(within(section).getByRole("tab", { name: "+50%" }));
-    expect(within(section).getByTestId("what-if-result").textContent).not.toBe(before);
-    const first = store().workers[0];
-    fireEvent.change(within(section).getByTestId("what-if-scope"), { target: { value: `worker:${first.id}` } });
-    expect(within(section).getByTestId("what-if-result").textContent).toContain("+");
-    expect(within(section).getByTestId("what-if-result").textContent).not.toMatch(/NaN|Infinity/);
+    expect(within(section).getByTestId("what-if-forecast-label").textContent).toBe("Mô phỏng dự báo, không phải kết quả thực tế");
+    expect(within(section).getByTestId("what-if-now-head").textContent).toBe("Hiện tại");
+    expect(within(section).getByTestId("what-if-next-head").textContent).toBe("Giả định");
+    expect(within(section).getAllByTestId("what-if-assumption-value").length).toBeGreaterThanOrEqual(4);
+    expect(section.textContent).not.toMatch(/NaN|Infinity|undefined/);
   });
 });
 

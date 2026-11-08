@@ -4,6 +4,7 @@
  * store field, because it changes per frame and the map reads it in its own animation frame.
  */
 import { useWalk } from "@/engine/walkStore";
+import type { Offset } from "./interact";
 export interface WalkPoseDebug {
   phase: string;
   activity: string;
@@ -21,12 +22,15 @@ export interface WalkPoseDebug {
   /** Obstacles on the walker's floor (0 = the building has not registered its walkable). */
   obstacles: number;
   prompt: string | null;
+  /** DEV: the colleague the last auto-walk went to, and the nearest heads against the reticle. */
+  arrivedAt: string | null;
+  near: Offset[];
   frames: number;
 }
 
 export const walkPose: WalkPoseDebug = {
   phase: "idle", activity: "free", floor: 0, position: [0, 0, 0], x: 0, z: 0, yaw: 0, pitch: 0, speed: 0,
-  inObstacle: false, obstacles: 0, prompt: null, frames: 0,
+  inObstacle: false, obstacles: 0, prompt: null, arrivedAt: null, near: [], frames: 0,
 };
 
 declare global {

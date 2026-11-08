@@ -39,14 +39,15 @@ const MSG = defineMessages({
 const BAND_GAP = 8;
 
 function Dot({ className }: { className: string }) {
-  return <span aria-hidden className={clsx("h-2 w-2 shrink-0 rounded-full", className)} />;
+  return <span aria-hidden className={clsx("h-2 w-2 shrink-0", className.includes("rounded-") ? "" : "rounded-full", className)} />;
 }
 
 function Legend({ human, ai, automation, lead }: { human: boolean; ai: boolean; automation: boolean; lead: boolean }) {
+  // KINDS: the same marks as the roster's discs: a person round, an AI round and lit, an automation worker squared.
   const items = [
     { show: human, dot: "bg-human", label: MSG.human, id: "human" },
-    { show: ai, dot: "bg-ai", label: MSG.ai, id: "ai" },
-    { show: automation, dot: "bg-automation", label: MSG.automation, id: "automation" },
+    { show: ai, dot: "bg-ai shadow-[var(--shadow-glow-ai)]", label: MSG.ai, id: "ai" },
+    { show: automation, dot: "bg-automation rounded-[2px] shadow-[var(--shadow-glow-automation)]", label: MSG.automation, id: "automation" },
   ].filter((i) => i.show);
   return (
     <ul

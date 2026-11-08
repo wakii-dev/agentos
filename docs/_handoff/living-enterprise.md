@@ -179,3 +179,43 @@ State at the pause is in `docs/_handoff/living-enterprise-stage-6b-paused.md`: o
 - `e2e/walk.spec.ts` red once, at the prompt after the auto-walk.
 
 Visual regression rule (owner, "sao xây giao diện xấu hơn ban đầu"): the 13:37 captures (`tmp/le-hero-r3/01-office-default.png`, `04-running-follow.png`, `09-top-down-pods.png`) are the minimum bar. When the work resumes, the 6B exit gate adds a blind side-by-side of fresh Metal 1440×900 captures, which must be judged better or equal on every point listed in the paused file.
+
+## Resumed 2026-11-07/08 on the Windows machine — end-to-end plan (orchestrator)
+
+Workers are Kiro (`claude-opus-5.5`, effort high) dispatched through Orca; the orchestrator gates by command and never trusts a narrative (G2, G12). No commit or push until the owner has tested and confirmed (P8.1).
+
+Owner decisions this session: resume order from the paused file; option A for banner tests (default camera = its floor, all floors at `tower-section`); procedural-only kept, reflections from drei `<Environment>` + `<Lightformer>`; "đồ hoạ 4D siêu thực nhưng nhẹ"; "tầng nào ra tầng đó, không được lỗi" (floor-integrity gate); Round 3 positioned on four pillars — quan sát, điều hành, dự báo, chứng minh giá trị.
+Machine facts: no Metal, so FPS/captures use headed Chromium on the local GPU at 1440×900; the 13:37 captures are not on this machine, so the blind review uses the 8-point bar in the paused file.
+
+| Stage | Who (parallel, no shared files) | Exit gate (command) |
+|---|---|---|
+| R1 (done) | BUILDING (walkable + building drawn, 2 red tests), HUD (`command.spec` 7/7), BRAND (`public/brand` restored, 10/10) | vitest 1202/1209 → brands fixed |
+| R2 (running) | BUILDING2 (default camera, building ≤ 80 draw calls, fixtures, stale scene e2e, floor-integrity gate), LOOK (lighting floor bug, intro path, Lightformer env, post, exterior), FIGURES (floor hiding, opaque people, emblems, 10/10 banners), WALK (packet floor hiding, `walk.spec`, fly/lift/collision, light packets); SPEC-R3 drafts Round 3 in the spec | per slice: tsc + eslint + vitest green, own e2e spec green, `stage-6b-r2-<slice>-done.md` |
+| Gate 6B | orchestrator, quiet window (no worker editing) | `npm run check` · `npm run build` · full `npm run e2e` (one runner) incl. `e2e/floors.spec.ts` 0 violations · draw calls default ≤ 250 / section ≤ 450 / walk ≤ 200 · FPS ≥ 45 · blind visual review (independent reviewer reads captures as text) ≥ the 8-point bar. Fail ⇒ back to the owning worker (`send`), 2-attempt rule |
+| Approve | owner | `approve spec living-enterprise` on the Round 3 draft |
+| R3-A | DOMAIN: capacity/SLA projection, cost of delay, savings, what-if model, heartbeat metrics (`src/domain`, engine selectors), demo + live data mapping with N/A | unit tests per formula; live adapter never fabricates |
+| R3-B | feature workers per spec §Tasks file ownership (X-Ray lenses, Parallel Universe split view + What-If, Digital Consciousness detector + proposal, Ask-and-fly, Day in 60 s, living office + heartbeat) | same as Gate 6B + one e2e per feature + live-mode N/A tests |
+| Review | senior reviewer worker (strongest model), review → patch → retest loop to 0 P0–P1 (G8) | review report; gate rerun green |
+| Ship | orchestrator + owner | owner tests the demo and confirms → security scan of the full diff (G9) → commit with issue ref → update from `ci` (merge; no overlap with `apps/living-enterprise`) → ask before push/MR into `ci` |
+
+## Gate 6B — result (2026-11-08, Windows, Intel UHD 630, quiet machine)
+
+- Command gates: tsc 0 · eslint 0 · vitest 96 files / 1312 tests · vite build ok · full e2e on the GPU lane (ANGLE D3D11) 53/53 in 12.1 min (`tmp/gate-6b/e2e-full-5.txt`) · floor integrity 0 violations (e2e + in-browser `__le_floorCheck`).
+- Probe (`tmp/gate-6b/probe.cjs`, 1440×900, headed): auto tier fps/worst/draw calls — default 33/57 ms/259, tower-section 28/76/475, floor-1 36/46/139, walk floor 0 38/45/95, walk floor 2 33/61/243; high tier 22–26 fps. FPS ≥ 45 is NOT met on this iGPU (fill-bound: walk floor 0 at 95 calls still 38 fps). The spec's "mainstream machine" (assumed Apple M1/M2) is not measured yet — owner to name the presentation machine.
+- Blind review 2 (independent reviewer, mapping hidden, `tmp/gate-6b/blind2/`): the current build wins or ties on every point of the 8-point bar in all three pairs (default, floor-1, lobby walk) against the earlier captures. Remaining defects for Round 3: digital workers read as uniform green mannequins with visors; a dithered "ghost" column in the floor-1 view (camera occluder fade); lobby has no people; tower-section people tiny + bubble over the slab; default view spends ~28 % on ceiling beams and has a sofa back in the bottom centre.
+- Assets restored this session (were gitignored, now committed with the branch): `public/brand/**` (official sources, `SOURCES.md`), `public/models/worker.glb` (Quaternius UAL, CC0, `LICENSE` + `README.md`).
+
+## WIP handoff 2026-11-08 — moving from the Windows PC to the Mac (owner request)
+
+Committed as a WIP snapshot (owner asked to stop all workers and push so work continues on the Mac). Tests were NOT re-run on the final snapshot; 3 workers were stopped mid-task.
+
+Done and gated earlier (see each stage handoff): Gate 6B (e2e 53/53, floors 0, blind review ≥ bar), R3-0, R3-1 core/demo/live/perf (Smooth mode ≥ 45 fps on Intel UHD 630), LIVEFIX (per-source degrade, 401 → login), R3-2 ask (T-13), forecast (T-16: What-If + Two futures), xray (T-14), life (T-15), PORTAL (R-33: ui-v2 image serves /living-enterprise/, login-gated, sidebar "Văn phòng số"), public/brand + public/models/worker.glb restored (CC0, LICENSE).
+
+Stopped mid-task (resume on the Mac):
+- KINDS (human / AI / automation look + behaviour; brief: same text as below). State: almost done — kind palette tokens edited in place (styles.css + src/ui/labels.ts KIND_HEX), automation = non-humanoid procedural stations that never leave their seat (src/scene/automation/**, encounters.ts), last open item: followCamera.handoffShot must keep the travelling packet's route points in the pair shot (scene.spec :202 'packet in frame' was red at NDC x 1.004). Approved decisions: kind colours must differ from every status colour (ΔE ≥ 20, both themes; AI teal, automation violet, human warm neutral), automation never walks, chair removed at automation seats (done by LIFE).
+- SHOWCASE (T-17: Day in 60 s, watch/Digital Consciousness card, presentation always plays the intro even with prefers-reduced-motion — one rule read by CinematicIntro + IntroOverlay; WatchCard must dock while the Two-futures split is open; proposal card must not overflow the right edge; make engine/watch.ts the one owner of SLA context and have engine/ask import it). State: in progress, check its files under src/engine/{dayReplay,watch}.ts, src/ui/{day,watch}/**.
+- DENSITY (owner: "nhìn 1 lượt 3 tầng thấy cty trống nhiều"): just started. Cause: floor 2 holds 5 departments, floors 0–1 two each. Plan: rebalance/grow the Demo roster per floor, fill dead floor with data-driven zones (meeting rooms with people, pantry, collaboration tables, storage, plants), a test that each floor is ≥ 70 % covered at the tower-section camera, Smooth ≥ 45 fps, floors 0 violations.
+
+Known open items: rosterRenders.test and ambient-style 5 s timeouts only under parallel-agent load; 270–580 ms hitch left when entering presentation/follow (per-floor materials + the presentation light); FPS gate on the presentation machine (spec assumes Apple M1/M2, never measured); e2e GPU lane flags for macOS (`--use-angle=metal`) unverified; #1936 (Windows-only i18n path bug).
+Next after the WIP: finish the 3 tasks → full gate (vitest, full e2e, budget, floors, blind review) → senior review (strongest model) → owner tests → merge ci into the branch (it is ~95 commits behind) → MR into ci with Closes/Refs #1932 → deploy-eks rolls out ui-v2 → check https://dev-agentos.frt.vn/living-enterprise/.
+Live-data integration plan (phases 0–3, after the demo is complete) is summarised in the orchestrator chat: exec.read permission, run_brief.worker_id, org-unit → department mapping, server-side assumptions table, ai_invocations.worker_id rollup, real queue + step-level SSE.

@@ -96,10 +96,14 @@ describe("the pods read as teams from above", () => {
       const zone = DEMO_HUMAN_BY_ID[pod.headId].department;
       for (const id of pod.memberIds) expect(DEMO_WORKER_BY_ID[id].department, id).toBe(zone);
     }
-    // Stage 5: one zone may hold several pods (AMS & IT holds three), side by side in one row.
+    // A zone may hold several pods (AMS & IT holds three, side by side in one row). R3 DENSITY: FPT Shop's and the pharmacies' three
+    // teams stand in an L (two in a row, the third in the row or column beside), so the What-If split view still frames the team from over its
+    // floor (scene/parallel/frame.test.ts). Rule: every pod of a department shares a row (same head z) or a column (same head x) with
+    // another pod of it.
     for (const d of new Set(DEMO_PODS.map((p) => DEMO_HUMAN_BY_ID[p.headId].department))) {
-      const heads = DEMO_PODS.filter((p) => DEMO_HUMAN_BY_ID[p.headId].department === d).map((p) => desk(p.headId).workstation.position[2]);
-      expect(new Set(heads).size, d).toBe(1);
+      const heads = DEMO_PODS.filter((p) => DEMO_HUMAN_BY_ID[p.headId].department === d).map((p) => desk(p.headId).workstation.position);
+      if (heads.length < 2) continue;
+      for (const h of heads) expect(heads.some((o) => o !== h && (Math.abs(o[2] - h[2]) < 0.01 || Math.abs(o[0] - h[0]) < 0.01)), d).toBe(true);
     }
   });
 

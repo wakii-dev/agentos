@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { craneWaypoints, crossesSlab } from "./crane";
 import { pickTarget, REACH_M, type Candidate } from "./interact";
-import { floorY } from "@/engine/levels";
-import { buildingFlight, stepFlight, type Pose3 } from "./flight";
+import { BUILDING_HEIGHT, floorY, SLAB_T } from "@/engine/levels";
+import { buildingFlight, flightDone, flyVia, stepFlight, storeyOf, type Pose3 } from "./flight";
 
 const EYE: [number, number, number] = [0, 1.65, 0];
 const head = (id: string, x: number, z: number, floor = 0, y = 1.3): Candidate => ({ id, head: [x, floorY(floor) + y, z], floor });
@@ -66,15 +66,43 @@ describe("crane between floors", () => {
 });
 
 describe("fly in", () => {
-  it("bends in front of the building and ends exactly at the eye pose", () => {
+  const PLATE = { minX: -24, maxX: 24, minZ: -20, maxZ: 20 };
+  const sample = (from: Pose3, to: Pose3) => {
+    const f = buildingFlight(from, to, PLATE, false);
+    const out: Pose3 = { position: [0, 0, 0], target: [0, 0, 0] };
+    const at: [number, number, number][] = [];
+    for (let i = 0; i < 200 && !flightDone(f); i++) at.push([...stepFlight(f, 1 / 60, out).position] as [number, number, number]);
+    return at;
+  };
+
+  it("comes in level through the front glazing of the target floor and ends exactly at the eye pose", () => {
     const from: Pose3 = { position: [0, 19, 30.5], target: [0, 0, 7] };
     const to: Pose3 = { position: [0, floorY(1) + 1.65, 15], target: [0, floorY(1) + 1.6, 10] };
-    const f = buildingFlight(from, to, to.position, 20, false);
-    const out: Pose3 = { position: [0, 0, 0], target: [0, 0, 0] };
-    for (let i = 0; i < 100; i++) {
-      stepFlight(f, 1 / 60, out);
-      if (out.position[2] < 20) { expect(out.position[1]).toBeGreaterThan(floorY(1)); expect(out.position[1]).toBeLessThan(floorY(2)); }
+    const at = sample(from, to);
+    for (const p of at) if (p[2] < PLATE.maxZ) { expect(p[1]).toBeGreaterThan(floorY(1)); expect(p[1]).toBeLessThan(floorY(2)); }
+    expect(at[at.length - 1]).toEqual(to.position);
+  });
+
+  it("between two floors inside the building (the default view is inside floor 2), no step crosses a slab", () => {
+    const from: Pose3 = { position: [0, floorY(2) + 3, 11.5], target: [0, floorY(2) + 1.4, -2] };
+    const to: Pose3 = { position: [0, 1.65, 18.8], target: [0, 1.6, 10] };
+    for (const [a, b] of [[from, to], [to, from]]) {
+      const at = sample(a, b);
+      for (let i = 1; i < at.length; i++) expect(crossesSlab(at[i - 1], at[i], PLATE, null)).toBe(false);
+      expect(at[at.length - 1]).toEqual(b.position);
     }
-    expect(out.position).toEqual(to.position);
+  });
+
+  it("from behind the building it goes over the roof, not through it", () => {
+    const from: Pose3 = { position: [10, 8, -40], target: [0, 4, 0] };
+    const to: Pose3 = { position: [0, 1.65, 18.8], target: [0, 1.6, 10] };
+    const at = sample(from, to);
+    for (let i = 1; i < at.length; i++) expect(crossesSlab(at[i - 1], at[i], PLATE, null)).toBe(false);
+    expect(Math.max(...at.map((p) => p[1]))).toBeGreaterThan(BUILDING_HEIGHT);
+  });
+
+  it("the floor in view while flying is the storey the camera is in", () => {
+    expect([1.65, floorY(1) - SLAB_T + 0.01, floorY(1) + 1.65, floorY(2) + 3, 40].map(storeyOf)).toEqual([0, 1, 1, 2, 2]);
+    expect(flyVia([0, 1.65, 0], [3, 1.9, 4], PLATE)).toEqual([]);
   });
 });

@@ -48,7 +48,12 @@ export interface MeetEncounter extends Base { kind: "meet"; tArrive: number; tTa
 export interface CallEncounter extends Base { kind: "call"; t1: number }
 /** No time or nobody free: the sender says it from the desk, the colleague looks up. */
 export interface BriefEncounter extends Base { kind: "brief"; t1: number }
-export type Encounter = WalkEncounter | MeetEncounter | CallEncounter | BriefEncounter;
+/**
+ * One end is an automation station, which never leaves its desk (automation/station.ts): the work
+ * travels as a packet of light (the packet layer draws it), and the person at the other end turns to it.
+ */
+export interface PacketEncounter extends Base { kind: "packet"; t1: number }
+export type Encounter = WalkEncounter | MeetEncounter | CallEncounter | BriefEncounter | PacketEncounter;
 
 /** Too far to bring it: a call to the approver if one is named, then waiting beside the desk, document in hand. */
 export interface ApprovalSpan { worker: string; t0: number; t1: number; look: P2; side: P2; approver: string | null }
@@ -56,8 +61,8 @@ export interface ApprovalSpan { worker: string; t0: number; t1: number; look: P2
 /** Taking a document to the approver in person: stands with it while they review, then back. */
 export interface ApprovalVisit extends Leg { worker: string; approver: string; label: Message; tDecided: number; tHanded: number }
 
-/** The approver at their desk: reading from the request until the decision, then signing. */
-export interface ApproverSpan { approver: string; worker: string; t0: number; tDecided: number; tSigned: number; t1: number }
+/** The approver at their desk: reading from the request until the decision, then signing. `byPacket`: asked by a station, so no call, the page arrives on the desk. */
+export interface ApproverSpan { approver: string; worker: string; t0: number; tDecided: number; tSigned: number; t1: number; byPacket: boolean }
 
 /** A step going wrong, and who it belongs to. */
 export interface Failure { worker: string; t: number }
@@ -70,7 +75,8 @@ export interface Schedule {
   failures: Failure[];
   /** How long after a failure it is the thing to look at. */
   reactMs: number;
-  seats: Map<string, { x: number; z: number; yaw: number; offline: boolean }>;
+  /** `station`: an automation worker, which never leaves its seat (automation/station.ts). */
+  seats: Map<string, { x: number; z: number; yaw: number; offline: boolean; station: boolean }>;
   /** Mission-ms per real second at the speed this schedule was tuned for. */
   rate: number;
 }
@@ -127,7 +133,7 @@ export function poseAt(schedule: Schedule, workerId: string, tMs: number, reduce
   const seat = schedule.seats.get(workerId);
   if (!seat) throw new Error(`poseAt: unknown worker "${workerId}"`);
   const seated: WorkerPose = { x: seat.x, z: seat.z, yaw: seat.yaw, stand: 0, stride: null, activity: "desk", look: null, carrying: false, speech: null, callPartner: null };
-  if (seat.offline) return seated;
+  if (seat.offline || seat.station) return seated;
   const { rate } = schedule;
 
   for (const v of schedule.visits) {
@@ -154,8 +160,8 @@ export function poseAt(schedule: Schedule, workerId: string, tMs: number, reduce
     if (a.approver !== workerId || tMs < a.t0 || tMs >= a.t1) continue;
     const asking = schedule.seats.get(a.worker);
     const visit = schedule.visits.find((v) => v.worker === a.worker && v.approver === a.approver && tMs >= v.t0 && tMs < v.tSat);
-    const look: P2 | null = visit ? (tMs >= visit.tArrive ? [visit.spot[0], visit.spot[1]] : null) : asking ? [asking.x, asking.z] : null;
-    const onCall = !visit && tMs < a.t0 + CALL_S * rate;
+    const look: P2 | null = visit ? (tMs >= visit.tArrive ? [visit.spot[0], visit.spot[1]] : null) : asking && !a.byPacket ? [asking.x, asking.z] : null;
+    const onCall = !visit && !a.byPacket && tMs < a.t0 + CALL_S * rate;
     const activity: Activity = tMs < a.tDecided ? "reviewing" : visit && tMs >= a.tSigned ? "handing" : "signing";
     // With the visitor there the page is in their hand; alone, the approver has it on the desk.
     return { ...seated, activity, look, carrying: tMs < a.tDecided && !visit, callPartner: onCall ? a.worker : null };
@@ -200,7 +206,8 @@ export function poseAt(schedule: Schedule, workerId: string, tMs: number, reduce
 
     if (tMs < e.t0 || tMs >= e.t1) continue;
     const u = (tMs - e.t0) / (e.t1 - e.t0);
-    if (e.kind === "brief" || reducedMotion) {
+    // A word from the desk, or work arriving from (or sent to) a station as a packet: the person turns to it.
+    if (e.kind === "brief" || e.kind === "packet" || reducedMotion) {
       return { ...seated, activity: "listening", look: [other.x, other.z], speech: isSender && u < 0.85 ? e.label : null };
     }
     return {

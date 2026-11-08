@@ -79,13 +79,15 @@ export const MISSION = defineMessages({
 /** Executive God Mode: the stage command bar, the coordinator's mobilisation and the running strip. */
 export const COMMAND = defineMessages({
   region: { vi: "Giao nhiệm vụ cho đội ngũ", en: "Give the workforce a mission" },
-  pill: { vi: "Giao nhiệm vụ", en: "Give a mission" },
-  pillHint: { vi: "Anh/chị trực tiếp điều hành: gõ hoặc nói việc cần làm, Điều phối viên AI sẽ huy động đội ngũ.", en: "You lead directly: type or say what needs doing and the AI Coordinator mobilises the team." },
+  pill: { vi: "Hỏi hoặc giao việc", en: "Ask or give work" },
+  pillHint: { vi: "Hỏi về doanh nghiệp hoặc giao việc: gõ hoặc nói. Camera bay tới chỗ có câu trả lời, Điều phối viên AI huy động đội ngũ.", en: "Ask about the business or give work: type or speak. The camera flies to the answer, and the AI Coordinator mobilises the team." },
   shortcut: { vi: "Phím / hoặc ⌘K", en: "Press / or ⌘K" },
-  liveReadOnly: { vi: "Chế độ trực tiếp chỉ đọc", en: "Live Mode is read-only" },
-  liveWhy: { vi: "Chế độ trực tiếp chỉ xem trạng thái thật từ nền tảng, không giao nhiệm vụ và không mô phỏng.", en: "Live Mode only shows real status from the platform; it gives no missions and simulates nothing." },
-  composerTitle: { vi: "Lãnh đạo giao nhiệm vụ", en: "The executive gives a mission" },
-  composerLead: { vi: "Mô tả việc cần làm. Điều phối viên AI sẽ tách việc và huy động đúng nhân viên số.", en: "Describe what needs doing. The AI Coordinator splits the work and mobilises the right digital workers." },
+  liveReadOnly: { vi: "Hỏi", en: "Ask" },
+  liveWhy: { vi: "Chế độ dữ liệu thật chỉ hỏi được: câu trả lời tính từ số liệu thật của nền tảng, không giao việc và không mô phỏng.", en: "With real data you can only ask: answers come from the platform's real figures; no work is given and nothing is simulated." },
+  composerTitle: { vi: "Hỏi hoặc giao việc", en: "Ask or give work" },
+  composerLead: { vi: "Hỏi về doanh nghiệp, camera sẽ bay tới chỗ có câu trả lời. Hoặc mô tả việc cần làm, Điều phối viên AI sẽ huy động đúng nhân viên số.", en: "Ask about the business and the camera flies to the answer. Or describe the work, and the AI Coordinator mobilises the right digital workers." },
+  composerTitleLive: { vi: "Hỏi về doanh nghiệp", en: "Ask about the business" },
+  composerLeadLive: { vi: "Chế độ dữ liệu thật chỉ đọc: hỏi được, không giao việc. Câu trả lời tính từ số liệu thật của nền tảng.", en: "Real data is read-only: you can ask, not give work. Answers come from the platform's real figures." },
   templates: { vi: "Hoặc chọn một nhiệm vụ mẫu", en: "Or pick a sample mission" },
   start: { vi: "Giao cho đội ngũ", en: "Hand it to the team" },
   close: { vi: "Đóng", en: "Close" },
@@ -115,4 +117,23 @@ export const COMMAND = defineMessages({
   scenarios: { vi: "Kịch bản có sẵn", en: "Available scenarios" },
   detailView: { vi: "Kế hoạch, dấu vết và kết quả của nhiệm vụ đang chạy.", en: "Plan, trace and results of the running mission." },
   cameraFollows: { vi: "Camera đang theo luồng công việc", en: "The camera follows the workflow" },
+});
+
+/** "Hỏi là bay tới" (R-19): the bar's question face and the answer card over the office. */
+export const ASK_UI = defineMessages({
+  input: { vi: "Câu hỏi hoặc nhiệm vụ", en: "Question or mission" },
+  inputLive: { vi: "Câu hỏi", en: "Question" },
+  placeholder: { vi: "Ví dụ: Hôm nay việc gì đang chậm?", en: "For example: What work is running slow today?" },
+  routeQuestion: { vi: "Câu hỏi · camera sẽ bay tới chỗ có câu trả lời.", en: "A question · the camera will fly to the answer." },
+  routeQuestionUnknown: { vi: "Câu hỏi · chưa có trong danh mục, sẽ gợi ý câu hỏi khác.", en: "A question · not in the catalogue yet; other questions will be suggested." },
+  quick: { vi: "Hỏi nhanh", en: "Quick questions" },
+  ask: { vi: "Hỏi", en: "Ask" },
+  liveNote: { vi: "Câu trả lời tính từ số liệu thật của nền tảng, không gửi gì đi.", en: "Answers are worked out from the platform's real figures; nothing is sent." },
+  title: { vi: "Câu trả lời", en: "Answer" },
+  close: { vi: "Đóng câu trả lời", en: "Close the answer" },
+  source: { vi: "Nguồn: {source}", en: "Source: {source}" },
+  asOf: { vi: "số liệu lúc {time}", en: "figures as of {time}" },
+  computed: { vi: "Tính bằng phép tính trên dữ liệu, không do mô hình viết.", en: "Worked out from the data, not written by a model." },
+  follow: { vi: "Hỏi tiếp", en: "Ask next" },
+  suggest: { vi: "Thử hỏi", en: "Try asking" },
 });

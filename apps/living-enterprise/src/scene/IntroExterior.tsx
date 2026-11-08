@@ -44,6 +44,8 @@ const BAND_MAT = new THREE.MeshBasicMaterial({ color: "#0b1022" });
 const FPT_SHOP_PANEL = "#0d1530";
 const FIN_MAT = new THREE.MeshStandardMaterial({ color: "#1c2236", roughness: 0.35, metalness: 0.8 });
 const UP = new THREE.Vector3(0, 1, 0);
+/** Height of the dark band behind the crown's name, as a share of the name plate's width (the glyphs fill ~0.15 of it). */
+const CROWN_BAND = 0.19;
 /** How far outside the facade the camera must be before the outside-only parts may show again. */
 const REARM_M = 30;
 
@@ -76,13 +78,24 @@ function SignBand() {
   );
 }
 
-/** The company name on the crown, in warm light, for the wide shots. */
+/**
+ * The company name on the crown, in warm light, for the wide shots. It sits on a dark band round the
+ * crown: without it, the lit windows behind the transparent text read as extra glyphs (the stray
+ * "I" before "FPT RETAIL" in the r1 captures was a lit window column showing through).
+ */
 function CrownName({ y }: { y: number }) {
   const tex = useMemo(() => makeTextTexture(t(COMPANY_COPY.name), "#fff3dc"), []);
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5), depthWrite: false }), [tex]);
   useEffect(() => () => { tex.dispose(); mat.dispose(); }, [tex, mat]);
   const w = TOWER_W * 0.62;
-  return <mesh position={[0, y, FRONT * 0.72 + 0.2]} geometry={geo.plane(w, w / 4)} material={mat} renderOrder={3} />;
+  const crownW = TOWER_W * 0.72;
+  const crownD = TOWER_D * 0.72;
+  return (
+    <group>
+      <mesh position={[0, y, 0]} geometry={geo.box(crownW + 0.3, w * CROWN_BAND, crownD + 0.3)} material={BAND_MAT} />
+      <mesh position={[0, y, crownD / 2 + 0.3]} geometry={geo.plane(w, w / 4)} material={mat} renderOrder={3} />
+    </group>
+  );
 }
 
 /** Vertical fins along all four faces of the office floors (not the sign band: nothing crosses a sign), one instanced draw. */
@@ -140,6 +153,32 @@ function OfficeShell() {
   return <mesh name="office-shell" position={[0, FLOOR_HEIGHT + h / 2, 0]} geometry={geo.box(TOWER_W + 0.2, h, TOWER_D + 0.2)} material={mat} />;
 }
 
+/** Distances from the front glass over which the ground floor's warm shell gives way to the real lobby. */
+const GROUND_REVEAL: [number, number] = [12, 38];
+
+/**
+ * The ground floor wears the same warm curtain wall as the floors above while the tower is seen
+ * from afar (the real lobby, lit for the camera inside, read as a white strip from outside). As the
+ * camera closes on the entrance it dissolves, so the camera flies into exactly what it then sees.
+ */
+function GroundShell() {
+  const mat = useMemo(() => {
+    const m = officeGlassMaterial({ baseY: 0, floorHeight: FLOOR_HEIGHT, floors: FLOOR_COUNT, slab: SLAB_T });
+    m.depthWrite = false;
+    return m;
+  }, []);
+  useEffect(() => () => mat.dispose(), [mat]);
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(({ camera }) => {
+    const p = camera.position;
+    const d = Math.max(Math.abs(p.z) - FRONT, Math.abs(p.x) - TOWER_W / 2, 0);
+    const u = THREE.MathUtils.smoothstep(d, GROUND_REVEAL[0], GROUND_REVEAL[1]);
+    mat.uniforms.uOpacity.value = u;
+    if (ref.current) ref.current.visible = u > 0.01;
+  });
+  return <mesh ref={ref} name="ground-shell" position={[0, FLOOR_HEIGHT / 2, 0]} geometry={geo.box(TOWER_W + 0.2, FLOOR_HEIGHT, TOWER_D + 0.2)} material={mat} />;
+}
+
 /**
  * True once the camera is inside the building's office band: the outside-only parts then stay hidden
  * (no popping while the camera sweeps the floor and rises past the facade), until the camera is well
@@ -165,6 +204,7 @@ function Tower() {
     <group>
       <group ref={outside} name="intro-office-band">
         <OfficeShell />
+        <GroundShell />
         <Fins />
         <FloorLines />
         {/* The sign band: a dark spandrel, so no lit window runs through the signs. */}
@@ -203,7 +243,7 @@ function CityDimmer() {
 
 export function IntroExterior() {
   return (
-    <group name="intro-exterior">
+    <group name="intro-exterior" userData={{ exterior: true }}>
       <CityDimmer />
       <Tower />
       <Sparkles count={160} scale={[320, 120, 320]} position={[0, 30, 140]} size={3} speed={0.25} color="#9db8ff" opacity={0.45} />

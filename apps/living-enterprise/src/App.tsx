@@ -36,6 +36,11 @@ import { PodStrip } from "@/ui/shell/PodStrip";
 import { CommandBar } from "@/ui/mission/CommandBar";
 import { ShellLayerGate, useLayer } from "@/ui/shell/useLayer";
 import { FigureMenu } from "@/ui/shell/FigureMenu";
+import { XrayOverlay } from "@/ui/xray";
+import { PulseHud } from "@/ui/pulse";
+import { DayOverlay } from "@/ui/day";
+import { WatchCard } from "@/ui/watch";
+import { ForecastOverlay } from "@/ui/forecast";
 
 function isView(v: string | undefined): v is View {
   return !!v && (VIEWS as readonly string[]).includes(v);
@@ -80,6 +85,13 @@ function Workspace() {
       bottom={<ShellLayerGate layer="timeline"><TimelineBar /></ShellLayerGate>}
     >
       <MissionHud card={missionCard} />
+      {/* Round 3 (spec T-8 mount points; each feature folder fills its own): heartbeat HUD, X-Ray strip and
+          drawer, the coordinator's proposal, the split view's HUD, the 60-second day. */}
+      <PulseHud />
+      <XrayOverlay />
+      <WatchCard />
+      <ForecastOverlay />
+      <DayOverlay />
       {/* Right-click / long-press on a figure: profile, follow, give work, walk to (shell/FigureMenu). */}
       <FigureMenu />
       {/* Executive God Mode: the command bar, the coordinator's mobilisation and the running strip, over the office. */}

@@ -69,7 +69,7 @@ export function DisplayMenu() {
           className="glass-strong absolute right-0 top-[calc(100%+8px)] z-40 w-[288px] rounded-[var(--radius-card)] border border-line-soft p-3 animate-rise"
         >
           <h2 className="mb-2 text-[13px] font-semibold tracking-tight text-ink">{t(DISPLAY_MSG.title)}</h2>
-          <DisplayOptionsForm idPrefix="display" />
+          <DisplayOptionsForm idPrefix="display" withSmooth />
         </div>
       )}
     </div>

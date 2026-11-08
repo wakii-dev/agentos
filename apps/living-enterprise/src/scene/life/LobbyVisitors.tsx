@@ -1,0 +1,171 @@
+/**
+ * The ground-floor lobby with people in it (spec R-22; the owner's Gate 6B bar "the lobby has nobody in it").
+ * The front desk sits at the reception counter like any colleague (the store's `humans`, drawn by Workstations);
+ * the visitors are drawn here, on the same licensed rig, from the mission clock: `lobbyAt(mission, tMs)` (demo/lobby.ts)
+ * says who is on the floor and in which phase, `visitorPose` (./lobbyPose.ts) puts each one on the aisles.
+ * Demo only: Live has no front desk and no visitors, and nothing here exists there (R-15, R-28).
+ *
+ * Up to three visitors are on the floor at once; each is one rig, built when the visit starts and freed when it ends.
+ * Where the rig cannot load (no model, a software renderer) the lobby shows no visitors rather than a wrong figure.
+ * Speech: the visitor's line and the front desk's answer, as small bubbles (the name tags' own bubbles are for the
+ * people of the store).
+ */
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
+import { Html, useGLTF } from "@react-three/drei";
+import type { HumanColleague, Mission } from "@/domain/types";
+import { lobbyAt, lobbyVisitsOf, FRONT_DESK_SEAT, type LobbyFrame, type LobbyVisit, type VisitorFrame } from "@/demo/lobby";
+import { selectMission, useStore } from "@/engine/store";
+import { t, useLocale, type Message } from "@/i18n";
+import { buildFigure, driveFigure, FIGURE_URL, type Figure } from "../humanRig";
+import { figureKind } from "../figureProfile";
+import { peopleOf } from "../people";
+import { geo } from "../sceneMaterials";
+import { footShadowMaterial } from "../WorkerAvatar";
+import { freezeSkeleton, hideWhenCulled, inView } from "../viewCull";
+import { useFloorView } from "../building/floorView";
+import { deskReply, lobbyRoutes, visitorPose } from "./lobbyPose";
+import { lifeDebug } from "./lifeDebug";
+
+const CULL_RADIUS_M = 2.4;
+const VISITOR_ROLE: Message = { vi: "Khách", en: "Visitor" };
+
+let memo: { mission: Mission; tMs: number; frame: LobbyFrame } | null = null;
+/** `lobbyAt` once per frame however many visitors ask. */
+function frameAt(mission: Mission, tMs: number): LobbyFrame {
+  if (!memo || memo.mission !== mission || memo.tMs !== tMs) memo = { mission, tMs, frame: lobbyAt(mission, tMs) };
+  return memo.frame;
+}
+
+class QuietBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) { console.warn("LobbyVisitors: the avatar model failed; the lobby shows no visitors.", error); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+function Bubble({ text, position }: { text: Message; position: [number, number, number] }) {
+  useLocale();
+  return (
+    <Html position={position} center zIndexRange={[15, 0]} style={{ pointerEvents: "none" }}>
+      <p data-testid="lobby-bubble" className="m-0 w-max max-w-[220px] rounded-2xl border border-line-soft bg-bg-2/90 px-3 py-2 text-[13px] font-medium leading-[18px] text-ink shadow-float">{t(text)}</p>
+    </Html>
+  );
+}
+
+function Visitor({ visit }: { visit: LobbyVisit }) {
+  const gltf = useGLTF(FIGURE_URL, false, false);
+  const person = useMemo<HumanColleague>(() => ({
+    id: visit.id, role: VISITOR_ROLE, department: visit.groupId, responsibility: VISITOR_ROLE, look: visit.look,
+    workstation: { position: [0, 0, 0], rotationY: 0 }, baseState: "IDLE",
+  }), [visit]);
+  const figure = useMemo<Figure>(() => {
+    const f = buildFigure(gltf.scene, gltf.animations, person, false);
+    hideWhenCulled(f.root, () => f.frozen);
+    freezeSkeleton(f.body.skeleton, () => f.frozen);
+    return f;
+  }, [gltf, person]);
+  useEffect(() => {
+    for (const a of Object.values(figure.actions)) a.play();
+    return () => { figure.mixer.stopAllAction(); figure.material.dispose(); };
+  }, [figure]);
+
+  const mover = useRef<THREE.Group>(null);
+  const shadow = useRef<THREE.Mesh>(null);
+  const world = useMemo(() => new THREE.Vector3(), []);
+  const [says, setSays] = useState<Message | null>(null);
+  const [head, setHead] = useState<[number, number, number]>([0, 1.95, 0]);
+  const saying = useRef<Message | null>(null);
+
+  useFrame(({ clock, camera }, dt) => {
+    const s = useStore.getState();
+    const f = frameAt(selectMission(s), s.tMs).visitors.find((v) => v.visit.id === visit.id);
+    const g = mover.current;
+    if (!f || !g) { if (g) g.visible = false; return; }
+    g.visible = true;
+    const pose = visitorPose(f, lobbyRoutes(visit, peopleOf(s), s.departments));
+    g.position.set(pose.x, 0, pose.z);
+    g.rotation.y = pose.yaw;
+    g.getWorldPosition(world);
+    const seen = inView(camera, clock.elapsedTime, world.x, world.y + 0.9, world.z, CULL_RADIUS_M);
+    figure.root.visible = seen;
+    if (shadow.current) shadow.current.visible = seen;
+    // The bubble follows the line being said, set only when it changes (a state write is a render).
+    const line = pose.speech;
+    if (line !== saying.current) { saying.current = line; setSays(line); }
+    if (line) setHead((h) => (h[0] === pose.x && h[2] === pose.z ? h : [pose.x, 2.05, pose.z]));
+    if (!seen) return;
+    let lookYaw: number | null = null;
+    if (pose.look) {
+      const want = Math.atan2(pose.look[0] - pose.x, pose.look[1] - pose.z) - pose.yaw;
+      lookYaw = Math.atan2(Math.sin(want), Math.cos(want));
+    }
+    driveFigure(figure, { pose, state: "IDLE", human: true, clock: clock.elapsedTime, dt: Math.min(dt, 0.1), animate: !s.reducedMotion, lookYaw, viewer: camera.position, far: false, hold: 1 });
+  });
+
+  return (
+    <>
+      <group ref={mover} name={`lobby-visitor-${visit.id}`} visible={false}>
+        <primitive object={figure.root} />
+        <mesh ref={shadow} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={geo.plane(1.05, 1.05)} material={footShadowMaterial()} />
+      </group>
+      {says && <Bubble text={says} position={head} />}
+    </>
+  );
+}
+
+/** What the front desk is saying, as a bubble over her seat; changes only when the line does. */
+function DeskReply({ mission }: { mission: Mission }) {
+  const [line, setLine] = useState<Message | null>(null);
+  const shown = useRef<Message | null>(null);
+  useFrame(() => {
+    const s = useStore.getState();
+    const now = frameAt(mission, s.tMs).visitors;
+    const f = now.find((v) => deskReply(v) !== null);
+    const next = f ? deskReply(f) : null;
+    if (next !== shown.current) { shown.current = next; setLine(next); }
+  });
+  return line ? <Bubble text={line} position={[FRONT_DESK_SEAT.position[0], 2.0, FRONT_DESK_SEAT.position[2]]} /> : null;
+}
+
+/** Visits on the floor now, as the list of visits (changes only when someone comes or goes). */
+function useVisitors(mission: Mission): LobbyVisit[] {
+  const [ids, setIds] = useState("");
+  useFrame(() => {
+    const next = frameAt(mission, useStore.getState().tMs).visitors.map((v: VisitorFrame) => v.visit.id).join("|");
+    setIds((prev) => (prev === next ? prev : next));
+  });
+  return useMemo(() => {
+    if (!ids) return [];
+    const on = new Set(ids.split("|"));
+    return lobbyVisitsOf(mission).filter((v) => on.has(v.id));
+  }, [ids, mission]);
+}
+
+function Lobby({ mission }: { mission: Mission }) {
+  const visits = useVisitors(mission);
+  useEffect(() => {
+    lifeDebug.lobby = { visitors: visits.length };
+  }, [visits]);
+  useEffect(() => () => { lifeDebug.lobby = { visitors: 0 }; }, []);
+  return (
+    <group name="lobby-people" userData={{ floor: 0, level: "full" }}>
+      {visits.map((v) => (
+        <QuietBoundary key={v.id}>
+          <Suspense fallback={null}><Visitor visit={v} /></Suspense>
+        </QuietBoundary>
+      ))}
+      <DeskReply mission={mission} />
+    </group>
+  );
+}
+
+/** Mounted inside the Canvas by LifeLayer: Demo, the ground floor in full view, a rig that can load. */
+export function LobbyVisitors() {
+  const demo = useStore((s) => s.mode === "demo");
+  const mission = useStore(selectMission);
+  const full = useFloorView().show[0] === "full";
+  if (!demo || !full || figureKind() !== "rigged") return null;
+  return <Lobby mission={mission} />;
+}

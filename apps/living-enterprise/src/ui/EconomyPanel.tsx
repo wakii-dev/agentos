@@ -1,6 +1,7 @@
 /**
- * Workforce Economy (meta-prompt §11): cost vs value first, value by department as the key chart,
- * then the five dimensions, each one click away with its headline number on the row.
+ * Workforce Economy (meta-prompt §11): cost vs value first, then the forecast "Thử nếu như" (spec R-25), value
+ * by department as the key chart, then the five dimensions, each one click away with its headline number on
+ * the row. Live: the tenant's totals and the forecast, N/A where the platform has no number.
  */
 import { COMMON, fmt, t, useLocale } from "@/i18n";
 import type { DepartmentId } from "@/domain/types";
@@ -28,7 +29,7 @@ export function EconomyPanel() {
   const k = wf.kpis;
 
   if (!demo) {
-    return <Panel title={t(ECON.title)} testId="economy-panel"><LiveTenantTotals /></Panel>;
+    return <Panel title={t(ECON.title)} testId="economy-panel"><div className="space-y-3"><LiveTenantTotals /><WhatIfSection /></div></Panel>;
   }
 
   const valueOf = (rows: typeof wf.rows) => rows.reduce((a, r) => a + r.econ.businessValueUsd, 0);
@@ -46,6 +47,8 @@ export function EconomyPanel() {
           <div className="col-span-2"><Metric label={t(ECON.roi)} value={k.roiPercent === null ? null : fmt.pct(k.roiPercent / 100, 0)} hint={t(COMMON.estimated)} /></div>
         </div>
         <BasisNote />
+        {/* Forecast first after the headline (R-25): the proposal card's "Thử nếu như" lands here filled in. */}
+        <WhatIfSection />
         <BarChart title={t(ECON.valueByDept)} subtitle={t(COMMON.estimated)} categories={deptIds.map((id) => t(DEPARTMENT_SHORT[id]))} series={[{ id: "value", label: t(ECON.businessValue), values: groups.map(([, rows]) => valueOf(rows)) }]} format={whole} labels="all" onSelect={(i) => focusDepartment(deptIds[i])} testId="chart-value-by-dept" />
         <TeamRollupSection wf={wf} />
         <SalarySection wf={wf} />
@@ -53,7 +56,6 @@ export function EconomyPanel() {
         <ContributionSection wf={wf} />
         <CollaborationSection wf={wf} />
         <TrustSection wf={wf} />
-        <WhatIfSection rows={wf.rows} />
       </div>
     </Panel>
   );

@@ -33,8 +33,11 @@ describe("team pods", () => {
     }
   });
 
-  it("keeps the pods apart: no two rugs overlap", () => {
+  // R3 DENSITY: fourteen pods on three floors cannot all have their own place in plan (the plate holds ten), so pods of different floors may
+  // stand over one another, as the floors do. The heartbeat on the rims reads the pods of its own floor only (life/podGlow.ts `uPodFloor`).
+  it("keeps the pods apart: no two rugs on one floor overlap", () => {
     for (let i = 0; i < pods.length; i++) for (let j = i + 1; j < pods.length; j++) {
+      if (pods[i].lead.workstation.position[1] !== pods[j].lead.workstation.position[1]) continue;
       expect(rectsOverlap(pods[i].rect, pods[j].rect), `${pods[i].id} / ${pods[j].id}`).toBe(false);
     }
   });

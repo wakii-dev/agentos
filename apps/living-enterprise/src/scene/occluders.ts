@@ -1,7 +1,10 @@
 /**
  * Pillars and plants step aside for the view. Anything standing between the camera and the people
- * on show, or so close to the lens that it fills the frame, thins out to a ghost by screen-door
- * dithering: it costs one attribute per instance, keeps depth and shadows, and needs no sorting.
+ * on show, or so close to the lens that it fills the frame, goes: it fades out with real alpha and is
+ * then not drawn at all, and comes back the same way. Gate 6B blind review: the screen-door dither this
+ * replaced left a dotted "ghost" column across the floor-1 view. The solid pass drops a fading instance
+ * (its vertices collapse in the vertex shader: no discard, no pattern); a transparent twin of the same
+ * instanced mesh, drawn after the glass, shows only the instances in mid-fade, and only while one is.
  * Cosmetic and per-frame by design: the figures' own poses stay pure functions of time.
  */
 import { useEffect, useRef, type RefObject } from "react";
@@ -24,8 +27,13 @@ const NEAR_M = 6.5;
 const IN_VIEW_COS = Math.cos((44 * Math.PI) / 180);
 /** How close a sight line may pass by an occluder's surface. */
 const SIGHT_MARGIN_M = 0.5;
-/** A faded occluder stays faintly there: a building does not lose its columns. */
-const GHOST = 0.1;
+/** Where an occluder in the way ends up: not drawn (no see-through ghost of it either). */
+export const STEPPED_ASIDE = 0;
+/** At or above: drawn solid. Below `GONE`: not drawn. Between: drawn by the transparent twin, at that alpha. */
+const SOLID = 0.995;
+const GONE = 0.005;
+/** Drawn after the glass (finishes.ts RENDER_ORDER: glass 1, halo 3): a fading column is nearer than the curtain wall. */
+const GHOST_RENDER_ORDER = 4;
 
 export function occludes(o: Occluder, view: View): boolean {
   const dx = o.x - view.camera[0];
@@ -47,22 +55,44 @@ export function occludes(o: Occluder, view: View): boolean {
   return false;
 }
 
-/** One material for anything that can fade; a per-instance `aFade`, 1 solid … 0 gone. */
+/**
+ * One material for anything that can fade; a per-instance `aFade`, 1 solid … 0 gone. It draws the solid
+ * instances only: one that has begun to fade collapses to a point (nothing rasterised) and its transparent
+ * twin (`ghostOf`) takes over until it is gone.
+ */
 export function fadeMaterial(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial(params);
   m.onBeforeCompile = (shader) => {
-    shader.vertexShader = `attribute float aFade;\nvarying float vFade;\n${shader.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vFade = aFade;");
-    shader.fragmentShader = `varying float vFade;\n${shader.fragmentShader}`.replace(
-      "#include <clipping_planes_fragment>",
-      `#include <clipping_planes_fragment>
-  if (vFade < 0.995) {
-    float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (dither > vFade) discard;
-  }`,
-    );
+    shader.vertexShader = `attribute float aFade;\n${shader.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>\n  if (aFade < ${SOLID}) transformed = vec3(0.0);`);
   };
-  m.customProgramCacheKey = () => "occluder-fade-1";
+  m.customProgramCacheKey = () => "occluder-fade-2";
   return m;
+}
+
+const ghosts = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
+
+/** The transparent twin of a fade material: only the instances in mid-fade, at their own alpha, depth-tested, not depth-writing. */
+export function ghostOf(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  let g = ghosts.get(base);
+  if (g) return g;
+  g = base.clone();
+  g.transparent = true;
+  g.depthWrite = false;
+  g.onBeforeCompile = (shader) => {
+    shader.vertexShader = `attribute float aFade;\nvarying float vFade;\n${shader.vertexShader}`.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>\n  vFade = aFade;\n  if (aFade >= ${SOLID} || aFade < ${GONE}) transformed = vec3(0.0);`,
+    );
+    shader.fragmentShader = `varying float vFade;\n${shader.fragmentShader}`.replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.a *= vFade;");
+  };
+  g.customProgramCacheKey = () => "occluder-ghost-1";
+  ghosts.set(base, g);
+  return g;
+}
+
+/** Which way an instance at this fade level is drawn. */
+export function fadeStage(level: number): "solid" | "fading" | "gone" {
+  return level >= SOLID ? "solid" : level < GONE ? "gone" : "fading";
 }
 
 /** A private copy of a geometry with its fade attribute: one value per instance, starting solid. */
@@ -75,21 +105,51 @@ export function fadeGeometry(geometry: THREE.BufferGeometry, instances: number):
 const _target = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
+/** The transparent twin of an instanced mesh, as its child: same geometry, instances and colours, the ghost material. */
+function twinOf(mesh: THREE.InstancedMesh, twins: Map<THREE.InstancedMesh, THREE.InstancedMesh>): THREE.InstancedMesh {
+  let twin = twins.get(mesh);
+  if (!twin) {
+    twin = new THREE.InstancedMesh(mesh.geometry, ghostOf(mesh.material as THREE.MeshStandardMaterial), mesh.count);
+    twin.name = `${mesh.name || "occluder"}-fading`;
+    twin.renderOrder = GHOST_RENDER_ORDER;
+    twin.castShadow = false;
+    twin.receiveShadow = mesh.receiveShadow;
+    // Shown only while something fades, and then it is in front of the camera.
+    twin.frustumCulled = false;
+    twin.raycast = () => {};
+    twin.visible = false;
+    mesh.add(twin);
+    twins.set(mesh, twin);
+  }
+  // The owner may rebuild its geometry or instances; the twin always draws exactly what it does.
+  twin.geometry = mesh.geometry;
+  twin.instanceMatrix = mesh.instanceMatrix;
+  twin.instanceColor = mesh.instanceColor;
+  twin.count = mesh.count;
+  return twin;
+}
+
 /**
  * Drives `aFade` on the given meshes. Each entry says how many of its instances belong to each
  * occluder, in order: a column is one instance, a plant is one pot and many leaves.
  */
-export function useOccluderFade(items: Occluder[], meshes: { ref: RefObject<THREE.InstancedMesh | null>; perItem: number }[]): void {
+export function useOccluderFade(items: Occluder[], meshes: { ref: RefObject<THREE.InstancedMesh | null>; perItem: number }[], floorY = 0): void {
   const controls = useThree((s) => s.controls) as unknown as { getTarget?: (v: THREE.Vector3) => THREE.Vector3 } | null;
   const level = useRef(items.map(() => 1));
   const goal = useRef(items.map(() => 1));
   const tick = useRef(0);
+  const twins = useRef(new Map<THREE.InstancedMesh, THREE.InstancedMesh>());
   useEffect(() => { level.current = items.map(() => 1); goal.current = items.map(() => 1); }, [items]);
+  useEffect(() => {
+    const map = twins.current;
+    // Removed, not disposed: the twin shares its owner's instance buffers, which the renderer frees with the owner.
+    return () => { for (const [mesh, twin] of map) mesh.remove(twin); map.clear(); };
+  }, []);
   useFrame(({ camera }, dt) => {
     const s = useStore.getState();
     if (tick.current++ % 5 === 0) {
-      // Inside the building is what matters: from the air, a column in view is just part of it.
-      const inside = Math.abs(camera.position.x) < OFFICE.width / 2 && Math.abs(camera.position.z) < OFFICE.depth / 2 && camera.position.y < OFFICE.wallHeight;
+      // Inside the storey is what matters (`floorY`: its walking surface): from the air, a column in view is just part of it.
+      const inside = Math.abs(camera.position.x) < OFFICE.width / 2 && Math.abs(camera.position.z) < OFFICE.depth / 2 && camera.position.y > floorY && camera.position.y < floorY + OFFICE.wallHeight;
       if (!inside) goal.current.fill(1);
       else {
         const subjects: P2[] = [];
@@ -105,7 +165,7 @@ export function useOccluderFade(items: Occluder[], meshes: { ref: RefObject<THRE
         camera.getWorldDirection(_dir);
         const len = Math.hypot(_dir.x, _dir.z) || 1;
         const view: View = { camera: [camera.position.x, camera.position.z], forward: [_dir.x / len, _dir.z / len], subjects };
-        items.forEach((o, i) => { goal.current[i] = occludes(o, view) ? GHOST : 1; });
+        items.forEach((o, i) => { goal.current[i] = occludes(o, view) ? STEPPED_ASIDE : 1; });
       }
     }
     const k = s.reducedMotion ? 1 : 1 - Math.exp(-dt * 7);
@@ -117,11 +177,14 @@ export function useOccluderFade(items: Occluder[], meshes: { ref: RefObject<THRE
       changed = true;
     });
     if (!changed) return;
+    const fading = level.current.some((v) => fadeStage(v) === "fading");
     for (const { ref, perItem } of meshes) {
-      const attr = ref.current?.geometry.getAttribute("aFade") as THREE.InstancedBufferAttribute | undefined;
-      if (!attr) continue;
+      const mesh = ref.current;
+      const attr = mesh?.geometry.getAttribute("aFade") as THREE.InstancedBufferAttribute | undefined;
+      if (!mesh || !attr) continue;
       level.current.forEach((v, i) => { for (let n = 0; n < perItem; n++) attr.setX(i * perItem + n, v); });
       attr.needsUpdate = true;
+      twinOf(mesh, twins.current).visible = fading;
     }
   });
 }

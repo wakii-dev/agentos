@@ -12,7 +12,7 @@ import { useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useShallow } from "zustand/react/shallow";
-import { MissionBeat } from "@/ui/shell/MissionBeat";
+import { MissionBeat, useHideOutsideDemo } from "@/ui/shell/MissionBeat";
 import { useDiscreteSnapshot } from "@/ui/mission/useDiscreteSnapshot";
 import { selectMissionPhase } from "@/ui/shell/missionStatus";
 import { missionEconomy } from "@/domain/economics";
@@ -119,6 +119,8 @@ function HudCard({ revealOpen, card }: { revealOpen: boolean; card: boolean }) {
  */
 export function MissionHud({ card = true }: { card?: boolean }) {
   useRevealDriver();
+  const demoHost = useRef<HTMLDivElement>(null);
+  useHideOutsideDemo(demoHost, "contents");
   const visible = useStore((s) => s.mode === "demo" && s.intro === "done" && s.snapshot.status !== "idle");
   const demo = useStore((s) => s.mode === "demo");
   const end = useMissionEnd();
@@ -128,10 +130,18 @@ export function MissionHud({ card = true }: { card?: boolean }) {
   return (
     <>
       {card && <MissionBeat />}
-      {visible && <HudCard revealOpen={revealOpen} card={card} />}
-      <AnimatePresence>
-        {revealOpen && end && <ValueReveal key={end.seq} end={end} onContinue={dismiss} />}
-      </AnimatePresence>
+      {/*
+        Demo only. The scripted card and the reveal's figures leave at the switch to Live itself (R-28): the host
+        is hidden in the store write, before React re-renders the office, and the reveal is not faded out.
+      */}
+      {demo && (
+        <div ref={demoHost} style={{ display: "contents" }} data-testid="mission-hud-demo">
+          {visible && <HudCard revealOpen={revealOpen} card={card} />}
+          <AnimatePresence>
+            {revealOpen && end && <ValueReveal key={end.seq} end={end} onContinue={dismiss} />}
+          </AnimatePresence>
+        </div>
+      )}
     </>
   );
 }

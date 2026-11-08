@@ -12,6 +12,9 @@ import { COMPANY } from "@/demo/company";
 import { Button, Chip, Panel, Provenance, Switch, Tabs, useDemoLabels } from "@/ui/common";
 import { DisplayOptionsForm } from "@/ui/shell/DisplayOptionsForm";
 import { Disclosure } from "@/ui/charts";
+import { LIVE_ENDPOINTS } from "@/adapters/liveAdapter";
+import { AssumptionsSection } from "@/ui/settings/AssumptionsSection";
+import { LiveSourceList } from "@/ui/shell/LiveSourceNotice";
 
 const SET = defineMessages({
   title: { vi: "Cài đặt", en: "Settings" },
@@ -20,10 +23,11 @@ const SET = defineMessages({
   live: { vi: "Trực tiếp (chỉ đọc)", en: "Live (read-only)" },
   liveState: { vi: "Kết nối", en: "Connection" },
   endpoints: { vi: "Điểm cuối chỉ đọc được dùng", en: "Read-only endpoints used" },
-  permissions: { vi: "Quyền cần có", en: "Permissions required" },
+  permissions: { vi: "Quyền để xem đầy đủ (thiếu quyền nào, phần đó hiện N/A)", en: "Permissions for the full view (a missing one shows N/A for that part)" },
   liveNote: { vi: "Chế độ Trực tiếp chỉ đọc trạng thái và chỉ số thật qua BFF; không bao giờ khởi chạy quy trình hay ghi dữ liệu.", en: "Live Mode only reads real status and metrics through the BFF; it never starts a workflow or writes data." },
   quality: { vi: "Chất lượng hiển thị 3D", en: "3D render quality" },
   qAuto: { vi: "Tự động", en: "Auto" },
+  qSmooth: { vi: "Mượt", en: "Smooth" },
   qHigh: { vi: "Cao", en: "High" },
   qBalanced: { vi: "Cân bằng", en: "Balanced" },
   qLow: { vi: "Thấp", en: "Low" },
@@ -54,9 +58,9 @@ const SET = defineMessages({
   connError: { vi: "Lỗi kết nối", en: "Connection error" },
 });
 
-const ENDPOINTS = ["/bff/api/workers", "/bff/api/metrics/value/summary", "/bff/api/runs/stream"];
+const ENDPOINTS = LIVE_ENDPOINTS;
 const PERMISSIONS = ["workers.read", "metrics.read", "sse.run"];
-const QUALITIES: { id: Quality; label: keyof typeof SET }[] = [{ id: "auto", label: "qAuto" }, { id: "high", label: "qHigh" }, { id: "balanced", label: "qBalanced" }, { id: "low", label: "qLow" }];
+const QUALITIES: { id: Quality; label: keyof typeof SET }[] = [{ id: "auto", label: "qAuto" }, { id: "smooth", label: "qSmooth" }, { id: "high", label: "qHigh" }, { id: "balanced", label: "qBalanced" }, { id: "low", label: "qLow" }];
 const CONN_LABEL = { disconnected: SET.connDisconnected, connecting: SET.connConnecting, connected: SET.connConnected, error: SET.connError } as const;
 const CONN_TONE = { disconnected: "idle", connecting: "warn", connected: "ok", error: "err" } as const;
 
@@ -95,12 +99,14 @@ export function SettingsPanel() {
             <Chip tone={CONN_TONE[live.state]} pulse={live.state === "connecting"}>{t(CONN_LABEL[live.state])}</Chip>
           </div>
           {live.message && <p className="text-ink-2">{live.message}</p>}
+          <LiveSourceList />
           <p className="text-muted">{t(SET.liveNote)}</p>
           <div><span className="text-muted">{t(SET.endpoints)}</span><ul className="mt-0.5 space-y-0.5 font-mono text-ink-2">{ENDPOINTS.map((e) => <li key={e}>{e}</li>)}</ul></div>
           <div><span className="text-muted">{t(SET.permissions)}</span><ul className="mt-0.5 flex flex-wrap gap-1">{PERMISSIONS.map((p) => <li key={p}><Chip tone="neutral"><Lock size={10} aria-hidden />{p}</Chip></li>)}</ul></div>
         </div>
       )}
       </section>
+      <AssumptionsSection />
       <section>
       <H>{t(SET.quality)}</H>
       <Tabs<Quality> value={quality} onChange={setQuality} label={t(SET.quality)} items={QUALITIES.map((q) => ({ id: q.id, label: SET[q.label] }))} />

@@ -13,8 +13,12 @@
  *  - carries no tokens, cost or value: the projection only overlays states and links, and lists the
  *    workers it touched in `snapshot.ambientWorkerIds` so no KPI counts them as "on a mission".
  * Off in Live Mode (the store does not ask for it): Live Mode never shows simulated activity.
+ *
+ * Quiet (R-22): when the feed has had no real work for `QUIET_MS`, the office is still. `isQuiet(feed, now)` says so,
+ * and `ambientAt(..., quiet)` then returns nothing: nobody leaves a desk, no packet travels. The scene dims the zone
+ * lights by the same test (scene/life).
  */
-import type { Actor, ActiveLink, WorkerState } from "@/domain/types";
+import type { Actor, ActiveLink, WorkFeed, WorkerState } from "@/domain/types";
 import type { Message } from "@/i18n";
 import { ambientLabel } from "./ambientLabels";
 
@@ -30,6 +34,8 @@ export const AMBIENT_LINK_CHANCE = 0.6;
 export const AMBIENT_WORK_CYCLE_MS = 24_000;
 export const AMBIENT_WORK_SHARE = 0.55;
 export const AMBIENT_SEED = "living-enterprise/ambient/v1";
+/** No real work running or finished for this long ⇒ the office is quiet (R-22). */
+export const QUIET_MS = 2 * 60_000;
 /** Prefix of an ambient link's `stepId`: it never names a mission step. */
 export const AMBIENT_STEP_PREFIX = "ambient:";
 
@@ -40,6 +46,21 @@ export interface AmbientFrame {
 }
 
 const EMPTY: AmbientFrame = { states: {}, links: [] };
+
+/**
+ * Has the office had no real work for `QUIET_MS`? Nothing queued, running or waiting (background `ambient`
+ * work does not count: it is what goes quiet), and nothing finished or failed in the last two minutes.
+ * A feed that was not read, or has no runs, says nothing about the office, so it is not "quiet".
+ */
+export function isQuiet(feed: Pick<WorkFeed, "asOf" | "items" | "missing">, now: number): boolean {
+  if (feed.asOf <= 0 || feed.missing.has("runs")) return false;
+  for (const it of feed.items) {
+    if (it.ambient) continue;
+    if (it.status !== "done" && it.status !== "failed") return false;
+    if (it.finishedAt !== null && it.finishedAt > now - QUIET_MS) return false;
+  }
+  return true;
+}
 
 /** FNV-1a over a string: used once per plan (seed, ids), never per frame. */
 function hashText(text: string): number {
@@ -132,7 +153,8 @@ function decide(p: Plan, k: number): Slot | null {
   return { from: from.id, to: to.id, start, stepId: `${AMBIENT_STEP_PREFIX}${k}`, label };
 }
 
-export function ambientAt(tMs: number, actors: readonly Actor[], busy: ReadonlySet<string>, seed = AMBIENT_SEED): AmbientFrame {
+export function ambientAt(tMs: number, actors: readonly Actor[], busy: ReadonlySet<string>, seed = AMBIENT_SEED, quiet = false): AmbientFrame {
+  if (quiet) return EMPTY;
   if (!Number.isFinite(tMs) || tMs < 0) return EMPTY;
   const p = plan(actors, busy, seed);
   if (p.eligible.length === 0) return EMPTY;

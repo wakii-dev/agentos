@@ -10,6 +10,7 @@ dist/
 .agent-status.md
 docs/verification/demo_e2e_result.json
 public/
+!apps/living-enterprise/public/
 
 # Agent / IDE metadata
 .claude/

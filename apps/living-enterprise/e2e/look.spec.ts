@@ -49,6 +49,8 @@ test.describe("look", () => {
     // Back out on the approach: the band, its fins and the signs are there, with the current Long Châu logo loaded.
     await page.evaluate(() => window.__livingEnterpriseIntro!.hold(9.2));
     await expect.poll(() => shown(page, "intro-office-band"), { timeout: 30_000 }).toBe(true);
+    // From the approach the ground floor wears the same warm curtain wall as the floors above.
+    await expect.poll(() => shown(page, "ground-shell"), { timeout: 30_000 }).toBe(true);
     await expect.poll(async () => (await logos(page))["brand/longchau-on-dark.png"], { timeout: 60_000 }).toBe("loaded");
     await expect.poll(() => logoMeshes(page, "facade-logo"), { timeout: 60_000 }).toEqual(["brand/fptshop-on-dark.png", "brand/longchau-on-dark.png"]);
     await page.evaluate(() => window.__livingEnterpriseIntro!.hold(null));
@@ -70,6 +72,28 @@ test.describe("look", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the sun's shadow frames the floor in view, and follows it", async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = collectErrors(page);
+    await boot(page);
+    await page.evaluate(() => window.__livingEnterpriseStore!.getState().setIntro("done"));
+    const sun = () => page.evaluate(() => window.__livingEnterpriseSun?.() ?? null);
+    // The default view is a floor (PRESET_FLOOR); the shadow box is that storey, centred half a floor up.
+    const FLOOR_H = 4.6;
+    await expect.poll(async () => (await sun())?.focus ?? null, { timeout: 30_000 }).not.toBeNull();
+    const first = (await sun())!;
+    expect(first.targetY).toBeCloseTo(first.focus! * FLOOR_H + FLOOR_H / 2, 3);
+    for (const [preset, floor] of [["floor-0", 0], ["floor-1", 1]] as const) {
+      await page.evaluate((p) => window.__livingEnterpriseStore!.getState().setCameraPreset(p), preset);
+      await expect.poll(async () => (await sun())?.focus, { timeout: 30_000 }).toBe(floor);
+      expect((await sun())!.targetY).toBeCloseTo(floor * FLOOR_H + FLOOR_H / 2, 3);
+    }
+    // The tower in section: the whole tower.
+    await page.evaluate(() => window.__livingEnterpriseStore!.getState().setCameraPreset("tower-section"));
+    await expect.poll(async () => (await sun())?.focus, { timeout: 30_000 }).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test("the post-FX tier follows the quality setting without errors", async ({ page }) => {
     test.setTimeout(180_000);
     const errors = collectErrors(page);
@@ -83,6 +107,50 @@ test.describe("look", () => {
     }
     await page.evaluate(() => window.__livingEnterpriseStore!.getState().setQuality("auto"));
     expect(await page.evaluate(() => window.__livingEnterpriseFx?.tone)).toBe("neutral");
+    // AO runs at half resolution on the full tier (n8ao's half-res target rebuilt for current three).
+    await page.evaluate(() => window.__livingEnterpriseStore!.getState().setQuality("high"));
+    await expect.poll(() => page.evaluate(() => window.__livingEnterpriseFx?.aoHalfRes ?? null), { timeout: 30_000 }).toBe(true);
+    await page.waitForTimeout(1500);
+    expect(errors).toEqual([]);
+  });
+
+  test("floor shadows are noise-free, the grade has its toe, and the skyline is stepped and veiled by distance", async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = collectErrors(page);
+    await boot(page);
+    await page.evaluate(() => window.__livingEnterpriseStore!.getState().setIntro("done"));
+    expect(await page.evaluate(() => window.__livingEnterpriseFx?.toe ?? 0)).toBeGreaterThan(0);
+    // Every compiled program that samples a shadow map does so with the fixed, noise-free taps (Lighting.smoothShadowChunk).
+    const shadowPrograms = () => page.evaluate(() => {
+      const gl = window.__livingEnterpriseGL!;
+      const ctx = gl.getContext();
+      const out = { shadowed: 0, smooth: 0 };
+      for (const p of (gl.info.programs ?? []) as unknown as { fragmentShader: WebGLShader }[]) {
+        const src = ctx.getShaderSource(p.fragmentShader) ?? "";
+        if (!src.includes("float getShadow( sampler2DShadow")) continue;
+        out.shadowed++;
+        if (src.includes("le:smooth-pcf") && !/getShadow\( sampler2DShadow[\s\S]*?interleavedGradientNoise\( gl_FragCoord[\s\S]*?#elif defined\( SHADOWMAP_TYPE_VSM/.test(src)) out.smooth++;
+      }
+      return out;
+    });
+    await expect.poll(async () => (await shadowPrograms()).shadowed, { timeout: 60_000 }).toBeGreaterThan(0);
+    const s = await shadowPrograms();
+    expect(s.smooth).toBe(s.shadowed);
+    // The city: instanced rings carrying each building's look, with setback towers and plant rooms, under aerial perspective.
+    const city = await page.evaluate(() => {
+      const rings: { kinds: number[]; air: number }[] = [];
+      window.__livingEnterpriseScene!.getObjectByName("world-backdrop")?.traverse((o) => {
+        const m = o as import("three").InstancedMesh;
+        if (!m.isInstancedMesh || !m.instanceColor) return;
+        const kinds = new Set<number>();
+        for (let i = 0; i < m.count; i++) kinds.add(Math.round(m.instanceColor.getZ(i) * 2));
+        const u = (m.material as import("three").ShaderMaterial).uniforms;
+        rings.push({ kinds: [...kinds].sort(), air: u?.uAirDist?.value ?? 0 });
+      });
+      return rings;
+    });
+    expect(city.length).toBeGreaterThanOrEqual(5);
+    for (const r of city) { expect(r.kinds).toEqual([0, 1, 2]); expect(r.air).toBeGreaterThan(0); }
     expect(errors).toEqual([]);
   });
 });

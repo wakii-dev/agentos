@@ -6,9 +6,8 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useStore } from "@/engine/store";
+import { PANEL_SHIFT } from "./cameraShots";
 
-/** Half the width the floating panel covers: the subject shifts this far left when it is open. */
-const PANEL_SHIFT = 200;
 
 /** Keeps the subject in the visible area when the panel is open, by shifting the view, not the camera. */
 export function StageFraming() {

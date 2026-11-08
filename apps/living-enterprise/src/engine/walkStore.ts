@@ -1,4 +1,4 @@
-/**
+﻿/**
  * How the visitor looks at the building: the orbit camera (presets, follow-workflow) or walk mode,
  * first person, as an employee walking round the company (owner, 2026-11-07). Kept apart from the
  * main store so walk mode can grow without touching it. `viewFloor` lets the building hide the
@@ -46,10 +46,12 @@ export interface WalkState {
   /** The walker's floor (meaningful while phase !== "idle"). */
   floor: FloorIndex;
   activity: WalkActivity;
+  /** Where the lift is taking the walker (activity "lift"), else null; `floor` stays the floor left until arrival. */
+  rideTo: FloorIndex | null;
   prompt: WalkPrompt | null;
   /** Who the screen view or the followed packet is about (caption in the UI). */
   focusId: string | null;
-  /** Pointer lock is on (mouse look): the UI shows "Esc để thả chuột". */
+  /** Pointer lock is on (mouse look): the UI shows "Esc Ä‘á»ƒ tháº£ chuá»™t". */
   pointerLocked: boolean;
   request: WalkRequest | null;
   setMode(mode: ViewMode): void;
@@ -66,8 +68,8 @@ export interface WalkState {
   walkTo(id: string): void;
   act(action: WalkAction): void;
   stop(): void;
-  /** Rig only: report. */
-  report(patch: Partial<Pick<WalkState, "floor" | "activity" | "prompt" | "focusId" | "pointerLocked">>): void;
+  /** Rig only: report. `viewFloor` is the storey the camera is in (else it follows `floor`). */
+  report(patch: Partial<Pick<WalkState, "floor" | "viewFloor" | "activity" | "rideTo" | "prompt" | "focusId" | "pointerLocked">>): void;
 }
 
 let seq = 0;
@@ -79,6 +81,7 @@ export const useWalk = create<WalkState>()((set, get) => ({
   phase: "idle",
   floor: 0,
   activity: "free",
+  rideTo: null,
   prompt: null,
   focusId: null,
   pointerLocked: false,
@@ -88,14 +91,14 @@ export const useWalk = create<WalkState>()((set, get) => ({
   enter: (floor) => {
     if (get().phase !== "idle") return;
     const f = floor ?? get().viewFloor ?? 0;
-    set({ phase: "entering", mode: "walk", floor: f, viewFloor: f, activity: "free", prompt: null, focusId: null, request: null });
+    set({ phase: "entering", mode: "walk", floor: f, viewFloor: f, activity: "free", rideTo: null, prompt: null, focusId: null, request: null });
   },
   exit: () => {
     const p = get().phase;
     if (p === "idle" || p === "exiting") return;
     set({ phase: "exiting", prompt: null, focusId: null, activity: "free" });
   },
-  finishExit: () => set({ phase: "idle", mode: "orbit", viewFloor: null, prompt: null, focusId: null, activity: "free", pointerLocked: false, request: null }),
+  finishExit: () => set({ phase: "idle", mode: "orbit", viewFloor: null, prompt: null, focusId: null, activity: "free", rideTo: null, pointerLocked: false, request: null }),
   finishEnter: () => { if (get().phase === "entering") set({ phase: "walking" }); },
   goToFloor: (floor) => set({ request: req({ kind: "floor", floor }) }),
   walkTo: (id) => {
@@ -110,7 +113,8 @@ export const useWalk = create<WalkState>()((set, get) => ({
     for (const [k, v] of Object.entries(patch) as [keyof typeof patch, unknown][]) {
       if (k === "prompt" ? !samePrompt(s.prompt, v as WalkPrompt | null) : s[k] !== v) (next as Record<string, unknown>)[k] = v;
     }
-    if ("floor" in next && s.phase !== "idle") next.viewFloor = next.floor;
+    if ("floor" in next && !("viewFloor" in patch) && s.phase !== "idle") next.viewFloor = next.floor;
+    if (s.phase === "idle") delete next.viewFloor;
     if (Object.keys(next).length) set(next);
   },
 }));

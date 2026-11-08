@@ -48,8 +48,8 @@ tl.at(82).output("detect",
   "Tìm thấy 48 giao dịch lỗi: 31 thu hộ, 17 thẻ nạp",
   "Found 48 failed transactions: 31 collections, 17 top-ups");
 tl.at(116).output("detect",
-  "Tổng giá trị cần xử lý: 86,4 triệu VND (≈ 3 300 USD)",
-  "Total to resolve: VND 86.4M (≈ USD 3,300)");
+  "Tổng giá trị cần xử lý: 3.300 USD",
+  "Total to resolve: USD 3,300");
 tl.at(128).complete("detect");
 
 // ── 10:17:12: trace them ─────────────────────────────────────────────────────────────────────
@@ -70,8 +70,8 @@ tl.at(286).output("control",
   "Nạp 2 file Excel và đối chiếu 48 dòng",
   "Loaded 2 Excel files and cross-checked 48 rows");
 tl.at(320).output("control",
-  "45 dòng khớp, 3 dòng chênh lệch tổng 5,2 triệu VND",
-  "45 rows match, 3 rows differ by VND 5.2M in total");
+  "45 dòng khớp, 3 dòng chênh lệch tổng 200 USD",
+  "45 rows match, 3 rows differ by USD 200 in total");
 tl.at(348).approvalRequested("control", "high",
   "Duyệt xử lý 45 giao dịch, giữ lại 3 giao dịch chênh lệch để kiểm tra",
   "Approve processing 45 transactions and holding 3 with differences for review",

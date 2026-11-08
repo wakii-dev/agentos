@@ -66,29 +66,33 @@ export function ColleaguesPanel({ compact = false }: { compact?: boolean }) {
   const [kind, setKind] = useState<KindFilter>("all");
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [query, setQuery] = useState("");
+  // States matter to the list only when it is filtered by state; otherwise a tick that flips one keeps the
+  // same arrays, so the department groups (memo) do not render again (each row follows its own worker).
+  const byState = stateFilter === "all" ? null : states;
+  const byHumanState = stateFilter === "all" ? null : humanStates;
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return workers.filter((w, i) => {
       if (kind === "human" || (kind !== "all" && w.kind !== kind)) return false;
-      if (stateFilter !== "all" && states[i] !== stateFilter) return false;
+      if (byState && byState[i] !== stateFilter) return false;
       if (!q) return true;
       return w.name.toLowerCase().includes(q) || t(w.role).toLowerCase().includes(q);
     });
     // `locale` matters: role text is translated inside the filter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workers, states, kind, stateFilter, query, locale]);
+  }, [workers, byState, kind, stateFilter, query, locale]);
 
   const visiblePeople = useMemo(() => {
     const q = query.trim().toLowerCase();
     return humans.filter((h, i) => {
       if (kind !== "all" && kind !== "human") return false;
-      if (stateFilter !== "all" && humanStates[i] !== stateFilter) return false;
+      if (byHumanState && byHumanState[i] !== stateFilter) return false;
       return !q || t(h.role).toLowerCase().includes(q) || t(h.responsibility).toLowerCase().includes(q);
     });
     // `locale` matters: role and responsibility are translated inside the filter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [humans, humanStates, kind, stateFilter, query, locale]);
+  }, [humans, byHumanState, kind, stateFilter, query, locale]);
 
   const chips: { id: KindFilter; label: string }[] = [
     { id: "all", label: t(MSG.all) },

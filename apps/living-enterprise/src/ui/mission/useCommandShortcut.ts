@@ -1,6 +1,7 @@
 /**
  * `/` or Ctrl/⌘+K opens the stage command bar from anywhere in the office. A focused field keeps its
- * keys (typing "/" in the composer must not reopen it); the show and Live Mode are left alone.
+ * keys (typing "/" in the composer must not reopen it); the show is left alone. Live Mode opens it too,
+ * for questions only (R-19).
  */
 import { useEffect } from "react";
 import { useStore } from "@/engine/store";
@@ -21,7 +22,7 @@ export function useCommandShortcut(enabled: boolean): void {
       if (!isCommandKey(e)) return;
       if (e.target instanceof HTMLElement && (FIELD.test(e.target.tagName) || e.target.isContentEditable)) return;
       const s = useStore.getState();
-      if (s.mode === "live" || s.intro !== "done") return;
+      if (s.intro !== "done") return;
       e.preventDefault();
       s.openCommandBar();
     };

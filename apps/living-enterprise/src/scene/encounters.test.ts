@@ -4,7 +4,7 @@ import { DEMO_WORKERS } from "@/demo/workers";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEPARTMENTS } from "@/demo/departments";
 import { POD_COLUMNS_X, POD_ROWS_Z } from "@/demo/layout";
-import { computeEncounters, poseAt, type Leg, type MeetEncounter, type Schedule, type WalkEncounter } from "./encounters";
+import { computeEncounters, poseAt, type ApprovalVisit, type Leg, type MeetEncounter, type Schedule, type WalkEncounter } from "./encounters";
 import { localYawTo, talkPose } from "./anchors";
 import { blockedAt, closeupSpot, floorObstacles, routePoint } from "./floorplan";
 
@@ -16,7 +16,11 @@ const boxesOfFloor = (y: number) => floorObstacles(ACTORS.filter((a) => a.workst
 const yOf = (id: string) => ACTORS.find((a) => a.id === id)?.workstation.position[1] ?? 0;
 const times = (duration: number, step = 1500) => Array.from({ length: Math.floor(duration / step) + 1 }, (_, i) => i * step);
 const walks = (s: Schedule) => s.encounters.filter((e): e is WalkEncounter => e.kind === "walk");
+/** An automation worker: a station that never leaves its desk (automation/station.ts). */
+const station = (id: string) => DEMO_WORKERS.some((w) => w.id === id && w.kind === "automation");
 const meets = (s: Schedule) => s.encounters.filter((e): e is MeetEncounter => e.kind === "meet");
+/** Visits from scripted missions, gathered when the suites are defined (see "people share the office"). */
+const SCRIPTED_VISITS: { s: Schedule; v: ApprovalVisit }[] = [];
 /** Every outing on the floor, whatever it was for. */
 const legs = (s: Schedule): { who: string; leg: Leg }[] => [
   ...walks(s).map((e) => ({ who: e.from, leg: e })),
@@ -125,7 +129,8 @@ describe.each(schedules.map(({ m, s }) => [m.id, m, s] as const))("encounters of
       const mid = e.kind === "walk" || e.kind === "meet" ? (e.tArrive + e.tTalkEnd) / 2 - 1 : e.t0 + 1;
       const sender = poseAt(schedule, e.from, mid);
       const receiver = poseAt(schedule, e.to, mid);
-      expect(sender.speech).toEqual(e.label);
+      // KINDS: a station says nothing; the packet carries the work (premise change, 2026-11-08).
+      expect(sender.speech).toEqual(station(e.from) ? null : e.label);
       expect(receiver.speech).toBeNull();
       if (e.kind === "walk" || e.kind === "meet") { expect(receiver.activity).toBe("listening"); expect(receiver.look).not.toBeNull(); }
       if (e.kind === "meet") { expect(receiver.stand).toBe(1); expect(sender.stand).toBe(1); }
@@ -200,6 +205,9 @@ describe("people share the office: any pairing, and the approval scene", () => {
   const near = human("h_near", Math.max(-20, Math.min(20, sx + 4)), Math.max(-13, Math.min(13, sz + 3)));
   const far = human("h_far", sx > 0 ? -21 : 21, sz > 0 ? -2 : 13);
   const roster = (h: ReturnType<typeof human>) => [...DEMO_WORKERS, h];
+  // Collected while the suite is defined, for "the approval scene" (KINDS: the demo's own approvals are packets).
+  const nearVisit = computeEncounters(scripted(near.id, 120_000), roster(near), DEPARTMENTS);
+  SCRIPTED_VISITS.push(...nearVisit.visits.map((v) => ({ s: nearVisit, v })));
 
   it("walks the document to a nearby approver, stands with it, and comes back by the end of the step", () => {
     const s = computeEncounters(scripted(near.id, 120_000), roster(near), DEPARTMENTS);
@@ -268,13 +276,15 @@ describe("how people hand work over, across every mission", () => {
 
   // 40%, down from 50% (owner-authorised with the team pods): teammates always walk over, but a hop between
   // two pods is 15 to 34 m and most are calls. No layout moved it to 50% except by chance (0.38 to 0.49).
-  it("does at least 40% of all handoffs in person", () => {
-    const inPerson = all.filter((e) => e.kind === "walk" || e.kind === "meet").length;
-    expect(inPerson / all.length).toBeGreaterThanOrEqual(0.4);
+  // KINDS (2026-11-08, premise change): an automation worker is a station and never leaves its desk, so
+  // its handoffs are packets; a video call is still the exception. Counted: in person, or a packet.
+  it("does at least 40% of all handoffs in person or as a packet to or from a station, not by call", () => {
+    const direct = all.filter((e) => e.kind === "walk" || e.kind === "meet" || e.kind === "packet").length;
+    expect(direct / all.length).toBeGreaterThanOrEqual(0.4);
   });
 
-  it("always goes over to a colleague in the same pod (Stage 5: a zone may hold several pods)", () => {
-    for (const e of all) if (pod(e.from) === pod(e.to)) expect(e.kind).toBe("walk");
+  it("always goes over to a colleague in the same pod, unless one of them is a station (Stage 5: a zone may hold several pods)", () => {
+    for (const e of all) if (pod(e.from) === pod(e.to)) expect(e.kind).toBe(station(e.from) || station(e.to) ? "packet" : "walk");
   });
 
   it("keeps video calls for people who are genuinely far apart: in another pod, at least one pod pitch away", () => {
@@ -289,10 +299,55 @@ describe("how people hand work over, across every mission", () => {
     }
   });
 
-  it("takes most documents to the approver in person", () => {
+  it("takes most documents a person asks for to the approver in person; a station's arrive as a packet", () => {
+    const asked = schedules.flatMap(({ s }) => s.approvers);
+    for (const a of asked) expect(a.byPacket, a.worker).toBe(station(a.worker));
+    const byPeople = asked.filter((a) => !a.byPacket);
     const visits = schedules.reduce((n, { s }) => n + s.visits.length, 0);
-    const asked = schedules.reduce((n, { s }) => n + s.approvers.length, 0);
-    expect(visits / asked).toBeGreaterThanOrEqual(0.5);
+    if (byPeople.length > 0) expect(visits / byPeople.length).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
+describe("automation workers are stations (KINDS)", () => {
+  const stations = DEMO_WORKERS.filter((w) => w.kind === "automation");
+
+  it("no automation worker ever leaves its station across all missions", () => {
+    expect(stations.length).toBeGreaterThan(0);
+    for (const { m, s } of schedules) {
+      for (const w of stations) {
+        for (const t of times(m.durationMs, 1000)) {
+          const p = poseAt(s, w.id, t);
+          expect([p.x, p.z, p.stand, p.stride, p.activity], `${m.id} ${w.id} at ${t}`).toEqual([w.workstation.position[0], w.workstation.position[2], 0, null, "desk"]);
+        }
+      }
+    }
+  });
+
+  it("hands work to and from a station only as a packet: no walk, meeting, call, visit or standing wait", () => {
+    for (const { s } of schedules) {
+      for (const e of s.encounters) if (station(e.from) || station(e.to)) expect(e.kind, `${e.from} → ${e.to}`).toBe("packet");
+      for (const e of s.encounters) if (e.kind === "packet") expect(station(e.from) || station(e.to)).toBe(true);
+      for (const v of s.visits) expect(station(v.worker)).toBe(false);
+      for (const a of s.approvals) expect(station(a.worker)).toBe(false);
+    }
+  });
+
+  it("has the person at the other end of a packet turn to the station, and the approver review it without a call", () => {
+    for (const { s } of schedules) {
+      for (const e of s.encounters.filter((x) => x.kind === "packet")) {
+        const person = station(e.from) ? e.to : e.from;
+        if (station(person)) continue;
+        const other = s.seats.get(person === e.from ? e.to : e.from);
+        const p = poseAt(s, person, e.t0 + 1);
+        expect(p.look).toEqual(other ? [other.x, other.z] : null);
+        expect(p.stand).toBe(0);
+      }
+      for (const a of s.approvers.filter((x) => x.byPacket)) {
+        const p = poseAt(s, a.approver, (a.t0 + a.tDecided) / 2);
+        expect(p.activity).toBe("reviewing");
+        expect(p.callPartner).toBeNull();
+      }
+    }
   });
 });
 
@@ -322,7 +377,8 @@ describe("the two-shot of a visitor and their colleague", () => {
   ]);
 
   it("shows the seated colleague's face, not the back of their head", () => {
-    expect(pairs.length).toBeGreaterThan(10);
+    // KINDS: stations receive no visitors, so the demo has fewer in-person pairs (premise: at least one, was 10).
+    expect(pairs.length).toBeGreaterThan(0);
     for (const { host, spot } of pairs) {
       const p = chairs.get(host);
       if (!p) throw new Error(`unknown ${host}`);
@@ -356,8 +412,10 @@ describe("the moment a step fails", () => {
 });
 
 describe("the approval scene, after the decision", () => {
+  // KINDS: every demo approval is asked by a station (a packet, no visit), so the scene is checked on any
+  // visit the demo still has and on the scripted visit of "people share the office" below.
   it("runs signing, handing back and returning, with the page changing hands", () => {
-    const visits = schedules.flatMap(({ s }) => s.visits.map((v) => ({ s, v })));
+    const visits = [...schedules.flatMap(({ s }) => s.visits.map((v) => ({ s, v }))), ...SCRIPTED_VISITS];
     expect(visits.length).toBeGreaterThan(0);
     for (const { s, v } of visits) {
       const a = s.approvers.find((x) => x.approver === v.approver && x.worker === v.worker);

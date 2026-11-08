@@ -47,7 +47,7 @@ export const BRAND_LOGOS: Record<BrandId, BrandLogo> = {
   fptShop: {
     id: "fptShop",
     onDark: { file: "brand/fptshop-on-dark.png", aspect: 300 / 80 },
-    onLight: { file: "brand/fptshop-on-light.png", aspect: 852 / 256 },
+    onLight: { file: "brand/fptshop-on-light.png", aspect: 550 / 152 },
     alt: BRAND_COPY.fptShopAlt,
   },
   longChau: {
@@ -62,8 +62,8 @@ export const BRAND_LOGOS: Record<BrandId, BrandLogo> = {
 /** "Tiêm chủng Long Châu" (402×96, royal-blue text, for light backgrounds); no mission maps to it. */
 export const VACCINE_LOGO: LogoFile = { file: "brand/longchau-vaccine-on-light.png", aspect: 402 / 96 };
 
-/** The FPT group tile mark (34×21). */
-export const FPT_MARK: LogoFile = { file: "brand/fpt-mark.svg", aspect: 34 / 21 };
+/** The FPT group logo, as fpt.com's own header serves it (183×128, transparent, white letters on the tiles). */
+export const FPT_MARK: LogoFile = { file: "brand/fpt-mark.svg", aspect: 183 / 128 };
 
 /**
  * Which chain a demo mission serves. Missions that are company-wide (finance reconciliation, today's

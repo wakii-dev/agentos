@@ -84,23 +84,34 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Desktop: chỉ cuộn dọc; nav lấn 12px vào lề phải của aside để thanh cuộn nằm
             sát mép, `pr-2` chừa chỗ cho hiệu ứng hover dịch phải. */}
         <nav className="scrollbar-sidebar mt-3 flex gap-1 overflow-x-auto lg:-mr-3 lg:mt-0 lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pr-2" aria-label={t(MSG.mainNav)}>
-          {items.map(({ to, message, icon: Icon }) => {
+          {items.map(({ to, message, icon: Icon, fullPage }) => {
             // Mục đang mở do `activeNavPath` quyết định (tiền tố khớp DÀI NHẤT),
             // KHÔNG do `NavLink` tự khớp tiền tố: `/workflows/new` nằm trong
             // `/workflows` nên mặc định của NavLink làm hai mục cùng sáng và cùng
             // mang `aria-current="page"` (test `AppShell.nav.test.tsx` ghim).
             const isActive = to === activeTo;
+            const className = cn(
+              "relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition duration-200",
+              isActive
+                ? "bg-gradient-ai text-on-ai glow-ai"
+                : "text-sidebar-muted hover:translate-x-0.5 hover:bg-sidebar-hover hover:text-sidebar-ink hover:shadow-[0_0_22px_rgba(32,199,217,0.08)]",
+            );
+            if (fullPage) {
+              // App riêng cùng origin (Văn phòng số, spec living-enterprise R-33), không phải route của router:
+              // rules P4 — rời portal sang app khác bằng thẻ <a> thường (tải cả trang), không `<Link>`.
+              return (
+                <a key={to} href={to} className={className}>
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {t(message)}
+                </a>
+              );
+            }
             return (
               <Link
                 key={to}
                 to={to}
                 aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition duration-200",
-                  isActive
-                    ? "bg-gradient-ai text-on-ai glow-ai"
-                    : "text-sidebar-muted hover:translate-x-0.5 hover:bg-sidebar-hover hover:text-sidebar-ink hover:shadow-[0_0_22px_rgba(32,199,217,0.08)]",
-                )}
+                className={className}
               >
                 {isActive && (
                   <span className="absolute left-0 top-1/2 hidden h-5 w-1 -translate-y-1/2 rounded-r-full bg-on-ai/80 lg:block" aria-hidden="true" />

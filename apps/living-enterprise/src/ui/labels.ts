@@ -15,12 +15,15 @@ export const STATE_LABEL: Record<WorkerState, Message> = defineMessages({
 
 /** Token suffix for status colours: text-status-<x>, bg-status-<x>-bg. */
 export const STATE_TONE: Record<WorkerState, "ok" | "warn" | "err" | "info" | "idle" | "offline" | "ai"> = {
-  IDLE: "idle", WORKING: "info", COLLABORATING: "ai", WAITING_APPROVAL: "warn", COMPLETED: "ok", FAILED: "err", OFFLINE: "offline",
+  IDLE: "idle", WORKING: "info", COLLABORATING: "info", WAITING_APPROVAL: "warn", COMPLETED: "ok", FAILED: "err", OFFLINE: "offline",
 };
 
-/** Hex colours for the 3D renderer (CSS tokens are not reachable from three.js materials). */
+/**
+ * Hex colours for the 3D renderer (CSS tokens are not reachable from three.js materials). No state shares a
+ * hue with a kind (KINDS): collaborating is indigo, not the AI colour (humanDigital.test.ts checks the distance).
+ */
 export const STATE_HEX: Record<WorkerState, string> = {
-  IDLE: "#94a3b8", WORKING: "#60a5fa", COLLABORATING: "#22d3ee", WAITING_APPROVAL: "#fbbf24", COMPLETED: "#34d399", FAILED: "#fb7185", OFFLINE: "#475569",
+  IDLE: "#94a3b8", WORKING: "#60a5fa", COLLABORATING: "#818cf8", WAITING_APPROVAL: "#fbbf24", COMPLETED: "#34d399", FAILED: "#fb7185", OFFLINE: "#475569",
 };
 
 export const KIND_LABEL: Record<WorkerKind, Message> = defineMessages({
@@ -28,7 +31,8 @@ export const KIND_LABEL: Record<WorkerKind, Message> = defineMessages({
   automation: { vi: "Nhân viên tự động hoá", en: "Automation worker" },
 });
 
-export const KIND_HEX: Record<WorkerKind, string> = { ai: "#22d3ee", automation: "#34d399" };
+/** The kind colours for three.js: the same as styles.css --color-ai / --color-automation (one palette; humanDigital.test.ts). */
+export const KIND_HEX: Record<WorkerKind, string> = { ai: "#5ce1f0", automation: "#e879f9" };
 
 export const STEP_LABEL: Record<StepStatus, Message> = defineMessages({
   pending: { vi: "Chờ", en: "Pending" },

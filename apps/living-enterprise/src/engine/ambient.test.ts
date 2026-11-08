@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The office's background work (src/engine/ambient.ts): deterministic, bounded, never in the mission's way,
  * never in its numbers, and off in Live Mode.
@@ -7,7 +8,7 @@ import { DEMO_HUMANS } from "@/demo/humans";
 import { DEMO_MISSIONS } from "@/demo/missions";
 import { DEMO_WORKERS } from "@/demo/workers";
 import type { Actor } from "@/domain/types";
-import { AMBIENT_LINK_MS, AMBIENT_MAX_LINKS, AMBIENT_SLOT_MS, AMBIENT_STEP_PREFIX, ambientAt } from "./ambient";
+import { AMBIENT_LINK_MS, AMBIENT_MAX_LINKS, AMBIENT_SLOT_MS, AMBIENT_STEP_PREFIX, type AmbientFrame, ambientAt } from "./ambient";
 import { missionActorIds, projectMission } from "./projection";
 import { selectActiveCount, useStore } from "./store";
 
@@ -28,26 +29,33 @@ describe.each(DEMO_MISSIONS.map((m) => [m.id, m] as const))("ambient work during
     }
   });
 
+  /** The hour of frames, computed once per mission: `ambientAt` is pure (asserted above). */
+  let hour: AmbientFrame[] | undefined;
+  const frames = () => (hour ??= times.map((t) => ambientAt(t, actors, busy)));
+
+  // The sweeps below collect violations and assert once: an `expect` per id per frame cost ~370k calls per
+  // mission (~12 µs each, ~5 s per test under load) for a check that is ~20 ms of plain work.
   it(`never shows more than ${AMBIENT_MAX_LINKS} links at once, nor a worker in two, and keeps each link inside one pod`, () => {
     let seen = 0;
-    for (const t of times) {
-      const { links } = ambientAt(t, actors, busy);
-      expect(links.length, `t=${t}`).toBeLessThanOrEqual(AMBIENT_MAX_LINKS);
+    const bad: string[] = [];
+    frames().forEach(({ links }, i) => {
+      const at = `t=${times[i]}`;
+      if (links.length > AMBIENT_MAX_LINKS) bad.push(`${at}: ${links.length} links`);
       const ends = links.flatMap((l) => [l.from, l.to]);
-      expect(new Set(ends).size, `t=${t}`).toBe(ends.length);
+      if (new Set(ends).size !== ends.length) bad.push(`${at}: a worker in two links`);
       for (const l of links) {
-        expect(l.ambient).toBe(true);
-        expect(l.stepId.startsWith(AMBIENT_STEP_PREFIX)).toBe(true);
-        expect(l.from).not.toBe(l.to);
-        expect(supervisor.get(l.from), l.from).toBe(supervisor.get(l.to));
-        expect(l.progress).toBeGreaterThanOrEqual(0);
-        expect(l.progress).toBeLessThanOrEqual(1);
-        expect(l.label?.vi.length).toBeGreaterThan(0);
-        expect(l.label?.en.length).toBeGreaterThan(0);
-        expect(`${l.label?.vi} ${l.label?.en}`).not.toMatch(/\{n\}|\bagent\b/i);
+        const text = `${l.label?.vi} ${l.label?.en}`;
+        if (l.ambient !== true) bad.push(`${at} ${l.stepId}: not ambient`);
+        if (!l.stepId.startsWith(AMBIENT_STEP_PREFIX)) bad.push(`${at} ${l.stepId}: step id`);
+        if (l.from === l.to) bad.push(`${at} ${l.stepId}: to itself`);
+        if (supervisor.get(l.from) !== supervisor.get(l.to)) bad.push(`${at} ${l.stepId}: across pods`);
+        if (!(l.progress >= 0 && l.progress <= 1)) bad.push(`${at} ${l.stepId}: progress ${l.progress}`);
+        if (!((l.label?.vi.length ?? 0) > 0 && (l.label?.en.length ?? 0) > 0)) bad.push(`${at} ${l.stepId}: empty label`);
+        if (/\{n\}|\bagent\b/i.test(text)) bad.push(`${at} ${l.stepId}: label "${text}"`);
       }
       seen += links.length;
-    }
+    });
+    expect(bad).toEqual([]);
     expect(seen, "the office is busy").toBeGreaterThan(0);
   });
 
@@ -67,21 +75,21 @@ describe.each(DEMO_MISSIONS.map((m) => [m.id, m] as const))("ambient work during
   });
 
   it("never involves the mission's people, a person, or an offline colleague", () => {
-    for (const t of times) {
-      const { states, links } = ambientAt(t, actors, busy);
+    const bad: string[] = [];
+    frames().forEach(({ states, links }, i) => {
       for (const id of [...Object.keys(states), ...links.flatMap((l) => [l.from, l.to])]) {
-        expect(busy.has(id), `${id} at t=${t}`).toBe(false);
-        expect(humans.has(id), id).toBe(false);
-        expect(offline.has(id), id).toBe(false);
+        if (busy.has(id)) bad.push(`${id} at t=${times[i]}: on the mission`);
+        if (humans.has(id)) bad.push(`${id} at t=${times[i]}: a person`);
+        if (offline.has(id)) bad.push(`${id} at t=${times[i]}: offline`);
       }
-    }
+    });
+    expect(bad).toEqual([]);
   });
 
   it("starts a handoff a few times a minute and keeps a good share of the floor working", () => {
     const starts = new Set<string>();
     let working = 0;
-    for (const t of times) {
-      const f = ambientAt(t, actors, busy);
+    for (const f of frames()) {
       for (const l of f.links) starts.add(l.stepId);
       working += Object.keys(f.states).length;
     }

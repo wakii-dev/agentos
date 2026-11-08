@@ -36,6 +36,15 @@ export type DepartmentId =
   | "pharmacy"
   | "vaccination";
 
+/** Every department id; the Record makes the compiler reject a missing or extra id. */
+const DEPARTMENT_ID_KEYS: Record<DepartmentId, true> = {
+  executive: true, it_ops: true, finance: true, hr: true, legal: true, business_ops: true, fpt_shop: true, pharmacy: true, vaccination: true,
+};
+export const DEPARTMENT_IDS = Object.keys(DEPARTMENT_ID_KEYS) as readonly DepartmentId[];
+export function isDepartmentId(v: unknown): v is DepartmentId {
+  return typeof v === "string" && Object.prototype.hasOwnProperty.call(DEPARTMENT_ID_KEYS, v);
+}
+
 /** A floor zone of the office. `zone` is in scene units (metres), origin at the office centre. */
 export interface Department {
   id: DepartmentId;
@@ -138,6 +147,12 @@ export interface HumanColleague {
   look: AvatarLook;
   workstation: { position: Vec3; rotationY: number };
   baseState: Extract<WorkerState, "IDLE" | "OFFLINE">;
+  /**
+   * What kind of seat this is when it is not a pod seat: `"reception"` is the front desk at the lobby counter. A lobby seat
+   * belongs to its department by name but stands outside the department's zone, so the camera's department box (which frames
+   * the department's pods) does not hold it. Absent = a seat in a pod, in the department's zone.
+   */
+  seatRole?: "reception";
 }
 
 /** Anything that occupies a desk and has a state in a snapshot. `supervisorId` groups digital workers into pods (ambient work). */
@@ -256,4 +271,128 @@ export interface MissionSnapshot {
    * the mission. Never counted as "on a mission", never carries tokens or value. Empty when ambient is off.
    */
   ambientWorkerIds?: string[];
+}
+
+// ── Round 3: one work feed for every executive feature (spec R-28, §Design "Hợp đồng dữ liệu chung") ──
+
+/**
+ * Where a number comes from. "assumed" (R-32): at least one input is from the hand-entered assumption
+ * table; it is never shown as measured and always carries "theo giả định · bản n · ngày".
+ */
+export type Provenance = "simulated" | "measured" | "estimated" | "assumed";
+
+export type WorkStatus = "queued" | "running" | "waiting_approval" | "waiting_data" | "waiting_login" | "done" | "failed";
+export const WORK_STATUSES: readonly WorkStatus[] = ["queued", "running", "waiting_approval", "waiting_data", "waiting_login", "done", "failed"];
+
+/** One unit of work in the feed. Times are ms epoch (Live) or ms on the script's clock (Demo); null = unknown. */
+export interface WorkItem {
+  /** Live: run_id · Demo: step id or scripted work id. */
+  id: string;
+  /** The department; null = not known (Live: workflow_id null or unmatched). */
+  groupId: DepartmentId | null;
+  /** Live: through the adapter's workflow index · Demo: step.workerId. */
+  workerIds: string[];
+  status: WorkStatus;
+  createdAt: number | null;
+  startedAt: number | null;
+  finishedAt: number | null;
+  /** When the wait (approval / data / login) began. */
+  waitingSince: number | null;
+  /** Approver by role, never a person's name. */
+  approverRole?: Message | null;
+  /** Demo: HumanColleague.id of the approver. */
+  approverId?: string;
+  workflowId?: string | null;
+  /** Demo background work: counts in pulse and work-in-progress, never in money. */
+  ambient?: boolean;
+}
+
+/** Feed fields a feature can depend on. A field in `WorkFeed.missing` renders as N/A, never as a made-up number. */
+export type FeedField = "runs" | "approvals" | "summary" | "stream" | "slaTargets" | "delayRates" | "teamCost" | "setupCost" | "waitData";
+export const FEED_FIELDS: readonly FeedField[] = ["runs", "approvals", "summary", "stream", "slaTargets", "delayRates", "teamCost", "setupCost", "waitData"];
+/** The four fields the platform does not have and the assumption table can fill (R-32). */
+export const ASSUMABLE_FIELDS: readonly FeedField[] = ["slaTargets", "delayRates", "teamCost", "setupCost"];
+
+/**
+ * The hand-entered assumption table (R-32, OQ-6), Live Mode only. Money is USD (R-29). An absent key is an
+ * empty cell (N/A for that department). Stored only in this browser (domain/assumptions.ts).
+ */
+export interface AssumptionSet {
+  /** +1 on every "Lưu bản mới". */
+  version: number;
+  /** Day saved, YYYY-MM-DD in Vietnam time. */
+  savedAt: string;
+  /** Role of the person who entered it (required), never a name. */
+  enteredByRole: string;
+  /** "HH:mm", Vietnam time. */
+  slaTarget: Partial<Record<DepartmentId, string>>;
+  /** USD per hour of waiting. */
+  delayRatePerHourUsd: Partial<Record<DepartmentId, number>>;
+  /** USD per month for the department. */
+  teamCostUsdPerMonth: Partial<Record<DepartmentId, number>>;
+  /** USD, one-off cost of one more digital worker. */
+  setupCostUsdPerWorker: number | null;
+}
+
+export interface WorkFeed {
+  mode: "demo" | "live";
+  /** When the numbers are from; shown next to every answer. 0 = nothing read yet (every field is missing). */
+  asOf: number;
+  items: WorkItem[];
+  /** Fields absent or failed: every dependent feature shows N/A. */
+  missing: ReadonlySet<FeedField>;
+  /** Start of the history read (the pulse needs ≥ 30 min). */
+  historyFrom: number | null;
+  /** Live: the assumption table in use (R-32) · Demo: always null (scripted numbers live in demo/backlog.ts). */
+  assumptions: AssumptionSet | null;
+}
+
+// ── Round 3: shared shapes of the store slices (engine/storeRound3.ts) ──────────────────────
+
+/** Enterprise X-Ray lenses (R-24); "bottleneck" is feature 3 (R-21). */
+export type XrayLens = "wip" | "backlog" | "overload" | "cost" | "bottleneck";
+export const XRAY_LENSES: readonly XrayLens[] = ["wip", "backlog", "overload", "cost", "bottleneck"];
+
+/** Heartbeat status (R-23, engine/pulse.ts): unknown = under 30 min of history or the stream is down. */
+export type PulseStatus = "healthy" | "slow" | "abnormal" | "resting" | "unknown";
+
+/** Question catalogue intents (R-19, §Design "Danh mục câu hỏi"). */
+export type AskIntent =
+  | "slow" | "longest-approval" | "busiest" | "done-today" | "hours-saved"
+  | "failures" | "cost" | "sla-risk" | "waiting-cost" | "worker-status";
+
+/** Where the camera flies for an answer: through the store's existing focusWorker / focusDepartment / overview. */
+export type AskTarget =
+  | { kind: "worker"; id: string }
+  | { kind: "department"; id: DepartmentId }
+  | { kind: "overview" };
+
+/** A deterministic answer (R-19): same inputs, same answer. No model writes it. */
+export interface Answer {
+  kind: AskIntent | "unknown";
+  /** The short answer with its numbers, both languages. */
+  text: Message;
+  /** Null for "unknown": the camera stays where it is. */
+  target: AskTarget | null;
+  /** "Nguồn" line, e.g. the endpoint and window, or "Bảng giả định bản n, ngày". */
+  source: Message | null;
+  /** WorkFeed.asOf of the numbers used. */
+  asOf: number;
+  provenance: Provenance;
+  /** Two follow-up questions, or three suggestions when the question was not understood. */
+  suggestions: Message[];
+}
+
+/** What-If change for one department (R-25): digital workers n1, capacity ×m, budget M (USD/month). */
+export interface WhatIfChange {
+  groupId: DepartmentId;
+  workers: number;
+  capacity: number;
+  budgetUsd: number;
+}
+
+/** A coordinator proposal (R-27). Accepting only records the intent in this session; nothing is sent. */
+export interface Proposal {
+  id: string;
+  status: "open" | "accepted" | "declined";
 }

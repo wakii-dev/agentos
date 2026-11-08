@@ -24,3 +24,24 @@ export function figureKind(): FigureKind {
 export function seatedHeadZ(): number {
   return SEATED_HEAD_Z_BY_FIGURE[current];
 }
+
+/**
+ * How each kind works at the desk (KINDS, owner 2026-11-08): a pure function of time, nothing frozen.
+ * People are varied: typing, reading, a phone call, a coffee, a moment's fidget. An AI worker never
+ * idles: it types (faster, smaller, steadier than a person) or reads its output, with no phone or coffee.
+ * (Automation workers are stations, automation/station.ts: no figure, no habits.)
+ */
+export type DeskHabit = "typing" | "reading" | "phone" | "coffee" | "still";
+export function deskHabit(human: boolean, phase: number, seconds: number): DeskHabit {
+  const slot = Math.floor((seconds + phase * 37) / (human ? 9 : 6));
+  const roll = Math.abs(Math.sin(slot * 12.9898 + phase * 78.233) * 43758.5453) % 1;
+  if (human) return roll < 0.4 ? "typing" : roll < 0.62 ? "reading" : roll < 0.78 ? "phone" : roll < 0.92 ? "coffee" : "still";
+  return roll < 0.82 ? "typing" : "reading";
+}
+
+/** Typing cadence: key rate (rad/s), hand travel (m) up/down and in/out, head bob while typing (rad). */
+export interface TypingCadence { rate: number; lift: number; travel: number; head: number }
+export const TYPING: Record<"ai" | "human", TypingCadence> = {
+  human: { rate: 9, lift: 0.008, travel: 0.012, head: 0.03 },
+  ai: { rate: 17, lift: 0.004, travel: 0.006, head: 0.008 },
+};

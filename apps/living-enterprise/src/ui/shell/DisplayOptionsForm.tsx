@@ -1,7 +1,9 @@
 /**
  * The "Hiển thị" choices (engine/display.ts): three presets and one control per layer. One form,
  * used by the header popover (DisplayMenu) and by Settings, so the two can never disagree. Writes go
- * through the store's actions only, which persist the choice per viewer.
+ * through the store's actions only, which persist the choice per viewer. The header's copy also carries
+ * the one-click "Mượt" (Smooth) switch: the light render quality for slower computers (Settings has the
+ * full quality choice).
  */
 import clsx from "clsx";
 import { DISPLAY_LAYER_LABEL, DISPLAY_PRESET_HINT, DISPLAY_PRESET_IDS, DISPLAY_PRESET_LABEL, DISPLAY_TOGGLES, NAME_MODE_LABEL, NAME_MODES } from "@/engine/display";
@@ -16,8 +18,19 @@ export const DISPLAY_MSG = defineMessages({
   custom: { vi: "Tuỳ chỉnh", en: "Custom" },
 });
 
-export function DisplayOptionsForm({ idPrefix }: { idPrefix: string }) {
+/** The Smooth quality ("Mượt", owner 2026-11-08): the header switch, Settings and the slow-machine hint say it the same way. */
+export const SMOOTH_MSG = defineMessages({
+  label: { vi: "Chế độ Mượt", en: "Smooth mode" },
+  hint: { vi: "Hình nhẹ hơn để chạy mượt trên máy yếu", en: "Lighter graphics so slower computers run smoothly" },
+  slow: { vi: "Máy đang chậm — bật chế độ Mượt?", en: "This computer is slow — turn on Smooth mode?" },
+  turnOn: { vi: "Bật chế độ Mượt", en: "Turn on Smooth mode" },
+  dismiss: { vi: "Để sau", en: "Not now" },
+});
+
+export function DisplayOptionsForm({ idPrefix, withSmooth = false }: { idPrefix: string; withSmooth?: boolean }) {
   useLocale();
+  const smooth = useStore((s) => s.quality === "smooth");
+  const setQuality = useStore((s) => s.setQuality);
   const display = useStore((s) => s.display);
   const preset = useStore((s) => s.displayPreset);
   const setPreset = useStore((s) => s.setDisplayPreset);
@@ -25,6 +38,11 @@ export function DisplayOptionsForm({ idPrefix }: { idPrefix: string }) {
   const namesId = `${idPrefix}-names`;
   return (
     <div className="space-y-3" data-testid={`${idPrefix}-form`} data-preset={preset}>
+      {withSmooth && (
+        <div className="rounded-xl border border-line-soft">
+          <Switch label={t(SMOOTH_MSG.label)} hint={t(SMOOTH_MSG.hint)} checked={smooth} onChange={() => setQuality(smooth ? "auto" : "smooth")} testId={`${idPrefix}-smooth`} />
+        </div>
+      )}
       <div role="radiogroup" aria-label={t(DISPLAY_MSG.presets)} className="grid gap-1">
         {DISPLAY_PRESET_IDS.map((id) => (
           <button

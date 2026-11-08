@@ -259,6 +259,44 @@ describe("nút SSO", () => {
   });
 });
 
+// ── Văn phòng số: next là app riêng cùng origin (spec living-enterprise R-33) ─────────
+
+describe("đăng nhập mật khẩu với next là app riêng (Văn phòng số)", () => {
+  let assign: ReturnType<typeof vi.fn>;
+  const original = window.location;
+  beforeEach(() => {
+    assign = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...original, assign } });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+  });
+
+  it("next=/living-enterprise/office ⇒ chuyển CẢ TRANG (router portal không có route đó)", async () => {
+    const router = renderLogin("/login?next=%2Fliving-enterprise%2Foffice%3Fa%3D1");
+
+    submit();
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/living-enterprise/office?a=1"));
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
+  it.each([
+    ["https://evil.example", "/"],
+    ["//evil.example", "/"],
+    ["/\\evil", "/"],
+    ["javascript:alert(1)", "/"],
+    ["/living-enterprise-fake", "/living-enterprise-fake"],
+  ])("next=%s ⇒ không chuyển cả trang; router đi tới %s", async (next, landed) => {
+    const router = renderLogin(`/login?next=${encodeURIComponent(next)}`);
+
+    submit();
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(landed));
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
 describe("lỗi SSO từ ?error=", () => {
   it("no_tenant ⇒ báo chưa gán đơn vị", async () => {
     routeFetch(PROVIDERS);

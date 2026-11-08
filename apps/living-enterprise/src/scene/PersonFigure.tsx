@@ -4,20 +4,25 @@
  * because a file is missing, and a failure is reported on the console, not hidden), and as the
  * figure on software renderers, which cannot afford the rig.
  */
-import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { selectWorkerState, useStore } from "@/engine/store";
+import { personFloor } from "./liveAnchor";
 import { poseNow } from "./encounters";
 import { buildFigure, driveFigure, FIGURE_URL } from "./humanRig";
 import { isHuman, type Person } from "./people";
 import { usePartnerOf, useWorkerState } from "./useSceneState";
 import { localYawTo, workerAnchor } from "./anchors";
-import { WorkerAvatar } from "./WorkerAvatar";
-import { geo, makeRadialTexture } from "./sceneMaterials";
+import { footShadowMaterial, WorkerAvatar } from "./WorkerAvatar";
+import { geo } from "./sceneMaterials";
 import { figureHandlers } from "./figurePointer";
+import { followFocus } from "./followFocus";
+import { inStream } from "./streams";
 import { freezeSkeleton, hideWhenCulled, inView } from "./viewCull";
+import { staysAtStation } from "./automation/station";
+import { StationSeat } from "./automation/StationSeat";
 
 class FigureBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -30,15 +35,45 @@ const FAR_M = 24;
 /** A figure is kept animated while any part of this sphere around it is on screen: a person, their shadow, a raised arm. */
 const CULL_RADIUS_M = 2.4;
 
-/** Someone on their feet needs a shadow under them or they float; seated, the chair and desk ground them. */
-let footShadow: THREE.MeshBasicMaterial | null = null;
-function footShadowMaterial(): THREE.MeshBasicMaterial {
-  footShadow ??= new THREE.MeshBasicMaterial({ map: makeRadialTexture(), color: "#000000", transparent: true, opacity: 0.88, depthWrite: false });
-  return footShadow;
+/**
+ * Every tier draws the rig (Gate 6B: the degraded tier's procedural figures read as mannequins); the
+ * tiers only change its cost. The nearest NEAR_COUNT people on screen, and whoever the visitor or the
+ * story is on, are driven in full every frame; the rest keep the same look on a cheaper drive: seated
+ * at the desk, their pose is recomputed every few frames and held (skeleton and matrices frozen) in
+ * between, with no arm work. Lite tiers (low, degraded) hold them longer; Smooth ("Mượt", a fixed light
+ * profile) passes its own `drive` (adaptiveQuality.renderProfile): fewer driven every frame, held longer.
+ */
+const NEAR_COUNT = 12;
+const HOLD_FRAMES = 4;
+const HOLD_FRAMES_LITE = 8;
+
+/** How many of the nearest on-screen people are driven every frame, and how long the others hold a pose (frames). */
+export interface FigureDrive { near: number; hold: number }
+
+/** The on-screen distances reported this frame, and the cut-off computed from last frame's. */
+const budget = { frame: Number.NaN, cutoff: Number.POSITIVE_INFINITY, seen: [] as number[] };
+
+/** Distance beyond which a figure is not among the nearest `n` (Infinity when there are no more than `n`). */
+function nearCutoff(distances: number[], n: number): number {
+  if (distances.length <= n) return Number.POSITIVE_INFINITY;
+  distances.sort((a, b) => a - b);
+  return distances[n - 1];
 }
+
+/** Report a visible figure's distance for this frame; returns the near cut-off from the frame before. */
+function reportDistance(frame: number, d: number, near: number): number {
+  if (frame !== budget.frame) {
+    budget.cutoff = nearCutoff(budget.seen, near);
+    budget.seen.length = 0;
+    budget.frame = frame;
+  }
+  budget.seen.push(d);
+  return budget.cutoff;
+}
+
 const _world = new THREE.Vector3();
 
-function RiggedFigure({ person }: { person: Person }) {
+function RiggedFigure({ person, lite, drive }: { person: Person; lite: boolean; drive?: FigureDrive }) {
   const gltf = useGLTF(FIGURE_URL, false, false);
   const state = useWorkerState(person.id);
   const offline = state === "OFFLINE";
@@ -89,6 +124,11 @@ function RiggedFigure({ person }: { person: Person }) {
     figure.root.visible = seen;
     if (shadow.current) shadow.current.visible = seen && (pose?.stand ?? 0) > 0.4;
     if (!seen) return;
+    const dist = camera.position.distanceTo(_world);
+    const cutoff = reportDistance(clock.elapsedTime, dist, drive?.near ?? NEAR_COUNT);
+    const story = s.selectedWorkerId === person.id || s.hoveredWorkerId === person.id || followFocus.id === person.id || inStream(s, person.id) || selectWorkerState(s, person.id) === "FAILED";
+    // Near or in the story: every frame. Beyond the nearest few: held between updates. Far: no posture or arm work either.
+    const near = returning || story || dist <= cutoff;
     driveFigure(figure, {
       pose,
       state: selectWorkerState(s, person.id),
@@ -98,7 +138,8 @@ function RiggedFigure({ person }: { person: Person }) {
       animate: !s.reducedMotion,
       lookYaw,
       viewer: camera.position,
-      far: !returning && camera.position.distanceTo(_world) > FAR_M && s.selectedWorkerId !== person.id && selectWorkerState(s, person.id) !== "FAILED",
+      far: !near && dist > FAR_M,
+      hold: near ? 1 : drive?.hold ?? (lite ? HOLD_FRAMES_LITE : HOLD_FRAMES),
     });
   });
 
@@ -106,7 +147,7 @@ function RiggedFigure({ person }: { person: Person }) {
   const handlers = useMemo(() => figureHandlers(person.id), [person.id]);
 
   return (
-    <group ref={mover} name={`worker-${person.id}`}>
+    <group ref={mover} name={`worker-${person.id}`} userData={{ floor: personFloor(person).floor }}>
       <primitive object={figure.root} />
       <mesh ref={shadow} visible={false} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={geo.plane(1.05, 1.05)} material={footShadowMaterial()} />
       {/* The hit target: testing a skinned mesh per pointer move would cost more than rendering it. */}
@@ -115,15 +156,55 @@ function RiggedFigure({ person }: { person: Person }) {
   );
 }
 
-/** `simple`: the procedural figure (software renderer, degraded or low tier), drawn without body shadows when `shadows` is off. */
-export function PersonFigure({ person, simple, shadows = true }: { person: Person; simple: boolean; shadows?: boolean }) {
+/**
+ * `simple`: the procedural figure, for software renderers only. `lite` (the low and degraded tiers):
+ * the same rig, cheaper (see RiggedFigure); `drive` overrides how many are driven every frame and how
+ * long the rest hold (Smooth). Body shadows off when `shadows` is off.
+ */
+export function PersonFigure({ person, simple, lite = false, shadows = true, drive }: { person: Person; simple: boolean; lite?: boolean; shadows?: boolean; drive?: FigureDrive }) {
+  const model = useModelState();
+  // An automation worker is a station at its desk, never a person (KINDS): AutomationStations draws it.
+  if (!isHuman(person) && staysAtStation(person)) return <StationSeat worker={person} />;
   const fallback = <WorkerAvatar worker={person} shadows={shadows} />;
-  if (simple) return fallback;
+  if (simple || model !== "ok") return fallback;
   return (
     <FigureBoundary fallback={fallback}>
       <Suspense fallback={fallback}>
-        <RiggedFigure person={person} />
+        <RiggedFigure person={person} lite={lite} drive={drive} />
       </Suspense>
     </FigureBoundary>
   );
+}
+
+type ModelState = "unknown" | "ok" | "missing";
+let modelState: ModelState = "unknown";
+let modelProbe: Promise<ModelState> | null = null;
+
+/**
+ * Is the model there at all? Asked once for the whole office, before any figure tries to load it: a
+ * checkout without the file (it is not in the repository) otherwise threw one load error per person,
+ * every time the tier came back up. The dev server answers a missing file with the app's HTML page,
+ * so an HTML answer counts as missing. Missing ⇒ one warning, and everyone keeps the procedural figure.
+ */
+function probeModel(): Promise<ModelState> {
+  modelProbe ??= fetch(FIGURE_URL, { method: "HEAD" })
+    .then((r) => r.ok && !(r.headers.get("content-type") ?? "").includes("text/html"))
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok) console.warn(`PersonFigure: the avatar model ${FIGURE_URL} is not available; every figure uses the procedural avatar.`);
+      modelState = ok ? "ok" : "missing";
+      return modelState;
+    });
+  return modelProbe;
+}
+
+function useModelState(): ModelState {
+  const [state, setState] = useState(modelState);
+  useEffect(() => {
+    if (state !== "unknown") return;
+    let live = true;
+    void probeModel().then((s) => { if (live) setState(s); });
+    return () => { live = false; };
+  }, [state]);
+  return state;
 }

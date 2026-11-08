@@ -14,6 +14,7 @@ import { useFrame } from "@react-three/fiber";
 import { BRAND_LOGOS, LONG_CHAU_BLUE, VACCINE_LOGO, type LogoFile } from "@/demo/brands";
 import { COMPANY, COMPANY_COPY } from "@/demo/company";
 import { MEETING_ROOM } from "@/engine/presets";
+import { floorY, type FloorIndex } from "@/engine/levels";
 import { fmt, t, useLocale, type Message } from "@/i18n";
 import { signFitsFrame } from "./signGuard";
 import { makeNetworkBoardTexture, makeTextTexture } from "./sceneMaterials";
@@ -22,6 +23,8 @@ import { RECEPTION_Z } from "./floorplan";
 import { useLogoTexture } from "./brandTextures";
 
 const { x: RX, z: RZ, w: RW, d: RD } = MEETING_ROOM;
+/** The lobby, with reception and this wall, is on the ground floor (building/plan.ts RECEPTION). */
+const LOBBY_FLOOR: FloorIndex = 0;
 const FRONT = RZ + RD / 2 + 0.05;
 const PANEL_H = 2.75;
 const DOOR_HALF = 1.0;
@@ -116,8 +119,9 @@ function NetworkBoard({ position, width }: { position: [number, number, number];
 }
 
 export function BrandWall() {
+  // The brand wall is the ground-floor lobby's: its height comes from that floor, and it says so (userData.floor).
   return (
-    <group name="brand-wall">
+    <group name="brand-wall" position={[0, floorY(LOBBY_FLOOR), 0]} userData={{ floor: LOBBY_FLOOR }}>
       {/* Left panel: the chains, each on its own backlit plate with its real logo. */}
       <mesh castShadow position={[LEFT_X, PANEL_H / 2, FRONT]} geometry={geo.box(PANEL_W, PANEL_H, 0.08)} material={woodMat()} />
       <SignPlate text={COMPANY_COPY.fptShop} logo={BRAND_LOGOS.fptShop.onLight} position={[LEFT_X, 2.3, FRONT + 0.07]} />

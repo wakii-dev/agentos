@@ -36,7 +36,9 @@ export interface Pod {
   rect: PodRect;
   /** The lead's seat. */
   head: P2;
-  /** Where the banner hangs: over the middle of the rug. */
+  /** World height of the pod's floor (the lead's walking surface). */
+  floorY: number;
+  /** Where the banner hangs: over the middle of the rug, over the team's heads on their floor. */
   banner: [number, number, number];
 }
 
@@ -65,7 +67,9 @@ export function buildPods(people: Person[], departments: Department[]): Pod[] {
     const minZ = Math.min(...corners.map((c) => c[1])) - POD_PAD_M;
     const maxZ = Math.max(...corners.map((c) => c[1])) + POD_PAD_M;
     const rect: PodRect = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ };
-    return [{ id: lead.id, lead, members, color: colors.get(lead.department) ?? FALLBACK_COLOR, rect, head, banner: [rect.x, BANNER_Y, rect.z] as [number, number, number] }];
+    // Over the team's heads on the team's own floor (Stage 6B: three floors).
+    const y0 = lead.workstation.position[1] ?? 0;
+    return [{ id: lead.id, lead, members, color: colors.get(lead.department) ?? FALLBACK_COLOR, rect, head, floorY: y0, banner: [rect.x, y0 + BANNER_Y, rect.z] as [number, number, number] }];
   });
 }
 

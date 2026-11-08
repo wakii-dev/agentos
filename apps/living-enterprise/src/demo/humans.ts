@@ -12,6 +12,7 @@
  */
 import type { AvatarLook, HumanColleague } from "@/domain/types";
 import { headSeat } from "./layout";
+import { MORE_LEADS } from "./humansMore";
 
 type Lead = Omit<HumanColleague, "workstation" | "baseState">;
 const look = (skin: string, hair: string, outfit: string, build: AvatarLook["build"], glasses?: boolean): AvatarLook =>
@@ -80,6 +81,6 @@ const LEADS: Lead[] = [
   },
 ];
 
-export const DEMO_HUMANS: HumanColleague[] = LEADS.map((l) => ({ ...l, workstation: headSeat(l.id), baseState: "IDLE" }));
+export const DEMO_HUMANS: HumanColleague[] = [...LEADS, ...MORE_LEADS].map((l) => ({ ...l, workstation: headSeat(l.id), baseState: "IDLE" }));
 
 export const DEMO_HUMAN_BY_ID: Record<string, HumanColleague> = Object.fromEntries(DEMO_HUMANS.map((h) => [h.id, h]));

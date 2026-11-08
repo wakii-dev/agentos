@@ -88,19 +88,6 @@ export const LIVE_NOTE = defineMessages({
   llmCost: { vi: "Chi phí", en: "Cost" },
 });
 
-export const WHAT_IF = defineMessages({
-  title: { vi: "Nếu đầu tư thêm thì hiệu quả tăng bao nhiêu?", en: "What if we invest more?" },
-  scope: { vi: "Đầu tư cho", en: "Invest in" },
-  departments: { vi: "Phòng ban", en: "Departments" },
-  workers: { vi: "Nhân viên số", en: "Digital workers" },
-  capacity: { vi: "Công suất thêm", en: "Added capacity" },
-  addedHours: { vi: "Giờ tiết kiệm thêm", en: "Added hours saved" },
-  addedValue: { vi: "Giá trị thêm", en: "Added value" },
-  addedCost: { vi: "Chi phí thêm", en: "Added cost" },
-  valuePerUsd: { vi: "Giá trị / $1 thêm", en: "Value / added $1" },
-  assumptions: { vi: "Phép tính tuyến tính trên số mô phỏng: giờ, giá trị và chi phí biến đổi (AI, hạ tầng, công cụ) tăng cùng tỷ lệ; phí nền tảng giữ nguyên; tối đa +{max}%. Chỉ để minh hoạ, không phải dự báo kết quả thực tế.", en: "Linear arithmetic on simulated numbers: hours, value and variable cost (AI, infra, tools) rise by the same share; the platform fee stays flat; at most +{max}%. An illustration, not a forecast of real results." },
-});
-
 export const BASIS = defineMessages({
   line: { vi: "{hours} × {rate}/h", en: "{hours} × {rate}/h" },
   withRevenue: { vi: "{line} + doanh thu {revenue}", en: "{line} + revenue {revenue}" },

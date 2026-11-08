@@ -1,11 +1,10 @@
 /**
- * Initials disc shared by roster, profile and timeline. Ring = the worker's outfit colour (matches
- * the 3D avatar), glow = classification (AI cyan / Automation green). Hex colours are inline on
- * purpose: they must match the three.js materials (tokens are CSS-only).
+ * Initials disc shared by roster, profile and timeline. Ring = the kind's colour (KINDS: AI aqua teal,
+ * automation orchid, people warm sand), glow = a digital worker, squared = automation. Colours come
+ * from the kind tokens (styles.css), the same palette as the 3D (ui/labels.ts KIND_HEX).
  */
 import clsx from "clsx";
 import type { AvatarLook, WorkerKind } from "@/domain/types";
-import { KIND_HEX } from "@/ui/labels";
 
 export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
 
@@ -29,29 +28,30 @@ export function initialsOf(name: string): string {
   return words.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join("");
 }
 
-function hexToRgba(hex: string, alpha: number): string {
-  const h = hex.replace("#", "");
-  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
-export function AvatarDisc({ name, kind, look, size = "md", glow = true, className }: {
+export function AvatarDisc({ name, kind, size = "md", glow = true, className }: {
   name: string;
   kind: WorkerKind | "human";
+  /** Accepted for callers' convenience; the ring is the kind's colour, not the outfit's (KINDS). */
   look?: AvatarLook;
   size?: AvatarSize;
   glow?: boolean;
   className?: string;
 }) {
-  const ring = kind === "human" ? "var(--color-human)" : look?.outfit ?? KIND_HEX[kind];
-  const shadow = kind !== "human" && glow ? `0 0 0 2px ${ring}, 0 0 14px ${hexToRgba(KIND_HEX[kind], 0.45)}` : `0 0 0 2px ${ring}`;
+  // KINDS: the ring is the kind's own colour for everyone, the glow marks a digital worker, and an
+  // automation worker's disc is squared like its station; a person's is round with no light.
+  const ring = `0 0 0 2px var(${KIND_VAR[kind]})`;
+  const shadow = kind !== "human" && glow ? `${ring}, var(${GLOW_VAR[kind]})` : ring;
   return (
     <span
       aria-hidden
-      className={clsx("inline-flex shrink-0 select-none items-center justify-center rounded-full bg-card-solid font-semibold tracking-wide text-ink", SIZE[size], className)}
+      data-kind={kind}
+      className={clsx("inline-flex shrink-0 select-none items-center justify-center bg-card-solid font-semibold tracking-wide text-ink", kind === "automation" ? "rounded-[28%]" : "rounded-full", SIZE[size], className)}
       style={{ boxShadow: shadow }}
     >
       {initialsOf(name)}
     </span>
   );
 }
+
+const KIND_VAR: Record<WorkerKind | "human", string> = { ai: "--color-ai", automation: "--color-automation", human: "--color-human" };
+const GLOW_VAR: Record<WorkerKind, string> = { ai: "--shadow-glow-ai", automation: "--shadow-glow-automation" };

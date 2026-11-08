@@ -16,7 +16,10 @@ import { CAMERA_PRESETS, PRESET_LABEL, type CameraPreset } from "@/engine/preset
 import { COMMON, defineMessages, setLocale, t, useLocale, type Locale } from "@/i18n";
 import { PRODUCT } from "@/ui/labels";
 import { Button, Chip, DemoBadge, IconButton } from "@/ui/common";
+import { DayButton } from "@/ui/day";
+import { XrayToggle } from "@/ui/xray";
 import { DisplayMenu } from "./DisplayMenu";
+import { LiveSourceNotice } from "./LiveSourceNotice";
 import { HEADER_H } from "./layout";
 
 /** One look for both pills: floating glass, a hairline edge, a soft shadow, the card radius. */
@@ -102,14 +105,20 @@ export function Header() {
         {mode === "demo" ? (
           <DemoBadge />
         ) : (
-          <Chip tone={LIVE_TONE[liveState]} pulse={liveState === "connected"} className="whitespace-nowrap uppercase tracking-wider" testId="live-badge">
-            {t(COMMON.live)} · {t(LIVE_MSG[liveState])}
-          </Chip>
+          <>
+            <Chip tone={LIVE_TONE[liveState]} pulse={liveState === "connected"} className="whitespace-nowrap uppercase tracking-wider" testId="live-badge">
+              {t(COMMON.live)} · {t(LIVE_MSG[liveState])}
+            </Chip>
+            <LiveSourceNotice />
+          </>
         )}
       </div>
 
       <div className={clsx(PILL, "shrink-0 gap-1 px-1.5")}>
         <DisplayMenu />
+        {/* Round 3 (spec IA): X-Ray (R-24) and "Một ngày trong 60 giây" (R-20) sit beside the display menu; each owns its divider. */}
+        <XrayToggle />
+        <DayButton />
         <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />
         <Camera aria-hidden className="ml-1 h-3.5 w-3.5 text-muted" />
         <select

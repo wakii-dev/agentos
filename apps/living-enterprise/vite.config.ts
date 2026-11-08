@@ -9,7 +9,14 @@ const here = import.meta.dirname;
 // Demo Mode needs no backend. Live Mode talks to the BFF of a running portal via the same
 // `/bff/api/*` contract the portal uses (services/ui-v2/src/lib/http.ts); point the proxy at
 // a port-forwarded BFF with VITE_BFF_PROXY (read-only endpoints only).
-export default defineConfig(() => ({
+//
+// Portal build (spec R-33): `vite build --mode portal` serves the app under PORTAL_BASE inside the
+// ui-v2 image (infra/docker/ui-v2.Dockerfile copies dist/ there, ui-v2-nginx.conf has the location).
+// Every other mode, `npm run dev` and the e2e lane included, keeps "/".
+const PORTAL_BASE = "/living-enterprise/";
+
+export default defineConfig(({ mode }) => ({
+  base: mode === "portal" ? PORTAL_BASE : "/",
   plugins: [react(), tailwindcss()],
   resolve: { alias: [{ find: "@", replacement: path.resolve(here, "./src") }] },
   build: {

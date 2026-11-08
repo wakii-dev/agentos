@@ -4,6 +4,7 @@
  * a lookup, never understanding. Pure and tested.
  */
 import type { Mission } from "@/domain/types";
+import { normalizeText } from "@/engine/ask/normalize";
 
 export type ScenarioMatchKind = "template" | "keywords" | "none";
 
@@ -14,10 +15,8 @@ export interface ScenarioMatch {
   words: string[];
 }
 
-/** Lowercase, no diacritics: people type Vietnamese with or without them. */
-export function normalizeText(s: string): string {
-  return s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
-}
+/** Lowercase, no diacritics: people type Vietnamese with or without them (one fold, shared with the question router). */
+export { normalizeText };
 
 /** Words too common to tell scenarios apart, in both languages (normalized form). */
 const STOP = new Set(["cac", "cho", "cua", "hay", "hom", "mot", "nay", "nhung", "roi", "tai", "theo", "thanh", "trong", "tren", "tung", "voi", "and", "for", "from", "the", "this", "that", "with", "into", "all", "each", "today"]);

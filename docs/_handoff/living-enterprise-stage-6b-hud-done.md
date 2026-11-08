@@ -248,3 +248,17 @@ An earlier capture (20:28) had a black close-up: `followWorker` landed on a work
 - "Đi tới" end to end: it depends on WALK's rig.
 - Live Mode with the new layers against a real BFF.
 - A process slip: I opened PNG files in my own context with read_file, against the rule "never read PNGs in your own context". They came back as binary text and gave me no visual information. Every judgement above comes from the sub-agent reads.
+
+## Resume 2026-11-07 (late): `e2e/command.spec.ts:266` at 1280×720
+
+- **Result: passes, no code change.** I could not reproduce the failure, so no HUD fix was made.
+- **Setup issue found first:** the first run failed all 7 tests with `browserType.launch: Executable doesn't exist ... chromium_headless_shell-1248`. Playwright 1.64.1 needs browser build 1248; only 1223 was installed on this machine. I ran `npx playwright install chromium` (browser cache in `%LOCALAPPDATA%\ms-playwright`, no repo change).
+- **Runs** (from `apps/living-enterprise`, BUILDING editing `src/scene/**` at the same time):
+  - `npx playwright test e2e/command.spec.ts -g "Presentation act 3 at 1280"` → `1 passed (1.3m)`
+  - `npx playwright test e2e/command.spec.ts` (full file) → `7 passed (10.0m)`, including both `:266` viewports.
+  - `npx tsc --noEmit` → exit 0, no output.
+  - `npx eslint src --max-warnings=0` → exit 0, no output.
+- **Cause of the earlier ✘: unknown.** The earlier run was killed before its report, and its artifacts (`tmp/stage-6b-hud/`) are not on this machine. The guesses in "Remaining HUD work" item 1 (the command dock position, a wider header) are ruled out at 1280×720: the overlap and in-viewport checks pass now. A likely but unproven cause is the dev-server reloading while BUILDING's floor layout was mid-change. That run also had red scene unit tests at the time.
+- **Brand logos:** `public/brand/` is missing here (gitignored), so the logos 404. The test passes anyway, so the 404s do not affect it.
+- **Files changed:** this handoff file only.
+- **Not checked:** the other shell specs (`smoke*.spec.ts`), and whether `:266` stays green across repeated runs. It passed twice here: once alone and once in the full file.

@@ -31,6 +31,7 @@ beforeEach(() => {
   s.setPanelOpen(false);
   s.setReducedMotion(false);
   s.closeCommandBar();
+  s.setAnswer(null);
 });
 afterEach(() => { cleanup(); setLocale("vi"); vi.useRealTimers(); useReveal.setState({ end: null, dismissedSeq: 0 }); });
 
@@ -40,7 +41,7 @@ describe("the pill", () => {
     wrap(<CommandBar />);
     expect(screen.queryByTestId("command-pill")).toBeNull();
     act(() => { store().setIntro("done"); });
-    expect(screen.getByTestId("command-pill").textContent).toContain("Giao nhiệm vụ");
+    expect(screen.getByTestId("command-pill").textContent).toContain("Hỏi hoặc giao việc");
     expect(screen.getByTestId("command-hint").textContent).toMatch(/Điều phối viên AI/);
     fireEvent.click(screen.getByTestId("command-pill"));
     expect(store().commandBar.open).toBe(true);
@@ -61,18 +62,28 @@ describe("the pill", () => {
     expect(isCommandKey({ key: "/", ctrlKey: false, metaKey: false, altKey: false, shiftKey: true })).toBe(false);
     expect(isCommandKey({ key: "k", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false })).toBe(false);
   });
-  it("is off in Live Mode, says why, and shows nothing simulated", () => {
+  it("in Live Mode reads \"Hỏi\": it opens for questions only, says why, and never gives a mission", () => {
     act(() => { store().setMode("live"); });
     wrap(<CommandBar />);
     const pill = screen.getByTestId("command-pill");
-    expect(pill.getAttribute("aria-disabled")).toBe("true");
-    expect(pill.textContent).toContain("Chế độ trực tiếp chỉ đọc");
-    expect(screen.getByTestId("command-live-note").textContent).toMatch(/không mô phỏng/);
-    fireEvent.click(pill);
+    expect(pill.getAttribute("aria-disabled")).toBeNull();
+    expect(pill.textContent).toContain("Hỏi");
+    expect(pill.textContent).not.toContain("giao việc");
+    expect(screen.getByTestId("command-live-note").textContent).toMatch(/chỉ hỏi được.*không mô phỏng/);
     fireEvent.keyDown(window, { key: "/" });
-    expect(store().commandBar.open).toBe(false);
-    expect(screen.queryByTestId("command-composer")).toBeNull();
+    expect(store().commandBar.open).toBe(true);
+    const input = screen.getByTestId("command-input") as HTMLTextAreaElement;
+    expect(input.value).toBe("");
+    expect(screen.queryByTestId("command-template-" + hero().id)).toBeNull();
+    fireEvent.change(input, { target: { value: "xyzzy qwerty" } });
+    expect(screen.getByTestId("scenario-map").textContent).toContain("chỉ hỏi được, không giao việc");
+    fireEvent.click(screen.getByTestId("command-start"));
+    expect(store().commission.phase).toBe("idle");
+    expect(screen.queryByTestId("mobilisation")).toBeNull();
     expect(screen.queryByTestId("command-bar")).toBeNull();
+    expect(screen.getByTestId("ask-answer").getAttribute("data-ask-kind")).toBe("unknown");
+    expect(screen.getByTestId("ask-text").textContent).toContain("chỉ hỏi được, không giao việc");
+    act(() => { store().setAnswer(null); });
   });
   it("yields to the show outside act 3 and closes a bar left open", () => {
     wrap(<CommandBar />);

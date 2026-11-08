@@ -1,6 +1,35 @@
 import { describe, expect, it } from "vitest";
+import * as THREE from "three";
 import { PRESET_POSE } from "@/engine/presets";
-import { occludes, type View } from "./occluders";
+import { fadeMaterial, fadeStage, ghostOf, occludes, STEPPED_ASIDE, type View } from "./occluders";
+
+/** The shaders a material compiles to, without a renderer. */
+function compiled(m: THREE.Material): { vertexShader: string; fragmentShader: string } {
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+  return shader;
+}
+
+// Gate 6B blind review: a column in front of the floor-1 camera showed as a dotted see-through ghost.
+describe("how an occluder steps aside", () => {
+  it("ends not drawn at all, never as a faint ghost", () => {
+    expect(STEPPED_ASIDE).toBe(0);
+    expect(fadeStage(STEPPED_ASIDE)).toBe("gone");
+    expect(fadeStage(1)).toBe("solid");
+    expect(fadeStage(0.5)).toBe("fading");
+  });
+
+  it("fades with real alpha, without a screen-door pattern", () => {
+    const solid = fadeMaterial({ color: "#8e867b" });
+    const ghost = ghostOf(solid);
+    expect(compiled(solid).fragmentShader).not.toMatch(/discard|gl_FragCoord/);
+    expect(compiled(ghost).fragmentShader).not.toMatch(/discard|gl_FragCoord/);
+    expect(compiled(ghost).fragmentShader).toMatch(/diffuseColor\.a \*= vFade/);
+    expect(ghost.transparent).toBe(true);
+    expect(ghost.depthWrite).toBe(false);
+    expect(solid.transparent).toBe(false);
+  });
+});
 
 const pillar = { x: 0, z: -5, r: 0.39 };
 const forward: [number, number] = [0, -1];

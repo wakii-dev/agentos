@@ -30,6 +30,8 @@ import { sceneDebug } from "./sceneDebug";
 import { craneWaypoints } from "./walk/crane";
 import { WalkRig } from "./walk/WalkRig";
 import { packetAim, type PacketWas } from "./CameraRigPacket";
+import { splitPose } from "./parallel/frame";
+import { splitTeamOf } from "./parallel/team";
 
 const { ACTION } = CameraControlsImpl;
 const MAX_POLAR = (85 * Math.PI) / 180;
@@ -57,9 +59,19 @@ function look(c: CameraControlsImpl, p: Pose, smoothTime: number): void {
   void c.setLookAt(p.position[0], p.position[1], p.position[2], p.target[0], p.target[1], p.target[2], !useStore.getState().reducedMotion);
 }
 
+/** The split pose for a half-width frame of this camera (each half is half the canvas wide). */
+function splitFrame(s: AppState, camera: THREE.Camera): Pose | null {
+  const team = splitTeamOf(s);
+  const persp = camera as THREE.PerspectiveCamera;
+  return team && persp.isPerspectiveCamera ? splitPose(team, persp.aspect / 2, persp.fov, walkable().bounds(team.floor)) : null;
+}
+
 function applyCamera(c: CameraControlsImpl, cam: CameraRequest, transition: boolean): void {
   const s = useStore.getState();
   if (cam.department) {
+    // Two futures (R-26): both halves frame the department being tried, its people and the extra desks.
+    const split = s.split && s.whatIf?.groupId === cam.department ? splitFrame(s, c.camera) : null;
+    if (split) { look(c, split, c.smoothTime); return; }
     const dept = s.departments.find((d) => d.id === cam.department);
     if (dept) {
       void c.fitToBox(departmentBox(dept), transition, { paddingTop: 1.5, paddingBottom: 1.5, paddingLeft: 1.5, paddingRight: 1.5 });

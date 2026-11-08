@@ -35,6 +35,8 @@ function useCaption(): string | null {
   const activity = useWalk((s) => s.activity);
   const focusId = useWalk((s) => s.focusId);
   const floor = useWalk((s) => s.floor);
+  // In the lift, where it is going: `floor` is still the one being left until the doors open.
+  const rideTo = useWalk((s) => s.rideTo);
   const name = useStore((s) => { const p = findPerson(s, focusId); return p ? displayName(p) : null; });
   const detail = useStore((s) => {
     if (!focusId) return null;
@@ -42,7 +44,7 @@ function useCaption(): string | null {
     if (step && s.playback !== "idle") return t(step.name);
     return s.workers.some((w) => w.id === focusId) ? t(STATE_LABEL[selectWorkerState(s, focusId)]) : null;
   });
-  if (activity === "lift") return t(WALK.riding, { floor: t(FLOOR_NAME[floor]) });
+  if (activity === "lift") return t(WALK.riding, { floor: t(FLOOR_NAME[rideTo ?? floor]) });
   if (!name) return null;
   if (activity === "screen") return detail ? `${t(WALK.screenOf, { name })} · ${detail}` : t(WALK.screenOf, { name });
   if (activity === "packet") return t(WALK.following, { name });

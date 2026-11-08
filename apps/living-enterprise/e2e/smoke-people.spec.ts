@@ -13,7 +13,8 @@ test("the legend is always on the Living Office, one team chip per lead moves th
     const s = window.__livingEnterpriseStore!.getState();
     return s.humans.map((h) => ({ id: h.id, role: h.role.vi, n: s.workers.filter((w) => w.supervisorId === h.id).length })).filter((h) => h.n > 0);
   });
-  const leads = await page.evaluate(() => window.__livingEnterpriseStore!.getState().humans.length);
+  // Persons who lead a team: the front desk at reception (R-22) leads nobody and has no chip.
+  const leads = await page.evaluate(() => { const s = window.__livingEnterpriseStore!.getState(); return s.humans.filter((h) => s.workers.some((w) => w.supervisorId === h.id)).length; });
   test.skip(teams.length === 0, "this cast assigns no supervisors");
   const legend = page.getByTestId("pod-legend");
   await expect(legend).toBeVisible();

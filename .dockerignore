@@ -18,6 +18,14 @@ services/ui-v2/coverage
 services/bff/dist
 apps/cowork/dist
 apps/cowork-extension/dist
+# Living Enterprise (built into the ui-v2 image, spec living-enterprise R-33): local build output,
+# e2e results and screenshots only; src/, public/models/worker.glb and public/brand/** stay in.
+apps/living-enterprise/dist
+apps/living-enterprise/dist-demo
+apps/living-enterprise/tmp
+apps/living-enterprise/test-results
+apps/living-enterprise/playwright-report
+apps/living-enterprise/.vite
 
 # ── Rust build output (bff/edge-gateway/cowork) ────────────────────────────
 # `cargo build` inside infra/docker/edge-gateway.Dockerfile writes its own

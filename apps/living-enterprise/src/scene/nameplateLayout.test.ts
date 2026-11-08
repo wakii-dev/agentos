@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutPlates, overlaps, resolve, type PlateInput, type Rect } from "./nameplateLayout";
+import { layoutBubbles, layoutPlates, overlaps, personRects, resolve, type PlateInput, type Rect } from "./nameplateLayout";
 
 const BOUNDS: Rect = { l: 6, t: 6, r: 1434, b: 894 };
 const at = (x: number, y: number, w = 120, h = 30): Rect => ({ l: x, t: y, r: x + w, b: y + h });
@@ -73,5 +73,39 @@ describe("a tag that would stray from its head", () => {
   it("is placed wherever it fits when no limit is given (banners)", () => {
     const wall = { l: 0, r: 1440, t: 200, b: 700 };
     expect(layoutPlates([{ id: "a", active: true, rect: { l: 600, r: 800, t: 420, b: 470 } }], [wall], bounds).has("a")).toBe(true);
+  });
+});
+
+describe("a speech bubble never covers a person (Gate 6B blind review)", () => {
+  const bounds = { l: 0, t: 0, r: 1440, b: 900 };
+  const bubble = (id: string, rect: Rect): PlateInput => ({ id, active: true, rect });
+  const person = (id: string, x: number, top: number, feet: number, headPx: number) => {
+    const r = personRects({ x, y: top + headPx / 2 }, { x, y: top }, { x, y: feet }, headPx);
+    return { body: { id, ...r.body }, head: { id, ...r.head } };
+  };
+  // A team row behind the speaker, as the tower section shows it: small figures just above the speaker's head.
+  const team = Array.from({ length: 6 }, (_, i) => person(`t${i}`, 620 + i * 30, 150, 190, 10));
+
+  it("moves off every figure on screen", () => {
+    const out = layoutBubbles([bubble("s", { l: 600, r: 790, t: 125, b: 172 })], [], team.map((p) => p.body), team.map((p) => p.head), bounds, 150);
+    const r = out.get("s");
+    expect(r).toBeDefined();
+    for (const p of team) expect(overlaps(r as Rect, p.body)).toBe(false);
+  });
+
+  it("keeps at least off the faces, and off the speaker, when whole figures cannot be cleared within reach", () => {
+    // Bodies fill the band the bubble could reach; the faces leave room. The speaker is one of them.
+    const crowd = Array.from({ length: 40 }, (_, i) => person(i === 19 ? "s" : `c${i}`, 20 + i * 36, 290, 560, 12));
+    const out = layoutBubbles([bubble("s", { l: 629, r: 779, t: 330, b: 377 })], [{ l: 0, r: 1440, t: 0, b: 280 }], crowd.map((p) => p.body), crowd.map((p) => p.head), bounds, 150);
+    const r = out.get("s");
+    expect(r).toBeDefined();
+    for (const p of crowd) expect(overlaps(r as Rect, p.head)).toBe(false);
+    expect(overlaps(r as Rect, crowd[19].body)).toBe(false);
+  });
+
+  it("is not drawn at all rather than over someone's face", () => {
+    const wall = Array.from({ length: 30 }, (_, i) => ({ id: `w${i}`, l: 0, r: 1440, t: i * 30, b: i * 30 + 29 }));
+    const out = layoutBubbles([bubble("s", { l: 600, r: 790, t: 330, b: 377 })], [], wall, wall, bounds, 150);
+    expect(out.has("s")).toBe(false);
   });
 });
