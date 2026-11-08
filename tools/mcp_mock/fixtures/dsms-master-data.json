@@ -1,0 +1,388 @@
+{
+  "server_key": "dsms-master-data",
+  "display_name": "DSMS — danh mục dùng chung (aegis dsms-master-data)",
+  "_comment": [
+    "aegis dsms-master-data (spec ams-dsms-aegis R-1 / R-2, T-1; aegis MR !106): ONE read tool getDsmsMasterData = GET /api/Data/{TenantName}/{TemplateCode} of lc-master-data-api (kong-routes/apis/lc-master-data-api). aegis MR not delivered: no tools/list probe; names, arguments and fields follow the tools.yaml of the MR; verified_against null.",
+    "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). The upstream answers a BARE ARRAY; the hub reads it as {items: [...]} (mcp_wire.hub_view), so fixtures.default is a list and output_schema is the hub view. response.select is an allowlist: code, name, status, isSLMS, region, province, regulatedProvince, provinceInside, warehouseType; any other field is dropped. Shape read from CI on 2026-11-08 (Region 8, Area 271, WarehouseSubType 37, WarehouseType 27, ShopType 13, CountryRegion 14 records); this fixture is SYNTHETIC (invented codes 90x/91x, 'Mock' names).",
+    "The service itself does not check the token (A0 in the aegis openapi.yaml); Kong AI is the only check on this path."
+  ],
+  "tools": [
+    {
+      "name": "getDsmsMasterData",
+      "description": "Đọc một danh mục của DSMS theo mã template (Region, Area, WarehouseSubType, WarehouseType, ShopType, CountryRegion): danh sách mã và tên, kèm các trường tham chiếu (tỉnh của vùng, vùng của khu vực, loại kho của loại kho con). Chuỗi Long Châu: TenantName là flc. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "TenantName",
+          "TemplateCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "TenantName": {
+            "type": "string",
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          "TemplateCode": {
+            "type": "string",
+            "description": "Mã template: Region, Area, WarehouseSubType, WarehouseType, ShopType hoặc CountryRegion"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "boolean"
+                },
+                "isSLMS": {
+                  "type": "boolean"
+                },
+                "region": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "province": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "regulatedProvince": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "provinceInside": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "warehouseType": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "code": "00901",
+            "name": "Miền Mock A",
+            "status": true,
+            "province": [
+              {
+                "code": "901",
+                "name": "Tỉnh Mock 1"
+              },
+              {
+                "code": "902",
+                "name": "Tỉnh Mock 2"
+              }
+            ],
+            "regulatedProvince": [
+              {
+                "code": "911",
+                "name": "Tỉnh Mock 1"
+              },
+              {
+                "code": "912",
+                "name": "Tỉnh Mock 2"
+              }
+            ]
+          },
+          {
+            "code": "00902",
+            "name": "Miền Mock B",
+            "status": true,
+            "province": [
+              {
+                "code": "903",
+                "name": "Tỉnh Mock 3"
+              }
+            ],
+            "regulatedProvince": [
+              {
+                "code": "913",
+                "name": "Tỉnh Mock 3"
+              }
+            ]
+          },
+          {
+            "code": "00903",
+            "name": "Miền Mock C",
+            "status": true,
+            "province": [
+              {
+                "code": "904",
+                "name": "Tỉnh Mock 4"
+              }
+            ],
+            "regulatedProvince": [
+              {
+                "code": "914",
+                "name": "Tỉnh Mock 4"
+              }
+            ]
+          }
+        ]
+      },
+      "fixture_by_argument": "TemplateCode",
+      "fixture_overrides": {
+        "Area": [
+          {
+            "code": "01901",
+            "name": "Mock A - KV1",
+            "status": true,
+            "region": {
+              "code": "00901",
+              "name": "Miền Mock A"
+            },
+            "provinceInside": [
+              {
+                "code": "10000",
+                "name": "Default"
+              },
+              {
+                "code": "01911",
+                "name": "Tỉnh Mock 1"
+              }
+            ]
+          },
+          {
+            "code": "01902",
+            "name": "Mock B - KV1",
+            "status": true,
+            "region": {
+              "code": "00902",
+              "name": "Miền Mock B"
+            },
+            "provinceInside": [
+              {
+                "code": "10000",
+                "name": "Default"
+              }
+            ]
+          }
+        ],
+        "WarehouseSubType": [
+          {
+            "code": "010",
+            "name": "Kho bán hàng",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "020",
+            "name": "Kho hàng chờ",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "030",
+            "name": "Kho hàng lỗi",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "040",
+            "name": "Kho cận date",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "050",
+            "name": "Kho hàng hủy",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "060",
+            "name": "Kho trưng bày",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "073",
+            "name": "Kho khuyến mãi",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "077",
+            "name": "Kho tạm",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          },
+          {
+            "code": "090",
+            "name": "Kho hàng trả",
+            "status": true,
+            "warehouseType": [
+              {
+                "code": "1",
+                "name": "Loại kho mock"
+              }
+            ]
+          }
+        ],
+        "WarehouseType": [
+          {
+            "code": "1",
+            "name": "Loại kho mock",
+            "status": true
+          },
+          {
+            "code": "2",
+            "name": "Loại kho mock 2",
+            "status": true
+          }
+        ],
+        "ShopType": [
+          {
+            "code": "LC",
+            "name": "Long Châu",
+            "isSLMS": false,
+            "status": true
+          },
+          {
+            "code": "LIFESTYLE",
+            "name": "LifeStyle",
+            "isSLMS": false,
+            "status": true
+          },
+          {
+            "code": "LAB",
+            "name": "Xét Nghiệm",
+            "isSLMS": false,
+            "status": true
+          }
+        ],
+        "CountryRegion": [
+          {
+            "code": "00951",
+            "name": "Miền Mock Quốc Gia",
+            "status": true,
+            "province": [
+              {
+                "code": "901",
+                "name": "Tỉnh Mock 1"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "wire": {
+    "mcp_path": "/mcp/dsms-master-data",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  }
+}

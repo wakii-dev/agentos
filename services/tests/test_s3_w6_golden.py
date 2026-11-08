@@ -16,8 +16,8 @@ from services.tests._golden_fake_engine import (
 PACK_FILE = "ams-w6-access-config-admin.json"
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
 TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
-           "wf_ams_sr_05_1": ("fptshop", "long_chau"), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
-           "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("fptshop", "long_chau")}
+           "wf_ams_sr_05_1": ("long_chau",), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
+           "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("long_chau",)}
 CASES = [(wf, t) for wf, ts in TENANTS.items() for t in ts]
 #: The FPT Chat double (spec access-request-chat-self-service R-13): a run whose request
 #: carries this synthetic marker is refused (golden case chat_notify_fail); others are sent.
@@ -67,7 +67,7 @@ def test_the_deliberately_broken_set_exits_non_zero(tmp_path, wf):
 
 @pytest.mark.parametrize(("wf", "write"), [
     ("wf_ams_inc_17_1", "uservices.create_fim_ticket"),
-    ("wf_ams_sr_05_1", "dsms.create_warehouses"),
+    ("wf_ams_sr_05_1", "dsms-shop-write.createDsmsWarehouse"),
     ("wf_ams_sr_10_1", "doc-library.grant_user_access"),
 ])
 def test_a_write_before_the_approval_fails_the_gate(tmp_path, wf, write):

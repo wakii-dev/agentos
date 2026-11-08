@@ -7,7 +7,8 @@
 #   mcp-mock-ssc      until golden2 moves to the shared mock (spec Design §Mock chung).
 #   mcp-mock-<aegis>  aegis-wired servers at /mcp/<server_key>, one pod each:
 #                     lc-leave, lc-leave-request, lc-inside-hr, ict-order-read,
-#                     ict-log-read, ict-payment-read.
+#                     ict-log-read, ict-payment-read, dsms-master-data, dsms-shop-read,
+#                     dsms-shop-write.
 #   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-files,jira-files-write,jira-requester-read,jira-admin,confluence,confluence-admin`
 #                     (need X-Jira-Token / X-Confluence-Token): one process so a read-back
 #                     reflects the grant of the same run (R-21, AD-11). Each key keeps its
@@ -604,6 +605,189 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: ict-payment-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-dsms-master-data
+  namespace: agentos
+  labels: { app: mcp-mock, server: dsms-master-data, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>
+  # (/mcp/dsms-master-data), the aegis URL shape (spec ams-dsms-aegis T-1). Synthetic reference lists only (regions, areas, warehouse types) - no DSMS behind it.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: dsms-master-data }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: dsms-master-data, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "dsms-master-data", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-dsms-master-data
+  namespace: agentos
+  labels: { app: mcp-mock, server: dsms-master-data, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: dsms-master-data }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-dsms-shop-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: dsms-shop-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>
+  # (/mcp/dsms-shop-read), the aegis URL shape (spec ams-dsms-aegis T-1). Synthetic shops 89901 / 89902 and partial-match cases; allowlisted fields only (no DQG password / account, no cash account).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: dsms-shop-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: dsms-shop-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "dsms-shop-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-dsms-shop-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: dsms-shop-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: dsms-shop-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-dsms-shop-write
+  namespace: agentos
+  labels: { app: mcp-mock, server: dsms-shop-write, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>
+  # (/mcp/dsms-shop-write), the aegis URL shape (spec ams-dsms-aegis T-1). Synthetic writes: the call is counted and answered, nothing is stored or sent to a DSMS.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: dsms-shop-write }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: dsms-shop-write, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "dsms-shop-write", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-dsms-shop-write
+  namespace: agentos
+  labels: { app: mcp-mock, server: dsms-shop-write, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: dsms-shop-write }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

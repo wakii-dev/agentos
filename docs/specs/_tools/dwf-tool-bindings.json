@@ -1671,34 +1671,51 @@
   "SR-05.1#4": {
    "skill": "Thực hiện: Mã shop; các trường cần cập nhật",
    "tools": {
-    "dsms": [
-     "get_shop",
-     "upsert_shop"
+    "dsms-shop-read": [
+     "findDsmsShop",
+     "getDsmsShop"
+    ],
+    "dsms-shop-write": [
+     "updateDsmsShop"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Phải tìm shop đã có trước khi cập nhật (Điều kiện: shop đã có?)"
+   "note": "Điều kiện 'shop đã có (tạo tạm để nhập hàng)?': tra shop theo mã (khớp ĐÚNG mã), xem hiện trạng, rồi cập nhật khi đã có. spec ams-dsms-aegis R-4, AD-1…AD-3 (aegis MR !106: dsms-shop-read, dsms-shop-write). Thay get_shop / upsert_shop của mock cũ.",
+   "verdict_pass2": "fixed"
   },
   "SR-05.1#5": {
    "skill": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
    "tools": {
-    "dsms": [
-     "get_shop",
-     "upsert_shop"
+    "dsms-shop-write": [
+     "createDsmsShop"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Điều kiện 'chưa có shop' cần get_shop trước khi tạo mới"
+   "note": "Điều kiện 'chưa có shop': tạo mới bằng createDsmsShop, chỉ khi bước tra ở #4 cho thấy chưa có (guard khớp đúng mã) và đã có shop_value. spec ams-dsms-aegis R-4.",
+   "verdict_pass2": "fixed"
   },
   "SR-05.1#6": {
    "skill": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
    "tools": {
-    "dsms": [
-     "create_warehouses"
+    "dsms-shop-read": [
+     "findDsmsWarehouse"
+    ],
+    "dsms-shop-write": [
+     "createDsmsWarehouse"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Tạo kho + 9 kho con; 'Mã shop' là input, upsert_shop thừa"
+   "note": "Tạo bản ghi kho của shop (code = mã shop, name = mã kết nối, 9 kho con): tra kho trước, chỉ tạo khi chưa có (mỗi shop một bản ghi kho). spec ams-dsms-aegis R-4, AD-4.",
+   "verdict_pass2": "fixed",
+   "after": {
+    "dsms-shop-write.createDsmsWarehouse": [
+     {
+      "definition": "column_derive",
+      "suffix": "result",
+      "title": "Kết luận: shop và kho đã tạo, cập nhật, đã có hoặc không ghi (khớp ĐÚNG mã)"
+     }
+    ]
+   }
   },
   "SR-05.1#7": {
    "skill": "Thực hiện: Ảnh shop đã tạo",
@@ -1884,12 +1901,26 @@
   "SR-17.1#1": {
    "skill": "Tra DSMS: Khu vực; tỉnh thành của shop",
    "tools": {
-    "dsms": [
-     "get_region"
+    "dsms-shop-read": [
+     "findDsmsShop",
+     "getDsmsShop"
+    ],
+    "dsms-master-data": [
+     "getDsmsMasterData"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_region"
+   "note": "Khu vực mới có chứa tỉnh của shop? Tra shop theo mã (khớp ĐÚNG mã) lấy tỉnh, đọc danh mục Region, rồi kiểm tất định (column_derive). spec ams-dsms-aegis R-3 (aegis MR !106).",
+   "after": {
+    "dsms-master-data.getDsmsMasterData": [
+     {
+      "definition": "column_derive",
+      "suffix": "region_check",
+      "title": "Kiểm khu vực mới có chứa tỉnh của shop (khớp mã tỉnh, tách tỉnh cũ và mới)"
+     }
+    ]
+   },
+   "verdict_pass2": "fixed"
   },
   "SR-17.1#2": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",

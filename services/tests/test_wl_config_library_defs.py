@@ -211,7 +211,11 @@ def test_every_w6_system_step_resolves_and_writes_follow_an_approval():
                                   # SR-10.1 moved to the aegis servers (spec
                                   # mcp-aegis-jira-confluence R-4); kept for other users
                                   "mcp_jira_confluence_get_user_access",
-                                  "mcp_jira_confluence_grant_user_access"}
+                                  "mcp_jira_confluence_grant_user_access",
+                                  # SR-05.1 / SR-17.1 moved to the aegis dsms-* servers (spec
+                                  # ams-dsms-aegis): the four mock-contract definitions stay published
+                                  "mcp_dsms_create_warehouses", "mcp_dsms_get_region",
+                                  "mcp_dsms_get_shop", "mcp_dsms_upsert_shop"}
 
 
 def test_the_w4_cms_read_resolves():

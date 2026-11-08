@@ -44,7 +44,7 @@ SYSTEM_MAP: dict[str, list[tuple[str, str]]] = {
     "Promotion": [("promotion", MCP)], "Web Promotion": [("promotion", MCP)],
     "PIM": [("pim", MCP)], "POS": [("pos", MCP)], "AR": [("ar", MCP)],
     "PTT": [("ptt-notify", MCP)], "Outbound": [("outbound-fsell", MCP)],
-    "ePayment": [("epayment", MCP)], "DSMS": [("dsms", MCP)], "IAM": [("iam", MCP)],
+    "ePayment": [("epayment", MCP)], "DSMS": [("dsms-master-data", MCP), ("dsms-shop-read", MCP), ("dsms-shop-write", MCP)], "IAM": [("iam", MCP)],
     "Tool 87333": [("tool-87333", MCP)], "Uservices": [("uservices", MCP)],
     "CMS": [("cms", MCP)], "MRP": [("mrp", MCP)], "Outside": [("outside", MCP)],
     "OmniSupport": [("omni", MCP)], "Mail": [("mail", MCP)],
@@ -182,6 +182,19 @@ SERVERS += [
         ("create_warehouses", W, "L3", "shop_code, connector_code, sub_warehouses[]", "warehouse_ids[]"),
         ("upsert_shop", W, "L3", "shop_code, fields{legal_entity, region, name, address, main_warehouse, tm_account, sales_zone, business_type}", "shop_id, updated_fields[]"),
     ]),
+    ("dsms-master-data", "DSMS — danh mục dùng chung", "long_chau", "user (token người dùng, aegis kiểm lc-sso tenant lc)", [
+        ("getDsmsMasterData", R, "L0", "TenantName (flc), TemplateCode (Region | Area | WarehouseSubType | WarehouseType | ShopType | CountryRegion)", "items[{code, name, status?, isSLMS?, region{code, name}?, province[{code, name}]?, regulatedProvince[{code, name}]?, provinceInside[{code, name}]?, warehouseType[{code, name}]?}] (mảng trần bọc thành items)"),
+    ]),  # ams-dsms-aegis R-1 (aegis MR !106, lc-master-data-api)
+    ("dsms-shop-read", "DSMS — tra shop và kho", "long_chau", "user (token người dùng, aegis kiểm lc-sso tenant lc)", [
+        ("findDsmsShop", R, "L0", "SearchText (mã shop; khớp một phần mã hoặc tên)", "total, items[{id, code, name, status}] (items rỗng = chưa có shop)"),
+        ("findDsmsWarehouse", R, "L0", "SearchText (mã shop; code bản ghi kho = mã shop)", "total, items[{id, code, name = mã kết nối, status}] (items rỗng = chưa có kho)"),
+        ("getDsmsShop", R, "L0", "shopId (id từ findDsmsShop)", "code, name, status, shopType[], legalEntity, region, area, province, district, ward, address, shortAddress, nameOnBill, shortName, shopScope, wareHouseHO, wareHouseHOMRP, regionInsurance, provinceInside, regionInside, regulatedProvince, regulatedWard, regulatedAddress, regulatedShortAddress, openingDate, grandOpeningDate, closingDate, shopFeatures[], isGDP, isSameHubAddress (trường tham chiếu = MÃ; không có mật khẩu, tài khoản, liên lạc)"),
+    ]),  # ams-dsms-aegis R-1 / R-5 (aegis MR !106, lc-master-data-be)
+    ("dsms-shop-write", "DSMS — ghi shop và kho", "long_chau", "user (token người dùng, aegis kiểm lc-sso tenant lc)", [
+        ("createDsmsShop", W, "L3", "value{20 trường bắt buộc của template Shop: code, name, status, shopType[], nameOnBill, shopScope, legalEntity, address, province, district, ward, region, area, regionInsurance, provinceInside, regulatedProvince, regulatedWard, regulatedAddress, wareHouseHO, wareHouseHOMRP}", "id, code, name, templateCode"),
+        ("updateDsmsShop", W, "L3", "id (từ findDsmsShop), modifyDescription (mã ticket), value{như createDsmsShop}", "id, code, name, templateCode"),
+        ("createDsmsWarehouse", W, "L3", "value{code = mã shop, name = mã kết nối, status, warehouseSubtype[]}", "id, code, name, templateCode"),
+    ]),  # ams-dsms-aegis R-1 / R-4 (aegis MR !106, lc-master-data-be)
     ("iam", "IAM (phân quyền)", "cả hai", "user", [
         ("get_user_permissions", R, "L0", "username", "roles[], permissions[]"),
         ("grant_permission", W, "L3", "username, role, scope", "granted, audit_ref"),

@@ -297,7 +297,8 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
     assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "ict-order-read",
-                       "ict-log-read", "ict-payment-read", "jira",
+                       "ict-log-read", "ict-payment-read", "dsms-master-data",
+                       "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",
                        "jira-requester-read", "jira-admin", "confluence-admin"}
     assert not any(mcp_mock.wire_config(k)["annotations"] for k in outside)

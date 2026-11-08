@@ -29,11 +29,17 @@
       "wf_ams_inc_17_2": [
         "long_chau"
       ],
+      "wf_ams_sr_05_1": [
+        "long_chau"
+      ],
       "wf_ams_sr_09_1": [
         "long_chau"
       ],
       "wf_ams_sr_12_1": [
         "fptshop"
+      ],
+      "wf_ams_sr_17_1": [
+        "long_chau"
       ]
     }
   },
@@ -92,15 +98,40 @@
     },
     {
       "allow_tools": [
-        "create_warehouses",
-        "get_region",
-        "get_shop",
-        "upsert_shop"
+        "getDsmsMasterData"
       ],
+      "base_url": "http://mcp-mock-dsms-master-data.agentos.svc.cluster.local:8000/mcp/dsms-master-data",
+      "delegation_level": "L0",
+      "display_name": "DSMS — danh mục dùng chung",
+      "server_key": "dsms-master-data",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "findDsmsShop",
+        "findDsmsWarehouse",
+        "getDsmsShop"
+      ],
+      "base_url": "http://mcp-mock-dsms-shop-read.agentos.svc.cluster.local:8000/mcp/dsms-shop-read",
+      "delegation_level": "L0",
+      "display_name": "DSMS — tra shop và kho",
+      "server_key": "dsms-shop-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "createDsmsShop",
+        "createDsmsWarehouse",
+        "updateDsmsShop"
+      ],
+      "base_url": "http://mcp-mock-dsms-shop-write.agentos.svc.cluster.local:8000/mcp/dsms-shop-write",
       "delegation_level": "L3",
-      "display_name": "DSMS (danh mục shop/kho)",
-      "server_key": "dsms",
-      "token_strategy": "skill_owner_secret"
+      "display_name": "DSMS — ghi shop và kho",
+      "server_key": "dsms-shop-write",
+      "token_strategy": "user",
+      "transport": "aegis"
     },
     {
       "allow_tools": [
@@ -638,31 +669,31 @@
             "type": "string"
           },
           {
-            "name": "jira_project",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_role",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "monitor",
-            "type": "string",
-            "label": "Người Monitor (tài khoản Jira)",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Epayment – Không tìm thấy Manager phê duyệt",
@@ -1192,31 +1223,31 @@
             "type": "string"
           },
           {
-            "name": "jira_project",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_role",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "monitor",
-            "type": "string",
-            "label": "Người Monitor (tài khoản Jira)",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
@@ -1352,7 +1383,7 @@
       "data_classes": [
         "shop_master_data"
       ],
-      "data_purpose": "Tạo/cập nhật shop và 9 kho con trên DSMS theo thông tin KSNH trên ticket, sau khi AMS xác nhận; không xử lý dữ liệu cá nhân.",
+      "data_purpose": "Tạo/cập nhật shop và bản ghi kho (9 kho con) trên DSMS Long Châu theo thông tin KSNH trên ticket, sau khi AMS xác nhận và chỉ khi mã shop khớp đúng; không xử lý dữ liệu cá nhân.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -1405,7 +1436,14 @@
           {
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
-            "note": "Đối tượng các trường DSMS do W1 trích từ ticket/tệp KSNH — khoá: legal_entity, region, name, address, main_warehouse, tm_account, sales_zone, business_type (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh). Tên input do generator sinh (chờ cụm vào config workflow_inputs.phrases).",
+            "note": "Ngữ cảnh: đối tượng thông tin shop (tên, không phải mã DSMS) do W1 trích từ ticket/tệp KSNH. Không dùng để ghi: DSMS nhận MÃ, xem shop_value (spec ams-dsms-aegis AD-3).",
+            "required": true,
+            "type": "object"
+          },
+          {
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đối tượng các trường của template Shop trên DSMS (khoá = tên trường, trường tham chiếu nhận MÃ), do người chuẩn bị theo thông tin KSNH; AMS kiểm khi duyệt. Có đủ 20 trường bắt buộc (code, name, status, shopType, nameOnBill, shopScope, legalEntity, address, province, district, ward, region, area, regionInsurance, provinceInside, regulatedProvince, regulatedWard, regulatedAddress, wareHouseHO, wareHouseHOMRP) và code bằng shop_code. Bắt buộc: thiếu thì workflow báo lỗi ngay từ đầu vào, không chạy tiếp (AD-14).",
             "required": true,
             "type": "object"
           },
@@ -1415,6 +1453,7 @@
             "max_length": 64,
             "name": "shop_code",
             "note": "Mã shop trong thông tin KSNH (nhà thuốc 8xxxx, vaccine/xét nghiệm 58xxx).",
+            "pattern": "^(8[0-9]{4}|58[0-9]{3})$",
             "required": true,
             "type": "string"
           },
@@ -1743,31 +1782,31 @@
             "type": "string"
           },
           {
-            "name": "jira_project",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_role",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "monitor",
-            "type": "string",
-            "label": "Người Monitor (tài khoản Jira)",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Tạo kho và shop",
@@ -1823,12 +1862,12 @@
             "depends_on": [
               "s02_approval"
             ],
-            "id": "s04a_get_shop",
+            "id": "s04a_find_dsms_shop",
             "params": {
-              "shop_code": "${shop_code}"
+              "search_text": "${shop_code}"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_get_shop",
+              "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.1",
@@ -1837,16 +1876,15 @@
           },
           {
             "depends_on": [
-              "s04a_get_shop"
+              "s04a_find_dsms_shop"
             ],
-            "guard": "s04a_get_shop.name",
-            "id": "s04b_upsert_shop",
+            "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code",
+            "id": "s04b_get_dsms_shop",
             "params": {
-              "fields": "${shop_info}",
-              "shop_code": "${shop_code}"
+              "shop_id": "${s04a_find_dsms_shop.items.0.id}"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_upsert_shop",
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.2",
@@ -1855,73 +1893,159 @@
           },
           {
             "depends_on": [
-              "s04b_upsert_shop"
+              "s04b_get_dsms_shop"
             ],
-            "id": "s05a_get_shop",
+            "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+            "id": "s04c_update_dsms_shop",
             "params": {
-              "shop_code": "${shop_code}"
+              "modify_description": "${issue_key}: cập nhật shop ${shop_code} theo yêu cầu KSNH (AMS đã duyệt)",
+              "shop_id": "${s04a_find_dsms_shop.items.0.id}",
+              "value": "${shop_value}"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_get_shop",
+              "skill_id": "mcp_dsms_shop_write_update_dsms_shop",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5.1",
-            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira (5.1)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.3",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.3)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05a_get_shop"
+              "s04c_update_dsms_shop"
             ],
-            "guard": "not s04a_get_shop.name",
-            "id": "s05b_upsert_shop",
+            "guard": "s04a_find_dsms_shop.total == 0 and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+            "id": "s05_create_dsms_shop",
             "params": {
-              "fields": "${shop_info}",
-              "shop_code": "${shop_code}"
+              "value": "${shop_value}"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_upsert_shop",
+              "skill_id": "mcp_dsms_shop_write_create_dsms_shop",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5.2",
-            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira (5.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5",
+            "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s05b_upsert_shop"
+              "s05_create_dsms_shop"
             ],
-            "id": "s06_create_warehouses",
+            "guard": "(s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id",
+            "id": "s06a_find_dsms_warehouse",
             "params": {
-              "connector_code": "${connector_code}",
-              "shop_code": "${shop_code}",
-              "sub_warehouses": [
-                "010",
-                "020",
-                "030",
-                "040",
-                "050",
-                "060",
-                "073",
-                "077",
-                "090"
+              "search_text": "${shop_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_find_dsms_warehouse",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.1",
+            "title": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_find_dsms_warehouse"
+            ],
+            "guard": "s06a_find_dsms_warehouse.total == 0 and ((s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id) and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+            "id": "s06b_create_dsms_warehouse",
+            "params": {
+              "value": {
+                "code": "${shop_code}",
+                "name": "${connector_code}",
+                "status": true,
+                "warehouseSubtype": [
+                  "010",
+                  "020",
+                  "030",
+                  "040",
+                  "050",
+                  "060",
+                  "073",
+                  "077",
+                  "090"
+                ]
+              }
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.2",
+            "title": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090 (6.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_create_dsms_warehouse"
+            ],
+            "id": "s06c_result",
+            "inputs": {
+              "rows": [
+                {
+                  "connector_code": "${connector_code}",
+                  "find_code": "${s04a_find_dsms_shop.items.0.code?}",
+                  "find_total": "${s04a_find_dsms_shop.total?}",
+                  "new_id": "${s05_create_dsms_shop.id?}",
+                  "shop_code": "${shop_code}",
+                  "shop_name": "${s04b_get_dsms_shop.name?}",
+                  "upd_id": "${s04c_update_dsms_shop.id?}",
+                  "value_code": "${shop_value.code?}",
+                  "wh_code": "${s06a_find_dsms_warehouse.items.0.code?}",
+                  "wh_new_id": "${s06b_create_dsms_warehouse.id?}",
+                  "wh_total": "${s06a_find_dsms_warehouse.total?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "found_exact",
+                  "expr": "1 if find_total == 1 and find_code == shop_code else 0"
+                },
+                {
+                  "as": "absent",
+                  "expr": "1 if find_total == 0 else 0"
+                },
+                {
+                  "as": "shop_state",
+                  "expr": "'updated' if cell_text(upd_id) else ('created' if cell_text(new_id) else ('unclear' if not (found_exact or absent) else ('value_mismatch' if cell_text(value_code) != shop_code else 'not_written')))"
+                },
+                {
+                  "as": "wh_state",
+                  "expr": "'created' if cell_text(wh_new_id) else ('exists' if wh_total == 1 and wh_code == shop_code else ('unclear' if wh_total not in (0, None, '') else ('waiting' if not (found_exact or cell_text(new_id)) else 'not_written')))"
+                },
+                {
+                  "as": "shop_text",
+                  "expr": "('Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng), AMS kiểm tay trên DSMS' if shop_state == 'unclear' else ('Không ghi shop: code trong shop_value (' + cell_text(value_code) + ') khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: shop_value thiếu trường bắt buộc của template Shop (20 trường), AMS kiểm lại' if shop_state == 'not_written' else 'Không ghi shop')))))"
+                },
+                {
+                  "as": "wh_text",
+                  "expr": "('Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng, AMS kiểm tay trên DSMS' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho')))) "
+                },
+                {
+                  "as": "reply",
+                  "expr": "shop_text + '. ' + wh_text + '. AMS kiểm lại trên DSMS rồi chụp ảnh shop và kho đính kèm ticket.'"
+                }
               ]
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_create_warehouses",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6",
-            "title": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.3",
+            "title": "Kết luận: shop và kho đã tạo, cập nhật, đã có hoặc không ghi (khớp ĐÚNG mã)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s06_create_warehouses"
+              "s06c_result"
             ],
             "id": "s08a_jira_add_comment",
             "params": {
-              "comment_body": "Đã tạo/cập nhật shop ${shop_code} trên DSMS sau khi AMS xác nhận (mã shop DSMS: ${s04b_upsert_shop.shop_id?}${s05b_upsert_shop.shop_id?}; trường đã ghi: ${s04b_upsert_shop.updated_fields?}${s05b_upsert_shop.updated_fields?}). Kho cửa hàng mã kết nối ${connector_code}, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090: ${s06_create_warehouses.warehouse_ids}. Thông tin shop sau khi ghi: tên '${s05a_get_shop.name}', khu vực '${s05a_get_shop.region}'.",
+              "comment_body": "${s06c_result.rows_derived.0.reply}",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
@@ -1988,7 +2112,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -2386,31 +2510,31 @@
             "type": "string"
           },
           {
-            "name": "jira_project",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_role",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "monitor",
-            "type": "string",
-            "label": "Người Monitor (tài khoản Jira)",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Phân quyền IAM",
@@ -4109,31 +4233,31 @@
             "type": "string"
           },
           {
-            "name": "jira_project",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_role",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "monitor",
-            "type": "string",
-            "label": "Người Monitor (tài khoản Jira)",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -4267,7 +4391,7 @@
       "data_classes": [
         "shop_master_data"
       ],
-      "data_purpose": "Kiểm tra khu vực mới có chứa tỉnh thành của shop trên DSMS để AMS thay đổi khu vực; chỉ đọc, không xử lý dữ liệu cá nhân.",
+      "data_purpose": "Kiểm tra khu vực mới có chứa tỉnh thành của shop trên DSMS Long Châu để AMS thay đổi khu vực; chỉ đọc (tra shop theo mã khớp đúng, đọc danh mục Vùng miền), không xử lý dữ liệu cá nhân.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -4606,6 +4730,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
             "name": "connector_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4658,57 +4791,155 @@
             "type": "string"
           },
           {
-            "name": "jira_project",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_role",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "monitor",
-            "type": "string",
-            "label": "Người Monitor (tài khoản Jira)",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Hỗ trợ thay đổi khu vực",
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_region",
+            "id": "s01a_find_dsms_shop",
             "params": {
-              "region": "${new_region}",
-              "shop_code": "${shop_code}"
+              "search_text": "${shop_code}"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_get_region",
+              "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1",
-            "title": "Tra DSMS: Khu vực; tỉnh thành của shop",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1.1",
+            "title": "Tra DSMS: Khu vực; tỉnh thành của shop (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_region"
+              "s01a_find_dsms_shop"
+            ],
+            "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+            "id": "s01b_get_dsms_shop",
+            "params": {
+              "shop_id": "${s01a_find_dsms_shop.items.0.id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1.2",
+            "title": "Tra DSMS: Khu vực; tỉnh thành của shop (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_get_dsms_shop"
+            ],
+            "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+            "id": "s01c_get_dsms_master_data",
+            "params": {
+              "template_code": "Region",
+              "tenant_name": "flc"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_master_data_get_dsms_master_data",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1.3",
+            "title": "Tra DSMS: Khu vực; tỉnh thành của shop (1.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_get_dsms_master_data"
+            ],
+            "id": "s01d_region_check",
+            "inputs": {
+              "rows": [
+                {
+                  "find_code": "${s01a_find_dsms_shop.items.0.code?}",
+                  "find_total": "${s01a_find_dsms_shop.total?}",
+                  "new_region": "${new_region}",
+                  "regions": "${s01c_get_dsms_master_data.items?}",
+                  "shop_code": "${shop_code}",
+                  "shop_name": "${s01b_get_dsms_shop.name?}",
+                  "shop_province": "${s01b_get_dsms_shop.province?}",
+                  "shop_reg_province": "${s01b_get_dsms_shop.regulatedProvince?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "shop_found",
+                  "expr": "1 if find_total == 1 and find_code == shop_code else 0"
+                },
+                {
+                  "as": "region_name",
+                  "expr": "first_text([r['name'] for r in (regions or []) if r['name'] == new_region or r['code'] == new_region])"
+                },
+                {
+                  "as": "region_found",
+                  "expr": "1 if region_name else 0"
+                },
+                {
+                  "as": "match_old",
+                  "expr": "sum([1 for r in (regions or []) if r['name'] == region_name and 'province' in r for p in r['province'] if p['code'] == shop_province])"
+                },
+                {
+                  "as": "match_new",
+                  "expr": "sum([1 for r in (regions or []) if r['name'] == region_name and 'regulatedProvince' in r for p in r['regulatedProvince'] if p['code'] == shop_reg_province])"
+                },
+                {
+                  "as": "region_provinces",
+                  "expr": "join_text([p['name'] for r in (regions or []) if r['name'] == region_name and 'province' in r for p in r['province']], sep=', ')"
+                },
+                {
+                  "as": "verdict",
+                  "expr": "'shop_not_found' if not shop_found else ('region_not_found' if not region_found else ('province_unknown' if not cell_text(shop_province) else ('region_contains_province' if match_old > 0 else 'region_mismatch')))"
+                },
+                {
+                  "as": "reply",
+                  "expr": "('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực. AMS kiểm lại mã shop trong yêu cầu.' if verdict == 'shop_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực nào có tên hoặc mã “' + new_region + '” trong danh mục Vùng miền. AMS kiểm lại tên khu vực.' if verdict == 'region_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”. AMS bổ sung tỉnh thành của shop trên DSMS rồi kiểm lại.' if verdict == 'province_unknown' else ('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '. ' + ('AMS thực hiện thay đổi khu vực.' if verdict == 'region_contains_province' else 'AMS xác nhận lại khu vực hoặc tỉnh thành của shop với người yêu cầu.')))))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1.4",
+            "title": "Kiểm khu vực mới có chứa tỉnh của shop (khớp mã tỉnh, tách tỉnh cũ và mới)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_region_check"
             ],
             "id": "s02a_jira_add_comment",
             "params": {
-              "comment_body": "Kết quả kiểm tra DSMS cho shop ${shop_code}: tỉnh thành của shop '${s01_get_region.province}'; khu vực '${s01_get_region.region}' gồm các tỉnh ${s01_get_region.region_provinces} (khu vực yêu cầu: ${new_region}). AMS kiểm tỉnh thành của shop có thuộc khu vực mới rồi thực hiện thay đổi khu vực.",
+              "comment_body": "${s01d_region_check.rows_derived.0.reply}",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
@@ -4775,7 +5006,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.5"
+      "version": "1.2.0"
     }
   ]
 }

@@ -12,6 +12,18 @@
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1.jsonl",
       "tenant": "fptshop",
       "ref": "spec ams-sr-02-1-aegis R-13 (#1911): SR-02.1 (FADS, FPTShop) on the aegis ict-order-read + ict-payment-read mocks"
+    },
+    {
+      "workflow_id": "wf_ams_sr_05_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_05_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-dsms-aegis R-4 (#1935): SR-05.1 (tạo shop và kho, Long Châu) on the aegis dsms-shop-read + dsms-shop-write mocks"
+    },
+    {
+      "workflow_id": "wf_ams_sr_17_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_17_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-dsms-aegis R-3 (#1935): SR-17.1 (đổi khu vực, Long Châu) on the aegis dsms-shop-read + dsms-master-data mocks"
     }
   ]
 }

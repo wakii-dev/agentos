@@ -1,0 +1,492 @@
+{
+  "server_key": "dsms-shop-write",
+  "display_name": "DSMS — ghi shop và kho (aegis dsms-shop-write)",
+  "_comment": [
+    "aegis dsms-shop-write (spec ams-dsms-aegis R-1 / R-4, T-1; aegis MR !106): three WRITE tools of lc-master-data-be on POST/PUT /api/TemplateValue with the Shop / Warehouse template id FIXED by aegis (tools.yaml fixed): createDsmsShop, updateDsmsShop, createDsmsWarehouse. L3 + idempotency run_step; the workflow runs them only after an AMS approval. aegis MR not delivered, and NO write was ever sent to DSMS: the body is taken from the spec (value: free object) and from records read with GET (keys = template propertyName, reference fields = codes); verified_against null.",
+    "input_schema is stricter than DSMS on purpose: createDsmsShop / updateDsmsShop require the 20 required Shop keys (the template's isRequired fields, CI 2026-11-08) so an incomplete shop_value fails loud at the boundary, before the call. createDsmsWarehouse takes exactly {code = shop code, name = connector code, status, warehouseSubtype = sub-warehouse codes}.",
+    "Open (OQ-3): whether DSMS applies the calling employee's own DSMS permissions on these writes, and whether PUT replaces the record or only the fields sent. Output is {id, code, name, templateCode} of the record written (response.select)."
+  ],
+  "tools": [
+    {
+      "name": "createDsmsShop",
+      "description": "THAO TÁC GHI. Tạo một shop MỚI trên DSMS Long Châu (template Shop). Chỉ gọi khi findDsmsShop trả items rỗng và AMS đã duyệt. value là các trường của shop (khoá = tên trường template Shop, trường tham chiếu nhận MÃ).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "object",
+            "required": [
+              "code",
+              "name",
+              "status",
+              "shopType",
+              "nameOnBill",
+              "shopScope",
+              "legalEntity",
+              "address",
+              "province",
+              "district",
+              "ward",
+              "region",
+              "area",
+              "regionInsurance",
+              "provinceInside",
+              "regulatedProvince",
+              "regulatedWard",
+              "regulatedAddress",
+              "wareHouseHO",
+              "wareHouseHOMRP"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "boolean"
+              },
+              "shopType": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "nameOnBill": {
+                "type": "string",
+                "minLength": 1
+              },
+              "shopScope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "legalEntity": {
+                "type": "string",
+                "minLength": 1
+              },
+              "address": {
+                "type": "string",
+                "minLength": 1
+              },
+              "province": {
+                "type": "string",
+                "minLength": 1
+              },
+              "district": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ward": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string",
+                "minLength": 1
+              },
+              "area": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regionInsurance": {
+                "type": "string",
+                "minLength": 1
+              },
+              "provinceInside": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regulatedProvince": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regulatedWard": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regulatedAddress": {
+                "type": "string",
+                "minLength": 1
+              },
+              "wareHouseHO": {
+                "type": "string",
+                "minLength": 1
+              },
+              "wareHouseHOMRP": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "description": "Các trường của template Shop; trường tham chiếu nhận MÃ"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "id bản ghi"
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "code bản ghi"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tên bản ghi"
+          },
+          "templateCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "mã template"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "id": "5e0a0000-0000-4000-8000-00000000c0c1",
+          "code": "89903",
+          "name": "SHOP MOCK 89903",
+          "templateCode": "Shop"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "updateDsmsShop",
+      "description": "THAO TÁC GHI. Cập nhật một shop ĐÃ CÓ trên DSMS Long Châu. id lấy từ findDsmsShop, modifyDescription ghi mã ticket, value là bộ trường đầy đủ sau khi sửa. Chỉ gọi khi AMS đã duyệt.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "id",
+          "modifyDescription",
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "id shop lấy từ findDsmsShop"
+          },
+          "modifyDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Lý do cập nhật, mã ticket Jira"
+          },
+          "value": {
+            "type": "object",
+            "required": [
+              "code",
+              "name",
+              "status",
+              "shopType",
+              "nameOnBill",
+              "shopScope",
+              "legalEntity",
+              "address",
+              "province",
+              "district",
+              "ward",
+              "region",
+              "area",
+              "regionInsurance",
+              "provinceInside",
+              "regulatedProvince",
+              "regulatedWard",
+              "regulatedAddress",
+              "wareHouseHO",
+              "wareHouseHOMRP"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "boolean"
+              },
+              "shopType": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "nameOnBill": {
+                "type": "string",
+                "minLength": 1
+              },
+              "shopScope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "legalEntity": {
+                "type": "string",
+                "minLength": 1
+              },
+              "address": {
+                "type": "string",
+                "minLength": 1
+              },
+              "province": {
+                "type": "string",
+                "minLength": 1
+              },
+              "district": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ward": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string",
+                "minLength": 1
+              },
+              "area": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regionInsurance": {
+                "type": "string",
+                "minLength": 1
+              },
+              "provinceInside": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regulatedProvince": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regulatedWard": {
+                "type": "string",
+                "minLength": 1
+              },
+              "regulatedAddress": {
+                "type": "string",
+                "minLength": 1
+              },
+              "wareHouseHO": {
+                "type": "string",
+                "minLength": 1
+              },
+              "wareHouseHOMRP": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "description": "Các trường của template Shop; trường tham chiếu nhận MÃ"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "id bản ghi"
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "code bản ghi"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tên bản ghi"
+          },
+          "templateCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "mã template"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "id": "5e0a0000-0000-4000-8000-bbbba1c89901",
+          "code": "89901",
+          "name": "SHOP MOCK 89901",
+          "templateCode": "Shop"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "createDsmsWarehouse",
+      "description": "THAO TÁC GHI. Tạo bản ghi KHO của một shop trên DSMS Long Châu (template Warehouse) kèm danh sách kho con. Chỉ gọi khi findDsmsWarehouse trả items rỗng và AMS đã duyệt.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "object",
+            "required": [
+              "code",
+              "name",
+              "status",
+              "warehouseSubtype"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Mã shop"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Mã kết nối (ví dụ L2433)"
+              },
+              "status": {
+                "type": "boolean"
+              },
+              "warehouseSubtype": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "maxItems": 20,
+                "description": "Mã kho con"
+              }
+            }
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "id bản ghi"
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "code bản ghi"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tên bản ghi"
+          },
+          "templateCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "mã template"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "id": "7a0b0000-0000-4000-8000-00000000c0c2",
+          "code": "89902",
+          "name": "L9902",
+          "templateCode": "Warehouse"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    }
+  ],
+  "wire": {
+    "mcp_path": "/mcp/dsms-shop-write",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  }
+}
