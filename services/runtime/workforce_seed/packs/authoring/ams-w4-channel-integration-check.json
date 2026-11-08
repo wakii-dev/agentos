@@ -1121,7 +1121,7 @@
           }
         }
       },
-      "version": "1.0.5"
+      "version": "1.0.6"
     },
     "wf_ams_inc_18_1": {
       "status": "published",
@@ -1244,7 +1244,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     }
   }
 }

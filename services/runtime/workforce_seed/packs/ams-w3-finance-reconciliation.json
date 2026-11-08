@@ -1053,7 +1053,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -1771,7 +1771,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -2512,7 +2512,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.4"
+      "version": "1.0.5"
     },
     {
       "data_classes": [
@@ -3429,7 +3429,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -4106,7 +4106,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -4726,7 +4726,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.4"
+      "version": "1.0.5"
     }
   ]
 }

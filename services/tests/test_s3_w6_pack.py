@@ -129,10 +129,11 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     1.1.2 = SR-10.1's required ``request_reason`` (R-20) joins the widened contract;
     1.1.3 = the ticket envelope's ``issue_key`` carries its pattern (#1825);
     1.1.4 = the envelope derives issue_key / project_key / issue_type (#1832 R-21);
-    1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9)."""
+    1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9);
+    1.1.6 = jira_project / jira_role / monitor join the widened contract (#1845, #1939)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.5"
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.6"
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 

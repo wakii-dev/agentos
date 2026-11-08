@@ -166,7 +166,7 @@
           }
         }
       },
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     "wf_ams_sr_01_2": {
       "data_classes": [
@@ -294,7 +294,7 @@
           }
         }
       },
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     "wf_ams_sr_04_1": {
       "data_classes": [
@@ -369,7 +369,7 @@
           }
         }
       },
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     "wf_ams_sr_04_2": {
       "data_classes": [
@@ -444,7 +444,7 @@
           }
         }
       },
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     "wf_ams_sr_11_1": {
       "data_classes": [
@@ -517,7 +517,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_14_1": {
@@ -594,7 +594,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     "wf_ams_sr_15_1": {
       "data_classes": [
@@ -708,7 +708,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_16_1": {
@@ -790,7 +790,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_18_1": {
@@ -864,7 +864,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_18_2": {
@@ -938,7 +938,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_19_1": {
@@ -1015,7 +1015,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     }
   }
 }
