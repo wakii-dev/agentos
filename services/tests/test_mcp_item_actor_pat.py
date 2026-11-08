@@ -167,6 +167,56 @@ async def test_actor_without_pat_never_borrows_another(db, vault, wire):
     assert wire == []
 
 
+# ── R-10: the actor reference is the Monitor's EMAIL (Jira username may differ) ──────
+
+@pytest.fixture
+def directory(monkeypatch):
+    """Keycloak double: ``anhhh30`` holds MON_EMAIL (its Jira username is ``75986``)."""
+    from services.runtime import directory_subject as ds
+
+    users = {"anhhh30@fpt.com": "anhhh30"}
+    monkeypatch.setattr(ds, "find_enabled_user_by_email",
+                        lambda e: {"username": users[e.lower()]} if e.lower() in users else None)
+    return users
+
+
+MON_EMAIL = "AnhHH30@fpt.com"
+
+
+@pytest.mark.asyncio
+async def test_email_actor_uses_the_pat_of_the_agentos_user_with_that_email(
+        db, vault, wire, directory):
+    cred = _register_auto_pat(db, vault, "anhhh30", PAT_A)
+    outcome = await _call(db, vault, item_actor_sub=MON_EMAIL)
+    assert wire[0][HEADER] == PAT_A
+    assert (outcome.identity.sub, outcome.identity.credential_id) == ("anhhh30", cred)
+
+
+@pytest.mark.asyncio
+async def test_email_matching_no_single_user_is_refused_without_borrowing(
+        db, vault, wire, directory):
+    _register_auto_pat(db, vault, "anhhh30", PAT_A)      # someone else's PAT exists
+    with pytest.raises(McpCallError) as caught:
+        await _call(db, vault, item_actor_sub="nobody@fpt.com")
+    assert getattr(caught.value, "final", False) is True
+    assert "nobody@fpt.com" in str(caught.value)
+    assert wire == []
+
+
+@pytest.mark.asyncio
+async def test_directory_outage_is_retryable_not_a_wrong_person(db, vault, wire, monkeypatch):
+    from services.runtime import directory_subject as ds
+    from services.runtime import keycloak_client as kc
+
+    def _down(_email):
+        raise kc.DirectoryUnavailableError("keycloak directory not reachable")
+    monkeypatch.setattr(ds, "find_enabled_user_by_email", _down)
+    with pytest.raises(McpCallError) as caught:
+        await _call(db, vault, item_actor_sub=MON_EMAIL)
+    assert caught.value.retryable is True and getattr(caught.value, "final", False) is False
+    assert wire == []
+
+
 # ── for_each stamping (T-2) ─────────────────────────────────────────────────────────
 
 def _for_each_step(actor_from: str | None):

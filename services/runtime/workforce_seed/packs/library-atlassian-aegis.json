@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.6.0",
+  "pack_version": "1.7.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -96,6 +96,10 @@
           },
           {
             "name": "monitor_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor_email",
             "type": "string"
           },
           {

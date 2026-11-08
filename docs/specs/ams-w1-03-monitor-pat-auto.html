@@ -78,6 +78,7 @@
       <tr><td>2026-11-04</td><td>OQ-3 chốt (B): phiếu duyệt fallback gom một phiếu/lượt, liệt kê đầy đủ từng ticket + nội dung comment sẽ ghi + lý do (phản ánh vào R-5).</td></tr>
       <tr><td>2026-11-05</td><td>Review fix: consent auto-comment là <b>ô tuỳ chọn thêm</b> trên văn bản bắt buộc (đúng R-3), không thay văn bản của cả hệ thống Jira — W1-01/02/04 và các bước đọc bằng PAT chủ sở hữu không đổi. <code>GET /mcp/credentials</code> trả <code>servers[].auto_consent</code>; <code>POST</code> nhận phiên bản auto chỉ cho hệ thống có bước <code>item_actor_pat</code> (trước đó cổng nhận từ chối phiên bản này ⇒ không Monitor nào đăng ký được). Mở OQ-6.</td></tr>
       <tr><td>2026-11-05</td><td>Thêm R-9 (B 2026-11-05): nhịp test chỉ ở môi trường test — quét mỗi 5 phút, ticket im lặng quá 5 phút được nhắc; môi trường không đặt <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> giữ 8h–17h / 24h.</td></tr>
+      <tr><td>2026-11-08</td><td>OQ-1 mở lại và đổi (B 2026-11-08): username Jira của Monitor có thể là mã nhân viên (<code>75986</code>) khác username AgentOS (<code>anhhh30</code>) ⇒ thêm R-10: ánh xạ Monitor theo <b>email</b> (aegis <code>jira_get_issue</code> trả <code>monitor_email</code>, ecc-public/aegis#83). Ghi OQ-7 (biến môi trường test dùng chung).</td></tr>
     </table>
   </section>
 
@@ -156,6 +157,10 @@
         <td><b>Nhịp test (chỉ môi trường test)</b>: khi <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> có giá trị (<code>config_tunables.is_test_ticket_env</code>), trigger lịch dùng <code>test_cron</code> (W1-03: <code>*/5 * * * *</code>) và <code>comment_staleness</code> dùng <code>test_stale_hours</code> (W1-03: 5 phút) thay cho <code>cron</code> / <code>stale_hours</code>. Không đặt biến (dev/prod) ⇒ giữ nguyên. Câu nhắc nêu đúng ngưỡng thật ("5 phút" / "24 giờ").</td>
         <td>Test: có biến ⇒ arm <code>*/5 * * * *</code>, comment 10 phút trước được chọn và câu nhắc ghi "5 phút"; không biến ⇒ arm cron gốc, ticket đó không được chọn, câu nhắc ghi "24 giờ" (<code>test_trigger_test_cron.py</code>, <code>test_comment_staleness.py</code>).</td>
         <td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-10</td>
+        <td><b>Ánh xạ Monitor theo email</b>: <code>for_each.actor_from</code> của W1-03 đọc <code>${item.monitor_email}</code>; <code>keycloak_client.subject_of</code> đổi email ra username của <b>đúng một</b> người dùng Keycloak đang bật (không phân biệt hoa/thường), giá trị không có <code>@</code> đi thẳng như username. Không có / trùng nhiều người ⇒ <code>_final</code> nêu email (không mượn PAT người khác); danh bạ không trả lời ⇒ lỗi tạm thời, thử lại.</td>
+        <td>Monitor Jira <code>75986</code> có email của <code>anhhh30</code> ⇒ comment bằng PAT của <code>anhhh30</code>; email không khớp / trùng / tài khoản tắt ⇒ không gọi Jira (<code>test_keycloak_subject_of.py</code>, <code>test_mcp_item_actor_pat.py</code>).</td>
+        <td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -266,12 +271,13 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
-      <tr><td>OQ-1</td><td>Map Jira username → AgentOS user có cần bảng map không?</td><td><b>Không</b> — account Jira chính là account AgentOS; dùng <code>monitor_name</code> (chữ). Dạng số accountId bị bỏ. (B)</td><td>2026-11-04</td></tr>
+      <tr><td>OQ-1</td><td>Map Jira username → AgentOS user có cần bảng map không?</td><td><s><b>Không</b> — account Jira chính là account AgentOS; dùng <code>monitor_name</code> (chữ).</s> <b>Đổi 2026-11-08 (B):</b> sai với người có username Jira là mã nhân viên (TADS-66435: <code>75986</code> ≠ <code>anhhh30</code>). Không cần bảng map: ghép theo <b>email</b> qua Keycloak (R-10).</td><td>2026-11-08</td></tr>
       <tr><td>OQ-2</td><td>aegis <code>jira_get_issue</code> có LUÔN trả <code>monitor_name</code> dạng chữ cho mọi ticket không?</td><td><b>Verified (review/aegis, ADR-013 + <code>kong-routes/apis/jira/tools.yaml</code>)</b>: Jira Server/DC (reqs.frt.vn, 10.3.5); select lấy <code>monitor_name = fields.customfield_11114.<b>name</b></code> = username đăng nhập (chữ), <b>không</b> trả accountId số. Quy tắc chốt: dùng field <code>.name</code> làm AgentOS sub bất kể nội dung (Jira Server <code>name</code> = username = sub); thiếu Monitor ⇒ fallback R-5.</td><td>2026-11-04</td></tr>
       <tr><td>OQ-3</td><td>Auto-confirm: khi auto bật mà MỘT phần item phải fallback, phiếu duyệt gom nhóm item fallback trong cùng run, hay mỗi item một phiếu?</td><td><b>Một phiếu/lượt</b>, và phiếu phải <b>liệt kê đầy đủ từng ticket fallback kèm nội dung comment sẽ ghi vào ticket đó</b> + lý do fallback — người duyệt thấy chính xác sẽ comment gì vào đâu trước khi đồng ý. (B 2026-11-04)</td><td>2026-11-04</td></tr>
       <tr><td>OQ-4</td><td>Consent mới đặt ở màn cấu hình PAT Jira "tạm thời" — sau này tách thành consent per-usecase không?</td><td>B 2026-11-04: làm trước ở màn config Jira; tách sau nếu cần.</td><td>2026-11-04</td></tr>
       <tr><td>OQ-5</td><td>Tên strategy: <code>item_actor_pat</code> (generic) có hợp không, hay B muốn tên khác?</td><td>Đề xuất <code>item_actor_pat</code>. Chờ B.</td><td>—</td></tr>
       <tr><td>OQ-6</td><td>(a) Field Monitor trên Jira ai sửa được ticket là đổi được ⇒ đổi được người đứng tên comment tự động (chỉ trong số người đã tick ủy quyền). Chấp nhận, hay cần thêm kiểm (vd danh sách Monitor hợp lệ theo dự án)? (b) Một PAT Jira lưu MỘT phiên bản consent; PAT đã tick ủy quyền tự động hiện vẫn gắn được làm kết nối chủ sở hữu (vì người dùng đã đồng ý cả văn bản bắt buộc). Giữ, hay tách?</td><td>Chờ B.</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>R-9 dùng chính <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code> làm dấu hiệu "môi trường test" (cả lọc <code>[AI TEST]</code> lẫn nhịp 5 phút). Tách thành biến riêng cho nhịp test (để UAT lọc ticket test mà vẫn 24h)? Chỉ cần đổi thân <code>config_run_limits.is_test_ticket_env</code>. Lưu ý: biến phải có ở CẢ api lẫn worker (cả hai đều arm lịch).</td><td>Chờ B.</td><td>—</td></tr>
     </table>
   </section>
 
