@@ -47,7 +47,7 @@ async def get_inbox(p: Principal = Depends(require_permission("approvals.inbox_r
     # comes ONLY from the verified identity (fail-closed via tenant_of).
     store = _get_store()
     base_sql = ("SELECT approval_id, run_id, step_id, approver_role, status, "
-                "payload_json, created_at, comment FROM approvals")
+                "payload_json, created_at, comment, assigned_sub FROM approvals")
     params: tuple = ()
     if not p.is_admin:
         base_sql += " WHERE (tenant_id = %s OR tenant_id IS NULL OR tenant_id = '')"
@@ -55,6 +55,10 @@ async def get_inbox(p: Principal = Depends(require_permission("approvals.inbox_r
     base_sql += " ORDER BY created_at DESC"
     with store._conn() as c:
         rows = store._fetchall(c, base_sql, params)
+    # R-9 (#1845) / O-4: the same visibility rule as GET /approvals — a per-ticket
+    # assignee sees its own approvals; nobody else does (admin bypass in the rule).
+    from ..runtime.workers.membership import visible_approvals
+    rows = visible_approvals(store, p, [dict(r) for r in rows])
     items = []
     for r in rows:
         rd = dict(r)

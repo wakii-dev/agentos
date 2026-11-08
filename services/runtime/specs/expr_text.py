@@ -2,12 +2,13 @@
 text, clock-range hours, ``text_replace`` and ``join_text``. Split out of ``expr_engine`` (size budget); the engine still
 owns registration (``SAFE_FUNCTIONS`` / call shapes / docs) so the audited surface is one list.
 
-Pure + deterministic: no I/O, no clock, no randomness.
+Pure + deterministic: no I/O, no clock, no randomness (``pick_stable`` hashes, never samples).
 """
 
 from __future__ import annotations
 
 import datetime as _datetime
+import hashlib
 import re
 from typing import Any
 
@@ -191,3 +192,13 @@ def _first_text(value: Any) -> str:
         if text != "":
             return text
     return ""
+
+
+def _pick_stable(items: Any, seed: Any) -> Any:
+    """Deterministically pick one element of ``items`` by ``sha256(str(seed))`` (never
+    Python ``hash()``, which is salted per process) → same seed + same list ⇒ same element
+    in every process; a changed list may change the pick. Empty / non-list → ``None``."""
+    if not isinstance(items, (list, tuple)) or not items:
+        return None
+    digest = hashlib.sha256(str(seed).encode("utf-8")).digest()
+    return items[int.from_bytes(digest[:8], "big") % len(items)]

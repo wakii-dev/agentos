@@ -451,6 +451,10 @@
     "defaultMessage": "Duyệt đồng ý",
     "description": "Nhãn loại sự kiện nhật ký `approval.approved`"
   },
+  "admin.audit.event.approval-approver-missing": {
+    "defaultMessage": "Không tạo phiếu: người duyệt được giao không hợp lệ",
+    "description": "Nhãn loại sự kiện nhật ký `approval.approver_missing` (#1845): bước duyệt giao cho một người (vd Monitor của ticket) nhưng người đó không có tài khoản hoặc thiếu quyền duyệt"
+  },
   "admin.audit.event.approval-auto-approved": {
     "defaultMessage": "Tự duyệt (dưới ngưỡng)",
     "description": "Nhãn loại sự kiện nhật ký `approval.auto_approved_below_threshold`"
@@ -20954,6 +20958,10 @@
   "work.approvals.picker.searching": {
     "defaultMessage": "Đang tìm…",
     "description": "Spinner khi đang tìm lựa chọn"
+  },
+  "work.approvals.picker.suggested": {
+    "defaultMessage": "Đề xuất",
+    "description": "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)"
   },
   "work.approvals.picker.typed-hint": {
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",

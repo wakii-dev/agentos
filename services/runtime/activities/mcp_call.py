@@ -47,6 +47,7 @@ from typing import Any
 from temporalio.exceptions import ApplicationError
 
 from . import register
+from ..tools.mcp_args_check import call_is_final  # noqa: F401
 from ._db_uow import activity_audit, activity_connection
 
 logger = logging.getLogger("agentos.runtime.activities.mcp_call")
@@ -418,9 +419,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             external = zone_lookup(connection, tenant_id)(server_key) == "external"
             # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.
             raise McpCallActivityError(str(shown), reason=exc.reason,
-                                       non_retryable=external
-                                       or exc.reason == "sso_required"
-                                       or getattr(exc, "final", False)) from exc
+                                       non_retryable=external or call_is_final(exc)
+                                       ) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",

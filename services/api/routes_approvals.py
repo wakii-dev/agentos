@@ -48,7 +48,7 @@ def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
 
     Spec O-4: "phiếu chỉ hiện ở hộp của người duyệt được giao". The filter is the
     read-side twin of the ``decide`` gate below and shares its rule
-    (``workers/membership.decidable_run_ids``) — if the two disagreed, a user would
+    (``workers/membership.visible_approvals``) — if the two disagreed, a user would
     see a card that 403s when clicked, which is worse than not seeing it.
 
     Batched: one query resolves every run's owning worker, then the rule is applied
@@ -57,14 +57,11 @@ def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
     """
     if p.is_admin or not rows:
         return rows
-    run_ids = [str(r.get("run_id") or "") for r in rows if r.get("run_id")]
-    if not run_ids:
-        return rows
-    from ..runtime.workers.membership import decidable_run_ids
+    # ams-w1 R-9: a row stamped ``assigned_sub`` shows ONLY to that subject — same
+    # rule as the decide gate (``membership.visible_approvals`` ⇄ ``may_decide``).
+    from ..runtime.workers.membership import visible_approvals
 
-    visible = decidable_run_ids(_get_store(), p, run_ids)
-    return [r for r in rows
-            if not r.get("run_id") or str(r["run_id"]) in visible]
+    return visible_approvals(_get_store(), p, rows)
 
 
 class ApprovalDecision(BaseModel):
@@ -111,7 +108,7 @@ def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str) ->
 
 
 def _assert_assigned_approver(store, run_id: str, p: Principal,
-                              approval_id: str) -> str:
+                              approval_id: str, assigned_sub: str | None = None) -> str:
     """Spec O-4: an L3+ step goes to the owning worker's ASSIGNED approver.
 
     When the digital worker that owns the run has ``approver`` assignments, holding
@@ -130,7 +127,7 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
     """
     from ..runtime.workers.membership import may_decide
 
-    decision = may_decide(store, p, run_id=run_id)
+    decision = may_decide(store, p, run_id=run_id, assigned_sub=assigned_sub)  # R-9 first
     if decision.allowed:
         return decision.via
     from .errors import workflow_problem
@@ -149,7 +146,7 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
 
 # ``membership.may_decide`` branches that already name THIS principal as a decider of
 # this approval: admin, or an O-4 assigned approver (a stricter, identity-level grant).
-_ROLE_GATE_EXEMPT_VIAS = frozenset({"admin", "assigned_approver"})
+_ROLE_GATE_EXEMPT_VIAS = frozenset({"admin", "assigned_approver", "assigned_sub"})
 
 
 def approver_role_required(appr: dict, p: Principal, *, via: str = "") -> str:
@@ -213,7 +210,8 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
         _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
         # O-4 BEFORE the self-decision rule: "you are not the assigned approver" is
         # the coarser, identity-level answer; both are 403 and both are fail-closed.
-        via = _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id)
+        via = _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id,
+                                        appr.get("assigned_sub"))
     # R-8: the approval's role (unless admin / assigned approver), then SoD.
     _assert_approver_role(appr, p, via=via, approval_id=approval_id)
     if appr.get("run_id"):

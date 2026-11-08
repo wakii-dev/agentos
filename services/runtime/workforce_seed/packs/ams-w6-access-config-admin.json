@@ -636,6 +636,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "jira_project",
+            "type": "string",
+            "label": "Project Jira cần cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_role",
+            "type": "string",
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "monitor",
+            "type": "string",
+            "label": "Người Monitor (tài khoản Jira)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
           }
         ],
         "name": "Epayment – Không tìm thấy Manager phê duyệt",
@@ -1163,6 +1190,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "jira_project",
+            "type": "string",
+            "label": "Project Jira cần cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_role",
+            "type": "string",
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "monitor",
+            "type": "string",
+            "label": "Người Monitor (tài khoản Jira)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
           }
         ],
         "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
@@ -1687,6 +1741,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "jira_project",
+            "type": "string",
+            "label": "Project Jira cần cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_role",
+            "type": "string",
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "monitor",
+            "type": "string",
+            "label": "Người Monitor (tài khoản Jira)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
           }
         ],
         "name": "Tạo kho và shop",
@@ -2303,6 +2384,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "jira_project",
+            "type": "string",
+            "label": "Project Jira cần cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_role",
+            "type": "string",
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "monitor",
+            "type": "string",
+            "label": "Người Monitor (tài khoản Jira)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
           }
         ],
         "name": "Phân quyền IAM",
@@ -2644,6 +2752,15 @@
             "max_length": 128,
             "name": "doc_group",
             "note": "Chỉ khi ticket yêu cầu quyền Tailieu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "max_length": 128,
+            "name": "monitor",
+            "note": "Tài khoản Jira của người Monitor ticket (= tài khoản AgentOS). WF-W1-01 điền khi lấy ticket; khi có thì CHỈ người này thấy và duyệt phiếu. Để trống (xin qua chat, AMS chủ động cấp) thì phiếu vào hộp duyệt chung của vai trò ams.approver.",
             "required": false,
             "type": "string"
           },
@@ -3159,6 +3276,7 @@
             "type": "ai_generated"
           },
           {
+            "approver_from": "${monitor?}",
             "approver_role": "ams.approver",
             "depends_on": [
               "s02h_get_user_access"
@@ -3312,7 +3430,7 @@
             "guard": "(jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
             "id": "s04b_jira_add_user_to_group",
             "params": {
-              "group": "${jira_group || s02e_role_groups.groups.0}",
+              "group": "${jira_group || s02e_role_groups.groups.0 || '—'}",
               "username": "${s00_jira_username.rows_derived.0.jira_username}"
             },
             "skill_ref": {
@@ -3465,7 +3583,7 @@
                   "when": "((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and jira_role and s04e_jira_get_project_role.name and not s04f_role_actor.matched.0.name"
                 },
                 {
-                  "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0}' trên Jira; nhờ AMS kiểm trực tiếp.",
+                  "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0 || '—'}' trên Jira; nhờ AMS kiểm trực tiếp.",
                   "when": "((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) not in s04g_jira_get_user_access.groups"
                 },
                 {
@@ -3482,7 +3600,7 @@
             "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not space_key or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found)) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and (not ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) or (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))))) and (not (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or (group and group in s04h_confluence_get_user_groups.items))",
             "id": "s05a_jira_add_comment",
             "params": {
-              "comment_body": "Đã phân quyền cho ${s00_jira_username.rows_derived.0.jira_username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0}', project ${jira_project?}, vai trò '${s04a_jira_add_user_to_project_role.name?}'; Confluence: space ${space_key?}, group '${group?}'; Tailieu: group '${doc_group?}', mã audit ${s04d_grant_user_access.audit_ref?}.",
+              "comment_body": "Đã phân quyền cho ${s00_jira_username.rows_derived.0.jira_username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0 || '—'}', project ${jira_project || '—'}, vai trò '${s04a_jira_add_user_to_project_role.name || '—'}'; Confluence: space ${space_key || '—'}, group '${group || '—'}'; Tailieu: group '${doc_group || '—'}', mã audit ${s04d_grant_user_access.audit_ref || '—'}.",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
@@ -3595,7 +3713,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.19.2"
+      "version": "1.20.0"
     },
     {
       "data_classes": [
@@ -3989,6 +4107,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "jira_project",
+            "type": "string",
+            "label": "Project Jira cần cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_role",
+            "type": "string",
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "monitor",
+            "type": "string",
+            "label": "Người Monitor (tài khoản Jira)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
           }
         ],
         "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -4511,6 +4656,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "jira_project",
+            "type": "string",
+            "label": "Project Jira cần cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_role",
+            "type": "string",
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "monitor",
+            "type": "string",
+            "label": "Người Monitor (tài khoản Jira)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
           }
         ],
         "name": "Hỗ trợ thay đổi khu vực",

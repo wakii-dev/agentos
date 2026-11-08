@@ -514,3 +514,46 @@ def test_sr10_the_card_shows_the_reason_and_the_reference_the_requester_gave(
     assert "jira.jira_get_issue" not in mocks.state("jira").stats()["calls"]
     assert _mock_writes(mocks, "jira-admin") == [
         ("jira-admin.jira_add_user_to_group", {"group": "DX all team", "username": username})]
+
+
+# ── ams-w1-auto-access-monitor R-9 / R-12 (SR-10.1 1.20.0) ───────────────────
+
+
+def _s03_compiled() -> dict:
+    wfs = compile_workflows(load_pack_file(PACK_FILE), "long_chau")
+    return next(s for s in wfs["wf_ams_sr_10_1.long_chau"].definition["steps"]
+                if s["id"] == "s03_approval")
+
+
+@pytest.mark.parametrize("inputs,assigned", [
+    ({"monitor": "90004"}, "90004"),   # W1-01 named the ticket's Monitor ⇒ only them
+    ({"monitor": ""}, None),           # chat / AMS initiative ⇒ ams.approver inbox
+    ({}, None),
+])
+def test_sr10_the_card_goes_to_the_monitor_only_when_one_is_named(inputs, assigned):
+    """Red when the pack drops ``approver_from`` or makes it required (``${monitor}``:
+    an empty Monitor would then fail a chat-started run instead of using the role inbox)."""
+    from services.runtime import approval_assignee as aa
+    from services.runtime.workflow_resolve import _resolve
+
+    step = _s03_compiled()
+    assert step["approver_from"] == "${monitor?}" and step["approver_role"] == "ams.approver"
+    out = aa.with_assignee({}, step, dict(inputs), _resolve)
+    assert (out.get(aa.ASSIGNEE_KEY) or {}).get("value") == assigned
+
+
+def test_sr10_every_rendered_comment_has_no_unresolved_reference(tmp_path):
+    """R-12: across the whole golden, each jira_add_comment body the mock received is fully
+    rendered — no ``${`` and no empty quoted value (the Jira group falls back to '—'; the
+    log showed ``${jira_group || s02e_role_groups.groups.0}`` empty on Confluence-only)."""
+    import json
+
+    workflows = compile_workflows(load_pack_file(PACK_FILE), "long_chau")
+    run_golden(GOLDEN / "wf_ams_sr_10_1.jsonl", tmp_path / "out", workflows,
+               tenant="long_chau")
+    bodies = [w["arguments"]["comment_body"]
+              for line in (tmp_path / "out" / "results.jsonl").read_text("utf-8").splitlines()
+              for w in json.loads(line)["mock"]["final"]["jira-write"]["writes"]]
+    assert bodies, "the golden posts at least one comment"
+    for body in bodies:
+        assert "${" not in body and "''" not in body, body

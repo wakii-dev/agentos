@@ -13,7 +13,8 @@
  *      `x-agentos-options-from` (lựa chọn nạp từ server) + `suggested?: string[]` (ứng viên
  *      quy trình đề xuất, vd group trong vai trò project — R-11).
  *  A2. `GET /approvals/{approval_id}/options/{input_name}?q=&limit=` → `{items:[{value,
- *      label}], has_more?, reason?}` — server đọc tool bằng PAT của NGƯỜI DUYỆT, tìm theo `q`.
+ *      label, suggested?}], has_more?, reason?}` — giá trị quy trình đề xuất
+ *      (`suggested: true`, gồm cả `suggested_from` tính lại theo ô đang sửa) đứng đầu — server đọc tool bằng PAT của NGƯỜI DUYỆT, tìm theo `q`.
  *  A3. `POST /approvals/{id}/decide` thêm `amendments: {tên ô: giá trị chuỗi}` — chỉ gửi
  *      khi Đồng ý và có ô đổi; không đổi ⇒ thân y như cũ (byte-identical).
  *  A4. Giá trị sai ⇒ `422` kèm `fields: {tên ô: câu tiếng Việt}` (ở gốc thân lỗi hoặc
@@ -48,6 +49,9 @@ export interface ApprovalEditableField {
 export interface ApprovalOption {
   value: string;
   label: string;
+  /** `true` ⇒ quy trình đề xuất giá trị này (hiện đầu danh sách, R-11); `false` ⇒ có đề
+   *  xuất nhưng giá trị này nằm ngoài; vắng ⇒ ô không có đề xuất. */
+  suggested?: boolean;
 }
 
 export interface ApprovalOptionsPage {

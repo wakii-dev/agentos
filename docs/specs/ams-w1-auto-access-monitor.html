@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS W1 — luồng auto ticket phân quyền: gắn Monitor, kiểm đủ, duyệt bởi Monitor</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS W1 — luồng auto ticket phân quyền: gắn Monitor, kiểm đủ, duyệt bởi Monitor</h1>
+  <div class="sub">Spec slug <code>ams-w1-auto-access-monitor</code> · Owner B (Builder, team AMS) · Born 2026-11-05</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-07</td><td>Stage 1–2 code xong (#1845); OQ-6; Autonomous Decisions bổ sung; T-12 chờ EKS.</td></tr>
+      <tr><td>2026-11-05</td><td>Bản nháp đầu, từ phân tích luồng W1-01 → SR-10.1 → W1-04 và note <code>review/note/w1-01-route-keyword-miss.md</code>. <span class="gate">CHỜ <code>approve spec ams-w1-auto-access-monitor</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hiện tại</b> (đã đọc pack, 2026-11-05):</p>
+    <ul>
+      <li><code>wf_ams_w1_01</code> v1.19.2 (pack <code>ams-w1-ticket-coordination.json</code>) quét Jira mỗi 180s (<code>statusCategory = "To Do"</code>), nhận diện use case bằng điểm từ khoá (<code>s07a_project_key</code>) + tra <code>ams_use_case_routes</code> (<code>s07b_route</code>), riêng SR-10.1 có nhánh đọc xác nhận từ comment + OCR ảnh (<code>s08a…s08c</code>), rồi hỏi lại (<code>s05</code>) hoặc handoff (<code>s07c_action</code>).</li>
+      <li><code>wf_ams_w1_02</code> v1.6.1 (gắn PL/Epic/Assignee/Monitor…) chỉ chạy qua chat, Monitor là input gõ tay, <b>Epic chưa ghi</b> (OQ-3 cũ), Assignee theo bảng <code>ams_assignee_by_pl</code>. W1-01 không nối sang W1-02.</li>
+      <li><code>wf_ams_sr_10_1</code> v1.19.2 (pack <code>ams-w6-access-config-admin.json</code>) mới kiểm "đã đăng nhập Jira lần đầu" (<code>s02a</code>) <i>sau</i> handoff; phiếu <code>s03_approval</code> hiện cho mọi người có <code>ams.approver</code> (cơ chế O-4 chỉ gán người duyệt theo nhân viên số, không theo từng phiếu).</li>
+      <li><code>wf_ams_w1_04</code> v1.5.1: <code>s03_approval</code> dùng <code>auto_approve_from_parent</code>.</li>
+    </ul>
+    <p><b>Lỗi đang có</b> (note 2026-11-05, TADS-66389 / TADS-66427):</p>
+    <ol>
+      <li><b>Lỗi 1 — route trượt:</b> hoà điểm từ khoá (vd "phân quyền" khớp cả SR-10.1 lẫn INC-17.1) ⇒ <code>use_case=''</code>; <code>table_lookup</code> hụt trả <b>NaN</b> ⇒ guard <code>(nan or '')</code> lỗi <code>'nan' is not defined</code> ⇒ fail-closed, không comment, không lý do.</li>
+      <li><b>Lỗi 2 — <code>username</code> rỗng:</b> grounding bỏ <code>target_user</code> dạng nhãn (<code>Cho user: 42113</code> → "value without evidence", <code>ai/extraction_contract.py:174</code>); handoff vẫn chuyển <code>username=''</code>; SR-10.1 gọi <code>jira_get_user_access</code> ⇒ MCP từ chối schema, retry 3 lần, run lỗi.</li>
+      <li><b>Lỗi 3 — chạy lặp + spam:</b> mỗi lần ticket <code>updated</code> ⇒ <code>spawn_key(…, it.version)</code> mới (<code>triggers/ticket_poll.py:221</code>) ⇒ W1-01 chạy lại từ đầu, comment "thiếu xác nhận" gửi 3 lần, phiếu mới mỗi lượt.</li>
+    </ol>
+    <p><b>Yêu cầu của B (2026-11-05):</b> luồng auto cho ticket phân quyền — quét 3 phút; quét được là gắn ngay Monitor (ngẫu nhiên trong đội AMS) = Assignee, PL, Epic; kiểm xác nhận (ảnh, comment) + đã đăng nhập Jira lần đầu, thiếu thì comment tag reporter; đủ thì tạo phiếu như hiện tại nhưng <b>chỉ Monitor của ticket thấy và duyệt</b>. W1-02 và W1-04 bật cờ "tự duyệt từ lần sau" như W1-01; chỉ SR-10.1 (W6) duyệt tay. Kèm: ô chọn group Jira trên phiếu lấy từ group của project (Confluence làm sau).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Route đúng, mơ hồ thì resolvable (Lỗi 1).</b> Luật chấm từ khoá là dữ liệu, cho khớp tổ hợp token không cần liền nhau + trọng số; từ chung trọng số thấp. Lookup hụt ra <code>None</code>, không NaN. Hoà/không nhận diện ⇒ ghi lý do "mơ hồ giữa X/Y" lên run (+ comment cho AMS), không im lặng.</td><td>Golden W1-01 thêm 5 tiêu đề trong note (66389 ×3, 66427 ×2) ⇒ cả 5 route <code>wf_ams_sr_10_1</code>. Test <code>table_lookup</code> hụt ⇒ giá trị <code>None</code>; test guard trên giá trị hụt không còn lỗi <code>nan</code>. Ca hoà ⇒ run có lý do nêu tên 2 use case.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Gắn trường ngay khi quét được.</b> Ticket được route sang SR-10.1 ⇒ ngay lượt đầu gắn Monitor + Assignee (cùng một người), PL, Epic — không chờ đủ thông tin. Ticket đã có Monitor ⇒ giữ nguyên, Assignee = Monitor hiện có. <b>Phạm vi:</b> luật "Assignee = Monitor" chỉ áp cho use case khai trong bảng <code>ams_use_case_fields</code> (hiện chỉ SR-10.1, cột <code>assignee = monitor</code>); use case khác giữ Assignee theo PL (<code>ams_assignee_by_pl</code>) như template.</td><td>E2E: ticket TADS mới ⇒ trên Jira có Monitor ∈ danh sách AMS, Assignee = Monitor, PL = <code>PL8. Hệ thống khác</code>, Epic = <code>TADS-6634</code>. Ticket có sẵn Monitor ⇒ không đổi Monitor.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Chọn Monitor ngẫu nhiên tái lập được.</b> Danh sách Monitor là bảng dữ liệu trong pack (12 thành viên AMS, Q-W1-05). Chọn bằng op chung có seed = <code>issue_key</code> ⇒ cùng ticket luôn ra cùng người, chạy lại không đổi.</td><td>Unit: cùng seed ⇒ cùng kết quả; phân bố trên 1000 seed không có người nào 0 lần. Đổi bảng (dữ liệu) ⇒ đổi kết quả, không đổi code.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>PL / Epic theo cấu hình dữ liệu.</b> Bảng <code>project · use_case · pl · epic</code> trong pack; dòng đầu: <code>TADS · SR-10.1 · PL8. Hệ thống khác · TADS-6634</code>. Project chưa có dòng (FADS, VADS) ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do "chưa có cấu hình PL/Epic cho project". Giá trị không nằm trong <code>allowed_values</code> của Jira ⇒ bỏ qua kèm lý do (cơ chế W1-02 hiện có).</td><td>Golden: TADS ⇒ PL + Epic ghi; FADS ⇒ chỉ Monitor/Assignee + lý do trên run.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Kiểm đủ trước phiếu.</b> Đủ = (a) có xác nhận đồng ý của người khác reporter từ comment hoặc ảnh (nhánh <code>s08*</code> sẵn có) <b>và</b> (b) có tài khoản người được cấp <b>và</b> (c) tài khoản đó đã đăng nhập Jira lần đầu (<code>jira_get_user_access</code> trả <code>name</code>). Thiếu điều nào ⇒ comment nêu đúng điều thiếu, tag reporter; không handoff.</td><td>Golden 3 ca: thiếu xác nhận / thiếu user / user chưa đăng nhập ⇒ mỗi ca một comment đúng lý do có mention reporter, không có run SR-10.1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Lấy được user dạng nhãn (Lỗi 2).</b> Grounding chấp nhận giá trị ngắn có nhãn (<code>User: 39668</code>, <code>Cho user: 42113</code>) khi giá trị xuất hiện nguyên văn trong nguồn — sửa ở tầng extraction, không thêm prompt.</td><td>Test <code>extraction_contract</code>: 2 mẫu trên giữ giá trị; giá trị không có trong nguồn vẫn bị demote (test cũ còn xanh).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Fail-loud ở boundary (Lỗi 2).</b> (a) <code>workflow_handoff</code> kiểm input bắt buộc của flow đích, rỗng ⇒ không chuyển, degrade có lý do. (b) Trước <code>mcp_call</code>, tham số rỗng / sai schema ⇒ bước skip có lý do, không retry 3 lần rồi lỗi run.</td><td>Test: handoff tới SR-10.1 với <code>username=''</code> ⇒ không có run con, run cha có lý do. Test: mcp step tham số sai schema ⇒ 0 lần gọi MCP, bước skip kèm lý do.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Không chạy lặp, không spam (Lỗi 3).</b> Một ticket chỉ có một lượt W1-01 đang mở; ticket đổi mà lượt trước còn đang chờ (phiếu / chờ bổ sung) ⇒ không sinh lượt mới. Bước comment không gửi lại nội dung đã gửi trên cùng ticket.</td><td>E2E: sửa tiêu đề + thêm comment 3 lần trong 10 phút ⇒ đúng 1 comment hỏi lại, ≤ 1 phiếu đang chờ. Khi requester bổ sung (comment mới) ⇒ lượt kiểm lại chạy và đi tiếp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Phiếu chỉ cho Monitor.</b> Bước <code>approval</code> khai người duyệt theo phiếu (dữ liệu, vd <code>approver_from: "${monitor_name}"</code>). Phiếu có người được giao ⇒ chỉ người đó thấy trong hộp duyệt và duyệt được (admin vẫn vượt như O-4); luật "người xin không tự duyệt" giữ nguyên. Monitor không phải user AgentOS hoặc thiếu <code>ams.approver</code> ⇒ lỗi rõ trên run + metric + log, <b>không</b> rơi về hộp chung.</td><td>Test route: user khác có <code>ams.approver</code> không thấy và 403 khi duyệt; Monitor thấy và duyệt được. Test: Monitor không tồn tại ⇒ run có lý do, metric <code>outcome=approver_missing</code> tăng, không ai khác thấy phiếu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Tự duyệt từ lần sau cho W1-02 và W1-04</b> bằng đúng <code>approval_auto_rules</code> (cờ <code>auto_approve_allowed</code>, bật "Tự duyệt bước này từ lần sau" lần đầu) như W1-01. SR-10.1 <code>s03_approval</code> luôn duyệt tay (có <code>editable_inputs</code> nên vốn không cho auto).</td><td>Test pack: W1-02 <code>s05</code>, W1-04 <code>s03</code> có <code>auto_approve_allowed</code>; W1-04 không còn phụ thuộc phiếu cha. E2E: lượt 2 trở đi W1-02/W1-04 không tạo phiếu chờ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Ô chọn group Jira từ group của project.</b> Ô <code>jira_group</code> trên phiếu SR-10.1 lấy lựa chọn từ group đang đứng trong các vai trò của project (<code>s02e_role_groups.groups</code>) — hiện đầu danh sách / là danh sách chính; vẫn tìm được group ngoài, gắn cờ "ngoài danh sách đề xuất". Đổi <code>jira_project</code> trên phiếu ⇒ nạp lại group theo project mới. Confluence: chưa làm (OQ-2).</td><td>Vitest <code>ApprovalOptionPicker</code>/<code>ApprovalAmendFields</code>: lựa chọn đầu = group gợi ý; chọn group ngoài ⇒ badge cờ. Test route options: đổi project ⇒ danh sách đổi. E2E: chọn group bằng click, không gõ tay.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-12</td><td><b>Tài liệu + golden.</b> Cập nhật golden W1-01/W1-02/SR-10.1/W1-04, user guide VN/EN cho thay đổi màn duyệt, comment template SR-10.1 không còn <code>${…}</code> không giải được.</td><td>Golden runner xanh; grep comment SR-10.1 sau render không còn <code>${</code>.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng mới</h3>
+    <div class="diagram">
+      <div class="flabel">W1-01 (auto, mỗi 180s)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Quét + chống trùng</span><span class="d">1 lượt mở / ticket (R-8)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Route</span><span class="d">luật từ khoá dữ liệu; hoà ⇒ lý do (R-1)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Gắn trường → W1-02</span><span class="d">Monitor = Assignee, PL, Epic (R-2..4)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Kiểm đủ</span><span class="d">xác nhận + user + đăng nhập (R-5..6)</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">Thiếu</span><span class="d">comment tag reporter, 1 lần (R-5, R-8)</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode act"><span class="t">Đủ → handoff</span><span class="d">kiểm input đích (R-7)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">SR-10.1 phiếu</span><span class="d">chỉ Monitor duyệt tay (R-9), group từ project (R-11)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-04</span><span class="d">tự duyệt từ lần sau (R-10)</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Sửa</span>
+        <span class="l-ok">Mới</span>
+        <span class="l-err">Nhánh dừng có lý do</span>
+      </div>
+    </div>
+
+    <h3>Harness component (G0) từng phần</h3>
+    <table>
+      <tr><th>R</th><th>Component</th><th>Tầng sửa (generic)</th></tr>
+      <tr><td>R-1</td><td>Context + Validation</td><td>op chấm từ khoá dữ liệu; <code>table_lookup</code> chuẩn hoá ô thiếu → <code>None</code>; guard lỗi ⇒ lý do trên run</td></tr>
+      <tr><td>R-2..4</td><td>Tool + Context</td><td>pack W1-01/W1-02 (dữ liệu) + một op chọn ngẫu nhiên có seed dùng chung</td></tr>
+      <tr><td>R-5, R-6</td><td>Validation</td><td><code>rule_check_summary</code> thêm luật (dữ liệu); <code>extraction_contract</code> grounding giá trị có nhãn</td></tr>
+      <tr><td>R-7</td><td>Validation</td><td><code>workflow_handoff</code> + cổng trước <code>mcp_call</code></td></tr>
+      <tr><td>R-8</td><td>Orchestration</td><td><code>triggers/ticket_poll.py</code> (khoá spawn theo ticket khi lượt trước còn mở) + dedupe nội dung comment</td></tr>
+      <tr><td>R-9, R-10</td><td>Governance</td><td>approval có người duyệt theo phiếu; <code>approval_auto_rules</code> sẵn có</td></tr>
+      <tr><td>R-11</td><td>Governance (HITL UI)</td><td><code>editable_inputs</code> + <code>x-agentos-options-from</code> nguồn từ dữ liệu run; <code>ApprovalOptionPicker</code></td></tr>
+    </table>
+
+    <h3>Thay đổi dữ liệu / contract</h3>
+    <ul>
+      <li><b>Bảng mới trong pack W1</b>: <code>ams_monitors</code> (<code>username</code>, 12 dòng theo Q-W1-05 — chỉ username Jira, <b>không</b> email trong repo); <code>ams_use_case_fields</code> (<code>project, use_case, pl, epic, assignee</code> — <code>assignee</code> = <code>monitor</code> | trống = theo PL), dòng đầu <code>TADS · SR-10.1 · PL8. Hệ thống khác · TADS-6634 · monitor</code>.</li>
+      <li><b>Op mới chung</b> <code>pick_by_seed</code> (tên dự kiến, chọn 1 dòng từ bảng theo hash ổn định của seed) — <i>mới</i>, đăng ký vào registry op hiện có, không tên use case.</li>
+      <li><b>W1-02</b>: thêm ghi Epic (<code>customfield_10101</code>, đọc qua <code>jira_get_edit_fields</code>); Assignee lấy theo input <code>assignee</code> (= Monitor) khi có, bảng <code>ams_assignee_by_pl</code> chỉ khi không có; <code>s05_approval</code> thêm <code>auto_approve_allowed</code>. W1-01 handoff sang W1-02 trước bước kiểm đủ (handoff không chờ), rồi tiếp tục nhánh kiểm.</li>
+      <li><b>Bước approval</b>: khoá mới <code>approver_from</code> (biểu thức → username). Lúc tạo phiếu: resolve ⇒ ghi <code>assigned_sub</code> lên phiếu (<i>cột mới</i>, migration idempotent). <code>membership.may_decide</code> / <code>decidable_run_ids</code> kiểm <code>assigned_sub</code> trước O-4 theo worker. Username Jira = sub AgentOS (quyết định OQ-1 của <code>ams-w1-03-monitor-pat-auto</code>).</li>
+      <li><b>W1-04</b>: <code>s03_approval</code> bỏ <code>auto_approve_from_parent</code>, giữ <code>auto_approve_allowed</code>.</li>
+      <li><b>SR-10.1</b>: <code>s03_approval.approver_from</code> = Monitor (handoff thêm input <code>monitor</code>); ô <code>jira_group</code> dùng nguồn lựa chọn từ <code>s02e_role_groups</code>.</li>
+    </ul>
+
+    <h3>Bảng điểm lệch so với template AMS v02</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Gốc (template)</th><th>Mới</th><th>Căn cứ</th></tr>
+      <tr><td>Assignee</td><td>Theo PL (Masterdata Assignee)</td><td>= Monitor của ticket — <b>chỉ SR-10.1</b> (AMS tự cấp quyền, không chuyển dev); use case khác giữ theo PL</td><td>B 2026-11-05 ("monitor phải là assignee", chỉ cho use case phân quyền)</td></tr>
+      <tr><td>Monitor</td><td>AMS đang follow case</td><td>Chọn ngẫu nhiên (có seed) trong đội AMS</td><td>B 2026-11-05</td></tr>
+      <tr><td>Epic</td><td>Theo ticket tương tự / AMS tạo mới (Q-W1-06)</td><td>Cố định theo bảng cấu hình (TADS-6634)</td><td>B 2026-11-05</td></tr>
+      <tr><td>Thời điểm gắn 7 trường</td><td>Bước 5, sau phân loại</td><td>Ngay khi quét được</td><td>B 2026-11-05</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <p class="muted">Không thêm thư viện. Chỉ dùng stack sẵn có (Python 3.12, psycopg, React/TanStack Query). Freshness kiểm lại ở G4.1 khi code nếu phải chạm dependency.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Seed chọn Monitor = <code>issue_key</code> (tái lập được, chạy lại không đổi người).</li>
+      <li>Phiếu không có Monitor hợp lệ không rơi về hộp chung (tránh silent fallback, G0 inv. 4).</li>
+      <li><code>approver_from: "${monitor?}"</code> rỗng (run chat không ticket) ⇒ phiếu theo role như cũ; dạng khác rỗng ⇒ lỗi rõ (<code>approval_assignee.py</code>).</li>
+      <li>Dispatcher W1-01 chuyển cả input tuỳ chọn (<code>jira_project</code>, <code>jira_role</code>, <code>monitor</code>): <code>widen_contracts</code> khai thêm mọi khoá handoff cho mọi đích (41 đích từng bị từ chối — lỗi có sẵn).</li>
+      <li>Phiếu thiếu Monitor hợp lệ ⇒ run <b>failed</b> <code>ApproverMissing</code> + audit <code>approval.approver_missing</code> + metric.</li>
+      <li>SR-10.1 vẫn tra lại <code>jira_get_user_access</code> trước khi cấp (an toàn hơn bỏ bước).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><code>table_lookup</code> ô thiếu → <code>None</code> + test (R-1)</td><td>M</td><td>—</td><td>🔄 code+test offline ✅; PG suite chờ EKS</td></tr>
+      <tr><td>T-2</td><td>Luật chấm từ khoá dữ liệu (tổ hợp token + trọng số), hoà ⇒ lý do; golden 5 tiêu đề (R-1)</td><td>M</td><td>T-1</td><td>🔄 golden W1-01 29 ca strict 1.0</td></tr>
+      <tr><td>T-3</td><td>Grounding giá trị có nhãn trong <code>extraction_contract.py</code> + test (R-6)</td><td>M</td><td>—</td><td>🔄 13 test offline ✅</td></tr>
+      <tr><td>T-4</td><td>Handoff kiểm input bắt buộc đích + cổng tham số trước <code>mcp_call</code> (R-7)</td><td>M</td><td>—</td><td>🔄 test offline ✅</td></tr>
+      <tr><td>T-5</td><td>Chống lượt trùng trong <code>ticket_poll.py</code> + dedupe comment (R-8)</td><td>M</td><td>—</td><td>🔄 test PG chờ EKS</td></tr>
+      <tr><td>T-6</td><td>Op <code>pick_by_seed</code> + bảng <code>ams_monitors</code>, <code>ams_use_case_fields</code> (R-3, R-4)</td><td>M</td><td>—</td><td>🔄 test offline ✅</td></tr>
+      <tr><td>T-7</td><td>Approval <code>approver_from</code> → <code>assigned_sub</code> (migration), hộp duyệt + cổng decide, lỗi/metric khi thiếu (R-9)</td><td>M</td><td>—</td><td>🔄 test offline ✅; 3 test PG chờ EKS</td></tr>
+      <tr><td>T-8</td><td>Pack W1-02: Epic, Assignee = Monitor, <code>auto_approve_allowed</code>; W1-04 bỏ from_parent (R-2, R-4, R-10)</td><td>M</td><td>T-6</td><td>🔄 golden W1-02 16 ca 1.0</td></tr>
+      <tr><td>T-9</td><td>Pack W1-01: nối W1-02 sớm, luật kiểm đủ (xác nhận + user + đăng nhập), comment tag reporter (R-2, R-5)</td><td>M</td><td>T-2, T-3, T-6, T-8</td><td>🔄 golden W1-01 ✅</td></tr>
+      <tr><td>T-10</td><td>Pack SR-10.1: <code>approver_from</code> Monitor, nguồn group từ project cho <code>jira_group</code>, sửa template comment (R-9, R-11, R-12)</td><td>M</td><td>T-7</td><td>🔄 golden SR-10.1 đỏ có sẵn (#1835 drift)</td></tr>
+      <tr><td>T-11</td><td>FE <code>ApprovalOptionPicker</code>: lựa chọn từ dữ liệu run + nạp lại theo project; i18n + user guide VN/EN (R-11, R-12)</td><td>M</td><td>T-10</td><td>🔄 vitest + pytest ✅</td></tr>
+      <tr><td>T-12</td><td>Golden W1-01/W1-02/SR-10.1/W1-04; E2E EKS qua ingress (TADS thật: ticket thiếu → bổ sung → Monitor duyệt → cấp → W1-04); review; scan</td><td>M</td><td>T-1..T-11</td><td>❌ chờ EKS (test PG + E2E)</td></tr>
+    </table>
+    <p class="muted">DAG: T-1, T-3, T-4, T-5, T-6, T-7 song song (không chung file) → T-2, T-8, T-10 → T-9, T-11 → T-12. Status: ⬜ Pending · 🔄 · ✅ · ❌</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Unit/route: T-1, T-3, T-4, T-6, T-7 có test đỏ-khi-revert; pytest qua <code>scripts/test-eks.sh</code> (so danh sách đỏ với baseline sạch).</li>
+      <li>FE: <code>npm run check:fe</code> + <code>npm run test</code>.</li>
+      <li>Golden workflow: 4 workflow chạy runner, so với lượt trước.</li>
+      <li>E2E EKS (<code>eks-agentos-dev</code>) qua ingress, ticket TADS thật:
+        <ol>
+          <li>Tiêu đề "Phân quyền user vào jira", chưa xác nhận ⇒ Monitor/Assignee/PL/Epic gắn ngay; 1 comment tag reporter.</li>
+          <li>Sửa ticket 2 lần ⇒ không comment thêm.</li>
+          <li>Comment "confirm" của người khác reporter ⇒ phiếu SR-10.1 chỉ hiện ở hộp của Monitor; tài khoản <code>ams.approver</code> khác không thấy.</li>
+          <li>Monitor chọn group bằng click ⇒ cấp ⇒ W1-04 comment + chuyển trạng thái, không phiếu chờ (đã bật tự duyệt).</li>
+        </ol>
+      </li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>PL / Epic cho FADS, VADS (SR-10.1)?</td><td>Tạm: chưa cấu hình ⇒ bỏ qua kèm lý do; thêm dòng bảng khi AMS cung cấp.</td><td>2026-11-05</td></tr>
+      <tr><td>OQ-2</td><td>Group theo space Confluence: aegis chưa có tool đọc quyền space; cần thêm tool ở repo aegis (kiểm API Confluence DC).</td><td>Làm sau (B 2026-11-05). Hiện giữ <code>confluence_list_groups</code>.</td><td>2026-11-05</td></tr>
+      <tr><td>OQ-3</td><td>Xác nhận qua file đính kèm (PDF/docx)?</td><td>Ngoài phạm vi lần này — chỉ ảnh + comment (B 2026-11-05).</td><td>2026-11-05</td></tr>
+      <tr><td>OQ-4</td><td>Monitor là người xin quyền (trùng initiator) ⇒ phiếu không ai duyệt được. Xử lý: chọn lại Monitor khác, hay báo lỗi cho AMS?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Đổi <code>jira_project</code> trên phiếu ⇒ tính lại group gợi ý: <code>jira_get_project_role_groups</code> cần 1 id vai trò mỗi lần gọi nên <code>suggested_from</code> một lần gọi không làm được.</td><td>Tạm giữ gợi ý tính sẵn trước phiếu (đã thành lựa chọn bấm được). Cần tool aegis trả group cả project, hoặc nguồn lựa chọn nhiều lần gọi.</td><td>2026-11-07</td></tr>
+      <tr><td>OQ-5</td><td>HRM <code>not_permitted</code> (note): có còn ảnh hưởng khi phiếu đã gán Monitor không?</td><td>Kiểm khi E2E.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>review/note/w1-01-route-keyword-miss.md</code> (Lỗi 1–3)</li>
+      <li><code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code>, <code>ams-w6-access-config-admin.json</code></li>
+      <li><code>docs/specs/ams-w1-03-monitor-pat-auto.html</code> (username Jira = sub AgentOS), <code>docs/specs/access-request-chat-self-service.html</code> (R-6 project_role_groups, R-10/R-11 editable_inputs)</li>
+      <li><code>services/runtime/approval_auto_rules.py</code>, <code>services/runtime/workers/membership.py</code>, <code>services/api/routes_approvals.py</code></li>
+      <li><code>services/runtime/triggers/ticket_poll.py</code>, <code>services/runtime/ai/extraction_contract.py</code></li>
+      <li><code>review/DW-AMS/AMS_W1_CauHoi_Bo_Sung*.xlsx</code> (Q-W1-04 PL, Q-W1-05 Monitor, Q-W1-06 Epic); <code>AMS-Top20-usecase-v02-template.xlsx</code></li>
+      <li><code>review/aegis/kong-routes/apis/jira/tools.yaml</code> (<code>jira_get_project_role</code>, <code>jira_list_groups</code>)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-05</h3>
+    <p class="muted">Chưa review.</p>
+  </section>
+
+</div>
+</body>
+</html>

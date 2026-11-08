@@ -36,6 +36,7 @@
         "jira_get_edit_fields",
         "jira_get_issue",
         "jira_get_transitions",
+        "jira_get_user_access",
         "jira_search"
       ],
       "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
@@ -852,6 +853,1276 @@
         }
       ],
       "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "all_of",
+          "type": "array"
+        },
+        {
+          "name": "weight",
+          "type": "number"
+        }
+      ],
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống.",
+      "name": "ams_use_case_keywords",
+      "rows": [
+        {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)TTOL"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)thanh\\ toán\\ online"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)chuyển\\ khoản"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)không\\ đẩy\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)ghi\\ nhận\\ tiền"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)isPayment"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.2",
+          "all_of": [
+            "(?i)TTOL"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.2",
+          "all_of": [
+            "(?i)chuyển\\ khoản\\ \\+\\ voucher"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.2",
+          "all_of": [
+            "(?i)không\\ đẩy\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.2",
+          "all_of": [
+            "(?i)isPayment"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-03.2",
+          "all_of": [
+            "(?i)voucher\\ used/unused"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-07.1",
+          "all_of": [
+            "(?i)Đơn\\ hàng\\ của\\ bạn\\ có\\ đính\\ kèm\\ danh\\ sách\\ voucher"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-07.1",
+          "all_of": [
+            "(?i)hoàn\\ tất\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-07.1",
+          "all_of": [
+            "(?i)voucher\\ đổi\\ điểm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-08.1",
+          "all_of": [
+            "(?i)đã\\ được\\ ghi\\ nhận\\ thanh\\ toán\\ bằng\\ Phương\\ thức\\ đã\\ chọn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-08.1",
+          "all_of": [
+            "(?i)hoàn\\ tất\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-08.1",
+          "all_of": [
+            "(?i)isPayment"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-10.1",
+          "all_of": [
+            "(?i)voucher\\ ORCA"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-10.1",
+          "all_of": [
+            "(?i)không\\ nhận\\ voucher"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-10.1",
+          "all_of": [
+            "(?i)đủ\\ điều\\ kiện"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-10.1",
+          "all_of": [
+            "(?i)PTT"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-10.1",
+          "all_of": [
+            "(?i)tin\\ nhắn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-11.1",
+          "all_of": [
+            "(?i)Pay_Core\\.0090x"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-11.1",
+          "all_of": [
+            "(?i)hoàn\\ tất\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-11.1",
+          "all_of": [
+            "(?i)isPayment"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-14.1",
+          "all_of": [
+            "(?i)Thanh\\ toán\\ không\\ thành\\ công!\\ Vui\\ lòng\\ thử\\ lại"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-14.1",
+          "all_of": [
+            "(?i)hoàn\\ tất\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.1",
+          "all_of": [
+            "(?i)Fsell"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.1",
+          "all_of": [
+            "(?i)hoàn\\ điểm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.1",
+          "all_of": [
+            "(?i)đơn\\ huỷ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.1",
+          "all_of": [
+            "(?i)voucher\\ đổi\\ điểm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.1",
+          "all_of": [
+            "(?i)Outbound"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.2",
+          "all_of": [
+            "(?i)Fsell"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.2",
+          "all_of": [
+            "(?i)điểm\\ bị\\ book"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.2",
+          "all_of": [
+            "(?i)đơn\\ huỷ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-15.2",
+          "all_of": [
+            "(?i)voucher\\ đổi\\ điểm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-20.1",
+          "all_of": [
+            "(?i)không\\ map\\ tiền"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-20.1",
+          "all_of": [
+            "(?i)không\\ đẩy\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-20.1",
+          "all_of": [
+            "(?i)isPayment"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-20.1",
+          "all_of": [
+            "(?i)RSA\\ Ecom"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-02.1",
+          "all_of": [
+            "(?i)kiểm\\ tra\\ đơn\\ hàng"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-02.1",
+          "all_of": [
+            "(?i)log\\ thao\\ tác"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-02.1",
+          "all_of": [
+            "(?i)thời\\ gian\\ tạo/hoàn\\ tất"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-02.1",
+          "all_of": [
+            "(?i)khuyến\\ mãi"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-02.1",
+          "all_of": [
+            "(?i)hoá\\ đơn\\ điện\\ tử"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)\\bINC\\b"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)điểm\\ thưởng"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-03.1",
+          "all_of": [
+            "(?i)incentive\\ nhân\\ viên"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-13.1",
+          "all_of": [
+            "(?i)SMS"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-13.1",
+          "all_of": [
+            "(?i)ZNS"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-13.1",
+          "all_of": [
+            "(?i)OTP"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-13.1",
+          "all_of": [
+            "(?i)không\\ nhận\\ tin\\ nhắn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)thiếu\\ phiếu\\ thu"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)Bravo"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)báo\\ cáo\\ quỹ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)COD"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)chuyển\\ khoản"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)thẻ"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)ví\\ điện\\ tử"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-01.1",
+          "all_of": [
+            "(?i)voucher"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "INC-05.1",
+          "all_of": [
+            "(?i)phiếu\\ thu"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-05.1",
+          "all_of": [
+            "(?i)phiếu\\ chi"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-05.1",
+          "all_of": [
+            "(?i)Bravo"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-05.1",
+          "all_of": [
+            "(?i)không\\ đẩy"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-05.1",
+          "all_of": [
+            "(?i)báo\\ cáo\\ quỹ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-05.1",
+          "all_of": [
+            "(?i)Vaccine"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)thu\\ hộ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)thẻ\\ nạp"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)topup"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)nộp\\ tiền\\ ngân\\ hàng"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)Đang\\ xử\\ lý"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)SIM/eSIM\\ du\\ lịch"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-12.1",
+          "all_of": [
+            "(?i)chưa\\ trả\\ kết\\ quả"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-16.1",
+          "all_of": [
+            "(?i)double\\ phiếu\\ thu"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-16.1",
+          "all_of": [
+            "(?i)Bravo"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-16.1",
+          "all_of": [
+            "(?i)báo\\ cáo\\ quỹ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-16.2",
+          "all_of": [
+            "(?i)double\\ phiếu\\ chi"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-16.2",
+          "all_of": [
+            "(?i)trả\\ hàng"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-16.2",
+          "all_of": [
+            "(?i)Bravo"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-16.2",
+          "all_of": [
+            "(?i)báo\\ cáo\\ quỹ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-19.1",
+          "all_of": [
+            "(?i)huỷ\\ cọc"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-19.1",
+          "all_of": [
+            "(?i)không\\ chi\\ tiền"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-19.1",
+          "all_of": [
+            "(?i)\\bAR\\b"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "INC-09.1",
+          "all_of": [
+            "(?i)boltech"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-09.1",
+          "all_of": [
+            "(?i)bảo\\ hành"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-09.1",
+          "all_of": [
+            "(?i)trả\\ hàng"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-09.1",
+          "all_of": [
+            "(?i)Hủy\\ hợp\\ đồng\\ boltech\\ thất\\ bại"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-18.1",
+          "all_of": [
+            "(?i)lệch\\ trạng\\ thái\\ đơn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-18.1",
+          "all_of": [
+            "(?i)RSA"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "INC-18.1",
+          "all_of": [
+            "(?i)\\bPOS\\b"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-01.1",
+          "all_of": [
+            "(?i)mã\\ TCQG"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-01.1",
+          "all_of": [
+            "(?i)tiêm\\ chủng\\ quốc\\ gia"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-01.1",
+          "all_of": [
+            "(?i)cập\\ nhật\\ profile"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-01.1",
+          "all_of": [
+            "(?i)gỡ\\ mã"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-01.2",
+          "all_of": [
+            "(?i)inactive\\ khách\\ hàng"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-01.2",
+          "all_of": [
+            "(?i)gộp\\ mã\\ KH"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-04.1",
+          "all_of": [
+            "(?i)ẩn\\ lịch\\ sử\\ mua\\ hàng"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-04.1",
+          "all_of": [
+            "(?i)xoá\\ lịch\\ sử"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-04.1",
+          "all_of": [
+            "(?i)khiếu\\ nại"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-04.1",
+          "all_of": [
+            "(?i)SĐT"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-04.2",
+          "all_of": [
+            "(?i)xoá\\ tài\\ khoản\\ gia\\ đình"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-04.2",
+          "all_of": [
+            "(?i)family"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-04.2",
+          "all_of": [
+            "(?i)huỷ\\ tài\\ khoản"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-11.1",
+          "all_of": [
+            "(?i)Lỗi\\ đẩy\\ tiêm\\ TCQG"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-11.1",
+          "all_of": [
+            "(?i)đẩy\\ mũi\\ tiêm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-11.1",
+          "all_of": [
+            "(?i)cổng\\ TCQG"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-14.1",
+          "all_of": [
+            "(?i)kiểm\\ tra\\ thông\\ tin\\ KH"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-14.1",
+          "all_of": [
+            "(?i)mã\\ LCV"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-14.1",
+          "all_of": [
+            "(?i)lịch\\ sử\\ tiêm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-14.1",
+          "all_of": [
+            "(?i)lịch\\ hẹn\\ tiêm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-15.1",
+          "all_of": [
+            "(?i)lịch\\ nhắc\\ hẹn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-15.1",
+          "all_of": [
+            "(?i)ZNS"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-15.1",
+          "all_of": [
+            "(?i)SMS"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-15.1",
+          "all_of": [
+            "(?i)cuộc\\ gọi"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-16.1",
+          "all_of": [
+            "(?i)account\\ tiêm\\ chủng\\ quốc\\ gia"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-16.1",
+          "all_of": [
+            "(?i)account\\ shop"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-16.1",
+          "all_of": [
+            "(?i)TCQG"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-18.1",
+          "all_of": [
+            "(?i)cập\\ nhật\\ mũi\\ tiêm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-18.2",
+          "all_of": [
+            "(?i)xoá\\ lịch\\ sử\\ mũi\\ tiêm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-19.1",
+          "all_of": [
+            "(?i)Yêu\\ cầu\\ không\\ hợp\\ lệ"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-19.1",
+          "all_of": [
+            "(?i)đồng\\ bộ\\ mũi\\ tiêm"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-19.1",
+          "all_of": [
+            "(?i)cổng\\ TCQG"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-17.1",
+          "all_of": [
+            "(?i)ePayment"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-17.1",
+          "all_of": [
+            "(?i)không\\ tìm\\ thấy\\ Manager\\ phê\\ duyệt"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-17.1",
+          "all_of": [
+            "(?i)FIM"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-17.2",
+          "all_of": [
+            "(?i)ePayment"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-17.2",
+          "all_of": [
+            "(?i)không\\ tìm\\ thấy\\ đơn\\ vị\\ phê\\ duyệt"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-17.2",
+          "all_of": [
+            "(?i)group\\ mail\\ FLC@"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)tạo\\ shop"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)tạo\\ kho"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)DSMS"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)mã\\ shop"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)KSNH"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-09.1",
+          "all_of": [
+            "(?i)phân\\ quyền\\ IAM"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-09.1",
+          "all_of": [
+            "(?i)role"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-09.1",
+          "all_of": [
+            "(?i)permission"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)phân\\ quyền\\ Confluence"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)Confluence"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)Jira"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)tailieu"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)space"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)project"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)NCC"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)\\bPO\\b"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)phân\\ quyền\\ nhãn"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)Outside"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-12.1",
+          "all_of": [
+            "(?i)MRP"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-17.1",
+          "all_of": [
+            "(?i)thay\\ đổi\\ khu\\ vực"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-17.1",
+          "all_of": [
+            "(?i)tỉnh\\ thành"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-17.1",
+          "all_of": [
+            "(?i)shop"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-17.1",
+          "all_of": [
+            "(?i)DSMS"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)xuất\\ data"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)export"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)chuỗi\\ ICT"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)template\\ excel"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)xuất\\ data"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)export"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)chuỗi\\ Vaccine"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)template\\ excel"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)xuất\\ data"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)export"
+          ],
+          "weight": 0.25
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)chuỗi\\ Nhà\\ thuốc"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)template\\ excel"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
+            "(?i)confluence|\\bconflu|\\bjira\\b|tài\\s*liệu|tailieu"
+          ],
+          "weight": 3
+        },
+        {
+          "use_case": "SR-10.1",
+          "all_of": [
+            "(?i)\\bconflu"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "SR-09.1",
+          "all_of": [
+            "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
+            "(?i)\\bIAM\\b"
+          ],
+          "weight": 3
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "username",
+          "type": "string"
+        }
+      ],
+      "description": "Đội AMS — danh sách Monitor (username Jira, Q-W1-05; không email). Monitor của ticket chọn ổn định theo mã ticket (pick_stable); ticket đã có Monitor thì giữ.",
+      "name": "ams_monitors",
+      "rows": [
+        {
+          "username": "110803"
+        },
+        {
+          "username": "66656"
+        },
+        {
+          "username": "66096"
+        },
+        {
+          "username": "106123"
+        },
+        {
+          "username": "39668"
+        },
+        {
+          "username": "35826"
+        },
+        {
+          "username": "100563"
+        },
+        {
+          "username": "105134"
+        },
+        {
+          "username": "106178"
+        },
+        {
+          "username": "105166"
+        },
+        {
+          "username": "105548"
+        },
+        {
+          "username": "70480"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "epic",
+          "type": "string"
+        },
+        {
+          "name": "assignee",
+          "type": "string"
+        }
+      ],
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do.",
+      "name": "ams_use_case_fields",
+      "rows": [
+        {
+          "project": "TADS",
+          "use_case": "SR-10.1",
+          "pl": "PL8. Hệ thống khác",
+          "epic": "TADS-6634",
+          "assignee": "monitor"
+        }
+      ],
+      "version": "1.0.0"
     }
   ],
   "worker": {
@@ -1164,7 +2435,8 @@
                   "text": "${s01a_jira_get_issue.summary} ${s01a_jira_get_issue.description} ${s01c_jira_get_attachment.text || ''}",
                   "use_case_code": "${s02_detect.extraction.data.use_case || ''}",
                   "target_user": "${s02_detect.extraction.data.target_user || ''}",
-                  "comments": "${s01a_jira_get_issue.comments?}"
+                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "kw_rules": "${table.ams_use_case_keywords}"
                 }
               ]
             },
@@ -1176,180 +2448,16 @@
                   "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
                 },
                 {
-                  "as": "kw_0",
-                  "expr": "sum([1 for k in ['(?i)TTOL', '(?i)thanh\\\\ toán\\\\ online', '(?i)chuyển\\\\ khoản', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)ghi\\\\ nhận\\\\ tiền', '(?i)isPayment'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_1",
-                  "expr": "sum([1 for k in ['(?i)TTOL', '(?i)chuyển\\\\ khoản\\\\ \\\\+\\\\ voucher', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)voucher\\\\ used/unused'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_2",
-                  "expr": "sum([1 for k in ['(?i)Đơn\\\\ hàng\\\\ của\\\\ bạn\\\\ có\\\\ đính\\\\ kèm\\\\ danh\\\\ sách\\\\ voucher', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_3",
-                  "expr": "sum([1 for k in ['(?i)đã\\\\ được\\\\ ghi\\\\ nhận\\\\ thanh\\\\ toán\\\\ bằng\\\\ Phương\\\\ thức\\\\ đã\\\\ chọn', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)isPayment'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_4",
-                  "expr": "sum([1 for k in ['(?i)voucher\\\\ ORCA', '(?i)không\\\\ nhận\\\\ voucher', '(?i)đủ\\\\ điều\\\\ kiện', '(?i)PTT', '(?i)tin\\\\ nhắn'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_5",
-                  "expr": "sum([1 for k in ['(?i)Pay_Core\\\\.0090x', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)isPayment'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_6",
-                  "expr": "sum([1 for k in ['(?i)Thanh\\\\ toán\\\\ không\\\\ thành\\\\ công!\\\\ Vui\\\\ lòng\\\\ thử\\\\ lại', '(?i)hoàn\\\\ tất\\\\ đơn'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_7",
-                  "expr": "sum([1 for k in ['(?i)Fsell', '(?i)hoàn\\\\ điểm', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm', '(?i)Outbound'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_8",
-                  "expr": "sum([1 for k in ['(?i)Fsell', '(?i)điểm\\\\ bị\\\\ book', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_9",
-                  "expr": "sum([1 for k in ['(?i)không\\\\ map\\\\ tiền', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)RSA\\\\ Ecom'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_10",
-                  "expr": "sum([1 for k in ['(?i)kiểm\\\\ tra\\\\ đơn\\\\ hàng', '(?i)log\\\\ thao\\\\ tác', '(?i)thời\\\\ gian\\\\ tạo/hoàn\\\\ tất', '(?i)khuyến\\\\ mãi', '(?i)hoá\\\\ đơn\\\\ điện\\\\ tử'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_11",
-                  "expr": "sum([1 for k in ['(?i)INC', '(?i)điểm\\\\ thưởng', '(?i)incentive\\\\ nhân\\\\ viên'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_12",
-                  "expr": "sum([1 for k in ['(?i)SMS', '(?i)ZNS', '(?i)OTP', '(?i)không\\\\ nhận\\\\ tin\\\\ nhắn'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_13",
-                  "expr": "sum([1 for k in ['(?i)thiếu\\\\ phiếu\\\\ thu', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ', '(?i)COD', '(?i)chuyển\\\\ khoản', '(?i)thẻ', '(?i)ví\\\\ điện\\\\ tử', '(?i)voucher'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_14",
-                  "expr": "sum([1 for k in ['(?i)phiếu\\\\ thu', '(?i)phiếu\\\\ chi', '(?i)Bravo', '(?i)không\\\\ đẩy', '(?i)báo\\\\ cáo\\\\ quỹ', '(?i)Vaccine'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_15",
-                  "expr": "sum([1 for k in ['(?i)thu\\\\ hộ', '(?i)thẻ\\\\ nạp', '(?i)topup', '(?i)nộp\\\\ tiền\\\\ ngân\\\\ hàng', '(?i)Đang\\\\ xử\\\\ lý', '(?i)SIM/eSIM\\\\ du\\\\ lịch', '(?i)chưa\\\\ trả\\\\ kết\\\\ quả'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_16",
-                  "expr": "sum([1 for k in ['(?i)double\\\\ phiếu\\\\ thu', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_17",
-                  "expr": "sum([1 for k in ['(?i)double\\\\ phiếu\\\\ chi', '(?i)trả\\\\ hàng', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_18",
-                  "expr": "sum([1 for k in ['(?i)huỷ\\\\ cọc', '(?i)không\\\\ chi\\\\ tiền', '(?i)AR'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_19",
-                  "expr": "sum([1 for k in ['(?i)boltech', '(?i)bảo\\\\ hành', '(?i)trả\\\\ hàng', '(?i)Hủy\\\\ hợp\\\\ đồng\\\\ boltech\\\\ thất\\\\ bại'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_20",
-                  "expr": "sum([1 for k in ['(?i)lệch\\\\ trạng\\\\ thái\\\\ đơn', '(?i)RSA', '(?i)POS'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_21",
-                  "expr": "sum([1 for k in ['(?i)mã\\\\ TCQG', '(?i)tiêm\\\\ chủng\\\\ quốc\\\\ gia', '(?i)cập\\\\ nhật\\\\ profile', '(?i)gỡ\\\\ mã'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_22",
-                  "expr": "sum([1 for k in ['(?i)inactive\\\\ khách\\\\ hàng', '(?i)gộp\\\\ mã\\\\ KH'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_23",
-                  "expr": "sum([1 for k in ['(?i)ẩn\\\\ lịch\\\\ sử\\\\ mua\\\\ hàng', '(?i)xoá\\\\ lịch\\\\ sử', '(?i)khiếu\\\\ nại', '(?i)SĐT'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_24",
-                  "expr": "sum([1 for k in ['(?i)xoá\\\\ tài\\\\ khoản\\\\ gia\\\\ đình', '(?i)family', '(?i)huỷ\\\\ tài\\\\ khoản'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_25",
-                  "expr": "sum([1 for k in ['(?i)Lỗi\\\\ đẩy\\\\ tiêm\\\\ TCQG', '(?i)đẩy\\\\ mũi\\\\ tiêm', '(?i)cổng\\\\ TCQG'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_26",
-                  "expr": "sum([1 for k in ['(?i)kiểm\\\\ tra\\\\ thông\\\\ tin\\\\ KH', '(?i)mã\\\\ LCV', '(?i)lịch\\\\ sử\\\\ tiêm', '(?i)lịch\\\\ hẹn\\\\ tiêm'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_27",
-                  "expr": "sum([1 for k in ['(?i)lịch\\\\ nhắc\\\\ hẹn', '(?i)ZNS', '(?i)SMS', '(?i)cuộc\\\\ gọi'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_28",
-                  "expr": "sum([1 for k in ['(?i)account\\\\ tiêm\\\\ chủng\\\\ quốc\\\\ gia', '(?i)account\\\\ shop', '(?i)TCQG'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_29",
-                  "expr": "sum([1 for k in ['(?i)cập\\\\ nhật\\\\ mũi\\\\ tiêm'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_30",
-                  "expr": "sum([1 for k in ['(?i)xoá\\\\ lịch\\\\ sử\\\\ mũi\\\\ tiêm'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_31",
-                  "expr": "sum([1 for k in ['(?i)Yêu\\\\ cầu\\\\ không\\\\ hợp\\\\ lệ', '(?i)đồng\\\\ bộ\\\\ mũi\\\\ tiêm', '(?i)cổng\\\\ TCQG'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_32",
-                  "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ Manager\\\\ phê\\\\ duyệt', '(?i)FIM'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_33",
-                  "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ đơn\\\\ vị\\\\ phê\\\\ duyệt', '(?i)group\\\\ mail\\\\ FLC@'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_34",
-                  "expr": "sum([1 for k in ['(?i)tạo\\\\ shop', '(?i)tạo\\\\ kho', '(?i)DSMS', '(?i)mã\\\\ shop', '(?i)KSNH'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_35",
-                  "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ IAM', '(?i)role', '(?i)permission'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_36",
-                  "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ Confluence', '(?i)Confluence', '(?i)Jira', '(?i)tailieu', '(?i)space', '(?i)project'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_37",
-                  "expr": "sum([1 for k in ['(?i)NCC', '(?i)PO', '(?i)phân\\\\ quyền\\\\ nhãn', '(?i)Outside', '(?i)MRP'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_38",
-                  "expr": "sum([1 for k in ['(?i)thay\\\\ đổi\\\\ khu\\\\ vực', '(?i)tỉnh\\\\ thành', '(?i)shop', '(?i)DSMS'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_39",
-                  "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ ICT', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_40",
-                  "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ Vaccine', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
-                },
-                {
-                  "as": "kw_41",
-                  "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ Nhà\\\\ thuốc', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
+                  "as": "kw_hit_rules",
+                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and len([t for t in r['all_of'] if not regex_match(col['text'], t)]) == 0]"
                 },
                 {
                   "as": "kw_scores",
-                  "expr": "[['INC-03.1', col['kw_0']], ['INC-03.2', col['kw_1']], ['INC-07.1', col['kw_2']], ['INC-08.1', col['kw_3']], ['INC-10.1', col['kw_4']], ['INC-11.1', col['kw_5']], ['INC-14.1', col['kw_6']], ['INC-15.1', col['kw_7']], ['INC-15.2', col['kw_8']], ['INC-20.1', col['kw_9']], ['SR-02.1', col['kw_10']], ['SR-03.1', col['kw_11']], ['SR-13.1', col['kw_12']], ['INC-01.1', col['kw_13']], ['INC-05.1', col['kw_14']], ['INC-12.1', col['kw_15']], ['INC-16.1', col['kw_16']], ['INC-16.2', col['kw_17']], ['INC-19.1', col['kw_18']], ['INC-09.1', col['kw_19']], ['INC-18.1', col['kw_20']], ['SR-01.1', col['kw_21']], ['SR-01.2', col['kw_22']], ['SR-04.1', col['kw_23']], ['SR-04.2', col['kw_24']], ['SR-11.1', col['kw_25']], ['SR-14.1', col['kw_26']], ['SR-15.1', col['kw_27']], ['SR-16.1', col['kw_28']], ['SR-18.1', col['kw_29']], ['SR-18.2', col['kw_30']], ['SR-19.1', col['kw_31']], ['INC-17.1', col['kw_32']], ['INC-17.2', col['kw_33']], ['SR-05.1', col['kw_34']], ['SR-09.1', col['kw_35']], ['SR-10.1', col['kw_36']], ['SR-12.1', col['kw_37']], ['SR-17.1', col['kw_38']], ['SR-06.1', col['kw_39']], ['SR-07.1', col['kw_40']], ['SR-08.1', col['kw_41']]]"
+                  "expr": "[[u, sum([num(r['weight']) for r in col['kw_hit_rules'] if r['use_case'] == u])] for u in sorted(set([r['use_case'] for r in col['kw_hit_rules']]))]"
                 },
                 {
                   "as": "kw_top",
-                  "expr": "max([p[1] for p in col['kw_scores']])"
+                  "expr": "max([p[1] for p in col['kw_scores']] + [0])"
                 },
                 {
                   "as": "kw_hits",
@@ -1358,6 +2466,14 @@
                 {
                   "as": "use_case",
                   "expr": "col['use_case_code'] or (col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else '')"
+                },
+                {
+                  "as": "route_reason",
+                  "expr": "'' if col['use_case'] else (('mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' (điểm từ khoá bằng nhau)') if col['kw_top'] > 0 else 'không ghi mã use case và không có từ khoá nào chỉ ra quy trình')"
+                },
+                {
+                  "as": "route_note",
+                  "expr": "(' · Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.') if col['route_reason'] else ''"
                 },
                 {
                   "as": "ticket_username",
@@ -1372,8 +2488,8 @@
                   "expr": "regex_extract(col['text'], '(?im)^\\s*vai trò\\s*:\\s*(\\S.*?)\\s*$', 1)"
                 },
                 {
-                  "as": "asked_already",
-                  "expr": "1 if len([b for b in [cell_text(c['body']) for c in (col['comments'] or [])][-1:] if ('AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp') in b]) > 0 else 0"
+                  "as": "access_username",
+                  "expr": "cell_text(col['ticket_username']) if regex_match(cell_text(col['ticket_username']), '^[A-Za-z0-9._@-]{1,128}$') else ''"
                 }
               ]
             },
@@ -1412,6 +2528,102 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.2",
             "title": "Chuyển sang workflow use case tương ứng (7.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07b_route"
+            ],
+            "id": "s07d_fields",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${ticket.key}",
+                  "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                  "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                  "route": "${s07b_route.rows_mapped.0.workflow_id || ''}",
+                  "ticket_monitor": "${s01a_jira_get_issue.monitor_name || ''}",
+                  "monitors": "${table.ams_monitors}",
+                  "fields_cfg": "${table.ams_use_case_fields}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "uc_rows",
+                  "expr": "[r for r in (col['fields_cfg'] or []) if cell_text(col['route']) != '' and cell_text(r['use_case']) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "cfg",
+                  "expr": "([r for r in col['uc_rows'] if cell_text(r['project']) == cell_text(col['project_key'])] or [None])[0]"
+                },
+                {
+                  "as": "applies",
+                  "expr": "1 if len(col['uc_rows']) > 0 else 0"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "(cell_text(col['ticket_monitor']) or cell_text(pick_stable([m['username'] for m in (col['monitors'] or [])], col['key']))) if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "monitor_source",
+                  "expr": "('giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'chọn trong đội AMS theo mã ticket') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "assignee",
+                  "expr": "col['monitor'] if col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
+                },
+                {
+                  "as": "pl",
+                  "expr": "cell_text(map_value('pl', col['cfg'], ''))"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "fields_note",
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if col['applies'] == 1 and not col['cfg'] else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
+            "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07d_fields"
+            ],
+            "guard": "s07d_fields.rows_derived.0.applies == 1",
+            "id": "s07e_fields_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${ticket.key}",
+                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                "issue_type": "${s01a_jira_get_issue.issuetype}",
+                "pl": "${s07d_fields.rows_derived.0.pl || ''}",
+                "epic": "${s07d_fields.rows_derived.0.epic || ''}",
+                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                "assignee": "${s07d_fields.rows_derived.0.assignee || ''}"
+              },
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.5",
+            "title": "Chuyển ngay sang gắn trường (WF-W1-02): Monitor, Assignee, PL, Epic — không chờ kiểm đủ",
             "type": "ai_generated"
           },
           {
@@ -1668,6 +2880,23 @@
             "depends_on": [
               "s08c_confirm_facts"
             ],
+            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != ''",
+            "id": "s08g_jira_get_user_access",
+            "params": {
+              "username": "${s07a_project_key.rows_derived.0.access_username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.7",
+            "title": "Ticket xin cấp quyền: tài khoản cần cấp đã đăng nhập Jira lần đầu chưa",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08g_jira_get_user_access"
+            ],
             "id": "s03_evaluator",
             "inputs": {
               "facts": [
@@ -1689,7 +2918,9 @@
                   "confirmer": "${s08c_confirm_facts.rows_derived.0.confirmer || ''}",
                   "confirmer_is_reporter": "${s08c_confirm_facts.rows_derived.0.confirmer_is_reporter || ''}",
                   "approval_word": "${s08c_confirm_facts.rows_derived.0.approval_word || ''}",
-                  "quote_in_confirmer_comment": "${s08c_confirm_facts.rows_derived.0.quote_in_confirmer_comment || ''}"
+                  "quote_in_confirmer_comment": "${s08c_confirm_facts.rows_derived.0.quote_in_confirmer_comment || ''}",
+                  "target_username": "${s07a_project_key.rows_derived.0.access_username || ''}",
+                  "jira_user_name": "${s08g_jira_get_user_access.name || ''}"
                 }
               ]
             },
@@ -2020,6 +3251,47 @@
                   "match": "all",
                   "reason": "không thấy lời đồng ý cấp quyền trong bình luận hoặc ảnh chụp email/chat của chính người xác nhận — nhờ người đó bình luận đồng ý trực tiếp trên ticket, hoặc đính kèm ảnh chụp rõ tên người đồng ý và lời đồng ý",
                   "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "route_workflow",
+                      "op": "==",
+                      "value": "wf_ams_sr_10_1"
+                    },
+                    {
+                      "column": "target_username",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "missing_access_target_user",
+                  "match": "all",
+                  "severity": "error",
+                  "reason": "thiếu tài khoản cần cấp quyền — ghi rõ username Jira (mã nhân viên) của người được cấp, ví dụ «User: 12345»"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "route_workflow",
+                      "op": "==",
+                      "value": "wf_ams_sr_10_1"
+                    },
+                    {
+                      "column": "target_username",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "jira_user_name",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "access_user_not_logged_in",
+                  "match": "all",
+                  "severity": "error",
+                  "reason": "tài khoản cần cấp quyền chưa đăng nhập Jira lần nào — nhờ người được cấp đăng nhập Jira một lần rồi báo lại trên ticket"
                 }
               ]
             },
@@ -2032,15 +3304,45 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "ams.approver",
             "depends_on": [
               "s03_evaluator"
+            ],
+            "id": "s05a_ask_text",
+            "inputs": {
+              "rows": [
+                {
+                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.${s07a_project_key.rows_derived.0.route_note || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "posted_before",
+                  "expr": "1 if cell_text(col['body']) != '' and len([c for c in (col['comments'] or []) if cell_text(col['body']) in cell_text(c['body'])]) > 0 else 0"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5.1",
+            "title": "Nội dung hỏi lại; không gửi lại nội dung đã có trên ticket",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "ams.approver",
+            "depends_on": [
+              "s05a_ask_text"
             ],
             "guard": "True",
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "[${ticket.key}] ${ticket.summary} — AMS xác nhận câu hỏi lại (chế độ đề xuất)"
+              "summary": "[${ticket.key}] ${ticket.summary} — AMS xác nhận câu hỏi lại (chế độ đề xuất)${s07a_project_key.rows_derived.0.route_note || ''}"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#4",
             "title": "AMS xác nhận câu hỏi lại (chế độ đề xuất)",
@@ -2050,12 +3352,12 @@
           {
             "depends_on": [
               "s04_approval",
-              "s07a_project_key"
+              "s05a_ask_text"
             ],
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s07a_project_key.rows_derived.0.asked_already",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before",
             "id": "s05_jira_add_comment",
             "params": {
-              "comment_body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.",
+              "comment_body": "${s05a_ask_text.rows_derived.0.body}",
               "issue_key": "${ticket.key}"
             },
             "skill_ref": {
@@ -2074,7 +3376,7 @@
                   "when": "s03_evaluator.verdict.blocked > 0"
                 },
                 {
-                  "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (không ghi mã use case, từ khoá không chỉ ra đúng một quy trình) — AMS chọn quy trình và chạy tay.",
+                  "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
                   "when": "not s07b_route.rows_mapped.0.workflow_id"
                 }
               ],
@@ -2082,7 +3384,8 @@
             },
             "depends_on": [
               "s05_jira_add_comment",
-              "s07b_route"
+              "s07b_route",
+              "s07d_fields"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
             "id": "s07c_action",
@@ -2174,7 +3477,8 @@
                 "username": "${s07a_project_key.rows_derived.0.ticket_username}",
                 "voucher_code": "${s02_detect.extraction.data.voucher_code?}",
                 "jira_project": "${s07a_project_key.rows_derived.0.ticket_project}",
-                "jira_role": "${s07a_project_key.rows_derived.0.ticket_role}"
+                "jira_role": "${s07a_project_key.rows_derived.0.ticket_role}",
+                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}"
               },
               "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}"
             },
@@ -2229,7 +3533,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.19.2"
+      "version": "1.20.0"
     },
     {
       "data_classes": [
@@ -2271,8 +3575,9 @@
             "advanced": false,
             "label": "PL đã kết luận",
             "name": "pl",
-            "required": true,
-            "type": "string"
+            "required": false,
+            "type": "string",
+            "note": "Trống (project chưa có cấu hình PL/Epic) ⇒ không ghi PL, Epic, Chuỗi; nêu lý do."
           },
           {
             "advanced": false,
@@ -2295,6 +3600,22 @@
             "note": "Username Jira người monitor ticket; trống ⇒ không ghi trường Monitor.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Epic (mã ticket Epic)",
+            "name": "epic",
+            "required": false,
+            "type": "string",
+            "note": "Mã Epic (vd TADS-6634) ghi vào trường Epic Link; trống ⇒ AMS gắn Epic."
+          },
+          {
+            "advanced": false,
+            "label": "Assignee (username Jira)",
+            "name": "assignee",
+            "required": false,
+            "type": "string",
+            "note": "Có ⇒ gắn đúng người này (vd = Monitor); trống ⇒ theo Masterdata Assignee của PL."
           },
           {
             "advanced": true,
@@ -2471,7 +3792,7 @@
             "inputs": {
               "rows": [
                 {
-                  "assignee": "${s01_mapping.rows_mapped.0.assignee || ''}",
+                  "assignee": "${assignee || s01_mapping.rows_mapped.0.assignee || ''}",
                   "assignee_team": "${assignee_team || ''}",
                   "chain_map": "${table.ams_pl_chain}",
                   "created": "${s02a_jira_get_issue.created}",
@@ -2483,7 +3804,8 @@
                   "priority": "${s02a_jira_get_issue.priority || ''}",
                   "project_key": "${project_key}",
                   "team_assignee": "${s02c_team_pic.rows_mapped.0.assignee || ''}",
-                  "ticket_note": "${ticket_note || ''}"
+                  "ticket_note": "${ticket_note || ''}",
+                  "epic": "${epic || ''}"
                 }
               ]
             },
@@ -2534,15 +3856,23 @@
                 },
                 {
                   "as": "note_pl",
-                  "expr": "'' if bool(col['pl_option']) else 'PL ' + cell_text(col['pl']) + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL'"
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not cell_text(col['pl']) else ('' if bool(col['pl_option']) else 'PL ' + cell_text(col['pl']) + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL')"
                 },
                 {
                   "as": "note_chain",
-                  "expr": "('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi'"
+                  "expr": "'' if not cell_text(col['pl']) else (('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi')"
                 },
                 {
                   "as": "note_monitor",
                   "expr": "'' if bool(col['monitor_ok']) else 'không có username Monitor hợp lệ — không ghi Monitor'"
+                },
+                {
+                  "as": "epic_ok",
+                  "expr": "bool(cell_text(col['epic'])) and bool(regex_match(cell_text(col['epic']), '^[A-Z][A-Z0-9_]*-[0-9]+$')) and 'customfield_10101' in col['ef']"
+                },
+                {
+                  "as": "note_epic",
+                  "expr": "'' if bool(col['epic_ok']) or not cell_text(col['epic']) else 'Epic ' + cell_text(col['epic']) + ' không ghi được (không phải mã ticket hoặc Jira không cho sửa trường Epic Link) — không ghi Epic'"
                 },
                 {
                   "as": "team_given",
@@ -2562,11 +3892,11 @@
                 },
                 {
                   "as": "skip_note",
-                  "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + (col['note_team'] + ' · ' if bool(col['note_team']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
+                  "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + (col['note_team'] + ' · ' if bool(col['note_team']) else '') + (col['note_epic'] + ' · ' if bool(col['note_epic']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
                 },
                 {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee']} if col['assignee'] and not col['team_given'] else None))], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee']} if col['assignee'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -2660,7 +3990,8 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5",
             "title": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
-            "type": "approval"
+            "type": "approval",
+            "auto_approve_allowed": true
           },
           {
             "depends_on": [
@@ -2688,7 +4019,7 @@
             ],
             "id": "s06b_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || s02e_transform.rows_derived.0.team_person || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || s02c_team_pic.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || s02e_transform.rows_derived.0.team_person || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || s02c_team_pic.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
@@ -2821,7 +4152,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     },
     {
       "data_classes": [
@@ -3035,7 +4366,6 @@
           },
           {
             "auto_approve_allowed": true,
-            "auto_approve_from_parent": true,
             "approver_role": "ams.approver",
             "depends_on": [
               "s02_narrative"
@@ -3267,7 +4597,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.1"
+      "version": "1.6.0"
     }
   ]
 }

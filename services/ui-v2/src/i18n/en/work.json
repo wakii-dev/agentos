@@ -119,6 +119,7 @@
   "work.approvals.page.tablist": "Filter approval requests by status",
   "work.approvals.page.title": "Approvals",
   "work.approvals.picker.has-more": "More results — keep typing to narrow down.",
+  "work.approvals.picker.suggested": "Suggested",
   "work.approvals.picker.load-error": "Could not load the options. Check your personal connections and try again.",
   "work.approvals.picker.no-match": "No matching options.",
   "work.approvals.picker.placeholder": "Type to search…",

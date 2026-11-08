@@ -169,6 +169,25 @@ def pending_spawns(store: Any, *, tenant_id: str, origin: str,
     return out
 
 
+def open_spawned_run(store: Any, *, tenant_id: str, origin: str, source_ref: str,
+                     item_key: str, exclude_version: str = "") -> dict[str, Any] | None:
+    """The newest run this source spawned for ``item_key`` (any OTHER version than
+    ``exclude_version``) that is not terminal yet — running, waiting for approval … —
+    or ``None``. A newer version of the item must wait for it (spec ams-w1 R-8)."""
+    from ..store import _RUN_TERMINAL_STATUSES
+
+    with store._conn() as conn:
+        return store._fetchone(
+            conn,
+            f"SELECT s.spawn_key, s.run_id, s.item_version, r.status "
+            f"FROM {TABLE_SPAWNS} s JOIN runs r ON r.run_id = s.run_id "
+            "WHERE s.tenant_id = %s AND s.origin = %s AND s.source_ref = %s "
+            "AND s.item_key = %s AND s.item_version <> %s "
+            "AND NOT (r.status = ANY(%s)) ORDER BY s.claimed_at DESC LIMIT 1",
+            (tenant_id, origin, source_ref, item_key, exclude_version or "",
+             list(_RUN_TERMINAL_STATUSES)))
+
+
 def mark_dispatched(store: Any, keys: list[str]) -> int:
     """Stamp ``dispatched_at`` once per key (a re-mark is a no-op). Returns rows changed."""
     clean = [str(k) for k in keys or [] if k]
@@ -190,4 +209,4 @@ async def mark_spawns_dispatched(keys: list[str]) -> dict:
 
 
 __all__ = ["SPAWN_KEY_INPUT", "SpawnedRun", "mark_dispatched", "mark_spawns_dispatched",
-           "mint_spawned_run", "pending_spawns", "spawn_key"]
+           "mint_spawned_run", "open_spawned_run", "pending_spawns", "spawn_key"]

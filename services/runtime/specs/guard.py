@@ -56,6 +56,16 @@ except Exception:  # noqa: BLE001 - expr_engine import must never crash guard im
     _ExprError = None  # type: ignore[assignment,misc]
     _evaluate_bool = None  # type: ignore[assignment]
 
+# Guard evaluation errors are a metric, not only a log line (R-1). Bound at module load
+# for the same sandbox reason as above; a missing client never breaks guard import.
+try:
+    from prometheus_client import Counter as _Counter
+
+    _GUARD_ERRORS = _Counter("agentos_step_guard_errors_total",
+                             "Step guards that could not be evaluated", ["kind"])
+except Exception:  # noqa: BLE001 - metrics must never crash guard import
+    _GUARD_ERRORS = None
+
 # A ``||`` fallback RUN: ``a || b`` (optionally ``a || b || c``), each operand a
 # dotted name. ``||`` is the legacy ``_lookup`` "first non-None" operator (NOT Python
 # syntax), so it must be collapsed to a single resolved value BEFORE expr_engine ever
@@ -234,9 +244,11 @@ def eval_guard(expr: str | None, vars_: dict, *, default: bool) -> bool:
         return bool(_evaluate_bool(rewritten))
     except _ExprError as exc:
         logger.warning("guard: invalid/unsafe expr %r → default %s (%s)", expr, default, exc)
+        _count_error("invalid")
         return default
     except Exception as exc:  # noqa: BLE001 - any resolution/eval error fails safe
         logger.warning("guard: eval error for %r → default %s (%s)", expr, default, exc)
+        _count_error("eval_error")
         return default
 
 
@@ -321,19 +333,66 @@ def eval_guard_tristate(expr: str | None, vars_: dict, *,
     so the two agree on every cleanly-evaluable guard. ``table_aware`` (default on; the
     Temporal body asks :data:`GUARD_TABLE_PATCH` so a replay keeps its verdict) reads a
     table value as data, not as its ``repr`` (:func:`_guard_value`, #1866)."""
+    return guard_verdict(expr, vars_, table_aware=table_aware)[0]
+
+
+def guard_verdict(expr: str | None, vars_: dict, *,
+                  table_aware: bool = True) -> tuple[bool | None, str | None]:
+    """``(verdict, error)`` — :func:`eval_guard_tristate` plus WHY it is ``None``.
+
+    ``error`` is a short sentence when a NON-empty guard could not be evaluated
+    (spec ams-w1-auto-access-monitor R-1: a guard error must reach the run's reasons,
+    never be a silent skip); ``None`` for a clean verdict or an empty guard. Every
+    error is counted (``agentos_step_guard_errors_total{kind}``) and logged."""
     if not expr or not str(expr).strip():
-        return None
+        return None, None
     if _evaluate_bool is None:  # expr_engine genuinely unavailable (should not happen)
         logger.warning("guard(tristate): expr_engine unavailable; %r → None", expr)
-        return None
+        _count_error("unavailable")
+        return None, "bộ đánh giá điều kiện không sẵn sàng"
     try:
-        return bool(_evaluate_bool(_rewrite(str(expr), vars_, table_aware=table_aware)))
+        return bool(_evaluate_bool(_rewrite(str(expr), vars_, table_aware=table_aware))), None
     except _ExprError as exc:
         logger.warning("guard(tristate): invalid/unsafe expr %r → None (fail-closed) (%s)", expr, exc)
-        return None
+        _count_error("invalid")
+        return None, _error_text(exc)
     except Exception as exc:  # noqa: BLE001 - any resolution/eval error → unevaluable
         logger.warning("guard(tristate): eval error for %r → None (fail-closed) (%s)", expr, exc)
-        return None
+        _count_error("eval_error")
+        return None, _error_text(exc)
+
+
+#: Ceiling on a guard error sentence (it lands in ``runs.error`` via the skip reasons).
+MAX_GUARD_ERROR_CHARS = 200
+
+
+def _error_text(exc: BaseException) -> str:
+    return (str(exc) or type(exc).__name__)[:MAX_GUARD_ERROR_CHARS]
+
+
+def _count_error(kind: str) -> None:
+    if _GUARD_ERRORS is not None:
+        _GUARD_ERRORS.labels(kind=kind).inc()
+
+
+#: ``workflow.patched`` id of R-1 (ams-w1): a guard skip records ``guard_error``.
+GUARD_ERROR_PATCH = "guard-error-skip-reason-v1"
+#: The skip-record key carrying the guard's evaluation error (read by ``run_terminal``).
+GUARD_ERROR_KEY = "guard_error"
+
+
+def skip_record(expr: Any, vars_: dict, patched: Any) -> dict[str, Any]:
+    """The blackboard entry of a guard-skipped step: ``{"skipped", "guard"}`` and, on a
+    run started after :data:`GUARD_ERROR_PATCH`, ``guard_error`` when the guard did not
+    evaluate (so "skipped because the condition was false" and "skipped because the
+    condition broke" are no longer the same record). ``patched`` is injected
+    (``workflow.patched``); asked only on the skip path, deterministic."""
+    rec: dict[str, Any] = {"skipped": True, "guard": expr}
+    if patched(GUARD_ERROR_PATCH):
+        error = guard_verdict(expr, vars_)[1]
+        if error:
+            rec[GUARD_ERROR_KEY] = error
+    return rec
 
 
 #: ``workflow.patched`` id of TD-0159: an UNEVALUABLE barrier guard enforces.
@@ -366,6 +425,8 @@ def barrier_skip(expr: str | None, vars_: dict, patched: Any, *, legacy: Any) ->
         return False
 
 
-__all__ = ["APPROVAL_NO_GUARD_PATCH", "BARRIER_FAILCLOSED_PATCH", "GUARD_STRICT_PATCH",
-           "GUARD_TABLE_PATCH", "SHARED_GUARD_PATCH", "TABLE_REF_KIND", "barrier_skip", "eval_guard", "eval_guard_strict",
+__all__ = ["APPROVAL_NO_GUARD_PATCH", "BARRIER_FAILCLOSED_PATCH", "GUARD_ERROR_KEY",
+           "GUARD_ERROR_PATCH", "GUARD_STRICT_PATCH", "GUARD_TABLE_PATCH", "guard_verdict",
+           "skip_record", "SHARED_GUARD_PATCH", "TABLE_REF_KIND", "barrier_skip", "eval_guard",
+           "eval_guard_strict",
            "eval_guard_tristate", "neutralize_fallbacks", "select_guard"]

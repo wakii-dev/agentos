@@ -194,7 +194,8 @@ EDIT_FIELDS = [  # synthetic jira_get_edit_fields items (contract tools/mcp_mock
     {"id": "customfield_11114", "name": "Monitor", "schema_type": "user", "allowed_values": []}]
 
 
-def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2") -> dict:
+def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str = "",
+                   edit_fields: list | None = None) -> dict:
     import pandas as pd
 
     from services.runtime.skills.contract_trial import bind_usage
@@ -204,7 +205,7 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2") -> dict:
     spec = bind_usage(_entry(ctx, step), step["params"])
     row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
-           "monitor": monitor, "edit_fields": EDIT_FIELDS, "ticket_note": "",
+           "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
            "assignee_team": "", "team_assignee": "",
            "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}]}
     out = asyncio.run(Interpreter().run_skill_spec(
@@ -419,3 +420,75 @@ def test_ticket_note_is_a_declared_optional_advanced_input():
     check_declared_inputs(wf["definition"], {"issue_key": "TADS-1", "project_key": "TADS",
                                              "issue_type": "Incident", "pl": "PL1.2",
                                              "ticket_note": "Kết luận (mẫu)"})
+
+
+# ── spec ams-w1-auto-access-monitor (stage 2): monitor, fields, auto-approve ─
+
+
+def test_monitor_and_field_tables_are_data_usernames_only():
+    """R-3/R-4: the AMS team (Q-W1-05) as Jira usernames only — no e-mail in the repo — and
+    the per project · use case PL/Epic row; assignee 'monitor' ⇒ Assignee = Monitor."""
+    import re
+
+    pack = _pack()
+    team = [r["username"] for r in _table(pack, "ams_monitors")]
+    assert len(team) == 12 == len(set(team))
+    assert all(re.fullmatch(r"[A-Za-z0-9._-]{2,64}", u) and "@" not in u for u in team)
+    assert _table(pack, "ams_use_case_fields") == [
+        {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
+         "epic": "TADS-6634", "assignee": "monitor"}]
+
+
+def test_monitor_pick_is_stable_and_spread():
+    from services.runtime.specs.expr_engine import SAFE_FUNCTIONS
+
+    team = [r["username"] for r in _table(_pack(), "ams_monitors")]
+    pick = SAFE_FUNCTIONS["pick_stable"]
+    assert pick(team, "TADS-1") == pick(team, "TADS-1")
+    assert {pick(team, f"TADS-{n}") for n in range(1000)} == set(team)
+
+
+def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
+    """R-2: the W1-02 hand-off depends only on routing (not on s03) and passes exactly
+    the inputs W1-02 declares; the SR-10.1 hand-off carries the chosen monitor."""
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    pack = _pack()
+    steps = {s["id"]: s for s in next(w for w in pack["workflows"]
+                                      if w["id"] == "wf_ams_w1_01")["definition"]["steps"]}
+    early = steps["s07e_fields_handoff"]
+    assert early["depends_on"] == ["s07d_fields"]
+    assert early["params"]["target_workflow"] == "wf_ams_w1_02"
+    order = list(steps)
+    assert order.index("s07e_fields_handoff") < order.index("s03_evaluator")
+    w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
+    check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
+                               "issue_type": "Incident", "pl": "", "epic": "",
+                               "monitor": "66096", "assignee": "66096"})
+    assert steps["s07c_action"]["params"]["handoff_inputs"]["monitor"] == \
+        "${s07d_fields.rows_derived.0.monitor || ''}"
+    assert steps["s08g_jira_get_user_access"]["skill_ref"]["skill_id"] == \
+        "mcp_jira_jira_get_user_access"
+
+
+def test_w1_02_and_w1_04_approve_by_their_own_flag():
+    """R-10: W1-02 s05 / W1-04 s03 carry auto_approve_allowed; W1-04 no longer follows the
+    parent's card (auto_approve_from_parent gone)."""
+    s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
+    s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
+    assert s05.get("auto_approve_allowed") is True and s03.get("auto_approve_allowed") is True
+    assert "auto_approve_from_parent" not in s03
+
+
+def test_epic_is_written_only_when_jira_offers_the_epic_field(ctx):
+    epic_field = {"id": "customfield_10101", "name": "Epic Link", "schema_type": "any",
+                  "allowed_values": []}
+    got = _custom_fields(ctx, chain="LC", monitor="90001", epic="TADS-6634",
+                         edit_fields=[*EDIT_FIELDS, epic_field])
+    assert got["fields"]["customfield_10101"] == "TADS-6634" and got["skip_note"] == ""
+    off = _custom_fields(ctx, chain="LC", monitor="90001", epic="TADS-6634")
+    assert "customfield_10101" not in off["fields"]
+    assert off["skip_note"].startswith("Epic TADS-6634 không ghi được")
+    none = _custom_fields(ctx, chain="LC", monitor="90001", pl="")
+    assert none["skip_note"].startswith("chưa có cấu hình PL/Epic cho project TADS")
+    assert "customfield_10530" not in none["fields"]

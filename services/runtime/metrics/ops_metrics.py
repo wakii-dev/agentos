@@ -53,6 +53,12 @@ APPROVALS_TOTAL = Counter(
     "Approval decisions recorded",
     ["decision", "tenant", "workflow"],
 )
+#: ams-w1 R-9: ``approver_from`` resolution — ``assigned`` | ``approver_missing``.
+APPROVAL_ASSIGNEE_TOTAL = Counter(
+    "agentos_approval_assignee_total",
+    "Per-ticket approver (approver_from) resolutions at approval creation",
+    ["outcome"],
+)
 STEP_AUTO_TOTAL = Counter(
     "agentos_step_auto_total",
     "Decision steps that auto-completed (no human gate)",

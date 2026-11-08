@@ -34,7 +34,7 @@ from temporalio import activity
 
 from ..migrations.trigger_cursor import TABLE_CURSOR
 from ..factory_metrics import record_run
-from .spawn import mint_spawned_run, pending_spawns, spawn_key
+from .spawn import mint_spawned_run, open_spawned_run, pending_spawns, spawn_key
 from .targets import (SpawnRefused, application_error, assert_target_runnable,
                       check_declared_inputs, load_target)
 from .ticket_query import (build_poll_arguments, extract_items, next_watermark, parse_ts,
@@ -214,7 +214,20 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
     from services.api.config_tunables import get_ticket_poll_summary_prefixes
     wanted = summary_prefix_matcher(get_ticket_poll_summary_prefixes())
     kept = items if wanted is None else [it for it in items if wanted(it.item)]
+    held: list[dict[str, Any]] = []
     for it in kept:
+        # R-8: a run for this ticket still open ⇒ a newer VERSION waits (no second run);
+        # it spawns on a later poll once that run is terminal (the ticket's next update).
+        open_run = open_spawned_run(store, tenant_id=tenant_id, origin=ORIGIN, source_ref=key,
+                                    item_key=it.key, exclude_version=it.version)
+        if open_run:
+            held.append({"item_key": it.key, "version": it.version,
+                         "open_run_id": open_run["run_id"], "status": open_run["status"]})
+            record_run(worker=target.worker_id, workflow=target.id, trigger=ORIGIN,
+                       outcome="skipped_open_run")
+            logger.info("ticket trigger %s: %s v%s held — run %s still %s", key, it.key,
+                        it.version, open_run["run_id"], open_run["status"])
+            continue
         ticket_inputs = {TICKET_INPUT: it.item}
         check_declared_inputs(target.definition, ticket_inputs)
         spawned = mint_spawned_run(
@@ -243,6 +256,7 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
         event_type="trigger.ticket.polled", actor=target.owner_sub, tenant_id=tenant_id,
         payload={"trigger_key": key, "workflow_id": target.id, "seen": len(items),
                  "skipped_by_prefix": len(items) - len(kept),
+                 "held_open_run": held,
                  "to_dispatch": len(batch), "watermark": watermark, "saturated": saturated,
                  "server": cursor["server_key"], "tool": cursor["tool_name"],
                  "requester": target.owner_sub,

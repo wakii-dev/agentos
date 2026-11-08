@@ -10,6 +10,7 @@ import { defineMessages } from "@/lib/i18n";
 import type { CatalogSeverity } from "@/lib/auditEventCatalog";
 
 const M = defineMessages({
+  approvalApproverMissing: { id: "admin.audit.event.approval-approver-missing", defaultMessage: "Không tạo phiếu: người duyệt được giao không hợp lệ", description: "Nhãn loại sự kiện nhật ký `approval.approver_missing` (#1845): bước duyệt giao cho một người (vd Monitor của ticket) nhưng người đó không có tài khoản hoặc thiếu quyền duyệt" },
   awaitingLogin: { id: "admin.audit.event.awaiting-login", defaultMessage: "Chờ đăng nhập trên máy", description: "Nhãn loại sự kiện nhật ký `awaiting_login`" },
   kbCategoryWrite: { id: "admin.audit.event.kb-category-write", defaultMessage: "Lưu danh mục văn bản", description: "Nhãn loại sự kiện nhật ký `kb.category.write`" },
   kbCollectionCreate: { id: "admin.audit.event.kb-collection-create", defaultMessage: "Tạo bộ sưu tập văn bản", description: "Nhãn loại sự kiện nhật ký `kb.collection.create`" },
@@ -30,6 +31,7 @@ const M = defineMessages({
 });
 
 export const EXTRA_EVENT_META = {
+  "approval.approver_missing": { label: M.approvalApproverMissing, severity: "err" },
   "awaiting_login": { label: M.awaitingLogin, severity: "warn" },
   "kb.category.write": { label: M.kbCategoryWrite, severity: "ok" },
   "kb.collection.create": { label: M.kbCollectionCreate, severity: "ok" },

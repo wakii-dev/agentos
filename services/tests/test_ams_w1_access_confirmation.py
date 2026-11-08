@@ -51,6 +51,17 @@ DETECT: dict[str, dict] = {
     "TADS-9118": {"use_case": "SR-10.1", "use_case_keyword": "phân quyền Confluence"},
     "VADS-9115": {"use_case": "INC-01.1", "use_case_keyword": "thiếu phiếu thu",
                   "order_code": "DH-MAU-9115", "payment_method": "COD"},
+    # spec ams-w1-auto-access-monitor (stage 2): no use-case code ⇒ routed by the keyword
+    # rules table (token combos + weights); a tie names the tied use cases
+    **{f"TADS-{9120 + n}": {} for n in range(1, 6)},
+    "VADS-9126": {},
+    # SR-10.1 completeness: confirmation + target user + logged into Jira once
+    "TADS-9131": {"target_user": "90002"},
+    "TADS-9132": {"target_user": "90002"},
+    "TADS-9133": {},
+    "TADS-9137": {},  # the same ask-back is already on the ticket ⇒ not posted again
+    "TADS-9134": {"target_user": "90099"},
+    "FADS-9136": {"target_user": "90002"},
 }
 #: s08b_confirm_extract double — what a model would claim (absent = not found ⇒ null).
 #: TADS-9112 claims the reporter; TADS-9116 claims someone whose comment does not hold
@@ -67,6 +78,11 @@ CONFIRM: dict[str, dict] = {
                   "evidence_image": "email-dong-y-mau.png"},
     "TADS-9117": {"confirmer": "nv.mau02", "confirmation_quote": "Em đồng ý cấp quyền.",
                   "evidence_image": "chat-tu-xac-nhan-mau.png"},
+    **{key: {"confirmer": "Trưởng nhóm Mẫu",
+             "confirmation_quote": f"Tôi đồng ý cấp quyền Jira project {key[:4]} cho {user}."}
+       for key, user in (("TADS-9131", "90002"), ("TADS-9133", "90002"),
+                         ("TADS-9134", "90099"), ("FADS-9136", "90002"),
+                         ("TADS-9137", "90002"))},
 }
 #: The self-hosted OCR double (``read_ref`` document mode) per image file name; a file not
 #: listed is unreadable — the real reader then raises (no text ⇒ "cần người kiểm chứng").
@@ -143,11 +159,13 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
     order = [s["id"] for s in wf["definition"]["steps"]]
     assert order == ["s01a_jira_get_issue", "s01b_jira_search", "s01c_jira_get_attachment",
-                     "s02_detect", "s07a_project_key", "s07b_route", "s08a_confirm_source",
+                     "s02_detect", "s07a_project_key", "s07b_route", "s07d_fields",
+                     "s07e_fields_handoff", "s08a_confirm_source",
                      "s08d_confirm_image_fetch", "s08e_confirm_image_ocr",
                      "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
-                     "s03_evaluator", "s04_approval", "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.19.2"
+                     "s08g_jira_get_user_access", "s03_evaluator", "s05a_ask_text",
+                     "s04_approval", "s05_jira_add_comment", "s07c_action"]
+    assert wf["version"] == "1.20.0"
     steps = _steps()
     assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
     assert steps["s04_approval"]["auto_approve_allowed"] is True
@@ -169,10 +187,13 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
               if {"column": "route_workflow", "op": "==", "value": W6} in c["conditions"]]
     assert access == ["missing_access_confirmation", "access_confirmer_unknown",
                       "access_self_confirmed", "access_not_an_approval",
-                      "access_quote_not_in_confirmer_comment"]
+                      "access_quote_not_in_confirmer_comment", "missing_access_target_user",
+                      "access_user_not_logged_in"]
     assert "khác người tạo ticket" in checks["missing_access_confirmation"]["reason"]
     assert "ảnh chụp email/chat" in checks["missing_access_confirmation"]["reason"]
-    body = steps["s05_jira_add_comment"]["params"]["comment_body"]
+    body = steps["s05a_ask_text"]["inputs"]["rows"][0]["body"]
+    assert steps["s05_jira_add_comment"]["params"]["comment_body"] == \
+        "${s05a_ask_text.rows_derived.0.body}"
     assert body.startswith("${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}")
     act = steps["s07c_action"]
     assert act["guard"] == ("s03_evaluator.verdict.blocked == 0 and "
@@ -205,7 +226,7 @@ def test_guards_evaluate_cleanly_on_every_branch(route, blocked, want_s08, want_
     steps = _steps()
     vars_ = {"s03_evaluator": {"verdict": {"blocked": blocked}},
              "s07b_route": {"rows_mapped": [] if route is None else [{"workflow_id": route}]},
-             "s07a_project_key": {"rows_derived": [{"asked_already": 0}]}}
+             "s05a_ask_text": {"rows_derived": [{"posted_before": 0}]}}
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
         assert _guard(steps[sid]["guard"], vars_) is want_s08, sid
     assert _guard(steps["s05_jira_add_comment"]["guard"], vars_) is bool(blocked)

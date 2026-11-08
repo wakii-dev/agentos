@@ -621,6 +621,15 @@
           "max_length": 128,
           "label": "Group Tailieu cần add",
           "note": "Chỉ khi ticket yêu cầu quyền Tailieu."
+        },
+        {
+          "name": "monitor",
+          "type": "string",
+          "required": false,
+          "advanced": true,
+          "max_length": 128,
+          "label": "Người Monitor (tài khoản Jira)",
+          "note": "Tài khoản Jira của người Monitor ticket (= tài khoản AgentOS). WF-W1-01 điền khi lấy ticket; khi có thì CHỈ người này thấy và duyệt phiếu. Để trống (xin qua chat, AMS chủ động cấp) thì phiếu vào hộp duyệt chung của vai trò ams.approver."
         }
       ],
       "intent": {
@@ -716,6 +725,7 @@
         },
         "s03_approval": {
           "approver_role": "ams.approver",
+          "approver_from": "${monitor?}",
           "guard": "(((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
           "payload": {
             "title": "Cấp quyền Jira/Confluence/Tailieu cho tài khoản ${username}",
@@ -795,7 +805,7 @@
         "s04b_jira_add_user_to_group": {
           "guard": "(jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
           "params": {
-            "group": "${jira_group || s02e_role_groups.groups.0}",
+            "group": "${jira_group || s02e_role_groups.groups.0 || '—'}",
             "username": "${username}"
           }
         },
@@ -877,7 +887,7 @@
               },
               {
                 "when": "((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) not in s04g_jira_get_user_access.groups",
-                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0}' trên Jira; nhờ AMS kiểm trực tiếp."
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0 || '—'}' trên Jira; nhờ AMS kiểm trực tiếp."
               },
               {
                 "when": "(space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) and group and s04h_confluence_get_user_groups.found and group not in s04h_confluence_get_user_groups.items",
@@ -887,7 +897,7 @@
           },
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0}', project ${jira_project?}, vai trò '${s04a_jira_add_user_to_project_role.name?}'; Confluence: space ${space_key?}, group '${group?}'; Tailieu: group '${doc_group?}', mã audit ${s04d_grant_user_access.audit_ref?}."
+            "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0 || '—'}', project ${jira_project || '—'}, vai trò '${s04a_jira_add_user_to_project_role.name || '—'}'; Confluence: space ${space_key || '—'}, group '${group || '—'}'; Tailieu: group '${doc_group || '—'}', mã audit ${s04d_grant_user_access.audit_ref || '—'}."
           }
         },
         "s05b_notify": {
@@ -911,7 +921,7 @@
           }
         }
       },
-      "version": "1.19.1"
+      "version": "1.20.0"
     },
     "wf_ams_sr_12_1": {
       "status": "published",

@@ -45,7 +45,8 @@ SR09_PIN = "61b603ec4cf03f46929a6cdc13791df5b8fec0e74708208e7ec28bb835210ff3"
 TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
            "wf_ams_sr_05_1": ("fptshop", "long_chau"), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
            "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("fptshop", "long_chau")}
-AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
+AUTHOR_KEYS = {"params", "approver_role", "approver_from", "guard", "degrade_when_skipped",
+               "inputs", "for_each",
                "payload", "editable_inputs", "config"}
 L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms", "upsert_shop"),
              ("dsms", "create_warehouses"), ("jira-confluence", "grant_user_access"),
