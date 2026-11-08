@@ -7,7 +7,8 @@ export interface PlannedAction {
   tool: string;
   conditional: boolean;
   arguments: Record<string, string>;
-  actor: "owner" | "approver" | "runner" | "service" | "unknown";
+  /** `item`: người đứng tên của TỪNG mục (vd Monitor của ticket, `item_actor_pat`). */
+  actor: "owner" | "approver" | "runner" | "service" | "item" | "unknown";
   actor_name: string;
   ticket: string;
   ticket_url: string;

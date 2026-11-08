@@ -28,6 +28,10 @@ CANDIDATES_KEY = "_egress_candidates"
 #: workflow body imports; ``mcp_egress_guard.BINDINGS_KEY`` re-exports it).
 BINDINGS_KEY = "egress_bindings"
 _MCP_ACTIVITY = "mcp_call"
+#: A candidate built for ONE ``for_each`` item (display only): the card shows each item's
+#: write (ticket, text, who it is attributed to), but such a row never becomes an egress
+#: binding — a per-item external write stays as it was (spec ams-w1-03-monitor-pat-auto R-11).
+ITEM_FLAG = "for_each_item"
 
 
 def _descendants(steps: list[dict], root: str) -> set[str]:
@@ -55,6 +59,9 @@ def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str,
         if (str(step.get("id")) not in below or step.get("activity") != _MCP_ACTIVITY
                 or inputs.get("compiled_effects") == "read"):
             continue
+        if step.get("for_each"):  # one row per item, resolved with the item in scope
+            out += _item_candidates(step, inputs, vars_, resolve)
+            continue
         try:
             arguments = resolve(inputs.get("arguments") or {}, vars_, fail_loud=True)
         except Exception:  # noqa: BLE001 - unresolvable now ⇒ no binding ⇒ blocked later
@@ -63,6 +70,34 @@ def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str,
             out.append({"step_id": str(step["id"]), "server": str(inputs.get("server") or ""),
                         "conditional": bool(step.get("guard")),
                         "tool": str(inputs.get("tool") or ""), "arguments": arguments})
+    return out
+
+
+def _item_candidates(step: dict, inputs: dict, vars_: dict[str, Any],
+                     resolve: Callable[..., Any]) -> list[dict[str, Any]]:
+    """The rows of a ``for_each`` write: each item's resolved arguments and its acting
+    person (``for_each.actor_from``, ``step_for_each.actor_sub_of``) — the same reading the
+    child call makes. Pure (the workflow body calls it). A list or an item that cannot be
+    resolved yet is left out (the card then shows fewer rows; nothing is sent from here)."""
+    from ..step_for_each import actor_sub_of, child_id, item_var, resolve_items
+
+    try:
+        items = resolve_items(step, vars_, resolve)
+    except Exception:  # noqa: BLE001 - unresolvable now ⇒ no rows (display only)
+        return []
+    as_var, out = item_var(step), []
+    for index, item in enumerate(items):
+        try:
+            arguments = resolve(inputs.get("arguments") or {}, {**vars_, as_var: item},
+                                fail_loud=True)
+        except Exception:  # noqa: BLE001 - this item's row is left out
+            continue
+        if isinstance(arguments, dict):
+            out.append({"step_id": child_id(str(step["id"]), index),
+                        "server": str(inputs.get("server") or ""),
+                        "conditional": bool(step.get("guard")),
+                        "tool": str(inputs.get("tool") or ""), "arguments": arguments,
+                        "actor": actor_sub_of(step, item) or "", ITEM_FLAG: True})
     return out
 
 
@@ -122,7 +157,7 @@ def bindings_for(conn, *, tenant_id: str, run_id: str,
     definition, _ = run_definition(conn, run_id)
     out = []
     for cand in candidates:
-        if zone_of(cand["server"]) != EXTERNAL_ZONE:
+        if cand.get(ITEM_FLAG) or zone_of(cand["server"]) != EXTERNAL_ZONE:
             continue
         out.append(approval_binding(
             step_id=cand["step_id"], server_key=cand["server"], tool_name=cand["tool"],

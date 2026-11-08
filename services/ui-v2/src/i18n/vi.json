@@ -20983,6 +20983,10 @@
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
   },
+  "work.approvals.planned.item": {
+    "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
+    "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"
+  },
   "work.approvals.planned.owner": {
     "defaultMessage": "Thực hiện bằng tài khoản: {name}",
     "description": "Tài khoản thực hiện lệnh ghi bằng kết nối đã gắn cho bước (chủ nhân viên số, hoặc quản trị đã gắn kết nối của mình)"

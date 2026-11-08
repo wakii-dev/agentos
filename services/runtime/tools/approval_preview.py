@@ -22,7 +22,7 @@ REF_MASK = "(tệp của nền tảng)"
 FILE_ROW = "file"
 _ACTOR_BY_STRATEGY = {"skill_owner_secret": "owner", "approver_pat": "approver",
                       "runner_pat": "runner", "user": "runner",
-                      "client_credentials": "service"}
+                      "client_credentials": "service", "item_actor_pat": "item"}
 
 
 def _text(value: Any) -> str:
@@ -44,8 +44,28 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
             "tool": candidate.get("tool"), "conditional": bool(candidate.get("conditional")),
             "arguments": {FILE_ROW if k in files else str(k): files.get(k) or _text(v)
                           for k, v in arguments.items()},
-            "actor": actor, "actor_name": {"owner": owner, "runner": runner}.get(actor, ""),
+            "actor": actor,
+            "actor_name": {"owner": owner, "runner": runner,
+                           "item": _item_actor_name(candidate)}.get(actor, ""),
             "ticket": key, "ticket_url": link}
+
+
+def _item_actor_name(candidate: dict[str, Any]) -> str:
+    """Who a per-item write is attributed to (``item_actor_pat``): the AgentOS username the
+    item's reference names (an email ⇒ ``directory_subject.subject_of``), shown with the
+    reference when they differ; the bare reference when the directory cannot say — the
+    call itself fails closed then (spec ams-w1-03-monitor-pat-auto R-10/R-11)."""
+    ref = str(candidate.get("actor") or "").strip()
+    if not ref:
+        return ""
+    from ..directory_subject import subject_of
+    from ..keycloak_client import DirectoryUnavailableError
+
+    try:
+        sub = subject_of(ref)
+    except DirectoryUnavailableError:
+        sub = None
+    return ref if not sub or sub == ref else f"{sub} ({ref})"
 
 
 def planned_actions(store: Any, run_id: str, candidates: list[dict]) -> list[dict[str, Any]]:
