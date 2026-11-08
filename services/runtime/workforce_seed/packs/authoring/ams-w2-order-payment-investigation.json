@@ -363,7 +363,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_inc_03_2": {
@@ -683,7 +683,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_inc_07_1": {
@@ -882,7 +882,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     "wf_ams_inc_08_1": {
       "data_classes": [
@@ -1691,7 +1691,7 @@
           }
         }
       },
-      "version": "1.5.1",
+      "version": "1.5.2",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -1984,7 +1984,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     "wf_ams_inc_11_1": {
       "data_classes": [
@@ -2087,7 +2087,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     "wf_ams_inc_14_1": {
       "data_classes": [
@@ -2200,7 +2200,7 @@
           }
         }
       },
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     "wf_ams_inc_15_1": {
       "data_classes": [
@@ -2347,7 +2347,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     "wf_ams_inc_15_2": {
       "data_classes": [
@@ -2515,7 +2515,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     "wf_ams_inc_20_1": {
       "data_classes": [
@@ -2789,7 +2789,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_02_1": {
@@ -3151,7 +3151,7 @@
                 "order_status_code": "${s01b_get_order_check_snapshot.orderStatus?}",
                 "created": "${s01b_get_order_check_snapshot.createdDate?}",
                 "modified": "${s01b_get_order_check_snapshot.modifiedDate?}",
-                    "promotions": "${s01b_get_order_check_snapshot.promotions?}",
+                "promotions": "${s01b_get_order_check_snapshot.promotions?}",
                 "reason_cancel": "${s01b_get_order_check_snapshot.reasonCancel?}",
                 "created_by": "${s01b_get_order_check_snapshot.createdBy?}",
                 "modified_by": "${s01b_get_order_check_snapshot.modifiedBy?}",
@@ -3529,7 +3529,7 @@
           }
         }
       },
-      "version": "1.2.2",
+      "version": "1.2.3",
       "tenants": [
         "fptshop"
       ],
@@ -3736,7 +3736,7 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     "wf_ams_sr_13_1": {
       "data_classes": [
@@ -3909,7 +3909,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     }
   }

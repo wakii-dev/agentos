@@ -759,7 +759,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -1397,7 +1397,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -1968,7 +1968,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -2539,7 +2539,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -3076,7 +3076,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -3628,7 +3628,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     {
       "data_classes": [
@@ -4221,7 +4221,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -4757,7 +4757,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -5294,7 +5294,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -5831,7 +5831,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.5"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -6383,7 +6383,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.4"
+      "version": "1.1.5"
     }
   ]
 }

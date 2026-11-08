@@ -1031,7 +1031,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.1"
+              "version": "1.0.2"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#1",
             "title": "Tra Jira/conflu/Tailieu: User, link, space, project",
