@@ -465,8 +465,10 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
                                "issue_type": "Incident", "pl": "", "epic": "",
                                "monitor": "66096", "assignee": "66096"})
-    assert steps["s07c_action"]["params"]["handoff_inputs"]["monitor"] == \
-        "${s07d_fields.rows_derived.0.monitor || ''}"
+    # R-15: SR-10.1 gets the Monitor's EMAIL when known (resolved to the AgentOS user)
+    assert steps["s07c_action"]["params"]["handoff_inputs"]["monitor"] == (
+        "${s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor"
+        " || ''}")
     assert steps["s08g_jira_get_user_access"]["skill_ref"]["skill_id"] == \
         "mcp_jira_jira_get_user_access"
 
@@ -505,3 +507,30 @@ def test_epic_is_written_only_when_jira_offers_the_epic_field(ctx):
     none = _custom_fields(ctx, chain="LC", monitor="90001", pl="")
     assert none["skip_note"].startswith("chưa có cấu hình PL/Epic cho project TADS")
     assert "customfield_10530" not in none["fields"]
+
+
+def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
+    """ams-w1-auto-access-monitor R-13/R-14: the ONE ask-back comment is an item_actor_pat
+    write named by the Monitor's email; no Monitor => the approver (actor_fallback), never
+    another person's PAT when a named Monitor has none (PersonPatMissing, W1-03 rule)."""
+    from services.runtime.step_for_each import (
+        ITEM_ACTOR_FALLBACK_INPUT, child_step, config_problems,
+    )
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
+    assert wf["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
+    steps = {s["id"]: s for s in wf["steps"]}
+    cmt = steps["s05_jira_add_comment"]
+    assert cmt["for_each"]["actor_from"] == "${item.monitor_email}"
+    assert cmt["for_each"]["actor_fallback"] == "approver" and config_problems(cmt) == []
+    assert cmt["guard"] == ("s03_evaluator.verdict.blocked > 0 and "
+                            "not s05a_ask_text.rows_derived.0.posted_before")
+    look = steps["s07f_jira_get_user_access"]
+    assert look["skill_ref"] == {"skill_id": "mcp_jira_jira_get_user_access",
+                                 "version": "1.0.1"}
+    assert "not (s01a_jira_get_issue.monitor_email or '')" in look["guard"]
+    cmt = {**cmt, "inputs": {"step_id": cmt["id"]}}
+    named = child_step(cmt, 0, {"key": "TADS-1", "monitor_email": "m@example.com"})
+    assert named["inputs"]["_item_actor_sub"] == "m@example.com"
+    blank = child_step(cmt, 0, {"key": "TADS-1", "monitor_email": ""})
+    assert blank["inputs"][ITEM_ACTOR_FALLBACK_INPUT] == "approver"

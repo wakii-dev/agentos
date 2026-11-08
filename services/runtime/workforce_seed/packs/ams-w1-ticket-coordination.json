@@ -2156,6 +2156,9 @@
           }
         ],
         "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
+        "mcp_server_strategies": {
+          "jira-write": "item_actor_pat"
+        },
         "steps": [
           {
             "depends_on": [],
@@ -2601,6 +2604,23 @@
             "depends_on": [
               "s07d_fields"
             ],
+            "guard": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != '' and not (s01a_jira_get_issue.monitor_email or '')",
+            "id": "s07f_jira_get_user_access",
+            "params": {
+              "username": "${s07d_fields.rows_derived.0.monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
+            "title": "Monitor mới chọn trong đội AMS: đọc email tài khoản Jira (để comment hỏi lại đứng tên Monitor)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07d_fields"
+            ],
             "guard": "s07d_fields.rows_derived.0.applies == 1",
             "id": "s07e_fields_handoff",
             "params": {
@@ -2887,7 +2907,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.7",
             "title": "Ticket xin cấp quyền: tài khoản cần cấp đã đăng nhập Jira lần đầu chưa",
@@ -3305,14 +3325,18 @@
           },
           {
             "depends_on": [
-              "s03_evaluator"
+              "s03_evaluator",
+              "s07f_jira_get_user_access"
             ],
             "id": "s05a_ask_text",
             "inputs": {
               "rows": [
                 {
+                  "key": "${ticket.key}",
                   "comments": "${s01a_jira_get_issue.comments?}",
-                  "body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.${s07a_project_key.rows_derived.0.route_note || ''}"
+                  "body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.${s07a_project_key.rows_derived.0.route_note || ''}",
+                  "ticket_monitor_email": "${s01a_jira_get_issue.monitor_email || ''}",
+                  "lookup_monitor_email": "${s07f_jira_get_user_access.email?}"
                 }
               ]
             },
@@ -3322,6 +3346,10 @@
                 {
                   "as": "posted_before",
                   "expr": "1 if cell_text(col['body']) != '' and len([c for c in (col['comments'] or []) if cell_text(col['body']) in cell_text(c['body'])]) > 0 else 0"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['ticket_monitor_email']) or cell_text(col['lookup_monitor_email'])"
                 }
               ]
             },
@@ -3354,18 +3382,26 @@
               "s04_approval",
               "s05a_ask_text"
             ],
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "actor_fallback": "approver",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05a_ask_text.rows_derived}"
+            },
             "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before",
             "id": "s05_jira_add_comment",
             "params": {
-              "comment_body": "${s05a_ask_text.rows_derived.0.body}",
-              "issue_key": "${ticket.key}"
+              "comment_body": "${item.body}",
+              "issue_key": "${item.key}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5",
-            "title": "Hỏi lại requester khi thiếu thông tin",
+            "title": "Hỏi lại requester khi thiếu thông tin (đứng tên Monitor của ticket; chưa có Monitor ⇒ người duyệt)",
             "type": "ai_generated"
           },
           {
@@ -3385,7 +3421,8 @@
             "depends_on": [
               "s05_jira_add_comment",
               "s07b_route",
-              "s07d_fields"
+              "s07d_fields",
+              "s05a_ask_text"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
             "id": "s07c_action",
@@ -3478,7 +3515,7 @@
                 "voucher_code": "${s02_detect.extraction.data.voucher_code?}",
                 "jira_project": "${s07a_project_key.rows_derived.0.ticket_project}",
                 "jira_role": "${s07a_project_key.rows_derived.0.ticket_role}",
-                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}"
+                "monitor": "${s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor || ''}"
               },
               "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}"
             },
@@ -3533,7 +3570,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.20.1"
+      "version": "1.21.0"
     },
     {
       "data_classes": [

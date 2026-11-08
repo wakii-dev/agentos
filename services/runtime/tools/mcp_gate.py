@@ -202,7 +202,7 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
 ITEM_ACTOR_SUB_INPUT = "_item_actor_sub"
 RESERVED_CALL_INPUTS = frozenset({"tenant_id", "_tenant_id", "worker_id", "principal_token",
                                   "delegation_level", "run_id", "usage_id",
-                                  ITEM_ACTOR_SUB_INPUT})
+                                  ITEM_ACTOR_SUB_INPUT, "_item_actor_fallback"})
 #: Activities a governed side effect dispatches (never allowed in an approval branch).
 _GOVERNED_ACTIVITIES = frozenset({MCP_ACTIVITY, DEVICE_SUBMIT_SHAPE["activity"]})
 

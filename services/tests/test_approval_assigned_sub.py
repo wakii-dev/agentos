@@ -117,6 +117,30 @@ def test_a_label_role_is_not_enforced_like_the_decide_gate():
                                lookup=_lookup({MONITOR: (set(), TENANT)})) == MONITOR
 
 
+def test_an_email_approver_resolves_to_its_directory_username(monkeypatch):
+    """R-15: ``approver_from`` carrying a Jira Monitor's EMAIL decides as the AgentOS user
+    holding it (``directory_subject.subject_of``), not as the raw email."""
+    from services.runtime import directory_subject as ds
+
+    monkeypatch.setattr(ds, "find_enabled_user_by_email",
+                        lambda e: {"username": MONITOR} if e == "m@fpt.com" else None)
+    who = aa.resolve_assignee(run_tenant=TENANT, role="ams.approver",
+                              spec={"expr": "${m}", "value": "m@fpt.com"},
+                              lookup=_lookup({MONITOR: ({"ams.approver"}, TENANT)}))
+    assert who == MONITOR
+
+
+def test_an_email_matching_no_single_user_fails_loud(monkeypatch):
+    from services.runtime import directory_subject as ds
+
+    monkeypatch.setattr(ds, "find_enabled_user_by_email", lambda e: None)
+    with pytest.raises(aa.ApproverMissing) as exc:
+        aa.resolve_assignee(run_tenant=TENANT, role="ams.approver",
+                            spec={"expr": "${m}", "value": "ghost@fpt.com"},
+                            lookup=_lookup({MONITOR: ({"ams.approver"}, TENANT)}))
+    assert "ghost@fpt.com" in str(exc.value)
+
+
 class _FakeStore:
     def __init__(self):
         self.steps, self.audits = [], []

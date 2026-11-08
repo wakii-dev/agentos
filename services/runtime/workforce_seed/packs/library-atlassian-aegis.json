@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.7.1",
+  "pack_version": "1.7.2",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -370,7 +370,7 @@
     },
     {
       "skill_id": "mcp_jira_jira_get_user_access",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "published",
       "mcp_server": "jira",
       "tools": [
@@ -414,6 +414,10 @@
           {
             "name": "groups",
             "type": "array"
+          },
+          {
+            "name": "email",
+            "type": "string"
           }
         ],
         "operations": [
