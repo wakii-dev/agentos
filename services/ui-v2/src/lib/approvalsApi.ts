@@ -139,6 +139,14 @@ export interface Approval {
   amount?: number | null;
   signatures?: ApprovalSignature[];
   terminal?: boolean;
+  /**
+   * R-21 (ams-w1): `false` khi phiếu hiện cho người giữ vai trò được xem (`visible_to_roles`)
+   * nhưng KHÔNG phải người duyệt — hộp chỉ xem, không có nút quyết định. Vắng = duyệt
+   * được như cũ (backend decide gate vẫn là nguồn chạn cuối cùng).
+   */
+  can_decide?: boolean;
+  /** Lý do backend viết vì sao phiếu này chỉ xem (hiện khi `can_decide === false`). */
+  decide_blocked_reason?: string | null;
 }
 
 /** Chữ do chính phiếu mang (`payload.title`, rồi `payload.summary`); `null` khi không có. */

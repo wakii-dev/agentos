@@ -201,3 +201,70 @@ describe("Hộp duyệt — hai nút quyết định luôn thấy (#1729)", () =
     expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
   });
 });
+
+describe("Hộp duyệt — ô sửa bắt buộc chặn Đồng ý (R-20)", () => {
+  const REQUIRED: Approval = {
+    ...BASE,
+    editable_inputs: [
+      { name: "jira_role", type: "text", label: "Vai trò", required: true, value: "" },
+      { name: "jira_project", type: "text", label: "Project Jira", required: false, value: "TADS" },
+    ],
+  } as Approval;
+
+  it("ô bắt buộc còn trống ⇒ Đồng ý KHÔNG gửi, báo lỗi dưới ô + con trỏ về ô", () => {
+    const onDecide = renderDialog(REQUIRED);
+    fillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+    expect(onDecide).not.toHaveBeenCalled();
+    const err = screen.getByText("Ô này bắt buộc — chọn giá trị trước khi duyệt.");
+    expect(err.getAttribute("role")).toBe("alert");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: /^Vai trò\s*\(bắt buộc\)$/ }));
+  });
+
+  it("ô bắt buộc đã điền ⇒ Đồng ý gửi, không còn lỗi", () => {
+    const onDecide = renderDialog(REQUIRED);
+    fireEvent.change(screen.getByRole("textbox", { name: /^Vai trò\s*\(bắt buộc\)$/ }), {
+      target: { value: "developer" },
+    });
+    fillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+    expect(screen.queryByText("Ô này bắt buộc — chọn giá trị trước khi duyệt.")).toBeNull();
+    expect(onDecide).toHaveBeenCalledWith("approved", "compliance", expect.any(String),
+      { jira_role: "developer" });
+  });
+
+  it("Từ chối không bị chặn bởi ô bắt buộc trống", () => {
+    const onDecide = renderDialog(REQUIRED);
+    fillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    expect(onDecide).toHaveBeenCalledWith("rejected", "compliance", expect.any(String), undefined);
+  });
+});
+
+describe("Hộp duyệt — phiếu chỉ xem (R-21, can_decide=false)", () => {
+  const VIEW_ONLY: Approval = {
+    ...EDITABLE,
+    can_decide: false,
+    decide_blocked_reason: "Anh chị thấy phiếu này theo vai trò AMS nhưng người duyệt là trưởng nhóm.",
+  } as Approval;
+
+  it("không có nút Đồng ý / Từ chối, hiện lý do trong ghi chú role=status", () => {
+    renderDialog(VIEW_ONLY);
+    expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
+    const note = screen.getByRole("status");
+    expect(note.textContent).toBe("Anh chị thấy phiếu này theo vai trò AMS nhưng người duyệt là trưởng nhóm.");
+  });
+
+  it("thiếu lý do ⇒ hiện câu mặc định", () => {
+    renderDialog({ ...VIEW_ONLY, decide_blocked_reason: undefined } as Approval);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Phiếu này anh chị thấy nhưng không phải người duyệt nên chỉ xem được.",
+    );
+  });
+
+  it("can_decide vắng ⇒ vẫn duyệt được như cũ", () => {
+    renderDialog(BASE);
+    expect(screen.getByRole("button", { name: "Đồng ý duyệt" })).toBeTruthy();
+  });
+});

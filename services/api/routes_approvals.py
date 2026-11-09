@@ -61,7 +61,14 @@ def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
     # rule as the decide gate (``membership.visible_approvals`` ⇄ ``may_decide``).
     from ..runtime.workers.membership import visible_approvals
 
-    return visible_approvals(_get_store(), p, rows)
+    store = _get_store()
+    visible = visible_approvals(store, p, rows)
+    # ams-w1 R-21: a PENDING card dropped above is still SHOWN (read-only) to a
+    # principal holding one of the step's ``visible_to_roles`` — the decide/options
+    # gates stay unchanged (still 403 for them).
+    from ._approval_visibility import readmit_by_role
+
+    return readmit_by_role(store, p, rows, visible)
 
 
 class ApprovalDecision(BaseModel):
@@ -287,6 +294,10 @@ async def decide(approval_id: str, body: ApprovalDecision,
         return await _deliver_approval_signal(
             approval_id, appr, appr.get("status"), p.username, combined_comment,
             body.reason_category, body.reason_note)
+    # ams-w1 R-20: an ``approved`` decision needs every entry-required editable input
+    # filled (effective value + this decision's amendments) — refused (422) with
+    # nothing recorded/decided. Runs BEFORE amendments are recorded.
+    _assert_required_filled(store, appr, body)
     if body.amendments:  # R-10: validated + recorded BEFORE the decision is written
         await _take_amendments(store, appr, body, p, creds)
 
@@ -315,6 +326,25 @@ async def decide(approval_id: str, body: ApprovalDecision,
     return await _deliver_approval_signal(
         approval_id, appr, result.get("status"), p.username, combined_comment,
         body.reason_category, body.reason_note, result=result)
+
+
+def _assert_required_filled(store, appr: dict, body: ApprovalDecision) -> None:
+    """Refuse an ``approved`` decision while an entry-required editable input is empty
+    (R-20). The effective value = the run's inputs + earlier amendments, overlaid with
+    THIS decision's ``amendments``. Only applies on approve of a run-backed approval;
+    rejection and terminal re-delivery never reach here."""
+    if body.status != "approved" or not appr.get("run_id"):
+        return
+    from ._approval_options import _context, refused
+    from ..runtime.approval_amendments import effective_inputs, required_missing
+
+    run, definition = _context(store, appr)
+    overlay = {k: v.strip() for k, v in (body.amendments or {}).items()
+               if isinstance(v, str)}
+    values = {**effective_inputs(store, run), **overlay}
+    missing = required_missing(definition, str(appr["step_id"]), values)
+    if missing:
+        raise refused(missing)
 
 
 async def _take_amendments(store, appr: dict, body: ApprovalDecision, p: Principal,

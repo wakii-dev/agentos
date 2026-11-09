@@ -34,7 +34,7 @@ import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { Linkify } from "@/components/kb/Linkify";
 import { ApprovalAmendFields } from "@/components/approvals/ApprovalAmendFields";
 import {
-  amendmentProblemOf, changedAmendments, editableInputsOf, unpickedTermError,
+  amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, unpickedTermError,
   type ApprovalAmendments,
 } from "@/lib/approvalAmendments";
 import {
@@ -52,7 +52,8 @@ import { fmtDateTime, fmtNumber } from "@/lib/format";
 function focusPicker(name: string) {
   const field = Array.from(document.querySelectorAll<HTMLElement>("[data-amend-field]"))
     .find((el) => el.dataset.amendField === name);
-  field?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+  const control = field?.querySelector<HTMLElement>('[role="combobox"], input, select, textarea');
+  control?.focus();
 }
 
 export function ApprovalDecisionDialog({
@@ -99,19 +100,31 @@ export function ApprovalDecisionDialog({
   const noteValid = note.trim().length >= REASON_NOTE_MIN;
   const categoryValid = category !== "";
   const settled = approval.status === "approved" || approval.status === "rejected";
+  // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
+  const readOnly = approval.can_decide === false;
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const editable = editableInputsOf(approval);
   const amendmentProblem = amendmentProblemOf(approval);
 
   function decide(status: "approved" | "rejected") {
-    if (deciding) return;
+    if (deciding || readOnly) return;
     const unpicked = status === "approved"
       ? editable.filter((f) => (terms[f.name] ?? "").trim() !== "") : [];
-    setTermErrors(Object.fromEntries(unpicked.map((f) => [f.name, unpickedTermError(terms[f.name])])));
+    // R-20: ô sửa bắt buộc còn trống (giá trị hiệu dụng edits[name] ?? field.value) ⇒ chặn Đồng ý.
+    const missingRequired = status === "approved"
+      ? editable.filter((f) => f.required && (edits[f.name] ?? currentValue(f)).trim() === "") : [];
+    setTermErrors({
+      ...Object.fromEntries(unpicked.map((f) => [f.name, unpickedTermError(terms[f.name])])),
+      ...Object.fromEntries(missingRequired.map((f) => [f.name, t(M.requiredEmpty)])),
+    });
     if (!categoryValid || !noteValid) setShowValidation(true);
     if (unpicked.length > 0) {
       focusPicker(unpicked[0].name);
+      return;
+    }
+    if (missingRequired.length > 0) {
+      focusPicker(missingRequired[0].name);
       return;
     }
     if (!categoryValid || !noteValid) return;
@@ -128,7 +141,7 @@ export function ApprovalDecisionDialog({
       title={title}
       footer={
         // Hai nút quyết định ở chân hộp (ngoài vùng cuộn) ⇒ luôn thấy ở 1280×720 / 1440×900 (#1729).
-        settled ? undefined : (
+        settled || readOnly ? undefined : (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <Button variant="danger" disabled={deciding} onClick={() => decide("rejected")}>
               {t(M.reject)}
@@ -195,6 +208,14 @@ export function ApprovalDecisionDialog({
           </p>
         )}
 
+        {/* R-21: phiếu chỉ xem — nói rõ vì sao không duyệt được, không che danh sách. */}
+        {!settled && readOnly && (
+          <p className="rounded-xl bg-status-info-bg px-4 py-3 text-sm leading-6 text-status-info"
+            role="status" data-i18n="user-content">
+            {approval.decide_blocked_reason?.trim() || t(M.readOnly)}
+          </p>
+        )}
+
         {/* Phiếu mở lại sau khi sửa: lượt chạy kiểm lại thấy không còn đủ điều kiện (A5). */}
         {!settled && amendmentProblem && (
           <p className="rounded-xl bg-status-warn-bg px-4 py-3 text-sm leading-6 text-status-warn"
@@ -205,7 +226,7 @@ export function ApprovalDecisionDialog({
 
         {!settled && (
           <ApprovalAmendFields approvalId={approval.approval_id} fields={editable} edits={edits}
-            fieldErrors={{ ...fieldErrors, ...termErrors }} disabled={deciding}
+            fieldErrors={{ ...fieldErrors, ...termErrors }} disabled={deciding || readOnly}
             onChange={(name, value) => setEdits((all) => ({ ...all, [name]: value }))}
             onTermChange={(name, term) => {
               setTerms((all) => ({ ...all, [name]: term }));
@@ -217,7 +238,7 @@ export function ApprovalDecisionDialog({
             }} />
         )}
 
-        {!settled && (
+        {!settled && !readOnly && (
           <section className="flex flex-col gap-3 border-t border-line pt-4">
             <Field label={t(M.reasonCategory)} id="approval-reason-category">
               <select
