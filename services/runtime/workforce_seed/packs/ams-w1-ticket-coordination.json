@@ -2634,7 +2634,8 @@
                 "pl": "${s07d_fields.rows_derived.0.pl || ''}",
                 "epic": "${s07d_fields.rows_derived.0.epic || ''}",
                 "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
-                "assignee": "${s07d_fields.rows_derived.0.assignee || ''}"
+                "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
+                "fields_only": true
               },
               "target_workflow": "wf_ams_w1_02"
             },
@@ -3570,7 +3571,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     {
       "data_classes": [
@@ -3688,12 +3689,76 @@
             "note": "Tên tệp đính kèm, cố định theo lượt; ticket đã có tệp cùng tên ⇒ không đính kèm lại. Bắt buộc khi có ảnh bằng chứng: thiếu ⇒ bước đính kèm lỗi, không ghi gì khác.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Chỉ ghi trường",
+            "name": "fields_only",
+            "required": false,
+            "type": "boolean",
+            "note": "Quy trình chuyển giao đặt true khi chỉ cần ghi trường (vd W1-01 chuyển ngay Monitor/Assignee/PL/Epic cho ticket cấp quyền): không soạn tóm tắt, không comment cho team dự án. Trống ⇒ như cũ."
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
         "steps": [
           {
             "depends_on": [],
+            "id": "s00_run_inputs",
+            "inputs": {
+              "rows": [
+                {
+                  "issue_key": "${issue_key}",
+                  "assignee": "${assignee?}",
+                  "duedate": "${duedate?}",
+                  "labels": "${labels?}",
+                  "fields_only": "${fields_only?}",
+                  "handoff_parent": "${_handoff.parent_run_id?}",
+                  "trigger_kind": "${_trigger.kind?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "assignee_in",
+                  "expr": "cell_text(col['assignee']) or None"
+                },
+                {
+                  "as": "duedate_in",
+                  "expr": "cell_text(col['duedate']) or None"
+                },
+                {
+                  "as": "labels_in",
+                  "expr": "[v for v in (col['labels'] or []) if cell_text(v)] or None"
+                },
+                {
+                  "as": "fields_only_run",
+                  "expr": "cell_text(col['fields_only']) in ['True', 'true', '1']"
+                },
+                {
+                  "as": "run_mode",
+                  "expr": "'AUTO' if cell_text(col['handoff_parent']) or cell_text(col['trigger_kind']) else 'MANUAL'"
+                },
+                {
+                  "as": "card_title",
+                  "expr": "'[' + col['run_mode'] + ' ASSIGN][' + cell_text(col['issue_key']) + '] Gắn trường monitor và chuyển team dự án (bước 5)'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#0",
+            "title": "Đọc đầu vào của lượt (trước khi đọc ticket) + cách lượt được khởi chạy",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_run_inputs"
+            ],
             "guard": "not assignee_team",
             "id": "s01_mapping",
             "inputs": {
@@ -3829,13 +3894,13 @@
             "inputs": {
               "rows": [
                 {
-                  "assignee": "${assignee || s01_mapping.rows_mapped.0.assignee || ''}",
+                  "assignee": "${s00_run_inputs.rows_derived.0.assignee_in || s01_mapping.rows_mapped.0.assignee || ''}",
                   "assignee_team": "${assignee_team || ''}",
                   "chain_map": "${table.ams_pl_chain}",
                   "created": "${s02a_jira_get_issue.created}",
-                  "duedate_override": "${duedate || ''}",
+                  "duedate_override": "${s00_run_inputs.rows_derived.0.duedate_in || ''}",
                   "edit_fields": "${s02b_jira_get_edit_fields.items}",
-                  "labels": "${labels?}",
+                  "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
                   "monitor": "${monitor || ''}",
                   "pl": "${pl}",
                   "priority": "${s02a_jira_get_issue.priority || ''}",
@@ -3957,6 +4022,43 @@
             "depends_on": [
               "s02e_transform"
             ],
+            "id": "s02f_assignee_line",
+            "inputs": {
+              "rows": [
+                {
+                  "fields": "${s02e_transform.rows_derived.0.fields?}",
+                  "team_given": "${s02e_transform.rows_derived.0.team_given?}",
+                  "assignee_given": "${s00_run_inputs.rows_derived.0.assignee_in || ''}",
+                  "assignee_role": "${s01_mapping.rows_mapped.0.assignee_role || ''}",
+                  "team_role": "${s02c_team_pic.rows_mapped.0.assignee_role || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "assignee_written",
+                  "expr": "cell_text(map_value('name', map_value('assignee', col['fields'] or {}, {}), '')) or None"
+                },
+                {
+                  "as": "assignee_source",
+                  "expr": "(cell_text(col['team_role']) if col['team_given'] else ('do quy trình chuyển giao chỉ định' if cell_text(col['assignee_given']) and col['assignee_written'] else cell_text(col['assignee_role']))) or None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.6",
+            "title": "Người phụ trách thật sự ghi lên Jira (cho dòng comment)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02f_assignee_line"
+            ],
             "id": "s03_mapping",
             "inputs": {
               "reference": "${table.ams_pl_tenant}",
@@ -3997,7 +4099,7 @@
                 "description": "${s02a_jira_get_issue.description}",
                 "due": "${s02e_transform.rows_derived}",
                 "issue_key": "${issue_key}",
-                "labels": "${labels?}",
+                "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
                 "pl": "${pl}",
                 "scope": "${s03_mapping.rows_mapped}",
                 "summary": "${s02a_jira_get_issue.summary}"
@@ -4012,7 +4114,8 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4",
             "title": "Tóm tắt yêu cầu + bằng chứng cho team dự án",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run"
           },
           {
             "approver_role": "ams.approver",
@@ -4022,6 +4125,7 @@
             "guard": "True",
             "id": "s05_approval",
             "payload": {
+              "title": "${s00_run_inputs.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
               "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
             },
@@ -4056,7 +4160,7 @@
             ],
             "id": "s06b_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || s02e_transform.rows_derived.0.team_person || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || s02c_team_pic.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
@@ -4065,7 +4169,8 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
             "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run"
           },
           {
             "degrade_when_skipped": {
@@ -4189,7 +4294,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.1"
+      "version": "1.9.0"
     },
     {
       "data_classes": [
