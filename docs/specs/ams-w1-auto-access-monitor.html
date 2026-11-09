@@ -69,6 +69,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-09</td><td><b>Đợt 2 — AMS tự gắn Monitor (B 2026-11-09):</b> R-18..R-23, T-20..T-26. <b>Thay thế</b> R-3 (chọn Monitor ngẫu nhiên), phần Monitor của R-2, R-10 cho W1-02 (tự duyệt), và <code>actor_fallback: "approver"</code> của R-13. Danh sách AMS mới 10 người; W1-01 chỉ comment khi ticket đã có Monitor (cách 2). <span class="gate">CHỜ <code>approve spec ams-w1-auto-access-monitor</code></span></td></tr>
       <tr><td>2026-11-09</td><td>(#1946) R-17 + T-19: đổi <code>jira_project</code> trên phiếu SR-10.1 ⇒ group «Đề xuất» tính lại cho project đó (nguồn gợi ý nhiều lần gọi <code>suggested_from.each</code>); OQ-6 đã chốt (B 2026-11-09).</td></tr>
       <tr><td>2026-11-09</td><td>(#1945) R-16 + T-18: W1-02 chỉ ghi trường khi W1-01 chuyển sớm (ticket cấp quyền), tiêu đề phiếu <code>[AUTO|MANUAL ASSIGN][&lt;ticket&gt;]</code>, sửa dòng "Người phụ trách" / "Hạn xử lý" trong comment.</td></tr>
       <tr><td>2026-11-09</td><td>Bổ sung R-13..R-15 (B 2026-11-09, #1942): comment trước khi chuyển luồng đứng tên Monitor của từng ticket (item_actor_pat, tham chiếu W1-03) kể cả khi tự duyệt; Monitor tra theo email; thiếu PAT xử lý như W1-03. T-13..T-17. <span class="gate">CHỜ <code>approve spec ams-w1-auto-access-monitor</code></span></td></tr>
@@ -116,6 +117,13 @@
       <tr><td>R-16</td><td><b>W1-02 (#1945):</b> lượt do W1-01 chuyển sớm (<code>fields_only: true</code>, Monitor = Assignee) chỉ ghi trường + chuyển trạng thái, không soạn tóm tắt, không comment cho team dự án; các quy trình khác chuyển sang W1-02 giữ nguyên. Tiêu đề phiếu duyệt: <code>[AUTO ASSIGN][&lt;ticket&gt;] Gắn trường monitor và chuyển team dự án (bước 5)</code> khi lượt do quy trình chuyển giao / trigger khởi chạy, <code>[MANUAL ASSIGN]…</code> khi người khởi chạy. Comment: "Người phụ trách" = người thật sự ghi vào Assignee; "Hạn xử lý" tính từ đầu vào của lượt, không lấy hạn cũ đang có trên ticket.</td><td>Golden W1-02: fields-only không comment; tiêu đề AUTO/MANUAL; ticket có hạn cũ 2025-06-05 ⇒ hạn 2026-11-25; dòng người phụ trách đúng.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-17</td><td><b>Phiếu SR-10.1 (#1946, OQ-6):</b> AMS sửa/nhập «Project Jira cần cấp quyền» trên phiếu ⇒ danh sách «Đề xuất» của <code>jira_group</code> tính lại theo project đó: liệt kê vai trò của project (trừ vai quản trị) rồi đọc group từng vai trò (chỉ group, trừ <code>jira-administrators</code>, lọc ngay tại hub), gộp bỏ trùng. Nguồn tổng quát <code>suggested_from.each</code> (một lần gọi liệt kê + một lần gọi mỗi mục, trần 50, giới hạn thời gian); lỗi/vượt trần ⇒ giữ gợi ý tính sẵn kèm lý do, không bao giờ danh sách thiếu.</td><td>pytest <code>test_approval_suggest_fanout.py</code>: project sửa ⇒ group gộp đúng; vượt trần / lỗi lần gọi con / quá giờ ⇒ gợi ý tĩnh + lý do; không <code>each</code> ⇒ như cũ.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-12</td><td><b>Tài liệu + golden.</b> Cập nhật golden W1-01/W1-02/SR-10.1/W1-04, user guide VN/EN cho thay đổi màn duyệt, comment template SR-10.1 không còn <code>${…}</code> không giải được.</td><td>Golden runner xanh; grep comment SR-10.1 sau render không còn <code>${</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td colspan="4"><b>Đợt 2 — AMS tự gắn Monitor (B 2026-11-09).</b> Các dòng dưới thay thế phần tương ứng của R-2, R-3, R-10 (W1-02), R-13.</td></tr>
+      <tr><td>R-18</td><td><b>Danh sách AMS mới</b> = 10 người: <code>110803, 66656, 66096, 106123, 39668, 35826, 106178, 71176, 105548, 70480</code> (bảng <code>ams_monitors</code>; bỏ <code>100563, 105134, 105166</code>, thêm <code>71176</code>). Bảng vẫn chỉ lưu username Jira; email tra lúc chạy như R-14.</td><td>Test pack: <code>ams_monitors</code> đúng 10 dòng trên. Ô chọn Monitor trên phiếu chỉ có 10 người này.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>Không tự gắn Monitor nữa.</b> W1-01 không chọn Monitor: bỏ <code>pick_stable</code> ở <code>s07d_fields</code>, Monitor = Monitor đang có trên ticket (trống thì để trống). Assignee = Monitor (luật <code>ams_use_case_fields</code>) cũng chỉ ghi khi Monitor đã có.</td><td>Golden W1-01: ticket chưa có Monitor ⇒ đầu vào chuyển W1-02 có <code>monitor=''</code>; không còn lệnh <code>pick_stable</code> nào trong pack.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td><b>AMS chọn Monitor trên phiếu W1-02, bắt buộc.</b> Phiếu <code>s05_approval</code> có ô <code>monitor</code> sửa được, chọn từ <code>ams_monitors</code> (điền sẵn Monitor đang có trên ticket nếu có). Ô trống ⇒ không duyệt được (lỗi rõ ở phiếu và ở API, không chỉ chặn ở giao diện). Monitor đã chọn được ghi lên Jira (Monitor + Assignee theo R-2). Vì phải có người chọn, <code>s05_approval</code> của W1-02 <b>luôn duyệt tay</b> (bỏ <code>auto_approve_allowed</code>, thay R-10 cho W1-02). Áp cho mọi phiếu W1-02.</td><td>API: duyệt với <code>monitor</code> rỗng ⇒ 4xx kèm lý do, run vẫn chờ. Vitest: ô Monitor hiện popup 10 người, trống thì nút duyệt bị khoá. Golden W1-02: Monitor ghi lên Jira = người được chọn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td><b>Phiếu W1-02 hiện cho cả phòng AMS.</b> Mọi người có role <code>ams.*</code> của tenant thấy phiếu W1-02 trong hộp duyệt. Ai được duyệt vẫn theo <code>ams.approver</code> + người duyệt khai cho nhân viên số (O-4). Thấy mà không có quyền ⇒ chỉ xem, không có nút duyệt. Phiếu SR-10.1 giữ nguyên R-9 (chỉ Monitor).</td><td>Route test: user chỉ có <code>ams.operator</code> thấy phiếu, duyệt ⇒ 403; user <code>ams.approver</code> được gán ⇒ duyệt được; user ngoài AMS không thấy.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-22</td><td><b>Mọi comment / ghi Jira đứng tên Monitor AMS đã gắn — không bao giờ tài khoản khác.</b> W1-02 (ghi trường, comment, chuyển trạng thái): <code>jira-write = item_actor_pat</code>, <code>actor_from</code> = email Monitor vừa chọn trên phiếu. W1-01 <code>s05</code>: bỏ <code>actor_fallback: "approver"</code>. Monitor thiếu PAT / chưa đồng ý ⇒ như R-15 (dừng, báo đúng Monitor). SR-10.1 và W1-04 giữ <code>approver_pat</code> (người duyệt SR-10.1 = Monitor theo R-9).</td><td>Golden: <code>identity_sub</code> của mọi lệnh ghi W1-01/W1-02 = Monitor đã chọn, không phải người duyệt phiếu. Test: Monitor chưa có PAT ⇒ run chờ, việc gửi đúng Monitor, 0 comment lên Jira.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-23</td><td><b>W1-01 rẽ nhánh theo Monitor (cách 2) và không lặp.</b> Mỗi lượt W1-01 đọc lại ticket rồi: (a) <b>chưa có Monitor</b> ⇒ chỉ chuyển W1-02, không comment, không chuyển use case; (b) <b>có Monitor + thiếu</b> ⇒ comment hỏi lại (R-22), không chuyển; (c) <b>có Monitor + đủ</b> ⇒ chuyển use case (SR-10.1), không chuyển W1-02 nữa. Đang có phiếu W1-02 chờ cho ticket ⇒ không tạo phiếu thứ 2.</td><td>Golden W1-01 3 ca (a)(b)(c). E2E: ticket mới ⇒ đúng 1 phiếu W1-02; sửa ticket 3 lần khi phiếu chờ ⇒ vẫn 1 phiếu, 0 comment; gắn Monitor ⇒ lượt sau comment hỏi lại 1 lần đứng tên Monitor.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -183,6 +191,43 @@
     <h3>Technology verification</h3>
     <p class="muted">Không thêm thư viện. Chỉ dùng stack sẵn có (Python 3.12, psycopg, React/TanStack Query). Freshness kiểm lại ở G4.1 khi code nếu phải chạm dependency.</p>
 
+    <h3>Đợt 2 — luồng khi AMS tự gắn Monitor (R-18..R-23)</h3>
+    <div class="diagram">
+      <div class="flabel">Mỗi lượt W1-01 (quét 180s, đọc lại ticket)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Đọc ticket + route + kiểm đủ</span><span class="d">như hiện tại</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">(a) Chưa có Monitor</span><span class="d">chuyển W1-02, không comment</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode bad"><span class="t">(b) Có Monitor, thiếu</span><span class="d">comment hỏi lại, PAT Monitor</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode good"><span class="t">(c) Có Monitor, đủ</span><span class="d">chuyển SR-10.1</span></div>
+      </div>
+      <div class="flabel">W1-02 (sau nhánh a)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Phiếu cho cả phòng AMS</span><span class="d">R-21</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Chọn Monitor (bắt buộc)</span><span class="d">10 người, R-18/R-20</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Ghi Monitor, Assignee, PL, Epic</span><span class="d">PAT Monitor, R-22</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Ticket đổi ⇒ W1-01 quét lại</span><span class="d">vào (b) hoặc (c)</span></div>
+      </div>
+    </div>
+    <p><b>Đã kiểm trước khi viết (code nhánh <code>ci</code> 20ffe82a + dữ liệu TADS-66640):</b></p>
+    <ul>
+      <li><b>Quét lại sau W1-02 được.</b> W1-02 chuyển ticket Open/Re-Open → <code>1. Confirm</code> (<code>s07c_jira_transition</code>); trigger W1-01 quét <code>statusCategory = "To Do"</code>. TADS-66640 đang ở <code>1. Confirm</code> mà W1-01 vẫn chạy lại nhiều lần ⇒ <code>1. Confirm</code> thuộc nhóm To Do. <i>Suy ra từ dữ liệu thật, chưa đọc cấu hình workflow Jira.</i></li>
+      <li><b>Chống chạy trùng không chặn lượt quét lại.</b> <code>ticket_poll.py</code> (R-8) chỉ giữ phiên bản mới khi còn một lượt <b>W1-01</b> đang mở; phiếu W1-02 là run con, không tính.</li>
+      <li><b>Lỗi đang xảy ra — vòng lặp W1-01 ⇄ W1-02:</b> TADS-66640 có 12 comment "tóm tắt yêu cầu" gần giống nhau, cứ khoảng 3 phút một cái (10:42–11:16). Mỗi lần W1-02 ghi lên Jira làm ticket đổi phiên bản ⇒ W1-01 chạy lại ⇒ lại chuyển W1-02 ⇒ lại comment. Cả 12 comment đứng tên người duyệt (<code>approver_pat</code> / <code>actor_fallback</code>), nên ra tên anh Khải. R-23 chặn vòng lặp này: W1-01 chỉ chuyển W1-02 khi ticket chưa có Monitor và không còn phiếu W1-02 nào đang chờ.</li>
+    </ul>
+    <p><b>Thay đổi (chủ yếu ở dữ liệu pack, sửa engine chỉ khi chưa có cơ chế chung):</b></p>
+    <ul>
+      <li>Pack W1 <code>ams_monitors</code>: 10 dòng (R-18).</li>
+      <li>W1-01 <code>s07d_fields</code>: bỏ <code>pick_stable</code>; bỏ <code>s07f_jira_get_user_access</code> (không còn Monitor mới chọn); guard <code>s07e_fields_handoff</code>, <code>s05_jira_add_comment</code>, <code>s07c_action</code> thêm điều kiện có/không có Monitor; bỏ <code>actor_fallback</code> (R-19, R-22, R-23).</li>
+      <li>W1-02 <code>s05_approval</code>: ô <code>monitor</code> trong <code>editable_inputs</code>, nguồn lựa chọn = <code>ams_monitors</code>, bắt buộc; bỏ <code>auto_approve_allowed</code>; sau duyệt tra email Monitor (<code>jira_get_user_access</code>); <code>jira-write = item_actor_pat</code> (R-20, R-22).</li>
+      <li><i>Cần kiểm khi code:</i> (1) ô <code>editable_inputs</code> đã có kiểu "bắt buộc" chặn ở API chưa; nếu chưa thì thêm ở tầng approval chung. (2) Hộp duyệt đã tách "thấy" với "được duyệt" theo role chưa (<code>membership.py</code>, <code>routes_approvals.py</code>); nếu chưa thì thêm ở tầng chung, không làm riêng cho W1-02. (3) <code>workflow_handoff</code> đã chống chuyển trùng khi phiếu đích còn chờ chưa; nếu chưa thì thêm khoá theo (đích, <code>issue_key</code>).</li>
+    </ul>
+
     <h3>Autonomous Decisions</h3>
     <ul>
       <li>Seed chọn Monitor = <code>issue_key</code> (tái lập được, chạy lại không đổi người).</li>
@@ -224,6 +269,18 @@
       <tr><td>T-12</td><td>Golden W1-01/W1-02/SR-10.1/W1-04; E2E EKS qua ingress (TADS thật: ticket thiếu → bổ sung → Monitor duyệt → cấp → W1-04); review; scan</td><td>M</td><td>T-1..T-11</td><td>❌ chờ EKS (test PG + E2E)</td></tr>
     </table>
     <p class="muted">DAG: T-1, T-3, T-4, T-5, T-6, T-7 song song (không chung file) → T-2, T-8, T-10 → T-9, T-11 → T-12. Status: ⬜ Pending · 🔄 · ✅ · ❌</p>
+    <h3>Đợt 2</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-20</td><td>Approval: ô <code>editable_inputs</code> bắt buộc chặn ở API + UI (R-20), tầng chung</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-21</td><td>Hộp duyệt: tách thấy (mọi <code>ams.*</code>) / được duyệt (R-21), tầng chung</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-22</td><td>Handoff không tạo phiếu đích thứ 2 khi phiếu cùng ticket còn chờ (R-23)</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-23</td><td>Pack W1: <code>ams_monitors</code> 10 người; W1-01 bỏ chọn tự động + rẽ nhánh (a)(b)(c) + bỏ <code>actor_fallback</code>; tăng version (R-18, R-19, R-22, R-23)</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-24</td><td>Pack W1-02: ô Monitor bắt buộc, duyệt tay, tra email Monitor, <code>jira-write = item_actor_pat</code>; tăng version (R-20, R-22)</td><td>M</td><td>T-20</td><td>⬜</td></tr>
+      <tr><td>T-25</td><td>Golden W1-01 (a)(b)(c) + W1-02; vitest ô Monitor; user guide VN/EN màn duyệt</td><td>M</td><td>T-23, T-24</td><td>⬜</td></tr>
+      <tr><td>T-26</td><td>Deploy CI + E2E ticket TADS thật theo tiêu chí R-23; review; scan</td><td>M</td><td>T-20..T-25</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">DAG đợt 2: T-20, T-21, T-22, T-23 song song → T-24 → T-25 → T-26.</p>
   </section>
 
   <h2>Verification</h2>
@@ -254,6 +311,9 @@
       <tr><td>OQ-7</td><td>Aegis chưa trả email ở <code>jira_get_user_access</code> (T-13 phụ thuộc repo aegis).</td><td>Trong lúc chờ: Monitor mới chọn mà chưa có email ⇒ coi như chưa sẵn sàng (R-15: chờ, báo rõ) — không đoán theo username.</td><td>2026-11-09</td></tr>
       <tr><td>OQ-6</td><td>Đổi <code>jira_project</code> trên phiếu ⇒ tính lại group gợi ý: <code>jira_get_project_role_groups</code> cần 1 id vai trò mỗi lần gọi nên <code>suggested_from</code> một lần gọi không làm được.</td><td><b>Đã chốt (B 2026-11-09, #1946 → R-17/T-19):</b> nguồn gợi ý nhiều lần gọi <code>suggested_from.each</code> (vai trò → group từng vai trò, gộp); gợi ý tính sẵn trước phiếu giữ làm dự phòng.</td><td>2026-11-09</td></tr>
       <tr><td>OQ-5</td><td>HRM <code>not_permitted</code> (note): có còn ảnh hưởng khi phiếu đã gán Monitor không?</td><td>Kiểm khi E2E.</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>"Quyền <code>ams.approve</code>" của B = role realm <code>ams.approver</code>? "Thấy phiếu" gồm cả <code>ams.auditor</code>?</td><td>Tạm: duyệt = <code>ams.approver</code>; thấy = cả 4 role <code>ams.lead/operator/approver/auditor</code>.</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Ô Monitor bắt buộc áp cho mọi phiếu W1-02 (gồm 28 quy trình khác chuyển sang) hay chỉ ticket phân quyền?</td><td>Tạm: mọi phiếu W1-02 (đúng yêu cầu "không gắn Monitor tự động nữa").</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>Popup hiện mã NV hay kèm tên/email? Email của 10 người không lưu trong repo (PII nội bộ).</td><td>Tạm: hiện mã NV + tên lấy từ Jira lúc chạy nếu có.</td><td>—</td></tr>
     </table>
   </section>
 

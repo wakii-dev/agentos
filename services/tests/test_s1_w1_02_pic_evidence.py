@@ -84,7 +84,7 @@ def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp
                                        {**ANSWER_ICT21, "assignee": {"name": person}},
                                    "steps.s01_mapping.status": "skipped",
                                    "steps.s02c_team_pic.status": "succeeded",
-                                   "steps.s06a_jira_add_attachment.status": "skipped"})
+                                   "calls.jira-files-write.jira_add_attachment": 0})
     assert f"Người phụ trách: {person} ({role}) ·" in _proposal(writes)
     assert "doannt19" not in str(writes)
 
@@ -253,7 +253,7 @@ def test_a_skipped_attachment_lets_the_rest_run_with_no_new_reason(definitions, 
     run and the run ends ``succeeded`` (no degrade reason of its own)."""
     writes = _w1_02_writes(definitions, tmp_path, monkeypatch, case,
                            expect={"run.status": "succeeded",
-                                   "steps.s06a_jira_add_attachment.status": "skipped"})
+                                   "calls.jira-files-write.jira_add_attachment": 0})
     assert [t for t, _ in writes] == list(W1_02_WRITES[1:])
 
 
@@ -278,8 +278,9 @@ def test_the_approval_card_lists_the_attachment_only_when_it_has_a_ref():
     compiled = compile_workflows(_pack(), TENANT)
     steps = next(c for n, c in compiled.items() if "wf_ams_w1_02" in n).definition["steps"]
     base = {"issue_key": "FADS-1", "s02e_transform": {"rows_derived": [{"fields": {}}]},
-            "s04_narrative": {"text": "x"}, "pl": "ICT1"}
-    attach = "s06a_jira_add_attachment"
+            "s04_narrative": {"text": "x"}, "pl": "ICT1",
+            "s04c_actor": {"rows_derived": [{"key": "FADS-1", "monitor_email": "m@example.com"}]}}
+    attach = "s06a_jira_add_attachment[0]"  # per-item egress candidate (for_each over s04c_actor)
     got = {c["step_id"]: c for c in egress_candidates(
         steps, "s05_approval", {**base, "evidence_ref": EVIDENCE_REF,
                                 "evidence_filename": EVIDENCE_FILE}, _resolve_value)}
@@ -374,7 +375,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.7.0"
+    assert wf["version"] == "1.10.0"
     names = ("assignee_team", "evidence_ref", "evidence_filename")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)

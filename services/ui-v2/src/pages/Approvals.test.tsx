@@ -349,3 +349,21 @@ describe("Phiếu duyệt — sửa trước khi duyệt (access-request-chat-se
     expect(await screen.findByText("Không có project «NOPE» trên Jira.")).toBeTruthy();
   });
 });
+
+describe("ApprovalsPage — phiếu chỉ xem (R-21, can_decide=false)", () => {
+  it("dòng danh sách có huy hiệu 'Chỉ xem'; phiếu khác không có", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([
+      { ...PENDING, approval_id: "ap_ro", can_decide: false,
+        decide_blocked_reason: "Người duyệt là trưởng nhóm." } as Approval,
+    ]);
+    renderPage();
+    expect(await screen.findByText("Chỉ xem")).toBeTruthy();
+  });
+
+  it("phiếu can_decide vắng ⇒ không có huy hiệu 'Chỉ xem'", async () => {
+    renderPage();
+    // Chờ danh sách render qua nút mở phiếu, rồi mới khẳng định không có huy hiệu.
+    await screen.findByRole("button", { name: /Mở phiếu duyệt/ });
+    expect(screen.queryByText("Chỉ xem")).toBeNull();
+  });
+});

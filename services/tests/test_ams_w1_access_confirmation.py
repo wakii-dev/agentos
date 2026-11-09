@@ -62,6 +62,7 @@ DETECT: dict[str, dict] = {
     "TADS-9137": {},  # the same ask-back is already on the ticket ⇒ not posted again
     "TADS-9134": {"target_user": "90099"},
     "FADS-9136": {"target_user": "90002"},
+    "TADS-9150": {"target_user": "90002"},
 }
 #: s08b_confirm_extract double — what a model would claim (absent = not found ⇒ null).
 #: TADS-9112 claims the reporter; TADS-9116 claims someone whose comment does not hold
@@ -82,7 +83,7 @@ CONFIRM: dict[str, dict] = {
              "confirmation_quote": f"Tôi đồng ý cấp quyền Jira project {key[:4]} cho {user}."}
        for key, user in (("TADS-9131", "90002"), ("TADS-9133", "90002"),
                          ("TADS-9134", "90099"), ("FADS-9136", "90002"),
-                         ("TADS-9137", "90002"))},
+                         ("TADS-9137", "90002"), ("TADS-9150", "90002"))},
 }
 #: The self-hosted OCR double (``read_ref`` document mode) per image file name; a file not
 #: listed is unreadable — the real reader then raises (no text ⇒ "cần người kiểm chứng").
@@ -160,15 +161,27 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
     order = [s["id"] for s in wf["definition"]["steps"]]
     assert order == ["s01a_jira_get_issue", "s01b_jira_search", "s01c_jira_get_attachment",
                      "s02_detect", "s07a_project_key", "s07b_route", "s07d_fields",
-                     "s07f_jira_get_user_access", "s07e_fields_handoff", "s08a_confirm_source",
+                     "s07e_fields_handoff", "s08a_confirm_source",
                      "s08d_confirm_image_fetch", "s08e_confirm_image_ocr",
                      "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
                      "s08g_jira_get_user_access", "s03_evaluator", "s05a_ask_text",
                      "s04_approval", "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.23.0"  # ask-back comment as the Monitor (#1942)
+    assert wf["version"] == "1.24.0"  # R-19/R-22/R-23: no s07f, no auto-pick (Đợt 2)
     steps = _steps()
     assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
     assert steps["s04_approval"]["auto_approve_allowed"] is True
+    # R-23: the ask-back card is raised exactly when the ask-back comment (s05) is — so
+    # it is skipped in cases (a) no-Monitor-handoff and (c) complete. The guard IS s05's,
+    # so mcp_gate sees the approval enforce the write (identical guard).
+    assert steps["s04_approval"]["guard"] == steps["s05_jira_add_comment"]["guard"]
+    assert steps["s04_approval"]["guard"] == (
+        "s03_evaluator.verdict.blocked > 0 and "
+        "not s05a_ask_text.rows_derived.0.posted_before and not "
+        "(s07d_fields.rows_derived.0.applies == 1 and "
+        "(s07d_fields.rows_derived.0.monitor or '') == '')")
+    # R-23: s07d_fields is an ancestor of the ask-back card so its guard reads only
+    # steps decided before the barrier (mcp_gate._decided_before)
+    assert "s07d_fields" in steps["s04_approval"]["depends_on"]
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
         assert steps[sid]["guard"] == f"(s07b_route.rows_mapped.0.workflow_id or '') == '{W6}'"
     for sid in IMAGE_STEPS:
@@ -196,8 +209,11 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
     assert steps["s05_jira_add_comment"]["for_each"]["over"] == "${s05a_ask_text.rows_derived}"
     assert body.startswith("${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}")
     act = steps["s07c_action"]
-    assert act["guard"] == ("s03_evaluator.verdict.blocked == 0 and "
-                            "(s07b_route.rows_mapped.0.workflow_id or '') != ''")
+    assert act["guard"] == (
+        "s03_evaluator.verdict.blocked == 0 and "
+        "(s07b_route.rows_mapped.0.workflow_id or '') != '' and not "
+        "(s07d_fields.rows_derived.0.applies == 1 and "
+        "(s07d_fields.rows_derived.0.monitor or '') == '')")
     # owner 2026-11-04 (#1831): W1-01 no longer renames the ticket — no update_issue step
     assert "s05_jira_add_comment" in act["depends_on"]
     assert not any("jira_update_issue" in str(s.get("skill_ref")) for s in steps.values())
@@ -214,23 +230,30 @@ def _guard(expr: str, vars_: dict) -> bool | None:
     return eval_guard_tristate(expr, vars_)
 
 
-@pytest.mark.parametrize("route,blocked,want_s08,want_act", [
-    ("wf_ams_inc_01_1", 0, False, True),     # other use case: unchanged
-    ("", 0, False, False),                   # no route: unchanged
-    (None, 1, False, False),                 # route table found no row
-    (W6, 1, True, False),                    # access ticket, any reason blocked ⇒ s05 asks
-    (W6, 0, True, True),                     # confirmed ⇒ hand-off
-])
-def test_guards_evaluate_cleanly_on_every_branch(route, blocked, want_s08, want_act):
-    """Through the platform guard evaluator, every guard is cleanly True/False."""
+@pytest.mark.parametrize(
+    "route,applies,monitor,blocked,want_s08,want_cmt,want_act,want_s07e", [
+        ("wf_ams_inc_01_1", 0, "", 0, False, False, True, False),   # other use case complete
+        ("wf_ams_inc_01_1", 0, "", 1, False, True, False, False),   # other use case blocked
+        ("", 0, "", 0, False, False, False, False),                 # no route
+        (None, 0, "", 1, False, True, False, False),                # no route row: still asks
+        (W6, 1, "", 1, True, False, False, True),    # (a) no Monitor blocked -> W1-02
+        (W6, 1, "", 0, True, False, False, True),    # (a) no Monitor complete -> W1-02
+        (W6, 1, "70480", 1, True, True, False, False),   # (b) Monitor + blocked -> comment
+        (W6, 1, "70480", 0, True, False, True, False),   # (c) Monitor + complete -> use case
+    ])
+def test_guards_evaluate_cleanly_on_every_branch(route, applies, monitor, blocked, want_s08,
+                                                 want_cmt, want_act, want_s07e):
+    """Through the platform guard evaluator, every guard is cleanly True/False for R-23."""
     steps = _steps()
     vars_ = {"s03_evaluator": {"verdict": {"blocked": blocked}},
              "s07b_route": {"rows_mapped": [] if route is None else [{"workflow_id": route}]},
+             "s07d_fields": {"rows_derived": [{"applies": applies, "monitor": monitor}]},
              "s05a_ask_text": {"rows_derived": [{"posted_before": 0}]}}
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
         assert _guard(steps[sid]["guard"], vars_) is want_s08, sid
-    assert _guard(steps["s05_jira_add_comment"]["guard"], vars_) is bool(blocked)
+    assert _guard(steps["s05_jira_add_comment"]["guard"], vars_) is want_cmt
     assert _guard(steps["s07c_action"]["guard"], vars_) is want_act
+    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is want_s07e
 
 
 def _derive(sid: str, row: dict) -> dict:

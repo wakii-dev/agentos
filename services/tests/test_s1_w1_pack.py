@@ -431,21 +431,29 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     import re
 
     pack = _pack()
-    team = [r["username"] for r in _table(pack, "ams_monitors")]
-    assert len(team) == 12 == len(set(team))
+    rows = _table(pack, "ams_monitors")
+    team = [r["username"] for r in rows]
+    assert len(team) == 10 == len(set(team))
     assert all(re.fullmatch(r"[A-Za-z0-9._-]{2,64}", u) and "@" not in u for u in team)
+    # R-18: each row carries a popup label "<username> - <account>"; never an e-mail
+    assert {frozenset(r) for r in rows} == {frozenset({"username", "label"})}
+    assert all(r["label"] == f"{r['username']} - {r['label'].split(' - ', 1)[1]}"
+               and "@" not in r["label"] for r in rows)
     assert _table(pack, "ams_use_case_fields") == [
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
          "epic": "TADS-6634", "assignee": "monitor"}]
 
 
-def test_monitor_pick_is_stable_and_spread():
-    from services.runtime.specs.expr_engine import SAFE_FUNCTIONS
-
-    team = [r["username"] for r in _table(_pack(), "ams_monitors")]
-    pick = SAFE_FUNCTIONS["pick_stable"]
-    assert pick(team, "TADS-1") == pick(team, "TADS-1")
-    assert {pick(team, f"TADS-{n}") for n in range(1000)} == set(team)
+def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
+    """R-19: W1-01 does not choose a Monitor any more — ``s07d_fields.monitor`` is the
+    ticket's existing Monitor (blank when none), ``pick_stable`` is gone and the
+    ``ams_monitors`` table is no longer read by W1-01 (chosen on the W1-02 card)."""
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
+    assert "pick_stable" not in json.dumps(wf, ensure_ascii=False)
+    assert "ams_monitors" not in json.dumps(wf, ensure_ascii=False)
+    s07d = {d["as"]: d["expr"] for d in next(
+        s for s in wf["steps"] if s["id"] == "s07d_fields")["params"]["derivations"]}
+    assert s07d["monitor"] == "cell_text(col['ticket_monitor']) if col['applies'] == 1 else ''"
 
 
 def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
@@ -459,6 +467,10 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     early = steps["s07e_fields_handoff"]
     assert early["depends_on"] == ["s07d_fields"]
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
+    # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
+    # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
+    assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
+    assert early["params"]["item_key"] == "${ticket.key}"
     order = list(steps)
     assert order.index("s07e_fields_handoff") < order.index("s03_evaluator")
     w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
@@ -474,12 +486,20 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
 
 
 def test_w1_02_and_w1_04_approve_by_their_own_flag():
-    """R-10: W1-02 s05 / W1-04 s03 carry auto_approve_allowed; W1-04 no longer follows the
-    parent's card (auto_approve_from_parent gone)."""
+    """R-10/R-20: W1-04 s03 still carries auto_approve_allowed; W1-02 s05 no longer does
+    (R-20: a Monitor must be chosen on it, so it is always decided by hand) and declares a
+    required editable ``monitor`` sourced from ams_monitors, visible to the AMS room (R-21).
+    W1-04 no longer follows the parent's card (auto_approve_from_parent gone)."""
     s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
     s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
-    assert s05.get("auto_approve_allowed") is True and s03.get("auto_approve_allowed") is True
+    assert "auto_approve_allowed" not in s05 and s03.get("auto_approve_allowed") is True
     assert "auto_approve_from_parent" not in s03
+    assert s05["editable_inputs"] == [{
+        "name": "monitor", "required": True,
+        "x-agentos-options-from": {"table": "ams_monitors", "value": "username",
+                                   "label": "label"}}]
+    assert s05["visible_to_roles"] == ["ams.lead", "ams.operator", "ams.approver",
+                                       "ams.auditor"]
 
 
 def test_w1_03_card_is_titled_and_auto_approvable():
@@ -510,30 +530,32 @@ def test_epic_is_written_only_when_jira_offers_the_epic_field(ctx):
 
 
 def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
-    """ams-w1-auto-access-monitor R-13/R-14: the ONE ask-back comment is an item_actor_pat
-    write named by the Monitor's email; no Monitor => the approver (actor_fallback), never
-    another person's PAT when a named Monitor has none (PersonPatMissing, W1-03 rule)."""
-    from services.runtime.step_for_each import (
-        ITEM_ACTOR_FALLBACK_INPUT, child_step, config_problems,
-    )
+    """R-22/R-23: the ONE ask-back comment is an item_actor_pat write named by the TICKET
+    Monitor's email, with NO actor_fallback (R-22) — a ticket with no Monitor is handed to
+    W1-02 (R-23a), never commented as the approver. s07f (the auto-pick email lookup) is
+    gone (R-19)."""
+    from services.runtime.step_for_each import child_step, config_problems
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     assert wf["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
     steps = {s["id"]: s for s in wf["steps"]}
+    assert "s07f_jira_get_user_access" not in steps  # R-19
     cmt = steps["s05_jira_add_comment"]
     assert cmt["for_each"]["actor_from"] == "${item.monitor_email}"
-    assert cmt["for_each"]["actor_fallback"] == "approver" and config_problems(cmt) == []
+    assert "actor_fallback" not in cmt["for_each"] and config_problems(cmt) == []
+    nomon = ("s07d_fields.rows_derived.0.applies == 1 and "
+             "(s07d_fields.rows_derived.0.monitor or '') == ''")
     assert cmt["guard"] == ("s03_evaluator.verdict.blocked > 0 and "
-                            "not s05a_ask_text.rows_derived.0.posted_before")
-    look = steps["s07f_jira_get_user_access"]
-    assert look["skill_ref"] == {"skill_id": "mcp_jira_jira_get_user_access",
-                                 "version": "1.0.1"}
-    assert "not (s01a_jira_get_issue.monitor_email or '')" in look["guard"]
+                            "not s05a_ask_text.rows_derived.0.posted_before "
+                            f"and not ({nomon})")
+    # the ask-back email now comes only from the ticket's own Monitor (s05a), s07f removed
+    monemail = {d["as"]: d["expr"] for d in steps["s05a_ask_text"]["params"]["derivations"]}
+    assert monemail["monitor_email"] == "cell_text(col['ticket_monitor_email'])"
     cmt = {**cmt, "inputs": {"step_id": cmt["id"]}}
     named = child_step(cmt, 0, {"key": "TADS-1", "monitor_email": "m@example.com"})
     assert named["inputs"]["_item_actor_sub"] == "m@example.com"
     blank = child_step(cmt, 0, {"key": "TADS-1", "monitor_email": ""})
-    assert blank["inputs"][ITEM_ACTOR_FALLBACK_INPUT] == "approver"
+    assert "_item_actor_sub" not in blank["inputs"]  # no fallback: a blank actor stays blank
 
 
 def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():

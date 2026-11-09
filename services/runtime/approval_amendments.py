@@ -61,6 +61,9 @@ _TEMPLATE_RE = re.compile(r"\$\{([^}]*)\}")
 _READ_KEYS = ("params", "inputs", "for_each", "config")
 
 _REFUSED = "Ô này không sửa được trên phiếu duyệt."
+#: Refused when a decision would approve while a required editable input is empty
+#: (entry ``"required": true`` wins over the input spec) — nothing is recorded.
+_REQUIRED_EMPTY = "Ô này bắt buộc — chọn giá trị trước khi duyệt."
 
 
 def _get(step: Any, key: str) -> Any:
@@ -78,6 +81,13 @@ def editable_entries(step: Any) -> dict[str, dict[str, Any]]:
             if name:
                 out[name] = {**dict(entry), "name": name}
     return out
+
+
+def _entry_required(entry: Mapping[str, Any]) -> bool:
+    """``True`` when the ``editable_inputs`` entry itself declares ``"required": true``
+    (R-20). The entry wins over the input spec: a workflow input may be optional yet the
+    approval step still demand a value before it approves."""
+    return isinstance(entry, Mapping) and entry.get("required") is True
 
 
 def suggested_values(entry: Mapping[str, Any], vars_: Mapping[str, Any]) -> list[str] | None:
@@ -158,8 +168,10 @@ def amendment_problems(
             problems[name] = f"Giá trị phải là chữ, tối đa {MAX_VALUE_LEN} ký tự."
             continue
         value = raw.strip()
-        slot = spec_from_input(allowed[name][1])
-        if not value and slot is not None and slot.required:
+        entry, spec = allowed[name]
+        slot = spec_from_input(spec)
+        if not value and (_entry_required(entry)
+                          or (slot is not None and slot.required)):
             problems[name] = "Ô này bắt buộc, không để trống được."
             continue
         old = _text(current.get(name))
@@ -167,6 +179,26 @@ def amendment_problems(
             changes[name] = (old, value)
     problems.update(value_problems(definition, {k: v for k, (_o, v) in changes.items()}))
     return {k: v for k, v in changes.items() if k not in problems}, problems
+
+
+def required_missing(definition: Mapping[str, Any] | None, step_id: str,
+                     values: Mapping[str, Any]) -> dict[str, str]:
+    """``{input: reason}`` for every editable input the approval step marks
+    ``"required": true`` (R-20) whose EFFECTIVE value in ``values`` is empty — ``{}`` when
+    all are filled. ``values`` is the run's inputs overlaid with this decision's
+    amendments (``effective_inputs`` + ``body.amendments``). Pure: the decide route calls
+    it BEFORE anything is recorded, so an empty required field refuses the approval with
+    nothing written. Only entry-declared required inputs are checked here — an optional
+    workflow input is unaffected unless the step demands it."""
+    out: dict[str, str] = {}
+    for name, (entry, _spec) in editable_inputs(definition, step_id).items():
+        if not _entry_required(entry):
+            continue
+        raw = values.get(name)
+        text = raw.strip() if isinstance(raw, str) else ("" if raw is None else str(raw).strip())
+        if not text:
+            out[name] = _REQUIRED_EMPTY
+    return out
 
 
 # ── which pre-approval steps read an amended input (pure, deterministic) ─────
@@ -371,5 +403,6 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
 __all__ = ["SUGGESTED_FROM_KEY", "AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
            "MAX_VALUE_LEN", "PROBLEM_KEY", "amended_values", "amendment_problems",
            "conjuncts", "dependent_steps", "editable_entries", "editable_inputs",
-           "effective_inputs", "find_step", "input_specs", "recheck_problem", "record",
-           "rows_for", "settle_in_process", "step_reads", "suggested_values"]
+           "effective_inputs", "find_step", "input_specs", "recheck_problem",
+           "record", "required_missing", "rows_for", "settle_in_process",
+           "step_reads", "suggested_values"]

@@ -20779,6 +20779,10 @@
     "defaultMessage": "Ghi chú cần ít nhất {min} ký tự.",
     "description": "Lỗi ghi chú quá ngắn; {min} = số ký tự tối thiểu"
   },
+  "work.approvals.decision.read-only": {
+    "defaultMessage": "Phiếu này anh chị thấy nhưng không phải người duyệt nên chỉ xem được.",
+    "description": "Ghi chú khi phiếu chỉ xem (can_decide=false) mà không có lý do cụ thể"
+  },
   "work.approvals.decision.reason-category": {
     "defaultMessage": "Nhóm lý do",
     "description": "Nhãn ô chọn nhóm lý do"
@@ -20790,6 +20794,10 @@
   "work.approvals.decision.reject": {
     "defaultMessage": "Từ chối",
     "description": "Nút từ chối phiếu"
+  },
+  "work.approvals.decision.required-empty": {
+    "defaultMessage": "Ô này bắt buộc — chọn giá trị trước khi duyệt.",
+    "description": "Lỗi khi duyệt mà một ô sửa bắt buộc còn trống"
   },
   "work.approvals.decision.run": {
     "defaultMessage": "Ca làm: {id}",
@@ -20858,6 +20866,10 @@
   "work.approvals.list.submitted-by": {
     "defaultMessage": "Người gửi: {name}",
     "description": "Người gửi phiếu; {name} = tên người gửi"
+  },
+  "work.approvals.list.view-only": {
+    "defaultMessage": "Chỉ xem",
+    "description": "Huy hiệu phiếu anh chị thấy nhưng không phải người duyệt (can_decide=false)"
   },
   "work.approvals.list.view-run": {
     "defaultMessage": "Xem ca làm →",

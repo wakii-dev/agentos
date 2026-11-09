@@ -86,7 +86,12 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
     board = None  # the run's blackboard, read only when an entry declares suggestions
     fields = []
     for _name, (entry, spec) in allowed.items():
-        field = _build_field(spec, params=current, text="", today=date.today())
+        # R-20: an entry ``"required": true`` makes the field required even when the
+        # workflow input is optional (the entry wins over the input spec).
+        require = True if (isinstance(entry, Mapping) and entry.get("required") is True
+                           ) else None
+        field = _build_field(spec, params=current, text="", today=date.today(),
+                             required=require)
         # a picker also when the run suggests values (R-11: suggestions are its first options)
         field["has_options"] = _source_of(entry, spec) is not None or any(
             entry.get(k) is not None for k in (SUGGESTED_KEY, SUGGESTED_FROM_KEY))
@@ -245,6 +250,7 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     from services.runtime.approval_amendments import editable_inputs
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.runtime.tools.mcp_options import OptionsSourceError
+    from ._approval_table_options import is_table_source, table_choices
 
     run, definition = _context(store, appr)
     allowed = editable_inputs(definition, str(appr["step_id"]))
@@ -272,6 +278,8 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
         from services.runtime.intent.slot_values import fold
         values = [str(v) for v in (spec.get("values") or spec.get("enum") or [])]
         pairs = [Choice(v, v) for v in values if not query or fold(query) in fold(v)]
+    elif is_table_source(raw):  # R-20: rows of a pack table (run tenant, newest active)
+        pairs, reason = table_choices(store, raw, tenant_id=tenant, query=query)
     else:
         from services.runtime.workers.membership import worker_of_run
 
