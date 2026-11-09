@@ -6,6 +6,10 @@
  * floor with one instanced mesh. Brightness is a multiplier of the colour in linear HDR: above the
  * bloom threshold (Effects.tsx, 1.2) the head of a mission packet glows; the trail and ambient
  * traffic stay under it, so the light never smears into beams.
+ *
+ * A mission packet also carries a page (review, intro 04: "a pale blurry ball, it could be taken for a lens flare"): a dot of
+ * kind "page" at the head, the document the work is, drawn over the head's glow (packetSlots.ts), under the bloom threshold, so
+ * the moving work reads as a sheet of paper with a soft halo and a trail in the status colour, and nothing flashes.
  */
 import { packetPoint, type PacketRoute } from "./route";
 import type { PacketPhase } from "./timeline";
@@ -25,14 +29,17 @@ export const AMBIENT_SIZE = 0.6;
 export const AMBIENT_GAIN = 0.9;
 /** The trail's first dot, mission and ambient: under the bloom threshold, so the trail never smears. */
 export const TAIL_GAIN = 1.05;
+/** The page's sprite (m), the page itself about 4/5 of it (packetSlots.ts PAGE_CELL), and how bright it is at full opacity: paper, under the bloom threshold. */
+export const PAGE_M = 0.42;
+export const PAGE_GAIN = 1;
 const AMBIENT_TAIL_GAIN = 0.3;
-/** The receiver's monitor on docking. */
+/** The receiver's monitor on docking: under the bloom threshold, a soft light and not a flare (it lit a column of air behind the monitor at 2.4). */
 const FLASH_M = 0.55;
-const FLASH_GAIN = 2.4;
+export const FLASH_GAIN = 1;
 /** The flash sits this far over the monitor's centre. */
 export const FLASH_LIFT = 0.12;
 
-export type DotKind = "head" | "tail" | "flash";
+export type DotKind = "head" | "tail" | "flash" | "page";
 
 /** Receives each dot: world position, sprite size (m), brightness (×colour). */
 export type DotSink = (x: number, y: number, z: number, size: number, gain: number, kind: DotKind) => void;
@@ -42,11 +49,13 @@ export interface GlowOptions {
   /** Lite tier (low quality / degraded): a shorter trail. */
   lite: boolean;
   reducedMotion: boolean;
+  /** The trail's spacing is multiplied by this (a packet drawn larger than life keeps its trail in proportion). */
+  stretch?: number;
 }
 
 const _p = { x: 0, y: 0, z: 0 };
 
-/** Every dot of one packet this frame, in the order head, trail (nearest first), flash. */
+/** Every dot of one packet this frame, in the order head, trail (nearest first), page, flash. */
 export function packetDots(route: PacketRoute, phase: PacketPhase, o: GlowOptions, emit: DotSink): number {
   let n = 0;
   const size = o.ambient ? AMBIENT_SIZE : 1;
@@ -60,13 +69,18 @@ export function packetDots(route: PacketRoute, phase: PacketPhase, o: GlowOption
     if (phase.travelling && !o.reducedMotion && route.length > 0) {
       const dots = o.ambient || o.lite ? TAIL_DOTS_SHORT : TAIL_DOTS;
       for (let k = 1; k <= dots; k++) {
-        const u = phase.u - (k * TAIL_STEP_M) / route.length;
+        const u = phase.u - (k * TAIL_STEP_M * (o.stretch ?? 1)) / route.length;
         if (u <= 0) break;
         const fade = 1 - k / (dots + 1);
         packetPoint(route, u, phase.lift, 0, _p);
-        emit(_p.x, _p.y, _p.z, HEAD_M * size * TAIL_START * (0.45 + 0.55 * fade), (o.ambient ? AMBIENT_TAIL_GAIN : TAIL_GAIN) * phase.opacity * fade * fade, "tail");
+        emit(_p.x, _p.y, _p.z, HEAD_M * size * TAIL_START * (0.45 + 0.55 * fade), (o.ambient ? AMBIENT_TAIL_GAIN * fade : TAIL_GAIN) * phase.opacity * fade, "tail");
         n++;
       }
+    }
+    if (!o.ambient) {
+      packetPoint(route, phase.u, phase.lift, phase.dock, _p);
+      emit(_p.x, _p.y, _p.z, PAGE_M * shrink, PAGE_GAIN * phase.opacity, "page");
+      n++;
     }
   }
   // Docking: the receiver's monitor takes the light. Mission only.

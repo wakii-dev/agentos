@@ -2,6 +2,7 @@
  * The glide's way past the people at work (intro/tour.ts): where it passes through, and which way its view turns towards
  * the people it passes. Split out of tour.ts for its size budget (G5); no behaviour of its own.
  */
+import { dense } from "./ways";
 import type { Vec3 } from "@/domain/types";
 import { floorY, type FloorIndex } from "@/engine/levels";
 import { HALF_D, HALF_W } from "../building/plan";
@@ -78,17 +79,23 @@ function planTurn(prev: Vec3, p: Vec3, next: Vec3): number {
 
 /**
  * The glide's corners from `a` to `b` on floor `f`, through the clear point with the most people around it whose
- * way does not double back on itself there (a route into a pocket between desks and out the same aisle turns the
+ * way does not double back on itself there and passes the fewest heads too near (`roomy` says where one is not) (a route into a pocket between desks and out the same aisle turns the
  * view round in a second); the plain way when none does.
  */
-export function glideCorners(f: FloorIndex, a: Vec3, b: Vec3, heads: readonly Vec3[], space: Space): Vec3[] {
+export function glideCorners(f: FloorIndex, a: Vec3, b: Vec3, heads: readonly Vec3[], space: Space, roomy: (p: Vec3) => boolean = () => true): Vec3[] {
   let tried = 0;
+  const plain = floorRoute(f, a, b, space, EYE_M);
+  let least = { skims: dense(a, plain, b).filter((p) => !roomy(p)).length + 1, way: plain };
   for (const pass of passingPoints(f, a, b, heads)) {
     if (!space.clear(pass)) continue;
     if (++tried > PASS_TRIES) break;
     const into = floorRoute(f, a, pass, space, EYE_M);
     const out = floorRoute(f, pass, b, space, EYE_M);
-    if (planTurn(into[into.length - 1] ?? a, pass, out[0] ?? b) <= PASS_TURN_MAX) return [...into, pass, ...out];
+    const way = [...into, pass, ...out];
+    // Past the people, not through them: a way that skims a head has it distorted across the near plane (film review).
+    const skims = dense(a, way, b).filter((p) => !roomy(p)).length;
+    if (skims < least.skims && planTurn(into[into.length - 1] ?? a, pass, out[0] ?? b) <= PASS_TURN_MAX) least = { skims, way };
+    if (least.skims === 0) break;
   }
-  return floorRoute(f, a, b, space, EYE_M);
+  return least.way;
 }

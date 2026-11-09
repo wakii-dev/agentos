@@ -15,6 +15,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useStore } from "@/engine/store";
 import { useIntroReducedMotion } from "@/ui/IntroOverlay";
 import { IntroExterior } from "./IntroExterior";
+import { DecisionMark } from "./intro/DecisionMark";
 import { openFigureGate } from "./figureGate";
 import { OVERVIEW_KEY } from "./introPath";
 import { introClock, resetIntroClock } from "./intro/clock";
@@ -147,5 +148,5 @@ export function CinematicIntro() {
   });
 
   if (intro === "done") return null;
-  return <IntroExterior />;
+  return <><IntroExterior /><DecisionMark /></>;
 }

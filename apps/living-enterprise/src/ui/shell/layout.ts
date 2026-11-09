@@ -23,6 +23,8 @@ export const TOP_BAND_BOTTOM = TOP_INSET + KPI_H;
  */
 export const PODS_BAND_H = 64;
 export const RAIL_W = 48;
+/** Where the stage starts, right of the rail: what floats on it centres between here and the panel (`rightInset`). */
+export const STAGE_LEFT = MARGIN + RAIL_W + MARGIN;
 /** Transport + scrubber, step chips, and the latest-activity line. */
 export const TIMELINE_H = 96;
 /** Floating content stops here, above the timeline. */

@@ -260,3 +260,7 @@ Thin floor rings flash and break up. Slice `rings` (after `led-figures`) removes
 ## WIP commit 2026-11-09 (Mac, owner request): final-fix in progress
 
 Owner asked to commit and push while `final-fix` was unfinished (no handoff yet; brief items A1–10, B, C are partly done, the approval beat's signing pose and "high" resolution settle are unmeasured). At the commit: tsc 0, eslint 0, vitest 182 files / 2698 tests. Not re-run on this exact tree: e2e and fps-probe. The last full gate, before final-fix (06:08, M2 Retina, quiet): e2e 121/122 (whatif draw-call delta), Smooth 59–60 fps, Auto 58–60 fps at 0.75 px, High 35–40 fps (under the 45 bar). Next: Kiro finishes `final-fix`, then blind review, full gate, re-render the showcase video, owner test.
+
+## Orchestrator handoff (2026-11-09, 10:30, Mac): next session starts here
+
+Claude quota is nearly out. Everything needed to continue is in `tmp/le-orchestrator/NEXT.md` (gitignored, with all Kiro briefs, the lock script and the re-run commands). State: 5793c84c is pushed; Kiro `final-fix` is running on top of it, code done, gates in progress. Open after it: full gate, quiet M2 fps, final blind review, re-render the video, owner test, owner yes on final-look's bar changes (Request 1), then commit + merge `ci` + MR.

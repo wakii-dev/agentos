@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { AlertTriangle, History, ShieldCheck } from "lucide-react";
 import clsx from "clsx";
+import type { WorkerState } from "@/domain/types";
+import { effectiveWorkerState, isEnded, missionRunMs, selectMissionPhase } from "@/ui/shell/missionStatus";
 import { COMMON, defineMessages, fmt, intlTag, t, useLocale } from "@/i18n";
 import { selectMission, useStore } from "@/engine/store";
 import { totalTokens } from "@/domain/pricing";
@@ -15,7 +17,6 @@ import { EventList } from "@/ui/collab/EventList";
 import { EventJumps } from "@/ui/collab/Transport";
 import { DECISION, INSIGHT, PEOPLE } from "@/ui/collab/messages";
 import { actorText, approverOf } from "@/ui/collab/people";
-import type { WorkerState } from "@/domain/types";
 import { InsightCards } from "@/ui/collab/InsightCards";
 import { missionFailed } from "@/ui/collab/insights";
 import { cumulativeCostFromEvents, sumUsage } from "@/ui/tokens/series";
@@ -47,6 +48,8 @@ function ExecutionList() {
   const missions = useStore((s) => s.missions);
   const missionId = useStore((s) => s.missionId);
   const selectMissionAction = useStore((s) => s.selectMission);
+  // A replay at a moment before the run's end has no outcome yet: "Hoàn tất" would stand beside the status bar's "Đang chạy".
+  const ended = useStore((s) => isEnded(selectMissionPhase(s)));
   const seek = useStore((s) => s.seek);
   const pick = (id: string) => { selectMissionAction(id); seek(0); };
   return (
@@ -63,12 +66,12 @@ function ExecutionList() {
               <span className="flex items-center gap-2"><History size={13} aria-hidden className="shrink-0 text-muted" /><span title={t(m.title)} className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{t(m.title)}</span><Chip tone={missionFailed(m) ? "err" : "ok"} className="shrink-0 whitespace-nowrap">{t(missionFailed(m) ? INSIGHT.outcomeFailed : INSIGHT.outcomeDone)}</Chip></span>
               <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
                 <span className="tabular-nums">{startedDate} {fmt.clock(m.startedAt, 0)}</span>
-                <span>{fmt.duration(m.durationMs)}</span>
+                <span>{fmt.duration(missionRunMs(m))}</span>
                 <span>{t(TT.stepsCount, { n: m.steps.length })}</span>
                 <span aria-hidden title={t(DEPARTMENT_SHORT[m.department])} className="h-2 w-2 rounded-full" style={{ background: DEPARTMENT_BY_ID[m.department].color }} />
                 <span className="sr-only">{t(DEPARTMENT_SHORT[m.department])}</span>
               </span>
-              {active && outcome && <span className="text-[11px] leading-snug text-ink-2">{outcome}</span>}
+              {active && ended && outcome && <span className="text-[11px] leading-snug text-ink-2">{outcome}</span>}
             </button>
           </li>
         );
@@ -77,16 +80,16 @@ function ExecutionList() {
   );
 }
 
+/** A replay shows the state at tMs, never today's live status, with an approval already given read the same as everywhere else. */
+function StateChip({ id, base }: { id: string; base: WorkerState }) {
+  const st = useStore((s) => effectiveWorkerState(s, id, s.snapshot.workerStates[id] ?? base));
+  return <Chip tone={STATE_TONE[st]} pulse={st === "WORKING" || st === "COLLABORATING"} className="shrink-0 whitespace-nowrap">{t(STATE_LABEL[st])}</Chip>;
+}
+
 function StateGrid() {
   const workers = useStore((s) => s.workers);
   const humans = useStore((s) => s.humans);
-  const states = useStore((s) => s.snapshot.workerStates);
   const focusWorker = useStore((s) => s.focusWorker);
-  // A replay shows the state at tMs from the snapshot, never today's live status.
-  const stateChip = (id: string, base: WorkerState) => {
-    const st = states[id] ?? base;
-    return <Chip tone={STATE_TONE[st]} pulse={st === "WORKING" || st === "COLLABORATING"} className="shrink-0 whitespace-nowrap">{t(STATE_LABEL[st])}</Chip>;
-  };
   return (
     <div className="space-y-2">
       <ul className="grid grid-cols-1 gap-1" data-testid="time-travel-state-grid" aria-label={t(PEOPLE.digital)}>
@@ -94,7 +97,7 @@ function StateGrid() {
           <li key={w.id}>
             <button type="button" onClick={() => focusWorker(w.id)} className="flex w-full items-center justify-between gap-1 rounded-lg bg-card-2/50 px-2 py-1 text-left hover:bg-card-2">
               <span title={w.name} className="truncate text-[11px] text-ink">{w.name}</span>
-              {stateChip(w.id, w.baseState)}
+              <StateChip id={w.id} base={w.baseState} />
             </button>
           </li>
         ))}
@@ -106,7 +109,7 @@ function StateGrid() {
             {humans.map((h) => (
               <li key={h.id} className="flex items-center justify-between gap-1 rounded-lg border border-line-soft px-2 py-1">
                 <span className="min-w-0 text-[11px] leading-snug text-ink-2">{t(h.role)}</span>
-                {stateChip(h.id, h.baseState)}
+                <StateChip id={h.id} base={h.baseState} />
               </li>
             ))}
           </ul>

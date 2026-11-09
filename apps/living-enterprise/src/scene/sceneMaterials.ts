@@ -5,6 +5,10 @@
  */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { COMPANY_LOGO, PLATE_WHITE } from "@/demo/brands";
+import { COMPANY_COPY } from "@/demo/company";
+import { t } from "@/i18n";
+import { loadLogoImage } from "./brandTextures";
 import { SHARED_UNIFORMS } from "./sharedUniforms";
 
 /** How far X-Ray takes the architecture towards a cool, dim grey (at uXray = 1): the people and the lit departments stand out. */
@@ -136,9 +140,19 @@ export function makeTextTexture(text: string, color: string): THREE.CanvasTextur
   return tex;
 }
 
-/** A static "ops dashboard" for the meeting-room wall display. */
+/** The dashboard's header: the FPT mark (the file as it is, sized by height) and the company's name, in the texture's 512-wide units. */
+export const DASH_MARK = { x: 24, y: 7, h: 36, logoH: 30 } as const;
+/** The texture's scale over those units: the wall display fills a good part of a close-up and is drawn nowhere near its 512 px. */
+const DASH_SCALE = 2;
+
+/**
+ * A static "ops dashboard" for the wall displays (the "screen" finish, every room's display and laptop). Its header is the company,
+ * not the product (review r3-2: the board said "LIVING ENTERPRISE"): the name at once, and the FPT mark as soon as its file has
+ * loaded (kept to the left of the name, the slot empty if it never does).
+ */
 export function makeDashboardTexture(): THREE.CanvasTexture {
-  const [c, ctx] = canvas2d(512, 288);
+  const [c, ctx] = canvas2d(512 * DASH_SCALE, 288 * DASH_SCALE);
+  ctx.scale(DASH_SCALE, DASH_SCALE);
   ctx.fillStyle = "#0a1230";
   ctx.fillRect(0, 0, 512, 288);
   ctx.strokeStyle = "rgba(140,170,220,0.18)";
@@ -154,11 +168,28 @@ export function makeDashboardTexture(): THREE.CanvasTexture {
   ctx.beginPath();
   for (let i = 0; i <= 10; i++) ctx.lineTo(40 + i * 44, 170 - Math.sin(i * 0.9) * 40 - i * 6);
   ctx.stroke();
+  // The bars peak at y 65: the header's band stands clear of them.
+  ctx.fillStyle = "#0a1230";
+  ctx.fillRect(0, 0, 512, 50);
   ctx.fillStyle = "#eef4ff";
-  ctx.font = `600 18px ${FONT}`;
-  ctx.fillText("LIVING ENTERPRISE", 24, 30);
+  ctx.font = `700 30px ${FONT}`;
+  ctx.textBaseline = "middle";
+  ctx.fillText(t(COMPANY_COPY.name), DASH_MARK.x, DASH_MARK.y + DASH_MARK.h / 2 + 1);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  void loadLogoImage(COMPANY_LOGO).then((img) => {
+    if (!img) return;
+    const w = DASH_MARK.logoH * COMPANY_LOGO.aspect;
+    const pad = (DASH_MARK.h - DASH_MARK.logoH) / 2;
+    ctx.fillStyle = "#0a1230";
+    ctx.fillRect(0, 0, 512, 50);
+    ctx.fillStyle = PLATE_WHITE;
+    ctx.fillRect(DASH_MARK.x, DASH_MARK.y, w + pad * 2, DASH_MARK.h);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, DASH_MARK.x + pad, DASH_MARK.y + pad, w, DASH_MARK.logoH);
+    tex.needsUpdate = true;
+  });
   return tex;
 }
 

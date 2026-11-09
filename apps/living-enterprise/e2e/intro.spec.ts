@@ -9,7 +9,7 @@
  *    still running;
  *  - Skip, early and late, and Replay, from the header and mid-tour, land cleanly on the overview with the
  *    mission consistent;
- *  - the beats are captured at 1440×900 into ../../tmp/le-fix/intro/ for the orchestrator's blind review (the
+ *  - the beats are captured at 1440×900 into ../../tmp/le-fix3/camera/intro/ for the orchestrator's blind review (the
  *    decision as it lands, the value created once it shows, the landing before and after the tour ends), and
  *    every beat passes the floor check (no person or packet on the wrong floor);
  *  - no speech bubble shows in the scene while the tour plays (its captions tell the story).
@@ -21,7 +21,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type * as THREE from "three";
 import { collectErrors } from "./helpers/shell";
 
-const CAPTURES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../tmp/le-fix/intro");
+const CAPTURES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../tmp/le-fix3/camera/intro");
 
 declare global {
   interface Window { __introCanvasAt?: number }
@@ -221,6 +221,7 @@ test.describe("intro tour", () => {
     const mid = (beat: string) => (shot(beat).start + shot(beat).end) / 2;
     const glide = shot("glide");
     const approval = shot("approval");
+    const decidedAt = { t: 0 };
     const atTour = (t: number) => () => page.waitForFunction((x) => window.__livingEnterpriseIntro!.state().elapsed >= x || window.__livingEnterpriseStore!.getState().intro !== "playing", t, { timeout: 90_000, polling: 50 });
     const beats: [string, () => Promise<unknown>][] = [
       ["02-lobby", atTour(shot("entry").end + 0.4)],
@@ -228,6 +229,8 @@ test.describe("intro tour", () => {
       ["04-work-arrives", atTour(mid("arrival"))],
       // The decision itself: the store's clock has reached it, inside the approval shot.
       ["05-approval", () => page.waitForFunction((at) => window.__livingEnterpriseStore!.getState().tMs >= at || window.__livingEnterpriseStore!.getState().intro !== "playing", approval.at!, { timeout: 90_000, polling: 50 })],
+      // 0.7 s of the tour later: the decision's green tick has faded in (intro/DecisionMark.tsx: 0.4 s), whole.
+      ["05b-approved", () => page.waitForFunction((x) => window.__livingEnterpriseIntro!.state().elapsed >= x || window.__livingEnterpriseStore!.getState().intro !== "playing", decidedAt.t + 0.7, { timeout: 90_000, polling: 50 })],
       // The value created, set large in the caption bar, once its fade-in is over.
       ["06-result", async () => { await page.getByTestId("intro-caption-figure").waitFor({ timeout: 90_000 }); await page.waitForTimeout(900); }],
       ["07-section", atTour(mid("section"))],
@@ -240,6 +243,7 @@ test.describe("intro tour", () => {
     for (const [name, reach] of beats) {
       await reach();
       await page.screenshot({ path: `${CAPTURES}/${name}.png` });
+      if (name === "05-approval") decidedAt.t = await page.evaluate(() => window.__livingEnterpriseIntro!.state().elapsed);
       const pose = await page.evaluate(() => { const c = window.__livingEnterpriseCamera as THREE.PerspectiveCamera; return { p: c.position.toArray().map((v) => +v.toFixed(2)), fov: +c.fov.toFixed(1), t: +window.__livingEnterpriseIntro!.state().elapsed.toFixed(2) }; });
       console.log(`[intro] ${name} at ${pose.t} s, camera ${pose.p.join(", ")}, fov ${pose.fov}`);
       const check = await page.evaluate(() => JSON.parse(JSON.stringify(window.__le_floorCheck!())) as { violations: unknown[] });

@@ -20,7 +20,7 @@ import { useStore } from "@/engine/store";
 import { askAnswerOf, closeAnswer } from "@/engine/ask";
 import { t, useLocale } from "@/i18n";
 import { Kbd } from "@/ui/common";
-import { BOTTOM_INSET, commandDockBottom, MARGIN, PODS_BAND_H, RAIL_W, TOP_BAND_BOTTOM } from "@/ui/shell/layout";
+import { BOTTOM_INSET, commandDockBottom, PODS_BAND_H, STAGE_LEFT, TOP_BAND_BOTTOM } from "@/ui/shell/layout";
 import { useLayer } from "@/ui/shell/useLayer";
 import { useWalk } from "@/engine/walkStore";
 import { rightInset } from "@/ui/shell/useHudSlot";
@@ -93,6 +93,8 @@ export function CommandBar() {
   // Walking, the bottom centre belongs to the walk controls: the pill steps aside until the visitor is back.
   const walking = useWalk((s) => s.mode === "walk");
   const [hint, setHint] = useState(true);
+  // The X-Ray's legend sits just above the pill: the hint would cover its "Số liệu lúc".
+  const xray = useStore((s) => s.xray.on);
   // The intro's closing title card sits low in the centre: the pill and its hint wait until it has gone.
   const card = useIntroCard((s) => s.shown);
   useCommissionSequence();
@@ -111,7 +113,7 @@ export function CommandBar() {
   useEffect(() => { if (stale) closeAnswer(); }, [stale]);
 
   if (!ready || elsewhere) return null;
-  const left = MARGIN + RAIL_W + MARGIN;
+  const left = STAGE_LEFT;
   const stageFace = open ? "composer" : !live && isSequencePhase(phase) ? "mobilisation" : null;
   const dockFace = open || stageFace ? null
     : answer ? "answer"
@@ -160,7 +162,7 @@ export function CommandBar() {
         <div className="w-full max-w-[560px]">
           {dockFace === "strip" && <CommissionStrip key="strip" />}
           {dockFace === "answer" && answer && <AskAnswerCard key="answer" answer={answer} />}
-          {dockFace === "pill" && <div key="pill" className="flex justify-center"><Pill hint={hint} /></div>}
+          {dockFace === "pill" && <div key="pill" className="flex justify-center"><Pill hint={hint && !xray} /></div>}
         </div>
       </div>
     </>

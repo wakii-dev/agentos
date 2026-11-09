@@ -1,14 +1,8 @@
 /** Chart chrome copy (vi source, en overlay). */
-import { defineMessages, intlTag } from "@/i18n";
+import { defineMessages, fmt } from "@/i18n";
 
-/**
- * USD in the active locale's number format, so "$75.188" reads like "12.254" and "4.149%" beside it.
- * Panels use this, not fmt.usd, which is pinned to en-US.
- */
-export function usd(v: number, digits = 2): string {
-  const n = new Intl.NumberFormat(intlTag(), { minimumFractionDigits: Math.min(digits, 2), maximumFractionDigits: digits }).format(Math.abs(v));
-  return `${v < 0 ? "-" : ""}$${n}`;
-}
+/** The panels' name for fmt.usd, the one money formatter. */
+export const usd = (v: number, digits = 2): string => fmt.usd(v, digits);
 
 /** AI cost: sub-dollar figures need 4 decimals to stay distinguishable. One format for every panel. */
 export const costUsd = (v: number): string => usd(v, v > 0 && v < 1 ? 4 : 2);

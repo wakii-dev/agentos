@@ -12,6 +12,7 @@ const _c = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _e = new THREE.Vector3();
 const _bend = new THREE.Vector3();
+const _id = new THREE.Quaternion();
 
 /** Rotate a bone about a world axis, whatever its rest orientation. */
 export function rotateWorld(bone: THREE.Bone, axis: THREE.Vector3, angle: number): void {
@@ -25,6 +26,14 @@ function swing(bone: THREE.Bone, from: THREE.Vector3, to: THREE.Vector3): void {
   if (!bone.parent) return;
   bone.parent.getWorldQuaternion(_q2);
   _q.setFromUnitVectors(from, to);
+  bone.quaternion.premultiply(_q2.clone().invert().multiply(_q).multiply(_q2));
+}
+
+/** Turn a bone so a world direction it carries moves `share` of the way towards another. */
+export function aimBone(bone: THREE.Bone, from: THREE.Vector3, to: THREE.Vector3, share: number): void {
+  if (!bone.parent) return;
+  bone.parent.getWorldQuaternion(_q2);
+  _q.setFromUnitVectors(from, to).slerp(_id, 1 - share);
   bone.quaternion.premultiply(_q2.clone().invert().multiply(_q).multiply(_q2));
 }
 
@@ -56,6 +65,23 @@ export function aimHand(hand: THREE.Bone, fingers: THREE.Bone, dir: THREE.Vector
   hand.getWorldPosition(_a);
   fingers.getWorldPosition(_b);
   swing(hand, _b.clone().sub(_a).normalize(), dir.clone().normalize());
+  hand.updateWorldMatrix(false, true);
+}
+
+/** Turn the hand about its own length so its palm (the side its fingers curl to) faces a world direction; the wrist and aim stay. */
+export function turnPalm(hand: THREE.Bone, fingers: THREE.Bone, toward: THREE.Vector3): void {
+  hand.updateWorldMatrix(false, true);
+  hand.getWorldPosition(_a);
+  fingers.getWorldPosition(_b);
+  const tip = fingers.children[0]?.children[0] ?? fingers.children[0];
+  if (!tip) return;
+  tip.getWorldPosition(_c);
+  _d.copy(_b).sub(_a).normalize();
+  const curl = _c.sub(_b);
+  curl.addScaledVector(_d, -curl.dot(_d));
+  const want = toward.clone().addScaledVector(_d, -toward.dot(_d));
+  if (curl.lengthSq() < 1e-8 || want.lengthSq() < 1e-8) return;
+  swing(hand, curl.normalize(), want.normalize());
   hand.updateWorldMatrix(false, true);
 }
 

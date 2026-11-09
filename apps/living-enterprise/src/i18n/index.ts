@@ -68,10 +68,17 @@ export function intlTag(l: Locale = current): string {
 export const fmt = {
   int(n: number): string { return new Intl.NumberFormat(intlTag(), { maximumFractionDigits: 0 }).format(n); },
   num(n: number, digits = 1): string { return new Intl.NumberFormat(intlTag(), { maximumFractionDigits: digits }).format(n); },
-  usd(n: number, digits = 2): string {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: Math.min(digits, 2) }).format(n);
+  /**
+   * USD with the active language's separators and the dollar sign in front in both ("$26.551" in vi, "$26,551" in en), so an amount reads
+   * like the counts and percentages beside it. `locale` for text stored in both languages at once. The one money formatter (R-29).
+   */
+  usd(n: number, digits = 2, locale: Locale = current): string {
+    const parts = new Intl.NumberFormat(intlTag(locale), { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: digits, minimumFractionDigits: Math.min(digits, 2) }).formatToParts(Math.abs(n));
+    const amount = parts.filter((p) => p.type !== "currency" && p.type !== "literal").map((p) => p.value).join("");
+    return `${n < 0 ? "-" : ""}$${amount}`;
   },
-  pct(ratio: number, digits = 1): string { return `${new Intl.NumberFormat(intlTag(), { maximumFractionDigits: digits }).format(ratio * 100)}%`; },
+  /** `minDigits`: for a column, where every row should show the same decimals. */
+  pct(ratio: number, digits = 1, minDigits = 0): string { return `${new Intl.NumberFormat(intlTag(), { minimumFractionDigits: minDigits, maximumFractionDigits: digits }).format(ratio * 100)}%`; },
   tokens(n: number): string {
     if (n >= 1_000_000) return `${fmt.num(n / 1_000_000, 2)}M`;
     if (n >= 1_000) return `${fmt.num(n / 1_000, 1)}K`;
@@ -94,6 +101,8 @@ export const fmt = {
     return new Intl.DateTimeFormat(intlTag(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(d);
   },
   hours(h: number): string { return `${fmt.num(h, 1)}h`; },
+  /** An ISO day ("2026-11-07") as the language writes it: 07/11/2026. */
+  day(iso: string): string { return new Intl.DateTimeFormat(intlTag(), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); },
 };
 
 /** Shared copy used by many panels. */

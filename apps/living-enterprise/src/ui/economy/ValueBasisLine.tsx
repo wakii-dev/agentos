@@ -4,9 +4,9 @@ import { usd } from "@/ui/charts";
 import type { ValueBasis } from "./valueBasis";
 import { BASIS } from "./messages";
 
-export function basisText(b: ValueBasis): string | null {
+export function basisText(b: ValueBasis, scope: "mission" | "period"): string | null {
   if (b.ratePerHour === null) return null;
-  const line = t(BASIS.line, { hours: fmt.hours(b.hours), rate: usd(b.ratePerHour, 2) });
+  const line = t(scope === "mission" ? BASIS.lineMission : BASIS.linePeriod, { hours: fmt.hours(b.hours), rate: usd(b.ratePerHour, 2) });
   return b.revenueUsd > 0 ? t(BASIS.withRevenue, { line, revenue: usd(b.revenueUsd, 0) }) : line;
 }
 

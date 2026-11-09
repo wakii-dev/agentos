@@ -1,6 +1,7 @@
 /** How cost is calculated, in plain language, with the DEMO price list and the cache/reasoning counts. */
 import { fmt, t } from "@/i18n";
 import { MODEL_PRICING } from "@/domain/pricing";
+import { modelLabel } from "@/ui/labels";
 import { Metric } from "@/ui/common";
 import { Disclosure, usd } from "@/ui/charts";
 import { TOK } from "./messages";
@@ -37,7 +38,7 @@ export function RulesPanel({ cached, reasoning, provenance, models }: { cached?:
         <tbody>
           {Object.values(MODEL_PRICING).filter((m) => models.includes(m.model)).map((m) => (
             <tr key={m.model} className="border-t border-line-soft">
-              <th scope="row" className="px-1 py-1.5 text-left font-normal text-ink">{m.label}<span className="block text-[10px] text-muted">{m.provider}</span></th>
+              <th scope="row" className="px-1 py-1.5 text-left font-normal text-ink">{modelLabel(m.model)}</th>
               <td className={NUM}>{usd(m.inputPer1M)}</td>
               <td className={NUM}>{usd(m.cachedInputPer1M)}</td>
               <td className={NUM}>{usd(m.outputPer1M)}</td>

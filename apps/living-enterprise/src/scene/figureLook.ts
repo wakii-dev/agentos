@@ -262,14 +262,18 @@ export function prepareBase(root: THREE.Object3D): BaseMesh {
   return base;
 }
 
-/** What ordinary office staff wear, in warm natural colours. None near skin tone, none blown out under the lights. */
-const WARDROBE = [
-  { jacket: "#6d2f2a", trousers: "#2c2723", shirt: "#d9d2c4", tie: false },
-  { jacket: "#4a4540", trousers: "#2b2825", shirt: "#d9d3c6", tie: false },
-  { jacket: "#4f5a3a", trousers: "#2a2822", shirt: "#d8d1bf", tie: true },
-  { jacket: "#8a3f1f", trousers: "#3a3129", shirt: "#ded7c6", tie: false },
-  { jacket: "#3e3129", trousers: "#6f6455", shirt: "#d9d3c4", tie: true },
-  { jacket: "#8f6f22", trousers: "#2e2a26", shirt: "#e0dacc", tie: false },
+/**
+ * What ordinary office staff wear, in warm natural colours. None near skin tone, none blown out under the lights. None dark either
+ * (review r3-2: a standing colleague seen from behind, in a near-black jacket over near-black trousers, read as a bare silhouette): the
+ * office's light and the back of a figure take a good half off a colour, so a jacket keeps its colour and trousers their tone.
+ */
+export const WARDROBE = [
+  { jacket: "#8f4238", trousers: "#5a544d", shirt: "#d9d2c4", tie: false },
+  { jacket: "#7d766c", trousers: "#514d47", shirt: "#d9d3c6", tie: false },
+  { jacket: "#6c7a4e", trousers: "#565345", shirt: "#d8d1bf", tie: true },
+  { jacket: "#a2522c", trousers: "#605448", shirt: "#ded7c6", tie: false },
+  { jacket: "#6d5a4a", trousers: "#8c806e", shirt: "#d9d3c4", tie: true },
+  { jacket: "#a6852f", trousers: "#524d46", shirt: "#e0dacc", tie: false },
 ];
 
 export function hashOf(id: string): number {
@@ -295,11 +299,11 @@ export function hairStyleOf(p: Person): HairStyle {
 
 /**
  * A digital worker's uniform (owner design sheet 2026-11-08, review 2026-11-08): the same silver-grey tailored tech
- * jacket for every one (figureShaderDw.ts), dark trousers, modern shoes on a light sole, graphite cuffs, a blue
- * lanyard: a matte royal blue that reads as blue across a desk (a navy read as a dark stripe, review led-2), far deeper
- * and greyer than a lit processing LED. Its face, skin and hair are its own (the roster's `look`), like anyone's.
+ * jacket for every one (figureShaderDw.ts), trousers a tailored mid-grey, a shade of the jacket's (r3-2: near-black legs read as
+ * tights), modern shoes on a light sole, graphite cuffs, a neutral graphite lanyard with no hue of its own (r3-2: on green, yellow and
+ * red figures a blue ribbon down the chest read as an LED in the wrong colour). Its face, skin and hair are its own (the roster's `look`), like anyone's.
  */
-export const DW_UNIFORM = { jacket: "#9aa1aa", trousers: "#24272d", shoe: "#1c1e23", trim: "#2c3038", lanyard: "#2b4f9c" } as const;
+export const DW_UNIFORM = { jacket: "#9aa1aa", trousers: "#62666d", shoe: "#1c1e23", trim: "#2c3038", lanyard: "#6a6d72" } as const;
 
 /**
  * The difference is the message, and it is the uniform and the LEDs: human colleagues dress as ordinary office
@@ -311,7 +315,7 @@ export function dressOf(p: Person, offline: boolean): Dress {
   const { look } = p;
   const hairStyle = hairStyleOf(p);
   if (isHuman(p)) {
-    const w = WARDROBE[hashOf(p.id) % WARDROBE.length];
+    const w = p.attire ?? WARDROBE[hashOf(p.id) % WARDROBE.length];
     return { skin: tone(look.skin), hair: tone(look.hair), jacket: tone(w.jacket), trousers: tone(w.trousers), shoe: tone("#33261d"), shirt: tone(w.shirt), tie: tone(mix(w.jacket, "#000000", 0.35)), hasTie: w.tie, lanyard: tone("#26221e"), hairStyle, dw: false };
   }
   // Resting (offline) shows in its LEDs alone, dim white: the uniform stays the uniform and the face a face, never the

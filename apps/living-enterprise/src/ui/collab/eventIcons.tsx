@@ -2,7 +2,8 @@
 import { ArrowRightLeft, CheckCheck, CircleCheck, CircleX, Coins, FileText, Flag, Play, RefreshCw, ShieldAlert, ShieldCheck, type LucideIcon } from "lucide-react";
 import { fmt, t } from "@/i18n";
 import type { HumanColleague, Mission, MissionEvent, MissionEventType, Worker } from "@/domain/types";
-import { pricingFor, totalTokens } from "@/domain/pricing";
+import { totalTokens } from "@/domain/pricing";
+import { modelLabel } from "@/ui/labels";
 import { DECISION, EVENT_LABEL, RISK } from "./messages";
 import { actorText, approverOf, resolveActor } from "./people";
 
@@ -57,7 +58,7 @@ export function describeEvent(ev: MissionEvent, mission: Mission, workers: reado
     case "mission.started": return t(msg);
     case "step.started": return t(msg, { worker: stepWorkerName(mission, workers, ev.stepId), step: stepName(mission, ev.stepId) });
     case "handoff": return t(msg, { from: actorText(resolveActor(ev.from, workers, humans)), to: actorText(resolveActor(ev.to, workers, humans)), label: t(ev.label) });
-    case "tokens": return t(msg, { worker: stepWorkerName(mission, workers, ev.stepId), tokens: fmt.tokens(totalTokens(ev.usage)), model: pricingFor(ev.model).label });
+    case "tokens": return t(msg, { worker: stepWorkerName(mission, workers, ev.stepId), tokens: fmt.tokens(totalTokens(ev.usage)), model: modelLabel(ev.model) });
     case "output": return t(msg, { worker: stepWorkerName(mission, workers, ev.stepId), text: t(ev.text) });
     case "approval.requested": return t(msg, { title: t(ev.title), risk: t(RISK[ev.risk]) });
     case "approval.decided": {

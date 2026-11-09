@@ -3,11 +3,9 @@
  * moments in clock order inside the day, counters that never go down and end at the daily totals.
  */
 import { describe, expect, it } from "vitest";
-import { dailyTotals, impliedRatePerHourUsd, missionEconomy } from "@/domain/economics";
-import { projectMission } from "@/engine/projection";
+import { dailyTotals, impliedRatePerHourUsd } from "@/domain/economics";
 import { DEMO_MISSIONS, DEMO_MISSION_BY_ID } from "./missions";
 import { DEMO_WORKERS, DEMO_WORKER_BY_ID } from "./workers";
-import { DEMO_HUMANS } from "./humans";
 import { DEPARTMENT_IDS } from "@/domain/types";
 import { clockAt, DEMO_DAY_DATE, scriptClock, vnDateOf, vnHourOf } from "./clock";
 import { DEMO_DAY, demoDayCountersAt, MOMENT_LEAD_MS } from "./day";
@@ -75,12 +73,14 @@ describe("DEMO_DAY", () => {
     expect(m.caption.vi).toContain("17:30");
   });
 
-  it("takes the daily totals from every worker's period and the rate from the missions run to their end", () => {
+  it("takes the daily totals and the rate from every worker's period, so a day adds up to the Economy's period", () => {
     expect(DEMO_DAY.daily).toEqual(dailyTotals(DEMO_WORKERS.map((w) => w.stats)));
-    const actors = [...DEMO_WORKERS, ...DEMO_HUMANS];
-    const rate = impliedRatePerHourUsd(DEMO_MISSIONS.map((m) => missionEconomy(m, projectMission(m, actors, m.durationMs))));
+    const rate = impliedRatePerHourUsd(DEMO_WORKERS.map((w) => ({ savingsUsd: w.stats.businessValueUsd, timeSavedHours: w.stats.humanHoursSaved })));
     expect(DEMO_DAY.ratePerHourUsd).toBe(rate);
     expect(rate).toBeGreaterThan(0);
+    // 31 days of the end-of-day counter: the period's value, to the dollar (review of the film: $26.551 a day beside $342.715 a month).
+    const period = DEMO_WORKERS.reduce((a, w) => a + w.stats.businessValueUsd, 0);
+    expect(Math.round(demoDayCountersAt(DEMO_DAY.endMs).usd! * 31)).toBe(period);
   });
 });
 

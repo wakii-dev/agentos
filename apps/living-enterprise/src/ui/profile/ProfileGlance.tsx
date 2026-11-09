@@ -54,7 +54,8 @@ export function ProfileGlance({ worker }: { worker: Worker }) {
   const unavailable = <span className="text-muted">{t(COMMON.unavailable)}</span>;
 
   const now = workNowOf(mission, snapshot, worker.id);
-  const names = now.partners.map((id) => actorName(id, workers, humans));
+  // A worker's own name: which of its parallel copies works with this one says nothing to the person reading (review r3-2).
+  const names = [...new Set(now.partners.map((id) => workers.find((w) => w.id === id)?.baseName ?? actorName(id, workers, humans)))];
   const hidden = names.length - MAX_NAMED;
   const earned = snapshot.status === "finished" ? missionEconomy(mission, snapshot).valueByWorker[worker.id] ?? 0 : 0;
 
@@ -105,7 +106,7 @@ export function ProfileGlance({ worker }: { worker: Worker }) {
       </dd>
       <dt className="whitespace-nowrap text-muted">{t(MSG.autonomy)}</dt>
       <dd data-testid="profile-autonomy" className="m-0 text-ink [text-wrap:pretty]">
-        <span className="font-mono font-semibold">{autonomy.code}</span> · {t(autonomy.label)}
+        <span className="font-semibold">{t(autonomy.level)}</span> · {t(autonomy.label)}
         {autonomy.requiresApproval && <span className="text-status-warn"> · {t(AUTONOMY_MSG.approvalRequired)}</span>}
       </dd>
     </dl>

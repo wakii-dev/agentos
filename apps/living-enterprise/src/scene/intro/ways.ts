@@ -73,6 +73,28 @@ export function dense(a: Vec3, via: readonly Vec3[], b: Vec3): Vec3[] {
   return out;
 }
 
+/** Sideways steps (m) a point of the way may take round someone: the walking grid knows of no person up from their desk, nor how near the lens a head may pass. */
+const DODGE_M = [0.5, -0.5, 0.9, -0.9, 1.3, -1.3, 1.7, -1.7];
+/**
+ * The way's points moved aside, gently, where they pass too near someone (film review: a distorted head cut off in the foreground of the glide):
+ * a point takes the first step aside allowed by the widest of `wide`, then the next, then `clear`; the steps are then spread to the points
+ * around, so the way bends early instead of swerving, and a spread step is kept only where it is clear.
+ */
+export function dodged(pts: Vec3[], clear: (p: Vec3) => boolean, ...wide: ((p: Vec3) => boolean)[]): Vec3[] {
+  const dirs = pts.map((_, i) => { const [q, r] = [pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]]; return unit([r[0] - q[0], 0, r[2] - q[2]]); });
+  const at = (i: number, d: number): Vec3 => [pts[i][0] - dirs[i][2] * d, pts[i][1], pts[i][2] + dirs[i][0] * d];
+  let steps = pts.map((p, i) => {
+    for (const ok of [...wide, clear]) {
+      if (ok(p)) return 0;
+      const d = DODGE_M.find((e) => ok(at(i, e)));
+      if (d !== undefined) return d;
+    }
+    return 0;
+  });
+  for (let pass = 0; pass < 2; pass++) steps = steps.map((d, i) => (Math.abs(steps[i - 1] ?? 0) + Math.abs(steps[i + 1] ?? 0) === 0 ? d : (2 * d + (steps[i - 1] ?? 0) + (steps[i + 1] ?? 0)) / 4));
+  return pts.map((p, i) => { const q = at(i, steps[i]); return clear(q) ? q : p; });
+}
+
 export type Ease = "in-out" | "out" | "none";
 
 /** The share of the way covered at time share `u` (smoothstep for in-out; quadratic ease-out). */

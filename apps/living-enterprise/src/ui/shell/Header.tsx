@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { Camera, Maximize2, Minimize2, Presentation, RotateCcw } from "lucide-react";
-import { BRAND_COPY, FPT_MARK, logoUrl } from "@/demo/brands";
+import { BRAND_COPY, COMPANY_MARK, PLATE_WHITE, logoUrl } from "@/demo/brands";
 import { useStore } from "@/engine/store";
 import { CAMERA_PRESETS, PRESET_LABEL, type CameraPreset } from "@/engine/presets";
 import { COMMON, defineMessages, setLocale, t, useLocale, type Locale } from "@/i18n";
@@ -48,24 +48,26 @@ function isPreset(v: string): v is CameraPreset {
   return (CAMERA_PRESETS as readonly string[]).includes(v);
 }
 
-const MARK_H = 20;
+const MARK_H = 16;
 
-/** The FPT tile mark at a fixed box, so the pill keeps its width while it loads; gone if it fails. */
-function FptMark() {
+/** The company's leaves (the name stands beside them, as text), on a small white plate: the file is drawn for white. A fixed box, so the pill keeps its width while it loads; gone if it fails. */
+function CompanyMark() {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <img
-      src={logoUrl(FPT_MARK)}
-      alt={t(BRAND_COPY.fptMarkAlt)}
-      width={Math.round(MARK_H * FPT_MARK.aspect)}
-      height={MARK_H}
-      draggable={false}
-      onError={() => setFailed(true)}
-      data-testid="header-fpt-mark"
-      className="block shrink-0 select-none"
-      style={{ width: Math.round(MARK_H * FPT_MARK.aspect), height: MARK_H }}
-    />
+    <span className="block shrink-0 rounded-sm px-1 py-0.5" style={{ background: PLATE_WHITE }}>
+      <img
+        src={logoUrl(COMPANY_MARK)}
+        alt={t(BRAND_COPY.companyMarkAlt)}
+        width={Math.round(MARK_H * COMPANY_MARK.aspect)}
+        height={MARK_H}
+        draggable={false}
+        onError={() => setFailed(true)}
+        data-testid="header-company-mark"
+        className="block select-none"
+        style={{ width: Math.round(MARK_H * COMPANY_MARK.aspect), height: MARK_H }}
+      />
+    </span>
   );
 }
 
@@ -100,7 +102,7 @@ export function Header() {
           {t(PRODUCT.title)}
         </h1>
         <span aria-hidden className="h-3.5 w-px bg-line" />
-        <FptMark />
+        <CompanyMark />
         <span data-testid="product-context" className="whitespace-nowrap text-[11px] text-ink-2">{t(PRODUCT.context)}</span>
         {mode === "demo" ? (
           <DemoBadge />

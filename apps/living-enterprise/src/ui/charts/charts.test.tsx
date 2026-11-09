@@ -92,7 +92,7 @@ describe("Donut", () => {
     expect(screen.getByText("$36")).toBeTruthy();
     expect(screen.getByRole("list", { name: /chú giải|legend/i }).textContent).toContain("Khác");
     fireEvent.pointerMove(screen.getByRole("button", { name: "S0: $8.00" }), { clientX: 10, clientY: 10 });
-    expect(screen.getByTestId("chart-tooltip").textContent).toContain("22.2%");
+    expect(screen.getByTestId("chart-tooltip").textContent).toContain("22,2%");
   });
 });
 

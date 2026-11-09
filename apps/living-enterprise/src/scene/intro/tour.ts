@@ -24,15 +24,16 @@ import type { P2 } from "../floorplan";
 import { HALF_D, HALF_W } from "../building/plan";
 import { obstaclesOn } from "../cameraShots";
 import { approvalShot, foregroundClear, handoffShot, teamShot } from "../followCamera";
-import { findPerson, type Person } from "../people";
-import { ENTRANCE_T, EXTERIOR_KEYS, EYE_M, OVERVIEW_KEY, PASS_M, SECTION_KEY, shaftAt, shaftExit, type CamKey } from "../introPath";
+import { findPerson, isHuman, type Person } from "../people";
+import { ENTRANCE_T, EXTERIOR_KEYS, EYE_M, LOBBY_AIM, LOBBY_EYE, OVERVIEW_KEY, PASS_M, SECTION_KEY, shaftAt, shaftExit, type CamKey } from "../introPath";
 import { cameraBlocked, tallRects } from "./clearance";
 import { stateAt, tourLens, worldOf } from "./moments";
+import { packetFrame } from "./packetFrame";
 import { insidePlate, segmentClear, transitVia, type Space } from "./routes";
 import { glideCorners, towardPeople } from "./glide";
 import { buildTrack, type Track } from "./spline";
 import { storyOf, type StoryBeat, type StoryKind } from "./story";
-import { calmAim, covered, dense, INDOOR_M_PER_S, dirOf, dist, lerp3, moveSeconds, pathLen, slerpDir, timeShare, turnOf, TURN_RAD_PER_S, unit, wayKeys } from "./ways";
+import { calmAim, covered, dense, dodged, INDOOR_M_PER_S, dirOf, dist, lerp3, moveSeconds, pathLen, slerpDir, timeShare, turnOf, TURN_RAD_PER_S, unit, wayKeys } from "./ways";
 
 export type Beat = "tower" | "entry" | "rise" | "glide" | StoryKind | "pullback" | "section" | "overview";
 
@@ -111,11 +112,19 @@ const DOLLY_SHARE = 0.06;
 const DOLLY_MAX_M = 0.5;
 /**
  * Rising out of the lobby the camera looks back across the floors towards this plan point (x, z). final-fix review (intro 02,
- * the lobby): towards (-2, -8), from the entrance's centre line, the stair's two flights took 46–48 % of the frame's width;
- * the camera now comes in right of the stair (introPath ENTRANCE key) and looks back past it: about a fifth, a band at the left
- * edge (intro/tour.test "the lobby beat keeps the stair at the side").
+ * the lobby): towards (-2, -8), from the entrance's centre line, the stair's two flights took 46–48 % of the frame's width. Towards
+ * (5.2, -8) the lounge island filled the lower right as the camera moved in. Grid search on the planned track (key x aim x lens x this
+ * point), scored on the low furniture in the lower picture 0, 0.4 and 0.8 s after the entry, stair and lift bands at the edges
+ * (intro/tour.test "the lobby beat keeps the stair at the side"): this keeps the island at the frame's lower right edge for the longest.
  */
-const LOOK_BACK: readonly [number, number] = [4, -8];
+const LOOK_BACK: readonly [number, number] = [-0.3, -8];
+/** With the work on the ground floor the glide starts here (plan x, z): right of the stair's foot, the way on clear of its flight. */
+const GROUND_GLIDE: readonly [number, number] = [0.4, 10.2];
+/** In the lobby the view keeps the arrival frame's down-look (slope, introPath LOBBY_*), lifting to level over this rise (m above the lobby's eye). */
+const LOBBY_SLOPE = (LOBBY_EYE[1] - LOBBY_AIM[1]) / Math.hypot(LOBBY_EYE[0] - LOBBY_AIM[0], LOBBY_EYE[2] - LOBBY_AIM[2]);
+const LOBBY_LIFT_M: [number, number] = [0.4, 1.25];
+/** The lobby's longer lens holds this long into the rise (s): widened at once, the stair's flights took a third of the frame. */
+const LOBBY_LENS_S = 1.7;
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.max(lo, Math.min(hi, v));
 const floorOfPose = (p: Pose): FloorIndex => floorOf(p.position[1]);
@@ -127,10 +136,10 @@ const PLAN_MARGIN_M = 0.25;
 const PEOPLE_CORRIDOR_M = 0.55;
 const tallMemo = new WeakMap<readonly object[], Map<number, FloorRect[]>>();
 /** Where the camera may be at a moment: clear of the furniture and of the people where they are then. */
-function clearAt(s: AppState, m: Mission | null, tMs: number): Space {
+function clearAt(s: AppState, m: Mission | null, tMs: number, corridor = PEOPLE_CORRIDOR_M): Space {
   const world = worldOf(m ? stateAt(s, m, tMs) : s);
   return {
-    clear: (p) => cameraBlocked(p, world, PLAN_MARGIN_M, PEOPLE_CORRIDOR_M) === null,
+    clear: (p) => cameraBlocked(p, world, PLAN_MARGIN_M, corridor) === null,
     tall: (floor, spare) => {
       const boxes = world.tall(floor);
       let bySpare = tallMemo.get(boxes);
@@ -140,6 +149,18 @@ function clearAt(s: AppState, m: Mission | null, tMs: number): Space {
       return rects;
     },
   };
+}
+
+/** How far from people the way bends where the floor allows: a head stays about 2 m from the lens (with clearance HEAD_CLEAR_M), out of the near plane's distortion. */
+const NEAR_PLANE_CORRIDORS_M = [1.35, 0.95];
+/** The mission ms ahead of the first moment the glide covers (at the tour's speed), sampled: someone walking the floor meanwhile is clear of the way too. */
+const GLIDE_SPAN_MS = Array.from({ length: 14 }, (_, i) => i * 2000);
+/** Where the camera may be over the glide up to mission time `tMs`: clear of the furniture and of the people wherever they are in that span. */
+function clearDuring(s: AppState, m: Mission | null, tMs: number, corridor = PEOPLE_CORRIDOR_M): Space {
+  const last = clearAt(s, m, tMs, corridor);
+  if (!m) return last;
+  const earlier = GLIDE_SPAN_MS.slice(1).filter((dt) => tMs - dt > 0).map((dt) => clearAt(s, m, tMs - dt, corridor));
+  return { tall: last.tall, clear: (p) => last.clear(p) && earlier.every((e) => e.clear(p)) };
 }
 
 /**
@@ -165,7 +186,10 @@ function poseOf(s: AppState, m: Mission, b: StoryBeat, width: number, height: nu
     const end = here === fc ? c : a;
     return teamShot(at, end, obstaclesOn(at, end === c ? fc : fa), lens);
   }
-  return handoffShot(a, c, obstaclesOn(at, fa), lens, at, false);
+  // Work on its way: the frame is about the packet between the two (intro/packetFrame.ts); the result is about its people.
+  const boxes = obstaclesOn(at, fa);
+  const film = b.kind !== "result" && !isHuman(a) ? packetFrame(at, a, c, boxes, lens, clearAt(s, m, b.at).clear) : null;
+  return film ?? handoffShot(a, c, boxes, lens, at, false);
 }
 
 /** The glide looks at the height of a seated person's head this far along its way (m). */
@@ -238,32 +262,38 @@ function build(input: TourInput, beats: StoryBeat[], hurry = 1): Built {
   const story = beats.map((b, i) => ({ b, pose: poses[i] })).filter((x): x is { b: StoryBeat; pose: Pose } => !!x.pose);
   const first = story[0];
   const firstFloor: FloorIndex = first ? floorOfPose(first.pose) : 0;
-  const clearEarly = clearAt(s, m, first?.b.from ?? 0);
+  const clearEarly = clearDuring(s, m, first?.b.from ?? 0);
 
   // One move from the lobby to the first moment's frame: up the atrium column to the floor where the work starts,
   // out over its balustrade, then a glide at eye level along the floor's aisles past the people at work, rising
   // only at the end into the frame (with no mission: on into the floor, wherever is clear).
   const F = firstFloor;
   const onFloor = (y: number): Vec3 => [0, floorY(F) + y, 0];
-  const lookBack = (p: Vec3): Vec3 => unit([LOOK_BACK[0] - p[0], 0.3, LOOK_BACK[1] - p[2]]);
+  const lookBack = (p: Vec3): Vec3 => {
+    const flat = Math.hypot(LOOK_BACK[0] - p[0], LOOK_BACK[1] - p[2]);
+    const up = smooth(LOBBY_EYE[1] + LOBBY_LIFT_M[0], LOBBY_EYE[1] + LOBBY_LIFT_M[1], p[1]);
+    return unit([LOOK_BACK[0] - p[0], 0.3 * up - LOBBY_SLOPE * flat * (1 - up), LOOK_BACK[1] - p[2]]);
+  };
   // A crane up in one arc: forward and up out of the lobby into the column, up it, easing back towards the exit at the top.
   const topY = floorY(F) + PASS_M + 0.1;
   const [rx, , rz] = shaftAt(0);
   const rise: Vec3[] = F > 0 ? [
-    [rx, entrance.pos[1] + 0.6, (entrance.pos[2] + rz) / 2 + 0.6],
+    [rx, entrance.pos[1] + 0.6, entrance.pos[2] + (rz - entrance.pos[2]) * 0.35],
+    // Level by here, before the slab line, where a look down would have the centre of the frame on the slab's edge.
+    [rx, entrance.pos[1] + LOBBY_LIFT_M[1] + 0.05, entrance.pos[2] + (rz - entrance.pos[2]) * 0.62],
     [rx, (entrance.pos[1] + topY) / 2, rz + 0.5],
     [rx, topY, rz - 0.3],
     shaftExit(F),
   ] : [];
-  const glideFrom: Vec3 = F > 0 ? shaftExit(F) : [entrance.pos[0], floorY(0) + EYE_M, entrance.pos[2] - 1.5];
+  const glideFrom: Vec3 = F > 0 ? shaftExit(F) : [GROUND_GLIDE[0], floorY(0) + EYE_M, GROUND_GLIDE[1]];
   const wander = GLIDE_ENDS.map(([x, z]): Vec3 => [x, onFloor(EYE_M)[1], z]).find((p) => clearEarly.clear(p)) ?? glideFrom;
   const glideEnd: Pose = first ? first.pose : { position: wander, target: [wander[0] * 0.5, floorY(F) + 1.2, wander[2] - 10] };
   // The people on the floor as the glide passes them (where they are when the work starts).
   const heads = worldOf(m && first ? stateAt(s, m, first.b.from) : s).people(F).map((q) => q.head);
   // Along the floor's aisles past the people at work, then on into the first frame.
-  const corners = glideCorners(F, glideFrom, glideEnd.position, heads, clearEarly);
+  const corners = glideCorners(F, glideFrom, glideEnd.position, heads, clearEarly, clearDuring(s, m, first?.b.from ?? 0, NEAR_PLANE_CORRIDORS_M[1]).clear);
   // Eye level along the floor: eased down from the balustrade over the first metres, up into the frame over the last.
-  const floorPts = dense(glideFrom, corners, glideEnd.position);
+  const floorPts = dodged(dense(glideFrom, corners, glideEnd.position), clearEarly.clear, ...NEAR_PLANE_CORRIDORS_M.map((c) => clearDuring(s, m, first?.b.from ?? 0, c).clear));
   const floorLen = pathLen([glideFrom, ...floorPts, glideEnd.position]);
   let run = 0;
   const glidePts = floorPts.map((p, i): Vec3 => {
@@ -295,7 +325,7 @@ function build(input: TourInput, beats: StoryBeat[], hurry = 1): Built {
     const onFloor = near ? slerpDir(ahead, near, PASSING_LOOK) : ahead;
     const along = share <= exitShare ? lookBack(p) : slerpDir(lookBack(p), onFloor, smooth(exitShare, exitShare + 0.3, share));
     return slerpDir(along, endDir, smooth(endBlend, 1, share));
-  }).map((k) => ({ ...k, fov: Math.max(k.fov, k.t < moveEnd - 1.2 ? GLIDE_FOV : k.fov) }));
+  }).map((k) => ({ ...k, fov: Math.max(k.fov, k.t > ENTRANCE_T + LOBBY_LENS_S && k.t < moveEnd - 1.2 ? GLIDE_FOV : k.fov) }));
   keys.push(...interior);
   if (!first) keys.push(firstKey);
   const exitKey = F > 0 ? interior.find((k) => dist(k.pos, shaftExit(F)) < 1e-6) : undefined;
@@ -325,7 +355,8 @@ function build(input: TourInput, beats: StoryBeat[], hurry = 1): Built {
     if (i > 0) {
       // The way on starts where the shot before ended its push.
       const prev = timed[i - 1];
-      via = transitVia(prev.to.position, pose.position, clearAt(s, m, b.from));
+      const here = clearAt(s, m, b.from);
+      via = dodged(dense(prev.to.position, transitVia(prev.to.position, pose.position, here), pose.position), here.clear, ...NEAR_PLANE_CORRIDORS_M.map((c) => clearAt(s, m, b.from, c).clear));
       const turn = turnOf({ pos: prev.to.position, tgt: prev.to.target }, { pos: pose.position, tgt: pose.target });
       start = cursor + Math.max(TRANSIT_S[0], moveSeconds(pathLen([prev.to.position, ...via, pose.position]), turn, TRANSIT_S, hurry));
       const gap = (b.from - (plannedAt(start) ?? 0)) / rate;

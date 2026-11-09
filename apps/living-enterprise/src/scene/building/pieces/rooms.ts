@@ -8,6 +8,7 @@
 import { MEETING_ROOM } from "@/engine/presets";
 import type { FloorIndex } from "@/engine/levels";
 import { pieceAt, type Batch, type Piece } from "../batch";
+import { ROOM_GLASS } from "./glass";
 import { LIFT, LOBBY_SOFAS, RECEPTION } from "../plan";
 import { armchair, chair, coffeeTable, FABRIC, sofa } from "./furniture";
 import { leafClump } from "./greenery";
@@ -27,10 +28,10 @@ export function meetingRoom(b: Batch): void {
   const p = pieceAt(b, x, z);
   const door = 1.0;
   const side = w / 2 - door;
-  p.box("glass", "#c3dcff", [0, ROOM_H / 2, -d / 2], [w, ROOM_H, 0.02]);
-  for (const sx of [-1, 1]) p.box("glass", "#c3dcff", [sx * w / 2, ROOM_H / 2, 0], [0.02, ROOM_H, d]);
-  for (const sx of [-1, 1]) p.box("glass", "#c3dcff", [sx * (door + side / 2), ROOM_H / 2, d / 2], [side, ROOM_H, 0.02]);
-  p.box("glass", "#d6e6ff", [0, ROOM_H / 2, d / 2], [door * 2, ROOM_H, 0.02]);
+  p.box("glass", ROOM_GLASS, [0, ROOM_H / 2, -d / 2], [w, ROOM_H, 0.02]);
+  for (const sx of [-1, 1]) p.box("glass", ROOM_GLASS, [sx * w / 2, ROOM_H / 2, 0], [0.02, ROOM_H, d]);
+  for (const sx of [-1, 1]) p.box("glass", ROOM_GLASS, [sx * (door + side / 2), ROOM_H / 2, d / 2], [side, ROOM_H, 0.02]);
+  p.box("glass", ROOM_GLASS, [0, ROOM_H / 2, d / 2], [door * 2, ROOM_H, 0.02]);
   p.box("metal", STEEL, [door - 0.14, 1.1, d / 2 + 0.04], [0.022, 0.9, 0.022]);
   for (const zz of [-d / 2, d / 2]) p.box("frame", FRAME, [0, ROOM_H, zz], [w + 0.1, 0.1, 0.1]);
   for (const sx of [-1, 1]) p.box("frame", FRAME, [sx * w / 2, ROOM_H, 0], [0.1, 0.1, d + 0.1]);
@@ -84,7 +85,7 @@ export function liftLobby(b: Batch, floor: FloorIndex): void {
   const p = pieceAt(b, LIFT.maxX + 0.04, cz, Math.PI / 2);
   for (const sx of [-1, 1]) p.box("metal", STEEL, [sx * 0.68, 1.2, 0], [0.12, 2.4, 0.1], 0.01);
   p.box("metal", STEEL, [0, 2.46, 0], [1.48, 0.16, 0.1], 0.01);
-  for (const sx of [-1, 1]) p.box("glass", "#d6e6ff", [sx * 0.31, 1.15, -0.02], [0.6, 2.28, 0.02]);
+  for (const sx of [-1, 1]) p.box("glass", ROOM_GLASS, [sx * 0.31, 1.15, -0.02], [0.6, 2.28, 0.02]);
   p.box("metal", "#1b1e26", [0, 2.46, 0.055], [0.3, 0.1, 0.01]);
   // The floor number as lit segments over the doors (0 = a ring, 1 a bar, 2 two bars and a link).
   const seg = (at: readonly [number, number, number], s: readonly [number, number, number]) => p.box("glow", "#7dd3fc", at, s, 0, [0, 0, 0], 1.3);

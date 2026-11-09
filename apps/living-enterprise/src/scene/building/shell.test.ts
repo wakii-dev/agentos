@@ -4,9 +4,11 @@
  * a dark beam through the top of the frame.
  */
 import { describe, expect, it } from "vitest";
-import { CEILING_CLEAR, FLOOR_COUNT, FLOORS, SLAB_T, type FloorIndex } from "@/engine/levels";
+import { CEILING_CLEAR, FLOOR_COUNT, FLOORS, SLAB_T, type FloorIndex, type FloorRect } from "@/engine/levels";
+import type { Geometries } from "./batch";
+import { floorView } from "./floorView";
 import { openingAbove, SECTION_Z } from "./plan";
-import { spansAround, storeyGeometry } from "./shell";
+import { ceilingCapped, spansAround, storeyGeometry } from "./shell";
 
 describe("the ceiling's baffles", () => {
   it("leave out the parts of a run that cross an opening", () => {
@@ -53,5 +55,53 @@ describe("the top floor in section", () => {
     }
     expect(low).toBeLessThanOrEqual(CEILING_CLEAR - SLAB_T + 0.05);
     expect(high).toBeLessThanOrEqual(CEILING_CLEAR + 0.06);
+  });
+});
+
+/** Triangles of a batch whose centre lies inside the rectangle (a margin in from its edges), every finish. */
+function inside(g: Geometries, o: FloorRect, margin = 0.3): number {
+  let n = 0;
+  for (const geom of Object.values(g)) {
+    if (!geom) continue;
+    const pos = geom.getAttribute("position");
+    const index = geom.getIndex();
+    const count = index ? index.count : pos.count;
+    const at = (k: number) => (index ? index.getX(k) : k);
+    for (let k = 0; k < count; k += 3) {
+      const v = [at(k), at(k + 1), at(k + 2)];
+      const x = v.reduce((s, i) => s + pos.getX(i), 0) / 3;
+      const z = v.reduce((s, i) => s + pos.getZ(i), 0) / 3;
+      if (x > o.minX + margin && x < o.maxX - margin && z > o.minZ + margin && z < o.maxZ - margin) n++;
+    }
+  }
+  return n;
+}
+
+// final-fix review (intro 02, the lobby): the ground floor's ceiling capped the atrium with the skylight while floors 1
+// and 2 were drawn above it, a flat navy sheet with bars over nothing ("a void in the ceiling").
+describe("the atrium opening in a ceiling", () => {
+  it.each(FLOORS.filter((f) => f < FLOOR_COUNT - 1).map((f) => [f] as const))("under floor %i: open when the floor above is drawn, capped when it is not", (floor) => {
+    const g = storeyGeometry(floor, false, "full");
+    const o = openingAbove(floor);
+    expect(inside(g.ceiling, o)).toBeGreaterThan(0);
+    expect(g.ceilingOpen).not.toBeNull();
+    expect(inside(g.ceilingOpen!, o)).toBe(0);
+    expect(ceilingCapped(floor, true)).toBe(false);
+    expect(ceilingCapped(floor, false)).toBe(true);
+  });
+
+  it("under the roof: always the skylight, and no open variant", () => {
+    const top = (FLOOR_COUNT - 1) as FloorIndex;
+    const g = storeyGeometry(top, false, "full");
+    expect(inside(g.ceiling, openingAbove(top))).toBeGreaterThan(0);
+    expect(g.ceilingOpen).toBeNull();
+    expect(ceilingCapped(top, false)).toBe(true);
+  });
+
+  it("the intro draws the tower whole, so the lobby looks up the atrium; walking a floor, its ceiling is capped", () => {
+    const intro = floorView({ viewFloor: null, mode: "orbit", preset: "executive-overview", intro: true });
+    expect(ceilingCapped(0, intro.show[1] !== "hidden")).toBe(false);
+    const walk = floorView({ viewFloor: 0, mode: "walk", preset: "executive-overview", intro: false });
+    expect(ceilingCapped(0, walk.show[1] !== "hidden")).toBe(true);
   });
 });

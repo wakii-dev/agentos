@@ -16,6 +16,10 @@
  *                             nearest; a bar already up keeps its place against a slightly nearer one (no swapping);
  *                             none overlaps another on the stage
  *   underTag(rect, tags)      a bar under any name tag steps aside: the tag is what the visitor asked to read
+ *   overMonitor(rect, rects)  a bar over a monitor in front of its owner reads as a mark on that screen, not on a head: it rises a
+ *   raiseClear(…)             little to clear it (still over the head; over its owner's tag if that is in the way), or else steps aside
+ *   barRaise(…)               one behind its owner it also clears if a small rise will do; it stays where it is if not: that one is only background
+ *   barInRange(alpha, up)     a bar is up only where it shows solid: never parked half transparent at the edge of its range
  *   behindSlab(cam, floor)    from inside the building only the camera's own storey has bars
  *   behindOwnMonitor(…)       nor does someone whose own monitor hides their head from a camera across the desk
  *
@@ -30,19 +34,23 @@ import { overlaps, type Rect } from "../nameplateLayout";
 import { isHuman, type Person } from "../people";
 import { runProgress, type Spans } from "../automation/station";
 
-/** Close up: 26 cm by 2.6 cm, a slim bar, not a game's health bar (final-look: 2.2 → 2.6 cm, as tall as the pixel floor reaches 4 m off). */
-export const BAR_W_M = 0.26;
-export const BAR_H_M = 0.026;
+/**
+ * Close up: 38 cm by 4 cm, a slim bar, not a game's health bar. Review r3-2 ("a dash or a blue pill", 45 × 8 px with no visible
+ * fill): 26 × 2.6 cm → 38 × 4 cm, so at mid range it stays a bar with room to show its fill.
+ */
+export const BAR_W_M = 0.38;
+export const BAR_H_M = 0.04;
 /**
  * Further off it holds this many screen (CSS) pixels: readable on any screen, never a line a pixel row can catch. final-look
  * review ("nearly invisible and detached from the head"): 34 × 5 → 42 × 6.5 px, up to 64 × 8 close by, and the gap over the
- * hair 2–10 → 1–8 px (2 cm), so at mid and far range it sits on the head.
+ * hair 2–10 → 1–8 px (2 cm), so at mid and far range it sits on the head. Review r3-2: 42 × 6.5 → 61 × 10 px, up to 84 × 12: a
+ * fill needs a few rows of its own inside the track's edge to read at all.
  */
-export const BAR_MIN_W_PX = 42;
-export const BAR_MIN_H_PX = 6.5;
+export const BAR_MIN_W_PX = 61;
+export const BAR_MIN_H_PX = 10;
 /** Close up it is never bigger than this on the screen: a small mark, not a strip across a face. */
-export const BAR_MAX_W_PX = 64;
-export const BAR_MAX_H_PX = 8;
+export const BAR_MAX_W_PX = 84;
+export const BAR_MAX_H_PX = 12;
 /** Never under this many device pixels tall, whatever the screen. */
 export const BAR_MIN_DEVICE_PX = 3;
 /**
@@ -188,4 +196,69 @@ export function barRect(cx: number, cy: number, size: Pick<BarSize, "w" | "h">, 
  */
 export function underTag(bar: Rect, tags: readonly Rect[]): boolean {
   return tags.some((t) => overlaps(bar, t));
+}
+
+/**
+ * Does a bar lie over any of these monitors? One in front of its owner would make it read as a mark on that screen, belonging to
+ * nobody (review r3-2); ProgressBars.tsx passes those. Pure.
+ */
+export function overMonitor(bar: Rect, monitors: readonly Rect[]): boolean {
+  return monitors.some((m) => overlaps(bar, m));
+}
+
+/** A bar may rise this far over its place to clear a monitor (stage px): it stays over its owner's head, a little higher. */
+export const CLEAR_RAISE_MAX_PX = 16;
+
+/**
+ * How far up (stage px) the bar must rise to lie over none of these (the monitors, its owner's own tag), or null when that is further
+ * than `maxPx`: then it steps aside. Zero for a bar already clear. Rising is the one way out that stays over the head: to the side it
+ * would no longer be over its owner.
+ */
+export function raiseClear(bar: Rect, obstacles: readonly Rect[], maxPx = CLEAR_RAISE_MAX_PX): number | null {
+  let raise = 0;
+  for (let guard = 0; guard <= obstacles.length; guard++) {
+    const at = { l: bar.l, r: bar.r, t: bar.t - raise, b: bar.b - raise };
+    const hit = obstacles.find((m) => overlaps(at, m));
+    if (!hit) return raise;
+    raise = bar.b - hit.t;
+    if (raise > maxPx) return null;
+  }
+  return null;
+}
+
+/**
+ * How far a bar rises, or null when it must step aside. A monitor in front of its owner and the owner's tag have to be cleared (`must`,
+ * up to `reach`). Any other monitor (`rather`) is background to a solid bar, so it does not cost the bar its place, but a bar lying on a
+ * screen is harder to read (review r3-2): a small rise that clears those as well is taken, and only that.
+ */
+export function barRaise(bar: Rect, must: readonly Rect[], rather: readonly Rect[], reach: number): number | null {
+  const needed = raiseClear(bar, must, reach);
+  if (needed === null) return null;
+  const better = raiseClear(bar, [...must, ...rather], CLEAR_RAISE_MAX_PX);
+  return better !== null && better >= needed ? better : needed;
+}
+
+/** Share of the bar's range fade under which a bar not yet up does not come up (`up`: drawn this moment). */
+export const IN_RANGE_NEW = 0.99;
+/** …and under which one that is up goes: the gap keeps a camera drifting by the edge from flipping it on and off. */
+export const IN_RANGE_UP = 0.5;
+
+/**
+ * Whether a bar may be up at this point of its range fade (`BarSize.alpha`). The fade itself is what says where the range ends; the
+ * bar never rests inside it (review r3-2, "pale and semi-transparent": at 9–13 m a still bar held at a share of its opacity): it is
+ * solid or it fades out over time, like any bar that is no longer picked.
+ */
+export function barInRange(alpha: number, up: boolean): boolean {
+  return alpha >= (up ? IN_RANGE_UP : IN_RANGE_NEW);
+}
+
+/** The four corners of a seat's monitor (with its frame) in world space, in the seat's own frame (anchors.toWorld). */
+export function monitorCorners(seat: { position: readonly number[]; rotationY: number }): [number, number, number][] {
+  const { w, h, y, z } = WORKSTATION.screen;
+  const [px, py = 0, pz] = seat.position;
+  const c = Math.cos(seat.rotationY);
+  const s = Math.sin(seat.rotationY);
+  const hw = (w + 0.05) / 2;
+  const hh = (h + 0.05) / 2;
+  return [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].map(([x, dy]): [number, number, number] => [px + x * c + z * s, py + y + dy, pz - x * s + z * c]);
 }

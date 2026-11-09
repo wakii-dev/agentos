@@ -20,16 +20,17 @@ import { PRESET_POSE } from "@/engine/presets";
 import { useStore, type AppState, type CameraRequest } from "@/engine/store";
 import { useWalk } from "@/engine/walkStore";
 import { departmentBox, trackBlocked, trackPose, type Pose } from "./anchors";
-import { closeupOf, isAway, raised } from "./cameraShots";
+import { isAway, raised } from "./cameraShots";
 import { poseNow } from "./encounters";
-import { approvalCardSide, followKey, followShot } from "./followCamera";
+import { approvalCardSide, followKey, followShot, onePersonShot } from "./followCamera";
 import { followFocus, subjectOf } from "./followFocus";
 import { shaftOf } from "./packets/route";
 import { findPerson } from "./people";
 import { sceneDebug } from "./sceneDebug";
 import { craneWaypoints } from "./walk/crane";
 import { WalkRig } from "./walk/WalkRig";
-import { packetAim, type PacketWas } from "./CameraRigPacket";
+import type { PacketWas } from "./CameraRigPacket";
+import { followSmoothTime, travellingAim } from "./followLong";
 import { splitPose } from "./parallel/frame";
 import { splitTeamOf } from "./parallel/team";
 
@@ -81,7 +82,7 @@ function applyCamera(c: CameraControlsImpl, cam: CameraRequest, transition: bool
   }
   if (cam.preset === "worker-closeup") {
     const w = findPerson(s, cam.workerId ?? s.selectedWorkerId);
-    if (w) { look(c, closeupOf(w, s), c.smoothTime); return; }
+    if (w) { look(c, onePersonShot(s, w), c.smoothTime); return; }
   }
   if (cam.preset === "follow-workflow") {
     // Something to follow: the frame loop frames it at once. Nothing yet: the overview, until there is.
@@ -110,6 +111,8 @@ export function CameraRig() {
   const packetWas = useRef<PacketWas | null>(null);
   /** A crane move between floors under way: the waypoint being flown to, then the rest (the shot last). */
   const crane = useRef<Pose[]>([]);
+  /** The pace of the follow move under way: the lean keeps it. */
+  const followPace = useRef(AUTO_SMOOTH_TIME);
 
   /** A follow shot; between floors it cranes through the building's shaft instead of through a slab. */
   const lookFollow = (c: CameraControlsImpl, shot: Pose) => {
@@ -117,7 +120,8 @@ export function CameraRig() {
     const w = walkable();
     const via = useStore.getState().reducedMotion ? [] : craneWaypoints({ position: [_t.x, _t.y, _t.z], target: shot.target }, shot, w.bounds(0), shaftOf(w, floorOf(_t.y))?.core ?? null);
     crane.current = via.length ? [...via, shot] : [];
-    look(c, via[0] ?? shot, via.length ? CRANE_SMOOTH_TIME : AUTO_SMOOTH_TIME);
+    followPace.current = followSmoothTime(Math.hypot(_t.x - shot.position[0], _t.y - shot.position[1], _t.z - shot.position[2]), AUTO_SMOOTH_TIME);
+    look(c, via[0] ?? shot, via.length ? CRANE_SMOOTH_TIME : followPace.current);
   };
   /** While craning: on to the next waypoint once this one is reached. True while a crane is under way. */
   const craneFrame = (c: CameraControlsImpl): boolean => {
@@ -131,11 +135,10 @@ export function CameraRig() {
     return q.length > 1;
   };
 
-  /** A packet on its way: the camera holds the two-shot and leans its aim towards the packet, a little ahead of it. */
-  /** A packet on its way: the camera holds the two-shot and leans its aim towards the packet, a little ahead of it. */
+  /** A packet on its way: the camera holds the shot and leans its aim towards the packet, a little ahead of it, at the shot's own down-look. */
   const trackPacket = (c: CameraControlsImpl, s: AppState, dt: number) => {
     // As slow as following: an operator panning with the packet, not a cut.
-    if (handoffPose.current && packetAim(s, handoffPose.current, dt, packetWas, _aim)) look(c, _aim, AUTO_SMOOTH_TIME);
+    if (handoffPose.current && travellingAim(s, handoffPose.current, dt, packetWas, _aim)) look(c, _aim, followPace.current);
   };
 
   const trackWalker = (c: CameraControlsImpl, key: string, x: number, z: number, yaw: number, dt: number, back: boolean, y = 0) => {
@@ -179,7 +182,7 @@ export function CameraRig() {
     const w = findPerson(s, who);
     const pose = w ? poseNow(s, w.id) : null;
     if (w && pose && pose.activity === "walking") trackWalker(c, `follow|${w.id}`, pose.x, pose.z, pose.yaw, dt, false, w.workstation.position[1]);
-    else if (track.current && w && pose && !isAway(w, pose)) { track.current = null; look(c, closeupOf(w, s), AUTO_SMOOTH_TIME); }
+    else if (track.current && w && pose && !isAway(w, pose)) { track.current = null; look(c, onePersonShot(s, w), AUTO_SMOOTH_TIME); }
   };
 
   useFrame((_, dt) => {
@@ -210,7 +213,7 @@ export function CameraRig() {
     if (!w || !pose) return;
     const place = pose.activity === "walking" ? "walking" : isAway(w, pose) ? "away" : "desk";
     if (place === "walking") trackWalker(c, `face|${w.id}`, pose.x, pose.z, pose.yaw, dt, false, w.workstation.position[1]);
-    else if (place !== on.place) look(c, closeupOf(w, s), AUTO_SMOOTH_TIME);
+    else if (place !== on.place) look(c, onePersonShot(s, w), AUTO_SMOOTH_TIME);
     on.place = place;
   });
 

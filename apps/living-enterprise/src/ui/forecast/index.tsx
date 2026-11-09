@@ -15,6 +15,7 @@ import { IconButton, Kbd } from "@/ui/common";
 import { PROVENANCE_COPY } from "@/ui/common/provenanceLabels";
 import { DEPARTMENT_SHORT } from "@/ui/labels";
 import { TOP_BAND_BOTTOM } from "@/ui/shell/layout";
+import { clockText } from "@/ui/xray/format";
 import { SPLIT } from "./messages";
 import { SplitHalf } from "./SplitHalf";
 import { useForecast } from "./useForecast";
@@ -63,6 +64,7 @@ function Split() {
         <div className="glass pointer-events-auto flex items-center gap-3 rounded-2xl px-3 py-2">
           <p data-testid="split-forecast-label" className="m-0 text-xs font-semibold text-ink">
             {t(PROVENANCE_COPY.forecast)}{groupId && <span className="font-normal text-ink-2"> · {t(DEPARTMENT_SHORT[groupId])}</span>}
+            {f && <span data-testid="split-as-of" className="font-normal tabular-nums text-muted"> · {t(SPLIT.asOf, { t: clockText(f.ctx.now) })}</span>}
           </p>
           <label className="flex items-center gap-2 text-[11px] text-muted">
             <span>{t(SPLIT.scrubber)}</span>

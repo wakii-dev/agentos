@@ -16,15 +16,15 @@ import { DEMO_HUMANS, DEMO_HUMAN_BY_ID } from "./humans";
 import { DEPARTMENTS, DEPARTMENT_BY_ID } from "./departments";
 import { LLM_SKILL_TYPES, PLATFORM_CI_TOTALS, PLATFORM_WORKERS } from "./platformSnapshot";
 import { DEMO_WORKERS, DEMO_WORKER_BY_ID } from "./workers";
-import { MAX_INSTANCES, expandInstances, instanceCount, instanceId, splitStats } from "./instances";
+import { MAX_INSTANCES, expandInstances, instanceCount, instanceId, spacedName, splitStats } from "./instances";
 import { PLATFORM_SKILL_TYPES, castRole } from "./rosterCast";
 import { ROSTER_ROLES } from "./rosterRoles";
 
 const BANNED_COPY = /\b(agent|archetype)s?\b/i; // naming-ignore: this regex IS the banned-copy check
 const UNCONFIRMED_SYSTEM = /\b(ERP|CRM|SAP|Prometheus|Zalo|TikTok|Google|Meta|Slack|Salesforce)\b/;
-/** The worker's own name: with several runs, `name` carries the run ("· bản 2/6"). */
+/** The worker's own name: with several runs, `name` carries the desk ("· bàn 2"). */
 const own = (w: Worker) => w.baseName ?? w.name;
-const snapshotOf = (w: Worker) => PLATFORM_WORKERS.find((s) => s.name === own(w))!;
+const snapshotOf = (w: Worker) => PLATFORM_WORKERS.find((s) => spacedName(s.name) === own(w))!;
 /** The 14 real workers, once each: the first run keeps the worker's own id. */
 const primaries = DEMO_WORKERS.filter((w) => w.source === "platform" && w.instance === 1);
 const runsOf = (w: Worker) => DEMO_WORKERS.filter((r) => r.instanceOf === w.id);
@@ -43,7 +43,7 @@ const distance = (a: Seated, b: Seated) => (a.workstation.position[1] !== b.work
 describe("identity comes from the platform snapshot", () => {
   it("casts every real worker exactly once as its first run, and every desk is a platform run or a roster role", () => {
     expect(primaries).toHaveLength(PLATFORM_WORKERS.length);
-    expect(primaries.map(own).sort()).toEqual(PLATFORM_WORKERS.map((s) => s.name).sort());
+    expect(primaries.map(own).sort()).toEqual(PLATFORM_WORKERS.map((s) => spacedName(s.name)).sort());
     expect(new Set(DEMO_WORKERS.map((w) => w.id)).size).toBe(DEMO_WORKERS.length);
     expect(own(DEMO_WORKER_BY_ID.w_coordinator)).toBe("An Điều Phối Ticket AMS");
     for (const w of DEMO_WORKERS) expect(["platform", "roster"], w.id).toContain(w.source);
@@ -60,7 +60,7 @@ describe("identity comes from the platform snapshot", () => {
   it.each(primaries.map((w) => [own(w), w] as const))("%s: level, skill types and workflows are the real ones, in every run", (_n, w) => {
     const real = snapshotOf(w);
     for (const r of runsOf(w)) {
-      expect(own(r)).toBe(real.name);
+      expect(own(r)).toBe(spacedName(real.name));
       expect(r.delegationLevel).toBe(real.delegationLevel);
       expect(r.skillTypes).toEqual(real.skillTypes);
       expect(r.capabilities).toHaveLength(real.workflows.length);
@@ -101,8 +101,16 @@ describe("capabilities are the real workflow names, and none is cut mid-sentence
     for (const wf of cut) expect(shown, wf).not.toContain(wf);
   });
 
-  it("keeps the real name of the one with the unusual spelling, verbatim", () => {
-    expect(own(DEMO_WORKER_BY_ID.w_docgen)).toBe("An Kiểm Tra KênhTíchHợp");
+  it("keeps the platform's record of the one with the unusual spelling verbatim, and shows it with its spaces (review r3-2)", () => {
+    expect(PLATFORM_WORKERS.map((s) => s.name)).toContain("An Kiểm Tra KênhTíchHợp");
+    expect(own(DEMO_WORKER_BY_ID.w_docgen)).toBe("An Kiểm Tra Kênh Tích Hợp");
+    expect(DEMO_WORKER_BY_ID.w_docgen.name.startsWith("An Kiểm Tra Kênh Tích Hợp")).toBe(true);
+  });
+
+  it("no name on the roster runs its words together; acronyms stay whole", () => {
+    for (const w of DEMO_WORKERS) expect(own(w), w.id).not.toMatch(/\p{Ll}\p{Lu}/u);
+    expect(spacedName("An Phân Tích Nhân Sự HRBP")).toBe("An Phân Tích Nhân Sự HRBP");
+    expect(spacedName("An Xử Lý BHXH")).toBe("An Xử Lý BHXH");
   });
 });
 
@@ -125,13 +133,13 @@ describe("parallel runs follow the CI volume", () => {
     expect(runsOf(DEMO_WORKER_BY_ID.w_sentinel)).toHaveLength(1); // offline: no copies
   });
 
-  it("names every run in the active language: \"<name> · bản k/N\" (vi), \"<name> · run k/N\" (en); a single run keeps its name", () => {
+  it("names every run by its desk in the active language: \"<name> · bàn k\" (vi), \"<name> · desk k\" (en), never a fraction; a single run keeps its name", () => {
     const bhxh = runsOf(DEMO_WORKER_BY_ID.w_reviewer);
     expect(bhxh.length).toBeGreaterThan(1);
     setLocale("vi");
-    expect(bhxh.map((r) => r.name)).toEqual(bhxh.map((r) => `An Xử Lý BHXH · bản ${r.instance}/${bhxh.length}`));
+    expect(bhxh.map((r) => r.name)).toEqual(bhxh.map((r) => `An Xử Lý BHXH · bàn ${r.instance}`));
     setLocale("en");
-    expect(bhxh[1].name).toBe(`An Xử Lý BHXH · run 2/${bhxh.length}`);
+    expect(bhxh[1].name).toBe("An Xử Lý BHXH · desk 2");
     setLocale("vi");
     expect(DEMO_WORKER_BY_ID.w_sentinel.name).toBe("An Dữ Liệu Tuyển Dụng TA");
     expect(DEMO_WORKER_BY_ID.w_sentinel.baseName).toBeUndefined();

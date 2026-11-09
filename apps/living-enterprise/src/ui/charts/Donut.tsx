@@ -5,7 +5,7 @@
  * passes status colours for status semantics.
  */
 import { useState, type ReactNode } from "react";
-import { t } from "@/i18n";
+import { fmt, t } from "@/i18n";
 import { ChartFrame, type LegendItem } from "./ChartFrame";
 import { CHART, INK, SERIES_SLOTS, series as seriesColor } from "./messages";
 import { arcPath } from "./scale";
@@ -60,7 +60,7 @@ export function Donut(p: DonutProps) {
   const table = {
     caption: typeof p.title === "string" ? p.title : t(CHART.share),
     columns: [t(CHART.category), t(CHART.value), t(CHART.share)],
-    rows: p.slices.map((s) => [s.label, format(s.value), total > 0 ? `${(s.value / total * 100).toFixed(1)}%` : "0%"]),
+    rows: p.slices.map((s) => [s.label, format(s.value), total > 0 ? fmt.pct(s.value / total, 1, 1) : fmt.pct(0, 0)]),
   };
   const size = p.size ?? 168;
   const cx = size / 2;
@@ -84,7 +84,7 @@ export function Donut(p: DonutProps) {
               const a1 = mid + arc / 2;
               angle += span;
               const lift = hover === s.id ? 3 : 0;
-              const rows = [{ key: s.id, label: s.label, value: format(s.value), color: s.color, shape: "rect" as const }, { key: "share", label: t(CHART.share), value: `${(s.value / total * 100).toFixed(1)}%` }];
+              const rows = [{ key: s.id, label: s.label, value: format(s.value), color: s.color, shape: "rect" as const }, { key: "share", label: t(CHART.share), value: fmt.pct(s.value / total, 1, 1) }];
               return (
                 <path key={s.id} d={arcPath(cx, cy, rOuter + lift, rInner, a0, a1)} fill={s.color} role="button" tabIndex={0}
                   aria-label={`${s.label}: ${format(s.value)}`} style={{ cursor: onSelect ? "pointer" : "default", transition: "d 120ms" }}

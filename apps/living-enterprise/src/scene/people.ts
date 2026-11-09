@@ -10,8 +10,8 @@ export type Person = Worker | HumanColleague;
 
 export const isHuman = (p: Person): p is HumanColleague => !("kind" in p);
 
-/** Digital workers have names; human colleagues are shown by their role, by decision. */
-export const displayName = (p: Person): string => (isHuman(p) ? t(p.role) : p.name);
+/** Digital workers have names; human colleagues are shown by their role, by decision, except someone named by the owner (demo/namedPeople.ts). */
+export const displayName = (p: Person): string => (isHuman(p) ? t(p.name ?? p.role) : p.name);
 
 let lastWorkers: Worker[] | null = null;
 let lastHumans: HumanColleague[] | null = null;
@@ -31,6 +31,7 @@ export function usePeople(): Person[] {
   return useStore(peopleOf);
 }
 
-export function findPerson(s: Pick<AppState, "workers" | "humans">, id: string | null | undefined): Person | undefined {
-  return id ? peopleOf(s).find((p) => p.id === id) : undefined;
+/** Anyone with a place on the floor, by id, named people too (they are not in `peopleOf`, so no roster, seat plan or count sees them). */
+export function findPerson(s: Pick<AppState, "workers" | "humans"> & Partial<Pick<AppState, "namedPeople">>, id: string | null | undefined): Person | undefined {
+  return id ? peopleOf(s).find((p) => p.id === id) ?? s.namedPeople?.find((p) => p.id === id) : undefined;
 }

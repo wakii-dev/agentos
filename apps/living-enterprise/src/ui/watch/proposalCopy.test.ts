@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLocale } from "@/i18n";
 import type { WatchProposal } from "@/engine/watch";
-import { evidenceRows, proposalSentence } from "./proposalCopy";
+import { clockText } from "@/ui/xray/format";
+import { evidenceRows, lateMinutes, proposalSentence } from "./proposalCopy";
 
 const AT = Date.parse("2026-11-06T16:30:00+07:00");
 const base: WatchProposal = {
@@ -42,10 +43,20 @@ describe("proposalSentence", () => {
   });
 });
 
+describe("how late", () => {
+  const at = (hhmmss: string) => Date.parse(`2026-11-06T${hhmmss}+07:00`);
+  it("reads the two clocks on the card: done 17:41 (and 55 s) against 17:30 is 11 minutes", () => {
+    expect(lateMinutes({ breachAt: at("17:41:55"), deadlineMs: at("17:30:00"), hoursLeft: 1, lateHours: 11.92 / 60 })).toBe(11);
+  });
+  it("past the deadline there is no such pair: the time still needed", () => {
+    expect(lateMinutes({ breachAt: at("17:41:55"), deadlineMs: at("17:30:00"), hoursLeft: -1, lateHours: 0.5 })).toBe(30);
+  });
+});
+
 describe("evidenceRows", () => {
   it("lists the numbers behind the sentence, with units", () => {
     setLocale("vi");
-    expect(rows(base)).toEqual({ backlog: "2.000 hoá đơn", arrivals: "120 /giờ", throughput: "1.800 /giờ", sla: "17:30", eta: "17:41", late: "11 phút", extra: "2 nhân viên số" });
+    expect(rows(base)).toEqual({ backlog: "2.000 hoá đơn", arrivals: "120 /giờ", throughput: "1.800 /giờ", sla: "17:30", eta: "17:41", late: "11 phút", extra: "2 nhân viên số", asof: clockText(base.evidence.deadlineMs - base.evidence.hoursLeft * 3_600_000) });
   });
 
   it("never clearing reads 'Không kịp'; the approval bottleneck shows no worker count; a donor is listed", () => {

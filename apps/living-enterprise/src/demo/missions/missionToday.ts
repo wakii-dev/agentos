@@ -32,8 +32,8 @@ tl.at(1).handoff("plan", H.opsDirector, W.coordinator, "Hôm nay có việc gì 
 tl.at(3).stepStart("plan");
 tl.at(14).tokens("plan", { input: 3_800, output: 620, cached: 1_500 }, 4_300);
 tl.at(24).output("plan",
-  "Tách thành 5 phần việc: đơn hàng và thanh toán, kênh tích hợp, giao dịch tài chính, nhân sự, ticket BHXH",
-  "Split into 5 areas: orders and payments, integration channels, financial transactions, HR, BHXH tickets");
+  "Kế hoạch 8 bước: xuất dữ liệu, rà 5 phần việc, rồi tổng hợp",
+  "An 8-step plan: export the data, review 5 areas, then sum up");
 tl.at(36).tokens("plan", { input: 4_100, output: 900, cached: 1_700 }, 5_400);
 tl.at(46).output("plan",
   "Huy động 6 đồng nghiệp; lần này chỉ đọc dữ liệu, không thay đổi hệ thống nào",

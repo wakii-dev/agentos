@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { floorY } from "@/engine/levels";
-import { AMBIENT_GAIN, HEAD_GAIN, packetDots, TAIL_DOTS, TAIL_DOTS_SHORT, TAIL_GAIN, type DotKind } from "./glow";
+import { AMBIENT_GAIN, FLASH_GAIN, HEAD_GAIN, packetDots, PAGE_M, TAIL_DOTS, TAIL_DOTS_SHORT, TAIL_GAIN, type DotKind } from "./glow";
 import { type PacketRoute } from "./route";
 import { blankPhase, DOCK_AT, packetPhase } from "./timeline";
 
@@ -42,6 +42,7 @@ describe("a work packet drawn as light", () => {
     expect(dots(0.2)[0].gain).toBeCloseTo(HEAD_GAIN, 5);
     expect(HEAD_GAIN * 0.53).toBeGreaterThan(BLOOM_THRESHOLD); // cyan's luminance ≈ 0.53
     expect(TAIL_GAIN).toBeLessThan(BLOOM_THRESHOLD);
+    expect(FLASH_GAIN).toBeLessThan(BLOOM_THRESHOLD);
     expect(AMBIENT_GAIN).toBeLessThan(BLOOM_THRESHOLD);
     const amb = dots(0.2, { ambient: true });
     expect(amb.filter((x) => x.kind === "tail")).toHaveLength(TAIL_DOTS_SHORT);
@@ -68,5 +69,48 @@ describe("a work packet drawn as light", () => {
 
   it("long gone: nothing", () => {
     expect(dots(0.95)).toEqual([]);
+  });
+});
+
+// Review, intro 04: "a pale blurry ball, no document shape, no visible trail". A mission packet is a page.
+describe("a mission packet carries a page", () => {
+  it("draws a page at the head while it travels, paper bright: under the bloom threshold, so nothing flares", () => {
+    const d = dots(0.2);
+    const page = d.filter((x) => x.kind === "page");
+    expect(page).toHaveLength(1);
+    expect(page[0].x).toBeCloseTo(d[0].x, 6);
+    expect(page[0].y).toBeCloseTo(d[0].y, 6);
+    expect(page[0].size).toBeCloseTo(PAGE_M, 6);
+    expect(page[0].gain).toBeLessThan(BLOOM_THRESHOLD);
+  });
+
+  it("the page comes after the head and the trail, so it covers the glow behind it", () => {
+    const kinds = dots(0.2).map((x) => x.kind);
+    expect(kinds.indexOf("page")).toBeGreaterThan(kinds.lastIndexOf("tail"));
+    expect(kinds.indexOf("page")).toBeGreaterThan(kinds.indexOf("head"));
+  });
+
+  it("ambient traffic stays light: no page", () => {
+    expect(dots(0.2, { ambient: true }).some((x) => x.kind === "page")).toBe(false);
+  });
+
+  it("sinks with the docking and is gone with it", () => {
+    expect(dots(0.2).find((x) => x.kind === "page")!.size).toBeGreaterThan(dots(0.45).find((x) => x.kind === "page")?.size ?? 0);
+    expect(dots(0.5).some((x) => x.kind === "page")).toBe(false);
+  });
+
+  it("is there under reduced motion too, at the receiver, without a trail", () => {
+    const d = dots(0.2, { reducedMotion: true });
+    expect(d.find((x) => x.kind === "page")!.x).toBe(10);
+    expect(d.some((x) => x.kind === "tail")).toBe(false);
+  });
+
+  it("a packet drawn larger than life stretches its trail with it", () => {
+    const span = (stretch?: number) => {
+      const out: number[] = [];
+      packetDots(ROUTE, packetPhase(0.3, false, blankPhase()), { ambient: false, lite: false, reducedMotion: false, stretch }, (x, _y, _z, _s, _g, kind) => { if (kind === "tail") out.push(x); });
+      return Math.max(...out) - Math.min(...out);
+    };
+    expect(span(2)).toBeCloseTo(span() * 2, 5);
   });
 });

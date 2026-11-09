@@ -6,21 +6,21 @@
  *                        goes (an AskTarget for focusWorker / focusDepartment / the overview) and one line
  *                        of caption; 3 are marked for the summary card
  *   DEMO_DAY.daily       Σ_w perDay(tasksCompleted_w), Σ_w perDay(humanHoursSaved_w)   (domain/economics.ts)
- *   DEMO_DAY.rate        impliedRatePerHourUsd over the missions run to their end        [USD/h]
+ *   DEMO_DAY.rate        impliedRatePerHourUsd over the workers' period stats, the same    [USD/h]
+ *                        stats the daily hours come from, so a day × 31 is the Economy's period (the missions'
+ *                        own rate, $110, made a day of $26.551 beside a period of $342.715, review of the film)
  *   demoDayCountersAt(ms) = dayCountersAt(daily, rate, hour of ms in Vietnam time)        (non-decreasing)
  * The missions are moments inside the day, never added on top of the daily totals (no double count).
  * Every number is simulated (DEMO).
  */
-import type { AskTarget, DepartmentId, Mission } from "@/domain/types";
+import type { AskTarget, DepartmentId } from "@/domain/types";
 import { intlTag, type Locale, type Message } from "@/i18n";
 import {
-  dailyTotals, dayCountersAt, DAY_END_HOUR, DAY_START_HOUR, impliedRatePerHourUsd, missionEconomy,
+  dailyTotals, dayCountersAt, DAY_END_HOUR, DAY_START_HOUR, impliedRatePerHourUsd,
   type DailyTotals, type DayCounters,
 } from "@/domain/economics";
-import { projectMission } from "@/engine/projection";
-import { DEMO_MISSIONS, DEMO_MISSION_BY_ID } from "./missions";
+import { DEMO_MISSION_BY_ID } from "./missions";
 import { DEMO_WORKERS } from "./workers";
-import { DEMO_HUMANS } from "./humans";
 import { DEMO_DAY_DATE, clockAt, vnHourOf } from "./clock";
 import { DEMO_BACKLOG_BY_GROUP, flowStateAt } from "./backlog";
 
@@ -92,11 +92,8 @@ function momentOf(b: Beat): DayMoment {
   return { id: b.id, missionId: b.missionId, tMs, at, focus: b.focus, caption: b.caption(hhmm(at), at), highlight: b.highlight === true };
 }
 
-/** Savings and hours of each mission run to its end (a mission that stopped saved nothing). */
-function missionValues(missions: readonly Mission[]): { savingsUsd: number; timeSavedHours: number }[] {
-  const actors = [...DEMO_WORKERS, ...DEMO_HUMANS];
-  return missions.map((m) => missionEconomy(m, projectMission(m, actors, m.durationMs)));
-}
+/** Every digital worker's value and hours over the period. */
+const periodValues = DEMO_WORKERS.map((w) => ({ savingsUsd: w.stats.businessValueUsd, timeSavedHours: w.stats.humanHoursSaved }));
 
 export const DEMO_DAY: DemoDay = {
   date: DEMO_DAY_DATE,
@@ -104,7 +101,7 @@ export const DEMO_DAY: DemoDay = {
   endMs: clockAt(`${pad(DAY_END_HOUR)}:00`),
   moments: BEATS.map(momentOf).sort((a, b) => a.at - b.at),
   daily: dailyTotals(DEMO_WORKERS.map((w) => w.stats)),
-  ratePerHourUsd: impliedRatePerHourUsd(missionValues(DEMO_MISSIONS)),
+  ratePerHourUsd: impliedRatePerHourUsd(periodValues),
 };
 
 /** The three counters at a clock on the scripted day: tasks, hours saved, USD saved (DEMO). */

@@ -276,7 +276,7 @@ describe("DEMO_MISSIONS content", () => {
     const a = DEMO_MISSION_BY_ID.m_incident;
     expect(a.steps.map((s) => DEMO_WORKER_BY_ID[s.workerId].baseName ?? DEMO_WORKER_BY_ID[s.workerId].name)).toEqual([
       "An Điều Phối Ticket AMS", "An Truy Vết Thao Tác", "An Điều Tra Đơn Hàng Thanh Toán",
-      "An Quản Trị Truy Cập Cấu Hình", "An Kiểm Tra KênhTíchHợp", "An Điều Phối Ticket AMS",
+      "An Quản Trị Truy Cập Cấu Hình", "An Kiểm Tra Kênh Tích Hợp", "An Điều Phối Ticket AMS",
     ]);
     expect(ofType(a, "step.failed")).toHaveLength(1);
     expect(ofType(a, "step.retried")).toHaveLength(1);

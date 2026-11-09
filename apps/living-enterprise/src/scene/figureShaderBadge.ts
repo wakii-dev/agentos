@@ -2,8 +2,8 @@
  * The staff badge on a digital worker's lanyard (owner design sheet 2026-11-08: "a staff badge on a lanyard reading
  * its id such as DW-001"), and its role icon. The badge is printed in the shader in a 5×5 pixel font (no texture, no
  * extra draw call), dark ink on a white card large enough to read in a close-up: "DW" on top and the staff number under
- * it ("001"; none in Live Mode, which has no such number), the role icon in the blue band at the top of the card. The
- * same icon is lit on a dark armband on the left upper arm (figureShaderDw.ts): a four-point spark for an AI worker, a
+ * it ("001"; none in Live Mode, which has no such number), the role icon in the graphite band at the top of the card. The
+ * same icon is lit on a woven patch on the left shoulder (figureShaderDw.ts): a four-point spark for an AI worker, a
  * cog for an automation worker, three joined nodes for a coordinator; none when the role is not known. All per-figure
  * uniforms.
  */

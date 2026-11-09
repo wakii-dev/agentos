@@ -55,6 +55,17 @@ describe("daylight: the look at an hour (pure)", () => {
     expect(luma(m.skyTop)).toBeLessThan(luma(m.skyMid));
   });
 
+  // Round 2: through the windows (the horizon band) the 09:00 sky still read "washed pale grey-white" after the tone map.
+  it("shows a clear blue through the windows at 09:00, not a near-white haze", () => {
+    const m = daylight(9);
+    const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    for (const k of ["skyHorizon", "fog", "glassLow"] as const) {
+      const c = rgb(m[k]);
+      expect(luma(m[k]), `${k} ${m[k]}`).toBeLessThan(0.8);
+      expect((Math.max(...c) - Math.min(...c)) / Math.max(...c), `${k} ${m[k]} saturation`).toBeGreaterThanOrEqual(0.22);
+    }
+  });
+
   it("few windows are lit at noon and many at night; the street lights follow", () => {
     expect(daylight(12).litWindows).toBeLessThan(daylight(8).litWindows);
     expect(daylight(8).litWindows).toBeLessThan(daylight(DUSK_HOUR).litWindows);

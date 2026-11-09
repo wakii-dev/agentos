@@ -71,8 +71,11 @@ export function deskProps(root: THREE.Object3D): DeskProps {
     root.add(mesh);
     return mesh;
   };
+  const doc = make(paperGeometry(), PAPER_MAT);
+  // Turned about the world's up after it is tilted: a held page turned to someone stays level across.
+  doc.rotation.order = "YXZ";
   return {
-    doc: make(paperGeometry(), PAPER_MAT),
+    doc,
     pen: make(geo.cylinder(0.004, 0.004, 0.14, 6), PHONE_MAT),
     phone: make(geo.box(0.07, 0.145, 0.012), PHONE_MAT),
     mug: make(geo.cylinder(0.04, 0.034, 0.09, 12), PAPER_MAT),

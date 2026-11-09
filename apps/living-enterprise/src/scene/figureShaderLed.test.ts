@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { WORKER_STATES } from "@/domain/types";
 import { LED_STATE_HEX } from "@/ui/labels";
 import * as THREE from "three";
-import { ARM_REST, cameraPixel, LED_MIN_NEAR_PX, LED_MIN_PX, ledMinPx, LED_PEAK, LED_SURROUND_DARK, LED_SURROUND_M, LED_SURROUND_PX, ledFar, ledHalfWidth, ledOf, ledPeakRadiance, ledRadiance, ledUniforms, PULSE_FLOOR, PULSE_S, pulseAt, RUN_S, runAt, setLed, tickLeds, LED_SHARED } from "./figureShaderLed";
+import { ARM_REST, cameraPixel, LED_MIN_NEAR_PX, LED_MIN_PX, ledMinPx, LED_PEAK, LED_SURROUND_DARK, LED_SURROUND_M, LED_SURROUND_PX, LED_FINE_CAP_M, LED_FINE_MIN_PX, ledFineHalfWidth, ledFar, ledHalfWidth, ledOf, ledPeakRadiance, ledRadiance, ledUniforms, PULSE_FLOOR, PULSE_S, pulseAt, RUN_S, runAt, setLed, tickLeds, LED_SHARED } from "./figureShaderLed";
 
 /** Bloom starts at this luminance (Effects.tsx). */
 const BLOOM_THRESHOLD = 1.2;
@@ -149,6 +149,29 @@ describe("status at mid and far range", () => {
 
   it("pulses from more than half its level: the call to step in reads in the trough too", () => {
     expect(PULSE_FLOOR).toBeGreaterThan(0.5);
+  });
+});
+
+// r3-2 review: at the default camera the lines painted whole arms. Tuned twice as one number; now two kinds of line.
+describe("the arm lines are fine at every range", () => {
+  const mpp = (d: number) => (2 * Math.tan((24 * Math.PI) / 180) * d) / 900;
+  /** A sleeve's width (m): the mesh's arm, about 9 cm across at the upper arm. */
+  const SLEEVE_M = 0.09;
+
+  it("never takes more than about a fifth of the sleeve, at any distance", () => {
+    for (let d = 1; d <= 60; d += 0.5) expect((2 * ledFineHalfWidth(0.0032, mpp(d))) / SLEEVE_M, `${d} m`).toBeLessThanOrEqual(0.18);
+  });
+
+  it("is no more than about 1.5 CSS px wide from the mid range out, its own width close up", () => {
+    expect(ledFineHalfWidth(0.0032, mpp(2))).toBe(0.0032);
+    for (const d of [4.5, 8, 12, 15, 20, 30]) expect((2 * ledFineHalfWidth(0.0032, mpp(d))) / mpp(d), `${d} m`).toBeLessThanOrEqual(1.5);
+  });
+
+  it("holds about a pixel until its cap, and widens in one direction only", () => {
+    expect(LED_FINE_MIN_PX).toBeGreaterThanOrEqual(1);
+    expect(LED_FINE_CAP_M).toBeLessThan(0.01);
+    let last = 0;
+    for (let m = 0.0005; m < 0.05; m += 0.0005) { const w = ledFineHalfWidth(0.0032, m); expect(w).toBeGreaterThanOrEqual(last); last = w; }
   });
 });
 

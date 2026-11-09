@@ -115,7 +115,8 @@ describe("Live, read", () => {
     expect(h.source?.vi).toContain("09/10 → 08/11");
     const c = ask(feed, "cost", SUMMARY);
     expect(c.numbers.totalCostUsd).toBe(812.5);
-    expect(c.figure?.vi).toBe("$812.50");
+    expect(c.figure?.vi).toBe("$812,50");
+    expect(c.figure?.en).toBe("$812.50");
     expect(ask(feed, "cost", null).figure?.vi).toBe("N/A");
     expect(ask(feed, "hours-saved", { ...SUMMARY, hoursSaved: null }).text.vi).toContain("N/A");
   });

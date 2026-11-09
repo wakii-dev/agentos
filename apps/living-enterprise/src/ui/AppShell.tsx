@@ -21,8 +21,9 @@ import { useStore } from "@/engine/store";
 import { ContextPanel } from "./shell/ContextPanel";
 import { Header } from "./shell/Header";
 import { NavRail } from "./shell/NavRail";
-import { BOTTOM_INSET, MARGIN, PODS_BAND_H, TOP_BAND_BOTTOM, TOP_INSET, walkDockBottom } from "./shell/layout";
+import { BOTTOM_INSET, MARGIN, PODS_BAND_H, STAGE_LEFT, TOP_BAND_BOTTOM, TOP_INSET, walkDockBottom } from "./shell/layout";
 import { useLayer } from "./shell/useLayer";
+import { rightInset } from "./shell/useHudSlot";
 import { WalkControls } from "@/ui/walk";
 import { selectRevealOpen, useReveal } from "./shell/reveal/revealStore";
 
@@ -45,8 +46,9 @@ export function AppShell({ stage, top, pods, right, bottom, children }: {
   const demo = useStore((s) => s.mode === "demo");
   const dimmed = useReveal(selectRevealOpen) && demo;
   const timeline = useLayer("timeline");
-  // Just watching: the rail steps back to a whisper until the pointer or the keyboard reaches it.
-  const calm = useStore((s) => s.displayPreset === "watch");
+  const inset = useStore(rightInset);
+  // The rail is solid in every display, the calm "watch" one included (final-fix review, overview and floor-0: at 60 % it let the
+  // office's people show through it, translucent and cluttered).
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,19 +83,19 @@ export function AppShell({ stage, top, pods, right, bottom, children }: {
           <footer className="absolute inset-x-3 bottom-3">{bottom}</footer>
           <div
             data-testid="nav-rail-slot"
-            className={clsx("absolute flex items-center transition-opacity duration-300", calm && "opacity-60 hover:opacity-100 focus-within:opacity-100")}
+            className="absolute flex items-center"
             style={{ left: MARGIN, top: TOP_BAND_BOTTOM + PODS_BAND_H + 8, bottom: BOTTOM_INSET }}
           >
             <NavRail />
           </div>
         </div>
       </div>
-      {/* Walk mode's controls (src/ui/walk), bottom centre, under the command pill; they take the pointer themselves. */}
+      {/* Walk mode's controls (src/ui/walk), under the command pill and centred on the same stage (CommandBar's dock), panel open or not; they take the pointer themselves. */}
       <div
         data-testid="walk-dock"
         inert={!chromeVisible}
-        className="pointer-events-none fixed inset-x-0 z-20 flex justify-center"
-        style={{ bottom: walkDockBottom(timeline), visibility: chromeVisible ? "visible" : "hidden" }}
+        className="pointer-events-none fixed z-20 flex justify-center"
+        style={{ left: STAGE_LEFT, right: inset, bottom: walkDockBottom(timeline), visibility: chromeVisible ? "visible" : "hidden" }}
       >
         <WalkControls />
       </div>

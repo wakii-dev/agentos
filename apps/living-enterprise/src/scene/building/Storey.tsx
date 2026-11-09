@@ -9,6 +9,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { CEILING_CLEAR, FLOOR_COUNT, floorY, type FloorIndex } from "@/engine/levels";
+import { CompanyBoard } from "../BrandWall";
+import { COMPANY_BOARD_FLOOR } from "../companyBoard";
 import { COLUMN_XY, PLANT_SPOTS } from "../floorplan";
 import { fadeGeometry, fadeMaterial, useOccluderFade, type Occluder } from "../occluders";
 import { Plants } from "../OfficeFurniture";
@@ -19,8 +21,9 @@ import { SHARED_UNIFORMS } from "../sharedUniforms";
 import { crownGeometry, crownMaterial } from "./crown";
 import type { Lod } from "./variants";
 import { HALF_D, SECTION_Z } from "./plan";
-import { COLUMN_SIZE, storeyGeometry } from "./shell";
+import { ceilingCapped, COLUMN_SIZE, storeyGeometry } from "./shell";
 import { Slab } from "./Slab";
+import { useFloorView } from "./floorView";
 
 const H = CEILING_CLEAR;
 /** X-Ray past this amount: the ceiling is off. */
@@ -57,6 +60,9 @@ export function Storey({ floor, lod, cut, visible }: StoreyProps) {
   const y0 = floorY(floor);
   const full = lod === "full";
   const parts = useMemo(() => storeyGeometry(floor, cut, lod), [floor, cut, lod]);
+  // The atrium opening is capped only when nothing is drawn above it (walk mode, a floor picked): else it is seen up through.
+  const view = useFloorView();
+  const capped = ceilingCapped(floor, floor < FLOOR_COUNT - 1 && view.show[(floor + 1) as FloorIndex] !== "hidden");
   const crown = useMemo(() => crownGeometry(cut ? SECTION_Z : HALF_D), [cut]);
   useEffect(() => () => crown.dispose(), [crown]);
   const columns = useMemo(() => COLUMN_XY.filter(([, z]) => !cut || z < SECTION_Z), [cut]);
@@ -85,9 +91,19 @@ export function Storey({ floor, lod, cut, visible }: StoreyProps) {
       {full && visible && <Plants spots={plants} floorY={y0} />}
       {/* The crown: the top floor's head band beats with the company (building/crown.ts, R-23). */}
       {full && floor === FLOOR_COUNT - 1 && <mesh name="crown" geometry={crown} material={crownMaterial()} />}
+      {/* The company's sign on the default floor, on the head of the glass meeting room (companyBoard.ts). */}
+      {full && floor === COMPANY_BOARD_FLOOR && <CompanyBoard />}
       {full && (
         <group ref={ceiling} name={`ceiling-${floor}`}>
-          <BatchMeshes name={`ceiling-${floor}`} geometries={parts.ceiling} shadows={false} />
+          {/* Both variants stay built (one draw call per finish either way); the one for the view shows. */}
+          <group visible={capped || !parts.ceilingOpen}>
+            <BatchMeshes name={`ceiling-${floor}`} geometries={parts.ceiling} shadows={false} />
+          </group>
+          {parts.ceilingOpen && (
+            <group visible={!capped}>
+              <BatchMeshes name={`ceiling-${floor}-open`} geometries={parts.ceilingOpen} shadows={false} />
+            </group>
+          )}
         </group>
       )}
     </group>

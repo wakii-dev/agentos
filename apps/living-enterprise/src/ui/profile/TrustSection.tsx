@@ -14,7 +14,7 @@ import { PROFILE_MSG } from "./messages";
 const MSG = defineMessages({
   title: { vi: "Tin cậy số", en: "Digital trust" },
   autonomy: { vi: "Mức tự chủ", en: "Autonomy" },
-  hint: { vi: "Mức tự chủ theo cấp uỷ quyền của nền tảng, L0 đến L5. Từ L3 trở lên phải có người phê duyệt.", en: "Autonomy follows the platform's delegation levels, L0 to L5. From L3 up, a person must approve." },
+  hint: { vi: "Mức tự chủ theo cấp uỷ quyền của nền tảng, từ cấp 0 đến cấp 5. Từ cấp 3 trở lên phải có người phê duyệt.", en: "Autonomy follows the platform's delegation levels, 0 to 5. From level 3 up, a person must approve." },
 });
 
 export function TrustSection({ worker }: { worker: Worker }) {
@@ -27,7 +27,7 @@ export function TrustSection({ worker }: { worker: Worker }) {
       <div data-testid="autonomy" className="rounded-xl border border-line-soft bg-card-2/60 px-3 py-2">
         <div className="text-[11px] uppercase tracking-wide text-muted">{t(MSG.autonomy)}</div>
         <div className="mt-1 flex items-start gap-2">
-          <span data-testid="autonomy-level" className="shrink-0 rounded-md bg-accent-soft px-1.5 font-mono text-sm font-semibold text-ink">{a.code}</span>
+          <span data-testid="autonomy-level" className="shrink-0 rounded-md bg-accent-soft px-1.5 text-sm font-semibold text-ink">{t(a.level)}</span>
           <span className="min-w-0 text-sm font-medium leading-snug text-ink">{t(a.label)}</span>
         </div>
         <div className="mt-1.5">

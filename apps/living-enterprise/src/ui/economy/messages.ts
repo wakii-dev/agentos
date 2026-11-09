@@ -89,7 +89,9 @@ export const LIVE_NOTE = defineMessages({
 });
 
 export const BASIS = defineMessages({
-  line: { vi: "{hours} × {rate}/h", en: "{hours} × {rate}/h" },
+  /** Each rate says what it is an average of: a mission's is its own, the period's is everyone's over the period. */
+  lineMission: { vi: "{hours} × {rate}/h của nhiệm vụ này", en: "{hours} × {rate}/h for this mission" },
+  linePeriod: { vi: "{hours} × {rate}/h bình quân cả kỳ", en: "{hours} × {rate}/h, period average" },
   withRevenue: { vi: "{line} + doanh thu {revenue}", en: "{line} + revenue {revenue}" },
   note: { vi: "Giá trị quy đổi = giờ tiết kiệm × đơn giá. Đơn giá được suy ngược từ giá trị của kịch bản, không phải định mức của công ty.", en: "Converted value = hours saved × a rate. The rate is worked back from the scenario's value; it is not a company rate." },
 });

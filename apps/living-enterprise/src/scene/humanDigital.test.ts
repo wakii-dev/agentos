@@ -14,7 +14,7 @@ import { WORKER_STATES } from "@/domain/types";
 import { PRESET_POSE } from "@/engine/presets";
 import { KIND_HEX, LED_STATE_HEX } from "@/ui/labels";
 import { AVATAR_MAT, avatarLed, avatarMaterial } from "./avatarSkin";
-import { DW_UNIFORM, dressOf } from "./figureLook";
+import { DW_UNIFORM, WARDROBE, dressOf } from "./figureLook";
 import { bodyMaterial, type FigureUniforms } from "./figureShader";
 import { ledRadiance, LED_PEAK, ledOf, setLed } from "./figureShaderLed";
 // The packet is a point of light now (Stage 6B r2, WALK): `CARD_H` is the size of its glowing head.
@@ -47,6 +47,17 @@ describe("human vs digital worker", () => {
     // Kind is not a colour: an AI and an automation worker wear the same uniform, only face and hair are their own.
     const uniform = (w: typeof AI) => { const d = dressOf(w, false); return [d.jacket, d.trousers, d.shoe, d.shirt, d.lanyard, d.hasTie, d.dw]; };
     expect(uniform(AI)).toEqual(uniform(AUTO));
+  });
+
+  it("dresses no one as a dark shape, and keeps the variety (review r3-2: a bare silhouette from behind)", () => {
+    const lum = (hex: string) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+    for (const w of WARDROBE) {
+      expect(lum(w.jacket), w.jacket).toBeGreaterThanOrEqual(0.1);
+      expect(lum(w.trousers), w.trousers).toBeGreaterThanOrEqual(0.07);
+    }
+    expect(new Set(WARDROBE.map((w) => w.jacket)).size).toBe(WARDROBE.length);
+    expect(lum(DW_UNIFORM.trousers)).toBeGreaterThanOrEqual(0.07);
+    expect(new Set(DEMO_HUMANS.map((h) => dressOf(h, false).jacket)).size).toBeGreaterThanOrEqual(4);
   });
 
   it("varies from person to person: no two neighbours in the roster share skin, hair and hair style", () => {

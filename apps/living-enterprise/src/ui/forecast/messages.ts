@@ -70,6 +70,7 @@ export const FORECAST = defineMessages({
 });
 
 export const SPLIT = defineMessages({
+  asOf: { vi: "số liệu lúc {t}", en: "figures at {t}" },
   region: { vi: "Hai tương lai song song", en: "Two futures side by side" },
   today: { vi: "Hiện tại", en: "Today" },
   backlogAfter: { vi: "Tồn đọng sau {d} ngày", en: "Backlog after {d} days" },

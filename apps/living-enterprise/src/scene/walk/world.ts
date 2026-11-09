@@ -23,6 +23,8 @@ const SHOULDER: Vec3 = [-0.42, 1.48, -0.42];
 /** A packet this close to docking no longer counts as leaving (G would follow it for a blink). */
 const LEAVING_UNTIL = DOCK_AT - 0.05;
 
+/** Someone with no desk: no monitor to look at, and the visitor stops in front of them. */
+const standsFree = (p: Person) => "stands" in p && p.stands === true;
 const floorOfPerson = (p: Person) => floorOf(p.workstation.position[1] ?? 0);
 
 function packetByKey(s: AppState, key: string): Packet | undefined {
@@ -45,11 +47,12 @@ export function walkWorld(s: AppState): WalkWorld {
     overview: { position: [...overview.position], target: [...overview.target] },
     desk(id) {
       const p = findPerson(s, id);
-      return p ? { workstation: p.workstation, floor: floorOfPerson(p) } : null;
+      if (!p) return null;
+      return { workstation: p.workstation, floor: floorOfPerson(p), ...(standsFree(p) ? { standingHeadY: liveAnchor(s, p).head[1] - (p.workstation.position[1] ?? 0) } : {}) };
     },
     screenPose(id): Pose3 | null {
       const p = findPerson(s, id);
-      if (!p) return null;
+      if (!p || standsFree(p)) return null;
       const pose = poseNow(s, p.id);
       if (pose && isAway(p, pose)) return null;
       return { position: toWorld(p, SHOULDER), target: workerAnchor(p).screen };
@@ -76,13 +79,14 @@ export function candidatesOn(s: AppState, floor: number, out: Candidate[] = []):
     if (f !== floor) continue;
     out.push({ id: p.id, head: liveAnchor(s, p).head, floor: f });
   }
+  for (const p of s.namedPeople) if (floorOfPerson(p) === floor) out.push({ id: p.id, head: liveAnchor(s, p).head, floor });
   return out;
 }
 
 /** Whether someone is at their desk (F is offered then). */
 export function atDesk(s: AppState, id: string): boolean {
   const p = findPerson(s, id);
-  if (!p) return false;
+  if (!p || standsFree(p)) return false;
   const pose = poseNow(s, p.id);
   return !pose || !isAway(p, pose);
 }

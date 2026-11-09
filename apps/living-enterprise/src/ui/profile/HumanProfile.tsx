@@ -50,7 +50,7 @@ function actionText(a: HumanAction, granted: readonly string[], nameOf: (id: str
 }
 
 /** One of my workers, with their state now. Its own subscription: a state flip re-renders this row alone. */
-function TeamRow({ worker }: { worker: Worker }) {
+export function TeamRow({ worker }: { worker: Worker }) {
   const state = useStore((s) => selectEffectiveWorkerState(s, worker.id));
   const select = useStore((s) => s.selectWorker);
   return (

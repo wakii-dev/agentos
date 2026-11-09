@@ -53,8 +53,9 @@ test.describe("look", () => {
     await expect.poll(() => shown(page, "intro-office-band"), { timeout: 30_000 }).toBe(true);
     // From the approach the ground floor wears the same warm curtain wall as the floors above.
     await expect.poll(() => shown(page, "ground-shell"), { timeout: 30_000 }).toBe(true);
-    await expect.poll(async () => (await logos(page))["brand/longchau-on-dark.png"], { timeout: 60_000 }).toBe("loaded");
-    await expect.poll(() => logoMeshes(page, "facade-logo"), { timeout: 60_000 }).toEqual(["brand/fptshop-on-dark.png", "brand/longchau-on-dark.png"]);
+    await expect.poll(async () => (await logos(page))["brand/longchau-pharmacy-official.png"], { timeout: 60_000 }).toBe("loaded");
+    await expect.poll(() => logoMeshes(page, "facade-logo"), { timeout: 60_000 }).toEqual(["brand/fptshop-on-light.png", "brand/longchau-pharmacy-official.png"]);
+    await expect.poll(() => logoMeshes(page, "crown-logo"), { timeout: 60_000 }).toEqual(["brand/fpt-retail-official.png"]);
     await page.evaluate(() => window.__livingEnterpriseIntro!.hold(null));
     await page.evaluate(() => window.__livingEnterpriseStore!.getState().setIntro("done"));
     await expect.poll(() => page.evaluate(() => window.__livingEnterpriseStore!.getState().intro)).toBe("done");
@@ -67,7 +68,7 @@ test.describe("look", () => {
     const errors = collectErrors(page);
     await boot(page);
     await page.evaluate(() => window.__livingEnterpriseStore!.getState().setIntro("done"));
-    const wall = ["brand/fptshop-on-light.png", "brand/longchau-on-dark.png", "brand/longchau-vaccine-on-light.png"];
+    const wall = ["brand/fptshop-on-light.png", "brand/longchau-pharmacy-official.png", "brand/longchau-vaccine-official.png"];
     await expect.poll(async () => { const l = await logos(page); return wall.map((f) => l[f]); }, { timeout: 60_000 }).toEqual(["loaded", "loaded", "loaded"]);
     await expect.poll(() => logoMeshes(page, "brand-wall-logo"), { timeout: 60_000 }).toEqual(wall);
     expect(Object.entries(await logos(page)).filter(([, s]) => s === "failed")).toEqual([]);

@@ -4,7 +4,7 @@ import { selectMission, SPEEDS, useStore } from "@/engine/store";
 import type { Mission } from "@/domain/types";
 import { fmt, t, useLocale } from "@/i18n";
 import { Chip, IconButton } from "@/ui/common";
-import { isEnded, PHASE_VIEW, selectMissionPhase } from "@/ui/shell/missionStatus";
+import { isEnded, missionRunMs, PHASE_VIEW, selectMissionPhase } from "@/ui/shell/missionStatus";
 import { TIMELINE_MSG as MSG } from "./messages";
 
 /**
@@ -14,7 +14,7 @@ import { TIMELINE_MSG as MSG } from "./messages";
  */
 function Clock({ mission, ended }: { mission: Mission; ended: boolean }) {
   const tMs = useStore((s) => s.tMs);
-  const shown = ended ? Math.min(tMs, mission.events[mission.events.length - 1]?.t ?? tMs) : tMs;
+  const shown = ended ? Math.min(tMs, missionRunMs(mission)) : tMs;
   return (
     <span className="w-[126px] shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-ink-2" data-testid="clock">
       {fmt.clock(mission.startedAt, shown)}

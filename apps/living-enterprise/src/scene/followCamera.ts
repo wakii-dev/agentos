@@ -22,7 +22,8 @@ import { headHidden } from "./sightline";
 import { stripAcrossFace, workHidden } from "./deskShot";
 import { liveAnchor } from "./liveAnchor";
 import { tallBoxesOn } from "./intro/clearance";
-import { missionHandoffsOf, travellingPacket } from "./packets/timeline";
+import { longHandoffShot } from "./followLong";
+import { LONG_LINE_M, missionHandoffsOf, travellingPacket } from "./packets/timeline";
 import { routeOf } from "./packets/where";
 
 /** Above the front of the floor, looking back over all five pods: the Value Reveal plays over this. */
@@ -78,30 +79,6 @@ const clamp = (v: number, lim: number) => Math.max(-lim + INSET, Math.min(lim - 
 
 /** Swing from side-on (0) round towards the line's own axis (±1.45 ≈ 83°): over one end's shoulder. */
 const SWINGS = [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1.15, -1.15, 1.45, -1.45];
-/** A two-shot over a line longer than this (m) holds its subject in the foreground at about LONG_SUBJECT_M (m), not both ends far off. */
-const LONG_LINE_M = 9;
-/** final-fix review ("no focal character on the long handoff"): 6 → 5 m, the receiver the one large figure, still at a DW's mid distance or more. */
-const LONG_SUBJECT_M = 5;
-/**
- * A long line's pick also counts the bystanders the frame would cut at its bottom edge (final-fix review: two figures cropped
- * at the bottom, the "Giao việc" pill on one): a head of someone else within CROP_NEAR_M, in the frame's lower CROP_SHARE,
- * costs CROP_COST (m) each.
- */
-const CROP_NEAR_M = 7;
-const CROP_SHARE = 0.3;
-const CROP_COST = 4;
-/**
- * …and the ones that would take the eye from the subject (final-fix review, follow view: "no focal person"): someone else's
- * head on screen nearer the lens than the subject by FOCUS_MARGIN_M or more costs FOCUS_COST (m) each, at most FOCUS_MAX
- * counted, so together they never outweigh one figure cut at the bottom edge (CROP_COST).
- */
-const [FOCUS_MARGIN_M, FOCUS_COST, FOCUS_MAX] = [0.4, 1, 3];
-/** Aims along a long line, as a share of it from its middle (further towards either end than a short line's). */
-const LONG_SLIDES = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4];
-/** How much a long line's pick weighs the subject's distance from the middle of the frame (per frame width) against its distance (m). */
-const LONG_CENTRE_WEIGHT = 8;
-/** …and a spot that sees the subject from behind costs this much more (m): taken only when no other holds both ends. */
-const LONG_BACK_COST = 20;
 /** Multiples of the asked distance to try, side-on first at the asked distance. */
 const DISTANCES = [1, 1.35, 0.75];
 /** Further back, tried only when no spot at the asked distances keeps both heads in the safe area. */
@@ -114,17 +91,11 @@ const IN_FRAME_RAD = (35 * Math.PI) / 180;
 const IN_FRAME_V_RAD = (19 * Math.PI) / 180;
 /** A seated head, for the sight-line test. */
 const HEAD_M = 1.3;
-/**
- * A two-shot's eye and aim over the floor (m). final-look review: from a near-level eye (2.1 m, aimed at 1.2 m) a third
- * of the follow view was ceiling; from 2.45 m aimed at the desks the frame holds the people and their desks, with the
- * windows, and the ceiling is a band over them. A handoff's aim sits a little higher, on the packet's flight.
- */
+/** A two-shot's eye and aim over the floor (m), the frame holding people and desks with the ceiling a band over them (final-look); a handoff's aim a little higher, on the flight. */
 const PAIR_EYE_M = 2.45;
 const PAIR_LOOK_M = 1.05;
 const HANDOFF_LOOK_M = 1.25;
-/** A long line's spot with a column across the action (cameraShots.columnAcross) costs this much more: taken only when nothing else holds it. */
-const COLUMN_COST = 20;
-/** Over a long line the aim drops to the desks (m over the floor): the far end is small and the ceiling over it took a third of the frame. */
+/** Over a long line the aim drops to the desks (m over the floor), for the fallback (a long line's own pick is followLong.ts). */
 const LONG_LOOK_M = 0.95;
 /** …and no higher than this over a long line: the view stays a person's, not a crane's (and the tour's down-look under 20°). */
 const HANDOFF_EYE_MAX_M = 2.9;
@@ -229,7 +200,7 @@ function dressingInFront(pose: Pose, lens: Lens, subjects: readonly P2[], base: 
  * older test used (both ends within the lens's field). A clamped spot with one end out of frame is
  * never chosen while any spot holds both.
  */
-function pairShot(a: P2, b: P2, dist: number, h: number, look: number, boxes: Box[], lens: Lens, face?: Person, bias = 0.5, base = 0, keep: readonly (readonly number[])[] = [], dressing = true, crowd: readonly (readonly number[])[] = []): Pose {
+function pairShot(a: P2, b: P2, dist: number, h: number, look: number, boxes: Box[], lens: Lens, face?: Person, bias = 0.5, base = 0, keep: readonly (readonly number[])[] = [], dressing = true): Pose {
   // Heights are over the floor the two sit on (three floors, Stage 6B).
   const height = base + h;
   const lookY = base + look;
@@ -262,12 +233,7 @@ function pairShot(a: P2, b: P2, dist: number, h: number, look: number, boxes: Bo
   // the nearer (round 3: over-the-shoulder spots made one end a giant and the other a dot).
   const ends = (p: P2) => [Math.hypot(p[0] - a[0], p[1] - a[1]), Math.hypot(p[0] - b[0], p[1] - b[1])];
   const score = (p: P2) => { const [da, db] = ends(p); return Math.max(da, db) / Math.max(0.1, Math.min(da, db)) + Math.max(da, db) / 100; };
-  // A long line (final-look review: across 15 m the balanced spot stood far back, both people small behind the room's
-  // dressing): the beat's subject (`face`) at mid distance in the foreground, the other end readable further off.
-  const faceEnd = face ? (Math.hypot(face.workstation.position[0] - a[0], face.workstation.position[2] - a[1]) <= Math.hypot(face.workstation.position[0] - b[0], face.workstation.position[2] - b[1]) ? a : b) : null;
-  const longScore = (p: P2) => (faceEnd ? Math.abs(Math.hypot(p[0] - faceEnd[0], p[1] - faceEnd[1]) - LONG_SUBJECT_M) + score(p) / 10 : score(p));
-  const rank = len > LONG_LINE_M ? longScore : score;
-  const balanced = (list: P2[]) => list.reduce<P2 | null>((best, o) => (!best || rank(o) < rank(best) ? o : best), null);
+  const balanced = (list: P2[]) => list.reduce<P2 | null>((best, o) => (!best || score(o) < score(best) ? o : best), null);
   // Both heads where the viewer can read them: inside the stage's safe area (clear of the nav rail,
   // the top band and the docks, cameraShots.stageLens) with room for their tags, and unhidden (Gate 6B:
   // a sender at x ≈ 26 px of 1440 lost its tag under the rail). The aim may slide along the line
@@ -280,39 +246,8 @@ function pairShot(a: P2, b: P2, dist: number, h: number, look: number, boxes: Bo
   // lower part of the picture: final-look), then with nothing low close in the lower third at any distance, then without;
   // first with `keep` too (where the ends will be over the beat), then the two ends alone.
   const tiers = [...(dressing ? [{ fore: true, dress: true, lists: [options, far] }] : []), { fore: true, dress: false, lists: [options, far] }, { fore: false, dress: false, lists: [options, far] }];
-  // The follow camera's own choice (the tour, `dressing` off, keeps its planned spots: intro/tour.ts).
-  const long = dressing && len > LONG_LINE_M && faceEnd !== null;
-  const faceHead: [number, number, number] | null = faceEnd ? [faceEnd[0], headY, faceEnd[1]] : null;
   for (const { fore, dress, lists } of tiers) {
     for (const must of keep.length ? [[ha, hb, ...keep], [ha, hb]] : [[ha, hb]]) {
-      // A long line: of every aim along it (further towards the subject too) and every spot, the one with the subject at
-      // mid distance AND near the middle of the frame (final-look review: the near worker stood cut off at the frame's edge).
-      if (long && faceHead) {
-        let pick: { pose: Pose; cost: number } | null = null;
-        for (const slide of LONG_SLIDES) {
-          const aim: [number, number, number] = [mid[0] + (b[0] - a[0]) * slide, lookY, mid[1] + (b[1] - a[1]) * slide];
-          const at = (p: P2): Pose => ({ position: [p[0], height, p[1]], target: aim });
-          const readable = (p: P2) => clear(p) && unhidden(p) && must.every((q) => framesHead(lens, at(p), q)) && (!fore || foregroundClear(at(p), boxes, lens, [a, b], base, dress));
-          for (const list of lists) for (const p of list.filter(readable)) {
-            const sx = screenOf(lens, at(p), faceHead)?.[0] ?? 0;
-            const subjectM = Math.hypot(faceHead[0] - p[0], faceHead[2] - p[1]);
-            let cropped = 0;
-            let stealing = 0;
-            for (const q of crowd) {
-              const d = Math.hypot(q[0] - p[0], q[2] - p[1]);
-              if (d > CROP_NEAR_M && d > subjectM) continue;
-              const on = screenOf(lens, at(p), q);
-              if (!on || on[0] < 0 || on[0] > lens.width) continue;
-              if (d <= CROP_NEAR_M && on[1] >= lens.height * (1 - CROP_SHARE)) cropped++;
-              else if (d < subjectM - FOCUS_MARGIN_M && on[1] >= 0) stealing++;
-            }
-            const cost = longScore(p) + LONG_CENTRE_WEIGHT * Math.abs(sx / lens.width - 0.5) + (seesFace(p) ? 0 : LONG_BACK_COST) + (columnAcross(lens, at(p), must, base) ? COLUMN_COST : 0) + CROP_COST * cropped + FOCUS_COST * Math.min(stealing, FOCUS_MAX);
-            if (!pick || cost < pick.cost) pick = { pose: at(p), cost };
-          }
-        }
-        if (pick) return pick.pose;
-        continue;
-      }
       for (const slide of AIM_SLIDES) {
         const aim: [number, number, number] = [mid[0] + (b[0] - a[0]) * slide, lookY, mid[1] + (b[1] - a[1]) * slide];
         const at = (p: P2): Pose => ({ position: [p[0], height, p[1]], target: aim });
@@ -387,10 +322,18 @@ export function handoffShot(from: Person, to: Person, boxes: Box[], lens: Lens, 
   const a = af[0];
   const b = bt[0];
   const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
-  // Everyone else on the floor, for a long line's crop count (pairShot CROP_*): where they sit, at head height.
+  const eye = Math.min(HANDOFF_EYE_MAX_M, PAIR_EYE_M + len * 0.04);
   const floor = floorIndexOf(to);
-  const crowd = s && len > LONG_LINE_M ? peopleOf(s).filter((p) => p.id !== from.id && p.id !== to.id && floorIndexOf(p) === floor).map((p) => workerAnchor(p).head) : [];
-  return pairShot([a[0], a[2]], [b[0], b[2]], Math.max(5.5, len * 0.82), Math.min(HANDOFF_EYE_MAX_M, PAIR_EYE_M + len * 0.04), len > LONG_LINE_M ? LONG_LOOK_M : HANDOFF_LOOK_M, boxes, lens, to, 0.5, baseOf(to), [...af, ...bt, ...routeKept(s, from, to)], dressing, crowd);
+  const base = baseOf(to);
+  const route = routeKept(s, from, to);
+  // A long line, for the follow camera: its receiver the one focal person (followLong.ts; the tour, `dressing` off, plans its own frames).
+  if (dressing && len > LONG_LINE_M) {
+    const crowd = s ? peopleOf(s).filter((p) => p.id !== from.id && p.id !== to.id && floorIndexOf(p) === floor).map((p) => liveAnchor(s, p).head) : [];
+    const seats = [seat(from), seat(to)];
+    const shot = longHandoffShot({ from: a, to: b, keep: [...af, ...bt], route, crowd, eye, base, boxes, lens, receiver: to, clearForeground: (q, dress) => foregroundClear(q, boxes, lens, seats, base, dress) });
+    if (shot) return shot;
+  }
+  return pairShot([a[0], a[2]], [b[0], b[2]], Math.max(5.5, len * 0.82), eye, len > LONG_LINE_M ? LONG_LOOK_M : HANDOFF_LOOK_M, boxes, lens, to, 0.5, base, [...af, ...bt, ...route], dressing);
 }
 
 /**
@@ -404,6 +347,25 @@ function routeKept(s: AppState | undefined, from: Person, to: Person): [number, 
   if (!s || !p || p.link.from !== from.id || p.link.to !== to.id) return [];
   const route = routeOf(s, p);
   return route ? route.plan.map(([x, z], i) => [x, route.ys?.[i] ?? route.cruiseY, z]) : [];
+}
+
+/**
+ * One person asked for by name (the close-up preset, the day replay's moments): at their desk a digital worker from the long handoff's own
+ * spots, looked down on, large and with nobody cut at the frame's edge (film review: a low camera, a neighbour's head cut off at the bottom edge). A person at their
+ * desk keeps the nearer shot, unless it cuts a neighbour; anyone away from their desk, closeupOf.
+ */
+export function onePersonShot(s: AppState, p: Person, lens: Lens = liveLens(s)): Pose {
+  const near = closeupOf(p, s);
+  const pose = poseNow(s, p.id);
+  if (pose && isAway(p, pose)) return near;
+  const floor = floorIndexOf(p);
+  const crowd = peopleOf(s).filter((q) => q.id !== p.id && floorIndexOf(q) === floor).map((q) => liveAnchor(s, q).head);
+  const cuts = crowd.some((h) => { const on = screenOf(lens, near, h); return !!on && Math.hypot(h[0] - near.position[0], h[2] - near.position[2]) < 7 && on[0] >= 0 && on[0] <= lens.width && on[1] >= lens.height * 0.8; });
+  if (isHuman(p) && !cuts) return near;
+  const boxes = obstaclesOn(s, floor);
+  const base = baseOf(p);
+  const head = liveAnchor(s, p).head;
+  return longHandoffShot({ from: head, to: head, keep: [], route: [], crowd, eye: HANDOFF_EYE_MAX_M, base, boxes, lens, receiver: p, clearForeground: (q, dress) => foregroundClear(q, boxes, lens, [seat(p)], base, dress) }) ?? near;
 }
 
 /** A mid shot of one person at their desk (intro-2 review: "the viewer must clearly see a person making the decision"): from three-quarter front, this far round from their facing (degrees; never behind the monitor, which a view under ~25° off the axis looks through)… */

@@ -116,8 +116,18 @@ export interface StoreyGeometry {
   main: Geometries;
   /** The front wall: hidden while the camera is outside the front of the building. */
   front: Geometries;
-  /** The ceiling of a floor in full view (hidden once the camera rises above it). */
+  /** The ceiling of a floor in full view (hidden once the camera rises above it), its atrium opening capped by the skylight. */
   ceiling: Geometries;
+  /**
+   * The same ceiling with the opening left open, for a floor with another drawn above it (the intro, the tower whole): the
+   * atrium is seen up through it. `null` where there is no floor above or no opening (the top floor, a cut floor, a shell).
+   */
+  ceilingOpen: Geometries | null;
+}
+
+/** Is the atrium opening in `floor`'s ceiling capped by the skylight? Under the roof always; below, only when the floor above is not drawn. */
+export function ceilingCapped(floor: FloorIndex, floorAboveDrawn: boolean): boolean {
+  return floor === FLOOR_COUNT - 1 || !floorAboveDrawn;
 }
 
 export function storeyGeometry(floor: FloorIndex, cut: boolean, lod: "full" | "shell"): StoreyGeometry {
@@ -147,7 +157,13 @@ export function storeyGeometry(floor: FloorIndex, cut: boolean, lod: "full" | "s
   // A shell floor's columns are part of its structure; a full floor's fade for the view (Storey.tsx).
   if (lod === "shell") for (const [x, z] of COLUMN_XY) if (!cut || z < SECTION_Z) m.box("concrete", COLUMN, [x, H / 2, z], [COLUMN_SIZE, H, COLUMN_SIZE]);
   if (lod === "full") ceilingParts(pieceAt(ceiling, 0, 0), floor, cut);
-  return { main: main.build(), front: front.build(), ceiling: ceiling.build() };
+  let ceilingOpen: Geometries | null = null;
+  if (lod === "full" && !cut && floor < FLOOR_COUNT - 1) {
+    const open = new Batch();
+    ceilingParts(pieceAt(open, 0, 0), floor, cut, false);
+    ceilingOpen = open.build();
+  }
+  return { main: main.build(), front: front.build(), ceiling: ceiling.build(), ceilingOpen };
 }
 
 /** The soffit outline, open over the atrium; shape y = plan z (laid face-down by `rotateX(π/2)`). */
@@ -233,8 +249,8 @@ export function spansAround(x0: number, x1: number, holes: readonly FloorRect[])
   return out.filter(([a, b]) => b - a > 0.05);
 }
 
-/** The ceiling: no light sources (the strips, cove and skylight are emissive; the halos additive). */
-function ceilingParts(c: Piece, floor: FloorIndex, cut: boolean): void {
+/** The ceiling: no light sources (the strips, cove and skylight are emissive; the halos additive). `capped`: the atrium opening is closed by the skylight. */
+function ceilingParts(c: Piece, floor: FloorIndex, cut: boolean, capped = true): void {
   const front = cut ? SECTION_Z : HALF_D;
   const soffit = new THREE.ShapeGeometry(soffitShape(floor, cut), 1).rotateX(Math.PI / 2);
   // The soffit (look-2: dark, see SOFFIT). The ribs hang from it, so they stop at its openings: one used to run
@@ -260,18 +276,21 @@ function ceilingParts(c: Piece, floor: FloorIndex, cut: boolean): void {
     if (floor === FLOOR_COUNT - 1) c.box("soffit", SLAB_BODY, [0, H - SLAB_T / 2 + 0.03, front - 0.2], [HALF_W * 2, SLAB_T, 0.4]);
     return;
   }
-  // Frosted skylight over the atrium, framed by timber bars: the dusk sky without a light source (LOOK R2B: at
-  // #c9d6ea × 0.8 it read as a cold bright patch; look-2: at #efd6b4 × 0.42 as a pale tan sheet over the default view).
   const sky = openingAbove(floor);
   const w = sky.maxX - sky.minX;
   const dz = sky.maxZ - sky.minZ;
-  c.part("glow", SKYLIGHT, SKY_GEO, [(sky.minX + sky.maxX) / 2, H + 0.02, (sky.minZ + sky.maxZ) / 2], [0, 0, 0], [w, 1, dz], SKYLIGHT_GAIN);
   // A cove of light round the opening, like the one round the perimeter: the soffit next to it has no
   // strips (ceilingPlan.ts keeps them 1.9 m clear) and read as a dark band under the skylight.
   const cx = (sky.minX + sky.maxX) / 2;
   const cz = (sky.minZ + sky.maxZ) / 2;
   for (const z of [sky.minZ - 0.2, sky.maxZ + 0.2]) c.box("glow", "#ffe2c0", [cx, H - 0.06, z], [w + 0.4, 0.04, 0.08], 0, [0, 0, 0], 0.72);
   for (const x of [sky.minX - 0.2, sky.maxX + 0.2]) c.box("glow", "#ffe2c0", [x, H - 0.06, cz], [0.08, 0.04, dz + 0.4], 0, [0, 0, 0], 0.72);
+  // The opening stays open while the floor above is drawn: the atrium seen up through it (final-fix review, intro 02:
+  // the lobby's cap closed the void under floors 1 and 2 in a flat navy sheet with bars over nothing, "a void in the ceiling").
+  if (!capped) return;
+  // Frosted skylight over the atrium, framed by timber bars: the dusk sky without a light source (LOOK R2B: at
+  // #c9d6ea × 0.8 it read as a cold bright patch; look-2: at #efd6b4 × 0.42 as a pale tan sheet over the default view).
+  c.part("glow", SKYLIGHT, SKY_GEO, [cx, H + 0.02, cz], [0, 0, 0], [w, 1, dz], SKYLIGHT_GAIN);
   // Slim glazing bars every 2.4 m (polish after Gate 6B: 6 cm bars every 1.2 m, just over the default camera, read
   // as heavy beams across the top of the frame).
   for (let z = sky.minZ; z <= sky.maxZ + 1e-6; z += SKYLIGHT_BAR_PITCH_M) c.box("soffit", SKYLIGHT_BAR, [(sky.minX + sky.maxX) / 2, H - 0.02, z], [w, 0.035, 0.035]);

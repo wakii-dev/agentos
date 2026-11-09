@@ -60,7 +60,7 @@ describe("value landing on the KPI strip", () => {
     fireEvent.click(screen.getByTestId("reveal-continue"));
     await waitFor(() => expect(tile().getAttribute("data-landing")).toBe("true"));
     expect(label()).toBe(`+${money(m.estimatedValueUsd)} vừa ghi nhận`);
-    // Reduced motion: the new total at once. One truth: what the reveal called "Tổng hôm nay".
+    // Reduced motion: the new total at once. One truth: what the reveal called running total.
     expect(value()).toBe(money(period() + m.estimatedValueUsd));
     // The label lets go after a while; the total stays grown.
     await waitFor(() => expect(tile().getAttribute("data-landing")).toBeNull(), { timeout: 8000 });

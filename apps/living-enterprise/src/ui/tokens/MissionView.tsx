@@ -2,7 +2,8 @@
 import { useMemo } from "react";
 import { COMMON, fmt, t } from "@/i18n";
 import { selectMission, useStore } from "@/engine/store";
-import { pricingFor, tokenCostUsd, totalTokens } from "@/domain/pricing";
+import { tokenCostUsd, totalTokens } from "@/domain/pricing";
+import { modelLabel } from "@/ui/labels";
 import { ModelBreakdown } from "./ModelBreakdown";
 import { Metric } from "@/ui/common";
 import { BarChart, CHART, ChartFrame, costUsd as usd, Disclosure, Sparkline, useTooltip } from "@/ui/charts";
@@ -41,7 +42,7 @@ export function MissionView() {
       <BarChart title={t(TOK.tokensByWorker)} categories={names} series={[{ id: "in", label: t(TOK.input), values: ids.map((id) => tokensByWorker[id].input) }, { id: "out", label: t(TOK.output), values: ids.map((id) => tokensByWorker[id].output) }]} format={fmt.tokens} labels="all" onSelect={(i) => focusWorker(ids[i])} provenance="simulated" testId="chart-mission-tokens-by-worker" />
       <Disclosure title={t(TOK.missionDetails)}>
         <Metric size="sm" label={t(TOK.costPerStep)} value={completedSteps > 0 ? usd(llmCostUsd / completedSteps) : null} provenance="simulated" />
-        <ModelBreakdown rows={Object.entries(tokensByModel).map(([model, u]) => ({ id: model, label: pricingFor(model).label, costUsd: tokenCostUsd(model, u), tokens: totalTokens(u) }))} provenance="simulated" hideWhy />
+        <ModelBreakdown rows={Object.entries(tokensByModel).map(([model, u]) => ({ id: model, label: modelLabel(model), costUsd: tokenCostUsd(model, u), tokens: totalTokens(u) }))} provenance="simulated" hideWhy />
         {llmCostUsd > 0 && <BarChart title={t(TOK.costByWorker)} categories={names} series={[{ id: "cost", label: t(TOK.llmCost), values: ids.map((id) => llmCostByWorker[id] ?? 0) }]} format={usd} labels="all" onSelect={(i) => focusWorker(ids[i])} provenance="simulated" testId="chart-mission-cost-by-worker" />}
         <table className="w-full border-collapse text-xs">
           <caption className="sr-only">{t(TOK.perStep)}</caption>

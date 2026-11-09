@@ -3,16 +3,17 @@
  * Hands raised to the head, on the real rig (public/models/worker.glb), its clips playing as in PersonFigure, and the
  * real hair mesh. A wave and a cheer stay out of the hair (review 2026-11-08: "a hand clips the hair"); the hair's
  * surface is read from the hair mesh itself, not from the ellipsoid the rig keeps clear of. The FAILED pose and its
- * reaction are a chin rest (led-2: a hand to the temple was tried twice and read as a head-scratch or a hand through
- * the skull): the near hand under the chin, touching it and not in the jaw, the mouth left clear, the head only a
- * little bowed. The skin is read from the body mesh's own head vertices.
+ * reaction raise no hand: a hand to the temple read as a head-scratch or a hand through the skull (led-2), the chin rest that
+ * replaced it as choking (r3-2). A person concerned leans in to their screen, the head level on it, both hands at the desk;
+ * and no hand comes near the throat in any state.
  */
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { beforeAll, describe, expect, it } from "vitest";
+import { DEMO_HUMANS } from "@/demo/humans";
 import { DEMO_WORKERS } from "@/demo/workers";
-import type { WorkerState } from "@/domain/types";
+import { WORKER_STATES, type WorkerState } from "@/domain/types";
 import { hairStyleOf } from "./figureLook";
 import { NO_CUE, type Cue, type Reaction } from "./figureProfile";
 import { buildFigure, driveFigure, type Figure } from "./humanRig";
@@ -103,36 +104,6 @@ function handAndHair(f: Figure): { deepest: number; gap: number } {
   return { deepest: worst, gap };
 }
 
-/**
- * One hand against the face (head frame, m from the head box's centre): how deep it goes into the skin (the head's
- * own vertices within 12° of each hand point, from the centre), the gap to the nearest skin vertex (the head is rings a
- * few centimetres apart, so touching reads as under 1.5 cm), its top over the jaw, the hand points in front of the
- * mouth, and the wrist's height.
- */
-function handOnFace(f: Figure, side: "L" | "R"): { depth: number; gap: number; overMouth: number; wristY: number; elbowBelowWrist: boolean } {
-  const { m, centre } = headFrame(f);
-  const mi = m.clone().invert();
-  const skin = bodyPoints(f, /head/).map((h) => { const d = h.clone().sub(centre); const len = d.length(); return { h, dir: d.divideScalar(len), len }; });
-  const cos = Math.cos(THREE.MathUtils.degToRad(12));
-  let depth = 0;
-  let gap = Infinity;
-  let overMouth = 0;
-  for (const p of handPoints(f, side)) {
-    const d = p.clone().sub(centre);
-    const len = d.length();
-    d.divideScalar(len);
-    let r = 0;
-    for (const s of skin) { if (s.dir.dot(d) > cos) r = Math.max(r, s.len); gap = Math.min(gap, s.h.distanceTo(p)); }
-    depth = Math.max(depth, r - len);
-    const q = p.clone().applyMatrix4(mi).sub(f.headSpace.centre);
-    if (Math.abs(q.x) < 0.045 && q.z > 0.04 && q.y > -0.105) overMouth++;
-  }
-  const [hand, fore] = side === "L" ? [f.bones.handL, f.bones.foreL] : [f.bones.handR, f.bones.foreR];
-  const wrist = hand.getWorldPosition(new THREE.Vector3());
-  const wristY = wrist.clone().applyMatrix4(mi).y - f.headSpace.centre.y;
-  return { depth, gap, overMouth, wristY, elbowBelowWrist: fore.getWorldPosition(new THREE.Vector3()).y < wrist.y };
-}
-
 /** Built as PersonFigure builds and starts it: its clips play, so it sits as it does at the desk. */
 function figure(w: (typeof DEMO_WORKERS)[number]): Figure {
   const f = buildFigure(gltf.scene, gltf.animations, w, false);
@@ -160,32 +131,89 @@ describe("a hand raised to the head keeps out of the hair", () => {
     }
     expect(bad).toEqual([]);
   });
+});
 
-  it("FAILED, as a pose and through its reaction, every hair volume, the viewer anywhere: a chin rest on the viewer's side", () => {
+/** The throat as drawn: half way up the neck, on its front. */
+function throat(f: Figure): THREE.Vector3 {
+  const { m } = headFrame(f);
+  const neck = f.bones.neck.getWorldPosition(new THREE.Vector3());
+  const head = f.bones.head.getWorldPosition(new THREE.Vector3());
+  return neck.lerp(head, 0.5).addScaledVector(new THREE.Vector3(0, 0, 1).transformDirection(m), 0.03);
+}
+
+/** The nearest any hand point comes to the throat (m). */
+const handToThroat = (f: Figure) => { const t = throat(f); return Math.min(...handPoints(f).map((p) => p.distanceTo(t))); };
+
+/** A hand this close to the throat reads as a hand at the throat (m): about a palm's length. */
+const THROAT_CLEAR_M = 0.12;
+
+describe("FAILED reads as a person concerned, looking at their screen, hands at the desk (r3-2)", () => {
+  const around = [new THREE.Vector3(2.5, 1.4, 2), new THREE.Vector3(-2.5, 1.4, 2), new THREE.Vector3(2.5, 1.4, -2), new THREE.Vector3(-2.5, 1.4, -2)];
+
+  it("as a pose and through its reaction, every hair volume, the viewer anywhere", () => {
     const bad: string[] = [];
-    // Behind and in front of the figure (it faces +z), to either side.
-    const around = [...viewers, new THREE.Vector3(2.5, 1.4, -2), new THREE.Vector3(-2.5, 1.4, -2)];
     for (const w of sample()) for (const v of around) for (const reaction of [null, "scratch"] as const) {
       const f = figure(w);
       drive(f, "FAILED", v, reaction, reaction ? 30 : 6);
       const at = `${w.id} ${reaction ?? "pose"} viewer ${v.x},${v.z}`;
       const { m, centre } = headFrame(f);
-      // The raised hand is the one on the viewer's side, in the figure's own frame: its arm is seen and never crosses the face.
-      const viewerSide = Math.sign(f.root.worldToLocal(v.clone()).x - f.root.worldToLocal(centre.clone()).x);
-      const side = viewerSide > 0 ? "L" : "R";
-      const other = side === "L" ? f.bones.handR : f.bones.handL;
-      const raised = side === "L" ? f.bones.handL : f.bones.handR;
-      if (raised.getWorldPosition(new THREE.Vector3()).y < other.getWorldPosition(new THREE.Vector3()).y + 0.1) { bad.push(`${at}: the hand on the viewer's side is not the raised one`); continue; }
-      const h = handOnFace(f, side);
-      if (h.depth > 0.003) bad.push(`${at}: ${(h.depth * 1000).toFixed(1)} mm into the face`);
-      if (h.gap > 0.015) bad.push(`${at}: ${(h.gap * 1000).toFixed(1)} mm off the face (not resting on the chin)`);
-      if (h.overMouth > 0) bad.push(`${at}: ${h.overMouth} hand points in front of the mouth`);
-      if (h.wristY > -f.headSpace.radii.y) bad.push(`${at}: the wrist is level with the face (${(h.wristY * 1000).toFixed(0)} mm from the head's centre), not under the chin`);
-      if (!h.elbowBelowWrist) bad.push(`${at}: the elbow is not down towards the desk`);
-      // A soft bow: the head's up within 0.25 rad of the vertical (0.36 with the old 0.46 rad pitch: the neck looked stretched).
-      const tilt = new THREE.Vector3(0, 1, 0).transformDirection(m).angleTo(new THREE.Vector3(0, 1, 0));
-      if (tilt > 0.25) bad.push(`${at}: the head is bowed ${tilt.toFixed(2)} rad`);
+      // Both wrists at the desk: over its top (0.76 m), under the chest.
+      for (const hand of [f.bones.handL, f.bones.handR]) {
+        const y = hand.getWorldPosition(new THREE.Vector3()).y;
+        if (y > 0.86) bad.push(`${at}: a wrist is raised to ${y.toFixed(2)} m`);
+      }
+      const clear = handToThroat(f);
+      if (clear < 0.3) bad.push(`${at}: a hand ${clear.toFixed(2)} m from the throat`);
+      // Upright on the neck: the head's up within 0.5 rad of the vertical, and no more rolled than a person's own bias.
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(m);
+      if (up.angleTo(new THREE.Vector3(0, 1, 0)) > 0.5) bad.push(`${at}: the head is tipped ${up.angleTo(new THREE.Vector3(0, 1, 0)).toFixed(2)} rad`);
+      if (Math.abs(up.x) > 0.2) bad.push(`${at}: the head leans sideways (${up.x.toFixed(2)})`);
+      // Facing the screen ahead (+z), a little down, whichever side the viewer is on: never turned away to them.
+      const face = new THREE.Vector3(0, 0, 1).transformDirection(m);
+      if (face.z < 0.8) bad.push(`${at}: the face is turned away from the screen (z ${face.z.toFixed(2)})`);
+      if (face.y > 0) bad.push(`${at}: looking above the screen (y ${face.y.toFixed(2)})`);
+      if (centre.y < 1.1) bad.push(`${at}: slumped, the head at ${centre.y.toFixed(2)} m`);
     }
     expect(bad).toEqual([]);
   });
+
+  it("lifts the brows, and does not smile", () => {
+    const f = figure(sample()[0]);
+    drive(f, "FAILED", around[0], null, 30);
+    const face = f.uniforms.face.value;
+    expect(face.z).toBeGreaterThan(0.9);
+    expect(face.y).toBeLessThan(0.05);
+  });
+});
+
+describe("no hand comes near the throat", () => {
+  const viewer = new THREE.Vector3(2.5, 1.4, 2);
+
+  it("in any state, for digital workers through every reaction", () => {
+    const bad: string[] = [];
+    for (const state of WORKER_STATES) for (const reaction of [null, "wave", "cheer", "await", "scratch"] as const) {
+      const f = figure(DEMO_WORKERS[0]);
+      drive(f, state, viewer, reaction, 20);
+      const d = handToThroat(f);
+      if (d < THROAT_CLEAR_M) bad.push(`${state} ${reaction ?? "pose"}: ${d.toFixed(3)} m`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("for people at their desk habits, coffee and phone included, over a minute of the clock", () => {
+    const bad: string[] = [];
+    const seen = new Set<string>();
+    for (const w of DEMO_HUMANS.slice(0, 8)) for (let t = 0; t < 60; t += 0.7) {
+      const f = buildFigure(gltf.scene, gltf.animations, w, false);
+      for (const a of Object.values(f.actions)) a.play();
+      driveFigure(f, { pose: null, state: "IDLE", human: true, clock: t, dt: 0.05, animate: true, lookYaw: null, far: false, hold: 1, viewer, cue: NO_CUE });
+      if (f.mug.visible) seen.add("coffee");
+      if (f.phone.visible) seen.add("phone");
+      const d = handToThroat(f);
+      if (d < THROAT_CLEAR_M) bad.push(`${w.id} t ${t.toFixed(1)}${f.mug.visible ? " coffee" : ""}${f.phone.visible ? " phone" : ""}: ${d.toFixed(3)} m`);
+    }
+    expect(bad).toEqual([]);
+    // The sweep did reach the raised hands it is about.
+    expect([...seen].sort()).toEqual(["coffee", "phone"]);
+  }, 60_000);
 });

@@ -40,8 +40,6 @@ const DOT_CLASS: Record<(typeof STATE_TONE)[WorkerState], string> = {
   offline: "bg-status-offline",
   ai: "bg-ai",
 };
-// A kind not known (Live) takes the neutral "no data" token, never one of the two kinds' colours.
-const KIND_DOT: Record<WorkerKind | "human", string> = { ai: "bg-ai", automation: "bg-automation", human: "bg-human", unknown: "bg-xray-na" };
 const EDGE: Record<WorkerKind | "human", string> = { ai: "var(--color-ai)", automation: "var(--color-automation)", human: "var(--color-human)", unknown: "var(--color-xray-na)" };
 
 function NameplateCard({ worker }: { worker: Person }) {
@@ -87,8 +85,9 @@ function NameplateCard({ worker }: { worker: Person }) {
         <>
           <p data-testid={`speech-${worker.id}`} className="m-0 text-[13px] font-medium leading-[18px] text-ink">{t(speech)}</p>
           <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted">
-            <span aria-hidden className={clsx("h-1.5 w-1.5 rounded-full", KIND_DOT[kind])} />
-            {name}
+            <span aria-hidden className={clsx("h-1.5 w-1.5 rounded-full", DOT_CLASS[tone])} />
+            {/* The tail already says who speaks: the worker's own name, without which desk. */}
+            {(!isHuman(worker) && worker.baseName) || name}
           </span>
           {/* The tail: under the bubble pointing down at the speaker, or on top pointing up when the bubble sits below them. */}
           <span aria-hidden data-testid={`speech-tail-${worker.id}`} style={{ left: "var(--tail-x, 50%)" }} className="absolute -bottom-1.5 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-line-soft bg-bg-2 group-data-[tail=up]:-top-1.5 group-data-[tail=up]:bottom-auto group-data-[tail=up]:border-b-0 group-data-[tail=up]:border-r-0 group-data-[tail=up]:border-l group-data-[tail=up]:border-t" />

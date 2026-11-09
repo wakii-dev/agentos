@@ -76,6 +76,12 @@ export const STAIR_SPOT: Readonly<Record<FloorIndex, readonly [number, number]>>
 /** Reception desk, ground floor, facing the entrance. */
 export const RECEPTION = { x: 0, z: 16.4, w: 4.4, d: 0.8 } as const;
 
+/**
+ * Where the head of Systems and Technology stands (floor 2, demo/namedPeople.ts): in the open aisle in front of the department's two
+ * central pods, under the company's board and against the sunset of the back facade. His body is an obstacle like any fixture.
+ */
+export const HEAD_OF_TECH_PLACE = { floor: 2 as FloorIndex, x: 0, z: -5.6 } as const;
+
 /** Furniture that is not a workstation; each kind has one footprint (local, facing +z). */
 export type FixtureKind =
   | "sofa" | "armchair" | "coffeeTable" | "booth" | "meetingPod" | "bookshelf" | "pantry"
@@ -193,6 +199,7 @@ export function staticObstacles(floor: FloorIndex): FloorRect[] {
     out.push(box(RECEPTION.x, RECEPTION.z, RECEPTION.w / 2 + 0.1, RECEPTION.d / 2 + 0.1), box(-3.6, RECEPTION.z + 0.2, 0.3, 0.08));
     for (const [x, z] of LOBBY_SOFAS) out.push(box(x, z, 1.2, 0.5), box(x, z - 1.6, 0.55, 0.55));
   }
+  if (floor === HEAD_OF_TECH_PLACE.floor) out.push(box(HEAD_OF_TECH_PLACE.x, HEAD_OF_TECH_PLACE.z, 0.3, 0.3));
   for (const f of fixturesOn(floor)) out.push(fixtureRect(f));
   return out;
 }

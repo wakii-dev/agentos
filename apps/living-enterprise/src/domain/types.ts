@@ -167,6 +167,12 @@ export interface HumanColleague {
   id: string;
   /** Role-based display name, e.g. "Trưởng nhóm AMS". */
   role: Message;
+  /** The person's own name, shown instead of the role: only someone named by the owner, with their agreement (demo/namedPeople.ts). */
+  name?: Message;
+  /** Stands at their place, with no desk or chair; never leaves it (demo/namedPeople.ts). */
+  stands?: true;
+  /** Their own clothes instead of the office wardrobe (scene/figureLook.ts WARDROBE). */
+  attire?: { jacket: string; trousers: string; shirt: string; tie: boolean };
   department: DepartmentId;
   responsibility: Message;
   look: AvatarLook;

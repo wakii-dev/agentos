@@ -1,5 +1,6 @@
 /** Shared display labels (vi/en) used by every panel — ONE source so states/kinds never drift. */
-import { defineMessages, type Message } from "@/i18n";
+import { t, defineMessages, type Message } from "@/i18n";
+import { MODEL_PRICING } from "@/domain/pricing";
 import type { DepartmentId, WorkerKind, WorkerState, StepStatus } from "@/domain/types";
 import type { View } from "@/engine/store";
 
@@ -105,3 +106,17 @@ export const PRODUCT = defineMessages({
   subtitle: { vi: "Gặp đồng nghiệp số của bạn. Xem họ làm việc. Đo giá trị họ tạo ra.", en: "Meet your digital colleagues. Watch them work. Measure their value." },
   tagline: { vi: "ĐỪNG CHỈ TRIỂN KHAI AI. HÃY XÂY DỰNG MỘT ĐỘI NGŨ NHÂN VIÊN SỐ.", en: "DON'T JUST DEPLOY AI. BUILD A DIGITAL WORKFORCE." },
 });
+
+const MODEL_KIND = defineMessages({
+  "self-hosted": { vi: "Mô hình AI nội bộ", en: "In-house AI model" },
+  api: { vi: "Mô hình AI bên ngoài", en: "External AI model" },
+  unknown: { vi: "Mô hình AI", en: "AI model" },
+});
+
+/**
+ * What a reader is told a model is: where it runs, never its product, size or the machines under it (review r3-2: "Gemma 4 26B (H100
+ * nội bộ)" in a panel for executives). The product names stay in domain/pricing.ts, for the rates.
+ */
+export function modelLabel(model: string): string {
+  return t(MODEL_KIND[MODEL_PRICING[model]?.kind ?? "unknown"]);
+}

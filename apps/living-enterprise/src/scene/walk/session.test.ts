@@ -3,8 +3,8 @@ import type { Vec3 } from "@/domain/types";
 import { floorY, SLAB_T, type FloorIndex } from "@/engine/levels";
 import type { WalkRequest } from "@/engine/walkStore";
 import { crossesSlab } from "./crane";
-import { findWalkPath, pathLength, standSpot, TALK_HEAD_OVER_CENTRE_RAD, type Desk } from "./path";
-import { CONE_RAD } from "./interact";
+import { findWalkPath, pathLength, standSpot, STANDING_TALK_M, talkPitch, TALK_HEAD_OVER_CENTRE_RAD, type Desk } from "./path";
+import { CONE_RAD, REACH_M } from "./interact";
 import { NO_INTENT, blocked, EYE_HEIGHT } from "./physics";
 import { SCREEN_HOLD_S, WalkSession, type DeskOn, type WalkWorld } from "./session";
 import { RIDE_S } from "./trip";
@@ -321,5 +321,24 @@ describe("the lift", () => {
     expect(rising).toBeGreaterThan(30);
     expect(s.floor).toBe(1);
     expect(blocked(s.body.x, s.body.z, FAKE_BOUNDS, OBS, 0.29)).toBe(false);
+  });
+});
+
+describe("walking to someone standing, with no desk", () => {
+  const standing = { workstation: { position: [0, 0, -5.6] as const, rotationY: 0 }, standingHeadY: 1.7 };
+  const open = { bounds: () => ({ minX: -24, maxX: 24, minZ: -20, maxZ: 20 }), obstacles: () => [], portals: () => [], spawn: () => ({ x: 0, z: 0, yaw: 0 }) };
+
+  it("stops in front of them, facing them, no closer than the distance their face holds up at", () => {
+    const spot = standSpot(standing, open, 2)!;
+    expect(spot.x).toBeCloseTo(0);
+    expect(spot.z).toBeCloseTo(-5.6 + STANDING_TALK_M);
+    expect(Math.abs(Math.abs(spot.yaw) - Math.PI)).toBeLessThan(1e-6);
+    expect(STANDING_TALK_M).toBeGreaterThanOrEqual(3);
+    expect(STANDING_TALK_M).toBeLessThan(REACH_M);
+  });
+
+  it("looks at their standing head, a little over the centre of the view", () => {
+    const pitch = talkPitch(standing, 0, -5.6 + STANDING_TALK_M, 1.65);
+    expect(pitch).toBeCloseTo(Math.atan2(0.05, STANDING_TALK_M) - TALK_HEAD_OVER_CENTRE_RAD);
   });
 });

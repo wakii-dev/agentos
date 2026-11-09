@@ -272,7 +272,7 @@ describe("one person leads many digital workers", () => {
       act(() => store().selectWorker(HUMAN.id));
       fireEvent.click(screen.getByTestId(`team-worker-${b.id}`));
       expect(store().selectedWorkerId).toBe(b.id);
-      expect(text(within(screen.getByRole("dialog")).getByRole("heading", { level: 2 }))).toBe(b.name);
+      expect(text(within(screen.getByRole("dialog")).getByRole("heading", { level: 2 }))).toBe(b.baseName ?? b.name);
     });
 
     it("has no empty team heading for someone who leads nobody", () => {

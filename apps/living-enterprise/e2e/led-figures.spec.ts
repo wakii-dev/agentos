@@ -7,7 +7,7 @@
  * figure's box on screen are that figure's LEDs. Mission paused and reduced motion on, so nothing else moves between
  * the two (the pulse and the running light hold still at their own level, figureShaderLed.ts).
  *
- * Captures go to tmp/le-fix/led/ (gitignored): every LED status close, mid and far, front and back, the front taken
+ * Captures go to tmp/le-fix2/figures/led/ (gitignored): every LED status close, mid and far, front and back, the front taken
  * three-quarters from the side of the desk with nothing between the camera and the figure (a ray test against the
  * scene picks the angle), plus the default and isometric overviews and a manifest.
  */
@@ -18,7 +18,7 @@ import type * as THREE from "three";
 import type { SceneDebug } from "../src/scene/sceneDebug";
 import { collectErrors, dismissReveal } from "./helpers/shell";
 
-const OUT = resolve(process.cwd(), "../../tmp/le-fix/led");
+const OUT = resolve(process.cwd(), "../../tmp/le-fix2/figures/led");
 /** A pixel is an LED's when it changes by at least this much (0..255, its largest channel) with the LED off. */
 const DIFF_MIN = 14;
 /**

@@ -7,7 +7,13 @@
  */
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import * as THREE from "three";
 import { missionEconomy } from "@/domain/economics";
+import { floorOf } from "@/engine/levels";
+import { PRESET_FLOOR, PRESET_POSE } from "@/engine/presets";
+import { STAGE_FOV_DEG } from "@/scene/cameraShots";
+import { PRODUCT } from "@/ui/labels";
+import { TOP_INSET } from "@/ui/shell/layout";
 import { useStore } from "@/engine/store";
 import { fmt, t } from "@/i18n";
 import { introClock, resetIntroClock } from "@/scene/intro/clock";
@@ -19,6 +25,9 @@ import { INTRO_MSG } from "./IntroOverlay.messages";
 import { useIntroCard } from "./introCard";
 
 const store = () => useStore.getState();
+/** The card's height, one line and its padding, measured in the browser (px), and a standing person's head over the floor (m). */
+const CARD_H_PX = 56;
+const STANDING_HEAD_M = 1.75;
 
 /** Just enough of a plan for the overlay: one caption over the first ten seconds. */
 const PLAN = { duration: 45, missionId: null, captions: [{ id: "entry", from: 0, to: 10, people: [] }] } as unknown as TourPlan;
@@ -95,6 +104,32 @@ describe("the closing title card", () => {
     await waitFor(() => expect(screen.queryByTestId("intro-title-card")).toBeNull(), { timeout: 3_000 });
     expect(useIntroCard.getState().shown).toBe(false);
   }, 10_000);
+});
+
+// Review (intro 09, 10): the card covered a seated person's legs, touched the walker's foot, and repeated the header's words.
+describe("what the closing title card says and where it stands", () => {
+  it("says the product's line, not the name the header already shows", () => {
+    render(<div data-testid="office-canvas"><IntroOverlay /></div>);
+    act(() => { store().setIntro("playing"); });
+    act(() => { store().setIntro("done"); });
+    const card = screen.getByTestId("intro-title-card");
+    expect(card.textContent).toBe(t(PRODUCT.subtitle));
+    expect(card.textContent).not.toContain(t(PRODUCT.title));
+    expect(card.style.top).toBe(`${TOP_INSET}px`);
+  });
+
+  it("stands above every head of the floor the tour lands on, at 1440x900", () => {
+    const pose = PRESET_POSE["executive-overview"];
+    const floor = PRESET_FLOOR["executive-overview"]!;
+    const cam = new THREE.PerspectiveCamera(STAGE_FOV_DEG, 1440 / 900, 0.25, 1000);
+    cam.position.set(...pose.position);
+    cam.lookAt(...pose.target);
+    cam.updateMatrixWorld();
+    const people = [...store().workers, ...store().humans].filter((p) => floorOf(p.workstation.position[1]) === floor);
+    const tops = people.map((p) => { const [x, y, z] = p.workstation.position; return (0.5 - new THREE.Vector3(x, y + STANDING_HEAD_M, z).project(cam).y * 0.5) * 900; });
+    expect(people.length).toBeGreaterThan(0);
+    expect(Math.min(...tops)).toBeGreaterThan(TOP_INSET + CARD_H_PX);
+  });
 });
 
 describe("the tour's captions", () => {

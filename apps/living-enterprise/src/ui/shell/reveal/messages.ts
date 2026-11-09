@@ -5,7 +5,10 @@ export const REVEAL_MSG = defineMessages({
   region: { vi: "Kết quả nhiệm vụ", en: "Mission result" },
   complete: { vi: "Nhiệm vụ hoàn tất", en: "Mission complete" },
   converted: { vi: "Giá trị quy đổi", en: "Converted value" },
-  periodTotal: { vi: "Tổng hôm nay: {value}", en: "Total today: {value}" },
+  /** The reporting period's value with this session's runs in it: never "today" (review of the film: $343.395 beside a day's total). */
+  periodTotal: { vi: "Cộng dồn từ {from}: {value}", en: "Running total since {from}: {value}" },
+  /** The clock from start to end beside the sum of the steps: what lies between them is waiting and handing over. */
+  runTime: { vi: "Cả lượt {run} · các bước {work}, còn lại là chờ và bàn giao", en: "Whole run {run} · steps {work}, the rest is waiting and handing over" },
   /** The contrast the headline is read against: what it cost beside what it brought. */
   multipleLead: { vi: "Chi phí {cost} → giá trị {value}", en: "Cost {cost} → value {value}" },
   multipleTimes: { vi: "×{n}", en: "×{n}" },

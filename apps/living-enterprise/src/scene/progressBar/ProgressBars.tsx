@@ -8,8 +8,9 @@
  * faces the camera. It hides with the figure: on a floor not drawn in full or cut away with the section, under a slab
  * from a camera inside another storey, behind its own monitor seen across the desk, or behind a column or a plant
  * (sightline.headHidden, unless the visitor or the story is on them). It never overlaps another bar or any name tag
- * (progressBar.pickBars, underTag), and steps aside while its owner speaks: the bubble sits where it would. It fades
- * in and out (life/calmLight, τ LIGHT_TAU_S), never in one frame, reduced motion included (a fade is not motion).
+ * (progressBar.pickBars, underTag) or any monitor (it rises a little off one, or steps aside: raiseClear), and steps aside while its owner speaks: the bubble sits where it
+ * would. It fades in and out (life/calmLight, τ LIGHT_TAU_S), never in one frame, reduced motion included (a fade is not motion),
+ * and past its range it goes the same way (barInRange): at rest a bar is solid, never held half transparent.
  *
  * Who is hidden behind something is listed for the browser lanes (`sceneDebug.hidden`), and in DEV the bars as drawn,
  * in stage px (`barsOnScreen`, also on the layer's group as `userData.onScreen`, which a lane reads from the scene).
@@ -34,7 +35,7 @@ import { headHidden } from "../sightline";
 import { inStream } from "../streams";
 import { easeLight } from "../life/calmLight";
 import { stepSpans, type Spans } from "../automation/station";
-import { HEAD_TOP_M, barFill, barRect, barSize, barWanted, behindOwnMonitor, behindSlab, pickBars, underTag, type BarCandidate, type BarTier } from "./progressBar";
+import { CLEAR_RAISE_MAX_PX, HEAD_TOP_M, barFill, barInRange, barRect, barSize, barWanted, behindOwnMonitor, behindSlab, monitorCorners, pickBars, barRaise, underTag, type BarCandidate, type BarTier } from "./progressBar";
 import { BAR_SHARED, progressBarGeometry, progressBarMaterial } from "./progressBarMaterial";
 import { drawnHeadXZ } from "./drawnHead";
 
@@ -43,7 +44,7 @@ const EMPTY: Spans = new Map();
 const ON_SCREEN = 1.05;
 
 /** One digital worker's bar as drawn: its level (eased), the share it shows (null: the sweep), its own sweep phase. */
-interface Slot { level: number; fill: number | null; phase: number }
+interface Slot { level: number; fill: number | null; phase: number; raise: number; raiseGoal: number }
 
 /**
  * DEV: the bars drawn this frame, for e2e/scene.spec.ts: stage px (rect, and `headTop`, the top of the owner's head),
@@ -69,13 +70,36 @@ const TAGS: Rect[] = [];
  */
 function tagRects(canvas: HTMLElement): Rect[] {
   TAGS.length = 0;
-  const o = canvas.getBoundingClientRect();
-  for (const el of cards.values()) {
-    if (el.style.visibility !== "visible") continue;
-    const r = el.getBoundingClientRect();
-    TAGS.push({ l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top });
-  }
+  for (const el of cards.values()) if (el.style.visibility === "visible") TAGS.push(rectIn(el, canvas));
   return TAGS;
+}
+
+/** An element's rectangle in the canvas's frame (CSS px). */
+function rectIn(el: HTMLElement, canvas: HTMLElement): Rect {
+  const o = canvas.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top };
+}
+
+/** Beyond the tag's own height, the further reach a bar has to get over its owner's tag (the gap under the tag, the bar's own margin). */
+const OWN_TAG_REACH_PX = 8;
+const MONITORS: (Rect & { dist: number })[] = [];
+
+/** The monitors of a floor on the stage now (CSS px): read once a frame, and only for a floor with a bar that could show. */
+function monitorRects(corners: readonly (readonly [number, number, number])[][], camera: THREE.Camera, size: { width: number; height: number }): (Rect & { dist: number })[] {
+  MONITORS.length = 0;
+  for (const quad of corners) {
+    let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity, front = true;
+    for (const [x, y, z] of quad) {
+      _v.set(x, y, z).project(camera);
+      if (_v.z > 1) { front = false; break; }
+      const sx = (_v.x * 0.5 + 0.5) * size.width;
+      const sy = (0.5 - _v.y * 0.5) * size.height;
+      l = Math.min(l, sx); r = Math.max(r, sx); t = Math.min(t, sy); b = Math.max(b, sy);
+    }
+    if (front && r > 0 && l < size.width && b > 0 && t < size.height) MONITORS.push({ l, r, t, b, dist: camera.position.distanceTo(_h.set(quad[0][0], quad[0][1], quad[0][2])) });
+  }
+  return MONITORS;
 }
 
 const phaseOf = (id: string) => (id.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % 97) / 97;
@@ -87,9 +111,10 @@ export function ProgressBars() {
     const digital = people.filter((p): p is Worker => !isHuman(p));
     return FLOORS.map((f) => digital.filter((w) => personFloor(w).floor === f));
   }, [people]);
-  const slots = useMemo(() => byFloor.map((list) => list.map((w): Slot => ({ level: 0, fill: null, phase: phaseOf(w.id) }))), [byFloor]);
+  const slots = useMemo(() => byFloor.map((list) => list.map((w): Slot => ({ level: 0, fill: null, phase: phaseOf(w.id), raise: 0, raiseGoal: 0 }))), [byFloor]);
   const geometries = useMemo(() => byFloor.map((list) => progressBarGeometry(list.length)), [byFloor]);
   useEffect(() => () => { for (const g of geometries) g.dispose(); }, [geometries]);
+  const monitors = useMemo(() => FLOORS.map((f) => people.filter((p) => personFloor(p).floor === f).map((p) => monitorCorners(p.workstation))), [people]);
   const meshes = useRef<(THREE.InstancedMesh | null)[]>([]);
   useEffect(() => () => { sceneDebug.hidden = []; barsOnScreen.bars = []; }, []);
 
@@ -107,9 +132,10 @@ export function ProgressBars() {
     // Pass 1: who could have a bar, from every floor in full view, and where each one would be.
     const cands: BarCandidate[] = [];
     let tags: Rect[] | null = null;
-    const at: ({ x: number; y: number; z: number; w: number; h: number; lift: number; alpha: number; fill: number | null } | null)[][] = FLOORS.map(() => []);
+    const at: ({ x: number; y: number; z: number; w: number; h: number; lift: number; mpp: number; fill: number | null } | null)[][] = FLOORS.map(() => []);
     for (const f of FLOORS) {
       if (!meshes.current[f]) continue;
+      let screens: (Rect & { dist: number })[] | null = null;
       byFloor[f].forEach((w, i) => {
         if (floorHidden(w, fv)) { at[f].push(null); return; }
         const a = liveAnchor(s, w);
@@ -125,14 +151,25 @@ export function ProgressBars() {
         const bar = barSize(mppCss, viewport.dpr);
         _pos.y += bar.lift;
         const fill = barFill(s.mode, spans, w.id, s.tMs);
-        at[f].push({ x: _pos.x, y: _pos.y, z: _pos.z, ...bar, fill });
-        if (concealed || bar.alpha <= 0 || behindSlab(cam, f) || !barWanted(w, selectWorkerState(s, w.id)) || speechOf(s, w.id, a.pose) !== null) return;
+        at[f].push({ x: _pos.x, y: _pos.y, z: _pos.z, ...bar, mpp: mppCss, fill });
+        if (concealed || !barInRange(bar.alpha, slots[f][i].level > 0.5) || behindSlab(cam, f) || !barWanted(w, selectWorkerState(s, w.id)) || speechOf(s, w.id, a.pose) !== null) return;
         if ((a.pose?.activity ?? "desk") === "desk" && behindOwnMonitor(cam, a.head, w.workstation)) return;
         _v.copy(_pos).project(camera);
         if (_v.z > 1 || Math.abs(_v.x) > ON_SCREEN || Math.abs(_v.y) > ON_SCREEN) return;
         tags ??= tagRects(gl.domElement);
         const rect = barRect((_v.x * 0.5 + 0.5) * size.width, (0.5 - _v.y * 0.5) * size.height, bar, mppCss);
+        screens ??= monitorRects(monitors[f], camera, size);
+        // A monitor in front of the owner would pass for the bar's place; one beyond is background to a solid bar (progressBar.barRaise).
+        const inFront = screens.filter((m) => m.dist < dist);
+        const beyond = screens.filter((m) => m.dist >= dist);
+        // Its owner's own tag shows and it has no room under it: it rises over the tag, tag and bar stacked over the one head.
+        const card = cards.get(w.id);
+        const own = card && card.style.visibility === "visible" ? rectIn(card, gl.domElement) : null;
+        const raise = barRaise(rect, own ? [...inFront, own] : inFront, beyond, CLEAR_RAISE_MAX_PX + (own ? own.b - own.t + OWN_TAG_REACH_PX : 0));
+        if (raise === null) return;
+        if (raise > 0) { rect.t -= raise; rect.b -= raise; }
         if (underTag(rect, tags)) return;
+        slots[f][i].raiseGoal = raise;
         const focus = w.id === s.hoveredWorkerId || w.id === s.selectedWorkerId || w.id === followFocus.id;
         const tier: BarTier = focus ? 0 : fill !== null || streamed ? 1 : 2;
         cands.push({ id: w.id, tier, dist, up: slots[f][i].level > 0.5, rect });
@@ -155,16 +192,19 @@ export function ProgressBars() {
         slot.level = easeLight(slot.level, wanted ? 1 : 0, dt, false);
         // While it fades out, it keeps the share it last showed (or the sweep, if it had none).
         if (wanted) slot.fill = p.fill;
-        const level = p ? slot.level * p.alpha : 0;
+        // Up at its new place in a fade's time, never in a jump; a bar coming up starts there.
+        slot.raise = wanted && slot.level > 0.02 ? easeLight(slot.raise, slot.raiseGoal, dt, false) : wanted ? slot.raiseGoal : slot.raise;
+        const level = p ? slot.level : 0;
         const lit = level > 0.002;
         // Parked where its owner sits when dark, so even an unlit instance stays on its floor.
+        const raised = p ? slot.raise * p.mpp : 0;
         const head = p ?? { x: w.workstation.position[0], y: personFloor(w).floorY + 1.5, z: w.workstation.position[2], w: 0, h: 0, lift: 0 };
-        _m.compose(_pos.set(head.x, head.y, head.z), _q, lit ? _s.set(head.w, head.h, 1) : _s.set(0, 0, 0));
+        _m.compose(_pos.set(head.x, head.y + raised, head.z), _q, lit ? _s.set(head.w, head.h, 1) : _s.set(0, 0, 0));
         mesh.setMatrixAt(i, _m);
         iBar.setXYZ(i, slot.fill ?? -1, lit ? level : 0, slot.phase);
         if (!lit) return;
         any = true;
-        if (import.meta.env.DEV) debug.push(screenRect({ id: w.id, floor: f, level, wanted, fill: slot.fill }, head, camera, size, viewport.dpr));
+        if (import.meta.env.DEV) debug.push(screenRect({ id: w.id, floor: f, level, wanted, fill: slot.fill }, { ...head, y: head.y + raised, lift: head.lift + raised }, camera, size, viewport.dpr));
       });
       mesh.instanceMatrix.needsUpdate = true;
       iBar.needsUpdate = true;

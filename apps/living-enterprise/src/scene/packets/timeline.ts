@@ -35,6 +35,9 @@ export const LAND_PULSE = 0.16;
 /** 150 ms of real time between packets fanned out by one sender, in progress units at the default speed. */
 export const STAGGER_STEP = (150 * DEFAULT_SPEED) / LINK_DURATION_MS;
 
+/** A handoff over a line longer than this (m) is filmed from its receiver (followLong.ts): the far end is not who the frame is about. */
+export const LONG_LINE_M = 9;
+
 export interface Packet {
   link: ActiveLink;
   /** `from>to#stepId`: stable while the link lives. */

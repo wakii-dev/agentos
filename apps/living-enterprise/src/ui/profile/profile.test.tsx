@@ -35,14 +35,16 @@ afterEach(() => {
 });
 
 describe("where a worker comes from (Stage 5)", () => {
-  it("a real worker's run says it is from the platform and how many runs it has; the heading carries the run", () => {
+  it("a real worker's run says where its data comes from and how many copies run, in plain words; the heading is the worker's own name", () => {
     const run = DEMO_WORKERS.find((w) => w.instanceOf === "w_coordinator" && w.instance === 2)!;
     open(run.id);
     const dialog = screen.getByRole("dialog");
-    expect(text(within(dialog).getByRole("heading", { level: 2 }))).toBe(`An Điều Phối Ticket AMS · bản 2/${run.instances}`);
-    expect(text(within(dialog).getByTestId("profile-provenance"))).toBe("Từ nền tảng AgentOS (CI, 2026-11-07)");
-    expect(text(within(dialog).getByTestId("profile-runs"))).toBe(`Đang chạy ${run.instances} bản song song`);
-    expect(text(dialog)).toContain(t(run.capabilities[0]));
+    expect(text(within(dialog).getByRole("heading", { level: 2 }))).toBe("An Điều Phối Ticket AMS");
+    expect(text(within(dialog).getByTestId("profile-provenance"))).toBe("Mô phỏng theo hồ sơ trên nền tảng, 07/11/2026");
+    // Demo Mode: nothing beside a "Mô phỏng" tag may claim to be real (review r3-2).
+    expect(text(dialog)).not.toMatch(/thật/i);
+    expect(text(within(dialog).getByTestId("profile-runs"))).toBe(`Làm song song ở ${run.instances} bàn · Hồ sơ này ở bàn 2`);
+    expect(text(dialog)).toContain(plainTerms(t(run.capabilities[0])));
   });
 
   it("a demo role makes no provenance claim, carries no illustration tag and has a single run", () => {
@@ -67,7 +69,7 @@ describe("at a glance", () => {
     const w = DEMO_WORKERS[0];
     open(w.id);
     const dialog = screen.getByRole("dialog");
-    expect(text(within(dialog).getByRole("heading", { level: 2 }))).toBe(w.name);
+    expect(text(within(dialog).getByRole("heading", { level: 2 }))).toBe(w.baseName ?? w.name);
     const glance = within(dialog).getByTestId("profile-glance");
     expect(text(within(glance).getByTestId("glance-value"))).toContain(money(w.stats.businessValueUsd));
     fireEvent.click(within(dialog).getByRole("tab", { name: "Lịch sử" }));
@@ -118,7 +120,8 @@ describe("at a glance", () => {
     act(() => store().seek(started.t + 1));
     expect(text(screen.getByTestId("glance-now"))).toContain(t(step.name));
     if (feeder.workerId !== step.workerId) {
-      const name = DEMO_WORKERS.find((w) => w.id === feeder.workerId)!.name;
+      const feeding = DEMO_WORKERS.find((w) => w.id === feeder.workerId)!;
+      const name = feeding.baseName ?? feeding.name;
       expect(screen.getByTestId("glance-with").getAttribute("title")).toContain(name);
     }
   });
@@ -159,7 +162,7 @@ describe("Digital Trust", () => {
     openEconomy(w.id);
     const a = autonomyOf(w.delegationLevel);
     const trust = screen.getByTestId("digital-trust");
-    expect(text(within(trust).getByTestId("autonomy-level"))).toBe(`L${w.delegationLevel}`);
+    expect(text(within(trust).getByTestId("autonomy-level"))).toBe(`Cấp ${w.delegationLevel}`);
     expect(text(within(trust).getByTestId("autonomy"))).toContain(t(a.label));
   });
 
@@ -188,7 +191,8 @@ describe("Digital Trust", () => {
     const w = DEMO_WORKERS[0];
     open(w.id);
     const a = autonomyOf(w.delegationLevel);
-    expect(text(screen.getByTestId("profile-autonomy"))).toContain(`${a.code} · ${t(a.label)}`);
+    expect(text(screen.getByTestId("profile-autonomy"))).toContain(`${t(a.level)} · ${t(a.label)}`);
+    expect(text(screen.getByTestId("profile-autonomy"))).not.toMatch(/\bL\d\b/);
     expect(text(screen.getByRole("dialog").querySelector("header"))).not.toContain(w.skillTypes[0]);
   });
 });
@@ -215,6 +219,9 @@ describe("plain words on the Overview tab", () => {
 
   it("glosses English terms in real workflow names, in Vietnamese only", () => {
     expect(plainTerms("Theo dõi SLA & nhắc assignee (bước 7)")).toBe("Theo dõi SLA & nhắc người phụ trách (bước 7)");
+    expect(plainTerms("Gắn trường monitor & chuyển team dự án (bước 5)")).toBe("Gắn trường theo dõi & chuyển nhóm dự án (bước 5)");
+    expect(plainTerms("Phản hồi kết quả cho requester (bước 8)")).toBe("Phản hồi kết quả cho người yêu cầu (bước 8)");
+    expect(plainTerms("Điều phối ticket AMS")).toBe("Điều phối yêu cầu hỗ trợ");
     setLocale("en");
     expect(plainTerms("Remind the assignee")).toBe("Remind the assignee");
     setLocale("vi");
@@ -227,5 +234,25 @@ describe("plain words on the Overview tab", () => {
       cleanup();
       act(() => store().selectWorker(null));
     }
+  });
+});
+
+// Review r3-2: executives read this panel. No developer's word in its header, no worker's profile says where it was built.
+describe("the profile speaks to an executive", () => {
+  it.each(["vi", "en"] as const)("no platform name, environment or run jargon in the header (%s)", (locale) => {
+    setLocale(locale);
+    const run = DEMO_WORKERS.find((w) => w.instanceOf === "w_coordinator" && w.instance === 2)!;
+    open(run.id);
+    const header = text(screen.getByRole("dialog").querySelector("header"));
+    expect(header).not.toMatch(/AgentOS|\bCI\b|\bagent\b|bản \d+\/\d+|run \d+\/\d+/i);
+    // Provenance keeps its meaning: where it comes from and as of when, in Demo Mode without claiming to be real (review r3-2).
+    expect(header).toContain("07/11/2026");
+    expect(header).not.toMatch(/thật|\breal\b/i);
+  });
+
+  it("the overview shows no untranslated term from a real workflow name (vi)", () => {
+    const run = DEMO_WORKERS.find((w) => w.instanceOf === "w_coordinator")!;
+    open(run.id);
+    expect(text(screen.getByRole("dialog"))).not.toMatch(/\bmonitor\b|\brequester\b|\bassignee\b|\bteam\b/i);
   });
 });

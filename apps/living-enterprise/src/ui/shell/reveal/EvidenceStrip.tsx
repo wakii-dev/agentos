@@ -24,7 +24,8 @@ import type { EvidenceCard } from "./revealModel";
 /** Narrowest a card may be: a long name wraps, it never squeezes. */
 export const CARD_MIN_W = 224;
 export const CARD_GAP = 8;
-const MAX_OUTPUT_LINES = 2;
+/** The most a card lists, the latest kept: three, since a step can end on three decisions (with two, the film's card lost decision 1). */
+const MAX_OUTPUT_LINES = 3;
 
 function StatusMark({ status }: { status: EvidenceCard["status"] }) {
   if (status === "succeeded") return <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-status-ok"><Check aria-hidden className="h-3 w-3" />{t(MSG.statusSucceeded)}</span>;
@@ -91,7 +92,7 @@ const NO_FADE_PX = 0;
  * `action` sits in the header row (the way on, "Tiếp tục"), so the strip and the button share one line
  * of height. `focusStepId` is brought into view on mount: a stopped run opens on the step that failed.
  */
-export function EvidenceStrip({ cards, action, focusStepId }: { cards: EvidenceCard[]; action?: ReactNode; focusStepId?: string | null }) {
+export function EvidenceStrip({ cards, action, focusStepId, runMs }: { cards: EvidenceCard[]; action?: ReactNode; focusStepId?: string | null; /** Start to end of the run (missionStatus.missionRunMs). */ runMs?: number }) {
   useLocale();
   const workers = useStore((s) => s.workers);
   const selectWorker = useStore((s) => s.selectWorker);
@@ -117,6 +118,7 @@ export function EvidenceStrip({ cards, action, focusStepId }: { cards: EvidenceC
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="m-0 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-2">{t(MSG.evidence)}</h3>
           <span className="whitespace-nowrap text-[10px] tabular-nums text-muted">{t(MSG.evidenceCount, { n: cards.length })}</span>
+          {runMs !== undefined && <span data-testid="reveal-run-time" className="truncate text-[10px] tabular-nums text-muted">{t(MSG.runTime, { run: fmt.duration(runMs), work: fmt.duration(cards.reduce((a, c) => a + (c.durationMs ?? 0), 0)) })}</span>}
           {/* More cards than the row shows: the way to them is visible, not a hidden scrollbar. */}
           {overflowing && (
             <span data-testid="reveal-scroll-controls" className="ml-1 flex items-center">

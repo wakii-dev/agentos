@@ -1,7 +1,7 @@
 /**
  * A digital worker's character on the rig (owner 2026-11-08): a subtle expression on its own face (a smile for a
  * step just finished, brows lifted for work just arrived, a natural blink) and its reactions (figureProfile.ts
- * `cueAt`: cheer, wave, await, and "scratch", drawn as a chin rest), laid over the pose humanRig.ts has already given the figure. People
+ * `cueAt`: cheer, wave, await, and "scratch", drawn as a slow shake of the head over the screen: no hand comes up), laid over the pose humanRig.ts has already given the figure. People
  * blink too; they have no cue. Split from humanRig.ts to keep that file in its budget.
  *
  * Calm limits: every gesture is small, eased in and out and about a second long; a prominent one plays
@@ -32,13 +32,15 @@ export interface FaceInput {
   dt: number;
   animate: boolean;
   offline: boolean;
+  /** Something has gone wrong and they are on it: brows lifted, no smile. */
+  concerned?: boolean;
 }
 
 /** The face, every frame the figure is on screen (held poses included: it is only uniforms). x blink, y smile, z brows. */
 export function driveFace(face: THREE.Vector3, c: CharacterState, o: FaceInput): void {
   const k = o.animate ? 1 - Math.exp(-o.dt * 6) : 1;
   c.smile += ((o.cue.face === "smile" ? 1 : 0) - c.smile) * k;
-  c.attentive += ((o.cue.face === "attentive" ? 1 : 0) - c.attentive) * k;
+  c.attentive += ((o.cue.face === "attentive" || o.concerned ? 1 : 0) - c.attentive) * k;
   // Offline: eyes half closed, at rest. A smile narrows the eyes already, so a blink on top of it is a lighter one.
   const shut = o.offline ? 0.55 : o.animate ? blinkAt(o.id, o.clock) * (1 - 0.4 * c.smile) : 0;
   face.set(shut, c.smile, c.attentive);
@@ -70,14 +72,14 @@ export function reactionWeight(c: CharacterState, cue: Cue, granted: boolean, to
 export interface PostureDelta { chestYaw: number; headYaw: number; chestPitch: number; headPitch: number }
 
 /** The upper body's part of the reaction: turned to the receiver or the approver, a lift of the chin for a cheer. */
-export function reactionPosture(kind: Reaction | null, w: number, towardsYaw: number | null): PostureDelta {
+export function reactionPosture(kind: Reaction | null, w: number, towardsYaw: number | null, s = 0): PostureDelta {
   const yaw = THREE.MathUtils.clamp(towardsYaw ?? 0, -1.3, 1.3);
   switch (kind) {
     case "await": return { chestYaw: yaw * 0.35 * w, headYaw: yaw * 0.6 * w, chestPitch: -0.04 * w, headPitch: -0.12 * w };
     case "wave": return { chestYaw: yaw * 0.3 * w, headYaw: yaw * 0.55 * w, chestPitch: -0.03 * w, headPitch: -0.1 * w };
     case "cheer": return { chestYaw: 0, headYaw: 0, chestPitch: -0.05 * w, headPitch: -0.14 * w };
-    // Leaning in a little more over the chin rest; the head's pitch stays soft (led-2: 0.46 rad stretched the neck).
-    case "scratch": return { chestYaw: 0, headYaw: 0, chestPitch: 0.04 * w, headPitch: 0.03 * w };
+    // Leaning in a little more, a slow small shake of the head at what the screen says.
+    case "scratch": return { chestYaw: 0, headYaw: 0.07 * w * Math.sin(s * Math.PI * 2 * 0.8), chestPitch: 0.04 * w, headPitch: 0.03 * w };
     default: return { chestYaw: 0, headYaw: 0, chestPitch: 0, headPitch: 0 };
   }
 }
@@ -167,67 +169,23 @@ export function handProbes(g: THREE.BufferGeometry, skeleton: THREE.Skeleton, si
 }
 
 /**
- * Under the chin, in the head's own frame (it follows a bowed or turned head): the point the resting hand meets, a
- * little to the hand's own `side` of the centre line (+1 the head's left), and the way that hand points from wrist to
- * knuckles (up and a little back). The jaw is the bottom of the head's box (figureLook.ts `head`), its tip about
- * 4–7 cm forward of the centre.
+ * Where a hand goes for the two gestures that bring it up to the face, from the head's real centre and size (r3-2: both were
+ * measured from the head BONE, at the base of the skull, so a phone "at the ear" and a coffee "at the lips" put the hand on
+ * the throat, 2 to 4 cm from it). `left`, `fwd`: the figure's axes, world. `side`: +1 the figure's left.
  */
-export function chinOf(hs: HeadSpace, side: number, outChin: THREE.Vector3, outAlong: THREE.Vector3): void {
+export function earHold(hs: HeadSpace, left: THREE.Vector3, fwd: THREE.Vector3, side: number): { wrist: THREE.Vector3; ear: THREE.Vector3 } {
   _m.multiplyMatrices(hs.bone.matrixWorld, hs.boneInverse);
-  outChin.set(hs.centre.x + side * CHIN.across, hs.centre.y - hs.radii.y - CHIN.below, hs.centre.z + CHIN.forward).applyMatrix4(_m);
-  outAlong.set(-side * CHIN.along[0], CHIN.along[1], CHIN.along[2]).transformDirection(_m);
+  const c = hs.centre.clone().applyMatrix4(_m);
+  const ear = c.clone().addScaledVector(left, side * (hs.radii.x + 0.018)).addScaledVector(fwd, 0.01);
+  return { ear, wrist: ear.clone().addScaledVector(left, side * 0.05).addScaledVector(UP, -0.085).addScaledVector(fwd, -0.01) };
 }
 
-/**
- * The chin rest's numbers (m and directions; side +1). `below`: where the hand's top meets the jaw, under the head box's
- * bottom; `forward`: the chin's tip ahead of the head's centre; `along`: wrist to knuckles, head frame; `pole`: the
- * elbow's bend (down, forward, out to its own side), as low and as far onto the desk as the arm reaches (seated, the
- * elbow ends about 9 cm over the desk top at its front edge).
- */
-export const CHIN = { across: 0.006, below: 0, forward: 0.05, along: [0.12, 0.8, -0.35], pole: [1, 0.75, 0.4] } as const;
-
-const _cn = new THREE.Vector3();
-const _al = new THREE.Vector3();
-const _nk = new THREE.Vector3();
-
-/** The highest of a hand's vertices (`handProbes`, skinned as drawn) over the jaw, in the head's rest frame (m from its centre); -Infinity if none is under the jaw. */
-function topUnderJaw(hs: HeadSpace, a: RaisedArm): number {
-  a.upper.updateWorldMatrix(true, true);
-  a.body.updateWorldMatrix(true, false);
+/** The wrist beside a mug at the lips, out to the right of the mouth and well in front of the throat, and the mug's centre (world). */
+export function sipHold(hs: HeadSpace, left: THREE.Vector3, fwd: THREE.Vector3): { wrist: THREE.Vector3; mug: THREE.Vector3 } {
   _m.multiplyMatrices(hs.bone.matrixWorld, hs.boneInverse);
-  _mi.copy(_m).invert();
-  let top = -Infinity;
-  for (const i of a.probes) {
-    a.body.getVertexPosition(i, _pt).applyMatrix4(a.body.matrixWorld).applyMatrix4(_mi).sub(hs.centre);
-    if (Math.abs(_pt.x) < hs.radii.x && _pt.z > -0.02) top = Math.max(top, _pt.y);
-  }
-  return top;
-}
-
-/**
- * A thoughtful chin rest (the FAILED gesture, led-2: a hand to the temple read as a head-scratch or as a hand through
- * the skull in two reviews): the arm on `side`'s own side, so it never crosses the face and is seen down to the elbow,
- * the elbow down towards the desk (`pole`), the curled hand under the chin. `w` 0..1 eases it in from where the pose left
- * the hand. The hand's own vertices are walked down until its top just meets the jaw (the bottom of the head's box):
- * a hand's size differs per person, and its curled fingers would otherwise go up into the jaw.
- */
-export function chinRest(hs: HeadSpace, a: RaisedArm, side: number, pole: THREE.Vector3, w = 1): void {
-  if (w < 1e-3) return;
-  chinOf(hs, side, _cn, _al);
-  const palm = a.hand.getWorldPosition(_wr).distanceTo(a.fingers.getWorldPosition(_nk));
-  const goal = _cn.clone().addScaledVector(_al, -palm);
-  lift(a.upper, a.fore, a.hand, a.fingers, goal, w, pole, _al);
-  if (w < 0.5) return;
-  const jaw = -hs.radii.y - CHIN.below;
-  for (let i = 0; i < 3; i++) {
-    const over = topUnderJaw(hs, a) - jaw;
-    if (Math.abs(over) < 0.002 || !Number.isFinite(over)) return;
-    // Down (or up) along the head's own up.
-    _push.set(0, 1, 0).transformDirection(_m).multiplyScalar(-over);
-    goal.add(_push);
-    reach(a.upper, a.fore, a.hand, goal, pole);
-    aimHand(a.hand, a.fingers, _al);
-  }
+  const c = hs.centre.clone().applyMatrix4(_m);
+  const mug = c.clone().addScaledVector(fwd, hs.radii.z + 0.08).addScaledVector(UP, -hs.radii.y * 0.55 - 0.012);
+  return { mug, wrist: mug.clone().addScaledVector(left, -0.075).addScaledVector(UP, -0.02) };
 }
 
 const _push = new THREE.Vector3();
@@ -295,12 +253,13 @@ function lift(upper: THREE.Bone, fore: THREE.Bone, hand: THREE.Bone, fingers: TH
 
 /**
  * The hands' part, after the pose has placed them: a cheer raises the right hand a little above the
- * shoulder; a wave lifts the hand on the receiver's side beside the head and waves it twice, gently; a
- * scratch (a step just failed) is a chin rest on the viewer's side (`chinRest`); waiting rests both hands still.
- * A raised hand then keeps clear of the head and its hair (`clearHead`).
+ * shoulder; a wave lifts the hand on the receiver's side beside the head and waves it twice, gently; waiting rests
+ * both hands still. A raised hand then keeps clear of the head and its hair (`clearHead`). A scratch (a step just failed)
+ * raises no hand: a hand at the chin or the temple read as choking, a head-scratch or a hand through the skull in three
+ * reviews (led-2, r3-2); it is all in the posture (`reactionPosture`), the hands stay at the desk.
  */
-export function reactionHands(a: ArmRig, kind: Reaction | null, w: number, cue: Cue, towardsYaw: number | null, viewerLeft: boolean): void {
-  if (kind === null || w < 1e-3) return;
+export function reactionHands(a: ArmRig, kind: Reaction | null, w: number, cue: Cue, towardsYaw: number | null): void {
+  if (kind === null || kind === "scratch" || w < 1e-3) return;
   const { bones: b, left, fwd } = a;
   const armL = armOf(a, 1);
   const armR = armOf(a, -1);
@@ -319,26 +278,13 @@ export function reactionHands(a: ArmRig, kind: Reaction | null, w: number, cue: 
     raise(armR, _t.clone(), _p.copy(left).multiplyScalar(-0.9).addScaledVector(UP, -0.3).clone(), UP);
     return;
   }
-  if (kind === "wave") {
-    // The hand nearer the receiver: a positive yaw is to the figure's left.
-    const onLeft = (towardsYaw ?? 0) >= 0;
-    const side = onLeft ? 1 : -1;
-    const arm = onLeft ? armL : armR;
-    arm.upper.getWorldPosition(_s);
-    const sway = 0.04 * Math.sin(cue.s * Math.PI * 2 * 1.8);
-    _t.copy(_s).addScaledVector(UP, 0.24).addScaledVector(fwd, 0.12).addScaledVector(left, side * (0.16 + sway));
-    _d.copy(UP).addScaledVector(left, side * 0.25);
-    raise(arm, _t.clone(), _p.copy(left).multiplyScalar(side * 0.9).addScaledVector(UP, -0.4).clone(), _d.clone());
-    return;
-  }
-  // "scratch" (figureProfile.ts, a step just failed): the chin rest on the viewer's side, eased in and out with the
-  // reaction. It replaced a hand to the temple after two reviews (led-2): that read as a hand through the skull.
-  const side = viewerLeft ? 1 : -1;
-  chinRest(a.headSpace, side < 0 ? armR : armL, side, chinPole(left, fwd, side, _p), w);
-}
-
-/** The pole of a chin-resting arm: the elbow down, forward onto the desk and a little out to its own side. */
-export function chinPole(left: THREE.Vector3, fwd: THREE.Vector3, side: number, out: THREE.Vector3): THREE.Vector3 {
-  const [down, ahead, aside] = CHIN.pole;
-  return out.copy(UP).multiplyScalar(-down).addScaledVector(fwd, ahead).addScaledVector(left, side * aside);
+  // A wave: the hand nearer the receiver (a positive yaw is to the figure's left).
+  const onLeft = (towardsYaw ?? 0) >= 0;
+  const side = onLeft ? 1 : -1;
+  const arm = onLeft ? armL : armR;
+  arm.upper.getWorldPosition(_s);
+  const sway = 0.04 * Math.sin(cue.s * Math.PI * 2 * 1.8);
+  _t.copy(_s).addScaledVector(UP, 0.24).addScaledVector(fwd, 0.12).addScaledVector(left, side * (0.16 + sway));
+  _d.copy(UP).addScaledVector(left, side * 0.25);
+  raise(arm, _t.clone(), _p.copy(left).multiplyScalar(side * 0.9).addScaledVector(UP, -0.4).clone(), _d.clone());
 }

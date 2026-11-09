@@ -212,7 +212,7 @@ describe("value reveal", () => {
     // beside "Ước tính" and the DEMO badge — none of it beside the headline.
     const period = periodKpis(store().workers).businessValueUsd;
     const footnote = within(reveal).getByTestId("reveal-footnote");
-    expect(text(within(footnote).getByTestId("reveal-period-total"))).toBe(`Tổng hôm nay: ${money(period + m.estimatedValueUsd)}`);
+    expect(text(within(footnote).getByTestId("reveal-period-total"))).toBe(`Cộng dồn từ 01/10/2026: ${money(period + m.estimatedValueUsd)}`);
     expect(within(footnote).getByTestId("demo-badge")).toBeTruthy();
     expect(text(footnote)).toContain("Ước tính");
     expect(text(reveal).indexOf("Ước tính")).toBeGreaterThan(text(reveal).indexOf(usd(m.estimatedValueUsd, 0)));
@@ -257,20 +257,20 @@ describe("value reveal", () => {
     expect(within(block).getByTestId("demo-badge")).toBeTruthy();
   });
 
-  it("counts the headline up to the exact value, after the title", async () => {
+  it("draws the card with its content, the headline counting up to the exact value", async () => {
     store().setReducedMotion(false);
     render(<Harness />);
     let m!: Mission;
     act(() => { store().setIntro("done"); m = successfulMission(); });
     const reveal = screen.getByTestId("value-reveal");
     const exact = usd(m.estimatedValueUsd, 0);
-    // The number is not on screen yet: the stage dims and the title lands first.
-    expect(within(reveal).getByTestId("reveal-value").getAttribute("aria-hidden")).toBe("true");
-    expect((within(reveal).getByTestId("reveal-continue") as HTMLButtonElement).disabled).toBe(true);
-    await waitFor(() => expect(within(reveal).getByTestId("reveal-value").getAttribute("aria-hidden")).toBeNull(), { timeout: 3000 });
+    // The card is drawn with its content from the first frame (review of the film: blank for up to 7 s): a number that is not $0, the
+    // evidence, the way on. Only the number still counts its last stretch.
     expect(text(within(reveal).getByTestId("reveal-value"))).not.toBe(exact);
+    expect(text(within(reveal).getByTestId("reveal-value"))).not.toBe("$0");
+    expect(within(reveal).getByTestId("reveal-evidence")).toBeTruthy();
+    expect((within(reveal).getByTestId("reveal-continue") as HTMLButtonElement).disabled).toBe(false);
     await waitFor(() => expect(text(within(reveal).getByTestId("reveal-value"))).toBe(exact), { timeout: 4000 });
-    await waitFor(() => expect((within(reveal).getByTestId("reveal-continue") as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 });
     const last = m.events[m.events.length - 1];
     if (last.type === "mission.completed") expect(text(within(reveal).getByTestId("reveal-outcome"))).toBe(t(last.outcome));
   }, 12_000);

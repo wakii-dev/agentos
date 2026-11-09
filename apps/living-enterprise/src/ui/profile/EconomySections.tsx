@@ -1,6 +1,7 @@
 /** Economy tab building blocks: token economics · digital salary · model mix. */
 import type { WorkerEconomy } from "@/domain/economics";
-import { MODEL_PRICING, totalTokens } from "@/domain/pricing";
+import { totalTokens } from "@/domain/pricing";
+import { modelLabel } from "@/ui/labels";
 import { reportedStat, type TokenUsage, type Worker } from "@/domain/types";
 import { COMMON, fmt, t } from "@/i18n";
 import { Metric, Provenance } from "@/ui/common";
@@ -99,7 +100,6 @@ export function SalaryBreakdown({ worker, e }: { worker: Worker; e: WorkerEconom
 }
 
 export function ModelMix({ worker, missionTokens, missionCostUsd }: { worker: Worker; missionTokens: TokenUsage | undefined; missionCostUsd: number }) {
-  const pricing = worker.model ? MODEL_PRICING[worker.model] : undefined;
   const mt = missionTokens ? totalTokens(missionTokens) : 0;
   return (
     <Section title={t(MSG.modelMix)} hint={worker.kind === "ai" ? t(MSG.modelMixSingle) : undefined} testId="model-mix">
@@ -111,7 +111,7 @@ export function ModelMix({ worker, missionTokens, missionCostUsd }: { worker: Wo
       ) : (
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between text-sm">
-            <span className="text-ink">{pricing?.label ?? worker.model}</span>
+            <span className="text-ink">{modelLabel(worker.model)}</span>
             <span className="tabular-nums text-ink-2">100%</span>
           </div>
           <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-card-2"><div className="h-full w-full rounded-full bg-ai" /></div>

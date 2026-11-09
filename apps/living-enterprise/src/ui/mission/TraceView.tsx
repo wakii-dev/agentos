@@ -26,7 +26,7 @@ export function TraceView({ kind }: { kind: TraceKind }) {
   const failed = snapshot.failedSteps > 0;
   const formula = (() => {
     switch (kind) {
-      case "value": return t(failed ? MISSION.traceValueFailed : MISSION.traceValueHow, { n: trace.rows.length, basis: basisText(valueBasis(econ.timeSavedHours, econ.savingsUsd, econ.revenueUsd)) ?? "" });
+      case "value": return t(failed ? MISSION.traceValueFailed : MISSION.traceValueHow, { n: trace.rows.length, basis: basisText(valueBasis(econ.timeSavedHours, econ.savingsUsd, econ.revenueUsd), "mission") ?? "" });
       case "hours": return t(failed ? MISSION.traceHoursFailed : MISSION.traceHoursHow, { manual: fmt.hours(trace.manualHours), human: fmt.hours(trace.humanHours), total: fmt.hours(trace.total) });
       case "tokens": return t(MISSION.traceTokensHow, { n: trace.rows.length, total: fmt.tokens(trace.total) });
       case "cost": return t(MISSION.traceCostHow, { total: costUsd(trace.total), llm: costUsd(llm), infra: usd(trace.infraCostUsd) });

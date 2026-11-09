@@ -7,12 +7,13 @@
  * (plan.ts FOOTPRINT). Pure.
  */
 import type { Batch, Piece } from "../batch";
+import { ROOM_GLASS } from "./glass";
 import { pieceAt } from "../batch";
 import type { Zone } from "../zones";
 import { ZONE_RUG } from "../zones";
 import { FABRIC } from "./furniture";
 
-const GLASS = "#c3dcff";
+const GLASS = ROOM_GLASS;
 const FRAME = "#3b4260";
 const BLACK = "#25272c";
 const STEEL = "#9aa0aa";

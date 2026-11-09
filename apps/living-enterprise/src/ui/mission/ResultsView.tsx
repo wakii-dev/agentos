@@ -67,7 +67,7 @@ export function ResultsView() {
   const tokenIds = workers.filter((w) => snapshot.tokensByWorker[w.id]).map((w) => w.id);
   const costIds = tokenIds.filter((id) => (snapshot.llmCostByWorker[id] ?? 0) > 0);
   const nameOf = (id: string) => byId.get(id)?.name ?? id;
-  const basis = succeeded ? basisText(valueBasis(econ.timeSavedHours, econ.savingsUsd, econ.revenueUsd)) : null;
+  const basis = succeeded ? basisText(valueBasis(econ.timeSavedHours, econ.savingsUsd, econ.revenueUsd), "mission") : null;
   const toggle = (k: TraceKind) => setTrace((cur) => (cur === k ? null : k));
 
   return (

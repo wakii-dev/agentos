@@ -37,7 +37,7 @@ const EXPECT: Record<keyof typeof EVENTS, Record<Locale, string[]>> = {
   "mission.started": { vi: ["Nhiệm vụ bắt đầu"], en: ["Mission started"] },
   "step.started": { vi: ["Bảo Long", "bắt đầu", "Thu thập log"], en: ["Bảo Long", "started", "Collect logs"] },
   handoff: { vi: ["Bảo Long", "Minh Quân", "Gói log"], en: ["Bảo Long", "Minh Quân", "Log bundle"] },
-  tokens: { vi: ["Minh Quân", "12,8K", "token", MODEL.label], en: ["Minh Quân", "12.8K", "tokens", MODEL.label] },
+  tokens: { vi: ["Minh Quân", "12,8K", "token", "Mô hình AI nội bộ"], en: ["Minh Quân", "12.8K", "tokens", "In-house AI model"] },
   output: { vi: ["Minh Quân", "3 nhóm lỗi"], en: ["Minh Quân", "3 error groups"] },
   "approval.requested": { vi: ["Minh Quân", "phê duyệt", "Mở ticket", "cao"], en: ["Minh Quân", "approval", "Open ticket", "high"] },
   "approval.decided": { vi: ["CTO", "đã duyệt", "Phân tích sự cố"], en: ["CTO", "approved", "Analyse incident"] },

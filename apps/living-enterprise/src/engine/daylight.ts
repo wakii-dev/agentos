@@ -58,12 +58,14 @@ const DUSK: DayLook = {
  * beige sky" next to the others' dusk. The windows show the first few degrees over the horizon (WorldBackdrop's sky), and
  * the morning's horizon was a wide peach (#e9d2b4) over a warm grey fog: through the glass the sky read as a flat beige haze.
  * Now a deeper blue overhead, a pale clear blue at the horizon with the warm glow only on the sun's side, and a cool haze.
+ * Round 2 (the error captures again: "washed pale grey-white"): at #c9dcef the horizon, all the windows show of the sky, went
+ * near white through the tone map; it is a clear mid blue now, and the haze and the glass's low reflection with it.
  */
 const MORNING: DayLook = {
-  skyTop: "#2c56a6", skyMid: "#6f98d2", skyHorizon: "#c9dcef", skyGlow: "#ffdcae", glowStrength: 0.45, stars: 0,
-  fog: "#9cadc6",
+  skyTop: "#2c56a6", skyMid: "#5f8ccc", skyHorizon: "#9fbfe3", skyGlow: "#ffdcae", glowStrength: 0.45, stars: 0,
+  fog: "#8ea5c4",
   sun: "#ffdcb4", sunIntensity: 3.0, hemiSky: "#bccdf2", hemiGround: "#3a3440", hemiIntensity: 0.3, frontIntensity: 0.45, envIntensity: 0.46,
-  glassLow: "#cbd9e8", glassHigh: "#5f7fba", waterLow: "#cfdcea", waterHigh: "#5772a8",
+  glassLow: "#a9c3df", glassHigh: "#5f7fba", waterLow: "#b4c8e0", waterHigh: "#5772a8",
   litWindows: 0.3, streetLights: 0.25,
 };
 

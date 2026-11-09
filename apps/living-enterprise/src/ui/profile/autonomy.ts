@@ -19,19 +19,22 @@ const LEVEL: readonly Message[] = [
 
 export const AUTONOMY_MSG = defineMessages({
   unknown: { vi: "Chưa rõ mức tự chủ", en: "Autonomy level unknown" },
+  levelUnknown: { vi: "Chưa rõ cấp", en: "Level unknown" },
   approvalRequired: { vi: "Cần người phê duyệt", en: "Human approval required" },
   noGate: { vi: "Không có cổng phê duyệt", en: "No approval gate" },
 });
 
 export interface Autonomy {
-  /** "L0" … "L5", "L?" when the level cannot be read. */
+  /** "L0" … "L5", "L?" when the level cannot be read: the platform's code, for tests and logs. */
   code: string;
+  /** The level as a reader is told it: "Cấp 2" (the platform's term, naming-map `delegation_level`), never "L2". */
+  level: Message;
   label: Message;
   requiresApproval: boolean;
 }
 
 export function autonomyOf(level: number): Autonomy {
   const label = Number.isInteger(level) ? LEVEL[level] : undefined;
-  if (!label) return { code: "L?", label: AUTONOMY_MSG.unknown, requiresApproval: true };
-  return { code: `L${level}`, label, requiresApproval: level >= APPROVAL_REQUIRED_FROM };
+  if (!label) return { code: "L?", level: AUTONOMY_MSG.levelUnknown, label: AUTONOMY_MSG.unknown, requiresApproval: true };
+  return { code: `L${level}`, level: { vi: `Cấp ${level}`, en: `Level ${level}` }, label, requiresApproval: level >= APPROVAL_REQUIRED_FROM };
 }

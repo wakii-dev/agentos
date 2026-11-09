@@ -17,7 +17,7 @@
 import { describe, expect, it } from "vitest";
 import "../building/walkable";
 import type { Mission, MissionEvent, Vec3 } from "@/domain/types";
-import { floorOf, floorY, type FloorIndex } from "@/engine/levels";
+import { CEILING_CLEAR, floorOf, floorY, type FloorIndex } from "@/engine/levels";
 import { DEFAULT_SPEED, useStore, type AppState } from "@/engine/store";
 import { liveAnchor } from "../liveAnchor";
 import { findPerson, isHuman, peopleOf, type Person } from "../people";
@@ -25,12 +25,12 @@ import { ENTRANCE_T, EXTERIOR_KEYS, OVERVIEW_KEY } from "../introPath";
 import { TOWER_D, TOWER_W } from "../WorldBackdrop";
 import { localYawTo } from "../anchors";
 import { framesHead, obstaclesOn, screenOf } from "../cameraShots";
-import { FLIGHTS, FLIGHT_W } from "../building/plan";
+import { FLIGHTS, FLIGHT_W, LIFT } from "../building/plan";
 import { monitorBox, sightClear } from "../floorplan";
 import { foregroundClear } from "../followCamera";
 import { headHidden } from "../sightline";
 import { cameraBlocked } from "./clearance";
-import { stateAt, tourLens, worldOf } from "./moments";
+import { LETTERBOX, stateAt, tourLens, worldOf } from "./moments";
 import { insidePlate } from "./routes";
 import { joinSpikes, sampled } from "./smoothness";
 import { planTour, TOUR_MAX_S, type TourPlan } from "./tour";
@@ -183,6 +183,38 @@ function checkMissionTour(p: TourPlan, m: Mission, s: AppState): void {
   expect(p.captions.map((c) => c.id)).toEqual(expect.arrayContaining(["arrival", "approval", "result"]));
 }
 
+// Film review (intro at 16 s): a distorted head cut off in the foreground of the glide, the camera skimming a worker.
+describe("no head passes across the near plane of the tour's way", () => {
+  it("keeps every head in the picture at least NEAR_HEAD_M from the lens indoors, the hero mission's further", () => {
+    for (const m of s0.missions) {
+      const s = { ...s0, missionId: m.id };
+      const p = plan(m);
+      let nearest = Infinity;
+      let where = "";
+      for (let t = ENTRANCE_T; t < p.duration; t += 0.1) {
+        const pos = p.pos.sample(t) as Vec3;
+        const mt = p.missionAt(t);
+        const at = mt === null ? s : stateAt(s, m, mt);
+        const pose = { position: pos, target: p.tgt.sample(t) as Vec3 };
+        const lens = tourLens(VIEW.width, VIEW.height, p.fov.sample(t)[0]);
+        for (const q of peopleOf(at)) {
+          const a = liveAnchor(at, q);
+          if (a.floor !== floorOf(pos[1])) continue;
+          const on = screenOf(lens, pose, a.head);
+          if (!on || on[0] < 0 || on[0] > VIEW.width || on[1] < VIEW.height * LETTERBOX || on[1] > VIEW.height * (1 - LETTERBOX)) continue;
+          const d = norm(sub(a.head, pos));
+          if (d < nearest) { nearest = d; where = `${q.id} at ${t.toFixed(1)} s (${p.beatAt(t)})`; }
+        }
+      }
+      expect(nearest, `${m.id}: ${where}`).toBeGreaterThanOrEqual(m.id === s0.missions[0].id ? NEAR_HEAD_HERO_M : NEAR_HEAD_M);
+    }
+  }, 60_000);
+});
+
+/** Measured with the way's bends round people (ways.dodged, glide.glideCorners): 1.3 m at the worst before, on m_hr. */
+const NEAR_HEAD_M = 1.4;
+const NEAR_HEAD_HERO_M = 2.3;
+
 function checkCamera(p: TourPlan): void {
   const pos = (t: number) => p.pos.sample(t);
   const dir = (t: number) => unit(sub(p.tgt.sample(t), p.pos.sample(t)));
@@ -334,4 +366,32 @@ describe("the lobby beat keeps the stair at the side", () => {
       for (let dt = 0; dt <= 1.6; dt += 0.2) expect(stairShare(p, entry.end + dt), `${m.id} at ${(entry.end + dt).toFixed(1)} s`).toBeLessThanOrEqual(0.25);
     }
   });
+
+  // Round 2 (intro 02 at the entry's end + 0.4 s): coming in right of the stair, the glass lift beside the atrium took the
+  // right third (64–100 % of the width), its panes doubling the floor in reflections. Both stay bands at the edges.
+  it("leaves the glass lift at most a quarter of the frame's width over the same span", () => {
+    for (const m of s0.missions) {
+      const p = plan(m);
+      const entry = p.shots.find((x) => x.beat === "entry")!;
+      for (let dt = 0; dt <= 1.6; dt += 0.2) expect(liftShare(p, entry.end + dt), `${m.id} at ${(entry.end + dt).toFixed(1)} s`).toBeLessThanOrEqual(0.25);
+    }
+  });
 });
+
+/** The share of the frame's width (0..1) the ground floor's glass lift shaft takes at tour second `t` (its box, floor to ceiling). */
+function liftShare(p: TourPlan, t: number): number {
+  const pos = p.pos.sample(t) as Vec3;
+  const tgt = p.tgt.sample(t) as Vec3;
+  const lens = tourLens(VIEW.width, VIEW.height, p.fov.sample(t)[0]);
+  const cols = new Set<number>();
+  for (let u = 0; u <= 1.0001; u += 0.05) for (const [ax, az, bx, bz] of [[LIFT.minX, LIFT.minZ, LIFT.minX, LIFT.maxZ], [LIFT.minX, LIFT.maxZ, LIFT.maxX, LIFT.maxZ], [LIFT.maxX, LIFT.maxZ, LIFT.maxX, LIFT.minZ], [LIFT.minX, LIFT.minZ, LIFT.maxX, LIFT.minZ]]) {
+    const xs: number[] = [];
+    for (const y of [0.1, 1.5, CEILING_CLEAR - 0.1]) {
+      const at = screenOf(lens, { position: pos, target: tgt }, [ax + (bx - ax) * u, y, az + (bz - az) * u]);
+      if (at && at[1] >= 0 && at[1] <= VIEW.height && at[0] >= 0 && at[0] <= VIEW.width) xs.push(at[0]);
+    }
+    for (const x of xs) cols.add(Math.floor((x / VIEW.width) * 100));
+  }
+  if (!cols.size) return 0;
+  return (Math.max(...cols) - Math.min(...cols) + 1) / 100;
+}

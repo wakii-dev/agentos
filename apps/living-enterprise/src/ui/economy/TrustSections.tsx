@@ -1,6 +1,6 @@
 /** Workforce Economy dimensions 4–5: Digital Collaboration, Digital Trust. */
 import clsx from "clsx";
-import { COMMON, fmt, intlTag, t } from "@/i18n";
+import { COMMON, fmt, t } from "@/i18n";
 import { useStore } from "@/engine/store";
 import { Metric } from "@/ui/common";
 import { Disclosure } from "@/ui/charts";
@@ -11,7 +11,7 @@ import { ECON } from "./messages";
 
 const pctOrNa = (v: number | null) => (v === null ? null : fmt.pct(v));
 /** A column reads best with one number of decimals in every row. */
-const pctFixed = (ratio: number) => `${new Intl.NumberFormat(intlTag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ratio * 100)}%`;
+const pctFixed = (ratio: number) => fmt.pct(ratio, 1, 1);
 
 export function CollaborationSection({ wf }: { wf: WorkforceEconomy }) {
   const focusWorker = useStore((s) => s.focusWorker);

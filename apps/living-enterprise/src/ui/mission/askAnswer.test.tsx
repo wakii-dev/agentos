@@ -175,7 +175,7 @@ describe("modes", () => {
       expect(screen.getByTestId("ask-assumed").textContent).toBe("theo giả định · bản 2 · 2026-11-07");
       expect(card.textContent).not.toContain("Đo được");
       expect(screen.getByTestId("ask-source").textContent).toContain("Bảng giả định bản 2, 2026-11-07");
-      expect(screen.getByTestId("ask-figure").textContent).toBe("$10.00");
+      expect(screen.getByTestId("ask-figure").textContent).toBe("$10,00");
     } finally {
       act(() => { useStore.setState({ assumptions: { current: null, history: [], corrupt: false } }); store().setLiveFeed(null); });
     }

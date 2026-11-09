@@ -218,13 +218,24 @@ export function readXrayAll(s: XrayState, feed: WorkFeed, wallNow: number): Reco
   return Object.fromEntries(XRAY_LENSES.map((l) => [l, xrayValues(l, signals, input)])) as Record<XrayLens, XrayView>;
 }
 
+let signalMemo: { asOf: number; workers: readonly Worker[]; signals: Record<string, GroupSignals> } | null = null;
+
+/**
+ * Demo: the numbers of one moment of the script's clock are one set. The office's background work goes on while that clock stands
+ * (paused, held at a gate), and the numbers moved under an unchanged "Số liệu lúc" (review of the film: 49 to 47 at one stamp).
+ */
+function demoSignals(feed: WorkFeed, workers: readonly Worker[], now: number): Record<string, GroupSignals> {
+  if (signalMemo?.asOf !== feed.asOf || signalMemo.workers !== workers) signalMemo = { asOf: feed.asOf, workers, signals: signalsOf(feed, workers, now) };
+  return signalMemo.signals;
+}
+
 function contextOf(s: XrayState, feed: WorkFeed, wallNow: number): { signals: Record<string, GroupSignals>; input: XrayInput } {
   if (!costMemo || costMemo.workers !== s.workers) costMemo = { workers: s.workers, cost: demoTeamCostUsdPerMonth(s.workers) };
   const now = feed.mode === "demo" ? feed.asOf : wallNow;
   const live = feed.mode === "live";
   const summary = live && !feed.missing.has("summary") ? s.liveSummary : null;
   return {
-    signals: signalsOf(feed, s.workers, now),
+    signals: live ? signalsOf(feed, s.workers, now) : demoSignals(feed, s.workers, now),
     input: { feed, groups: s.departments.map((d) => d.id), demoCostUsdPerMonth: costMemo.cost, companyCost: summary ? { usd: summary.costUsd, window: summary.window } : null, now },
   };
 }

@@ -71,12 +71,12 @@ function TitleRow({ tone, icon, label, title }: { tone: "ok" | "err"; icon: Reac
 }
 
 /** Where the small print lives: the period total (success only), "estimated", and the DEMO badge. */
-function Footnote({ periodTotalUsd }: { periodTotalUsd?: number }) {
+function Footnote({ periodTotalUsd, periodFrom }: { periodTotalUsd?: number; periodFrom?: string }) {
   return (
     <div data-testid="reveal-footnote" className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12px] text-ink-2">
       {periodTotalUsd !== undefined && (
         <>
-          <span data-testid="reveal-period-total" className="tabular-nums">{t(MSG.periodTotal, { value: money(Math.round(periodTotalUsd)) })}</span>
+          <span data-testid="reveal-period-total" className="tabular-nums">{t(MSG.periodTotal, { value: money(Math.round(periodTotalUsd)), from: periodFrom ? fmt.day(periodFrom) : "" })}</span>
           <span aria-hidden>·</span>
         </>
       )}
@@ -86,25 +86,13 @@ function Footnote({ periodTotalUsd }: { periodTotalUsd?: number }) {
   );
 }
 
-/** Mounted the moment the number is due, so the count starts from 0 on screen, never behind a fade. */
-function LiveValue({ econ, animate }: { econ: MissionEconomy; animate: boolean }) {
-  const value = useCountUp(econ.valueUsd, animate, REVEAL_COUNT_MS);
-  return <Headline value={usd(Math.round(value), 0)} />;
-}
+/** The share of the value the count starts from: the card never opens on a $0 that reads as nothing done. */
+const COUNT_FROM = 0.6;
 
-function Headline({ value, hidden }: { value: string; hidden?: boolean }) {
-  return (
-    <div
-      data-testid="reveal-value"
-      aria-hidden={hidden || undefined}
-      className={clsx(
-        "mx-auto w-fit max-w-full text-[96px] font-semibold leading-[1] tracking-tight tabular-nums text-status-ok [@media(max-height:800px)]:text-[72px]",
-        hidden && "invisible",
-      )}
-    >
-      {value}
-    </div>
-  );
+/** On screen from the card's first frame, counting the last of the way up to the exact number. */
+function LiveValue({ econ, animate }: { econ: MissionEconomy; animate: boolean }) {
+  const value = useCountUp(econ.valueUsd, animate, REVEAL_COUNT_MS, econ.valueUsd * COUNT_FROM);
+  return <div data-testid="reveal-value" className="mx-auto w-fit max-w-full text-[80px] font-semibold leading-[1] tracking-tight tabular-nums text-status-ok [@media(max-height:800px)]:text-[72px]">{usd(Math.round(value), 0)}</div>;
 }
 
 /** The achievement in one line: what it cost → what it brought, and the multiple, large enough to be the second thing read. */
@@ -119,14 +107,14 @@ function Multiple({ econ }: { econ: MissionEconomy }) {
   );
 }
 
-export function SuccessHeadline({ mission, econ, selfHosted, approvers, periodTotalUsd, animate, show }: {
+export function SuccessHeadline({ mission, econ, selfHosted, approvers, periodTotalUsd, periodFrom, animate }: {
   mission: Mission; econ: MissionEconomy; selfHosted: boolean; approvers: string[];
   /** The period's value with this run in it: the number the KPI strip counts up to after Tiếp tục. */
   periodTotalUsd: number;
+  /** The day that total runs from (ISO): the workers' reporting period. */
+  periodFrom: string;
   /** Count up (false with reduced motion). */
   animate: boolean;
-  /** The number is due. Until then the layout keeps its place, invisible. */
-  show: boolean;
 }) {
   useLocale();
   const last = mission.events[mission.events.length - 1];
@@ -134,7 +122,7 @@ export function SuccessHeadline({ mission, econ, selfHosted, approvers, periodTo
     <div className="text-center">
       <TitleRow tone="ok" icon={<Sparkles aria-hidden className="h-3.5 w-3.5" />} label={t(MSG.complete)} title={t(mission.title)} />
       <div className="mt-2 text-[11px] uppercase tracking-[0.14em] text-ink-2">{t(MSG.converted)}</div>
-      {show ? <LiveValue econ={econ} animate={animate} /> : <Headline value={usd(econ.valueUsd, 0)} hidden />}
+      <LiveValue econ={econ} animate={animate} />
       <Multiple econ={econ} />
       {last?.type === "mission.completed" && (
         <p data-testid="reveal-outcome" className="mx-auto mb-0 mt-2 line-clamp-2 max-w-[720px] text-[13px] leading-snug text-ink [text-wrap:pretty]">{t(last.outcome)}</p>
@@ -145,7 +133,7 @@ export function SuccessHeadline({ mission, econ, selfHosted, approvers, periodTo
         <Figure label={t(MSG.cost)} value={<CostLine econ={econ} selfHosted={selfHosted} testId="reveal-cost" />} testId="reveal-cost-figure" valueClassName="font-medium text-ink-2" />
         <Figure label={t(MSG.approvedBy)} value={approvers.length > 0 ? approvers.join(" · ") : t(MSG.noApproval)} testId="reveal-approvers" valueClassName="font-medium text-human" />
       </div>
-      <Footnote periodTotalUsd={periodTotalUsd} />
+      <Footnote periodTotalUsd={periodTotalUsd} periodFrom={periodFrom} />
     </div>
   );
 }

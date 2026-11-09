@@ -21,6 +21,7 @@ import { introClock } from "@/scene/intro/clock";
 import { LETTERBOX } from "@/scene/intro/moments";
 import { PRODUCT } from "@/ui/labels";
 import { Button } from "@/ui/common";
+import { TOP_INSET } from "@/ui/shell/layout";
 import { captionAt, captionLine, type CaptionLine } from "./IntroOverlay.captions";
 import { useIntroCard } from "./introCard";
 import { INTRO_MSG } from "./IntroOverlay.messages";
@@ -176,15 +177,16 @@ export function IntroOverlay() {
           <motion.div
             key="card"
             data-testid="intro-title-card"
-            className="absolute inset-x-0 bottom-[16%] flex flex-col items-center gap-2 px-8 text-center"
+            className="absolute inset-x-0 flex flex-col items-center gap-2 px-8 text-center"
+            style={{ top: TOP_INSET }}
             initial={reduced ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={reduced ? { duration: 0 } : { duration: 0.8, ease: "easeOut" }}
           >
-            <div className="glass rounded-2xl px-6 py-3">
-              <h2 className="m-0 text-xl font-semibold tracking-[0.2em] text-ink">{t(PRODUCT.title)}</h2>
-              <p className="m-0 mt-1 max-w-xl text-sm text-ink-2">{t(PRODUCT.subtitle)}</p>
+            {/* Over the ceiling band, under the header: the people stay uncovered, and the header already says the product's name. */}
+            <div className="glass rounded-2xl px-6 py-2.5">
+              <p className="m-0 max-w-2xl text-base font-medium tracking-wide text-ink">{t(PRODUCT.subtitle)}</p>
             </div>
           </motion.div>
         )}

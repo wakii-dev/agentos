@@ -28,7 +28,8 @@ export const PRESET_LABEL = defineMessages({
   isometric: { vi: "Phối cảnh toàn tầng", en: "Isometric office" },
   "eye-level": { vi: "Đi dạo tầm mắt", en: "Eye-level walkthrough" },
   "collaboration-room": { vi: "Phòng phối hợp", en: "Collaboration room" },
-  "worker-closeup": { vi: "Cận cảnh nhân viên", en: "Worker close-up" },
+  // A mid shot of one person since final-look (a digital worker is never filmed from closer than anchors DW_MID_M), not a close-up.
+  "worker-closeup": { vi: "Theo một nhân viên", en: "Follow one worker" },
   "follow-workflow": { vi: "Theo luồng công việc", en: "Follow the workflow" },
   // Named after who works there (src/demo/layout.ts DEPARTMENT_FLOOR).
   "floor-0": { vi: "Tầng trệt · FPT Shop & Pháp chế", en: "Ground floor · FPT Shop & Legal" },
@@ -122,7 +123,10 @@ export const PRESET_POSE: Record<Exclude<CameraPreset, "worker-closeup" | "follo
   // (median 156). It needed the hero size cap (DEFAULT_FRAME_MAX_FIGURE_PX), the down-look (DEFAULT_FRAME_PITCH_MAX_DEG)
   // and the banner rule (defaultFrame.test.ts) brought to the brief; with the old ones the best pose kept 24 % ceiling and
   // 96-143 px. The left partition of floor 2 (plan.ts) was removed: it filled the lower left.
-  "executive-overview": { position: [-7.5, floorY(2) + 3.05, 7.5], target: [-4, floorY(2), -4] },
+  // Review (look/overview, intro 10: a seated worker cut by the nav rail at x 0-15 and the desk by the frame's edge): turned 13° to the
+  // right and 0.5 m left of the last pose, so no seated figure's head or feet land under the rail (RAIL_W + MARGIN) or at the frame's
+  // left edge (grid search of position x target: 2 such figures before, 0 now; defaultFrame.test.ts "clear of the nav rail").
+  "executive-overview": { position: [-8, floorY(2) + 3.05, 7.5], target: [-2, floorY(2), -4] },
   // The whole tower in section, on request: the upper floors cut back along the atrium
   // (src/scene/building/plan.ts SECTION_Z), floors stepping back like terraces. Polish after Gate 6B (blind
   // review: tiny people, "missing ceiling" on the top floor): a dollhouse shot, the eye level with the top
@@ -154,7 +158,10 @@ export const PRESET_POSE: Record<Exclude<CameraPreset, "worker-closeup" | "follo
   // looking back across the back office's pods: 77 % of the frame floor, 75 % of it occupied, the smallest figure 38.9 px.
   "floor-2": { position: [11, floorY(2) + 16.5, 12], target: [4.5, floorY(2), -5.5] },
   isometric: { position: [44, 30, 44], target: [0, BUILDING_HEIGHT / 2 - 1, -1] },
-  "eye-level": { position: [-3.4, 1.7, 18.6], target: [2.2, 1.35, -6] },
+  // Walking the aisle by FPT Shop's teams at a standing eye, people at their desks on both sides and on down the floor (review of the film:
+  // from the entrance a blank totem took a fifth of the frame): grid search of plan x heading x down-look, scored on the people within 11 m,
+  // the nearest at 4 m, nobody cut at an edge, nothing tall in the middle of the frame within 6 m, the foreground clear.
+  "eye-level": { position: [20, 1.7, -5], target: [14.34, 1, 0.66] },
   // From beside the room, looking in through the side glass at the table and the wall display (floor 2).
   "collaboration-room": { position: [9.8, floorY(2) + 2.1, -13.0], target: [-0.5, floorY(2) + 1.25, -16.6] },
 };

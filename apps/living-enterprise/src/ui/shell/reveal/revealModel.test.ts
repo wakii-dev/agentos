@@ -8,6 +8,7 @@ import { DEMO_MISSIONS } from "@/demo/missions";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { projectMission } from "@/engine/projection";
 import { t } from "@/i18n";
+import { missionRunMs } from "../missionStatus";
 import { approversOf, evidenceOf, failurePointOf } from "./revealModel";
 
 const ACTORS = [...DEMO_WORKERS, ...DEMO_HUMANS];
@@ -91,5 +92,15 @@ describe("failurePointOf", () => {
 
   it("is null when every step succeeded", () => {
     for (const m of successful) expect(failurePointOf(m, atEnd(m))).toBeNull();
+  });
+});
+
+describe("one duration for a whole run (review of the film: 9m55, 11m 2s and 12m30 for one mission)", () => {
+  it("a run lasts from start to mission.completed, not the script's tail", () => {
+    for (const m of DEMO_MISSIONS) {
+      const last = m.events[m.events.length - 1];
+      expect(missionRunMs(m), m.id).toBe(last.type === "mission.completed" ? last.t : m.durationMs);
+      expect(missionRunMs(m), m.id).toBeLessThanOrEqual(m.durationMs);
+    }
   });
 });

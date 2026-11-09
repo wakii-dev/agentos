@@ -15,6 +15,7 @@ import * as THREE from "three";
 import type { WorkerPose } from "./encounterPose";
 import { aimHand, reach, UP } from "./figureIk";
 import type { Figure } from "./humanRig";
+import { sipHold } from "./humanRigReactions";
 
 /** The desk chair's cushion top (Workstation.tsx "seat": 0.09 m thick at 0.4 m): the height the seated clips are made for. */
 export const CHAIR_SEAT_Y = 0.445;
@@ -90,19 +91,20 @@ export function standAtEase(f: Figure, o: AtEase): void {
   if (o.armL) hang(f.bones.upperL, f.bones.foreL, f.bones.handL, f.fingersL, 1);
   if (o.mug) {
     const { upperR, foreR, handR } = f.bones;
+    f.mug.visible = true;
     if (o.sipping) {
-      f.bones.head.getWorldPosition(_h);
-      _t.copy(_h).addScaledVector(o.fwd, 0.1).addScaledVector(UP, -0.1).addScaledVector(o.left, 0.03);
-      reach(upperR, foreR, handR, _t.clone(), _p.copy(o.left).multiplyScalar(-0.9).addScaledVector(UP, -0.4));
+      const sip = sipHold(f.headSpace, o.left, o.fwd);
+      reach(upperR, foreR, handR, sip.wrist, _p.copy(o.left).multiplyScalar(-0.9).addScaledVector(UP, -0.4));
+      aimHand(handR, f.fingersR, _a.copy(o.fwd).addScaledVector(o.left, 0.7));
+      f.mug.position.copy(f.root.worldToLocal(sip.mug));
     } else {
       upperR.getWorldPosition(_s);
       _t.copy(_s).addScaledVector(UP, -HOLD.drop + o.sway).addScaledVector(o.fwd, HOLD.ahead).addScaledVector(o.left, HOLD.in);
       reach(upperR, foreR, handR, _t.clone(), _p.copy(UP).multiplyScalar(-1).addScaledVector(o.left, -0.4));
       aimHand(handR, f.fingersR, _a.copy(o.fwd).addScaledVector(o.left, 0.5));
+      handR.getWorldPosition(_h);
+      f.mug.position.copy(f.root.worldToLocal(_h.addScaledVector(UP, 0.03).addScaledVector(o.fwd, 0.04)));
     }
-    handR.getWorldPosition(_h);
-    f.mug.visible = true;
-    f.mug.position.copy(f.root.worldToLocal(_h.addScaledVector(UP, 0.03).addScaledVector(o.fwd, 0.04)));
     f.mug.rotation.set(o.sipping ? -0.5 : 0, 0, 0);
   } else if (o.armR) hang(f.bones.upperR, f.bones.foreR, f.bones.handR, f.fingersR, -1);
 }

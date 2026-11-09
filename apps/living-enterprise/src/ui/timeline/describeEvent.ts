@@ -4,7 +4,7 @@
  * raw id (never throw in UI).
  */
 import type { HumanColleague, MissionEvent, MissionStep, Worker } from "@/domain/types";
-import { MODEL_PRICING } from "@/domain/pricing";
+import { modelLabel } from "@/ui/labels";
 import { fmt, t } from "@/i18n";
 import { actorName } from "@/ui/shell/actors";
 import { EVENT_MSG, RISK_LABEL } from "./messages";
@@ -28,7 +28,7 @@ export function describeEvent(ev: MissionEvent, workers: readonly Worker[], step
       return t(EVENT_MSG.tokens, {
         worker: stepWorker(ev.stepId),
         tokens: fmt.tokens(ev.usage.input + ev.usage.output),
-        model: MODEL_PRICING[ev.model]?.label ?? ev.model,
+        model: modelLabel(ev.model),
         latency: fmt.duration(ev.latencyMs),
       });
     case "output":

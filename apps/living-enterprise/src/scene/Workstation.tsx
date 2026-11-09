@@ -19,6 +19,7 @@ import { FLOORS, type FloorIndex } from "@/engine/levels";
 import { useFigureGate } from "./figureGate";
 import { PersonFigure, type FigureDrive } from "./PersonFigure";
 import { usePeople, type Person } from "./people";
+import { NamedPeople } from "./NamedPeople";
 
 const { desk, screen, keyboard } = WORKSTATION;
 
@@ -96,6 +97,7 @@ export function Workstations({ simpleFigures, lite, drive }: { simpleFigures: bo
   return (
     <group name="workstations">
       {byFloor.map(({ floor, workers }) => <FloorDesks key={floor} floor={floor} workers={workers} simpleFigures={simpleFigures} lite={lite} drive={drive} />)}
+      <NamedPeople simpleFigures={simpleFigures} lite={lite} drive={drive} />
     </group>
   );
 }

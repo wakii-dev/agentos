@@ -1,6 +1,8 @@
 /**
- * A sign is either readable or absent. One cut off by the frame, tucked behind the page header, or
- * so close it fills the view is clutter: such signs simply are not drawn from that camera.
+ * A floating text label is either readable or absent. One cut off by the frame, tucked behind the page header, or so close it fills
+ * the view is clutter: such a label simply is not drawn from that camera. Not for what is mounted in the room (BrandWall's plates and
+ * boards): a sign on a wall does not leave when someone walks up to it (review r3-2: from 3 m and 6 m the logos were gone, by the width
+ * rule below, leaving a bare panel).
  */
 import * as THREE from "three";
 
@@ -8,7 +10,7 @@ import * as THREE from "three";
 const TOP_BAND = 0.74;
 const BOTTOM_BAND = -0.9;
 const SIDE_BAND = 0.97;
-/** Wider than this share of the frame, a sign stops being a label and becomes a white wall. */
+/** Wider than this (in normalised device units, 2 = the whole frame), a label stops being a label. */
 const MAX_WIDTH_NDC = 0.62;
 
 const _v = new THREE.Vector3();

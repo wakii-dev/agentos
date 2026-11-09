@@ -32,8 +32,7 @@ const LEGACY: Record<Rule, Record<string, number>> = {
   bannedCopy: {},
   bilingual: {},
   vnd: {},
-  // `usd()` of the chart panels formats USD in the active locale by hand: a second money formatter to fold into fmt.usd.
-  moneyFormatter: { "src/ui/charts/messages.ts": 1 },
+  moneyFormatter: {},
 };
 /** What a file may have when it is not in LEGACY. */
 const ALLOWED: Record<Rule, number> = { tsxLines: TSX_MAX_LINES, bannedCopy: 0, bilingual: 0, vnd: 0, moneyFormatter: 0 };

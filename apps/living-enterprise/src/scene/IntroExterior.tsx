@@ -7,10 +7,9 @@
  * floors 1–2 are a curtain-wall shell (the building only renders its active floor in full). The
  * outside-only parts hide the moment the camera is inside the building, so nothing pops or blocks.
  *
- * Signs (owner, 2026-11-07 evening: "logo nhà thuốc Long Châu phía ngoài k đúng"): the pharmacy's
- * current header logo on its own brand blue, as on its website and its stores, and the FPT Shop
- * logo on a dark panel; each file as-is, at its own aspect ratio, with clear space; the company name
- * as text if a file fails to load. The city, sky and fog are the always-on WorldBackdrop.
+ * Signs (owner, 2026-11-09: the official files): Nhà thuốc Long Châu on its own navy, FPT Shop on a
+ * white panel, FPT Retail on a white panel on the crown; each file as-is, at its own aspect ratio;
+ * the company name as text if the crown's file fails to load. The city, sky and fog are the always-on WorldBackdrop.
  *
  * Intro tour (2026-11-08): the city dims while the camera is far out on the tower and comes back as it
  * nears the glass, by where the camera is (the tour also pulls back out of the front later on).
@@ -19,7 +18,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "rea
 import * as THREE from "three";
 import { Sparkles } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { BRAND_LOGOS, LONG_CHAU_BLUE, type LogoFile } from "@/demo/brands";
+import { BRAND_LOGOS, COMPANY_LOGO, PLATE_WHITE, type BrandLogo, type LogoFile } from "@/demo/brands";
 import { COMPANY_COPY } from "@/demo/company";
 import { BUILDING_HEIGHT, FLOOR_COUNT, FLOOR_HEIGHT, SLAB_T } from "@/engine/levels";
 import { t } from "@/i18n";
@@ -31,76 +30,111 @@ import { geo, glowMat, makeTextTexture } from "./sceneMaterials";
 import { FOG, TOWER_D, TOWER_W, towerFacade } from "./WorldBackdrop";
 
 /** The sign band over the office floors, then the tower above it. Fictional, and modest: Landmark 81 stays the tallest by far. */
-const SIGN_BAND = 5.2;
+const SIGN_BAND = 7.6;
 const UPPER_BASE = BUILDING_HEIGHT + SIGN_BAND;
-const UPPER_H = 62;
+/** The tower's top stays where it was (the spire at 125 m): the taller band takes its height from the floors over it. */
+const UPPER_H = 59.6;
 const FRONT = TOWER_D / 2;
 const SIGN_Y = BUILDING_HEIGHT + SIGN_BAND / 2;
-/** Logo height on the panels; both share it, so they read as one sign. */
-const LOGO_H = 2.4;
-const PAD = 0.75;
+/**
+ * Logo height on a panel it does not fill, and its clear space; both panels stand the band's full height, so they read as one sign. Review
+ * (intro 01, owner: "the logos clearly visible"): at 2.4 m each logo was about 45 px wide on the first frame, mush whatever the filter;
+ * now the panels span most of the facade (TOWER_W), each file still at its own aspect ratio. A file with its own ground fills its panel.
+ */
+const LOGO_H = 5.2;
+const PAD = 1.1;
+const PANEL_H = LOGO_H + PAD * 2;
 const PANEL_GAP = 2.4;
 /** How far the sign panels stand proud of the facade: in front of the fin line. */
 const SIGN_PROUD = 1.05;
 const FIN_STEP = 3;
+/** The glazing's bays line up with the fins: at 1.5 m each bay's random shade aliased into blotches on the far shots (review, intro 01). */
+const GLASS_BAY_M = FIN_STEP;
 const BAND_MAT = new THREE.MeshBasicMaterial({ color: "#0b1022" });
-const FPT_SHOP_PANEL = "#0d1530";
 const FIN_MAT = new THREE.MeshStandardMaterial({ color: "#1c2236", roughness: 0.35, metalness: 0.8 });
 const UP = new THREE.Vector3(0, 1, 0);
-/** Height of the dark band behind the crown's name, as a share of the name plate's width (the glyphs fill ~0.15 of it). */
-const CROWN_BAND = 0.19;
 /** How far outside the facade the camera must be before the outside-only parts may show again… */
 const REARM_M = 30;
 /** …or the tour back on its approach (a replay, the look lane holding it there): until the dive to the entrance (tour s). */
 const APPROACH_END_S = ENTRANCE_T - 1.5;
 
-/** A backlit panel with the logo on it, centred at x; null-sized until the texture loads. */
-function LogoPanel({ logo, plate, x }: { logo: LogoFile; plate: string; x: number }) {
+/**
+ * Sharper from afar: the mip chain is sampled one level finer than the screen's footprint asks (a static sign seen head-on, at a
+ * slow camera: the trilinear default turned a logo 60 px wide into a coloured blur), and at the card's full anisotropy for the oblique opening.
+ */
+const LOGO_LOD_BIAS = -1;
+function sharpenLogo(m: THREE.MeshBasicMaterial): void {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `diffuseColor *= texture2D(map, vMapUv, ${LOGO_LOD_BIAS.toFixed(1)});`);
+  };
+  m.customProgramCacheKey = () => "facade-logo";
+}
+
+function useFacadeLogoMaterial(logo: LogoFile): THREE.MeshBasicMaterial | null {
   const texture = useLogoTexture(logo);
-  const material = useMemo(() => texture && new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, depthWrite: false, color: new THREE.Color(1.08, 1.08, 1.08) }), [texture]);
+  const maxAniso = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
+  const material = useMemo(() => {
+    if (!texture) return null;
+    if (texture.anisotropy !== maxAniso) { texture.anisotropy = maxAniso; texture.needsUpdate = true; }
+    const m = new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false, depthWrite: false });
+    sharpenLogo(m);
+    return m;
+  }, [texture, maxAniso]);
   useEffect(() => () => material?.dispose(), [material]);
-  const w = LOGO_H * logo.aspect;
+  return material;
+}
+
+const panelWidth = (b: BrandLogo): number => (b.ownGround ? PANEL_H * b.logo.aspect : LOGO_H * b.logo.aspect + PAD * 2);
+
+/** A backlit panel with the logo on it, centred at x; the bare panel until the texture loads. */
+function LogoPanel({ brand, x }: { brand: BrandLogo; x: number }) {
+  const material = useFacadeLogoMaterial(brand.logo);
+  const h = brand.ownGround ? PANEL_H : LOGO_H;
   return (
     <group position={[x, 0, 0]}>
-      <mesh position={[0, 0, -0.04]} geometry={geo.box(w + PAD * 2, LOGO_H + PAD * 2, 0.12)} material={glowMat(plate, 1)} />
-      {material && <mesh name="facade-logo" userData={{ logo: logo.file }} position={[0, 0, 0.03]} geometry={geo.plane(w, LOGO_H)} material={material} renderOrder={3} />}
+      <mesh position={[0, 0, -0.04]} geometry={geo.box(panelWidth(brand), PANEL_H, 0.12)} material={glowMat(brand.plate, 1)} />
+      {material && <mesh name="facade-logo" userData={{ logo: brand.logo.file }} position={[0, 0, 0.03]} geometry={geo.plane(h * brand.logo.aspect, h)} material={material} renderOrder={3} />}
     </group>
   );
 }
 
-/** Long Châu (on its blue) and FPT Shop, side by side and centred on the facade. */
+/** Long Châu (on its navy) and FPT Shop (on white), side by side and centred on the facade. */
 function SignBand() {
-  const lc = BRAND_LOGOS.longChau;
-  const shop = BRAND_LOGOS.fptShop;
-  const lcW = LOGO_H * lc.onDark.aspect + PAD * 2;
-  const shopW = LOGO_H * shop.onDark.aspect + PAD * 2;
-  const left = -(lcW + PANEL_GAP + shopW) / 2;
+  const { longChau: lc, fptShop: shop } = BRAND_LOGOS;
+  const lcW = panelWidth(lc);
+  const left = -(lcW + PANEL_GAP + panelWidth(shop)) / 2;
   return (
     <group position={[0, SIGN_Y, FRONT + SIGN_PROUD]}>
-      <LogoPanel logo={lc.onDark} plate={lc.plate ?? LONG_CHAU_BLUE} x={left + lcW / 2} />
-      <LogoPanel logo={shop.onDark} plate={FPT_SHOP_PANEL} x={left + lcW + PANEL_GAP + shopW / 2} />
+      <LogoPanel brand={lc} x={left + lcW / 2} />
+      <LogoPanel brand={shop} x={left + lcW + PANEL_GAP + panelWidth(shop) / 2} />
     </group>
   );
 }
 
+/** The crown's face stands 14 m high (Tower): the white panel keeps a margin of it, and the logo its clear space on the panel. */
+const CROWN_PANEL_H = 11.6;
+const CROWN_LOGO_H = 9.5;
+
 /**
- * The company name on the crown, in warm light, for the wide shots. It sits on a dark band round the
- * crown: without it, the lit windows behind the transparent text read as extra glyphs (the stray
- * "I" before "FPT RETAIL" in the r1 captures was a lit window column showing through).
+ * The company on the crown, for the wide shots: the official logo on a white panel (the file is drawn for white), facing the approach.
+ * Its name in text while the file loads or if it failed. Two draw calls, as the name on its dark band had.
  */
-function CrownName({ y }: { y: number }) {
-  const tex = useMemo(() => makeTextTexture(t(COMPANY_COPY.name), "#fff3dc"), []);
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5), depthWrite: false }), [tex]);
-  useEffect(() => () => { tex.dispose(); mat.dispose(); }, [tex, mat]);
-  const w = TOWER_W * 0.62;
-  const crownW = TOWER_W * 0.72;
-  const crownD = TOWER_D * 0.72;
+function CrownSign({ y }: { y: number }) {
+  const material = useFacadeLogoMaterial(COMPANY_LOGO);
+  const w = CROWN_LOGO_H * COMPANY_LOGO.aspect;
   return (
-    <group>
-      <mesh position={[0, y, 0]} geometry={geo.box(crownW + 0.3, w * CROWN_BAND, crownD + 0.3)} material={BAND_MAT} />
-      <mesh position={[0, y, crownD / 2 + 0.3]} geometry={geo.plane(w, w / 4)} material={mat} renderOrder={3} />
+    <group position={[0, y, (TOWER_D * 0.72) / 2]}>
+      <mesh position={[0, 0, 0.2]} geometry={geo.box(w + CROWN_PANEL_H - CROWN_LOGO_H, CROWN_PANEL_H, 0.3)} material={glowMat(PLATE_WHITE, 1)} />
+      {material ? <mesh name="crown-logo" userData={{ logo: COMPANY_LOGO.file }} position={[0, 0, 0.38]} geometry={geo.plane(w, CROWN_LOGO_H)} material={material} renderOrder={3} /> : <CrownNameText width={w} />}
     </group>
   );
+}
+
+function CrownNameText({ width }: { width: number }) {
+  const tex = useMemo(() => makeTextTexture(t(COMPANY_COPY.name), "#1f2a44"), []);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false }), [tex]);
+  useEffect(() => () => { tex.dispose(); mat.dispose(); }, [tex, mat]);
+  return <mesh position={[0, 0, 0.38]} geometry={geo.plane(width, width / 4)} material={mat} renderOrder={3} />;
 }
 
 /** Vertical fins along all four faces of the office floors (not the sign band: nothing crosses a sign), one instanced draw. */
@@ -152,7 +186,7 @@ function FloorLines() {
 
 /** Floors 1..n-1 as a curtain-wall shell just outside the facade (floor 0 is the real office). */
 function OfficeShell() {
-  const mat = useMemo(() => officeGlassMaterial({ baseY: 0, floorHeight: FLOOR_HEIGHT, floors: FLOOR_COUNT, slab: SLAB_T }), []);
+  const mat = useMemo(() => officeGlassMaterial({ baseY: 0, floorHeight: FLOOR_HEIGHT, floors: FLOOR_COUNT, slab: SLAB_T, mullion: GLASS_BAY_M }), []);
   useEffect(() => () => mat.dispose(), [mat]);
   const h = BUILDING_HEIGHT - FLOOR_HEIGHT;
   return <mesh name="office-shell" position={[0, FLOOR_HEIGHT + h / 2, 0]} geometry={geo.box(TOWER_W + 0.2, h, TOWER_D + 0.2)} material={mat} />;
@@ -168,7 +202,7 @@ const GROUND_REVEAL: [number, number] = [12, 38];
  */
 function GroundShell() {
   const mat = useMemo(() => {
-    const m = officeGlassMaterial({ baseY: 0, floorHeight: FLOOR_HEIGHT, floors: FLOOR_COUNT, slab: SLAB_T });
+    const m = officeGlassMaterial({ baseY: 0, floorHeight: FLOOR_HEIGHT, floors: FLOOR_COUNT, slab: SLAB_T, mullion: GLASS_BAY_M });
     m.depthWrite = false;
     return m;
   }, []);
@@ -226,7 +260,7 @@ function Tower() {
       <mesh position={[0, top + 0.1, 0]} geometry={geo.box(TOWER_W + 0.1, 0.5, TOWER_D + 0.1)} material={glowMat("#ffd9a6", 2.4)} />
       <mesh position={[0, top + 14.1, 0]} geometry={geo.box(TOWER_W * 0.72 + 0.1, 0.4, TOWER_D * 0.72 + 0.1)} material={glowMat("#ffd9a6", 2.0)} />
       <mesh position={[0, top + 34, 0]} geometry={geo.box(0.6, 20, 0.6)} material={glowMat("#a78bfa", 2.2)} />
-      <CrownName y={top + 7} />
+      <CrownSign y={top + 7} />
       {[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => (
         <mesh key={`${sx}${sz}`} position={[sx * (TOWER_W / 2 + 0.15), UPPER_BASE + UPPER_H / 2, sz * (FRONT + 0.15)]} geometry={geo.box(0.4, UPPER_H, 0.4)} material={glowMat("#ffd9a6", 1.6)} />
       ))}

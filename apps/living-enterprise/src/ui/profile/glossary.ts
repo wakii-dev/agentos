@@ -33,10 +33,15 @@ export function skillTypeLabel(id: string): Message {
 export const KNOWN_SKILL_TYPES: readonly string[] = Object.keys(SKILL_TYPE);
 
 const TERMS: readonly { term: RegExp; vi: string }[] = [
+  { term: /\bticket AMS\b/gi, vi: "yêu cầu hỗ trợ" },
+  { term: /\bticket\b/gi, vi: "yêu cầu" },
   { term: /\bassignee\b/gi, vi: "người phụ trách" },
+  { term: /\brequester\b/gi, vi: "người yêu cầu" },
+  { term: /\bmonitor\b/gi, vi: "theo dõi" },
+  { term: /\bteam\b/gi, vi: "nhóm" },
 ];
 
-/** Vietnamese for the English terms inside real workflow names. English keeps them as they are. */
+/** Vietnamese for the English terms inside real workflow names and roles. English keeps them as they are. */
 export function plainTerms(text: string): string {
   if (getLocale() !== "vi") return text;
   return TERMS.reduce((out, { term, vi }) => out.replace(term, vi), text);

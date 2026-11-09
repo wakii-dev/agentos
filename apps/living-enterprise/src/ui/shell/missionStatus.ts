@@ -43,6 +43,15 @@ export function selectMissionPhase(s: AppState): MissionPhase {
   });
 }
 
+/**
+ * How long a run took: start to `mission.completed`. `mission.durationMs` is the script's length, with the office's tail after the
+ * end, so it is for the scrubber's scale, never for a reader. The one reading for every duration of a whole run.
+ */
+export function missionRunMs(m: Pick<Mission, "events" | "durationMs">): number {
+  const last = m.events[m.events.length - 1];
+  return last?.type === "mission.completed" ? last.t : m.durationMs;
+}
+
 export const isEnded = (phase: MissionPhase): boolean => phase === "completed" || phase === "stopped";
 
 /** Once approved, a step is no longer waiting, even if the script reaches its decision a moment later. */
@@ -56,7 +65,11 @@ export function selectStepStatus(s: AppState, stepId: string): StepStatus {
 
 /** A worker's state for the roster and profile, with the same reading of an approval already given. */
 export function selectEffectiveWorkerState(s: AppState, workerId: string): WorkerState {
-  const state = selectWorkerState(s, workerId);
+  return effectiveWorkerState(s, workerId, selectWorkerState(s, workerId));
+}
+
+/** The same reading on a state from anywhere (Time Travel reads the replay's snapshot, in either mode). */
+export function effectiveWorkerState(s: AppState, workerId: string, state: WorkerState): WorkerState {
   if (state !== "WAITING_APPROVAL") return state;
   const waitingOn = selectMission(s).steps.find((step) => step.workerId === workerId && s.snapshot.steps[step.id]?.status === "awaiting_approval");
   return waitingOn && s.approvalsGranted.includes(waitingOn.id) ? "WORKING" : state;

@@ -5,11 +5,11 @@
  * saved, steps succeeded, the cost of execution reconciled and who approved, and the period total as a
  * secondary line; under it the evidence strip, one card per step; then "Tiếp tục", which brings the
  * chrome back, where the KPI strip counts up to that total. A run that stopped shows where, why and no
- * value. Fires once per run (revealStore). Demo Mode only. Reduced motion: no count-up, no staging,
+ * value. Fires once per run (revealStore). Demo Mode only. The card draws with all its content. Reduced motion: no count-up,
  * one static layout. Sized to the stage between the header and the timeline, so it fits 1280×720
  * without clipping; a taller case scrolls inside the card.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { missionEconomy } from "@/domain/economics";
 import { selectMission, useStore } from "@/engine/store";
@@ -22,11 +22,11 @@ import type { MissionEnd } from "./endGuard";
 import { EvidenceStrip } from "./EvidenceStrip";
 import { RevealBrand } from "./RevealBrand";
 import { REVEAL_MSG as MSG } from "./messages";
+import { missionRunMs } from "../missionStatus";
 import { periodKpis } from "./periodTotals";
 import { SuccessHeadline, StoppedHeadline } from "./RevealHeadline";
 import { approversOf, evidenceOf, failurePointOf } from "./revealModel";
 import { useReveal } from "./revealStore";
-import { REVEAL_EVIDENCE_MS, REVEAL_TITLE_MS, REVEAL_VALUE_MS } from "./timing";
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
@@ -43,35 +43,19 @@ export function ValueReveal({ end, onContinue }: { end: MissionEnd; onContinue: 
   const inset = useStore(rightInset);
   const recorded = useReveal((s) => s.recorded);
   const sectionRef = useRef<HTMLElement>(null);
-  // 0: dimmed · 1: title · 2: number · 3: evidence + continue. Reduced motion starts at 3.
-  const [stage, setStage] = useState(reduced ? 3 : 0);
-
-  useEffect(() => {
-    if (reduced) { setStage(3); return; }
-    setStage(0);
-    const timers = [
-      window.setTimeout(() => setStage(1), REVEAL_TITLE_MS),
-      window.setTimeout(() => setStage(2), REVEAL_VALUE_MS),
-      window.setTimeout(() => setStage(3), REVEAL_EVIDENCE_MS),
-    ];
-    return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [end.seq, reduced]);
-
   // A mission the executive ran: the way on is one key away. The attract loop keeps the focus where it was.
   useEffect(() => {
-    if (stage >= 3 && !autoPilot) sectionRef.current?.querySelector<HTMLButtonElement>('[data-testid="reveal-continue"]')?.focus({ preventScroll: true });
-  }, [stage, autoPilot]);
+    if (!autoPilot) sectionRef.current?.querySelector<HTMLButtonElement>('[data-testid="reveal-continue"]')?.focus({ preventScroll: true });
+  }, [autoPilot]);
 
   const econ = useMemo(() => missionEconomy(mission, snapshot), [mission, snapshot]);
   const selfHosted = useMemo(() => allSelfHosted(mission.events.flatMap((ev) => (ev.type === "tokens" ? [ev.model] : []))), [mission]);
   const cards = useMemo(() => evidenceOf(mission, snapshot, workers, humans), [mission, snapshot, workers, humans]);
+  const snapshotRunMs = missionRunMs(mission);
   const approvers = useMemo(() => approversOf(mission, snapshot, workers, humans), [mission, snapshot, workers, humans]);
   const failure = useMemo(() => (end.phase === "stopped" ? failurePointOf(mission, snapshot) : null), [end.phase, mission, snapshot]);
   // The period's value with every run of this session recorded, this one included (revealStore).
   const periodTotalUsd = useMemo(() => periodKpis(workers).businessValueUsd + recorded.valueUsd, [workers, recorded]);
-  const fade = (on: boolean, dy = 8) => (reduced
-    ? { initial: false as const, animate: { opacity: 1, y: 0 } }
-    : { initial: { opacity: 0, y: dy }, animate: on ? { opacity: 1, y: 0 } : { opacity: 0, y: dy }, transition: { duration: 0.5, ease: EASE } });
 
   return (
     <>
@@ -96,31 +80,31 @@ export function ValueReveal({ end, onContinue }: { end: MissionEnd; onContinue: 
           aria-live="polite"
           data-testid="value-reveal"
           data-phase={end.phase}
-          data-stage={stage}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onContinue(); } }}
           initial={reduced ? false : { opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.35 } }}
           transition={{ duration: reduced ? 0 : 0.5, ease: EASE }}
-          className="glass-strong scroll-thin pointer-events-auto flex max-h-full w-[min(1120px,100%)] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] px-6 py-4"
+          className="glass-strong scroll-thin pointer-events-auto flex max-h-full w-[min(1120px,100%)] flex-col gap-2 overflow-y-auto rounded-[var(--radius-card)] px-6 py-3"
         >
-          <motion.div {...fade(stage >= 1)} className="shrink-0">
+          <div className="shrink-0">
             <RevealBrand missionId={mission.id} />
             {end.phase === "completed"
-              ? <SuccessHeadline mission={mission} econ={econ} selfHosted={selfHosted} approvers={approvers} periodTotalUsd={periodTotalUsd} animate={!reduced} show={stage >= 2} />
+              ? <SuccessHeadline mission={mission} econ={econ} selfHosted={selfHosted} approvers={approvers} periodTotalUsd={periodTotalUsd} periodFrom={workers[0]?.stats.period.from ?? ""} animate={!reduced} />
               : <StoppedHeadline mission={mission} econ={econ} selfHosted={selfHosted} failure={failure} workers={workers} />}
-          </motion.div>
-          <motion.div {...fade(stage >= 3, 12)} className="shrink-0">
+          </div>
+          <div className="shrink-0">
             <EvidenceStrip
               cards={cards}
               focusStepId={failure?.step.id ?? null}
+              runMs={snapshotRunMs}
               action={(
-                <Button variant="primary" size="sm" data-testid="reveal-continue" className="min-w-[120px]" onClick={onContinue} disabled={stage < 3}>
+                <Button variant="primary" size="sm" data-testid="reveal-continue" className="min-w-[120px]" onClick={onContinue}>
                   {t(MSG.continue)}
                 </Button>
               )}
             />
-          </motion.div>
+          </div>
         </motion.section>
       </div>
     </>

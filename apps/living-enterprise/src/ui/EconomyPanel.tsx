@@ -33,7 +33,7 @@ export function EconomyPanel() {
   }
 
   const valueOf = (rows: typeof wf.rows) => rows.reduce((a, r) => a + r.econ.businessValueUsd, 0);
-  const basis = basisText(valueBasis(k.humanHoursSaved, k.businessValueUsd));
+  const basis = basisText(valueBasis(k.humanHoursSaved, k.businessValueUsd), "period");
   const groups = [...groupByDepartment(wf.rows).entries()].sort((a, b) => valueOf(b[1]) - valueOf(a[1]));
   const deptIds = groups.map(([id]) => id as DepartmentId);
   return (

@@ -60,13 +60,26 @@ describe("fmt", () => {
     expect(fmt.duration(600_000)).toBe("10m");
   });
 
-  it("usd: always en-US currency with at least 2 decimals, up to `digits`", () => {
+  it("usd: the dollar sign in front, the language's own separators, at least 2 decimals up to `digits`", () => {
+    setLocale("en");
     expect(fmt.usd(1_234.5)).toBe("$1,234.50");
     expect(fmt.usd(0)).toBe("$0.00");
     expect(fmt.usd(0.0357, 4)).toBe("$0.0357");
     expect(fmt.usd(2_400, 0)).toBe("$2,400");
+    expect(fmt.usd(-2_400, 0)).toBe("-$2,400");
     setLocale("vi");
-    expect(fmt.usd(1_234.5)).toBe("$1,234.50"); // currency formatting does not follow the UI locale
+    expect(fmt.usd(1_234.5)).toBe("$1.234,50");
+    expect(fmt.usd(26_551, 0)).toBe("$26.551");
+    expect(fmt.usd(-26_551, 0)).toBe("-$26.551");
+    expect(fmt.usd(26_551, 0, "en")).toBe("$26,551");
+  });
+
+  it("day: an ISO day as the language writes it", () => {
+    setLocale("vi");
+    expect(fmt.day("2026-11-07")).toBe("07/11/2026");
+    setLocale("en");
+    expect(fmt.day("2026-11-07")).toBe("07/11/2026");
+    setLocale("vi");
   });
 
   it("clock: HH:MM:SS from a wall-clock start plus an offset (timezone-agnostic check)", () => {

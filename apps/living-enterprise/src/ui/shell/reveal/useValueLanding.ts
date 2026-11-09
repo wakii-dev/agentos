@@ -2,7 +2,7 @@
  * The KPI strip absorbs a mission's value. When the reveal leaves the stage (Tiếp tục, or the attract
  * loop moving on) the strip's period figures count from what they showed to what is now recorded,
  * the value tile pulses once and its label says what just arrived, for a few seconds. One truth with
- * the reveal (revealStore): the reveal's "Tổng hôm nay" is the number the strip then counts up to.
+ * the reveal (revealStore): the reveal's running total is the number the strip then counts up to.
  * Only a mission that finished every step lands anything: a stopped run records no value.
  *
  * The chip is derived in render from the store's landing (not set in an effect), so the very first

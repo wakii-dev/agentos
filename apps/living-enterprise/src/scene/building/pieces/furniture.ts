@@ -7,6 +7,7 @@
  */
 import type { FixtureKind } from "../plan";
 import type { Piece } from "../batch";
+import { ROOM_GLASS } from "./glass";
 import { greenWall, planter, seeded } from "./greenery";
 
 export const FABRIC = { warm: "#6b6157", oat: "#a39582", rust: "#9a5a43", teal: "#2f5157", charcoal: "#3c3a38", sage: "#7d8a72" } as const;
@@ -68,7 +69,7 @@ export function booth(p: Piece, color: string = FABRIC.teal): void {
   for (const sx of [-1, 1]) p.box("felt", color, [sx * 0.61, 1.15, 0], [0.08, 2.3, 1.28], 0.02);
   p.box("felt", color, [0, 2.32, 0], [1.3, 0.08, 1.3], 0.02);
   p.box("wood", OAK, [0, 0.02, 0], [1.2, 0.04, 1.2]);
-  p.box("glass", "#c3dcff", [0, 1.12, 0.6], [1.14, 2.14, 0.02]);
+  p.box("glass", ROOM_GLASS, [0, 1.12, 0.6], [1.14, 2.14, 0.02]);
   for (const sx of [-1, 1]) p.box("metal", BLACK, [sx * 0.57, 1.12, 0.6], [0.04, 2.2, 0.05]);
   p.box("metal", BLACK, [0.46, 1.05, 0.64], [0.02, 0.5, 0.03], 0.008);
   p.box("wood", OAK, [0, 1.02, -0.4], [1.0, 0.04, 0.34], 0.01);
@@ -81,10 +82,10 @@ export function booth(p: Piece, color: string = FABRIC.teal): void {
 export function meetingPod(p: Piece): void {
   const W = 3.4, D = 2.8, Hh = 2.45;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box("metal", BLACK, [sx * (W / 2 - 0.03), Hh / 2, sz * (D / 2 - 0.03)], [0.06, Hh, 0.06]);
-  p.box("glass", "#c3dcff", [0, 1.2, -D / 2 + 0.02], [W - 0.1, 2.36, 0.02]);
-  p.box("glass", "#c3dcff", [-0.45, 1.2, D / 2 - 0.02], [W - 1.0, 2.36, 0.02]);
-  p.box("glass", "#c3dcff", [W / 2 - 0.47, 1.2, D / 2 - 0.08], [0.84, 2.36, 0.02]);
-  for (const sx of [-1, 1]) p.box("glass", "#c3dcff", [sx * (W / 2 - 0.02), 1.2, 0], [0.02, 2.36, D - 0.1]);
+  p.box("glass", ROOM_GLASS, [0, 1.2, -D / 2 + 0.02], [W - 0.1, 2.36, 0.02]);
+  p.box("glass", ROOM_GLASS, [-0.45, 1.2, D / 2 - 0.02], [W - 1.0, 2.36, 0.02]);
+  p.box("glass", ROOM_GLASS, [W / 2 - 0.47, 1.2, D / 2 - 0.08], [0.84, 2.36, 0.02]);
+  for (const sx of [-1, 1]) p.box("glass", ROOM_GLASS, [sx * (W / 2 - 0.02), 1.2, 0], [0.02, 2.36, D - 0.1]);
   p.box("felt", FABRIC.charcoal, [0, Hh, 0], [W, 0.1, D], 0.02);
   for (let x = -W / 2 + 0.2; x < W / 2; x += 0.24) p.box("wood", OAK, [x, Hh - 0.08, 0], [0.05, 0.06, D - 0.2]);
   p.box("wood", WALNUT, [0, 0.74, 0], [2.0, 0.05, 0.95], 0.02);

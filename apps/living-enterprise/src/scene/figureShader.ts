@@ -5,7 +5,7 @@
  * program for everyone: a person is only a set of uniforms.
  *
  * A digital worker is a person too (owner design sheet 2026-11-08): its own face, skin and hair, in a
- * silver-grey tech uniform (a closed jacket with a stand collar, dark trousers, modern shoes) with a staff
+ * silver-grey tech uniform (an open-necked jacket with lapels and a hem, mid-grey trousers, modern shoes) with a staff
  * badge on a lanyard and the role on a shoulder icon (figureShaderBadge.ts), and status LEDs in four places
  * only (figureShaderLed.ts): the collar, the shoulders and arms, the "DW//" logo on the chest and a line down
  * the back. People wear their own clothes and no light.
@@ -316,7 +316,7 @@ export function bodyMaterial(dress: Dress, head: HeadBox, badge: BadgeText | nul
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = figRelief(vRest, -vViewPosition, normal, faceDirection);")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n  totalEmissiveRadiance += figEmit;${SKIN_LIGHT}`);
   };
-  m.customProgramCacheKey = () => "figure-body-12";
+  m.customProgramCacheKey = () => "figure-body-13";
   const live: FigureUniforms = { face, led: dress.dw ? led : null };
   m.userData.figure = live;
   return m;

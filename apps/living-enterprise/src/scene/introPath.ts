@@ -33,18 +33,29 @@ export interface CamKey {
 /** The camera is inside the ground floor from here on (tour seconds). */
 export const ENTRANCE_T = 11.3;
 
+/** The lobby's frame (see below): where the camera stands, a point on its aim, and the lens. */
+export const LOBBY_EYE: Vec3 = [-1.6, 2.2, 11];
+export const LOBBY_AIM: Vec3 = [-1.96, 0.72, 3.01];
+export const LOBBY_FOV = 38;
+
 export const EXTERIOR_KEYS: readonly CamKey[] = [
   // The HQ over the river and the city at dusk, the whole tower in frame: held while the scene warms up.
   // The whole tower, ground to spire (125 m), inside the picture between the letterbox bars.
-  { t: 0, pos: [-150, 64, 230], tgt: [2, 60, 0], fov: 40, rest: true },
-  { t: 4.2, pos: [-104, 46, 168], tgt: [0, 21, 0], fov: 36 },
-  // The office band and its signs fill the frame before the camera dives to the entrance.
-  { t: 7.4, pos: [-30, 19, 96], tgt: [0, 11, 0], fov: 40 },
+  // Turned further to the front than it was (from -33° to -22° off the facade), so the sign band faces the viewer from the first frame.
+  { t: 0, pos: [-100, 64, 248], tgt: [2, 60, 0], fov: 40, rest: true },
+  { t: 4.2, pos: [-66, 46, 176], tgt: [0, 21, 0], fov: 36 },
+  // The office band and its signs fill the frame before the camera dives to the entrance: the logos at the middle of the picture
+  // at 70-90 m, about 400 px wide each (review, intro 01: "the logos clearly visible").
+  { t: 7.4, pos: [-20, 19, 84], tgt: [0, 15, 0], fov: 38 },
   { t: 9.0, pos: [3, 7.2, 50], tgt: [0, 5.6, 0], fov: 44 },
-  // Low and level through the entrance gap (under floor 1's curtain wall, between the fins), then inside right of the
-  // centre line, looking back past the stair (final-fix: from x 0 its flights took the left half of the lobby frame).
-  { t: 10.3, pos: [0.4, 2.7, 27], tgt: [0, 1.9, -2], fov: 47 },
-  { t: ENTRANCE_T, pos: [2.8, 2.3, 15.5], tgt: [4, 1.6, -6], fov: 50 },
+  // Low and level through the entrance gap (under floor 1's curtain wall, between the fins), then inside, the "step into the
+  // office" shot (review, intro 02: a sofa, a table and a plant filled the centre, the top third was ceiling, the right quarter the
+  // lift). Past the display tables, left of the lounge island under the atrium and right of the stair, a little over a standing eye,
+  // looking 10.5° down along the gap to the showroom and the company's name on the back wall, on a long lens: grid search of position
+  // x aim x lens, scored on the track itself (tour.ts LOOK_BACK), with the name's sight line clear, little ceiling and the stair
+  // and the lift bands at the edges (intro/tour.test "the lobby beat", intro/framing.test "the lobby's frame").
+  { t: 10.3, pos: [-0.8, 2.6, 27], tgt: [-0.4, 1.4, -2], fov: 46 },
+  { t: ENTRANCE_T, pos: [LOBBY_EYE[0], LOBBY_EYE[1], LOBBY_EYE[2]], tgt: [LOBBY_AIM[0], LOBBY_AIM[1], LOBBY_AIM[2]], fov: LOBBY_FOV },
 ];
 
 /**
@@ -103,13 +114,13 @@ export function gateOutside(floor: FloorIndex, x = 0): Vec3 {
 /**
  * All three floors at work, from in front of the building: the front wall steps aside for a camera
  * outside it (building/Storey.tsx), so every floor reads like a cut-away. At the top floor's eye height
- * and well back, looking down a little with a long lens: the picture runs from the roof's front edge
- * (higher, the sign band over the office floors would fill it) to the ground floor's front; the top
+ * and well back, looking down a little with a long lens: the picture runs from under the roof's front edge
+ * (film review: above it, a dark band of nothing under the letterbox bar) to the ground floor's front; the top
  * floor is seen to its back wall, the one below nearly so, the ground floor's front. Within the distance
  * at which the intro's outside-only band stays hidden once the camera has been inside (IntroExterior
  * REARM_M).
  */
-export const SECTION_KEY = { pos: [0, floorY(2) + 3.2, 46] as Vec3, tgt: [0, 2.9, -2] as Vec3, fov: 36 };
+export const SECTION_KEY = { pos: [0, floorY(2) + 1.6, 46] as Vec3, tgt: [0, 4.1, -2] as Vec3, fov: 33 };
 
 /** The overview the tour settles on: the orbit rig's default pose and lens. */
 const OVERVIEW = PRESET_POSE["executive-overview"];

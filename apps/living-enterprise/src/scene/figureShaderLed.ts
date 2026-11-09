@@ -52,7 +52,7 @@ export const RUN_FLOOR = 0.5;
 export const RUN_STILL = 0.8;
 
 /**
- * Far off, a line stays at least LED_MIN_PX screen pixels wide (it widens with distance, in screen space) up to the
+ * Far off, a line in a compact place (collar, back) stays at least LED_MIN_PX screen pixels wide (it widens with distance, in screen space) up to the
  * cap its own part of the uniform allows, and the lines glow up to LED_FAR_BOOST brighter (still at most LED_PEAK in the
  * brightest channel): a line a pixel wide is averaged with the jacket round it and reads far dimmer than it is. In that
  * range the running light swings less (LED_FAR_CALM), so a patch a few pixels across never twinkles; the pulse keeps its
@@ -99,6 +99,16 @@ export const LED_SURROUND_PX = 1.5;
 export const LED_SURROUND_DARK = 0.9;
 export const LED_FAR_CORE = 0.25;
 export const LED_FAR_HALO = 0.4;
+/**
+ * The shoulder and arm lines are FINE lines at every range (independent review, r3-2: at the default camera the far floor
+ * above, about 8 px with its channel, was as wide as an arm of about 6 to 8 px, and painted whole sleeves; two rounds of
+ * tuning that floor traded readability against the fill). They no longer take part in far-range recognition: that is the
+ * compact places' work (collar, chest logo, back; figureShaderDw.ts). A fine line holds about a pixel (LED_FINE_MIN_PX) up to
+ * LED_FINE_CAP_M either side, 16 mm of a 90 mm sleeve; its channel and spill stay their own few millimetres and never widen
+ * in screen space. Under a pixel it is box-filtered (`ledFine`): dimmer, never snapping on and off as a figure moves.
+ */
+export const LED_FINE_MIN_PX = 1.1;
+export const LED_FINE_CAP_M = 0.008;
 
 /**
  * PURE: the brightest a lit line gets anywhere (linear radiance) for a colour at a level, as the shader draws it: far
@@ -139,6 +149,11 @@ export function ledMinPx(mPerPx: number): number {
 /** PURE: a line's half-width (m) for its own half-width `hw`, the screen pixel `mPerPx` and its part's `cap`; the shader's `ledWidth`. */
 export function ledHalfWidth(hw: number, mPerPx: number, cap: number): number {
   return Math.min(Math.max(hw, mPerPx * ledMinPx(mPerPx) * 0.5), cap);
+}
+
+/** PURE: a fine line's half-width (m) for its own half-width `hw` and the screen pixel `mPerPx`; the shader's `ledFineWidth`. */
+export function ledFineHalfWidth(hw: number, mPerPx: number): number {
+  return Math.min(Math.max(hw, mPerPx * LED_FINE_MIN_PX * 0.5), LED_FINE_CAP_M);
 }
 
 /** PURE: the pulse's share of its level at `seconds` (0..1), the same curve the shader draws. */
@@ -220,7 +235,8 @@ export function setLed(u: LedUniforms, look: LedLook | null, phase: number): voi
  * `ledFar(px)`: 0 near … 1 far. `ledGain(s, far)`: the share of the level at `s` metres along a line from where its
  * light starts (the running light calmer far off); `ledGlow()`: the same without the running light (the logo).
  * `ledBright(light, far)`: the far boost, never past LED_PEAK. `ledWidth(hw, px, cap)`: a line's half-width, at least
- * `ledMinPx` pixels wide (LED_MIN_NEAR_PX near by, LED_MIN_PX far off).
+ * `ledMinPx` pixels wide (LED_MIN_NEAR_PX near by, LED_MIN_PX far off). `ledFine*`: the same for a fine line (LED_FINE_*),
+ * which never widens past its cap and whose channel and spill never widen at all.
  */
 export const LED_GLSL = /* glsl */ `
 uniform vec3 uLedColor;
@@ -276,6 +292,21 @@ float ledSurround(float d, float hw, float px, float cap) {
   float a = clamp(fwidth(d) * 0.75, 1e-5, s);
   return 1.0 - smoothstep(w + s - a, w + s + a, abs(d));
 }
+float ledFineWidth(float hw, float px) { return min(max(hw, px * ${(LED_FINE_MIN_PX * 0.5).toFixed(3)}), ${LED_FINE_CAP_M.toFixed(4)}); }
+/** The share of this pixel a band of half-width w covers (a box filter over d's change across the pixel): it fades under a pixel, it cannot twinkle. */
+float ledBand(float d, float w) {
+  float a = max(fwidth(d) * 0.5, 1e-5);
+  return clamp(min(d + a, w) - max(d - a, -w), 0.0, 2.0 * a) / (2.0 * a);
+}
+float ledFine(float d, float hw, float px) { return ledBand(d, ledFineWidth(hw, px)); }
+float ledFineSurround(float d, float hw, float px) { return ledBand(d, ledFineWidth(hw, px) + ${LED_SURROUND_M.toFixed(4)}); }
+/** The spill either side of a fine line: its own few millimetres, gone far off (spread over pixels it tinted the whole sleeve). */
+float ledFineHalo(float d, float hw, float px, float far) {
+  float w = ledFineWidth(hw, px);
+  float o = max(abs(d) - w, 0.0) / ${LED_HALO_M.toFixed(4)};
+  return exp(-o * o) * smoothstep(w * 0.5, w * 1.05, abs(d)) * (1.0 - far);
+}
+float ledFineCore(float d, float hw, float px) { return 1.0 - smoothstep(0.0, ledFineWidth(hw, px) * 0.55, abs(d)); }
 /** The line's hot core (0..1): its middle reads whiter, as a lit diode does. */
 float ledCore(float d, float hw, float px, float cap) {
   return 1.0 - smoothstep(0.0, ledWidth(hw, px, cap) * 0.55, abs(d));

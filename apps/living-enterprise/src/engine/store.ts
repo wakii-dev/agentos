@@ -17,6 +17,7 @@ import { loadQuality, saveQuality } from "./quality";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEMO_LOBBY_STAFF } from "@/demo/lobby";
+import { DEMO_NAMED_PEOPLE } from "@/demo/namedPeople";
 import { DEPARTMENTS } from "@/demo/departments";
 import { DEMO_MISSIONS } from "@/demo/missions";
 import { createRound3Slice, type Round3Slice } from "./storeRound3";
@@ -107,6 +108,8 @@ export interface AppState extends Round3Slice {
   workers: Worker[];
   /** Human colleagues on the floor. Kept apart from `workers` so digital KPIs never include them. Empty in Live Mode. */
   humans: HumanColleague[];
+  /** Named people on the floor (demo/namedPeople.ts): in the scene and the walk, never on a roster or in a count. Empty in Live Mode. */
+  namedPeople: readonly HumanColleague[];
   departments: Department[];
   missions: Mission[];
   missionId: string;
@@ -260,6 +263,7 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
   reducedMotion: prefersReducedMotion(),
   workers: DEMO_WORKERS,
   humans: DEMO_ON_FLOOR,
+  namedPeople: DEMO_NAMED_PEOPLE,
   departments: DEPARTMENTS,
   missions: DEMO_MISSIONS,
   missionId: firstMission.id,
@@ -288,15 +292,16 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
 
   setMode: (mode) => set((s) => {
     const humans = mode === "live" ? [] : DEMO_ON_FLOOR;
+    const namedPeople = mode === "live" ? [] : DEMO_NAMED_PEOPLE;
     const next = { workers: s.workers, humans, mode };
     const m = missionById(s.missions, s.missionId);
     // Live Mode stops the scripted playback where it is: back to the start, nothing in flight, no
     // packets or handoff bubbles left over from the demo (the projection drops them in Live Mode too).
     if (mode === "live") {
-      return { mode, humans, playback: "idle" as const, tMs: 0, approvalsGranted: [], commission: IDLE_COMMISSION, snapshot: project(next, m, 0), liveFeed: null };
+      return { mode, humans, namedPeople, playback: "idle" as const, tMs: 0, approvalsGranted: [], commission: IDLE_COMMISSION, snapshot: project(next, m, 0), liveFeed: null };
     }
     // Re-project so the office's background work comes back with Demo Mode.
-    return { mode, humans, snapshot: project(next, m, s.tMs) };
+    return { mode, humans, namedPeople, snapshot: project(next, m, s.tMs) };
   }),
   setIntro: (intro) => {
     // A replay of the intro takes the stage from the day replay and walk mode first (storeRound3.leaveForShow).
@@ -355,14 +360,15 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
 
   selectWorker: (id) => set({ selectedWorkerId: id }),
   hoverWorker: (id) => set({ hoveredWorkerId: id }),
-  focusWorker: (id) => set((s) => ({ selectedWorkerId: id, camera: { preset: "worker-closeup", seq: s.camera.seq + 1, workerId: id } })),
+  // A named person opens their card only: the close-up shot is for someone at a desk.
+  focusWorker: (id) => set((s) => (s.namedPeople.some((p) => p.id === id) ? { selectedWorkerId: id } : { selectedWorkerId: id, camera: { preset: "worker-closeup" as const, seq: s.camera.seq + 1, workerId: id } })),
   followWorker: (id) => set((s) => ({ camera: { preset: "worker-closeup", seq: s.camera.seq + 1, workerId: id } })),
   focusDepartment: (id) => set((s) => ({
     focusedDepartment: id,
     camera: id ? { preset: "isometric", seq: s.camera.seq + 1, department: id } : { preset: "executive-overview", seq: s.camera.seq + 1 },
   })),
   setCameraPreset: (preset) => set((s) => ({
-    camera: { preset, seq: s.camera.seq + 1, workerId: preset === "worker-closeup" ? (s.selectedWorkerId ?? s.workers[0]?.id) : undefined },
+    camera: { preset, seq: s.camera.seq + 1, workerId: preset === "worker-closeup" ? (s.selectedWorkerId && !s.namedPeople.some((p) => p.id === s.selectedWorkerId) ? s.selectedWorkerId : s.workers[0]?.id) : undefined },
   })),
   setPresentation: (presentation) => {
     if (presentation.active && !get().presentation.active) get().leaveForShow();
@@ -448,7 +454,7 @@ export function selectMission(s: AppState): Mission {
 }
 
 export function selectHuman(s: AppState, id: string | null): HumanColleague | null {
-  return id ? s.humans.find((h) => h.id === id) ?? null : null;
+  return id ? s.humans.find((h) => h.id === id) ?? s.namedPeople.find((h) => h.id === id) ?? null : null;
 }
 
 export function selectWorker(s: AppState, id: string | null): Worker | null {

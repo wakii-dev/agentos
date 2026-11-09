@@ -139,7 +139,7 @@ export function avatarGeometry(worker: Person, offline: boolean, far = false): A
   const tone = (hex: string) => (offline ? desaturate(hex) : hex);
   // The same rule as the rigged figures (figureLook.dressOf): people are solid, warm and opaque in their own natural
   // colours; a digital worker is a real person in the DW uniform: silver-grey jacket, graphite collar and cuffs, dark
-  // trousers, no tie, a navy lanyard, and its own face. Resting, its uniform greys and its face stays a face.
+  // trousers, no tie, a neutral lanyard (no hue: never read as an LED), and its own face. Resting, its uniform greys and its face stays a face.
   const dw = isHuman(worker) ? null : dressOf(worker, offline);
   const outfit = mix(look.outfit, "#9a5a34", 0.3);
   const skin = dw ? dw.skin : tone(look.skin);

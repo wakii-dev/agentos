@@ -5,7 +5,7 @@
  * first of those to mount starts it, the last to leave stops it and resets this store.
  *
  * Two moments for the value of a completed run: it is RECORDED when the run completes (`recorded`
- * grows, and the reveal says "Tổng hôm nay" from it), and it is SHOWN on the KPI strip when the reveal
+ * grows, and the reveal says running total from it), and it is SHOWN on the KPI strip when the reveal
  * leaves the stage (`shown` catches up, counting from `from`), so the headline figure is seen to move
  * once the chrome is back. A run that stopped records nothing. Scrubbing back and forth past an end
  * does not record twice: the guard (endGuard.ts) fires once per run.

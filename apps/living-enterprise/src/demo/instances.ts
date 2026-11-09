@@ -8,15 +8,18 @@
  * so a worker with no CI runs keeps two warm copies and the busiest gets six. The first run keeps the
  * worker's own id (missions reference it); run k ≥ 2 has id `<id>__<k>`. The period's simulated numbers are
  * shared between the runs (the totals do not change), except the average duration, which every run keeps.
+ *
+ * What the reader sees is the desk, not a fraction (review r3-2: "bản 1/6" read as a version number): each copy has a desk of its own, so
+ * "An Xử Lý BHXH · bàn 2" is both true and plain.
  */
 import type { Worker, WorkerStats } from "@/domain/types";
 import { defineMessages, t } from "@/i18n";
 
 export const RUN_MSG = defineMessages({
-  /** Appended to the name of a worker that runs in parallel: "An Xử Lý BHXH · bản 2/6". */
-  suffix: { vi: "bản {k}/{n}", en: "run {k}/{n}" },
+  /** Appended to the name of a worker that runs in parallel: "An Xử Lý BHXH · bàn 2". */
+  suffix: { vi: "bàn {k}", en: "desk {k}" },
   /** Profile line for a worker with several runs. */
-  parallel: { vi: "Đang chạy {n} bản song song", en: "Running {n} copies in parallel" },
+  parallel: { vi: "Làm song song ở {n} bàn", en: "Working at {n} desks at once" },
 });
 
 export const MAX_INSTANCES = 6;
@@ -50,19 +53,25 @@ export function splitStats(s: WorkerStats, k: number, n: number): WorkerStats {
 }
 
 /**
- * Gives each run of a worker that runs more than once its own visible name, in the active language:
- * `name` reads "<name> · bản k/N" (vi) or "<name> · run k/N" (en) wherever it is shown, so six copies of one
+ * A name as it reads on screen: words run together in the platform's record get their spaces ("KênhTíchHợp" → "Kênh Tích Hợp", review
+ * r3-2). Only a lower-case letter followed by a capital is split, so "BHXH" and "HRBP" stay whole. The record itself is untouched
+ * (platformSnapshot.ts); Live Mode shows the portal's name as it comes.
+ */
+export const spacedName = (name: string): string => name.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
+
+/**
+ * The name the roster shows. Each run of a worker that runs more than once also gets its own visible name, in the active language:
+ * `name` reads "<name> · bàn k" (vi) or "<name> · desk k" (en) wherever it is shown, so six copies of one
  * worker never look like one name listed six times. `baseName` keeps the worker's own name (identity).
  * A getter, not a stored string: the locale can change while the roster stays the same objects. A copy
  * made with object spread keeps the text of the moment it was made, which is all a copy needs.
  */
 export function withRunName<W extends Worker>(w: W): W {
-  if (!w.instances || w.instances < 2 || w.instance === undefined) return w;
-  const base = w.baseName ?? w.name;
+  if (!w.instances || w.instances < 2 || w.instance === undefined) return { ...w, name: spacedName(w.name) };
+  const base = spacedName(w.baseName ?? w.name);
   const out = { ...w, baseName: base } as W;
   const k = w.instance;
-  const n = w.instances;
-  Object.defineProperty(out, "name", { enumerable: true, configurable: true, get: () => `${base} · ${t(RUN_MSG.suffix, { k, n })}` });
+  Object.defineProperty(out, "name", { enumerable: true, configurable: true, get: () => `${base} · ${t(RUN_MSG.suffix, { k })}` });
   return out;
 }
 

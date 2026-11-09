@@ -6,7 +6,7 @@ import type { DepartmentId } from "@/domain/types";
 import { Metric } from "@/ui/common";
 import { BarChart, costUsd as usd, Disclosure, LineChart, usd as money } from "@/ui/charts";
 import { totalTokens } from "@/domain/pricing";
-import { DEPARTMENT_SHORT } from "@/ui/labels";
+import { DEPARTMENT_SHORT, modelLabel } from "@/ui/labels";
 import { groupByDepartment, type WorkforceEconomy } from "@/ui/economy/useWorkforceEconomy";
 import { costByModel, dailyTokenSeries } from "./series";
 import { ModelBreakdown } from "./ModelBreakdown";
@@ -37,8 +37,8 @@ export function PeriodView({ wf }: { wf: WorkforceEconomy }) {
 
   return (
     <div className="space-y-3" data-testid="tokens-period">
-      <ModelBreakdown rows={models.map((m) => ({ id: m.model, label: m.pricing.label, costUsd: m.costUsd, tokens: totalTokens(m.tokens) }))} provenance={prov} why={t(TOK.zeroCostWhy, { infra: money(selfHosted.reduce((n, m) => n + m.infraUsd, 0), 0) })} />
-      {anyCost && selfHosted.map((m) => <p key={m.model} className="text-[11px] leading-snug text-muted">{t(TOK.selfHostedNote, { model: m.pricing.label, infra: money(m.infraUsd, 0) })}</p>)}
+      <ModelBreakdown rows={models.map((m) => ({ id: m.model, label: modelLabel(m.model), costUsd: m.costUsd, tokens: totalTokens(m.tokens) }))} provenance={prov} why={t(TOK.zeroCostWhy, { infra: money(selfHosted.reduce((n, m) => n + m.infraUsd, 0), 0) })} />
+      {anyCost && selfHosted.map((m) => <p key={m.model} className="text-[11px] leading-snug text-muted">{t(TOK.selfHostedNote, { model: modelLabel(m.model), infra: money(m.infraUsd, 0) })}</p>)}
       <div className="grid grid-cols-2 gap-1.5">
         <Metric size="sm" label={t(TOK.input)} value={fmt.tokens(totals.input)} provenance={prov} />
         <Metric size="sm" label={t(TOK.output)} value={fmt.tokens(totals.output)} provenance={prov} />

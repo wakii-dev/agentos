@@ -15,6 +15,7 @@ import { BOTTOM_INSET, DRAWER_W, MARGIN, TOP_INSET } from "./shell/layout";
 import { ProfileHeader } from "./profile/ProfileHeader";
 import { ProfileGlance } from "./profile/ProfileGlance";
 import { HumanProfile } from "./profile/HumanProfile";
+import { NamedProfile } from "./profile/NamedProfile";
 import { OverviewTab } from "./profile/OverviewTab";
 import { ActivityTab } from "./profile/ActivityTab";
 import { ProductivityTab } from "./profile/ProductivityTab";
@@ -131,7 +132,7 @@ export function WorkerProfilePanel() {
           <Drawer key={id} id={id}>
             {(titleId, close) => (worker
               ? <WorkerContent worker={worker} titleId={titleId} onClose={close} />
-              : human && <HumanProfile human={human} titleId={titleId} onClose={close} />)}
+              : human && (human.name ? <NamedProfile human={human} titleId={titleId} onClose={close} /> : <HumanProfile human={human} titleId={titleId} onClose={close} />))}
           </Drawer>
         </DrawerFrame>
       )}

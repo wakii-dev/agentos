@@ -17,10 +17,10 @@ import { HEAD_Y } from "../anchors";
 import { BREATH_MIN_S } from "../life/calmLight";
 import { stepSpans } from "../automation/station";
 import {
-  BAR_GAP_M, BAR_GAP_PX, BAR_H_M, BAR_MAX_H_PX, BAR_MAX_W_PX, BAR_MIN_DEVICE_PX, BAR_MIN_H_PX, BAR_W_M, HEAD_TOP_M, MAX_BARS, SWEEP_S, TAG_CLEAR_PX, TAG_FOOT_M,
-  barFill, barRect, barSize, barWanted, behindOwnMonitor, behindSlab, pickBars, underTag, type BarCandidate,
+  BAR_GAP_M, BAR_GAP_PX, BAR_H_M, BAR_MAX_H_PX, BAR_MAX_W_PX, BAR_MIN_DEVICE_PX, BAR_MIN_H_PX, BAR_MIN_W_PX, BAR_W_M, HEAD_TOP_M, IN_RANGE_NEW, MAX_BARS, SWEEP_S, TAG_CLEAR_PX, TAG_FOOT_M,
+  barFill, barInRange, barRaise, barRect, barSize, barWanted, behindOwnMonitor, behindSlab, monitorCorners, overMonitor, pickBars, raiseClear, underTag, type BarCandidate,
 } from "./progressBar";
-import { barFillColor, INDETERMINATE_HALF, progressBarMaterial, RIM_LIGHT, TRACK_ALPHA } from "./progressBarMaterial";
+import { barFillColor, contrastRatio, INDETERMINATE_HALF, progressBarMaterial, RIM_LIGHT, TRACK_ALPHA, TRACK_HEX } from "./progressBarMaterial";
 
 /** Metres per screen (CSS) pixel at `d` metres, for a 48° view on a stage 900 px tall (figureShaderLed.cameraPixel × dpr). */
 const mpp = (d: number) => (2 * Math.tan(THREE.MathUtils.degToRad(24)) * d) / 900;
@@ -92,15 +92,16 @@ describe("what fills it", () => {
 });
 
 describe("how big it is drawn", () => {
-  it("is slim at every distance: six to one or thinner, a few pixels tall, never more than 30 cm by 3 cm in the room", () => {
+  // Review r3-2 raised the room size from 30 × 3 cm: at 45 × 8 px the fill could not be seen. Six to one or thinner still holds.
+  it("is slim at every distance: six to one or thinner, a few pixels tall, never more than 40 cm by 4.5 cm in the room", () => {
     for (let d = 0.4; d <= 60; d += 0.1) {
       const b = barSize(mpp(d));
       expect(b.w / b.h, `${d} m`).toBeGreaterThanOrEqual(6);
       expect(b.h / mpp(d), `${d} m`).toBeLessThanOrEqual(BAR_MAX_H_PX + 1e-9);
       if (d < 4) { expect(b.w).toBeLessThanOrEqual(BAR_W_M); expect(b.h).toBeLessThanOrEqual(BAR_H_M); }
     }
-    expect(BAR_W_M).toBeLessThan(0.3);
-    expect(BAR_H_M).toBeLessThan(0.03);
+    expect(BAR_W_M).toBeLessThan(0.4);
+    expect(BAR_H_M).toBeLessThan(0.045);
     expect(barSize(mpp(4)).alpha).toBe(1);
   });
 
@@ -286,5 +287,94 @@ describe("the bar reads against the dusk", () => {
       if (b.alpha > 0) expect(b.w / BAR_W_M, `${d.toFixed(1)} m`).toBeLessThanOrEqual(2.1 + 1e-9);
     }
     expect(barSize(mpp(13.5)).alpha).toBe(0);
+  });
+});
+
+// Review r3-2: "a dash or a blue pill, about 45 × 8 px, pale and semi-transparent, no visible fill". Legible, solid, or not there.
+describe("the bar is legible or it is not there", () => {
+  it("is at least 61 × 10 px wherever it shows", () => {
+    expect(BAR_MIN_W_PX).toBeGreaterThanOrEqual(60);
+    expect(BAR_MIN_H_PX).toBeGreaterThanOrEqual(10);
+    for (let d = 0.5; d <= 120; d += 0.1) {
+      const b = barSize(mpp(d));
+      if (b.alpha <= 0) continue;
+      expect(b.w / mpp(d), `${d.toFixed(1)} m`).toBeGreaterThanOrEqual(BAR_MIN_W_PX - 1e-6);
+      expect(b.h / mpp(d), `${d.toFixed(1)} m`).toBeGreaterThanOrEqual(BAR_MIN_H_PX - 1e-6);
+    }
+  });
+
+  it("fills in a saturated colour at a measured contrast on a fully opaque dark track", () => {
+    const fill = barFillColor();
+    const track = new THREE.Color(TRACK_HEX);
+    expect(contrastRatio(fill, track)).toBeGreaterThanOrEqual(7);
+    expect(TRACK_ALPHA).toBe(1);
+    const hsv = fill.clone().convertLinearToSRGB();
+    const hi = Math.max(hsv.r, hsv.g, hsv.b);
+    const lo = Math.min(hsv.r, hsv.g, hsv.b);
+    expect((hi - lo) / hi, "display saturation").toBeGreaterThanOrEqual(0.8);
+    // Not known: the track stays dark between the moves of the block (it glowed at 28 % of the fill: the pill).
+    expect(progressBarMaterial().fragmentShader).not.toContain("UNKNOWN_BASE");
+  });
+
+  it("is up only where it shows solid: a new bar waits for the full range, one already up goes well before it would fade away", () => {
+    expect(barInRange(1, false)).toBe(true);
+    expect(barInRange(IN_RANGE_NEW - 0.01, false)).toBe(false);
+    expect(barInRange(0.7, true)).toBe(true);
+    expect(barInRange(0.4, true)).toBe(false);
+    expect(barInRange(0, true)).toBe(false);
+  });
+
+  it("is not drawn half transparent: the shader's alpha at rest is the bar's level alone, the range fade is not multiplied in", () => {
+    const src = readFileSync(resolve(process.cwd(), "src/scene/progressBar/ProgressBars.tsx"), "utf8");
+    expect(src).toContain("const level = p ? slot.level : 0;");
+    expect(src).not.toMatch(/slot\.level \* p\.alpha/);
+  });
+});
+
+describe("a bar and the monitors", () => {
+  it("steps aside for any monitor it lies over, and only then", () => {
+    const bar = barRect(100, 50, { w: 0.6, h: 0.1 }, 0.01);
+    expect(overMonitor(bar, [])).toBe(false);
+    expect(overMonitor(bar, [{ l: 40, r: 160, t: 58, b: 120 }])).toBe(false);
+    expect(overMonitor(bar, [{ l: 40, r: 160, t: 54, b: 120 }])).toBe(true);
+    expect(overMonitor(bar, [{ l: 129, r: 200, t: 0, b: 100 }])).toBe(true);
+    expect(overMonitor(bar, [{ l: 132, r: 200, t: 0, b: 100 }])).toBe(false);
+  });
+
+  it("rises off a monitor by as little as it takes, stays put when clear, and steps aside when that is too far", () => {
+    const bar = { l: 100, r: 160, t: 50, b: 60 };
+    expect(raiseClear(bar, [])).toBe(0);
+    expect(raiseClear(bar, [{ l: 170, r: 200, t: 0, b: 100 }])).toBe(0);
+    expect(raiseClear(bar, [{ l: 90, r: 120, t: 52, b: 90 }])).toBe(8);
+    // A second monitor over the first: it clears both, or none.
+    expect(raiseClear(bar, [{ l: 90, r: 120, t: 52, b: 90 }, { l: 130, r: 150, t: 46, b: 53 }])).toBe(14);
+    expect(raiseClear(bar, [{ l: 90, r: 120, t: 30, b: 90 }])).toBeNull();
+    expect(raiseClear(bar, [{ l: 90, r: 120, t: 52, b: 90 }], 4)).toBeNull();
+    // A monitor below, its owner's tag just above: no room between them, so the bar goes over the tag, given the reach for it.
+    const room = [{ l: 90, r: 120, t: 52, b: 90 }, { l: 80, r: 200, t: 30, b: 46 }];
+    expect(raiseClear(bar, room)).toBeNull();
+    expect(raiseClear(bar, room, 16 + 16)).toBe(30);
+  });
+
+  it("a monitor beyond its owner costs the bar nothing: a small rise clears it, and without one the bar stays", () => {
+    const bar = { l: 100, r: 160, t: 50, b: 60 };
+    // Behind, its top a little under the bar's foot: a rise of 4 clears it.
+    expect(barRaise(bar, [], [{ l: 90, r: 120, t: 56, b: 100 }], 16)).toBe(4);
+    // Behind and tall: no small rise does it, and the bar keeps its place rather than leave.
+    expect(barRaise(bar, [], [{ l: 90, r: 120, t: 0, b: 100 }], 16)).toBe(0);
+    // In front and tall: it steps aside as before.
+    expect(barRaise(bar, [{ l: 90, r: 120, t: 0, b: 100 }], [], 16)).toBeNull();
+    // What must be cleared always is: never less than that, even when the monitor behind cannot be cleared.
+    expect(barRaise(bar, [{ l: 90, r: 120, t: 52, b: 90 }], [{ l: 130, r: 150, t: 0, b: 100 }], 16)).toBe(8);
+  });
+
+
+  it("knows a monitor by the seat: its centre is the seat's screen, turned with the seat", () => {
+    const quad = monitorCorners({ position: [10, 9.2, -3], rotationY: Math.PI / 2 });
+    const mid = quad.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
+    // Turned a quarter, the seat's +z (towards the desk) is the world's +x.
+    expect(mid[0]).toBeCloseTo(10 + 0.965, 6);
+    expect(mid[1]).toBeCloseTo(9.2 + 1.06, 6);
+    expect(mid[2]).toBeCloseTo(-3, 6);
   });
 });

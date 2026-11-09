@@ -35,10 +35,9 @@ export function pct(ratio: number): Message {
   return both((l) => `${new Intl.NumberFormat(intlTag(l), { maximumFractionDigits: 0 }).format(ratio * 100)}%`);
 }
 
-/** USD, the platform's unit, same in both languages (fmt.usd): cents below $1,000, whole dollars above. */
+/** USD, the platform's unit, each language with its own separators (fmt.usd): cents below $1,000, whole dollars above. */
 export function usd(n: number): Message {
-  const s = fmt.usd(n, Math.abs(n) >= 1000 ? 0 : 2);
-  return { vi: s, en: s };
+  return both((l) => fmt.usd(n, Math.abs(n) >= 1000 ? 0 : 2, l));
 }
 
 /** A length of time, in words: "1 giờ 25 phút" / "1 h 25 min"; under a minute "dưới 1 phút" / "under 1 min". */

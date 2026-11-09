@@ -92,7 +92,8 @@ export function WalkOverlay() {
           )}
         </div>
       )}
-      {!caption && (
+      {/* Someone under the reticle: the prompt says what to do, and the hint would lie over what is behind them. */}
+      {!caption && !prompt && (
         <p data-testid="walk-hint" className="absolute left-1/2 top-[14%] -translate-x-1/2 rounded-full bg-bg/50 px-3 py-1 text-[11px] text-ink-2 backdrop-blur-sm">
           {coarse ? t(WALK.touchHint) : locked ? t(WALK.lockedHint) : `${t(WALK.keysHint)} · ${t(WALK.lookHint)}`}
         </p>

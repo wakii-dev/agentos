@@ -10,8 +10,13 @@ export const PROFILE_MSG = defineMessages({
   tabEconomy: { vi: "Kinh tế", en: "Economy" },
   tabHistory: { vi: "Lịch sử", en: "History" },
   focusCamera: { vi: "Tập trung camera", en: "Focus camera" },
-  /** Shown only on the real workers (`source: "platform"`): where the identity comes from. */
-  fromPlatform: { vi: "Từ nền tảng AgentOS (CI, {date})", en: "From the AgentOS platform (CI, {date})" },
+  /**
+   * Shown only on workers cast from the platform's record (`source: "platform"`, Demo Mode only): where the identity comes from, in an
+   * executive's words. Beside the panel's "Mô phỏng" tags, so it claims nothing to be real.
+   */
+  fromPlatform: { vi: "Mô phỏng theo hồ sơ trên nền tảng, {date}", en: "Simulated from the platform's record, {date}" },
+  /** Which of a worker's desks this profile is. Beside how many there are (`RUN_MSG.parallel`). */
+  runOf: { vi: "Hồ sơ này ở bàn {k}", en: "This profile: desk {k}" },
   skillTypes: { vi: "Loại kỹ năng", en: "Skill types" },
 
   // Overview
@@ -19,9 +24,7 @@ export const PROFILE_MSG = defineMessages({
   skills: { vi: "Kỹ năng", en: "Skills" },
   capabilities: { vi: "Năng lực được cấp", en: "Capabilities" },
   model: { vi: "Mô hình ngôn ngữ", en: "Language model" },
-  noLlm: { vi: "Không dùng LLM — xử lý tất định", en: "No LLM — deterministic" },
-  selfHosted: { vi: "tự vận hành", en: "self-hosted" },
-  apiProvider: { vi: "API bên ngoài", en: "external API" },
+  noLlm: { vi: "Không dùng AI, chạy theo quy tắc cố định", en: "No AI, runs on fixed rules" },
 
   // Activity
   currentMission: { vi: "Nhiệm vụ hiện tại", en: "Current mission" },
@@ -59,7 +62,7 @@ export const PROFILE_MSG = defineMessages({
   reasoningTokens: { vi: "Token suy luận", en: "Reasoning tokens" },
   billable: { vi: "Mức dùng tính phí", en: "Billable usage" },
   billableHint: { vi: "= (vào − cache) giá đầy đủ + cache giá cache + ra giá đầu ra", en: "= (input − cached) at full rate + cached at cache rate + output at output rate" },
-  llmCost: { vi: "Chi phí LLM", en: "LLM cost" },
+  llmCost: { vi: "Chi phí AI", en: "AI cost" },
   costPerTask: { vi: "Chi phí / việc", en: "Cost per task" },
   valuePerTask: { vi: "Giá trị / việc", en: "Value per task" },
   valuePer1k: { vi: "Giá trị / 1K token", en: "Value per 1K tokens" },
@@ -67,7 +70,7 @@ export const PROFILE_MSG = defineMessages({
   tokenFree: { vi: "Đồng nghiệp miễn phí token", en: "Token-free colleague" },
   tokensNotReported: { vi: "Hệ thống chưa báo số token theo từng nhân viên.", en: "The platform does not report tokens per worker yet." },
   salary: { vi: "Lương số (chi phí vận hành kỳ)", en: "Digital salary (period operating cost)" },
-  salaryLlm: { vi: "LLM", en: "LLM" },
+  salaryLlm: { vi: "AI", en: "AI" },
   salaryInfra: { vi: "Hạ tầng", en: "Infrastructure" },
   salaryTool: { vi: "Công cụ / API", en: "Tools / API" },
   salaryPlatform: { vi: "Nền tảng (phân bổ)", en: "Platform (allocated)" },

@@ -33,6 +33,7 @@ export const WATCH_MSG = defineMessages({
   evDonor: { vi: "Có thể chuyển từ", en: "Could move from" },
   perHour: { vi: "{n} /giờ", en: "{n} /h" },
   minutes: { vi: "{n} phút", en: "{n} min" },
+  evAsOf: { vi: "Số liệu lúc", en: "Figures at" },
   never: { vi: "Không kịp", en: "Not in time" },
   workers: { vi: "{n} nhân viên số", en: "{n} digital workers" },
   donorWorkers: { vi: "{dept} ({n} nhân viên số rảnh)", en: "{dept} ({n} digital workers free)" },

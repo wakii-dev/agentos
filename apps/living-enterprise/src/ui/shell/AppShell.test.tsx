@@ -120,6 +120,19 @@ describe("full-bleed shell", () => {
     expect(store().panelOpen).toBe(true);
   });
 
+  // final-fix review (overview, floor-0): in the calm "watch" display the rail sat at 60 % and the people showed through it.
+  it("keeps the rail solid in every display, the calm watch one included", () => {
+    render(<Harness />);
+    for (const preset of ["watch", "lead", "detail"] as const) {
+      act(() => store().setDisplayPreset(preset));
+      const slot = screen.getByTestId("nav-rail-slot");
+      const rail = screen.getByTestId("nav-rail");
+      expect(slot.className, preset).not.toMatch(/opacity-/);
+      expect(rail.className, preset).toContain("bg-card-solid");
+      expect(rail.className, preset).not.toMatch(/\bglass\b|opacity-/);
+    }
+  });
+
   it("shows exactly five headline tiles with full values and a simulated tag", () => {
     render(<Harness />);
     const bar = screen.getByTestId("kpi-bar");
@@ -265,7 +278,7 @@ describe("full-bleed shell", () => {
     expect(store().selectedWorkerId).toBe(worker.id);
     const dialog = screen.getByRole("dialog");
     expect(attr(dialog, "aria-modal")).toBe("true");
-    expect(text(within(dialog).getByRole("heading", { level: 2 }))).toBe(worker.name);
+    expect(text(within(dialog).getByRole("heading", { level: 2 }))).toBe(worker.baseName ?? worker.name);
     for (const tab of ["Hoạt động", "Năng suất", "Kinh tế", "Lịch sử", "Tổng quan"]) {
       fireEvent.click(within(dialog).getByRole("tab", { name: tab }));
     }
@@ -374,7 +387,7 @@ describe("full-bleed shell", () => {
   });
 
   it("gives a long worker name its own line in the roster and the drawer", () => {
-    useRoster((w) => ({ ...w, name: LONG_NAME }));
+    useRoster((w) => ({ ...w, name: LONG_NAME, baseName: undefined }));
     render(<Harness />);
     const id = store().workers[0].id;
     const row = screen.getByTestId(`colleague-${id}`);
@@ -526,7 +539,8 @@ describe("intro and chrome", () => {
     fireEvent.click(screen.getByTestId("skip-intro"));
     expect(store().intro).toBe("done");
     expect(chromeHidden()).toBe(false);
-    expect(text(screen.getByTestId("intro-title-card"))).toContain("LIVING ENTERPRISE");
+    // The closing card no longer repeats the product's name (IntroOverlay.test.tsx): it says what the visitor is about to see.
+    expect(text(screen.getByTestId("intro-title-card"))).toContain("Gặp đồng nghiệp số");
   });
 
   it("does not strand the app in pending when there is no canvas (no WebGL)", () => {

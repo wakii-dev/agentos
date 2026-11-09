@@ -12,6 +12,7 @@
  * seconds at the default playback speed, so walking looks like walking at that speed.
  */
 import type { Department, Mission } from "@/domain/types";
+import { NAMED_POSES } from "@/demo/namedPeople";
 import type { Message } from "@/i18n";
 import { DEFAULT_SPEED, selectMission, type AppState } from "@/engine/store";
 import { bestRoute, EXIT_SPOTS, floorObstacles, floorOfSeat, freeSpots, fromSeat, LAST_RESORT_SPOTS, routePoint, SIGN_OFF_POINT, sliceRoute, VISIT_SPOTS, type P2, type Route, type Seated, type Way } from "./floorplan";
@@ -304,6 +305,8 @@ export function scheduleOf(s: AppState): Schedule | null {
  * away on office life (scene/officeLife, Demo only), which never touches anyone the schedule moves.
  */
 export function poseNow(s: AppState, workerId: string): WorkerPose | null {
+  const place = s.mode === "demo" ? NAMED_POSES.get(workerId) : undefined;
+  if (place) return place;
   const schedule = scheduleOf(s);
   if (!schedule || !schedule.seats.has(workerId)) return null;
   return lifePoseNow(s, schedule, workerId) ?? poseAt(schedule, workerId, s.tMs, s.reducedMotion);

@@ -12,6 +12,7 @@ import { DEMO_WORKERS } from "@/demo/workers";
 import { DEPARTMENTS } from "@/demo/departments";
 import { DEFAULT_FRAME_ANGLE_DEG, DEFAULT_FRAME_MAX_FIGURE_PX, DEFAULT_FRAME_PITCH_MAX_DEG, DEFAULT_FRAME_MIN_FIGURE_PX, HERO_BACKDROP_PODS, HERO_PODS, PRESET_FLOOR, PRESET_POSE, SECTION_MIN_FIGURE_PX, type CameraPreset } from "@/engine/presets";
 import { CEILING_CLEAR, FLOOR_COUNT, FLOORS, floorOf, floorY, SLAB_T, type FloorIndex } from "@/engine/levels";
+import { MARGIN, RAIL_W } from "@/ui/shell/layout";
 import { HEAD_Y } from "./anchors";
 import { COLUMN_XY } from "./floorplan";
 import { buildPods, type Pod } from "./pods";
@@ -21,6 +22,9 @@ import { layoutBanners } from "./PodBanner";
 
 /** A pod banner as the browser lays it out with the lead display preset (wrapped title; e2e/scene.spec.ts round 1). */
 const MEASURED_BANNER = { w: 340, h: 64 };
+
+/** About half a seated figure's width on the screen at the frame's edge (px). */
+const RAIL_BODY_PX = 22;
 
 /** The Canvas camera (Office3D.tsx). */
 const FOV = 48;
@@ -237,6 +241,26 @@ describe.each([[1440, 900], [1280, 720]])("default camera at %ix%i", (w, h) => {
       return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && Math.hypot(cx - pose.position[0], cz - pose.position[2]) < 9;
     }));
     expect(lift).toEqual([]);
+  });
+});
+
+// Review (look/overview, intro 10): the nav rail cut a seated worker at x 0-15, and the frame's left edge the same desk.
+describe("the default camera keeps the people clear of the nav rail", () => {
+  it("lands no seated figure's head or feet under the rail or at the frame's left edge, at 1440x900", () => {
+    const [w, h] = [1440, 900];
+    const cam = cameraFor("executive-overview", w, h);
+    const floor = PRESET_FLOOR["executive-overview"] as FloorIndex;
+    const under: string[] = [];
+    for (const p of pods.filter((q) => floorOfPod(q) === floor)) for (const m of [p.lead, ...p.members]) {
+      const [x, y, z] = m.workstation.position;
+      for (const yy of [y, y + HEAD_Y[m.look.build]]) {
+        const v = new THREE.Vector3(x, yy, z).project(cam);
+        const [sx, sy] = [(v.x * 0.5 + 0.5) * w, (0.5 - v.y * 0.5) * h];
+        // A body's half width either side of the point, the rail's right edge and a little room.
+        if (v.z < 1 && sy >= 0 && sy <= h && sx > -RAIL_BODY_PX && sx < MARGIN + RAIL_W + RAIL_BODY_PX) under.push(`${m.id} at ${sx.toFixed(0)},${sy.toFixed(0)}`);
+      }
+    }
+    expect(under).toEqual([]);
   });
 });
 

@@ -7,6 +7,7 @@
  * another writer put in the store (Mission Control, the show) arrives through `commandBar.draft`; during
  * the show it is typed out, so the audience sees the words being given.
  */
+import { missionRunMs } from "@/ui/shell/missionStatus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Mic, MicOff, MessageCircleQuestionMark, PauseCircle, Send, X } from "lucide-react";
@@ -172,7 +173,7 @@ export function CommandComposer() {
                 <li key={m.id}>
                   <button
                     type="button" aria-pressed={active} onClick={() => setText(t(m.prompt))} data-testid={`command-template-${m.id}`}
-                    title={`${t(m.prompt)} · ${fmt.duration(m.durationMs)} · ${t(MISSION.stepsCount, { n: m.steps.length })}`}
+                    title={`${t(m.prompt)} · ${fmt.duration(missionRunMs(m))} · ${t(MISSION.stepsCount, { n: m.steps.length })}`}
                     className={clsx("flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:bg-card-2", active ? "border-accent/60 bg-accent-soft text-ink" : "border-line-soft text-ink-2")}
                   >
                     <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: DEPARTMENT_BY_ID[m.department].color }} />

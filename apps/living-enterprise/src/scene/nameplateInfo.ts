@@ -2,15 +2,17 @@
  * What the LED info card says about the person under the pointer (owner 2026-11-07: "khi nào đưa
  * chuột vào mới hiển thị thông tin, bảng thông tin kiểu LED"). Pure over the store state, so the card
  * cannot disagree with the profile and its rules are tested: a digital worker shows name, role, team
- * lead, state, the step it is on, today's output and autonomy (and its run, "bản k/N"); a person shows
+ * lead, state, the step it is on, today's output and autonomy (and its desk, "bàn k"); a person shows
  * role, responsibility and how many digital workers they lead, never a metric. Live Mode never shows
  * a simulated number: the output line is Demo Mode only.
  */
+import { RUN_MSG } from "@/demo/instances";
 import type { WorkerState } from "@/domain/types";
 import { selectMission, selectWorkerState, type AppState } from "@/engine/store";
 import { defineMessages, fmt, t } from "@/i18n";
 import { STATE_LABEL } from "@/ui/labels";
 import { autonomyOf } from "@/ui/profile/autonomy";
+import { plainTerms } from "@/ui/profile/glossary";
 import { displayName, findPerson, isHuman } from "./people";
 
 export const CARD_MSG = defineMessages({
@@ -23,7 +25,6 @@ export const CARD_MSG = defineMessages({
   today: { vi: "Hôm nay", en: "Today" },
   output: { vi: "{n} việc đã xử lý", en: "{n} tasks handled" },
   autonomy: { vi: "Tự chủ", en: "Autonomy" },
-  run: { vi: "bản {k}/{n}", en: "run {k}/{n}" },
   leads: { vi: "Phụ trách {n} nhân viên số", en: "Leads {n} digital workers" },
   open: { vi: "Bấm để xem hồ sơ", en: "Click for the profile" },
 });
@@ -35,9 +36,9 @@ export interface CardLine { label: string; value: string }
 export interface CardInfo {
   id: string;
   kind: CardKind;
-  /** The person's own name (a run's name without "· bản k/N"). */
+  /** The person's own name (a copy's name without "· bàn k"). */
   title: string;
-  /** Kind line under the title: "Nhân viên số AI · bản 2/6". */
+  /** Kind line under the title: "Nhân viên số AI · bàn 2". */
   subtitle: string;
   role: string;
   state: WorkerState;
@@ -79,7 +80,7 @@ export function cardInfo(s: AppState, id: string): CardInfo | null {
     if (team > 0) lines.push({ label: t(CARD_MSG.lead), value: t(CARD_MSG.leads, { n: team }) });
     return { ...base, kind: "human", title: displayName(p), subtitle: t(CARD_MSG.human), role: t(p.responsibility), lines };
   }
-  const run = (p.instances ?? 1) > 1 && p.instance ? t(CARD_MSG.run, { k: p.instance, n: p.instances ?? 1 }) : null;
+  const run = (p.instances ?? 1) > 1 && p.instance ? t(RUN_MSG.suffix, { k: p.instance }) : null;
   const lines: CardLine[] = [];
   const lead = p.supervisorId ? s.humans.find((h) => h.id === p.supervisorId) : undefined;
   if (lead) lines.push({ label: t(CARD_MSG.lead), value: t(lead.role) });
@@ -87,13 +88,13 @@ export function cardInfo(s: AppState, id: string): CardInfo | null {
   if (step) lines.push({ label: t(CARD_MSG.step), value: step });
   if (s.mode === "demo") lines.push({ label: t(CARD_MSG.today), value: t(CARD_MSG.output, { n: fmt.int(dailyOutput(p.stats)) }) });
   const autonomy = autonomyOf(p.delegationLevel);
-  lines.push({ label: t(CARD_MSG.autonomy), value: `${autonomy.code} · ${t(autonomy.label)}` });
+  lines.push({ label: t(CARD_MSG.autonomy), value: `${t(autonomy.level)} · ${t(autonomy.label)}` });
   return {
     ...base,
     kind: p.kind,
     title: p.baseName ?? p.name,
     subtitle: run ? `${t(CARD_MSG[p.kind])} · ${run}` : t(CARD_MSG[p.kind]),
-    role: t(p.role),
+    role: plainTerms(t(p.role)),
     lines,
   };
 }

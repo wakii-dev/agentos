@@ -5,6 +5,7 @@
  * directly; that run goes through the same commission as the stage, so the office mobilises the same
  * way. Subscribes to missions/missionId/playback/mode/commission only, never to `tMs`.
  */
+import { missionRunMs } from "@/ui/shell/missionStatus";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { ListChecks, Play, Sparkles, Workflow } from "lucide-react";
@@ -34,7 +35,7 @@ function ScenarioList() {
               <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: DEPARTMENT_BY_ID[m.department].color }} />
               <span className="sr-only">{t(DEPARTMENT_SHORT[m.department])}</span>
               <span title={t(m.prompt)} className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{t(m.title)}</span>
-              <span className="shrink-0 text-[11px] text-muted">{fmt.duration(m.durationMs)} · {t(MISSION.stepsCount, { n: m.steps.length })}</span>
+              <span className="shrink-0 text-[11px] text-muted">{fmt.duration(missionRunMs(m))} · {t(MISSION.stepsCount, { n: m.steps.length })}</span>
             </button>
           </li>
         );
