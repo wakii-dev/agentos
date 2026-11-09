@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.7.2",
+  "pack_version": "1.8.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -12,6 +12,7 @@
     "1.5.0 (spec access-request-chat-self-service R-6, OQ-13 approved by B 2026-10-28): + mcp_jira_jira_get_project_role_groups — the GROUPS that hold one role of a Jira project, read before a grant to suggest a group (step project_role_groups). Same tool, a different job, so its own definition: the read op declares keep_items (services/runtime/tools/mcp_keep_items.py) and the HUB keeps only actors of type atlassian-group-role-actor minus the groups the usage excludes (exclude_groups, data), each reduced to {group, role}, BEFORE the answer reaches the tool_invocations ledger, the audit event, the activity result or the step output — no person actor is ever stored. The usage runs it once per role (step for_each over entry_link_ids, library-table 1.7.0) and gathers candidates / groups (for_each.gather). mcp_jira_jira_get_project_role@1.0.0 (every actor) stays the read-back after a grant. jira_list_project_roles: an unknown project is the contract's absent answer (x-agentos-absent-on [404], presence 'found').",
     "1.5.0 (spec access-request-chat-self-service R-20/G3, owner 2026-10-28): + mcp_confluence_confluence_list_spaces — checks INSIDE the workflow (the owner's read connection) that a requested space exists, instead of a chat-time read as the requester (who may have no PAT).",
     "1.6.0 (spec ams-inc-08-1-aegis T-19, AD-34): + mcp_jira_files_write_jira_add_attachment (write L3) on the server jira-files-write: the input file_ref is a platform ref; the tool's content_base64 is declared agentos-object-content, so the hub reads the ref and sends the base64 right before the call (tools/mcp_file_input.py). The tool takes no link by design (aegis) and base64 never reaches a step.",
+    "1.8.0 (spec ams-inc-08-1-aegis R-14, owner OQ-16 = B 2026-11-09): + mcp_jira_requester_read_jira_get_issue — the SAME jira_get_issue contract on the server jira-requester-read (aegis client-pat jira, token_strategy runner_pat, generator workflow_inputs.read_servers): a ticket read with the PAT of the person who runs, so a workflow that only reads the ticket (INC-08.1's image/clip entry check) needs no owner credential and stays read-only (L1).",
     "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
   ],
@@ -718,6 +719,141 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira.jira_get_project_role.groups"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_requester_read_jira_get_issue",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "jira-requester-read",
+      "tools": [
+        "jira_get_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue, ví dụ AMS-123",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_requester_read_jira_get_issue",
+        "name": "Đọc ticket Jira (PAT của người hỏi)",
+        "skill_type": "fetch",
+        "mission": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis bằng PAT Jira của chính người chạy — chỉ đọc, không cần credential của chủ nhân viên số.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue, ví dụ AMS-123"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "key",
+            "type": "string"
+          },
+          {
+            "name": "summary",
+            "type": "string"
+          },
+          {
+            "name": "issuetype",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "type": "string"
+          },
+          {
+            "name": "assignee",
+            "type": "string"
+          },
+          {
+            "name": "reporter",
+            "type": "string"
+          },
+          {
+            "name": "assignee_name",
+            "type": "string"
+          },
+          {
+            "name": "reporter_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor",
+            "type": "string"
+          },
+          {
+            "name": "monitor_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor_email",
+            "type": "string"
+          },
+          {
+            "name": "created",
+            "type": "string"
+          },
+          {
+            "name": "updated",
+            "type": "string"
+          },
+          {
+            "name": "duedate",
+            "type": "string"
+          },
+          {
+            "name": "labels",
+            "type": "array"
+          },
+          {
+            "name": "description",
+            "type": "string"
+          },
+          {
+            "name": "comments",
+            "type": "array"
+          },
+          {
+            "name": "attachments",
+            "type": "array"
+          },
+          {
+            "name": "links",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_issue",
+            "kind": "fetch",
+            "description": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) bằng PAT của người chạy — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-requester-read",
+              "tool": "jira_get_issue",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-requester-read.jira_get_issue"
         }
       }
     },

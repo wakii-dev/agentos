@@ -60,6 +60,9 @@ INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF = "s03b_conclusion", "s03c_evidence"
 INC08_STEPS = (INC08_ORDER, INC08_SUMMARY, INC08_ROWS, INC08_TABLE, INC08_TOTALS,
                INC08_RECONCILE, INC08_STATE, INC08_MISMATCH, "s01i_payment_text", "s03a_detect",
                INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF)
+#: entry check (require an image/clip, v1.6.0): read the ticket with the runner's PAT, derive
+#: has_media; no comment, no write of any kind
+INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
@@ -272,13 +275,20 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     assert "rsa-by-project" in servers
     steps = compiled_definition(pack, INC08)["steps"]
     calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
-    assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls] == \
+    assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls
+            if c["server"] == INC08_SERVER] == \
         [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order_code}"})]
-    assert tuple(st["id"] for st in steps) == INC08_STEPS
+    # the entry check reads the ticket with the runner's PAT; INC-08.1 calls nothing that writes
+    assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls
+            if c["server"] != INC08_SERVER] == [("jira-requester-read", "jira_get_issue", "read")]
+    assert {c["compiled_effects"] for c in calls} == {"read"}
+    assert tuple(st["id"] for st in steps) == (*INC08_ENTRY, *INC08_STEPS)
     by_id = _steps(INC08)
     refs = {sid: (st["skill_ref"]["skill_id"], st["skill_ref"]["version"])
             for sid, st in by_id.items()}
     assert refs == {
+        "s00a_jira_get_issue": ("mcp_jira_requester_read_jira_get_issue", "1.0.0"),
+        "s00b_media_check": ("column_derive", "1.0.1"),
         INC08_ORDER: ("mcp_ict_order_read_get_order_by_order_code", "1.1.0"),  # omsPayments
         INC08_SUMMARY: ("rule_check_summary", "1.1.0"),
         INC08_ROWS: ("column_derive", "1.0.1"), INC08_TABLE: ("template_columns_select", "1.0.1"),
@@ -296,7 +306,8 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1832 R-21: the ticket envelope derives issue_key / project_key / issue_type ⇒ 1.4.2.
     # #1888 draft 5: PL + team from the table, amount_unknown, the evidence image ⇒ 1.5.0.
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
-    assert _wf(pack, INC08)["version"] == "1.5.2"
+    # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
+    assert _wf(pack, INC08)["version"] == "1.6.0"
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():

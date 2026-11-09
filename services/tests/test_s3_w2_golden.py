@@ -102,6 +102,9 @@ def test_inc07_pl_comes_from_the_template_table():
 
 INC08 = "wf_ams_inc_08_1"
 INC08_CALL = "calls.ict-order-read.getOrderByOrderCode"
+#: entry check (require an image/clip): the cases whose ticket has none - no RSA call at all
+INC08_NO_MEDIA = ("no_attachments_asks_for_media", "only_pdf_and_xlsx_asks_for_media",
+                  "lookalike_names_ask_for_media")
 INC08_LATER = ("s01b_payment_summary", "s01c_payment_rows", "s01d_payment_table",
                "s01e_payment_totals", "s01f_oms_reconcile", "s01g_reconcile_state",
                "s01h_reconcile_summary", "s01i_payment_text", "s03a_detect", "s03b_conclusion",
@@ -126,7 +129,7 @@ def test_inc08_concludes_over_every_payment_and_degrades_without_one():
     gateway mismatch first (0806 amount, 0807 a code only in OMS); totals to the đồng and a
     null remainingAmount (0808) never counted as paid; no order / no payment ⇒
     ``degraded`` with the reason, every later step skipped and no conclusion."""
-    cases = _cases(INC08)
+    cases = {cid: c for cid, c in _cases(INC08).items() if cid not in INC08_NO_MEDIA}
     assert {c["trigger"]["inputs"]["order_code"] for c in cases.values()} == \
         {f"ICT-MOCK-08{n:02d}" for n in range(1, 11)}
     assert all(c["expect"]["decisions"][INC08_CALL] == 1 for c in cases.values())
@@ -298,14 +301,25 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
         "skipped")
 
 
+def _ticket(*filenames: str) -> dict:
+    """The ``jira_get_issue`` answer (jira-requester-read, the aegis Jira contract) of a
+    ticket with these attachments."""
+    return {"key": "FADS-9202", "summary": "Ticket mẫu", "status": "Open", "comments": [],
+            "links": [], "attachments": [
+                {"id": str(i), "filename": name, "mime_type": "application/octet-stream"}
+                for i, name in enumerate(filenames, 1)]}
+
+
 class _OneAnswer:
-    """A mock-free MCP double: every call answers ``answer`` (tools/mcp_mock untouched)."""
+    """A mock-free MCP double (tools/mcp_mock untouched): the ticket read answers ``ticket``
+    (default: one image, so the entry check lets the run through), every other call
+    answers ``answer``."""
 
-    def __init__(self, answer: dict) -> None:
-        self.answer = answer
+    def __init__(self, answer: dict, ticket: dict | None = None) -> None:
+        self.answer, self.ticket = answer, ticket or _ticket("loi.png")
 
-    def run(self, *_a, **_kw) -> dict:
-        return self.answer
+    def run(self, _server, tool, *_a, **_kw) -> dict:
+        return self.ticket if tool == "jira_get_issue" else self.answer
 
 
 _PAID_ORDER = {"orderCode": "ICT-T-1", "orderStatusName": "Hoàn tất", "totalBill": 700000,
@@ -424,6 +438,8 @@ INC08_ROUTES = {
     "gateway_amount_null_concludes_from_is_payment": ("not_paid", "ICT1", "payment"),
     "oms_amount_null_paid_goes_to_ict": ("paid", "ICT1", "ict"),
     "manual_pl_wins_team_stays": ("not_paid", "PL-AMS", "payment"),
+    "uppercase_jpg_continues": ("paid", "ICT1", "ict"),
+    "mp4_clip_with_a_pdf_continues": ("not_paid", "ICT1", "payment"),
 }
 INC08_NO_HANDOFF = ("no_order_degrades", "no_payments_degrades",
                     "no_table_row_degrades_with_reason")
@@ -454,7 +470,9 @@ def test_inc08_hands_w1_02_the_pl_the_team_and_the_evidence_of_its_conclusion(tm
     PL wins and the team still applies; labels follow the table (empty, W1-02 accepts a list)."""
     code, _scores, runs = _inc08_handoffs(tmp_path)
     assert code == 0
-    assert set(INC08_ROUTES) | set(INC08_NO_HANDOFF) == set(runs)
+    assert set(INC08_ROUTES) | set(INC08_NO_HANDOFF) | set(INC08_NO_MEDIA) == set(runs)
+    for cid in INC08_NO_MEDIA:  # no image/clip ⇒ nothing is handed over (see ..._media tests)
+        assert runs[cid][1] is None, cid
     for cid, (conclusion, pl, team) in INC08_ROUTES.items():
         run, sent = runs[cid]
         assert run["outputs"]["s03a_detect"]["decisions"][0]["check_id"] == conclusion, cid
@@ -575,7 +593,8 @@ def test_inc08_golden_is_red_when_the_routing_row_changes(tmp_path):
     assert code == 1
     assert {c["id"] for c in scores["cases"] if not c["strict"]} == {
         "no_payment_paid", "remaining_unknown_never_counted_paid",
-        "gateway_amount_null_concludes_from_is_payment", "manual_pl_wins_team_stays"}
+        "gateway_amount_null_concludes_from_is_payment", "manual_pl_wins_team_stays",
+        "mp4_clip_with_a_pdf_continues"}
 
 
 def test_the_other_w2_use_case_ignores_the_new_table_column(tmp_path):

@@ -238,7 +238,9 @@ def _servers(pack: dict, library: list, level_of, read_servers: dict | None = No
     (``workflow_inputs.read_servers``: ``{server_key: wire + identity + level}``, spec
     access-request-chat-self-service R-21 — e.g. a ticket read with the asker's own PAT);
     it is installed with exactly the tools the data reads (``pack_checks`` then refuses a
-    tool that is not a no-approval read)."""
+    tool that is not a no-approval read). A step MAY also call such a server (a ticket read
+    in the middle of a flow): it is then ONE server with the declared identity and the union
+    of the tools."""
     used = step_tools(pack["workflows"], library)
     reads = authored_reads(pack)
     declared = read_servers or {}
@@ -250,12 +252,12 @@ def _servers(pack: dict, library: list, level_of, read_servers: dict | None = No
         key = server["server_key"]
         tools = sorted(set(server["allow_tools"]) & used.get(key, set()))
         if tools:
-            out.append({**server, "allow_tools": sorted(set(tools) | reads.get(key, set())),
-                        "delegation_level": max(level_of(key, t) for t in tools)})
-    clash = sorted(set(declared) & {s["server_key"] for s in out})
-    if clash:
-        raise FinishError(f"read server(s) {clash} are also called by a step — declare the "
-                          "read on that server instead")
+            entry = {**server, "allow_tools": sorted(set(tools) | reads.get(key, set())),
+                     "delegation_level": max(level_of(key, t) for t in tools)}
+            if key in declared:  # one server, one identity: the declared one, step or derive read
+                entry.update(copy.deepcopy({k: v for k, v in declared[key].items()
+                                            if k != "delegation_level"}))
+            out.append(entry)
     for key in sorted(set(reads) - set(used)):
         out.append({"server_key": key, **copy.deepcopy(declared[key]),
                     "allow_tools": sorted(reads[key])})

@@ -525,7 +525,8 @@ def test_a_derive_read_on_a_server_no_step_calls_needs_a_declared_read_server(li
     """spec access-request-chat-self-service R-21: the ticket-envelope derive reads
     ``jira-requester-read`` (no step calls it). The finish installs it from the generator
     config ``workflow_inputs.read_servers`` with exactly the tools the data reads; an
-    undeclared server stays refused; a declared one a step also calls is refused."""
+    undeclared server stays refused; a declared one a step ALSO calls is one server with the
+    declared identity and the union of the tools (INC-08.1 reads the ticket in a step)."""
     from _pack_from_template_source import load_config
 
     declared = load_config()["workflow_inputs"]["read_servers"]
@@ -541,6 +542,12 @@ def test_a_derive_read_on_a_server_no_step_calls_needs_a_declared_read_server(li
     draft["workflows"] = [{**pack["workflows"][0]}]
     with pytest.raises(fin.FinishError, match="no deployed step calls"):
         fin._servers(draft, library, _level_of, {})
-    with pytest.raises(fin.FinishError, match="also called by a step"):
-        fin._servers(draft, library, _level_of,
-                     {**declared, "jira-confluence": declared["jira-requester-read"]})
+    # a step that calls the declared server: its identity is the declared one, the tools unite
+    both = _load(cli.DRAFT_DIR / "ams-w2-order-payment-investigation.json")
+    wf = next(w for w in both["workflows"] if w["id"] == "wf_ams_inc_08_1")
+    called = {s["server_key"]: s for s in fin._servers(
+        {**both, "workflows": [wf]}, library, _level_of, declared)}
+    assert called["jira-requester-read"] == {"server_key": "jira-requester-read",
+                                             **declared["jira-requester-read"],
+                                             "allow_tools": ["jira_get_issue"]}
+    assert called["jira-requester-read"]["token_strategy"] == "runner_pat"
