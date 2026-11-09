@@ -130,8 +130,12 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
     search = raw.get(SEARCH_KEY) if isinstance(raw.get(SEARCH_KEY), str) else ""
     arguments = {**(bound or {}), **({search: query} if (search and query) else {})}
 
+    keep = raw.get("keep_items") if isinstance(raw, Mapping) else None
+
     async def _call(conn: Any, **kw: Any) -> Any:  # same door, the search argument added
-        return await call_tool(conn, **{**kw, "arguments": arguments})
+        # + the source's keep_items: the hub minimises the answer before it is stored
+        return await call_tool(conn, **{**kw, "arguments": arguments,
+                                        **({"keep_items": keep} if keep is not None else {})})
 
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
         usage = None
@@ -206,10 +210,14 @@ async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any
         from services.runtime.tools.mcp_client_hub import McpCallError
         from services.runtime.tools.mcp_options import OptionsSourceError, bound_arguments
 
+        from ._approval_suggest_fanout import EACH_KEY, fan_out
+
         try:
-            bound, missing = bound_arguments(raw, _board(store, run, definition, edits))
-            if not missing:
-                pairs = await load(raw, bound)
+            board = _board(store, run, definition, edits)
+            bound, missing = bound_arguments(raw, board)
+            if not missing:  # R-17: ``each`` = one call per listed entry, unioned
+                pairs = await (fan_out(raw, bound, board, load) if isinstance(
+                    raw, Mapping) and raw.get(EACH_KEY) is not None else load(raw, bound))
         except (OptionsSourceError, McpCallError) as exc:
             reason = f"Không tải được danh sách đề xuất: {exc}"
     if not pairs and entry.get(SUGGESTED_KEY) is not None:
