@@ -25,7 +25,7 @@ export const WALK_M_PER_S = 1.35;
 export const AI_WALK_M_PER_S = 1.6;
 export const paceOf = (p: object): number => ("kind" in p && p.kind === "ai" ? AI_WALK_M_PER_S : WALK_M_PER_S);
 
-export type Activity = "desk" | "rising" | "walking" | "talking" | "listening" | "calling" | "approval" | "presenting" | "receiving" | "reviewing" | "signing" | "handing";
+export type Activity = "desk" | "rising" | "walking" | "talking" | "listening" | "calling" | "approval" | "presenting" | "receiving" | "reviewing" | "signing" | "handing" | "presiding";
 
 export interface WorkerPose {
   x: number;
@@ -46,6 +46,8 @@ export interface WorkerPose {
   seatY?: number;
   /** A coffee in hand (office life, at a pantry counter). */
   mug?: boolean;
+  /** Seated on a platform this high (m): what they sit on and their head are raised by it (demo/namedPeople.ts). */
+  plinthY?: number;
 }
 
 /** One person's outing: up from the chair, along the route, a stay at `spot`, back the same way. */

@@ -169,8 +169,8 @@ export interface HumanColleague {
   role: Message;
   /** The person's own name, shown instead of the role: only someone named by the owner, with their agreement (demo/namedPeople.ts). */
   name?: Message;
-  /** Stands at their place, with no desk or chair; never leaves it (demo/namedPeople.ts). */
-  stands?: true;
+  /** Has one place of their own, not a seat of the office's plan, and never leaves it; a visitor stops in front of it (demo/namedPeople.ts). */
+  ownPlace?: true;
   /** Their own clothes instead of the office wardrobe (scene/figureLook.ts WARDROBE). */
   attire?: { jacket: string; trousers: string; shirt: string; tie: boolean };
   department: DepartmentId;

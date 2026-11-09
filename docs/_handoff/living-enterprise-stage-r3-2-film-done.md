@@ -52,3 +52,11 @@ Verified at 19:24 on the capture's tree: tsc 0, eslint 0, vitest 189 files / 280
 A capture bug worth knowing: a `.catch(() => {})` swallowed a ReferenceError in the film's stylesheet step, so every film control stayed visible for several takes. The script now fails loud.
 
 Open owner decisions, in addition to those above: CTO visible in the default view; the department name ("Vận hành CNTT" against "Phòng Hệ thống và Công nghệ").
+
+## Update 2026-11-09 23:15: CTO seated, one scene replaced
+
+Owner rejected the standing CTO. He now sits at an executive desk on the floor's axis (`...-cto2-done.md`); no plants, brass plate, after a review warned of a memorial-portrait reading. The film replaces only this scene (`act7b_cto`, one continuous move plus a slow push). Other acts keep their frames, so he still stands, small, at the old place in a few wide shots. Commit a94623ac has the standing version; the seated work is **uncommitted**.
+
+Capture lesson: a Vite left on 5291 since 12:21 served old code after the project moved. `run.sh` now refuses a taken port.
+
+Kiro's monthly quota ran out at 23:11; `kiro-cli chat --no-interactive --trust-workspace` worked before that (without `-a`).

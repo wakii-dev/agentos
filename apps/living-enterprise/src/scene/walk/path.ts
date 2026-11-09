@@ -137,8 +137,8 @@ export function pathLength(p: readonly P2[]): number {
 /** Somebody with a desk: position (world, y = floor) and the way the chair faces (local +z = towards the desk). */
 export interface Desk {
   workstation: { position: readonly [number, number, number]; rotationY: number };
-  /** Someone standing, with no desk (demo/namedPeople.ts): their head's height over the floor. The visitor stops in front of them. */
-  standingHeadY?: number;
+  /** Someone with a place of their own (demo/namedPeople.ts): where their head is, its height over the floor and seat-local z. The visitor stops in front of them. */
+  frontHead?: { y: number; z: number };
 }
 
 /** Seat-local → world plan, honouring the chair's yaw (same as anchors.toWorld). */
@@ -157,11 +157,12 @@ export function seatToWorld(d: Desk, lx: number, lz: number): P2 {
 const HEAD_LEAN_M = 0.29;
 
 /**
- * Where a visitor stops for someone standing, seat-local: in front of them, the nearest spot first, never closer than the distance at
- * which their face still holds up (handoff living-enterprise-stage-r3-2-cto-done.md) and within the reticle's reach (walk/interact.ts).
+ * Where a visitor stops for someone with a place of their own, seat-local: in front of their desk, the nearest spot first, clear of its
+ * platform (building/plan.ts HEAD_OF_TECH_PLINTH), at a distance that frames them with the desk and within the reticle's reach
+ * (walk/interact.ts).
  */
-export const STANDING_TALK_M = 3.2;
-export const STANDING_SPOTS: P2[] = [[0, STANDING_TALK_M], [0.9, STANDING_TALK_M - 0.1], [-0.9, STANDING_TALK_M - 0.1]];
+export const FRONT_TALK_M = 3.6;
+export const FRONT_SPOTS: P2[] = [[0, FRONT_TALK_M], [0.9, FRONT_TALK_M], [-0.9, FRONT_TALK_M]];
 
 export const STAND_SPOTS: P2[] = [[1.6, 0.1], [-1.6, 0.1], [1.5, -0.75], [-1.5, -0.75], [0, 2.1], [0, -1.6]];
 
@@ -174,11 +175,13 @@ const SEATED_HEAD_Y = 1.29;
  * well inside the reticle's cone (walk/interact.ts CONE_RAD).
  */
 export const TALK_HEAD_OVER_CENTRE_RAD = 0.13;
+/** In front of someone's own desk the view is held higher: the desk's front goes under the dock, and the board behind them stays whole. */
+export const FRONT_HEAD_OVER_CENTRE_RAD = 0.05;
 
 /** The pitch to stand at, from an eye at `eyeY` over the floor at plan point (x, z), talking to the person at desk `d`. */
 export function talkPitch(d: Desk, x: number, z: number, eyeY: number): number {
-  const [hx, hz] = seatToWorld(d, 0, d.standingHeadY === undefined ? HEAD_LEAN_M : 0);
-  return Math.atan2((d.standingHeadY ?? SEATED_HEAD_Y) - eyeY, Math.hypot(hx - x, hz - z)) - TALK_HEAD_OVER_CENTRE_RAD;
+  const [hx, hz] = seatToWorld(d, 0, d.frontHead?.z ?? HEAD_LEAN_M);
+  return Math.atan2((d.frontHead?.y ?? SEATED_HEAD_Y) - eyeY, Math.hypot(hx - x, hz - z)) - (d.frontHead ? FRONT_HEAD_OVER_CENTRE_RAD : TALK_HEAD_OVER_CENTRE_RAD);
 }
 
 /** The free spot to stand at for a colleague, and the heading that faces them; null when none is free. */
@@ -186,8 +189,8 @@ export function standSpot(d: Desk, w: Walkable, floor: FloorIndex): { x: number;
   const bounds = w.bounds(floor);
   const obstacles = w.obstacles(floor);
   // Face their head, which leans forward of the chair over the desk.
-  const [hx, hz] = seatToWorld(d, 0, d.standingHeadY === undefined ? HEAD_LEAN_M : 0);
-  for (const [lx, lz] of d.standingHeadY === undefined ? STAND_SPOTS : STANDING_SPOTS) {
+  const [hx, hz] = seatToWorld(d, 0, d.frontHead?.z ?? HEAD_LEAN_M);
+  for (const [lx, lz] of d.frontHead ? FRONT_SPOTS : STAND_SPOTS) {
     const [x, z] = seatToWorld(d, lx, lz);
     if (!blocked(x, z, bounds, obstacles, WALK_RADIUS + MARGIN)) return { x, z, yaw: Math.atan2(hx - x, hz - z) };
   }

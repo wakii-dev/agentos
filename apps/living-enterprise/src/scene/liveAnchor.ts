@@ -43,7 +43,7 @@ export function liveAnchor(s: AppState, p: Person): LiveAnchor {
   // Seated, the head leans forward of the chair (as far as the drawn figure's does); standing, it is over the feet and higher.
   const lean = seatedHeadZ() * (1 - (pose?.stand ?? 0));
   // Standing rises by the procedural figure's measure; sitting on a stool, by the stool's height over a desk chair's.
-  const rise = (pose ? pelvisY(pose.stand) - pelvisY(0) : 0) + seatLift(pose);
+  const rise = (pose ? pelvisY(pose.stand) - pelvisY(0) : 0) + seatLift(pose) + (pose?.plinthY ?? 0);
   const { floor, floorY: y0 } = personFloor(p);
   return { head: [fx + Math.sin(yaw) * lean, y0 + HEAD_Y[p.look.build] + rise, fz + Math.cos(yaw) * lean], feet: [fx, fz], floor, floorY: y0, pose };
 }

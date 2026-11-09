@@ -77,10 +77,22 @@ export const STAIR_SPOT: Readonly<Record<FloorIndex, readonly [number, number]>>
 export const RECEPTION = { x: 0, z: 16.4, w: 4.4, d: 0.8 } as const;
 
 /**
- * Where the head of Systems and Technology stands (floor 2, demo/namedPeople.ts): in the open aisle in front of the department's two
- * central pods, under the company's board and against the sunset of the back facade. His body is an obstacle like any fixture.
+ * Where the head of Systems and Technology sits (floor 2, demo/namedPeople.ts): on the building's axis, on the line of the department's
+ * two central team leads (their seats at x ±5, z -7), under the company's board and against the sunset of the back facade. This is the
+ * one place on the axis with room for a large desk: further back the department's innermost desks leave 1.6 m (x -0.8 to 0.8 at z -11.5).
  */
-export const HEAD_OF_TECH_PLACE = { floor: 2 as FloorIndex, x: 0, z: -5.6 } as const;
+export const HEAD_OF_TECH_PLACE = { floor: 2 as FloorIndex, x: 0, z: -7 } as const;
+/**
+ * The low platform his desk and chair stand on, seat-local (z towards the room): the height of its top and how far it reaches (m). No
+ * wider than this: the routes between the back row and the middle pods (work packets, people) keep their way down the centre, past
+ * its side (followCamera.test.ts; at hx 1.26 a handoff's route swings out round the whole pod, out of the follow shot's frame).
+ */
+export const HEAD_OF_TECH_PLINTH = { y: 0.16, hx: 1.22, back: 0.5, front: 1.42 } as const;
+/** The platform on the plan: one cannot walk through it. In Live Mode, which has no desk there, walking leaves it out (walkable.ts). */
+export const HEAD_OF_TECH_RECT: FloorRect = {
+  minX: HEAD_OF_TECH_PLACE.x - HEAD_OF_TECH_PLINTH.hx, maxX: HEAD_OF_TECH_PLACE.x + HEAD_OF_TECH_PLINTH.hx,
+  minZ: HEAD_OF_TECH_PLACE.z - HEAD_OF_TECH_PLINTH.back, maxZ: HEAD_OF_TECH_PLACE.z + HEAD_OF_TECH_PLINTH.front,
+};
 
 /** Furniture that is not a workstation; each kind has one footprint (local, facing +z). */
 export type FixtureKind =
@@ -199,7 +211,7 @@ export function staticObstacles(floor: FloorIndex): FloorRect[] {
     out.push(box(RECEPTION.x, RECEPTION.z, RECEPTION.w / 2 + 0.1, RECEPTION.d / 2 + 0.1), box(-3.6, RECEPTION.z + 0.2, 0.3, 0.08));
     for (const [x, z] of LOBBY_SOFAS) out.push(box(x, z, 1.2, 0.5), box(x, z - 1.6, 0.55, 0.55));
   }
-  if (floor === HEAD_OF_TECH_PLACE.floor) out.push(box(HEAD_OF_TECH_PLACE.x, HEAD_OF_TECH_PLACE.z, 0.3, 0.3));
+  if (floor === HEAD_OF_TECH_PLACE.floor) out.push(HEAD_OF_TECH_RECT);
   for (const f of fixturesOn(floor)) out.push(fixtureRect(f));
   return out;
 }

@@ -20,6 +20,7 @@ import { attach, CLIPS, curlFingers, deskProps, headBiasOf, trimmedClip, type Cl
 import { holdsPose, type Bones, type Figure } from "./humanRigFigure";
 import { holdPage, readPage, signOnPage } from "./humanRigSign";
 import { plantFeet, seatLift, standAtEase } from "./humanRigStanding";
+import { foldHandsOnDesk, PRESIDING } from "./humanRigPresiding";
 import { driveFace, earHold, sipHold, handProbes, initialCharacter, reactionHands, reactionPosture, reactionWeight, type HeadSpace } from "./humanRigReactions";
 import type { Person } from "./people";
 
@@ -73,6 +74,7 @@ export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationCl
     thighR: find("DEF-thighR"), shinR: find("DEF-shinR"), footR: find("DEF-footR"), toeR: find("DEF-toeR"),
     upperL: find("DEF-upper_armL"), foreL: find("DEF-forearmL"), handL: find("DEF-handL"),
     upperR: find("DEF-upper_armR"), foreR: find("DEF-forearmR"), handR: find("DEF-handR"),
+    shoulderL: find("DEF-shoulderL"), shoulderR: find("DEF-shoulderR"),
   };
 
   const details = detailsOf(base, person, dress, offline);
@@ -255,6 +257,9 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     headYaw = THREE.MathUtils.clamp(yaw, -0.7, 0.7) + osc(1.3, 0.06);
     // A visitor waiting holds still; once the decision lands, a nod.
     headPitch = activity === "presenting" ? (pose?.carrying ? 0.12 : 0.05 + osc(4.2, 0.11)) : osc(2.4, 0.05);
+  } else if (activity === "presiding") {
+    chestPitch = PRESIDING.chestPitch;
+    chestYaw = PRESIDING.chestYaw;
   } else if (activity === "calling") {
     headYaw = osc(0.9, 0.12);
     headPitch = 0.04 + osc(1.9, 0.04);
@@ -344,7 +349,10 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     return [kx, y, z] as const;
   };
 
-  if (activity === "calling") {
+  if (activity === "presiding") {
+    foldHandsOnDesk(f, (x, y, z) => toWorld(x, y, z - SEAT_Z), _right, _fwd);
+    readPage(f, toWorld(osc(0.17, 0.25), 1.4 + osc(0.31, 0.03), 6).clone());
+  } else if (activity === "calling") {
     // Hand to the headset: the left hand up beside the ear; the other hand talks.
     reach(f.bones.upperL, f.bones.foreL, f.bones.handL, earHold(f.headSpace, _right, _fwd, 1).wrist, _right.clone().multiplyScalar(0.9).addScaledVector(UP, -0.4));
     aimHand(f.bones.handL, f.fingersL, UP);

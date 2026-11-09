@@ -3,7 +3,7 @@ import type { Vec3 } from "@/domain/types";
 import { floorY, SLAB_T, type FloorIndex } from "@/engine/levels";
 import type { WalkRequest } from "@/engine/walkStore";
 import { crossesSlab } from "./crane";
-import { findWalkPath, pathLength, standSpot, STANDING_TALK_M, talkPitch, TALK_HEAD_OVER_CENTRE_RAD, type Desk } from "./path";
+import { findWalkPath, FRONT_HEAD_OVER_CENTRE_RAD, FRONT_TALK_M, pathLength, standSpot, talkPitch, TALK_HEAD_OVER_CENTRE_RAD, type Desk } from "./path";
 import { CONE_RAD, REACH_M } from "./interact";
 import { NO_INTENT, blocked, EYE_HEIGHT } from "./physics";
 import { SCREEN_HOLD_S, WalkSession, type DeskOn, type WalkWorld } from "./session";
@@ -324,21 +324,20 @@ describe("the lift", () => {
   });
 });
 
-describe("walking to someone standing, with no desk", () => {
-  const standing = { workstation: { position: [0, 0, -5.6] as const, rotationY: 0 }, standingHeadY: 1.7 };
+describe("walking to someone at a place of their own", () => {
+  const seated = { workstation: { position: [0, 0, -7] as const, rotationY: 0 }, frontHead: { y: 1.47, z: 0.2 } };
   const open = { bounds: () => ({ minX: -24, maxX: 24, minZ: -20, maxZ: 20 }), obstacles: () => [], portals: () => [], spawn: () => ({ x: 0, z: 0, yaw: 0 }) };
 
-  it("stops in front of them, facing them, no closer than the distance their face holds up at", () => {
-    const spot = standSpot(standing, open, 2)!;
+  it("stops in front of them, facing them, within the reticle's reach", () => {
+    const spot = standSpot(seated, open, 2)!;
     expect(spot.x).toBeCloseTo(0);
-    expect(spot.z).toBeCloseTo(-5.6 + STANDING_TALK_M);
+    expect(spot.z).toBeCloseTo(-7 + FRONT_TALK_M);
     expect(Math.abs(Math.abs(spot.yaw) - Math.PI)).toBeLessThan(1e-6);
-    expect(STANDING_TALK_M).toBeGreaterThanOrEqual(3);
-    expect(STANDING_TALK_M).toBeLessThan(REACH_M);
+    expect(FRONT_TALK_M - seated.frontHead.z).toBeLessThan(REACH_M);
   });
 
-  it("looks at their standing head, a little over the centre of the view", () => {
-    const pitch = talkPitch(standing, 0, -5.6 + STANDING_TALK_M, 1.65);
-    expect(pitch).toBeCloseTo(Math.atan2(0.05, STANDING_TALK_M) - TALK_HEAD_OVER_CENTRE_RAD);
+  it("looks at their head, a little over the centre of the view", () => {
+    const pitch = talkPitch(seated, 0, -7 + FRONT_TALK_M, 1.65);
+    expect(pitch).toBeCloseTo(Math.atan2(1.47 - 1.65, FRONT_TALK_M - seated.frontHead.z) - FRONT_HEAD_OVER_CENTRE_RAD);
   });
 });

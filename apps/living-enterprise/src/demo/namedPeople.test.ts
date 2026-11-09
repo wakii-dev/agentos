@@ -1,5 +1,5 @@
 /**
- * The named person (demo/namedPeople.ts): only the owner's facts, on no roster, so no figure can see him; he stands still, has no words, is gone in Live Mode.
+ * The named person (demo/namedPeople.ts): only the owner's facts, on no roster, so no figure can see him; he sits still, has no words, is gone in Live Mode.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { selectHuman, useStore } from "@/engine/store";
@@ -44,17 +44,17 @@ describe("the head of Systems and Technology", () => {
     expect(floorOf(p.workstation.position[1])).toBe(2);
   });
 
-  it("stands at his place at any time of any mission, with no words", () => {
+  it("sits at his place at any time of any mission, hands folded, with no words", () => {
     for (const m of DEMO_MISSIONS) for (const tMs of [0, m.durationMs / 2, m.durationMs]) {
       useStore.setState({ missionId: m.id, tMs });
       const pose = poseNow(store(), HEAD_OF_TECH_ID)!;
       expect([pose.x, pose.z]).toEqual([HEAD_OF_TECH.workstation.position[0], HEAD_OF_TECH.workstation.position[2]]);
-      expect(pose).toMatchObject({ stand: 1, stride: null, speech: null, callPartner: null, carrying: false });
+      expect(pose).toMatchObject({ stand: 0, activity: "presiding", stride: null, speech: null, callPartner: null, carrying: false });
     }
     useStore.setState({ missionId: DEMO_MISSIONS[0].id, tMs: 0 });
   });
 
-  it("is an obstacle where he stands, so nobody walks through him", () => {
+  it("is an obstacle where he sits, so nobody walks through him or his desk", () => {
     const [x, , z] = HEAD_OF_TECH.workstation.position;
     expect(blocked(x, z, { minX: -24, maxX: 24, minZ: -20, maxZ: 20 }, staticObstacles(2))).toBe(true);
     expect(blocked(x, z, { minX: -24, maxX: 24, minZ: -20, maxZ: 20 }, staticObstacles(1))).toBe(false);

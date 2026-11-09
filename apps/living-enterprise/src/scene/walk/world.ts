@@ -10,6 +10,7 @@ import type { AppState } from "@/engine/store";
 import { toWorld, workerAnchor } from "../anchors";
 import { isAway } from "../cameraShots";
 import { poseNow } from "../encounters";
+import { seatedHeadZ } from "../figureProfile";
 import { liveAnchor } from "../liveAnchor";
 import { findPerson, peopleOf, type Person } from "../people";
 import { DOCK_AT, packetsOf, type Packet } from "../packets/timeline";
@@ -23,8 +24,8 @@ const SHOULDER: Vec3 = [-0.42, 1.48, -0.42];
 /** A packet this close to docking no longer counts as leaving (G would follow it for a blink). */
 const LEAVING_UNTIL = DOCK_AT - 0.05;
 
-/** Someone with no desk: no monitor to look at, and the visitor stops in front of them. */
-const standsFree = (p: Person) => "stands" in p && p.stands === true;
+/** Someone with a place of their own: no monitor to look at, and the visitor stops in front of them. */
+const hasOwnPlace = (p: Person) => "ownPlace" in p && p.ownPlace === true;
 const floorOfPerson = (p: Person) => floorOf(p.workstation.position[1] ?? 0);
 
 function packetByKey(s: AppState, key: string): Packet | undefined {
@@ -48,11 +49,11 @@ export function walkWorld(s: AppState): WalkWorld {
     desk(id) {
       const p = findPerson(s, id);
       if (!p) return null;
-      return { workstation: p.workstation, floor: floorOfPerson(p), ...(standsFree(p) ? { standingHeadY: liveAnchor(s, p).head[1] - (p.workstation.position[1] ?? 0) } : {}) };
+      return { workstation: p.workstation, floor: floorOfPerson(p), ...(hasOwnPlace(p) ? { frontHead: { y: liveAnchor(s, p).head[1] - (p.workstation.position[1] ?? 0), z: seatedHeadZ() } } : {}) };
     },
     screenPose(id): Pose3 | null {
       const p = findPerson(s, id);
-      if (!p || standsFree(p)) return null;
+      if (!p || hasOwnPlace(p)) return null;
       const pose = poseNow(s, p.id);
       if (pose && isAway(p, pose)) return null;
       return { position: toWorld(p, SHOULDER), target: workerAnchor(p).screen };
@@ -86,7 +87,7 @@ export function candidatesOn(s: AppState, floor: number, out: Candidate[] = []):
 /** Whether someone is at their desk (F is offered then). */
 export function atDesk(s: AppState, id: string): boolean {
   const p = findPerson(s, id);
-  if (!p || standsFree(p)) return false;
+  if (!p || hasOwnPlace(p)) return false;
   const pose = poseNow(s, p.id);
   return !pose || !isAway(p, pose);
 }

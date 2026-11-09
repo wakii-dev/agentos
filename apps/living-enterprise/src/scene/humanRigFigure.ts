@@ -14,6 +14,7 @@ export interface Bones {
   thighR: THREE.Bone; shinR: THREE.Bone; footR: THREE.Bone; toeR: THREE.Bone;
   upperL: THREE.Bone; foreL: THREE.Bone; handL: THREE.Bone;
   upperR: THREE.Bone; foreR: THREE.Bone; handR: THREE.Bone;
+  shoulderL: THREE.Bone; shoulderR: THREE.Bone;
 }
 
 export interface Figure {

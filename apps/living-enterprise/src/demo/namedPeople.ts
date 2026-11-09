@@ -9,11 +9,12 @@
  * their digital workers; he stands above them. The store holds him apart (`namedPeople`; empty in Live Mode). The scene draws him
  * (scene/NamedPeople.tsx), `findPerson` and the walk find him, and his card is ui/profile/NamedProfile.tsx.
  *
- * He stands at one place and never leaves it, seen from the front, in the same pose as colleagues standing at ease. No likeness.
+ * He sits at one place and never leaves it, at a large desk at the head of the department (building/plan.ts HEAD_OF_TECH_PLACE, drawn
+ * by scene/building/pieces/executive.ts), his hands folded on it, facing the room (scene/humanRigPresiding.ts). No likeness.
  */
 import type { HumanColleague } from "@/domain/types";
 import { floorY } from "@/engine/levels";
-import { HEAD_OF_TECH_PLACE } from "@/scene/building/plan";
+import { HEAD_OF_TECH_PLACE, HEAD_OF_TECH_PLINTH } from "@/scene/building/plan";
 import type { WorkerPose } from "@/scene/encounterPose";
 import { FACING } from "./layout";
 
@@ -29,13 +30,13 @@ export const HEAD_OF_TECH: HumanColleague = {
   attire: { jacket: "#262c3a", trousers: "#232732", shirt: "#e6e3dc", tie: true },
   workstation: { position: [HEAD_OF_TECH_PLACE.x, floorY(HEAD_OF_TECH_PLACE.floor), HEAD_OF_TECH_PLACE.z], rotationY: FACING },
   baseState: "IDLE",
-  stands: true,
+  ownPlace: true,
 };
 
 export const DEMO_NAMED_PEOPLE: readonly HumanColleague[] = [HEAD_OF_TECH];
 
-/** Their pose, which never changes: standing, arms at ease, nobody to look at, no words. */
+/** Their pose, which never changes: seated on the platform, hands folded, nobody to look at, no words. */
 export const NAMED_POSES: ReadonlyMap<string, WorkerPose> = new Map(DEMO_NAMED_PEOPLE.map((p): [string, WorkerPose] => [p.id, {
   x: p.workstation.position[0], z: p.workstation.position[2], yaw: p.workstation.rotationY,
-  stand: 1, stride: null, activity: "listening", look: null, carrying: false, speech: null, callPartner: null,
+  stand: 0, stride: null, activity: "presiding", look: null, carrying: false, speech: null, callPartner: null, plinthY: HEAD_OF_TECH_PLINTH.y,
 }]));

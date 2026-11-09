@@ -5,7 +5,8 @@ import { DEPARTMENTS } from "@/demo/departments";
 import { FLOORS, floorOf, walkable, type FloorIndex, type FloorRect, type Walkable } from "@/engine/levels";
 import { fromSeat, type Seated } from "../floorplan";
 import { buildWalkable, BUILDING_WALKABLE } from "./walkable";
-import { atriumOpening, FIXTURES, fixtureRect, LIFT } from "./plan";
+import { atriumOpening, FIXTURES, fixtureRect, HEAD_OF_TECH_PLACE, LIFT } from "./plan";
+import { FRONT_TALK_M } from "../walk/path";
 
 const people: Seated[] = [...DEMO_WORKERS, ...DEMO_HUMANS];
 const w: Walkable = buildWalkable(() => ({ people, departments: DEPARTMENTS }));
@@ -107,5 +108,22 @@ describe("the building's walkable", () => {
       expect(free(p.floor, p.x, p.z), `${p.kind} ${p.floor}`).toBe(true);
       expect(reach(p.floor)(p.x, p.z), `${p.kind} ${p.floor}`).toBe(true);
     }
+  });
+});
+
+describe("the head of department's place (demo/namedPeople.ts)", () => {
+  const onFloor = (noNamedPlace: boolean) => buildWalkable(() => ({ people, departments: DEPARTMENTS, noNamedPlace })).obstacles(HEAD_OF_TECH_PLACE.floor);
+  const covers = (rects: readonly FloorRect[]) => rects.some((r) => inRect(r, HEAD_OF_TECH_PLACE.x, HEAD_OF_TECH_PLACE.z, 0));
+
+  it("is walked round in Demo Mode, and leaves nothing to bump into in Live Mode, where it is not drawn", () => {
+    expect(covers(onFloor(false))).toBe(true);
+    expect(covers(onFloor(true))).toBe(false);
+  });
+
+  it("leaves the spot in front of the desk free and reachable from the lift, and every floor still connected", () => {
+    const reachable = reach(HEAD_OF_TECH_PLACE.floor);
+    expect(reachable(HEAD_OF_TECH_PLACE.x, HEAD_OF_TECH_PLACE.z + FRONT_TALK_M)).toBe(true);
+    // Round both sides of it and behind it, in the department's aisle.
+    for (const [x, z] of [[-2.2, -6.5], [2.2, -6.5]] as const) expect(reachable(x, z)).toBe(true);
   });
 });
