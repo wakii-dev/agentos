@@ -62,6 +62,17 @@ Source = Callable[[dict], Any]
 #: Operation kinds that need a model — the worker test's ``model`` double answers them.
 MODEL_KINDS = frozenset({"extract", "llm_generate"})
 Bindings = dict[str, dict[str, dict[str, Source]]]
+def _bind(vars_: dict, sid: str, outputs: Any) -> None:
+    """A step's outputs as the durable engines bind them (``workflow.py`` / ``Executor``):
+    under the step id AND each dict key flattened with ``setdefault`` — so a flat ``${name}``
+    an input was not given for reads an earlier step's key, exactly as on the cluster
+    (GitLab #1945: an unpassed ``duedate`` read the ticket's own Jira due date)."""
+    vars_[sid] = outputs
+    if isinstance(outputs, dict):
+        for key, value in outputs.items():
+            vars_.setdefault(key, value)
+
+
 Model = Callable[[dict, dict, dict], dict]  # (run vars, step, bound spec) → outputs
 Notify = Callable[[dict], str]  # run vars → the FPT Chat send outcome ("sent" | a refusal)
 
@@ -414,7 +425,7 @@ class GoldenEngine:
             return
         outputs = (self._for_each(run, state, step) if step.get("for_each")
                    else self._execute(run, state, step))
-        vars_[sid] = outputs
+        _bind(vars_, sid, outputs)
         if outputs is not None:
             run["outputs"][sid] = outputs
         _record(run, sid, "succeeded", outputs)
@@ -456,7 +467,7 @@ class GoldenEngine:
                 run.update(status="failed", error=f"{sid}: {type(exc).__name__}: {exc}")
                 _record(run, sid, "failed", None)
                 return
-            vars_[sid] = outputs
+            _bind(vars_, sid, outputs)
             if outputs is not None:
                 run["outputs"][sid] = outputs
             _record(run, sid, "succeeded", outputs)

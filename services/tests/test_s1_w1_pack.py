@@ -534,3 +534,47 @@ def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
     assert named["inputs"]["_item_actor_sub"] == "m@example.com"
     blank = child_step(cmt, 0, {"key": "TADS-1", "monitor_email": ""})
     assert blank["inputs"][ITEM_ACTOR_FALLBACK_INPUT] == "approver"
+
+
+def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
+    """#1945 R-16: only W1-01's early hand-off asks W1-02 for fields only (no narrative, no
+    comment); the card title says AUTO/MANUAL from the platform hand-off/trigger stamp; the
+    run's own inputs are read by ``s00`` BEFORE ``s02a`` flattens the ticket's ``duedate`` /
+    ``assignee`` / ``labels`` into the run vars (the CI due date 2025-06-05 came from there)."""
+    import glob
+
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    pack = _pack()
+    w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
+    steps = w2["steps"]
+    assert steps[0]["id"] == "s00_run_inputs" and steps[0]["depends_on"] == []
+    gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
+    assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == gate
+    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == gate
+    assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
+        "${s00_run_inputs.rows_derived.0.card_title}"
+    early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
+    assert early["fields_only"] is True
+    row = _step(pack, "wf_ams_w1_02", "s02e_transform")["inputs"]["rows"][0]
+    for key in ("assignee", "duedate_override", "labels"):
+        assert "s00_run_inputs.rows_derived.0." in row[key], key
+    body = _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["params"]["comment_body"]
+    assert "Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written" in body
+    # every workflow handing off to W1-02 still passes its declared-input check
+    declared = {"_handoff": {}, **{i["name"]: i for i in w2["inputs"]}}
+    users = []
+    for path in glob.glob(str(PACK_PATH.parent / "*.json")):
+        for wf in json.loads(Path(path).read_text("utf-8")).get("workflows") or []:
+            for step in wf.get("definition", {}).get("steps") or []:
+                params = step.get("params") or {}
+                if params.get("target_workflow") != "wf_ams_w1_02":
+                    continue
+                handed = params.get("handoff_inputs") or {}
+                assert set(handed) <= set(declared), (wf["id"], step["id"])
+                sample = {"array": [], "boolean": True, "enum": "Incident"}  # a ${…} resolved
+                check_declared_inputs(w2, {k: (sample.get(declared[k].get("type"), "x")
+                                               if isinstance(v, str) else v)
+                                           for k, v in handed.items()})
+                users += [wf["id"]] if "fields_only" in handed else []
+    assert users == ["wf_ams_w1_01"]
