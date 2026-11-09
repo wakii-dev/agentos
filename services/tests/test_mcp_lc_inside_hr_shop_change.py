@@ -4,11 +4,11 @@ import pytest
 
 LC_INSIDE_HR_SHOP_CHANGE_FIELDS = {
     "shopCode", "shopName", "shopAddress", "provinceCode", "employeeCode", "employeeName",
-    "jobTitleCode", "jobTitleName", "hasPracticeCertificate"}
+    "jobTitleCode", "jobTitleName", "hasPracticeCertificate", "hasChange", "regionName"}
 
 
 def test_lc_inside_hr_answers_the_shop_change_contract_field_for_field():
-    """hr-16 R-1: ``{totalEmployee, data[]}`` with exactly the 9 fields, keyed by ``date``;
+    """hr-16 R-1: ``{totalEmployee, data[]}`` with exactly the 11 fields, keyed by ``date``;
     a day without change is an empty list, a wrong argument name is refused, 403 is a tool error."""
     import jsonschema
 
@@ -21,7 +21,7 @@ def test_lc_inside_hr_answers_the_shop_change_contract_field_for_field():
     assert set(tool["output_schema"]["properties"]["data"]["items"]["required"]) == (
         LC_INSIDE_HR_SHOP_CHANGE_FIELDS)
     assert (tool["fixture_by_argument"], set(tool["fixture_overrides"])) == (
-        "date", {"2026-11-06", "2026-11-07"})
+        "date", {"2026-11-06", "2026-11-07", "2026-11-08"})
     for day in ("2026-10-01", *tool["fixture_overrides"]):
         answer = mcp_mock.resolve_output("lc-inside-hr", name, {"date": day})
         jsonschema.validate(answer, tool["output_schema"])
@@ -40,6 +40,11 @@ def test_lc_inside_hr_answers_the_shop_change_contract_field_for_field():
     assert {r["hasPracticeCertificate"] for r in doctors} == {True, False}
     assert not {r["jobTitleCode"] for r in by_shop["58220"]} & {"01016", "00992", "01025"}
     assert "59999" in by_shop
+    # #1949: hasChange marks the employee, not the shop; a shop may list no changed employee
+    assert sum(r["hasChange"] for r in by_shop["58008"]) == 1
+    assert not any(r["hasChange"] for r in by_shop["58220"])
+    assert {r["regionName"] for r in by_shop["58008"]} == {"Miền Đông"}
+    assert {r["regionName"] for r in by_shop["59999"]} == {None}
     for bad in ({"Date": "2026-11-06"}, {}, {"date": "2026-11-06", "toDate": "2026-11-07"}):
         with pytest.raises(jsonschema.ValidationError):
             mcp_mock.validate_arguments("lc-inside-hr", name, bad)

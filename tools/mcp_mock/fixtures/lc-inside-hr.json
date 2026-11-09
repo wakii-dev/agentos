@@ -11,7 +11,7 @@
     "getMaternityEndEmployees mode __forbidden__ (spec hr-12d-bhxh-increase-maternity-return R-12): same 403 FORBIDDEN as getFirstContractEmployees, forwarded as a TOOL error (call failed, status: 403, response: <body>) and read by mcp_aegis_result.tool_error_hook as not_permitted / upstream_forbidden: the step fails, never an empty list.",
     "getSalaryChangeEmployees (spec hr-12e-bhxh-salary-adjustment R-1 / T-1; aegis working tree 05/11/2026, not yet committed): name and inputSchema copied from aegis tools.yaml (ONE argument currentDate → query CurrentDate, required, YYYY-MM-DD), description verbatim (with the 403 sentence); EmployeeSalaryChangeDto = 20 nullable fields: positionSalaryN1 and positionSalaryN2 instead of positionSalary, NO event date, NO dualInsuranceFlag, NO shopOrganName. SYNTHETIC, keyed on currentDate (the workflow passes the form's run date untouched): 2026-11-16 = kỳ 10/2026 (14 rows: 0611 shaped like the HR sample row — Nữ, jobCode 00992, ward 99902, 32PT, N1 5330000 / N2 4330000, Mapping-tỉnh address; 0612 Nam + 00991 + ward 99901 + 05PT, 0613 N1 = N2 + 09901 + ward 99903 + BO, 0619 N2 null + 5PT — all four clean; socialInsuranceCode \"\" and null; empty dateOfBirth; null idCardNumber; null N1; rate 0PT (unknown) and null; ward 99999 (not in the map) and empty; 0624 several errors at once with jobCode JOB-MOCK-99 not in the map), 2027-01-16 = kỳ 12/2026 (year boundary) and 2026-03-01 = kỳ 02/2026 (1 clean row each). Codes NV-MOCK-06xx; fake CCCD 009906xx (8 digits, leading zero kept as text) and phones masked 090****6xx, so no run of 9+ digits trips the PII-shape test.",
     "getSalaryChangeEmployees mode __forbidden__ (spec hr-12e-bhxh-salary-adjustment R-12): same 403 FORBIDDEN as getFirstContractEmployees / getMaternityEndEmployees, forwarded as a TOOL error (call failed, status: 403, response: <body>) and read by mcp_aegis_result.tool_error_hook as not_permitted / upstream_forbidden: the step fails, never an empty list.",
-    "getCoreEmployeesByShopChange (spec hr-16-work-assignment-decision R-1 / T-1; aegis branch feat/lc-inside-hr-shop-change, not yet committed): ONE argument date (→ query Date, required, YYYY-MM-DD); EmployeeShopChangeDto = 9 fields (shopCode, shopName, shopAddress, provinceCode, employeeCode, employeeName, jobTitleCode, jobTitleName, hasPracticeCertificate boolean). SYNTHETIC, keyed on date: 2026-11-06 = 9 rows over 4 shops taken from hr16-qdpc-mapping.xlsx 'Cửa hàng' — 58008 with BS trưởng 01016 + 01025, 58211 (province 56) with doctors 00992 / 01025, mixed hasPracticeCertificate and no 01016, 58220 with no doctor, 59999 absent from the mapping; 2026-11-07 = a day without change (totalEmployee 0, data []). Codes NV-MOCK-08xx. mode __forbidden__ = the same 403 FORBIDDEN as the other lc-inside-hr tools: the step fails, never an empty list."
+    "getCoreEmployeesByShopChange (spec hr-16-work-assignment-decision R-1 / T-1; aegis kong-routes/apis/lc-inside-hr; hasChange, regionName: #1949): ONE argument date (→ query Date, required, YYYY-MM-DD); EmployeeShopChangeDto = 11 fields (shopCode, shopName, shopAddress, provinceCode, employeeCode, employeeName, jobTitleCode, jobTitleName, hasPracticeCertificate boolean, hasChange boolean, regionName). SYNTHETIC, keyed on date: 2026-11-06 = 9 rows over 4 shops taken from hr16-qdpc-mapping.xlsx 'Cửa hàng' — 58008 with BS trưởng 01016 + 01025, 58211 (province 56) with doctors 00992 / 01025, mixed hasPracticeCertificate and no 01016, 58220 with no doctor, 59999 absent from the mapping and without a region; hasChange true on one row of 58008, 58211, 59999, on no row of 58220; 2026-11-07 = a day without change (totalEmployee 0, data []). 2026-11-08 = only shop 59999 (rows, none of them in the mapping). Codes NV-MOCK-08xx. mode __forbidden__ = the same 403 FORBIDDEN as the other lc-inside-hr tools: the step fails, never an empty list."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-inside-hr",
@@ -2819,7 +2819,7 @@
     },
     {
       "name": "getCoreEmployeesByShopChange",
-      "description": "Liệt kê nhân viên cốt lõi của cửa hàng có thay đổi cửa hàng tại ngày date. Mỗi dòng: mã, tên và địa chỉ cửa hàng, mã tỉnh, mã và tên nhân viên, mã và tên chức danh, cờ hasPracticeCertificate (có chứng chỉ hành nghề). Trả totalEmployee và data; ngày không có thay đổi trả totalEmployee 0 và data rỗng. Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi. Lỗi 403 {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}: người đang hỏi không có quyền HR trên Inside. Báo lại đúng như vậy cho người dùng; không gọi lại với ngày khác.",
+      "description": "Liệt kê nhân viên cốt lõi của cửa hàng có thay đổi cửa hàng tại ngày date. Mỗi dòng: mã, tên và địa chỉ cửa hàng, mã tỉnh, mã và tên nhân viên, mã và tên chức danh, cờ hasPracticeCertificate (có chứng chỉ hành nghề), cờ hasChange (true: nhân viên có thay đổi tại ngày date), regionName (vùng của cửa hàng). Trả totalEmployee và data; ngày không có thay đổi trả totalEmployee 0 và data rỗng. Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi. Lỗi 403 {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}: người đang hỏi không có quyền HR trên Inside. Báo lại đúng như vậy cho người dùng; không gọi lại với ngày khác.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -2861,7 +2861,9 @@
                 "employeeName",
                 "jobTitleCode",
                 "jobTitleName",
-                "hasPracticeCertificate"
+                "hasPracticeCertificate",
+                "hasChange",
+                "regionName"
               ],
               "additionalProperties": false,
               "properties": {
@@ -2913,6 +2915,15 @@
                 },
                 "hasPracticeCertificate": {
                   "type": "boolean"
+                },
+                "hasChange": {
+                  "type": "boolean"
+                },
+                "regionName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               }
             }
@@ -2932,7 +2943,9 @@
               "employeeName": "Nguyễn Văn Mock Mặc Định",
               "jobTitleCode": "01016",
               "jobTitleName": "Bác sĩ trưởng",
-              "hasPracticeCertificate": true
+              "hasPracticeCertificate": true,
+              "hasChange": true,
+              "regionName": "Miền Trung"
             }
           ]
         },
@@ -2954,7 +2967,9 @@
               "employeeName": "Nguyễn Văn Mock BSTruong",
               "jobTitleCode": "01016",
               "jobTitleName": "Bác sĩ trưởng",
-              "hasPracticeCertificate": true
+              "hasPracticeCertificate": true,
+              "hasChange": false,
+              "regionName": "Miền Đông"
             },
             {
               "shopCode": "58008",
@@ -2965,7 +2980,9 @@
               "employeeName": "Trần Thị Mock BSCM 01",
               "jobTitleCode": "01025",
               "jobTitleName": "Bác sĩ chuyên môn",
-              "hasPracticeCertificate": true
+              "hasPracticeCertificate": true,
+              "hasChange": true,
+              "regionName": "Miền Đông"
             },
             {
               "shopCode": "58008",
@@ -2976,7 +2993,9 @@
               "employeeName": "Lê Thị Mock DD 01",
               "jobTitleCode": "00991",
               "jobTitleName": "Điều Dưỡng",
-              "hasPracticeCertificate": false
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Đông"
             },
             {
               "shopCode": "58211",
@@ -2987,7 +3006,9 @@
               "employeeName": "Phạm Văn Mock BS 02",
               "jobTitleCode": "00992",
               "jobTitleName": "Bác Sĩ",
-              "hasPracticeCertificate": true
+              "hasPracticeCertificate": true,
+              "hasChange": false,
+              "regionName": "Miền Trung"
             },
             {
               "shopCode": "58211",
@@ -2998,7 +3019,9 @@
               "employeeName": "Hoàng Thị Mock BSCM 03",
               "jobTitleCode": "01025",
               "jobTitleName": "Bác sĩ chuyên môn",
-              "hasPracticeCertificate": false
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
             },
             {
               "shopCode": "58211",
@@ -3009,7 +3032,9 @@
               "employeeName": "Vũ Văn Mock DD 02",
               "jobTitleCode": "00991",
               "jobTitleName": "Điều Dưỡng",
-              "hasPracticeCertificate": false
+              "hasPracticeCertificate": false,
+              "hasChange": true,
+              "regionName": "Miền Trung"
             },
             {
               "shopCode": "58220",
@@ -3020,7 +3045,9 @@
               "employeeName": "Đặng Thị Mock DD 03",
               "jobTitleCode": "00991",
               "jobTitleName": "Điều Dưỡng",
-              "hasPracticeCertificate": false
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
             },
             {
               "shopCode": "58220",
@@ -3031,7 +3058,9 @@
               "employeeName": "Bùi Văn Mock DS 01",
               "jobTitleCode": "01053",
               "jobTitleName": "Dược sĩ phụ trách Kho vaccine",
-              "hasPracticeCertificate": true
+              "hasPracticeCertificate": true,
+              "hasChange": false,
+              "regionName": "Miền Trung"
             },
             {
               "shopCode": "59999",
@@ -3042,13 +3071,33 @@
               "employeeName": "Đỗ Thị Mock BSCM 04",
               "jobTitleCode": "01025",
               "jobTitleName": "Bác sĩ chuyên môn",
-              "hasPracticeCertificate": true
+              "hasPracticeCertificate": true,
+              "hasChange": true,
+              "regionName": null
             }
           ]
         },
         "2026-11-07": {
           "totalEmployee": 0,
           "data": []
+        },
+        "2026-11-08": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "shopCode": "59999",
+              "shopName": "59999-VX MOCK Cửa hàng ngoài bảng",
+              "shopAddress": "Số 99 Đường Mock, Phường Mock, TP Mock",
+              "provinceCode": "99",
+              "employeeCode": "NV-MOCK-0831",
+              "employeeName": "Đỗ Thị Mock BSCM 04",
+              "jobTitleCode": "01025",
+              "jobTitleName": "Bác sĩ chuyên môn",
+              "hasPracticeCertificate": true,
+              "hasChange": true,
+              "regionName": null
+            }
+          ]
         }
       },
       "annotations": {
