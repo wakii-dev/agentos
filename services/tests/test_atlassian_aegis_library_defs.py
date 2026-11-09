@@ -39,7 +39,7 @@ sys.path[:0] = [str(ROOT / "scripts")]
 
 PACK_ID = "library-atlassian-aegis"
 SERVERS = ("jira", "confluence", "jira-write", "jira-files", "jira-files-write", "jira-admin",
-           "confluence-admin")
+           "confluence-admin", "jira-requester-read")
 W6 = PACK_DIR / "ams-w6-access-config-admin.json"
 ROLES = {"Administrators": "https://jira.mock.test/rest/api/2/project/TADS/role/10002",
          "Developers": "https://jira.mock.test/rest/api/2/project/TADS/role/10001"}
@@ -125,8 +125,9 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # 1.4.0 W1-02 edit fields + W1-01 attachment text (jira-files), 1.5.0 the groups read
     # (R-6 of the child spec) + the space existence read (R-20/G3 of the child spec),
     # 1.6.0 the attachment write (spec ams-inc-08-1-aegis T-19), 1.7.x get_issue
-    # monitor_email + its skill republished as 1.0.2 (GitLab #1938)
-    assert load_pack(PACK_ID)["pack_version"] == "1.7.2"
+    # monitor_email + its skill republished as 1.0.2 (GitLab #1938), 1.8.0 the same get_issue
+    # on jira-requester-read (the runner's PAT; spec ams-inc-08-1-aegis R-14)
+    assert load_pack(PACK_ID)["pack_version"] == "1.8.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 

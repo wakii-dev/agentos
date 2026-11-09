@@ -9,7 +9,8 @@
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "ams-inc-08-1-aegis draft 5 (2026-11-06, R-10/R-11/R-13): INC-08.1 reads PL + team from ams_w2_conclusions by its conclusion (AMS no longer has to enter a PL; a manual PL still wins, the team still applies), hands W1-02 the team and a PNG evidence image built from the run's own data (never a screen capture). A mismatch row with an amount missing on one side counts as amount_unknown_row, never as a mismatch: the order then concludes from isPayment.",
-    "ams-inc-08-1-aegis #1888 (2026-11-06, first CI run): a null remainingAmount summed as 'còn thiếu 0 đ' on an unpaid order and the narrative quoted it. s01i_payment_text writes the money sentence from the totals (not determined when a code has no amount, tổng hoá đơn beside it); the ticket note and the image use only that sentence; conclusions read as words (rule reasons start with the result_steps label). Paid dates dd/MM/yyyy HH:mm with UTC named: the expression language has no zone conversion. The result card reads paid_display / owing_display from the same step (the numeric facts stay for the rules and goldens, labelled as sums of the codes that have an amount). In the image only the declared amounts (column_map number) read with thousands; a code keeps its digits."
+    "ams-inc-08-1-aegis #1888 (2026-11-06, first CI run): a null remainingAmount summed as 'còn thiếu 0 đ' on an unpaid order and the narrative quoted it. s01i_payment_text writes the money sentence from the totals (not determined when a code has no amount, tổng hoá đơn beside it); the ticket note and the image use only that sentence; conclusions read as words (rule reasons start with the result_steps label). Paid dates dd/MM/yyyy HH:mm with UTC named: the expression language has no zone conversion. The result card reads paid_display / owing_display from the same step (the numeric facts stay for the rules and goldens, labelled as sums of the codes that have an amount). In the image only the declared amounts (column_map number) read with thousands; a code keeps its digits.",
+    "ams-inc-08-1-require-media (2026-11-09, owner OQ-16 = B): INC-08.1 now checks, BEFORE any RSA ICT call, that the ticket has an image/clip attachment: s00a reads the ticket with the PAT of the person who runs (library mcp_jira_requester_read_jira_get_issue on jira-requester-read, runner_pat, L0 — the server the pack already declares for the ticket-envelope derive; the generator now lets a step call a declared read server), s00b derives has_media from the attachment file names (jpg, jpeg, png, heic, webp, mp4, mov, case-insensitive; nothing else counts). None => every RSA step, the conclusion, the evidence and the hand-off to WF-W1-02 are skipped by their own guards (they read the skipped RSA step's output) and the run ends degraded with the reason; NO Jira write of any kind, the workflow stays read-only (L1) and needs no owner credential. Some => the flow is as before."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2807,9 +2808,10 @@
     {
       "data_classes": [
         "order",
-        "payment"
+        "payment",
+        "ticket_attachment"
       ],
-      "data_purpose": "Đọc trạng thái đơn, tổng tiền, các giao dịch thanh toán (isPayment, số còn phải thu, phương thức, số tiền, ngày thu, mã giao dịch đối tác, trạng thái online) và ghi nhận thanh toán phía OMS của một đơn FPTShop trên RSA ICT qua aegis, để lập bảng thanh toán, tổng đã thu / còn thiếu và đối chiếu OMS ↔ cổng thanh toán cho lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; chỉ đọc, không có dữ liệu khách hàng, nhân viên, tài khoản ngân hàng hay thẻ.",
+      "data_purpose": "Đọc trạng thái đơn, tổng tiền, các giao dịch thanh toán (isPayment, số còn phải thu, phương thức, số tiền, ngày thu, mã giao dịch đối tác, trạng thái online) và ghi nhận thanh toán phía OMS của một đơn FPTShop trên RSA ICT qua aegis, để lập bảng thanh toán, tổng đã thu / còn thiếu và đối chiếu OMS ↔ cổng thanh toán cho lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; đọc RSA ICT chỉ đọc, không có dữ liệu khách hàng, nhân viên, tài khoản ngân hàng hay thẻ. Trước khi tra, đọc ticket Jira bằng PAT của người chạy để biết đã có ảnh/clip lỗi đính kèm chưa (chỉ dùng tên tệp đính kèm); chưa có thì không tra RSA ICT và không ghi gì lên Jira — quy trình chỉ đọc.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -3363,6 +3365,61 @@
         "steps": [
           {
             "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#0.1",
+            "title": "Đọc ticket Jira: tệp đính kèm (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_media_check",
+            "inputs": {
+              "rows": [
+                {
+                  "ticket_attachments": "${s00a_jira_get_issue.attachments?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "has_media",
+                  "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') for a in (col['ticket_attachments'] or []) if a])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#0.2",
+            "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho đơn ${order_code}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.",
+                  "when": "not s00b_media_check.rows_derived.0.has_media"
+                }
+              ],
+              "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
+            },
+            "depends_on": [
+              "s00b_media_check"
+            ],
+            "guard": "s00b_media_check.rows_derived.0.has_media",
             "id": "s01a_get_order_by_order_code",
             "params": {
               "order_code": "${order_code}"
@@ -3387,7 +3444,8 @@
                   "when": "s01a_get_order_by_order_code.orderCode and not s01a_get_order_by_order_code.payments.0"
                 }
               ],
-              "reason": "Chưa đọc được thanh toán của đơn ${order_code} trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra."
+              "reason": "Chưa đọc được thanh toán của đơn ${order_code} trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra.",
+              "unless": "not s00b_media_check.rows_derived.0.has_media"
             },
             "depends_on": [
               "s01a_get_order_by_order_code"
@@ -4308,7 +4366,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.2"
+      "version": "1.6.0"
     },
     {
       "data_classes": [

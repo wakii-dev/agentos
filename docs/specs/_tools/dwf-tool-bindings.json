@@ -304,6 +304,25 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-08.1#0": {
+   "skill": "Đọc ticket Jira: tệp đính kèm",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-08-1-aegis R-14 (owner OQ-16 = B, 2026-11-09): trước mọi lời gọi RSA ICT, đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) để biết tên các tệp đính kèm; workflow vẫn chỉ đọc (L1), không cần credential của chủ nhân viên số. Bước sau (column_derive, tất định) ra has_media: có ít nhất một tệp đuôi jpg, jpeg, png, heic, webp, mp4, mov (không phân biệt hoa thường). Chưa có thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Workbook cần thêm dòng TT 0 của INC-08.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     }
+    ]
+   }
+  },
   "INC-08.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán",
    "tools": {
