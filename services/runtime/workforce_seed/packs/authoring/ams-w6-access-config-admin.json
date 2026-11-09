@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "AUTHORING overlay of drafts/ams-w6-access-config-admin.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w6-access-config-admin.json; never edit the finished pack."
   ],
   "pack": {
@@ -832,7 +833,58 @@
                 "label": ".",
                 "search": "query"
               },
-              "suggested": "${s02e_role_groups.groups}"
+              "suggested": "${s02e_role_groups.groups}",
+              "suggested_from": {
+                "server": "jira",
+                "tool": "jira_list_project_roles",
+                "items": "/items",
+                "value": "value",
+                "label": "key",
+                "arguments": {
+                  "project_key": "${jira_project}"
+                },
+                "each": {
+                  "as": "project_role",
+                  "exclude": [
+                    "Administrators",
+                    "Project Administrator",
+                    "Project Administrators"
+                  ],
+                  "derive": {
+                    "id": "regex_extract(col['value'], '[0-9]+$')"
+                  },
+                  "tool": "jira_get_project_role",
+                  "items": "/actors",
+                  "value": "group",
+                  "label": "group",
+                  "hint": {
+                    "field": "role",
+                    "format": "vai trò {value}"
+                  },
+                  "arguments": {
+                    "project_key": "${jira_project}",
+                    "role_id": "${project_role.id}"
+                  },
+                  "keep_items": {
+                    "field": "actors",
+                    "where": {
+                      "type": [
+                        "atlassian-group-role-actor"
+                      ]
+                    },
+                    "drop": {
+                      "name": [
+                        "jira-administrators"
+                      ]
+                    },
+                    "select": {
+                      "group": "name",
+                      "role": "/name"
+                    }
+                  },
+                  "max": 50
+                }
+              }
             },
             "jira_project",
             "jira_role",
@@ -1010,7 +1062,7 @@
           }
         }
       },
-      "version": "1.20.1"
+      "version": "1.20.3"
     },
     "wf_ams_sr_12_1": {
       "status": "published",

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "1.0.0 = SR-09.1 only (unchanged, byte-identical in 1.1.0). 1.1.0 (factory Stage 3) adds INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 — every system step maps since Wave L (library-epayment/uservices/dsms/doc-library/outside/mrp, jira-confluence 1.3.0).",
     "Approver roles (approver-executor-split R-9): ams.approver = AMS xác nhận, and AMS records the trưởng bộ phận / owner hệ thống confirmation on the card (was the finance.approver stand-in, R-18 / OQ-W67-2); platform.admin = người cập nhật tài liệu phân quyền (SR-09.1 human task, unchanged). Every L3 write (FIM ticket, DSMS shop/warehouses, Jira/Confluence/Tailieu group) runs only after an approval whose guard is 'True'. No evidence attachment (generator G-a); the result goes back to WF-W1-04.",
@@ -3409,6 +3410,57 @@
               {
                 "name": "jira_group",
                 "suggested": "${s02e_role_groups.groups}",
+                "suggested_from": {
+                  "arguments": {
+                    "project_key": "${jira_project}"
+                  },
+                  "each": {
+                    "arguments": {
+                      "project_key": "${jira_project}",
+                      "role_id": "${project_role.id}"
+                    },
+                    "as": "project_role",
+                    "derive": {
+                      "id": "regex_extract(col['value'], '[0-9]+$')"
+                    },
+                    "exclude": [
+                      "Administrators",
+                      "Project Administrator",
+                      "Project Administrators"
+                    ],
+                    "hint": {
+                      "field": "role",
+                      "format": "vai trò {value}"
+                    },
+                    "items": "/actors",
+                    "keep_items": {
+                      "drop": {
+                        "name": [
+                          "jira-administrators"
+                        ]
+                      },
+                      "field": "actors",
+                      "select": {
+                        "group": "name",
+                        "role": "/name"
+                      },
+                      "where": {
+                        "type": [
+                          "atlassian-group-role-actor"
+                        ]
+                      }
+                    },
+                    "label": "group",
+                    "max": 50,
+                    "tool": "jira_get_project_role",
+                    "value": "group"
+                  },
+                  "items": "/items",
+                  "label": "key",
+                  "server": "jira",
+                  "tool": "jira_list_project_roles",
+                  "value": "value"
+                },
                 "x-agentos-options-from": {
                   "items": "/groups",
                   "label": ".",
@@ -3837,7 +3889,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.20.2"
+      "version": "1.20.3"
     },
     {
       "data_classes": [
